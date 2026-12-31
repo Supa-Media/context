@@ -5,11 +5,20 @@
  *
  * For everyone since 2026-12-07 (the flag `files.app-saves-in-objects` launched and was deleted). The control
  * plane's `files.writeNote` is asked only when the gateway says the save is not its to make (409 `not_object`: a
- * workspace not on its object, an encrypted note, a form, a member's edit grant, and the rest the route lists), when
- * it refuses the address or the client, or when there is no gateway address to ask. Anything else is the answer:
+ * workspace not on its object, a locked note's envelope, an encrypted note, a form, and the rest the route lists).
+ * A refusal or failure is final (2026-12-31, SUPA-93): the control plane's tree and access rows for a workspace on its
+ * object have been frozen since 2026-12-26, so a save must never fall back to them (a workspace member's edit-grant
+ * save, which the gateway refuses with 403 because members hold no write scope, is refused here too until the gateway
+ * has a door for it). Everything else is the answer:
  *
  *  - a conflict is the control plane's `CONFLICT`, with the same words and the note's current version, so the offline
  *    outbox parks it and Keep mine sends against that version exactly as before (`offline/sync.ts`);
+ *  - a refusal is a refusal (its own code and words, or `PATH_INVALID` / `INVALID` / `CONTENT_TOO_LARGE`), parked by
+ *    the outbox, never sent a second way; an unnamed 403 (`insufficient_scope`, a bare `forbidden`) first forces one
+ *    fresh console grant and retries once, so a member promoted to editor saves without waiting out the hour, and if
+ *    still refused it is retryable (`NOT_AUTHENTICATED`) rather than parked;
+ *  - a grant that cannot be minted is a failure, never the control plane's save: the hour's grants spent or a timeout
+ *    is a transient failure the outbox retries, and a definitive refusal keeps its own code;
  *  - a failure on the way is a failure, never a second try through the control plane: the save may have landed, and
  *    the outbox's own retry, or the person pressing Save again, is the one place that sends it again.
  *
@@ -21,6 +30,7 @@
  */
 
 import { ConvexError } from "convex/values";
+import { GrantTimeoutError, grantRetryAfterMs } from "../../agent/consoleGrantCache";
 import type { ConflictCheck } from "./types";
 
 /** Long enough for a large note on a slow link. */
@@ -66,9 +76,15 @@ export function readWritten(body: unknown): GatewayWritten | null {
 /** A save that went out and did not come back answered: not refused, and not to be sent anywhere else. */
 const lost = () => new TypeError("Network request failed");
 
+const refusal = (code: string, message: string) => new ConvexError({ code, message });
+
+/** A grant the gateway refused twice, or one the app could not mint at all. Transient: sent again later. */
+const notAuthenticated = () => refusal("NOT_AUTHENTICATED", "Your sign-in could not be verified. Try again to save.");
+
 /**
- * One save through the gateway with the console grant: refused once, re-minted once, never a loop. `null` means "ask
- * the control plane"; anything else is the answer or the error to act on.
+ * One save through the gateway with the console grant: on a 401 or an unnamed 403 (`insufficient_scope` / `forbidden`),
+ * re-minted once and sent once more, never a loop. `null` means "ask the control plane" — the gateway's 409
+ * `not_object` hand-back alone; anything else is the answer or the error to act on.
  */
 export async function writeNoteThroughGateway(options: {
   url: string;
@@ -116,20 +132,40 @@ export async function writeNoteThroughGateway(options: {
     }
   };
 
-  let token: string;
-  try {
-    token = await options.token(false);
-  } catch {
-    return null; // No grant to send: the control plane, which signs in its own way. Nothing was sent.
-  }
-  let answer = await send(token);
-  if (answer.status === 401) {
+  // A grant that cannot be minted is a failed save, never the control plane's: a timeout and the hour's grants
+  // spent are transient failures retried later (the limit keeps its own code), and any other mint error keeps its
+  // own words. Nothing was sent, so nothing landed.
+  const mint = async (refresh: false | { rejected: string }) => {
     try {
-      token = await options.token({ rejected: token });
-    } catch {
-      return null; // Refused before the save was read, so nothing landed.
+      return await options.token(refresh);
+    } catch (error) {
+      if (error instanceof GrantTimeoutError) throw lost();
+      if (grantRetryAfterMs(error) !== null) {
+        throw refusal("RATE_LIMITED", "Too many saves for now. Try again in a little while.");
+      }
+      throw error;
     }
+  };
+  let token: string = await mint(false);
+  if (typeof token !== "string" || token === "") throw notAuthenticated();
+  const namedRefusal = (body: Record<string, unknown>) => typeof body.code === "string" && typeof body.message === "string";
+  const scopeRefusal = (answer: { status: number; body: unknown }) => {
+    if (answer.status !== 403) return false;
+    const body = (answer.body ?? {}) as Record<string, unknown>;
+    // `insufficient_scope` and a bare `forbidden` carry no named code: the grant may have been minted while this
+    // person was only a `member` and then they were promoted (or their access changed). Named refusals are final.
+    return !namedRefusal(body);
+  };
+  let answer = await send(token);
+  if (answer.status === 401 || scopeRefusal(answer)) {
+    // The held grant was refused before the save was read: force one fresh mint and send once more. Never a loop.
+    token = await mint({ rejected: token });
+    if (typeof token !== "string" || token === "") throw notAuthenticated();
     answer = await send(token);
+    if (answer.status === 401) throw notAuthenticated();
+    if (scopeRefusal(answer)) {
+      throw refusal("NOT_AUTHENTICATED", "Your access could not be confirmed. Try again to save.");
+    }
   }
   const fields = (answer.body ?? {}) as Record<string, unknown>;
   if (answer.status === 200) {
@@ -175,9 +211,24 @@ export async function writeNoteThroughGateway(options: {
   if (answer.status === 422 && fields.code === "SHEET_VALUE" && typeof fields.message === "string") {
     throw new ConvexError({ code: "SHEET_VALUE", message: fields.message });
   }
-  // The gateway's word that the save is not its to make, or a refusal of the address or client before anything was
-  // read: the control plane decides, and words it, as it always has.
-  if ([400, 401, 403, 404, 405, 409, 413].includes(answer.status)) return null;
-  // Anything else may have landed: the outbox's retry, or another press of Save, sends it again.
+  // The gateway's one hand-back: the save is not this route's to make (a workspace not on its object, a locked
+  // note's envelope, a form, a note that is not collaborative Markdown). The control plane decides, as it always
+  // has. No other answer reaches it: its rows for a workspace on its object are frozen since 2026-12-26.
+  if (answer.status === 409 && fields.error === "not_object") return null;
+  if (answer.status === 401) throw notAuthenticated();
+  if (answer.status === 403) {
+    // A refusal the gateway names (`OWNER_ONLY`, a read-only memo, position, seat) keeps its own code and words;
+    // everything else was refreshed once above and is never a second save through the control plane.
+    if (typeof fields.code === "string" && typeof fields.message === "string") throw refusal(fields.code, fields.message);
+    throw refusal("FORBIDDEN", "You can't save this note here.");
+  }
+  if (answer.status === 400) {
+    if (fields.error === "invalid_path") throw refusal("PATH_INVALID", "That path is not allowed.");
+    throw refusal("INVALID", "That save could not be sent.");
+  }
+  if (answer.status === 409) throw refusal("FORBIDDEN", "That save was addressed to a different workspace.");
+  if (answer.status === 413) throw refusal("CONTENT_TOO_LARGE", "That note is too large to save.");
+  // A missing route or wrong method is a gateway mid-deploy: nothing was read, so the outbox retries, or the person
+  // presses Save again. Anything else may have landed: same retry, never a second way.
   throw lost();
 }

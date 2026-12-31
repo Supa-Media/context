@@ -42,13 +42,25 @@ async function removalPending(ctx: QueryCtx, userId: Id<"users">) {
 export async function listMyWorkspacesHandler(
   ctx: QueryCtx,
   connectionChecks = false,
+  onlyWorkspaceId?: Id<"workspaces">,
 ): Promise<WorkspaceSummaryRow[]> {
   const userId = (await requireAuthId(ctx)) as Id<"users">;
 
-  const memberships = await ctx.db
-    .query("workspaceMembers")
-    .withIndex("by_user", (q) => q.eq("userId", userId))
-    .take(MAX_WORKSPACES_RETURNED);
+  // With `workspaceId`, answer for that one workspace through the membership index instead of the capped list, so a
+  // caller resolving a slug is not cut off at `MAX_WORKSPACES_RETURNED`.
+  let memberships;
+  if (onlyWorkspaceId === undefined) {
+    memberships = await ctx.db
+      .query("workspaceMembers")
+      .withIndex("by_user", (q) => q.eq("userId", userId))
+      .take(MAX_WORKSPACES_RETURNED);
+  } else {
+    const held = await ctx.db
+      .query("workspaceMembers")
+      .withIndex("by_workspace_user", (q) => q.eq("workspaceId", onlyWorkspaceId).eq("userId", userId))
+      .unique();
+    memberships = held === null ? [] : [held];
+  }
 
   const pinned = await pinnedContextWorkspace(ctx);
   const pending = connectionChecks ? await removalPending(ctx, userId) : undefined;
@@ -94,6 +106,7 @@ export async function listMyWorkspacesHandler(
 
   if (
     pinned !== null &&
+    (onlyWorkspaceId === undefined || onlyWorkspaceId === pinned._id) &&
     !summaries.some((summary) => summary.workspaceId === pinned._id)
   ) {
     summaries.push({

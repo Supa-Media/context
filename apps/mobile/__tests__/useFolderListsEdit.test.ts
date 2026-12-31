@@ -18,17 +18,25 @@ jest.mock("../features/agent/useConsoleGrant", () => ({
 }));
 
 const mockCalls: Array<[string, Record<string, unknown>]> = [];
-jest.mock("convex/react", () => ({
-  // An owner picker searches through the client; nothing here opens one.
-  useConvex: () => ({ query: async () => undefined }),
-  useAction: (reference: unknown) => {
-    const name = String((reference as { name?: string })?.name ?? reference);
-    return async (args: Record<string, unknown>) => {
-      mockCalls.push([name, args]);
-      return { path: args.path };
-    };
-  },
-}));
+jest.mock("convex/react", () => {
+  return {
+    // An owner picker searches through the client; nothing here opens one. The save route's workspace lookup names
+    // this workspace's slug, so its write goes through the gateway mock below.
+    useConvex: () => ({
+      query: async (reference: unknown) => {
+        const name = String((reference as { name?: string })?.name ?? reference);
+        return name === "listMyWorkspaces" || name.endsWith(":listMyWorkspaces") ? [{ workspaceId: "ws_one", slug: "ws-one" }] : undefined;
+      },
+    }),
+    useAction: (reference: unknown) => {
+      const name = String((reference as { name?: string })?.name ?? reference);
+      return async (args: Record<string, unknown>) => {
+        mockCalls.push([name, args]);
+        return { path: args.path };
+      };
+    },
+  };
+});
 jest.mock("@context/convex/_generated/api", () => ({
   api: { functions: { files: {
         syncManifest: { name: "syncManifest" },
@@ -38,7 +46,7 @@ jest.mock("@context/convex/_generated/api", () => ({
       // The save's gateway-first route asks these only when a save is made (`files/useWriteNote.ts`).
       agentGrant: { mintConsoleGrant: { name: "mintConsoleGrant" } },
       featureFlags: { myFlags: { name: "myFlags" } },
-      workspaces: { listMyWorkspaces: { name: "listMyWorkspaces" } },
+      workspaces: { listMyWorkspaces: { name: "listMyWorkspaces" }, getWorkspace: { name: "getWorkspace" } },
   } },
 }));
 
@@ -60,9 +68,17 @@ function sourceFor(role: string | undefined): FolderListSource | undefined {
   return latest;
 }
 
-/** The gateway's answer to a read: a note in the workspace's object, or none at that path yet. */
-const gateway = async (_url: unknown, init?: { body?: unknown }) => {
-  const { path } = JSON.parse(String(init?.body)) as { path: string };
+/** The gateway's answer to a read or a whole-note save in the workspace's object. */
+const gateway = async (url: unknown, init?: { body?: unknown }) => {
+  const parsed = JSON.parse(String(init?.body)) as { path: string; text?: string };
+  if (String(url).endsWith("/files/write")) {
+    mockCalls.push(["write", parsed as unknown as Record<string, unknown>]);
+    return {
+      status: 200,
+      json: async () => ({ kind: "written", path: parsed.path, etag: "e2", bytes: (parsed.text ?? "").length, conflictCheck: "conditional", forms: { created: [], occupied: [] } }),
+    };
+  }
+  const { path } = parsed;
   mockCalls.push(["read", { path }]);
   if (path.includes("new")) return { status: 404, json: async () => ({ error: "FILE_NOT_FOUND" }) };
   return {
@@ -96,7 +112,7 @@ describe("changing a note from a folder list", () => {
     expect(problem).toBeNull();
     expect(mockCalls).toEqual([
       ["read", { path: "p/web.md" }],
-      ["writeNote", { workspaceId: "ws_one", path: "p/web.md", text: "---\nstatus: active\n---\n", expectedEtag: "e1" }],
+      ["write", { workspaceId: "ws_one", path: "p/web.md", text: "---\nstatus: active\n---\n", expectedEtag: "e1" }],
     ]);
   });
 
@@ -106,7 +122,7 @@ describe("changing a note from a folder list", () => {
     expect(problem).toBeNull();
     expect(mockCalls).toEqual([
       ["read", { path: "p/web.md" }],
-      ["writeNote", { workspaceId: "ws_one", path: "p/web.md", text: "---\nstatus: active\n---\n", expectedEtag: "e1", onlyCurrent: true, expectedNoteId: "row-a" }],
+      ["write", { workspaceId: "ws_one", path: "p/web.md", text: "---\nstatus: active\n---\n", expectedEtag: "e1", onlyCurrent: true, expectedNoteId: "row-a" }],
     ]);
   });
 
@@ -116,7 +132,7 @@ describe("changing a note from a folder list", () => {
     expect(problem).toBeNull();
     expect(mockCalls).toEqual([
       ["read", { path: "p/new/overview.md" }],
-      ["writeNote", { workspaceId: "ws_one", path: "p/new/overview.md", text: "---\nstatus: active\n---\n" }],
+      ["write", { workspaceId: "ws_one", path: "p/new/overview.md", text: "---\nstatus: active\n---\n" }],
     ]);
   });
 });
@@ -124,13 +140,19 @@ describe("changing a note from a folder list", () => {
 test("a list edit preserves the workspace object's version without reading a Convex copy", async () => {
   const saved = globalThis.fetch;
   const body = { kind: "file", path: "p/web.md", text: "---\nstatus: planned\n---\n", etag: "object-version", visibility: "team", inherited: "team", exception: false, readOnly: false, encrypted: false };
-  const send = jest.fn(async () => ({ status: 200, json: async () => body }));
+  const send = jest.fn(async (url: unknown) => ({
+    status: 200,
+    json: async () => String(url).endsWith("/files/write")
+      ? { kind: "written", path: body.path, etag: "object-version", bytes: 9, conflictCheck: "conditional", forms: { created: [], occupied: [] } }
+      : body,
+  }));
   globalThis.fetch = send as unknown as typeof fetch;
   try {
     mockCalls.length = 0;
     expect(await sourceFor("editor")!.setProperty!("p/web.md", "status", "active")).toBeNull();
     expect(send).toHaveBeenCalledWith(expect.stringMatching(/\/files\/read$/), expect.objectContaining({ body: JSON.stringify({ path: body.path, background: true }), headers: expect.objectContaining({ authorization: "Bearer ws_one" }) }));
-    expect(mockCalls).toEqual([["writeNote", expect.objectContaining({ expectedEtag: "object-version" })]]);
+    expect(send).toHaveBeenCalledWith(expect.stringMatching(/\/files\/write$/), expect.objectContaining({ body: expect.stringContaining('"expectedEtag":"object-version"') }));
+    expect(mockCalls).toEqual([]);
   } finally {
     globalThis.fetch = saved;
   }
