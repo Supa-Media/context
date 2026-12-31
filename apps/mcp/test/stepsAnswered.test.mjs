@@ -261,6 +261,14 @@ test("a sheet last saved before that was kept asks nobody anew at its next save,
   assert.deepEqual(w.kept("ws_last_asked").map(({ since }) => since), [start, start]);
 });
 
+test("with the switch off a save reads the table's last, whatever is kept beside it", async (t) => {
+  const w = await world(t, { ...STEPS, CONTEXT_LIFECYCLE_ROWS: "on" });
+  await w.save(A, OWNERS, "a1");
+  w.change("UPDATE ws_last_asked SET since = 5");
+  await w.save(A, OWNERS.replace("Try it", "Try it twice"), "a2");
+  assert.deepEqual(w.kept("ws_last_asked").map(({ since }) => since), [DONE, DONE]);
+});
+
 test("what a sheet said is dropped when it moves, the rules change or the projects folder does, and by nothing else", () => {
   const at = { path: "projects/a/lifecycle.csv", roots: ["projects"], rules: "one" };
   let read = 0;
