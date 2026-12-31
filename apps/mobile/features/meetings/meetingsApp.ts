@@ -159,7 +159,7 @@ function stateOver(controller: MeetingsController): MeetingsState {
     recent: (now) => {
       const { records, live, canContinue } = current();
       const found = recentMeetingToResume({ records, live, canContinue, now });
-      return found === null ? null : meeting(found.session.id);
+      return found === null || DISCARDED(found) ? null : meeting(found.session.id);
     },
     sound: (id) => {
       const counts = current().audio[id];

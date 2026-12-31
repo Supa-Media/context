@@ -242,6 +242,10 @@ describe("what a press answers", () => {
     expect(app.state.canResume({ id: first })).toBe(true);
     expect(app.state.recent(app.clock.now())).toBe(app.state.meeting(first));
     expect(app.state.recent(app.clock.now() + 3 * 60 * 60_000)).toBeNull();
+    const kept = app.controller.snapshot;
+    app.controller.set({ ...kept, records: kept.records.map((each) => ({ ...each, discarding: true as const })) });
+    expect(app.state.recent(app.clock.now())).toBeNull();
+    app.controller.set(kept);
     expect(app.state.canResume({ note })).toBe(true);
     expect(app.state.canResume({ note: { ...note, markdown: "# Not a meeting" } })).toBe(false);
 
