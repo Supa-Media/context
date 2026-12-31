@@ -8,7 +8,7 @@ import { closeNote, endLive, openNote, setLive } from "./noteLease";
 import { authorized } from "./mintFor";
 import { maySend } from "../../offline/filed";
 import { captureQueuedRecovery } from "./queuedRecovery";
-import { emptyRecord, isOfAnother, recordAfter, supersededKey, validRecord, type NoteNow } from "./record";
+import { emptyRecord, isOfAnother, recordAfter, supersededKey, validRecord, type NoteNow, type Persisted } from "./record";
 import { isRetryable, isRevoked, isSyncRefused, isTurnedDown, isUnavailable } from "./refusals";
 import { goOnFrom, mergeTyping, UnseenWords } from "./unseenWords";
 
@@ -326,6 +326,7 @@ export class DurableCollaborationController {
       const typed = typedOver(held.recovery);
       if (typed !== null && kept !== undefined) this.record.recovery = goOnFrom(kept, typed);
       else this.late = typed;
+      if (kept !== undefined && kept.early !== true) this.draftedEarly = false; // stored draft wins or merges: keep its refusal rule
     }
     this.loaded = true;
     this.markLoaded();
@@ -424,8 +425,8 @@ export class DurableCollaborationController {
   }
 
   /**
-   * On `401`/`403`, drop early typing from this opening or a stored early draft when the flag asked for it;
-   * older offline, review and legacy drafts keep the existing revoked behaviour.
+   * On `401`/`403`, drop early typing from this opening or a stored early draft when the flag asked for it; older
+   * offline, review and legacy drafts (including words merged from one before `start` loaded) keep revoked behaviour.
    */
   private async dropEarlyDraft(): Promise<void> {
     if (this.stopped || this.options.dropEarlyDraftOnRevoked !== true) return;
@@ -433,14 +434,16 @@ export class DurableCollaborationController {
     if (recovery === undefined || this.readyState || (recovery.early !== true && !this.draftedEarly)) return;
     this.statusState = "revoked";
     const base = recovery.baseline;
-    this.record.recovery = undefined;
+    // Clear on the device before memory: if the write fails the stored draft stays, so report it as kept, not discarded.
+    const cleared: Persisted = { ...this.record, recovery: undefined };
+    if (!(await this.persist(cleared))) return;
+    this.record = cleared;
     this.late = null;
     this.draftedEarly = false;
     this.discarded = true;
     this.refusedBase = base;
     this.unseen.shows(base);
     this.options.onText(base);
-    await this.persist();
   }
 
   /** Updates waiting for the bucket, an offline draft counted as one. */
@@ -569,12 +572,12 @@ export class DurableCollaborationController {
     });
   }
 
-  private persist(): Promise<boolean> {
+  private persist(record: Persisted = this.record): Promise<boolean> {
     // Not over the kept record before it is read: `start` lays what is held over it, then saves.
     if (!this.loaded) return Promise.resolve(false);
     // Only a document that holds something: see `holdsDocument`.
-    if (this.seeded) this.record.snapshot = this.doc.snapshot();
-    const value = JSON.stringify(this.record);
+    if (this.seeded) record.snapshot = this.doc.snapshot();
+    const value = JSON.stringify(record);
     const operation = this.persistChain.then(async () => {
       try {
         await this.store.set(this.key, value);
