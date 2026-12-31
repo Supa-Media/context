@@ -150,7 +150,10 @@ export function projectSheets({ db, isSealed, now = Date.now }) {
   /** Of live rows of sheets, by path, the ones the row index answers for: `{etag, text?}`, the text with `withText`. */
   function indexed(rows, withText = false) {
     const out = new Map();
-    const small = rowIndex === null ? [] : rows.filter((row) => typeof row.note_id === "string" && typeof row.etag === "string" && typeof row.size === "number" && row.size <= KEPT_CHARS);
+    // A file whose row doesn't say how long it is, as an older import's may not, is left to the copy here; with none to
+    // leave it to, its rows answer, however long.
+    const fits = ({ size }) => (typeof size === "number" ? size <= KEPT_CHARS : rowsAlone);
+    const small = rowIndex === null ? [] : rows.filter((row) => typeof row.note_id === "string" && typeof row.etag === "string" && fits(row));
     if (small.length === 0) return out;
     const whole = rowIndex(small.map((row) => row.note_id), withText);
     for (const { path, note_id: noteId, etag } of small) {
