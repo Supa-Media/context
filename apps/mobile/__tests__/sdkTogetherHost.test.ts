@@ -20,7 +20,6 @@ const mockReport = jest.fn();
 jest.mock("../features/observability/client", () => ({ reportError: (error: unknown) => mockReport(error) }));
 let mockReachability = "online";
 jest.mock("../features/offline/reachability", () => ({ useReachability: () => mockReachability }));
-// eslint-disable-next-line import/first
 import { togetherData, togetherFault, togetherHost, useTogetherHost } from "../features/sdk/together";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

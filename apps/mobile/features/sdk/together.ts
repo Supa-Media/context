@@ -23,9 +23,11 @@ type Listener = Parameters<TogetherData["subscribe"]>[0];
 
 /** The Data API's own word for what went wrong, or one for all the rest: a message may quote what was read. */
 function wordFor(error: unknown): string {
-  const word = error instanceof Error ? error.message : "";
   // Nothing came back: no network, a time-out, or no grant to ask with.
-  if (isReadCancelled(error) || word === "note_query_unreached") return "offline";
+  if (isReadCancelled(error)) return "offline";
+  if (!(error instanceof Error)) return "unavailable";
+  const word = error.message;
+  if (word === "note_query_unreached") return "offline";
   if (word === "folder_query_refused") return "refused";
   return /^[a-z_]{1,40}$/.test(word) ? word : "unavailable";
 }
