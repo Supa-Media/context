@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { world } from "./moveLinks.helpers.mjs";
-import { rowsLineage, rowsPast } from "../src/workspaceStore/moveLog.js";
+import { prepareMoveLog, rowsLineage, rowsPast, updateMoveVis } from "../src/workspaceStore/moveLog.js";
 
 test("a target that moved while the note was plaintext and sealed before repair is followed after decryption", async () => {
   for (const between of ["nothing", "a repair"]) {
@@ -81,12 +81,68 @@ test("rows lineage walks forward through a path's later moves", async () => {
   assert.deepEqual(lineage.rows.map((row) => row.to), ["b/y.md", "c/z.md"]);
 });
 
-test("a row marked legacy by the move-log upgrade keeps its row fields absent for replay", async () => {
+test("a row marked legacy by the move-log upgrade keeps its row fields absent, while explicit null stays explicit", async () => {
   const w = await world({ "projects/a/keep.md": "K\n" });
   w.raw.sql.exec("INSERT INTO ws_move_log (seq, src, dst, lost, at, vis, rv, vis_map, legacy) VALUES (900, 'a/t.md', 'b/t.md', 0, 1, NULL, NULL, NULL, 1)");
-  const [legacy] = rowsPast(w.raw.sql, 800).filter((row) => row.seq === 900);
+  w.raw.sql.exec("INSERT INTO ws_move_log (seq, src, dst, lost, at, vis, rv, vis_map, legacy) VALUES (901, 'c/t.md', 'd/t.md', 0, 1, NULL, NULL, NULL, 0)");
+  const rows = rowsPast(w.raw.sql, 800);
+  const legacy = rows.find((row) => row.seq === 900);
   assert.equal(Object.hasOwn(legacy, "vis"), false);
+  assert.equal(Object.hasOwn(legacy, "rv"), false);
   assert.equal(Object.hasOwn(legacy, "visMap"), false);
-  const [explicit] = rowsPast(w.raw.sql, 800).filter((row) => row.seq === 900);
-  assert.equal(explicit.vis, undefined);
+  const explicit = rows.find((row) => row.seq === 901);
+  assert.equal(Object.hasOwn(explicit, "vis"), true);
+  assert.equal(explicit.vis, null);
+  assert.equal(explicit.visMap, null);
+});
+
+test("prepareMoveLog marks pre-visibility log and history rows legacy on upgrade", async () => {
+  const w = await world({ "projects/a/keep.md": "K\n" });
+  const sql = w.raw.sql;
+  for (const table of ["ws_move_log", "ws_move_lost", "ws_move_old", "ws_move_state", "ws_link_notes", "ws_link_state", "ws_move_dirty", "ws_rule_vis"]) {
+    sql.exec(`DROP TABLE IF EXISTS ${table}`);
+  }
+  sql.exec("CREATE TABLE ws_move_state (name TEXT PRIMARY KEY, value INTEGER NOT NULL)");
+  sql.exec("CREATE TABLE ws_move_log (seq INTEGER PRIMARY KEY, src TEXT NOT NULL, dst TEXT, lost INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL)");
+  sql.exec("CREATE TABLE ws_move_old (seq INTEGER PRIMARY KEY, src TEXT NOT NULL, dst TEXT, lost INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL)");
+  sql.exec("INSERT INTO ws_move_log (seq, src, dst, lost, at) VALUES (1, 'a/t.md', 'b/t.md', 0, 1)");
+  sql.exec("INSERT INTO ws_move_old (seq, src, dst, lost, at) VALUES (0, 'x/t.md', 'y/t.md', 0, 0)");
+  prepareMoveLog(sql, { on: true, ledger: [], now: 1 });
+  assert.equal(Number(sql.exec("SELECT legacy FROM ws_move_log WHERE seq = 1").toArray()[0].legacy), 1);
+  assert.equal(Number(sql.exec("SELECT legacy FROM ws_move_old WHERE seq = 0").toArray()[0].legacy), 1);
+  const past = rowsPast(sql, 0).find((row) => row.seq === 1);
+  assert.equal(Object.hasOwn(past, "vis"), false);
+  sql.exec("INSERT INTO ws_move_log (seq, src, dst, lost, at, vis, rv, vis_map, legacy) VALUES (2, 'c/t.md', 'd/t.md', 0, 1, NULL, NULL, NULL, 0)");
+  const explicit = rowsPast(sql, 1).find((row) => row.seq === 2);
+  assert.equal(Object.hasOwn(explicit, "vis"), true);
+  assert.equal(explicit.vis, null);
+});
+
+test("a legacy own move row follows its link, and an explicit-null own move fails closed", async () => {
+  for (const [legacy, marks] of [[1, []], [0, ["./k.md"]]]) {
+    const w = await world({
+      "projects/a/n.md": "[t](./k.md)\n",
+      "projects/a/k.md": "K\n",
+      "projects/b/keep.md": "B\n",
+    });
+    const k = w.idAt("projects/a/k.md");
+    await w.move("projects/a/n.md", "projects/b/n.md");
+    w.raw.sql.exec(
+      "UPDATE ws_move_log SET vis = NULL, rv = NULL, vis_map = NULL, legacy = ? WHERE src = ? AND dst = ?",
+      legacy, "projects/a/n.md", "projects/b/n.md",
+    );
+    await w.repair();
+    assert.deepEqual(w.marks("projects/b/n.md"), marks, `legacy=${legacy}`);
+    if (legacy === 1) assert.deepEqual(w.opens("projects/b/n.md"), [k]);
+    else assert.equal(w.textOf(w.idAt("projects/b/n.md")), "[t](./k.md)\n");
+  }
+});
+
+test("updateMoveVis does not rewrite the retained log when its start number is 0", async () => {
+  const w = await world({ "projects/a/n.md": "N\n", "projects/b/keep.md": "B\n" });
+  const sql = w.raw.sql;
+  sql.exec("INSERT INTO ws_move_log (seq, src, dst, lost, at, vis, rv, vis_map) VALUES (900, 'a/t.md', 'b/t.md', 0, 1, 'private', 3, NULL)");
+  updateMoveVis(sql, 0);
+  const after = sql.exec("SELECT vis, rv FROM ws_move_log WHERE seq = 900").toArray()[0];
+  assert.deepEqual([after.vis, Number(after.rv)], ["private", 3]);
 });

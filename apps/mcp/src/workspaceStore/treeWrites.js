@@ -145,7 +145,7 @@ function restore(ctx, body) {
   const kept = keepRulesOfRestored(ctx, { from, to, rows }, set);
   const pinned = pinRestored(ctx, { path: to, as, lost }, set);
   // The rules a restored thing is read by settle after its row moved: keep what they say on its log row.
-  updateMoveVis(ctx.sql, result.logSeq ?? 0);
+  if (result.logSeq > 0) updateMoveVis(ctx.sql, result.logSeq);
   if (ctx.rows.byPath(stamp) === null) trashCovers(ctx.sql).drop(stamp);
   // Thrown, so the move and its rules roll back together.
   const now = judgeOf(ctx, body);

@@ -359,6 +359,8 @@ export function ruleVisAt(sql, path, rv) {
  */
 export function updateMoveVis(sql, fromSeq = 0) {
   if (!moveLogKept(sql)) return;
+  // A zero/logless move must never refresh the whole retained log as if it were the move that just happened.
+  if (!(Number(fromSeq) > 0)) return;
   const held = memberRules(sql);
   if (held === null) return;
   for (const row of all(sql.exec("SELECT seq, dst FROM ws_move_log WHERE seq >= ? AND dst IS NOT NULL", fromSeq))) {

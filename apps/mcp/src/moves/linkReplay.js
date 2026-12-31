@@ -177,8 +177,9 @@ export function moveReplay(rows) {
           if (row !== undefined && row.seq > since && (last === null || row.seq > last.seq)) last = row;
         }
         if (last === null) break;
-        if (last.lost) { found.push({ seq: last.seq, rv: last.rv ?? null, from: last.from, to: last.to, after: at, lost: true }); break; }
-        found.push({ seq: last.seq, rv: last.rv ?? null, from: last.from, to: last.to, after: at });
+        const legacy = last.vis === undefined && last.visMap === undefined;
+        if (last.lost) { found.push({ seq: last.seq, rv: last.rv ?? null, from: last.from, to: last.to, after: at, legacy, lost: true }); break; }
+        found.push({ seq: last.seq, rv: last.rv ?? null, from: last.from, to: last.to, after: at, legacy });
         at = last.from + at.slice(last.to.length);
         before = last.seq;
       }
@@ -196,7 +197,7 @@ export function moveReplay(rows) {
         }
         if (last === null) return null;
         if (last.lost) return null;
-        if (last.seq !== undefined) return { seq: last.seq, rv: last.rv ?? null, from: last.from, to: last.to };
+        if (last.seq !== undefined) return { seq: last.seq, rv: last.rv ?? null, from: last.from, to: last.to, legacy: last.vis === undefined && last.visMap === undefined };
         at = last.from + at.slice(last.to.length);
         before = last.seq;
       }
@@ -296,6 +297,8 @@ export function judgeOwnMoves({ replay, place, key, state, carried, vis, ruleAt,
   const ownMoves = allOwn.filter((own) => !under(own.from, TRASH) && !(typeof own.to === "string" && under(own.to, TRASH)));
   for (const own of ownMoves) {
     if (own.lost === true) return { mark: true, vis: outVis };
+    // A legacy row predates move-row visibility and rule history: judge it as before, with no historical rule check.
+    if (own.legacy === true) continue;
     const ownRv = own.rv ?? (typeof ruleAt === "function" ? 0 : null);
     if (ownRv === null) continue;
     const rulesNoNewer = rulesVersion === null || rulesVersion === undefined || ownRv >= rulesVersion;

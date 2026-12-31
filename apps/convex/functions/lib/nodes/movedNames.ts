@@ -308,6 +308,8 @@ export function saveNames(links: LinksInObject, pairs: ReturnType<typeof pairsNo
         for (const own of ownRows) {
           if (own.lost === true) return false;
           if (under(own.from, TRASH) || (typeof own.to === "string" && under(own.to, TRASH))) continue;
+          // A legacy row predates move-row visibility and rule history: no rule lookup at version 0 (default private).
+          if ((own as { legacy?: boolean }).legacy === true) continue;
           const ownRv = own.rv ?? (typeof ruleAt === "function" ? 0 : null);
           if (ownRv === null) continue;
           const earlyPath = typeof replay.back === "function" ? replay.back(target, own.seq) : target;

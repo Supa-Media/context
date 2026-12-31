@@ -480,6 +480,23 @@ describe("the save of a note's rewritten names", () => {
     expect(recorded.saved).toEqual([]);
   });
 
+  test("a legacy own move row is not judged at rule version 0", async () => {
+    const moved = [
+      { seq: 1, from: "a/n.md", to: "b/n.md", lost: false } as unknown as MoveRow,
+      row(2, "a/foo.md", "b/bar.md", "team", 5),
+    ];
+    const ruleVis = [{ kind: "folder", path: "a", rv: 5, vis: "team", active: 1 }];
+    const held = note("b/n.md", "[[foo]]");
+    const { links, calls } = object([held], { rows: moved, rulesVersion: 5, ruleVis });
+    const pairs = pairsNow([{ from: "a/foo.md", to: "b/bar.md" }], []);
+    pairs.follow({ moved, base: 0, tip: 2 });
+    const rewrite = realRewrite("a/foo.md", "b/bar.md", ["b/n.md", "b/bar.md"]);
+    expect(rewrite("[[foo]]")).toEqual({ text: "[[bar]]", changed: 1 });
+    const save = saveNames(links, pairs, undefined, privacy);
+    expect(await save("b/n.md", rewrite, { names: indexByName(["b/n.md", "b/bar.md"], []) })).toBe(1);
+    expect(calls.saved.map(({ text }) => text)).toEqual(["[[bar]]"]);
+  });
+
   test("a note with every link left alone keeps its bare names", async () => {
     const moved = [row(1, "a/foo.md", "b/bar.md", "team", 5)];
     const held = note("p/x.md", "[[foo]]", { record: { saved: 1, flag: 2, links: [] } });
