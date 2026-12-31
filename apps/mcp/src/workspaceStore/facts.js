@@ -38,13 +38,12 @@ import { botCardFacts } from "./botCardFacts.js";
 import { dateFactAsks } from "./dateFacts.js";
 import { PROJECT_BYTES, projectSize } from "../projects/limits.js";
 import { indexCatalog } from "../apps/indexCatalog.js";
-import { projectWork } from "./projectWork.js";
+import { appFacts } from "../apps/bindings/facts.js";
+import { readBudget } from "./readBudget.js";
 import { ReadLimit } from "./readLimit.js";
 import { positionNumberAsks } from "./positionNumbers.js";
-import { projectIdAsks } from "./projectIdFacts.js";
 import { SWEEP_KEYS, projectIndex } from "./projectIndex.js";
 import { moveLinks, unreadNotes } from "./moveLinks.js";
-import { projectRows } from "./projectRows.js";
 import { projectSheets } from "./projectSheets.js";
 import { workspaceMailIndex } from "./mailIndex.js";
 
@@ -112,7 +111,7 @@ function pathList(value, cap) {
  * The facts half of a workspace object. `sql` is the object's SQLite; `objects` is its key store
  * (`texStore/objects.js`), whose `objects` table the stale check joins.
  */
-export function workspaceFacts(sql, objects, { followsMoves = false, catalog = indexCatalog } = {}) {
+export function workspaceFacts(sql, objects, { followsMoves = false, catalog = indexCatalog, apps = appFacts } = {}) {
   for (const statement of SCHEMA) sql.exec(statement);
   if (all(sql.exec("SELECT 1 FROM pragma_table_info('ws_facts') WHERE name = 'place'")).length === 0) {
     sql.exec("ALTER TABLE ws_facts ADD COLUMN place TEXT");
@@ -199,7 +198,7 @@ export function workspaceFacts(sql, objects, { followsMoves = false, catalog = i
   }
 
   // A preview uses the same completeness rules as a repair, without updating the cache.
-  const work = projectWork(sql, objects);
+  const work = readBudget(sql, objects);
   function preview(note) {
     work.repair(note);
     const found = objects.get(note.key, {});
@@ -311,7 +310,6 @@ export function workspaceFacts(sql, objects, { followsMoves = false, catalog = i
   const unread = unreadNotes(sql);
   const index = projectIndex({ sql, objects, read, unread, sheets, isProject, work, filters: catalog.filters });
   const linksOfMove = moveLinks({ sql, index, unread, read, sweep: SWEEP_KEYS });
-  const table = projectRows({ sql, index, sheets, root: projectsRoot });
 
   return work.guard({
     queryNotes: queryFolderFacts({ sql, key: KEY, read, stale, parsed, sources: { sheets },
@@ -328,17 +326,10 @@ export function workspaceFacts(sql, objects, { followsMoves = false, catalog = i
     linkIndexCurrent: () => current() !== null,
     // A note's text changed or went (the object's `onPut` / `onDelete`, `workspaceStore.js`): its project id is read again.
     projectIndexNoted: index.noted,
-    // A lifecycle sheet's open steps changed (`lifecycleAsks.js`): the project beside it is read again.
-    projectStepsNoted: index.sheetNoted,
-    // A lifecycle sheet's save handed over (`serve.js`): its steps kept at the etag it wrote.
-    projectSheetSaved: sheets.saved,
-    // The sheets behind, for a check-in's sweep, and the row changes that flag it.
-    projectSheetStale: sheets.stale,
-    projectSheetsChanged: sheets.treeChanged,
     // `dates` and `dateGaps`: what a note's date properties are filled from (`dateFacts.js`).
     ...dateFactAsks({ sql, key: KEY, notes, current, catchUp, parsed, stale, read }),
-    // `projectIdNext`, `projectIds`, `projectIdFind`, `projectList`: the workspace's project id counter and its projects (`projectIdFacts.js`).
-    ...projectIdAsks({ sql, catalog, notes, parsed, stale, read, preview, work, index, sheets, table, root: projectsRoot }),
+    // What each app answers here (`apps/objectFacts.js`).
+    ...apps.start({ sql, catalog, notes, parsed, stale, read, preview, work, index, sheets, jobs: () => jobsFor(() => true).jobs }),
     // `positionNext`, `positionHeld`: the org chart's permanent position numbers (`positionNumbers.js`).
     ...positionNumberAsks({ sql, notes, stale, parsed, read }),
     // `botCard`: which bot a check-in is for, over every card here (`botCardFacts.js`, SUPA-365).
@@ -523,14 +514,14 @@ export function workspaceFacts(sql, objects, { followsMoves = false, catalog = i
      */
     jobs: (_fields, _sees, folderSees) => jobsFor(folderSees),
     folderSurvey: (_fields, _sees, folderSees) => folderSurvey(sql, folderSees),
-  });
+  }, apps.budgeted);
 }
 
 /**
  * The asks a workspace object answers itself. Every other ask is the control plane's. `forwarding` is answered from
  * the ledger copy beside these (`forwardingRows.js`), not from the notes.
  */
-export const OBJECT_FACT_ASKS = new Set(["queryNotes", "props", "links", "neighbors", "jobs", "folderSurvey", "forwarding", "dates", "dateGaps", "rememberZone", "appsOff", "mail", "projectIdNext", "positionNext", "positionHeld", "projectIds", "projectIdFind", "projectList", "workspaceIndex", "projectIndexParity", "areaProjects", "projectSheetsHeld", "botCard", "orgAreas"]);
+export const OBJECT_FACT_ASKS = new Set(["queryNotes", "props", "links", "neighbors", "jobs", "folderSurvey", "forwarding", "dates", "dateGaps", "rememberZone", "appsOff", "mail", "positionNext", "positionHeld", "botCard", "orgAreas", ...appFacts.asks]);
 
 /**
  * The asks the control plane's own readers make through the door (`ws.facts.rows`): unfiltered, like the control

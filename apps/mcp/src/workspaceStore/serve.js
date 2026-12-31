@@ -25,7 +25,7 @@ import { isPersonCall, servePersonCall } from "./personServe.js";
 import { isIndexCall, serveIndex } from "./serveIndexes.js";
 import { serveRedMainBoxes } from "./redMainBoxes.js";
 import { membersState, serveMembersCall } from "./serveMembers.js";
-import { projectOperation } from "./projectWork.js";
+import { appFacts } from "../apps/bindings/facts.js";
 import { admitAction } from "./sdkBudget.js";
 import { tellAppsOff } from "./appsOff.js";
 import { FactAskRefused, OBJECT_FACT_ASKS, OBJECT_FACT_ROW_ASKS } from "./facts.js";
@@ -75,15 +75,6 @@ const DECISION_CALLS = new Set(Object.values(DECISION_OPS));
 const CALL = "x-tex-call";
 
 const SCOPES = new Set(["private", "team"]);
-/** A sheet's save handed over is also the project index's (`projectSheets.js`, SUPA-310); never fails the hand-over. */
-function sheetHandedOver(store, fields) {
-  try {
-    store.facts?.projectSheetSaved?.({ path: fields.path, text: fields.text, etag: typeof fields.etag === "string" ? fields.etag : null, sealed: fields.sealed === true });
-  } catch {
-    // The index is derived: a missed save leaves that sheet behind, and the List reads it the old way.
-  }
-}
-
 function opOf(request) {
   try {
     return JSON.parse(decodeURIComponent(request.headers.get(CALL) ?? "null"))?.op ?? null;
@@ -252,7 +243,7 @@ function treeListing(store, fields) {
  * be behind the bucket's, and the control plane answers.
  */
 function answerFacts(store, fields) {
-  const admission = projectOperation(fields);
+  const admission = appFacts.charge(fields);
   if (admission && store.sdkBudget) {
     return store.sdkBudget.query(admission.op, fields.surface, () => readFacts(store, fields), admission);
   }
@@ -458,30 +449,14 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
       if (path === "" || !judge.sees({ path })) return Response.json({ served: true, outcome: null });
       return Response.json({ served: true, ...store.areaRoutines.runNow(path) });
     }
-    if (op === "ws.lifecycle.unreached") return Response.json(store.lifecycleAsks !== undefined && rows.home() === HOMES.OBJECT ? { served: true, unreached: store.lifecycleAsks.unreached(Array.isArray(fields.names) ? fields.names : []) } : { served: false }); // names only, no note read (`projects/lifecycleOwners.js`)
-    // Lifecycle steps in the bots' inboxes (`lifecycleAsks.js`): a sheet handed over, the sheets whose saves this
-    // object has not read, for a check-in's sweep (`orient/lifecycleSweep.js`), and the names with no inbox, for
-    // orient's health, each judged as a read is.
-    if (op === "ws.lifecycle.stale" || op === "ws.lifecycle.saved" || op === "ws.lifecycle.unknown") {
-      if (store.lifecycleAsks === undefined || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
-      const judge = judgeFor(rows, fields, store.members ?? null);
-      const sees = (path) => judge.sees({ path });
-      if (op === "ws.lifecycle.stale") return Response.json({ served: true, paths: [...new Set([...store.lifecycleAsks.stale(sees), ...(store.facts?.projectSheetStale?.(sees) ?? [])])] });
-      if (op === "ws.lifecycle.unknown") return Response.json({ served: true, unknown: store.lifecycleAsks.unknown(sees) });
-      const path = typeof fields.path === "string" ? fields.path : "";
-      if (path === "" || !sees(path)) return Response.json({ served: true, watched: false });
-      sheetHandedOver(store, fields);
-      return Response.json({ served: true, ...store.lifecycleAsks.saved({ path, text: fields.text }) });
+    // What an app answers here (`apps/objectFacts.js`), each path judged as a read is.
+    const answerOf = appFacts.op(op);
+    if (answerOf !== null) {
+      if (rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
+      let judge = null;
+      return Response.json(answerOf(store, fields, (path) => (judge ??= judgeFor(rows, fields, store.members ?? null)).sees({ path })));
     }
-    // A sheet's save is also a lifecycle's (`lifecycleAsks.js`), whatever the form watch makes of it; never fails it.
-    if (op === "ws.form.saved" && rows.home() === HOMES.OBJECT) sheetHandedOver(store, fields);
-    if (op === "ws.form.saved" && store.lifecycleAsks !== undefined && rows.home() === HOMES.OBJECT) {
-      try {
-        store.lifecycleAsks.saved({ path: fields.path, text: fields.text });
-      } catch {
-        console.log(JSON.stringify({ event: "lifecycle_asks_failed" }));
-      }
-    }
+    if (op === "ws.form.saved" && rows.home() === HOMES.OBJECT) appFacts.sheetSaved(store, fields);
     // A sheet's save and a Tex session's mark, for form wakes (`formRows.js`): only on a workspace whose notes live here.
     if (op === "ws.form.saved" || op === "ws.form.own") {
       if (store.formRows === undefined || rows.home() !== HOMES.OBJECT) {
