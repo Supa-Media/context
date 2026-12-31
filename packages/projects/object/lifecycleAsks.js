@@ -264,6 +264,8 @@ export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned 
     /** The soonest due open step of the sheet at a path, and the one that has waited longest. */
     nextDue: answered.nextDue,
     firstOpen: answered.firstOpen,
+    /** What a step asks a person, from its sheet's rows; null leaves it to `ownSteps.js` `lifecycleRequest`. */
+    request: answered.request,
     treeChanged({ paths } = {}) {
       if (paths === null || (Array.isArray(paths) && paths.some(touchesLifecycle))) sweepDue = true;
       if (Array.isArray(paths)) stepsHere.moved();

@@ -8,7 +8,7 @@
  */
 
 import { projectOfLifecycle, stepsOfRows } from "../rules/lifecycleSteps.js";
-import { LIFECYCLE_THREAD } from "./ownSteps.js";
+import { LIFECYCLE_THREAD, stepInteraction } from "./ownSteps.js";
 import { askOf } from "./stepRouting.js";
 
 /** Sheets read at once, the first time every sheet's names are asked for. */
@@ -54,7 +54,7 @@ export function stepsNow({ rows, sheets, routing, inbox, files, asked, moved, ro
     return projectOfLifecycle(path, folders.list);
   }
 
-  /** What the sheet `noteId` says now, `{asks, unknown}`, or null where its rows can't answer. */
+  /** What the sheet `noteId` says now, `{asks, unknown, requests}`, or null where its rows can't answer. */
   function said(noteId, found) {
     const row = rows.byNoteId?.(noteId);
     if (sheets === null || typeof row?.path !== "string") return null;
@@ -75,6 +75,10 @@ export function stepsNow({ rows, sheets, routing, inbox, files, asked, moved, ro
       version,
       path: row.path,
       asks: latest.asks.map((ask) => ({ ...of, ...Object.fromEntries(Object.entries(ask).map(([name, value]) => [name, text(value)])) })).sort(byStep),
+      requests: latest.own.map(({ step, person, role }) => {
+        const { key: thread, body, expects } = stepInteraction(step, role, person);
+        return { thread, person, topic: text(body), expects };
+      }),
       unknown: latest.unknown.map(({ step, name }) => ({ ...of, step: step.id, name: text(name.slice(0, 80)), step_name: text(step.step.slice(0, 120)) })),
     };
     held.set(noteId, kept);
@@ -92,6 +96,12 @@ export function stepsNow({ rows, sheets, routing, inbox, files, asked, moved, ro
     asks(noteId) {
       const kept = said(noteId);
       return kept === null ? null : begun(noteId, kept.path, kept.asks);
+    },
+    /**
+     * What the open step kept under `thread` asks `person`, `{topic, expects}`, or null where its rows can't
+     * answer or ask them nothing. One who owns and approves a step is asked the last, as `keepOwnSteps` keeps it. */
+    request(noteId, thread, person) {
+      return said(noteId)?.requests.findLast((each) => each.thread === thread && each.person === person) ?? null;
     },
     /** Every name an open step waits on that reaches no inbox, as the table's rows; `other(noteId)` answers for a sheet whose rows can't. */
     unreached(other) {

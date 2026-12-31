@@ -66,6 +66,8 @@ export function stepsAnswered({ db, rows, steps = null, on = () => false }) {
       if (asks === null) return all(db.exec("SELECT step_name, owner FROM ws_lifecycle_asks WHERE path = ? ORDER BY since, step LIMIT 1", path))[0];
       return asks.sort((a, b) => (a.since ?? Number.MAX_VALUE) - (b.since ?? Number.MAX_VALUE))[0];
     },
+    /** What a person's ask kept under a step's thread says (`projectAsks.js`), or null where the rows don't answer. */
+    request: (row) => (on() ? steps.request(row.note_id, row.thread, row.owed_by) : null),
     /** The names open steps wait on that reach no inbox, by sheet and step, at most 200. */
     unreached() {
       // full-scan-ok: one row a name that reaches no inbox, at most 200.

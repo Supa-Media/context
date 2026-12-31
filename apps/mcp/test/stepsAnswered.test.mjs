@@ -7,18 +7,28 @@
  * what a sheet said past its save, its project being parked, a move, new rules or a renamed projects folder; tell of a
  * sheet whose rows can't answer as if it asked nobody; leave a step to nobody, or its sheet unread, when its
  * owner's delegate changed; read one again for a step handed over; lose a name with its folder; take the first step for the soonest due or the longest waiting; leave a project's
- * row on the tables.
+ * row, or what Needs you tells, on the tables.
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { appAsks } from "../src/apps/bindings/asks.js";
+import { appDb } from "../src/apps/objectDb.js";
 import { stepsNow } from "../src/projects/objectRules.js";
+import { serveMailRowAsk } from "../src/workspaceStore/mailRows/reads.js";
 import { A, B, GRAPH, OWNERS, world } from "./stepsWorld.mjs";
 
-const TABLES = ["ws_lifecycle_asks", "ws_lifecycle_unknown"];
+const TABLES = ["ws_lifecycle_asks", "ws_lifecycle_unknown", "ws_step_requests"];
 const STEPS = { CONTEXT_LIFECYCLE_ROWS: "steps", CONTEXT_LIFECYCLE_PINNED: "on", CONTEXT_LIFECYCLE_WAITING_ON: "on" };
 const DUE = Date.parse("2026-12-08T15:00:00Z");
 const DONE = Date.parse("2026-12-06T15:00:00Z");
+
+/** What each open step asks a person, as Needs you is told it. */
+function requested({ store, kept }) {
+  const { app } = store.apps.of("projects");
+  return kept("ws_obligations").filter((row) => row.receipt === null && row.owed_by.startsWith("@"))
+    .map((row) => appAsks.of(row.thread).says({ db: appDb(store.sql), props: () => null, app: () => app }, row));
+}
 
 /** Everything the app tells of its open steps. */
 function told({ lifecycleAsks: asks, store, kept }) {
@@ -36,6 +46,7 @@ function told({ lifecycleAsks: asks, store, kept }) {
     due: [A, B].map((path) => asks.nextDue(path)?.due ?? null),
     open: [A, B].map((path) => asks.firstOpen(path)?.step_name),
     unknown: asks.unknown(),
+    requests: requested({ store, kept }),
   }));
 }
 
@@ -56,15 +67,36 @@ test("the rows answer every question as the tables do, and with the tables empty
   assert.deepEqual([off.waiting, off.due, off.open, off.unknown.map(({ name }) => name)], [["aide", "keeper"], [DUE, null], ["Check, twice", "Build it"], ["Nobody Here"]]);
   assert.equal(off.lines.find((line) => line.bot === "keeper" && line.note === A).lifecycle.since, DONE);
   assert.match(off.handed[1].relay, /Check, twice/);
+  assert.deepEqual(off.requests.map(({ request }) => request).sort(), ["Check, twice — Try it", "Look — Look at it"]);
   forget(w);
   assert.deepEqual(told(w), off);
+});
+
+test("Needs you tells a person what their step asks, from the rows", async (t) => {
+  const w = await both(t, { CONTEXT_MAIL_ROWS: "on" });
+  forget(w);
+  const { you } = serveMailRowAsk(w.store, { ask: "asks", userId: "acct-ben", handles: ["@ben"] }, { sees: () => true }, { now: Date.now(), leftFirst: true });
+  assert.deepEqual(you.filter((ask) => ask.note === A).map(({ interaction }) => [interaction.key, interaction.body, interaction.expects]), [["lifecycle:look", "Look — Look at it", "work"]]);
+});
+
+test("of two people one step asks, each is told their own, and one it asks twice the approval", async (t) => {
+  const sheet = OWNERS.replace("verification,@ben,,", "verification,@ben,@nora,").replace("verification,Nora Quill,Keeper; Nobody Here", "verification,@ben,@ben");
+  const asked = async (env) => {
+    const w = await both(t, env);
+    await w.save(A, sheet, "a2");
+    if (env === undefined) forget(w);
+    return told(w).requests;
+  };
+  const rows = await asked();
+  assert.deepEqual(rows, await asked({ CONTEXT_LIFECYCLE_ROWS: "on" }));
+  assert.deepEqual(rows.map(({ request, expects }) => `${request}: ${expects}`).sort(), ["Check, twice — Try it: approval", "Look — Look at it: approval", "Look — Look at it: work"]);
 });
 
 test("with the switch off the tables answer alone", async (t) => {
   const w = await both(t, { CONTEXT_LIFECYCLE_ROWS: "on" });
   forget(w);
   const now = told(w);
-  assert.deepEqual([now.waiting, now.due, now.open, now.unknown, now.pinned.flat(2)], [[], [null, null], [null, null], [], []]);
+  assert.deepEqual([now.waiting, now.due, now.open, now.unknown, now.pinned.flat(2), now.requests], [[], [null, null], [null, null], [], [], [null, null]]);
 });
 
 test("a save and a parked project are told at once", async (t) => {

@@ -13,7 +13,7 @@ import { stepInteraction } from "./ownSteps.js";
 import { PROJECT_META } from "./lifecycleAskSchema.js";
 
 const LOOKED_AT = 10;
-const AGAIN_MS = 6 * 60 * 60_000;
+const AGAIN_MS = 60 * 60_000;
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 const key = (...parts) => parts.map(told).join("\u0000");
 
@@ -73,7 +73,7 @@ export function stepsKept({ db, rows, steps, carry, resting, rules, enabled, now
 
   // The look over every sheet: where it stands, what it has counted, and when the next may start. Kept in the table, as an
   // object that restarts often would never get past the first few.
-  const LOOK = "steps_look";
+  const LOOK = "steps_look_2"; // Named anew where what a look finds or mends changed, so the next starts at once.
   const NEW = { after: "", notBefore: 0, sheets: 0, same: 0, unsure: 0 };
   let look = null;
   function lookNow() {
