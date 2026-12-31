@@ -12,6 +12,9 @@
  *    `noted(key, change)`, inside the write that stored `key`: only mark what to do, never read or write a note there;
  *    `saved({noteId, path}, change)`, after every other watcher, once a note's text changed;
  *    `treeChanged(change)`, once rows moved, landed or went;
+ *    `rowsChanged({sheet, noteId, path, rebuilt, added, changed, removed})`, once a save changed the rows of a CSV file
+ *    the app declared (`workspaceStore/sheetIndex.js`). `rebuilt` rows were read for the first time or again: announce
+ *    nothing about them;
  *    `switched()`, once an app was turned on or off here (`workspaceStore/appsOff.js`).
  *
  * An app's failure in one of those is a code in the log and never fails the save, the move or another app's hook.
@@ -35,14 +38,15 @@ export function objectApps(apps, log = (line) => console.log(JSON.stringify(line
   /** What an app's `start` returned, or null before the object started it. */
   const of = (id) => started.find((app) => app.id === id)?.hooks ?? null;
 
-  const each = (hook) => (...said) => {
-    for (const { id, hooks } of started) {
-      try {
-        hooks?.[hook]?.(...said);
-      } catch (error) {
-        log({ event: "object_app_failed", app: id, hook, reason: String(error?.name ?? "Error") });
-      }
+  const tell = ({ id, hooks }, hook, said) => {
+    try {
+      hooks?.[hook]?.(...said);
+    } catch (error) {
+      log({ event: "object_app_failed", app: id, hook, reason: String(error?.name ?? "Error") });
     }
+  };
+  const each = (hook) => (...said) => {
+    for (const app of started) tell(app, hook, said);
   };
 
   /** The first app's answer that isn't null. */
@@ -81,6 +85,11 @@ export function objectApps(apps, log = (line) => console.log(JSON.stringify(line
     pinned: (bot, noteId) => started.flatMap(({ hooks }) => hooks?.pinned?.(bot, noteId) ?? []),
     atRest(bot, paths) {
       for (const { hooks } of started) hooks?.atRest?.(bot, paths);
+    },
+    /** Told to the app whose file it is, and to no other. */
+    rowsChanged(id, change) {
+      const app = started.find((each) => each.id === id);
+      if (app) tell(app, "rowsChanged", [change]);
     },
     switched: each("switched"),
     noted: each("noted"),

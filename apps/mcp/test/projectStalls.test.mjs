@@ -170,8 +170,8 @@ test("off: nothing is read or sent, a project still has its holder, and back on 
   at(Date.parse("2026-12-06T13:01:00Z"));
   watch.run();
   assert.equal(told.length, 1);
-  assert.equal(apps.told(["projects"]), true);
-  assert.equal(apps.told(["projects"]), false, "the same again");
+  assert.deepEqual(apps.told(["projects"]), ["projects"]);
+  assert.deepEqual(apps.told(["projects"]), [], "the same again");
   assert.equal(watch.wake(), null);
   // An hour past the first alert and past the second project's step: no escalation and no new alert.
   at(Date.parse("2026-12-06T14:30:00Z"));
@@ -217,15 +217,15 @@ test("an app nobody spoke of is at its default, and a list that is no list of na
 test("told an app is on when it always was, no due work is passed over; an app that starts off is off until told", { skip }, () => {
   const { sql } = durableSqlite();
   const apps = appsOff(sql, { now: () => 500, offAtFirst: (app) => app === "quiet" });
-  assert.equal(apps.told([], ["projects"]), false, "nothing changed");
+  assert.deepEqual(apps.told([], ["projects"]), [], "nothing changed");
   assert.equal(apps.isOn("projects"), true);
   assert.equal(apps.onSince("projects"), 0);
   assert.equal(apps.isOn("quiet"), false);
-  assert.equal(apps.told(["quiet"], ["projects"]), false, "off already");
-  assert.equal(apps.told([], ["projects", "quiet"]), true);
+  assert.deepEqual(apps.told(["quiet"], ["projects"]), [], "off already");
+  assert.deepEqual(apps.told([], ["projects", "quiet"]), ["quiet"]);
   assert.deepEqual([apps.isOn("quiet"), apps.onSince("quiet")], [true, 500]);
-  assert.equal(apps.told(["projects"], ["quiet"]), true);
-  assert.equal(apps.told([], ["quiet", "projects"]), true);
+  assert.deepEqual(apps.told(["projects"], ["quiet"]), ["projects"]);
+  assert.deepEqual(apps.told([], ["quiet", "projects"]), ["projects"]);
   assert.equal(apps.onSince("projects"), 500);
   assert.equal(apps.told(["projects"], ["projects"]), null, "both at once is no answer");
   // Kept as told, whatever the default becomes: a workspace on before its app starts off stays on.
