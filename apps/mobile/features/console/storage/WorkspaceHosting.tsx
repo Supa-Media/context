@@ -75,8 +75,8 @@ function ExistingChoice({ workspaceId, cloud, message }: {
       await host(workspaceId);
     } catch (error) {
       const status = error instanceof Error && "hostingStatus" in error && error.hostingStatus;
-      const native = error instanceof Error && "macOpen" in error;
-      fail(native ? "Context approved the workspace, but this Mac couldn’t open it. Check Workspaces on This Mac in the Context menu." :
+      const native = error instanceof Error && "macPairing" in error;
+      fail(native ? "This Mac couldn’t finish setup. Keep Context in front and try again. If it fails, reconnect this Mac with the owner’s account." :
         status === 409 ? "Only an empty workspace without a cloud plan or existing storage can move here." :
         status === 403 ? "The primary owner must set up this Mac." :
         "Couldn’t start Local Server. Context couldn’t confirm workspace approval. Try again.");

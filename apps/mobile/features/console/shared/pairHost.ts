@@ -16,6 +16,6 @@ export async function pairHost(
   try {
     await host(workspaceId, approval);
   } catch {
-    throw Object.assign(new Error("Local window unavailable"), { macOpen: true });
+    throw Object.assign(new Error("Mac pairing failed"), { macPairing: true });
   }
 }
