@@ -47,6 +47,8 @@ export const projectFacts = Object.freeze({
           projectStepsNoted: sheetNoted(index),
           // A lifecycle sheet's save handed over (`serve.js`): its steps kept at the etag it wrote.
           projectSheetSaved: sheets.saved,
+          // Where its sheets are read from: the row index, or null for what `projectSheetSaved` kept.
+          projectSheetRows: sheets.readRows,
           // The sheets behind, for a check-in's sweep, and the row changes that flag it.
           projectSheetStale: sheets.stale,
           projectSheetsChanged: sheets.treeChanged,

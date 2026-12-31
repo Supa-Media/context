@@ -72,6 +72,9 @@ function start(host) {
     // A step ask to a seat dark over 2 hours is relayed once to its manager; `LIFECYCLE_DARK_RELAY = "off"` is the rollback switch (SUPA-301).
     dark: { seats: () => db.seats(), lastCheck: (bot) => inbox()?.lastCheck?.(bot) ?? null, enabled: () => env?.LIFECYCLE_DARK_RELAY !== "off" },
   });
+  // `CONTEXT_LIFECYCLE_ROWS = "on"` reads each sheet's steps from its rows in the row index (off by default). Both are
+  // kept at every save, so turning it on or off changes only which is read (`projectSheets.js`).
+  facts.projectSheetRows?.(env?.CONTEXT_LIFECYCLE_ROWS === "on" ? (noteIds, withRows) => host.sheetsWhole("lifecycle", noteIds, withRows) : null);
   app.projectHandoff = projectHandoffOn(env);
   app.projectHolders = projectHolders(db, {
     facts,

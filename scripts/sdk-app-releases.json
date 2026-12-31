@@ -6,6 +6,7 @@
     { "version": "0.1.0", "schemaVersion": 1, "indexes": { "workspace": 1, "controller": 1, "list": 1 } },
     { "version": "0.2.0", "schemaVersion": 2, "indexes": { "workspace": 1, "controller": 1, "list": 1 }, "bindings": { "folder": "list", "controller": "controller" } },
     { "version": "0.3.0", "schemaVersion": 3, "indexes": { "workspace": 1, "controller": 1, "list": 1, "lifecycle": 1 }, "bindings": { "folder": "list", "controller": "controller" } },
-    { "version": "0.4.0", "schemaVersion": 4, "indexes": { "workspace": 1, "controller": 1, "list": 1, "lifecycle": 2 }, "bindings": { "folder": "list", "controller": "controller" } }
+    { "version": "0.4.0", "schemaVersion": 4, "indexes": { "workspace": 1, "controller": 1, "list": 1, "lifecycle": 2 }, "bindings": { "folder": "list", "controller": "controller" } },
+    { "version": "0.5.0", "schemaVersion": 5, "indexes": { "workspace": 1, "controller": 1, "list": 1, "lifecycle": 3 }, "bindings": { "folder": "list", "controller": "controller" } }
   ]
 }

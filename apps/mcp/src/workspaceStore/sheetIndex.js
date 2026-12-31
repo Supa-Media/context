@@ -295,6 +295,23 @@ export function sheetIndex(sql, { catalog, isOn = () => true, together = (work) 
     return places;
   }
 
+  /**
+   * Of an app's files by ID, those kept whole, no row left out, each with its version: a Map of `{etag}`, and with
+   * `withRows` its rows in the file's order. For an app that found the files and judged who may see them itself, and
+   * holds the version against the file's own: nothing here says a file is where it was, or that it is up to date.
+   */
+  function whole(app, id, noteIds, withRows = false) {
+    const found = catalog.all.find((each) => each.key === `${app}/${id}`);
+    if (found === undefined) throw new TypeError("No such sheet");
+    const kept = new Map();
+    if (noteIds.length === 0 || !isOn(app)) return kept;
+    schema();
+    for (const file of all(sql.exec("SELECT note_id, etag FROM ws_sheet_files WHERE note_id IN (SELECT value FROM json_each(?)) AND sheet = ? AND version = ? AND state = 'ok' AND bad IS NULL", JSON.stringify(noteIds), found.key, found.sheet.version))) {
+      kept.set(file.note_id, { etag: file.etag, ...(withRows ? { rows: rowsOf(file.note_id) } : {}) });
+    }
+    return kept;
+  }
+
   /** Whether a file the reader may see waits to be read. */
   function behind(found, files, sees) {
     const late = files === undefined ? [...waiting.keys()] : files.filter((noteId) => waiting.has(noteId));
@@ -393,7 +410,7 @@ export function sheetIndex(sql, { catalog, isOn = () => true, together = (work) 
     sql.exec("UPDATE ws_sheet_files SET version = 0 WHERE sheet IN (SELECT value FROM json_each(?)) AND NOT EXISTS (SELECT 1 FROM ws_rows r WHERE r.note_id = ws_sheet_files.note_id AND r.gone = 0 AND r.kind = 'file' AND r.etag = ws_sheet_files.etag)", JSON.stringify(catalog.all.filter(({ app }) => apps.includes(app.id)).map(({ key }) => key)));
   }
 
-  return { saved, rows, flagged, stale, treeChanged, switched };
+  return { saved, rows, whole, flagged, stale, treeChanged, switched };
 }
 
 

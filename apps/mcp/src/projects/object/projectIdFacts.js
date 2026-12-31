@@ -210,10 +210,11 @@ export function projectIdAsks({ db, notes, parsed, stale, read, propertiesOf, wo
     let untold = 0;
     let bytes = PROJECT_BYTES;
     let lookups = 10_000;
+    const read = new Map();
     const out = projects.map((project) => {
       if (/^archive\//i.test(project.path)) return project;
       if ((lookups -= project.path.split("/").length + 1) < 0) throw new ReadLimit();
-      const lifecycle = sheets.lifecycleOf(project.path, sees);
+      const lifecycle = sheets.lifecycleOf(project.path, sees, read);
       if (lifecycle === null) {
         untold += 1;
         return project;
