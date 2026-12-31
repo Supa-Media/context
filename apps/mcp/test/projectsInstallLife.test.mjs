@@ -99,6 +99,8 @@ for (const [name, record] of [["a new install", null], ...RELEASED.map((each) =>
       const untouched = [about("comet"), about("opened"), "projects/comet/lifecycle.csv", "projects/opened/lifecycle.csv", "areas/plain.md"];
       const words = () => Promise.all(untouched.map(async (path) => await w.read(path)));
       const before = await words();
+      const counter = () => w.store.sql.exec("SELECT v FROM ws_project_ids WHERE k = 'last'").toArray()[0]?.v;
+      assert.equal(counter(), 5);
 
       // Off, and everything a person can still do to a project.
       await turn(false);
@@ -119,6 +121,7 @@ for (const [name, record] of [["a new install", null], ...RELEASED.map((each) =>
       assert.deepEqual(saved.apps.projects, CURRENT);
       assert.ok(saved.disabled.includes("context-meetings") && !saved.disabled.includes("context-app-projects"));
       assert.deepEqual(await words(), before, "turning it on writes nothing");
+      assert.equal(counter(), 5, "the last number given out is kept");
       assert.deepEqual(await permissions(), rules);
 
       // The owner's pass numbers what was made.
@@ -146,7 +149,7 @@ for (const [name, record] of [["a new install", null], ...RELEASED.map((each) =>
       assert.ok(stalled(fell + 1).includes(about("made")));
       assert.equal((await w.tool("write", { action: "open_project", args: { slug: "later", title: "Later", priority: "P2", builder: "Forge" } })).isError, false);
       await w.settled();
-      assert.ok(!ids.includes(idIn(await w.read(about("later")))));
+      assert.equal(idIn(await w.read(about("later"))), "ALICE-11", "the next number, neither one that is held nor the deleted project's");
     }));
 }
 

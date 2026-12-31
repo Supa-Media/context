@@ -102,7 +102,7 @@ and up only with the reason in the same pull request.
 
 With Projects turned off, a run of its stall alerts reads one row, from about
 4,400. An edit costs the same as with it on, because it still keeps the
-project's ID and its lifecycle's history.
+project's ID, its lifecycle's history and the index up to date.
 
 ## The whole life of an install is one test
 
