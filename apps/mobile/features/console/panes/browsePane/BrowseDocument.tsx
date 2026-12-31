@@ -63,7 +63,7 @@ import { useMeetingSlot } from "../../meetingPage/useMeetingSlot";
 import { ownPersonalContext } from "../../identity";
 import { isHistoryView } from "../../files/ledgerDownload";
 import { HistoryFileView } from "../../../tex/history/HistoryFileView";
-import { useSeatIO } from "../../files/folderPage/areas/useSeatIO";
+import { useSeatIO } from "../../files/folderPage/organization/useSeatIO";
 import { useFlagOnceKnown } from "../../../flags/useFlag";
 import { useBotRunIO } from "../../files/folderPage/areas/useBotRunIO";
 

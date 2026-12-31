@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { SourcesPanel } from "../settings/panels/SourcesPanel";
-import { MeetingsPanel } from "../settings/panels/MeetingsPanel";
+import { MeetingsPanel as MeetingsToday } from "../settings/panels/MeetingsPanel";
+import { eitherPart } from "../../meetings/rebuiltViews";
 import { MeaningSearchCardView } from "../search/MeaningSearchCard";
 import type { CheckoutOutcome } from "@context/shared";
 import { OverviewPanel } from "../settings/panels/OverviewPanel";
@@ -32,6 +33,8 @@ import { LeftBehindNotice } from "../storage/handoff/LeftBehindNotice";
 import { HandoffCard } from "../storage/handoff/HandoffCard";
 import type { SetupAgent } from "../../agentSetup/guides";
 import { DownloadRow } from "../settings/DownloadRow";
+
+const MeetingsPanel = eitherPart(MeetingsToday, (views) => views.MeetingsPanel);
 
 /**
  * A context's settings: its bucket, its credentials, and its ingestion rules.

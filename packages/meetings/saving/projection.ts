@@ -3,6 +3,7 @@ import {
   normalizeTitle as normalizeMeetingTitle,
 } from "../src/session.js";
 import { MEETING_TRANSITIONS, WATCH_FLAG_LABEL_MAX } from "../src/protocol.js";
+import { normalizeProject } from "../src/project.js";
 import { hasNothingCaptured } from "./state";
 import type { TranscribesAt } from "@context/sdk/recordings";
 import type {
@@ -306,6 +307,13 @@ export function applyMeetingEvent(
         ...projection,
         session: { ...session, title: normalizeMeetingTitle(event.title) },
       };
+
+    case "project": {
+      const project = normalizeProject(event.project);
+      // Not an ID is no answer, and the same one again changes nothing.
+      if ((event.project !== null && project === null) || project === (session.project ?? null)) return projection;
+      return { ...projection, session: { ...session, project } };
+    }
 
     case "attendee": {
       // Additive, and de-duplicated on the pair that identifies a person. Two

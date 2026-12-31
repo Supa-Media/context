@@ -11,7 +11,7 @@ import { TextField } from "../../../../design/components/Input";
 import { Text } from "../../../../design/components/Text";
 import { radii, space } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
-import type { Card } from "./seat";
+import type { Card } from "../areas/seat";
 
 /** One answer of a few (`radio`) or one toggle of a set (`checkbox`), drawn as a chip. */
 export function Chip({

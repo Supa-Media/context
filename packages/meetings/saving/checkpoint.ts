@@ -13,6 +13,8 @@ export interface MeetingCheckpoint {
   path: string;
   /** The title the note was first written under. */
   title: string;
+  /** The project the note was first written with, so one set since is written at the end, and one set in the note stays. */
+  project?: string;
   /** When this device last saved the note, in epoch milliseconds. */
   at?: number;
   /** Reconstruct the last machine-written transcript before accepting late chunks. */
@@ -49,8 +51,8 @@ export interface CheckpointAttempt {
 export const resendable = (etag: string | undefined): etag is string => etag !== undefined && etag.startsWith("c2.");
 
 /** What the note holds once `attempt` has landed. */
-export function settledAs({ path, title, at }: MeetingCheckpoint, { segmentIds, segmentWords, flagOffsets }: CheckpointAttempt): MeetingCheckpoint {
-  return { path, title, segmentIds, segmentWords, flagOffsets, settled: true, ...(at === undefined ? {} : { at }) };
+export function settledAs({ path, title, project, at }: MeetingCheckpoint, { segmentIds, segmentWords, flagOffsets }: CheckpointAttempt): MeetingCheckpoint {
+  return { path, title, ...(project === undefined ? {} : { project }), segmentIds, segmentWords, flagOffsets, settled: true, ...(at === undefined ? {} : { at }) };
 }
 
 const strings = (value: unknown): value is string[] => Array.isArray(value) && value.every((each) => typeof each === "string");
@@ -71,7 +73,7 @@ function parseAttempt(value: unknown): CheckpointAttempt | null {
  */
 export function parseCheckpoint(value: unknown): MeetingCheckpoint | null {
   if (typeof value !== "object" || value === null) return null;
-  const { path, title, at } = value as Record<string, unknown>;
+  const { path, title, project, at } = value as Record<string, unknown>;
   if (typeof path !== "string" || path === "" || safeNotePath(path) !== path || !isNotePath(path)) return null;
   if (typeof title !== "string") return null;
   const segmentIds = "segmentIds" in value && Array.isArray(value.segmentIds) &&
@@ -85,5 +87,5 @@ export function parseCheckpoint(value: unknown): MeetingCheckpoint | null {
   const sent = (value as { trying?: unknown }).trying;
   const trying = parseAttempt(sent);
   const settled = (value as { settled?: unknown }).settled === true && sent === undefined;
-  return { path, title, ...(settled ? { settled } : {}), ...(trying ? { trying } : {}), ...(flagOffsets ? { flagOffsets } : {}), ...(segmentWords ? { segmentWords } : {}), ...(segmentIds ? { segmentIds } : {}), ...(typeof at === "number" && Number.isFinite(at) ? { at } : {}) };
+  return { path, title, ...(typeof project === "string" ? { project } : {}), ...(settled ? { settled } : {}), ...(trying ? { trying } : {}), ...(flagOffsets ? { flagOffsets } : {}), ...(segmentWords ? { segmentWords } : {}), ...(segmentIds ? { segmentIds } : {}), ...(typeof at === "number" && Number.isFinite(at) ? { at } : {}) };
 }

@@ -25,7 +25,7 @@ import type { PropertyChanges } from "../useFolderPage";
 import { AreaPanel, type AreaPanelProps } from "./AreaPanel";
 import { AreasChart } from "./AreasChart";
 import { AreasList } from "./AreasList";
-import { SeatDialog } from "./SeatDialog";
+import { SeatDialog } from "../organization/SeatDialog";
 import { SeatMenu } from "./SeatMenu";
 import { seatMenuModel, type SeatMenuId } from "./seatMenuParts";
 import type { Listings } from "../../data/useDataWorkspace";
