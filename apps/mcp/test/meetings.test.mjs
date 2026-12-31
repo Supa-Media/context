@@ -145,6 +145,7 @@ import { runMeetingFolderChecks } from "./meetings/folder.test.mjs";
 import { runMeetingTranscribingChecks } from "./meetings/transcribing.test.mjs";
 import { runMeetingTitleCollisionChecks } from "./meetings/titleCollision.test.mjs";
 import { runMeetingLateFinalizeChecks } from "./meetings/lateFinalize.test.mjs";
+import { runMeetingTurnedOffChecks } from "./meetings/turnedOff.test.mjs";
 
 /**
  * This file used to hold every one of these checks directly, in one
@@ -173,4 +174,5 @@ export async function runMeetingChecks(check) {
   await runMeetingTitleCollisionChecks(check, harness);
   await runMeetingLateFinalizeChecks(check, harness);
   harness.restoreAll();
+  await runMeetingTurnedOffChecks(check);
 }
