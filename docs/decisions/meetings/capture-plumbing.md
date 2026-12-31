@@ -201,9 +201,13 @@ transcription is turned off or somebody signs out. A recording that could not be
 recovered keeps its protected copy for the next try; when the protected name
 could not be made, nothing ever read the cache one, so it goes too. A file a
 recorder has open is not taken (`openInputs`), so a meeting or a spoken message
-in progress is safe, except by signing out, which takes everything. Open files
+in progress is safe, except by signing out, which takes everything of
+that person's. Open files
 are matched by name, because iOS lists `/private/var/…` for what a recorder
-calls `/var/…`. This is proven against a fake phone (`recordingsLive/leftovers.test.ts`),
+calls `/var/…`. On Android the cache file is the only copy of a meeting's open
+clip, so it stays while any marker names it, whoever's meeting it is; what no
+marker names is a spoken message a crash cut off, and goes. This is proven
+against a fake phone (`recordingsLive/leftovers.test.ts`),
 not on a real one.
 
 The checks are `rotation reopens the microphone without waiting for the

@@ -10,7 +10,7 @@ import {
 import { chunkIdFor } from "../chunks.js";
 import { protect, recover, isCloudWav } from "./activeWav";
 import { sweepLeftovers } from "./recordingFiles";
-import { pendingIndex, recoverAndroid, removePending, stage } from "./androidFile";
+import { pendingFile, pendingIndex, recoverAndroid, removePending, stage } from "./androidFile";
 import { WAV_MIME } from "../wav";
 
 /**
@@ -144,6 +144,22 @@ export function createExpoSpool({
   }
 
   const live = new Set<string>();
+  /**
+   * Every account's, in Meetings' folder and in every other recording's (`connectNativeDriver`): the recorder writes them
+   * all to one cache, and a file somebody else still needs is not this one's to clear.
+   */
+  function androidMeetings(): ReadonlySet<string> {
+    const names = new Set<string>();
+    for (const top of new Directory(Paths.document).list()) {
+      if (!(top instanceof Directory) || !/^(meeting-audio$|recordings-)/.test(top.name)) continue;
+      for (const dir of top.list()) if (dir instanceof Directory) for (const item of dir.list()) {
+        const name = item instanceof File && pendingFile(item);
+        if (name) names.add(name);
+      }
+    }
+    return names;
+  }
+
   function recoverAll(elsewhere?: ReadonlySet<string>) {
     const account = currentAccount();
     if (!account || !root().exists) return;
@@ -209,7 +225,7 @@ export function createExpoSpool({
     async restore(elsewhere?: ReadonlySet<string>) {
       try { recoverAll(elsewhere); }
       // Last: what is recovered is read from its protected copy, and what could not be stays there for the next try.
-      finally { sweepLeftovers(); }
+      finally { sweepLeftovers(false, androidMeetings); }
     },
 
     keep(placement, source: SpoolSource, epoch) {
@@ -280,7 +296,7 @@ export function createExpoSpool({
       const directory = meetingDirectory(meetingId);
       if (directory.exists) clear(directory);
       // Tried again at the next launch: a file here may be another meeting's, so it never holds up this discard.
-      sweepLeftovers();
+      sweepLeftovers(false, androidMeetings);
       if (directory.exists) throw Error("Removal pending");
       spoolChanged();
     },
@@ -298,7 +314,7 @@ export function createExpoSpool({
     },
 
     forgetAll(account, cloudOnly = false) {
-      const elsewhere = sweepLeftovers(!cloudOnly);
+      const elsewhere = sweepLeftovers(!cloudOnly, androidMeetings);
       if (account === null) return { left: elsewhere };
       if (cloudOnly) {
         let left = elsewhere;

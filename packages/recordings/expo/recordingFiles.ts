@@ -2,6 +2,7 @@ import { Directory, File, Paths } from "expo-file-system";
 
 /** Where an iPhone's `expo-audio` writes: `<caches>/ExpoAudio/recording-<uuid>`. */
 const RECORDING_DIR = "ExpoAudio";
+const ANDROID_DIR = "Audio";
 
 /** The recorders this app holds right now, a meeting's and a spoken message's. Their files are not leftovers. */
 export const openInputs = new Set<{ readonly uri: string | null }>();
@@ -9,7 +10,7 @@ export const openInputs = new Set<{ readonly uri: string | null }>();
 const nameOf = (uri: string) => uri.slice(uri.lastIndexOf("/") + 1);
 
 /**
- * Delete the sound an earlier run left where an iPhone records, and answer how much would not go.
+ * Delete the sound an earlier run left where a phone records, and answer how much would not go.
  *
  * An iPhone meeting's file has two names: this one, and a protected one beside the meeting's clips
  * (`expo/activeWav.ts`), made before the first word. A crash leaves both. Recovery reads only the protected one, and
@@ -19,16 +20,25 @@ const nameOf = (uri: string) => uri.slice(uri.lastIndexOf("/") + 1);
  * A file in use is told by its name, never its whole address: iOS lists `/private/var/…` for what a recorder calls
  * `/var/…`, and a mismatch would delete the meeting being recorded. `everything` takes the open ones too: signing out.
  *
- * Android writes elsewhere, and its files are named by their markers (`expo/androidFile.ts`).
+ * Android writes to `<caches>/Audio`. A meeting's file there is the only copy, so it is kept while a marker names it
+ * (`expo/androidFile.ts`): `meetingFiles` answers those names. What no marker names is a spoken message nobody finished.
  */
-export function sweepLeftovers(everything = false): number {
+export function sweepLeftovers(everything: boolean, meetingFiles: () => ReadonlySet<string>): number {
+  return sweep(RECORDING_DIR, everything, () => new Set())
+    + sweep(ANDROID_DIR, everything, meetingFiles);
+}
+
+function sweep(folder: string, everything: boolean, kept: () => ReadonlySet<string>): number {
   let left = 0;
   try {
-    const directory = new Directory(Paths.cache, RECORDING_DIR);
+    const directory = new Directory(Paths.cache, folder);
     if (!directory.exists) return 0;
+    // Before anything goes: markers that cannot be read stop the sweep, because they might have named a file.
+    const named = kept();
     const open = new Set(everything ? [] : [...openInputs].map((input) => input.uri && nameOf(input.uri)));
     for (const entry of directory.list()) {
-      if (open.has(nameOf(entry.uri))) continue;
+      const name = nameOf(entry.uri);
+      if (open.has(name) || named.has(name)) continue;
       try { entry.delete(); } catch { if (entry.exists) left++; }
     }
   } catch { left++; }
