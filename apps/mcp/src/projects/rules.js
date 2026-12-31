@@ -10,3 +10,5 @@ export { frontMatterValue, projectAboutNote, readOpenProject } from "../../../..
 export { isResting, nextStepAfter, ownerWords, projectSteps, stalledStep } from "../../../../packages/projects/rules/projectTimeline.js";
 export { readRun, seatStepProblem, writeRun } from "../../../../packages/projects/rules/seatSteps.js";
 export { AWAY_MS, BOUNCE_MS, BOUNCES, LIMIT_MS, raisedAsk } from "../../../../packages/projects/rules/standingStill.js";
+/** The paper rehearsal of a project's approvals, for `scripts/rehearse-routing.mjs` and the tests of who may decide. */
+export { rehearsal } from "../../../../packages/projects/rehearsal.js";

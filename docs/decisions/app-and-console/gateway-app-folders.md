@@ -204,6 +204,16 @@ own tool call, so a hold, a limit and the history are the ones any call has.
 
 `sessionNotes.test.mjs` holds these.
 
+`seatsAs(...)` (`apps/seats.js`): a seat's title, who is starting a check, who
+sees a folder's mail, the one-time ticket and its answer. The rules are the
+ones `ask_lead` uses, so a ticket still belongs to the computer run that took
+it (`apps/seatRun.js`). `seatCheck.test.mjs` holds these.
+
+**Projects' folder takes nothing else from the gateway** (2026-12-31, from 51
+files the day before). It imports `apps/` and packages alone, and
+`appFolders.test.mjs` fails on anything more. What an app needs next is a
+helper here for every app, or a rule in its own package.
+
 ## What an app is handed in the object
 
 An app never holds the object or its database. `start` gets what

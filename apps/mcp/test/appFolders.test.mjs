@@ -53,28 +53,23 @@ test("no statement outside Projects names a table Projects keeps", () => {
   assert.deepEqual(outside.filter((name) => new RegExp(`\\b(${tables.join("|")})\\b`).test(readFileSync(new URL(name, SRC), "utf8"))), []);
 });
 
-// This list only shrinks.
-test("Projects reaches into another app's folder only from the offline rehearsal", () => {
+test("Projects reaches into no other app's folder", () => {
   const owned = ["organization/", "approvals/", "asks/"];
   const users = Object.fromEntries(owned.map((folder) => [folder, between("projects/", folder)]));
   assert.deepEqual(users, {
     "organization/": [],
-    "approvals/": ["projects/routingReplay.js"],
+    "approvals/": [],
     "asks/": [],
   });
 });
 
-// Everything Projects' folder still takes from the gateway beyond the app side of it (`apps/`). Projects can't leave whole
-// while it reaches these: each goes when a helper handed in through `apps/` replaces it, or its rule moves into
-// `packages/projects`. This list only shrinks.
-test("what Projects takes from inside the gateway is listed", () => {
+// Projects' folder reaches the gateway through the app side of it alone (`apps/`): what an app needs beyond that is a helper
+// there, for any app, or a rule of its own in `packages/projects`.
+test("Projects takes nothing from inside the gateway but what apps are handed", () => {
+  assert.ok(imports.some((one) => one.from.startsWith("projects/") && one.to.startsWith("apps/")), "the scan sees them");
   const inside = (name) => files.includes(name) && !/^(projects|apps)\//.test(name);
   const taken = imports.filter((one) => one.from.startsWith("projects/") && inside(one.to)).map((one) => one.to);
-  assert.deepEqual([...new Set(taken)].sort(), [
-    "approvals/decisionRoute.js",
-    "approvals/dependencyReplay.js",
-    "tools/notes/seatSubagent.js",
-  ]);
+  assert.deepEqual([...new Set(taken)].sort(), []);
 });
 
 // The workspace object holds nothing about projects: what Projects does inside it is `packages/projects/object/`.

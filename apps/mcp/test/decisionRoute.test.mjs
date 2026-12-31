@@ -1,7 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { decisionRoute } from "../src/approvals/decisionRoute.js";
-import { rehearseDecision } from "../src/projects/routingReplay.js";
+import { replayStep } from "../src/approvals/dependencyReplay.js";
+import { rehearsal } from "../src/projects/rules.js";
+
+const { rehearseDecision, rehearseScenario } = rehearsal({ decisionRoute, replayStep });
 const scope = {
   workspace: "demo",
   project: "launch",
@@ -67,7 +70,6 @@ test("rehearse only the exact policy gate, retaining independent holds and execu
 });
 
 test("the final policy approval proposes exactly one resume for the original owner", async () => {
-  const { rehearseScenario } = await import("../src/projects/routingReplay.js");
   const csv = "id,step,state,owner,waiting_on,approvers,approved,link\na,Review,active,Builder,,routine_change,,";
   const scenario = {
     ...scope,
