@@ -387,6 +387,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - A page's emoji travel with the page
 - [A website's design is code notes](./websites/code-notes.md)
 - [A site draws its own forms, and answers go through the form's collect link](./websites/site-forms.md)
+- [A site can draw Spotify's player, and no other frame](./websites/spotify-player.md)
 - [A site page reads its address's query, but never draws it as text](./websites/url-params.md)
 - [A lagging row is read before a page is left out](./websites/lagging-facts.md)
 - [A site on its workspace object asks the object, never Convex's rows](./websites/object-sites.md)

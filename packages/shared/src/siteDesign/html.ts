@@ -8,6 +8,8 @@
  * - **Elements** come from a closed list of layout and text tags. Scripts,
  *   frames, SVG, MathML, `<template>` and every raw-text element are dropped
  *   with their content; any other unknown tag is dropped and its text kept.
+ *   The one frame drawn is Spotify's player, written again from its id
+ *   (`./spotify.ts`).
  * - **Forms** are drawn only as a Context form: `<form data-context-form>`
  *   naming a form's collect link, with its fields inside it
  *   (`docs/decisions/websites/site-forms.md`). It keeps no `action` or `target`
@@ -34,6 +36,7 @@
 
 import { decodeEntities, escapeHtml } from "./entities";
 import { SITE_ID_PREFIX, googleFontsUrl, isPictureData, sanitizeStyleAttribute, type SiteRemoval } from "./css";
+import { spotifyPlayer, spotifyPlayerHtml } from "./spotify";
 
 export interface SiteHtmlOptions {
   /** A relative picture name to a `data:image/…` URL, or null to drop it. */
@@ -545,7 +548,15 @@ export function sanitizeSiteHtml(source: string, options: SiteHtmlOptions = {}):
         continue;
       }
       if (DROPPED_WITH_CONTENT.has(token.name)) {
-        if (token.name !== "style") {
+        const given = (wanted: string) =>
+          token.name === "iframe" ? token.attributes.find(([name]) => name === wanted)?.[1] : undefined;
+        const player = spotifyPlayer(given("src") ?? "", given("height"));
+        if (player !== null) {
+          out += spotifyPlayerHtml(player);
+          if (tokens[index + 1]?.kind !== "end") {
+            report?.({ what: "everything after the player", why: "its <iframe> is never closed: end it with </iframe>", at: token.at });
+          }
+        } else if (token.name !== "style") {
           report?.({ what: `<${token.name}> and everything inside it`, why: droppedElementRefusal(token.name), at: token.at });
         }
         // A raw-text element's content was never tokenized; its end tag follows.
@@ -586,7 +597,8 @@ function droppedElementRefusal(name: string): string {
   if (name === "script" || name === "noscript") return "scripts never run on a site";
   if (name === "svg" || name === "math") return "inline SVG and MathML can run code; attach the picture as a PNG, JPEG, GIF or WebP instead";
   if (name === "template") return "a <template> is never drawn, so nothing inside it shows";
-  if (name === "iframe" || name === "frame" || name === "frameset" || name === "object" || name === "embed" || name === "applet") {
+  if (name === "iframe") return "the only player a site can embed is Spotify's: paste the code from Share, Embed playlist (or album, song, show) in Spotify";
+  if (name === "frame" || name === "frameset" || name === "object" || name === "embed" || name === "applet") {
     return "a site cannot embed another page or plugin";
   }
   if (name === "audio" || name === "video" || name === "canvas") return "sites do not play media or draw on a canvas yet";

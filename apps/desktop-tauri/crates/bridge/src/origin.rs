@@ -21,6 +21,8 @@ pub const MIRROR_FAILURE_PATH: &str = "/__offline";
 /// Pages the console itself embeds in a frame, equal to `frame-src` in the
 /// router's content security policy. See [`may_navigate`].
 const FRAME_HOSTS: &[&str] = &["challenges.cloudflare.com"];
+/// Spotify's player on a designed site page: its embed pages and nothing else there.
+const FRAME_PLAYER: (&str, &str) = ("open.spotify.com", "/embed/");
 const FRAME_HOST_SUFFIXES: &[&str] = &[".ctxlc.site"];
 
 fn is_loopback(url: &Url) -> bool {
@@ -130,7 +132,9 @@ pub fn may_navigate(target: &Url, live: &Url, callback: Option<&Url>) -> bool {
         "about" => true,
         "blob" => target.origin().ascii_serialization() == live.origin().ascii_serialization(),
         "https" => target.host_str().is_some_and(|host| {
-            FRAME_HOSTS.contains(&host) || FRAME_HOST_SUFFIXES.iter().any(|s| host.ends_with(s))
+            FRAME_HOSTS.contains(&host)
+                || FRAME_HOST_SUFFIXES.iter().any(|s| host.ends_with(s))
+                || (host == FRAME_PLAYER.0 && target.path().starts_with(FRAME_PLAYER.1))
         }),
         _ => false,
     }
