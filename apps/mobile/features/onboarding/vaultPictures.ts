@@ -19,7 +19,6 @@ import { PASTE_IMAGE_EXTENSIONS, pasteImageLeafOf } from "@context/shared/src/pa
 import {
   compressPastedPicture,
   type PictureEncoder,
-  type PictureForEncoding,
 } from "../console/files/fileBrowser/compressPastedPicture";
 import { MAX_VAULT_FILE_BYTES, type PlannedVaultFile, type VaultPlan } from "./vaultImport";
 
