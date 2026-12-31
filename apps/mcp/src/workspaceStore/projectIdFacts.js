@@ -16,10 +16,6 @@
  * no project here (Bug Basher's review of context#474). The labels are kept beside the counter, so a renamed workspace's
  * older ids still count.
  *
- * A fifth, `positionNext`, hands out permanent position numbers (`pos-N`, SUPA-281) from its own counter row in the same table;
- * a sixth, `{ask: "positionHeld", id, path}` → `{held}`, says whether a position note other than `path` (live or archived)
- * holds `id`, so a copied seat note is renumbered rather than kept as a duplicate.
- *
  * Four asks, through `ws.facts` like every facts ask (`serve.js` `answerFacts`):
  *  - `{ask: "projectIdNext", floor?, label?}` → `{n}`: the next number, never one handed out before, and above `floor`
  *    (the highest the caller saw in use, so ids written by hand or before the counter are never handed out again);
@@ -53,8 +49,7 @@ import { readWorkspaceIndex } from "./workspaceIndex.js";
 import { projectIndexMode } from "./projectIndex.js";
 import { areaKey } from "../areas/areaKey.js";
 import { lifecycleCandidatesOf } from "./projectSheets.js";
-import { positionNumber } from "../organization/positionIds.js";
-import { positionSlugOf } from "../organization/positionPaths.js";
+import { notePropertiesOf } from "./noteProperties.js";
 import { frontNoteOf, isProjectId, placeIsProject, projectIdLabel, projectIdNumber, projectPlace, projectRoots, PROJECT_ID_KEY } from "../projects/projectPaths.js";
 
 import { atomicCounters } from "./atomicCounters.js";
@@ -89,21 +84,7 @@ function rootsOf(value) {
 export function projectIdAsks({ sql, catalog, notes, parsed, stale, read, preview, work, index = null, sheets = null, table = null, root = () => "projects", now = Date.now }) {
   const counters = atomicCounters(sql);
 
-  /** The props of one live note, read again first if its text changed; null when unreadable or sealed. */
-  function propertiesOf(note, dryRun = false) {
-    if (stale(note)) {
-      if (dryRun) return preview(note)?.properties ?? null;
-      read(note);
-    }
-    if (!parsed(note)) return null;
-    const row = all(sql.exec("SELECT props FROM ws_facts WHERE key = ?", note.key))[0];
-    if (typeof row?.props !== "string") return null;
-    try {
-      return JSON.parse(row.props)?.properties ?? null;
-    } catch {
-      return null;
-    }
-  }
+  const propertiesOf = notePropertiesOf({ sql, stale, parsed, read, preview });
 
   // Discovery and its fallback run synchronously. Reuse the same live
   // notes, including the facts that read(note) repaired in this request.
@@ -193,22 +174,6 @@ export function projectIdAsks({ sql, catalog, notes, parsed, stale, read, previe
   const numbered = () => finite(all(sql.exec("SELECT v FROM ws_project_ids WHERE k = ?", NUMBERED_KEY))[0]?.v);
 
   const last = () => counters.current("last");
-
-  /** Every position note, live or archived (a retired position keeps its number), with the `pos-N` it holds. */
-  function* positionNumbers() {
-    for (const [path, note] of notes()) {
-      if (!positionSlugOf(path.replace(/^archive\//i, ""))) continue;
-      const id = positionNumber(propertiesOf(note)?.pos);
-      if (id !== null) yield [path, id];
-    }
-  }
-
-  /** The highest `pos-N` any position note holds. */
-  function topPosition() {
-    let top = 0;
-    for (const [, id] of positionNumbers()) top = Math.max(top, Number(id.slice(4)));
-    return top;
-  }
 
   /**
    * Each project with its lifecycle where the index can tell it for certain (`projectSheets.js` `lifecycleOf`); the
@@ -330,29 +295,6 @@ export function projectIdAsks({ sql, catalog, notes, parsed, stale, read, previe
 
     /** One comparison of the table with the notes, counted in the index's health (`projectRowsCheck.js`). */
     projectTableParity: (same, detail) => index?.parity(same, detail, "table"),
-
-    /** `{ask: "positionNext"}` → `{n}`: the next position number, above every one written and every one handed out before. */
-    positionNext() {
-      return { served: true, n: counters.next("pos", topPosition()) };
-    },
-
-    /** `{ask: "positionHeld", id, path}` → `{held}`: whether a position note other than `path` holds `id`. */
-    positionHeld({ id, path } = {}) {
-      const asked = positionNumber(id);
-      if (asked === null) return { served: true, held: false };
-      const n = Number(asked.slice(4));
-      let own = false;
-      for (const [other, held] of positionNumbers()) {
-        if (held !== asked) continue;
-        if (other !== path) return { served: true, held: true };
-        own = true;
-      }
-      if (own) return { served: true, held: false };
-      // Taken when the counter already handed it out (a stamp in flight); otherwise reserved on the spot (the counter
-      // moves up to it), so a hand-typed number and a counter ask racing for one number never both get it. No await
-      // between the statements: atomic in the object.
-      return { served: true, held: !counters.claim("pos", n) };
-    },
 
     projectIdNext({ floor = 0, label }) {
       const least = Number.isSafeInteger(floor) && floor > 0 ? floor : 0;

@@ -40,6 +40,7 @@ import { PROJECT_BYTES, projectSize } from "../projects/limits.js";
 import { indexCatalog } from "../apps/indexCatalog.js";
 import { projectWork } from "./projectWork.js";
 import { ReadLimit } from "./readLimit.js";
+import { positionNumberAsks } from "./positionNumbers.js";
 import { projectIdAsks } from "./projectIdFacts.js";
 import { SWEEP_KEYS, projectIndex } from "./projectIndex.js";
 import { moveLinks, unreadNotes } from "./moveLinks.js";
@@ -338,6 +339,8 @@ export function workspaceFacts(sql, objects, { followsMoves = false, catalog = i
     ...dateFactAsks({ sql, key: KEY, notes, current, catchUp, parsed, stale, read }),
     // `projectIdNext`, `projectIds`, `projectIdFind`, `projectList`: the workspace's project id counter and its projects (`projectIdFacts.js`).
     ...projectIdAsks({ sql, catalog, notes, parsed, stale, read, preview, work, index, sheets, table, root: projectsRoot }),
+    // `positionNext`, `positionHeld`: the org chart's permanent position numbers (`positionNumbers.js`).
+    ...positionNumberAsks({ sql, notes, stale, parsed, read }),
     // `botCard`: which bot a check-in is for, over every card here (`botCardFacts.js`, SUPA-365).
     ...botCardFacts({ sql, objects, notes, parsed, stale, local, read, areasRoot: () => jobsFor(() => true).jobs.areas }),
     // `mail`: every note the reader may see that holds mail, for the app's Mail page (`mailIndex.js`).
