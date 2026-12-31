@@ -58,14 +58,14 @@
  *  - `./segments.ts` — the wall clock and the chunk-id scheme both halves share.
  *  - `../../recordings/transcriber.ts` — the seam the chunks go out through, and the module
  *    seam a test substitutes so no test here touches the network.
- *  - `./notesOnly.ts` — the honest refusal, for a browser that cannot record.
+ *  - `../../recordings/notesOnly.ts` — the honest refusal, for a browser that cannot record.
  *
  * The optional Apple host is probed without requesting permission. Only
  * an explicit recording asks for speech recognition access.
  */
 
 // One production entry point for every device. Raw audio and transcriber
-// injection stay private to capture/. The controller receives only text.
+// injection stay private to features/recordings. The controller receives only text.
 export { appRecorder as createRecorderFor } from "../../recordings/appRecorder";
 export { notesOnlyRecorder } from "../../recordings/notesOnly";
 export type { AppRecorder as MeetingRecorder, CaptureOptions, RecorderCapability, RecorderError, RecorderState } from "../../recordings/recorder";

@@ -91,7 +91,6 @@ export const SEND_BACKLOG =
 export const NO_SPEECH =
   "No speech was heard in the last stretch of audio, so nothing was transcribed from it. Capture is still running.";
 
-
 /**
  * Everything a `RecorderError` from this module may say, and the whole of it.
  *

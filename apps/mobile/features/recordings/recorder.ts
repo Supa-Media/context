@@ -4,8 +4,8 @@ import type { TranscriptSegment } from "./clip";
 import type { TranscribesAt } from "./transcriber";
 
 /**
- * What an app is handed when it asks Context to record. Audio never crosses it: an app gets words, trouble in plain
- * kinds, and what this device can do. Meetings is the first app that uses it.
+ * What an app is handed when it asks Context to record: words, trouble in plain kinds, and what this device can do.
+ * The one way to audio left on it is `visitorAudio`, the signed-out demo's own tab queue. Meetings is the first app that uses it.
  */
 
 /** The SDK tracks device state separately from a meeting's note lifecycle. */
