@@ -152,18 +152,22 @@ suite"._ Two parts of the full set ran without proving anything about the change
   cut off at its 12 minute limit in 15, all on branches, and each of those had to
   be run again. `full-checks.yml` now says it is the caller (`inputs.called`), and
   a hand-started full run is narrowed against main's last green run, as main is.
-- **The machine runner's tests on every merge.** They took about 11 of a run's 91
-  runner minutes, were at times the last to finish, and failed in none of those
-  260 runs. The Rust tests now do their work only when `apps/machine-runner` or the protocol
-  examples it is built with changed since the last green run. The end-to-end run
-  also watches the gateway, because it tests the two together.
+- **The machine runner's Rust tests on every merge.** They took about 9 of a run's
+  91 runner minutes, were at times the last to finish, and failed in none of those
+  260 runs. They now do their work only when `apps/machine-runner` or the protocol
+  examples it is built with changed since the last green run.
 
-Both jobs still start and report, so the last job's rule on skips is unchanged,
-and a base that can't be found runs everything. What this gives up: a browser
-fault outside the editor is seen by the daily run instead of on the branch, and a
-new Rust release that breaks the runner's lint shows on the next runner change.
-`check-ci-path-gates.mjs` and `ci-change-scope.mjs --self-test` fail if either is
-undone.
+The jobs still start and report, so the last job's rule on skips is unchanged, and
+a base that can't be found runs everything. The runner's end-to-end run is not
+narrowed: it runs the gateway, whose code comes from many packages by relative
+path, and a scope that named only `@context/mcp` skipped a change to the protocol
+both sides speak (found in review).
+
+What this gives up: a browser fault outside the editor is seen by the daily run
+instead of on the branch, a new Rust release that breaks the runner's lint shows on
+the next runner change, and a red Mac test, which never held a deploy, shows once
+instead of on every run. `check-ci-path-gates.mjs` and
+`ci-change-scope.mjs --self-test` fail if either is undone.
 
 ## Pull-request checks report broadly and work narrowly
 

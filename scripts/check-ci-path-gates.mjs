@@ -445,17 +445,17 @@ export function check(root = ROOT) {
   if (!scopeStep.includes("      daily: ${{ !inputs.called }}\n") || !/\n      called:\n(?:        .*\n)*        default: true\n/.test(browserTrigger)) {
     throw new Error("a full run by hand on a branch takes the whole browser suite again; that is daily");
   }
-  // The runner's own tests run only when it changed, and its end-to-end run when the gateway did too.
-  const runner = readFileSync(join(root, ".github/workflows/machine-runner.yml"), "utf8");
-  if (!/\nenv:\n  CI_SCOPE_BASE: \$\{\{ inputs\.base \}\}\n/.test(runner)) throw new Error("machine-runner.yml is not scoped by the full run's base");
-  for (const job of ["test", "e2e"]) {
-    if (!jobBlock(runner, job).includes('push-diff: "true"')) throw new Error(`machine-runner.yml ${job} runs on every merge again`);
-    if (!new Set(scopePaths(runner, job)).has("apps/machine-runner/**")) throw new Error(`machine-runner.yml ${job} does not watch the runner`);
+  const full = readFileSync(join(root, ".github/workflows/full-checks.yml"), "utf8");
+  if (/\bcalled:/.test(full)) throw new Error("full-checks.yml must leave browser.yml's `called` at its default");
+  // The runner's Rust tests run only when it changed; its end-to-end run is never narrowed, because it runs the gateway.
+  const runnerPath = ".github/workflows/machine-runner.yml";
+  const runner = readFileSync(join(root, runnerPath), "utf8");
+  if (!jobBlock(full, "machine-runner").includes("base: ${{ needs.since.outputs.base }}") || !/\nenv:\n  CI_SCOPE_BASE: \$\{\{ inputs\.base \}\}\n/.test(runner)) {
+    throw new Error("machine-runner.yml is not scoped by the full run's base");
   }
-  if (!new Set(scopePaths(runner, "test")).has("packages/shared/src/machineProtocol.examples.json")) {
-    throw new Error("machine-runner.yml test does not watch the protocol examples its tests are built with");
-  }
-  assertScopedJob(runner, "e2e", ".github/workflows/machine-runner.yml", ["@context/mcp"]);
+  if (!jobBlock(runner, "test").includes('push-diff: "true"')) throw new Error("the runner's Rust tests run on every merge again");
+  assertScopedJob(runner, "test", runnerPath, ["apps/machine-runner/**", "packages/shared/src/machineProtocol.examples.json"]);
+  if (jobBlock(runner, "e2e").includes("ci-scope")) throw new Error("the runner's end-to-end run is narrowed, so a gateway change could skip it");
   const build = jobBlock(browser, "webkit_build");
   const shards = jobBlock(browser, "webkit_full");
   const summary = jobBlock(browser, "editor_webkit");

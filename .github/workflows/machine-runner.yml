@@ -11,9 +11,10 @@ name: Machine runner
 # (and by hand on a branch). A pull request runs only merge-check.yml
 # (docs/decisions/testing/ci-pipelines.md, "One check before a merge").
 #
-# Each job starts and reports every time, and does its work only when something it
-# proves changed since `base` (docs/decisions/testing/ci-pipelines.md, "The machine
-# runner's tests run when the runner changed").
+# The Rust tests start and report every time, and do their work only when the runner
+# changed since `base` (docs/decisions/testing/ci-pipelines.md, "The machine runner's
+# tests run when the runner changed"). The end-to-end run is never narrowed: it runs
+# the gateway, whose code is spread over many packages.
 on:
   workflow_call:
     inputs:
@@ -49,7 +50,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - name: Does this touch the runner or what it is tested with?
+      - name: Does this touch the runner?
         uses: ./.github/actions/ci-scope
         id: scope
         with:
@@ -152,46 +153,28 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - name: Does this touch the runner or what it is tested with?
-        uses: ./.github/actions/ci-scope
-        id: scope
-        with:
-          push-diff: "true"
-          packages: |
-            @context/mcp
-          paths: |
-            apps/machine-runner/**
-            .github/workflows/machine-runner.yml
-
       - uses: dtolnay/rust-toolchain@stable
-        if: steps.scope.outputs.affected == 'true'
 
       - uses: Swatinem/rust-cache@v2
-        if: steps.scope.outputs.affected == 'true'
         with:
           workspaces: apps/machine-runner
 
       - name: Build the runner
-        if: steps.scope.outputs.affected == 'true'
         working-directory: apps/machine-runner
         run: cargo build
 
       - uses: actions/setup-node@v5
-        if: steps.scope.outputs.affected == 'true'
         with:
           node-version: 22
           # pnpm is installed below; do not try to locate its cache before then.
           package-manager-cache: false
 
       - uses: pnpm/action-setup@v4
-        if: steps.scope.outputs.affected == 'true'
 
       - name: Install the gateway
-        if: steps.scope.outputs.affected == 'true'
         run: pnpm install --filter "@context/mcp..." --frozen-lockfile
 
       - name: Run the end-to-end test
-        if: steps.scope.outputs.affected == 'true'
         working-directory: apps/mcp
         env:
           CI: "true"
