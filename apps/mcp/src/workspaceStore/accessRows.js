@@ -218,6 +218,25 @@ export function renderedFor(judged, audience, sent) {
 }
 
 /**
+ * The row that governs `path`: its own file row with a setting, else the deepest folder above with one. Rows with
+ * neither a base nor a grantee list are absent, as `renderAccess` skips them. Mirrors the control plane's
+ * `lib/nodes/governingRow.ts` `governingRowOf` over judged rows (`grantView.js`, `rowNames.js`).
+ */
+export function governingAccessRow(judged, path) {
+  let folder = null;
+  for (const row of judged ?? []) {
+    if (row.base === undefined && (row.grantees?.length ?? 0) === 0) continue;
+    if (row.kind === "file") {
+      if (row.path === path) return row;
+      continue;
+    }
+    if (row.path !== path && !path.startsWith(`${row.path}/`)) continue;
+    if (folder === null || row.path.length > folder.path.length) folder = row;
+  }
+  return folder;
+}
+
+/**
  * How a rendering differs from the rules the control plane rendered: counts only (a path is never reported, as the
  * report that reads this is public). `equal` when both name the same rules with the same visibility.
  */

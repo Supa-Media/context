@@ -3,7 +3,7 @@
  * what `ws.open` answers. Neither adds a name the reader did not bring.
  */
 
-import { CHAT_HOMES_FOLDER } from "./accessRows.js";
+import { CHAT_HOMES_FOLDER, governingAccessRow } from "./accessRows.js";
 import { rulesEtag } from "./accessWrite.js";
 
 const ROW_NAME = /^@#([a-z0-9-]{8,64})(!edit)?$/;
@@ -41,6 +41,23 @@ export function memberRowGrants(sql, access, rows, facts = null, { now = Date.no
     if (known === undefined) return true;
     if (grantee.kind === "email") return known === member.userId;
     return known !== null && (member.groups.includes(known) || !carried(known));
+  };
+
+  /**
+   * Whether `grantee` gives `member` edit, strictly: a group or address is answered only when its fact is known
+   * (`grantFacts.js`), never on an unknown one. `members` and `accounts` grants apply to every live member, as
+   * `accessNamesFor` matches them.
+   */
+  const editApplies = (grantee, member) => {
+    if (grantee.kind === "user") return grantee.id === member.userId;
+    if (grantee.kind === "members" || grantee.kind === "accounts") return true;
+    if (grantee.kind === "email") return facts?.of("email", grantee.id) === member.userId;
+    if (grantee.kind === "group") {
+      if (!Array.isArray(member.groups) || member.groups.length === 0) return false;
+      const known = facts?.of("group", grantee.id);
+      return typeof known === "string" && known !== "" && member.groups.includes(known);
+    }
+    return false;
   };
 
   /** Whether the rules held were rendered from the set held, at its version. */
@@ -113,6 +130,24 @@ export function memberRowGrants(sql, access, rows, facts = null, { now = Date.no
       const close = (entry) => (closed.has(idOf(entry)) ? { ...entry, visibility: "private" } : entry);
       const narrowed = { ...rules, folders: rules.folders.map(close), notes: rules.notes.map(close) };
       return { ...narrowed, etag: rulesEtag(narrowed, rules.accessVersion) };
+    },
+
+    /**
+     * Whether `member` may write `path` by an edit grant on the row that governs it, read against the rows this object
+     * holds now. The control plane's `memberMayWrite` reads rows frozen since Dec 26; this is the object-side check
+     * the gateway's write door uses. Fails closed: no access set, rules not rendered from it, no live member, no
+     * governing row, or an unresolvable grant all answer false.
+     */
+    mayEdit(member, path) {
+      if (member === null || member === undefined || member.role !== "member") return false;
+      if (typeof path !== "string" || path === "") return false;
+      if (!decides()) return false;
+      const judged = access.judged();
+      if (judged === null) return false;
+      const governing = governingAccessRow(judged, path);
+      if (governing === null || typeof governing.noteId !== "string" || governing.noteId === "") return false;
+      const grants = [...governing.grantees, ...access.leftOut().filter((entry) => entry.token === governing.noteId)];
+      return grants.some((grantee) => grantee.role === "edit" && editApplies(grantee, member));
     },
   };
 }

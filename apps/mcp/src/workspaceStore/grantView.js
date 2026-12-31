@@ -32,6 +32,7 @@
 
 import { canSee, isPlumbing, PrivacyOverrides, READS_AS_GUEST } from "../privacy/engine.js";
 import { accessNamesFor, editNameFor, renderAccess, viewNameFor } from "../privacy/rowAccess.js";
+import { governingAccessRow } from "./accessRows.js";
 import { HOMES } from "./api.js";
 import { ACCESS_HOMES } from "./access.js";
 import { waitForMarks } from "./marks.js";
@@ -63,21 +64,6 @@ const text = (value, max) => typeof value === "string" && value !== "" && value.
 function isCanonicalPath(path) {
   if (path === "" || path.includes("\\")) return false;
   return path.split("/").every((segment) => segment !== "" && segment !== "." && segment !== "..");
-}
-
-/** The row that governs `path`'s access: its own note row with a setting, else the deepest folder above with one. */
-function governingRowOf(judged, path) {
-  let folder = null;
-  for (const row of judged) {
-    if (row.base === undefined && row.grantees.length === 0) continue;
-    if (row.kind === "file") {
-      if (row.path === path) return row;
-      continue;
-    }
-    if (row.path !== path && !path.startsWith(`${row.path}/`)) continue;
-    if (folder === null || row.path.length > folder.path.length) folder = row;
-  }
-  return folder;
 }
 
 function checkFields(fields) {
@@ -172,7 +158,7 @@ export async function grantViewAnswer(store, fields, now = Date.now()) {
   const row = rowFor(rows, fields);
   if (member || guest.view === null || row === null || !guest.view.sees(row.path)) return { served: true, view: null };
   const { names, sees, judged } = guest.view;
-  const governing = row.kind === "file" && isCanonicalPath(row.path) ? governingRowOf(judged, row.path) : null;
+  const governing = row.kind === "file" && isCanonicalPath(row.path) ? governingAccessRow(judged, row.path) : null;
   const mayEdit = governing !== null && names.includes(editNameFor(governing.noteId));
   const view = { path: row.path, kind: row.kind, noteId: row.noteId ?? null, names, mayEdit };
   if (fields.list !== true || row.kind !== "folder") return { served: true, view };

@@ -994,3 +994,6 @@ test/objectAsks.test.mjs
 test/folderMail.test.mjs
 test/projectObject.test.mjs
 test/objectFactsContract.test.mjs
+
+test/memberEditGrant.test.mjs
+test/memberWriteRoute.test.mjs

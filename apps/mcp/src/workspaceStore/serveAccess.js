@@ -12,12 +12,19 @@
  * - `ws.access.state` → `{version, rows, parity}`.
  * - `ws.access.render` `{audience}` → `{rules}`: the rules rendered from the held set, for a parity read. Nothing
  *   judges a read by them yet.
+ * - `ws.access.edit` `{userId, path}` → `{edit}`: whether a live workspace `member` holds an edit grant on the row
+ *   governing `path`, from the rows this object holds now (`rowNames.js` `mayEdit`). The gateway's member write door
+ *   asks it; anything it cannot answer from `object` homes and an access set held is `false`.
  */
 
+import { ACCESS_HOMES } from "./access.js";
+import { HOMES } from "./api.js";
 import { settleStore } from "./pageCopies.js";
 import { catchUpPush } from "./pushBehind.js";
 import { AUDIENCES, WorkspaceRowRefused } from "./rows.js";
 import { trashCovers } from "./trashCovers.js";
+
+export const MEMBER_EDIT_OP = "ws.access.edit";
 
 /**
  * Keep a push's access set, record how its rendering compares with the push's rules, and lay over both what this object
@@ -93,9 +100,23 @@ function keepAccess(store, fields, rules, before = null) {
 
 /** One of the calls above, or null for any other op. */
 export function accessCall(store, op, fields) {
-  if (op !== "ws.access.check" && op !== "ws.access.state" && op !== "ws.access.render") return null;
-  if (!store.access) throw new WorkspaceRowRefused("this object keeps no access rows");
+  if (op !== "ws.access.check" && op !== "ws.access.state" && op !== "ws.access.render" && op !== MEMBER_EDIT_OP) return null;
+  if (!store.access) {
+    if (op === MEMBER_EDIT_OP) return Response.json({ edit: false });
+    throw new WorkspaceRowRefused("this object keeps no access rows");
+  }
   switch (op) {
+    case MEMBER_EDIT_OP: {
+      const member = typeof fields.userId === "string" && store.members ? store.members.member(fields.userId) : null;
+      const edit =
+        member !== null &&
+        store.members.home() === ACCESS_HOMES.OBJECT &&
+        store.rows?.home() === HOMES.OBJECT &&
+        typeof fields.path === "string" &&
+        typeof store.members.rowGrants?.mayEdit === "function" &&
+        store.members.rowGrants.mayEdit(member, fields.path) === true;
+      return Response.json({ edit });
+    }
     case "ws.access.check": {
       const rules = fields.rules ?? {};
       const answer = store.access.check(fields.access, rules);

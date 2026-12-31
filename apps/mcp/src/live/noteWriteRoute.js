@@ -70,6 +70,27 @@ const MAX_ETAG = 512;
 /** The note itself, its JSON quoting, and the two short fields beside it. */
 const MAX_BODY_BYTES = MAX_COLLABORATION_NOTE_BYTES * 2 + 8 * 1024;
 
+/**
+ * Whether a session may reach this route without `context:write`: a workspace `member` on the app's own client, whose
+ * console grant `clampScopes` clamped to read. The object judges the one path (`ws.access.edit`); the route checks no
+ * other write is opened by this.
+ */
+export function reachesMemberWriteDoor(session) {
+  return (
+    session?.role === "member" &&
+    session?.actorClientId === CONSOLE_CLIENT_ID &&
+    typeof session?.actorUserId === "string" &&
+    session.actorUserId !== ""
+  );
+}
+
+/** A canonical path: no empty, `.` or `..` segment and no backslash, as the control plane's member write requires
+ * (`apps/convex/functions/lib/filesFns/memberWrite.ts` `isCanonicalPath`). */
+function isCanonicalPath(path) {
+  if (path === "" || path.includes("\\")) return false;
+  return path.split("/").every((segment) => segment !== "" && segment !== "." && segment !== "..");
+}
+
 /** The control plane's own words for each conflict (`apps/convex/functions/lib/fileOps/writing.ts`), so the app's
  * outbox and editor say what they said before. */
 export const CONFLICT_MESSAGES = Object.freeze({
@@ -89,6 +110,8 @@ const refusedSeat = (message) => json({ error: "forbidden", code: "SEAT_READ_ONL
 /** A value an app's own CSV file can't hold (`sheetWrite.js`): said, never handed to the control plane, which doesn't check. */
 const refusedSheet = (message) => json({ error: "invalid_request", code: "SHEET_VALUE", message }, 422);
 const refusedPosition = (message) => json({ error: "forbidden", code: POSITION_READ_ONLY, message }, 403);
+/** The control plane's refusal for a member with no edit grant on the row (`workspaceAuth.ts` `requireWorkspaceRole`). */
+const refusedMember = () => json({ error: "forbidden", code: "INSUFFICIENT_ROLE", message: 'This action requires the "editor" role or higher.' }, 403);
 
 const conflict = (reason, currentEtag) =>
   json({ error: "conflict", code: "CONFLICT", message: CONFLICT_MESSAGES[reason], ...(typeof currentEtag === "string" ? { currentEtag } : {}) }, 409);
@@ -128,7 +151,7 @@ function parse(body) {
   if (!normalized) return null;
   // `sentPath` is the name as the app sent it, which a link's id is made from on both routes.
   const linked = pressedAt === undefined ? {} : { pressedAt, sentPath: path };
-  return { workspaceId, path: normalized, text, onlyCurrent, expectedNoteId, ...(expectedEtag === undefined ? {} : { expectedEtag }), ...linked };
+  return { workspaceId, path: normalized, canonical: isCanonicalPath(path), text, onlyCurrent, expectedNoteId, ...(expectedEtag === undefined ? {} : { expectedEtag }), ...linked };
 }
 
 /** What `files.writeNote` answers (`writtenValidator`), so nothing past the app's call changes. */
@@ -138,14 +161,15 @@ const written = (path, etag, text) =>
 /**
  * Serves one save for `session` on `store`, the request's own store (`objectReading` names the workspace's object
  * and its home). `route.js` has already checked the write scope; it is checked again here, so this function is safe
- * on its own.
+ * on its own. A workspace `member` reaches it only through the object's edit-grant door (`ws.access.edit`).
  */
 export async function handleNoteWrite(request, store, session) {
   if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
   if (session?.actorClientId !== CONSOLE_CLIENT_ID) {
     return json({ error: "forbidden", error_description: "Only the Context app saves here; an AI client saves with write_note." }, 403);
   }
-  if (!hasScope(session, SCOPE_WRITE)) return json({ error: "forbidden" }, 403);
+  const memberDoor = session?.role === "member";
+  if (memberDoor ? !reachesMemberWriteDoor(session) : !hasScope(session, SCOPE_WRITE)) return json({ error: "forbidden" }, 403);
   const body = await readBody(request);
   if (body === null) return json({ error: "invalid_request" }, 400);
   const asked = parse(body);
@@ -156,6 +180,27 @@ export async function handleNoteWrite(request, store, session) {
 
   const { path, expectedEtag } = asked;
   let { text } = asked;
+  if (memberDoor) {
+    // A member's only write is a whole-note update over a version they read, never a create or a linked note, with a
+    // canonical path and no form block — the control plane's member rules (`lib/filesFns/memberWrite.ts`).
+    if (!asked.canonical || asked.expectedEtag === undefined || asked.pressedAt !== undefined || parseFormBlocks(text).length > 0) {
+      return refusedMember();
+    }
+    const reading = store?.objectReading ?? null;
+    if (reading === null || reading.client === null) return json({ error: "unavailable" }, 503);
+    // Where the notes do not live in their object the control plane's rows are live; the route's not_object hands it
+    // there as before. Objects that hold them answer the edit grant here, from the rows they hold now.
+    if (reading.home === "object") {
+      if (reading.behind === true || typeof reading.client.grants?.memberEdit !== "function") return json({ error: "unavailable" }, 503);
+      let allowed;
+      try {
+        allowed = await reading.client.grants.memberEdit({ userId: session.actorUserId, path });
+      } catch {
+        return json({ error: "unavailable" }, 503);
+      }
+      if (allowed?.edit !== true) return refusedMember();
+    }
+  }
   if (touchesBotsTotal(path) && session.role !== "owner") {
     return json({ error: "forbidden", code: "OWNER_ONLY", message: "Only a workspace owner can change the bots' daily total." }, 403);
   }
@@ -186,7 +231,7 @@ export async function handleNoteWrite(request, store, session) {
   if (privacy.error) return json({ error: "unavailable" }, 503);
   const { rules, overrides } = privacy;
   // Judged on the path alone, before anything about the note is looked up: held back and missing answer alike.
-  if (!canSee(path, session.scope, rules, overrides, session.grantedGroups)) return notServed(store, "hidden");
+  if (!canSee(path, session.scope, rules, overrides, session.grantedGroups)) return memberDoor ? refusedMember() : notServed(store, "hidden");
 
   if (sheet) return await writeSheet(store, session, rules, overrides, { path, text, expectedEtag }, { conflict, notServed, written, refusedSheet });
 
