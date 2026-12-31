@@ -4,6 +4,7 @@ import type { LocalNotes } from "@context/desktop-bridge";
 import { useConsoleGrant } from "../../../agent/useConsoleGrant";
 import { MCP_ENDPOINT } from "../../placeholderData";
 import type { ConsoleContext } from "../../types";
+import { deviceCode } from "./deviceCodeEntry";
 import { forgetWhichMac, heardFrom, heldHere, localNotesFor, onWhichMac } from "./localNotesDoor";
 import type { MacAsleep } from "./macAsleep";
 import { relayedNotes, type MacReach, type RelayedNotes } from "./relayedNotes";
@@ -49,6 +50,11 @@ export function useOnThisMac(contexts: readonly Pick<ConsoleContext, "id" | "hos
   const known = useSyncExternalStore(onWhichMac, () => contexts.map(({ id }) => String(heldHere(id))).join(), () => "");
   const latest = useRef(contexts);
   latest.current = contexts;
+  // Fetched as soon as one is listed, while there is a connection, so its notes open without one later.
+  const some = contexts.some(({ hosting }) => hosting === "local");
+  useEffect(() => {
+    if (some) deviceCode().catch(() => {});
+  }, [some]);
   const asking = contexts.map(({ id, hosting, role }) => (hosting === "local" && role === "owner" ? id : "")).join();
   useEffect(() => {
     for (const context of latest.current) {

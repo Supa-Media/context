@@ -1,4 +1,3 @@
-import { loadChunk } from "../app/lazyChunk";
 import { parseKey } from "./keys";
 import type { KeyValueStore } from "./memory";
 import type { LiveQueue, NotesSide } from "./otherSide";
@@ -10,7 +9,8 @@ export async function takeOtherSide(store: KeyValueStore, workspaceId: string, s
   const waits = (await store.keys()).map(parseKey).some((key) => key?.workspaceId === there && (key.kind === "outbox" || key.kind === "draft"));
   if (!waits) return;
   const code = process.env.EXPO_PUBLIC_CODE_SPLIT === "1"
-    ? await loadChunk(() => import("./otherSide"))
+    ? // Never a reason to reload the page: it is asked again the next time.
+      await import("./otherSide")
     : // eslint-disable-next-line @typescript-eslint/no-require-imports
       (require("./otherSide") as typeof import("./otherSide"));
   await code.takeOtherSide(store, workspaceId, side, live);

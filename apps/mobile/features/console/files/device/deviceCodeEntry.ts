@@ -1,17 +1,19 @@
 import type { LocalNotes } from "@context/desktop-bridge";
-import { loadChunk } from "../../../app/lazyChunk";
 import type { DeviceActions } from "./deviceActions";
 
 /**
  * The code for workspaces on a Mac, fetched by whoever has one. Most people don't, and the first load has no room for
  * what they will never run (`scripts/web-first-load-budget.mjs`).
+ *
+ * A bare `import()`: `loadChunk` reloads the page when a chunk is gone, and this is asked for behind the person's back
+ * and while they type, often with no connection.
  */
 type Code = typeof import("./deviceCode");
 let held: Promise<Code> | undefined;
 
 export function deviceCode(): Promise<Code> {
   held ??= process.env.EXPO_PUBLIC_CODE_SPLIT === "1"
-    ? loadChunk(() => import("./deviceCode"))
+    ? import("./deviceCode")
     : // eslint-disable-next-line @typescript-eslint/no-require-imports
       Promise.resolve(require("./deviceCode") as Code);
   // A failed fetch is tried again by the next press, never remembered.
@@ -41,8 +43,6 @@ export function deviceActionsLater(...args: [workspace: string, localNotes: Loca
     made.catch(() => { made = undefined; });
     return made;
   };
-  // Fetched while there is a connection, so the notes open without one later.
-  deviceCode().catch(() => {});
   type Any = (...given: unknown[]) => unknown;
   const later = (name: string): Any => async (...given) => ((await actions()) as unknown as Record<string, Any>)[name]!(...given);
   return {

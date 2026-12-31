@@ -54,8 +54,9 @@ fn world() -> World {
 
 /// What the workspace object sends for somebody who may edit, on the list of `few` or not.
 fn rules(level: u8, few: bool) -> Rules {
+    let who = if few { "listed" } else { "other" };
     let few = if few { level } else { 0 };
-    serde_json::from_value(json!({"set":{
+    serde_json::from_value(json!({"who":who,"set":{
         "team":[level,"team"],"more":[level,"team"],"held":[0,"private"],
         "few":[few,"few"],"mine":[0,"private"],"lone":[level,"team"],
     }}))
@@ -437,6 +438,15 @@ fn an_editor_keeps_files_where_they_may_edit_and_learns_nothing_of_others() {
         code(w.ask(&editor, json!({"op":"file_read","id":hidden["id"]}))),
         "not_found"
     );
+
+    // Nor what another editor is still sending.
+    let listed = rules(2, true);
+    let sum = files::hash(b"theirs");
+    let piece = |bytes: &[u8]| json!({"op":"file_piece","hash":sum,"size":6,"at":0,"data":STANDARD.encode(bytes)});
+    assert_eq!(w.ask(&listed, piece(b"theirs")).unwrap()["have"], 6);
+    assert_eq!(w.ask(&editor, piece(b"")).unwrap()["have"], 0);
+    let take = json!({"op":"file_keep","hash":sum,"size":6,"parent":"team","name":"taken.pdf"});
+    assert_eq!(code(w.ask(&editor, take)), "not_found");
 
     // Other bytes never go under a name a note already uses.
     let pasted = json!({"attachment":"paste-aabbccdd.png"});

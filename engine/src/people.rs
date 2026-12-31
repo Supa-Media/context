@@ -33,6 +33,9 @@ pub struct Reach(u8, String);
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Rules {
+    /// Whose they are. What one person sends is kept apart from everybody else's until it has a place.
+    #[serde(default)]
+    pub who: String,
     #[serde(default)]
     pub root: Option<Reach>,
     pub set: HashMap<String, Reach>,
@@ -398,7 +401,7 @@ impl Engine {
                 data,
             } => {
                 Seen::new(&self.db, rules)?.edits_somewhere()?;
-                self.arrivals().take(&hash, size, at, &data)
+                self.arrivals(&rules.who)?.take(&hash, size, at, &data)
             }
             AskedFile::FileKeep {
                 hash,
@@ -444,7 +447,7 @@ impl Engine {
                 };
                 goes(&self.db)?;
                 // Only what this door was sent: bytes that are here for somebody else are never said to be.
-                self.keep_arrived(&hash, size)?;
+                self.keep_arrived(&rules.who, &hash, size)?;
                 let tx = self
                     .db
                     .transaction_with_behavior(TransactionBehavior::Immediate)?;

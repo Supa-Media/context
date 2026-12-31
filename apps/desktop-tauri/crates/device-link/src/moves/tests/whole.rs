@@ -124,6 +124,10 @@ async fn there_and_back_loses_nothing_and_lands_every_change() {
             "a folder that still holds something stays"
         );
         assert_eq!(state.notes[&id(1)].path, "plans/b.md");
+        // Folders too: one made here, and one moved out of where it was shared.
+        let closed = |id: &str| state.closed.iter().any(|one| one == id);
+        assert!(closed(new["id"].as_str().unwrap()) && closed(&deep));
+        assert!(!closed(&plans));
     }
     // The copy here is a backup: listed and opened by nobody, and still on disk.
     assert!(mac.run(json!({"op":"list"})).is_err());

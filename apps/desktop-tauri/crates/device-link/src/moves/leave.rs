@@ -124,6 +124,7 @@ impl<D: Door> Run<'_, D> {
         ops: &[Op],
         local: &HashMap<String, String>,
     ) -> Result<usize, Stop> {
+        let placed = self.leaving(|e| e.placed())?;
         let (mut landed, mut bytes) = (0, 0);
         for op in ops {
             let Op::File {
@@ -173,6 +174,7 @@ impl<D: Door> Run<'_, D> {
                 } else {
                     body["id"] = json!(id);
                     body["path"] = json!(path);
+                    body["placed"] = json!(placed.contains(here));
                 }
                 let answer = match self.ask("send", body).await {
                     // It came broken and nothing of it was kept: the next step starts it again.
@@ -259,23 +261,24 @@ impl<D: Door> Run<'_, D> {
         let server = self.server()?;
         let (mac, local, known) = self.here()?;
         let whole = digest(mac.iter().filter(|i| i.kind != "folder"), false);
-        // Who may read what, for the cloud's rules: its folders have ids of their own, and a note that is its owner's
-        // alone here must not open there with the folder it is in.
+        // Who may read what, for the cloud's rules: its folders have ids of their own, and a place that is its owner's
+        // alone here, a folder too, must not open there with the folder it is in.
         let placed = self.leaving(|e| e.placed())?;
         let folders: HashMap<&str, &str> = mac
             .iter()
             .filter(|i| i.kind == "folder")
             .map(|i| (i.id.as_str(), i.path.as_str()))
             .collect();
-        let closed: Vec<&String> = local
+        let closed: Vec<&str> = local
             .iter()
             .filter(|(_, here)| !placed.contains(*here))
-            .map(|(there, _)| there)
+            .map(|(there, _)| there.as_str())
+            .chain(folders.keys().copied().filter(|id| !placed.contains(*id)))
             .collect();
         let answer = self
             .ask(
                 "return",
-                json!({"serverId":server,"approval":approval,"digest":whole,"known":known,"folders":folders,"closed":closed,"files":true}),
+                json!({"serverId":server,"approval":approval,"digest":whole,"known":known,"folders":folders,"closed":closed,"files":true,"first":first}),
             )
             .await;
         match answer {

@@ -14,7 +14,7 @@ export type GrantRole = "view" | "edit";
 /** One entry on a row's list, as `nodesAccess.shareList` answers it. */
 export type GrantEntry =
   | { kind: "user"; userId: string; label: string; detail?: string; member: boolean; role: GrantRole }
-  | { kind: "group"; groupId: string; name: string; label: string; count: number; role: GrantRole }
+  | { kind: "group"; groupId: string; name: string; label: string; /** Absent while who is in it is not known. */ count?: number; role: GrantRole }
   | { kind: "email"; email: string; role: GrantRole }
   /**
    * Every real member of the workspace, and nobody who only reaches it through the pin. Not a person on the list:
@@ -107,6 +107,7 @@ export function grantLabel(entry: GrantEntry): string {
 /** The quieter line under a row's name. */
 export function grantDetail(entry: GrantEntry, handle: string): string {
   if (entry.kind === "group") {
+    if (entry.count === undefined) return "Group";
     return entry.count === 0 ? "Group, nobody in it yet" : `Group, ${entry.count} ${entry.count === 1 ? "person" : "people"}`;
   }
   if (entry.kind === "email") return "Invited by email";

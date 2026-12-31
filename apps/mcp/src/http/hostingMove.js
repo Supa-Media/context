@@ -130,6 +130,9 @@ export async function handleHostingMove(env, session, controlPlane, workspaces, 
     return reply({ ok: true, name: switched.name, slug: switched.slug });
   }
   const bucket = files ? await openBucket(env, session, controlPlane, workspace, serverId) : null;
+  // Without its files the copy here can't be compared. The first time, nothing was asked and the Mac goes on. Asked
+  // again after a lost answer, the switch may be made already: that is not a no, or both copies would take edits.
+  if (files && bucket === null) return body.first === true ? refused("NO_STORAGE", NO_STORAGE) : reply({ error: "storage" }, 503);
   const whole = await step({ action: "matches", server, digest, known: body.known, folders: body.folders, closed: body.closed, ...(bucket === null ? {} : await look(bucket)) });
   if (whole.ok !== true) return say(whole);
   const switched = await ask("cloud", "cloud", { approval, serverId });

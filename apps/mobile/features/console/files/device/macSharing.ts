@@ -86,7 +86,7 @@ function entryOf(person: MacPerson, { members, groups }: Directory): GrantEntry 
   if (kind === "group") {
     const group = groups.find(({ groupId }) => groupId === id);
     const name = group?.name ?? person.name ?? "";
-    return { kind, groupId: id, name, label: name === "" ? "A group that is gone" : `@${name}`, count: group?.liveCount ?? 0, role };
+    return { kind, groupId: id, name, label: name === "" ? "A group that is gone" : `@${name}`, ...(group === undefined ? {} : { count: group.liveCount }), role };
   }
   const member = members.find(({ userId }) => userId === id);
   return { kind, userId: id, label: member?.name ?? member?.email ?? "Somebody who left", member: member !== undefined, role };
@@ -102,8 +102,11 @@ export const listOf = (now: MacAccess, directory: Directory): GrantList => ({
   domains: [],
 });
 
-/** What the dialog wrote, by id. A group that is gone lets nobody in, so it is left off; an outsider has no id here. */
-export function peopleIn(grantees: readonly GrantRequest[], { groups }: Directory): MacPerson[] | null {
+/**
+ * What the dialog wrote, by id; an outsider has no id here. A group already on the list stays although the directory
+ * doesn't know it: it may not have loaded, and only its owner takes a group off.
+ */
+export function peopleIn(grantees: readonly GrantRequest[], { groups }: Directory, held: readonly MacPerson[] = []): MacPerson[] | null {
   const people: MacPerson[] = [];
   for (const one of grantees) {
     const { role } = one;
@@ -113,7 +116,11 @@ export function peopleIn(grantees: readonly GrantRequest[], { groups }: Director
     else if ("groupId" in one || "handle" in one) {
       const group = groups.find(({ groupId, name }) => ("groupId" in one ? groupId === one.groupId : `@${name}` === one.handle));
       if (group?.groupId !== undefined) people.push({ kind: "group", id: group.groupId, name: group.name, role });
-      else if ("handle" in one) return null;
+      else {
+        const kept = "groupId" in one ? held.find(({ kind, id }) => kind === "group" && id === one.groupId) : undefined;
+        if (kept === undefined) return null;
+        people.push({ ...kept, role });
+      }
     } else return null;
   }
   return people;
@@ -121,10 +128,11 @@ export function peopleIn(grantees: readonly GrantRequest[], { groups }: Director
 
 /** Saves what the dialog wrote. Answers null, or a sentence to show. */
 export async function saveList(sharing: MacSharing, path: string, write: GrantWrite, expected: number, directory: Directory): Promise<string | null> {
-  const people = peopleIn(write.grantees, directory);
-  if (people === null || write.base === "inherit") return "Only people and groups in this workspace can be added while it’s on a Mac.";
   try {
-    await sharing.write(await sharing.read(path), write.base, people, expected);
+    const now = await sharing.read(path);
+    const people = peopleIn(write.grantees, directory, now.people);
+    if (people === null || write.base === "inherit") return "Only people and groups in this workspace can be added while it’s on a Mac.";
+    await sharing.write(now, write.base, people, expected);
     return null;
   } catch (error) {
     return sharingWords(error);

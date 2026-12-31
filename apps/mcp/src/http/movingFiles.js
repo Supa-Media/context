@@ -151,7 +151,7 @@ export async function takeFile(bucket, step, server, body) {
   }
   const put = await store.put(key, whole, { contentType: typeOf(attachment ?? key) });
   if (attachment === undefined) {
-    const filed = await step({ action: "fileFiled", server, id, path, key, etag: put.etag, size });
+    const filed = await step({ action: "fileFiled", server, id, path, key, etag: put.etag, size, placed: body.placed === true });
     if (filed.ok !== true) {
       // Bytes with no row are nobody's file.
       if (slot.made === true) await store.delete(key);

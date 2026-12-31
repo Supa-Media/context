@@ -76,7 +76,7 @@ export function fileSlot(store, { server, id, path }, plainName) {
  * The bytes are in the bucket: its row says so. A new one is closed to everyone but the owner in the same step, as a
  * note made on the Mac is, or not kept at all. An open folder never opens it.
  */
-export async function fileFiled(store, actor, workspaceId, { server, id, path, key, etag, size }, { teamReads, plainName }) {
+export async function fileFiled(store, actor, workspaceId, { server, id, path, key, etag, size, placed }, { teamReads, plainName }) {
   const slot = fileSlot(store, { server, id, path }, plainName);
   if (slot.ok !== true) return slot;
   if (slot.key !== key || typeof etag !== "string" || !Number.isSafeInteger(size)) return refuse("BAD_CALL");
@@ -91,7 +91,8 @@ export async function fileFiled(store, actor, workspaceId, { server, id, path, k
       }
       const made = run("ws.write.adopt", { path, noteId: id, key, etag, size, at, tier: "team" });
       if (made?.adopted === false || made?.ok === false) return refuse(typeof made.reason === "string" ? made.reason.toUpperCase() : "REFUSED");
-      if (teamReads()(path)) {
+      // One whoever reads its folder already read on the Mac is not, as a note is not.
+      if (placed !== true && teamReads()(path)) {
         const closed = run("ws.write.noteVisibility", { path, visibility: "private", actor: { userId: actor, role: "owner" } });
         if (closed.ok !== true) {
           run("ws.write.trash", { path });

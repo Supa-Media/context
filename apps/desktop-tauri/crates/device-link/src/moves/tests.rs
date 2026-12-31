@@ -51,6 +51,8 @@ struct State {
     held: Option<String>,
     on_mac: Option<String>,
     returned: Option<String>,
+    /// What the Mac said was its owner's alone.
+    closed: Vec<String>,
     approved: Option<&'static str>,
     calls: Vec<String>,
     lose: Option<(usize, Lost)>,
@@ -450,6 +452,7 @@ impl State {
                 if !approved(self, "cloud") {
                     return no("NOT_SWITCHED");
                 }
+                self.closed = serde_json::from_value(body["closed"].clone()).unwrap();
                 (self.returned, self.on_mac) = (server, None);
                 Ok(json!({"ok":true,"name":"Team","slug":"team"}))
             }

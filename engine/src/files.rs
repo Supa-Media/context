@@ -14,6 +14,7 @@ use std::{
     fs,
     io::{ErrorKind, Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
+    time::Duration,
 };
 
 /// The most one answer carries: small enough for a slow home line to send in the seconds the relay waits.
@@ -415,14 +416,29 @@ impl Engine {
     }
 
     /// Where other people's files arrive, apart from the workspace's own: whether this Mac already holds some bytes
-    /// is not theirs to learn, and knowing a file's hash is not having the file.
-    pub(crate) fn arrivals(&self) -> Blobs {
-        Blobs(self.blobs.0.with_file_name("arrivals"))
+    /// is not theirs to learn, and knowing a file's hash is not having the file. One folder a person, for the same
+    /// reason. What was left there a day ago never got its place and goes.
+    pub(crate) fn arrivals(&self, who: &str) -> Result<Blobs> {
+        if who.is_empty() {
+            return Err(Error::Forbidden);
+        }
+        let all = self.blobs.0.with_file_name("arrivals");
+        device::ensure_folder(&all)?;
+        let theirs = Blobs(all.join(hash(who.as_bytes())));
+        device::ensure_folder(&theirs.0)?;
+        for item in fs::read_dir(&theirs.0)? {
+            let item = item?;
+            let old = item.metadata()?.modified()?.elapsed().unwrap_or_default();
+            if old > Duration::from_secs(24 * 60 * 60) {
+                fs::remove_file(item.path())?;
+            }
+        }
+        Ok(theirs)
     }
 
     /// A whole file that arrived there becomes one the workspace may name.
-    pub(crate) fn keep_arrived(&self, hash: &str, size: u64) -> Result<()> {
-        let arrivals = self.arrivals();
+    pub(crate) fn keep_arrived(&self, who: &str, hash: &str, size: u64) -> Result<()> {
+        let arrivals = self.arrivals(who)?;
         if !arrivals.holds(hash, size)? {
             return Err(Error::NotFound);
         }

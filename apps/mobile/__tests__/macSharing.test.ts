@@ -11,7 +11,7 @@ import type { LocalNotes } from "@context/desktop-bridge";
 import { deviceActions } from "../features/console/files/device/deviceActions";
 import { deviceFiles } from "../features/console/files/device/deviceFiles";
 import { listOf, macSharing, saveList, type MacPerson } from "../features/console/files/device/macSharing";
-import { addGrant, tierWrite } from "../features/console/files/shareDialog/grants";
+import { addGrant, grantDetail, tierWrite } from "../features/console/files/shareDialog/grants";
 import { audiencePositions } from "../features/console/files/scope";
 import { LiveShareDialog } from "../features/console/files/shareDialog/LiveShareDialog";
 import { fakeMac, type FakeMac, type Rules } from "./support/fakeMac";
@@ -117,6 +117,18 @@ test("the tree's Everyone here keeps the people named on the place, and Only own
   expect(tierWrite(listOf(await sharing.read("plans/a.md"), directory), "private")).toEqual({ base: "private", grantees: [] });
 });
 
+test("a group stays on the list while the groups have not loaded, and nobody says it is empty", async () => {
+  const { sharing } = await workspace();
+  await saveList(sharing, "plans", { base: "private", grantees: [{ groupId: "g1", role: "edit" }] }, 0, directory);
+  const unloaded = { members, groups: [] };
+  const list = listOf(await sharing.read("plans"), unloaded);
+  expect(grantDetail(list.grantees[0]!, "@acme")).toBe("Group");
+  expect(await saveList(sharing, "plans", addGrant(list, { kind: "member", userId: "u2", label: "Ana" } as never, "view"), 1, unloaded)).toBeNull();
+  expect([...settings.values()][0]!.people).toMatchObject([{ kind: "group", id: "g1", name: "acme-leads", role: "edit" }, { kind: "user", id: "u2" }]);
+  // One that was never on it can't be put there unknown.
+  expect(await saveList(sharing, "plans", { base: "private", grantees: [{ groupId: "g9", role: "edit" }] }, 2, unloaded)).toContain("Only people and groups");
+});
+
 test("a stale list and an outsider are refused in words", async () => {
   const { sharing } = await workspace();
   await sharing.setTier("plans", "team");
@@ -150,7 +162,7 @@ test("the share dialog reads and writes there, asks the control plane nothing, a
   roots.push(() => { act(() => root.unmount()); container.remove(); });
   const save = jest.fn((path: string, write: never, expected: number, known: never) => saveList(sharing, path, write, expected, known));
   await act(async () => root.render(createElement(LiveShareDialog as never, {
-    workspaceId: "w1", path: "plans", entryKind: "folder", mac: { read: sharing.read, save }, groups,
+    workspaceId: "w1", path: "plans", entryKind: "folder", mac: { workspace: "w1", read: sharing.read, save }, groups,
     shares: [{ audience: "anyone", entryPath: "plans", shareId: "s1", token: "t" }],
     origin: "https://example.invalid", onShare: mockCloud, onCopyLink: mockCloud, onRevoke: mockCloud, onSetPreviewTitle: mockCloud, onClose: () => undefined,
     onSetScope: mockCloud, context: { slug: "acme", kind: "shared", viewerIsOwner: true },

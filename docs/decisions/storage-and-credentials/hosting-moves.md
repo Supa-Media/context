@@ -85,13 +85,14 @@ with the clock once the control plane has been asked (`src/workspaceStore/hostin
 | A note made on the Mac, or moved there out of a private place | | Closed to everybody else, even in a folder they read, unless its owner shared it on the Mac |
 | A note deleted on the Mac | | Goes to the workspace's trash |
 | A note the Mac never had | | Left alone |
-| Pictures, PDFs, sheets, other files | Kept, with their ids and names, byte for byte | New and changed ones are sent. Access as for a note: a new one is closed to the team. A changed one replaces the cloud's, and its earlier bytes stay on the Mac |
+| Pictures, PDFs, sheets, other files | Kept, with their ids and names, byte for byte | New and changed ones are sent. Access as for a note: a new one is closed to the team unless they read it on the Mac. A changed one replaces the cloud's, and its earlier bytes stay on the Mac |
 | A picture inside a note, no longer named by any | Kept | Kept: a move never deletes one |
 
 Who can read a note grows only when its owner shares it. Nothing else done on the Mac opens a note: the engine makes
 every note and folder private and keeps a note closed when a move would have opened it. On the way back the workspace
-object applies what was shared or closed meanwhile, and closes every note that is not where it was let in, before the
-switch. Each note the engine answers with
+object applies what was shared or closed meanwhile, then closes every note, file and folder that is not where it was let
+in, whatever was shared before it moved, before the switch. A return asked again that can't open the files answers 503 and
+never no: the control plane may have switched already, and a Mac told no would take edits again. Each note the engine answers with
 says whether the team will read it (`team`), and the console and AI apps show that, never a guess.
 
 **What does not move**, each said in the review in words: a personal workspace; one with a file over 25 MB, a

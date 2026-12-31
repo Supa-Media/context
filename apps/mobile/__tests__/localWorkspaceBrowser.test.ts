@@ -39,6 +39,11 @@ if (globalThis.crypto?.subtle === undefined) Object.defineProperty(globalThis, "
 let mac: FakeMac, files: any, unmount: () => void, device: any;
 const tick = async (ms: number) => { await act(async () => { await jest.advanceTimersByTimeAsync(ms); }); };
 const run = async (work: () => unknown) => { await act(async () => { void work(); }); await tick(3000); };
+/** Hashing a picture is real work on another thread, which fake timers don't wait for. */
+const until = async (there: () => boolean) => {
+  const { setTimeout: wait } = jest.requireActual<typeof import("node:timers")>("node:timers");
+  for (let i = 0; i < 200 && !there(); i += 1) await act(async () => await new Promise<void>((go) => void wait(go, 10)));
+};
 const onMac = async (op: string, rest: object = {}) => (await mac.localNotes("w1", { op, ...rest }) as any).value;
 
 beforeEach(async () => {
@@ -87,10 +92,12 @@ test("a picture pasted into a note is kept on the Mac and drawn from it, and a P
   await run(() => files.select("plan.md"));
   let stored: any, src: any;
   await run(async () => { stored = await files.storeImage({ bytes: Uint8Array.from([137, 80, 78, 71]).buffer, contentType: "image/png" }); });
+  await until(() => stored !== undefined);
   expect(JSON.stringify(stored)).toContain("paste-");
   const leaf = /paste-[0-9a-f]+\.png/.exec(JSON.stringify(stored))![0];
   expect((await onMac("file_read", { attachment: leaf })).size).toBe(4);
   await run(async () => { src = await files.loadImage(leaf); });
+  await until(() => src !== undefined);
   expect(src).toBe("data:image/png;base64,iVBORw==");
   const hash = createHash("sha256").update("pdf").digest("hex");
   await onMac("file_piece", { hash, size: 3, at: 0, data: "cGRm" });

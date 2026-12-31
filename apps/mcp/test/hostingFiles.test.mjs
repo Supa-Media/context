@@ -148,12 +148,13 @@ test("coming back: files made, changed, moved and deleted on the Mac land as the
   const sent = (extra, bytes, at = 0, part = bytes) => m.step({ action: "send", serverId: SERVER, hash: sha256(bytes), size: bytes.length, at, data: part.toString("base64"), ...extra });
   const made = await sent({ id: NEW(1), path: "projects/new.pdf" }, big(500));
   assert.equal(made.ok, true, JSON.stringify(made));
+  const shared = await sent({ id: NEW(2), path: "projects/shared.pdf", placed: true }, big(400));
   const changed = await sent({ id: m.sheet.id }, Buffer.from("name,sum\n"));
   const pasted = await sent({ attachment: "paste-9.png" }, PNG);
   assert.deepEqual((await m.apply([{ op: "move", id: m.pic.id, path: "projects/plans/pic.png" }])).results, [{ ok: true }]);
   const local = items.filter((item) => item.kind !== "folder").map((item) =>
     item.id === m.pic.id ? { ...item, path: "projects/plans/pic.png" } : item.id === m.sheet.id ? { ...item, etag: changed.etag } : item);
-  local.push({ id: NEW(1), path: "projects/new.pdf", kind: "file", etag: made.etag });
+  local.push({ id: NEW(1), path: "projects/new.pdf", kind: "file", etag: made.etag }, { id: NEW(2), path: "projects/shared.pdf", kind: "file", etag: shared.etag });
   await m.approve("cloud");
   // One picture the cloud was never told of: the copies are not the same, so nothing switches.
   assert.equal((await m.back([...local, { id: "paste-9.png", path: `${IMAGES}paste-9.png`, kind: "attachment", etag: "0".repeat(32) }], files)).code, "CHANGED");
@@ -166,8 +167,30 @@ test("coming back: files made, changed, moved and deleted on the Mac land as the
   // Made on the Mac under a folder the team opens: still its owner's alone, as a note is.
   const again = await m.listed(files);
   assert.equal(again.find((item) => item.id === NEW(1)).team, false);
+  assert.equal(again.find((item) => item.id === NEW(2)).team, true, "whoever reads the folder read it on the Mac");
   assert.equal(again.find((item) => item.id === m.sheet.id).team, true);
   assert.equal([...m.bucket.kept.keys()].some((key) => key.startsWith(".context/moves/")), false);
+});
+
+test("a return asked again without its files is never told no: the switch may be made already", async () => {
+  const m = await withFiles();
+  const local = (await toMac(m)).filter((item) => item.kind !== "folder");
+  await m.approve("cloud");
+  // The first time, nothing was asked of the control plane yet, so the Mac can go on.
+  m.plane.noStorage = true;
+  assert.equal((await m.back(local, { ...files, first: true })).code, "NO_STORAGE");
+  m.plane.noStorage = false;
+  m.plane.answers = "lost after";
+  assert.equal((await m.back(local, { ...files, first: true })).status, 503);
+  assert.equal(m.plane.local, null);
+  m.plane.answers = "yes";
+  m.plane.noStorage = true;
+  const unsure = await m.back(local, files);
+  assert.equal(unsure.status, 503);
+  assert.equal(unsure.code, undefined);
+  m.plane.noStorage = false;
+  assert.equal((await m.back(local, files)).ok, true);
+  assert.equal(m.mark(), "cloud");
 });
 
 test("a big file sent in pieces carries on where it stopped, and one that comes broken is kept nowhere", async () => {

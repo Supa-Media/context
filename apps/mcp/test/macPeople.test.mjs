@@ -202,6 +202,27 @@ test("back in the cloud, its rules say what the owner shared and closed on the M
   assert.equal((await w.app({ op: "list" }, "editor")).status, 503);
 });
 
+test("back in the cloud, what was shared and then moved out of reach on the Mac stays closed", async () => {
+  const w = await moved();
+  const { m } = w;
+  // Shared by itself, then moved: the Mac says neither is where it was let in.
+  assert.equal((await w.share(w.id["projects/a.md"], "team", [], "owner", { kind: "note" })).status, 200);
+  assert.equal((await w.share(w.id["projects/plans"], "private", [{ kind: "user", id: "member", role: "view" }])).status, 200);
+  await m.approve("cloud");
+  const moves = [{ op: "move", id: w.id["projects/a.md"], path: "hr/a.md" }, { op: "move", id: w.id["projects/plans"], path: "projects/old" }];
+  assert.deepEqual((await m.apply(moves)).results, [{ ok: true }, { ok: true }]);
+  const local = (await m.listed()).filter(({ kind }) => kind === "note");
+  const back = await m.back(local, { folders: { [w.id["projects/plans"]]: "projects/old" }, closed: [w.id["projects/a.md"], w.id["projects/plans"]] });
+  assert.equal(back.ok, true, JSON.stringify(back));
+  const now = Object.fromEntries((await m.listed()).map((item) => [item.path, item.team]));
+  assert.equal(now["hr/a.md"], false);
+  assert.equal(now["projects/old/b.md"], false);
+  // Nobody's list opens either of them any more.
+  const { folders, notes } = m.w.raw.rows.rules("member");
+  assert.equal(folders.find(({ prefix }) => prefix === "projects/old").visibility, "private");
+  assert.equal(notes.find(({ path }) => path === "hr/a.md").visibility, "private");
+});
+
 test("another workspace's people, notes and settings are another object's", async () => {
   const w = await born();
   await w.share(w.ids.shared, "team");

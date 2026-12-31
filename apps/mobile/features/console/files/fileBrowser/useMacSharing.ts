@@ -7,6 +7,7 @@ import type { RunOperationValues } from "./useRunOperation";
 
 /** Sharing a place in a workspace on a Mac (`device/macSharing.ts`), for the owner the share dialog is drawn for. */
 export interface MacSharingDoor {
+  workspace: string;
   read: (path: string) => Promise<MacAccess>;
   /** Answers once it lands: null, or a sentence to show. */
   save: (path: string, write: GrantWrite, expected: number, directory: Directory) => Promise<string | null>;
@@ -36,5 +37,5 @@ export function useMacSharing({ options, run }: MacSharingDeps): { macSharing: M
     },
     [run, sharing],
   );
-  return useMemo(() => ({ macSharing: sharing === undefined ? undefined : { read: async (path: string) => (await sharing()).read(path), save } }), [save, sharing]);
+  return useMemo(() => ({ macSharing: sharing === undefined ? undefined : { workspace: workspaceId!, read: async (path: string) => (await sharing()).read(path), save } }), [save, sharing, workspaceId]);
 }

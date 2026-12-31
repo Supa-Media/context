@@ -376,7 +376,8 @@ const cloudId = (id) => (/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-/.test(id) ? `${
 
 /**
  * Who each place was opened to or closed for while it was on the Mac (`macPeople.js`), made the cloud's own rules. Then
- * every note that was its owner's alone there is closed here, whatever its folder says. Nobody reads here until the
+ * every place that was its owner's alone there is closed here, whatever its folder or an older setting of its own says:
+ * one shared and then moved is not where it was let in, and the Mac let nobody reach it, nor anything through it. Nobody reads here until the
  * control plane has switched, so this comes first and the switch waits for all of it.
  */
 function carryAccess(store, actor, workspaceId, { folders, closed }) {
@@ -385,17 +386,17 @@ function carryAccess(store, actor, workspaceId, { folders, closed }) {
   const caller = { workspaceId, scope: "private", userId: actor };
   const set = (row, base, grantees) =>
     runWriteOp(store, WRITE_OPS["ws.write.access"], { ...caller, path: row.path, kind: row.kind, base, grantees, workspaceKind: "shared", actor: { userId: actor, role: "owner" } }).answer.ok === true;
-  const rowOf = ({ id, kind }) =>
-    kind === "note" ? store.rows.byNoteId(cloudId(id)) : store.rows.liveByNoteId(id, "folder")[0] ?? store.rows.get([id])[0] ?? (typeof places[id] === "string" ? store.rows.byPath(places[id]) : null);
-  const spoken = new Set();
+  // A folder is where the Mac says it is: one that would not move here is still at its old place, with its notes gone.
+  const folderOf = (id) =>
+    (typeof places[id] === "string" ? store.rows.byPath(places[id]) : null) ?? store.rows.liveByNoteId(id, "folder")[0] ?? store.rows.get([id])[0] ?? null;
+  const rowOf = ({ id, kind }) => (kind === "note" ? store.rows.byNoteId(cloudId(id)) : folderOf(id));
   for (const held of store.macPeople?.kept() ?? []) {
     const row = rowOf(held);
     if (row === null) continue;
     if (!set(row, held.base, held.people.map(({ kind, id, role }) => ({ kind, id, role })))) return false;
-    spoken.add(idOf(row));
   }
   for (const id of list) {
-    const row = typeof id === "string" && !spoken.has(id) ? store.rows.byNoteId(id) : null;
+    const row = typeof id !== "string" ? null : typeof places[id] === "string" ? folderOf(id) : store.rows.byNoteId(id);
     if (row === null) continue;
     const { rules, overrides } = parsedRules(store.rows.rules("member") ?? { folders: [], notes: [] });
     if (effectiveVisibility(row.path, rules, overrides) !== "private" && !set(row, "private", [])) return false;

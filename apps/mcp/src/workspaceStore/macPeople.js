@@ -104,7 +104,7 @@ export function macPeople(sql, store) {
   }
 
   /**
-   * What the Mac holds this person to: `{root?, set: {id: [level, audience]}}`, closed places among them. Null for
+   * What the Mac holds this person to: `{who, root?, set: {id: [level, audience]}}`, closed places among them. Null for
    * somebody who is nobody here, or more than one request carries.
    */
   function rulesFor(reader) {
@@ -117,7 +117,7 @@ export function macPeople(sql, store) {
     if (set.size > MOST) return null;
     // A connection that may only read is told so by the level, too.
     const allowed = ([level, audience]) => [reader.canWrite === true ? level : Math.min(level, VIEW), audience];
-    return { ...(root === undefined ? {} : { root: allowed(root) }), set: Object.fromEntries([...set].map(([id, reach]) => [id, allowed(reach)])) };
+    return { who: person.id, ...(root === undefined ? {} : { root: allowed(root) }), set: Object.fromEntries([...set].map(([id, reach]) => [id, allowed(reach)])) };
   }
 
   /** The setting that decides for the first of `ids`, a place and the folders above it, for its owner's own eyes. */

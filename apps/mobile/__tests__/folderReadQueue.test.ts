@@ -14,7 +14,7 @@ import {
   ReadCancelled,
   createFolderReadQueue,
 } from "../features/console/files/folderReadQueue";
-import { cachedFolder, folderPageReady, forgetPageCache, readFolder } from "../features/console/files/folderPage/pageCache";
+import { cachedFolder, forgetPageCache, readFolder } from "../features/console/files/folderPage/pageCache";
 import { folderListSource } from "../features/offline/folderListSource";
 import { frontNotesThroughGateway } from "../features/offline/gatewayFolderNotes";
 import type { FolderNotesPage } from "../features/offline/serverLists";
@@ -645,7 +645,7 @@ describe("folder open fixtures (SUPA-528)", () => {
       openMirror: async () => null,
       needed: async () => () => new Set<string>(),
       io: {
-        folderNotes: async (folder, _subfolders, _cursor, depth) => {
+        folderNotes: async (folder) => {
           recorder.active += 1;
           recorder.peak = Math.max(recorder.peak, recorder.active);
           recorder.active -= 1;
