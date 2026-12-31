@@ -33,11 +33,13 @@ const FOLDED = [...SMALL, ...SET_ASIDE.map((code) => [code, "''"])].reduce((inne
 const LIVE_NOTE = "gone = 0 AND kind = 'file' AND lower(substr(path, -3)) = '.md'";
 const NAMES_AREA = `(instr(props, '"area":') > 0 OR instr(props, '"works_in":') > 0)`;
 /** A live note whose text is not under a note key: the project index, which this rests on, never reads it. */
-const ELSEWHERE = `${LIVE_NOTE} AND (CASE WHEN storage_key IS NOT NULL THEN storage_key GLOB 'notes/*' ELSE note_id IS NOT NULL END) = 0`;
+export const ELSEWHERE = `${LIVE_NOTE} AND (CASE WHEN storage_key IS NOT NULL THEN storage_key GLOB 'notes/*' ELSE note_id IS NOT NULL END) = 0`;
+
+export const ELSEWHERE_INDEX = `CREATE INDEX IF NOT EXISTS ws_rows_elsewhere ON ws_rows (path) WHERE ${ELSEWHERE}`;
 
 const INDEXES = [
   `CREATE INDEX IF NOT EXISTS ws_rows_loose_name ON ws_rows (${FOLDED}) WHERE ${LIVE_NOTE}`,
-  `CREATE INDEX IF NOT EXISTS ws_rows_elsewhere ON ws_rows (path) WHERE ${ELSEWHERE}`,
+  ELSEWHERE_INDEX,
   `CREATE INDEX IF NOT EXISTS ws_facts_areas ON ws_facts (key) WHERE ${NAMES_AREA}`,
   "CREATE INDEX IF NOT EXISTS ws_facts_cut ON ws_facts (key) WHERE whole = 0",
 ];

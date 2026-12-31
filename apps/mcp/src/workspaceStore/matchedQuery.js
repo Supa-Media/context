@@ -15,15 +15,16 @@ export function valueAsked(columns, input) {
   return field === undefined ? null : [field, query.where[field].eq];
 }
 
-/** `{served: false}` wherever the folder has to be read instead. An answer from here says `matched`. */
+/** `{served: false}` wherever the folder has to be read instead. An answer from here names the notes it looked at in `matched`. */
 export function matchedQuery({ index, columns, queryNotes }) {
   return async ({ folder, query, stamp, repeat }, sees, folderSees) => {
     const asked = valueAsked(columns, query);
-    const found = asked && index.valued(...asked);
+    const found = asked && index.valued(folder, ...asked);
     if (!found) return { served: false };
     const candidates = found.filter(({ path }) => isFolderRow(path, folder + "/") && sees(path));
     if (candidates.length > QUERY_NOTES) return { served: false };
-    if (!folderSees(folder) || !candidates.length) return query.cursor ? { served: false } : { served: true, matched: true, page: emptyQueryPage() };
-    return { ...await queryNotes({ folder, candidates, query, stamp, repeat }, sees, folderSees), matched: true };
+    if (!folderSees(folder) || !candidates.length) return query.cursor ? { served: false } : { served: true, matched: [], page: emptyQueryPage() };
+    // The gateway judges every one of these again, those that only move a cursor too.
+    return { ...await queryNotes({ folder, candidates, query, stamp, repeat }, sees, folderSees), matched: candidates.map(({ path }) => path) };
   };
 }

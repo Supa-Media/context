@@ -36,12 +36,14 @@ export async function runNoteQuery(store, scope, rawFolder, input, privacy, name
     const sees = path => names === undefined ? canSee(path, scope, access.rules, access.overrides)
       : canSee(path, scope, access.rules, access.overrides, names);
     if (valueAsked(columns, query)) {
-      // The object finds the rows by their value and judges each one before it
-      // counts. Anything but a whole page both sides agree on, and the folder is read as below.
+      // The object finds the notes by their value and judges each before it
+      // counts. The gateway judges all of them again. Anything but a page both
+      // sides agree on, and the folder is read as below.
       const found = await client.facts({ ask: "queryNotes", matched: true, folder, query, ...judged, surface });
       if (settledBehind(found)) return unavailable;
-      const rows = found?.served === true && found.matched === true ? found.page?.rows : null;
-      if (Array.isArray(rows) && rows.every(row => row.noteId && isFolderRow(row.path, folder + "/") && sees(row.path))) return found.page;
+      const looked = found?.served === true && Array.isArray(found.page?.rows) && Array.isArray(found.matched) ? new Set(found.matched) : null;
+      if (looked && [...looked].every(path => isFolderRow(path, folder + "/") && sees(path)) &&
+          found.page.rows.every(row => row.noteId && looked.has(row.path))) return found.page;
     }
     const manifest = await client.rows.manifest({ folder, depth: 1, queryStamp: true, ...judged, surface, app: query.app });
     if (manifest?.error === "query_budget_exceeded") return { error: manifest.error };

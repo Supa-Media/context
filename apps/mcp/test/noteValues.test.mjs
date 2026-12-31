@@ -2,15 +2,16 @@
 // the whole folder finds, for what those rows cost.
 //
 // Sabotage, confirmed: each guard in noteValues.js, matchedQuery.js and the matched part of live/queryNotes.js taken
-// out in turn fails a test here.
+// out in turn fails a test here. One changes only a cost and doesn't: a note saved without its `values_at` is read twice.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { durableSqlite } from "./durableSqlite.mjs";
+import { durableSqlite, savepoints } from "./durableSqlite.mjs";
 import { compileIndexes } from "../src/apps/indexCatalog.js";
 import { runNoteQuery } from "../src/live/queryNotes.js";
 import { workspaceFacts } from "../src/workspaceStore/facts.js";
 import { isFolderRow } from "../src/workspaceStore/folderRow.js";
 import { noteIndex } from "../src/workspaceStore/noteIndex.js";
+import { serveWorkspaceStore } from "../src/workspaceStore/serve.js";
 import { workspaceRows } from "../src/workspaceStore/rows.js";
 import { texObjects } from "../src/texStore/objects.js";
 
@@ -75,7 +76,7 @@ test("the same page as a read of the folder, for every kind of value, note and r
       for (const sees of [yes, team]) {
         const query = { where: { recipe }, select: ["title"], ...rest };
         const answer = await w.matched("beds", query, sees);
-        assert.equal(answer.matched, true);
+        assert.ok(answer.matched.every(sees));
         assert.deepEqual(answer.page, (await w.whole("beds", query, sees)).page, JSON.stringify([recipe, rest]));
       }
     }
@@ -132,7 +133,7 @@ test("an index started over keeps nothing of notes that are gone", () => {
   const objects = texObjects(sql);
   workspaceFacts(sql, objects, { catalog: catalogOf() });
   const index = noteIndex({ sql, objects, read() {}, values: ["recipe"] });
-  assert.deepEqual(index.valued("recipe", "KIT-1"), []);
+  assert.deepEqual(index.valued("beds", "recipe", "KIT-1"), []);
   sql.exec("INSERT INTO ws_note_values (field, value, key) VALUES ('recipe', 'KIT-1', ?)", key(1));
   index.forget();
   assert.deepEqual(sql.exec("SELECT key FROM ws_note_values").toArray(), []);
@@ -143,6 +144,65 @@ test("a note whose properties didn't fit is never left out quietly", async () =>
   const query = { where: { recipe: "KIT-1" }, select: ["title"], sort: { title: "asc" } };
   assert.deepEqual(titles(await w.matched("beds", query)), ["Huge", "North", "Private", "South"]);
   assert.equal((await w.matched("beds", { where: query.where })).error, "incomplete_properties");
+  // One that outgrew it since, too.
+  await w.put(4, "beds/east.md", doc("recipe: KIT-1\ntitle: East\nextra: " + "e".repeat(33000)));
+  assert.deepEqual(titles(await w.matched("beds", query)), ["East", "Huge", "North", "Private", "South"]);
+});
+
+test("encrypted notes hold no value, and many of them don't stand in the way", async () => {
+  const w = await world([["beds/one.md", doc("recipe: K0")], ...Array.from({ length: 510 }, (_, n) => ["safe/" + n + ".md", doc("context_encryption: v1\nrecipe: K0")])]);
+  let answer;
+  for (let ask = 0; ask < 4 && !answer?.served; ask++) answer = await w.matched("beds", { where: { recipe: "K0" } });
+  assert.deepEqual(answer.matched, ["beds/one.md"]);
+  assert.equal(w.sql.exec("SELECT 1 FROM ws_note_values WHERE field = ''").toArray().length, 0);
+  // Put in the trash before their facts were kept, too.
+  w.rows.remove(["3"], 9000);
+  w.sql.exec("DELETE FROM ws_facts WHERE key = ?", key(3));
+  w.facts.noteIndexNoted(key(3));
+  await w.matched("beds", { where: { recipe: "K0" } });
+  assert.equal(w.sql.exec("SELECT 1 FROM ws_note_values WHERE field = ''").toArray().length, 0);
+});
+
+test("where a note's text is kept elsewhere, only a read of the folder says so", async () => {
+  const w = await world(NOTES);
+  const query = { where: { recipe: "KIT-1" } };
+  w.rows.put([{ id: "t", noteId: id(50), path: "beds/tex.md", kind: "file", at: 90, storageKey: "tex/person:p/notes/" + id(50) + ".md" }]);
+  assert.deepEqual(await w.matched("beds", query), { served: false });
+  assert.deepEqual(titles(await w.matched("sheds", query)), ["Elsewhere"]);
+});
+
+test("a reader the object can't judge is told so, never that there is nothing", async () => {
+  const w = await world(NOTES);
+  const store = { rows: w.rows, facts: w.facts, members: null };
+  w.rows.setHome("object");
+  const ask = (fields) => serveWorkspaceStore(store, new Request("https://ws.test/call", { method: "POST", headers: { "x-tex-call": encodeURIComponent(JSON.stringify({ op: "ws.facts" })) }, body: JSON.stringify({ workspaceId: "w1", ask: "queryNotes", matched: true, folder: "beds", query: { where: { recipe: "KIT-1" } }, scope: "private", names: [], audience: "member", ...fields }) })).then((res) => res.json());
+  assert.deepEqual(await ask({}), { served: false });
+  w.rows.putRules({ accessVersion: 1, folders: [{ prefix: "beds", visibility: "team" }], notes: [{ path: "beds/private.md", visibility: "private" }] });
+  assert.equal((await ask({})).page.rows.length, 3);
+  assert.equal((await ask({ scope: "team" })).page.rows.length, 2);
+});
+
+test("a note that can't be read stops nothing and is looked at by every question", async () => {
+  const w = await world(NOTES);
+  await w.matched("beds", { where: { recipe: "KIT-1" } });
+  w.rows.remove(["4"], 90);
+  w.sql.exec("DELETE FROM ws_facts WHERE key = ?", key(4));
+  w.start(["recipe", "title"]);
+  const get = w.objects.get;
+  w.objects.get = (at, ...rest) => (at === key(4) ? null : get.call(w.objects, at, ...rest));
+  assert.equal((await w.matched("beds", { where: { recipe: "KIT-1" } })).page.rows.length, 3);
+  assert.deepEqual(w.sql.exec("SELECT key FROM ws_note_values WHERE field = ''").toArray().map((row) => row.key), [key(4)]);
+});
+
+test("a list taken back with the save that began it is begun again", async () => {
+  const w = await world(NOTES);
+  await w.matched("beds", { where: { recipe: "KIT-1" } });
+  w.start(["recipe", "title"]);
+  assert.throws(() => savepoints(w.sql)(() => {
+    w.facts.noteIndexNoted(key(0));
+    throw new Error("refused");
+  }), /refused/);
+  assert.equal((await w.matched("beds", { where: { title: "North" } })).page.rows.length, 1);
 });
 
 test("only an exact text of an offered column, and only rows, come from here", async () => {
@@ -181,8 +241,8 @@ test("a list offered later fills in steps, answers nothing until then, and hears
   w.sql.exec("DELETE FROM ws_facts WHERE key = ?", key(600));
   w.start(["recipe", "crop"]);
   const filled = await settle({ where: { crop: "C-699" } });
-  // Two to let go of what was kept, the second reading its first 512 notes, and one for the rest.
-  assert.equal(filled.asks, 3);
+  // 600 rows written at most in each, three for a note: its value, the value's place, and that it was read.
+  assert.ok(filled.asks > 2, String(filled.asks));
   assert.equal(w.sql.exec("SELECT 1 FROM ws_note_values WHERE field = ''").toArray().length, 0);
   assert.deepEqual(filled.paths, ["beds/699.md"]);
   // No app offers a filter for a while. A change then is still found once one does again.
@@ -218,8 +278,8 @@ test("it costs the rows it finds, whatever the folder holds", async () => {
       return answer;
     };
     assert.equal((await w.matched("beds", query)).page.rows.length, 1);
-    // A walk of a whole table, but for the few rows of a list handed in or of the marks.
-    return { rows, scans: plans.filter((plan) => /^SCAN (?!CONSTANT|\(subquery|json_each|k\b|ws_project_dirty)/.test(plan)) };
+    // A walk of a whole table, but for the few rows of a list handed in, of the marks, and of the notes left behind.
+    return { rows, scans: plans.filter((plan) => /^SCAN (?!CONSTANT|\(subquery|json_each|[ki]$|k VIRTUAL|ws_project_dirty|.* ws_values_behind$)/.test(plan)) };
   };
   const small = await statements(20);
   assert.deepEqual(await statements(400), small);
@@ -247,10 +307,13 @@ test("the gateway takes only a page both sides agree on, and reads the folder fo
   await ask(["recipe"], { where: { title: "North" } });
   assert.deepEqual(asked.splice(0), ["folder"]);
   const row = (path) => ({ noteId: id(1), path, properties: {} });
-  const page = (...paths) => ({ served: true, matched: true, page: { kind: "noteQuery", rows: paths.map(row), nextCursor: null } });
+  const page = (...paths) => ({ served: true, matched: paths, page: { kind: "noteQuery", rows: paths.map(row), nextCursor: null } });
+  const hidden = { ...page("beds/north.md"), matched: ["beds/north.md", "beds/private.md"] };
   for (const wrong of [
-    page("beds/private.md"), page("sheds/north.md"), page("beds/south/plan.md"), { ...page("beds/north.md"), matched: undefined },
-    { served: false }, { served: true, matched: true, error: "retry_query" }, null,
+    page("beds/private.md"), page("sheds/north.md"), page("beds/south/plan.md"), { ...page("beds/north.md"), matched: undefined }, { ...page("beds/north.md"), matched: [] },
+    // The page is right, and its cursor would tell of a note the gateway holds back.
+    hidden,
+    { served: false }, { served: true, matched: [], error: "retry_query" }, null,
   ]) {
     answer = () => wrong;
     assert.deepEqual((await ask()).rows.map((found) => found.path), right, JSON.stringify(wrong));

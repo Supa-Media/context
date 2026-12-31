@@ -38,7 +38,7 @@
 
 import { INDEX_ROWS } from "../../../../packages/sdk/workspaceIndex.js";
 import { noteMatches } from "./noteMatches.js";
-import { noteValues } from "./noteValues.js";
+import { GONE, UNTOLD, VALUES_AT, noteValues } from "./noteValues.js";
 import { ReadLimit } from "./readLimit.js";
 import { propsOf } from "../tree/props.js";
 import { isWorkspaceObjectKey } from "./api.js";
@@ -153,7 +153,7 @@ export function noteIndex({ sql, objects, read, filters = [], values = [], unrea
   // The warm ID-only path keeps its existing allowance. Additional
   // selectors divide that allowance across the possible posting updates.
   const drainKeys = Math.floor(DRAIN_KEYS / (1 + filters.length + values.length));
-  const columnTypes = declared(apps);
+  const columnTypes = [...declared(apps), ...(values.length ? [[VALUES_AT, "TEXT"]] : [])];
   const names = columnTypes.map(([name]) => name);
   const idReader = apps.find((app) => app.idOf)?.idOf ?? null;
   const readId = idReader ?? (() => null);
@@ -254,7 +254,7 @@ export function noteIndex({ sql, objects, read, filters = [], values = [], unrea
     const object = indexed(key) ? all(sql.exec("SELECT etag FROM objects WHERE key = ?", key))[0] : undefined;
     if (object === undefined) {
       postings?.update(key, null);
-      held.update(key, undefined);
+      held.update(key, GONE);
       sql.exec("DELETE FROM ws_project_index WHERE key = ?", key);
       unread?.drop(key);
       return false;
@@ -262,7 +262,9 @@ export function noteIndex({ sql, objects, read, filters = [], values = [], unrea
     const note = liveNote(key);
     let id = null;
     let json = null;
-    const columns = {};
+    // Facts that didn't fit or couldn't be read, and not those of a note that holds none.
+    let untold = true;
+    const columns = { [VALUES_AT]: object.etag };
     let readText = false;
     if (note !== null) {
       // A live note: its facts, read again as every facts ask reads them when they are behind, and the id copied from them.
@@ -273,7 +275,7 @@ export function noteIndex({ sql, objects, read, filters = [], values = [], unrea
         readText = true;
         facts = all(sql.exec("SELECT etag, props, whole FROM ws_facts WHERE key = ?", key))[0];
       }
-      if (current(facts) && Number(facts.whole) === 1) json = facts.props;
+      if (current(facts) && Number(facts.whole) === 1) [json, untold] = [facts.props, false];
       id = idOf(json);
       if (current(facts)) {
         // An app's columns may open the text once more: not counted, since only its own notes' are.
@@ -284,11 +286,12 @@ export function noteIndex({ sql, objects, read, filters = [], values = [], unrea
       // Not listed now (trashed, or not a note row yet): kept, so a restore that writes no text finds its id.
       const props = propsOf(textOf(key));
       json = props === null ? null : JSON.stringify(props);
-      if (json !== null && json.length > PROPS_BYTES) json = null;
+      untold = json !== null && json.length > PROPS_BYTES;
+      if (untold) json = null;
       id = idOf(json);
     }
     postings?.update(key, json);
-    held.update(key, json);
+    held.update(key, untold ? UNTOLD : json);
     sql.exec(KEEP, key, id, object.etag, ...names.map((name) => columns[name] ?? null));
     if (note === null) unread?.add(key);
     else unread?.drop(key);
@@ -459,8 +462,8 @@ export function noteIndex({ sql, objects, read, filters = [], values = [], unrea
     return liveRows(all(sql.exec(MATCHED, selector)), true);
   }
 
-  /** Where the notes that may hold this value are, `[{path, noteId}]`, or null when the index can't say for certain. */
-  const valued = (field, value) => (values.length > 0 && settled(0) ? held.find(field, value, apply) : null);
+  /** Where the notes that may hold this value are, those of `folder` among them, `[{path, noteId}]`, or null when the index can't say for certain. */
+  const valued = (folder, field, value) => (values.length > 0 && settled(0) ? held.find(folder, field, value, apply) : null);
 
   function liveRows(rows, withKeys) {
     const found = [];

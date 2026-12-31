@@ -106,14 +106,16 @@ are `IfFolder`, `IfRows` and `IfAction` (`packages/sdk/together.tsx`).
   compile without the exact value of one, and the workspace keeps which notes
   hold each value of those columns and no other
   (`apps/mcp/src/workspaceStore/noteValues.js`). The same question then reads
-  71, and 87 after a save. A save writes nothing more: it marks the note as it
+  74, and 90 after a save. A save writes nothing more: it marks the note as it
   did, and the next question reads it.
 - **That index only finds notes. It never decides who sees one.** Each is
   judged where it is now before it counts toward a limit or a cursor, and the
   gateway judges the page again. Whenever it can't answer for certain (still
-  being filled, more than 500 notes with the value, the two sides disagree),
-  the folder is read as before, so an answer is never short. A note whose
-  properties are too large to keep is looked at every time.
+  being filled, more than 500 notes with the value, the two sides disagree, or
+  a note in the folder has its text elsewhere), the folder is read as
+  before. A note whose properties are too large to keep is looked at every
+  time. The one difference: where a note's text is missing from the workspace
+  altogether, a folder read refuses, and this answers with the others.
 
 Reversing it makes one app import another, and neither can be taken out.
 `sdkTogether.test.ts` draws two made-up apps with each thing missing and there;
