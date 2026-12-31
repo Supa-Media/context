@@ -22,7 +22,7 @@ const call = (name, { workspaceId, operation }) => {
 
 test("a workspace counts once for each kind of use, and one that can't answer is no zero", () => {
   const totals = census(["empty", "owned", "sent", "away", "broken"], call);
-  assert.deepEqual(totals, { workspaces: 5, unanswered: 2, partly: 1, folder: 3, areas: 2, owner: 1, goalOrMetric: 1, routine: 1, routineDue30Days: 1, ownerGoalOrDue: 2, quietRoutine: 0, missed: 0, why: { notHome: 1, STORAGE_NOT_CONNECTED: 1 }, switch: { undecided: 3, on: 1 }, toKeep: 3, recorded: 0, told: 0 });
+  assert.deepEqual(totals, { workspaces: 5, unanswered: 2, partly: 1, folder: 3, areas: 2, owner: 1, goalOrMetric: 1, routine: 1, routineDue30Days: 1, ownerGoalOrDue: 2, quietRoutine: 0, missed: 0, why: { notHome: 1, STORAGE_NOT_CONNECTED: 1 }, switch: { undecided: 3, on: 1 }, unreached: {}, toKeep: 3, recorded: 0, told: 0 });
   const { recorded, told } = census(["empty", "owned", "sent", "away"], call, "record");
   assert.deepEqual({ recorded, told }, { recorded: 2, told: 3 });
 });
@@ -46,4 +46,17 @@ test("nothing is recorded after a count far from the expected one, or beside a r
   assert.equal(refusal({ ownerGoalOrDue: 6, quietRoutine: 0 }, 5), null);
   assert.match(refusal({ ownerGoalOrDue: 9, quietRoutine: 0 }, 5), /far from/);
   assert.match(refusal({ ownerGoalOrDue: 5, quietRoutine: 1 }, 5), /routine/);
+});
+
+test("a workspace that gives neither a count nor its switch is said by its reason, and one on a computer isn't called empty", () => {
+  const silent = (name, { workspaceId, operation }) => {
+    if (operation.kind === "areaUse") return { kind: "areaUse", use: null, why: "notHome", keep: { used: "unsure", was: "failed", recorded: false, told: false } };
+    assert.deepEqual(operation, { kind: "contextAppKeep", appId: "areas", dryRun: true });
+    assert.notEqual(workspaceId, "mac");
+    if (workspaceId === "back") return { kind: "contextAppKept", was: "undecided", states: null };
+    throw Object.assign(new Error("a secret word"), { stderr: Buffer.from(workspaceId === "bare" ? "a secret path, STORAGE_NOT_CONNECTED" : "a secret path") });
+  };
+  const totals = census(["mac", "bare", "odd", "back"], silent, "look", new Set(["mac"]));
+  assert.deepEqual(totals.unreached, { onAComputer: 1, STORAGE_NOT_CONNECTED: 1, other: 1, answered: 1 });
+  assert.equal(totals.missed, 4);
 });
