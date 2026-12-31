@@ -16,6 +16,9 @@ import { objectOf } from "./texBotsWorld.mjs";
 const NOTE = { noteId: "n1", path: "a/one.md" };
 const CHANGED = { changed: true };
 
+/** An object with nothing in it. */
+const BARE = { sql: { exec: () => ({ toArray: () => [] }) } };
+
 test("every app hears each hook, and one that throws is a code in the log and stops nobody", () => {
   const heard = [];
   const logged = [];
@@ -30,7 +33,7 @@ test("every app hears each hook, and one that throws is a code in the log and st
   );
   apps.noted("notes/early.md", CHANGED);
   assert.deepEqual(heard, [], "nothing is heard before the object has started its apps");
-  apps.start({}, {});
+  apps.start(BARE, {});
   apps.noted("notes/n1.md", CHANGED);
   apps.saved(NOTE, CHANGED);
   apps.treeChanged({ paths: ["a"] });
@@ -39,20 +42,22 @@ test("every app hears each hook, and one that throws is a code in the log and st
 });
 
 test("a job keeps its own time and event name, and two of one name are refused", async () => {
-  const store = { name: "the store" };
+  const hooks = { name: "what start returned" };
   const ran = [];
-  const job = (name, gap) => ({ failed: `${name}_failed`, gap, wake: (given) => (given === store ? 5 : null), run: (given) => ran.push([name, given]) });
-  const apps = objectApps([{ id: "one", jobs: { first: job("first"), second: job("second", 60) }, start() {} }, { id: "two", jobs: { third: job("third") }, start() {} }]);
+  const job = (name, gap) => ({ failed: `${name}_failed`, gap, wake: (given) => (given === hooks ? 5 : null), run: (given) => ran.push([name, given]) });
+  const apps = objectApps([{ id: "one", jobs: { first: job("first"), second: job("second", 60) }, start: () => hooks }, { id: "two", jobs: { third: job("third") }, start: () => hooks }]);
   const own = { index: { wake: () => null } };
-  const kinds = apps.kinds(own, store);
+  const kinds = apps.kinds(own);
+  assert.equal(kinds.third.wake(), null, "nothing is due before the apps start");
+  apps.start(BARE, {});
   assert.deepEqual(Object.keys(kinds), ["index", "first", "second", "third"]);
   assert.deepEqual([kinds.first.gap, kinds.second.gap, kinds.third.wake()], [undefined, 60, 5]);
   assert.deepEqual(Object.keys(own), ["index"], "the object's own list is left as it was");
   const asked = [];
-  await apps.run(store, async (kind, failed, work) => { asked.push([kind, failed]); if (kind !== "second") await work(); });
+  await apps.run(async (kind, failed, work) => { asked.push([kind, failed]); if (kind !== "second") await work(); });
   assert.deepEqual(asked, [["first", "first_failed"], ["second", "second_failed"], ["third", "third_failed"]]);
-  assert.deepEqual(ran, [["first", store], ["third", store]], "a job that isn't due isn't run");
-  assert.throws(() => apps.kinds({ first: {} }, store), /Two jobs named first/);
+  assert.deepEqual(ran, [["first", hooks], ["third", hooks]], "a job that isn't due isn't run");
+  assert.throws(() => apps.kinds({ first: {} }), /Two jobs named first/);
 });
 
 test("a bot's work list is asked of every app: rows are joined, the first holder answers, and a failure is the caller's", () => {
@@ -61,14 +66,14 @@ test("a bot's work list is asked of every app: rows are joined, the first holder
   const two = { work: () => [{ path: "two" }], describe: (_bot, items) => items.map((item) => ({ ...item, two: true })), holder: () => ({ assignee: "Ann", holds: false }), refused: () => "ann", pinned: () => ["y"], atRest: (...said) => left.push(["two", ...said]) };
   const apps = objectApps([{ id: "one", start: () => one }, { id: "none", start() {} }, { id: "two", start: () => two }]);
   assert.deepEqual([apps.work("b", () => true, 1), apps.describe("b", [{}]), apps.holder("b", "n"), apps.refused("b", "ann"), apps.pinned("b", "n")], [[], [{}], null, null, []], "nothing before the apps start");
-  apps.start({}, {});
+  apps.start(BARE, {});
   assert.deepEqual(apps.work("b", () => false, 7), [{ path: "b/7", seen: false }, { path: "two" }]);
   assert.deepEqual(apps.describe("b", [{ id: 1 }]), [{ id: 1, one: true, two: true }]);
   assert.deepEqual([apps.holder("b", "n"), apps.refused("b", "ann"), apps.pinned("b", "n")], [{ assignee: "Ann", holds: false }, "ann", ["x", "y"]]);
   apps.atRest("b", ["p"]);
   assert.deepEqual(left, [["one", "b", ["p"]], ["two", "b", ["p"]]]);
   const broken = objectApps([{ id: "broken", start: () => ({ work: () => { throw new RangeError("late"); } }) }]);
-  broken.start({}, {});
+  broken.start(BARE, {});
   assert.throws(() => broken.work("b", () => true, 1), /late/);
 });
 
@@ -101,15 +106,17 @@ function areasOnTheContract() {
   };
   const apps = objectApps([{
     id: "areas",
-    jobs: { routines: { failed: "area_routines_failed", wake: (given) => given.routines?.wake() ?? null, run: (given) => given.routines.run() } },
-    start(given, { tell }) {
-      given.routines = areaRoutinesWatch(given.sql, { rows: given.rows, objects: given.objects, facts: given.facts, findAreasRoot: () => "areas", tell, defer: (work) => work(), now: () => clock });
-      return { noted: (key, change) => given.routines.noted(key, change), treeChanged: (change) => given.routines.treeChanged(change) };
+    jobs: { routines: { failed: "area_routines_failed", wake: ({ routines }) => routines.wake(), run: ({ routines }) => routines.run() } },
+    start({ db, rows, noteText, facts, tell }) {
+      // Its own helpers still ask for the bodies by key.
+      const objects = { get: (key) => { const text = noteText(key.slice("notes/".length, -".md".length)); return text === null ? null : { body: new TextEncoder().encode(text) }; } };
+      const routines = areaRoutinesWatch(db, { rows, objects, facts, findAreasRoot: () => "areas", tell, defer: (work) => work(), now: () => clock });
+      return { routines, noted: (key, change) => routines.noted(key, change), treeChanged: (change) => routines.treeChanged(change) };
     },
   }]);
-  const due = dueTimes(store.sql, { now: () => clock, kinds: apps.kinds({}, store) });
+  const due = dueTimes(store.sql, { now: () => clock, kinds: apps.kinds({}) });
   apps.start(store, { tell: (message) => void told.push(message) });
-  const alarm = () => apps.run(store, async (kind, failed, work) => { if (due.isDue(kind)) { await work(); due.ran(kind); } });
+  const alarm = () => apps.run(async (kind, failed, work) => { if (due.isDue(kind)) { await work(); due.ran(kind); } });
   return { apps, store, due, told, alarm, later: (ms) => { clock += ms; } };
 }
 
@@ -129,7 +136,7 @@ test("the object works with no app registered: it saves, moves, runs its alarm a
   const events = [];
   t.mock.method(console, "log", (line) => { try { events.push(JSON.parse(line).event); } catch { /* not an event */ } });
   const { object, store, put, call, settle } = await objectOf("ws_fake", { apps: [] });
-  assert.deepEqual([store.lifecycleAsks, store.projectHolders, store.projectLimits, store.shareWork, store.projectStalls], [undefined, undefined, undefined, undefined, undefined]);
+  assert.equal(store.apps.of("projects"), null);
   store.rows.put(["projects", "projects/a", "projects/b"].map((path, i) => ({ id: `g-${i}`, path, kind: "folder", at: 1 })));
   const text = "---\nstatus: in progress\nowner: Nora\nassignee: Ledger\n---\n\n# Fake\n";
   const noteId = await put(20, "projects/a/about.md", text);

@@ -125,7 +125,7 @@ export class WorkspaceStore extends BenchStore {
       await settled(this.behind);
       return Response.json("ran");
     }
-    if (path === "/test/stalls") return (await this.ready().projectStalls.run(), await settled(this.behind), Response.json(this.uncounted.exec("SELECT count(owner_bot) AS n FROM ws_project_stalls WHERE cleared_at IS NULL").one().n + " told"));
+    if (path === "/test/stalls") return (await this.ready().apps.of("projects").app.projectStalls.run(), await settled(this.behind), Response.json(this.uncounted.exec("SELECT count(owner_bot) AS n FROM ws_project_stalls WHERE cleared_at IS NULL").one().n + " told"));
     if (path === "/test/fill") return Response.json(this.fill());
     if (path === "/test/sql") return Response.json(this.ready().sql.exec(await request.text()).toArray());
     const answer = await super.fetch(request);

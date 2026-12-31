@@ -32,11 +32,13 @@
 // 30. the `OPEN` range dropped from the count → "closed threads are never counted" fails.
 // 29. `seatOfBot` answering null for a bot with two seats → "a bot that takes a second position" fails.
 // 31. `isWith` answering true → "a bot with two of the positions" fails; the holders left out of `otherPeople` → the same case fails.
+import { noteTextIn } from "../src/apps/objectHost.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { seedSeats } from "./orgSeats.mjs";
 import { at, line, note, workspace } from "./mailRowsFixture.mjs";
 import { workspaceFacts } from "../src/workspaceStore/facts.js";
+import { appDb } from "../src/apps/objectDb.js";
 import { assigneeRoutesWatch } from "../src/projects/object/assigneeRoutes.js";
 import { docAsksWatch } from "../src/workspaceStore/docAsks.js";
 import { obligations } from "../src/workspaceStore/obligations.js";
@@ -346,8 +348,8 @@ test("an ask from a page says the page's title, and who wrote it when it was a c
     "projects/fence/plan.md": `# Mend the fence\n\n@planner count the posts by Dec 24.\n\n\`\`\`comments\nk3f9 "posts"\n- ${at(1)} @lin: @planner which wood, by Dec 23?\n- ${at(2)} Scribe: @planner price it by Dec 23.\n\`\`\`\n`,
   });
   const { rows, objects } = w.space;
-  const deps = { rows, objects, inbox: () => null, orgCore: () => true, now: () => w.space.clock.now };
-  assigneeRoutesWatch(w.store.sql, { ...deps, isBot: () => false, delegateOf: () => "scribe" }).sync(idOf(1), true);
+  const deps = { rows, objects, noteText: noteTextIn(objects), inbox: () => null, orgCore: () => true, now: () => w.space.clock.now };
+  assigneeRoutesWatch(appDb(w.store.sql), { ...deps, isBot: () => false, delegateOf: () => "scribe" }).sync(idOf(1), true);
   docAsksWatch(w.store.sql, { ...deps, bots: () => ({ cardOfMail: (name) => CARDS.find((each) => each.slug === name) ?? null }) }).sync(idOf(2), true);
   const answer = w.ask({ ask: "asks" });
   const said = (list) => list.map(({ source, topic, from, note, key }) => [source, topic, from, note, key[0]]).sort();
@@ -582,8 +584,8 @@ test("assignment and comment interactions retain their own words independent of 
     "projects/warehouse/plan.md": '# Stock\n\n```comments\nk3f9 "stock"\n- ' + at(1) + " @lin: " + comment + '\n```\n',
   });
   const { rows, objects } = w.space;
-  const deps = { rows, objects, inbox: () => null, orgCore: () => true, now: () => w.space.clock.now };
-  assigneeRoutesWatch(w.store.sql, { ...deps, isBot: () => false, delegateOf: () => "scribe" }).sync(idOf(1), true);
+  const deps = { rows, objects, noteText: noteTextIn(objects), inbox: () => null, orgCore: () => true, now: () => w.space.clock.now };
+  assigneeRoutesWatch(appDb(w.store.sql), { ...deps, isBot: () => false, delegateOf: () => "scribe" }).sync(idOf(1), true);
   docAsksWatch(w.store.sql, { ...deps, bots: () => ({ cardOfMail: (name) => CARDS.find((each) => each.slug === name) ?? null }) }).sync(idOf(2), true);
   const page = (judge = everything) => serveMailRowAsk(w.store, { ...PERSON, ask: "asks" }, judge, { now: w.space.clock.now + 86400000, leftFirst: true });
   const { you, directs } = page();
@@ -609,7 +611,7 @@ test("acceptance of a lifecycle review belongs to the sheet with one live reques
   const w = await office({ "projects/book/lifecycle.csv": "step\nProofread\n" });
   const { sql } = w.store;
   sql.exec(STEP_REQUESTS);
-  const save = (steps) => keepOwnSteps(sql, { noteId: idOf(1), steps, at: w.space.clock.now });
+  const save = (steps) => keepOwnSteps(appDb(sql), { noteId: idOf(1), steps, at: w.space.clock.now });
   const read = (judge = everything) => serveMailRowAsk(w.store, { ...PERSON, ask: "asks" }, judge, { now: w.space.clock.now, leftFirst: true }).you;
   const step = { id: "proof", type: "review", step: "Proofread", instructions: "Check the final proofs", state: "open" };
   save([{ step, person: "@ada", role: "approve" }]);

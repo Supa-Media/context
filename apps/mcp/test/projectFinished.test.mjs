@@ -8,6 +8,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { durableSqlite } from "./durableSqlite.mjs";
+import { appDb } from "../src/apps/objectDb.js";
 import { aboutSaved } from "../src/projects/object/projectSaved.js";
 import { askOf } from "../src/workspaceStore/mailRows/asks.js";
 import { lifecycleSteps } from "../src/projects/object/lifecycleAsks.js";
@@ -25,18 +26,18 @@ function world(props) {
   const now = () => w.clock;
   const isBot = (name) => BOTS.includes(name);
   const facts = { props: () => ({ props: [{ path: PATH, props: JSON.stringify({ properties: w.props }) }] }) };
-  const holders = projectHolders(sql, { facts, projectsRoot: () => "projects", nameOf: (name) => (isBot(name) ? name : null), now });
+  const holders = projectHolders(appDb(sql), { facts, projectsRoot: () => "projects", nameOf: (name) => (isBot(name) ? name : null), now });
   const soon = (bot) => w.soon.push(bot);
-  const limits = projectLimits(sql, {
+  const limits = projectLimits(appDb(sql), {
     held: () => (w.props.status === "finished" ? [] : [{ noteId: "n1", path: PATH, holder: w.props.assignee }]),
     holderAt: holders.holder, passedAt: holders.since, passedBy: holders.passedBy, savedAt: () => w.clock, isBot,
     lastCheck: (bot) => (w.online(bot) ? w.clock : T0 - 30 * 24 * 60 * 60 * 1000), ladder: () => ["lead"], soon, now,
   });
-  const finished = projectFinished(sql, {
+  const finished = projectFinished(appDb(sql), {
     pathOf: () => PATH, askerOf: (owner) => (isBot(owner) ? owner : owner ? `@${owner}` : null),
     accountOf: (handle) => (handle === "@nora" ? "acct-nora" : null), soon, now,
   });
-  const store = { facts, projectHandoff: true, projectHolders: holders, projectLimits: limits, projectFinished: finished, rows: { byNoteId: () => ({ path: PATH }) }, lifecycleAsks: { treeChanged() {} } };
+  const store = { facts, soon, projectHandoff: true, projectHolders: holders, projectLimits: limits, projectFinished: finished, rows: { byNoteId: () => ({ path: PATH }) }, lifecycleAsks: { treeChanged() {} } };
   const save = (change, by) => {
     w.clock += 1000;
     Object.assign(w.props, change);

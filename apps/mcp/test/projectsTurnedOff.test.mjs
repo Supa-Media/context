@@ -1,6 +1,7 @@
 // What turning Projects off stops, what it leaves running, and that turning it back on loses nothing (SUPA-542;
 // docs/decisions/app-and-console/app-removal.md). Through the Worker, a real workspace object and a files bucket that
 // holds the switch. Fake values only.
+import { appDb } from "../src/apps/objectDb.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 
@@ -250,7 +251,7 @@ test("when Projects went off, and the last number by then, stand until it next g
   const { durableSqlite } = await import("./durableSqlite.mjs");
   const { sql } = durableSqlite();
   let clock = 1;
-  const kept = projectsOff(sql, { now: () => clock });
+  const kept = projectsOff(appDb(sql), { now: () => clock });
   const said = (isOn) => { clock += 1; kept.switched(isOn); atomicCounters(sql).next("last"); return kept.last(); };
   assert.equal(said(true), null);
   assert.deepEqual(said(false), { at: 3, last: 1 });
