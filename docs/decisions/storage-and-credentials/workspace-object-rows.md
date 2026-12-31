@@ -90,6 +90,15 @@ The row watch now treats a patch of a row inserted in the same mutation as no na
 patch that only drops pending entries and appends snapshot entries for those born rows the same way; a private
 pending entry already closed the path for every reader.
 
+**A group text marks only when it narrows (2026-12-31).** Every group text of a chat with a home opened a mark in the
+pinned workspace and then waited for whatever else was on its way to that object, though nobody had left the chat. The
+turn, and the member list Tex sends by itself, now run first as `applyGroupTurn` with `unlessNarrows`: the row watch
+looks at what the mutation wrote, and if any of it may narrow, the mutation throws `needs_mark`, commits nothing, and
+runs again inside the marks (`objectFirst.ts` `markedOnlyIfNarrowing`, `mutations.ts` `internalMutationUnlessNarrows`).
+Decided on the writes, in their own transaction: asking beforehand whether anybody left would leave a gap between the
+question and the write, and a second list of what narrows to keep true. Tests: `textGroupsMarked.test.ts`,
+`textGroupHome.test.ts`.
+
 **The per-read behind check is gone (2026-11-02).** With the report empty after the background writers moved, the
 gateway stopped asking Convex `/gateway/objects/behind` beside every object lookup, resolve, manifest and facts call:
 the object's own `behind: true` (an open mark, or a push it knows is coming) is the whole answer, and only that sends
