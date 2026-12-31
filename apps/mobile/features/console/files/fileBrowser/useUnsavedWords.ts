@@ -324,13 +324,7 @@ export function useUnsavedWords(deps: UnsavedWordsDeps) {
         const mine: Draft = { path: settled, text: draft.text, baseEtag: draft.baseEtag, savedAt: Date.now() };
         device.rememberDraft(mine);
         // Written down under the new name before the old copy goes: the app can close at any moment.
-        void device.storeDraft(mine).then(() => {
-          device.forgetDraft(path);
-          if (device.pendingFor(path)?.text !== draft.text) return;
-          device.dropQueued(path);
-          // Whatever was asked of the folder waited behind them.
-          device.drain();
-        }).catch(() => {});
+        void device.storeDraft(mine).then(() => device.forgetDraft(path)).catch(() => {});
         resave(settled, draft.text);
       }
     }
@@ -421,8 +415,10 @@ export function useUnsavedWords(deps: UnsavedWordsDeps) {
         const now = await readRaw(one.path);
         if (now === null) {
           if (await strayed(one)) return false;
-          if ((await probeNotePath(one.path)).kind === "missing") return false;
-          throw new Error("The note could not be read.");
+          for (const at of one.was === undefined ? [one.path] : [one.path, one.was]) {
+            if ((await probeNotePath(at)).kind !== "missing") throw new Error("The note could not be read.");
+          }
+          return false;
         }
         if (now.text === one.text) return true;
         if (now.path !== one.path) {

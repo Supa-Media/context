@@ -316,10 +316,8 @@ export function useOpenNote(deps: OpenNoteDeps) {
             const read = ledgerReads.current!.newest(attempt, answered);
             offline.rememberNote(read);
             // A link to a note's old name, forwarded by the move ledger: it opens at the new name (phone audit
-            // N-H4). Relabelled, it sat under a gone path and fell back to a folder list. Not for an unsent rename,
-            // unless its words were refused because somebody else moved the note first.
-            const taken = source === path || (read.path !== source && offline.pendingFor(path)?.state === "conflicted");
-            if (early === null && carriedFrom === undefined && taken && read.path !== path && read.path !== "") {
+            // N-H4). Relabelled, it sat under a gone path and fell back to a folder list. Not for an unsent rename.
+            if (early === null && carriedFrom === undefined && source === path && read.path !== path && read.path !== "") {
               forwardedTo = read.path;
               note = read;
             } else note = relabel(read);
@@ -409,11 +407,7 @@ export function useOpenNote(deps: OpenNoteDeps) {
         const pending = offline.pendingFor(forwardedTo ?? path);
         const draft = note.encrypted ? null : await offline.draftFor(forwardedTo ?? path, note);
         // Moved by somebody else, its words can still be under the name they were typed under (`useUnsavedWords.ts`).
-        // Or in the queue under it, refused because the note is not there: they are one draft either way.
-        const parked = forwardedTo === null || pending !== undefined ? undefined : offline.pendingFor(path);
-        const left: Draft | null = note.encrypted || forwardedTo === null || draft !== null ? null
-          : parked?.state === "conflicted" ? { path, text: parked.text, baseEtag: parked.baseEtag, savedAt: parked.updatedAt }
-          : await offline.draftFor(path, note);
+        const left = note.encrypted || forwardedTo === null || draft !== null ? null : await offline.draftFor(path, note);
         const restored = note.encrypted ? undefined : restoreFor({ note, pending, draft: draft ?? left });
         if (note.encrypted === true) {
           offline.dropQueued(path);

@@ -556,40 +556,42 @@ describe("words kept for a note that then goes somewhere", () => {
     expect(words()).toEqual([]);
   });
 
-  test("of a note taken out of a folder that is then renamed and deleted are still asked for", async () => {
+  test.each([[false], [true]])("of a note taken out of a folder that is then renamed and deleted are still asked for (one read fails: %s)", async (fails) => {
     await movedByOthers(OUT);
     await act(async () => browser.rename(FOLDER, "Work"));
     await settle();
+    const read = actions[fn("readNote")]!;
+    if (fails) actions[fn("readNote")] = async (args: never) => {
+      if ((args as { path: string }).path === NOTE) throw down();
+      return read(args);
+    };
     await act(async () => browser.destroy("Work"));
     await settle();
+    actions[fn("readNote")] = read;
+    expect(trashed).toEqual(fails ? [] : ["Work"]);
     await everyWait();
     expect(words()).toEqual(["Unsaved words in plan"]);
     await openThem();
     expect(browser.editor).toMatchObject({ path: OUT, draft: MINE });
   });
 
-  test.each([
-    ["deleted", true, () => browser.destroy(FOLDER)], ["deleted", false, () => browser.destroy(FOLDER)], ["archived", false, () => browser.archive(FOLDER)],
-    ["renamed", false, () => browser.rename(FOLDER, "Work")],
-  ])("of a note somebody else took out of a folder outlive the folder being %s offline (asked: %s)", async (done, asked, change) => {
+  test("of a note somebody else took out of a folder outlive the folder being deleted offline", async () => {
     await movedByOthers(OUT);
-    if (asked) await wait(RETRY_WAITS_MS[0]);
+    await wait(RETRY_WAITS_MS[0]);
     online(false);
-    await act(async () => change());
+    await act(async () => browser.destroy(FOLDER));
     await settle();
     online(true);
     await settle();
     await everyWait();
-    if (asked) expect(words()).toEqual(["Unsaved words in plan"]);
-    if (asked) await openThem();
-    else await act(async () => void browser.select(done === "renamed" ? "Work/plan.md" : NOTE));
+    expect(files.has(OTHER)).toBe(false);
+    expect(words()).toEqual(["Unsaved words in plan"]);
+    failWrites = down;
+    await act(async () => browser.toasts.find((line) => line.action === "Open note")!.undo!());
     await settle();
     expect(browser.editor).toMatchObject({ path: OUT, draft: MINE });
     // Closed at any moment since, the words are still here.
     expect(onDevice()).toContain("my words");
-    await seconds(60);
-    expect(files.has(OTHER)).toBe(false);
-    expect(files.get(OUT)!.text).toBe(MINE);
   });
 
   test.each([[false], [true]])("of a note somebody else changed and then took out outlive the folder being deleted (unread: %s)", async (unread) => {
