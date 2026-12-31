@@ -11,6 +11,7 @@
 //  4. The position read only when `texSeated` is true → "whoever the delegate setting names" fails.
 //  5. `groupChat` dropped → "a group chat" fails.
 //  6. `seat.parent` matched at any depth → "a position further down" fails.
+import { chooseAreas } from "./helpers/areasOn.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { toolOrient } from "../src/orient/tool.js";
@@ -28,6 +29,7 @@ const rules = (hidden = false) =>
 
 async function world({ as = "@ana", holder = "tex", seats = "on", card = "", parent = "lead", actor = {} } = {}) {
   const base = createMemoryStore();
+  await chooseAreas(base);
   await base.put("areas/shop/about.md", '---\nowner: "@ana"\n---\n\n# Shop\n');
   await base.put("areas/people/ana.md", `---\nkind: person\nholder: "@ana"\n${card}---\n\n# Ana\n`);
   await base.put("organization/positions/lead/about.md", '---\nid: lead\npos: pos-1\ntitle: Lead\nkind: human\nholder: "@ana"\nactor: acct-ana\n---\n\n# Lead\n');

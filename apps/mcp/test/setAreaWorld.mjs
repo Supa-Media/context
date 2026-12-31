@@ -1,5 +1,6 @@
 /** A made-up workspace for the `manage area` suites (`setArea.test.mjs`, `setAreaCharacter.test.mjs`). */
 
+import { chooseAreas } from "./helpers/areasOn.mjs";
 import { toolSetArea } from "../src/tools/notes/setArea.js";
 import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
 import { PrivacyOverrides } from "../src/privacy/engine.js";
@@ -11,6 +12,7 @@ export const RULES = [{ prefix: "areas", vis: "team" }, { prefix: "data", vis: "
 
 export async function world(notes = {}) {
   const base = createMemoryStore();
+  await chooseAreas(base);
   for (const [key, text] of Object.entries(notes)) await base.put(key, text);
   const store = withPrivacyAuthority(withServedTree(base), {
     rules: { etag: "rows-v1", accessVersion: 1, folders: [{ prefix: "areas", visibility: "team" }, { prefix: "data", visibility: "team" }, { prefix: "bots", visibility: "team" }], notes: [] },

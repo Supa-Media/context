@@ -144,7 +144,7 @@ function storedSettings(f: Fixture): string | undefined {
 }
 
 describe("listing the built-ins", () => {
-  test("an owner sees every plugin at its default before anything has been decided: Projects off, the rest on", async () => {
+  test("an owner sees every plugin at its default before anything has been decided: Projects and Areas off, the rest on", async () => {
     const f = await fixture();
     const result = await asUser(f.t, f.owner).action(api.functions.contextPlugins.listPlugins, {
       workspaceId: f.workspaceId,
@@ -154,6 +154,7 @@ describe("listing the built-ins", () => {
       ["context-app-projects", false],
       // Its tools have no start of their own: they are off only because the app is.
       ["context-projects", true],
+      ["context-app-areas", false],
     ]);
     expect(result.settingsError).toBeNull();
     expect(result.canManage).toBe(true);

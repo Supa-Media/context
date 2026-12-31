@@ -65,6 +65,8 @@ import { checkPlan, worldWorkspaceId } from "./src/benchWorld/world.js";
 import { setUpWorldPerson, setUpWorldWorkspace } from "./src/benchWorld/objects.js";
 import { benchBindingAnswer } from "./src/searchBench/world.js";
 import { sealBinding } from "./src/workspaceStore/bindingSeal.js";
+import { WORLD_BUCKETS } from "./src/store/factory.js";
+import { appsOff } from "./src/workspaceStore/appsOff.js";
 import { AREA_ROUTINES_PATH } from "./src/http/areaRoutinesRoute.js";
 
 const WORLD = "0123456789abcdef0123456789abcdef", TEAM = worldWorkspaceId(WORLD, "club");
@@ -126,6 +128,7 @@ export class WorkspaceStore extends BenchStore {
   }
     // The rest of the tree, as rows alone.
   fill() {
+    appsOff(this.ready().sql, { offAtFirst: () => false }).told([], ["areas"]);
     commentPings(this.ready().sql).learn("@maya", "user_" + worldWorkspaceId(WORLD, "maya"));
     this.ready().sql.exec("WITH RECURSIVE n(x) AS (SELECT 0 UNION ALL SELECT x + 1 FROM n WHERE x < ? - 1) INSERT INTO ws_rows (id, note_id, path, kind, storage_key, etag, size, uploaded, at) SELECT 'b' || x, 'b' || x, 'notes/n' || x || '.md', 'file', 'notes/b' || x || '.md', 'e', 1, 1, 1 FROM n", NOTES);
     return {};
@@ -172,6 +175,8 @@ async function calls(real) {
     const grants = await setUpWorldPerson(env, people[0], { at: Date.now(), expiresAt: Date.now() + 90 * 86_400_000 });
     world = { token: (clientId) => grants.find((g) => g.clientId === clientId).token };
     await inside("/test/fill");
+    // Areas starts off, so a workspace that uses it has chosen it on.
+    await env[WORLD_BUCKETS](TEAM).put(".context/plugins/enabled.json", JSON.stringify({ version: 1, enabled: ["context-app-areas"], disabled: [] }));
   }
   const send = async (path, client, body) => {
     const behind = [];

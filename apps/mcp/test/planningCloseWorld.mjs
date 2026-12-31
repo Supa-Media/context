@@ -12,7 +12,8 @@ import { ACCESS_HOMES, objectToken } from "../src/workspaceStore/access.js";
 import { workspaceClient } from "../src/workspaceStore/api.js";
 import { DATE_QUIET_MS } from "../src/notes/dateStamp.js";
 import { sealBinding } from "../src/workspaceStore/bindingSeal.js";
-import { ENABLEMENT_KEY, projectsOnFile, projectsOnHere } from "./helpers/projectsOn.mjs";
+import { ENABLEMENT_KEY } from "../src/plugins/enablement.js";
+import { appsOnHere, areasAndProjectsOnFile } from "./helpers/areasOn.mjs";
 import { createWorkerCtx } from "./workerCtx.mjs";
 
 /** What the app's typing pause is cut to here, so a case takes a moment and not three seconds. */
@@ -131,10 +132,10 @@ export async function inWorld(options, work) {
     }) }) };
     const store = object.ready();
     store.rows.pinWorkspace(PWID);
-    // Projects is in use here, unless the case is about a workspace where nobody has chosen.
+    // Projects and Areas are in use here, unless the case is about a workspace where nobody has chosen.
     if (options.undecided !== true) {
-      projectsOnHere(store.sql);
-      files.kept.set(`/bucket-alice/${ENABLEMENT_KEY}`, { body: new TextEncoder().encode(projectsOnFile()), etag: '"on"' });
+      appsOnHere(store.sql, ["areas", "projects"]);
+      files.kept.set(`/bucket-alice/${ENABLEMENT_KEY}`, { body: new TextEncoder().encode(areasAndProjectsOnFile()), etag: '"on"' });
     }
 
     const token = objectToken("access", PWID, "a".repeat(43));

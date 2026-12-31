@@ -13,6 +13,7 @@
  * already there". Taking the `TEX_FOLDER` line out of `areasRootFrom` fails "a Tex routine never gets a brief".
  */
 
+import { chooseAreas } from "./helpers/areasOn.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
@@ -53,6 +54,7 @@ const NOTES = {
 
 async function world(notes = NOTES) {
   const base = createMemoryStore();
+  await chooseAreas(base);
   for (const [key, text] of Object.entries(notes)) await base.put(key, text);
   const store = withPrivacyAuthority(withServedTree(base), {
     rules: { etag: "rows-v1", accessVersion: 1, folders: FOLDERS, notes: [] },

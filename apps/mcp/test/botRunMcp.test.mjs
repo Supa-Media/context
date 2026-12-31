@@ -3,6 +3,7 @@
  * what the panel does, an agent does, and a key is never taken through it, only linked to.
  */
 
+import { chooseAreas } from "./helpers/areasOn.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
@@ -17,6 +18,7 @@ const OTHER = '---\nholder: Money\nkind: agent\nbot: grok\nbelongs_to: "@kim"\nm
 
 async function world({ on = "on", name = "@nora", runner = {} } = {}) {
   const base = createMemoryStore();
+  await chooseAreas(base);
   await base.put("bots/nora/ledger/about.md", CARD);
   await base.put("bots/kim/money/about.md", OTHER);
   const store = withPrivacyAuthority(withServedTree(base), {

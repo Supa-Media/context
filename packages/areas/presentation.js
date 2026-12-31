@@ -6,8 +6,9 @@ export const areasPresentation = {
   // `manage area` is Context's own tool, which also sets up bots, so it stays when Areas is off (`apps/mcp/src/apps/parts.js`).
   // The Apps page asks the one read it has before the switch goes off.
   actions: [{ id: "stopping", permission: "notes.read", agent: { tool: "orient", args: { about: "health" } } }],
-  // No `startsOff` yet: every workspace keeps Areas until the ones that use it have that recorded.
   ui: {
+    // Off where nobody has chosen; the workspaces that used it had "on" recorded first (Dev2, 2026-12-31).
+    startsOff: true,
     description: "Owners, goals, metrics and routines",
     offMeans: "Areas show as ordinary folders. Your notes stay, and positions keep their own routines. Turning it back on restarts the rest and skips missed ones.",
     // Its folder is still drawn by the console's own page (`folderPage/AreasPage.tsx`).

@@ -1,4 +1,4 @@
-// Areas as an app with a switch (SUPA-553; docs/decisions/app-and-console/areas-apart.md): on where nobody chose, and off, no
+// Areas as an app with a switch (SUPA-553; docs/decisions/app-and-console/areas-apart.md): off where nobody chose, and off, no
 // bot is told of an area, none can be set, and no note changes. What it does to an area's routines is in
 // `areaRoutines.test.mjs`. Through the Worker and a real workspace object. Fake values only.
 //
@@ -25,9 +25,9 @@ const NOTES = {
   "bots/ledger/about.md": "---\nholder: Ledger\nbot: grok\nbelongs_to: \"@alice\"\n---\n# Ledger\n",
 };
 
-test("Areas has a switch of its own, on until somebody turns it off, and holds no tool of Context's", () => {
+test("Areas has a switch of its own, off until somebody turns it on, and holds no tool of Context's", () => {
   const [row, ...others] = CONTEXT_PLUGINS.filter(({ id }) => /areas/.test(id));
-  assert.deepEqual([row.id, row.context.defaultEnabled, row.context.tools, others], [APP, true, [], []]);
+  assert.deepEqual([row.id, row.context.defaultEnabled, row.context.tools, others], [APP, false, [], []]);
 });
 
 test("turned off, nobody holds an area and none can be set; on again, everything is as it was", () =>
@@ -66,6 +66,19 @@ test("turned off, nobody holds an area and none can be set; on again, everything
     assert.equal(waiting(), 1);
     assert.equal((await area()).text, before);
     assert.deepEqual(await words(), written);
+  }));
+
+test("where nobody has chosen, Areas is off and no routine is sent; somebody turning it on starts them", () =>
+  inSwitched(NOTES, async (w) => {
+    const waiting = () => w.store.sql.exec("SELECT COUNT(*) AS n FROM ws_area_routines WHERE next_at IS NOT NULL").toArray()[0].n;
+    w.store.areaRoutines.run();
+    assert.equal(waiting(), 0);
+    assert.match((await w.tool("orient", { area: "areas/finance" })).text, /Areas is off here/);
+    await w.turn(true, APP);
+    await w.tool("orient", { about: "tools" });
+    await w.settled();
+    w.store.areaRoutines.run();
+    assert.equal(waiting(), 1);
   }, { undecided: true }));
 
 test("the Apps page and orient's health say how many routines stop, until Areas is off", () =>

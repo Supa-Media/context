@@ -14,6 +14,7 @@
  * tool call's store ... attaches too".
  */
 
+import { chooseAreas } from "./helpers/areasOn.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
@@ -32,6 +33,7 @@ const RULES = [
 
 async function world(notes, { manifest = false } = {}) {
   const base = createMemoryStore();
+  await chooseAreas(base);
   for (const [key, text] of Object.entries(notes)) await base.put(key, text);
   const folders = RULES.map(({ prefix, vis }) => ({ prefix, visibility: vis }));
   const store = withPrivacyAuthority(withServedTree(base), {

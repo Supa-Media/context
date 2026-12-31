@@ -5,6 +5,7 @@
 //
 // Sabotage: drop `inbox.clear(...)` from `botMail.js` → "the bot's own answer clears" fails; put `text` into an item
 // in `botInbox.js` `check` → "never a message's words" fails.
+import { appsOnHere } from "./helpers/areasOn.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import mail from "../../../packages/shared/src/mail.cjs";
@@ -85,6 +86,7 @@ function world() {
     props: ({ paths }) => ({ served: true, props: paths.filter((path) => props.has(path)).map((path) => ({ path, sealed: false, props: JSON.stringify({ properties: props.get(path) }) })) }),
   };
   const sql = durableSql();
+  appsOnHere(sql);
   // No webhook: the control plane takes the call and wakes nobody.
   const routines = areaRoutinesWatch(sql, { rows, objects, facts, findAreasRoot: () => "areas", tell: () => ({ ok: false, status: 0 }), defer: (work) => work(), now: () => clock });
   const mailWatch = botMailWatch(sql, { rows, objects, facts, routines, tell: () => {}, defer: () => {}, now: () => clock });

@@ -3,6 +3,7 @@
 // area they hold (the owner, 2026-11-25). Read at the connection's own
 // clearance: an area it cannot see answers exactly like one that is missing.
 import { ENABLEMENT_KEY } from "../src/plugins/enablement.js";
+import { areasOnFile } from "./helpers/areasOn.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { toolOrient } from "../src/orient/tool.js";
@@ -13,6 +14,7 @@ import { AREA_ORG } from "../src/orient/areaOrg.js";
 import { connectedBlock } from "../src/orient/workspaces.js";
 import { parsePrivacyManifest } from "../src/privacy/engine.js";
 
+const AREAS_ON = { etag: "on", text: async () => areasOnFile() };
 const HOUR = 60 * 60 * 1000;
 const at = (hoursAgo) => new Date(Date.now() - hoursAgo * HOUR);
 
@@ -378,7 +380,7 @@ test("orient { area, all: true } through the tool call lists closed threads too"
     ...store(),
     // The dispatcher lists the tree through the control plane's manifest (`servedListing.cjs`).
     treeManifest: async () => ({ served: true, entries: ENTRIES.map(({ key, uploaded }) => ({ path: key, size: 10, updatedAt: uploaded.getTime() })), cursor: null }),
-    get: async (key) => (key === PRIVACY_KEY ? { etag: "p1", [PRE_PARSED_RULES]: { rules: RULES, overrides: OVERRIDES } } : null),
+    get: async (key) => (key === PRIVACY_KEY ? { etag: "p1", [PRE_PARSED_RULES]: { rules: RULES, overrides: OVERRIDES } } : key === ENABLEMENT_KEY ? AREAS_ON : null),
     objectMail: { threads: async (prefixes, { all }) => (asked.push(all), { notes: all ? [{ path: "areas/finance/mail/nora.md", folder: prefixes[0], threads: [closed] }] : [], truncated: false }) },
   };
   const out = text(await callTool("orient", { area: "areas/finance", all: true }, withMail, "team"));
@@ -407,7 +409,7 @@ function approvalStore(flag, overrides = {}) {
     treeEntries: async () => [...ENTRIES, ...Object.keys(notes).filter((key) => notes[key] !== null).map((key) => ({ key }))],
     get: async (key) => {
       // The workspace's own app switches, which say Areas is on.
-      if (key === ENABLEMENT_KEY) return null;
+      if (key === ENABLEMENT_KEY) return AREAS_ON;
       reads.push(key);
       assert.ok(notes[key], `unexpected read of ${key}`);
       return { text: async () => notes[key] };

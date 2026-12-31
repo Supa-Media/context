@@ -264,8 +264,8 @@ export async function runContextPluginChecks(check) {
   // ----------------------------------------------------------- the defaults
 
   check(
-    "a plugin nobody decided about takes its manifest default: Projects off, and its tools with it, the rest on",
-    CONTEXT_PLUGINS.filter((plugin) => !pluginEnabled(plugin, noDecisions())).map(({ id }) => id).join() === "context-app-projects,context-projects"
+    "a plugin nobody decided about takes its manifest default: Projects off, and its tools with it, Areas off, the rest on",
+    CONTEXT_PLUGINS.filter((plugin) => !pluginEnabled(plugin, noDecisions())).map(({ id }) => id).join() === "context-app-projects,context-projects,context-app-areas"
   );
   const quiet = { id: "context-quiet", context: { defaultEnabled: false } };
   check(
@@ -289,8 +289,8 @@ export async function runContextPluginChecks(check) {
 
   const { bucket, store } = makeStore();
   check(
-    "a bucket with no settings file reports every plugin on but Projects",
-    (await enabledPluginIds(store)).size === CONTEXT_PLUGINS.length - 2
+    "a bucket with no settings file reports every plugin on but Projects and Areas",
+    (await enabledPluginIds(store)).size === CONTEXT_PLUGINS.length - 3
   );
   check("nothing is written by reading", storedText(bucket) === undefined);
 
