@@ -130,10 +130,12 @@ async function settle() {
 
 async function render(view: TexPageView, state: TexComputerState) {
   act(() => root.render(createElement(SafeAreaProvider, { initialMetrics: METRICS }, createElement(TexComputerBody, { view, computer: state }))));
-  // The layout report and the window measure, each a tick away.
-  await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 5));
-  });
+  // The layout report, then the window measure it asks for, each on a timer of its own. On a busy machine the first can
+  // take longer than any fixed wait, so wait for what it does: the picture gets its size.
+  const placed = () => byTestId("tex-picture")?.style.width !== "";
+  for (let tries = 0; tries === 0 || (tries < 400 && !placed()); tries += 1) await settle();
+  // The measure's timer was set by then, so one more wait is always behind it.
+  await settle();
 }
 
 const byTestId = (id: string) => document.querySelector(`[data-testid="${id}"]`) as HTMLElement | null;
