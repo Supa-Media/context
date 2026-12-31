@@ -57,6 +57,10 @@ export function isPlatformHost(hostname: string): boolean {
 /** The static files `public/index.html` and the SPA load from the root. */
 const STATIC_FILE =
   /^\/[a-z0-9][a-z0-9._-]*\.(?:js|png|ico|svg|webmanifest|json|css|woff2?|ttf|txt|map)$/i;
+/** One of the app's own files, never a page of the site. */
+export function isAppFile(pathname: string): boolean {
+  return pathname.startsWith("/_expo/") || STATIC_FILE.test(pathname);
+}
 const RESERVED_FIRST_SEGMENTS = new Set([
   ".well-known",
   "_expo",

@@ -43,7 +43,8 @@ describe("/site/page", () => {
   test("a published page, with the revision it belongs to and exactly the named fields", async () => {
     const f = await site();
     const answer = await page(f, { handle: "atlas", routePath: "/" });
-    expect(Object.keys(answer).sort()).toEqual(["address", "cacheable", "revision"]);
+    // `memberParts`: the site has a members-only page, so a signed-in member may be shown more.
+    expect(Object.keys(answer).sort()).toEqual(["address", "cacheable", "memberParts", "revision"]);
     expect(answer.revision).toBe(await revision(f, "atlas"));
     expect(answer.cacheable).toBe(true);
     expect(Object.keys(answer.address).sort()).toEqual(
@@ -85,6 +86,44 @@ describe("/site/page", () => {
   });
 });
 
+describe("/site/page asked only to check", () => {
+  const check = async (f: Fixture, routePath: string, as?: Fixture["owner"]) =>
+    (await (await post(f, "/site/page", { handle: "atlas", routePath, check: true }, as)).json()) as Record<string, unknown>;
+
+  test("answers the kind and the revision, and no word of any page", async () => {
+    const f = await site();
+    const now = await revision(f, "atlas");
+    expect(await check(f, "/")).toEqual({ revision: now, kind: "page" });
+    // Nobody's sign-in is read, so what it says is true of the copy anyone is handed.
+    expect(await check(f, "/team", f.owner)).toEqual({ revision: now, kind: "authentication_required" });
+    expect(await check(f, "/nowhere")).toEqual({ revision: now, kind: "unavailable" });
+  });
+
+  test("a note restricted since Publish is not answered as a page", async () => {
+    for (const line of ["audience: members", "draft: true"]) {
+      const f = await site();
+      await writeNote(f, "website/index.md", `---\ntitle: Home\nnav: 1\n${line}\n---\n\nPublished words\n`);
+      expect((await check(f, "/")).kind).not.toBe("page");
+    }
+  });
+
+  test("a save that changes only words still stands", async () => {
+    const f = await site();
+    await writeNote(f, "website/index.md", "---\ntitle: Home\nnav: 1\n---\n\nHalf-typed words\n");
+    expect((await check(f, "/")).kind).toBe("page");
+  });
+});
+
+test("the page carries the workspace's icon, and no site without members-only parts says it has them", async () => {
+  const f = await fixture();
+  f.backend.seed("website/index.md", "---\ntitle: Home\n---\n\nWords\n");
+  await publish(f);
+  await f.t.run(async (ctx) => await ctx.db.patch(f.workspaceId, { icon: { kind: "emoji", emoji: "🌱" } }));
+  const answer = await page(f, { handle: "atlas", routePath: "/" });
+  expect(answer.address.siteIcon).toBe("🌱");
+  expect(answer).not.toHaveProperty("memberParts");
+});
+
 describe("/site/revision", () => {
   test("answers for any site, moves on Publish, and is null for a handle with no site", async () => {
     const f = await site();
@@ -99,6 +138,16 @@ describe("/site/revision", () => {
     expect(await revision(f, "nobody")).toBeNull();
     expect(await revision(f, "")).toBeNull();
   });
+});
+
+test("/site/revision says a page is drawn by the site's own design, and not one with none", async () => {
+  const f = await site();
+  const ask = async (routePath: string) => await (await post(f, "/site/revision", { handle: "atlas", routePath })).json();
+  expect(await ask("/")).not.toHaveProperty("designed");
+  await writeNote(f, "website/look.css.md", "---\ntitle: Look\n---\n\n```css\nh1 { color: red }\n```\n");
+  await pressPublish(f);
+  expect(await ask("/")).toMatchObject({ page: "published", designed: true });
+  expect(await ask("/team")).not.toHaveProperty("designed");
 });
 
 describe("/site/revision with a page's address", () => {

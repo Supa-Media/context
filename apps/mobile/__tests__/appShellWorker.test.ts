@@ -655,6 +655,15 @@ describe("a browser that refuses storage", () => {
     expect(stored.headers.get("Content-Type")).toBe("text/html");
   });
 
+  // A website's finished page (`infra/router/src/finishedPage.ts`) opens at the app's own addresses.
+  test("nor a website's finished page, which is not the app", async () => {
+    const worker = load();
+    worker.setFetch(async () => new Response("<!doctype html>a page", { headers: { "Content-Type": "text/html", Vary: "*" } }));
+    const seen = await navigate(worker, `${ORIGIN}/nora/pay-review`);
+    expect(await seen!.text()).toBe("<!doctype html>a page");
+    expect(worker.caches.stores.get("context-app-shell-v1")?.get("/")).toBeUndefined();
+  });
+
   // A website's document asks early for its page (`infra/router/src/pageAhead.ts`), naming the address opened.
   test("a shell an older worker kept with one loses it when this worker takes over", async () => {
     const worker = load();

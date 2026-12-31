@@ -1,5 +1,4 @@
-import type { ResolvedWebsiteAddress } from "@context/shared";
-import { publishedImages } from "../share/publishedImages";
+import { emojiFaviconHref, pageFavicon } from "@context/shared/src/siteDesign/pageIcons";
 import { dataUrlFor } from "../console/files/imageBytes";
 
 /**
@@ -12,37 +11,13 @@ import { dataUrlFor } from "../console/files/imageBytes";
  * as they do to a visitor: the Context favicon stays.
  */
 
-/** Only a picture supplied with this page may replace the workspace icon. */
-export function pageFavicon(view: ResolvedWebsiteAddress | { kind: "off" } | undefined): string | null {
-  if (view?.kind !== "page" || view.audience !== "public" || !view.favicon) return null;
-  return publishedImages({ [view.favicon]: view.images?.[view.favicon] })[view.favicon] ?? null;
-}
+export { emojiFaviconHref, pageFavicon };
 
 /** What `websites.siteIcon` answers. */
 export type SiteIconAnswer =
   | null
   | { kind: "emoji"; emoji: string }
   | { kind: "photo"; bytes: ArrayBuffer; contentType: string };
-
-/**
- * An emoji as an SVG the browser draws in the tab.
- *
- * Escaped as XML and then percent-encoded, so nothing in the value can end the
- * `<text>` or the attribute the URL sits in. The server stores only a single
- * emoji; this does not rely on that.
- */
-export function emojiFaviconHref(emoji: string): string {
-  const text = emoji
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&apos;");
-  const svg =
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">' +
-    `<text x="50" y="50" dy=".35em" text-anchor="middle" font-size="88">${text}</text></svg>`;
-  return `data:image/svg+xml,${encodeURIComponent(svg).replace(/'/g, "%27")}`;
-}
 
 /**
  * One answer per handle for the session. The icon changes rarely and a stale

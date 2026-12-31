@@ -196,6 +196,11 @@ export type ResolvedWebsitePage =
       /** Optional tab and Home Screen icon, keyed into the page's published images. */
       favicon?: string;
       /**
+       * The workspace's own icon, an emoji or a picture as a `data:` URL, for
+       * the tab of a page drawn without the app. Set by `/site/page` only.
+       */
+      siteIcon?: string;
+      /**
        * The site's own design, when it has code notes and its plan draws
        * them: already sanitized, and composed and sanitized again where it
        * is drawn. Absent, the page has the default look.
