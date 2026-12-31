@@ -9,8 +9,8 @@
  *  - `kept`: only a save of the note moves it on. Nobody closes it, and a bot's row of it outlives the queue's limits.
  *    Only on a key ending in `:`;
  *  - `accepts`: closing it accepts what is there, so whoever it waits on is also who asked;
- *  - `says({db, props}, row)`: what the row can't say itself, or null. Asked only for a reader who may open the note;
- *    `props()` reads its front matter. `{ask, request, expects, answer: {by, said}}`, each optional: `ask` is the line
+ *  - `says({db, props, app}, row)`: what the row can't say itself, or null. Asked only for a reader who may open the note;
+ *    `props()` reads its front matter, and `app()` is what the app keeps running in this object (`objectApps.js`), or null. `{ask, request, expects, answer: {by, said}}`, each optional: `ask` is the line
  *    whoever asked wrote, shown after the note's title, `request` stands in for it in the inbox alone, `answer` who
  *    answered and in what words;
  *  - `queued(db, bot, noteId, thread)`: whether the bot already has this in its own queue, so it isn't asked twice.
@@ -27,7 +27,7 @@ export function objectAsks(apps) {
     for (const [key, ask] of Object.entries(threads)) {
       if (!KEY.test(key) || (ask.kept === true && !key.endsWith(":"))) throw new TypeError(`${id} can't keep asks under ${key}`);
       if (byKey.has(key)) throw new TypeError(`Two asks kept under ${key}`);
-      byKey.set(key, ask);
+      byKey.set(key, { ...ask, app: id });
     }
   }
   const kept = [...byKey].filter(([, ask]) => ask.kept === true).map(([key]) => key);
