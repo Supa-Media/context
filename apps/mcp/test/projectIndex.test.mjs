@@ -245,13 +245,27 @@ test("losing the index loses nothing: it is built again and answers the old way 
   assert.deepEqual(await same(ws), before);
 });
 
+/** `many` notes, a third of them projects. */
+async function manyNotes(many, options) {
+  const made = world(options);
+  const rows = Array.from({ length: many }, (_, i) => ({ id: `m${i}`, noteId: ID(i + 1), path: `projects/p${i}.md`, kind: "file", created: i, at: i }));
+  for (let at = 0; at < many; at += 1_000) await made.ws.rows.put(rows.slice(at, at + 1_000));
+  await made.ws.rules.put(RULES);
+  for (let i = 0; i < many; i++) await made.ws.bodies.put(`notes/${ID(i + 1)}.md`, i % 3 === 0 ? `---\nid: SUPA-${i + 1}\n---\n# P\n` : "# Not one\n");
+  await made.ws.setHome(HOMES.OBJECT);
+  return made;
+}
+
+/** The same, every note's facts already read the old way, a budget a call. */
+async function factsKept(many) {
+  const made = await manyNotes(many);
+  for (let i = 0; i < 9 && (await list(made.ws, "off")).error; i++);
+  return made;
+}
+
 test("the backfill runs in bounded steps over a larger workspace", { skip }, async () => {
-  const { ws } = world();
   const many = 1_200;
-  await ws.rows.put(Array.from({ length: many }, (_, i) => ({ id: `m${i}`, noteId: ID(i + 1), path: `projects/p${i}.md`, kind: "file", created: i, at: i })));
-  await ws.rules.put(RULES);
-  for (let i = 0; i < many; i++) await ws.bodies.put(`notes/${ID(i + 1)}.md`, i % 3 === 0 ? `---\nid: SUPA-${i + 1}\n---\n# P\n` : "# Not one\n");
-  await ws.setHome(HOMES.OBJECT);
+  const { ws } = await manyNotes(many);
   let answered = [];
   for (let i = 0; i < 6; i++) answered.push((await list(ws, "serve")).index.answered);
   assert.equal(answered.at(-1), "index");
@@ -263,13 +277,8 @@ test("a first build over many pages finishes in a few reads, and a write's mark 
   // As production met it on 2026-12-23: an index added beside notes already stored, a few
   // keys marked by writes before the sweep came by. The sweep used to mark a full page while the drain applied one, so
   // those marks stayed dirty on every read and the build answered the old way until the last page.
-  const { sql, ws } = world({ wired: false });
   const many = 6_000;
-  const rows = Array.from({ length: many }, (_, i) => ({ id: `m${i}`, noteId: ID(i + 1), path: `projects/p${i}.md`, kind: "file", created: i, at: i }));
-  for (let at = 0; at < many; at += 1_000) await ws.rows.put(rows.slice(at, at + 1_000));
-  await ws.rules.put(RULES);
-  for (let i = 0; i < many; i++) await ws.bodies.put(`notes/${ID(i + 1)}.md`, i % 3 === 0 ? `---\nid: SUPA-${i + 1}\n---\n# P\n` : "# Not one\n");
-  await ws.setHome(HOMES.OBJECT);
+  const { sql, ws } = await manyNotes(many, { wired: false });
   // The old way has read every note's facts, a budget per read, as production's List opens had.
   // A partial holder set is never a usable list or safe counter floor.
   for (let i = 0; i < 2; i++) {
@@ -291,18 +300,6 @@ test("a first build over many pages finishes in a few reads, and a write's mark 
   assert.equal(reads.at(-1).answered, "index", JSON.stringify(reads));
   await same(ws);
 });
-
-/** `many` notes whose facts are kept, a third of them projects. */
-async function factsKept(many) {
-  const made = world();
-  const rows = Array.from({ length: many }, (_, i) => ({ id: `m${i}`, noteId: ID(i + 1), path: `projects/p${i}.md`, kind: "file", created: i, at: i }));
-  for (let at = 0; at < many; at += 1_000) await made.ws.rows.put(rows.slice(at, at + 1_000));
-  await made.ws.rules.put(RULES);
-  for (let i = 0; i < many; i++) await made.ws.bodies.put(`notes/${ID(i + 1)}.md`, i % 3 === 0 ? `---\nid: SUPA-${i + 1}\n---\n# P\n` : "# Not one\n");
-  await made.ws.setHome(HOMES.OBJECT);
-  for (let i = 0; i < 9 && (await list(made.ws, "off")).error; i++);
-  return made;
-}
 
 test("a note a write marked isn't counted twice, so a first build that fits in one read is done in one", { skip }, async () => {
   // Every note marked as it was saved: the marks alone are over half of what one read applies.
@@ -333,13 +330,7 @@ test("a first build finishes over several reads with notes saved between them, a
 });
 
 test("the backfill reads at most APPLY_BUDGET notes' text per list read; the rest waits, and the list answers the old way meanwhile", { skip }, async () => {
-  const { sql, ws } = world();
-  const many = 1_200;
-  const rows = Array.from({ length: many }, (_, i) => ({ id: `m${i}`, noteId: ID(i + 1), path: `projects/p${i}.md`, kind: "file", created: i, at: i }));
-  await ws.rows.put(rows);
-  await ws.rules.put(RULES);
-  for (let i = 0; i < many; i++) await ws.bodies.put(`notes/${ID(i + 1)}.md`, i % 3 === 0 ? `---\nid: SUPA-${i + 1}\n---\n# P\n` : "# Not one\n");
-  await ws.setHome(HOMES.OBJECT);
+  const { sql, ws } = await manyNotes(1_200);
   // No facts read yet: every apply reads its text.
   const first = await ws.facts({ ask: "projectList", label: "SUPA", index: "serve", ...owner });
   assert.equal(first.index.answered, "fallback");
