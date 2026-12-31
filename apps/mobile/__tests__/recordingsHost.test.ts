@@ -118,8 +118,8 @@ function sources(dir: string): string[] {
 
 /** Everything a file imports from this app, as a path from the app's folder. */
 function imports(file: string): string[] {
-  const found = [...readFileSync(file, "utf8").matchAll(/(?:from\s+|import\(|import\s+|require\()"([^"]+)"/g)];
-  return found.map((match) => (match[1]!.startsWith(".") ? relative(APP, resolve(dirname(file), match[1]!)) : match[1]!));
+  const found = [...readFileSync(file, "utf8").matchAll(/(?:from\s+|import\(|import\s+|require\()["']([^"']+)["']/g)];
+  return found.map(([, path]) => (path!.startsWith(".") ? relative(APP, resolve(dirname(file), path!)) : path!.replace(/^@\//, "")));
 }
 
 describe("what may import what", () => {

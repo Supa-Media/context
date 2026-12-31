@@ -1,10 +1,11 @@
+import { createElement, useMemo, useRef, type ReactElement } from "react";
 import type { AppRecorder, AppRecordings, Loudness } from "@context/sdk/recordings";
 import { appRecorder } from "./appRecorder";
 import { isRecordingId } from "./clip";
 import { onRecorderLevel, onRecorderSplit, useAudioLevel, useSplitAudioLevel } from "./level";
 import { canRecognizeOffline } from "./localSpeech";
 import { setMicrophoneInUse } from "./microphoneInUse";
-import { useMeetingPreview } from "./preview";
+import { previewWords, useMeetingPreview } from "./preview";
 import type { AppRecorder as HeldRecorder } from "./recorder";
 import { holdRecordingLease, recordingElsewhere, releaseRecordingLease } from "./recordingLease";
 import { drainSpooledAudio, forgetMeetingAudio, restoreSpooledAudio, spooledAudioCounts } from "./spoolDrain";
@@ -16,7 +17,8 @@ import { getDesktopBridge } from "@context/desktop-bridge";
 /**
  * Whose a recording is, told from its id, so nothing extra is stored beside the audio. Every recording made before apps
  * had their own is Meetings', and its id already says so. An app not named here can't record; naming it means giving it
- * a prefix of its own and teaching `isRecordingId` that prefix.
+ * a prefix of its own and teaching `isRecordingId` that prefix. Before a second one is named, loudness and the number of
+ * times `send` asks `mine` have to stop telling it about the other's recordings.
  */
 const OWNS: Readonly<Record<string, (recordingId: unknown) => boolean>> = {
   meetings: isRecordingId,
@@ -44,8 +46,10 @@ export function recordingsFor(app: string): AppRecordings {
       const { visitorAudio: _kept, ...parts } = Object.getOwnPropertyDescriptors(full);
       const offered = Object.defineProperties({}, parts) as AppRecorder;
       offered.start = async (options) => {
-        if (options !== undefined && !owns(options.sessionId)) throw new Error(NOT_YOURS);
-        await full.start(options);
+        // Read once, so the id that is checked is the id that is recorded under.
+        const own = options && { ...options };
+        if (own !== undefined && !owns(own.sessionId)) throw new Error(NOT_YOURS);
+        await full.start(own);
       };
       held.set(offered, full);
       return offered;
@@ -53,14 +57,18 @@ export function recordingsFor(app: string): AppRecordings {
     unsent: {
       counts: (recorder) => only(spooledAudioCounts(demoAudio(recorder))),
       onChange: onSpoolChange,
-      restore: restoreSpooledAudio,
-      send: ({ recorder, owns: takes, mine, ...delivery }) => {
-        const visitor = demoAudio(recorder);
+      // Every recording open in another tab is left alone, not only the ones this app can see.
+      restore: async (elsewhere) => restoreSpooledAudio(new Set([...elsewhere, ...(await recordingElsewhere())])),
+      send(delivery) {
+        const visitor = demoAudio(delivery.recorder);
+        // The app's own functions are called on its own object. Called on this one, `this` would hand them the audio.
         return drainSpooledAudio({
-          ...delivery,
           visitor,
-          owns: (id) => owns(id) && takes(id),
-          mine: () => mine() && (visitor === undefined || visitor.current()),
+          owns: (id) => owns(id) && delivery.owns(id),
+          mine: () => delivery.mine() && (visitor === undefined || visitor.current()),
+          deliver: (id, segments, clipId) => delivery.deliver(id, segments, clipId),
+          saved: (id, clipId) => delivery.saved?.(id, clipId) ?? false,
+          ...(delivery.markCloud && { markCloud: async (id: string) => delivery.markCloud?.(id) }),
         });
       },
       worksOffline: canRecognizeOffline,
@@ -75,7 +83,7 @@ export function recordingsFor(app: string): AppRecordings {
       needed: needsTranscriptionConsent,
       useConsent({ capability, visitor }) {
         const { gate, sheet } = useTranscriptionConsentGate({ capture: capability, visitor });
-        return { ask: gate, question: sheet };
+        return { ask: gate, question: useUnanswerable(sheet) };
       },
     },
     live: {
@@ -83,6 +91,7 @@ export function recordingsFor(app: string): AppRecordings {
       useLoudness: (live) => useSplitAudioLevel(live),
       onLoudness,
       usePreview: (recordingId) => useMeetingPreview(owns(recordingId) ? recordingId : ""),
+      preview: { subscribe: previewWords.subscribe, words: (recordingId) => (owns(recordingId) ? previewWords.words(recordingId) : "") },
     },
     tabs: {
       hold: (id) => { if (owns(id)) holdRecordingLease(id); },
@@ -91,6 +100,14 @@ export function recordingsFor(app: string): AppRecordings {
     },
     microphone: { busy: (inUse) => setMicrophoneInUse(app, inUse) },
   };
+}
+
+/** The question to draw, with nothing on it an app could answer it by. */
+function useUnanswerable(sheet: ReactElement | null): ReactElement | null {
+  const now = useRef(sheet);
+  now.current = sheet;
+  const Question = useMemo(() => function Question() { return now.current; }, []);
+  return sheet === null ? null : createElement(Question);
 }
 
 /** The Mac app and a browser measure the person and the call apart; a phone has one number, the microphone's. */

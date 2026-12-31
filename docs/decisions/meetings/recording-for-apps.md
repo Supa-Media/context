@@ -12,6 +12,8 @@ first app to use it.
 - **An app never gets audio.** Not a clip, a token, or the signed-out demo's queue, which the host keeps to itself. It
   gets words, counts, loudness, and a yes or no about consent.
 - **The consent question is Context's.** The app says where to draw it and what to do after. It can't word it or answer it.
+- **This holds apps we ship to the contract.** They run in the same page as Context, so it stops mistakes and shortcuts,
+  not code set on breaking out.
 - **Forgetting audio is for a discard the person confirmed.** There is no other reason to give.
 - **An app that is switched off loses nothing.** Its kept audio stays on the device, unsent, until the app is back, the
   person signs out (which counts it and says so first) or they turn cloud transcription off. Nothing here deletes audio

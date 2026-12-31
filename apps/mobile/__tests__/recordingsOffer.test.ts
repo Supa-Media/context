@@ -89,6 +89,16 @@ describe("another's recording is as if it were not there", () => {
     expect(kept(spool)).toEqual([THEIRS]);
   });
 
+  test("what an app stopped part way left is found without touching a recording open in another tab", async () => {
+    const restore = jest.fn(async (_elsewhere?: ReadonlySet<string>) => {});
+    setAudioSpool(Object.assign(spool, { restore }));
+    Object.defineProperty(navigator, "locks", { configurable: true, value: {
+      request: async () => {}, query: async () => ({ held: [{ name: `context.lc.meetings.recording:${THEIRS}` }] }),
+    } });
+    await meetings.unsent.restore(new Set([MINE]));
+    expect([...restore.mock.calls[0]![0]!].sort()).toEqual([MINE, THEIRS].sort());
+  });
+
   test("it is not forgotten, and the answer is the one for no such recording", async () => {
     await expect(meetings.unsent.forget(THEIRS, CONFIRMED)).resolves.toBeUndefined();
     await expect(meetings.unsent.forget(`mtg_${"z".repeat(20)}`, CONFIRMED)).resolves.toBeUndefined();
@@ -115,8 +125,10 @@ describe("another's recording is as if it were not there", () => {
     };
     act(() => publishPreview(THEIRS, "private"));
     act(() => root.render(createElement(Watch, { id: THEIRS })));
+    expect(meetings.live.preview.words(THEIRS)).toBe("");
     act(() => publishPreview(MINE, "hello"));
     act(() => root.render(createElement(Watch, { id: MINE })));
+    expect(meetings.live.preview.words(MINE)).toBe("hello");
     expect(new Set(seen)).toEqual(new Set(["", "hello"]));
     act(() => root.unmount());
     act(() => publishPreview(MINE, ""));
@@ -140,6 +152,53 @@ test("audio is not deleted for good unless the person confirmed the discard", as
   expect(kept(spool)).toEqual([MINE]);
 });
 
+test("audio that would not go is said, so the app keeps its own record", async () => {
+  clip(spool, MINE);
+  setAudioSpool(Object.assign(spool, { forgetMeeting: () => {} }));
+  await expect(meetings.unsent.forget(MINE, CONFIRMED)).rejects.toThrow("Removal pending");
+});
+
+test("nothing is sent for a recording the app won't take, or after somebody else signed in", async () => {
+  clip(spool, MINE);
+  const deliver = jest.fn(async () => {});
+  await meetings.unsent.send({ owns: () => false, mine: () => true, deliver });
+  await meetings.unsent.send({ owns: () => true, mine: () => false, deliver });
+  expect(sent).toEqual([]);
+  expect(kept(spool)).toEqual([MINE]);
+});
+
+test("a clip whose words are stored is let go without being heard again, and the cloud is written down first", async () => {
+  clip(spool, MINE, 0);
+  clip(spool, MINE, 1);
+  const order: string[] = [];
+  await meetings.unsent.send({
+    owns: () => true, mine: () => true,
+    saved: (_, clipId) => clipId === `${MINE}-0`,
+    markCloud: async (id) => void order.push(`cloud ${id}`),
+    deliver: async (_, rows, clipId) => void order.push(`${clipId} ${rows.length}`),
+  });
+  expect(sent).toEqual([`${MINE}-1`]);
+  expect(order).toEqual([`${MINE}-0 0`, `cloud ${MINE}`, `${MINE}-1 1`]);
+  expect(kept(spool)).toEqual([]);
+});
+
+test("everything else a recorder can do is still there", async () => {
+  const more = { requiresDurableStore: true, drain: jest.fn(), heldPieces: () => 2, shareSystemAudio: jest.fn(), forgetVisitorAudio: jest.fn() };
+  Object.assign(mockMade, more);
+  expect(await meetings.recorder("work")).toMatchObject(more);
+});
+
+test("the id that is checked is the one recorded under", async () => {
+  const recorder = await meetings.recorder("work");
+  let reads = 0;
+  await recorder.start({ systemAudio: false, get sessionId() { return reads++ === 0 ? MINE : THEIRS; } });
+  expect(mockMade.start.mock.calls[0]![0]).toMatchObject({ sessionId: MINE });
+});
+
+test("a browser that can't say which tabs record answers with what it was told", async () => {
+  expect([...(await meetings.tabs.elsewhere([MINE, THEIRS]))]).toEqual([MINE]);
+});
+
 describe("the signed-out demo", () => {
   test("its audio stays with Context: the app is told how much, and is brought the words", async () => {
     const demo = memorySpool();
@@ -154,7 +213,14 @@ describe("the signed-out demo", () => {
     expect(meetings.unsent.counts({ visitorAudio: { spool: demo } } as unknown as AppRecorder)).toEqual({});
 
     const heard: string[] = [];
-    const send = () => meetings.unsent.send({ recorder, owns: () => true, mine: () => true, deliver: async (id) => void heard.push(id) });
+    const reached: string[] = [];
+    // Written as methods: `this` must be the app's own object and not what holds the demo's audio.
+    const send = () => meetings.unsent.send({
+      recorder, owns() { reached.push(...Object.keys(this)); return true; }, mine() { reached.push(...Object.keys(this)); return true; },
+      async markCloud() { reached.push(...Object.keys(this)); },
+      saved() { reached.push(...Object.keys(this)); return false; },
+      async deliver(id) { reached.push(...Object.keys(this)); heard.push(id); },
+    });
     current = false;
     await send();
     expect(sent).toEqual([]);
@@ -162,6 +228,8 @@ describe("the signed-out demo", () => {
     await send();
     expect(heard).toEqual([MINE]);
     expect(kept(demo)).toEqual([]);
+    expect(reached).toContain("deliver");
+    expect(reached).not.toContain("visitor");
   });
 });
 
@@ -177,17 +245,20 @@ test("consent is a yes or no, and the question is Context's own", () => {
   expect(meetings.consent.needed({ ...CLOUD, transcribesAt: "device" })).toBe(false);
   off();
 
-  const root = createRoot(document.createElement("div"));
   let consent!: ReturnType<typeof meetings.consent.useConsent>;
   const App = () => {
     consent = meetings.consent.useConsent({ capability: CLOUD });
-    return null;
+    return consent.question;
   };
+  const page = document.createElement("div");
+  const root = createRoot(page);
   act(() => root.render(createElement(App)));
   const then = jest.fn();
   act(() => consent.ask(then));
   expect(then).not.toHaveBeenCalled();
-  expect(consent.question).not.toBeNull();
+  // It is drawn, and holds nothing the app could say yes with.
+  expect(document.body.textContent + page.textContent!).toMatch(/transcri/i);
+  expect(consent.question!.props).toEqual({});
   act(() => root.unmount());
 });
 

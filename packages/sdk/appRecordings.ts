@@ -2,7 +2,7 @@
  * Recording, as one app is offered it.
  *
  * The host makes one `AppRecordings` for an app and hands it over, so the app's name comes from the host and never from
- * a caller. Everything on it is limited to that app's own recordings: another app's id, or a dictation, answers as if it
+ * a caller. Wherever a recording is named, only the app's own can be: another app's id, or a dictation, answers as if it
  * did not exist. An app gets words, counts, loudness and yes or no. It never gets audio, a clip, a token, who else has
  * the microphone, or which words the person agreed to.
  */
@@ -152,6 +152,8 @@ export type AppRecordings = Readonly<{
     onLoudness(listener: (now: Loudness | null) => void): () => void;
     /** The words being heard now. They are never saved from here. */
     usePreview(recordingId: string): string;
+    /** The same words, for a screen that reads them itself. */
+    preview: Readonly<{ subscribe(listener: () => void): () => void; words(recordingId: string): string }>;
   }>;
 
   /** Which recordings another tab of this browser is making. */
