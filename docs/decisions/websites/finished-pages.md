@@ -35,7 +35,8 @@ of text. The router now sends the page itself (`infra/router/src/finishedPage.ts
 - **A page the app draws waits for nothing new.** `/site/revision` says from the site's rows whether its own design draws
   the page. A page that turns out to have a form is remembered as the app's for that revision.
 - **When in doubt, the app.** A page that isn't ready in six seconds, or can't be drawn, gets the app as before.
-- **Visits to these pages no longer reach the app's analytics.** Where somebody first came from is still noted on
+- **Visits to these pages no longer reach the app's analytics.** The router counts them, per site and page
+  ([site-visits](../observability/site-visits.md)). Where somebody first came from is still noted on
   context.lc, by the script the guides use.
 
 The first visit to a page after Publish, in each Cloudflare location, still waits for `/site/page`. An open page has the

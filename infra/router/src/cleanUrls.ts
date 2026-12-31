@@ -20,6 +20,7 @@ import {
   isProtectedTopLevelSegment,
   normalizeWorkspaceSlug,
 } from "@context/shared/src/cleanUrls.cjs";
+import type { SiteVisit } from "./siteVisits";
 import { SHORT_LINK_SLUG } from "./preview/shortLinks";
 import { siteRoutePath } from "./preview/sites";
 
@@ -36,8 +37,8 @@ const SPELLING_DICTIONARY_FILE = /^\/spelling\/[a-z]{2}-[A-Z]{2}\.(?:aff|dic|lic
 const MESSAGE_ANCHOR_SUFFIX = /#(msg-[0-9a-f]{16})$/i;
 /** One database read, usually about 0.25 s; a visitor sees nothing until it answers. */
 const SITE_CHECK_TIMEOUT_MS = 1_000;
-/** With the live note asked too: past Convex's own limit for the note (`STANDS_LIMIT_MS`, 1.2 s) and the read before it. */
-const SITE_NOTE_CHECK_TIMEOUT_MS = 2_500;
+/** With the live note asked too: past Convex's own limit for the note (`STANDS_LIMIT_MS`, 2 s) and the read before it. */
+const SITE_NOTE_CHECK_TIMEOUT_MS = 3_000;
 /**
  * Whether the live note is asked as well, for a page kept here that nobody has checked lately (`wantsCheck`). A document
  * asks it as `finished`: only when the router can draw the page itself, so one the app draws waits for nothing.
@@ -297,9 +298,16 @@ export interface CleanSiteStanding {
   designed: boolean;
   /** The live note was asked just now and still publishes the page. False says nothing (`sitePages.ts`). */
   stands: boolean;
+  visit: SiteVisit | null;
 }
 
-const UNKNOWN: CleanSiteStanding = { page: "unknown", revision: null, designed: false, stands: false };
+/** What a visit to the page is counted under, or `null` from a control plane that does not say. */
+function visitOf(value: unknown): SiteVisit | null {
+  const { site, page } = (value ?? {}) as { site?: unknown; page?: unknown };
+  return typeof site === "string" && /^[0-9a-f]{32}$/.test(site) && typeof page === "string" && page.startsWith("/") ? { site, page } : null;
+}
+
+const UNKNOWN: CleanSiteStanding = { page: "unknown", revision: null, designed: false, stands: false, visit: null };
 
 /** One ask of the control plane; `unknown` when it could not answer (timeout, error, non-200). */
 export async function askPublishedCleanSite(
@@ -316,9 +324,9 @@ export async function askPublishedCleanSite(
       signal: AbortSignal.timeout(check === null ? SITE_CHECK_TIMEOUT_MS : SITE_NOTE_CHECK_TIMEOUT_MS),
     });
     if (!response.ok) return UNKNOWN;
-    const said = (await response.json()) as { page?: unknown; revision?: unknown; designed?: unknown; stands?: unknown } | null;
+    const said = (await response.json()) as { page?: unknown; revision?: unknown; designed?: unknown; stands?: unknown; visit?: unknown } | null;
     const revision = typeof said?.revision === "string" && said.revision.length <= 200 ? said.revision : null;
-    return said?.page === "published" || said?.page === "missing" ? { page: said.page, revision, designed: said.designed === true, stands: said.stands === true } : { ...UNKNOWN, revision };
+    return said?.page === "published" || said?.page === "missing" ? { page: said.page, revision, designed: said.designed === true, stands: said.stands === true, visit: visitOf(said.visit) } : { ...UNKNOWN, revision };
   } catch {
     return UNKNOWN;
   }
@@ -349,7 +357,7 @@ export async function checkPublishedCleanSite(
   convexOrigin: string | null,
   check: LiveCheck = null,
 ): Promise<CleanSiteStanding> {
-  if (convexOrigin === null) return { page: "missing", revision: null, designed: false, stands: false };
+  if (convexOrigin === null) return { page: "missing", revision: null, designed: false, stands: false, visit: null };
   const first = await askPublishedCleanSite(handle, routePath, convexOrigin, check);
   if (first.page !== "unknown") return first;
   return await askPublishedCleanSite(handle, routePath, convexOrigin);

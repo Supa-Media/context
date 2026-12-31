@@ -219,6 +219,11 @@ function describeStatus(site) {
     lines.push(`problems that stop Publish (${problems.length}):`);
     for (const entry of problems) lines.push(`- ${entry.path}: ${entry.problems.join(" ")}`);
   }
+  if (site.visits) {
+    const { week, month, pages } = site.visits;
+    const top = pages.slice(0, 5).map((entry) => `${entry.address} ${entry.month}`).join(", ");
+    lines.push(`visits (page openings, some bots included, counted since Dec 31, 2026): ${week} in the last 7 days, ${month} in the last 30${top ? `; most opened in 30 days: ${top}` : ""}.`);
+  }
   lines.push(`pages: ${live.length} published when you publish, ${drafts.length} drafts.`);
   lines.push(...describeSiteMap(site.pages));
   const editable = site.pages.filter((entry) => typeof entry.editUrl === "string" && entry.role === null);

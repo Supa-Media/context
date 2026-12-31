@@ -190,6 +190,13 @@ export async function runSiteActionChecks(check) {
       status.text.includes("website/about.md → /about") &&
       status.text.includes("website/layout.html.md") &&
       status.text.includes("publishing takes down (1): website/old.md → /old"));
+    check("...and nothing about visits when nobody can say", !status.text.includes("visits"));
+    const plain = answer;
+    answer = { ...STATUS, visits: { week: 5, month: 15, pages: [{ address: "/", week: 5, month: 12 }, { address: "/about", week: 0, month: 3 }] } };
+    const visited = await call(env, EDITOR_TOKEN, { path: "website/index.md", site: { action: "status" } });
+    check("...and how often its pages were opened, when that is known",
+      visited.text.includes("5 in the last 7 days, 15 in the last 30; most opened in 30 days: / 12, /about 3."));
+    answer = plain;
     // The six tools (2026-10-16) refuse write_note's `site`; manage website is
     // the call every client can make.
     // Dev, 2026-12-11: one call publishes, with no draft to copy.

@@ -22,10 +22,11 @@ import { json, readJsonBody, stringField } from "../gatewayAuth";
 import { resolveWebsiteAddressAs } from "../websites/addresses";
 import { base64 } from "../websites/images";
 import { siteIconHandler } from "../websites/siteIcon";
+import { siteKey } from "../websites/siteVisits";
 import { noteStillPublishes } from "../websites/treeFacts";
 
 /** Under the router's limit for this ask (`SITE_NOTE_CHECK_TIMEOUT_MS`), so a slow note costs `stands` and never the rest of the answer. */
-const STANDS_LIMIT_MS = 1_200;
+const STANDS_LIMIT_MS = 2_000;
 
 /**
  * With a `routePath`, also whether the site has that page for anyone to open
@@ -55,7 +56,9 @@ export async function siteRevisionRouteHandler(ctx: ActionCtx, request: Request)
   const designed = page === "published" && plan.kind === "read" && (plan.code === "html" || (plan.designNotes ?? []).some((note) => note.audience === "public"));
   const stands =
     (body?.check === true || (body?.check === "finished" && designed)) && page === "published" && plan.kind === "read" && (await noteStillPublishes(ctx, plan.workspaceId, plan.objectKey, STANDS_LIMIT_MS));
-  return json({ revision, page, ...(designed ? { designed } : {}), ...(stands ? { stands } : {}) });
+  // What the router counts a visit under (`infra/router/src/siteVisits.ts`): the page's one address, however it was typed.
+  const visit = page === "published" && plan.kind === "read" ? { site: await siteKey(plan.workspaceId), page: plan.routePath } : null;
+  return json({ revision, page, ...(designed ? { designed } : {}), ...(stands ? { stands } : {}), ...(visit === null ? {} : { visit }) });
 }
 
 /**
