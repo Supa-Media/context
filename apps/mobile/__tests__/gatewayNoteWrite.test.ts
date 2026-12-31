@@ -147,6 +147,18 @@ describe("one save", () => {
     });
   });
 
+  test("another person's delegate seat is refused in its words, never handed to the control plane (SUPA-194)", async () => {
+    const message = "refused: delegate on areas/people/bob.md says who @bob's executive assistant and missed-asks bot are, and only @bob may change it. Nothing was written.";
+    const refused = () => save(fakeFetch([{ status: 403, body: { error: "forbidden", code: "SEAT_READ_ONLY", message } }]));
+    await expect(refused()).rejects.toMatchObject({ data: { code: "SEAT_READ_ONLY", message } });
+    const send = queuedWriteSender((async () => refused()) as never);
+    expect(await send("ws1", { path: "areas/people/bob.md", text: "# Bob\n", baseEtag: "c2.doc.rev1" } as PendingWrite)).toEqual({
+      kind: "rejected",
+      code: "SEAT_READ_ONLY",
+      message,
+    });
+  });
+
   test("a value an app's own CSV file can't hold is refused in its words, and is not resent", async () => {
     const message = "nothing was written: row 1, state: \"eaten\" isn't one of sown, grown.";
     const refused = () => save(fakeFetch([{ status: 422, body: { error: "invalid_request", code: "SHEET_VALUE", message } }]));
@@ -222,6 +234,13 @@ describe("the app's save, gateway first", () => {
     const { write, convex } = writer({ slug: "alice", answers: [{ status: 409, body: { error: "not_object" } }] });
     await write(args);
     expect(convex).toEqual([args]);
+  });
+
+  test("a delegate-seat refusal from the gateway is never sent on to the control plane", async () => {
+    const message = "refused: delegate on areas/people/bob.md says who @bob's executive assistant and missed-asks bot are, and only @bob may change it. Nothing was written.";
+    const { write, convex } = writer({ slug: "alice", answers: [{ status: 403, body: { error: "forbidden", code: "SEAT_READ_ONLY", message } }] });
+    await expect(write({ workspaceId: "ws1", path: "areas/people/bob.md", text: "# Plan\n", expectedEtag: "c2.doc.rev1" } as never)).rejects.toMatchObject({ data: { code: "SEAT_READ_ONLY", message } });
+    expect(convex).toEqual([]);
   });
 
   test("the offline outbox parks a gateway conflict exactly as a control plane one, with the version Keep mine sends against", async () => {

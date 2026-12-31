@@ -163,6 +163,11 @@ export async function writeNoteThroughGateway(options: {
   if (answer.status === 403 && fields.code === "POSITION_READ_ONLY" && typeof fields.message === "string") {
     throw new ConvexError({ code: "POSITION_READ_ONLY", message: fields.message });
   }
+  // Another person's delegate seat (`personSeat.js`, SUPA-194): refused, never handed to the control plane, whose
+  // save does not guard the seat and would write the change the gateway just refused.
+  if (answer.status === 403 && fields.code === "SEAT_READ_ONLY" && typeof fields.message === "string") {
+    throw new ConvexError({ code: "SEAT_READ_ONLY", message: fields.message });
+  }
   if (answer.status === 503 && fields.code === "STORAGE_UNSAFE" && typeof fields.message === "string") {
     throw new ConvexError({ code: "STORAGE_UNSAFE", message: fields.message });
   }
