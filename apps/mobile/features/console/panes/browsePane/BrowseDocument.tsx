@@ -136,7 +136,7 @@ export function BrowseDocument({
   /** The folders after "Start fresh": being written, or just written. */
   layingOut: BrowseNoticeState["layingOut"];
   /** This workspace has nowhere to keep notes, and what connects somewhere. */
-  noStorage: { local?: boolean; onConnect?: () => void } | null;
+  noStorage: { owner: boolean; local?: boolean; onConnect?: () => void } | null;
   /** Where the not-found page's Search goes: the search page, for the name's words. */
   onNavigate?: BrowsePaneProps["onNavigate"];
   /**
