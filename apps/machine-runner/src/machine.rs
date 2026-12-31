@@ -6,7 +6,7 @@
 //! job resumes rather than restarts. The `welcome` that answers the hello says
 //! which runs the workspace object still wants; the runner cancels the rest.
 
-use crate::boxes::{self, room::Room, Size};
+use crate::boxes::{self, room::Going, room::Room, Size};
 use crate::limits::{utc_offset_minutes, Ledger};
 use crate::protocol::*;
 use crate::rules::{self, Refused, Snapshot};
@@ -30,7 +30,7 @@ pub struct Inner {
     /// The turns and helpers among them, by run id: the `jobId` a newer part of which replaces them.
     pub nodes: HashMap<String, String>,
     /// On a server, the size of each run's box, by run id.
-    pub sizes: HashMap<String, Size>,
+    pub sizes: HashMap<String, Going>,
     pub facts: MachineFacts,
     pub slots: SlotCounts,
     pub utc_offset_minutes: i32,
@@ -567,7 +567,7 @@ impl Machine {
                 work: work.as_deref(),
                 presence,
                 box_fits: self.room.map(|room| {
-                    let sizes: Vec<Size> = inner.sizes.values().copied().collect();
+                    let sizes: Vec<Going> = inner.sizes.values().copied().collect();
                     let most = self
                         .state
                         .local()
@@ -575,7 +575,7 @@ impl Machine {
                         .map_or(MOST_RUNS, |n| n as usize);
                     sizes.len() < most.min(MOST_RUNS)
                         && self.disk_has_room()
-                        && room.fits(&sizes, Size::of(&a), crate::facts::memory().available_mb)
+                        && room.fits_now(&sizes, Size::of(&a), crate::facts::memory().available_mb)
                 }),
             },
         );
@@ -658,7 +658,7 @@ impl Machine {
             boxes: self.room.is_some(),
         };
         if self.room.is_some() {
-            inner.sizes.insert(a.run_id.clone(), Size::of(&a));
+            inner.sizes.insert(a.run_id.clone(), Going::of(&a));
         }
         drop(inner);
         let _ = self

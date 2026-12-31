@@ -10,8 +10,12 @@
 //! while its whole size is really free and the system's share is too. Context
 //! counts the same way before it sends a run; this is the computer's own count,
 //! and the one that holds.
+//!
+//! What is free is read once, as a run is asked for, and a box fills up later. So a long box that just started is
+//! also counted at its whole size until it has had `GROWING` to take what it will.
 
 use crate::protocol::Assign;
+use std::time::{Duration, Instant};
 
 const GB: u64 = 1024;
 
@@ -67,6 +71,26 @@ impl Size {
     }
 }
 
+/// How long a long box is taken to still be growing: its memory may not show yet in what is free.
+pub const GROWING: Duration = Duration::from_secs(5 * 60);
+
+/// One box that is going.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Going {
+    pub size: Size,
+    pub since: Instant,
+}
+
+impl Going {
+    /// The box of a run that starts now.
+    pub fn of(a: &Assign) -> Going {
+        Going {
+            size: Size::of(a),
+            since: Instant::now(),
+        }
+    }
+}
+
 /// What a server's memory is for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Room {
@@ -92,13 +116,21 @@ impl Room {
         }
     }
 
-    /// Whether one more box of `size` fits beside `running`, with `free_mb` really free now.
-    pub fn fits(&self, running: &[Size], size: Size, free_mb: u64) -> bool {
+    /// Whether one more box of `size` fits beside `running`, with `free_mb` really free at `now`.
+    pub fn fits(&self, running: &[Going], size: Size, free_mb: u64, now: Instant) -> bool {
         // A server too small for the sum of it all still does one thing at a time.
         if running.is_empty() {
             return true;
         }
-        let long = running.iter().filter(|s| **s == Size::Long).count() as u64;
+        let long = running.iter().filter(|b| b.size == Size::Long);
+        // What the long starts not grown yet may still take of what reads as free.
+        let growing = long
+            .clone()
+            .filter(|b| now.saturating_duration_since(b.since) < GROWING)
+            .count() as u64
+            * Size::Long.mb();
+        let long = long.count() as u64;
+        let free_mb = free_mb.saturating_sub(growing);
         let all = (running.len() as u64 + 1) * KEEPS_MB <= self.boxes;
         all && match size {
             Size::Quick => size.mb() <= free_mb,
@@ -107,6 +139,11 @@ impl Room {
                     && size.mb() + self.system <= free_mb
             }
         }
+    }
+
+    /// `fits` as of this moment.
+    pub fn fits_now(&self, running: &[Going], size: Size, free_mb: u64) -> bool {
+        self.fits(running, size, free_mb, Instant::now())
     }
 
     #[cfg(test)]
@@ -120,9 +157,14 @@ impl Room {
 mod tests {
     use super::*;
 
-    fn fill(room: Room, size: Size, mut running: Vec<Size>) -> Vec<Size> {
-        while room.fits(&running, size, u64::MAX) && running.len() < 500 {
-            running.push(size);
+    fn going(size: Size, since: Instant) -> Going {
+        Going { size, since }
+    }
+
+    fn fill(room: Room, size: Size, mut running: Vec<Going>) -> Vec<Going> {
+        let now = Instant::now();
+        while room.fits(&running, size, u64::MAX, now) && running.len() < 500 {
+            running.push(going(size, now));
         }
         running
     }
@@ -141,7 +183,7 @@ mod tests {
             assert_eq!(held.len(), long, "{reads}");
             let both = fill(room, Size::Quick, held.clone());
             assert_eq!(both.len() - held.len(), quick, "{reads}");
-            assert!(!room.fits(&both, Size::Quick, u64::MAX));
+            assert!(!room.fits(&both, Size::Quick, u64::MAX, Instant::now()));
         }
     }
 
@@ -150,24 +192,48 @@ mod tests {
         let room = Room::of(63_500);
         let turns = fill(room, Size::Quick, vec![]);
         assert_eq!(turns.len() as u32, room.most());
-        assert!(!room.fits(&turns, Size::Long, u64::MAX));
+        assert!(!room.fits(&turns, Size::Long, u64::MAX, Instant::now()));
     }
 
     #[test]
     fn memory_that_is_not_really_free_takes_nothing() {
         let room = Room::of(63_500);
         // Its own 6 GB and the 8 the system keeps.
-        assert!(!room.fits(&[Size::Quick], Size::Long, 14_335));
-        assert!(room.fits(&[Size::Quick], Size::Long, 14_336));
-        assert!(room.fits(&[Size::Quick], Size::Quick, 2_048));
-        assert!(!room.fits(&[Size::Quick], Size::Quick, 2_047));
+        let now = Instant::now();
+        let turn = [going(Size::Quick, now)];
+        assert!(!room.fits(&turn, Size::Long, 14_335, now));
+        assert!(room.fits(&turn, Size::Long, 14_336, now));
+        assert!(room.fits(&turn, Size::Quick, 2_048, now));
+        assert!(!room.fits(&turn, Size::Quick, 2_047, now));
+    }
+
+    // Seen in review: two long starts on one reading of free memory both passed, and ate the system's share.
+    #[test]
+    fn a_long_box_still_growing_is_counted_whole_against_what_is_free() {
+        let room = Room::of(63_500);
+        let started = Instant::now();
+        let one = [going(Size::Long, started)];
+        // Its box has used nothing yet, so as much reads as free as before it started.
+        assert!(!room.fits(&one, Size::Long, 14_336, started));
+        assert!(room.fits(&one, Size::Long, 14_336 + 6 * GB, started));
+        // A turn does not take what was spoken for either.
+        assert!(!room.fits(&one, Size::Quick, 6 * GB + 2_047, started));
+        let two = [one[0], one[0]];
+        assert!(!room.fits(&two, Size::Long, 14_336 + 12 * GB - 1, started));
+        assert!(room.fits(&two, Size::Long, 14_336 + 12 * GB, started));
+        // Once grown, what it uses is in the reading.
+        let almost = started + GROWING - Duration::from_secs(1);
+        assert!(!room.fits(&one, Size::Long, 14_336, almost));
+        assert!(room.fits(&one, Size::Long, 14_336, started + GROWING));
     }
 
     #[test]
     fn a_small_computer_does_one_long_thing_at_a_time() {
         let room = Room::of(7_900);
-        assert!(room.fits(&[], Size::Long, 1));
-        assert!(!room.fits(&[Size::Long], Size::Long, 7_900));
-        assert!(!room.fits(&[Size::Long], Size::Quick, 1_800));
+        let now = Instant::now();
+        let long = [going(Size::Long, now)];
+        assert!(room.fits(&[], Size::Long, 1, now));
+        assert!(!room.fits(&long, Size::Long, 7_900, now));
+        assert!(!room.fits(&long, Size::Quick, 1_800, now));
     }
 }
