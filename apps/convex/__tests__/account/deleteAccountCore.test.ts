@@ -65,6 +65,15 @@ describe("deleteAccount", () => {
     expect(errorCode(sharedError)).toBe("FORBIDDEN");
   });
 
+  // Sabotage: drop the `signalTex` call from `lib/account/personalRows.ts` and this fails.
+  test("Tex is told once to forget what its chats saved of the person, by id alone", async () => {
+    const { t, owner } = await onboardedAccount("tex-forgets");
+    await asUser(t, owner).mutation(api.functions.account.deleteAccount, {});
+    const scheduled = await t.run((ctx) => ctx.db.system.query("_scheduled_functions").collect());
+    const told = scheduled.filter((job) => job.name.includes("sendSignal")).map((job) => job.args[0]);
+    expect(told).toEqual([{ signal: { signal: "forget", userId: owner }, attempt: 1 }]);
+  });
+
   test("an ordinary sole owner's managed bucket is queued for erasure, not forgotten", async () => {
     const { t, owner, workspaceId } = await onboardedAccount("ordinary-cleanup");
     await t.run(async (ctx) => {
