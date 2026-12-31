@@ -302,6 +302,7 @@ export async function startRowMoveBatch(
           projection: args.projection ?? null,
           ...(move.expectedEtag === undefined ? {} : { expectedEtag: move.expectedEtag }),
           wholeFolder: true,
+          deferFollow: true,
           ...(!rootSeen ? { allowHiddenSources: true } : {}),
           ...(vacatedPaths.length > 0 ? { vacated: [...vacatedPaths] } : {}),
         });
@@ -379,38 +380,43 @@ export async function startRowMoveBatch(
           now,
           wholeFolder: true,
           allowHiddenSources: true,
+          deferFollow: true,
         });
-      } catch {
-        // Best effort: a rollback that cannot land leaves the original refusal to answer; the tree is reported unmoved
-        // only when every move came back.
+      } catch (rollbackError) {
+        // Best effort: a rollback that cannot land leaves the original refusal to answer, but the failure is recorded
+        // by name (never a path) so a partly moved tree can be found.
+        console.error(JSON.stringify({
+          event: "rowMoveBatch.rollback_failed",
+          workspaceId,
+          error: String((rollbackError as Error)?.name ?? "Error"),
+        }));
       }
     }
     throw error;
   }
 
   if (!rowsTruth) for (const entry of carried) await releasePrivacy(store, { from: entry.from, undone: false, added: entry.added });
-  const small = planned.filter((entry) => !entry.tooLarge);
-  if (small.length > 0) {
-    await recordForwarding(
+  // Every planned move's forwarding, icons, link repairs and search follow in the planned order, in one call per
+  // ledger: an arrival is recorded after the displacement that left its name (forwarding.js orders within a call),
+  // and a large move's derivatives are not recorded early inside startRowMove.
+  await recordForwarding(
+    store,
+    planned.map(({ move, kind }) => ({ from: move.from, to: move.to, kind: kind === "folder" ? ("folder" as const) : ("note" as const) })),
+    { now },
+  );
+  await remapIcons(store, planned.map(({ move }) => ({ from: move.from, to: move.to })));
+  await queueLinkRepair(
+    ctx,
+    workspaceId,
+    planned.flatMap(({ move, files }) => files.map((file) => ({ from: file, to: move.to + file.slice(move.from.length) }))),
+    now,
+  );
+  if (args.projection) {
+    await followInProjection(
       store,
-      small.map(({ move, kind }) => ({ from: move.from, to: move.to, kind: kind === "folder" ? ("folder" as const) : ("note" as const) })),
-      { now },
+      { written: [], gone: [], moved: planned.map(({ move }) => [move.from, move.to]) },
+      args.projection,
     );
-    await remapIcons(store, small.map(({ move }) => ({ from: move.from, to: move.to })));
-    // The links follow behind the moves (`linkRepair.ts`).
-    await queueLinkRepair(
-      ctx,
-      workspaceId,
-      small.flatMap(({ move, files }) => files.map((file) => ({ from: file, to: move.to + file.slice(move.from.length) }))),
-      now,
-    );
-    if (args.projection) {
-      await followInProjection(
-        store,
-        { written: [], gone: [], moved: small.map(({ move }) => [move.from, move.to]) },
-        args.projection,
-      );
-    }
   }
   const made: MoveResult[] = [];
   for (let at = 0; at < planned.length; at += 1) {

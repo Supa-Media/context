@@ -308,19 +308,19 @@ describe("an archive merge carrying hidden rows", () => {
     expect(forwardPath(ledger, "9-archive/1-projects/pack/inner/n0.md")).toBe("9-archive/1-projects/pack/inner (2)/n0.md");
   });
 
-  test("an archive merge over the cap changes nothing when a later move is refused", async () => {
+  test("an archive merge over the batch cap refuses upfront and changes nothing", async () => {
     const f = await keyedFixture();
     await withArchiveFolder(f);
     await bigFolder(f, "1-projects/pack", 500, 1000);
     await childFiles(f, "1-projects/pack", 1, "z", 2000);
     await bigFolder(f, "9-archive/1-projects/pack", 0, 3000);
-    // Sorted last, so the refusal used to fall in the second half of the split merge, after the first committed.
     await setVisibility(f.store, { path: "9-archive/1-projects/pack/z0.md", visibility: "private" });
     const archive = archiveIn(f);
     const before = await treeOf(f);
 
-    await expect(archive("1-projects/pack")).rejects.toThrow();
-
+    // The 501 visible planned moves exceed the batch cap: refused before any write. A post-commit rollback is
+    // covered by archiveMergeHiddenSplit.test.ts.
+    await expect(archive("1-projects/pack")).rejects.toMatchObject({ code: "FOLDER_TOO_LARGE" });
     expect(await treeOf(f)).toEqual(before);
   });
 

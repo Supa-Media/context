@@ -202,6 +202,21 @@ async function planWholeArchive(
     const srcVisible = visibleAt(from);
     const srcShown = here === "folder" ? srcVisible || (await hasVisibleInside(from)) : srcVisible;
     if (reserved.has(to)) {
+      // A visible folder a split hidden destination restored at its own path is one the source merges into, as it
+      // would with nothing hidden there; another planned move already aiming at `to` is not. Only a visible folder
+      // with visible content merges (an empty one numbers, as it does against a visible folder there).
+      if (
+        restored.includes(to) &&
+        here === "folder" &&
+        srcShown &&
+        (await kindAt(store, to)) === "folder" &&
+        (await hasVisibleInside(from))
+      ) {
+        for (const entry of await childEntries(store, from)) {
+          await place(`${from}/${entry.name}`, `${to}/${entry.name}`, depth + 1, entry.kind);
+        }
+        return;
+      }
       const free = await freeNumbered(to);
       if (free === null) throw new Error("no free name in the archive");
       add(from, free, srcVisible, srcShown);

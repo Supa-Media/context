@@ -120,6 +120,12 @@ interface RowMoveArgs {
    * would be with the hidden row absent (`rowMoveBatch.ts`).
    */
   vacated?: readonly string[];
+  /**
+   * The batch records forwarding, icons, link repairs and search for every planned move in its planned order once
+   * all land (`rowMoveBatch.ts`), so an arrival recorded here would precede an earlier displacement's leave and be
+   * collapsed onto the aside path (`forwarding.js`). Internal to a batch.
+   */
+  deferFollow?: boolean;
 }
 
 export async function startRowMove(ctx: ActionCtx, args: RowMoveArgs): Promise<MoveResult | null> {
@@ -249,7 +255,7 @@ export async function startRowMove(ctx: ActionCtx, args: RowMoveArgs): Promise<M
  */
 async function withArchive(ctx: ActionCtx, args: RowMoveArgs, plan: ArchivePlan, result: MoveResult): Promise<MoveResult> {
   const carried = await afterArchiveMove(ctx, args.workspaceId, args.to, plan, async (from, to) =>
-    await startRowMove(ctx, { ...args, from, to, clearance: clearanceOf("private"), expectedEtag: undefined }),
+    await startRowMove(ctx, { ...args, from, to, clearance: clearanceOf("private"), expectedEtag: undefined, deferFollow: false }),
   );
   if (carried.length === 0) return result;
   // The twin moved as the owner, but the answer goes to the caller: only the files they may see are named.
@@ -292,12 +298,16 @@ async function settleRowMove(
     // heading follows next (`followHeading.ts`): its own read hands out that version, and reading it here as well was
     // a whole document load more.
     moved.kind === "file" && args.handOut !== false ? handedEtagAt(store, to) : Promise.resolve(undefined),
-    settleStep(workspaceId, "forwarding", () =>
-      recordForwarding(store, [{ from, to, kind: moved.kind === "folder" ? ("folder" as const) : ("note" as const) }], { now })),
+    args.deferFollow === true
+      ? Promise.resolve()
+      : settleStep(workspaceId, "forwarding", () =>
+          recordForwarding(store, [{ from, to, kind: moved.kind === "folder" ? ("folder" as const) : ("note" as const) }], { now })),
     // The links to what moved, and inside it, follow behind the move (`linkRepair.ts`); forwarding sends them on meanwhile.
-    queueLinkRepair(ctx, workspaceId, moved.files, now),
-    settleStep(workspaceId, "icons", () => (moved.kind === "folder" ? remapFolderIcons(store, from, to) : remapIcons(store, [{ from, to }]))),
-    args.projection
+    args.deferFollow === true ? Promise.resolve() : queueLinkRepair(ctx, workspaceId, moved.files, now),
+    args.deferFollow === true
+      ? Promise.resolve()
+      : settleStep(workspaceId, "icons", () => (moved.kind === "folder" ? remapFolderIcons(store, from, to) : remapIcons(store, [{ from, to }]))),
+    args.projection && args.deferFollow !== true
       ? settleStep(workspaceId, "search", () => followInProjection(store, { written: [], gone: [], moved: [[from, to]] }, args.projection!))
       : Promise.resolve(),
   ]);
