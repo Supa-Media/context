@@ -89,7 +89,7 @@ bytes are answered from Projects' copy either way, so nobody loses sight of a st
 | The projects table's next step and its due time (the soonest open step), steps in inboxes, names with no inbox, step requests, a check-in's soonest due step (`lifecycleAsks.js`, `ownSteps.js`) | Under `"steps"`; else tables of their own, filled from the text at each save |
 
 Those last are being worked out from the rows too, beside the tables that answer (`stepsKept.js`): after each save of a
-sheet, and over every sheet, ten a check-in and then not for six hours, which also shows where who has which inbox moved since the
+sheet, and over every sheet, ten a check-in and then not for an hour, which also shows where who has which inbox moved since the
 save. The log event `lifecycle_steps_check` counts what differs and names columns, never a word of the sheet;
 `lifecycle_steps_looked` sums up a whole look. When a step began waiting is not in a sheet (a step handed to somebody
 else keeps its start), so it is said on the step's own row in the bots' queue (`botInbox.js` `waits`): at each save, and by
