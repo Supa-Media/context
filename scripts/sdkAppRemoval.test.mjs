@@ -40,6 +40,8 @@ const CODE = /\.[cm]?[jt]sx?$/;
 /** Where `specifier`, written in `file`, points in this repository; null for a package from outside it. */
 export function target(file, specifier) {
   if (specifier.startsWith(".")) return posix.normalize(posix.join(posix.dirname(file), specifier));
+  // The phone and web app's own alias, which its bundler also follows from a package.
+  if (specifier.startsWith("@/")) return posix.normalize("apps/mobile/" + specifier.slice(2));
   const name = specifier.split("/").slice(0, specifier.startsWith("@") ? 2 : 1).join("/");
   if (folders.has(name)) return folders.get(name) + specifier.slice(name.length);
   return specifier.startsWith("@context/") ? specifier.replace("@context/", "packages/") : null;
@@ -254,6 +256,7 @@ test("an app's import of anything but the SDK and shared helpers is found", () =
     ['import "@context/recordings";', "packages/recordings"],
     ['import "@context/sdk-other";', "packages/sdk-other"],
     ['import "@supa-media/context-encryption-decryptor";', "packages/encryption-decryptor"],
+    ['import "@/features/console/nav";', "apps/mobile/features/console/nav"],
   ]) assert.deepEqual(reaches(file, code, "projects"), [found], code);
   for (const code of ['import "@context/sdk/data";', 'import "../../sdk/app.js";', 'import "../fields.js";',
     'import "../../shared/src/sheetCsv.cjs";', 'import "react";']) assert.deepEqual(reaches(file, code, "projects"), [], code);
