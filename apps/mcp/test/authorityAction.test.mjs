@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { authorityAction } from "../src/projects/authorityAction.js";
+import { authorityAction } from "../src/approvals/authorityAction.js";
 import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
 import { authorityNoteFolders, authorityPositionNotes } from "./authorityPositionNotes.mjs";
 const session = {

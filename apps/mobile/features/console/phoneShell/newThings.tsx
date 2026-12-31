@@ -3,7 +3,7 @@ import type { MenuItem } from "../files/menuItem";
 import { InkIcon } from "./makeMenu";
 
 /** Everything the New key can begin, over one page of the phone or another. */
-export type NewThing = "note" | "csv" | "meeting" | "message" | "group" | "project" | "position" | "area" | "workspace";
+export type NewThing = "note" | "csv" | "drawing" | "meeting" | "message" | "group" | "project" | "position" | "area" | "workspace";
 
 /** What this person can begin on the page they are on; each is absent where they cannot. */
 export type News = Partial<Record<NewThing, () => void>>;
@@ -11,6 +11,7 @@ export type News = Partial<Record<NewThing, () => void>>;
 const WORDS: readonly { id: NewThing; label: string; alone: string; mark: ReactNode }[] = [
   { id: "note", label: "Note", alone: "New note", mark: <InkIcon name="file" /> },
   { id: "csv", label: "CSV", alone: "New CSV", mark: <InkIcon name="table" /> },
+  { id: "drawing", label: "Drawing", alone: "New drawing", mark: <InkIcon name="pencil" /> },
   { id: "meeting", label: "Meeting", alone: "New meeting", mark: <InkIcon name="mic" /> },
   { id: "message", label: "Message", alone: "New message", mark: <InkIcon name="pencil" /> },
   { id: "group", label: "Group", alone: "New group", mark: <InkIcon name="people" /> },

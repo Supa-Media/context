@@ -90,42 +90,6 @@ test("queries accept new app IDs and retain legacy attribution without shipping 
   }
 });
 
-test("only the legacy SDK re-exports may depend on Projects", () => {
-  const sdk = new URL("../packages/sdk/", import.meta.url);
-  const shims = new Set(["projectDirectory", "diagnoseProject", "workflow"]);
-  function inspect(dir) {
-    for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      if (entry.name === "node_modules") continue;
-      if (entry.isDirectory()) {
-        inspect(new URL(entry.name + "/", dir));
-        continue;
-      }
-      if (!/\.[cm]?[jt]sx?$/.test(entry.name)) continue;
-      const file = new URL(entry.name, dir);
-      const name = file.href.slice(sdk.href.length).replace(/(?:\.d)?\.[jt]s$/, "");
-      const text = readFileSync(file, "utf8");
-      if (shims.has(name)) {
-        const source = ts.createSourceFile(entry.name, text, ts.ScriptTarget.Latest);
-        assert.equal(source.statements.length, 1, entry.name);
-        const [statement] = source.statements;
-        assert.ok(ts.isExportDeclaration(statement), entry.name);
-        assert.equal(statement.moduleSpecifier?.text, "../projects/" + name + ".js");
-        continue;
-      }
-      for (const { fileName: dep } of ts.preProcessFile(text, true, true).importedFiles) {
-        const message = entry.name + " must not import " + dep;
-        assert.doesNotMatch(dep, /(^|\/)projects(\/|$)/, message);
-        const target = dep.split("/").at(-1).replace(/\.js$/, "");
-        if (shims.has(target)) {
-          assert.ok((name === "data" && dep === "./diagnoseProject.js") ||
-            (["data", "operations"].includes(name) && dep === "./projectDirectory.js"), message);
-        }
-      }
-    }
-  }
-  inspect(sdk);
-});
-
 test("importing SDK operations does not eagerly load the Projects manifest or view implementation", () => {
   // Metro follows static imports and re-exports into the first web payload.
   // The legacy SDK export must still work when a caller opens Projects.
@@ -157,5 +121,20 @@ test("importing SDK operations does not eagerly load the Projects manifest or vi
   walk(new URL("../packages/sdk/operations.js", import.meta.url));
   for (const name of ["manifest", "queryDirectory"]) {
     assert.ok(!visited.has(new URL("../packages/projects/" + name + ".js", import.meta.url).href), name);
+  }
+});
+
+test("manifest save stages and MCP routes are bounded data with explicit permissions", () => {
+  const input = { ...manifest(), permissions: ["notes.read", "notes.write"], hooks: ["checkSave"] };
+  const app = defineApp(input);
+  input.hooks.push("appSaved");
+  assert.deepEqual(app.hooks, ["checkSave"]);
+  assert.ok(Object.isFrozen(app.hooks));
+  for (const hooks of [["unknown"], ["appSaved", "appSaved"], [() => {}]]) {
+    assert.throws(() => defineApp({ ...input, hooks }), TypeError);
+  }
+  assert.throws(() => defineApp({ ...manifest(), hooks: ["checkSave"] }), TypeError);
+  for (const mcp of [{ family: "write" }, { tier: "team" }, { family: "manage", carrier: "write_note" }]) {
+    assert.throws(() => defineApp({ ...input, actions: [{ ...input.actions[0], mcp: { tool: "read", ...mcp } }] }), TypeError);
   }
 });

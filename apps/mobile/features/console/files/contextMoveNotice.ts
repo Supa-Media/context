@@ -1,111 +1,32 @@
 /**
- * What a move into another workspace says, which is only what the person has to act on.
+ * What a move into another workspace says, in the quiet line at the foot of the page (`quietLines.ts`).
  *
- * A pure module, so its sentences are checked without a renderer. The row
- * leaves the tree on the press (`useContextMoves`), so a move under way and a
- * move that finished say nothing (Sayo, 2026-12-14: the "Moving…" line stayed
- * above the note after the move had ended). Two are left to say:
+ * The row leaves the tree on the press (`useContextMoves`), so a move under way and one that finished say nothing
+ * (Sayo, 2026-12-14). One that stopped partway is finished by the app, and asks only when it can't
+ * (`useUnfinishedMoves`). Two are left to say once:
  *
- *  - **finished with something left behind.** "Moved" over a folder that still
- *    has three encrypted notes in it sends somebody to the other workspace
- *    looking for notes that are not there, so the count, the reason and the
- *    names are given.
- *  - **failed**, the only one that offers to try again. Everything already
- *    carried stays carried, so the count leads: that is what stops somebody
- *    thinking a move that stopped partway did nothing.
+ *  - **finished with something left behind**, or somebody looks for it in the other workspace;
+ *  - **failed having carried nothing**, with Try again.
  *
  * Every line is short and names the item, never its path.
  */
-
+import type { ToastSpec } from "../../design/components/Toast";
 import type { ContextMoveProgress } from "./browser";
+import { lineName } from "./quietLines";
 
-export interface ContextMoveNotice {
-  id: string;
-  text: string;
-  /** Whether to offer picking it back up. Only ever on a failure. */
-  resumable: boolean;
-  /**
-   * What the dismiss control says. "Dismiss" where the server keeps the answer
-   * (a finished move, or a failure that carried nothing); "Not now" on a
-   * failure partway, which comes back until it is finished.
-   */
-  dismissLabel: "Dismiss" | "Not now";
-}
-
-/** `312 notes` / `1 note`, because "1 notes" is the tell that nobody read it. */
-function countOf(objects: number): string {
-  return objects === 1 ? "1 note" : `${objects} notes`;
-}
-
-/**
- * The moved item by its own name, not its path.
- *
- * The full `from → @dest/to` pair read as a log line, and the person already
- * knows where they pressed: what they need is which thing, and where it went.
- */
-function nameOf(path: string): string {
-  const segments = path.split("/").filter((segment) => segment.length > 0);
-  // A note without `.md`, the way the tree names it.
-  return (segments[segments.length - 1] ?? path).replace(/\.md$/i, "");
-}
-
-/** The server's reason as a second sentence, or nothing — never a stand-in. */
-function reasonOf(error: string | undefined): string {
-  const reason = (error ?? "").trim();
-  if (reason.length === 0) return "";
-  return ` ${/[.!?]$/.test(reason) ? reason : `${reason}.`}`;
-}
-
-export function describeContextMove(move: ContextMoveProgress): ContextMoveNotice {
-  const name = nameOf(move.from);
+export function contextMoveLine(move: ContextMoveProgress): Pick<ToastSpec, "icon" | "message"> | null {
+  const name = lineName(move.from);
   if (move.status === "failed") {
-    return {
-      id: move.id,
-      // A count when there is one, because a move that stopped at batch forty
-      // really did carry the first thirty-nine, and "didn't move" over that
-      // sends somebody looking in the wrong context.
-      text:
-        (move.objects === 0
-          ? `${name} didn't move to ${move.destination}.`
-          : `${name} stopped partway: ${countOf(move.objects)} ${move.objects === 1 ? "is" : "are"} in ${move.destination}.`) +
-        reasonOf(move.error),
-      resumable: true,
-      dismissLabel: move.objects === 0 ? "Dismiss" : "Not now",
-    };
+    return move.objects === 0 ? { icon: "bang", message: `Couldn't move ${name} to ${move.destination}` } : null;
   }
-  const lines = [`Moved ${name} to ${move.destination}.`];
-  const encrypted = move.skipped.filter((entry) => entry.reason === "encrypted");
-  const large = move.skipped.filter((entry) => entry.reason === "too_large");
-  if (encrypted.length > 0) {
-    lines.push(
-      `${encrypted.length === 1 ? "1 encrypted note" : `${encrypted.length} encrypted notes`} stayed here: ` +
-        `${encrypted.map((entry) => nameOf(entry.path)).join(", ")}.`,
-    );
+  const { skipped } = move;
+  if (move.status !== "complete" || skipped.length === 0) return null;
+  const encrypted = skipped.every((entry) => entry.reason === "encrypted");
+  const large = skipped.every((entry) => entry.reason === "too_large");
+  if (skipped.length === 1) {
+    const only = lineName(skipped[0]!.path);
+    return { icon: "bang", message: encrypted ? `${only} is encrypted, so it stayed here` : `${only} is too large to move, so it stayed here` };
   }
-  if (large.length > 0) {
-    lines.push(
-      `${large.length === 1 ? "1 file" : `${large.length} files`} too large to move stayed here; ` +
-        `upload ${large.length === 1 ? "it" : "them"} there: ${large.map((entry) => nameOf(entry.path)).join(", ")}.`,
-    );
-  }
-  return {
-    id: move.id,
-    text: lines.join(" "),
-    resumable: false,
-    dismissLabel: "Dismiss",
-  };
-}
-
-/**
- * The lines worth drawing, newest first, minus anything already dismissed:
- * a move that stopped, and one that left notes behind.
- */
-export function contextMoveNotices(
-  moves: readonly ContextMoveProgress[],
-  dismissed: ReadonlySet<string>,
-): ContextMoveNotice[] {
-  return moves
-    .filter((move) => move.status === "failed" || (move.status === "complete" && move.skipped.length > 0))
-    .filter((move) => !dismissed.has(move.id))
-    .map(describeContextMove);
+  const what = encrypted ? "encrypted notes" : large ? "files too large to move" : "encrypted or large files";
+  return { icon: "bang", message: `${skipped.length} ${what} stayed in ${name}` };
 }

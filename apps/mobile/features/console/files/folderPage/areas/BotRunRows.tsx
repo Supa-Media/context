@@ -92,11 +92,13 @@ export interface BotRunRowsProps {
   onLogins?: () => void;
   /** Opens the Computers side panel from the Computer row's list; the rail's own way when absent. */
   onOpenComputers?: () => void;
+  /** Opens the Environment row when a shared-login empty state asks for "Add one in Environment". */
+  openEnvironmentRow?: () => void;
   /** `false` leaves the Run order row out (a bot the gateway keeps no order for). */
   runOrder?: boolean;
 }
 
-export function BotRunRows({ onSwitched, slug, name, run, environment, sealedKey, io, write, onSealed, environments, othersEnvironments, onEditEnvironment, workspace, fresh, ask = null, only, names = {}, readOnly = false, boxScaling = BOX_SCALING, mine = true, onOpenComputers, runOrder, onOpenCard, onOpenEnvironment, waitsForLogins = false, onLogins, reader }: BotRunRowsProps) {
+export function BotRunRows({ onSwitched, slug, name, run, environment, sealedKey, io, write, onSealed, environments, othersEnvironments, onEditEnvironment, workspace, fresh, ask = null, only, names = {}, readOnly = false, boxScaling = BOX_SCALING, mine = true, onOpenComputers, openEnvironmentRow, runOrder, onOpenCard, onOpenEnvironment, waitsForLogins = false, onLogins, reader }: BotRunRowsProps) {
   const styles = useThemedStyles(makeStyles);
   const onComputer = run.runsOn === "computer";
   const flash = serverFlash(run);
@@ -228,7 +230,7 @@ export function BotRunRows({ onSwitched, slug, name, run, environment, sealedKey
             {on ? (
               <View style={styles.editor} testID={`bot-run-editor-${id}`}>
                 {io.managed && run.runsOn === "cloudflare" && (id === "harness" || (["antigravity","codex"].includes(run.harness) && ["billing","keys","model"].includes(id))) ? (
-                  <ManagedHarness key={slug} bot={slug} run={run} request={io.managed} close={close} onSaved={value => onSwitched?.(value)} />
+                  <ManagedHarness key={slug} bot={slug} run={run} request={io.managed} close={close} onSaved={value => onSwitched?.(value)} onOpenEnvironmentRow={openEnvironmentRow ?? (() => { if (open !== null) rowNodes.current[open]?.focus(); setOpen("environment"); setReconnect(false); })} />
                 ) : id === "order" ? (
                   <RunOrderEditor control={order} />
                 ) : id === "environment" ? (

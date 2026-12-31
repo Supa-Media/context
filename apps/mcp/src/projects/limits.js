@@ -1,4 +1,3 @@
 // Per-response work ceilings, independent of the resident object's rolling meter.
-export const PROJECT_PAGE = 2_000;
-export const PROJECT_BYTES = 3 * 1024 * 1024;
+export { INDEX_ROWS as PROJECT_PAGE, INDEX_BYTES as PROJECT_BYTES } from "../../../../packages/sdk/workspaceIndex.js";
 export const projectSize = value => new TextEncoder().encode(JSON.stringify(value)).length;

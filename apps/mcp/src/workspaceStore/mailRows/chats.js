@@ -22,7 +22,6 @@ import mailThreads from "../../../../../packages/shared/src/texShared/mailThread
 import { MAIL_ROW_TABLES as T } from "./schema.js";
 import { all, cursorOf, merged, nextOf, pageOf, shareOf, walk } from "./walk.js";
 import { overdueIn } from "./asks.js";
-import { offThreads } from "./later.js";
 import { chatNotes, groupIn, headOf, sidesOf, withOf } from "./chatSides.js";
 import { pinnedChats } from "./pins.js";
 import { pairOf } from "./sameChat.js";
@@ -84,8 +83,11 @@ function chatOf(ctx, chat, notes, { parties }) {
   const { sql, now, reader } = ctx;
   const ids = list(notes.map((note) => note.note_id));
   // What the reader put off is not their turn until it is back, and nobody else's either.
-  const offNow = (ctx.offThreads ??= ctx.page === true ? offThreads(sql, reader.person, now) : []);
+  const asides = ctx.asides();
+  const offNow = (ctx.offThreads ??= [...asides].filter(([, each]) => !each.archived && !each.due).map(([id]) => id));
   const off = list(offNow);
+  // One they archived still waits on them, and says nothing of whom else it waits on.
+  const quiet = list([...asides].filter(([, each]) => !each.due).map(([id]) => id));
   // Of what went to a position Tex holds, only what was passed on waits on them.
   const passed = notes.flatMap((note) => ctx.passedTo(note.note_id)).filter((each) => each.waits && !offNow.includes(each.id)).length;
   const mine = all(
@@ -99,7 +101,7 @@ function chatOf(ctx, chat, notes, { parties }) {
   let other = null;
   if (mine.n === 0) {
     for (const note of notes) {
-      other = all(sql.exec(`SELECT waiting_on FROM ${T.threads} WHERE note_id = ? AND state = 'waiting' AND (closes_at IS NULL OR closes_at > ?) AND id NOT IN (SELECT value FROM json_each(?)) ${note.only === undefined ? "" : "AND id IN (SELECT value FROM json_each(?)) "}ORDER BY last_at DESC, id DESC LIMIT 1`, note.note_id, now, off, ...(note.only === undefined ? [] : [list(note.only)])))[0]?.waiting_on ?? null;
+      other = all(sql.exec(`SELECT waiting_on FROM ${T.threads} WHERE note_id = ? AND state = 'waiting' AND (closes_at IS NULL OR closes_at > ?) AND id NOT IN (SELECT value FROM json_each(?)) ${note.only === undefined ? "" : "AND id IN (SELECT value FROM json_each(?)) "}ORDER BY last_at DESC, id DESC LIMIT 1`, note.note_id, now, quiet, ...(note.only === undefined ? [] : [list(note.only)])))[0]?.waiting_on ?? null;
       if (other !== null) break;
     }
   }
@@ -107,12 +109,14 @@ function chatOf(ctx, chat, notes, { parties }) {
   let unread = 0;
   if (reader.person !== null) {
     const since = ctx.seen.everything ?? 0;
-    const kept = list([...ctx.seen.kept]);
+    const kept = list([...ctx.seen.kept, ...[...asides].filter(([, each]) => each.due).map(([id]) => id)]);
     for (const { note_id: noteId, only } of notes) {
       for (const [state, open] of OPEN.entries()) {
         const later = all(sql.exec(`SELECT t.id, t.note_id, t.chat, t.archived, t.last_at, t.last_from FROM ${T.threads} t WHERE t.note_id = ? AND ${open} AND (t.last_at > ? OR t.id IN (SELECT value FROM json_each(?))) ORDER BY t.last_at DESC, t.id DESC LIMIT ?`, noteId, state === 0 ? now : now - AUTO_CLOSE_MS, since, kept, UNREAD_MOST));
         unread += later.filter((row) => only?.has(row.id) !== false && ctx.sees(row) && ctx.unread(row)).length;
       }
+      // One whose time came is open again, though it went quiet meanwhile.
+      unread += [...asides.values()].filter(({ row, due }) => due && row.note_id === noteId && ctx.stands(row).state === "closed" && only?.has(row.id) !== false && ctx.sees(row)).length;
     }
   }
   return {

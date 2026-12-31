@@ -31,7 +31,7 @@ import { botMailRulesText } from "./botMailRules.js";
 import { texSeatLine } from "./texSeat.js";
 import { seatNames } from "../tools/notes/personSeat.js";
 import { botsNamed, orgGuideSection } from "./orgGuide.js";
-import { POLICIES_ROOTS } from "../projects/policyPaths.js";
+import { POLICIES_ROOTS } from "../organization/policyPaths.js";
 import { folderEntries, objectLists } from "../tree/level.js";
 
 const { botsHome } = areaRoutines;

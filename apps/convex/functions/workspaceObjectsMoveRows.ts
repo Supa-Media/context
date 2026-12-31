@@ -25,8 +25,8 @@ async function recordOf(db: DatabaseReader, workspaceId: Id<"workspaces">): Prom
     .unique();
 }
 
-async function factsOf(db: DatabaseReader, workspace: Doc<"workspaces"> | null, workspaceId: Id<"workspaces">): Promise<MoveFacts & { record: Doc<"workspaceObjectHomes"> | null }> {
-  const record = await recordOf(db, workspaceId);
+async function factsOf(db: DatabaseReader, workspace: Doc<"workspaces"> | null, workspaceId: Id<"workspaces">, known?: Doc<"workspaceObjectHomes"> | null): Promise<MoveFacts & { record: Doc<"workspaceObjectHomes"> | null }> {
+  const record = known === undefined ? await recordOf(db, workspaceId) : known;
   const binding = await db
     .query("storageBindings")
     .withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId))
@@ -115,23 +115,27 @@ export const releaseMove = internalMutation({
   },
 });
 
-/** The workspaces a sweep should move now: with storage (managed or their own), not wholly moved, not held, not tried within the hour. */
+/** The sweep only needs storage and membership for a possible move. Keep the census and each actual move on full facts. */
+export async function moveCandidates(db: DatabaseReader, now: number): Promise<Id<"workspaces">[]> {
+  const ids: Id<"workspaces">[] = [];
+  for (const workspace of await db.query("workspaces").take(MAX_WORKSPACES)) {
+    const record = await recordOf(db, workspace._id);
+    if (record?.moveLeaseUntil !== undefined && record.moveLeaseUntil > now) continue;
+    if (record?.moveTriedAt !== undefined && now - record.moveTriedAt < MOVE_RETRY_MS) continue;
+    // A personal workspace might have its own person, so skip only if even
+    // that person's access and texting are already on the object.
+    if (record?.home === "object" && record.access === "object" &&
+        (workspace.kind !== "personal" || (record.personAccess === "object" && record.texting === "object"))) continue;
+    const step = nextMoveStep(await factsOf(db, workspace, workspace._id, record)).step;
+    if (step !== "skip" && step !== "done") ids.push(workspace._id);
+  }
+  return ids;
+}
+
 export const toMove = internalQuery({
   args: { now: v.number() },
   returns: v.array(v.id("workspaces")),
-  handler: async (ctx, { now }) => {
-    const ids: Id<"workspaces">[] = [];
-    for (const workspace of await ctx.db.query("workspaces").take(MAX_WORKSPACES)) {
-      const facts = await factsOf(ctx.db, workspace, workspace._id);
-      const step = nextMoveStep(facts).step;
-      if (step === "skip" || step === "done") continue;
-      const record = facts.record;
-      if (record?.moveLeaseUntil !== undefined && record.moveLeaseUntil > now) continue;
-      if (record?.moveTriedAt !== undefined && now - record.moveTriedAt < MOVE_RETRY_MS) continue;
-      ids.push(workspace._id);
-    }
-    return ids;
-  },
+  handler: (ctx, { now }) => moveCandidates(ctx.db, now),
 });
 
 const homeCounts = () => ({ bucket: 0, dual: 0, object: 0 });

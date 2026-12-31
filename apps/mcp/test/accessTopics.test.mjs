@@ -146,7 +146,7 @@ test("members rows carry the names the control plane gives by id, sorted by when
   );
   assert.deepEqual(rows[0], { userId: "u2", role: "editor", name: "Ben", email: "b@x.test", handle: "ben", isMe: true, joinedAt: 10 });
   assert.deepEqual(rows[1], { userId: "u3", role: "member", isMe: false, joinedAt: 20 }, "a person with no profile has no name, email or handle");
-  assert.deepEqual(rows[2], { userId: "u1", role: "owner", name: "Ana", email: "a@x.test", handle: "ana", isMe: false, joinedAt: 30 });
+  assert.deepEqual(rows[2], { userId: "u1", role: "owner", soleOwner: true, name: "Ana", email: "a@x.test", handle: "ana", isMe: false, joinedAt: 30 });
   assert.equal(rows.filter((row) => row.isMe).length, 1);
 
   const asOwner = await w.topics.topics.members.rows(reader("u1"));
@@ -162,6 +162,21 @@ test("members rows carry the names the control plane gives by id, sorted by when
   ]);
 });
 
+test("only a complete member list with exactly one owner certifies the primary owner", { skip }, async () => {
+  const w = await workspaceWorld({ profilesFor: async () => new Map() });
+  const certified = async () => (await w.topics.topics.members.rows(reader("u1"))).filter(row => row.soleOwner).map(row => row.userId);
+  assert.deepEqual(await certified(), ["u1"]);
+  w.members.put("members", [{ userId: "z", personalWorkspaceId: "wpz", role: "owner", groups: [], at: 7 }]);
+  assert.deepEqual(await certified(), []);
+  // A second owner after the page boundary must never be mistaken for a single owner.
+  for (let i = 0; i < 197; i++) {
+    w.members.put("members", [{ userId: "v" + i, personalWorkspaceId: "p" + i, role: "member", groups: [], at: 8 }]);
+  }
+  assert.deepEqual(await certified(), []);
+  w.members.remove("members", ["z"], 9);
+  assert.deepEqual(await certified(), ["u1"]);
+});
+
 test("when profilesFor throws the members rows still come, without names", { skip }, async () => {
   const throwing = async () => {
     throw new Error("control plane is down");
@@ -169,7 +184,7 @@ test("when profilesFor throws the members rows still come, without names", { ski
   const w = await workspaceWorld({ profilesFor: throwing });
   const rows = await w.topics.topics.members.rows(reader("u1"));
   assert.equal(rows.length, 3);
-  assert.deepEqual(rows[0], { userId: "u1", role: "owner", isMe: true, joinedAt: 1 });
+  assert.deepEqual(rows[0], { userId: "u1", role: "owner", soleOwner: true, isMe: true, joinedAt: 1 });
 
   const syncThrow = await workspaceWorld({
     profilesFor: () => {

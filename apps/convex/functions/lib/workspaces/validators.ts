@@ -44,6 +44,8 @@ export const workspaceSummary = v.object({
    * would be a second place for the default to drift.
    */
   meetingsFolder: v.optional(v.string()),
+  /** Connection management only. Absence is unknown, never a confirmed negative. */
+  connectionRemovalPending: v.optional(v.boolean()),
   /**
    * When this context last changed, and when this member last caught up.
    *

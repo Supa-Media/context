@@ -18,7 +18,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { toolWriteNote } from "../src/tools/notes/write.js";
-import { toolProjectIds } from "../src/tools/projectIds.js";
+import { toolProjectIds } from "../src/projects/actions/number.js";
 import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
 import { PrivacyOverrides } from "../src/privacy/engine.js";
 import { parseSheet } from "../src/sheets/csv.js";
@@ -361,4 +361,18 @@ test("lifecycle previews check one hundred projects per call, including existing
   assert.equal(rest.had, 4);
   assert.equal(rest.after, undefined);
   assert.equal(reads, 104);
+});
+
+test("automatic lifecycle creation bounds ancestor probes and declines oversized templates before decoding", async () => {
+  let reads = 0;
+  const store = { get: async () => { reads++; return null; }, put: () => assert.fail("unexpected write") };
+  const root = "sub/".repeat(40) + "projects";
+  const deep = root + "/draft/about.md";
+  const result = await writeLifecycleBeside(store, deep, { roots: [root], rules: RULES });
+  assert.equal(result.skipped, "budget");
+  assert.equal(reads, 16);
+  store.get = async path => path === "projects/lifecycle.csv"
+    ? { size: 4 * 1024 * 1024 + 1, text: () => assert.fail("oversized template decoded") }
+    : null;
+  assert.deepEqual(await writeLifecycleBeside(store, "projects/draft/about.md", { rules: RULES }), { skipped: "budget" });
 });

@@ -120,8 +120,8 @@ export function join<T>(have: readonly T[], more: readonly T[], key: (each: T) =
 }
 
 /** Those that wait first, but for one the reader put off (`off`), then the newest. */
-export function orderThreads(threads: readonly ThreadRow[], off: (thread: string) => boolean = () => false): ThreadRow[] {
-  const first = (row: ThreadRow) => (row.waiting_on !== null && !off(row.thread) ? 0 : 1);
+export function orderThreads(threads: readonly ThreadRow[], off: (row: ThreadRow) => boolean = () => false): ThreadRow[] {
+  const first = (row: ThreadRow) => (row.waiting_on !== null && !off(row) ? 0 : 1);
   return [...threads].sort((a, b) => first(a) - first(b) || b.last_at.localeCompare(a.last_at));
 }
 
@@ -194,6 +194,7 @@ const acceptWords = (id: string, people: PeopleMap): string => `Waiting for ${na
 export function threadLine(row: ThreadRow, me: string, people: PeopleMap, two: boolean): { words: string; waiting: boolean } {
   if (row.refused === true) return { words: NOT_GONE, waiting: true };
   if (row.state === "closed") return { words: closedWords(row, me, people), waiting: false };
+  if (row.archived === true) return { words: row.waiting_on === null ? "Archived" : `Archived. ${threadLine({ ...row, archived: undefined }, me, people, two).words}`, waiting: false };
   if (row.answer !== undefined && row.waiting_on !== null) return { words: row.waiting_on === me ? answeredWords(nameOf(row.last_from, people), row.answer, row.excerpt) : acceptWords(row.waiting_on, people), waiting: true };
   if (row.waiting_on === me) return { words: "Waiting on you", waiting: true };
   if (row.waiting_on !== null && row.progress === true) return { words: updatedWords(row.waiting_on, people), waiting: true };

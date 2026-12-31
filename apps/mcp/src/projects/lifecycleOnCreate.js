@@ -25,37 +25,19 @@
  * projects made before.
  */
 
+import { conditionalNotes } from "../apps/atomic.js";
+import { projectsApp } from "../../../../packages/projects/manifest.js";
+import { LIFECYCLE_FILE, lifecycleCopy, templateCandidates } from "../../../../packages/projects/rules/newLifecycle.js";
+import { archived, lifecycleLine, missingFields, missingFieldsLine, ownerIn, projectFieldsApply, withOwner } from "../../../../packages/projects/rules/newProject.js";
 import { passBudget, passOrder, stopped, validAfter, PASS_MS, PASS_WRITES, PASS_CHECKS, PROJECT_PAGE } from "./pass.js";
 import { noteProperties } from "../lists/properties.js";
-import { setNoteProperty } from "../lists/setProperty.js";
 import { isEncryptedNote } from "../encryption.js";
 import { canSee, effectiveVisibility, visibilityOf } from "../privacy/engine.js";
-import { parseSheet, serializeSheet } from "../sheets/csv.js";
 import { persistExactVisibility } from "../privacy/state.js";
 import { activityBot } from "../live/activityBot.js";
 import { DEFAULT_PROJECT_ROOTS, projectIdIn, projectPlace } from "./projectPaths.js";
 import { projectRootsOf } from "./projectIds.js";
-import { lifecycleGraph } from "./graphSteps.js";
-import { RUN_COLUMN } from "./seatSteps.js";
 
-export const LIFECYCLE_FILE = "lifecycle.csv";
-/** The columns a project's own copy keeps where each step stands (`lifecycle.ts`). */
-export const STATE_COLUMNS = Object.freeze(["state", "by", "at", "link", "approved"]);
-/** The step a new project starts at. */
-const FIRST_STEP = "brief";
-/** The owner cell a template leaves for the project's owner to fill. */
-// Templates opt in explicitly. Never replace an independent reviewer or
-// carry assignments into an approval column. When planning has no builder
-// yet the lead keeps the task until the sheet records the assignment.
-function expandOwner(cell, owner, builder) {
-  const names = String(cell ?? "").split(";").map(name => name.trim());
-  if (!names.some(name => /^project (owner|builder)$/i.test(name))) return cell;
-  return [...new Set(names.map(name => {
-    if (plainName(name) === "project builder") return builder || owner || name;
-    if (plainName(name) === "project owner") return owner || name;
-    return name;
-  }).filter(Boolean))].join("; ");
-}
 /** A backfill pass stops starting projects after this long, and says to call again. */
 export const LIFECYCLE_BUDGET_MS = PASS_MS;
 
@@ -67,9 +49,6 @@ function said(store, event, fields = {}) {
     // Saying it never fails the save.
   }
 }
-
-/** Whether `path` is under the archive. */
-const archived = (path) => path.toLowerCase().startsWith("archive/");
 
 /**
  * Where the lifecycle of the project whose note is `path` goes, or null: beside a project folder's or sub-project
@@ -85,102 +64,6 @@ export function lifecyclePathFor(path, roots = DEFAULT_PROJECT_ROOTS) {
   return `${place.folder}/${LIFECYCLE_FILE}`;
 }
 
-/** Whether `path` is a project's note that the owner fill and the field check apply to: anywhere but the archive or a `_` folder. */
-export function projectFieldsApply(path) {
-  return typeof path === "string" && !archived(path) && !path.split("/").slice(0, -1).some((part) => part.startsWith("_"));
-}
-
-/** The `lifecycle.csv` paths above a project folder, nearest first: `projects/a/b` → `projects/a/…`, `projects/…`, `lifecycle.csv`. */
-export function templateCandidates(folder) {
-  const parts = folder.split("/");
-  const paths = [];
-  for (let end = parts.length - 1; end >= 0; end -= 1) paths.push([...parts.slice(0, end), LIFECYCLE_FILE].join("/"));
-  return paths;
-}
-
-const plainName = (name) => String(name ?? "").trim().toLowerCase();
-
-/**
- * The template's text as a new project's copy, or null when it reads as no lifecycle (no `id` and `step` columns, no
- * steps, or a broken sheet). Definition columns are kept as written; the state columns are added where missing and
- * every one emptied; `brief` (else the first step) is `active` and the rest `waiting`.
- */
-export function lifecycleCopy(templateText, { owner = null, builder = null } = {}) {
-  const sheet = parseSheet(templateText);
-  if (sheet.tooLarge || sheet.errors.some((error) => error.lossy) || sheet.columns.length === 0) return null;
-  const named = (name) => sheet.columns.find((column) => plainName(column.name) === name);
-  const id = named("id");
-  const step = named("step");
-  if (id === undefined || step === undefined) return null;
-  const rows = sheet.rows.filter((row) => String(row[id.name] ?? "").trim() !== "" && String(row[step.name] ?? "").trim() !== "");
-  if (rows.length === 0) return null;
-  if (named("assignee") && named("depends_on") && named("evidence")) {
-    const plan = rows.map(row => ({ ...row, state: row.blocked_by ? "blocked" : "pending", evidence: "" }));
-    const { eligible, problem } = lifecycleGraph(plan);
-    if (problem) return null;
-    for (const row of plan) if (eligible.has(row.id)) row.state = "ready";
-    return serializeSheet({ columns: sheet.columns, rows: plan });
-  }
-  const columns = [...sheet.columns];
-  for (const name of STATE_COLUMNS) if (named(name) === undefined) columns.push({ name, type: "text" });
-  const stateOf = (name) => columns.find((column) => plainName(column.name) === name).name;
-  const ownerColumn = named("owner");
-  const waitingOn = named("waiting_on");
-  const run = named(RUN_COLUMN);
-  const type = named("type");
-  const repairer = typeof builder === "string" ? builder.trim() : "";
-  const verification = (row) => type && plainName(row[type.name]) === "verification";
-  if (!named("builder") && repairer && rows.some(verification)) columns.push({ name: "builder", type: "text" });
-  const builderColumn = columns.find((column) => plainName(column.name) === "builder");
-  const first = rows.findIndex((row) => plainName(row[id.name]) === FIRST_STEP);
-  const active = first < 0 ? 0 : first;
-  const filled = typeof owner === "string" && owner.trim() !== "" ? owner.trim() : null;
-  const copied = rows.map((row, at) => {
-    const next = { ...row };
-    for (const name of STATE_COLUMNS) next[stateOf(name)] = "";
-    if (run) next[run.name] = "";
-    if (waitingOn) next[waitingOn.name] = "";
-    if (builderColumn) next[builderColumn.name] = verification(row) ? repairer : "";
-    next[stateOf("state")] = at === active ? "active" : "waiting";
-    if (ownerColumn) next[ownerColumn.name] = expandOwner(row[ownerColumn.name], filled, repairer);
-    return next;
-  });
-  return serializeSheet({ columns, rows: copied });
-}
-
-/** A note's owner, as its front matter names it, or null. */
-function ownerIn(properties, field = "owner") {
-  const value = properties?.[field];
-  const first = Array.isArray(value) ? value.find((each) => typeof each === "string" && each.trim() !== "") : value;
-  return typeof first === "string" && first.trim() !== "" ? first.trim() : null;
-}
-
-/** Which of owner, priority (P0 to P4) and builder a project's front matter leaves out, in that order. */
-export function missingFields(properties) {
-  const text = (value) => (Array.isArray(value) ? value.join(", ") : value === null || value === undefined ? "" : String(value)).trim();
-  const missing = [];
-  if (ownerIn(properties) === null) missing.push("owner");
-  if (!/^p[0-4]$/i.test(text(properties?.priority))) missing.push("priority");
-  if (text(properties?.builder) === "") missing.push("builder");
-  return missing;
-}
-
-/** The answer's line for a project that leaves fields out, or null when none is missing. */
-export function missingFieldsLine(missing) {
-  if (!Array.isArray(missing) || missing.length === 0) return null;
-  const words = missing.map((field) => (field === "priority" ? "priority (P0 to P4)" : field));
-  const list = words.length === 1 ? words[0] : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`;
-  return `project: no ${list} yet. Set ${missing.map((field) => `${field}:`).join(", ")} in its front matter.`;
-}
-
-/** `text` with a blank or missing `owner:` set to `owner`; unchanged where it names one, or cannot take it safely. */
-export function withOwner(text, owner) {
-  if (typeof text !== "string" || typeof owner !== "string" || owner.trim() === "") return text;
-  if (ownerIn(noteProperties(text)) !== null) return text;
-  const set = setNoteProperty(text, "owner", owner.trim());
-  return "error" in set ? text : set.text;
-}
-
 /**
  * Write the lifecycle beside a project's front note `path`, where none is there. `access` is the writer's
  * `{scope, rules, overrides}`, and `tier` the front note's own visibility; without `access` (the owner's backfill) the
@@ -188,11 +71,11 @@ export function withOwner(text, owner) {
  *
  * @returns {Promise<{wrote: string} | {skipped: string, path?: string} | null>} null where `path` gets none at all
  */
-export async function writeLifecycleBeside(store, path, { scope = "private", rules = [], overrides, tier, owner = null, builder = null, roots = DEFAULT_PROJECT_ROOTS, budget } = {}) {
+export async function writeLifecycleBeside(store, path, { scope = "private", rules = [], overrides, tier, owner = null, builder = null, roots = DEFAULT_PROJECT_ROOTS, budget = passBudget(Date.now, PASS_MS, 16) } = {}) {
   const target = lifecyclePathFor(path, roots);
   if (target === null || typeof store?.put !== "function") return null;
   try {
-    if (budget && !budget.read()) return { skipped: "budget" };
+    if (!budget.read()) return { skipped: "budget" };
     if ((await store.get(target)) !== null) return { skipped: "exists", path: target };
     // The copy is seen as the front note is, never more widely: its folder's tier where that is the note's, else
     // pinned private as the note is (a private note in a team folder), before its bytes land, as `write.js` does.
@@ -211,12 +94,12 @@ export async function writeLifecycleBeside(store, path, { scope = "private", rul
       // Only one the writer may see, and no narrower than the copy, so no template's words reach anyone new.
       if (!canSee(candidate, scope, rules, overrides)) continue;
       if (shown === "team" && visibilityOf(candidate, rules) !== "team") continue;
-      if (budget && !budget.read()) return { skipped: "budget" };
+      if (!budget.read()) return { skipped: "budget" };
       const found = await store.get(candidate);
       if (found === null) continue;
-      if (budget && (!budget.live() || !budget.fits(found.size))) return { skipped: "budget" };
+      if (!budget.live() || !budget.fits(found.size)) return { skipped: "budget" };
       const text = await found.text();
-      if (budget && !budget.consume(text)) return { skipped: "budget" };
+      if (!budget.consume(text)) return { skipped: "budget" };
       if (isEncryptedNote(text)) continue;
       const copy = lifecycleCopy(text, { owner, builder });
       if (copy !== null) {
@@ -228,9 +111,9 @@ export async function writeLifecycleBeside(store, path, { scope = "private", rul
       said(store, "lifecycle_skipped", { reason: "no_template" });
       return { skipped: "no_template", path: target };
     }
-    if (budget && !budget.live()) return { skipped: "budget" };
+    if (!budget.live()) return { skipped: "budget" };
     if (pin) await persistExactVisibility(store, target, "private");
-    const put = await store.put(target, template, { onlyIf: { absent: true }, tier: shown });
+    const put = await conditionalNotes(store, projectsApp).create(target, template, shown);
     if (!put) return { skipped: "exists", path: target };
     said(store, "lifecycle_written", { by: scope });
     return { wrote: target };
@@ -239,15 +122,6 @@ export async function writeLifecycleBeside(store, path, { scope = "private", rul
     said(store, "lifecycle_skipped", { reason: String(error?.code ?? "error").slice(0, 40) });
     return { skipped: "error", path: target };
   }
-}
-
-/** The answer's line for what `writeLifecycleBeside` did, or null. */
-export function lifecycleLine(result) {
-  if (result === null || result === undefined) return null;
-  if ("wrote" in result) return `lifecycle: ${result.wrote} written from the template, brief step active`;
-  if (result.skipped === "no_template") return `lifecycle: none written, no lifecycle.csv above ${result.path} to copy`;
-  if (result.skipped === "visibility") return `lifecycle: none written, ${result.path} would not be seen as this note is`;
-  return null;
 }
 
 /**
@@ -396,5 +270,8 @@ export async function newProjectLines(store, path, { scope, rules, overrides, ti
   return lines;
 }
 
-// The evidence a lifecycle step needs to move (`lifecycleEvidence.js`), next to where the sheet is made.
-export { lifecycleEvidenceProblem } from "./lifecycleEvidence.js";
+// The rules themselves are the app's own, in `packages/projects/rules`. The gateway's files reach them here.
+export { lifecycleEvidenceProblem, withLifecycleColumns } from "../../../../packages/projects/rules/lifecycleEvidence.js";
+export { keepLifecycleComments } from "../../../../packages/projects/rules/lifecycleComments.js";
+export { LIFECYCLE_FILE, lifecycleCopy, missingFields, missingFieldsLine, projectFieldsApply, templateCandidates, withOwner };
+export { closePlanning, planningFactsReady, samePlanningFacts } from "../../../../packages/projects/planningClose.js";

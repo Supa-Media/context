@@ -12,6 +12,9 @@
  */
 
 import { HEARTBEAT_CLIENT_ID, NOTE_RUN_CLIENT_ID, ROUTINES_CLIENT_ID, TEXTS_CLIENT_ID } from "../../../../packages/shared/src/texContract/texClients.cjs";
+import { botOfClient, helperOfClient } from "../botRunner/runClient.js";
+import { isPersonConnection } from "./notes/mailPerson.js";
+import { hasScope, SCOPE_WRITE } from "../session.js";
 import { readAskPolicy } from "../asks/askPolicy.js";
 import { closeAsks } from "../asks/closeAsks.js";
 import { reopenAsks } from "../asks/reopenAsks.js";
@@ -70,7 +73,8 @@ async function settleFor(store, session, { op, asks, reason, from }) {
   const bots = typeof helper === "string" ? [helper] : (await boundBotsOf(store)).map((each) => each.bot);
   const bot = from === undefined ? (bots[0] ?? null) : from;
   if (from === undefined ? bots.length > 1 : !bots.includes(from)) return toolError(LEAVE_SAY.from);
-  const done = await (op === "reopen" ? reopenAsks : closeAsks)(store, session, { asks, reason, acting: bot === null ? null : { person: null, bot, power: null, rule: null, ruleName: null } });
+  const driven = op === "close" && bot === null && await connectionAllowed(store, session);
+  const done = await (op === "reopen" ? reopenAsks : closeAsks)(store, session, { asks, reason, driven, acting: bot === null ? null : { person: null, bot, power: null, rule: null, ruleName: null } });
   return done.problem === undefined ? toolText(JSON.stringify({ results: done.results })) : toolError(done.problem);
 }
 
@@ -83,12 +87,34 @@ const sharedElsewhere = (store) => (store.contexts ?? []).filter((each) => each.
 
 export async function toolAsks(store, scope, rules, overrides, args, session = null) {
   if (!Object.hasOwn(TAKES, args.op)) return toolError('op is "list", "leave", "close", "reopen", "later", "rules" or "teach".');
-  const extra = Object.keys(args).find((key) => key !== "op" && !TAKES[args.op].includes(key));
+  const consent = args.op === "teach" && Object.hasOwn(args, "withdrawals");
+  const allowed = consent ? ["on", "withdrawals"] : TAKES[args.op];
+  const extra = Object.keys(args).find((key) => key !== "op" && !allowed.includes(key));
   if (extra !== undefined) return toolError(`${args.op} takes ${TAKES[args.op].join(", ")}, not ${extra}.`);
   if (!mailRowsOn(store?.env)) return toolError("Agent Mail's asks are off in this workspace.");
   if (store?.actor?.groupChat === true) return toolError("A group chat has no asks of its own to list.");
   const reader = objectReader(store?.objectReading ?? {});
   if (reader === null || reader.judged.audience !== "member" || reader.judged.setupRead) return toolError("This connection can't list asks here.");
+  if (consent) {
+    if (typeof args.on !== "boolean" || (args.on && !args.withdrawals)) return toolError("Use on true with your EA's mail name in withdrawals, or on false to revoke.");
+    if (!await personal(store, session, reader)) return toolError("Use your own write connection, separate from any bot.");
+    const { grantId, userId } = store.actor;
+    if (args.withdrawals === "@connection") {
+      const result = await store.objectBots.position("withdrawals", { by: userId, human: true, ref: grantId, as: args.on ? "enable" : "disable" });
+      return result?.ok ? toolText(JSON.stringify(result)) : toolError(BUSY);
+    }
+    const result = await store.objectBots.position("withdrawals", { by: userId, human: true, as: args.on ? "on" : "off", to: args.on ? args.withdrawals : null });
+    if (result?.ok) return toolText(JSON.stringify(result));
+    if (!result) return toolError(BUSY);
+    const reason = new Map([
+      ["holder", "Your account holds no human position here."],
+      ["assignment", "Check your position handle and chart mail grant."],
+      ["card", "Your assistant setting does not resolve to an eligible bot on your person card."],
+      ["position", "Your assistant has no matching bot position in this chart."],
+      ["reports", "Your assistant holds multiple positions without a unique direct reporting line."],
+    ]).get(result.error);
+    return toolError(reason ?? "Could not change your preference. Check your current EA's mail name.");
+  }
   if (args.op === "close" || args.op === "reopen") return await settleFor(store, session, args);
   if (args.op === "later") return await putOff(store, reader, args);
   const who = { ...readerOf(store.actor, reader.workspaceId), ...reader.judged };
@@ -115,4 +141,20 @@ export async function toolAsks(store, scope, rules, overrides, args, session = n
   runAskRulesBehind(store, session, { person: whose, asks: rest.you });
   const elsewhere = args.for !== undefined || rest.counts.you > 0 ? [] : sharedElsewhere(store);
   return toolText(JSON.stringify({ ...rest, ...(elsewhere.length > 0 ? { elsewhere } : {}) }));
+}
+
+async function personal(store, session, reader) {
+    if (!reader?.client?.mail?.bound) return false;
+    const { grantId, userId } = store.actor ?? {};
+    if (!grantId || !userId || !session || !hasScope(session, SCOPE_WRITE) || session.helper || store.actor.helper ||
+        session.labSandbox || session.texChatId || TEX_FOR_ONE.has(session.actorClientId) || botOfClient(session.actorClientId) || helperOfClient(session.actorClientId)) return false;
+    const binding = await reader.client.mail.bound({ ...reader.judged, grantId }).catch(() => null);
+    if (!binding?.served || !Array.isArray(binding.bots) || binding.bots.length || !isPersonConnection(store, { bots: await boundBotsOf(store), helper: store.actor.helper })) return false;
+    return true;
+}
+
+async function connectionAllowed(store, session) {
+  if (!await personal(store, session, objectReader(store.objectReading ?? {}))) return false;
+  const answer = await store.objectBots?.position?.("withdrawals", { by: store.actor.userId, human: true, ref: store.actor.grantId, as: "check" });
+  return answer?.ok === true && answer.on === true;
 }

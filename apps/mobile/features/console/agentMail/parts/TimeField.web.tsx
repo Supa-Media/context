@@ -8,7 +8,7 @@ import { useMailLook } from "./look";
 
 export const PICKS_TIME = true;
 
-export function TimeField({ value, min, label, onChange, onEscape, onSubmit }: { value: string; min: string; label: string; onChange: (value: string) => void; onEscape: () => void; onSubmit: () => void }) {
+export function TimeField({ value, min, label, onChange, onSubmit }: { value: string; min: string; label: string; onChange: (value: string) => void; onSubmit: () => void }) {
   const colors = useColors();
   const scheme = useScheme();
   const look = useMailLook();
@@ -25,8 +25,10 @@ export function TimeField({ value, min, label, onChange, onEscape, onSubmit }: {
       onFocus={() => setFocused(true)}
       onBlur={() => setFocused(false)}
       onKeyDown={(event) => {
-        if (event.key === "Escape") onEscape();
-        else if (event.key === "Enter") onSubmit();
+        if (event.key !== "Enter") return;
+        // The key that takes the focus next is not pressed by the rest of this one.
+        event.preventDefault();
+        onSubmit();
       }}
       data-testid="agent-mail-ask-when"
       style={{

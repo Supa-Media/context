@@ -2,7 +2,7 @@
 import { interactionOf } from "../../../../packages/sdk/interactions.js";
 import { obligations, obligationId } from "./obligations.js";
 import { hasTable } from "./hasTable.js";
-import { parseDue } from "./projectSteps.js";
+import { parseDue } from "./dueWords.js";
 import { runsSeatCheck } from "../projects/seatSteps.js";
 
 const THREAD = "lifecycle:";

@@ -9,7 +9,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import mail from "../../../packages/shared/src/mail.cjs";
-import { positionsFromNotes } from "../src/projects/positionsFromNotes.js";
+import { positionsFromNotes } from "../src/organization/positionsFromNotes.js";
 import { positionHolderBot } from "../src/workspaceStore/positionRoutines.js";
 import { WorkspaceStore } from "../src/workspaceStore.js";
 import { workspaceClient } from "../src/workspaceStore/api.js";

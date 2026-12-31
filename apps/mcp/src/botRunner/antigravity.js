@@ -10,6 +10,11 @@ import { openNote } from "../tools/notes/setArea.js";
 import { toolWriteNote } from "../tools/notes/write.js";
 import { callRunner } from "./runnerClient.js";
 import { accounts, profile, saveAccount, updateAccount } from "./agyVault.js";
+import { environmentLoginState } from "./environmentSignIns.js";
+import {
+  chooseFor, clearSharedProbe, environmentOfCard, fallbackListAfter, loginsOf, movesOldMainToBackup, previewTest,
+  previousClaudeFor, probeLoginState, readSharedProbe, sameLoginState, saveSharedProbe, sharedHarnessOn, sharedProbeOf, sharedRefusalWords, sharedStatusOf, switchedCardFor,
+} from "./sharedHarness.js";
 
 async function hookState(store, bot) {
   if (typeof store.botHooks !== "function") return "unknown";
@@ -149,6 +154,7 @@ export async function createGoogleBot(ask, store, session) {
 
 export async function googleAct(ask, store, session, env, card, person) {
   const { op, bot, model, accountRef } = ask;
+  const flagOn = sharedHarnessOn(session);
   const { workspaceId, userId: owner } = store.actor;
   if (!owner || !card?.mine || (ask.code && !person))
     return refuse("Use the private sign-in window.");
@@ -179,6 +185,15 @@ export async function googleAct(ask, store, session, env, card, person) {
     return stale();
   const current = shared.runSettings(p);
   const managed = shared.runsOnCloudflare(p);
+  async function sharedFacts() {
+    try {
+      const environment = await environmentOfCard({ props: p, path: card.path, store, session, env });
+      const logins = await loginsOf({ store, bot, environment });
+      return { environment, logins };
+    } catch {
+      return null;
+    }
+  }
   if (!managed && (p.reach === "webhook" || (p.works_in?.length ?? 0) > 0))
     return refuse(
       "Self-hosted migration requires a paused direct-mail card without assigned areas.",
@@ -202,6 +217,12 @@ export async function googleAct(ask, store, session, env, card, person) {
   const account = entry?.meta.antigravity;
   if (op === "status") {
     const status = await callRunner(env, "/status", where);
+    let extra = {};
+    if (flagOn && current.billing === shared.CLAUDE_SIGN_IN) {
+      const facts = await sharedFacts();
+      if (facts === null) return refuse("Couldn’t check logins. Try again.");
+      extra = sharedStatusOf({ props: p, environment: facts.environment, logins: facts.logins });
+    }
     return ok({
       revision,
       current,
@@ -226,7 +247,8 @@ export async function googleAct(ask, store, session, env, card, person) {
       accountRef: account?.ref,
       models: account?.models,
       quota: account?.quota,
-      previous: p.claude_model,
+      previous: flagOn ? previousClaudeFor(p) : p.claude_model,
+      ...extra,
     });
   }
   if (op.startsWith("login-")) {
@@ -334,6 +356,88 @@ export async function googleAct(ask, store, session, env, card, person) {
       return refuse("Check and remove the old webhook before resuming.");
     return write({ paused: String(op === "pause") });
   }
+  if (flagOn && managed && entries.length === 0 && current.billing === shared.CLAUDE_SIGN_IN && op === "switch" && typeof ask.testId === "string" && ask.testId.startsWith("agy-")) {
+    const sharedProbe = await readSharedProbe(store, bot).catch(() => null);
+    if (sharedProbe === null || sharedProbe.testId !== ask.testId)
+      return refuse("This test is no longer valid. Test again. Your bot is unchanged.");
+    {
+      const changed = () => refuse("This bot’s setup changed. Check the current provider, then test again.");
+      if (sharedProbe.revision !== revision || ask.revision !== revision || sharedProbe.path !== card.path) return changed();
+      if (!Number.isFinite(sharedProbe.until) || sharedProbe.until <= Date.now()) {
+        await clearSharedProbe(store, bot, sharedProbe.testId);
+        return refuse("This test is no longer valid. Test again. Your bot is unchanged.");
+      }
+      const facts = await sharedFacts();
+      if (facts === null) return refuse("Couldn’t check logins. Try again.");
+      if (facts.environment === null) {
+        await clearSharedProbe(store, bot, sharedProbe.testId);
+        return refuse("The login you tested was removed or reconnected. Test again.");
+      }
+      if (await probeLoginState(store, facts.environment, sharedProbe) === null) {
+        await clearSharedProbe(store, bot, sharedProbe.testId);
+        return refuse("The login you tested was removed or reconnected. Test again.");
+      }
+      const selected = await chooseFor({ store, session, env, card, props: p, bot, provider: "google", model: sharedProbe.model, environment: facts.environment, pinned: `antigravity/${sharedProbe.account}` });
+      if (selected.refused || selected.signIn !== "environment") {
+        await clearSharedProbe(store, bot, sharedProbe.testId);
+        return refuse("The login you tested was removed or reconnected. Test again.");
+      }
+      const opened = await environmentLoginState(facts.environment.environmentStore, facts.environment.name, "antigravity", sharedProbe.account).catch(() => null);
+      if (!sameLoginState(sharedProbe, opened)) {
+        await clearSharedProbe(store, bot, sharedProbe.testId);
+        return refuse("The login you tested was removed or reconnected. Test again.");
+      }
+      const sharedOnly = !Object.values(facts.logins.own).some(Boolean);
+      const content = switchedCardFor({
+        text: note.body,
+        target: { harness: "antigravity", model: sharedProbe.model, billing: sharedProbe.billing, shared: true },
+        moves: movesOldMainToBackup(p, sharedOnly),
+      });
+      if (content === null) return changed();
+      const written = await toolWriteNote(...args, { path: card.path, content, expected_etag: revision });
+      if (written.isError) return changed();
+      await clearSharedProbe(store, bot, sharedProbe.testId).catch(() => null);
+      const handoff = await callRunner(env, "/next-run", where);
+      return ok({ ok: true, current: shared.runSettings(noteProperties(content)),
+        ...(handoff?.ok ? {} : { warning: "Saved. The runner couldn’t confirm the handoff. Check its activity." }) });
+    }
+  }
+  if (flagOn && managed && entries.length === 0 && current.billing === shared.CLAUDE_SIGN_IN && ["models", "test"].includes(op)) {
+    const facts = await sharedFacts();
+    if (facts === null) return refuse("Couldn’t check logins. Try again.");
+    if ((facts.logins.shared?.antigravity ?? []).length > 0) {
+      if (op === "models") {
+        const status = sharedStatusOf({ props: p, environment: facts.environment, logins: facts.logins });
+        return ok({ state: "connected", revision, model: ask.model, models: (status.shared.google.models ?? []).map((id) => ({ id })), billing: shared.ANTIGRAVITY_SIGN_IN });
+      }
+      if (typeof model !== "string" || model === "") return refuse("Choose a model first.");
+      const selected = await chooseFor({ store, session, env, card, props: p, bot, provider: "google", model, environment: facts.environment });
+      if (selected.refused || selected.signIn !== "environment") {
+        const words = sharedRefusalWords({ provider: "google", logins: facts.logins, person, operation: op });
+        return refuse(words.message, words.retryAt !== undefined ? { retryAt: words.retryAt } : {});
+      }
+      const login = facts.environment === null ? null : await environmentLoginState(facts.environment.environmentStore, facts.environment.name, "antigravity", selected.credential.account).catch(() => null);
+      if (login === null) return refuse("The login you tested was removed or reconnected. Test again.");
+      const result = await call({ op: "test", ...(selected.credential.profile ?? {}), model });
+      if (result?.state !== "connected") {
+        if (result?.stage === "unavailable") return refuse("Google did not list this exact model. Refresh models and choose again.");
+        if (result?.stage === "exhausted") return refuse("Google’s included quota is exhausted. No paid credits were used.");
+        if (result?.stage === "account") return refuse("Google sign-in expired. Reconnect to verify the account.");
+        return refuse("Google could not verify this account, quota or model. Setup is unchanged.");
+      }
+      const afterLogin = facts.environment === null ? null : await environmentLoginState(facts.environment.environmentStore, facts.environment.name, "antigravity", selected.credential.account).catch(() => null);
+      if (!sameLoginState(login, afterLogin)) return refuse("The login you tested was removed or reconnected. Test again.");
+      const testId = "agy-" + crypto.randomUUID();
+      const probe = sharedProbeOf({ testId, revision, path: card.path, harness: "antigravity", model, environment: facts.environment, login, until: Date.now() + 300000 });
+      if (await saveSharedProbe(store, bot, probe) === null) return stale();
+      const sharedOnly = !Object.values(facts.logins.own).some(Boolean);
+      const meta = await previewTest({
+        text: note.body, props: p, target: { harness: "antigravity", model, billing: shared.ANTIGRAVITY_SIGN_IN, shared: true },
+        sharedOnly, store, bot, environment: facts.environment, logins: facts.logins, env, session,
+      });
+      return ok({ state: "connected", revision, model, models: result.models, ...(facts.environment.payer === null ? { quota: result.quota } : {}), testId, billing: shared.ANTIGRAVITY_SIGN_IN, ...meta });
+    }
+  }
   if (!entry) return refuse("Connect Google Antigravity first.");
   if (op === "disconnect") {
     if (account.migration && p.direct_mail_since)
@@ -399,6 +503,10 @@ export async function googleAct(ask, store, session, env, card, person) {
         previous_antigravity_account: p.antigravity_account,
         previous_antigravity_model: current.model,
       });
+    if (flagOn && managed && movesOldMainToBackup(p, false)) {
+      const nextFallbacks = fallbackListAfter(p, "antigravity");
+      if (nextFallbacks !== null) changes.fallbacks = nextFallbacks;
+    }
     return write(changes);
   }
   if (op === "select")

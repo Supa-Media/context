@@ -186,8 +186,6 @@
   "tool:read_google_chat",
   "tool:read_image",
   "tool:read_meeting",
-  "tool:read_note",
-  "tool:read_notes",
   "tool:read_sheet",
   "tool:read_texts",
   "tool:related_notes",

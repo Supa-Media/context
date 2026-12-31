@@ -1,5 +1,6 @@
 const path = require("node:path");
 const { createMetroConfig } = require("@supa-media/metro");
+const { HOST_MODULES } = require("./sdkHost");
 
 const config = createMetroConfig({
   projectRoot: __dirname,
@@ -41,6 +42,10 @@ const defaultResolver = config.resolver.resolveRequest;
 config.resolver.resolveRequest = (context, moduleName, platform) => {
   if (moduleName === LIB0_WEBCRYPTO && NATIVE.has(platform)) {
     return { type: "sourceFile", filePath: shim };
+  }
+  // The controls an app package draws with are this app's own (`sdkHost.js`).
+  if (Object.hasOwn(HOST_MODULES, moduleName)) {
+    return { type: "sourceFile", filePath: HOST_MODULES[moduleName] };
   }
   // `context.resolveRequest` is Metro's own resolver and is what a config that
   // did not set this field would have used. Calling the captured previous

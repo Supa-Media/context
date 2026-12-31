@@ -516,7 +516,7 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
       }
       // The workspace's asks policy (`asks/askPolicy.js`): an ask's thread closes, and an approval is answered, by whom it allows.
       const speaker = helper ? helper.bot : (speakingBot?.bot ?? null);
-      const notAllowed = plan?.mailKind === "close" ? null : await mailAskRefusal(store, { events, root, mailKind, reason: args.mail.reason, actor: { bot: speaker, person: store.actor?.userId ?? null, names: speaker === null ? [from, ...speakersOf(store)] : [] } });
+      const notAllowed = plan?.mailKind === "close" ? null : await mailAskRefusal(store, { events, root, mailKind, reason: args.mail.reason, actor: { withdrawal: args[SETTLES] === true && !store.actor?.helper, bot: speaker, person: store.actor?.userId ?? null, names: speaker === null ? [from, ...speakersOf(store)] : [] } });
       if (notAllowed) return toolError(notAllowed);
       // Who a bot may mail (Dev2, 2026-12-16; `organization/policies/company/mail.md`): the org chart and the policy note, read now.
       const reach = await reachCheck(store, { bot: helper ? helper.bot : (speakingBot?.bot ?? null), to, events, root, escalation: escalation.reason });

@@ -1,3 +1,7 @@
+import { EMPTY_QUERY_SPEC } from "./querySpec";
+import { personalGrants } from "@context/sdk/personalGrants";
+import { useObjectAccess } from "../access/useObjectAccess";
+import { personalId, personalLists } from "./liveConsole/personalLists";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAuthActions } from "@convex-dev/auth/react";
 import {
@@ -112,6 +116,13 @@ export function useLiveConsoleData(
   // this is not a second round trip. The console needs it so that a note link
   // into a context somebody was *invited* to sends them to the invitation
   // rather than to the map — see `resolveContextRoute`.
+  // A welcome can be mounted in more than one pane during navigation.
+  const [welcomeReaders, setWelcomeReaders] = useState(0);
+  const watchWelcomeConnections = useCallback(() => {
+    setWelcomeReaders(count => count + 1);
+    return () => setWelcomeReaders(count => count - 1);
+  }, []);
+  const includeConnections = !options.deferConnections || welcomeReaders > 0;
   const workspacesSpec = useMemo<RequestForQueries>(
     () => ({
       workspaces: { query: api.functions.workspaces.listMyWorkspaces, args: {} },
@@ -160,17 +171,23 @@ export function useLiveConsoleData(
     [],
   );
 
-  // A welcome can be mounted in more than one pane during navigation.
-  const [welcomeReaders, setWelcomeReaders] = useState(0);
-  const watchWelcomeConnections = useCallback(() => {
-    setWelcomeReaders(count => count + 1);
-    return () => setWelcomeReaders(count => count - 1);
-  }, []);
-  const includeConnections = !options.deferConnections || welcomeReaders > 0;
+  const personal = includeConnections ? personalId(liveWorkspaces) : null;
+  const topic = useObjectAccess(personalGrants.side, personal, personalGrants.topic);
+  const snapshot = useMemo(() => personal && topic.served ? personalGrants.byWorkspace(topic.rows) : undefined,
+    [personal, topic.served, topic.rows]);
+  const needsChecks = snapshot !== undefined;
+  const checkSpec = useMemo<RequestForQueries>(() => needsChecks ? {
+    checks: { query: api.functions.workspaces.listMyWorkspaces, args: { connectionChecks: true } },
+  } : EMPTY_QUERY_SPEC, [needsChecks]);
+  const { checks } = useQueries(checkSpec);
+  const lists = personalLists(liveWorkspaces, usable<WorkspaceSummary[]>(checks), snapshot);
+  const checking = !!personal && (topic.pending || (needsChecks && checks === undefined));
+  const skipKey = JSON.stringify([...lists.keys()].sort());
+  const legacy = includeConnections && !checking;
   // Keep function proxies out of the dependencies (see querySpec.ts).
   const queries = useMemo<RequestForQueries>(
-    () => perWorkspaceQueries(workspaces, includeConnections),
-    [workspaces, includeConnections],
+    () => perWorkspaceQueries(workspaces, legacy, new Set<string>(JSON.parse(skipKey))),
+    [workspaces, legacy, skipKey],
   );
 
   const results = useQueries(queries);
@@ -289,9 +306,11 @@ export function useLiveConsoleData(
     }),
   );
 
+  // An older server can include other people's connections for an owner.
+  // Filter before building the map, totals, setup prompts or revoke actions.
   const activeGrants: GrantSummary[] = memberOf(workspaces).flatMap((workspace) =>
-    (usable<GrantSummary[]>(results[`grants:${workspace.workspaceId}`]) ?? []).filter(
-      (grant) => grant.status === "active",
+    (lists.get(workspace.workspaceId) ?? usable<GrantSummary[]>(results[`grants:${workspace.workspaceId}`]) ?? []).filter(
+      (grant) => grant.status === "active" && grant.isMine === true,
     ),
   );
 

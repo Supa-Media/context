@@ -1,7 +1,8 @@
 /**
  * One topic of a chat, drawn as a line of an inbox (Dev, 2026-12-24): a box to pick it, its subject, how its last
  * message starts and when that was. An unread one is bold on a lighter ground; a small reply arrow says it waits on
- * the reader. A pointer passing over it finds Mark as unread, Later and Mark done where the time was. A phone keeps the two-line row (`MailRow`).
+ * the reader. A pointer passing over it finds Mark as unread, what ends it, Remind me later and Archive
+ * where the time was, the last two on every open one (Dev2, 2026-12-30). A phone keeps the two-line row (`MailRow`).
  */
 
 import { useState } from "react";
@@ -10,6 +11,7 @@ import { Button } from "../../../design/components/Button";
 import { CheckBox } from "../../../design/components/CheckBox";
 import { FocusRing } from "../../../design/components/FocusRing";
 import { Icon } from "../../../design/components/Icon";
+import type { IconName } from "../../../design/components/icons/names";
 import { PressRow } from "../../../design/components/PressRow";
 import { Text } from "../../../design/components/Text";
 import { focusFromKeyboard } from "../../../design/focusModality";
@@ -34,7 +36,7 @@ export interface TopicRowProps {
   mine: boolean;
   /** The reader muted it. */
   muted: boolean;
-  /** Marked done already: nothing to pick, and drawn quietly. */
+  /** Marked done already, or archived: nothing to pick, and drawn quietly. */
   done: boolean;
   picked: boolean;
   /** Some row is picked, so no row shows its own key. */
@@ -45,14 +47,18 @@ export interface TopicRowProps {
   onIntent?: () => void;
   onPick: () => void;
   onDone: () => void;
-  /** How the reader ends it, on its last key; null where that is somebody else's to do, or needs a word first. */
+  /** How the reader ends it; null where that is somebody else's to do, or needs a word first. */
   ends: Exclude<Ends, "cant"> | null;
   onUnread: () => void;
-  /** Putting it off, where it is the reader's turn; null for any other. */
-  later: Pick<LaterKeyProps, "off" | "now" | "onPut" | "onWhen"> | null;
+  /** Putting it off. */
+  later: Pick<LaterKeyProps, "off" | "now" | "onPut" | "onWhen">;
+  /** Out of Open for the reader, until somebody writes in it. */
+  onArchive: () => void;
+  /** An archived one back in Open; null for one really done, and for any on Open. */
+  onBack: (() => void) | null;
 }
 
-export function TopicRow({ thread, subject, words, time, on, fresh, mine, muted, done, picked, picking, label, onPress, onIntent, onPick, onDone, ends, onUnread, later }: TopicRowProps) {
+export function TopicRow({ thread, subject, words, time, on, fresh, mine, muted, done, picked, picking, label, onPress, onIntent, onPick, onDone, ends, onUnread, later, onArchive, onBack }: TopicRowProps) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
   const look = useMailLook();
@@ -62,7 +68,8 @@ export function TopicRow({ thread, subject, words, time, on, fresh, mine, muted,
   const [marked, setMarked] = useState(false);
   /** Mark as unread was just pressed under this pointer: its place stays until the pointer leaves, so a second press doesn't open the topic. */
   const [held, setHeld] = useState(false);
-  const shown = !done && !picking && (over || focused || choosing);
+  const keyed = !picking && (!done || onBack !== null);
+  const shown = keyed && (over || focused || choosing);
   const id = `agent-mail-topic-${thread}`;
   const chose = (open: boolean) => {
     setChoosing(open);
@@ -76,6 +83,7 @@ export function TopicRow({ thread, subject, words, time, on, fresh, mine, muted,
     onUnread();
   };
   const end = ends === null ? null : END_WORDS[ends];
+  const key = (icon: IconName, tip: string, onKey: () => void, id: string) => <Button kind="icon" size="sm" label={`${tip}: ${subject}`} tip={tip} onPress={onKey} icon={({ color }) => <Icon name={icon} size={look.icon} color={color} />} style={styles.key} testID={`agent-mail-${id}-${thread}`} />;
   return (
     <View onPointerEnter={(event) => event.nativeEvent.pointerType !== "touch" && setOver(true)} onPointerLeave={() => { setOver(false); setHeld(false); }}>
       <PressRow accessibilityLabel={label} onPress={onPress} onIntent={onIntent} selected={on || picked} radius={radii.card} style={[styles.row, fresh && styles.fresh]} hoverStyle={styles.over} selectedStyle={styles.picked} testID={id}>
@@ -83,7 +91,7 @@ export function TopicRow({ thread, subject, words, time, on, fresh, mine, muted,
         <Text numberOfLines={1} style={[styles.subject, fresh || mine ? styles.ink : styles.read, fresh && styles.bold, { fontSize: look.row }]}>{subject}</Text>
         <Text numberOfLines={1} style={[styles.words, { fontSize: look.row }]}>{words}</Text>
         {muted ? <Icon name="bellOff" size={16} color={colors.muted} /> : null}
-        <Text style={[styles.time, fresh && styles.ink, fresh && styles.bold, shown && styles.away, shown && { minWidth: roomFor((ends === null ? 0 : 1) + (later === null ? 0 : 1) + (fresh && !held ? 0 : 1)) }, { fontSize: look.meta }]}>{time}</Text>
+        <Text style={[styles.time, fresh && styles.ink, fresh && styles.bold, shown && styles.away, shown && { minWidth: roomFor(done ? 1 : 2 + (ends === null ? 0 : 1) + (fresh && !held ? 0 : 1)) }, { fontSize: look.meta }]}>{time}</Text>
       </PressRow>
       {done ? null : (
         <Pressable role="checkbox" aria-checked={picked} accessibilityLabel={`Select ${subject}`} onPress={onPick} {...spacePresses(onPick)} onFocus={() => setMarked(true)} onBlur={() => setMarked(false)} hitSlop={space.x1} style={styles.mark} testID={`agent-mail-pick-${thread}`}>
@@ -91,13 +99,18 @@ export function TopicRow({ thread, subject, words, time, on, fresh, mine, muted,
           <FocusRing visible={marked} radius={radii.sm} />
         </Pressable>
       )}
-      {done || picking ? null : (
+      {!keyed ? null : (
         // Always there for the keyboard, which shows it by reaching it. A menu that closes under a pointer leaves the focus here too.
         <View style={[styles.keys, shown ? null : styles.away]} onFocus={() => setFocused(focusFromKeyboard())} onBlur={() => setFocused(false)}>
-          {/* Only what this topic can take, and never a gap: what ends it is last, so it is in one spot down the list. */}
-          {fresh ? (held ? <View style={styles.held} testID={`agent-mail-held-${thread}`} /> : null) : <Button kind="icon" size="sm" label={`Mark as unread: ${subject}`} tip="Mark as unread" onPress={unread} icon={({ color }) => <Icon name="mail" size={look.icon} color={color} />} style={styles.key} testID={`agent-mail-unread-${thread}`} />}
-          {later === null ? null : <LaterKey {...later} subject={subject} onOpen={chose} testID={`agent-mail-later-${thread}`} />}
-          {end === null ? null : <Button kind="icon" size="sm" label={`${end.label}: ${subject}`} tip={end.label} onPress={onDone} icon={({ color }) => <Icon name={end.icon} size={look.icon} color={color} />} style={styles.key} testID={`agent-mail-done-${thread}`} />}
+          {/* Only what this topic can take, and never a gap: Remind me later and Archive are last, so each is in one spot down the list. */}
+          {done ? key("undo", "Bring back", onBack!, "back") : (
+            <>
+              {fresh ? (held ? <View style={styles.held} testID={`agent-mail-held-${thread}`} /> : null) : key("mail", "Mark as unread", unread, "unread")}
+              {end === null ? null : key(end.icon, end.label, onDone, "done")}
+              <LaterKey {...later} subject={subject} onOpen={chose} testID={`agent-mail-later-${thread}`} />
+              {key("archive", "Archive", onArchive, "archive")}
+            </>
+          )}
         </View>
       )}
     </View>

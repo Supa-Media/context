@@ -1,3 +1,12 @@
+### A new workspace opens on "Start here" (Dev2, 2026-12-30)
+
+Dev2, after signing up: "the setup note is there now but the app doesn't start off with it opened?" A new person
+landed on "Choose a note" with the note only in the sidebar. The console now opens it the first time, as soon as setup
+has put it there (`browsePane/useFirstNote.ts`). Once for each personal workspace, kept on the account as the
+`first-note` message, so a reload or another device does not open it again. It steps aside for whatever the person or
+the address opened first, and leaves a "Start here" older than seven days alone. Test: `firstNote.test.ts`; the real
+sign-up is check 5 of `scripts/staging-starter-notes-live.mjs`.
+
 ### The setup checklist is gone (Dev, 2026-12-21)
 
 Dev: "can we get rid of that wizard going through connection steps." The
@@ -128,7 +137,7 @@ by a check:
   workspace's activity, and it is not detected yet.
 
 The guide used to be withheld from a shared workspace's owner because
-`listGrants` shows an owner every member's grants. That made the invited-member
+`listGrants` once showed an owner every member's grants. Today each person sees only their own. That made the invited-member
 path better than the path of the person who created the workspace, and it left
 the owner with the unverified Settings form.
 
@@ -138,9 +147,10 @@ an older backend with no field stalls rather than accepting a teammate. Agent
 activity now gives each grant an opaque activity id and carries a
 separate opaque owner digest; the route compares that digest with the console
 viewer and returns `self`, never an account id. The guide advances only on a
-matching provider whose `self` is true. A teammate's Claude or ChatGPT remains
-visible in the workspace activity UI but cannot sign the viewer in, complete
-their tile, or satisfy their bring-over check. The pinned read-only context and
+matching provider whose `self` is true. Shared activity can identify a teammate
+or a named bot but keeps app names private. The replay keeps the distinction
+between a person and an agent without returning client names. A teammate's
+activity cannot sign the viewer in, complete their tile, or satisfy their bring-over check. The pinned read-only context and
 the demo still have no guide.
 
 What a "simplification" would cost:

@@ -1,9 +1,13 @@
+import { readNote, readNotes } from "../packages/sdk/operations.js";
+import { translateFetch } from "../apps/mcp/src/tools/v2/searchFetch.js";
+import { NOTE_READ_PATH } from "../apps/mcp/src/live/noteReadRoute.js";
+import { NOTE_READ_MANY_PATH, READ_MANY_PATHS } from "../apps/mcp/src/live/noteReadManyRoute.js";
 import { baseToolDefinitions } from "../apps/mcp/src/tools/schemas.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
-import { inspectSdk, inventory, sdkBindings, legacy, directCalls, additions, callsSdk } from "./sdk-guard.mjs";
+import { inspectSdk, inventory, sdkBindings, legacy, directCalls, additions, asksThroughSdk, callsSdk } from "./sdk-guard.mjs";
 
 test("every gateway entry is accounted for; one property operation shares a tool with older operations", () => {
   const report = inspectSdk();
@@ -34,6 +38,14 @@ test("adding an unmediated client call in an old file is detected, including a s
   assert.equal(additions(old, read('fetch("/files/b")')).length, 1);
   assert.ok(read('useMutation(api.functions.team.change)').length);
   assert.ok(read('send({ action: "new_action" })').length);
+});
+
+test("an app's own files ask through the SDK as the console does, wherever they are in its package", () => {
+  for (const path of ["apps/mobile/features/a.ts", "packages/projects/screens/old/StepTrack.tsx", "packages/projects/rules/newProject.js",
+    "packages/projects/save.js", "packages/app-sdk/data.js"]) assert.equal(asksThroughSdk(path), true, path);
+  for (const path of ["packages/projects/tests/a.test.ts", "packages/projects/tests/helper.ts", "packages/shared/src/a.cjs", "packages/sdk/data.js"]) {
+    assert.equal(asksThroughSdk(path), false, path);
+  }
 });
 
 test("an unused import, a comment and a local namesake cannot register a client", () => {
@@ -81,7 +93,7 @@ test("an operation inside write_note.edits needs its own registration", () => {
   const bindings = sdkBindings.map(binding => binding.id === "notes.properties"
     ? { ...binding, field: "edits[].extra_edit" }
     : binding);
-  assert.deepEqual(inspectSdk({ entries: inventory(definitions), bindings }).sdk, ["notes.properties", "notes.query", "bots.key", "bots.environment-status", "bots.environment-disconnect", "bots.environment-openrouter-share", "bots.logins-status", "bots.logins-approve", "bots.logins-withdraw", "bots.restart"]);
+  assert.deepEqual(inspectSdk({ entries: inventory(definitions), bindings }).sdk, ["notes.properties", "notes.query", "notes.read", "notes.readMany", "bots.key", "bots.environment-status", "bots.environment-disconnect", "bots.environment-openrouter-share", "bots.logins-status", "bots.logins-approve", "bots.logins-withdraw", "bots.restart", "mail.later", "mail.archive", "mail.bring_back"]);
 });
 
 test("every top-level write field needs registration, including open-ended selectors", () => {
@@ -199,4 +211,38 @@ test("the mobile operations entry shares registered bindings without importing t
   }
   assert.ok(files.has(new URL("../packages/sdk/queryNotes.js", import.meta.url).href));
   for (const file of files) assert.doesNotMatch(file, /\/(dataClient|data|index|diagnoseProject)\.js$/);
+});
+
+test("exact note reads use the signed-in route and preserve the same Markdown addresses on MCP", () => {
+  const send = (path, body) => ({ path, body });
+  const path = "tasks/start.md";
+  const paths = [path, "team/about.md"];
+  const single = readNote.call(send, { path, peek: true, workspaceId: "other" });
+  assert.deepEqual(single, { path: NOTE_READ_PATH, body: { path, peek: true } });
+  assert.deepEqual(readNote.call(send, { path, background: true }).body, { path, background: true });
+  assert.deepEqual(readNotes.call(send, { paths, plain: true }), { path: NOTE_READ_MANY_PATH, body: { paths, plain: true } });
+  for (const [operation, input, tool] of [[readNote, { path }, "read_note"], [readNotes, { paths }, "read_notes"]]) {
+    const routed = translateFetch(operation.mcp(input).arguments);
+    assert.equal(routed.name, tool);
+    assert.deepEqual(routed.arguments, input);
+    assert.ok(!legacy.includes("tool:" + tool));
+    assert.throws(() => inspectSdk({ entries: inventory().filter(key => key !== "route:" + operation.path) }), /missing route/);
+  }
+});
+
+test("invalid exact read requests do not send, and MCP never interprets a local path as another operation", () => {
+  const send = () => assert.fail("invalid request sent");
+  const path = "tasks/a.md";
+  for (const bad of ["", "../notes.md", "a/../b.md", "x\0a.md"]) {
+    assert.throws(() => readNote.call(send, { path: bad }), TypeError);
+    assert.throws(() => readNotes.call(send, { paths: [path, bad] }), TypeError);
+  }
+  assert.throws(() => readNote.call(send, { path, peek: true, background: true }), TypeError);
+  assert.throws(() => readNotes.call(send, { paths: [] }), TypeError);
+  assert.throws(() => readNotes.call(send, { paths: Array(READ_MANY_PATHS + 1).fill(path) }), TypeError);
+  assert.equal(readNotes.request({ paths: Array(READ_MANY_PATHS).fill(path) }).paths.length, READ_MANY_PATHS);
+  for (const bad of ["@other/a.md", "a.MD", "calendar:folder.md", "a.md#b.md", "a/"]) {
+    assert.throws(() => readNote.mcp({ path: bad }), TypeError);
+    assert.throws(() => readNotes.mcp({ paths: [bad] }), TypeError);
+  }
 });

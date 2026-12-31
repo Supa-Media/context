@@ -1,13 +1,45 @@
 export type AppPermission = "notes.read" | "notes.write";
 
+type IndexBase = Readonly<{ id: string; version: number; fields: readonly string[] }>;
+export type WorkspaceIndex = IndexBase & Readonly<{
+  scope: "workspace";
+  where: Readonly<
+    | { field: "id"; op: "workspaceId" }
+    | { field: string; op: "present" }
+    | { field: string; op: "equals"; value: string }
+  >;
+  orderBy: Readonly<{ field: "path" | "updatedAt"; direction: "asc" | "desc" }>;
+  include: readonly "lifecycle"[];
+}>;
+
+/** `from: null` adds the index. `to: null` retires it. */
+export type IndexChange = Readonly<{ id: string; from: number | null; to: number | null }>;
+/** One consecutive schema step. It names views to bind, index changes, or both. */
+export type AppMigration = Readonly<{ from: number; to: number }> & (
+  | Readonly<{ bind: readonly string[]; indexes?: readonly IndexChange[] }>
+  | Readonly<{ bind?: never; indexes: readonly IndexChange[] }>
+);
+
 export type AppManifest<View extends string = string> = Readonly<{
   id: string;
   name: string;
   version: string;
   schemaVersion: number;
+  ui?: Readonly<{
+    description: string;
+    offMeans: string;
+    tools?: Readonly<{ description: string; offMeans: string }>;
+    surfaces: readonly Readonly<{ id: string; view: View; role?: string }>[];
+  }>;
+  migrations?: readonly AppMigration[];
   permissions: readonly AppPermission[];
-  indexes: readonly Readonly<{ id: string; version: number; scope?: "workspace"; fields: readonly string[] }>[];
-  actions: readonly Readonly<{ id: string; mcp: Readonly<{ tool: string }>; permission: AppPermission }>[];
+  indexes: readonly (WorkspaceIndex | (IndexBase & { readonly scope?: never }))[];
+  hooks?: readonly ("checkSave" | "prepareSave" | "sheetSaved" | "appSaved" | "toolSaved")[];
+  actions: readonly Readonly<{
+    id: string;
+    mcp: Readonly<{ tool: string; family?: "write" | "manage"; carrier?: "write_note"; tier?: "private" }>;
+    permission: AppPermission;
+  }>[];
   views: readonly Readonly<{ id: View; index?: string }>[];
 }>;
 

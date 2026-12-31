@@ -59,6 +59,7 @@ export const READ_OPS = Object.freeze(
     "ws.rows.lookup",
     "ws.rows.level",
     "ws.rows.files",
+    "ws.rows.indexKeys",
     "ws.rows.manifest",
     "ws.rows.tree",
     "ws.rows.children",

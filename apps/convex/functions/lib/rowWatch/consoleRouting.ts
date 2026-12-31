@@ -12,12 +12,16 @@ import type { Id } from "../../../_generated/dataModel";
 import type { ActionCtx } from "../../../_generated/server";
 import { R2Store } from "../../../../mcp/src/store/r2.js";
 import { texBucket } from "../../../../mcp/src/texStore/wire.js";
-import { doorStub, objectDoor } from "./objectDoor";
+import { doorStub, callWithStub } from "./objectDoor";
 
 type Home = "bucket" | "dual" | "object";
 
 export type ConsoleWorkspaceRouting = {
   home: Home;
+  /** Background projection alone. The workspace's index covers all visibility tiers. */
+  indexKeys?: (paths: string[]) => Promise<unknown>;
+  /** The fully copied object's own permission-checked rows, on the same door as its texts. */
+  lookupRows?: (fields: Record<string, unknown>) => Promise<unknown>;
   /**
    * The binding with its workspace and home on it, as the factory reads them (`workspaceId`, `notesHome`,
    * `notesBackfilledAt`). The console's credential names no workspace of its own, and the factory routes nothing for
@@ -45,10 +49,10 @@ export async function consoleWorkspaceRouting(
   // bucket alone: refused rather than built.
   if (stub === null) throw new Error("this workspace's notes live in its object, and this deployment cannot reach it");
   const bodies = new R2Store(texBucket(stub));
-  // The one object op a console store makes itself: a link's new note, the same op the gateway's save reaches
+  // Row lookups and linked note creation use the same door as the note bodies
   // (`apps/mcp/src/workspaceStore/linkedCreate.js`, SUPA-416). The same door answers the object's move log for the
   // one operation that follows links from it (`lib/nodes/movedLinks.ts`).
-  const call = objectDoor(ctx, workspaceId, options);
+  const call = callWithStub(stub);
   const collab = {
     createLinked: (fields: Record<string, unknown>) => call("ws.createLinked", { ...fields, workspaceId }),
     // A form still needs the console's response-file handling. Its cell edit
@@ -60,6 +64,12 @@ export async function consoleWorkspaceRouting(
     : {};
   return {
     home,
+    ...(home === "object" && backfilledAt !== null
+      ? {
+        lookupRows: (fields: Record<string, unknown>) => call("ws.rows.lookup", fields),
+        indexKeys: (paths: string[]) => call("ws.rows.indexKeys", { paths }),
+      }
+      : {}),
     credential: (credential) => ({
       ...credential,
       workspaceId,

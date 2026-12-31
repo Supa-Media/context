@@ -15,6 +15,8 @@ export interface WorkPage {
 
 /** What anything inside the phone shell can ask of it. */
 export interface PhoneShellApi {
+  /** A drawer or Profile lies over the page, and a new page would put it away. */
+  covered?: boolean;
   /** The same recording flow as Home's New menu, including consent. */
   recordMeeting?: () => void;
   openFiles: () => void;

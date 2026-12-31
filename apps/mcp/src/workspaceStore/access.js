@@ -334,8 +334,10 @@ export const sharedKey = (row) => `${row.fromWorkspaceId}:${row.noteId !== undef
  * (`personTexting.js`), which checks the phone itself. `workspaceId` is the workspace the person connected it at, the session's default. Hashes
  * only, never a token. `clientName` is display text the client asserted and decides nothing. `createdAt` (when the
  * grant was made) and `machine` (the Context desktop app on the person's computer, as the control plane's
- * `isDesktopShellClient` decided when it copied the row) are display only, for the app's connected-apps screens, and
- * null when not known; neither decides what the grant may do.
+ * `isDesktopShellClient` decided when it copied the row; null when not known) are carried as the control plane gave
+ * them. `createdAt` is display only; `machine` marks `clientDesktopShell` on this object's session (`personRows.js`
+ * `sessionFor`), which is the only client allowed to host a local workspace (`/device-workspace/audience` and
+ * `/device-workspace/socket`).
  */
 export function checkConnectionRow(row) {
   if (!row || typeof row !== "object") refuse("not a connection");

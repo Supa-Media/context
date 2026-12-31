@@ -1,4 +1,9 @@
 {
   "mainBinaryName": "Context",
-  "bundle": { "resources": { "../packaging/out/dist/device/": "device/" } }
+  "build": { "frontendDist": "../packaging/out/dist/device" },
+  "app": {
+    "security": {
+      "csp": "default-src 'none'; script-src 'self'; connect-src 'self' ipc:; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+    }
+  }
 }

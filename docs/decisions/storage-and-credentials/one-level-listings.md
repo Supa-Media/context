@@ -41,7 +41,7 @@ area's `about.md`, and listed every mail, lesson and task file beside them to fi
 
 **Decision.** `tree/level.js` `folderEntries(store, folder, narrowing)` lists a folder narrowed to what the caller
 reads: `depth` levels (the listing's existing `withinDepth`), or `only: "abouts"`, the `about.md` notes alone, read on
-their own index (`ws_rows_abouts`). The org chart (`projects/organizationFiles.js`) asks for the positions folder's
+their own index (`ws_rows_abouts`). The org chart (`organization/organizationFiles.js`) asks for the positions folder's
 first level and the areas' `about.md` notes; orient's seats (`orient/area.js` `seatEntries`) for both at once, the
 areas' `about.md` notes and the folder's first two levels, where the person cards are, in one call and only under
 `mcp.orient-narrow-listing`, so that flag's rollback rolls it back.
@@ -109,7 +109,7 @@ a note's text changes (`workspaceStore/facts.js`). The owner, 2026-12-24: "I fee
 and the chart stays "based on the folder structure".
 
 **Decision.** For the gateway's own read-only callers (`markdownReads`: orient's chart and a runner's review pass,
-`projects/markdownRead.js`), `organizationFiles` asks the object's facts for all the position notes in one call and
+`notes/markdownRead.js`), `organizationFiles` asks the object's facts for all the position notes in one call and
 all the area notes in another (`ws.facts` `props`, judged there as this reader's reads are), and opens only a note
 the facts do not answer for (sealed, too long, not on the object). The notes stay the source of truth: nothing new is
 stored, and a save is seen on the next ask because the facts compare each note's text version. The front matter is

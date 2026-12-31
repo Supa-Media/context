@@ -1,6 +1,6 @@
 /** Compare real gateway inventories with SDK definitions, never with a hand-entered SDK count. */
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import ts from "typescript";
 import { APP_ROUTES } from "../apps/mcp/src/http/appRoutes.js";
@@ -14,6 +14,9 @@ import capabilities from "../packages/shared/src/texContract/capabilities.cjs";
 import * as sdk from "../packages/sdk/index.js";
 import * as data from "../packages/sdk/data.js";
 import * as operations from "../packages/sdk/operations.js";
+import { NOTE_READ_PATH } from "../apps/mcp/src/live/noteReadRoute.js";
+import { NOTE_READ_MANY_PATH } from "../apps/mcp/src/live/noteReadManyRoute.js";
+import { MAIL_NOTES_PATH } from "../apps/mcp/src/live/mailNotesRoute.js";
 import { FOLDER_NOTES_PATH } from "../apps/mcp/src/live/folderNotesRoute.js";
 import { translateFetch } from "../apps/mcp/src/tools/v2/searchFetch.js";
 import { FETCH_ACTIONS } from "../apps/mcp/src/orient/searchFetchActions.js";
@@ -26,13 +29,15 @@ const botClient = consoleRoot + "files/folderPage/areas/useBotRunIO.ts";
 export const sdkBindings = [
   { ...propertyEdit, client: [consoleRoot + "files/listBlock/writeProperty.ts", "propertyEdit", "apply"] },
   { ...queryNotes, client: ["apps/mobile/features/offline/gatewayFolderNotes.ts", "queryNotes", "call"] },
+  ...["readNote", "readNotes"].map(symbol => ({ ...sdk[symbol], client: [consoleRoot + "files/gatewayNoteRead.ts", symbol, "call"] })),
   ...["botKey", "botEnvironmentStatus", "botEnvironmentDisconnect", "botEnvironmentOpenRouterShare", "botLoginsStatus", "botLoginsApprove", "botLoginsWithdraw", "botRestart"].map(symbol => ({ ...sdk[symbol], client: [botClient, symbol, "call"] })),
+  ...["mailLater", "mailArchive", "mailBringBack"].map(symbol => ({ ...sdk[symbol], client: [consoleRoot + "agentMail/live/liveApi.ts", symbol, "call"] })),
 ];
 // This existing human-only step predates the SDK. New handoffs need both
 // a client binding here and the documented workaround in the capability list.
 const existingHandoff = "route:/machines/app/answer";
 const tools = baseToolDefinitions();
-const routes = [FOLDER_NOTES_PATH, ...APP_ROUTES.keys(), ...MACHINE_APP_PATHS, ...FILE_OP_PATHS, ...TEX_PAGE_PATHS, ...TEX_COMPUTER_PATHS];
+const routes = [MAIL_NOTES_PATH, NOTE_READ_PATH, NOTE_READ_MANY_PATH, FOLDER_NOTES_PATH, ...APP_ROUTES.keys(), ...MACHINE_APP_PATHS, ...FILE_OP_PATHS, ...TEX_PAGE_PATHS, ...TEX_COMPUTER_PATHS];
 const human = new Map();
 for (const capability of capabilities.CAPABILITIES) {
   for (const item of capability.cant) {
@@ -46,6 +51,9 @@ for (const capability of capabilities.CAPABILITIES) {
 export function inventory(definitions = tools) {
   const ids = routes.map(path => "route:" + path);
   if (FETCH_ACTIONS.some(row => row.action === "list" && row.args.includes("query"))) ids.push("fetch.list");
+  for (const name of ["note", "notes"]) {
+    if (FETCH_ACTIONS.some(row => row.action === name)) ids.push("fetch." + name);
+  }
   for (const [family, actions] of Object.entries(ACTIONS)) {
     for (const action of Object.keys(actions)) ids.push(family + "." + action);
   }
@@ -111,8 +119,20 @@ export function inspectSdk({ entries = inventory(), previous = legacy, bindings 
     if (!id || !agent || typeof binding.mcp !== "function") throw Error("missing MCP binding for " + id);
     const family = agent.family + "." + agent.name;
     const tool = "tool:" + agent.tool;
-    const operation = tool + "." + (action ?? field);
-    if (agent.family === "fetch") {
+    const exact = id === "notes.read" || id === "notes.readMany";
+    const operation = exact ? tool : tool + "." + (action ?? field);
+    if (exact) {
+      const many = id === "notes.readMany";
+      const sample = many ? { paths: ["team/a.md", "team/b.md"] } : { path: "team/a.md" };
+      const request = binding.mcp(sample);
+      const routed = translateFetch(request.arguments);
+      if (request.name !== "fetch" || agent.family !== "fetch" || routed.name !== agent.tool || routed.action !== agent.name ||
+          JSON.stringify(routed.arguments) !== JSON.stringify(sample)) throw Error("missing MCP mapping for " + id);
+      if (path !== (many ? NOTE_READ_MANY_PATH : NOTE_READ_PATH) || typeof binding.call !== "function" ||
+          binding.call((route, body) => route === path && JSON.stringify(body) === JSON.stringify(sample), sample) !== true) {
+        throw Error("missing implementation for " + id);
+      }
+    } else if (agent.family === "fetch") {
       const sample = { folder: "products", limit: 3, app: "store_list" };
       const request = binding.mcp(sample);
       const routed = translateFetch(request.arguments);
@@ -134,7 +154,7 @@ export function inspectSdk({ entries = inventory(), previous = legacy, bindings 
       }
     } else if (ACTIONS[agent.family]?.[agent.name]?.tool !== agent.tool || !capabilities.coveredActions().has(family)) {
       throw Error("missing MCP mapping for " + id);
-    } else if (field ? typeof binding.apply !== "function" : typeof binding.call !== "function" || !APP_ROUTES.has(path)) {
+    } else if (field ? typeof binding.apply !== "function" : typeof binding.call !== "function" || !(APP_ROUTES.has(path) || path === MAIL_NOTES_PATH)) {
       throw Error("missing implementation for " + id);
     }
     if (claimed.has(operation)) throw Error("duplicate binding: " + operation);
@@ -211,6 +231,12 @@ export function additions(before, after) {
   });
 }
 
+/** The console, and every file of an app (a package with a `manifest.js`) but its tests: a call can't hide in its rules. */
+export const asksThroughSdk = (path, isApp = name => existsSync("packages/" + name + "/manifest.js")) => {
+  const [, name, rest] = /^packages\/([^/]+)\/(.*)$/.exec(path) ?? [];
+  return name === undefined || name.startsWith("app-") || (isApp(name) && !rest.startsWith("tests/"));
+};
+
 const git = (...args) => execFileSync("git", args, { encoding: "utf8", maxBuffer: 16 * 1024 * 1024 });
 function checkClients(base) {
   const paths = ["apps/mobile/features", "apps/mobile/app", "apps/desktop/src", "packages"];
@@ -218,7 +244,7 @@ function checkClients(base) {
   const existing = new Set(git("ls-tree", "-r", "-z", "--name-only", base, "--", ...paths).split("\0"));
   for (const path of changed.split("\0")) {
     if (!/\.[cm]?[jt]sx?$/.test(path) || /\/(?:__tests__|e2e|test|fixtures)\/|\.(test|spec)\./.test(path)) continue;
-    if (path.startsWith("packages/") && !path.startsWith("packages/app-")) continue;
+    if (!asksThroughSdk(path)) continue;
     const before = existing.has(path) ? git("show", base + ":" + path) : "";
     const added = additions(directCalls(path, before), directCalls(path, readFileSync(path, "utf8")));
     if (added.length) throw Error(path + ": new direct call (" + added[0].split("(")[0] + "). Use a registered SDK action and host transport.");

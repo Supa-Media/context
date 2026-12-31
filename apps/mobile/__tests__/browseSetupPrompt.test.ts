@@ -38,6 +38,11 @@ jest.mock("convex/react", () => ({
   useMutation: () => async () => undefined,
 }));
 
+let mockReads: unknown = "unavailable";
+jest.mock("../features/messages/MessagesProvider", () => ({
+  useMessages: () => ({ arbitrated: false, reads: mockReads, picked: null, offer: () => {}, withdraw: () => {}, mark: () => {} }),
+}));
+
 jest.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => ({ top: 47, bottom: 34, left: 0, right: 0 }),
 }));
@@ -423,5 +428,20 @@ describe("a layout on its way is not a broken context", () => {
     expect(find(container, "browse-laying-out")).toBeNull();
     act(() => root.unmount());
     container.remove();
+  });
+
+  test("then the pane opens \"Start here\" by itself (`firstNote.test.ts` holds when)", () => {
+    mockReads = [];
+    const opened: string[] = [];
+    const data = emptyContextConsole({
+      scaffoldReason: "created",
+      rootEntries: [{ kind: "file", path: "Start here.md", name: "Start here.md", createdAt: Date.now() }],
+    });
+    const contexts = data.contexts.map((each) => ({ ...each, kind: "personal" as const }));
+    const select = (path: string) => opened.push(path) > 0;
+    const { unmount } = mount({ ...data, contexts, files: { ...data.files, select } } as ConsoleData);
+    expect(opened).toEqual(["Start here.md"]);
+    unmount();
+    mockReads = "unavailable";
   });
 });

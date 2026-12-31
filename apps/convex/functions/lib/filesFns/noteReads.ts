@@ -54,6 +54,7 @@ export async function readNoteHandler(
   });
   const result = await ctx.runAction(internal.functions.files.runFileOperation, {
     workspaceId: args.workspaceId,
+    actorUserId,
     scope,
     grantedNames,
     /*
@@ -146,6 +147,7 @@ export async function readNotesHandler(
   }
   const result = await ctx.runAction(internal.functions.files.runFileOperation, {
     workspaceId: args.workspaceId,
+    actorUserId,
     scope,
     grantedNames,
     operation: { kind: "readMany", paths: args.paths, ...(args.plain === true ? { plain: true } : {}) },

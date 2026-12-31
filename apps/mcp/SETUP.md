@@ -55,6 +55,37 @@ Examples:
 - **claude.ai / ChatGPT / Cursor:** add it as a custom MCP connector with the
   same URL and complete the sign-in when prompted.
 
+### Live shares from a Mac
+
+On a gateway and Mac build with device sharing, connect an AI client to
+`https://<host>/mcp/device`. This endpoint has its own three-tool catalog.
+The existing `/mcp` endpoint keeps its regular catalog. The Mac must be
+awake and online with its workspace window open. The owner must opt into
+MCP for the named recipient. That allows the recipient's authorized MCP
+apps to access this selection through Context.
+
+1. Sign in as the recipient using Context OAuth and authorize the shared
+   workspace. Call `device_shares` with `{}` to discover its workspace ID and
+   live share IDs. Access needs `context:read`.
+2. Call `device_read` with `{"workspaceId":"…","shareId":"…","command":{"op":"list"}}`.
+   In the same envelope, use `{"op":"read","id":"…"}` to read a note,
+   `{"op":"list","parent":"…"}` to open a folder, or
+   `{"op":"query","text":"agenda"}` to search.
+3. To test a write, use a disposable note on a share marked `editable`.
+   The owner must allow editing, the recipient must be an editor or owner
+   in the shared workspace, and the grant must include `context:write`.
+   Call `device_write` with the same IDs and a command such as
+   `{"op":"save","id":"…","expected":1,"markdown":"Updated note"}`.
+   Use the version from the latest read. A save replaces the whole note.
+   Create notes and folders inside a shared folder. Only descendant notes
+   can be moved or deleted. Commands are limited to 65,536 UTF-8 bytes of JSON.
+
+A conflict means the name or version no longer matches. Read again before
+deciding how to proceed. A lost reply can mean the Mac already committed
+the change. Check the result on the Mac or read again when connected.
+Never automatically retry a write. Closing the local window stops sharing.
+The gateway forwards the requested data and keeps no replica of the notes.
+
 ### The slug in the URL is a selector, never a boundary
 
 `/@alice/mcp` provides **no isolation whatsoever**. Cloudflare routes every path

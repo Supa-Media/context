@@ -8,7 +8,7 @@ export async function checkProjectSave({ path, previous, content, sheet }, check
       content = checks.migrate(content);
       if (content === null) return { refusal: "Keep commented lifecycle steps and their IDs when migrating." };
     }
-    const refusal = checks.evidence(content) || checks.decisions(content);
+    const refusal = checks.evidence(content) || checks.seatStep(content);
     if (refusal) return { refusal };
   }
   const refusal = await checks.inbox(content);
@@ -18,8 +18,7 @@ export async function checkProjectSave({ path, previous, content, sheet }, check
 /** Keep the original request distinct from the numbered note. Only a newly
  * assigned project gets a lifecycle, and only after its note is committed. */
 export async function prepareProjectSave(asked, actions) {
-  const numbered = await actions.assignId(asked);
-  const content = await actions.stampOtherFields(numbered);
+  const content = await actions.assignId(asked);
   const fields = await actions.fillOwner(asked, content);
   return fields.newProject ? { content: fields.content, startLifecycle: true } : { content };
 }
@@ -27,9 +26,6 @@ export async function prepareProjectSave(asked, actions) {
 /** A whole app save may restore a dropped ID. A cell edit and a collaborative
  * edit never stamp the note. Only actual changes can advance planning. */
 export function afterProjectEdit({ mode, changed }, actions) {
-  if (mode === "whole") {
-    actions.stampId();
-    actions.stampOtherFields();
-  }
+  if (mode === "whole") actions.stampId();
   if (changed) actions.closePlanning();
 }

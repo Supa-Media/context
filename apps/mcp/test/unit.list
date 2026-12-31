@@ -28,6 +28,7 @@ test/personHolds.test.mjs
 test/recentEvents.test.mjs
 test/workWake.test.mjs
 test/finishedAsks.test.mjs
+test/withdrawApprovals.test.mjs
 test/settleComment.test.mjs
 test/asksList.test.mjs
 test/interactionHints.test.mjs
@@ -227,6 +228,8 @@ test/collaborationByNoteId.test.mjs
 test/keyedCollabRename.test.mjs
 test/relatedNotes.test.mjs
 test/macLink.test.mjs
+test/deviceWorkspace.test.mjs
+test/deviceMcp.test.mjs
 test/accessWiring.test.mjs
 test/messagesBackup.test.mjs
 test/messagesBackupFiles.test.mjs
@@ -447,6 +450,7 @@ test/datePropertiesWrite.test.mjs
 test/starterFill.test.mjs
 test/dateStamp.test.mjs
 test/objectProjectIds.test.mjs
+test/projectCosts.workerd.test.mjs
 test/projectIndex.test.mjs
 test/projectRows.test.mjs
 test/projectsFromTable.test.mjs
@@ -454,6 +458,7 @@ test/projectSheets.test.mjs
 test/projectIds.test.mjs
 test/projectsApp.test.mjs
 test/projectSaveHooks.test.mjs
+test/projectsTurnedOff.test.mjs
 test/planningClose.test.mjs
 test/positionNumbering.test.mjs
 test/objectPositionNext.test.mjs
@@ -766,6 +771,9 @@ test/routingSnapshot.test.mjs
 test/dependencyReplay.test.mjs
 test/routingMetrics.test.mjs
 test/routingReplay.test.mjs
+test/appFolders.test.mjs
+test/hostSaveStage.test.mjs
+test/appNotes.test.mjs
 test/approvalPolicy.test.mjs
 test/approvalQuorum.test.mjs
 test/positionGraph.test.mjs
@@ -827,9 +835,7 @@ test/orientLatency.test.mjs
 test/checkInCard.test.mjs
 test/checkInCardNames.test.mjs
 test/askBlockers.test.mjs
-test/lifecycleEvidence.test.mjs
 test/lifecycleActivity.test.mjs
-test/lifecycleMigration.test.mjs
 test/lifecycleOwners.test.mjs
 test/lifecycleSweepCost.test.mjs
 test/lifecycleSheetsIndex.test.mjs
@@ -858,6 +864,7 @@ test/mailRowsReads.test.mjs
 test/mailRowsReach.test.mjs
 test/mailRowsLive.test.mjs
 test/mailRowsSeen.test.mjs
+test/mailAside.test.mjs
 test/mailMute.test.mjs
 test/mailRowsPins.test.mjs
 test/mailPins.test.mjs
@@ -966,4 +973,8 @@ test/searchSplitFindings.test.mjs
 
 test/holdAtCap.test.mjs
 test/usageBatch.test.mjs
+test/searchBatch.test.mjs
 test/mirrorRecovery.test.mjs
+test/botHarnessSharedLogins.test.mjs
+test/objectApps.test.mjs
+test/objectFactsContract.test.mjs

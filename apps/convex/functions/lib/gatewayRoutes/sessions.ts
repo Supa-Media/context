@@ -86,6 +86,10 @@ export async function gatewaySessionHandler(
       // Display text only — see `resolveGrantByAccessToken`. The gateway puts
       // it in `activity.md` and nowhere else.
       clientName: session.clientName,
+      // The desktop shell's registered client may host a local workspace
+      // (`controlPlane/session.ts`). Only ever present when true; the gateway
+      // refuses device hosting without it.
+      ...(session.clientDesktopShell === true ? { clientDesktopShell: true as const } : {}),
       actorUserId: session.actorUserId,
       scopes: session.scopes,
       expiresAt: session.expiresAt,

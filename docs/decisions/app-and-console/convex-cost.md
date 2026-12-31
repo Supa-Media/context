@@ -112,3 +112,14 @@ see daily entries. Restoring an older month leaves existing days in use,
 including their expiry records. Sync leaves the old mailbox and full
 month in place. The existing expiry sweep still updates expired records.
 The manifestShards test covers restore, re-opening, write size and expiry.
+
+### One recovery check for file and sharing pushes (SUPA-93, 2026-12-30)
+
+Writes still schedule their own push. A single minute timer looks for lost work
+in both Cloudflare queues. It reads up to four rows per queue and four marks.
+A full probe wakes that queue's existing sweep, including when parked entries
+might hide a later change. A smaller probe starts only overdue pushes. The
+same check handles an abandoned writer and wakes the unmarked report cleanup
+when its oldest records expire. An idle minute needs one invocation instead of
+two actions, two queries and two cleanup mutations. The monthly bill still
+depends on actual activity and database traffic.

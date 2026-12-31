@@ -85,6 +85,8 @@ export function useOfflineQueue(deps: OfflineQueueDeps) {
   const onMoved = useCallback((from: string, to: string) => {
     const shown = editorRef.current;
     const open = shown.path === from && !shown.etag;
+    // The name it left is somebody else's note now.
+    unsentCreates.current.delete(from);
     for (const handler of [...movedListeners.current]) handler(from, to, open);
     if (!open) return;
     // At once: a keystroke before the next render is this note's, at its new name.
@@ -108,6 +110,8 @@ export function useOfflineQueue(deps: OfflineQueueDeps) {
       here before the next read of the folder, or the open note would be taken
       for a deleted one and closed under the person typing in it.
     */
+    // Saved by the queue, it is an ordinary note now.
+    unsentCreates.current.delete(result.path);
     if (result.created === true) {
       drawLocally((listed) => applyNoteCreate(listed, result.path));
     }

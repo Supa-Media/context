@@ -6,10 +6,21 @@
 
 import { v } from "convex/values";
 import { internalMutation } from "./lib/rowWatch/mutations";
-import { startFlaggedMailPasses } from "./lib/googleSync/mailCopy";
+import { getMembership } from "./lib/workspaceAuth";
+import { pushMailboxFor } from "./lib/gmailPush/mailboxes";
+import { claimMailPasses, startFlaggedMailPasses } from "./lib/googleSync/mailCopy";
 
 export const startFlagged = internalMutation({
-  args: {},
+  args: { pushed: v.optional(v.object({ connectionId: v.id("googleConnections"), markedAt: v.number() })) },
   returns: v.object({ started: v.number() }),
-  handler: async (ctx) => await startFlaggedMailPasses(ctx, Date.now()),
+  handler: async (ctx, { pushed }) => {
+    if (pushed === undefined) return await startFlaggedMailPasses(ctx, Date.now());
+    // Only the still-pending mark that caused this wake. A stale wake, a
+    // removed owner or a flag change never falls through to the global scan.
+    const mailbox = await pushMailboxFor(ctx, pushed.connectionId);
+    if (!mailbox || mailbox.connection.push?.pending?.gmail !== pushed.markedAt) return { started: 0 };
+    const membership = await getMembership(ctx, mailbox.workspaceId, mailbox.ownerId);
+    if (membership?.role !== "owner") return { started: 0 };
+    return await claimMailPasses(ctx, Date.now(), [mailbox.connection]);
+  },
 });

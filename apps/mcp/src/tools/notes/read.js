@@ -22,7 +22,7 @@ import { saysUntrusted, UNTRUSTED_LINE } from "../../privacy/strangerNotes.js";
 import { dateHeaderLines } from "../../notes/addedDates.js";
 import { getWithLegacyFallback } from "../../storageLayout.js";
 import { normalizePath } from "../../notes/paths.js";
-import { projectPathForId } from "../../projects/projectIds.js";
+import { noteForId } from "../../apps/notes.js";
 import { probeWithLegacyFallback } from "../../notes/storage.js";
 import { splitMessageAnchor } from "../../search/commsIndex.js";
 import { withSyncLine } from "../../data/sync/aboutStatus.js";
@@ -57,8 +57,8 @@ export async function toolReadNote(store, scope, rules, overrides, pathArg, hist
   const asked = splitMessageAnchor(named).path;
   if (!asked) return toolError("invalid path");
   // A project's stable id (`SUPA-12`, under any prefix the workspace has had) reads that project's note
-  // (`projects/projectIds.js`); the object names only projects this caller may see, so a hidden one reads as missing.
-  const requested = (await projectPathForId(store, asked)) ?? asked;
+  // (`apps/notes.js`); the object names only projects this caller may see, so a hidden one reads as missing.
+  const requested = (await noteForId(store, asked)) ?? asked;
   // The person's own chat with Tex, from its ledger, whether or not its history row was made (`historyRead.js`).
   if (ownHistoryRead(store, requested, scope, rules, overrides)) return await toolReadOwnHistory(store, rules, overrides, history);
   /*

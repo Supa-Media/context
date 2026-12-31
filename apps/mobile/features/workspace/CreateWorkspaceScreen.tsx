@@ -1,7 +1,10 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import { Platform } from "react-native";
+import { getDesktopBridge } from "@context/desktop-bridge";
 import { useRouter } from "expo-router";
 import { backOrConsole } from "../app/backOr";
 import { browseHref, settingsHref } from "../console/nav";
+import { WorkspaceLocation } from "./WorkspaceLocation";
 import { FlowPage, type FlowBar } from "../flow/Flow";
 import { workspaceStepProgress, workspaceStepTitle, type WorkspaceFlowShape, type WorkspaceStepKey } from "./create";
 import { useCreateWorkspace, type CreateWorkspaceController } from "./useCreateWorkspace";
@@ -36,7 +39,23 @@ import { WorkspaceStorageStep } from "./steps/WorkspaceStorageStep";
  */
 export function CreateWorkspaceScreen() {
   const router = useRouter();
-  const controller = useCreateWorkspace();
+  const bridge = Platform.OS === "web" ? getDesktopBridge() : null;
+  const openLocal = bridge?.shell?.app === "context-desktop" && bridge.shell.platform === "macos" ? bridge.openLocalWorkspaces : undefined;
+  const [cloud, setCloud] = useState(false);
+  const capable = typeof openLocal === "function";
+  const controller = useCreateWorkspace(capable && !cloud);
+  const leave = () => backOrConsole(router);
+  const choosing = capable && controller.step === "name" && controller.created === null && !controller.creating;
+  if (choosing && !cloud) {
+    return (
+      <WorkspaceLocation
+        onLeave={leave}
+        openLocal={openLocal}
+        onCloud={() => setCloud(true)}
+        deviceSharing={bridge?.deviceSharing === true}
+      />
+    );
+  }
   const slug = controller.created?.slug;
   const open = () => router.replace(slug === undefined ? "/console" : browseHref(slug));
 
@@ -45,8 +64,8 @@ export function CreateWorkspaceScreen() {
       step={controller.step}
       shape={controller.shape}
       displayName={controller.created?.displayName}
-      back={controller.back}
-      onClose={controller.step === "done" ? undefined : slug === undefined ? () => backOrConsole(router) : open}
+      back={choosing ? () => setCloud(false) : controller.back}
+      onClose={controller.step === "done" ? undefined : slug === undefined ? leave : open}
     >
       <StepBody
         controller={controller}

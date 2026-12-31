@@ -330,8 +330,7 @@ function Workspace({ ws, request, guard, ctx }) {
     </Notes.Provider>
   );
 }
-const nativeDevice =
-  window.location.protocol === "app:" && window.location.hostname === "device";
+const nativeDevice = window.location.href === "tauri://localhost/";
 function App() {
   const guard = useRef(false);
   const [session, setSession] = useState(null);
@@ -527,7 +526,17 @@ function App() {
       </div>
       {page ? (
         <DevicePage
-          {...{ page, ws, create, access, code, error, desktop, nativeDevice }}
+          {...{
+            page,
+            ws,
+            create,
+            access,
+            code,
+            error,
+            desktop,
+            nativeDevice,
+            request,
+          }}
           close={() => open(null)}
           hide={() => setCode("")}
         />
@@ -543,7 +552,7 @@ function App() {
 }
 createRoot(document.getElementById("root")).render(
   <SafeAreaProvider>
-    <ThemeProvider scheme="light">
+    <ThemeProvider scheme={nativeDevice ? undefined : "light"}>
       <App />
     </ThemeProvider>
   </SafeAreaProvider>,

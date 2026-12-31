@@ -34,8 +34,8 @@ import { cachedFolder, cachedFront, readFolder, readFronts, type FolderRead } fr
 import type { TaskHost } from "./tasks/taskHost";
 import type { PeekEditing } from "./panel/peekEditing";
 import type { ProjectCommentsHost } from "./panel/ProjectComments";
-import type { LeadChartRead } from "./projects/useLeadChart";
-import type { ProjectLifecycleHost } from "./projects/LifecycleStatus";
+import type { SheetHost } from "@context/sdk/folder";
+import type { LeadChartRead } from "./appHost/useLeadChartRead";
 
 /** What a folder page is handed to read and change properties with. */
 export interface FolderPageHost {
@@ -82,9 +82,9 @@ export interface FolderPageHost {
    * (`panel/ProjectComments.tsx`). Absent otherwise, and the panel draws no Comments section.
    */
   readonly comments?: ProjectCommentsHost;
-  /** Each project's lifecycle.csv, read and approved (`projects/LifecycleStatus.tsx`). */
-  readonly lifecycle?: ProjectLifecycleHost;
-  /** The workspace's org chart, for the Projects page's Leads and Areas (`projects/useLeadChart.ts`); absent, there is none. */
+  /** Each project's lifecycle.csv, read and approved by the app (`FolderAppViews.panel.Steps`). */
+  readonly lifecycle?: SheetHost;
+  /** The workspace's org chart, for the Projects page's Leads and Areas (`appHost/useLeadChartRead.ts`); absent, there is none. */
   readonly leadChart?: LeadChartRead;
 }
 

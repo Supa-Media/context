@@ -6,9 +6,10 @@
  * ever fetches a workspace.
  */
 
-import { AGENT_SENTENCE, MCP_ENDPOINT } from "../agentFront";
+import { AGENT_SENTENCE } from "../agentFront";
 import { faqJsonLd, FREE_ACCOUNT_SENTENCE, HOME_FAQ } from "../faq";
 import { GUIDE_PAGES } from "../guides";
+import { ORGANIZATION } from "../structuredData";
 
 /** Canonical origin. Every absolute URL a preview emits is built from this. */
 export const ORIGIN = "https://context.lc";
@@ -29,10 +30,10 @@ export const BRAND_NAME = "Context.LC";
 
 /** The homepage's title and description: the crawler's card and the app shell's head say the same. */
 export const HOME_TITLE = "Context — shared notes for you, your team and your AI";
-/** It names the MCP endpoint outright: an assistant asked "can you connect to context.lc" reads this first. */
+/** Dev2's words (2026-12-30), short enough for a search result to show whole. The page itself names the MCP endpoint (`agentFront.ts`). */
 export const HOME_DESCRIPTION =
-  "Shared memory for your team and every AI you use, in Markdown notes you own. " +
-  `MCP server: ${MCP_ENDPOINT}. Sign in with OAuth from ChatGPT, Claude or Grok Build.`;
+  "Shared notes for you, your team and your AI tools. Notes, sheets and meetings in plain Markdown you own, " +
+  "with an MCP server for Claude, ChatGPT and Grok Build. Free.";
 
 /**
  * The home page's structured data: Google reads `WebSite` for the site name
@@ -53,20 +54,15 @@ export const HOME_STRUCTURED_DATA = JSON.stringify({
       url: `${ORIGIN}/`,
       publisher: { "@id": `${ORIGIN}/#organization` },
     },
-    {
-      "@type": "Organization",
-      "@id": `${ORIGIN}/#organization`,
-      name: BRAND_NAME,
-      url: `${ORIGIN}/`,
-      logo: `${ORIGIN}/favicon-192.png`,
-    },
+    ORGANIZATION,
     {
       "@type": "SoftwareApplication",
       "@id": `${ORIGIN}/#software`,
       name: BRAND_NAME,
       url: `${ORIGIN}/`,
+      description: HOME_DESCRIPTION,
       applicationCategory: "ProductivityApplication",
-      operatingSystem: "Web",
+      operatingSystem: "Web, iOS, macOS",
       publisher: { "@id": `${ORIGIN}/#organization` },
       offers: {
         "@type": "Offer",

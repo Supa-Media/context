@@ -163,6 +163,17 @@ built field by field so a caller cannot slip words in.
   then is back by itself: nothing runs, the row has only passed. One asked again since is back at once. Only an ask that
   waits on them now can be put off, a year at most, and nobody else is told. An agent's list still has it, so no bot
   reads a put-off ask as settled. The page sends `{ later: { asks, until } }`; an assistant uses `manage asks` op `later`.
+- **Any open topic can be put aside, whoever it waits on, for the reader alone** (Dev2, 2026-12-30, choosing "Yes, on every
+  open row": the keys came and went with whose turn it was, which read as a fault). Two ways, in the same table under
+  `thread-<thread>`: until a time, or archived until somebody writes in it. Archived, it is listed with the reader's done
+  ones and says what still stands ("Archived. Waiting on Mr Beast"); it is open for everybody else, nobody is told, and an
+  ask in it that waits on the reader stays in Needs you, so archiving never loses one. Put off, it stays in Open and says
+  when it is back, and is unread from then until it is read. Any message since ends either; time alone does
+  not, so a long reminder outlives its topic's move to the archive. The page sends `{ later: { threads, until, shown } }`,
+  with `until` a time, `"reply"` or null, and `shown` when the last message on screen was sent: one that landed since is
+  not put aside unseen. Only the page's own reads show any of it (`page` in `mail/rowsRead.js`); an assistant uses `manage mail_pins` with
+  `later`, `archive` and `bring_back`, and its own lists don't change. Reversing it fails `apps/mcp/test/mailAside.test.mjs`
+  and `apps/mobile/__tests__/agentMail/aside.test.ts`.
 - **A chat's done topics can be searched** (the approved drawing, 2026-12-24): `threads { chat, closed, q }` keeps to the
   threads whose topic or messages hold the words, as search finds them (`threadsWith`). A message moved to a copy the reader may not
   see finds nothing. Reversing it fails `apps/mcp/test/mailRowsReads.test.mjs`.
@@ -408,3 +419,26 @@ retain their own restrictions. Creating separate reminders would leave
 orphan copies after resolution. Covered by the daily boundary test in
 mailRowsReads, the reached lead test in closeAsks and the quiet inbox test
 in the mobile mail store.
+
+### Withdraw obsolete approval mail
+
+A bot check-in can withdraw a waiting approval in its own mail when the subject
+identifies finished or parked work, or a PR confirmed closed after the request
+in a repository the bot can read. Recheck the waiting turn before closing.
+Leave reopened conversations, human replies and ambiguous links for a person.
+The thread records a reason without a vote. Formal review decisions and pinned
+lifecycle steps stay in their own systems.
+
+A person can use manage asks with `op: teach`, `on: true` and `withdrawals` set
+to their current mail assistant's name. Revoke with `on: false`. Consent lives
+in the workspace object for that account and pair of positions. Check current
+holders and live mail powers on use. This delegates only the party's ability
+to close approval mail without answering.
+
+Where the company asks policy sets `escalation_withdrawals: true`, a lead
+can also use `op: teach`, `withdrawals: "@connection"`, `on: true` for their
+own interactive connection. Use `on: false` to revoke it. It applies to
+threads sharing that connection in that workspace. The gateway cannot
+attest live user presence. A bot, helper or scheduled job cannot use this
+permission. Only approval mail already escalated to that lead is eligible.
+Their opted-in EA can withdraw on the same chain through its own consent.

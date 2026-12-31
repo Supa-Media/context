@@ -8,7 +8,7 @@ const TIMEOUT_MS = 90_000;
 const AT_ONCE = 2;
 const NO_ANSWER = "Didn’t upload. Check your connection.";
 
-export function liveFiles({ url, token, fetchImpl = (...asked) => globalThis.fetch(...asked) }: { url: string; token: (refresh: false | { rejected: string }) => Promise<string>; fetchImpl?: typeof fetch }): FilesPort {
+export function liveFiles({ url, token, onRefused, fetchImpl = (...asked) => globalThis.fetch(...asked) }: { url: string; token: (refresh: false | { rejected: string }) => Promise<string>; onRefused?: () => void; fetchImpl?: typeof fetch }): FilesPort {
   const send = async (type: string, body: Blob | string, gone?: AbortSignal): Promise<Response | null> => {
     const once = async (bearer: string) => {
       // Removed while it waited: never sent, and its place goes on to the next.
@@ -26,7 +26,18 @@ export function liveFiles({ url, token, fetchImpl = (...asked) => globalThis.fet
       const bearer = await token(false);
       const answer = await once(bearer);
       // Refused once, asked again once with a new token, never a loop.
-      return answer.status === 401 ? await once(await token({ rejected: bearer })) : answer;
+      if (answer.status !== 401) {
+        if (answer.status === 403 || answer.status === 404) onRefused?.();
+        return answer;
+      }
+      // Until a refresh succeeds this request has been refused, even if refreshing fails.
+      let refreshed: Response | undefined;
+      try {
+        refreshed = await once(await token({ rejected: bearer }));
+        return refreshed;
+      } finally {
+        if (refreshed?.status !== 200) onRefused?.();
+      }
     } catch {
       return null;
     }

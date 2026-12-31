@@ -26,6 +26,7 @@ jest.mock("../features/meetings/MeetingsListScreen", () => ({ MeetingsListScreen
 jest.mock("../features/tex/chat/TexChatTab", () => ({ TexChatTab: function TexChatTab() {} }));
 jest.mock("../features/agentSetup/AgentSetupOverlay", () => ({ AgentSetupOverlay: function AgentSetupOverlay() {} }));
 jest.mock("../features/kitSheet/ComponentSheet", () => ({ ComponentSheet: function ComponentSheet() {} }));
+jest.mock("../features/workspace/CreateWorkspaceScreen", () => ({ CreateWorkspaceScreen: function CreateWorkspaceScreen() {} }));
 
 jest.mock("../features/console/emoji/AddEmojiDialog", () => ({ AddEmojiDialog: function AddEmojiDialog() {} }));
 jest.mock("../features/console/home/PhoneHome", () => ({ PhoneHome: function PhoneHome() {} }));
@@ -66,6 +67,8 @@ import * as AgentSetupOverlayEntry from "../features/agentSetup/AgentSetupOverla
 import * as AgentSetupOverlayModule from "../features/agentSetup/AgentSetupOverlay";
 import * as ComponentSheetEntry from "../features/kitSheet/ComponentSheetEntry";
 import * as ComponentSheetModule from "../features/kitSheet/ComponentSheet";
+import * as CreateWorkspaceEntry from "../features/workspace/CreateWorkspaceEntry";
+import * as CreateWorkspaceModule from "../features/workspace/CreateWorkspaceScreen";
 
 import * as AddEmojiDialogEntry from "../features/console/emoji/AddEmojiDialogEntry";
 import * as AddEmojiDialogModule from "../features/console/emoji/AddEmojiDialog";
@@ -134,6 +137,10 @@ describe("code split entries with the flag off", () => {
     expect(MeetingViewsEntry.MeetingPage).toBe(MeetingPageModule.MeetingPage);
     expect(MeetingViewsEntry.MeetingsTable).toBe(MeetingsTableModule.MeetingsTable);
     expect(MeetingViewsEntry.MeetingsListScreen).toBe(MeetingsListScreenModule.MeetingsListScreen);
+  });
+
+  it("hands the new workspace route the same pages as before", () => {
+    expect(CreateWorkspaceEntry.CreateWorkspaceScreen).toBe(CreateWorkspaceModule.CreateWorkspaceScreen);
   });
 
   it("hands the kit preview route the same component sheet as before", () => {

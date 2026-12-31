@@ -45,7 +45,7 @@ export function PhoneShell({ shell, children, ...rest }: { shell: PhoneShellStat
   const onSearch = useRef(files.onSearch);
   onSearch.current = files.onSearch;
   const recordMeeting = rest.makes.record;
-  const api = useMemo(() => ({ ...shell, work, recordMeeting, search: () => onSearch.current() }), [shell, work, recordMeeting]);
+  const api = useMemo(() => ({ ...shell, covered: shell.side !== "page" || shell.over !== null, work, recordMeeting, search: () => onSearch.current() }), [shell, work, recordMeeting]);
   if (!shell.on) return <>{children}</>;
   return (
     <PhoneShellProvider value={api}>
@@ -138,7 +138,7 @@ function Drawn({ shell, data, page, work, goHome, mail, files, tools, you, onNew
         ? newKeyFor(workPage?.news ?? {})
         : tab === "you"
           ? newKeyFor({ workspace: onNewWorkspace })
-          : newKeyFor({ note: makes.note?.onPress, csv: makes.csv, meeting: makes.record }, makes.note?.onIntent);
+          : newKeyFor({ note: makes.note?.onPress, csv: makes.csv, drawing: makes.drawing, meeting: makes.record }, makes.note?.onIntent);
   // Tex is one of Mail's chats, so what it waits for is counted there.
   const bar: Omit<ComponentProps<typeof PhoneTabBar>, "tabs"> = { tab, onTab: go, newKey, waiting: { mail: tools.tex?.approvals?.items.length ?? 0 } };
   const tabs = (["home", "mail", "work", "you"] as const).filter((each) => (each === "mail" ? mail !== undefined : each === "work" ? work.projects !== null || work.org !== null : true));

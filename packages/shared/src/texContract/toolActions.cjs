@@ -17,7 +17,7 @@
  * are deliberately absent: an action name is listed to everybody, so mapping
  * one would publish what the mask hides.
  */
-const { isNotePath, withoutTextExtension } = require("../texShared/fileKinds.cjs");
+const { appRoutes } = require("./appRoutes.cjs");
 const { actionOf } = require("./toolContract.cjs");
 
 /** Top-level `write` fields, merged under the action's own `args`. */
@@ -141,21 +141,7 @@ const ACTIONS = {
     retract_answer: { tool: "retract_submission", summary: "Delete your answer to a form.", take: (call) => withNote(call) },
     vote: { tool: "vote_form", summary: "Upvote, or take back a vote on, a form answer.", take: (call) => withNote(call) },
     save_session: { tool: "save_context", summary: "Save what mattered from this session before it ends.", take: (call) => withNote(call) },
-    open_project: {
-      tool: "write_note",
-      summary:
-        "Open a tracked project in one call: args { slug, title, priority (P0-P4), builder, owner?, area?, status? (default 'in progress'), goal? }. " +
-        "Writes projects/<slug>/about.md with its SUPA-NNN id and lifecycle.csv; never overwrites a project already there.",
-      take: (call) => {
-        const args = call.args && typeof call.args === "object" && !Array.isArray(call.args) ? call.args : {};
-        const name = typeof args.slug === "string"
-          ? args.slug.trim().toLowerCase().replace(/^projects\//, "").replace(/\/(?:about|overview|index|readme)\.md$/, "")
-          : "";
-        const slug = isNotePath(name) ? withoutTextExtension(name) : name;
-        // write_note's path is required; the handler names the real path from the slug and the workspace's projects folder.
-        return { path: `projects/${/^[a-z0-9-]+$/.test(slug) ? slug : "new-project"}/about.md`, open_project: args };
-      },
-    },
+    ...appRoutes("write"),
     seat_check: {
       tool: "write_note",
       summary:
@@ -250,7 +236,7 @@ const ACTIONS = {
       take: plain,
     },
     fill_dates: { tool: "fill_dates", summary: "Fill every empty date created / date modified from each note's history, once (owner only).", take: plain },
-    project_ids: { tool: "project_ids", summary: "Give every project with no id: line its stable id (SUPA-12), oldest first, archive included; dry_run counts without writing. Use path alone to give one note its id, making it a project (owner only).", take: plain },
+    ...appRoutes("manage"),
     mail_archive: {
       tool: "mail_archive",
       summary: "Archive agent mail to archive/mail-<yyyy>-<mm>/ and keep only open threads in each live mail note (owner only; dry_run is the default).",

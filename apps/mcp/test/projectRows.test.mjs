@@ -23,7 +23,7 @@ import { botInbox } from "../src/workspaceStore/botInbox.js";
 import { projectRowsCheck } from "../src/workspaceStore/projectRowsCheck.js";
 import { FILL_ROWS } from "../src/workspaceStore/projectRows.js";
 import { projectColumns } from "../src/workspaceStore/projectColumns.js";
-import { parseDue } from "../src/workspaceStore/projectSteps.js";
+import { parseDue } from "../src/workspaceStore/dueWords.js";
 
 let durableSqlite = null;
 try {
@@ -47,8 +47,8 @@ function world() {
   let facts = null;
   let marking = true;
   const objects = texObjects(sql, {
-    onPut: (key, change) => marking && change.changed && facts?.projectIndexNoted(key),
-    onDelete: (key) => marking && facts?.projectIndexNoted(key),
+    onPut: (key, change) => marking && change.changed && facts?.noteIndexNoted(key),
+    onDelete: (key) => marking && facts?.noteIndexNoted(key),
   });
   const rows = workspaceRows(sql);
   facts = workspaceFacts(sql, objects);

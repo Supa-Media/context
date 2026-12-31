@@ -1,6 +1,7 @@
 //! Local, single-workspace Context engine. All transports use Command.
 pub mod device;
 mod index;
+mod shared;
 mod tree;
 use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use serde::{Deserialize, Serialize};
@@ -155,7 +156,13 @@ impl Engine {
         } else {
             TransactionBehavior::Immediate
         })?;
-        let db = &*tx;
+        let result = Self::apply(&tx, role, command)?;
+        tx.commit()?;
+        Ok(result)
+    }
+
+    fn apply(db: &Connection, role: Role, command: Command) -> Result<Value> {
+        use Command::*;
         let result = match command {
             Create {
                 parent,
@@ -259,7 +266,6 @@ impl Engine {
                 json!({"indexed":count})
             }
         };
-        tx.commit()?;
         Ok(result)
     }
 }

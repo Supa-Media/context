@@ -1,5 +1,5 @@
 import { useEffect, useRef, type Dispatch, type SetStateAction } from "react";
-import { newNoteHere, quickNoteFolder } from "../ConsoleBottomBar";
+import { folderOnScreen, newNoteHere, quickNoteFolder } from "../ConsoleBottomBar";
 import type { Dialog } from "../files/actions";
 import { noteWriter } from "../files/noteWriter";
 import { isUntitled } from "../files/untitled";
@@ -14,7 +14,7 @@ export const withPhoto = (text: string, target: string): string => `${text.trimE
 /** How long the new note may take to open before the photo is no longer meant for whatever opens. */
 const NOTE_MS = 15_000;
 
-/** What the New key and the three dots over Notes can begin, for this person in this workspace. */
+/** What the phone's New key, its three dots over Notes and a computer's corner + can begin, for this person in this workspace. */
 export function useMakes({ data, setBarDialog, onRecord }: { data: ConsoleData; setBarDialog: Dispatch<SetStateAction<Dialog>>; onRecord: (() => void) | null }): Makes {
   const presenceNow = useNoteBarPresenceWhenAsked();
   const { files } = data;
@@ -33,6 +33,8 @@ export function useMakes({ data, setBarDialog, onRecord }: { data: ConsoleData; 
   }, [files, path, status, presenceNow]);
 
   const folder = quickNoteFolder(data);
+  // A new folder goes where the person is looking; from Home that is the workspace root, not the Inbox a note falls back to.
+  const here = folderOnScreen(data);
   const addPhoto = async (into: string) => {
     const picked = await pickPhoto();
     if (picked === null) return;
@@ -42,14 +44,17 @@ export function useMakes({ data, setBarDialog, onRecord }: { data: ConsoleData; 
     photo.current = { target: stored.target, not: latest.current.editor.path, until: Date.now() + NOTE_MS };
     latest.current.createUntitled(into, "note");
   };
+  const make = (kind: "sheet" | "drawing") => () => (folder === null ? setBarDialog({ kind: "newNoteWhere", make: kind }) : files.createUntitled(folder, kind));
   return {
     ...(files.canEdit
       ? {
           note: { onPress: () => newNoteHere(data, () => setBarDialog({ kind: "newNoteWhere" })), ...(folder === null ? {} : { onIntent: () => files.ensureListing(folder) }) },
-          folder: () => setBarDialog({ kind: "newFolder", folder: "" }),
+          csv: make("sheet"),
+          drawing: make("drawing"),
+          folder: () => setBarDialog({ kind: "newFolder", folder: here }),
         }
       : {}),
     ...(onRecord === null ? {} : { record: onRecord }),
-    ...(files.canEdit && folder !== null ? { photo: () => void addPhoto(folder), csv: () => files.createUntitled(folder, "sheet") } : {}),
+    ...(files.canEdit && folder !== null ? { photo: () => void addPhoto(folder) } : {}),
   };
 }

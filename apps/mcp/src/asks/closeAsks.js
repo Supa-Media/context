@@ -132,9 +132,9 @@ export async function open(store, session, acting, { asIs = false } = {}) {
   const mailAll = async (path, lines) =>
     await inOneSave(lines, async (some) => {
       const [line, ...more] = some.map((each) => ({ ...each, ...(bot === null ? {} : { as: bot }), ...(byHand ? {} : { used: 0 }) }));
-      const result = await toolMailNote(...at, { path, mail: line, [SETTLES]: true, ...(asIs ? { [AS_IS]: true } : {}), ...(more.length === 0 ? {} : { [MORE]: more }) }, session);
+      const result = await toolMailNote(...at, { path, mail: line, [SETTLES]: true, ...(asIs || line[AS_IS] ? { [AS_IS]: true } : {}), ...(more.length === 0 ? {} : { [MORE]: more }) }, session);
       return { result, at: Date.parse(sentLineOf(result)?.at ?? "") };
-    }, lines.some(line => line[ESCALATION]));
+    }, lines.some(line => line[ESCALATION] || line[AS_IS]));
   // A bot's replies may each be signed for somebody else, so those go one by one.
   const commentAll = async (path, replies) =>
     await inOneSave(replies, async (some) => {
@@ -145,10 +145,10 @@ export async function open(store, session, acting, { asIs = false } = {}) {
     }, bot !== null || replies.some((each) => each.resolve === true));
   return {
     acting,
-    policy: (said, { op, reason }) => {
+    policy: (said, { op, reason, driven }) => {
       const { source, path: note, thread, topic, asker: from, owedBy, position, since, due_at, approval } = said;
       const { bot = null, person = store.actor.userId, power = null, rule = null } = acting ?? {};
-      return policy.refuse({ source, note, thread, topic, from, owedBy, position, since, due_at, approval }, { op, bot, person, names: acting === null ? speakersOf(able) : [], power, rule, reason });
+      return policy.refuse({ source, note, thread, topic, from, owedBy, position, since, due_at, approval, escalatedToMe: said.escalatedToMe, escalatedSeats: said.escalatedSeats }, { op, bot, person, driven, withdrawal: !rule && !store.actor.helper, names: acting === null ? speakersOf(able) : [], power, rule, reason });
     },
     by: bot ?? store.actor.userId,
     // As the asker's wake names the closer: a bot, or a person's handle, never an account id.
@@ -157,7 +157,7 @@ export async function open(store, session, acting, { asIs = false } = {}) {
     /** What the standing rules of whoever this is for say of some asks, read from the asks' own rows (`asks/rules.js`). */
     ruled: async (asks) => (await ask("rules", { person: acting?.person ?? store.actor.userId, asks: asks.map(({ ask: id, asker, topic }) => ({ ask: id, from: asker, topic })) }))?.said ?? null,
     ask,
-    look: async (asks) => await ask("look", { asks }),
+    look: async (asks, verify = false) => await ask("look", { asks, verify }),
     settle: async (fields) => (await ask("settle", fields)) ?? (await ask("settle", fields)),
     mayEdit: (path) => mayEditNote(able, session, privacy, path),
     /** Mail lines of one note, `{ at }` or `{ problem }` for each. An agent's line, a bot's or a person's own AI app's, says what it used; one from the Context app doesn't. */
@@ -172,12 +172,13 @@ export async function open(store, session, acting, { asIs = false } = {}) {
 /** Why an ask cannot be settled at all, or null. Nothing is written for one that cannot. */
 function refusalOf(act, said, how) {
   if (said.found !== true) return SAID.missing;
+  if (how.withdrawal && JSON.stringify(said.withdrawal) !== JSON.stringify(how.withdrawal)) return SAID.missing;
   if (said.source === "review") return SAID.review;
   if (said.step) return SAID.step;
   if (!act.mayEdit(said.path)) return readOnlyFor(act, said, "close", SAID.readOnly);
   if (said.open && how.fits !== undefined && said.approval) return SAID.ruleApproval;
   if (said.open && how.fits !== undefined && !how.fits.has(said.ask)) return SAID.rule;
-  return said.open ? act.policy(said, { op: how.kind === "reply" ? "answer" : "close", reason: how.reason }) : null;
+  return said.open ? act.policy(said, { op: how.kind === "reply" ? "answer" : "close", reason: how.reason, driven: how.driven }) : null;
 }
 
 /** What each group of one note's asks came to as its lines were written, every line of the note in one save. */
@@ -263,7 +264,7 @@ async function settleAll(act, open, how) {
 }
 
 async function settle(act, asks, how) {
-  const looked = await act.look(asks);
+  const looked = await act.look(asks, !!how.withdrawal);
   if (looked === null) return { problem: SAY.busy };
   const results = new Map();
   const open = [];
@@ -293,7 +294,7 @@ async function ruleOver(act, asks) {
   return { fits: new Set(found.map(([ask]) => ask)), say: found[0]?.[1].say ?? "" };
 }
 
-export async function closeAsks(store, session, { asks, reason, cant = false, acting = null, wakeAsker = false, quiet = false } = {}) {
+export async function closeAsks(store, session, { asks, reason, cant = false, acting = null, wakeAsker = false, quiet = false, withdrawal = null, driven = false } = {}) {
   if (!Array.isArray(asks) || asks.length < 1 || asks.length > MAX_ASKS || !asks.every((ask) => text(ask))) return { problem: SAID.asks };
   const as = actingOf(acting);
   if (as === false) return { problem: SAY.unreadable };
@@ -320,13 +321,17 @@ export async function closeAsks(store, session, { asks, reason, cant = false, ac
     if (said.source === "comment" && said.comment !== null && four) return { comment: said.accepts ? { thread: said.comment, resolve: true } : { thread: said.comment, text: cant ? `Can't: ${words}` : words }, told: true };
     if (said.source === "comment") return said.comment === null ? {} : { comment: { thread: said.comment, text: `${lead}: ${words}` }, told: true };
     if (!said.live) return {};
-    if (four) return { mail: { close: said.thread, reason: said.approval ? `${lead}: ${words}`.slice(0, MAX_REASON) : words, ...(cant || said.approval ? { cant: true } : {}) }, told: true };
+    if (four && !said.approval) return { mail: { close: said.thread, reason: words, ...(cant ? { cant: true } : {}) }, told: true };
     // Somebody else still owes an answer here: an `ack` leaves the thread as it stands, where a close would end theirs.
     const shared = said.owing.some((ask) => !batch.has(ask));
     const line = shared ? { text: `${said.approval ? lead : "Closed one ask here"}: ${words}`, reply_to: said.thread, kind: "ack" } : { close: said.thread, reason: said.approval ? `${lead}: ${words}`.slice(0, MAX_REASON) : words };
+    if (said.approval) {
+      line[AS_IS] = true;
+      if (!shared && said.waitingTurn && !quiet) line[ESCALATION] = said.waitingTurn;
+    }
     return { mail: line, told: true, wake: true };
   };
-  return await settle(act, [...new Set(asks)], { kind: "close", reason: words, tell, wakeAsker, quiet, ...(rule === null ? {} : { fits: rule.fits }) });
+  return await settle(act, [...new Set(asks)], { kind: "close", reason: words, tell, wakeAsker, quiet, withdrawal, driven, ...(rule === null ? {} : { fits: rule.fits }) });
 }
 
 /**

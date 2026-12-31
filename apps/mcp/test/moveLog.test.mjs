@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { world } from "./moveLinks.helpers.mjs";
 import { LOG_KEPT_MS, LOG_ROWS } from "../src/workspaceStore/linkSweep.js";
-import { orderChanges } from "../src/workspaceStore/moveLog.js";
+import { orderChanges, prepareMoveLog, stateOf } from "../src/workspaceStore/moveLog.js";
 import { recordAfterEdit, recordAfterSave } from "../src/workspaceStore/linkNumbers.js";
 import { editBetween, editOfBytes } from "../src/workspaceStore/noteEdit.js";
 import { linkCounts, linkState } from "../src/moves/linkReplay.js";
@@ -395,6 +395,17 @@ test("a batch is played out folders first, and whatever never finds its place is
     { from: "b.md", to: null, lost: false },
     { from: "a.md", to: "b.md", lost: false },
   ]);
+});
+
+test("upgrading a running move log distinguishes missing history from an empty history table", async () => {
+  const { raw: { sql } } = await world(base);
+  prepareMoveLog(sql, { on: true });
+  assert.equal(stateOf(sql, "history"), 1);
+  sql.exec("DROP TABLE ws_move_old");
+  prepareMoveLog(sql, { on: true });
+  assert.equal(stateOf(sql, "history"), 0);
+  prepareMoveLog(sql, { on: true });
+  assert.equal(stateOf(sql, "history"), 0, "recreating the table cannot recover missing moves");
 });
 
 test("emptied history older than a week is let go, and missing rows say unknown rather than never held", async () => {

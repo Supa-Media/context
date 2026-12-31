@@ -106,12 +106,6 @@ fn main() -> ExitCode {
             context_desktop_bridge::origin::MIRROR_SCHEME,
             |context, request| {
                 let shell = Shell::of(context.app_handle());
-                #[cfg(target_os = "macos")]
-                if request.uri().host() == Some("device")
-                    || context.webview_label() == "device-workspaces"
-                {
-                    return device::serve(shell.as_deref(), context.webview_label(), &request);
-                }
                 offline::serve(
                     &request,
                     shell.as_ref().map_or("", |shell| shell.live.as_str()),

@@ -54,6 +54,7 @@ export function useContextSurfaces({
   const members = useMembers({
     workspaceId: membershipContextId,
     role: selected?.role,
+    kind: selected?.kind,
   });
 
   /*

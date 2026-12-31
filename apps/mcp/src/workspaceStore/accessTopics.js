@@ -92,7 +92,10 @@ export function workspaceAccessTopics(store, deps = {}) {
     members: {
       served: () => decides() && typeof deps.profilesFor === "function",
       rows: async (reader) => {
-        const rows = liveRows(members, "members");
+        // A single live owner is necessarily primary. Never infer this from a truncated page.
+        // A handover between co-owners still needs the control plane's ownership record.
+        const { rows, next } = members.list("members", { limit: MAX_RETURNED });
+        const sole = next === null && rows.filter(row => row.role === "owner").length === 1;
         let profiles = new Map();
         try {
           profiles = await deps.profilesFor(rows.map((row) => ({ userId: row.userId, personalWorkspaceId: row.personalWorkspaceId })));
@@ -104,6 +107,7 @@ export function workspaceAccessTopics(store, deps = {}) {
             userId: row.userId,
             role: row.role,
             ...profiles.get(row.userId),
+            ...(sole && row.role === "owner" ? { soleOwner: true } : {}),
             isMe: row.userId === reader.userId,
             // The member row's clock: when it last changed, which is when they joined unless their role moved since.
             joinedAt: row.at,

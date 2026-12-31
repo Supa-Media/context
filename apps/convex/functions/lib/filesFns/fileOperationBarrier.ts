@@ -342,8 +342,9 @@ export async function runFileOperationHandler(
     .runQuery(internal.functions.billing.noteCap, { workspaceId: args.workspaceId })
     .catch(() => null);
   const encryptionLookup = managedEncryptionOption(ctx, args.workspaceId).catch(() => undefined);
-  // Keyed moves the tree draws already (`lib/nodes/moveBarrier.ts`); a failed read fails the operation.
-  const movesLookup = pendingMovesLookup(ctx, args.workspaceId);
+  // Pruning, search projection and signed-in reads need the move overlay. Writes resolve their own moves.
+  const movesLookup = args.operation.kind === "pruneIndex" || args.operation.kind === "projectIndex" || (args.actorUserId && (args.operation.kind === "read" || args.operation.kind === "readMany"))
+    ? pendingMovesLookup(ctx, args.workspaceId) : Promise.resolve([]);
 
   let credential: GatewayCredential | null;
   try {
@@ -395,8 +396,6 @@ export async function runFileOperationHandler(
     return await failForwardSync(ctx, args.operation.connectionId, refusal.data.code, refusal.data.message);
   }
 
-  // While staff have switched reads to the id copies, the app reads and saves through them as an AI client does.
-  const idLayout = await consoleIdLayoutHooks(ctx, args.workspaceId);
   // The plaintext credential below only constructs the stores. Never log it, return it
   // or pass it to fileOps, which receives the store alone.
   let store: FileStore;
@@ -434,13 +433,14 @@ export async function runFileOperationHandler(
       cell: args.operation.kind === "write" && args.operation.onlyCurrent === true,
     });
     announcement.factsInObject = routing.home === "object";
+    const { notesHome, notesBehind, notesBackfilledAt } = credential;
     store = storeForBinding(routing.credential(credential), undefined, {
       ...routing.options, fetchImpl: meter.wrap(timeoutFetch),
       noteCap,
       // The cap counts the tree's rows, never the bucket (`store/noteCap.js`).
       noteCount: async () => (await servedNoteCount(ctx, args.workspaceId))?.notes ?? null,
       managedEncryption,
-      idLayout,
+      idLayout: consoleIdLayoutHooks(ctx, args.workspaceId, { routing, readiness: { notesHome, notesBehind, notesBackfilledAt }, args, moves: movesLookup }),
       // Tex's notes, through the gateway (`lib/texStore.ts`).
       ...consoleTexRouting(ctx, args.workspaceId, landingChats.length === 0 ? {} : { ticketOwners: [`person:${args.workspaceId}`, ...landingChats.map((chat) => `chat:${chat}`)] }),
       texChats: landingChats,

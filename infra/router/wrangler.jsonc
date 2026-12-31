@@ -75,6 +75,9 @@
     // carrying the note reader (`src/noteReader.ts`); on when unset.
     // MCP_ENDPOINT — the gateway's MCP endpoint the note reader reads
     // through; unset means the app's own default.
+    // BING_SITE_VERIFICATION — Bing Webmaster Tools' code for the homepage
+    // (`src/bingVerification.ts`). `deploy-router.yml` passes it from the
+    // GitHub Actions variable of the same name; no tag when unset.
   },
 
   // The texting Worker, read for a chat's live view of its jobs

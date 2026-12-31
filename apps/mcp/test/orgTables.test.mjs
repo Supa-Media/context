@@ -14,11 +14,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { WorkspaceStore } from "../src/workspaceStore.js";
-import { orgAreasAsk, orgChart, orgChartFacts, seatsFromNotes } from "../src/workspaceStore/orgChart.js";
+import { orgAreasAsk, orgChart, seatsFromNotes } from "../src/workspaceStore/orgChart.js";
+import { orgChartFacts } from "../src/workspaceStore/orgChartFacts.js";
 import { seatsFromTables } from "../src/workspaceStore/orgTables.js";
 import { workspaceClient } from "../src/workspaceStore/api.js";
 import { noteProperties } from "../src/lists/properties.js";
-import { positionsFromNotes } from "../src/projects/positionsFromNotes.js";
+import { positionsFromNotes } from "../src/organization/positionsFromNotes.js";
 import { durableSqlite } from "./durableSqlite.mjs";
 
 const position = (pos, actor, more = "") => `---\npos: ${pos}\nkind: bot\ntitle: T ${pos}\nactor: ${actor}\nreports_to: lead\n${more}---\n# Position\n`;

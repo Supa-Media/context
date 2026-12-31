@@ -455,7 +455,7 @@ test("a cell, MCP and the note editor see the same workspace property in SQLite"
   const w = await world({ clientName: "ChatGPT" });
   const store = w.object.store;
   const { sql } = store;
-  store.objects = texObjects(sql, { together: savepoints(sql), project: (key, saved) => store.facts.projectBody(key, saved) });
+  store.objects = texObjects(sql, { together: savepoints(sql), project: (key, saved) => store.facts.bodySaved(key, saved) });
   store.facts = workspaceFacts(sql, store.objects);
   const path = "todo.md";
   const status = () => JSON.parse(sql.exec("SELECT props FROM ws_facts WHERE key = ?", TODO_KEY).toArray()[0].props).properties.status;
@@ -516,7 +516,7 @@ test("only the note ID selected in the list can receive the edit, even with iden
   const w = await world();
   const store = w.object.store;
   const { sql } = store;
-  store.objects = texObjects(sql, { together: savepoints(sql), project: (key, saved) => store.facts.projectBody(key, saved) });
+  store.objects = texObjects(sql, { together: savepoints(sql), project: (key, saved) => store.facts.bodySaved(key, saved) });
   store.facts = workspaceFacts(sql, store.objects);
   const path = "todo.md";
   const template = "---\nstatus: planned\n---\n# Task";
@@ -632,7 +632,7 @@ for (const client of ["app", "MCP"]) {
       Object.assign(w.env, { CONTEXT_NOTE_DATES: "on", CONTEXT_ORG_CORE: "on", CONTEXT_POSITION_NUMBERS: "on" });
       const store = w.object.store;
       const { sql } = store;
-      store.objects = texObjects(sql, { together: savepoints(sql), project: (key, saved) => store.facts.projectBody(key, saved) });
+      store.objects = texObjects(sql, { together: savepoints(sql), project: (key, saved) => store.facts.bodySaved(key, saved) });
       store.facts = workspaceFacts(sql, store.objects);
       const initial = "---\nstatus: ready\n" + field + "\ndate modified: 2020-01-01\n---\n# Plan\n[[brief]]\n";
       await store.objects.put(TODO_KEY, initial);

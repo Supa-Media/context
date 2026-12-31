@@ -87,7 +87,7 @@ async function rowsRead(asked, store, session, laps) {
   const privacy = await loadPrivacyState(store);
   laps.lap("rules");
   if (privacy.error) return json({ error: "unavailable" }, 503);
-  const { answer, refused } = await askMailRows(store, actorFor(session), asked, { scope: session.scope, rules: privacy.rules, overrides: privacy.overrides, names: session.grantedGroups }, { again: onceMore, ahead: takeRowsAhead(session) });
+  const { answer, refused } = await askMailRows(store, actorFor(session), asked, { scope: session.scope, rules: privacy.rules, overrides: privacy.overrides, names: session.grantedGroups }, { again: onceMore, ahead: takeRowsAhead(session), page: true });
   laps.lap("object");
   if (refused !== undefined) return json({ error: REFUSED[refused][0] }, REFUSED[refused][1]);
   // A close is offered only where one would be taken: to whoever may edit the note the thread is in.

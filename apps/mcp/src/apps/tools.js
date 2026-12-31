@@ -1,3 +1,4 @@
+import { registerUI } from "../../../../packages/sdk/ui.js";
 import { bundledApps } from "./catalog.js";
 
 // Bind shipped code by action ID. Nothing from the workspace selects a
@@ -6,19 +7,25 @@ export function registerApps(apps) {
   const tools = new Map();
   const nested = new Map();
   const ids = new Set();
+  const privateTools = [];
   const seen = new Set();
-  const plugins = apps.flatMap(({ manifest, description, offMeans, bindings, installation }) => {
+  for (const { manifest, bindings } of apps) {
     if (ids.has(manifest.id)) throw new Error("Duplicate app " + manifest.id);
     ids.add(manifest.id);
-    const names = manifest.actions.map(action => {
+    for (const action of manifest.actions) {
       const name = action.mcp.tool;
       if (seen.has(name)) throw new Error("Duplicate app tool " + name);
       seen.add(name);
       const binding = Object.hasOwn(bindings, action.id) && bindings[action.id];
       if (typeof binding?.schema !== "function") throw new Error("Unbound app tool " + name);
-      const tool = Object.freeze({ ...binding, name, app: manifest.id, action: action.id });
-      if (binding.carrier) {
-        if (binding.carrier !== "write_note" || action.permission !== "notes.write") throw new Error("Invalid app carrier");
+      const { carrier, tier, family } = action.mcp;
+      if (!family) throw new Error("Missing app family " + name);
+      if (tier === "private") privateTools.push(name);
+      const tool = Object.freeze({
+        schema: binding.schema, name, app: manifest.id, action: action.id, permission: action.permission, carrier, tier, family,
+      });
+      if (carrier) {
+        if (carrier !== "write_note" || action.permission !== "notes.write") throw new Error("Invalid app carrier");
         nested.set(name, tool);
       } else {
         const schema = tool.schema();
@@ -27,17 +34,12 @@ export function registerApps(apps) {
         }
         tools.set(name, tool);
       }
-      return name;
-    });
-    return [
-      { id: "app-" + manifest.id, name: manifest.name, version: manifest.version,
-        surfaces: ["Console", "Connected assistants"], ...installation },
-      { id: manifest.id, name: manifest.name + " tools", version: manifest.version,
-        tools: names, description, surfaces: ["Connected assistants"], offMeans },
-    ];
-  });
+    }
+  }
+  const plugins = registerUI(apps.map(app => app.manifest)).settings;
   return {
     appPlugins: plugins,
+    privateAppTools: Object.freeze(privateTools),
     appToolDefinitions: () => Array.from(tools.values(), tool => tool.schema()),
     nestedFields: carrier => Object.fromEntries(Array.from(nested.values()).filter(tool => tool.carrier === carrier)
       .map(tool => [tool.name, tool.schema()])),
@@ -60,4 +62,4 @@ export function registerApps(apps) {
   };
 }
 
-export const { appPlugins, appToolDefinitions, nestedFields, appTool, withoutDisabledFields } = registerApps(bundledApps);
+export const { privateAppTools, appPlugins, appToolDefinitions, nestedFields, appTool, withoutDisabledFields } = registerApps(bundledApps);

@@ -8,7 +8,7 @@
  *                                              fits now
  *
  * A rule is a note (`asks/ruleNote.js`) and is saved by the same act as any note (`toolWriteNote`), so who may write
- * one is what `projects/positionMemory.js` says of a position's records, and its history, undo and audit are a note's.
+ * one is what `organization/positionMemory.js` says of a position's records, and its history, undo and audit are a note's.
  * Taking a rule away is archiving its note, or `on: false`.
  */
 

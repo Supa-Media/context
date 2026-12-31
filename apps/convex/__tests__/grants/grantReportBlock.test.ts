@@ -18,7 +18,9 @@
  *  - keep a row if any grant on it is blocked (`&&` for `||` in the per-row
  *    fold): "a note someone else also granted stays open" fails;
  *  - resolve a grant target without `outsiderGrantsFor` (any note id in the
- *    workspace): "a note id the caller holds no grant on" fails.
+ *    workspace): "a note id the caller holds no grant on" fails;
+ *  - drop the `copyStale` guard in `resolveReportTarget`: "a stopped copy
+ *    resolves no grant to report or block" fails.
  */
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
@@ -26,6 +28,7 @@ import { api } from "../../_generated/api";
 import type { Id } from "../../_generated/dataModel";
 import { asUser, captureError, errorCode } from "../fixtures.helpers";
 import { noteIdOf, PLAN, PLAN_MARKER, readByNoteId, refusalOf, SALARIES, setListFor, world, type World } from "./outsider.helpers";
+import { putOnObject, stopTreeCopy } from "../treeCopyStop.helpers";
 import { nodeAt as treeNodeAt } from "../../functions/lib/nodes/paths";
 
 vi.setConfig({ testTimeout: 30_000 });
@@ -117,6 +120,25 @@ describe("a grant is reported by its note id", () => {
     // A member reporting a note the members can read is not an outsider's grant either.
     await reportGrant(w, w.bob, w.ws, await noteIdOf(w, PLAN));
     expect(sent[4]).toContain('"resolved":"no"');
+  });
+});
+
+describe("a stopped copy resolves no grant to report or block", () => {
+  test("a stopped copy resolves no grant to report or block", async () => {
+    const w = await reportingWorld();
+    await setListFor(w, PLAN, [{ kind: "user", userId: w.kola, role: "view" }]);
+    const noteId = await noteIdOf(w, PLAN);
+    await putOnObject(w.t, w.ws);
+    await stopTreeCopy(w.t);
+
+    await reportGrant(w, w.kola, w.ws, noteId, true);
+
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toContain('"resolved":"no"');
+    const rows = await w.t.run((ctx) => ctx.db.query("contentReports").collect());
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ kind: "grant", resolved: false });
+    expect(await w.t.run((ctx) => ctx.db.query("userBlocks").collect())).toEqual([]);
   });
 });
 

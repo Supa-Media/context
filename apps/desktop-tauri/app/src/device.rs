@@ -1,22 +1,20 @@
 //! Mac-only, separate from the cloud window and its bridge. No HTTP server.
 use crate::{dialogs, shell::Shell};
+use context_device_link::{Selection, Shares};
 use context_engine::device::Device;
 use serde_json::{json, Value};
-use std::{
-    borrow::Cow,
-    sync::{Arc, Mutex},
-};
+use std::sync::{Arc, Mutex};
 use tauri::{
-    http::{Request, Response},
     ipc::CapabilityBuilder,
     webview::{NewWindowResponse, PermissionResponse},
     Manager, WebviewUrl, WebviewWindowBuilder,
 };
 
 const LABEL: &str = "device-workspaces";
-const URL: &str = "app://device/";
+const URL: &str = "tauri://localhost/";
 
 pub fn install(shell: &Shell) -> tauri::Result<()> {
+    shell.app.manage(Shares::default());
     shell.app.manage(Mutex::new(Device::new(
         shell.data_dir.join("device-workspaces"),
     )));
@@ -29,15 +27,25 @@ pub fn install(shell: &Shell) -> tauri::Result<()> {
 }
 
 pub fn show(shell: &Arc<Shell>) {
-    if let Some(window) = shell.app.get_webview_window(LABEL) {
-        let _ = window.unminimize();
-        let _ = window.show();
-        let _ = window.set_focus();
-        return;
+    if try_show(shell).is_err() {
+        dialogs::tell(
+            shell,
+            dialogs::Words {
+                title: "Couldn’t open local workspaces",
+                detail: "Restart Context and try again.",
+            },
+        );
     }
-    let url = url::Url::parse(URL).expect("constant app URL");
+}
+
+pub fn try_show(shell: &Arc<Shell>) -> tauri::Result<()> {
+    if let Some(window) = shell.app.get_webview_window(LABEL) {
+        window.unminimize()?;
+        window.show()?;
+        return window.set_focus();
+    }
     let (x, y) = context_desktop_bridge::window::TRAFFIC_LIGHTS;
-    let opened = WebviewWindowBuilder::new(&shell.app, LABEL, WebviewUrl::External(url))
+    let window = WebviewWindowBuilder::new(&shell.app, LABEL, WebviewUrl::App("index.html".into()))
         .title("On this Mac")
         .inner_size(1100., 780.)
         .min_inner_size(940., 560.)
@@ -53,63 +61,19 @@ pub fn show(shell: &Arc<Shell>) {
         .on_new_window(|_, _| NewWindowResponse::Deny)
         .on_permission_request(|_, _| PermissionResponse::Deny)
         .on_download(|_, _| false)
-        .build();
-    if let Ok(window) = opened {
-        let _ = crate::window::no_screen_capture(&window);
-        let held = shell.clone();
-        window.on_window_event(move |event| {
-            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                api.prevent_close();
-                finish(&held, Finish::Close);
-            }
-        });
-    } else {
-        dialogs::tell(
-            shell,
-            dialogs::Words {
-                title: "Couldn’t open local workspaces",
-                detail: "Restart Context and try again.",
-            },
-        );
-    }
-}
-
-pub fn serve(
-    shell: Option<&Shell>,
-    label: &str,
-    request: &Request<Vec<u8>>,
-) -> Response<Cow<'static, [u8]>> {
-    let asset = || {
-        if label != LABEL || request.uri().host() != Some("device") || request.method() != "GET" {
-            return None;
+        .build()?;
+    let _ = crate::window::no_screen_capture(&window);
+    let held = shell.clone();
+    window.on_window_event(move |event| {
+        if let tauri::WindowEvent::Destroyed = event {
+            held.app.state::<Shares>().clear();
         }
-        let path = request.uri().path();
-        let (file, mime) = match path {
-            "/" => ("index.html", "text/html; charset=utf-8"),
-            "/main.js" => ("main.js", "text/javascript"),
-            "/main.css" | "/libron.css" | "/context-fonts.css" => (&path[1..], "text/css"),
-            "/spelling/en-US.aff"
-            | "/spelling/en-US.dic"
-            | "/spelling/en-GB.aff"
-            | "/spelling/en-GB.dic" => (&path[1..], "text/plain"),
-            p if p.ends_with(".woff2") && !p[1..].contains('/') => (&p[1..], "font/woff2"),
-            _ => return None,
-        };
-        let root = shell?.app.path().resource_dir().ok()?.join("device");
-        Some((std::fs::read(root.join(file)).ok()?, mime))
-    };
-    let (status, body, mime) = match asset() {
-        Some((body, mime)) => (200, body, mime),
-        None => (
-            404,
-            b"Local workspace files unavailable.".to_vec(),
-            "text/plain",
-        ),
-    };
-    Response::builder().status(status).header("content-type",mime)
-      .header("cache-control","no-store")
-      .header("content-security-policy","default-src 'none'; script-src 'self'; connect-src 'self' ipc:; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
-      .body(Cow::Owned(body)).expect("constant headers")
+        if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+            api.prevent_close();
+            finish(&held, Finish::Close);
+        }
+    });
+    Ok(())
 }
 
 #[tauri::command]
@@ -125,6 +89,33 @@ pub async fn device_request(
         return Err(413);
     }
     let shell = Shell::of(webview.app_handle()).ok_or(503u16)?;
+    // No network activity on startup, catalog, device edits or status reads.
+    // A sharing request originates only in this isolated local window.
+    let shares = shell.app.state::<Shares>();
+    match op.as_str() {
+        "shareStatus" => return Ok(shares.status(args["id"].as_str().ok_or(400u16)?)),
+        "stopSharing" => {
+            shares.stop(args["id"].as_str().ok_or(400u16)?);
+            return Ok(json!({"state":"off"}));
+        }
+        "shareAudience" => return shares.audience(shell.connection.as_ref()).await,
+        "startSharing" => {
+            let selection: Selection = serde_json::from_value(args).map_err(|_| 400u16)?;
+            let active = shell.app.get_webview_window(LABEL).ok_or(403u16)?;
+            if !active.is_focused().unwrap_or(false) {
+                return Err(403);
+            }
+            let db = shell
+                .app
+                .state::<Mutex<Device>>()
+                .lock()
+                .map_err(|_| 503u16)?
+                .writer(&selection.id)
+                .map_err(|_| 400u16)?;
+            return shares.start(shell.connection.clone(), db, selection);
+        }
+        _ => {}
+    }
     let source = if op == "import" {
         let picked = dialogs::on_main(&shell, |shell| {
             let mut picker = rfd::AsyncFileDialog::new()

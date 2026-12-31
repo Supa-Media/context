@@ -12,6 +12,9 @@
  * minute sweep picks up any workspace whose entries wait longer than that.
  */
 
+import { RETRY_MS as ACCESS_RETRY_MS } from "./accessObjectPush";
+import { MARK_TTL_MS } from "./lib/rowWatch/markRules";
+import { UNMARKED_KEPT_MS } from "./workspaceObjectMarks";
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
@@ -239,16 +242,47 @@ export const stale = internalQuery({
   },
 });
 
-/** The minute sweep (`crons.ts`). */
-export const sweep = internalAction({
+/**
+ * Keep the common idle minute to one transaction. Bound each probe independently:
+ * even a large outbox row must leave room for the other queue. When a probe fills,
+ * let the original sweep handle that queue beyond the initial probe.
+ */
+export const sweep = internalMutation({
   args: {},
   returns: v.null(),
   handler: async (ctx) => {
-    for (const workspaceId of await ctx.runQuery(internal.functions.workspaceObjectPush.stale, { before: Date.now() - RETRY_MS })) {
+    const now = Date.now();
+    const limit = 4;
+    const access = await ctx.db.query("accessObjectOutbox").take(limit);
+    if (access.length === limit) {
+      await ctx.scheduler.runAfter(0, internal.functions.accessObjectPush.sweep, {});
+    } else {
+      const due = access.filter(entry => entry.sharedRetry !== "parked" && entry.at < now - 2 * ACCESS_RETRY_MS);
+      for (const workspaceId of new Set(due.map(entry => entry.workspaceId))) {
+        await ctx.scheduler.runAfter(0, internal.functions.accessObjectPush.drain, { workspaceId });
+      }
+    }
+    const rows = await ctx.db.query("workspaceObjectOutbox").take(limit);
+    const marks = await ctx.db.query("workspaceObjectMarks").take(limit);
+    if (rows.length === limit || marks.length === limit) {
+      // The full row sweep also prunes both kinds of marks.
+      await ctx.scheduler.runAfter(0, internal.functions.accessObjectPush.sweep, { rows: true });
+      return null;
+    }
+    const due = new Set(rows.filter(entry => entry.at < now - RETRY_MS).map(entry => entry.workspaceId));
+    for (const mark of marks) {
+      if (mark.doneAt !== undefined) {
+        if (mark.doneAt < now - RETRY_MS) due.add(mark.workspaceId);
+      } else if (mark.openedAt < now - MARK_TTL_MS) {
+        await ctx.db.delete(mark._id);
+      }
+    }
+    for (const workspaceId of due) {
       await ctx.scheduler.runAfter(0, internal.functions.workspaceObjectPush.drain, { workspaceId });
     }
-    await ctx.runMutation(internal.functions.workspaceObjectMarks.prune, { now: Date.now() });
-    await ctx.runMutation(internal.functions.workspaceObjectMarks.pruneUnmarked, { now: Date.now() });
+    const expired = await ctx.db.query("workspaceObjectUnmarked")
+      .withIndex("by_at", q => q.lt("at", now - UNMARKED_KEPT_MS)).first();
+    if (expired) await ctx.scheduler.runAfter(0, internal.functions.workspaceObjectMarks.pruneUnmarked, { now });
     return null;
   },
 });

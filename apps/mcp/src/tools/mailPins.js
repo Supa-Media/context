@@ -9,6 +9,9 @@
  *
  * `{ op: "mute" | "unmute", chat }`, or with `note` and `thread` for one thread, keeps it from showing as unread for the
  * person (`workspaceStore/mailRows/mute.js`), as Mute on the page does.
+ *
+ * `{ op: "later" | "archive" | "bring_back", note, thread, until? }` puts one open thread aside for the person alone, until
+ * a time or until somebody writes, or brings it back (`workspaceStore/mailRows/later.js`), as its row on the page does.
  */
 
 import { readerOf } from "../mail/rowsRead.js";
@@ -20,7 +23,8 @@ import { toolError, toolText } from "./results.js";
 
 const BUSY = "The workspace could not answer just now. List the pins before trying again.";
 const SAY = {
-  invalid: "list takes nothing else; pin and unpin take chat, and pin a section of up to 40 letters; mark_unread and mark_read take note and thread; mute and unmute take chat, or note and thread.",
+  invalid: "list takes nothing else; pin and unpin take chat, and pin a section of up to 40 letters; mark_unread and mark_read take note and thread; mute and unmute take chat, or note and thread; archive and bring_back take note and thread, and later until as well.",
+  until: 'until is a time from now to a year on with its offset, like "2026-12-25T09:00:00-05:00".',
   no_thread: "No thread like that in a mail note they can open: pass the note's path and the thread's id, like t_8f2a.",
   not_found: 'No chat like that here: pass a position ("pos-4"), a person\'s @handle, a bot\'s mail name, or a mail note\'s path.',
   full: "They have 100 pinned and in sections already: take one out first, with unpin.",
@@ -34,8 +38,10 @@ export async function toolMailPins(store, scope, rules, overrides, args) {
   if (store?.actor?.groupChat === true) return toolError("A group chat has no pinned chats of its own.");
   const reader = objectReader(store?.objectReading ?? {});
   if (reader === null || reader.judged.audience !== "member" || reader.judged.setupRead) return toolError("This connection can't pin chats here.");
-  if (args.op === "mark_unread" || args.op === "mark_read") return await mark(store, reader, [scope, rules, overrides], args);
-  if (args.op === "mute" || args.op === "unmute") return await mute(store, reader, [scope, rules, overrides], args);
+  if (args.until === undefined && (args.op === "mark_unread" || args.op === "mark_read")) return await mark(store, reader, [scope, rules, overrides], args);
+  if (args.until === undefined && (args.op === "mute" || args.op === "unmute")) return await mute(store, reader, [scope, rules, overrides], args);
+  if (args.op === "later" || args.op === "archive" || args.op === "bring_back") return await aside(store, reader, [scope, rules, overrides], args);
+  if (args.until !== undefined) return toolError(SAY.invalid);
   if ((args.section !== undefined && args.op !== "pin") || args.note !== undefined || args.thread !== undefined) return toolError(SAY.invalid);
   const { handles } = readerOf(store.actor, reader.workspaceId);
   const answer = await reader.client.mailRows.pin({ op: args.op, ...(args.chat === undefined ? {} : { chat: args.chat }), ...(args.section === undefined ? {} : { section: args.section }), handles, ...reader.judged }).catch(() => null);
@@ -78,4 +84,22 @@ async function mute(store, reader, rules, args) {
   if (answer === null || reader.settledBehind(answer) || answer.served !== true) return toolError(BUSY);
   if (answer.ok !== true) return toolError(one ? SAY.not_found : SAY.no_thread);
   return toolText(JSON.stringify({ ...(one ? { chat } : { note, thread }), muted: op === "mute" }));
+}
+
+/** A time says its own zone, so nobody's nine in the morning is read as another's. */
+const OFFSET = /T.*(?:Z|[+-]\d\d:\d\d)$/i;
+
+/** One open thread put aside for the person, or brought back. Whoever it waits on still has it. */
+async function aside(store, reader, rules, args) {
+  const { op, note, thread, until } = args;
+  if ((op === "later") !== (until !== undefined)) return toolError(SAY.invalid);
+  const at = op === "later" ? Date.parse(until) : op === "archive" ? "reply" : null;
+  if (op === "later" && !(Number.isFinite(at) && OFFSET.test(until))) return toolError(SAY.until);
+  const { id, no } = await threadOf(store, reader, rules, args);
+  if (no !== undefined) return no;
+  const { handles } = readerOf(store.actor, reader.workspaceId);
+  const answer = await reader.client.mailRows.later({ threads: [id], until: at, handles, ...reader.judged }).catch(() => null);
+  if (answer === null || reader.settledBehind(answer) || answer.served !== true) return toolError(BUSY);
+  if (answer.ok !== true) return toolError(answer.error === "invalid" ? SAY.until : SAY.no_thread);
+  return toolText(JSON.stringify({ note, thread, ...(op === "later" ? { until: new Date(at).toISOString() } : { archived: op === "archive" }) }));
 }

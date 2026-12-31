@@ -33,7 +33,7 @@ export function askRowsAhead(session, env, asked) {
   }
   const reader = objectReader({ client, home: HOMES.OBJECT, scope: session.scope, names: session.grantedGroups, workspaceId: session.workspaceId, userId: session.actorUserId });
   if (reader === null) return;
-  const fields = rowsFields(asked, actorFor(session), reader);
+  const fields = rowsFields(asked, actorFor(session), reader, true);
   if (fields === null) return;
   // A failed one is null, and is asked again as if it had never gone out.
   held.set(session, { workspaceId: session.workspaceId, fields: JSON.stringify(fields), answer: reader.client.mailRows.ask(fields).catch(() => null) });

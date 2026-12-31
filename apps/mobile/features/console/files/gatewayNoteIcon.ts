@@ -5,9 +5,9 @@ import { dataUrlFor } from "./imageBytes";
 type Token = Parameters<typeof liveFiles>[0]["token"];
 
 /** What a workspace's notes name, pictures and files, read through the note. `null` with no gateway to ask. */
-export function noteFiles(endpoint: string, token: Token) {
+export function noteFiles(endpoint: string, token: Token, onRefused?: () => void) {
   const origin = gatewayOriginFrom(endpoint);
-  return origin === null ? null : liveFiles({ url: `${origin}/files/attachment`, token });
+  return origin === null ? null : liveFiles({ url: `${origin}/files/attachment`, token, onRefused });
 }
 
 // The gateway that holds the live note checks the reader's access and that

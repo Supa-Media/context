@@ -13,12 +13,15 @@ const TYPED = new RegExp(`>\\s*${MARK}\\s*</|\\?\\s*"${MARK}"|(?:label|action)="
 const LEFT_OUT = /^(admin|landing|e2e|home\/cast|agentSetup\/ui\/Illustrations)/;
 
 const root = join(__dirname, "..", "features");
+const roots = [root, join(__dirname, "../../../packages/projects/screens")];
 
 describe("marks are drawn, never typed", () => {
   it("no screen types an arrow, a tick or a cross", () => {
-    const typed = readdirSync(root, { recursive: true, encoding: "utf8" })
-      .filter((file) => file.endsWith(".tsx") && !LEFT_OUT.test(file))
-      .filter((file) => TYPED.test(readFileSync(join(root, file), "utf8")));
+    const typed = roots.flatMap((from) =>
+      readdirSync(from, { recursive: true, encoding: "utf8" })
+        .filter((file) => file.endsWith(".tsx") && !(from === root && LEFT_OUT.test(file)))
+        .filter((file) => TYPED.test(readFileSync(join(from, file), "utf8"))),
+    );
     expect(typed).toEqual([]);
   });
 

@@ -36,6 +36,7 @@ import { BrowseShareDialog } from "./browsePane/BrowseShareDialog";
 import { DocumentSurface } from "./browsePane/DocumentSurface";
 import type { BrowsePaneProps } from "./browsePane/props";
 import { makeStyles } from "./browsePane/styles";
+import { useFirstNote } from "./browsePane/useFirstNote";
 import { useBrowseNotices } from "./browsePane/useBrowseNotices";
 import { useFolderListing } from "./browsePane/useFolderListing";
 import { ListingMenu } from "./browsePane/ListingMenu";
@@ -48,6 +49,7 @@ import {
   subscribePageCache,
 } from "../files/folderPage/pageCache";
 import { preloadAreas } from "../files/folderPage/areas/preloadAreas";
+import { projectList } from "../plugins/appViews";
 import { appInstalled } from "../plugins/contextPlugins";
 import { areasFolderNow, inProjectsNow } from "../files/jobIcons/jobFoldersNow";
 import { absentDataFolderEntry } from "../files/data/absentDataFolder";
@@ -253,7 +255,7 @@ export function BrowsePane({
     target !== null &&
     target.kind === "folder" &&
     classifyCommsPath(target.path) === null &&
-    (!inProjectsNow(target.path) || appInstalled(data.contextPlugins, "projects")) &&
+    (!inProjectsNow(target.path) || (projectList !== undefined && appInstalled(data.contextPlugins, projectList.app))) &&
     !folderPageReady(folderLists, target.path);
   const pendingFolder = folderPending && target !== null ? target.path : null;
   useEffect(() => {
@@ -312,7 +314,7 @@ export function BrowsePane({
   const olderEdits = files.olderEdits?.open == null ? null : files.olderEdits;
 
   const {
-    noBucket,
+    noStorage,
     setup,
     layingOut,
     storageMigration,
@@ -320,8 +322,6 @@ export function BrowsePane({
     intro,
     introAnswer,
     introVisible,
-    setDismissedMoves,
-    moveNotices,
     hasNotice,
   } = useBrowseNotices({
     data,
@@ -338,6 +338,7 @@ export function BrowsePane({
   const mailPage = useMailRoute()?.open === true;
   const orgPage = useOrgRoute()?.open === true;
   const meetingPage = (useMeetingRoute()?.at ?? null) !== null;
+  useFirstNote({ data, files, current, pageOpen: pendingNote != null || mapPage || mailPage || orgPage || meetingPage });
 
   /**
    * What this pane has to say about the note, above it.
@@ -363,9 +364,6 @@ export function BrowsePane({
       introVisible={introVisible}
       intro={intro}
       introAnswer={introAnswer}
-      noBucket={noBucket}
-      moveNotices={moveNotices}
-      setDismissedMoves={setDismissedMoves}
       storageMigration={storageMigration}
       missingFolders={missingFolders}
       onNote={selected?.kind === "file"}
@@ -449,6 +447,7 @@ export function BrowsePane({
       noteEncryption={noteEncryption}
       notices={notices}
       layingOut={layingOut}
+      noStorage={noStorage ? { onConnect: onOpenSettings && (() => onOpenSettings("storage")) } : null}
       onNavigate={onNavigate}
       holding={holding}
     />
@@ -611,7 +610,7 @@ export function BrowsePane({
             fill={mapPage || mailPage || orgPage || meetingPage || drawingPage}
             flush={writtenNote}
             centred={didntOpen !== null}
-            grows={layingOut !== null}
+            grows={layingOut !== null || (noStorage && compact)}
             noteComing={noteComing}
             topPage={homeView === "folders" ? FOLDERS_PAGE : ""}
             home={

@@ -29,6 +29,7 @@ import { clampAt, entryOf, noteEntryValidator, type NoteEntry } from "./lib/note
 import { nodeAt } from "./lib/noteIds/state";
 import { isTexKeyFor, texHomesFor } from "./lib/noteIds/texHome";
 import { canonicalJobPath } from "./lib/nodes/folderJobs";
+import { copyStale } from "./lib/nodes/treeCopyStop";
 import { movingRowMoves, throughRowMoves } from "./lib/nodes/rowMoveChunks";
 import { markNestedSiteWrite } from "./lib/websites/routeChangeAt";
 import type { DatabaseReader } from "../_generated/server";
@@ -59,14 +60,18 @@ const adoptResultValidator = v.union(
  * (2026-10-22), and the gateway refuses an answer without it. INTERNAL.
  */
 export const notesFor = internalQuery({
-  args: { workspaceId: v.id("workspaces"), paths: v.array(v.string()) },
+  args: { workspaceId: v.id("workspaces"), paths: v.array(v.string()), requireCurrentCopy: v.optional(v.boolean()) },
   returns: v.object({
     keyed: v.boolean(),
     notes: v.array(noteEntryValidator),
     /** Paths with no live note whose new note would be kept in Tex's Durable Object (`texHome.ts`), with its owner. */
     texHomes: v.array(v.object({ path: v.string(), owner: v.string() })),
   }),
-  handler: async (ctx, { workspaceId, paths }) => await notesForPaths(ctx, workspaceId, paths),
+  handler: async (ctx, { workspaceId, paths, requireCurrentCopy }) => {
+    // A pending move may need the overlay. Check the copy in the same snapshot as the rows.
+    if (requireCurrentCopy && await copyStale(ctx, workspaceId)) throw new Error("Workspace is updating. Try again shortly.");
+    return await notesForPaths(ctx, workspaceId, paths);
+  },
 });
 
 /** `notesFor`'s answer, shared with `/gateway/note-ids/lookup`'s one query (`noteIdsLookup.ts`). */

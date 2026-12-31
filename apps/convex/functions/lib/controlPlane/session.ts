@@ -26,6 +26,7 @@ import {
   type RunGrantInfo,
 } from "./liveGrants";
 import { TEX_MACHINE_RUN_CLIENT_ID } from "../texMachineRules";
+import { isDesktopShellClient } from "../machineGrant";
 import { askerOf } from "../textGroupReach";
 import { resolveHelperGrant, type HelperInfo } from "./helperGrants";
 import { resolveSeatRunGrant, seatRunScopes, seatRunWorkspaces, type SeatRunGrant } from "./seatRunGrants";
@@ -144,6 +145,15 @@ export const resolveGrantByAccessTokenReturns = v.union(
      * changes.
      */
     clientName: v.union(v.string(), v.null()),
+    /**
+     * The registered client behind this grant is the desktop shell that may
+     * host a local workspace (`isDesktopShellClient`): the shell's software id
+     * or name and only loopback redirect URIs, the same verdict the person
+     * object's connection row keeps as `machine`. Present only when true; the
+     * gateway refuses `/device-workspace/audience` and `/device-workspace/socket`
+     * without it, so an older control plane fails closed.
+     */
+    clientDesktopShell: v.optional(v.literal(true)),
     actorUserId: v.id("users"),
     scopes: v.array(v.string()),
     expiresAt: v.number(),
@@ -322,6 +332,11 @@ async function resolveGrant(
       clientId: live.run ? TEX_MACHINE_RUN_CLIENT_ID : live.grant.clientId,
       // A helper is named as its bot's sub-agent wherever its client's name is shown ("Claude via Grok Bot").
       clientName: live.run ? "Tex on your computer" : live.helper ? `${live.helper.name} via ${live.helper.botName}` : (client?.clientName ?? null),
+      // Device hosting is the desktop shell's own capability: its registered
+      // client and a grant that is not a run or a bot's helper.
+      ...(!live.run && !live.helper && client !== null && isDesktopShellClient(client)
+        ? { clientDesktopShell: true as const }
+        : {}),
       actorUserId: live.grant.userId,
       scopes: live.grant.scopes,
       expiresAt: live.run ? live.run.expiresAt : live.helper ? live.helper.expiresAt : (live.grant.accessTokenExpiresAt as number),

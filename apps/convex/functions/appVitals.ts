@@ -9,6 +9,8 @@
  * what the gateway's hourly usage run reads (`/gateway/usage/export`) into the owners-only `app.csv` sheet.
  */
 
+import { pruneFailures } from "./mcpToolFailures";
+import { prunePersonDays } from "./usagePeople";
 import { v } from "convex/values";
 import type { Id } from "../_generated/dataModel";
 import { internalQuery } from "../_generated/server";
@@ -63,9 +65,14 @@ export const report = mutation({
 
 /** Rows past their retention, a batch at a time (`crons.ts`). */
 export const prune = internalMutation({
-  args: { at: v.optional(v.number()) },
+  args: { at: v.optional(v.number()), includeReports: v.optional(v.boolean()) },
   handler: async (ctx, args) => {
-    const cutoff = (args.at ?? Date.now()) - VITALS_RETENTION_DAYS * DAY_MS;
+    const now = args.at ?? Date.now();
+    if (args.includeReports) {
+      await pruneFailures(ctx, now);
+      await prunePersonDays(ctx, now);
+    }
+    const cutoff = now - VITALS_RETENTION_DAYS * DAY_MS;
     const old = await ctx.db
       .query("appVitals")
       .withIndex("by_at", (q) => q.lt("at", cutoff))

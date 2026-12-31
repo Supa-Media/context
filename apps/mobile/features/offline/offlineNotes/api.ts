@@ -70,7 +70,7 @@ import { newOpId } from "./reconcile";
 import { PERSIST_DEBOUNCE_MS, type OfflineNotes } from "./contract";
 
 /** The workspace a waiting draft was typed in, which may not be the one open when it is written. */
-const draftHome = new WeakMap<Draft, string>();
+export const draftHome = new WeakMap<Draft, string>();
 
 /** Everything the object below closes over, from the render that builds it. */
 export interface OfflineNotesInputs {
@@ -147,10 +147,12 @@ export function buildOfflineNotesApi({
     `localStorage` per character is a typing experience. The bound on what a
     crash costs is `PERSIST_DEBOUNCE_MS` of typing.
   */
+  /** Whether a waiting draft is this workspace's: work begun in one can finish while another is open. */
+  const isHere = (draft: Draft) => (draftHome.get(draft) ?? workspace) === workspace;
   const writeDraftDown = (draft: Draft): void => {
     // One note waits at a time: another note's words are written now rather than replaced (SUPA-391).
     const waiting = draftPending.current;
-    if (waiting !== null && waiting.path !== draft.path && typing()) {
+    if (waiting !== null && (waiting.path !== draft.path || !isHere(waiting)) && typing()) {
       void putDraft(store, draftHome.get(waiting) ?? workspace, waiting).catch(() => {});
     }
     draftHome.set(draft, workspace);
@@ -162,7 +164,7 @@ export function buildOfflineNotesApi({
       draftPending.current = null;
       // The gap this closes is the most ordinary sequence in the product:
       // type a word, press sign out. Checked when the timer fires.
-      if (latest !== null && typing()) void putDraft(store, workspace, latest).catch(() => {});
+      if (latest !== null && typing()) void putDraft(store, draftHome.get(latest) ?? workspace, latest).catch(() => {});
     }, PERSIST_DEBOUNCE_MS);
   };
   const stillMine = () => mine() && maySend(store);
@@ -313,6 +315,8 @@ export function buildOfflineNotesApi({
     },
 
     keptNewNotes: async () => (workspaceId === null || !maySend(store) ? [] : neverStoredDrafts(store, workspace)),
+    unsentDrafts: async () =>
+      workspaceId === null || !maySend(store) ? [] : (await draftsWithWords(store, workspace)).filter((draft) => draft.unsent === true),
     draftPaths: async () => {
       if (workspaceId === null || !maySend(store)) return [];
       const drafts = await draftsWithWords(store, workspace);
@@ -364,12 +368,32 @@ export function buildOfflineNotesApi({
       if (workspaceId === null) return;
       writeDraftDown(draft);
     },
+    maySave: () => stillMine(),
+    keepUnsent: async (draft) => {
+      if (workspaceId === null || !typing()) return null;
+      const waiting = draftPending.current;
+      const mine = waiting?.path === draft.path && (draftHome.get(waiting) ?? workspace) === workspace ? waiting : null;
+      const there = mine ?? (await getDraft(store, workspace, draft.path).catch(() => null));
+      // The note's draft holds all that was typed, which can be more than the save that failed was carrying.
+      const more = there !== null && there.text !== draft.text && there.unsent !== true;
+      if (more && there.baseEtag !== draft.baseEtag) return null;
+      // Signing out can have begun, and cleared this device, meanwhile.
+      if (!typing()) return null;
+      const kept: Draft = { ...draft, text: more ? there.text : draft.text, unsent: true };
+      draftHome.set(kept, workspace);
+      if (mine !== null && draftPending.current === mine) draftPending.current = kept;
+      await putDraft(store, workspace, kept).catch(() => {});
+      return kept.text;
+    },
     storeDraft: async (draft) => {
       // Refused rather than skipped: the caller removes the other copy once this answers.
       const cannot = "This device can't keep a draft right now.";
       if (workspaceId === null) throw new Error(cannot);
       // Looked at first: a name with other words is taken whether or not this device may write.
-      const there = await getDraft(store, workspace, draft.path);
+      // The newest typing may not be written down yet.
+      const waiting = draftPending.current;
+      const mine = waiting?.path === draft.path && (draftHome.get(waiting) ?? workspace) === workspace ? waiting : null;
+      const there = mine ?? (await getDraft(store, workspace, draft.path));
       const queued = find(outboxRef.current, draft.path);
       if (queued !== undefined || (there !== null && there.text !== draft.text && holdsWords(there))) {
         throw new NameTaken("Other words are kept under that name.");
@@ -381,16 +405,17 @@ export function buildOfflineNotesApi({
       if (workspaceId === null) return;
       // Cancel anything still in flight for this note first, or the debounced
       // write lands a second after the clear and resurrects it.
-      if (draftPending.current?.path === path) draftPending.current = null;
+      if (draftPending.current?.path === path && isHere(draftPending.current)) draftPending.current = null;
       void clearDraft(store, workspace, path).catch(() => {});
     },
     settleDraft: ({ path, written, base, newer }) => {
       if (workspaceId === null) return;
-      const waiting = draftPending.current;
+      const waiting = draftPending.current !== null && isHere(draftPending.current) ? draftPending.current : null;
       // Typing since the save left, not yet written down: it stays on its way
       // to the device, on top of the version it now sits on.
       if (waiting !== null && waiting.path === path && waiting.text !== written) {
         draftPending.current = { ...waiting, baseEtag: base };
+        draftHome.set(draftPending.current, workspace);
         return;
       }
       if (newer !== undefined && newer !== written) {

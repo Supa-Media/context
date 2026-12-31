@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { MAX_ASKS } from "../../../apps/mcp/src/projects/orgSim/engine.js";
+import { MAX_ASKS } from "../../../apps/mcp/src/organization/orgSim/engine.js";
 import { START, WARM_DAYS, joined, limitsOf, measure, monthOf, sampled, summaryOf, workloadOf } from "../sim/join.mjs";
 import { ASSUMED, BOTS, CLOSENESS, MEASURED, ORGANIZATION, POLICY_CHANGES, PRACTICE, QUALITY, TIMED } from "../sim/org.mjs";
 import { asPractised } from "../sim/closing.mjs";

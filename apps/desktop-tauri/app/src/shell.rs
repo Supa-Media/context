@@ -214,6 +214,12 @@ impl Shell {
 
     /// The grant changed: tell the page, the menu bar and the queue.
     pub fn connection_moved(self: &Arc<Self>) {
+        #[cfg(target_os = "macos")]
+        if let Some(shares) = self.app.try_state::<context_device_link::Shares>() {
+            shares.retain_owner(context_connection::TokenSource::owner(
+                self.connection.as_ref(),
+            ));
+        }
         let view = self.services().connection.view();
         self.emit(BridgeEvent::Connection(view));
         self.services().meetings.drain();

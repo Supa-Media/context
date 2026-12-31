@@ -1,4 +1,4 @@
-import { CreateWorkspaceScreen } from "../../../features/workspace/CreateWorkspaceScreen";
+import { CreateWorkspaceScreen } from "../../../features/workspace/CreateWorkspaceEntry";
 
 /**
  * `/workspace/new` — making a shared context.

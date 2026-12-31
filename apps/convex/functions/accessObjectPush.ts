@@ -14,6 +14,7 @@
  * lets nobody in: the object's copy is not read for a decision until the switch, which needs a clean parity check.
  */
 
+import { RETRY_MS as ROW_RETRY_MS } from "./lib/rowWatch/drain";
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
@@ -335,11 +336,18 @@ export const drain = internalAction({
   },
 });
 
-/** Every minute: restart the drain of any object whose entries have waited past a retry. */
+/** The minute check invokes each full queue independently only when its bounded probe fills. */
 export const sweep = internalAction({
-  args: {},
+  args: { rows: v.optional(v.boolean()) },
   returns: v.null(),
-  handler: async (ctx) => {
+  handler: async (ctx, { rows }) => {
+    if (rows) {
+      const waiting = await ctx.runQuery(internal.functions.workspaceObjectPush.stale, { before: Date.now() - ROW_RETRY_MS });
+      for (const workspaceId of waiting) await ctx.scheduler.runAfter(0, internal.functions.workspaceObjectPush.drain, { workspaceId });
+      await ctx.runMutation(internal.functions.workspaceObjectMarks.prune, { now: Date.now() });
+      await ctx.runMutation(internal.functions.workspaceObjectMarks.pruneUnmarked, { now: Date.now() });
+      return null;
+    }
     const waiting = await ctx.runQuery(internal.functions.accessObjectPush.stale, { before: Date.now() - 2 * RETRY_MS });
     for (const workspaceId of waiting) await ctx.scheduler.runAfter(0, internal.functions.accessObjectPush.drain, { workspaceId });
     return null;

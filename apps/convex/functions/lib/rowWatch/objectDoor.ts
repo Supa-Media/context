@@ -99,7 +99,11 @@ export function doorStub(ctx: ActionCtx, workspaceId: Id<"workspaces">, options:
 
 /** `call(op, fields)` for one workspace's object; throws `ObjectUnreachable` on any failure (`ObjectLacksCall` for a call it does not know). */
 export function objectDoor(ctx: ActionCtx, workspaceId: Id<"workspaces">, options: Options = {}) {
-  const stub = doorStub(ctx, workspaceId, options);
+  return callWithStub(doorStub(ctx, workspaceId, options));
+}
+
+/** Row and body reads of one store must not mint separate workspace tickets. */
+export function callWithStub(stub: ReturnType<typeof doorStub>) {
   return async function call<T = unknown>(op: string, fields: Record<string, unknown> = {}): Promise<T> {
     if (stub === null) throw new ObjectUnreachable("this deployment has no way to the gateway");
     let response: Response;

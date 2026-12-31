@@ -436,15 +436,22 @@ test("the declared workspace index and legacy project list serve the same author
       w.alice.object.store.members.put("members", [{ userId: w.alice.user, personalWorkspaceId: w.alice.pwid, role, groups: [], at: 1 }]);
       await workspaceClient(w.env, w.alice.pwid).access.reach.put([{ workspaceId: w.alice.pwid, slug: "alice", kind: "personal", role, groups: [], at: 1 }]);
     }
-    const legacy = await ask(w, w.alice);
-    const response = await worker.fetch(new Request("https://gateway.test/@alice/files/index", {
-      method: "POST", headers: { authorization: "Bearer " + w.alice.token, "content-type": "application/json" }, body: JSON.stringify(body),
-    }), w.env, createWorkerCtx());
-    assert.equal(response.status, 200);
-    assert.deepEqual(await response.json(), { kind: "noteIndex", ...body, complete: true, notes: legacy.body.notes });
-    assert.equal(paths(legacy.body).includes("areas/secret.md"), role === "owner");
+    for (const mode of [undefined, "off", "shadow", "serve"]) {
+      // The new transport uses the indexed path by default. The legacy
+      // transport keeps its older shadow rollout unless explicitly changed.
+      w.env.CONTEXT_PROJECT_INDEX = mode ?? "serve";
+      const legacy = await ask(w, w.alice);
+      w.env.CONTEXT_PROJECT_INDEX = mode;
+      const response = await worker.fetch(new Request("https://gateway.test/@alice/files/index", {
+        method: "POST", headers: { authorization: "Bearer " + w.alice.token, "content-type": "application/json" }, body: JSON.stringify(body),
+      }), w.env, createWorkerCtx());
+      assert.equal(response.status, 200);
+      assert.deepEqual(await response.json(), { kind: "noteIndex", ...body, complete: true, notes: legacy.body.notes });
+      assert.equal(paths(legacy.body).includes("areas/secret.md"), role === "owner");
+      assert.equal(Boolean(legacy.body.notes[0].lifecycle), mode === undefined || mode === "serve");
+    }
   }
-  assert.equal(settings.mock.callCount(), 2);
+  assert.equal(settings.mock.callCount(), 8);
 });
 
 test("a props batch must answer exactly the approved path set, with no repeats or omissions", async () => {

@@ -5,18 +5,23 @@
  * opens, or that differs in path, kind, names or edit, is a difference named by kind; a pair the object declines is
  * skipped, never equal; a workspace with any difference is counted as differing; a person named by account and by
  * address is one person; an address nobody holds asks the object nothing; a workspace whose object refuses is counted
- * failed; and the rules comparison does not run in this mode.
+ * failed; a stopped copy is skipped as `skipped:copy-stale` without asking the object; and the rules comparison does
+ * not run in this mode.
  *
  * Sabotage, each confirmed to fail here: `comparePair` answering `equal` when the object declines (the not-served
- * test fails), dropping the names comparison (the names case fails), and counting a `skipped:` word as equal in
- * `dryRun` (the not-served test fails).
+ * test fails), dropping the names comparison (the names case fails), counting a `skipped:` word as equal in
+ * `dryRun` (the not-served test fails), and dropping the `copyStale` skip in `compareGrants` (both stopped-copy tests
+ * fail: the stubbed one and the end-to-end dry run).
  */
 
 import { describe, expect, test } from "vitest";
+import { getFunctionName } from "convex/server";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
-import { comparePair, granteesOf, grantsWord, type GrantCounts } from "../functions/lib/grants/grantsParity";
+import type { ActionCtx } from "../_generated/server";
+import { compareGrants, comparePair, granteesOf, grantsWord, type GrantCounts } from "../functions/lib/grants/grantsParity";
 import { createUser, seedTreeRows } from "./fixtures.helpers";
+import { putOnObject, stopTreeCopy } from "./treeCopyStop.helpers";
 import { noteIdAt, setHome, world } from "./workspaceObjectWorld.helpers";
 
 const VIEW = { path: "plans/a.md", kind: "file" as const, names: ["@#n1"], canEdit: false };
@@ -57,6 +62,23 @@ describe("one grant compared", () => {
     expect(comparePair(VIEW, { served: true, view: { ...SEEN.view, kind: "folder" } })).toBe("kind");
     expect(comparePair(VIEW, { served: true, view: { ...SEEN.view, names: ["@#n1", "@#n1!edit"] } })).toBe("names");
     expect(comparePair(VIEW, { served: true, view: { ...SEEN.view, mayEdit: true } })).toBe("edit");
+  });
+
+  test("a stopped copy is skipped without reading Convex's grant or asking the object", async () => {
+    const asked: string[] = [];
+    const ctx = {
+      runQuery: async (ref: unknown) => {
+        const name = getFunctionName(ref as never);
+        asked.push(name);
+        if (name === getFunctionName(internal.functions.jobPaths.carry)) return { stopped: true };
+        throw new Error(`unexpected query ${name}`);
+      },
+    } as unknown as ActionCtx;
+    const access = {
+      rows: [{ token: "n1", kind: "file" as const, path: "plans/a.md", grantees: [{ kind: "user" as const, id: "u1", role: "view" as const }] }],
+    };
+    expect(await compareGrants(ctx, "workspace-made-up" as Id<"workspaces">, access)).toBe("skipped:copy-stale");
+    expect(asked).toEqual(["functions/jobPaths:carry"]);
   });
 
   test("the workspace word: differences win over skips, skips over equal, and no grant at all is none", () => {
@@ -135,6 +157,18 @@ describe("the grants dry run over object-home workspaces", () => {
     expect(result).toMatchObject({ checked: 1, failed: 1 });
     expect(result.rows[0]).toMatchObject({ grants: "unchecked", error: expect.any(String) });
     expect(result.rows[0].error).not.toContain("plans");
+  });
+
+  test("a stopped copy is skipped as copy-stale without asking the object for a grant view", async () => {
+    const { t, workspaceId, ops } = await withOutsider();
+    await putOnObject(t, workspaceId);
+    await stopTreeCopy(t);
+
+    const result = await t.action(internal.functions.workspaceObjectAccessParity.dryRun, { grants: true });
+
+    expect(result).toMatchObject({ checked: 1, equal: 0, differs: 0, skipped: 1, failed: 0 });
+    expect(result.rows).toEqual([expect.objectContaining({ workspaceId: String(workspaceId), grants: "skipped:copy-stale", member: "unchecked" })]);
+    expect(ops()).not.toContain("ws.grants.view");
   });
 
   test("the grants run takes no resync", async () => {

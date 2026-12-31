@@ -66,6 +66,7 @@ jest.mock("expo-router", () => ({
     replace: (href: string) => mockRouterCalls.push({ method: "replace", href }),
   }),
   useNavigation: () => ({
+    isFocused: () => true,
     setParams: ({ note }: { note?: string }) => {
       mockAddressed.push(note);
       mockSetNote(note);
