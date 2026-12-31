@@ -217,7 +217,7 @@ construction*, above), and the words a meeting recorder most needs to keep are
 the ones it could not send.
 
 **What is built.** Every chunk a phone records is written into a spool before
-it is sent — `apps/mobile/features/meetings/capture/spool.ts`, one file per
+it is sent — `apps/mobile/features/recordings/spool.ts`, one file per
 chunk under the app's *documents* directory, named
 `<index>_<offsetMs>_<durationMs>.<wav|m4a>` in a folder per meeting, so the
 file name is the whole index and there is no manifest to disagree with it. A
@@ -235,7 +235,7 @@ same `transcribeChunk` with the same chunk id, offset and duration.
 - **Offline, nothing is dispatched.** `ConvexReactClient.action()` has no
   timeout: offline it holds its arguments — here twenty seconds of base64 — until
   the socket returns. Sending anyway would put an hour of a meeting in the heap.
-  The reachability hook's "offline" is mirrored into `capture/connectivity.ts`.
+  The reachability hook's "offline" is mirrored into `recordings/connectivity.ts`.
 - **The note waits for its audio.** `sync()` does not finalize a meeting while
   its audio is still waiting, because `complete` refuses every later segment
   (`acceptsTranscript`) and the words would arrive to a note that can no longer

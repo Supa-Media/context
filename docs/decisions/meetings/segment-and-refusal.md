@@ -281,7 +281,7 @@ unaddressed rows. Neither is worth what it costs:
   easily, so it buys nothing at all against the case it is aimed at.
 - Against the case that is *not* aimed at — an honest client whose transcriber
   stops deriving segment ids from the chunk id, which is a change somebody
-  could make in `capture/transcriber.ts` without ever thinking about meetings
+  could make in `recordings/transcriber.ts` without ever thinking about meetings
   — it would refuse to write real meetings that are nobody's but their own.
   That is a refusal in the one direction this contract says a guard on a
   transcript may not fail in: *refuse what is provably somebody else's, wave

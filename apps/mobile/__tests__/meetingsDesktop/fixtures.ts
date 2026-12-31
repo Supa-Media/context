@@ -200,7 +200,7 @@ export const { DESKTOP_MESSAGES } =
 export const { fakeRecorder } =
   require("../../features/meetings/capture/fake") as typeof import("../../features/meetings/capture/fake");
 export const { setTranscriber, setTranscriptionConsent, fakeTranscriber } =
-  require("../../features/meetings/capture/transcriber") as typeof import("../../features/meetings/capture/transcriber");
+  require("../../features/recordings/transcriber") as typeof import("../../features/recordings/transcriber");
 export const { MeetingsController } =
   require("../../features/meetings/controller") as typeof import("../../features/meetings/controller");
 export const { memoryStore } =

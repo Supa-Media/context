@@ -3,7 +3,7 @@ import { nextRecorderState } from "@context/recordings/recorder";
 import { NO_TRANSCRIPTION_CONSENT } from "@context/shared";
 import type { DesktopBridge, DesktopCapabilities } from "@context/desktop-bridge";
 import type { TranscriptSegment } from "../protocol";
-import { cloudTranscriptionAllowed } from "./transcriber";
+import { cloudTranscriptionAllowed } from "../../recordings/transcriber";
 import type {
   CaptureOptions,
   MeetingRecorder,

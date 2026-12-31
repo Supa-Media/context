@@ -347,7 +347,7 @@ move — mic is "You", system is "Them" — is wrong in the case this product wa
 built for: in an in-person meeting everybody is on the microphone, and labelling
 the room "You" is a false attribution written into somebody's permanent note. A
 label needs evidence that the session was two-sided, which is a session-level
-fact the renderer does not hold today. (`capture/transcriber.ts`'s
+fact the renderer does not hold today. (`recordings/transcriber.ts`'s
 `speaker: frame.channel === "mic" ? "You" : null` is a test engine's fixture,
 not a precedent.) Turns split honestly and stay labelled `Speaker` until that is
 decided.

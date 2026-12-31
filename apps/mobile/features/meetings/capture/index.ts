@@ -1,3 +1,4 @@
+import type { TranscribesAt } from "../../recordings";
 import type { RecorderState } from "@context/recordings/recorder";
 import type { TranscriptSegment } from "../protocol";
 
@@ -59,16 +60,13 @@ import type { TranscriptSegment } from "../protocol";
  *  - `./audio.web.ts` — the browser. Metro resolves it for the web build, which
  *    is why nothing above this file branches on a platform.
  *  - `./segments.ts` — the wall clock and the chunk-id scheme both halves share.
- *  - `./transcriber.ts` — the seam the chunks go out through, and the module
+ *  - `../../recordings/transcriber.ts` — the seam the chunks go out through, and the module
  *    seam a test substitutes so no test here touches the network.
  *  - `./notesOnly.ts` — the honest refusal, for a browser that cannot record.
  *
  * The optional Apple host is probed without requesting permission. Only
  * an explicit recording asks for speech recognition access.
  */
-
-/** Where the words are produced. The product's two tiers, as a type. */
-export type TranscribesAt = "device" | "cloud" | "nowhere";
 
 /** The SDK tracks device state separately from a meeting's note lifecycle. */
 export type { RecorderState };
@@ -136,7 +134,7 @@ export interface RecorderCapability {
 export interface MeetingRecorder {
   readonly requiresDurableStore?: boolean;
   /** Tab-only retry queue, never mixed with device storage. */
-  visitorAudio?: { spool: import("./spool").AudioSpool; current(): boolean };
+  visitorAudio?: { spool: import("@context/recordings/spoolShared").AudioSpool; current(): boolean };
   forgetVisitorAudio?(id: string): Promise<void>;
   readonly capability: RecorderCapability;
   /** What the recorder itself thinks it is doing, for the honesty check below. */
@@ -282,35 +280,5 @@ export {
   type CallAudioMemory,
 } from "./callAudioMemory";
 export { MAC_APP_URL, browserName, onMac, onPhoneOrTablet, type BrowserName } from "./browser";
-export {
-  cloudTranscriptionAllowed,
-  onTranscriptionConsentChange,
-  setTranscriptionClient,
-  setTranscriptionConsent,
-  allowTranscriptionHere,
-  transcriptionWithdrawalConfirmed,
-  withdrawTranscriptionHere,
-  type ChunkTranscriber,
-  type TranscribeChunkArgs,
-} from "./transcriber";
-/*
-  The spool, as far as anything above `capture/` may see it: how much is
-  waiting, a drain that hands back *words*, and the two ways a person can make
-  it go away. The spool itself — which can read a chunk's bytes — stays behind
-  this door with `setTranscriber`, for the same reason. `spool.ts` has the rest.
-*/
-export { setCaptureOffline } from "./connectivity";
-export { onSpoolChange as onSpooledAudioChange } from "@context/recordings/spoolShared";
-export {
-  drainSpooledAudio,
-  restoreSpooledAudio,
-  forgetMeetingAudio,
-  forgetSpooledAudio,
-  moveSpooledAudio,
-  spooledAudioCounts,
-  type SpoolDrainDeps,
-  type SpoolDrainReport,
-  type SpooledAudioCounts,
-} from "./spoolDrain";
-
-export { canRecognizeOffline } from "./localSpeech";
+// Context's own recording service, handed on to the controller. New code imports it directly.
+export * from "../../recordings";

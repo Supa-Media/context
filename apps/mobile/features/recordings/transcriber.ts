@@ -1,15 +1,13 @@
 import { localFirst } from "@context/recordings";
-import { recognizeBrowserChunk } from "./audioWeb/browserSpeech";
+import { recognizeBrowserChunk } from "./browserSpeech";
 import { captureOffline } from "./connectivity";
-import { currentTypingEpoch } from "../../offline/epoch";
-import { currentAccount } from "../../offline/account";
+import { currentTypingEpoch } from "../offline/epoch";
+import { currentAccount } from "../offline/account";
 import { speechHost } from "./appleSpeech";
 import { deviceSpeech } from "./localSpeech";
 import { makeFunctionReference } from "convex/server";
 import { CLOUD_TRANSCRIPTION_CONSENT_VERSION, NO_TRANSCRIPTION_CONSENT } from "@context/shared";
-import { TRANSCRIPT_CHANNELS } from "../protocol";
-import type { TranscriptSegment } from "../protocol";
-import type { TranscribesAt } from "./index";
+import { CLIP_CHANNELS, type TranscriptSegment } from "./clip";
 
 /**
  * The other half of cloud capture: audio in, `TranscriptSegment`s out.
@@ -85,6 +83,9 @@ export interface ChunkTranscription {
   /** Zero from a control plane or worker too old to say. Never a claim of silence. */
   refusedSegments: number;
 }
+
+/** Where a chunk becomes words, or that nothing will. */
+export type TranscribesAt = "device" | "cloud" | "nowhere";
 
 export interface ChunkTranscriber {
   readonly transcribesAt: TranscribesAt;
@@ -353,7 +354,7 @@ export function setTranscriptionClient(client: ActionRunner | null): void {
  * re-exported this beside the types — one import above `capture/` and any
  * module could install something that retained every chunk's base64, which
  * `fakeTranscriber` above does by design. It is no longer on the barrel, and
- * `meetingsCaptureWiring.test.ts` fails if it goes back, or if anything outside
+ * `recordingsHost.test.ts` fails if it goes back, or if anything outside
  * `capture/` reaches past that door to find it.
  */
 export function setTranscriber(transcriber: ChunkTranscriber | null): void {
@@ -394,7 +395,7 @@ export function resolveCloudTranscriber(): ChunkTranscriber | null {
  * as "certainly wrong" or a `1` that reads as "certainly right".
  */
 function intoSegment(segment: TranscriptSegment): TranscriptSegment {
-  const channel = TRANSCRIPT_CHANNELS.includes(segment.channel) ? segment.channel : "mic";
+  const channel = CLIP_CHANNELS.includes(segment.channel) ? segment.channel : "mic";
   return {
     id: segment.id,
     startMs: segment.startMs,

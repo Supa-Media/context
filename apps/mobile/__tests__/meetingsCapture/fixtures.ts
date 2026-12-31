@@ -2,9 +2,9 @@ import { CLOUD_TRANSCRIPTION_CONSENT_VERSION } from "@context/shared";
 import { jest } from "@jest/globals";
 import type { TranscriptSegment } from "../../features/meetings/protocol";
 import type { RecorderError } from "../../features/meetings/capture";
-import { fakeTranscriber, setTranscriber, setTranscriptionConsent, type FakeTranscriber } from "../../features/meetings/capture/transcriber";
-import { memorySpool, setAudioSpool } from "../../features/meetings/capture/spool";
-import { setCaptureOffline } from "../../features/meetings/capture/connectivity";
+import { fakeTranscriber, setTranscriber, setTranscriptionConsent, type FakeTranscriber } from "../../features/recordings/transcriber";
+import { memorySpool, setAudioSpool } from "../../features/recordings/spool";
+import { setCaptureOffline } from "../../features/recordings/connectivity";
 
 /**
  * The phone actually records, and every way that can go wrong is a state
