@@ -7,7 +7,7 @@
  * earlier one arrives in `deps`, and is the same value the code closed over
  * before.
  */
-import { useMacAsleep } from "../device/useLocalNotes";
+import { useMacAsleep, useMacReach } from "../device/useLocalNotes";
 import type { FileBrowser } from "../browser";
 import { useMemo } from "react";
 import type { ToastSpec } from "../../../design/components/Toast";
@@ -189,12 +189,14 @@ export function useFileBrowserValue(deps: FileBrowserValueDeps): FileBrowser {
   }, [checkingOpening, said, selectedPath, stayingLine, toasts]);
 
   const macAsleep = useMacAsleep(options.device);
+  const macReach = useMacReach(options.device);
   return useMemo(
     () => ({
       canEdit: options.canEdit,
       onThisMac: options.device !== undefined && !("asleep" in options.device),
       onAMac: options.device !== undefined,
       macAsleep,
+      macReach,
       iconOf,
       setIcon,
       suggestIcon,
@@ -357,6 +359,7 @@ export function useFileBrowserValue(deps: FileBrowserValueDeps): FileBrowser {
     [
       options.device,
       macAsleep,
+      macReach,
       titleEdit,
       setTitleCaret,
       titleFocus,

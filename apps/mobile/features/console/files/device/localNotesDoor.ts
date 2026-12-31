@@ -9,11 +9,38 @@ function door(): LocalNotes | undefined {
   return typeof bridge.localNotes === "function" ? bridge.localNotes : undefined;
 }
 
+/** Whether this is a Mac app that can open notes kept on a Mac at all; one from before it could has to be updated. */
+export const opensLocalNotes = (): boolean => door() !== undefined;
+
 /**
- * How to open this workspace's notes on this Mac, or `undefined` for one that lives in the cloud or that this app
- * cannot reach. Only its owner: the notes are all of them, private ones included, and everybody else is served
- * through the share the owner turned on.
+ * Which local workspaces this Mac said it holds. A workspace says it is on *a* Mac, not which: an owner with two has
+ * the app on both, and only the app can answer. Unasked until its door is first used.
  */
-export function localNotesFor(context: Pick<ConsoleContext, "hosting" | "role"> | null | undefined): LocalNotes | undefined {
-  return context?.hosting === "local" && context.role === "owner" ? door() : undefined;
+const holds = new Map<string, boolean>();
+const listeners = new Set<() => void>();
+
+export function heardFrom(workspaceId: string, here: boolean): void {
+  if (holds.get(workspaceId) === here) return;
+  holds.set(workspaceId, here);
+  for (const listener of [...listeners]) listener();
+}
+
+/** The workspace is in the cloud now, so whichever Mac held it no longer does. */
+export const forgetWhichMac = (workspaceId: string): void => void holds.delete(workspaceId);
+
+/** `undefined` while this Mac hasn't been asked. */
+export const heldHere = (workspaceId: string): boolean | undefined => holds.get(workspaceId);
+
+export function onWhichMac(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+}
+
+/**
+ * How to open this workspace's notes on this Mac, or `undefined` for one that lives in the cloud, on another Mac, or
+ * that this app cannot reach. Only its owner: the notes are all of them, private ones included, and everybody else is
+ * served through the share the owner turned on.
+ */
+export function localNotesFor(context: Pick<ConsoleContext, "id" | "hosting" | "role"> | null | undefined): LocalNotes | undefined {
+  return context?.hosting === "local" && context.role === "owner" && holds.get(context.id) !== false ? door() : undefined;
 }

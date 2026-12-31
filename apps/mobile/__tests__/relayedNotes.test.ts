@@ -12,7 +12,7 @@ jest.mock("../features/agent/useConsoleGrant", () => ({ useConsoleGrant: () => m
 import { deviceFiles } from "../features/console/files/device/deviceFiles";
 import { MAC_ASLEEP } from "../features/console/files/device/macAsleep";
 import { relayedNotes } from "../features/console/files/device/relayedNotes";
-import { useLocalNotes } from "../features/console/files/device/useLocalNotes";
+import { useLocalNotes, useOnThisMac } from "../features/console/files/device/useLocalNotes";
 import { isServerRefusal, refusesOpen } from "../features/console/files/browser/errors";
 import { classifyOpFailure } from "../features/offline/sync";
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
@@ -94,5 +94,96 @@ test("the Mac app's own door wins; elsewhere only the owner of a local workspace
   for (const other of [null, { ...local, role: "editor" }, { ...local, role: "member" }, { ...local, hosting: undefined }]) expect(doorFor(other)).toBeUndefined();
   const localNotes = async () => ({ ok: true as const, value: [] });
   mockHost.desktop = { shell: { app: "context-desktop", platform: "macos" }, localNotes };
-  expect(doorFor(local)).toBe(localNotes);
+  expect(doorFor(local)).not.toHaveProperty("asleep");
+});
+
+test("another of the owner's Macs, whose app says it holds no such workspace, asks the Mac that does", async () => {
+  const localNotes = jest.fn(async () => ({ ok: false as const, status: 404, error: "not_here" as const }));
+  mockHost.desktop = { shell: { app: "context-desktop", platform: "macos" }, localNotes };
+  (globalThis as any).fetch = send;
+  const second = { id: "w-second", hosting: "local", role: "owner" };
+  const door = doorFor(second);
+  expect(door).not.toHaveProperty("asleep");
+  replies = [{ status: 200, body: { result: ["from the other Mac"] } }];
+  expect(await door("w-second", { op: "list" })).toEqual({ ok: true, value: ["from the other Mac"] });
+  // From here on it is a device away from that Mac, and says so.
+  expect(doorFor(second)).toHaveProperty("asleep");
+  expect(localNotes).toHaveBeenCalledTimes(1);
+  // A note that isn't here is not a workspace that isn't.
+  localNotes.mockImplementation((async () => ({ ok: false, status: 404 })) as any);
+  const held = { ...second, id: "w-held" };
+  expect(await doorFor(held)("w-held", { op: "read", id: "x" })).toEqual({ ok: false, status: 404 });
+  expect(doorFor(held)).not.toHaveProperty("asleep");
+  // Back in the cloud, whichever Mac held it no longer does.
+  doorFor({ ...second, hosting: undefined });
+  expect(doorFor(second)).not.toHaveProperty("asleep");
+});
+
+test("a list of workspaces says On this Mac only of those this Mac says it holds, asked once each", async () => {
+  const localNotes = jest.fn(async (id: string) => (id === "here" ? { ok: true, value: [] } : { ok: false, status: 404, error: "not_here" }));
+  mockHost.desktop = { shell: { app: "context-desktop", platform: "macos" }, localNotes };
+  let said: any;
+  function Probe() {
+    said = useOnThisMac([{ id: "here", hosting: "local", role: "owner" }, { id: "there", hosting: "local", role: "owner" }, { id: "sky", role: "owner" }] as any);
+    return null;
+  }
+  const root = createRoot(document.createElement("div"));
+  act(() => root.render(createElement(Probe)));
+  expect(["here", "there", "sky"].map((id) => said(id))).toEqual([false, false, false]);
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 5)); });
+  act(() => root.render(createElement(Probe)));
+  expect(["here", "there", "sky"].map((id) => said(id))).toEqual([true, false, false]);
+  expect(localNotes.mock.calls.map(([id]) => id)).toEqual(["here", "there"]);
+  act(() => root.unmount());
+});
+
+test("a read the gateway was too busy for is asked again a little later, a change never", async () => {
+  jest.useFakeTimers();
+  try {
+    const BUSY = { status: 429, body: { error: "busy" } };
+    const notes = door();
+    replies = [BUSY, BUSY, { status: 200, body: { result: [] } }];
+    const read = notes("w1", { op: "list" });
+    await jest.advanceTimersByTimeAsync(200);
+    expect(sent).toHaveLength(1);
+    await jest.advanceTimersByTimeAsync(5_000);
+    expect(await read).toEqual({ ok: true, value: [] });
+    expect(sent).toHaveLength(3);
+    replies = [BUSY];
+    expect(await notes("w1", SAVE)).toMatchObject({ ok: false });
+    await jest.advanceTimersByTimeAsync(10_000);
+    expect(sent).toHaveLength(4);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test("the Mac is awake once it has answered, and a failed way there says nothing of it", async () => {
+  const notes = door();
+  expect(notes.reach()).toBe("checking");
+  replies = [new Error("offline")];
+  await notes("w1", { op: "list" });
+  expect(notes.reach()).toBe("unreachable");
+  replies = [{ status: 200, body: { result: [] } }, ASLEEP];
+  await notes("w1", { op: "list" });
+  expect(notes.reach()).toBe("awake");
+  await notes("w1", { op: "list" });
+  expect(notes.reach()).toBe("asleep");
+});
+
+test("many notes are read six at a time", async () => {
+  let now = 0, most = 0;
+  const files = deviceFiles("w1", async (_id, command) => {
+    now += 1;
+    most = Math.max(most, now);
+    await new Promise((resolve) => setTimeout(resolve, 1));
+    now -= 1;
+    const node = { id: String(command.path ?? command.id), name: "n.md", kind: "note", version: 1, path: "n.md" };
+    return { ok: true, value: command.op === "read" ? { node, markdown: node.id } : node };
+  });
+  const paths = Array.from({ length: 40 }, (_, at) => `${at}.md`);
+  const { results } = await files.readNotesAction({ paths });
+  expect(results.map(({ path }) => path)).toEqual(paths);
+  expect(results.map((each: any) => each.note.text)).toEqual(paths);
+  expect(most).toBe(6);
 });

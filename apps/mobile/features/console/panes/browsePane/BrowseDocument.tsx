@@ -150,6 +150,8 @@ export function BrowseDocument({
   // Where a folder list in the open note reads its notes: this device's copy.
   // The homepage brings its own (the visitor's copy of the site), and asks nothing of a device or the server.
   const local = data.folderLists;
+  // Everything below that asks the cloud about the open workspace asks with this: nothing, for one kept on a Mac.
+  const cloudId = cloudIdOf(current) ?? undefined;
   /*
     The same source, handed to a folder page: its List and Board views and a
     project's property line read and change properties exactly as a list block
@@ -160,30 +162,30 @@ export function BrowseDocument({
   // Tex in this note: the person's own Tex and the open note's log; its @ menu the people (who can't open it marked), then the bots (`comments/tex/`).
   const texInNote = useNoteComments(data, current, folderLists);
   // Adding, nesting and moving a project's tasks, through the console's own writes (undefined for who may not write).
-  const tasks = useTaskHost(files, local === undefined ? current?.id : undefined, folderLists, setFolderDialog);
+  const tasks = useTaskHost(files, local === undefined ? cloudId : undefined, folderLists, setFolderDialog);
   // The one editor, lent to a folder page's side peek: the note typed in there is the editor's note, in its room.
   const editing = usePeekEditing(files, presence);
   // A folder row's arrow opens it in place from the tree's own listings (`files/NestedRows.tsx`).
   const { listings, ensureListing } = files;
   const folderNesting = useMemo(() => ({ listingOf: (path: string) => listings[path], loadListing: (path: string) => ensureListing(path) }), [listings, ensureListing]);
-  const commentsHost = useProjectCommentsHost(current?.id, (data.viewer as typeof data.viewer | undefined)?.name, data.visitor !== undefined, people, capabilitiesForRole(current?.role).isOwner), lifecycleHost = useProjectLifecycleHost(current?.id, data.visitor !== undefined, people), leadChart = useLeadChartRead(current?.id, data.visitor !== undefined); // project comments and lifecycle, on for everyone
+  const commentsHost = useProjectCommentsHost(cloudId, (data.viewer as typeof data.viewer | undefined)?.name, data.visitor !== undefined, people, capabilitiesForRole(current?.role).isOwner), lifecycleHost = useProjectLifecycleHost(cloudId, data.visitor !== undefined, people), leadChart = useLeadChartRead(cloudId, data.visitor !== undefined); // project comments and lifecycle, on for everyone
   // The bots page's delegate bar asks the gateway, which knows whether the seat is on for this reader (SUPA-194).
-  const seat = useSeatIO(data.visitor !== undefined ? undefined : current?.id);
+  const seat = useSeatIO(data.visitor !== undefined ? undefined : cloudId);
   // The bot runner on the bots page (SUPA-208), on for everyone (Dev, 2026-12-11): the gateway's answer says whether it runs here.
-  const botRun = useBotRunIO(data.visitor !== undefined ? undefined : current?.id);
+  const botRun = useBotRunIO(data.visitor !== undefined ? undefined : cloudId);
   // One kind of bot on the bots page (SUPA-367): Tex first, for a reader with a Tex of their own.
   const botsByOwner = useFlagOnceKnown("app.bots-by-owner") ?? ("pending" as const);
   const hasTex = texChatTarget(data) !== null;
   const botsOnTex = useMemo(() => (data.visitor === undefined ? { tex: hasTex } : undefined), [hasTex, data.visitor]);
   const folderPage = useMemo(
     () =>
-      folderLists === undefined || current?.id == null
+      folderLists === undefined || cloudId === undefined
         ? undefined
         : {
             source: folderLists,
             botsByOwner,
             botOwnerHandle: data.visitor ? undefined : people?.find(member => member.isMe)?.handle,
-            workspaceId: current.id,
+            workspaceId: cloudId,
             people: memberNames,
             // Who "Mine" is on a project's List: this viewer's name and address, never written anywhere.
             me: (people ?? [])
@@ -194,9 +196,9 @@ export function BrowseDocument({
             ...(seat === undefined ? {} : { seat }),
             ...(botRun === undefined ? {} : { botRun }),
             ...(botsOnTex === undefined ? {} : { botsOnTex }),
-            ...(editing === undefined ? {} : { editing }), personal: current.kind === "personal", ...(commentsHost === undefined ? {} : { comments: commentsHost }), ...(lifecycleHost === undefined ? {} : { lifecycle: lifecycleHost }), ...(leadChart === undefined ? {} : { leadChart }),
+            ...(editing === undefined ? {} : { editing }), personal: current?.kind === "personal", ...(commentsHost === undefined ? {} : { comments: commentsHost }), ...(lifecycleHost === undefined ? {} : { lifecycle: lifecycleHost }), ...(leadChart === undefined ? {} : { leadChart }),
           },
-    [folderLists, data.visitor, botsByOwner, current?.id, current?.kind, people, memberNames, tasks, seat, botRun, botsOnTex, editing, commentsHost, lifecycleHost, leadChart],
+    [folderLists, data.visitor, botsByOwner, cloudId, current?.kind, people, memberNames, tasks, seat, botRun, botsOnTex, editing, commentsHost, lifecycleHost, leadChart],
   );
   /**
    * Where a phone starts, when nothing has been opened yet.

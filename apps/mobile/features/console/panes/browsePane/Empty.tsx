@@ -20,7 +20,7 @@ export interface NoStorageFacts {
   local?: boolean;
   /** What is known of that Mac. */
   host?: MacHost;
-  /** This window is the Mac app. */
+  /** This window is a Mac app from before it could open these notes. */
   macApp?: boolean;
   onConnect?: () => void;
 }
@@ -29,7 +29,8 @@ export interface NoStorageFacts {
 export function NoStorage({ owner, local, host, macApp = false, onConnect }: NoStorageFacts) {
   if (local === true) {
     const asleep = host?.state === "asleep";
-    const askable = asleep || host?.state === "absent";
+    // An older Mac app has to be updated before asking again could find anything.
+    const askable = asleep || host?.state === "unreachable" || (host?.state === "absent" && !macApp);
     const checking = host?.state === "checking";
     return (
       <View style={styles.middle} testID="browse-on-a-mac">

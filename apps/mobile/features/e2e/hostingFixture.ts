@@ -22,6 +22,8 @@ interface Made {
   old?: boolean;
   asleep?: boolean;
   member?: boolean;
+  /** The bucket it had in the cloud is still on the record, as after a move. */
+  bucket?: boolean;
 }
 
 const STATES: Record<string, Made> = {
@@ -41,7 +43,7 @@ const STATES: Record<string, Made> = {
   "hosting-failed-items": { place: "cloud", move: { kind: "failed", to: "mac", message: "3 notes didn’t copy.", items: ["Packing list", "Winter reading", "Soup for six"] } },
   "hosting-done": { place: "mac", move: { kind: "done", to: "mac" } },
   "hosting-away": { place: "away", browser: true },
-  "hosting-away-asleep": { place: "away", browser: true, asleep: true },
+  "hosting-away-asleep": { place: "away", browser: true, asleep: true, bucket: true },
   "hosting-away-old-app": { place: "away", old: true },
   "hosting-away-member": { place: "away", browser: true, member: true },
 };
@@ -59,7 +61,7 @@ export function hostingFixture(state: string | undefined, data: ConsoleData): { 
           ? { ...context, slug: "field-notes", displayName: "Field notes", kind: "shared" as const, role: made.member ? ("member" as const) : ("owner" as const), ...(local ? { hosting: "local" as const } : {}) }
           : context),
       storageActions: data.storageActions && { ...data.storageActions, workspaceId: selectedContextId! },
-      storage: local ? null : data.storage && { ...data.storage, managed: true, versioningOn: undefined },
+      storage: local && made.bucket !== true ? null : data.storage && { ...data.storage, managed: true, versioningOn: undefined },
       members: { ...data.members, members: data.members.members.map((member) => (member.isMe ? { ...member, email: "dana@example.com" } : member)) },
       files: { ...data.files, onThisMac: made.place === "mac" },
       ...(made.place === "away" && made.asleep ? { macHost: { state: "asleep", name: "Dana’s MacBook Pro", lastSeenAt: Date.now() - 3_600_000, retry: nothing } } : {}),

@@ -7,6 +7,7 @@
  */
 
 import { useCallback, useEffect, useRef } from "react";
+import { cloudIdOf } from "../../console/cloudId";
 
 /**
  * A note as the route names it. `workspace` is "@slug"; `path` is relative and ends in `.md`, or `.csv` for a sheet. No note id: the console
@@ -115,11 +116,13 @@ export function useEditorSelection(notePath: string | null): () => string | null
  * the note.
  */
 export function useTexSeen(
-  data: { contexts: readonly { id: string; slug: string }[]; selectedContextId: string | null; files: { editor: { path: string | null } } },
+  data: { contexts: readonly { id: string; slug: string; hosting?: "local" }[]; selectedContextId: string | null; files: { editor: { path: string | null } } },
   tabPaths: () => readonly string[],
 ): () => SeenBody | null {
   const editorPath = data.files.editor.path;
   const getSelection = useEditorSelection(editorPath);
-  const slug = data.contexts.find((c) => c.id === data.selectedContextId)?.slug ?? null;
+  const current = data.contexts.find((c) => c.id === data.selectedContextId);
+  // A workspace on a Mac: its note names and words stay there, so the chat is told nothing is open.
+  const slug = current === undefined || cloudIdOf(current) === null ? null : current.slug;
   return () => seenFrom({ slug, editorPath, tabPaths: tabPaths(), selection: getSelection() });
 }

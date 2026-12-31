@@ -1,4 +1,5 @@
 import { useMeetingOverlay } from "../../meetings/useMeetingOverlay";
+import { cloudIdOf } from "../cloudId";
 import { ownPersonalContext } from "../identity";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { WELCOME_ROUTE } from "../../onboarding/route";
@@ -311,7 +312,7 @@ export function useConsoleAside({
       canContinue: meetingsSnapshot.canContinue,
       now: resumeClock === 0 ? Date.now() : resumeClock,
       openNote:
-        editorPath === null || editorLocked
+        editorPath === null || editorLocked || cloudIdOf(current) === null
           ? null
           : { contextSlug: current.slug, path: editorPath, markdown: editorBaseline },
     });

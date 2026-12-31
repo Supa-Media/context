@@ -504,8 +504,9 @@ export type LocalNotesReply =
   /**
    * `error` is said only by a door that reaches the Mac from another device, for what a status can't tell apart: the
    * Mac is asleep or offline (`mac`, its name when known), or it went quiet during a change that may have landed.
+   * `not_here` is the Mac app's own: this Mac holds no such workspace, so it lives on another.
    */
-  | { ok: false; status: number; error?: "mac_asleep" | "mac_uncertain" | "unreachable"; mac?: string | null; seen?: boolean };
+  | { ok: false; status: number; error?: "mac_asleep" | "mac_uncertain" | "unreachable" | "not_here"; mac?: string | null; seen?: boolean };
 export type LocalNotes = (workspaceId: string, command: Record<string, unknown>) => Promise<LocalNotesReply>;
 
 /** `message` is for the person as it stands; `items` are the paths of the notes that would not go. */

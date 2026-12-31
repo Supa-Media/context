@@ -43,6 +43,7 @@ export function useContextSurfaces({
   auditOpen = false,
   settingsOpen = false,
   sharingOpen = false,
+  settled = false,
 }: {
   membershipContextId: Id<"workspaces"> | null;
   selectedContextId: Id<"workspaces"> | null;
@@ -55,6 +56,8 @@ export function useContextSurfaces({
   auditOpen?: boolean;
   settingsOpen?: boolean;
   sharingOpen?: boolean;
+  /** The list of workspaces came from the server, not from this device's memory of it. */
+  settled?: boolean;
 }) {
   const members = useMembers({
     workspaceId: membershipContextId,
@@ -205,6 +208,7 @@ export function useContextSurfaces({
   const away = selected?.hosting === "local" && device === undefined;
   const files = useFileBrowser({
     device,
+    ...(away ? { livesIn: "elsewhere" as const } : !settled || selected === null ? {} : { livesIn: device === undefined ? "cloud" as const : "mac" as const }),
     destinations: moveDestinations,
     slug: selected?.slug,
     workspaceId: selectedContextId,

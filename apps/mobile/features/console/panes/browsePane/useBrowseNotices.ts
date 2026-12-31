@@ -9,6 +9,7 @@ import {
 import type { ConsoleData, selectedContext } from "../../types";
 import { contextIntro, useContextIntro } from "../../contextIntro";
 import { contextSetupFor, setupPromptVisible } from "../../setup";
+import { notesAreAway } from "../../storage/macHost";
 import { isNoBucketNotice } from "./noBucketNotice";
 import { useFoldersComing } from "../../useFoldersComing";
 import { useInAppMessage } from "../../../messages/useInAppMessage";
@@ -50,7 +51,7 @@ export function useBrowseNotices({
     banner offered to connect a bucket that was already connected on every
     refresh.
   */
-  const noStorage = (files.onAMac !== true || files.macAsleep !== undefined) && (data.storage === null || (data.storage === undefined && isNoBucketNotice(files.notice)));
+  const noStorage = current?.hosting === "local" ? notesAreAway(files) : data.storage === null || (data.storage === undefined && isNoBucketNotice(files.notice));
   /*
     THE CONTEXT NOBODY FINISHED SETTING UP.
 
@@ -68,7 +69,8 @@ export function useBrowseNotices({
   */
   const setup = contextSetupFor({
     role: current?.role,
-    storage: data.storage,
+    // A local workspace's bucket is what the move left behind: nothing is laid out in it.
+    storage: current?.hosting === "local" ? null : data.storage,
     /*
       The listing in front of the person, not the binding's memory of one.
 

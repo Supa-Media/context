@@ -21,3 +21,16 @@ and Settings, Hosting offers it only where `localNotes` is missing.
 **What reversing it costs.** Two windows, two sets of features, and one product that works differently by where a
 workspace lives. `preload/localWorkspaces.test.mjs` fails if the bridge can open a second window again;
 `engine/src/keepsake.rs` holds the copy.
+
+## What stays on the Mac beside the notes (2026-12-31)
+
+- **The address.** A local workspace's note is named after the `#` (`/console/@cabin#note=…`), which a browser never
+  sends. As `?note=` a reload asked the web server for it by name. `noteUrlAnchor.test.ts`, "a workspace on a Mac".
+- **Everything that asks the cloud by path** takes `cloudIdOf` or `cloudContext`, never the workspace's own id:
+  comments, sources, metrics, routines, seats, bot runs, and what the Tex chat is told is open.
+  `localWorkspaceStaysHome.test.ts`.
+- **Unsent words follow the workspace.** Opening it takes over what was typed while it lived on the other side
+  (`features/offline/otherSide.ts`). Each keeps the version it was typed on, so it arrives as a conflict to resolve
+  and overwrites nothing. It waits for the server's own word on where the workspace lives, never a remembered list.
+- **Which Mac.** "Local" says a Mac holds it, not which. The Mac app answers `not_here` for one it doesn't hold, and the
+  window then goes through the gateway to the Mac that does, and stops saying "On this Mac".

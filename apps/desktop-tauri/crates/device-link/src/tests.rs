@@ -325,6 +325,18 @@ fn local_notes_answer_only_the_signed_in_accounts_hosted_workspace() {
     for id in [only_here.as_str(), "ws_b", "../ws_a"] {
         assert_ne!(ask(id, json!({"op":"list"}))["ok"], true);
     }
+    // Another of the owner's Macs holds it: said apart from a note or a folder that is gone.
+    assert_eq!(
+        ask("ws_b", json!({"op":"list"})),
+        json!({"ok":false,"status":404,"error":"not_here"})
+    );
+    for (id, command) in [
+        ("ws_a", json!({"op":"read","id":"gone"})),
+        ("ws_a", json!({"op":"reindex"})),
+        (only_here.as_str(), json!({"op":"list"})),
+    ] {
+        assert!(ask(id, command).get("error").is_none());
+    }
     let extra = json!({"workspaceId":"ws_a","command":{"op":"list"},"owner":"b"});
     assert_eq!(local_notes(&tokens, &device, extra)["status"], 400);
     let large = json!({"op":"query","text":"a".repeat(4 * 1024 * 1024)});

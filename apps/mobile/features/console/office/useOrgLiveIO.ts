@@ -8,7 +8,7 @@ import { useMemo } from "react";
 import { useConsoleGrant } from "../../agent/useConsoleGrant";
 import { useOptionalConsoleData } from "../ConsoleDataContext";
 import { MCP_ENDPOINT } from "../placeholderData";
-import { selectedContext } from "../types";
+import { cloudContext } from "../cloudId";
 import type { OrgLiveSnapshot } from "./officeModel";
 import type { OrgReplay } from "./officeReplay";
 import { askOrgLive, askOrgReplay, orgLiveUrl } from "./orgLiveClient";
@@ -21,7 +21,7 @@ export interface OrgLiveIO {
 export function useOrgLiveIO(workspaceId: string | null | undefined): OrgLiveIO | undefined {
   const data = useOptionalConsoleData();
   const mint = useConsoleGrant();
-  const current = data === null ? null : selectedContext(data);
+  const current = data === null ? null : cloudContext(data);
   const url = current === null || data?.demo === true || workspaceId == null || current.id !== workspaceId ? null : orgLiveUrl(MCP_ENDPOINT, current.slug);
   return useMemo(() => {
     if (url === null || workspaceId == null) return undefined;

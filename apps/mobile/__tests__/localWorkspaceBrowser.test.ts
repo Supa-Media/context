@@ -28,6 +28,10 @@ jest.mock("convex/react", () => ({
 }));
 import { useFileBrowser } from "../features/console/files/useFileBrowser";
 import { relayedNotes } from "../features/console/files/device/relayedNotes";
+import { getOutbox, putDraft, putOutbox } from "../features/offline/cache";
+import { emptyOutbox, enqueue } from "../features/offline/outbox";
+import { openStore } from "../features/offline/store";
+import { onThisMac } from "../features/offline/thisMac";
 
 let mac: FakeMac, files: any, unmount: () => void, device: any;
 const tick = async (ms: number) => { await act(async () => { await jest.advanceTimersByTimeAsync(ms); }); };
@@ -41,11 +45,11 @@ beforeEach(async () => {
   await mac.localNotes("w1", { op: "create", kind: "note", name: "plan.md", private: true, markdown: "# Plan\n\nold words" });
   await openWith(mac.localNotes);
 });
-async function openWith(door: unknown) {
+async function openWith(door: unknown, livesIn?: "cloud" | "mac" | "elsewhere") {
   unmount?.();
   device = door;
   const root = createRoot(document.createElement("div"));
-  function Probe() { files = useFileBrowser({ workspaceId: "w1", tier: "private", canEdit: true, device } as any); return null; }
+  function Probe() { files = useFileBrowser({ workspaceId: "w1", tier: "private", canEdit: true, device, livesIn } as any); return null; }
   act(() => root.render(createElement(Probe)));
   unmount = () => act(() => root.unmount());
   await tick(1000);
@@ -111,4 +115,45 @@ test("on a phone the same browser reads and saves through the Mac, and says when
   expect((await onMac("read", { id: row.id })).markdown).toBe("# Plan\n\nfrom the phone");
   expect(files.macAsleep).toBeUndefined();
   expect(cloud).toEqual([]);
+});
+
+/** What a move to this Mac leaves behind: a save and a draft that were waiting for the cloud. */
+async function typedInTheCloud() {
+  const store = openStore();
+  let waiting = enqueue(emptyOutbox("w1"), { path: "plan.md", text: "# Plan\n\ntyped in the cloud", baseEtag: "c2.doc.rev", now: 1 });
+  waiting = enqueue(waiting, { path: "new.md", text: "a new note", baseEtag: null, now: 2 });
+  await putOutbox(store, waiting);
+  await putDraft(store, "w1", { path: "other.md", text: "unsaved draft", baseEtag: "c2.doc.two", savedAt: 3 });
+}
+
+test("words typed before the workspace moved here arrive as a conflict, and overwrite nothing", async () => {
+  await mac.localNotes("w1", { op: "create", kind: "note", name: "other.md", private: true, markdown: "other" });
+  await typedInTheCloud();
+  await openWith(mac.localNotes, "mac");
+  await tick(20_000);
+  const rows = await onMac("list");
+  const textOf = async (name: string) => (await onMac("read", { id: rows.find((row: any) => row.name === name).id })).markdown;
+  expect([await textOf("plan.md"), await textOf("other.md"), await textOf("new.md")]).toEqual(["# Plan\n\nold words", "other", "a new note"]);
+  const here = await getOutbox(openStore(), onThisMac("w1"));
+  expect(here.writes.map(({ path, text, state }) => [path, text, state])).toEqual([
+    ["plan.md", "# Plan\n\ntyped in the cloud", "conflicted"],
+    ["other.md", "unsaved draft", "conflicted"],
+  ]);
+  expect(here.writes[0]!.conflict?.currentEtag).toMatch(/-1$/);
+  expect((await getOutbox(openStore(), "w1")).writes).toEqual([]);
+  await run(() => files.select("plan.md"));
+  expect(files.editor).toMatchObject({ status: "conflict", draft: "# Plan\n\ntyped in the cloud" });
+  expect(cloud).toEqual([]);
+});
+
+test("until the server has said where it lives, nothing is taken over; on a Mac out of reach, nothing is sent", async () => {
+  await typedInTheCloud();
+  await openWith(mac.localNotes);
+  await tick(20_000);
+  expect((await getOutbox(openStore(), "w1")).writes).toHaveLength(2);
+  cloud.length = 0;
+  await openWith(undefined, "elsewhere");
+  await tick(20_000);
+  expect((await getOutbox(openStore(), "w1")).writes).toHaveLength(2);
+  expect(cloud.filter(({ args }) => JSON.stringify(args ?? null).includes("typed in the cloud"))).toEqual([]);
 });
