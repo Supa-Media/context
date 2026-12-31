@@ -85,7 +85,16 @@ export function tierUnder(access, target, { folder, path }) {
 export const mailTier = (access, project) => tierUnder(access, projectMail.projectMailPath(project.folder), project);
 
 /** The line a run was mailed as, or undefined. */
-export const lineOf = (body, from, run) => parseMail(body).events.find((event) => event.from === from && String(event.text ?? "").includes(run));
+export const lineOf = (body, from, run) => parseMail(body).events.find((event) => isRun(event, from, run));
+/** Whether `from` answered in the same topic after `line`: a newer answer of the same thing. */
+export function answeredSince(body, from, line) {
+  const topic = (event) => /^\[topic:[^\]]*\]/.exec(String(event.text ?? ""))?.[0];
+  const { events } = parseMail(body);
+  const at = events.findIndex((event) => event.from === from && event.text === line.text);
+  return events.slice(at + 1).some((event) => event.from === from && topic(event) !== undefined && topic(event) === topic(line));
+}
+/** Whether a line answers `run`: its mark is the line's own end, so the words of one answer can't stand for another. */
+const isRun = (event, from, run) => event.from === from && String(event.text ?? "").trimEnd().endsWith(run);
 export const senderOf = (seat) => mailName(`${seat.slug.slice(0, 15)}-subagent`);
 
 /**
@@ -93,7 +102,7 @@ export const senderOf = (seat) => mailName(`${seat.slug.slice(0, 15)}-subagent`)
  * stands and answers the lines to add, or `{there}` when there is nothing left to say; it is asked again when somebody
  * else wrote in between. → `{there}` (null when lines were added) or `{error}`.
  */
-export async function postInProject(access, { folder, path: narrow }, build, summary, now) {
+export async function postInProject(access, { folder, path: narrow }, build, summary, now, details) {
   const path = projectMail.projectMailPath(folder);
   const tier = mailTier(access, { folder, path: narrow });
   if (tier.error) return { error: tier.error };
@@ -115,7 +124,7 @@ export async function postInProject(access, { folder, path: narrow }, build, sum
       if (outcome.error) return { error: outcome.error };
       next = comments.applyChanges(next, outcome.changes);
     }
-    const saved = await toolWriteNote(...access, { path, content: next, ...(etag ? { expected_etag: etag } : {}), summary }, { mailOwn: true });
+    const saved = await toolWriteNote(...access, { path, content: next, ...(etag ? { expected_etag: etag } : {}), summary }, { mailOwn: true, ...(details ? { record: { details } } : {}) });
     if (!saved?.isError) return { there: null };
     failed = textOf(saved);
     if (!isConflict(saved)) break;
@@ -130,11 +139,11 @@ export const closing = (from, thread) => ({ from, to: "everyone", mailKind: "clo
  * `line` as one closed thread in the project's mail, from the seat's subagent to whoever ran it: it asks nothing, so
  * nobody owes an answer. `{there}` is the line this `run` had already posted, or null when it was posted now; or `{error}`.
  */
-export function postFromSeat(access, { folder, path, seat }, { to, line, run, summary }, now) {
+export function postFromSeat(access, { folder, path, seat }, { to, line, run, summary, details }, now) {
   const from = senderOf(seat);
   const build = (events, at) => {
-    const there = events.find((event) => event.from === from && String(event.text ?? "").includes(run));
+    const there = events.find((event) => isRun(event, from, run));
     return there ? { there } : [{ from, to: to ?? "everyone", text: line }, closing(from, at(0))];
   };
-  return postInProject(access, { folder, path }, build, summary, now);
+  return postInProject(access, { folder, path }, build, summary, now, details);
 }

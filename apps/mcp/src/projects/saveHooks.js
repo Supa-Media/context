@@ -1,6 +1,6 @@
 import { checkProjectSave, prepareProjectSave } from "../../../../packages/projects/save.js";
 import { phase } from "../mcp/phase.js";
-import { recordLifecycleActivity } from "./object/lifecycleActivity.js";
+import { recordLifecycleActivity } from "./lifecycleActivity.js";
 import { inboxRules } from "../../../../packages/projects/rules/inbox.js";
 import { projectOfLifecycle } from "./object/lifecycleAsks.js";
 import { assigneeOf, isFinished } from "./object/ownedProjects.js";
@@ -46,6 +46,10 @@ export async function sheetSaved(access, save, saved) {
   // The append is an ordinary guarded save. Only lifecycle.csv can emit it,
   // so the activity sheet's own save cannot fan out again.
   if (!saved.path.endsWith("/lifecycle.csv")) return;
-  await recordLifecycleActivity(access, save, saved).catch(() =>
-    console.log(JSON.stringify({ event: "lifecycle_activity_append_failed" })));
+  try {
+    await recordLifecycleActivity(access, save, saved);
+  } catch {
+    console.log(JSON.stringify({ event: "lifecycle_activity_append_failed" }));
+    return false;
+  }
 }
