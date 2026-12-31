@@ -1,14 +1,14 @@
 /**
- * The area panel's two field shapes, shared by its sections: `Row`, a label beside its value (Owner, Delegate,
+ * The area panel's field shapes, shared by its sections: `Row`, a label beside its value (Owner, Delegate,
  * Modes, `PanelSeatFields.tsx`), and `Field`, a label over its value (the routine editor, `PanelRoutines.tsx`, where
  * four chips don't fit beside a label column in the 312px panel).
  */
 
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
-import { Text } from "../../../../design/components/Text";
-import { space } from "../../../../design/tokens";
-import { useThemedStyles, type Colors } from "../../../../design/theme";
+import { Text } from "../../../design/components/Text";
+import { space } from "../../../design/tokens";
+import { useThemedStyles, type Colors } from "../../../design/theme";
 
 /** How wide a `Row`'s label is; a line under a row's value is indented by it and the gap. */
 export const KEY_WIDTH = 64;

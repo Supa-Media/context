@@ -30,7 +30,7 @@ import { UnboundFace } from "../faces/AgentIdentityFace";
 import { OwnerFace } from "../files/folderPage/Glyphs";
 import type { FaceOf } from "./useBotFaces";
 import { readByWords, receiptsFor, type MailRead, type Receipt } from "./receipts";
-import { cardSlug } from "../files/folderPage/areas/seat";
+import { cardSlug } from "../files/folderPage/cards";
 import { withoutTextExtension } from "@context/shared/src/fileKinds.cjs";
 import { BOARD_AUDIENCE, clockLabel, isMe, messageLines, placeOf, sideName, waitedFor, waitingOnOf, type Conversation } from "./model";
 import { agoLabel } from "../files/mail/model";

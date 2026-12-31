@@ -5,7 +5,7 @@ import { ListGroup, ListRow, ROW_FACE } from "../../../../design/components/List
 import { Loading } from "../../../../design/components/Loading";
 import { Text } from "../../../../design/components/Text";
 import { OwnerFace } from "../Glyphs";
-import { areaTitle } from "../areas/seat";
+import { areaTitle } from "../noteLines";
 import { botPlaceWords } from "./botPlace";
 import type { Bot } from "./bots";
 import type { BotsPageProps } from "./BotsPage";

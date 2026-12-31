@@ -11,7 +11,7 @@ import { TexChatTab } from "../../../tex/chat/TexChatTab";
 import { useOptionalConsoleData } from "../../ConsoleDataContext";
 import type { FolderListSource } from "../../files/listBlock/model";
 import { askToAddBot } from "../../files/folderPage/bots/addBotMemory";
-import { BOTS_FOLDER } from "../../files/folderPage/areas/seat";
+import { BOTS_FOLDER } from "../../files/folderPage/cards";
 import { texChatTarget } from "../../layout/slots";
 import { settingsHref } from "../../nav";
 import type { MailRoute } from "../../mailPage/MailRouteContext";

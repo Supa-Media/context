@@ -37,8 +37,6 @@ import { useReadings, type ReadBody } from "./useReadings";
 import { trackedMetrics, useWorkspaceMetrics } from "./useWorkspaceMetrics";
 import { newBotMailName, newCardPath, sameOwnerClash } from "@context/shared/src/botFolders.cjs";
 import {
-  AREA_KEY,
-  areaTree,
   botCardsIn,
   botsFolder,
   isBotCardPath,
@@ -46,27 +44,31 @@ import {
   cardChanges,
   cardOf,
   cardPath,
-  areaTitle,
   cardSlug,
-  notesUnder,
   cardsFolderOf,
-  PEOPLE_ABOUT,
   reachLine,
+  type Card,
+} from "../cards";
+import { areaTitle } from "../noteLines";
+import {
+  AREA_KEY,
+  areaTree,
+  notesUnder,
+  PEOPLE_ABOUT,
   seatChanges,
   type AreaNode,
-  type Card,
   type Seat,
   type SeatEdit,
 } from "./seat";
-import { mailNotesOf } from "./areaMail";
+import { mailNotesOf } from "../areaMail";
 import { BotsPage, type BotsPageProps } from "../bots/BotsPage";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { BotLookupsScope, botLookups, type BotLookups } from "../bots/botHealth";
 import type { HookRow } from "../bots/PanelBotHook";
 import { useAreaProjects } from "./useAreaProjects";
-import { useAreaCards } from "../bots/useAreaCards";
-import { useAreaRoutineState } from "./useAreaRoutineState";
+import { useAreaCards } from "../useAreaCards";
+import { useAreaRoutineState } from "../useAreaRoutineState";
 import { useAreaRoutineTools } from "./useAreaRoutineTools";
 import { projectsFolderNow } from "../../jobIcons/jobFoldersNow";
 import { noteAvatar, themedCardKey } from "../../../faces/botPictures";

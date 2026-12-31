@@ -15,7 +15,7 @@ import { Text } from "../../../design/components/Text";
 import { pointerType } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
 import { baseName } from "../paths";
-import { areaTitle } from "../folderPage/areas/seat";
+import { areaTitle } from "../folderPage/noteLines";
 import { DatabaseGlyph, PlusGlyph } from "./Marks";
 import { MetricRows } from "./MetricRows";
 import { PageHead } from "./PageHead";

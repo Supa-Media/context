@@ -18,7 +18,7 @@ import { isNotePath, withoutTextExtension } from "@context/shared/src/fileKinds.
 import type { FolderListSource, ListNote } from "../../listBlock/model";
 import { cachedFolder, readFolder } from "../../folderPage/pageCache";
 import { isReadCancelled } from "../../folderReadQueue";
-import { botCardsIn, botsFolder, cardSlug, legacyBotsFolder, peopleFolder } from "../../folderPage/areas/seat";
+import { botCardsIn, botsFolder, cardSlug, legacyBotsFolder, peopleFolder } from "../../folderPage/cards";
 import { areasFolderNow } from "../../jobIcons/jobFoldersNow";
 import type { Mentionable } from "./contract";
 

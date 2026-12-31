@@ -29,7 +29,8 @@ import { headlineOf } from "./headline";
 import { PanelMail, type PanelMailTools } from "./PanelMail";
 import { PanelProjects, type PanelProjectsTools } from "./PanelProjects";
 import { PanelRoutines, type PanelRoutinesTools } from "./PanelRoutines";
-import { PanelNotes, PanelOwnerRows, PanelRules, type PanelSeatTools } from "../organization/PanelSeatFields";
+import { PanelNotes } from "./PanelNotes";
+import { PanelOwnerRows, PanelRules, type PanelSeatTools } from "../organization/PanelSeatFields";
 import { PanelContribution } from "./PanelContribution";
 import { PanelGoal } from "./PanelGoal";
 import { areaStatus } from "./areaStatus";
@@ -37,7 +38,9 @@ import { StatusWords } from "../../../../design/components/StatusWords";
 import { PanelTrend } from "./PanelTrend";
 import type { Reading } from "./readings";
 import { readingSource, type AreaReading } from "./areaMetric";
-import { areaTitle, type AreaNode, type Card, type Seat, type SeatEdit } from "./seat";
+import type { Card } from "../cards";
+import { areaTitle } from "../noteLines";
+import type { AreaNode, Seat, SeatEdit } from "./seat";
 
 export interface AreaPanelProps {
   node: AreaNode;

@@ -1,6 +1,6 @@
 /**
  * How the workspace's area routines ran, asked of the gateway's `POST /@slug/files/area-routines` with the console's
- * own grant, as the data sync is (`../../data/useSourceSync.ts`): the session's own workspace, named in the body. The
+ * own grant, as the data sync is (`../data/useSourceSync.ts`): the session's own workspace, named in the body. The
  * gateway reads the workspace object's `state` (`workspaceStore/areaRoutines.js`) and answers each routine's next and
  * last run and each bot's week, or `{served: false}`.
  *
@@ -10,12 +10,12 @@
 
 import { useCallback, useEffect, useState } from "react";
 import type { Id } from "@context/convex/_generated/dataModel";
-import { useConsoleGrant } from "../../../../agent/useConsoleGrant";
-import { useOptionalConsoleData } from "../../../ConsoleDataContext";
-import { MCP_ENDPOINT } from "../../../placeholderData";
-import { cloudContext } from "../../../cloudId";
-import { postDataSync } from "../../data/dataSync";
-import { readRoutineState, type RoutineStateNow } from "./areaRoutines";
+import { useConsoleGrant } from "../../../agent/useConsoleGrant";
+import { useOptionalConsoleData } from "../../ConsoleDataContext";
+import { MCP_ENDPOINT } from "../../placeholderData";
+import { cloudContext } from "../../cloudId";
+import { postDataSync } from "../data/dataSync";
+import { readRoutineState, type RoutineStateNow } from "./routineState";
 
 export const AREA_ROUTINES_PATH = "/files/area-routines";
 /** How often an open page asks again. */

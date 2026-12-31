@@ -7,7 +7,7 @@
  * combined history. Pure: no React, no storage.
  */
 
-import { cardSlug } from "../files/folderPage/areas/seat";
+import { cardSlug } from "../files/folderPage/cards";
 import { helperParts } from "../faces/helperName";
 import { botNameOf, isPersonName, nameOf, type Conversation } from "./model";
 

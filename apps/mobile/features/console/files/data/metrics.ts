@@ -12,7 +12,9 @@ import { parseFormula } from "../../../../../mcp/src/data/formula/index.js";
 import { isNotePath, withoutTextExtension } from "@context/shared/src/fileKinds.cjs";
 import type { ListNote } from "../listBlock/model";
 import { ABOUT_NOTE, baseName } from "../paths";
-import { areaTitle, BOTS_FOLDER, metricKey, metricsOf, PEOPLE_FOLDER } from "../folderPage/areas/seat";
+import { BOTS_FOLDER, PEOPLE_FOLDER } from "../folderPage/cards";
+import { areaTitle } from "../folderPage/noteLines";
+import { metricKey, metricsOf } from "../folderPage/areas/seat";
 import { textOf } from "./sources";
 
 /** A parsed formula's tree, as `parse.js` builds it. */
