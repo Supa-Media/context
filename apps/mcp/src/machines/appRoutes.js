@@ -49,6 +49,7 @@
  *   machine }`: its own owner installs a coding tool on it from the app. The
  *   runner downloads the maker's own build, checks it and reports how far it
  *   got (`install`). The request names the tool, never what to run.
+ * - `POST /machines/app/host`: a workspace moving to this computer or away from it (`hostRoute.js`).
  *
  * Pairing a computer is approved in the control plane itself
  * (`approveTexMachinePairing`); the runner's poll then adds it to the object.
@@ -59,12 +60,13 @@ import { hasScope, SCOPE_WRITE } from "../session.js";
 import { workspaceStub } from "../workspaceStore/api.js";
 import { callTexStore } from "../texStore/wire.js";
 import { groupChatId } from "./reach.js";
+import { hostOnMachine } from "./hostRoute.js";
 import { syncComputerNotes } from "./machineNotes.js";
 
 const CONSOLE_CLIENT_ID = "context_console";
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 
-export const MACHINE_APP_PATHS = new Set(["/machines/app/list", "/machines/app/set", "/machines/app/disconnect", "/machines/app/lend", "/machines/app/unlend", "/machines/app/answer", "/machines/app/raise", "/machines/app/sign-in", "/machines/app/install"]);
+export const MACHINE_APP_PATHS = new Set(["/machines/app/list", "/machines/app/set", "/machines/app/disconnect", "/machines/app/lend", "/machines/app/unlend", "/machines/app/answer", "/machines/app/raise", "/machines/app/sign-in", "/machines/app/install", "/machines/app/host"]);
 const CHAT_KEY = /^[0-9a-f]{64}$/;
 /** What an app from before lending ended is told when it still tries (SUPA-367). */
 const LENDING_OFF = "Computers aren't lent to group chats any more. A group's long work runs in Tex's cloud, with nothing to set up.";
@@ -256,5 +258,9 @@ export async function handleMachineApp(request, env, session, { path, controlPla
   if (path === "/machines/app/raise") return await raise(env, session, body);
   if (path === "/machines/app/sign-in") return await signIn(env, session, body);
   if (path === "/machines/app/install") return await install(env, session, body);
+  if (path === "/machines/app/host") {
+    const via = { memberOf, ownComputer: () => ownComputer(env, session, body), call: (workspaceId, op, fields) => call(env, workspaceId, op, fields), json, refused, invalid };
+    return await hostOnMachine(session, body, via);
+  }
   return new Response(null, { status: 404 });
 }

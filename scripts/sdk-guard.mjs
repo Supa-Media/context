@@ -36,6 +36,7 @@ export const sdkBindings = [
   { ...queryNotes, client: ["apps/mobile/features/offline/gatewayFolderNotes.ts", "queryNotes", "call"] },
   ...["readNote", "readNotes"].map(symbol => ({ ...sdk[symbol], client: [consoleRoot + "files/gatewayNoteRead.ts", symbol, "call"] })),
   ...["botKey", "botEnvironmentStatus", "botEnvironmentDisconnect", "botEnvironmentOpenRouterShare", "botLoginsStatus", "botLoginsApprove", "botLoginsWithdraw", "botRestart"].map(symbol => ({ ...sdk[symbol], client: [botClient, symbol, "call"] })),
+  { ...sdk.hostOnServer, client: [consoleRoot + "storage/serverDoor.ts", "hostOnServer", "call"] },
   ...["mailLater", "mailArchive", "mailBringBack"].map(symbol => ({ ...sdk[symbol], client: [consoleRoot + "agentMail/live/liveApi.ts", symbol, "call"] })),
 ];
 // Reads only an app's screens ask for (`agent` in its manifest), and the file that asks.

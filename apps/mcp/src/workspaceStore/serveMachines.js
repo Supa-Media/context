@@ -19,6 +19,7 @@ import { machineRunners } from "./machineRunners.js";
 import { priorCacheStopped, withSavedWork } from "./helperCache.js";
 import { serveLogins } from "./loginRuns.js";
 import { userOfHandle } from "./commentReach.js";
+import { hostOn } from "./machineHost.js";
 import { serveMacCall } from "./macSockets.js";
 import { claim, isNode, notNew, runnerJobId, status, takesNode, tell } from "./nodeRuns.js";
 import { heldRun, runVersion } from "./runWait.js";
@@ -48,6 +49,7 @@ export const MACHINE_OPS = Object.freeze({
   MAIL: "ws.machine.mail",
   SIGN_IN: "ws.machine.signIn",
   INSTALL: "ws.machine.install",
+  HOST: "ws.machine.host",
   FOR_BOT: "ws.machine.forBot",
   RUNNERS: "ws.machine.runners",
   NOTES: "ws.machine.notes",
@@ -447,6 +449,8 @@ export async function serveMachineCall(store, op, fields) {
         return signIn(store, fields);
       case MACHINE_OPS.INSTALL:
         return install(store, fields);
+      case MACHINE_OPS.HOST:
+        return await hostOn(store, fields);
       case MACHINE_OPS.RUN: {
         // Held here until the run moves past the version its reader last saw, or the wait is up (`runWait.js`): the
         // job's reader is told of a step the moment the runner sends it, and reads no more often than that.

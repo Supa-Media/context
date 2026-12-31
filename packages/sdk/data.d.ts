@@ -172,3 +172,17 @@ export const readApp: {
   /** `send` adds the open workspace and answers the read's own JSON, or null. */
   call<T>(send: (path: "/files/app-action", body: Required<AppReadInput>) => T, input: AppReadInput): T;
 };
+
+type Hosted = { machineId: string; hosted: string } & (
+  | { op: "begin" }
+  | { op: "finish"; answer: string }
+  | { op: "move"; move: "plan" | "step" | "cancel" | "status"; to?: "mac" | "cloud"; approval?: string }
+);
+/** A workspace moving to a server of its owner's, or back. The host names the workspace the computer is in. */
+export const hostOnServer: {
+  readonly id: "hosting.server";
+  readonly path: "/machines/app/host";
+  readonly handoff: string;
+  request(input: Hosted): Record<string, unknown>;
+  call<T>(send: (path: string, body: Record<string, unknown>) => T, input: Hosted): T;
+};

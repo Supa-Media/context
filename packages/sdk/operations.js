@@ -104,3 +104,20 @@ function mailAside(op) {
 export const mailLater = mailAside("later");
 export const mailArchive = mailAside("archive");
 export const mailBringBack = mailAside("bring_back");
+
+/**
+ * A workspace moving to a server of its owner's, or back (`docs/decisions/app-and-console/server-hosting.md`), one
+ * bounded step a call. A person's own step: it asks for their approval twice. An agent hands the page it is done on.
+ */
+const HOST_FIELDS = { begin: [], finish: ["answer"], move: ["move", "to", "approval"] };
+export const hostOnServer = {
+  id: "hosting.server", path: "/machines/app/host", action: "host",
+  handoff: "Its owner moves it in Settings, Hosting, in the Context app.",
+  request({ machineId, hosted, op, ...rest }) {
+    if (!named(machineId) || !named(hosted) || !Object.hasOwn(HOST_FIELDS, op)) throw new TypeError("Expected a server, a workspace and what to do");
+    const given = Object.entries(rest).filter(([, value]) => value !== undefined);
+    if (!given.every(([key, value]) => HOST_FIELDS[op].includes(key) && named(value)) || (op === "finish" && !named(rest.answer)) || (op === "move" && !named(rest.move))) throw new TypeError("Unexpected fields for " + op);
+    return { machineId, hosted, op, ...Object.fromEntries(given) };
+  },
+  call: (send, input) => send(hostOnServer.path, hostOnServer.request(input)),
+};

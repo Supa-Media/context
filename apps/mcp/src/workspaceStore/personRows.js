@@ -23,6 +23,7 @@ import {
 } from "./access.js";
 import { checkChatConnection, chatSessionFor, TEXTS_GROUP_CLIENT_ID } from "./chatConnection.js";
 import { personTexting, TEXTS_CLIENT_ID, TEXTING_GRANT_PREFIX } from "./personTexting.js";
+import { SCOPE_HOST } from "../hostScope.js";
 import { personFlags } from "./personFlags.js";
 import { personPhones } from "./personPhones.js";
 
@@ -258,7 +259,8 @@ export function personRows(sql) {
     // A client refreshes only its own grant, and nobody refreshes their way back into a workspace they left.
     if (typeof clientId !== "string" || row.clientId !== clientId) return { connection: null };
     if (!live("reach").some((held) => held.workspaceId === row.workspaceId && !held.pinned)) return { connection: null };
-    const scopes = Array.isArray(next?.scopes) && next.scopes.length > 0 ? next.scopes.filter((scope) => row.scopes.includes(scope)) : row.scopes;
+    // A hosting grant's scope takes away, so asking for fewer would give more: it is renewed as it is (`hostScope.js`).
+    const scopes = Array.isArray(next?.scopes) && next.scopes.length > 0 && !row.scopes.includes(SCOPE_HOST) ? next.scopes.filter((scope) => row.scopes.includes(scope)) : row.scopes;
     if (scopes.length === 0) return { connection: null };
     const rotated = CHECKS.connections({ ...row, scopes, previousRefreshHash: row.refreshHash, tokenHash: next?.tokenHash, refreshHash: next?.refreshHash, expiresAt: next?.expiresAt, at: Math.max(Number.isFinite(at) ? at : now, row.at) });
     sql.exec(`INSERT INTO access_spent (refresh_hash, grant_id) VALUES (?, ?) ON CONFLICT(refresh_hash) DO NOTHING`, refreshHash, row.grantId);

@@ -18,6 +18,7 @@ mod forwarder;
 mod guard;
 mod health;
 mod hook;
+mod host;
 mod idle;
 mod install;
 mod join;
@@ -117,6 +118,9 @@ enum Command {
     /// Give up the per-user pairing and service, once the system service has taken over.
     #[command(hide = true)]
     Retire,
+    /// Ends well only when no workspace is kept in this account, which the system service could not go on serving.
+    #[command(hide = true)]
+    KeepsNone,
     /// Delete the conversations kept for bots in the person's account, once the system service is unpaired.
     #[command(hide = true)]
     ForgetSessions {
@@ -255,6 +259,8 @@ fn main() {
         eprintln!("context-machine: {e:#}");
         std::process::exit(1);
     }
+    // Two are linked, so nothing may leave the choice to the library.
+    let _ = rustls::crypto::ring::default_provider().install_default();
     tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()
@@ -387,6 +393,10 @@ async fn real_main(args: Args) -> Result<()> {
             };
             run(state, opts).await
         }
+        Command::KeepsNone => match host::still_here(&state) {
+            Some(why) => bail!("{why}"),
+            None => Ok(()),
+        },
         Command::Retire => guard::retire(&state, &home).await,
         Command::ForgetSessions { server } => {
             if server {
@@ -396,6 +406,10 @@ async fn real_main(args: Args) -> Result<()> {
             Ok(())
         }
         Command::Leave => {
+            if let Some(why) = host::still_here(&state) {
+                bail!("{why}");
+            }
+            host::give_all_back(&state).await;
             let given = join::give_back(&state, &default_endpoint(&state), 3).await?;
             state.forget()?;
             if !given {
@@ -460,9 +474,17 @@ async fn real_main(args: Args) -> Result<()> {
             Ok(())
         }
         Command::Forget => {
+            if let Some(why) = host::still_here(&state) {
+                bail!("{why}");
+            }
             if service::is_installed(&home) {
                 println!("{}", service::uninstall(&home)?);
             }
+            // The service may have finished a move before it stopped.
+            if let Some(why) = host::still_here(&state) {
+                bail!("{why}");
+            }
+            host::give_all_back(&state).await;
             state.forget()?;
             println!("Forgot this machine's key and grant. Remove it in Context too if it is still listed.");
             Ok(())

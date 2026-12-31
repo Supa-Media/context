@@ -11,7 +11,7 @@
 import { v } from "convex/values";
 import type { ObjectType } from "convex/values";
 import type { MutationCtx } from "../../../_generated/server";
-import { clampAccessTokenExpiry } from "../consentScopes";
+import { SCOPE_HOST, clampAccessTokenExpiry } from "../consentScopes";
 import { TOKEN_HASH_PATTERN } from "../crypto";
 import {
   AUTHORIZATION_TTL_MS,
@@ -274,7 +274,8 @@ export async function rotateGrantHandler(
   // had it — which means only if a person ticked it on the consent screen.
   // There is no other door into private-tier.
   const narrowed =
-    args.scopes !== null && args.scopes.length > 0
+    // A hosting grant's scope takes away, so asking for fewer would give more: it is renewed as it is.
+    args.scopes !== null && args.scopes.length > 0 && !grant.scopes.includes(SCOPE_HOST)
       ? args.scopes.filter((scope) => grant.scopes.includes(scope))
       : null;
   const scopes = narrowed !== null && narrowed.length > 0 ? narrowed : grant.scopes;

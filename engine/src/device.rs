@@ -82,7 +82,7 @@ pub(crate) fn ensure_folder(path: &Path) -> Result<()> {
     directory(path)
 }
 
-fn metadata_text(path: &Path, field: &str) -> Result<String> {
+pub(crate) fn metadata_text(path: &Path, field: &str) -> Result<String> {
     let file = path.join(field);
     let stat = file.symlink_metadata()?;
     if !stat.is_file() || stat.len() > 1024 {

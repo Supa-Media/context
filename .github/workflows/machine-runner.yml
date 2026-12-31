@@ -57,6 +57,9 @@ jobs:
           push-diff: "true"
           paths: |
             apps/machine-runner/**
+            apps/desktop-tauri/crates/connection/**
+            apps/desktop-tauri/crates/device-link/**
+            engine/**
             packages/shared/src/machineProtocol.examples.json
             .github/workflows/machine-runner.yml
 
@@ -179,3 +182,9 @@ jobs:
         env:
           CI: "true"
         run: node --test test/e2e/vmDeviceMail.e2e.mjs test/e2e/botRunLost.e2e.mjs test/e2e/botAsleep.e2e.mjs
+
+      # A workspace to this computer and back, through the gateway's own sign-in, route and workspace object
+      # (src/host/tests.rs).
+      - name: A workspace moves to the runner and back
+        working-directory: apps/machine-runner
+        run: cargo test --bins -- --ignored --exact host::tests::a_workspace_goes_to_a_server_and_back_through_the_real_gateway

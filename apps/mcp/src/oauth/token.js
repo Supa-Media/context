@@ -1,5 +1,5 @@
 import { sha256Hex } from "../controlPlane.js";
-import { SUPPORTED_SCOPES } from "../session.js";
+import { ASKABLE_SCOPES } from "../session.js";
 import {
   ACCESS_TOKEN_TTL_SECONDS,
   DEFAULT_REQUESTED_SCOPE,
@@ -171,11 +171,11 @@ async function exchangeCode(params, client, controlPlane, env, objects) {
   // `authorization.scope` is what the *person approved*, not what the client
   // asked for — the control plane narrowed it at consent time and clamped it to
   // what the approver's role could hand over. Filtering against
-  // `SUPPORTED_SCOPES` here drops anything this gateway would not honour
+  // `ASKABLE_SCOPES` here drops anything this gateway would not honour
   // anyway; it is a sanity pass, not the narrowing.
   const scopes = (authorization.scope || DEFAULT_REQUESTED_SCOPE)
     .split(/\s+/)
-    .filter((entry) => SUPPORTED_SCOPES.includes(entry));
+    .filter((entry) => ASKABLE_SCOPES.includes(entry));
   if (!scopes.length) return oauthError("invalid_scope", "No usable scope was granted.");
 
   const expiresAt = Date.now() + ACCESS_TOKEN_TTL_SECONDS * 1000;
@@ -210,7 +210,7 @@ async function refresh(params, client, controlPlane, env, objects) {
 
   const requestedScope = params.get("scope");
   const narrowed = requestedScope
-    ? requestedScope.split(/\s+/).filter((entry) => SUPPORTED_SCOPES.includes(entry))
+    ? requestedScope.split(/\s+/).filter((entry) => ASKABLE_SCOPES.includes(entry))
     : null;
 
   // A switched person's connection is rotated in their object (`objectGrants.js`).

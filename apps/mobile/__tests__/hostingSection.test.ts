@@ -4,6 +4,7 @@ import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { HostingView, type HostingAnswers } from "../features/console/storage/hosting/HostingSection";
 import type { HostingMovePlan, HostingMoveState } from "../features/console/storage/hostingMove";
+import type { KnownServer } from "../features/console/storage/serverDoor";
 import type { MacHost } from "../features/console/storage/macHost";
 import type { HostingConnection } from "../features/console/storage/useHostingConnection";
 import type { ConsoleData } from "../features/console/types";
@@ -19,7 +20,7 @@ jest.mock("../features/console/storage/useLocalHosting", () => ({ canHostLocally
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const container = document.createElement("div");
 let root: ReturnType<typeof createRoot> | null = null;
-const calls = { plan: jest.fn(), start: jest.fn(), cancel: jest.fn(), retry: jest.fn(), close: jest.fn(), connect: jest.fn() };
+const calls = { plan: jest.fn(), planOn: jest.fn(), start: jest.fn(), cancel: jest.fn(), retry: jest.fn(), close: jest.fn(), connect: jest.fn() };
 
 interface Shown {
   local?: boolean;
@@ -32,12 +33,14 @@ interface Shown {
   connection?: HostingConnection["state"] | null;
   host?: MacHost;
   onClose?: () => void;
+  servers?: KnownServer[];
+  on?: string;
 }
-function show({ local = false, here = false, owner = true, kind = "shared", mac = true, old = false, state = { kind: "idle" }, connection = null, host, onClose }: Shown = {}) {
-  const { connect, plan, ...rest } = calls;
+function show({ local = false, here = false, owner = true, kind = "shared", mac = true, old = false, state = { kind: "idle" }, connection = null, host, onClose, servers, on }: Shown = {}) {
+  const { connect, plan, planOn, ...rest } = calls;
   const answers: HostingAnswers = {
     mac,
-    move: { state, ...rest, ...(old || !mac ? {} : { plan }) },
+    move: { state, ...rest, ...(old || !mac ? {} : { plan }), ...(servers ? { servers, planOn } : {}), ...(on ? { on } : {}) },
     connection: connection === null ? null : { state: connection, label: "", connect },
   };
   const data = {
@@ -219,4 +222,46 @@ test("a move that stopped says at which step", () => {
   expect(words).toContain("Everything copied");
   expect(words).toContain("A note changed.");
   expect(words).toContain("Not started");
+});
+
+const SERVER: KnownServer = { id: "mch_1", name: "studio-server", workspaceId: "ws_home", online: true };
+
+test("a server is offered in a browser, and only one that is on can be picked", () => {
+  const text = show({ mac: false, servers: [SERVER, { ...SERVER, id: "mch_2", name: "old-box", online: false }] });
+  expect(text).toContain("studio-serverWorks while it’s on and online.");
+  expect(text).toContain("Offline. Turn it on");
+  expect(container.querySelector('[data-testid="hosting-move-here-mch_2"]')).toBeNull();
+  press("hosting-move-here-mch_1");
+  expect(calls.planOn).toHaveBeenCalledWith("mac", SERVER);
+  expect(calls.plan).not.toHaveBeenCalled();
+  for (const not of [{ owner: false }, { kind: "personal" as const }]) expect(show({ mac: false, servers: [SERVER], ...not })).not.toContain("studio-server");
+});
+
+test("a workspace on a server moves back from anywhere, once the server has said it is there", () => {
+  const host: MacHost = { state: "awake", name: "studio-server" };
+  expect(show({ local: true, mac: false, host, servers: [{ ...SERVER, here: false }] })).toContain("Open the Context app on that computer, then");
+  expect(show({ local: true, mac: false, host, servers: [SERVER] })).toContain("or turn your server on");
+  expect(show({ local: true, mac: false, host, servers: [{ ...SERVER, here: true }] })).not.toContain("Open the Context app");
+  press("hosting-move-here");
+  expect(calls.planOn).toHaveBeenCalledWith("cloud", { ...SERVER, here: true });
+  expect(show({ local: true, mac: false, host, owner: false, servers: [{ ...SERVER, here: true }] })).toContain("Only its owner can move it");
+});
+
+test("every page of a move to a server names it, and never says this computer", () => {
+  const plan: HostingMovePlan = { from: "cloud", to: "mac", notes: 3, files: 0, bytes: 10, people: 2 };
+  const pages: HostingMoveState[] = [
+    { kind: "review", plan },
+    { kind: "review", plan: { ...plan, notes: 0 } },
+    { kind: "review", plan: { ...plan, from: "mac", to: "cloud" } },
+    { kind: "moving", to: "mac", step: "copying", done: 1, total: 3 },
+    { kind: "moving", to: "cloud", step: "copying", done: 1, total: 3 },
+    { kind: "failed", to: "mac", message: "No.", at: { step: "copying", done: 1, total: 3 } },
+    { kind: "failed", to: "cloud", message: "No." },
+    { kind: "done", to: "mac" },
+  ];
+  for (const state of pages) {
+    const text = show({ mac: false, state, on: "studio-server" });
+    expect(text).toContain("studio-server");
+    expect(text).not.toMatch(/this computer/i);
+  }
 });

@@ -1,4 +1,4 @@
-import { readNote, readNotes } from "../packages/sdk/operations.js";
+import { hostOnServer, readNote, readNotes } from "../packages/sdk/operations.js";
 import { translateFetch } from "../apps/mcp/src/tools/v2/searchFetch.js";
 import { NOTE_READ_PATH } from "../apps/mcp/src/live/noteReadRoute.js";
 import { NOTE_READ_MANY_PATH, READ_MANY_PATHS } from "../apps/mcp/src/live/noteReadManyRoute.js";
@@ -113,7 +113,7 @@ test("an operation inside write_note.edits needs its own registration", () => {
   const bindings = sdkBindings.map(binding => binding.id === "notes.properties"
     ? { ...binding, field: "edits[].extra_edit" }
     : binding);
-  assert.deepEqual(inspectSdk({ entries: inventory(definitions), bindings }).sdk, ["notes.properties", "notes.query", "notes.read", "notes.readMany", "bots.key", "bots.environment-status", "bots.environment-disconnect", "bots.environment-openrouter-share", "bots.logins-status", "bots.logins-approve", "bots.logins-withdraw", "bots.restart", "mail.later", "mail.archive", "mail.bring_back", "app:projects.unreached"]);
+  assert.deepEqual(inspectSdk({ entries: inventory(definitions), bindings }).sdk, ["notes.properties", "notes.query", "notes.read", "notes.readMany", "bots.key", "bots.environment-status", "bots.environment-disconnect", "bots.environment-openrouter-share", "bots.logins-status", "bots.logins-approve", "bots.logins-withdraw", "bots.restart", "hosting.server", "mail.later", "mail.archive", "mail.bring_back", "app:projects.unreached"]);
 });
 
 test("every top-level write field needs registration, including open-ended selectors", () => {
@@ -203,6 +203,13 @@ test("new aggregate selectors and missing registered aggregates break the gate",
   assert.throws(() => inspectSdk({ entries: inventory(definitions) }), /unregistered SDK entry: tool:list_notes.query.aggregate.join/);
   field.properties.op.enum = ["sum", "avg", "min", "max"];
   assert.throws(() => inspectSdk({ entries: inventory(definitions) }), /missing tool:list_notes.query.aggregate.count/);
+});
+
+test("moving a workspace to a server sends only what its step takes", () => {
+  const send = (path, body) => ({ path, body });
+  const at = { machineId: "mch_1", hosted: "ws_1" };
+  assert.deepEqual(hostOnServer.call(send, { ...at, op: "move", move: "step", to: "cloud", approval: undefined }), { path: "/machines/app/host", body: { ...at, op: "move", move: "step", to: "cloud" } });
+  for (const wrong of [{ ...at, op: "leave" }, { ...at, op: "finish" }, { ...at, op: "move" }, { ...at, op: "begin", answer: "x" }, { ...at, op: "move", move: "step", command: "x" }, { hosted: "ws_1", op: "begin" }]) assert.throws(() => hostOnServer.request(wrong), TypeError);
 });
 
 test("the mobile operations entry shares registered bindings without importing the data client", async () => {
