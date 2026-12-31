@@ -1,47 +1,19 @@
 /**
- * `POST /gateway/note-ids/lookup` (`functions/lib/noteIds/http.ts`): the id
- * key and copy etag for each path the gateway names, for the reader's own
- * workspace only.
+ * `POST /gateway/note-ids/lookup` (`functions/lib/noteIds/http.ts`): who may
+ * ask, and how much. What it answers is `noteIdsKeyedRoutes.test.ts`'s.
  *
- * What is proved:
- *  - a live file with an id answers its key, the copy's etag, and whether the
- *    copy is still true (`fresh`), and nothing else is in the answer;
- *  - a stale copy, a file with no copy, a trashed file, a path with no row and
- *    a file the tree has given no id are all answered (or left out) as they are;
- *  - a path the reader may not see is left out, as a path with no row is;
- *  - a member of another workspace, a bad gateway secret and a missing token get
- *    refusals, and a request of more than 200 paths (or none) is a 400.
+ * What is proved: a member of another workspace, a bad gateway secret and a
+ * missing token get refusals, and a request of more than 200 paths (or none)
+ * is a 400.
  *
- * Sabotage (temporary local edits, reverted):
- *  - dropping `copyIsFresh` for `fresh` (answering `true` for every row with a
- *    copy): the stale-copy case fails;
- *  - dropping the `visible` filter: the team member case fails;
- *  - dropping the `goneAt` check in `copiesFor`: the trashed-file case fails;
- *  - dropping the 200-path bound: the 201-path case fails.
+ * Sabotage (temporary local edit, reverted): dropping the 200-path bound fails
+ * the 201-path case.
  */
 
 import { describe, expect, test } from "vitest";
 import { gatewayPost, responseFingerprint } from "../fixtures.helpers";
 import { bodyOf } from "../controlPlane/fixtures.helpers";
-import { idKeyFor } from "../../functions/lib/nodes/noteIds";
-import {
-  GONE,
-  MEMBER,
-  MISSING,
-  NOTE_IDS,
-  NO_COPY,
-  ORPHAN,
-  OUTSIDER,
-  OWNER,
-  PICTURE,
-  PLAN,
-  SECRET,
-  STALE,
-  fixture,
-  seedCopies,
-  type Fixture,
-  KEY_ETAG,
-} from "./noteIdsGateway.helpers";
+import { MEMBER, OUTSIDER, OWNER, PLAN, fixture, seedCopies, type Fixture } from "./noteIdsGateway.helpers";
 
 const LOOKUP = "/gateway/note-ids/lookup";
 
@@ -50,56 +22,6 @@ async function lookup(f: Fixture, body: Record<string, unknown>, options: { secr
 }
 
 describe("POST /gateway/note-ids/lookup", () => {
-  test("answers each live file's key, its copy's etag and whether the copy is still true", async () => {
-    const f = await fixture();
-    await seedCopies(f);
-    const response = await lookup(f, {
-      accessToken: OWNER,
-      workspaceId: f.ws,
-      paths: [PLAN, STALE, NO_COPY, PICTURE],
-    });
-    expect(response.status).toBe(200);
-    const body = await bodyOf(response);
-    // `keyed` and `notes` (`noteIdsKeyedRoutes.test.ts`) are answered beside it; `copies` is unchanged.
-    expect(body.copies).toEqual({
-      [PLAN]: { key: `notes/${NOTE_IDS.plan}.md`, etag: PLAN, keyEtag: KEY_ETAG, fresh: true },
-      [STALE]: { key: `notes/${NOTE_IDS.stale}.md`, etag: "an-older-etag", keyEtag: KEY_ETAG, fresh: false },
-      [NO_COPY]: { key: `notes/${NOTE_IDS.noCopy}.md`, etag: null, keyEtag: null, fresh: false },
-      [PICTURE]: { key: `files/${NOTE_IDS.picture}.png`, etag: PICTURE, keyEtag: KEY_ETAG, fresh: true },
-    });
-  });
-
-  test("the key is the one the id-key rule gives, so the gateway and the copy agree on it", async () => {
-    const f = await fixture();
-    await seedCopies(f);
-    const body = await bodyOf(await lookup(f, { accessToken: OWNER, workspaceId: f.ws, paths: [PICTURE] }));
-    const copies = body.copies as Record<string, { key: string }>;
-    expect(copies[PICTURE].key).toBe(idKeyFor(NOTE_IDS.picture, PICTURE));
-  });
-
-  test("a path with no row, a trashed file and a file with no id are left out", async () => {
-    const f = await fixture();
-    await seedCopies(f);
-    const body = await bodyOf(
-      await lookup(f, { accessToken: OWNER, workspaceId: f.ws, paths: [MISSING, GONE, ORPHAN, PLAN] }),
-    );
-    expect(Object.keys(body.copies as object)).toEqual([PLAN]);
-  });
-
-  test("a team reader is not told the copy of a note in a private folder, and an owner is", async () => {
-    const f = await fixture();
-    await seedCopies(f);
-    const asMember = await bodyOf(await lookup(f, { accessToken: MEMBER, workspaceId: f.ws, paths: [SECRET, PLAN] }));
-    expect(Object.keys(asMember.copies as object)).toEqual([PLAN]);
-    const asOwner = await bodyOf(await lookup(f, { accessToken: OWNER, workspaceId: f.ws, paths: [SECRET] }));
-    expect((asOwner.copies as Record<string, unknown>)[SECRET]).toEqual({
-      key: `notes/${NOTE_IDS.secret}.md`,
-      etag: SECRET,
-      keyEtag: KEY_ETAG,
-      fresh: true,
-    });
-  });
-
   test("a grant of another workspace's member is refused, and nothing of this workspace is answered", async () => {
     const f = await fixture();
     await seedCopies(f);
@@ -153,39 +75,7 @@ describe("POST /gateway/note-ids/lookup", () => {
     paths[0] = PLAN;
     const response = await lookup(f, { accessToken: OWNER, workspaceId: f.ws, paths });
     expect(response.status).toBe(200);
-    expect(Object.keys((await bodyOf(response)).copies as object)).toEqual([PLAN]);
+    expect(Object.keys((await bodyOf(response)).notes as object)).toEqual([PLAN]);
   });
-});
-
-describe("POST /gateway/note-ids/lookup in a keyed workspace", () => {
-  /** Keys mode with the flip started: the workspace is keyed for good (`keyedState.ts`). */
-  async function keyWorkspace(f: Fixture): Promise<void> {
-    await f.t.run(async (ctx) => {
-      const now = Date.now();
-      await ctx.db.insert("noteIdLayout", { paused: false, mode: "keys", updatedAt: now });
-      const copies = (await ctx.db.query("noteIdCopies").collect()).find((row) => row.workspaceId === f.ws) ?? null;
-      const row = {
-        status: "done" as const,
-        runId: 1,
-        files: 0,
-        copied: 0,
-        failed: 0,
-        failures: [],
-        keyedAt: now,
-        updatedAt: now,
-      };
-      if (copies === null) await ctx.db.insert("noteIdCopies", { workspaceId: f.ws, ...row });
-      else await ctx.db.patch(copies._id, { keyedAt: now });
-    });
-  }
-
-  test("answers keyed: true, so the gateway refuses path-based work there", async () => {
-    const f = await fixture();
-    await seedCopies(f);
-    await keyWorkspace(f);
-    const body = await bodyOf(await lookup(f, { accessToken: OWNER, workspaceId: f.ws, paths: [PLAN] }));
-    expect(body.keyed).toBe(true);
-  });
-
 });
 

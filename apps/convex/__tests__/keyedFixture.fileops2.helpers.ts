@@ -104,18 +104,6 @@ export async function keyedBucket(seed: KeySeed = async () => {}): Promise<Keyed
   const bodies = store.snapshot();
   await seedTreeFromStore(t, ws, store);
   await t.run(async (c) => {
-    await c.db.insert("noteIdLayout", { paused: false, mode: "keys", updatedAt: 1 });
-    await c.db.insert("noteIdCopies", {
-      workspaceId: ws,
-      status: "done",
-      runId: 1,
-      files: 0,
-      copied: 0,
-      failed: 0,
-      failures: [],
-      updatedAt: 1,
-      keyedAt: 1,
-    });
     const rows = await c.db.query("nodes").withIndex("by_workspace_path", (q) => q.eq("workspaceId", ws)).collect();
     for (const row of rows) {
       if (row.kind !== "file" || row.noteId === undefined) continue;

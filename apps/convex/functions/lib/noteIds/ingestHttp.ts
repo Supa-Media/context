@@ -59,9 +59,8 @@ export async function ingestNoteIdsLookupHandler(ctx: ActionCtx, body: Record<st
   try {
     const distinct = [...new Set(paths)];
     // The owner's own capture: the whole tree is visible to it, so no clearance filter applies.
-    const noted = await ctx.runQuery(internal.functions.noteIdsLookup.lookup, { workspaceId: inbox.workspaceId, seen: distinct, paths: distinct });
+    const noted = await ctx.runQuery(internal.functions.noteIdsKeyed.notesFor, { workspaceId: inbox.workspaceId, paths: distinct });
     return json({
-      copies: Object.fromEntries(noted.copies.map(({ path, key, etag, keyEtag, fresh }) => [path, { key, etag, keyEtag, fresh }])),
       keyed: noted.keyed,
       notes: Object.fromEntries(noted.notes.map((entry) => [entry.path, entry])),
     });

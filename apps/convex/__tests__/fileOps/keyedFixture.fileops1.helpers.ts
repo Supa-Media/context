@@ -150,18 +150,6 @@ export async function keyedBucket(
       updatedAt: now,
     });
     await ctx.db.insert("workspaceMembers", { workspaceId: ws, userId: ownerId, role: "owner", joinedAt: now });
-    await ctx.db.insert("noteIdLayout", { paused: false, mode: "keys", updatedAt: 1 });
-    await ctx.db.insert("noteIdCopies", {
-      workspaceId: ws,
-      status: "done",
-      runId: 1,
-      files: 0,
-      copied: 0,
-      failed: 0,
-      failures: [],
-      updatedAt: 1,
-      keyedAt: 1,
-    });
     return ws;
   });
   const raw = memoryStore({ conditional: true, ignoreIfMatchOnDelete: false } as never) as MemoryStore;

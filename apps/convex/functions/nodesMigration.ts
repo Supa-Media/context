@@ -56,19 +56,6 @@ export async function boundWorkspaces(ctx: QueryCtx): Promise<{ ids: Id<"workspa
   return { ids, truncated };
 }
 
-/**
- * The bound workspaces the rounds and the all-workspaces buttons start work
- * on: every one but those only archived accounts hold (`lib/archivedWorkspaces.ts`).
- * One workspace's own button still reaches an archived one.
- */
-export async function liveBoundWorkspaces(ctx: QueryCtx): Promise<Id<"workspaces">[]> {
-  const live: Id<"workspaces">[] = [];
-  for (const workspaceId of (await boundWorkspaces(ctx)).ids) {
-    if (!(await workspaceArchived(ctx.db, workspaceId))) live.push(workspaceId);
-  }
-  return live;
-}
-
 const rowValidator = v.object({
   workspaceId: v.id("workspaces"),
   slug: v.union(v.string(), v.null()),

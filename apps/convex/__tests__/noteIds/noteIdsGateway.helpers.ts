@@ -18,7 +18,6 @@ import { parentRows } from "../nodes/treeRows.helpers";
 export type T = ReturnType<typeof convexTest>;
 
 /** The key's own etag every seeded copy records. */
-export const KEY_ETAG = "key-etag-0";
 
 export const OWNER = token("ids_owner");
 export const MEMBER = token("ids_member");
@@ -139,38 +138,28 @@ export async function rowOf(t: T, workspaceId: Id<"workspaces">, path: string) {
 
 /**
  * The rows the lookup is asked about, in a known state:
- *  - PLAN: a copy made from its current etag (fresh);
- *  - STALE: a copy made from an older etag (not fresh);
- *  - NO_COPY: an id and no copy;
- *  - GONE: trashed (`goneAt`), with a copy that must not be answered;
- *  - ORPHAN: no id yet;
- *  - SECRET: a copy at a private folder, fresh;
- *  - PICTURE: a fresh copy under files/ with its lowercased extension.
+ *  - PLAN, STALE, NO_COPY, SECRET (in a private folder), PICTURE: an id each;
+ *  - GONE: trashed (`goneAt`);
+ *  - ORPHAN: no id yet.
  * MISSING has no row at all.
  */
 export async function seedCopies(f: Fixture): Promise<void> {
-  const etagOf = async (path: string) => (await rowOf(f.t, f.ws, path))!.etag!;
   await patchRow(f.t, f.ws, PLAN, {
     noteId: NOTE_IDS.plan,
-    idCopy: { key: `notes/${NOTE_IDS.plan}.md`, etag: await etagOf(PLAN), copiedAt: 1, keyEtag: KEY_ETAG },
   });
   await patchRow(f.t, f.ws, SECRET, {
     noteId: NOTE_IDS.secret,
-    idCopy: { key: `notes/${NOTE_IDS.secret}.md`, etag: await etagOf(SECRET), copiedAt: 1, keyEtag: KEY_ETAG },
   });
   await patchRow(f.t, f.ws, PICTURE, {
     noteId: NOTE_IDS.picture,
-    idCopy: { key: `files/${NOTE_IDS.picture}.png`, etag: await etagOf(PICTURE), copiedAt: 1, keyEtag: KEY_ETAG },
   });
   await patchRow(f.t, f.ws, STALE, {
     noteId: NOTE_IDS.stale,
-    idCopy: { key: `notes/${NOTE_IDS.stale}.md`, etag: "an-older-etag", copiedAt: 1, keyEtag: KEY_ETAG },
   });
   await patchRow(f.t, f.ws, NO_COPY, { noteId: NOTE_IDS.noCopy });
   await patchRow(f.t, f.ws, GONE, {
     noteId: NOTE_IDS.gone,
     goneAt: 5,
-    idCopy: { key: `notes/${NOTE_IDS.gone}.md`, etag: await etagOf(GONE), copiedAt: 1, keyEtag: KEY_ETAG },
   });
   await patchRow(f.t, f.ws, ORPHAN, { noteId: undefined });
 }

@@ -10,8 +10,49 @@ import type { MutationCtx } from "../_generated/server";
 import type { Id } from "../_generated/dataModel";
 import { convexNodeTable } from "../functions/lib/nodes/convexTable";
 import { latestS3Of } from "./storeStub.helpers";
-import { copyRowOf } from "../functions/lib/noteIds/state";
+import { idKeyFor } from "../functions/lib/nodes/noteIds";
 import type { TestConvex } from "./fixtures.helpers";
+
+/** The workspaces `keyRows` keyed, by the test deployment they are in. */
+const keyedHere = new WeakMap<TestConvex, Set<Id<"workspaces">>>();
+
+/** Whether every note of this workspace is at its id key: `keyRows` put them there, or it was empty at its first binding. */
+export async function isKeyed(t: TestConvex, workspaceId: Id<"workspaces">): Promise<boolean> {
+  if (keyedHere.get(t)?.has(workspaceId)) return true;
+  return await t.run(async (ctx) =>
+    (await ctx.db.query("nodeTrees").withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId)).unique())?.paths === "built",
+  );
+}
+
+/** Copy each live note's bytes in the workspace's test bucket to its id key, and point its row there. */
+export async function keyRows(t: TestConvex, workspaceId: Id<"workspaces">): Promise<void> {
+  const backend = await backendOf(t, workspaceId);
+  await t.run(async (ctx) => {
+    const rows = await ctx.db.query("nodes").withIndex("by_workspace_path", (q) => q.eq("workspaceId", workspaceId)).collect();
+    for (const row of rows) {
+      if (row.kind !== "file" || row.goneAt !== undefined || row.storageKey !== undefined || row.noteId === undefined) continue;
+      const bytes = backend?.objects.get(row.path);
+      if (backend === null || bytes === undefined || row.etag === undefined) continue;
+      const storageKey = idKeyFor(row.noteId, row.path);
+      const etag = `${bytes.etag}-key`;
+      backend.objects.set(storageKey, { ...bytes, etag });
+      await ctx.db.patch(row._id, { storageKey, etag, keyedFrom: { pathEtag: row.etag, keyEtag: etag } });
+    }
+  });
+  const keyed = keyedHere.get(t) ?? new Set();
+  keyedHere.set(t, keyed.add(workspaceId));
+}
+
+/** The in-memory bucket the workspace's binding names, or `null`. */
+async function backendOf(t: TestConvex, workspaceId: Id<"workspaces">) {
+  const binding = await t.run((ctx) =>
+    ctx.db
+      .query("storageBindings")
+      .withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId))
+      .first(),
+  );
+  return binding?.bucket === undefined ? null : latestS3Of(binding.bucket);
+}
 
 /**
  * Lay the path objects of the workspace's bucket (as the test seeded them) into
@@ -21,14 +62,8 @@ import type { TestConvex } from "./fixtures.helpers";
 export async function seedTreeFromBucket(t: TestConvex, workspaceId: Id<"workspaces">): Promise<void> {
   // Once keyed, the bucket's path objects are frozen copies: laying them again would bring back every note moved
   // or trashed since, so a keyed workspace's rows change only through the product.
-  if (await t.run(async (ctx) => (await copyRowOf(ctx.db, workspaceId))?.keyedDoneAt !== undefined)) return;
-  const binding = await t.run((ctx) =>
-    ctx.db
-      .query("storageBindings")
-      .withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId))
-      .first(),
-  );
-  const backend = binding?.bucket === undefined ? null : latestS3Of(binding.bucket);
+  if (await isKeyed(t, workspaceId)) return;
+  const backend = await backendOf(t, workspaceId);
   if (backend === null) await seedTreeRows(t, workspaceId, []);
   else await seedTreeFromStore(t, workspaceId, backend);
 }

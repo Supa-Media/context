@@ -20,7 +20,6 @@ import type { Id } from "../_generated/dataModel";
 import { type MutationCtx } from "../_generated/server";
 import { internalMutation } from "./lib/rowWatch/mutations";
 import { purgeSmallDataBatch, resetSmallDataForStorage } from "./lib/smallData/purge";
-import { scheduleDiagnosis } from "./lib/noteIds/state";
 
 /** Rows one batch deletes. */
 const PURGE_BATCH = 1_000;
@@ -113,13 +112,10 @@ export async function forgetWorkspaceTree(
  * could rebuild them: the new bucket names no path.
  *
  * What does describe the old bucket goes: the icons, emoji and ledger sync
- * state (written to the new bucket again). A move may reseal or unseal the
- * keys on the way, so every key is checked against its row
- * (`scheduleDiagnosis`), and rows take the new bucket's versions.
+ * state (written to the new bucket again).
  */
 export async function keepKeyedTreeForStorage(ctx: MutationCtx, workspaceId: Id<"workspaces">): Promise<void> {
   await resetSmallDataForStorage(ctx, workspaceId);
-  await scheduleDiagnosis(ctx, workspaceId);
 }
 
 /** The next batch of a purge `forgetWorkspaceTree` started. */

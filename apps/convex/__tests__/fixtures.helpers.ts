@@ -17,14 +17,13 @@ import { modules } from "../test.setup";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { encryptSecret, requireKeyset } from "../functions/lib/crypto";
-import { beginCopyPass, copyRowOf } from "../functions/lib/noteIds/state";
 import { translateBucketRules } from "./seededRules.helpers";
 import type { MutationCtx } from "../_generated/server";
 import { applyObservation } from "../functions/lib/nodes/observe";
 import { convexNodeTable } from "../functions/lib/nodes/convexTable";
 import type { LeftAudiences, NodeRow } from "../functions/lib/nodes/table";
 import { seamRows } from "./nodeTable.helpers";
-import { seedTreeFromBucket } from "./treeSeeding.helpers";
+import { isKeyed, keyRows, seedTreeFromBucket } from "./treeSeeding.helpers";
 export { pathObjectsOf, seedTreeFromStore, seedTreeRows } from "./treeSeeding.helpers";
 
 /**
@@ -302,34 +301,18 @@ export async function copyTree(t: TestConvex, workspaceId: Id<"workspaces">): Pr
 }
 
 /**
- * Key the workspace the way production keyed every workspace: every note
- * copied to its id key by the real copy pass, and the pass's end flipping the
- * rows to those keys. After it, the bucket's path objects are frozen copies
- * nothing reads again, so a test changes notes through the product, never by
- * writing a path into the bucket.
+ * Put every note at its id key, as production's are. After it, the bucket's
+ * path objects are frozen copies nothing reads again, so a test changes notes
+ * through the product, never by writing a path into the bucket.
  */
 export async function keyWorkspace(t: TestConvex, workspaceId: Id<"workspaces">): Promise<void> {
-  if (await t.run(async (ctx) => (await copyRowOf(ctx.db, workspaceId))?.keyedDoneAt !== undefined)) return;
-  // The copy pass works from a served tree: a workspace whose tree was never laid gets its bucket's notes first.
+  if (await isKeyed(t, workspaceId)) return;
+  // A workspace whose tree was never laid gets its bucket's notes first.
   const treeReady = await t.run(async (ctx) =>
     (await ctx.db.query("nodeTrees").withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId)).unique())?.status === "ready",
   );
   if (!treeReady) await seedTreeFromBucket(t, workspaceId);
-  await t.run(async (ctx) => {
-    const layout = await ctx.db.query("noteIdLayout").first();
-    if (layout === null) await ctx.db.insert("noteIdLayout", { paused: false, mode: "keys", updatedAt: 1 });
-    else if (layout.mode !== "keys") await ctx.db.patch(layout._id, { mode: "keys" });
-  });
-  await t.mutation(internal.functions.noteIdsCopy.backfill, { workspaceId });
-  await t.run((ctx) => beginCopyPass(ctx, workspaceId, { force: true }));
-  // A big workspace's copy runs as a chain of passes, longer than one drain.
-  let row = await t.run((ctx) => copyRowOf(ctx.db, workspaceId));
-  for (let round = 0; round < 1_000 && row?.keyedDoneAt === undefined; round += 1) {
-    await new Promise((resolve) => setTimeout(resolve, 1));
-    await t.finishInProgressScheduledFunctions();
-    row = await t.run((ctx) => copyRowOf(ctx.db, workspaceId));
-  }
-  if (row?.keyedDoneAt === undefined) throw new Error(`the workspace never finished keying: ${JSON.stringify(row?.failures.slice(0, 3))}`);
+  await keyRows(t, workspaceId);
 }
 
 /**
