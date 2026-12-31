@@ -151,7 +151,9 @@ function archiveTo(ctx, body, judge, ops) {
   if (body.wholeFolder === true) {
     // A hidden case-folded twin at the name (`a.md` beside hidden `A.md`) folds its override onto the visible
     // destination: move it aside too, before the visible arrival is judged.
-    const foldedHidden = caseTwinRows(ctx.sql, first).filter((twin) => !sees(twin.path));
+    const foldedHidden = caseTwinRows(ctx.sql, first).filter(
+      (twin) => !sees(twin.path) && !(twin.kind === "folder" && hasVisibleInside(ctx.sql, twin.path, sees)),
+    );
     const foldedAsides = [];
     for (const twin of foldedHidden) {
       const aside = firstFreeArchiveName(ctx, twin.path);
@@ -215,6 +217,31 @@ function archiveTo(ctx, body, judge, ops) {
   const merging = body.archive.merge === true && source.kind === "folder" && sees(first) && ctx.lookupLive(first)?.kind === "folder";
   for (let n = 1; n <= ARCHIVE_NAMES; n += 1) {
     const to = numbered(first, n);
+    if (body.wholeFolder === true && !sees(to)) {
+      // A hidden row occupying this clean numbered target moves aside so the visible arrival takes it as it would
+      // with nothing hidden there (`planWholeArchive` does the same).
+      const hiddenHere = [];
+      const exact = ctx.lookupLive(to);
+      if (exact !== null && !(exact.kind === "folder" && hasVisibleInside(ctx.sql, to, sees))) {
+        hiddenHere.push({ path: to, kind: exact.kind });
+      }
+      for (const twin of caseTwinRows(ctx.sql, to)) {
+        if (sees(twin.path)) continue;
+        if (twin.kind === "folder" && hasVisibleInside(ctx.sql, twin.path, sees)) continue;
+        hiddenHere.push(twin);
+      }
+      const avoid = new Set([foldPath(to)]);
+      for (const hidden of hiddenHere) {
+        const aside = firstFreeArchiveName(ctx, hidden.path, avoid);
+        if (aside === null) return finish(answerOnly("TAKEN"));
+        const carried = carryChild(ctx, body, hidden.path, aside, ops);
+        if (carried.answer?.ok !== true) return carried;
+        displaced.push(...(carried.changes ?? (carried.change ? [carried.change] : [])));
+        carriedMoves.push({ from: hidden.path, to: aside, kind: hidden.kind === "folder" ? "folder" : "note" });
+        displacedRules = displacedRules || carried.rules === true;
+        refresh();
+      }
+    }
     // A refusal after a hidden row was displaced above must roll that displacement back with the transaction.
     if (!sees(to)) return finish(answerOnly("HIDDEN_DESTINATION"));
     if (merging) {
@@ -415,7 +442,9 @@ function mergeTo(ctx, body, dest, judge, ops) {
     let destLive = ctx.lookupLive(to);
     if (whole && rowShown) {
       // Hidden case-folded twins at this destination move aside before the caller-visible arrival lands plain.
-      const foldedHidden = caseTwinRows(ctx.sql, to).filter((twin) => !visible(twin.path));
+      const foldedHidden = caseTwinRows(ctx.sql, to).filter(
+        (twin) => !visible(twin.path) && !(twin.kind === "folder" && hasVisibleInside(ctx.sql, twin.path, visible)),
+      );
       for (const twin of foldedHidden) displaceHidden(twin.path);
       if (foldedHidden.length > 0) destLive = ctx.lookupLive(to);
     }
@@ -455,6 +484,21 @@ function mergeTo(ctx, body, dest, judge, ops) {
     let result = { answer: { ok: false, code: "TAKEN" } };
     for (let n = 1; n <= ARCHIVE_NAMES && result.answer.code === "TAKEN"; n += 1) {
       const candidate = numbered(to, n);
+      if (rowVisible && whole) {
+        // Hidden rows standing at the clean numbered target move aside first, so visible content keeps its clean path.
+        const hiddenHere = [];
+        const exact = ctx.lookupLive(candidate);
+        if (exact !== null && !visible(candidate) && !(exact.kind === "folder" && hasVisibleInside(ctx.sql, candidate, visible))) {
+          hiddenHere.push({ path: candidate, kind: exact.kind });
+        }
+        for (const twin of caseTwinRows(ctx.sql, candidate)) {
+          if (visible(twin.path)) continue;
+          if (twin.kind === "folder" && hasVisibleInside(ctx.sql, twin.path, visible)) continue;
+          hiddenHere.push(twin);
+        }
+        const avoid = new Set([foldPath(candidate)]);
+        for (const hidden of hiddenHere) displaceHidden(hidden.path, avoid);
+      }
       result = rowVisible && (whole || visible(to))
         ? move(ctx, { ...caller, from: row.path, to: candidate, ...(whole ? { wholeFolder: true } : {}) })
         : carryChild(ctx, body, row.path, candidate, ops);

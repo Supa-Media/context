@@ -193,7 +193,8 @@ async function planWholeArchive(
     for (const entry of await childrenOf(parent)) {
       if (entry.name === name || foldPath(entry.name) !== folded) continue;
       const path = parent === "" ? entry.name : `${parent}/${entry.name}`;
-      if (hiddenDisplaced.has(path)) continue;
+      // A hidden child moved with its split destination aside is no longer at the original path to relocate again.
+      if (hiddenDisplaced.has(path) || hiddenAwayAt(path)) continue;
       twins.push({ path, kind: entry.kind });
     }
     return twins;

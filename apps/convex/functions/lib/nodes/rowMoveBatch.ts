@@ -139,8 +139,9 @@ export async function startRowMoveBatch(
     for (let at = earlier.length - 1; at >= 0; at -= 1) {
       const prior = earlier[at]!;
       if (lookup === prior.to || lookup.startsWith(`${prior.to}/`)) {
+        // Follow every earlier hop back to the path the source stood at when the batch began (a split restore
+        // can create a path that a later relocation reads).
         lookup = `${prior.from}${lookup.slice(prior.to.length)}`;
-        break;
       }
     }
     sourceAtStart.push(lookup);
