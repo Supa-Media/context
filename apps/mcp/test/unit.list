@@ -462,6 +462,7 @@ test/projectIds.test.mjs
 test/projectsApp.test.mjs
 test/projectSaveHooks.test.mjs
 test/projectsInstallLife.test.mjs
+test/withoutProjects.test.mjs
 test/projectsTurnedOff.test.mjs
 test/planningClose.test.mjs
 test/positionNumbering.test.mjs

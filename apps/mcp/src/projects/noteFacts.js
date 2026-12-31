@@ -7,10 +7,14 @@ import { canSee } from "../privacy/engine.js";
 import { noInboxWords } from "./object/lifecycleAsks.js";
 import { drawnSheet } from "./object/projectSheets.js";
 import { projectsMissingFields, withLifecycleColumns } from "./lifecycleOnCreate.js";
+import { sweepLifecycles } from "./lifecycleSweep.js";
 import { projectPathForId, projectRootsOf } from "./projectIds.js";
 import { projectIdIn } from "./projectPaths.js";
 
 export { drawnSheet as indexedSheet, projectPathForId as noteForId, withLifecycleColumns as sheetForRows };
+
+/** A bot's steps are in its queue when it reads it. */
+export const beforeCheckIn = (store) => sweepLifecycles(store);
 
 /** The copy would hold the id too, and a project has one note. */
 export const copyProblem = (text) => (projectIdIn(text) === null ? null : "it is a project's own note, and its copy would hold the same id");

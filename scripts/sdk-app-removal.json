@@ -74,13 +74,6 @@
     "scripts/sdkNoteDirectory.test.mjs"
   ],
   "projects": [
-    "apps/mcp/src/projects/actions/create.js",
-    "apps/mcp/src/projects/appTools.js",
-    "apps/mcp/src/projects/editHooks.js",
-    "apps/mcp/src/projects/lifecycleOnCreate.js",
-    "apps/mcp/src/projects/projectIds.js",
-    "apps/mcp/src/projects/queryAdapter.js",
-    "apps/mcp/src/projects/saveHooks.js",
     "apps/mcp/test/projectSaveHooks.test.mjs",
     "apps/mcp/test/projectSheets.test.mjs",
     "apps/mcp/test/projectsApp.test.mjs",

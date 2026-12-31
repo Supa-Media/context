@@ -1,25 +1,27 @@
 #!/usr/bin/env node
 /**
- * Takes an optional app out of this checkout, as somebody building Context without it would: its package, its line in
- * the console's `package.json`, its tests in the console, and its two registration files, which become their plain
- * versions. `.github/workflows/without-app.yml` then installs, typechecks, exports the web app and opens it
+ * Takes an optional app out of this checkout, as somebody building Context without it would: its package, the gateway's
+ * folder for it, its line in the console's `package.json`, its tests in the console, and its registration files in the
+ * console and the gateway, which become their plain versions. A gateway test about the app stays and fails. `.github/workflows/without-app.yml` then installs, typechecks, exports the web app and opens it
  * (docs/decisions/app-and-console/app-removal.md).
  *
  *   node scripts/without-app.mjs projects     (refuses a checkout with unsaved changes)
  *   git checkout . && pnpm install            puts it back
  */
 import { execFileSync } from "node:child_process";
-import { readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const PLUGINS = "apps/mobile/features/console/plugins";
 const CONSOLE = "apps/mobile/package.json";
+/** Where the gateway registers apps. Each file has one plain version, since each keeps one list for every app. */
+export const BINDINGS = "apps/mcp/src/apps/bindings";
 
 export const REMOVALS = {
   projects: {
     package: "@context/projects",
-    folders: ["packages/projects", "apps/mobile/__tests__/apps/projects"],
+    folders: ["packages/projects", "apps/mcp/src/projects", "apps/mobile/__tests__/apps/projects"],
     registers: { [`${PLUGINS}/bundledApps.ts`]: "./noApps", [`${PLUGINS}/bundledScreens.ts`]: "./noScreens" },
   },
 };
@@ -33,6 +35,7 @@ export function removeApp(root, app) {
   delete manifest.dependencies[removal.package];
   writeFileSync(join(root, CONSOLE), JSON.stringify(manifest, null, 2) + "\n");
   for (const [file, plain] of Object.entries(removal.registers)) writeFileSync(join(root, file), `export * from "${plain}";\n`);
+  for (const file of readdirSync(join(root, BINDINGS))) writeFileSync(join(root, BINDINGS, file), 'export * from "../noApps.js";\n');
   for (const folder of removal.folders) rmSync(join(root, folder), { recursive: true });
 }
 

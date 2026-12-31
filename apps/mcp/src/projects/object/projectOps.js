@@ -1,7 +1,7 @@
 /**
  * The calls about lifecycle steps a workspace object answers (`lifecycleAsks.js`), and what a sheet's save hands over:
  * a sheet handed over, the sheets whose saves this object has not read, for a check-in's sweep
- * (`orient/lifecycleSweep.js`), and the names with no inbox, for orient's health. Each judged as a read is.
+ * (`projects/lifecycleSweep.js`), and the names with no inbox, for orient's health. Each judged as a read is.
  */
 
 /** A lifecycle sheet's text kept at its save, for the Projects List's index (`projectSheets.js`); never fails the hand-over. */
