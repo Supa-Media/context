@@ -25,6 +25,7 @@ import { AreaPanel, type AreaPanelProps } from "./AreaPanel";
 import { AreasChart } from "./AreasChart";
 import { AreasList } from "./AreasList";
 import { RebuiltAreas, useRebuiltAreas } from "./rebuiltAreas";
+import { RebuiltPicker } from "./rebuiltPicker";
 import { RebuiltPanel } from "./rebuiltPanel";
 import type { AreaParts } from "./areaParts";
 import { SeatMenu } from "./SeatMenu";
@@ -306,6 +307,7 @@ export function AreasView(props: AreasViewProps) {
   const countNotes = useCallback((path: string) => notesUnder(path, notes), [notes]);
   const shared = { tree, rootTitle, notesUnder: countNotes, compact, faceOf, label, reach, onMenu: openMenu, readingOf, ...(projectTools === null ? {} : { projectsOf: projectTools.of }), ...(host === undefined ? {} : { remember: { workspaceId: host.workspaceId, folder } }) };
   const rebuilt = useRebuiltAreas();
+  const Picker = rebuilt ? RebuiltPicker : MetricPicker;
   const pickingTitle = picking === null ? "" : picking.folder === folder ? rootTitle : areaTitle(picking.name);
   return (
     <View testID="areas-view">
@@ -373,7 +375,7 @@ export function AreasView(props: AreasViewProps) {
         />
       ) : null}
       {picking !== null ? (
-        <MetricPicker
+        <Picker
           area={pickingTitle}
           face={faceOf(picking.owner)}
           owner={picking.owner === null ? null : label(picking.owner)}

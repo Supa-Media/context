@@ -199,3 +199,42 @@ export interface AreaRoutinesProps extends RoutineWrites {
   /** Opens a routine's note, whose text is the job. */
   open: (path: string) => void;
 }
+
+// ---- Picking an area's metric ----
+
+export interface MetricChoice {
+  readonly path: string;
+  readonly name: string;
+  /** "Stripe + Cloudflare · used by Finance". */
+  readonly from: string;
+  /** Its latest value, or why there is none. */
+  readonly value: string;
+  /** Its readings in a small line; null with too few. */
+  readonly trend: ReactNode;
+  /** Another metric before it has this name, so it can't be picked. */
+  readonly taken: boolean;
+}
+
+export interface MetricPickerProps {
+  /** The area's name. */
+  area: string;
+  /** A phone. */
+  compact: boolean;
+  metrics: readonly MetricChoice[];
+  /** The metrics have come: none is then "no metrics", not "not read yet". */
+  known: boolean;
+  /** The metric it has now, by path; null for none, or for one only the area's own sheet reads. */
+  current: string | null;
+  goal: { readonly shape: string; readonly shapes: readonly Choice[]; readonly bar: string };
+  /** When the number will read as on track, in a sentence. */
+  judged: (shape: string, bar: string) => string;
+  /** The note it is saved in. */
+  savedIn: string;
+  /** Makes a metric; null for somebody who may not. */
+  onNew: (() => void) | null;
+  /** Connects a source; null for somebody who may not. */
+  onConnect: (() => void) | null;
+  /** Null once saved, or why not. */
+  onSave: (path: string, shape: string, bar: string) => Promise<string | null>;
+  onClose: () => void;
+}

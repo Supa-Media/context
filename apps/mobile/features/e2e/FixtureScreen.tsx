@@ -20,7 +20,7 @@ import { CommentCardFixture } from "./CommentCardFixture";
 import { MailFrameFixture, MailPageFixture } from "./MailPageFixture";
 import { OrgAppFixture } from "./OrgAppFixture";
 import { OrgPageFixture } from "./OrgPageFixture";
-import { AreaMailFixture, AreaRoutinesFixture } from "./areaPieces";
+import { AreaMailFixture, AreaRoutinesFixture, MetricPickerFixture } from "./areaPieces";
 import { BotsPageFixture } from "./BotsPageFixture";
 import { OfficeFixture } from "./OfficeFixture";
 import { BotPickerFixture } from "./BotPickerFixture";
@@ -275,6 +275,7 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
   if (first(params.screen) === "org-app") return <OrgAppFixture at={first(params.at)} address={{ view: first(params.view), team: first(params.team), seat: first(params.seat), area: first(params.area) }} />;
   if (first(params.screen) === "area-mail") return <AreaMailFixture write={first(params.at) === "write"} />;
   if (first(params.screen) === "area-routines") return <AreaRoutinesFixture rebuilt={first(params.rebuilt) === "1"} />;
+  if (first(params.screen) === "metric-picker") return <MetricPickerFixture rebuilt={first(params.rebuilt) === "1"} none={first(params.at) === "none"} />;
   if(first(params.screen)==="managed-setup")return <ManagedSetupFixture/>;
   // SUPA-361 synthetic fixture route: Bots -> bot -> Setup -> Harness (opened by `bot=<slug>&connect=codex`), at 390px
   // and 1440px, never the phone's bot chat. Fixture-only; see BotsPageFixture's `?harness=` states.
