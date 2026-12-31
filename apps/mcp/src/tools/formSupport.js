@@ -174,13 +174,13 @@ export function defaultFormId(stem) {
 /**
  * The ownership test both editing tools share.
  *
- * An editor of the context may act on anybody's response — they can already
- * rewrite the whole file with `write_note`, so refusing here would be a lock on
- * a door standing open. A submitter may act on their own, and only where the
+ * An editor of the context may act on anybody's response: they can already
+ * rewrite the whole file with `write_note`, unless they were named only to view
+ * it (`viewOnly`, `forms/responses.js`). A submitter may act on their own, and only where the
  * form's author allowed it.
  */
 export function mayChangeResponse(response, config, actor, verb) {
-  if (roleAtLeast(actor.role, "editor")) return null;
+  if (roleAtLeast(actor.role, "editor") && actor.viewOnly !== true) return null;
   if (response.by !== actor.name) {
     return toolError(`permission denied: that response is ${response.by}'s, not yours.`);
   }

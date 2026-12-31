@@ -183,11 +183,9 @@ name, `#<noteId>` and `#<noteId>!edit`. The control plane's session gives the
 app's own client these names (`grantedNamesFor`); the person object's session
 gave only the groups, so once access moved into the objects the app opened no
 chat home and no note shared to the person by name inside a workspace they are
-a member of. Each reach row now carries `rowNames` (at most 1,000), copied from
-`grantedNamesFor`, and the person object gives them to the app's client and,
-since 2026-11-03, every AI connection ([ai-connection-names](../privacy-and-sharing/ai-connection-names.md)). A grant's change sends its holders' reach again (`record.ts`
-`targetsOf`: the person, the email's account, a group's members, or every
-member). A change to a person's confirmed emails is caught by the next copy.
+a member of. Each reach row carried those names until 2026-12-31. The workspace now says who is named on its notes at every
+open, to the app's client and every AI connection ([ai-connection-names](../privacy-and-sharing/ai-connection-names.md),
+[a member's names](../storage-and-credentials/object-row-writes.md)), so no reach row holds any and a grant sends nobody's.
 
 The app's live sockets (`live/treeRoute.js`, `live/accessRoute.js`) refused
 any reader holding a name that begins `@#`, meant for pin readers and Tex guest

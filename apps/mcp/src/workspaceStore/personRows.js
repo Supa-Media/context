@@ -362,11 +362,10 @@ export function sessionFor(store, tokenHash, now = Date.now()) {
   // before, which stay theirs (the control plane's `handlesOf`): something shared with the old name is still open.
   const personal = reach.find((row) => row.kind === "personal" && row.role === "owner" && !row.pinned);
   const handles = personal === undefined ? [] : [personal.slug, ...(personal.aliases ?? [])];
-  // The app's own client, and every AI connection, also holds the names its grants on rows give it (`rowNames`), as the
-  // control plane's session gives them (`grantedNamesFor`): without them a note shared to the person by name, and a Tex
-  // chat's sealed home, open to no one (2026-11-02; AI connections since 2026-11-03).
+  // The app's own client, and every AI connection, also holds the groups and handles the person answers to. What a grant on a
+  // row gives them is added by the workspace itself when it is opened (`store/heldNames.js`).
   const namesOf = (row) =>
-    row.pinned ? row.groups : withNames ? [...row.groups, ...(row.rowNames ?? []), ...handles] : [];
+    row.pinned ? row.groups : withNames ? [...row.groups, ...handles] : [];
   const entry = (row) => ({
     workspaceId: row.workspaceId,
     slug: row.slug,
