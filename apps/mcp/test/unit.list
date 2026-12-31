@@ -986,3 +986,4 @@ test/folderMail.test.mjs
 test/projectObject.test.mjs
 test/objectFactsContract.test.mjs
 test/hostingMove.test.mjs
+test/hostingFiles.test.mjs
