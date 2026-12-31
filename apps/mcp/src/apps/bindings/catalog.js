@@ -11,4 +11,8 @@ const meetingTools = {
 };
 
 // Only reviewed, bundled apps. A customer's notes cannot register server code.
-export const bundledApps = Object.freeze([projectTools, meetingTools, { manifest: areasApp, bindings: { stopping: { schema: stoppingSchema } } }]);
+export const bundledApps = Object.freeze([
+  projectTools,
+  meetingTools,
+  { manifest: areasApp, bindings: { stopping: { schema: stoppingSchema } } },
+]);

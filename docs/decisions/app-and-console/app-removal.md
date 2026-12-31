@@ -127,9 +127,9 @@ date the gateway, the console and the SDK itself all failed to build without
   would load every app's screens then. What an app draws over every page is in
   `bundledEverywhere.ts` (plain version: `noEverywhere.ts`). Those files are not on the shrinking
   list, because registering an app is their job. They hold wiring and no rules
-  of any app. The script takes one app's lines out of the console's files, and
-  empties the gateway's, so a gateway built without Projects has no Meetings
-  tools either (2026-12-31): it can record and save, and assistants can't list.
+  of any app. The script takes one app's lines out of both sides' files. In the
+  gateway's an entry is found by its line, so a file that registers two apps
+  gives each a line of its own (2026-12-31).
 - **The console needs Projects nowhere else** (2026-12-30). Its screens moved
   whole into `packages/projects/screens`, so no console file is on the shrinking
   list. That says where the code is, and not that the old pages are gone: they

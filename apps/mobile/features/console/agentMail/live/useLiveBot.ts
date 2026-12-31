@@ -32,7 +32,7 @@ const NO_LINES: Record<string, unknown> = {};
 
 export function useLiveBot({ party, workspaceId, workspace, me, source, canEdit, onOpen }: { party: MailParty | null; workspaceId: string; workspace: string | undefined; me: string | undefined; source: FolderListSource | undefined; canEdit: boolean; onOpen: (path: string) => void }): BotView | null | undefined {
   const root = areasFolderNow();
-  const app = useAreasOn() === false ? null : AREAS;
+  const app = useAreasOn() === true ? AREAS : null;
   const cards = useNotesIn(party === null ? undefined : source, [botsFolder(root), legacyBotsFolder(root), POSITIONS]);
   const bots = useMemo(() => (cards === null ? [] : botsOf(root, cards, me, app)), [cards, root, me, app]);
   const bot = party === null ? null : botOf(party, bots);

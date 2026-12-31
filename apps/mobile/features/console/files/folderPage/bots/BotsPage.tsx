@@ -144,7 +144,7 @@ export function BotsPage(props: BotsPageProps) {
   const hooked = useMemo(() => (hooks === undefined ? undefined : new Set(hooks.map((row) => row.bot))), [hooks]);
   const lookups = useMemo(() => (hooks === undefined ? undefined : botLookups(hooks, routineState, Date.now())), [hooks, routineState]);
   const cards = directory?.cards;
-  const areas = useAreasOn() === false ? null : AREAS;
+  const areas = useAreasOn() === true ? AREAS : null;
   const bots = useMemo(() => {
     const all = withHooks(botsOf(root, notes, me, areas), hooked);
     if (!cards) return all;

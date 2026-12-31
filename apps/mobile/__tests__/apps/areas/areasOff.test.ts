@@ -39,7 +39,7 @@ import type { ListNote } from "../../../features/console/files/listBlock/model";
 import type { FolderListing } from "../../../features/console/files/types";
 import { menuActs } from "../../../features/console/orgApp/panel/menuActs";
 import { useOrgData, type OrgData } from "../../../features/console/orgApp/useOrgData";
-import { areasOnIn } from "../../../features/console/plugins/areasOn";
+import { areasOnIn, useAreasOn, WAIT_MS } from "../../../features/console/plugins/areasOn";
 import { entry, host, mount, unmountAll, windowOf } from "../../projectPage/fixtures";
 
 const switched = (enabled: boolean) => ({ state: "ready", settingsError: null, plugins: [{ id: "context-app-areas", enabled }] });
@@ -129,4 +129,24 @@ test("a new area is not offered when off", async () => {
   expect(ids(false, { kind: "add" })).toEqual(["newSeat"]);
   expect(ids(true, { kind: "seat", id: "pos-2" })).toContain("area");
   expect(ids(false, { kind: "seat", id: "pos-2" })).not.toContain("area");
+});
+
+test("a switch that never arrives, as offline, means on, so a page kept on the device still opens", () => {
+  jest.useFakeTimers();
+  try {
+    mockView = { state: "loading" };
+    const Said = () => createElement("i", { "data-testid": "said" }, String(useAreasOn()));
+    const box = document.body.appendChild(document.createElement("div"));
+    root = createRoot(box);
+    act(() => root!.render(createElement(Said)));
+    act(() => jest.advanceTimersByTime(WAIT_MS - 1));
+    expect(at("said")!.textContent).toBe("pending");
+    act(() => jest.advanceTimersByTime(1));
+    expect(at("said")!.textContent).toBe("true");
+    mockView = switched(false);
+    act(() => root!.render(createElement(Said, { key: "again" })));
+    expect(at("said")!.textContent).toBe("false");
+  } finally {
+    jest.useRealTimers();
+  }
 });

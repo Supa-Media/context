@@ -39,7 +39,7 @@ export interface LiveBotMoreProps {
 export function LiveBotMore({ bot: known, root, held, hooks, source, workspaceId, workspace, me, canEdit, managed, open }: LiveBotMoreProps) {
   const io = useMailIO(workspaceId);
   const writeNote = useWriteNote();
-  const app = useAreasOn() === false ? null : AREAS;
+  const app = useAreasOn() === true ? AREAS : null;
   const areas = useNotesIn(source, [root]);
   const bots = useMemo(() => withHooks(botsOf(root, [...held, ...(areas ?? [])], me, app), hooks === undefined ? undefined : new Set(hooks.map((row) => row.bot))), [root, held, areas, me, app, hooks]);
   const bot = bots.find((each) => each.slug === known.slug) ?? known;
