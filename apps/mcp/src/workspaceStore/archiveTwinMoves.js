@@ -5,7 +5,7 @@
  *
  * The twin's move is the Archive keeping step, not the caller's request, so it is made as an owner's: a member who
  * renames Projects moves Archive/Projects too, whether or not they can see everything in it, and is told only of what
- * they may see. It carries its access like any move, so nothing in it is seen by anyone new. A twin that cannot follow
+ * they may see. Nobody was told whom it opens to, so whatever would open to somebody new is kept to the owners. A twin that cannot follow
  * stays where it is; nothing is lost.
  */
 
@@ -63,15 +63,16 @@ function plan(ctx, ops, from, to) {
   return moves.length > TWIN_MOVES ? null : moves;
 }
 
-/** Makes the moves of `twins`. Answers the changes for the mirror and every file moved, from and to. */
+/** Makes the moves of `twins`. Answers the changes for the mirror, the moves made and every file moved, from and to. */
 export function followTwins(ctx, ops, twins) {
   const changes = [];
   const files = [];
+  const moves = [];
   for (const twin of twins) {
     for (const move of plan(ctx, ops, twin.from, twin.to) ?? []) {
       const asked = { ...move, now: ctx.now };
       if (!ops.move({ ...asked, check: true }).ok) continue;
-      const narrowed = narrowForMoves(ctx, [move]);
+      const narrowed = narrowForMoves(ctx, [move], { keepShut: true });
       if (!narrowed.ready || narrowed.refused) continue;
       if (narrowed.change !== null) changes.push(narrowed.change);
       const result = ops.move(asked);
@@ -80,7 +81,8 @@ export function followTwins(ctx, ops, twins) {
       if (result.logSeq > 0) updateMoveVis(ctx.sql, result.logSeq);
       changes.push(treeChange(result.moved, result.folders, result.removed, null, false));
       files.push(...result.files);
+      moves.push({ ...move, kind: result.moved.kind === "folder" ? "folder" : "note" });
     }
   }
-  return { changes, files };
+  return { changes, files, moves };
 }

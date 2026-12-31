@@ -7,7 +7,7 @@
  * `treeWrites.js`), with the links, history, audit line and access that follow it. Nothing here moves a row.
  *
  * `attachObjectMoves` hangs the two calls on the store, non-enumerably as the barrier's other seams are, and only for
- * the operations that use them.
+ * the operations that use them. A landing from another workspace gets `narrowArrivals` instead.
  */
 
 import type { Id } from "../../../_generated/dataModel";
@@ -70,11 +70,11 @@ async function settled(ask: () => Promise<unknown>): Promise<{ answer: Answer; a
 }
 
 /** The two calls, over one workspace's object. Exported for its tests. */
-export function objectMoves(client: Pick<WorkspaceObjectClient, "write">, userId: string | null): ObjectMoves {
+export function objectMoves(client: Pick<WorkspaceObjectClient, "write">, userId: string): ObjectMoves {
   const caller = (clearance: Clearance) => ({ scope: clearance.scope, groups: [...clearance.names], userId });
   return {
-    async trash({ path, clearance, expectedEtag }) {
-      const { answer, again } = await settled(() => client.write.trash({ path, ...(expectedEtag === undefined ? {} : { expectedEtag }), ...caller(clearance) }));
+    async trash({ path, clearance, expectedEtag, plannedFiles }) {
+      const { answer, again } = await settled(() => client.write.trash({ path, ...(expectedEtag === undefined ? {} : { expectedEtag }), ...(plannedFiles === undefined ? {} : { plannedFiles }), ...caller(clearance) }));
       if (answer.ok !== true && !(again && answer.code === "NOT_FOUND")) throw refusalOf(answer);
       return { from: path, to: answer.to ?? path, paths: [path] };
     },
@@ -91,8 +91,33 @@ export function attachObjectMoves(
   args: { workspaceId: Id<"workspaces">; operation: { kind: string }; actorUserId?: string },
   store: FileStore,
 ): void {
-  if (!MOVING.has(args.operation.kind)) return;
-  const client = consoleWorkspaceClient(ctx, args.workspaceId, { caller: `file:${args.operation.kind}` });
+  const { kind } = args.operation;
+  if (!MOVING.has(kind) && kind !== "contextMoveImport") return;
+  const client = consoleWorkspaceClient(ctx, args.workspaceId, { caller: `file:${kind}` });
   if (client === null) return;
-  Object.defineProperty(store, "objectMoves", { value: objectMoves(client, args.actorUserId ?? null), enumerable: false, configurable: true });
+  const attach = (name: string, value: unknown) => Object.defineProperty(store, name, { value, enumerable: false, configurable: true });
+  if (kind === "contextMoveImport") return void attach("narrowArrivals", (paths: string[]) => keepPrivate(client, paths));
+  // The object judges a move by who asks for it, and shows nothing to nobody: a caller that forgot is a fault here,
+  // not a "not found" about somebody's note.
+  if (args.actorUserId === undefined) throw new Error(`${kind} names nobody it is made for`);
+  attach("objectMoves", objectMoves(client, args.actorUserId));
+}
+
+/**
+ * Keeps notes about to land from another workspace private: each path is closed in the object before its note is
+ * written there, and the note's row takes that when it is born (`writePending` in
+ * `apps/mcp/src/workspaceStore/accessWrite.js`). A name already taken is left as it is, since the landing refuses it.
+ * Fails closed: a note that cannot be kept private is not landed at all.
+ */
+async function keepPrivate(client: Pick<WorkspaceObjectClient, "write" | "rows">, paths: readonly string[]): Promise<void> {
+  const held = (await client.rows.names({ paths: [...paths], canWrite: true })) as { served?: boolean; files?: string[]; folders?: string[] };
+  if (held.served !== true) throw new Error(NOT_NOW);
+  const taken = new Set([...(held.files ?? []), ...(held.folders ?? [])]);
+  for (const path of paths) {
+    if (taken.has(path)) continue;
+    const answer = (await client.write.access({ path, kind: "file", base: "private", actor: { role: "owner" } })) as Answer;
+    if (answer.ok !== true && answer.code !== "MIRROR_PENDING") {
+      throw new FileOpError("PRIVACY_MANIFEST_BUSY", "The notes could not be kept private where they are going, so nothing was moved. Try again.");
+    }
+  }
 }

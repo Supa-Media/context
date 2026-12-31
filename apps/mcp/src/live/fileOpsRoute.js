@@ -150,7 +150,7 @@ export async function handleFileOp(request, path, store, session) {
     let etag;
     if (path === "/files/move") {
       const files = Array.isArray(answer.files) ? answer.files : [{ from, to }];
-      etag = (await followMove(store, session, { client: reading.client, from, to, files, heading, archived: archiving === true, moves: answer.moves })) ??
+      etag = (await followMove(store, session, { client: reading.client, from, to, files, heading, archived: archiving === true, moves: answer.moves, twins: answer.twins })) ??
         // The next change queued for the note is sent against this answer, so it is the version the app read, which the
         // move left as it was. Never one read again now: that could hold somebody else's words the app has not seen.
         (version.expectedEtag !== expectedEtag ? expectedEtag : answer.etag);

@@ -9,6 +9,8 @@
 import { FileOpError, type FileStore, moveInObject, readFile, trashInObject } from "../fileOps";
 import { inventoryPlugins, listManagedInstalls } from "../../../../mcp/src/plugins/inventory.js";
 import { resolveContextPlugins, setPluginEnabled } from "../../../../mcp/src/plugins/enablement.js";
+import { recordForwarding } from "../../../../mcp/src/forwarding.js";
+import { remapIcons } from "@context/shared/src/folderIcons.cjs";
 import type { Clearance } from "../clearance";
 import type { FileOperation, OperationResult } from "./operationTypes";
 import type { ManagedInstalls, PluginInventory } from "./pluginValidators";
@@ -280,6 +282,8 @@ export async function executePluginOperation(
           clearance,
           expectedEtag: current.rawEtag ?? current.etag,
         });
+        await recordForwarding(store, [{ from: operation.from, to: operation.to, kind: "note" }]);
+        await remapIcons(store, [{ from: operation.from, to: operation.to }]);
         // The rename leaves the words as they were, so the version the plugin holds is still the note's.
         return { kind: "moved", ...moved, etag: current.etag };
       }

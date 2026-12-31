@@ -55,6 +55,9 @@ export async function removeNewFolder(
   const note = await store.get(about);
   if (note === null) throw notFound();
   if ((await note.text()) !== renderNewFolderAbout(folder)) throw kept;
-  await trashInObject(store, { path: folder, clearance: options.clearance });
+  // Trashed only while the about note is still all it holds: a note filed since the check above keeps the folder.
+  await trashInObject(store, { path: folder, clearance: options.clearance, plannedFiles: [about] }).catch((error) => {
+    throw error instanceof FileOpError && error.code === "CONFLICT" ? kept : error;
+  });
   return { paths: [folder] };
 }

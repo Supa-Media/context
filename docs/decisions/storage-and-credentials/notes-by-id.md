@@ -165,8 +165,8 @@ half-made move) were deleted on 2026-12-31 (SUPA-93): they acted on a copy of th
   so a move carries none.
 - **Undo of a new folder, a plugin's rename and delete, and moving notes to another workspace** are still asked of the
   control plane, which asks the object to make the move (`lib/nodes/objectMoves.ts`) and moves no row itself. They look
-  names up in the object too. Undo trashes the folder when it holds only its about note, whose text it does not read;
-  Restore brings back whatever was typed.
+  names up in the object too. Undo trashes the folder when it holds only its about note, still word for word
+  as it was made; one more file by the time the object is asked keeps it.
 
 Moving any of these onto the control plane's rows again fails `apps/convex/__tests__/nodes/objectMoves.test.ts`, whose
 end-to-end cases run on a real object.
@@ -222,12 +222,14 @@ does its keyed half through its own credential barrier:
 - **The gateway's mover is not used** when either end is keyed: it carries
   bucket keys, and a keyed note is not at its path. Production runs rows mode,
   which requires every workspace keyed, so moves there go through the batches.
-- **Access in rows mode.** A note that lands narrower than its new folder (a
-  private note into a team folder) is asked to be private before it is written,
-  and its row is born private (`lib/nodes/arrivalAccess.ts`, pending access). An
-  exception written to the rules file would be read by nobody in rows mode, and
-  the note would land readable by the destination's team. A full pending list
-  stops the move before anything lands.
+- **A private note lands private.** Its path is closed in the destination's object before its bytes are written there
+  (`keepPrivate` in `lib/nodes/objectMoves.ts`), and the row, made in the object too, takes that as its own
+  (`adoptLanding` in `lib/noteIds/consoleLayer.ts`). A path that cannot be closed stops the move before anything lands.
+  Asked of the control plane's rows, whose copy had stopped, the note landed readable by the destination's team; a row
+  made there and pushed left the object behind, so the next note of the batch was refused. "a private note that lands
+  in a folder the team reads stays private" in `objectMoves.test.ts` fails for either.
+- **Both ends are asked as the person moving.** Where an object decides who its members are, a call that names nobody
+  sees nothing: the copy landed and the original was "not found", so the note stood in both workspaces.
 - **From an AI client,** `move_note` into another workspace asks the same
   engine (`POST /gateway/moves/across`, `tools/moves/acrossKeyed.js`), and
   the gateway writes no bytes itself. The route serves only an owner of the

@@ -1,8 +1,18 @@
 // Test-only entry point. No production config references it.
 import worker, { LiveTicket, PresenceRoom } from "../../src/index.js";
 import { storeForBinding } from "../../src/store/factory.js";
-import { readFile, writeFile, trashPath, restoreTrashedPath } from "../../../convex/functions/lib/fileOps";
+import { readFile, writeFile } from "../../../convex/functions/lib/fileOps";
+import { renameDocument } from "@context/collaboration";
 export { LiveTicket, PresenceRoom };
+/** This bucket has no workspace object, so a trash or a restore is the bytes at the other name and the history with them. */
+const carry = async (store: any, from: string, to: string) => {
+  const held = await store.get(from);
+  if (held === null) throw Object.assign(new Error("not found"), { code: "FILE_NOT_FOUND" });
+  await store.put(to, await held.text(), { onlyIf: { absent: true } });
+  await store.delete(from);
+  await renameDocument(store, from, to, { internalTrash: true });
+  return { from, to };
+};
 export default {
   async fetch(request: Request, env: any, ctx: any) {
     const url = new URL(request.url);
@@ -48,10 +58,10 @@ export default {
           value = await writeFile(store,{...args,clearance,now:Date.now()}); break;
         case "trashNote":
           if(user !== "ana") throw Object.assign(new Error("owner only fixture action"),{code:"FORBIDDEN"});
-          value = await trashPath(store,{...args,clearance,now:Date.now()}); break;
+          value = await carry(rawStore,args.path,`.context/trash/${new Date().toISOString().replace(/[:.]/g,"-")}/${args.path}`); break;
         case "restoreNote":
           if(user !== "ana") throw Object.assign(new Error("owner only fixture action"),{code:"FORBIDDEN"});
-          value = await restoreTrashedPath(store,{...args,clearance}); break;
+          value = await carry(rawStore,args.from,args.to); break;
         default: throw new Error(`Unhandled local action ${name}`);
       }
       return new Response(JSON.stringify(value),{headers});

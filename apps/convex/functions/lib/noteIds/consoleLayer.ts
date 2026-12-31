@@ -21,6 +21,8 @@ import { audienceOfNames } from "../pinnedReaders";
 import type { ConsoleWorkspaceRouting } from "../rowWatch/consoleRouting";
 import { ObjectLacksCall } from "../rowWatch/objectDoor";
 import { objectFirst } from "../rowWatch/objectFirst";
+import { objectCarry } from "../filesFns/jobLens";
+import { consoleWorkspaceClient } from "../workspaceObjects/door";
 import { internal } from "../../../_generated/api";
 import type { Id } from "../../../_generated/dataModel";
 import type { ActionCtx } from "../../../_generated/server";
@@ -99,6 +101,30 @@ function objectRead(route: ReadRoute | undefined, ordinary: Lookup, guarded: Loo
   };
 }
 
+type Adopt = ConsoleIdLayoutHooks["adopt"];
+
+/**
+ * A landed note's row, made in the object at once: made in Convex and pushed, the object would be behind until the push
+ * landed, and refuse the next note of the same batch. A built-in folder's default name goes to the folder doing that
+ * job, and is an ordinary new folder where none does. Anything else the object will not take stops the landing.
+ */
+async function adoptLanding(ctx: ActionCtx, workspaceId: Id<"workspaces">, note: Parameters<Adopt>[0] & { tier?: string }): ReturnType<Adopt> {
+  const client = consoleWorkspaceClient(ctx, workspaceId, { caller: "file:contextMoveImport" });
+  if (client === null) throw new Error("the workspace object cannot be reached");
+  const workspaceKind = await ctx.runQuery(internal.functions.vaultPeople.workspaceKind, { workspaceId });
+  const ask = async (fields: Record<string, unknown>) =>
+    (await client.write.adopt({ ...note, tier: note.tier ?? "private", workspaceKind, ...fields })) as { adopted?: boolean; reason?: string };
+  let answer = await ask({});
+  if (answer.reason === "job_folder") {
+    const [path] = await objectCarry(ctx, workspaceId, [note.path]);
+    answer = await ask(path === note.path ? { firstLayout: true } : { path });
+  }
+  if (answer.adopted === true) return { adopted: true, taken: null };
+  if (answer.reason === "taken") return { adopted: false, taken: null };
+  console.warn(JSON.stringify({ event: "landing_adopt_refused", workspaceId, reason: answer.reason ?? null }));
+  throw new Error("Workspace is updating. Try again shortly.");
+}
+
 /**
  * The hooks for this workspace's store. Every workspace is keyed
  * (`notes-by-id.md`), so there is no store without them.
@@ -114,9 +140,12 @@ export function consoleIdLayoutHooks(ctx: ActionCtx, workspaceId: Id<"workspaces
       texHomes: Object.fromEntries(noted.texHomes.map(({ path, owner }) => [path, owner])),
     };
   };
+  const read = parallelReads(objectRead(route, lookup, (paths) => lookup(paths, true)));
+  // A landing from another workspace is written where the object says the name is free, and its row is the object's.
+  const landing = route?.args.operation.kind === "contextMoveImport" && route.routing.home === "object";
   return {
-    lookup: (paths) => lookup(paths),
-    lookupRead: parallelReads(objectRead(route, lookup, (paths) => lookup(paths, true))),
+    lookup: landing ? async (paths) => ({ ...(await read(paths)), texHomes: (await lookup(paths)).texHomes }) : (paths) => lookup(paths),
+    lookupRead: read,
     wrote: async (record) =>
       await ctx.runMutation(internal.functions.noteIdsKeyed.recordKeyed, {
         workspaceId,
@@ -126,7 +155,7 @@ export function consoleIdLayoutHooks(ctx: ActionCtx, workspaceId: Id<"workspaces
         ...(record.size === undefined ? {} : { size: record.size }),
         at: record.at ?? Date.now(),
       }),
-    adopt: async (note) =>
+    adopt: landing ? (note) => adoptLanding(ctx, workspaceId, note) : async (note) =>
       await ctx.runMutation(internal.functions.noteIdsKeyed.adoptKeyed, {
         workspaceId,
         path: note.path,

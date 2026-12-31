@@ -16,6 +16,9 @@ import type { Id } from "../../_generated/dataModel";
 import { clearanceOf } from "../../functions/lib/clearance";
 import type { FileStore } from "../../functions/lib/fileOps";
 import { attachObjectMoves, objectMoves } from "../../functions/lib/nodes/objectMoves";
+import { judgeFor } from "../../../mcp/src/workspaceStore/serve.js";
+import { runWriteOp } from "../../../mcp/src/workspaceStore/serveWrites.js";
+import { WRITE_OPS } from "../../../mcp/src/workspaceStore/writeOps.js";
 import { asUser, drainScheduled, TEST_GATEWAY_SECRET } from "../fixtures.helpers";
 import { holdsAll, objectHomeWorkspace } from "../objectHomeWorkspace.helpers";
 import { drain } from "../workspaceObjectWorld.helpers";
@@ -97,11 +100,13 @@ test("only the operations that still move something are handed the calls", () =>
   vi.stubEnv("GATEWAY_SECRET", TEST_GATEWAY_SECRET);
   const has = (kind: string) => {
     const store = {} as FileStore;
-    attachObjectMoves({} as ActionCtx, { workspaceId: "w" as Id<"workspaces">, operation: { kind } }, store);
+    attachObjectMoves({} as ActionCtx, { workspaceId: "w" as Id<"workspaces">, actorUserId: "u", operation: { kind } }, store);
     return "objectMoves" in store;
   };
   expect(["pluginRename", "pluginDelete", "removeNewFolder", "contextMoveDelete", "contextMoveFinish"].map(has)).toEqual([true, true, true, true, true]);
-  expect(["read", "write", "copy", "createFolder"].map(has)).toEqual([false, false, false, false]);
+  expect(["read", "write", "copy", "createFolder", "contextMoveImport"].map(has)).toEqual([false, false, false, false, false]);
+  // Nobody sees nothing in the object, so a caller that names nobody is a fault, never "not found".
+  expect(() => attachObjectMoves({} as ActionCtx, { workspaceId: "w" as Id<"workspaces">, operation: { kind: "pluginRename" } }, {} as FileStore)).toThrow(/names nobody/);
 });
 
 describe("on a real object", { timeout: 60_000 }, () => {
@@ -140,6 +145,8 @@ describe("on a real object", { timeout: 60_000 }, () => {
 
     await w.run({ kind: "pluginRename", from: "1-projects/draft.md", to: "1-projects/final.md", expectedEtag: etag });
     expect(w.names("1-projects/")).toEqual(["1-projects/final.md", "1-projects/plan.md"]);
+    // An old link to it is followed, as after anybody's rename.
+    expect(await w.t.query(internal.functions.smallData.ledger, { workspaceId: w.workspaceId })).toMatchObject([{ from: "1-projects/draft.md", to: "1-projects/final.md" }]);
 
     await expect(w.run({ kind: "pluginRename", from: "1-projects/final.md", to: "1-projects/plan.md", expectedEtag: etag })).rejects.toThrow();
     await w.run({ kind: "pluginDelete", path: "1-projects/final.md", expectedEtag: etag });
@@ -155,7 +162,7 @@ describe("on a real object", { timeout: 60_000 }, () => {
     // Only the object hears of this rename: Convex's own list still says draft.md.
     await w.run({ kind: "pluginRename", from: "1-projects/draft.md", to: "1-projects/final.md", expectedEtag: etag });
     const across = (operation: Record<string, unknown>) =>
-      w.t.action(internal.functions.files.runFileOperation, { workspaceId: w.workspaceId, scope: "private", grantedNames: [], operation } as never) as Promise<unknown>;
+      w.t.action(internal.functions.files.runFileOperation, { workspaceId: w.workspaceId, scope: "private", grantedNames: [], actorUserId: w.owner, operation } as never) as Promise<unknown>;
 
     const out = (await across({ kind: "contextMoveExport", from: "1-projects/final.md", to: "x/final.md", skip: [] })) as { objects: { source: string; etag: string; bytes: ArrayBuffer }[] };
     expect(out.objects.map(({ source, bytes }) => [source, new TextDecoder().decode(bytes)])).toEqual([["1-projects/final.md", "# Draft\n"]]);
@@ -167,6 +174,26 @@ describe("on a real object", { timeout: 60_000 }, () => {
     expect(await across({ kind: "contextMoveDelete", sources: [{ path, etag: "stale" }] })).toMatchObject({ deleted: [], conflicts: [path] });
     expect(await across({ kind: "contextMoveDelete", sources: [{ path, etag: version }] })).toMatchObject({ deleted: [path], conflicts: [] });
     expect(w.names("1-projects/")).toEqual(["1-projects/plan.md"]);
+  });
+
+  // Sabotage: drop `narrowArrivals` and the team reads the note.
+  test("a private note that lands in a folder the team reads stays private, and a name in use keeps its own access", async () => {
+    const w = await ready();
+    const held = w.stores.get(`workspace:${w.workspaceId}`) as never as { rows: never; access: never };
+    const opened = runWriteOp(held as never, WRITE_OPS["ws.write.access"], { workspaceId: w.workspaceId, path: "1-projects", kind: "folder", base: "team", workspaceKind: "shared", actor: { role: "owner" } } as never);
+    expect(opened).toMatchObject({ answer: { ok: true } });
+    const teamSees = (path: string) => judgeFor(held.rows, { scope: "team", groups: [] } as never, null, held.access).sees({ path } as never);
+    expect(teamSees("1-projects/plan.md")).toBe(true);
+    const note = (name: string, sourceVisibility: string) =>
+      ({ source: `a/${name}`, destination: `1-projects/${name}`, bytes: new TextEncoder().encode("# N\n").buffer, etag: "e", sourceVisibility });
+    const land = (...objects: unknown[]) => w.run({ kind: "contextMoveImport", objects });
+    // One batch, then the next at once: nothing waits for the control plane to hear of the first.
+    expect(await land(note("secret.md", "private"), note("open.md", "team"))).toMatchObject({ failure: null });
+    expect(await land(note("sub/deep.md", "private"))).toMatchObject({ failure: null });
+    expect(await land(note("plan.md", "private"))).toMatchObject({ landed: [], failure: { code: "DESTINATION_EXISTS" } });
+    await w.settle();
+    expect(w.names("1-projects/")).toEqual(["1-projects/open.md", "1-projects/plan.md", "1-projects/secret.md", "1-projects/sub/deep.md"]);
+    expect(["secret.md", "sub/deep.md", "open.md", "plan.md"].map((name) => teamSees(`1-projects/${name}`))).toEqual([false, false, true, true]);
   });
 
   test("undoing a new folder puts it in the trash, and one holding anything else is kept", async () => {

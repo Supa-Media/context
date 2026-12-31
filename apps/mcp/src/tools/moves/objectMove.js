@@ -21,6 +21,7 @@ import { withoutOwnFolder } from "../../privacy/engine.js";
 import { recordChange } from "../../activity/record.js";
 import { phase, phaseTook } from "../../mcp/phase.js";
 import { recordForwarding } from "../../forwarding.js";
+import { followChangeAfterResponse } from "../../search/writeProjection.js";
 import { withActivityHint } from "../../live/activityHint.js";
 import { announceMoves } from "../../moves/keyedCollaboration.js";
 import { remapIcons } from "../../../../../packages/shared/src/folderIcons.cjs";
@@ -72,9 +73,11 @@ export const FOLLOWING_LINE = "\nreferences: updated in the background (old link
  * behind the answer, the forwarding ledger and the folder icons follow. One record per batch rather than per note: a
  * housekeeping run that moved dozens of notes one record each re-wrote `activity.md` and asked the search indexes
  * once per note, and the request died before its log was written (@seyi, 2026-11-09). `details` joins the record's own.
+ * `twins` are the Archive's own moves that went with it (`archiveTwinMoves.js`): their addresses, icons and search follow
+ * too, and nobody is told of them.
  * A pair that is not of `kind` says its own `kind` (a merge into Archive moves notes and folders).
  */
-export async function afterObjectMoves(store, scope, { action, kind, privacy, pairs, files, details = {} }) {
+export async function afterObjectMoves(store, scope, { action, kind, privacy, pairs, files, twins = [], details = {} }) {
   // Each step after the object's answer is timed on its own (`phase:move_*`), so a move over 0.1 s says where.
   await phase(store, "move_announce", () => announceMoves(store, files, privacy));
   const paths = pairs.flatMap((pair) => [pair.from, pair.to]);
@@ -86,10 +89,12 @@ export async function afterObjectMoves(store, scope, { action, kind, privacy, pa
       ...(kind === "folder" ? { count: files.length } : pairs.length > 1 ? { count: pairs.length } : {}),
     }),
   );
+  const every = [...pairs, ...twins];
   await phase(store, "move_behind", () => behind(store, async () => {
     await Promise.all([
-      recordForwarding(store, pairs.map((pair) => ({ from: pair.from, to: pair.to, kind: pair.kind ?? kind }))),
-      remapIcons(store, pairs),
+      ...(twins.length === 0 ? [] : [followChangeAfterResponse(store, { moved: twins.map((twin) => [twin.from, twin.to]) })]),
+      recordForwarding(store, every.map((pair) => ({ from: pair.from, to: pair.to, kind: pair.kind ?? kind }))),
+      remapIcons(store, every),
     ]);
   }));
 }
@@ -148,7 +153,7 @@ export async function startObjectMoveBatch(store, scope, items, { kind, action, 
   // forwarding row to `undefined`: the others keep their bookkeeping, and the answer names the one to re-read.
   const known = pairs.filter((pair) => landed(pair.to));
   const files = moved.flatMap((move, index) => (!landed(pairs[index].to) ? [] : Array.isArray(move?.files) ? move.files : [pairs[index]]));
-  if (known.length > 0) await afterObjectMoves(store, scope, { action, kind, privacy, pairs: known, files });
+  if (known.length > 0) await afterObjectMoves(store, scope, { action, kind, privacy, pairs: known, files, twins: moved.flatMap((move) => move?.twins ?? []) });
   if (known.length < pairs.length) {
     const lost = pairs.filter((pair) => !landed(pair.to)).map((pair) => pair.from);
     reading.log?.("workspace_object_move_unplaced", { workspaceId: reading.workspaceId, batch: items.length, unplaced: lost.length });
@@ -277,7 +282,7 @@ export async function startObjectMove(store, scope, source, destination, expecte
   if (typeof answer.to === "string" && answer.to !== "") destination = answer.to;
   const files = Array.isArray(answer.files) ? answer.files : [{ from: source, to: destination }];
   const pair = [{ from: source, to: destination }];
-  await afterObjectMoves(store, scope, { action, kind, privacy, pairs: pair, files });
+  await afterObjectMoves(store, scope, { action, kind, privacy, pairs: pair, files, twins: answer.twins });
   const text =
     kind === "folder"
       ? `moved folder: ${source}/ → ${destination}/ (${files.length} objects)\nEvery app shows it at the new name now.`

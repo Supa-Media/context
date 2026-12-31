@@ -23,7 +23,7 @@ import { refreshSnapshot, resolveHandle } from "./lib/nodes/accessBackfill";
 import { ACTIVITY_PATH } from "@context/shared/src/activity.cjs";
 import { scanAccessRows } from "./lib/nodes/accessRows";
 import { livePending } from "./lib/nodes/pendingAccess";
-import { pendPrivateArrivals, setAccessRow, type SetAccessAnswer, type GranteeInput } from "./lib/nodes/setAccess";
+import { setAccessRow, type SetAccessAnswer, type GranteeInput } from "./lib/nodes/setAccess";
 import { listForTier, type BuiltIn } from "./lib/nodes/membersPosition";
 import { pinnedContextWorkspace } from "./lib/pinnedContext";
 import { pinReadersAreGuests } from "./lib/pinnedReaders";
@@ -297,18 +297,6 @@ async function positionOf(
   if (here) return (await pinReadersAreGuests(ctx.db)) ? { tier: "team", builtIn: null } : { tier: "private", builtIn: "members" };
   return args.members === true ? { tier: "private", builtIn: "members" } : { tier, builtIn: null };
 }
-
-/**
- * Before a move from another workspace lands, in rows mode: each note whose landing tier is narrower than where it
- * lands is born private (`pendPrivateArrivals`). `false` when that could not be kept, and nothing may land.
- */
-export const narrowArrivals = internalMutation({
-  args: { workspaceId: v.id("workspaces"), paths: v.array(v.string()) },
-  returns: v.boolean(),
-  handler: async (ctx, { workspaceId, paths }): Promise<boolean> => {
-    return await pendPrivateArrivals(ctx, workspaceId, paths);
-  },
-});
 
 /**
  * Website publication in rows mode (`lib/websites/publication.ts`): a folder with no base of its own takes

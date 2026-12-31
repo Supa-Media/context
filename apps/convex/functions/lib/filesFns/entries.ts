@@ -129,6 +129,7 @@ export async function removeNewFolderHandler(
     workspaceId: args.workspaceId,
     scope,
     grantedNames,
+    actorUserId,
     operation: { kind: "removeNewFolder", path: args.path },
   })) as Extract<OperationResult, { kind: "deleted" }>;
 

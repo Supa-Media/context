@@ -41,7 +41,22 @@ function onRows(t: TestConvex, workspaceId: Id<"workspaces">): ObjectMoves {
   };
 }
 
-export function attachObjectMoves(_ctx: unknown, args: { workspaceId: Id<"workspaces"> }, store: object): void {
+export function attachObjectMoves(_ctx: unknown, args: { workspaceId: Id<"workspaces">; operation?: { kind: string }; actorUserId?: string }, store: object): void {
   if (world === null) throw new Error("objectOnRowsOf was not called");
-  Object.defineProperty(store, "objectMoves", { value: onRows(world, args.workspaceId), enumerable: false, configurable: true });
+  const t = world;
+  const { workspaceId } = args;
+  const landing = args.operation?.kind === "contextMoveImport";
+  if (args.operation !== undefined && args.actorUserId === undefined) throw new Error("the real object shows nothing to nobody: name who asks");
+  const keepPrivate = async (paths: string[]) => {
+    // Loaded here: it reaches the module this one stands in for, and loading both at once would wait for ever.
+    const { setAccessRow } = await import("../functions/lib/nodes/setAccess");
+    for (const path of paths) {
+      await t.run(async (ctx) => {
+        if ((await nodeAt(ctx.db, workspaceId, path)) !== null) return;
+        const answer = await setAccessRow(ctx, { workspaceId, path, base: "private", kind: "file", actor: { userId: (await ctx.db.get(workspaceId))!.createdBy, role: "owner" } });
+        if (!answer.ok) throw new FileOpError("PRIVACY_MANIFEST_BUSY", "The notes could not be kept private where they are going, so nothing was moved. Try again.");
+      });
+    }
+  };
+  Object.defineProperty(store, landing ? "narrowArrivals" : "objectMoves", { value: landing ? keepPrivate : onRows(t, workspaceId), enumerable: false, configurable: true });
 }

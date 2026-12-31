@@ -280,6 +280,14 @@ test("without store.defer the forwarding file exists as soon as the call returns
   assert.ok((await forwarding.text()).includes("a/x.md"));
 });
 
+// Sabotage: record `pairs` alone and an old link into Archive leads nowhere.
+test("what the Archive moved along with a folder is forwarded too, and never named in the answer", async () => {
+  const { store } = objectStore({ ok: true, files: [], twins: [{ from: "archive/a", to: "archive/b", kind: "folder" }] });
+  const result = await startObjectMove(store, "team", "a", "b", undefined, FOLDER);
+  assert.ok((await (await store.get(".context/forwarding.json")).text()).includes("archive/a"));
+  assert.equal(JSON.stringify(result).includes("archive"), false);
+});
+
 test("startKeyedNoteMove takes an ok object answer and never asks the control plane", async () => {
   const { store, queued } = objectStore({ ok: true, files: [{ from: "a/x.md", to: "b/x.md" }] });
   const result = await startKeyedNoteMove(store, "team", "a/x.md", "b/x.md", undefined, PRIVACY);

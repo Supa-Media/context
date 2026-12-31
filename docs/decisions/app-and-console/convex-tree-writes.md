@@ -43,7 +43,7 @@ front note's properties in the tree (`factProps`), never from opening it.
 What fails if reversed:
 
 - `apps/convex/__tests__/files/treeWriteNames.test.ts`,
-  `fileOps/partialMove.test.ts`, `nodes/gatewayNames.test.ts` and
+  `nodes/gatewayNames.test.ts` and
   `apps/mcp/test/treeWriteNames.test.mjs`: a name only the tree holds is
   refused, one only the bucket holds is refused by the write, a loading tree
   refuses, only a writer is told names, `write_note` never opens a name the

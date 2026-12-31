@@ -22,8 +22,16 @@ export interface MoveResult {
   etag?: string;
 }
 
+/** `plannedFiles`: every file the folder may hold; one more or one fewer refuses the trash as changed. */
+export interface TrashAsked {
+  path: string;
+  clearance: Clearance;
+  expectedEtag?: string;
+  plannedFiles?: string[];
+}
+
 export interface ObjectMoves {
-  trash(asked: { path: string; clearance: Clearance; expectedEtag?: string }): Promise<MoveResult>;
+  trash(asked: TrashAsked): Promise<MoveResult>;
   move(asked: { from: string; to: string; clearance: Clearance; expectedEtag?: string }): Promise<MoveResult>;
 }
 
@@ -34,7 +42,7 @@ function objectMovesOf(store: FileStore): ObjectMoves {
 }
 
 /** Take a file or folder to the trash, which Restore brings back. */
-export async function trashInObject(store: FileStore, asked: { path: string; clearance: Clearance; expectedEtag?: string }): Promise<MoveResult> {
+export async function trashInObject(store: FileStore, asked: TrashAsked): Promise<MoveResult> {
   return await objectMovesOf(store).trash(asked);
 }
 

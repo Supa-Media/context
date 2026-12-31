@@ -208,7 +208,8 @@ for the millisecond (`Archive/2026-10-15T22-16-49-545Z/...`).
   (`Archive/Projects`). When the built-in folder is renamed or moved,
   its twin moves the same way inside Archive, keeping its id (folder onto
   folder merges), in the same transaction as the move
-  (`apps/mcp/src/workspaceStore/archiveTwinMoves.js`).
+  (`apps/mcp/src/workspaceStore/archiveTwinMoves.js`). Whatever in it would open to
+  somebody new there is kept to the owners, since nobody was asked.
   An ordinary folder renamed after its things were archived keeps its old
   name in Archive. The app draws a twin as its job's drawing in grey with a
   small Archive badge, and offers it neither Restore nor Archive.

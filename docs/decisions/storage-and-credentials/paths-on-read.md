@@ -224,10 +224,11 @@ moves the wrong rows.
   remembering the folders one request has walked. A chain that loops, leaves
   the workspace, or reaches a missing parent has no path, never a wrong one.
   Every reader that leaves the stored `path` goes through it.
-- **Why one switch per workspace, not reader by reader.** While stored paths
-  are read, a folder bigger than one transaction moves its root first and
+- **Why one switch per workspace, not reader by reader.** (Moves were paged in
+  the control plane then; they left it on 2026-12-31.) While stored paths
+  were read, a folder bigger than one transaction moves its root first and
   its rows a page at a time, and readers and writers fold names through the
-  move in flight (`throughRowMoves`, `moveOverlay.ts`). A writer that found
+  move in flight. A writer that found
   rows by built path during such a move would make a second folder row at a
   name whose old row has not moved yet. So the readers and writers that use
   built paths run together, behind a per-workspace switch flipped only with

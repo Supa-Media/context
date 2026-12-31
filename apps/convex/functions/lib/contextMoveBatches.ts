@@ -62,6 +62,8 @@ function isTaken(error: unknown): boolean {
 const NAME_TAKEN = "Something there already has that name.";
 
 type MoveRow = {
+  /** Whose move it is: the workspace's object judges each end as them, and refuses nobody by name. */
+  actorUserId: Id<"users">;
   sourceWorkspaceId: Id<"workspaces">;
   destinationWorkspaceId: Id<"workspaces">;
   from: string;
@@ -96,6 +98,7 @@ export async function carryHere(
   for (let batch = 0; batch < input.batches && pass.remaining; batch += 1) {
     const exported = await ctx.runAction(internal.functions.files.runFileOperation, {
       workspaceId: row.sourceWorkspaceId,
+      actorUserId: row.actorUserId,
       scope: source.scope,
       grantedNames: source.grantedNames,
       operation: {
@@ -145,6 +148,7 @@ export async function carryHere(
     try {
       landed = await ctx.runAction(internal.functions.files.runFileOperation, {
         workspaceId: row.destinationWorkspaceId,
+        actorUserId: row.actorUserId,
         scope: destination.scope,
         grantedNames: destination.grantedNames,
         operation: {
@@ -180,6 +184,7 @@ export async function carryHere(
       );
       const removed = await ctx.runAction(internal.functions.files.runFileOperation, {
         workspaceId: row.sourceWorkspaceId,
+        actorUserId: row.actorUserId,
         scope: source.scope,
         grantedNames: source.grantedNames,
         operation: {
@@ -212,6 +217,7 @@ export async function carryHere(
         const takenBack = await ctx
           .runAction(internal.functions.files.runFileOperation, {
             workspaceId: row.destinationWorkspaceId,
+            actorUserId: row.actorUserId,
             scope: destination.scope,
             grantedNames: destination.grantedNames,
             // The same conditional-delete operation the source half uses,

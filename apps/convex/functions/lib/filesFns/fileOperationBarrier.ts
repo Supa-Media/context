@@ -48,7 +48,6 @@ import { watchSheetSaves } from "../formWakeHandOver";
 import { attachPlacesFollower } from "../nodes/followPlaces";
 import { attachTreeListing } from "../nodes/treeNames";
 import { jobLens } from "./jobLens";
-import { attachArrivalAccess } from "../nodes/arrivalAccess";
 import { servedNoteCount } from "../nodes/servedCount";
 import { runGoogleForwardSync } from "./forwardSync";
 import { failForwardSync, releaseForwardSync } from "./forwardSyncRecord";
@@ -481,7 +480,6 @@ export async function runFileOperationHandler(
   const listing = { store };
   attachObjectMoves(ctx, args, listing.store);
   attachTreeListing(ctx, args.workspaceId, listing.store);
-  await attachArrivalAccess(ctx, args, listing.store);
   attachCopiedTexts(ctx, args, listing.store, announcement.factsInObject);
   const followPlaces = attachPlacesFollower(ctx, args.workspaceId, listing.store);
   const sheetSaves = watchSheetSaves(listing.store as never, args.operation.kind); // reach the form wake (`../formWakeHandOver.ts`)

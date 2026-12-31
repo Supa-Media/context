@@ -8,6 +8,7 @@ import type { Id } from "../_generated/dataModel";
 import { PRIVACY_KEY } from "../functions/lib/privacy";
 import { encryptSecret, requireKeyset } from "../functions/lib/crypto";
 import { workspaceAccess } from "../../mcp/src/workspaceStore/accessRows.js";
+import { workspaceMembers } from "../../mcp/src/workspaceStore/members.js";
 import { flushMirror } from "../../mcp/src/workspaceStore/mirrorFlush.js";
 import { mirrorOutbox } from "../../mcp/src/workspaceStore/mirrorOutbox.js";
 import { memoryS3, type MemoryS3 } from "./storeStub.helpers";
@@ -64,13 +65,17 @@ export async function objectHomeWorkspace() {
 }
 
 /**
- * The rest of what a real workspace object holds: its access rows, which it judges a move by, its own answer for its
+ * The rest of what a real workspace object holds: its access rows and its members, which it judges a move by, its own answer for its
  * names, and the queue that tells the control plane of each change (`POST /gateway/rows/mirror`).
  */
 export async function holdsAll(w: Awaited<ReturnType<typeof objectHomeWorkspace>>): Promise<void> {
   const held = w.stores.get(`workspace:${w.workspaceId}`)!;
   const send = async (workspaceId: string, changes: unknown) => await (await gatewayPost(w.t, "/gateway/rows/mirror", { workspaceId, changes })).json();
-  const store = Object.assign(held, { access: workspaceAccess(held.sql), mirror: mirrorOutbox(held.sql) });
+  // Who is a member is the object's to say too, so a call that names nobody sees nothing.
+  const members = workspaceMembers(held.sql);
+  members.put("members", [{ userId: w.owner, personalWorkspaceId: w.workspaceId, role: "owner", groups: [], at: 1 }]);
+  members.setHome("object");
+  const store = Object.assign(held, { members, access: workspaceAccess(held.sql), mirror: mirrorOutbox(held.sql) });
   const flush = async () => await flushMirror(store, send, () => {});
   Object.assign(store, { flushMirror: flush, mirrorSoon: flush });
   await w.t.run(async (ctx) => {

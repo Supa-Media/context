@@ -148,7 +148,7 @@ export async function prepareContextMoveLanding<T extends { destination: string;
   });
   const narrowed = landing.filter(({ standing, target }) => target !== standing);
   // In rows mode the rows are the truth and the rules file is not read: each arrival is born private on its row
-  // instead (`lib/nodes/arrivalAccess.ts`). A landing the target is wider than (a stale tighter rule) is left be.
+  // instead (`keepPrivate` in `lib/nodes/objectMoves.ts`). A landing the target is wider than (a stale tighter rule) is left be.
   const onRows = (store as { narrowArrivals?: (paths: string[]) => Promise<void> }).narrowArrivals;
   if (narrowed.length > 0 && onRows !== undefined) {
     const closing = narrowed.filter(({ target }) => target === "private").map(({ entry }) => entry.destination);
@@ -225,6 +225,8 @@ export async function importContextMoveBatch(
       // which is exactly the window this operation must not have.
       const created = await store.put(entry.destination, entry.object.bytes, {
         onlyIf: { absent: true },
+        // The object takes the note only where it is no wider than this.
+        tier: entry.visibility === "team" ? "team" : "private",
       });
       if (created === null) {
         return {

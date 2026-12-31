@@ -314,7 +314,8 @@ test("part of the log is never dropped", async () => {
   await w.move(T, "inbox/new/t.md");
   assert.equal(w.stats().rows >= 2, true);
   await w.repair();
-  assert.equal(w.opens(ARCHIVED)[0], t);
+  // What the Archive holds of a job folder follows that folder's new name, and its links with it.
+  assert.equal(w.opens(ARCHIVED.replace("archive/projects/", "archive/projects-2/"))[0], t);
   assert.equal(w.stats().rows, 0);
 });
 

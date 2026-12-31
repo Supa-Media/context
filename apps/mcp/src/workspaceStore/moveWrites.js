@@ -252,7 +252,8 @@ function moveTo(ctx, body, to, judge, ops, trash, archived) {
   const change = treeChange(moved, folders, removed, audit === null || archived === undefined ? audit : { ...audit, archived }, trash);
   return {
     // `files`: every file moved, from and to, for a caller that follows them (the search projection, old copies).
-    answer: { ok: true, from: body.from, to, count, at: moved.at, files, ...(etag === undefined ? {} : { etag }) },
+    // `twins`: the moves the Archive made with it, for the records beside the rows and never for the caller to read.
+    answer: { ok: true, from: body.from, to, count, at: moved.at, files, ...(followed.moves.length === 0 ? {} : { twins: followed.moves }), ...(etag === undefined ? {} : { etag }) },
     changes: [...(narrowing === null ? [] : [narrowing]), change, ...followed.changes],
     narrows: WAIT_FOR_MIRROR,
     ...(narrowing === null && !rerendered ? {} : { rules: true }),

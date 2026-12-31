@@ -195,9 +195,8 @@ next sync.
 
 - Sending an op without its version, or dropping it "to get things through":
   "it is never sent without the version it was asked about"
-  (`offlineFileOps.test.ts`) and, server side, the conflict tests in
-  `apps/convex/__tests__/offlineFileOps.test.ts` and "a queued rename or delete
-  of a note that changed is a conflict…" (`files.test.ts`).
+  (`offlineFileOps.test.ts`) and, server side, the stale-version cases of
+  `apps/mcp/test/moveWrites.test.mjs` and `fileOpsRoute.test.mjs`.
 - Binding the op sender to the open context: "every rename names the context
   its queue is filed under…" (`offlineDrainAll.test.ts`).
 - Sending an op past its note's parked edit: "its note's parked edit holds it

@@ -92,12 +92,14 @@ test("a renamed built-in folder's place in the Archive follows it, mark, notes a
   assert.equal(pathOf(store, "row-x1"), "archive/Work/done.md");
   assert.ok(answer.files.some((file) => file.from === "archive/projects/done.md" && file.to === "archive/Work/done.md"));
   assert.equal(queued(mirror).filter((change) => change.op === "tree").length, 2);
+  assert.deepEqual(answer.twins, [{ from: "archive/projects", to: "archive/Work", kind: "folder" }]);
 });
 
 test("a twin merges into what the Archive already holds at the new name, a taken note numbered", async () => {
   const { store } = await ready();
   store.rows.put([note(1, "archive/projects/done.md"), note(2, "archive/Work/done.md"), { id: "row-aw", path: "archive/Work", kind: "folder", at: 2 }]);
-  await moved(store, { from: "projects", to: "Work" });
+  const answer = await moved(store, { from: "projects", to: "Work" });
+  assert.deepEqual(answer.twins, [{ from: "archive/projects/done.md", to: "archive/Work/done (2).md", kind: "note" }]);
   assert.equal(pathOf(store, "row-x1"), "archive/Work/done (2).md");
   assert.equal(pathOf(store, "row-x2"), "archive/Work/done.md");
   assert.equal(rowAt(store, "archive/projects"), undefined);
@@ -119,6 +121,21 @@ test("a caller is told only of the notes in the twin that they may see, and a pr
 });
 
 // Sabotage: drop `ops.markTwins` and the folder it stood up has no mark.
+// Sabotage: drop `keepShut` and the person on the other folder's list reads it.
+test("a private note in a twin that merges into a folder somebody is on the list of stays private", async () => {
+  const { store } = await ready();
+  store.rows.put([note(1, "archive/projects/hush.md"), { id: "row-aw", path: "archive/Work", kind: "folder", at: 2 }]);
+  await push(store, setOf(6, [...SET_ROWS.filter((row) => row.path !== "archive" && row.path !== "archive/projects"),
+    { token: "row-archive", kind: "folder", path: "archive", base: "private", grantees: [] },
+    { token: "row-aw", kind: "folder", path: "archive/Work", base: null, grantees: [{ kind: "user", id: "ann", role: "view" }] }]));
+  const ann = { ...TEAM, groups: ["@#row-aw"] };
+  const reads = async (path) => (await callMove(store, { from: path, to: path, ...ann })).json();
+  assert.equal((await moved(store, { from: "projects", to: "Work" })).ok, true);
+  assert.equal(pathOf(store, "row-x1"), "archive/Work/hush.md");
+  assert.equal(store.access.set().rows.find((row) => row.token === note(1).noteId)?.base, "private");
+  assert.equal((await reads("archive/Work/hush.md")).code, "NOT_FOUND");
+});
+
 test("what is archived marks the built-in folder's twin it lands under", async () => {
   const { store } = await ready();
   store.rows.put([{ id: "row-res", path: "resources", kind: "folder", at: 2 }]);

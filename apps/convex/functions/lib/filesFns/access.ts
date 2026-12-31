@@ -294,7 +294,14 @@ export function indexChangeOf(
     case "copy":
       return { written: [operation.to], gone: [] };
     case "removeNewFolder":
+    case "pluginDelete":
       return { written: [], gone: [operation.path] };
+    case "pluginRename":
+      return { written: [], gone: [], moved: [[operation.from, operation.to]] };
+    case "contextMoveDelete": {
+      const taken = result as { deleted?: string[] } | null | undefined;
+      return (taken?.deleted?.length ?? 0) > 0 ? { written: [], gone: taken!.deleted! } : null;
+    }
     case "form":
     case "addBuiltInFolder": {
       // The note these wrote is decided inside them: a form's response file, a folder's about.md.
