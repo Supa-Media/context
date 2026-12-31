@@ -24,7 +24,7 @@ import type { PropertyChanges } from "../useFolderPage";
 import { AreaPanel, type AreaPanelProps } from "./AreaPanel";
 import { AreasChart } from "./AreasChart";
 import { AreasList } from "./AreasList";
-import { SeatDialog } from "../organization/SeatDialog";
+import type { AreaParts } from "./areaParts";
 import { SeatMenu } from "./SeatMenu";
 import { seatMenuModel, type SeatMenuId } from "./seatMenuParts";
 import type { Listings } from "../../data/useDataWorkspace";
@@ -68,6 +68,8 @@ import { projectsFolderNow } from "../../jobIcons/jobFoldersNow";
 export type AreasPageView = "list" | "chart";
 
 export interface AreasViewProps {
+  /** Who holds an area and what they may decide, drawn by whoever has it (`areaParts.ts`). */
+  parts: AreaParts;
   folder: string;
   /** The Areas folder, by job. */
   root: string;
@@ -114,7 +116,7 @@ export const DOUBLE_PRESS_MS = 400;
 const parentOf = (path: string) => (path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "");
 
 export function AreasView(props: AreasViewProps) {
-  const { folder, root, rootName, notes, view, compact, canEdit, faceOf: plainFace, label, isAgent, people, agents, addAgent, workspace: handle, chooseMany, onSelect, readBody, onPanel, listings, host } = props;
+  const { parts, folder, root, rootName, notes, view, compact, canEdit, faceOf: plainFace, label, isAgent, people, agents, addAgent, workspace: handle, chooseMany, onSelect, readBody, onPanel, listings, host } = props;
   const tree = useMemo(() => areaTree(folder, root, notes), [folder, root, notes]);
   const readings = useReadings(tree, notes, readBody);
   // The projects that serve each area: the Projects folder's own read, front matter only.
@@ -292,6 +294,7 @@ export function AreasView(props: AreasViewProps) {
           },
           ...(lookups === undefined ? {} : { lookups }),
           tools: { people, agents, isAgent, cardFor, label, openBot, cardPath: (holder: string) => cardPath(root, holder, cardNotes), ownedAreas, ...(canEdit && host?.source.storePicture !== undefined ? { storePicture: host.source.storePicture } : {}), ...(addAgent === undefined ? {} : { addAgent }), ...(handle === undefined ? {} : { workspace: handle }), ...(host === undefined ? {} : { workspaceId: host.workspaceId }) },
+          parts,
           onPeek: setPeek,
           onOpen: (area) => {
             setPeek(null);
@@ -347,7 +350,7 @@ export function AreasView(props: AreasViewProps) {
         />
       ) : null}
       {editing !== null ? (
-        <SeatDialog
+        <parts.SeatEditor
           seat={editing.seat}
           {...(editing.start === undefined ? {} : { start: editing.start })}
           cardFor={cardFor}

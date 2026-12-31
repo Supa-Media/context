@@ -4,10 +4,6 @@
     "console/files/folderPage/areas/AreasView.tsx takes console/files/folderPage/bots/HookRows.tsx",
     "console/files/folderPage/areas/AreasView.tsx takes console/files/folderPage/bots/botHealth.tsx"
   ],
-  "areas to organization": [
-    "console/files/folderPage/areas/AreaPanel.tsx takes console/files/folderPage/organization/PanelSeatFields.tsx",
-    "console/files/folderPage/areas/AreasView.tsx takes console/files/folderPage/organization/SeatDialog.tsx"
-  ],
   "bots to areas": [
     "console/files/folderPage/bots/bots.ts takes console/files/folderPage/areas/seat.ts"
   ],
