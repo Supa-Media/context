@@ -167,10 +167,13 @@ export function projectIdAsks({ sql, notes, parsed, stale, read, preview, work, 
     const byNumber = new Map();
     for (const { path, id } of holders) {
       const n = projectIdNumber(id);
-      if (n === null || underHiddenRoot(path)) continue;
-      const held = byNumber.get(n) ?? { id, paths: [], hidden: false };
-      if (sees(path)) held.paths.push(path);
-      else held.hidden = true;
+      if (n === null) continue;
+      const held = byNumber.get(n) ?? { id: null, paths: [], hidden: false };
+      if (underHiddenRoot(path) || !sees(path)) held.hidden = true;
+      else {
+        held.id ??= id;
+        held.paths.push(path);
+      }
       byNumber.set(n, held);
     }
     const when = (path) => finite(all(sql.exec("SELECT created FROM ws_rows WHERE path = ? AND gone = 0 AND kind = 'file' ORDER BY id LIMIT 1", path))[0]?.created);

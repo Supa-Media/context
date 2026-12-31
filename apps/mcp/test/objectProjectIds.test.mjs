@@ -246,3 +246,16 @@ test("many numbers typed in a row are passed over a bounded share at a time", { 
   const next = async () => (await ws.facts({ ask: "projectIdNext", label: "SUPA", ...team })).n;
   assert.deepEqual([await next(), await next(), await next()], [null, 41, 42]);
 });
+
+test("a number a note the reader may not see holds too comes with no dates, in a visible note's own spelling", { skip }, async () => {
+  const held = [["projects/a/about.md", "SUPA-7", 10], ["projects/b/about.md", "SUPA-7", 20], ["projects/secret/about.md", "Supa-7", 5], ["projects/c/about.md", "SUPA-8", 10], ["projects/secret/two/about.md", "SUPA-8", 5]];
+  const ws = workspaceClient({ WORKSPACE_STORE: namespace() }, "ws_held");
+  await ws.rows.put(held.map(([path, , created], i) => ({ id: `n${i}`, noteId: ID(i + 1), path, kind: "file", created, at: created })));
+  for (const [i, [, id]] of held.entries()) await ws.bodies.put(`notes/${ID(i + 1)}.md`, `---\nid: ${id}\nstatus: to do\n---\n# Note\n`);
+  await ws.rules.put(RULES);
+  await ws.setHome(HOMES.OBJECT);
+  const ask = (scope, audience) => ws.facts({ ask: "projectIds", purpose: "preview", label: "SUPA", roots: ["projects"], scope, groups: [], audience });
+  assert.deepEqual((await ask("team", "member")).repeats, [{ id: "SUPA-7", notes: [{ path: "projects/a/about.md", created: null }, { path: "projects/b/about.md", created: null }] }]);
+  const all = (await ask("private", "member")).repeats;
+  assert.deepEqual(all.map(({ notes }) => notes.map(({ created }) => created).sort((a, b) => a - b)), [[5, 10, 20], [5, 10]]);
+});

@@ -163,7 +163,7 @@ for (const [name, record] of [["a new install", null], ...RELEASED.map((each) =>
       assert.ok(stalled(fell + 1).includes(about("made")));
       assert.equal((await w.tool("write", { action: "open_project", args: { slug: "later", title: "Later", priority: "P2", builder: "Forge" } })).isError, false);
       await w.settled();
-      assert.equal(idIn(await w.read(about("later"))), "ALICE-11", "the next number, neither one that is held nor the deleted project's");
+      assert.equal(idIn(await w.read(about("later"))), "ALICE-12", "the next number, neither one that is held nor the deleted project's");
     }));
 }
 
@@ -213,7 +213,7 @@ test("a number typed into an old note after Projects was off never takes it from
   }
 });
 
-test("a trashed copy is not a second project, and one outside the projects folders is found", { skip }, () =>
+test("a trashed copy is not a second project, and a copy outside the projects folders is named and never changed", { skip }, () =>
   inSwitched({}, async (w) => {
     const { turn, does, number } = hands(w);
     await w.write({ path: about("orbit"), content: project("Orbit") });
@@ -228,8 +228,30 @@ test("a trashed copy is not a second project, and one outside the projects folde
     await w.store.objects.put("notes/0199a000-0000-7000-8000-00000000ffff.md", project("Orbit", "id: ALICE-1"));
     await does("/files/copy", { from: about("orbit"), to: "areas/orbit-copy.md" });
     assert.match((await number({ dry_run: true })).text, /A full run also looks at project ids held outside the projects folders\.$/);
-    assert.match((await number()).text, /areas\/orbit-copy\.md was ALICE-1, now ALICE-2\.$/);
-    assert.equal(idIn(await w.read(about("orbit"))), "ALICE-1");
+    assert.match((await number()).text, /left as they are.*: ALICE-1 by areas\/orbit-copy\.md and projects\/orbit\/about\.md\./);
+    for (const path of [about("orbit"), "areas/orbit-copy.md"]) assert.equal(idIn(await w.read(path)), "ALICE-1");
+    // Certain to be the copy, with nothing in the trash, and still not this pass's to change: it only writes to projects.
+    await w.write({ path: about("comet"), content: project("Comet") });
+    await turn(false);
+    await does("/files/copy", { from: about("comet"), to: "areas/comet-copy.md" });
+    await turn(true);
+    assert.match((await number()).text, /ALICE-2 by projects\/comet\/about\.md and areas\/comet-copy\.md/);
+    assert.equal(idIn(await w.read("areas/comet-copy.md")), "ALICE-2");
+  }));
+
+test("a project trashed and written again never loses its number to an older copy", { skip }, () =>
+  inSwitched({}, async (w) => {
+    const { turn, does, number } = hands(w);
+    await w.write({ path: about("real"), content: project("Real") });
+    await does("/files/copy", { from: about("real"), to: about("oldcopy") });
+    await turn(false);
+    await does("/files/trash", { path: about("real") });
+    await w.write({ path: about("real"), content: project("Real", "id: ALICE-1\nstatus: to do") });
+    await turn(true);
+    const { text } = await number();
+    assert.match(text, /1 id held by more than one project, left as they are/);
+    assert.ok(!text.includes("trash"), text);
+    for (const slug of ["real", "oldcopy"]) assert.equal(idIn(await w.read(about(slug))), "ALICE-1", slug);
   }));
 
 test("a switch file somebody broke, and a record from a newer release, lose nothing", { skip }, () =>

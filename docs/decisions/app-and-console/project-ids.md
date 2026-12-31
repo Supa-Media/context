@@ -58,13 +58,20 @@ The List rejects incomplete answers and responses over 3 MiB.
 **Two projects with one number** (SUPA-542, 2026-12-30). A save replaces a
 copied number, but not while Projects is off, and a copy made from the app's
 file menu is no save. Once a `project_ids` pass has numbered everything, it
-looks at the numbers more than one note holds, the trash and other hidden old
-copies left out. If the number
-was given out before Projects was last turned off, and exactly one of those
-notes was there by then, that one is the project and keeps the number, and each
-newer note is a copy and gets the next one. Otherwise neither changes and the
-answer names the notes: a number typed by hand into an old note makes the older
-of the two the wrong one, so age alone is not enough. Nothing is
+looks at the numbers more than one note holds. If the number was given out
+before Projects was last turned off, and exactly one of those notes was there by
+then, that one is the project and keeps the number, and each newer note is a
+copy and gets the next one. Otherwise neither changes and the answer names the
+notes: a number typed by hand into an old note makes the older of the two the
+wrong one, so age alone is not enough. Nor does anything change when a note in
+the trash, a hidden old copy or a note the caller may not see holds the number
+too, since that one may be the project; the answer doesn't name it. Only a note
+the pass numbers is ever changed, one in the projects folders, and only when its
+`id:` line holds the number and nothing else. A copy elsewhere is named, not
+changed. While Projects was never turned off and every project has a number,
+notes outside the projects folders are not looked at, so a copy there goes
+unnamed. Known limit: a project deleted for good and written again by hand while
+Projects was off, beside a copy older than that, looks like the copy. Nothing is
 settled on a save, on opening the List, or by turning Projects on. The rule is
 `packages/projects/repeats.js`; the workspace object keeps when Projects was
 last turned off, and the last number given out by then

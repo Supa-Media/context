@@ -158,20 +158,39 @@ test("each certain copy gets the next number once; what can't be told or written
   const repeats = [
     { id: "SUPA-1", notes: [note("a", 1), note("a-copy", 9)] },
     { id: "SUPA-2", notes: [note("b", 1), note("c", 2)] },
-    { id: "SUPA-3", notes: [note("d", 1), note("broken", 9), note("renamed", 9)] },
+    { id: "SUPA-3", notes: [note("d", 1), note("words", 9), note("renamed", 9), note("unread", 9), note("busy", 9), note("elsewhere", 9)] },
+    { id: "SUPA-4", notes: [note("e", 1), note("e-moved", 9)] },
   ];
-  const world = () => hostWith({
-    last: 3,
-    notes: { a: numbered("SUPA-1"), "a-copy": numbered("SUPA-1"), broken: `---\nid: SUPA-3\n...\n`, renamed: numbered("SUPA-8") },
-  });
-  const settle = (host, maxWrites = 32) => numbering.settle({ repeats, off: { at: 5, last: 3 }, top: 8, maxWrites }, host);
+  const projects = new Set(["a", "a-copy", "b", "c", "d", "words", "renamed", "unread", "busy", "e", "e-moved"]);
+  const world = () => {
+    const made = hostWith({
+      last: 4,
+      notes: {
+        a: numbered("SUPA-1"), "a-copy": numbered("SUPA-1"), d: numbered("SUPA-3"), words: numbered("SUPA-3 # ask Ann"), renamed: numbered("SUPA-8"),
+        busy: numbered("SUPA-3"), elsewhere: numbered("SUPA-3"),
+        // The project was moved to its copy's place after the list was read: nothing is left where it was.
+        "e-moved": numbered("SUPA-4"),
+      },
+    });
+    const { replace } = made.host;
+    made.host.replace = async (path, ...rest) => { if (path === "busy") throw new Error("somebody is saving it"); return replace(path, ...rest); };
+    return made;
+  };
+  const settle = (host, maxWrites = 32) => numbering.settle({ repeats, projects, off: { at: 5, last: 4 }, top: 8, maxWrites }, host);
   const { host, notes, calls } = world();
+  const before = { ...notes };
   const done = await settle(host);
-  assert.deepEqual(done.renumbered, [{ path: "a-copy", from: "SUPA-1", to: "SUPA-9" }]);
+  assert.deepEqual(done, {
+    renumbered: [{ path: "a-copy", from: "SUPA-1", to: "SUPA-9" }],
+    unsettled: [
+      { id: "SUPA-2", notes: ["b", "c"] },
+      { id: "SUPA-3", notes: ["d", "words", "renamed", "unread", "busy", "elsewhere"] },
+      { id: "SUPA-4", notes: ["e", "e-moved"] },
+    ],
+    more: false,
+  });
   assert.deepEqual(calls, [["replace", "a-copy", "v:a-copy"]]);
-  assert.equal(notes["a-copy"], numbered("SUPA-9"));
-  assert.deepEqual(done.unsettled[0], { id: "SUPA-2", notes: ["b", "c"] });
-  assert.equal(done.more, false);
+  assert.deepEqual(notes, { ...before, "a-copy": numbered("SUPA-9") }, "no other note changes");
   const short = world();
   assert.deepEqual(await settle(short.host, 0), { renumbered: [], unsettled: [], more: true });
   assert.deepEqual(short.calls, []);

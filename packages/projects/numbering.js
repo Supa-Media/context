@@ -22,6 +22,12 @@ function withId(text, id) {
   return "error" in set ? null : set.text;
 }
 
+/** `text` with the id it holds changed to `id`, or null where its id line holds anything else, which would be lost. */
+function withOtherId(text, id) {
+  const set = setNoteProperty(text, ID_KEY, id, { simple: true });
+  return "error" in set ? null : set.text;
+}
+
 /** Whether a failed save says this call's limit is reached, itself or as its cause. */
 export function limitReached(error) {
   for (let each = error, depth = 0; each && depth < CAUSES; each = each.cause, depth += 1) {
@@ -200,44 +206,55 @@ export function projectNumbering(shape) {
 
   /**
    * Numbers held by more than one note (`repeats`, `[{id, notes}]`): each copy that is certain to be one is given the
-   * next number, above `top`. Answers `renumbered` (`[{path, from, to}]`), `unsettled` (`[{id, notes}]`, left as they
-   * are for the owner) and `more`, whether the call ran out before the end.
+   * next number, above `top`. Only a note in `projects`, the paths this pass numbers, is ever changed. Answers
+   * `renumbered` (`[{path, from, to}]`), `unsettled` (`[{id, notes}]`, left for the owner) and `more`, whether the
+   * call ran out before the end.
    */
-  async function settle({ repeats, off, top, maxWrites }, host) {
+  async function settle({ repeats, projects, off, top, maxWrites }, host) {
     const done = { renumbered: [], unsettled: [], more: false };
     const { budget } = host;
     let attempts = 0;
     for (const { id, notes } of repeats) {
-      const told = settleRepeat(shape.projectIdNumber(id), notes, off);
-      if (told === null) {
-        done.unsettled.push({ id, notes: notes.map(({ path }) => path) });
-        continue;
-      }
-      for (const path of told.copies) {
+      const n = shape.projectIdNumber(id);
+      const holds = (current) => {
+        const held = current === null || shape.sealed(current.text) ? null : shape.projectIdIn(current.text);
+        return held !== null && shape.projectIdNumber(held) === n ? held : null;
+      };
+      const told = settleRepeat(n, notes, off);
+      const left = [];
+      for (const path of told?.copies ?? []) {
+        if (!projects.has(path)) {
+          left.push(path);
+          continue;
+        }
         if (attempts++ >= maxWrites || !budget.read()) return { ...done, more: true };
         try {
-          const current = await host.read(path);
-          // Changed since it was listed, or held in a note this can't rewrite: looked at again by the next pass.
-          const held = current === null || shape.sealed(current.text) ? null : shape.projectIdIn(current.text);
-          if (held === null || shape.projectIdNumber(held) !== shape.projectIdNumber(id)) continue;
+          // Read again just before: the one that keeps the number has to hold it still, or this may be that note, moved.
+          const kept = holds(await host.read(told.keep));
+          const current = kept === null || !budget.read() ? null : await host.read(path);
+          const held = holds(current);
+          if (held === null) {
+            left.push(path);
+            continue;
+          }
           if (!budget.consume(current.text) || !budget.read()) return { ...done, more: true };
-          const n = await host.next(top);
-          if (n === null || !budget.live()) return { ...done, more: true };
-          const to = shape.formatProjectId(host.label, n);
-          const text = withId(current.text, to);
+          const next = await host.next(top);
+          if (next === null || !budget.live()) return { ...done, more: true };
+          const to = shape.formatProjectId(host.label, next);
+          const text = withOtherId(current.text, to);
           if (text === null) {
-            // Front matter no line can safely be set in: the owner's to put right.
-            if (done.unsettled.at(-1)?.id !== id) done.unsettled.push({ id, notes: notes.map((note) => note.path) });
+            left.push(path);
             continue;
           }
           await host.replace(path, current.etag, text);
           done.renumbered.push({ path, from: held, to });
         } catch (error) {
           if (limitReached(error)) return { ...done, more: true };
-          // Somebody is saving it right now: the next pass takes it.
-          done.more = true;
+          left.push(path);
         }
       }
+      if (told === null) done.unsettled.push({ id, notes: notes.map(({ path }) => path) });
+      else if (left.length > 0) done.unsettled.push({ id, notes: [told.keep, ...left] });
     }
     return done;
   }

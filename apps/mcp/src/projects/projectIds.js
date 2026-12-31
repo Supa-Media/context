@@ -212,7 +212,7 @@ export async function fillProjectIdsPage(store, { dryRun = false, budgetMs = FIL
   } else if (repeats.length > 0) {
     // Once every project has a number: the copies holding another project's.
     const left = PASS_WRITES - counts.numbered - counts.skipped;
-    Object.assign(result, await numbering.settle({ repeats, off: answer.off ?? null, top: Number.isSafeInteger(top) ? top : 0, maxWrites: left }, host));
+    Object.assign(result, await numbering.settle({ repeats, projects: new Set(projects.map(({ path }) => path)), off: answer.off ?? null, top: Number.isSafeInteger(top) ? top : 0, maxWrites: left }, host));
   }
   said(store, "project_ids_backfill", { total: result.total, had: result.had, numbered: result.numbered, skipped: result.skipped, left: result.left, duplicates: result.duplicates, ...(result.renumbered ? { renumbered: result.renumbered.length, unsettled: result.unsettled.length } : {}) });
   return result;
