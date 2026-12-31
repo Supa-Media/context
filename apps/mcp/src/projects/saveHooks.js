@@ -1,10 +1,18 @@
 import { checkProjectSave, prepareProjectSave } from "../../../../packages/projects/save.js";
 import { phase } from "../mcp/phase.js";
 import { recordLifecycleActivity } from "../workspaceStore/lifecycleActivity.js";
-import { noInboxProblem } from "./assigneeInbox.js";
+import { inboxRules } from "../../../../packages/projects/rules/inbox.js";
+import { projectOfLifecycle } from "../workspaceStore/lifecycleAsks.js";
+import { assigneeOf, isFinished } from "../workspaceStore/ownedProjects.js";
+import { unreachedNames } from "./assigneeInbox.js";
 import { keepLifecycleComments, lifecycleEvidenceProblem, newProjectFields, newProjectLines } from "./lifecycleOnCreate.js";
 import { projectIdForWrite } from "./projectIds.js";
+import { DEFAULT_PROJECT_ROOTS, PROJECT_ID_KEY, isProjectId, projectPlace } from "./projectPaths.js";
 import { seatStepProblem } from "./seatSteps.js";
+
+const inbox = inboxRules({
+  roots: DEFAULT_PROJECT_ROOTS, idKey: PROJECT_ID_KEY, isProjectId, projectPlace, assigneeOf, isFinished, projectOfLifecycle,
+});
 
 // Only trusted gateway code sees the writer and authorizes follow-up writes.
 // The app gets capabilities bound to the original note and principal.
@@ -14,7 +22,7 @@ export function checkSave(store, { path, previous, content, sheet, options }) {
     evidence: next => lifecycleEvidenceProblem(path, previous, next),
     // Only the `seat_check` action decides a seat's step, and it says so in `options`.
     seatStep: next => options.seatCheck === true ? null : seatStepProblem(path, previous, next),
-    inbox: next => noInboxProblem(store, path, previous, next, { sheet }),
+    inbox: next => inbox.problem({ path, previous, next, sheet }, names => unreachedNames(store, names)),
   });
 }
 

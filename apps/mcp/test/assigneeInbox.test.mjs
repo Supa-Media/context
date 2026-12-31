@@ -1,11 +1,10 @@
-// A project may only be given to somebody with a mailbox (`src/projects/assigneeInbox.js`, SUPA-473) (Seyi, 2026-12-26).
-// Fake values only.
+// A project may only be given to somebody with a mailbox (SUPA-473; Seyi, 2026-12-26), through the write tool. The rule and
+// its cases are the app's (`packages/projects/rules/inbox.js`, `packages/projects/tests/inbox.test.mjs`). Fake values only.
 //
-// Sabotage: return null from `newAssignee` → "a new holder" and "the write tool" fail; drop its comparison with
-// `previous` → "one it already had" fails; drop the `noInboxProblem` call from `tools/notes/write.js` → "the write tool" fails.
+// Sabotage: drop the `inbox` check from `src/projects/saveHooks.js`, or answer null from `unreachedNames` → this fails.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { newAssignee, noInboxProblem } from "../src/projects/assigneeInbox.js";
+import { checkSave } from "../src/projects/saveHooks.js";
 import { toolWriteNote } from "../src/tools/notes/write.js";
 import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
 import { PrivacyOverrides } from "../src/privacy/engine.js";
@@ -15,25 +14,6 @@ import { withServedTree } from "./servedTree.mjs";
 const PATH = "projects/demo/about.md";
 const page = (assignee, more = "status: in progress") => `---\ntitle: Demo\n${assignee === null ? "" : `assignee: ${assignee}\n`}${more}\n---\n# Demo\n`;
 const lifecycleUnreached = async (names) => names.filter((name) => ["Outside Driver", "ghost"].includes(name));
-const store = { objectBots: { lifecycleUnreached } };
-
-test("only a new or changed holder of an open project is looked at", () => {
-  assert.equal(newAssignee(PATH, page("Wren"), page('"Outside Driver"')), "Outside Driver");
-  assert.equal(newAssignee(PATH, null, page("Wren (until Monday)")), "Wren");
-  assert.equal(newAssignee(PATH, page("ghost"), page("ghost", "status: verifying")), null, "one it already had");
-  for (const nobody of [null, "", "unassigned", "none"]) assert.equal(newAssignee(PATH, page("Wren"), page(nobody)), null, String(nobody));
-  assert.equal(newAssignee(PATH, page("Wren"), page("ghost", "status: done")), null, "finished");
-  assert.equal(newAssignee("resources/how-to.md", null, page("ghost")), null, "no project");
-  assert.equal(newAssignee("areas/shop/demo.md", null, page("ghost", "id: DEMO-4")), "ghost", "a project wherever it sits");
-  assert.equal(newAssignee(PATH, null, "# Demo\n\nassignee: ghost\n"), null, "in the text, not the front matter");
-});
-
-test("a new holder no mail reaches is refused, and nothing is where that can't be told", async () => {
-  assert.match(await noInboxProblem(store, PATH, page("Wren"), page("Outside Driver")), /nothing was written: assignee Outside Driver has no mailbox here/);
-  assert.equal(await noInboxProblem(store, PATH, page("ghost"), page("Wren")), null);
-  assert.equal(await noInboxProblem({}, PATH, null, page("ghost")), null);
-  assert.equal(await noInboxProblem({ objectBots: { lifecycleUnreached: async () => null } }, PATH, null, page("ghost")), null);
-});
 
 test("the write tool refuses the save and writes nothing; one with a mailbox saves", async () => {
   const base = createMemoryStore();
@@ -53,4 +33,20 @@ test("the write tool refuses the save and writes nothing; one with a mailbox sav
   assert.equal(await base.get(PATH), null, "nothing was written");
   const ok = await write(page("Wren"));
   assert.notEqual(ok.isError, true, said(ok));
+});
+
+test("the rule reads projects as the gateway does: ids, folders, holders, statuses and lifecycle sheets", async () => {
+  const lost = { objectBots: { lifecycleUnreached: async (names) => names } };
+  const save = async (path, previous, content) => (await checkSave(lost, { path, previous, content, sheet: path.endsWith(".csv"), options: {} })).refusal ?? null;
+  assert.equal(await save(PATH, page("ghost"), page("ghost", "status: verifying")), null, "one it already had");
+  assert.equal(await save(PATH, page("ghost"), page("ghost (until Monday)")), null, "the same holder, with a note beside the name");
+  assert.equal(await save(PATH, null, page("ghost", "status: done")), null, "finished");
+  assert.equal(await save(PATH, null, page("unassigned")), null, "nobody");
+  assert.equal(await save("areas/shop/demo.md", null, page("ghost")), null, "no project");
+  assert.match(await save("areas/shop/demo.md", null, page("ghost", "id: DEMO-4")), /assignee ghost has no mailbox here/);
+  const sheet = "id,step,type,owner,state,link\nqa,QA,verification,Ghost Bot,waiting,\n";
+  assert.match(await save("projects/demo/lifecycle.csv", null, sheet), /step qa \(owner Ghost Bot\) has no inbox/);
+  assert.equal(await save("projects/demo/lifecycle.csv", sheet, sheet), null, "a sheet from before the rule");
+  assert.equal(await save("projects/_templates/demo/lifecycle.csv", null, sheet), null, "a template's placeholders");
+  assert.equal(await save("projects/demo/budget.csv", null, sheet), null, "another sheet");
 });
