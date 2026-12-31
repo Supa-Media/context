@@ -12,6 +12,8 @@ import { NoteEditor } from "../console/files/NoteEditor";
 import { baseName } from "../console/files/paths";
 import { saveChip } from "../console/files/status";
 import { useFileBrowser } from "../console/files/useFileBrowser";
+import { useFieldFont } from "../design/fieldFont";
+import { pointerType } from "../design/tokens";
 import { useColors } from "../design/theme";
 
 /**
@@ -167,6 +169,7 @@ function WorkspaceSession({ info, note }: { info: WorkspaceInfo; note?: string |
 function WorkspaceScreen({ info, note }: { info: WorkspaceInfo; note?: string | undefined }) {
   const colors = useColors();
   const compact = useWindowDimensions().width < 700;
+  const fieldFont = useFieldFont(pointerType.ui);
   const files = useFileBrowser({
     workspaceId: info.workspaceId as Id<"workspaces">,
     canEdit: true,
@@ -308,7 +311,7 @@ function WorkspaceScreen({ info, note }: { info: WorkspaceInfo; note?: string | 
               placeholder="notes/example.md"
               autoCapitalize="none"
               autoCorrect={false}
-              style={[styles.input, { borderColor: colors.line, color: colors.text }]}
+              style={[styles.input, { borderColor: colors.line, color: colors.text }, fieldFont]}
             />
             <Pressable testID="open-path-go" role="button" accessibilityLabel="Open path" onPress={() => open(openPath.trim())} style={[styles.button, { borderColor: colors.line }]}>
               <Text style={{ color: colors.text }}>Open</Text>
@@ -322,7 +325,7 @@ function WorkspaceScreen({ info, note }: { info: WorkspaceInfo; note?: string | 
                 onChangeText={setRenameTo}
                 autoCapitalize="none"
                 autoCorrect={false}
-                style={[styles.input, { borderColor: colors.line, color: colors.text }]}
+                style={[styles.input, { borderColor: colors.line, color: colors.text }, fieldFont]}
               />
               <Pressable
                 testID="rename-go"
@@ -424,10 +427,10 @@ const styles = StyleSheet.create({
   sideCompact: { maxHeight: 180, borderRightWidth: 0, borderBottomWidth: 1 },
   sideContent: { padding: 10, gap: 8 },
   field: { flexDirection: "row", gap: 6, alignItems: "center" },
-  input: { flex: 1, borderWidth: 1, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 4 },
+  input: { flex: 1, borderWidth: 1, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 4, fontSize: pointerType.ui },
   folder: { fontWeight: "600", marginTop: 6 },
   row: { paddingVertical: 4, paddingHorizontal: 4, borderRadius: 4 },
-  hint: { opacity: 0.7, fontSize: 12 },
+  hint: { opacity: 0.7, fontSize: pointerType.meta },
   editorRegion: { flex: 1, minHeight: 0 },
   empty: { flex: 1, alignItems: "center", justifyContent: "center", padding: 24 },
 });
