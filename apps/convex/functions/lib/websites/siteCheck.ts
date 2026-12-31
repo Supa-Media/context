@@ -299,7 +299,7 @@ export function analyzeSite(input: SiteCheckInput): Omit<SiteCheck, "enabled" | 
           why: "{ content } sits inside something the cleaner removes, so every page drawn with it shows nothing",
         });
       }
-      if (status.code === "html" && output.replace(/<(?!img\b)[^>]*>/g, "").trim() === "") {
+      if (status.code === "html" && output.replace(/<(?!(?:img|iframe)\b)[^>]*>/g, "").trim() === "") {
         warnings.push({ path: status.objectKey, why: "after cleaning, this page has no words or pictures left" });
       }
       for (const match of block.code.matchAll(/\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi)) {

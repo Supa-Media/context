@@ -83,6 +83,7 @@ fn a_navigation_goes_to_the_console_or_a_frame_it_embeds() {
         "app://console/console",
         "https://challenges.cloudflare.com/turnstile",
         "https://a1.ctxlc.site/page",
+        "https://open.spotify.com/embed/playlist/x",
         "about:srcdoc",
         "blob:https://context.lc/1234",
     ];
@@ -93,6 +94,8 @@ fn a_navigation_goes_to_the_console_or_a_frame_it_embeds() {
         "https://attacker.invalid/",
         "https://ctxlc.site.attacker.invalid/",
         "https://evilctxlc.site/",
+        "https://open.spotify.com/playlist/x",
+        "https://open.spotify.com.attacker.invalid/embed/playlist/x",
         "http://context.lc/console",
         "file:///etc/passwd",
         "javascript:alert(1)",

@@ -71,6 +71,12 @@ describe("the policy", () => {
     expect(response.headers.get("Content-Security-Policy")).toBe(ENFORCED_POLICY);
   });
 
+  it("frames our own pages, sign-in's check, the sites domain and Spotify's player only", () => {
+    expect(fetchDirectives(undefined)).toContain(
+      "frame-src 'self' https://challenges.cloudflare.com https://*.ctxlc.site https://open.spotify.com/embed/;",
+    );
+  });
+
   it("allows no host it does not need", () => {
     const hosts: string[] = SCRIPT_POLICY.match(/https:\/\/[^\s;]+/g) ?? [];
     expect(hosts).toEqual(["https://challenges.cloudflare.com", "https://static.cloudflareinsights.com"]);

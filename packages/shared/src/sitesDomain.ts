@@ -31,8 +31,3 @@ export function sitesSubdomainHandle(hostname: string): string | null {
   if (!LABEL.test(label) || label === "www" || label.slice(2, 4) === "--") return null;
   return label;
 }
-
-/** The address a workspace's site has on the sites domain. */
-export function sitesDomainAddress(handle: string): string {
-  return `${handle}.${SITES_DOMAIN}`;
-}

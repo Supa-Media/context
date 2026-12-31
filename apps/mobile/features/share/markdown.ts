@@ -16,7 +16,8 @@
  *    Native has no `dangerouslySetInnerHTML` equivalent in the components this
  *    renders into, so the risk is not injection into the DOM — it is a renderer
  *    that decides to be clever later. The block type list below is closed, so
- *    "clever" would have to be added on purpose.
+ *    "clever" would have to be added on purpose. The one line read is
+ *    Spotify's embed code, for its id (`spotifyPlayerLine`).
  *  - **Every link is checked before it is offered.** `javascript:`, `data:` and
  *    `vbscript:` URLs are dropped to plain text rather than rendered as
  *    something tappable, because a shared note is a document a stranger wrote
@@ -37,6 +38,7 @@
 
 import { standardEmojiNamed } from "../console/files/emoji/standardEmoji";
 import { parseImageLine, type ImageAlign } from "../console/files/imageLine";
+import { spotifyPlayerLine, type SpotifyPlayer } from "@context/shared/src/siteDesign/spotify";
 import { stripComments } from "@context/shared/src/comments.cjs";
 
 export type Inline =
@@ -82,7 +84,12 @@ export type Block =
    * page's pasted images arrive with it (`publishedImages.ts`) — and nothing is
    * ever fetched from `target`; without one, the alt text or name is shown.
    */
-  | { kind: "images"; images: { target: string; alt: string; width: number | null }[]; align: ImageAlign };
+  | { kind: "images"; images: { target: string; alt: string; width: number | null }[]; align: ImageAlign }
+  /**
+   * A line that is only Spotify's embed code. A designed site page draws the
+   * player; every other reader fetches nothing and shows a link to it.
+   */
+  | { kind: "player"; player: SpotifyPlayer };
 
 /**
  * The most blocks one note contributes.
@@ -483,6 +490,13 @@ export function parseNote(source: string): ParsedNote {
       continue;
     }
 
+    const player = spotifyPlayerLine(line);
+    if (player !== null) {
+      if (!push({ kind: "player", player })) break;
+      i += 1;
+      continue;
+    }
+
     const heading = /^(#{1,6})\s+(.*)$/.exec(line);
     if (heading) {
       const level = heading[1].length as 1 | 2 | 3 | 4 | 5 | 6;
@@ -580,6 +594,7 @@ function isBlockStart(line: string): boolean {
     /^\s*\d+[.)]\s/.test(line) ||
     /^\s*(`{3,}|~{3,})/.test(line) ||
     parseImageLine(line) !== null ||
+    spotifyPlayerLine(line) !== null ||
     /^\s*(?:-\s*){3,}$|^\s*(?:\*\s*){3,}$|^\s*(?:_\s*){3,}$/.test(line)
   );
 }
