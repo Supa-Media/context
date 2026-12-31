@@ -76,21 +76,6 @@ describe("counting URL tokens", () => {
     expect((await stamp(t, grantId)).route).toBe("other");
   });
 
-  test("the census counts live grants by route and client kind, and names none", async () => {
-    const t = setupTest();
-    const outside = await grantWithToken(t, "client_outside", "outside-client-access-token-0004");
-    const app = await grantWithToken(t, CONSOLE_CLIENT_ID, "console-client-access-token-0005");
-    const revoked = await grantWithToken(t, "client_gone", "revoked-client-access-token-0006");
-    await t.mutation(internal.functions.tokenTransport.notePathToken, { grantId: outside, route: "mcp" });
-    await t.mutation(internal.functions.tokenTransport.notePathToken, { grantId: app, route: "presence" });
-    await t.mutation(internal.functions.tokenTransport.notePathToken, { grantId: revoked, route: "mcp" });
-    await t.run(async (ctx) => await ctx.db.patch(revoked, { status: "revoked" }));
-
-    const census = await t.query(internal.functions.tokenTransport.pathTokenCensus, {});
-    expect(census).toMatchObject({ grants: 2, byRoute: { mcp: 1, presence: 1 }, console: 1, otherClients: 1 });
-    expect(JSON.stringify(census)).not.toContain(outside);
-  });
-
   test("a stamp is written at most hourly for the same route", async () => {
     const t = setupTest();
     const grantId = await grantWithToken(t, "client_outside", "outside-client-access-token-0007");

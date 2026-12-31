@@ -33,26 +33,6 @@ export const DECRYPT_CAPABLE_FUNCTIONS: readonly string[] = [
       // Internal and reached only through the scheduler, so neither the
       // verification result nor a credential can flow back to the client.
       "functions.files.runStorageLayoutMigration",
-      // THE SECOND KIND OF CREDENTIAL, AND THE ONLY FUNCTION THAT OPENS ONE.
-      //
-      // Everything else in this list decrypts a *storage* key — a credential
-      // scoped to one bucket. This one decrypts the customer's **Cloudflare
-      // account** credential, which is strictly more powerful: it can create
-      // buckets and mint further credentials. It is here because there is no
-      // way to create a bucket in somebody's account without briefly holding
-      // something that may act on that account, and the alternative is that
-      // the product only works for people who already know R2.
-      //
-      // What bounds it: the envelope exists for one attempt and one attempt
-      // only. `beginProvisioning` writes it, this opens it, and the row
-      // carrying it is deleted on success and stripped of it on failure — so
-      // unlike a storage binding there is no steady state in which the
-      // control plane holds an account-level Cloudflare credential at all.
-      // internalAction, reached only by a schedule edge from
-      // `beginProvisioning`, and `__tests__/cloudflare.test.ts` asserts
-      // behaviourally that the token appears in no table and in no public
-      // return value.
-      "functions.cloudflare.provisionCloudflareStorage",
       // THE SAME KIND, POINTED AT OUR OWN ACCOUNT.
       //
       // Managed storage: the bucket a Premium customer paid for, created in an
@@ -144,11 +124,6 @@ export const DECRYPT_CAPABLE_FUNCTIONS: readonly string[] = [
       // filing editing history by note id (`collaborationFiling.ts`, from `fileDue` and itself).
       "functions.trashEmptying.eraseWorkspace",
       "functions.collaborationFiling.fileWorkspace",
-      // Moves Tex's existing notes from a personal workspace's bucket into its Durable Object (`texMigration.ts`,
-      // `lib/texMigration/run.ts`), run by hand from the workflow. internalAction, reached only from that workflow's
-      // deploy key; it records counts and fixed codes, and paths only when a caller asks (the workflow never does). The tree side of the move
-      // (`texMigrationRows.ts`) reads no credential and stays out of this list.
-      "functions.texMigration.run",
       // Copies and compares each workspace's note texts, editing history, rows and rules with its workspace object
       // (`workspaceObjects.ts`; `docs/decisions/storage-and-credentials/workspace-objects.md`): run by hand from the
       // backfill, parity and home workflows, and `syncRows` from the cron. internalActions, reached only from those
@@ -158,7 +133,6 @@ export const DECRYPT_CAPABLE_FUNCTIONS: readonly string[] = [
       "functions.workspaceObjects.parity",
       "functions.workspaceObjects.setHome",
       "functions.workspaceObjects.setHomeBySlug",
-      "functions.workspaceObjects.syncRows",
       // Moves each managed workspace onto its object on its own (`workspaceObjectsMove.ts`; owner, 2026-11-20) through
       // the same unforced switches, copies and checks as the workflows. internalActions, reached only from the scheduler
       // (a new managed bucket, the hourly cron, a run handing on) and the move workflow's deploy key; logs carry the
@@ -177,10 +151,6 @@ export const DECRYPT_CAPABLE_FUNCTIONS: readonly string[] = [
       // The same rules over only the notes one workspace wrote after a time, read from the tree. Same workflow, same
       // deploy key, counts only.
       "functions.workspaceObjectsRepair.repairRecent",
-      // Makes each personal workspace's first Tex call, which moves the person's Tex into the workspace's object
-      // (`texPersonMerge.ts`, `apps/mcp/src/texStore/merge.js`), run by hand from its workflow. internalAction, reached
-      // only from that workflow's deploy key; it reads one key's metadata, answers counts and fixed codes, deletes nothing.
-      "functions.texPersonMerge.run",
       // THE FILE EDITOR'S CREDENTIAL BARRIER. Builds one S3Store for one
       // file operation and hands it to lib/fileOps.ts, which never sees the
       // credential. internalAction, and the only member of
@@ -307,7 +277,6 @@ export const DECRYPT_CAPABLE_FUNCTIONS: readonly string[] = [
       "functions.fastSearchProvision.releaseIndex",
       // The meaning index's two, same credential and shape (schedule edges from `meaningSearch.enable` / `.disable`),
       // and Delete the backup's eraser, which empties the texts rows through it, scheduled only by owner-only `deleteBackup`.
-      "functions.meaningProvision.provisionMeaningIndex",
       "functions.meaningProvision.releaseMeaningIndex",
       "functions.messagesExport.eraseBackupPage",
       // THE PAYMENT KEY, WHICH IS ALSO OURS AND NOT A CUSTOMER'S.
@@ -382,7 +351,6 @@ export const DECRYPT_CAPABLE_FUNCTIONS: readonly string[] = [
       // of a standard consent. See the `functions/connectionApps.ts` entry.
       "functions.connectionApps.callApp",
       "functions.connectionConsent.finishStandardConsent",
-      "functions.googleConnect.exchangeAndBind",
       "functions.googleConnect.exchangeAndBindGoogle",
       "functions.googleConnect.mintGoogleAccessToken",
       // The same mint saying why there is no token, so a pass can tell Google not answering from Google
@@ -410,15 +378,4 @@ export const DECRYPT_CAPABLE_FUNCTIONS: readonly string[] = [
       // Gmail push's watch renewal (`gmailPush.ts`, behind `/gateway/gmail-push/renew`): mints the mailbox's access
       // token inside the action, asks Gmail to watch the inbox, and returns only an expiry or a fixed code.
       "functions.gmailPush.renew",
-      // CHAT'S OWN CONNECT ROUND TRIP — the same PKCE-verifier decrypt `googleConnect.ts`'s `exchangeAndBind`
-      // needs, on its own sibling file. Disconnect and access-token minting are reused verbatim from
-      // `googleConnect.ts` (they are already product-agnostic), so Chat adds exactly one barrier function, not three.
-      "functions.chatProduct.exchangeAndBindChat",
-      // CALENDAR'S OWN VERIFIER-OPENING STEP — see the
-      // `functions/calendarConnect.ts` entry in `DECRYPT_IMPORTERS` for why
-      // this exists rather than reusing `googleConnect.exchangeAndBind`.
-      // Minting an access token and revoking the grant are NOT duplicated
-      // here: `googleConnect.mintGoogleAccessToken` and `.revokeGoogleGrant`
-      // above already serve every product on the one connection row.
-      "functions.calendarConnect.exchangeAndBindCalendar",
 ];

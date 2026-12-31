@@ -13,7 +13,6 @@
  * runs; the same test holds that.
  */
 
-import { convexMeaningRebuild } from "../meaningFns/background";
 import { consoleWorkspaceRouting } from "../rowWatch/consoleRouting";
 import { ConvexError, type Infer } from "convex/values";
 import { internal } from "../../../_generated/api";
@@ -52,18 +51,8 @@ import { attachTreeListing } from "../nodes/treeNames";
 import { jobLens } from "./jobLens";
 import { attachArrivalAccess } from "../nodes/arrivalAccess";
 import { servedNoteCount } from "../nodes/servedCount";
-import { attachMeaningIndex } from "../../../../mcp/src/search/meaning/store.js";
-import {
-  IDLE_MEANING,
-  type MeaningPassContext,
-  type MeaningSearchDescriptor,
-  meaningPassContext,
-  meaningSearchDescriptor,
-  runMeaningPass,
-} from "./meaningPass";
 import { runGoogleForwardSync } from "./forwardSync";
 import { failForwardSync, releaseForwardSync } from "./forwardSyncRecord";
-import { runGoogleGmailBackfill } from "./gmailBackfillRefusal";
 import { meteredOperation, meterPuts, type EgressMeter } from "./egressMeter";
 import { type ForwardSyncJob, timeoutFetch } from "./forwardSyncSupport";
 import { type FileOperation, IDLE_INDEX_PASS, IDLE_PROJECTION, IDLE_PRUNE, type OperationResult } from "./operationTypes";
@@ -77,7 +66,7 @@ import { toConvexError } from "./operationErrors";
 import { afterMaintenance } from "./maintenanceFollowUps";
 import { consoleTexRouting } from "../texStore";
 import { markedIfNarrowing } from "../rowWatch/objectFirst";
-import { attachCopiedTexts } from "./attachCopiedTexts";
+import { attachAppAsks, attachCopiedTexts } from "./attachCopiedTexts";
 import { readerAudience } from "./readerAudience";
 import { withActorSaver } from "./actorSaver";
 
@@ -97,7 +86,6 @@ export async function runFileOperationHandler(
   /** Counts what this operation sends (`egressMeter.ts`). Absent on the action's own call, which logs it. */
   meter?: EgressMeter,
 ): Promise<OperationResult> {
-  if (args.operation.kind === "projectMeaning" && !convexMeaningRebuild()) return IDLE_MEANING;
   if (meter === undefined) return await meteredOperation(args.operation.kind, (counted) => runFileOperationHandler(ctx, args, counted));
   // The site's reads by `website/...` are judged where its folder is now, and answered by the name asked
   // (`lib/websites/siteLens.ts`, owner 2026-10-21).
@@ -133,7 +121,7 @@ export async function runFileOperationHandler(
    * needs and this deployment is configured.
    *
    * A projection pass may only run against a row that is still
-   * `backfilling`; a search opens its own target below, ready or filling.
+   * `backfilling`.
    *
    * `null` for every way of saying no, and they are deliberately
    * indistinguishable to the caller: not opted in, not provisioned, wrong
@@ -150,42 +138,11 @@ export async function runFileOperationHandler(
   /**
    * The client for a target the caller has already accepted.
    *
-   * Held apart from the lookup above because the two callers do different
-   * things with `null` from each: a wrong state is an ordinary no for both,
-   * and a missing Cloudflare credential is a reported failure for a pass and
-   * a silent fall-through for a search.
+   * Held apart from the lookup above: a wrong state is an ordinary no, and a
+   * missing Cloudflare credential is a reported failure for a pass.
    */
   // Both or neither secret, as `provisionIndex` reads them (`fastSearchFns/client.ts`).
   const clientFor = (target: { databaseId: string; state: string }) => searchDatabaseClient(ctx, target);
-
-  /*
-   * A SEARCH READS THE PROJECTION AND NEVER WRITES THE ROW.
-   *
-   * The asymmetry with the pass below is deliberate and is the reason these
-   * are two blocks rather than one. A projection pass that cannot reach its
-   * database must SAY so — a workspace sitting at "Preparing" with nothing
-   * to explain why is the bug that whole path exists to close. A search must
-   * do the opposite: somebody typed a word, and a deployment whose
-   * Cloudflare credential is missing must not have their search flip a
-   * provisioning row to `failed` as a side effect.
-   */
-  // Search by meaning is asked beside it, on the same terms: a `null` is
-  // "words only", never a row written (`meaningSearchDescriptor`).
-  let meaningSearch: MeaningSearchDescriptor | null = null;
-  if (args.operation.kind === "search") {
-    // Ready or still filling: a context with a database answers from it alone
-    // (`searchNotes`), so a filling one is read too and says it is behind.
-    const [target, meaningTarget] = await Promise.all([
-      ctx.runQuery(internal.functions.fastSearch.projectionTargetForWorkspace, { workspaceId: args.workspaceId }),
-      // The words half asks no meaning index, so it reads no credential for one.
-      args.operation.half === "words" ? Promise.resolve(null) : meaningSearchDescriptor(ctx, args.workspaceId),
-    ]);
-    if (target !== null && (target.state === "ready" || target.state === "backfilling")) {
-      const client = await clientFor(target);
-      if (client !== null) projection = Object.assign(client, { filling: target.state !== "ready" });
-    }
-    meaningSearch = meaningTarget;
-  }
 
   // A change re-indexed behind its operation is followed into a `ready`
   // projection too, so a rename or move is found at its new path at once
@@ -252,22 +209,6 @@ export async function runFileOperationHandler(
       });
       return IDLE_PROJECTION;
     }
-  }
-
-  // Search by meaning's catch-up pass asks its row first too, for the reason
-  // above (`meaningPass.ts`).
-  let meaning: MeaningPassContext | null = null;
-  if (args.operation.kind === "projectMeaning") {
-    meaning = await meaningPassContext(ctx, args.workspaceId);
-    if (meaning === null) return IDLE_MEANING;
-  }
-
-  if (args.operation.kind === "googleGmailBackfill") {
-    return await runGoogleGmailBackfill(
-      ctx,
-      args.workspaceId,
-      args.operation.runId,
-    );
   }
 
   /*
@@ -345,7 +286,7 @@ export async function runFileOperationHandler(
     .runQuery(internal.functions.billing.noteCap, { workspaceId: args.workspaceId })
     .catch(() => null);
   const encryptionLookup = managedEncryptionOption(ctx, args.workspaceId).catch(() => undefined);
-  const { movesLookup, readMoves } = movesForOperation(ctx, args);
+  const movesLookup = movesForOperation(ctx, args);
 
   let credential: GatewayCredential | null;
   try {
@@ -441,7 +382,7 @@ export async function runFileOperationHandler(
       // The cap counts the tree's rows, never the bucket (`store/noteCap.js`).
       noteCount: async () => (await servedNoteCount(ctx, args.workspaceId))?.notes ?? null,
       managedEncryption,
-      idLayout: consoleIdLayoutHooks(ctx, args.workspaceId, { routing, readiness: { notesHome, notesBehind, notesBackfilledAt }, args, moves: readMoves }),
+      idLayout: consoleIdLayoutHooks(ctx, args.workspaceId, { routing, readiness: { notesHome, notesBehind, notesBackfilledAt }, args, moves: movesLookup }),
       // Tex's notes, through the gateway (`lib/texStore.ts`).
       ...consoleTexRouting(ctx, args.workspaceId, landingChats.length === 0 ? {} : { ticketOwners: [`person:${args.workspaceId}`, ...landingChats.map((chat) => `chat:${chat}`)] }),
       texChats: landingChats,
@@ -490,7 +431,6 @@ export async function runFileOperationHandler(
 
   // Non-enumerable, as the gateway attaches it: `searchNotes` asks it, and
   // no serializer walking the store can carry the token out.
-  if (meaningSearch !== null) attachMeaningIndex(store, meaningSearch, null);
 
   // A read, through the pending moves and nothing after this (`fileOps/trashedReading.ts`).
   if (args.operation.kind === "readTrashed") {
@@ -513,12 +453,6 @@ export async function runFileOperationHandler(
     const result = await repairLinks(ctx, args.workspaceId, store, clearance, args.operation.pairs, args.operation.only, args.operation.inbound, args.operation.queued, { onRewritten: (path) => written.add(path), movedOn: args.operation.movedOn, queuedAt: args.operation.queuedAt, expire: args.operation.expire });
     if (written.size > 0) await announceTreeChange(ctx, store, announcement, { paths: [...written], narrows: false }, result, null);
     return result;
-  }
-
-  if (meaning !== null && args.operation.kind === "projectMeaning") {
-    // Its census is the tree's names, as every other listing here is (`namesListing`).
-    attachTreeListing(ctx, args.workspaceId, store);
-    return await runMeaningPass(ctx, { ...args, operation: args.operation }, store, meaning, async () => await loadPrivacyState(await underRules()));
   }
 
   if (args.operation.kind === "googleForwardSync" && forwardSyncJob?.kind === "run") {
@@ -556,6 +490,7 @@ export async function runFileOperationHandler(
   attachTreeListing(ctx, args.workspaceId, listing.store);
   await attachArrivalAccess(ctx, args, listing.store);
   attachCopiedTexts(ctx, args, listing.store, announcement.factsInObject);
+  attachAppAsks(ctx, args, listing.store, announcement.factsInObject);
   const followPlaces = attachPlacesFollower(ctx, args.workspaceId, listing.store);
   const sheetSaves = watchSheetSaves(listing.store as never, args.operation.kind); // reach the form wake (`../formWakeHandOver.ts`)
   // Where Tex's folder is before this runs: a move or trash may take it out of reach (see `routinePathsTouched`).

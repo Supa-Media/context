@@ -182,6 +182,9 @@ test("a host cannot spend action credits on undeclared actions or get a fresh ba
   for (let n = 0; n < 120; n++) assert.equal(action("number").admitted, true);
   assert.equal(action("create").error, "query_budget_exceeded");
   assert.equal(points.at(-1).op, "actionWrite");
+  assert.equal(points.at(-1).surface, "mcp");
+  assert.equal(action("unreached").admitted, true);
+  assert.deepEqual([points.at(-1).op, points.at(-1).surface], ["actionRead", "app"]);
 });
 
 test("host conditional note operations keep creation and replacement mutually exclusive", async () => {

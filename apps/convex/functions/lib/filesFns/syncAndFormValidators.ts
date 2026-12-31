@@ -7,18 +7,6 @@
 
 import { v } from "convex/values";
 
-export const googleSyncRunValidator = v.object({
-  kind: v.literal("googleSyncRun"),
-  runId: v.id("googleSyncRuns"),
-  status: v.union(v.literal("running"), v.literal("complete"), v.literal("failed")),
-  totalUnits: v.number(),
-  completedUnits: v.number(),
-  itemsFound: v.number(),
-  daysWithMail: v.number(),
-  bytesWritten: v.number(),
-  continue: v.boolean(),
-});
-
 /**
  * One forward sync pass, as the scheduler sees it. No mail, no path, no
  * cursor — the cursor is written to the connection row by

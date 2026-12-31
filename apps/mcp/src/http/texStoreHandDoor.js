@@ -7,8 +7,9 @@
  *
  * - the grant is a group chat's texting grant, and the store is the one chat that grant names (`session.texChatId`);
  * - it may write;
- * - whoever's text it was minted for is staff, while the move is tried on staff chats;
  * - production's own binding: staging's is refused before this runs.
+ *
+ * Which chats move, and when, is Tex's flag (`TEX_CHATS_IN_TEX`): staff chats alone until Tex Devs had moved (2026-12-31).
  *
  * The caller says only which object it is (`to`). Every later call for the chat is passed on to that object, so a wrong
  * one would lose the chat its history until it is handed back: Tex's Worker is the only one this binding is given to.
@@ -24,7 +25,7 @@ const refuse = (error, status) => Response.json({ error }, { status });
 
 /** Whether `session` may hand its chat's store over. */
 export function mayHand(session) {
-  return session?.actorClientId === TEXTS_GROUP_CLIENT_ID && CHAT_KEY.test(session.texChatId ?? "") && session.texTaggerStaff === true && hasScope(session, SCOPE_WRITE);
+  return session?.actorClientId === TEXTS_GROUP_CLIENT_ID && CHAT_KEY.test(session.texChatId ?? "") && hasScope(session, SCOPE_WRITE);
 }
 
 export async function serveStoreHand(request, session, env) {

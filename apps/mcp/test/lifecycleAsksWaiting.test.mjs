@@ -1,8 +1,9 @@
-// Lifecycle asks, part 2: waiting_on, bootstrap, stale and close rules, and the sender of a step ask (`src/workspaceStore/lifecycleAsks.js`).
+// Lifecycle asks, part 2: waiting_on, bootstrap, stale and close rules, and the sender of a step ask (`src/projects/object/lifecycleAsks.js`).
 // Split from lifecycleAsks.test.mjs to stay under the 700-line review threshold. Same fake values and helpers.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { currentSteps, waitsOn, lifecycleAsksWatch, unblockNote, lifecycleSteps, noInboxWords, projectOfLifecycle } from "../src/workspaceStore/lifecycleAsks.js";
+import { appDb } from "../src/apps/objectDb.js";
+import { currentSteps, waitsOn, lifecycleAsksWatch, unblockNote, lifecycleSteps, noInboxWords, projectOfLifecycle } from "../src/projects/object/lifecycleAsks.js";
 import { shortWords } from "../src/workspaceStore/shortWords.js";
 import { SHEETS_INDEX } from "../src/workspaceStore/rows.js";
 import { botInbox, BOT_INBOX_KEPT_MS, MAX_PER_BOT } from "../src/workspaceStore/botInbox.js";
@@ -67,7 +68,7 @@ function world({ runner = {}, pinned = false, waitingOn = false, holderOf } = {}
   const states = askStates(sql, { ...runner, bots: () => bots, facts, areasRoot: () => "areas", rows, now });
   const inbox = withAskStates(botInbox(sql, { rows, now }), states, sql, { rows, now });
   const flag = { pinned, waitingOn };
-  const watch = lifecycleAsksWatch(sql, { rows, facts, inbox: () => inbox, bots: () => bots, areasRoot: () => "areas", pinned: () => flag.pinned, waitingOn: () => flag.waitingOn, ...(holderOf ? { holderOf } : {}), now });
+  const watch = lifecycleAsksWatch(appDb(sql), { rows, facts, inbox: () => inbox, bots: () => bots, areasRoot: () => "areas", pinned: () => flag.pinned, waitingOn: () => flag.waitingOn, ...(holderOf ? { holderOf } : {}), now });
   let version = 0;
   const save = (text, path = SHEET) => {
     version += 1;

@@ -10,12 +10,8 @@
  * Google account connection carrying one OAuth grant and a `products` set —
  * see `schema.ts`'s `googleConnections` comment for the shape and why the
  * token stays top-level while each product gets its own nested settings
- * object. Only Gmail has an actual connect flow here (`startGmailConnect` /
- * `completeGmailConnect`); Calendar and Chat are sibling work landing on top
- * of the same row and the same OAuth plumbing (`lib/googleOAuth.ts`'s
- * `scopesForProducts` / `grantedScopesFor`), so adding one is extending this
- * file's `products` handling, not building a second connect flow from
- * scratch.
+ * object. One flow connects any of Gmail, Calendar and Chat
+ * (`startGoogleConnect` / `completeGoogleConnect`).
  *
  * ## Behind a flag, always
  *
@@ -89,12 +85,10 @@ import {
   requireGoogleClientId,
   readGoogleClientSecret,
   refuseAttempt,
-  requireMailConnectEnabled,
 } from "./lib/googleConnect/config";
 import { adoptVerifiedAddress } from "./lib/googleConnect/mainEmail";
 import {
   defaultGoogleDestinationFolder,
-  normalizeDestinationFolder,
   requireGoogleProductsEnabled,
   validateAttachmentMode,
   validateAttachmentRetentionDays,
@@ -106,7 +100,6 @@ import {
 import * as attempts from "./lib/googleConnect/attempts";
 import * as connections from "./lib/googleConnect/connections";
 import * as binding from "./lib/googleConnect/binding";
-import * as backfill from "./lib/googleConnect/backfill";
 import * as syncTokens from "./lib/googleConnect/syncTokens";
 import * as validators from "./lib/googleConnect/validators";
 import { validateLoginHint } from "./lib/googleConnect/loginHint";
@@ -121,10 +114,6 @@ export {
   MAIL_CONNECT_ENABLED_ENV_VAR,
   MAIL_FOLDERS,
   mailConnectEnabled,
-  readGoogleClientSecret,
-  refuseAttempt,
-  requireActor,
-  requireGoogleClientId,
   type MailFolder,
 } from "./lib/googleConnect/config";
 export {
@@ -143,94 +132,6 @@ export const parkAttempt = internalMutation({
   args: attempts.parkAttemptArgs,
   returns: attempts.parkAttemptReturns,
   handler: attempts.parkAttemptHandler,
-});
-
-/**
- * Begin a connect. Returns a URL to send the person to, and nothing else —
- * same shape and the same reason as the Gmail start: the PKCE verifier
- * never reaches the browser.
- *
- * Gmail-only today: `products` is always `["gmail"]` here, because Gmail is
- * the only product with anything downstream of "connected" to do. A sibling
- * `startGoogleConnect` (or an extended version of this one) that also
- * requests Calendar/Chat scopes is the natural next step and does not change
- * this shape — `scopesForProducts` already takes an arbitrary product list.
- */
-export const startGmailConnect = action({
-  args: validators.startGmailConnectArgs,
-  returns: validators.startGmailConnectReturns,
-  handler: async (
-    ctx,
-    args,
-  ): Promise<{ authorizeUrl: string; completionSecret: string }> => {
-    requireMailConnectEnabled();
-    const userId = await requireActor(ctx);
-    const isPersonalOwner: boolean = await ctx.runQuery(
-      internal.functions.googleConnect.requirePersonalOwner,
-      { workspaceId: args.workspaceId, userId },
-    );
-    if (!isPersonalOwner) {
-      throw new ConvexError({
-        code: "NOT_PERSONAL_OWNER",
-        message: "Only the owner of your own personal context can connect a Google account to it.",
-      });
-    }
-
-    if (!googleRedirectAllowed(args.redirectUri)) {
-      throw new ConvexError({
-        code: "REDIRECT_URI_NOT_ALLOWED",
-        message: "That redirect URI is not one this deployment answers on.",
-      });
-    }
-
-    const backfillDays = validateBackfillDays(args.backfillDays);
-    const folders = validateFolders(args.folders);
-    const attachmentMode = validateAttachmentMode(args.attachmentMode);
-    const attachmentRetentionDays = validateAttachmentRetentionDays(args.attachmentRetentionDays);
-
-    const clientId = requireGoogleClientId();
-    const { verifier, challenge } = await createPkcePair();
-    const state = randomOpaqueToken(STATE_BYTES);
-    /*
-      The value that never leaves this browser. `state` goes out in the
-      authorize URL and comes back in the callback, so whoever built that URL
-      knows it — including somebody who built it for a workspace they own and
-      sent it to another person to consent. PKCE does not see that case: the
-      attacker is the initiator, so the verifier really is theirs.
-      the callback carries the argument in full.
-    */
-    const completionSecret = randomOpaqueToken(STATE_BYTES);
-
-    const encryptedVerifier = await encryptSecret(verifier, requireKeyset(), {
-      workspaceId: args.workspaceId as string,
-    });
-
-    await ctx.runMutation(internal.functions.googleConnect.parkAttempt, {
-      hashedState: await hashToken(state),
-      hashedCompletion: await hashToken(completionSecret),
-      encryptedVerifier,
-      workspaceId: args.workspaceId,
-      startedBy: userId,
-      redirectUri: args.redirectUri,
-      flow: "gmail",
-      products: ["gmail"],
-      backfillDays,
-      folders,
-      attachmentMode,
-      attachmentRetentionDays,
-    });
-
-    return {
-      completionSecret,
-      authorizeUrl: googleAuthorizeUrl({
-        clientId,
-        redirectUri: args.redirectUri,
-        challenge,
-        state,
-        scopes: standardScopesFor(["gmail"]),
-      }),
-    };
-  },
 });
 
 /**
@@ -317,36 +218,6 @@ export const startGoogleConnect = action({
   },
 });
 
-/**
- * Finish a connect. **No session required, and that is still deliberate** —
- * a sign-in wall on a callback outlives a provider's single-use code, which
- * the connect flow records from a live failure.
- *
- * What that file no longer says, and this one used to inherit by citing it, is
- * that PKCE makes the rest safe. It does not: PKCE binds the code to whoever
- * *started* the flow, so it answers an interceptor and says nothing about an
- * initiator who sends their own authorize URL to somebody else to consent.
- * `completionSecret` is what binds the flow to the browser that started it —
- * RFC 6749 §10.12 — and it never travels through Google.
- */
-export const completeGmailConnect = action({
-  args: validators.completeGmailConnectArgs,
-  returns: validators.completeGmailConnectReturns,
-  handler: async (ctx, args): Promise<{ workspaceId: Id<"workspaces"> }> => {
-    requireMailConnectEnabled();
-    const consumed: { workspaceId: Id<"workspaces"> } | null = await ctx.runMutation(
-      internal.functions.googleConnect.consumeAttemptAndExchange,
-      {
-        hashedState: await hashToken(args.state),
-        code: args.code,
-        hashedCompletion: await hashToken(args.completionSecret ?? ""),
-      },
-    );
-    if (consumed === null) refuseAttempt();
-    return consumed;
-  },
-});
-
 export const completeGoogleConnect = action({
   args: {
     state: v.string(),
@@ -365,54 +236,6 @@ export const completeGoogleConnect = action({
     );
     if (consumed === null) refuseAttempt();
     return { workspaceId: consumed.workspaceId, ai: false };
-  },
-});
-
-export const consumeAttemptAndExchange = internalMutation({
-  args: { hashedState: v.string(), code: v.string(), hashedCompletion: v.string() },
-  returns: v.union(v.null(), v.object({ workspaceId: v.id("workspaces") })),
-  handler: async (ctx, args) => {
-    const attempt = await ctx.db
-      .query("googleConnectAttempts")
-      .withIndex("by_hashed_state", (q) => q.eq("hashedState", args.hashedState))
-      .unique();
-    if (attempt === null) return null;
-
-    // Deleted before it is used, not after — a code that fails at the
-    // exchange has still spent its attempt.
-    await ctx.db.delete(attempt._id);
-    if (attempt.expiresAt < Date.now()) return null;
-    /*
-      Checked after the delete, so a wrong secret spends the attempt exactly as
-      a failed exchange does rather than becoming something to retry against a
-      state somebody holds. Refused with the same `null` as an unknown state and
-      an expired one. An attempt parked before this shipped has no hash and is
-      refused rather than trusted.
-    */
-    if (attempt.hashedCompletion !== args.hashedCompletion) return null;
-    // The mirror of the check `calendarConnect.ts` makes: this table is
-    // shared by every product's connect flow, so a Calendar-only attempt
-    // answered on Gmail's callback would bind Gmail — with a default
-    // backfill window and a mailbox folder — out of a consent screen that
-    // only ever named a calendar. An attempt is for the products it parked.
-    if (!attempt.products.includes("gmail")) return null;
-    // Tex onboarding metrics: back from Google's screen with a code (`functions/texOnboarding.ts`).
-    for (const product of attempt.products) await recordOnboarding(ctx, attempt.startedBy, { kind: "connect", name: product, outcome: "returned" });
-
-    await ctx.scheduler.runAfter(0, internal.functions.googleConnect.exchangeAndBind, {
-      workspaceId: attempt.workspaceId,
-      boundBy: attempt.startedBy,
-      encryptedVerifier: attempt.encryptedVerifier,
-      code: args.code,
-      redirectUri: attempt.redirectUri,
-      backfillDays: attempt.backfillDays ?? BACKFILL_DAYS_DEFAULT,
-      folders: attempt.folders ?? (["inbox", "sent"] as const),
-      attachmentMode: attempt.attachmentMode ?? "store",
-      attachmentRetentionDays: attempt.attachmentRetentionForever
-        ? "forever"
-        : (attempt.attachmentRetentionDays ?? DEFAULT_ATTACHMENT_RETENTION_DAYS),
-    });
-    return { workspaceId: attempt.workspaceId };
   },
 });
 
@@ -477,76 +300,6 @@ async function gmailReady(ctx: ActionCtx, { workspaceId, boundBy: userId }: { wo
     await ctx.scheduler.runAfter(0, internal.functions.texCheckIns.sendSignal, { signal: { signal: "gmailConnected", userId, at }, attempt: 1 });
   }
 }
-
-/**
- * Exchange the code and write the connection. INTERNAL ACTION — decrypts.
- * Unreachable from any public function except by being scheduled.
- */
-export const exchangeAndBind = internalAction({
-  args: validators.exchangeAndBindArgs,
-  returns: validators.exchangeAndBindReturns,
-  handler: async (ctx, args): Promise<null> => {
-    const clientId = requireGoogleClientId();
-    const clientSecret = readGoogleClientSecret();
-    const keyset = requireKeyset();
-    const context = { workspaceId: args.workspaceId as string };
-    const verifier = await decryptSecret(args.encryptedVerifier, keyset, context);
-
-    let tokens;
-    try {
-      tokens = await exchangeGoogleCode({
-        clientId,
-        clientSecret,
-        code: args.code,
-        verifier,
-        redirectUri: args.redirectUri,
-      });
-    } catch (error) {
-      await ctx.runMutation(internal.functions.googleConnect.recordConnectFailure, {
-        workspaceId: args.workspaceId,
-        errorCode: isGoogleReconnectRequired(error) ? "GMAIL_CODE_EXPIRED" : "GMAIL_EXCHANGE_FAILED",
-        message:
-          error instanceof GoogleOAuthError
-            ? error.message
-            : "Google did not complete the connection.",
-      });
-      return null;
-    }
-
-    const kept: boolean = await ctx.runMutation(internal.functions.googleNarrowing.keepRowIfNarrower, {
-      workspaceId: args.workspaceId,
-      googleAccountId: tokens.googleAccountId,
-      scopes: tokens.scopes,
-      agent: false,
-    });
-    if (kept) return null;
-
-    await adoptVerifiedAddress(ctx, args.boundBy, tokens);
-    const taken: string[] = await ctx.runQuery(internal.functions.googleConnect.listMailboxSlugs, {
-      workspaceId: args.workspaceId,
-    });
-    const mailboxSlug = chooseMailboxSlug(tokens.address, taken);
-
-    await ctx.runMutation(internal.functions.googleConnect.applyGmailConnectionBinding, {
-      workspaceId: args.workspaceId,
-      boundBy: args.boundBy,
-      address: tokens.address,
-      mailboxSlug,
-      googleAccountId: tokens.googleAccountId,
-      scopes: tokens.scopes,
-      backfillDays: args.backfillDays,
-      folders: args.folders,
-      attachmentMode: args.attachmentMode,
-      attachmentRetentionDays: args.attachmentRetentionDays,
-      encryptedRefreshToken: await encryptSecret(tokens.refreshToken, keyset, context),
-      encryptedAccessToken: await encryptSecret(tokens.accessToken, keyset, context),
-      accessTokenExpiresAt: tokens.expiresAt,
-      historyId: await readCurrentGmailHistoryId(tokens.accessToken, tokens.scopes),
-    });
-    await gmailReady(ctx, args);
-    return null;
-  },
-});
 
 export const exchangeAndBindGoogle = internalAction({
   args: validators.exchangeAndBindGoogleArgs,
@@ -674,99 +427,6 @@ export const applyGmailConnectionBinding = internalMutation({
   handler: binding.applyGmailConnectionBindingHandler,
 });
 
-export const updateGoogleSyncDestination = mutation({
-  args: {
-    workspaceId: v.id("workspaces"),
-    connectionId: v.id("googleConnections"),
-    service: v.union(v.literal("gmail"), v.literal("calendar"), v.literal("chat")),
-    destinationPath: v.string(),
-  },
-  returns: v.null(),
-  handler: async (ctx, args) => {
-    const userId = await requireActor(ctx);
-    const allowed = await ctx.runQuery(internal.functions.googleConnect.requirePersonalOwner, {
-      workspaceId: args.workspaceId,
-      userId,
-    });
-    if (!allowed) {
-      throw new ConvexError({
-        code: "NOT_OWNER",
-        message: "Only the owner can change integration destinations for this context.",
-      });
-    }
-    const connection = await ctx.db.get(args.connectionId);
-    if (
-      connection === null ||
-      connection.workspaceId !== args.workspaceId ||
-      connection.disconnectedAt !== undefined ||
-      !connection.products.includes(args.service)
-    ) {
-      throw new ConvexError({
-        code: "GOOGLE_CONNECTION_NOT_FOUND",
-        message: "That Google service is not connected to this context.",
-      });
-    }
-    const destinationFolder = normalizeDestinationFolder(args.destinationPath);
-    const now = Date.now();
-    if (args.service === "gmail") {
-      if (!connection.gmail) {
-        throw new ConvexError({ code: "GOOGLE_CONNECTION_NOT_FOUND", message: "Gmail is not connected." });
-      }
-      const activeConnections = await ctx.db
-        .query("googleConnections")
-        .withIndex("by_workspace", (q) => q.eq("workspaceId", args.workspaceId))
-        .collect();
-      const conflict = activeConnections.find((row) => {
-        if (
-          row._id === args.connectionId ||
-          row.disconnectedAt !== undefined ||
-          !row.products.includes("gmail") ||
-          !row.gmail
-        ) {
-          return false;
-        }
-        const folder =
-          row.gmail.destinationFolder ??
-          defaultGoogleDestinationFolder("gmail", row.gmail.mailboxSlug);
-        return folder === destinationFolder;
-      });
-      if (conflict) {
-        throw new ConvexError({
-          code: "GOOGLE_SYNC_DESTINATION_CONFLICT",
-          message: "Each Gmail account needs its own destination folder.",
-        });
-      }
-      await ctx.db.patch(args.connectionId, {
-        gmail: { ...connection.gmail, destinationFolder },
-        updatedAt: now,
-      });
-    } else if (args.service === "calendar") {
-      if (!connection.calendar) {
-        throw new ConvexError({ code: "GOOGLE_CONNECTION_NOT_FOUND", message: "Calendar is not connected." });
-      }
-      await ctx.db.patch(args.connectionId, {
-        calendar: { ...connection.calendar, destinationFolder },
-        updatedAt: now,
-      });
-    } else {
-      if (!connection.chat) {
-        throw new ConvexError({ code: "GOOGLE_CONNECTION_NOT_FOUND", message: "Chat is not connected." });
-      }
-      await ctx.db.patch(args.connectionId, {
-        chat: { ...connection.chat, destinationFolder },
-        updatedAt: now,
-      });
-    }
-    await recordAudit(ctx, {
-      workspaceId: args.workspaceId,
-      actorUserId: userId,
-      action: "google_sync_destination_updated",
-      details: { connectionId: args.connectionId, service: args.service, destinationFolder },
-    });
-    return null;
-  },
-});
-
 /**
  * Disconnect a Google account: revoke the WHOLE grant at Google, delete the
  * token, keep the notes. There is no "disconnect just Gmail" — one refresh
@@ -837,63 +497,6 @@ export const disconnectGoogleConnection = mutation({
     await ctx.scheduler.runAfter(0, internal.functions.googleClients.revokeAgentGrant, agentRevoke);
     return null;
   },
-});
-
-export const startGoogleSyncRun = mutation({
-  args: {
-    workspaceId: v.id("workspaces"),
-    connectionId: v.id("googleConnections"),
-    services: v.object({ gmail: v.boolean(), calendar: v.boolean(), chat: v.boolean() }),
-    backfillDays: v.optional(v.number()),
-  },
-  returns: v.object({
-    runId: v.id("googleSyncRuns"),
-    status: v.union(v.literal("queued"), v.literal("running")),
-  }),
-  handler: async (ctx, args) => {
-    const userId = await requireActor(ctx);
-    const allowed = await ctx.runQuery(internal.functions.googleConnect.requirePersonalOwner, {
-      workspaceId: args.workspaceId,
-      userId,
-    });
-    if (!allowed) {
-      throw new ConvexError({
-        code: "NOT_OWNER",
-        message: "Only the owner can start a Google sync for this context.",
-      });
-    }
-
-    const requested = validateGoogleSyncServices(args.services);
-    requireGoogleProductsEnabled(requested);
-    throw new ConvexError({
-      code: "GOOGLE_SYNC_FORWARD_ONLY",
-      message: "Google Mail, Calendar and Chat sync forward from their current positions; historical backfill is disabled.",
-    });
-  },
-});
-
-export const stopGoogleGmailBackfillRun = internalMutation({
-  args: backfill.stopGoogleGmailBackfillRunArgs,
-  returns: backfill.stopGoogleGmailBackfillRunReturns,
-  handler: backfill.stopGoogleGmailBackfillRunHandler,
-});
-
-export const googleGmailBackfillForRun = internalQuery({
-  args: backfill.googleGmailBackfillForRunArgs,
-  returns: backfill.googleGmailBackfillForRunReturns,
-  handler: backfill.googleGmailBackfillForRunHandler,
-});
-
-export const recordGoogleGmailBackfillPass = internalMutation({
-  args: backfill.recordGoogleGmailBackfillPassArgs,
-  returns: backfill.recordGoogleGmailBackfillPassReturns,
-  handler: backfill.recordGoogleGmailBackfillPassHandler,
-});
-
-export const failGoogleGmailBackfillRun = internalMutation({
-  args: backfill.failGoogleGmailBackfillRunArgs,
-  returns: backfill.failGoogleGmailBackfillRunReturns,
-  handler: backfill.failGoogleGmailBackfillRunHandler,
 });
 
 /**

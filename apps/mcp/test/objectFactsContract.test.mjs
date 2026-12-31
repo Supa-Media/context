@@ -9,7 +9,7 @@ import { test } from "node:test";
 import { appFacts } from "../src/apps/bindings/facts.js";
 import { objectFacts } from "../src/apps/objectFacts.js";
 import { OBJECT_FACT_ASKS, workspaceFacts } from "../src/workspaceStore/facts.js";
-import { projectFacts } from "../src/workspaceStore/projectFacts.js";
+import { projectFacts } from "../src/projects/object/projectFacts.js";
 import { positionNumberAsks } from "../src/workspaceStore/positionNumbers.js";
 import { objectOf } from "./texBotsWorld.mjs";
 
@@ -17,9 +17,10 @@ const PROJECT_ASKS = ["projectIdNext", "projectIds", "projectIdFind", "projectLi
 const PROJECT_OPS = ["ws.lifecycle.stale", "ws.lifecycle.saved", "ws.lifecycle.unknown", "ws.lifecycle.unreached"];
 
 test("Projects answers the same asks and calls as before, and each is charged as it was", () => {
-  assert.deepEqual([...appFacts.asks].sort(), [...PROJECT_ASKS].sort());
+  // `appUsed` is the contract's own, asked of any app.
+  assert.deepEqual([...appFacts.asks].sort(), ["appUsed", ...PROJECT_ASKS].sort());
   for (const ask of PROJECT_ASKS) assert.ok(OBJECT_FACT_ASKS.has(ask), ask);
-  assert.deepEqual([...appFacts.budgeted].sort(), PROJECT_ASKS.filter((ask) => ask !== "projectIdNext").sort(), "each reads inside one allowance");
+  assert.deepEqual([...appFacts.budgeted].sort(), ["appUsed", ...PROJECT_ASKS.filter((ask) => ask !== "projectIdNext")].sort(), "each reads inside one allowance");
   for (const op of PROJECT_OPS) assert.equal(typeof appFacts.op(op), "function", op);
   assert.equal(appFacts.op("ws.read"), null);
   const reads = { op: "indexes", app: "projects" };
@@ -43,7 +44,7 @@ test("a second app fits: position numbers run through the contract beside the ob
   await put(30, "organization/positions/helping/about.md", "---\nid: helping\npos: pos-7\n---\n");
   await put(31, "aRchive/organization/positions/gone/about.md", "---\nid: gone\npos: pos-9\n---\n");
   await put(32, "notes/organization/positions/not-one/about.md", "---\npos: pos-40\n---\n");
-  const organization = { id: "organization", asks: ["positionNext", "positionHeld"], budgeted: ["positionHeld"], start: (parts) => ({ serve: () => positionNumberAsks(parts) }) };
+  const organization = { id: "organization", asks: ["positionNext", "positionHeld"], budgeted: ["positionHeld"], start: (parts) => ({ serve: () => positionNumberAsks({ ...parts, sql: parts.db }) }) };
   const facts = workspaceFacts(store.sql, store.objects, { apps: objectFacts([organization]) });
   assert.deepEqual(facts.positionNext(), { served: true, n: 10 }, "above an archived one, and not above a note that only looks like one");
   assert.deepEqual(facts.positionHeld({ id: "pos-7", path: "elsewhere" }), { served: true, held: true });
@@ -78,7 +79,7 @@ test("a second app keeps its own columns in the index beside Projects, and the i
   await put(41, "projects/first/about.md", "---\nid: WS-1\nowner: Somebody\n---\n");
   const areas = {
     id: "areas", asks: ["areaLeads"],
-    start: ({ sql }) => ({
+    start: ({ db: sql }) => ({
       index: {
         columns: [["area_lead", "TEXT"]],
         holds: (path) => path.startsWith("areas/"),

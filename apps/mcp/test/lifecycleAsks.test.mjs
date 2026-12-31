@@ -1,4 +1,4 @@
-// Lifecycle steps in the bots' inboxes (`src/workspaceStore/lifecycleAsks.js`, @supa projects/lifecycle-inbox-tasks,
+// Lifecycle steps in the bots' inboxes (`src/projects/object/lifecycleAsks.js`, @supa projects/lifecycle-inbox-tasks,
 // signed off 2026-12-08): each open step of a project's lifecycle.csv is an ask in the inbox of whoever it waits on,
 // until the sheet moves it. Fake values only.
 //
@@ -14,7 +14,8 @@
 // "a close is refused" fails; drop the PINNED branch of `botCheck.js` `lifecycleLine` → "the unblock note" fails.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { currentSteps, waitsOn, lifecycleAsksWatch, unblockNote, lifecycleSteps, noInboxWords, projectOfLifecycle } from "../src/workspaceStore/lifecycleAsks.js";
+import { appDb } from "../src/apps/objectDb.js";
+import { currentSteps, waitsOn, lifecycleAsksWatch, unblockNote, lifecycleSteps, noInboxWords, projectOfLifecycle } from "../src/projects/object/lifecycleAsks.js";
 import { shortWords } from "../src/workspaceStore/shortWords.js";
 import { SHEETS_INDEX } from "../src/workspaceStore/rows.js";
 import { botInbox, BOT_INBOX_KEPT_MS, MAX_PER_BOT } from "../src/workspaceStore/botInbox.js";
@@ -79,7 +80,7 @@ function world({ runner = {}, pinned = false, waitingOn = false } = {}) {
   const states = askStates(sql, { ...runner, bots: () => bots, facts, areasRoot: () => "areas", rows, now });
   const inbox = withAskStates(botInbox(sql, { rows, now }), states, sql, { rows, now });
   const flag = { pinned, waitingOn };
-  const watch = lifecycleAsksWatch(sql, { rows, facts, inbox: () => inbox, bots: () => bots, areasRoot: () => "areas", pinned: () => flag.pinned, waitingOn: () => flag.waitingOn, now });
+  const watch = lifecycleAsksWatch(appDb(sql), { rows, facts, inbox: () => inbox, bots: () => bots, areasRoot: () => "areas", pinned: () => flag.pinned, waitingOn: () => flag.waitingOn, now });
   let version = 0;
   const save = (text, path = SHEET) => {
     version += 1;
@@ -405,24 +406,24 @@ test("a human decision reaches the person and delegate once, updates in place, t
   const [request] = open();
   assert.equal(request?.owed_by, "@ada");
   assert.equal(request.thread, "lifecycle:choice");
-  const { lifecycleRequest, queuedStep } = await import("../src/workspaceStore/ownSteps.js");
-  assert.equal(lifecycleRequest(sql, request).expects, "decision");
-  assert.match(lifecycleRequest(sql, request).topic, /Which cover should we print\?/);
-  assert.equal(lifecycleRequest(sql, { ...request, owed_by: "@kim" }), null);
-  assert.equal(queuedStep(sql, "grok-bot", request.note_id, request.thread), true);
-  assert.equal(queuedStep(sql, "billy", request.note_id, request.thread), false);
+  const { lifecycleRequest, queuedStep } = await import("../src/projects/object/ownSteps.js");
+  assert.equal(lifecycleRequest(appDb(sql), request).expects, "decision");
+  assert.match(lifecycleRequest(appDb(sql), request).topic, /Which cover should we print\?/);
+  assert.equal(lifecycleRequest(appDb(sql), { ...request, owed_by: "@kim" }), null);
+  assert.equal(queuedStep(appDb(sql), "grok-bot", request.note_id, request.thread), true);
+  assert.equal(queuedStep(appDb(sql), "billy", request.note_id, request.thread), false);
   assert.equal(inbox.check("workhorse").length, 0);
   const task = () => watch.describe("grok-bot", inbox.check("grok-bot"))[0];
   assert.equal(task().expects, "decision");
   tick(1000);
   assert.equal(save(csv.replace("cover", "photo")).added, 0);
   assert.deepEqual(open().map(r => r.rowid), [request.rowid]);
-  assert.match(lifecycleRequest(sql, request).topic, /Which photo/);
+  assert.match(lifecycleRequest(appDb(sql), request).topic, /Which photo/);
   assert.equal(inbox.check("grok-bot").length, 1);
   tick(1000);
   save(csv.replace("ready", "done"));
   assert.deepEqual(open(), []);
-  assert.equal(lifecycleRequest(sql, request), null);
+  assert.equal(lifecycleRequest(appDb(sql), request), null);
   assert.equal(inbox.check("grok-bot").length, 0);
   const [print] = watch.describe("workhorse", inbox.check("workhorse"));
   assert.equal(print.expects, "work");

@@ -1,3 +1,5 @@
+import { appReadName } from "../../../../packages/sdk/appId.js";
+
 // Compile trusted bindings at startup. Manifest order is execution order.
 // Every stage runs even when a workspace turned the app off, so save integrity
 // continues. A hook asks `isOn` before the optional part of its work.
@@ -38,9 +40,10 @@ export function bindActions(apps, bindings) {
       if (!manifest.actions.some(action => action.id === key)) throw new Error("Undeclared app handler " + key);
     }
     for (const { id, mcp } of manifest.actions) {
-      if (!Object.hasOwn(impl, id) || typeof impl[id] !== "function") throw new Error("Missing handler " + mcp.tool);
-      if (handlers.has(mcp.tool)) throw new Error("Duplicate app tool " + mcp.tool);
-      handlers.set(mcp.tool, impl[id]);
+      const name = mcp?.tool ?? appReadName(manifest.id, id);
+      if (!Object.hasOwn(impl, id) || typeof impl[id] !== "function") throw new Error("Missing handler " + name);
+      if (handlers.has(name)) throw new Error("Duplicate app tool " + name);
+      handlers.set(name, impl[id]);
     }
   }
   for (const id of Object.keys(bindings)) if (!ids.has(id)) throw new Error("Undeclared app " + id);

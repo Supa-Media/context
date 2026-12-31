@@ -35,7 +35,6 @@ import type { ManagedInstallsView } from "../features/console/plugins/managedIns
 import type { GrantsView } from "../features/console/plugins/grants";
 import type { BrowseView } from "../features/console/plugins/lifecycle";
 import type { RuntimeView } from "../features/console/plugins/runtime";
-import type { ContextPluginsView } from "../features/console/plugins/contextPlugins";
 import {
   SCOPE_NOTE,
   type ConsolePlugin,
@@ -67,19 +66,6 @@ function panel(
   grants: GrantsView = { grants: [], loading: false, egress: false },
   browse: BrowseView = { query: "", limit: 20, searching: false, failure: null },
   runtime: RuntimeView = { states: [], loading: false },
-  /*
-    The built-ins, defaulted to an empty ready state so every check in this file
-    keeps testing the vault half alone. They are a separate block of the panel
-    with their own file of checks — `contextPluginsCard.test.ts` — and mixing
-    them in here would make assertions like "the panel says no plugins" depend
-    on a list that has nothing to do with `.obsidian/`.
-  */
-  contextPlugins: ContextPluginsView = {
-    state: "ready",
-    plugins: [],
-    settingsError: null,
-    canManage: false,
-  },
   /* Last, so every positional call above this one keeps meaning what it did. */
   installs: ManagedInstallsView = NO_INSTALLS,
 ): HTMLElement {
@@ -94,7 +80,6 @@ function panel(
     root.render(
       createElement(PluginsPanel, {
         view,
-        contextPlugins,
         installs,
         grants,
         browse,
@@ -736,14 +721,14 @@ describe("what Context has installed, before a scan", () => {
   };
 
   test("an install is named on arrival, with nothing pressed", () => {
-    const container = panel({ state: "idle" }, undefined, undefined, undefined, undefined, INSTALLED);
+    const container = panel({ state: "idle" }, undefined, undefined, undefined, INSTALLED);
     const card = container.querySelector("[data-testid='plugins-installed']");
     expect(card).not.toBeNull();
     expect(card?.textContent).toContain("obsidian-bible-reference26.08.07");
   });
 
   test("and no verdict is claimed for it, because none has been reached", () => {
-    const container = panel({ state: "idle" }, undefined, undefined, undefined, undefined, INSTALLED);
+    const container = panel({ state: "idle" }, undefined, undefined, undefined, INSTALLED);
     const card = container.querySelector("[data-testid='plugins-installed']");
     // The scan's vocabulary, none of which this read is entitled to.
     for (const word of ["Runs here", "Won't run", "Needs approval", "couldn't be checked"]) {
@@ -752,7 +737,7 @@ describe("what Context has installed, before a scan", () => {
   });
 
   test("a pointer naming no release is shown as unfinished rather than as a version", () => {
-    const container = panel({ state: "idle" }, undefined, undefined, undefined, undefined, INSTALLED);
+    const container = panel({ state: "idle" }, undefined, undefined, undefined, INSTALLED);
     const card = container.querySelector("[data-testid='plugins-installed']");
     expect(card?.textContent).toContain("half-written");
     expect(card?.textContent).toContain("Unfinished");
@@ -761,7 +746,6 @@ describe("what Context has installed, before a scan", () => {
   test("a read that failed says so rather than drawing an empty list", () => {
     const container = panel(
       { state: "idle" },
-      undefined,
       undefined,
       undefined,
       undefined,
@@ -777,7 +761,6 @@ describe("what Context has installed, before a scan", () => {
   test("once the scan has run the list is not drawn twice", () => {
     const container = panel(
       READY,
-      undefined,
       undefined,
       undefined,
       undefined,
@@ -815,7 +798,6 @@ describe("what Context has installed, before a scan", () => {
         },
       },
       undefined,
-      undefined,
       INSTALLED,
     );
     act(() => {
@@ -829,19 +811,14 @@ describe("what Context has installed, before a scan", () => {
 });
 
 /**
- * A PLUGIN'S SCREEN REPLACES THE LIST: neither the built-ins nor the vault's
- * other plugins are drawn under it, and Back is the first row.
+ * A PLUGIN'S SCREEN REPLACES THE LIST: the vault's other plugins are not
+ * drawn under it, and Back is the first row.
  */
 describe("opening a plugin replaces the pane, chrome and all", () => {
   const withDetail = () => opened(panel(READY), "highlightr-plugin");
 
-  /*
-    The built-ins too. They are a different list, and a plugin's own screen is
-    not the place to go on listing them underneath — the same argument the
-    vault list already makes for itself.
-  */
-  test("the built-ins are not listed under somebody's open plugin", () => {
-    expect(withDetail().querySelector("[data-testid='context-plugins']")).toBeNull();
+  test("the list is not drawn under somebody's open plugin", () => {
+    expect(withDetail().querySelector("[data-testid='plugins-vault']")).toBeNull();
   });
 
   test("the way back names where it goes, and goes there", () => {
@@ -853,7 +830,7 @@ describe("opening a plugin replaces the pane, chrome and all", () => {
     expect(back!.getAttribute("aria-label")).toBe("Back to all plugins");
 
     act(() => back!.click());
-    expect(container.querySelector("[data-testid='context-plugins']")).not.toBeNull();
+    expect(container.querySelector("[data-testid='plugins-vault']")).not.toBeNull();
     expect(container.querySelector("[data-testid='plugin-detail-highlightr-plugin']")).toBeNull();
   });
 });

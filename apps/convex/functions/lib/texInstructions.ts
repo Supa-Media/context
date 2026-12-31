@@ -8,7 +8,6 @@
  */
 
 import { v, type Infer } from "convex/values";
-import type { TexStyle } from "./texStyle";
 
 /** The most a text may hold, as one custom-instructions box does. */
 export const MAX_INSTRUCTIONS = 1_500;
@@ -107,23 +106,4 @@ export function applyInstructionsChange(kept: Kept, change: InstructionsChange):
 }
 
 const line = (id: string) => QUICK_PICKS.find((entry) => entry.id === id)!.line;
-
-/** The lines an old style's dials stand for (`texSettingsMigration.ts`), in the catalog's order; "" for every default. */
-export function linesFromStyle(style: TexStyle | undefined): string {
-  if (style === undefined) return "";
-  const lines: string[] = [];
-  if (style.tone !== undefined && style.tone !== "default") lines.push(line(style.tone));
-  for (const dial of ["warmth", "enthusiasm"] as const) if (style[dial] === "more" || style[dial] === "less") lines.push(line(`${dial}_${style[dial]}`));
-  // The old "less" said "Use no emoji in your texts".
-  if (style.emoji === "more") lines.push(line("emoji_more"));
-  if (style.emoji === "less") lines.push(line("emoji_none"));
-  if (style.length === "short" || style.length === "detailed") lines.push(line(style.length));
-  if (style.bubbles === "one") lines.push(line("one_bubble"));
-  // 75 was the default: 70 and 80 say nothing.
-  const humor = style.humor;
-  if (humor === 0) lines.push(line("humor_none"));
-  else if (humor !== undefined && humor <= 60) lines.push(line("humor_less"));
-  else if (humor !== undefined && humor >= 90) lines.push(line("humor_more"));
-  return lines.join("\n");
-}
 

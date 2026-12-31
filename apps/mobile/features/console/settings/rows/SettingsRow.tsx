@@ -214,7 +214,7 @@ export function SettingsRow({
           aria-expanded={disclosure.open}
           accessibilityLabel={disclosure.label}
           onPress={disclosure.onToggle}
-          style={[styles.words, styles.opens]}
+          style={[styles.words, styles.opens, compact && value ? styles.opensTouch : null]}
           testID={disclosure.testID}
         >
           {/* A folder leads with its chevron, as the board draws it; a row with an icon keeps the chevron after its words. */}
@@ -293,16 +293,18 @@ export function RowControls({ children }: { children: ReactNode }) {
 }
 
 /** The words somebody has to read before a choice they are about to make. Never a description of a setting. */
-export function RowNote({ children, small = false, testID }: {
+export function RowNote({ children, small = false, strong = false, testID }: {
   children: ReactNode;
   /** At a value's size and strength: a rule beside the settings it is about, with no choice waiting on it. */
   small?: boolean;
+  /** The question itself, above the words that explain it. */
+  strong?: boolean;
   testID?: string;
 }) {
   const compact = useCompactSettings();
   const styles = useThemedStyles(makeStyles);
   return (
-    <Text style={small ? [styles.value, compact ? styles.valueTouch : null] : [styles.note, compact ? styles.noteTouch : null]} testID={testID}>
+    <Text style={small ? [styles.value, compact ? styles.valueTouch : null] : [styles.note, compact ? styles.noteTouch : null, strong ? styles.nameStrong : null]} testID={testID}>
       {children}
     </Text>
   );
@@ -396,6 +398,8 @@ const makeStyles = (colors: Colors) =>
     /* The strength a switched-off button is drawn at (`Button.tsx`), so the row and its control grey together. */
     idle: { opacity: 0.45 },
     opens: { flexDirection: "row", alignItems: "center", gap: space.x2 },
+    /* A 44 press inside a 60 row, which it leaves at 60. */
+    opensTouch: { minHeight: 44, marginVertical: -1 },
     opensWords: { flexShrink: 1, minWidth: 0 },
     name: { fontFamily: fonts.body, fontSize: pointerType.lede, lineHeight: 20, color: colors.text },
     nameTouch: { fontSize: pointerType.body, lineHeight: 22 },

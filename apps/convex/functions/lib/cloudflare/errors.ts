@@ -5,8 +5,6 @@
  * module is for and the credential-handling rules it follows.
  */
 
-import { scopedTokenName } from "./naming";
-
 /**
  * How a provisioning attempt failed, as something a client can branch on.
  *
@@ -111,65 +109,6 @@ export function residueAfterFailure(
       // credential in somebody's account that nothing here records.
       return tokenRevoked ? "bucket" : "bucket-and-token";
   }
-}
-
-/**
- * The sentence that says what exists now, and what to do about it.
- *
- * Written as a whole sentence per residue rather than assembled from clauses,
- * because the failure modes here are prose failures: "Nothing was changed; try
- * again shortly" was true of one branch and false of two, and no amount of
- * string concatenation would have caught that.
- */
-export function residueSentence(
-  residue: AttemptResidue,
-  facts: { bucket: string },
-): string {
-  const bucket = `"${facts.bucket}"`;
-  switch (residue) {
-    case "nothing":
-      return "Nothing was created in your Cloudflare account.";
-    case "possible-bucket":
-      return `Cloudflare never answered, so the bucket ${bucket} may or may not have been created. Try again with the same name — Context reuses a bucket it created itself.`;
-    case "bucket":
-      return `The bucket ${bucket} was created in your Cloudflare account and is empty. Try again with the same name once that is fixed — Context reuses the bucket it created rather than needing a new name.`;
-    case "bucket-and-token":
-      return `The bucket ${bucket} was created in your Cloudflare account, along with an API token named ${JSON.stringify(scopedTokenName(facts.bucket))} that Context could not delete again. Remove that token in the Cloudflare dashboard, then try again with the same name.`;
-  }
-}
-
-/**
- * The recorded message for a failed attempt: what went wrong, then what exists.
- *
- * One composer, so the two halves cannot disagree. Everything that records a
- * provisioning failure goes through here.
- */
-export function provisionFailureMessage(input: {
-  /** The classifier's sentence, or ours for a failure Cloudflare had no part in. */
-  message: string;
-  stage: ProvisionStage;
-  errorCode: ProvisionErrorCode;
-  bucket: string;
-  tokenRevoked?: boolean;
-}): string {
-  const residue = residueAfterFailure(
-    input.stage,
-    input.errorCode,
-    input.tokenRevoked ?? false,
-  );
-  return `${input.message} ${residueSentence(residue, { bucket: input.bucket })}`;
-}
-
-/**
- * What a name that is already taken means when we cannot prove we made it.
- *
- * Deliberately not the classifier's `BUCKET_NAME_TAKEN` message: this one is
- * emitted after asking Cloudflare when the bucket was created and finding it
- * predates this attempt. Saying so matters — the person's next move is
- * different when the bucket is theirs from before than when it is ours.
- */
-export function bucketNotOursMessage(bucket: string): string {
-  return `A bucket named "${bucket}" already exists in this Cloudflare account and Context cannot tell that it created it, so it will not touch it. Choose a different name, or connect that bucket directly with its own access key.`;
 }
 
 /**

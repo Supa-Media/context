@@ -17,7 +17,7 @@ function checkAnswerOf(answer) {
   const forPeople = Array.isArray(answer.forPeople) && answer.forPeople.length > 0 ? { forPeople: answer.forPeople } : {};
   // What it asked that closes for want of a reply (`workspaceStore/asks/unanswered.js`).
   const unanswered = Array.isArray(answer.unanswered?.asks) ? { unanswered: answer.unanswered } : {};
-  // The unfinished projects it owns or builds (`workspaceStore/ownedProjects.js`).
+  // The unfinished projects it owns or builds (`projects/object/ownedProjects.js`).
   const projects = Array.isArray(answer.projects) && answer.projects.length > 0 ? { projects: answer.projects } : {};
   // Asks about finished projects that this check-in closes (`workspaceStore/asks/finishedAsks.js`).
   const finished = Array.isArray(answer.finished) && answer.finished.length > 0 ? { finished: answer.finished } : {};
@@ -122,15 +122,15 @@ export function objectFirstBots(options) {
         return null;
       }
     },
-    /** Names open lifecycle steps wait on that reach no inbox, in sheets this reader may open: `[{path, step, stepName, name}]`. */
+    /** Names open lifecycle steps wait on that reach no inbox, in sheets this reader may open: `[{path, step, stepName, name}]`, or null where unserved. */
     async lifecycleUnknown() {
-      if (typeof client.lifecycle?.unknown !== "function") return [];
+      if (typeof client.lifecycle?.unknown !== "function") return null;
       try {
         const answer = await client.lifecycle.unknown({ ...judged });
-        return answer?.served === true && Array.isArray(answer.unknown) ? answer.unknown : [];
+        return answer?.served === true && Array.isArray(answer.unknown) ? answer.unknown : null;
       } catch (error) {
         log("workspace_object_bots_failed", { workspaceId, error: error?.name ?? "Error" });
-        return [];
+        return null;
       }
     },
     /** Of lifecycle owner names, the ones that reach no inbox (`lifecycleAsks.js` `unreached`), or null where unserved. */

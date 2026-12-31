@@ -273,7 +273,6 @@ describe("every sealed, workspace-scoped table is swept or explained", () => {
     expect(credentialBearingWorkspaceTables()).toEqual([
       // A bot's webhook (`functions/botHooks.ts`), swept with the workspace.
       "botHooks",
-      "cloudflareProvisioning",
       // The agent client's second consent (`googleClients.ts`), swept as a
       // connect attempt like the one above.
       "googleAgentAttempts",

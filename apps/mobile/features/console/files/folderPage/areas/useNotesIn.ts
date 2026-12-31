@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { readFolder } from "../pageCache";
+import { isReadCancelled } from "../../folderReadQueue";
 import type { FolderListSource, ListNote } from "../../listBlock/model";
 
 const NONE: readonly ListNote[] = [];
@@ -15,9 +16,12 @@ export function useNotesIn(source: FolderListSource | undefined, folders: readon
   useEffect(() => {
     if (source === undefined || key === "") return;
     let live = true;
-    void Promise.all(key.split("\n").map((folder) => readFolder(source, folder, round > 0).then((read) => read.notes, () => NONE))).then((reads) => {
+    void Promise.all(key.split("\n").map((folder) => readFolder(source, folder, round > 0).then((read) => read.notes, (error: unknown) => {
+      if (isReadCancelled(error)) throw error;
+      return NONE;
+    }))).then((reads) => {
       if (live) setNotes([...new Map(reads.flat().map((note) => [note.path, note])).values()]);
-    });
+    }, () => {});
     return () => {
       live = false;
     };

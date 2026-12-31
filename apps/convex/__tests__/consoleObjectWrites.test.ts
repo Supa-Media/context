@@ -87,6 +87,9 @@ test("turning an app off or on is told to the workspace's object, which can't re
     const sql = held.sql as unknown as { exec: (query: string) => { toArray: () => { is_off: number }[] } };
     return sql.exec("SELECT is_off FROM ws_app_switches WHERE app = 'projects'").toArray()[0]?.is_off;
   };
+  // Another app's switch tells it Projects is on, though nobody ever turned that off: an app that starts off needs it said.
+  await asUser(f.t, f.owner).action(api.functions.contextPlugins.setPluginEnabled, { workspaceId: f.workspaceId, pluginId: "context-images", enabled: false });
+  expect(isOff()).toBe(0);
   await turn(false);
   expect(isOff()).toBe(1);
   // Settings that could not be read back say nothing: another switch changes, and Projects stays off here.
@@ -105,6 +108,26 @@ test("turning an app off or on is told to the workspace's object, which can't re
   vi.stubGlobal("fetch", reach);
   await turn(true);
   expect(isOff()).toBe(0);
+});
+
+test("the job that keeps an app on asks the workspace's object, and records and tells it only when asked to", { timeout: 60_000 }, async () => {
+  const f = await objectHomeWorkspace();
+  await f.env.WORKSPACE_STORE.get(`workspace:${f.workspaceId}`).fetch(new Request("https://workspace-store.internal/ask")).catch(() => null);
+  const held = f.stores.get(`workspace:${f.workspaceId}`)!;
+  held.rows.setHome("object");
+  Object.assign(held, { facts: workspaceFacts(held.sql, held.objects) });
+  const keep = (dryRun: boolean) =>
+    f.t.action(internal.functions.files.runFileOperation, { workspaceId: f.workspaceId, scope: "private", operation: { kind: "contextAppKeep", appId: "projects", dryRun } });
+  const enabled = async () =>
+    (await asUser(f.t, f.owner).action(api.functions.contextPlugins.listPlugins, { workspaceId: f.workspaceId })).plugins.find(({ id }) => id === "context-app-projects")?.enabled;
+  const settings = () => [...f.backend.objects.keys()].filter((key) => key.endsWith("enabled.json"));
+  await asUser(f.t, f.owner).action(api.functions.files.writeNote, { workspaceId: f.workspaceId, path: "1-projects/menu/about.md", text: "# Menu\n" });
+  expect(await keep(true)).toEqual({ kind: "contextAppKept", outcome: "used", told: false });
+  expect(settings()).toEqual([]);
+  expect(await keep(false)).toEqual({ kind: "contextAppKept", outcome: "used", told: true });
+  expect(settings()).toHaveLength(1);
+  expect(await keep(false)).toEqual({ kind: "contextAppKept", outcome: "chosen", told: true });
+  expect(await enabled()).toBe(true);
 });
 
 describe("a copied project gets an ID of its own", { timeout: 60_000 }, () => {

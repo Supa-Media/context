@@ -3,7 +3,7 @@
  * 2026-12-07, scoped in @supa `projects/stable-project-ids`).
  *
  * A project's id is `<PREFIX>-<n>`: `n` is the identity, handed out once by the workspace's own counter
- * (`workspaceStore/projectIdFacts.js`), and the prefix is the workspace's name in capitals, a label only, so a lookup
+ * (`projects/object/projectIdFacts.js`), and the prefix is the workspace's name in capitals, a label only, so a lookup
  * matches the number under any prefix the workspace has had. It lives as one `id:` line in the front matter of the
  * project's own note, so it moves with the project into a sub-project or the archive, and leaves with an export.
  *

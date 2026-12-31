@@ -13,6 +13,7 @@ import { describe, expect, jest, test } from "@jest/globals";
 import { cachedFolder, cachedFront, folderPageReady, forgetPageCache, readFolder } from "../features/console/files/folderPage/pageCache";
 import { preloadAreas } from "../features/console/files/folderPage/areas/preloadAreas";
 import { keptReadings, readReadings } from "../features/console/files/folderPage/areas/useReadings";
+import { ReadCancelled, type FolderReadOptions } from "../features/console/files/folderReadQueue";
 import type { FolderListSource, ListNote } from "../features/console/files/listBlock/model";
 
 const flush = async () => {
@@ -130,6 +131,53 @@ describe("the Areas folder is read ahead, sheets and all", () => {
     const { source, asked } = fakeSource();
     await Promise.all([readReadings(source.readBody!, ["areas/eng"]), readReadings(source.readBody!, ["areas/eng"])]);
     expect(asked.readBody).toEqual(["areas/eng/metrics.csv"]);
+  });
+
+  test("a cancelled read keeps no empty readings: the next open reads the sheet again", async () => {
+    forgetPageCache();
+    let calls = 0;
+    const readBody = (path: string, options?: FolderReadOptions) => {
+      calls += 1;
+      if (options?.signal === undefined) {
+        return Promise.resolve(path in SHEETS ? { text: SHEETS[path]!, encrypted: false } : null);
+      }
+      return new Promise<{ text: string; encrypted: boolean } | null>((_resolve, reject) => {
+        const signal = options.signal!;
+        const cancel = () => reject(new ReadCancelled());
+        if (signal.aborted) cancel();
+        else signal.addEventListener("abort", cancel, { once: true });
+      });
+    };
+    const controller = new AbortController();
+    const reading = readReadings(readBody, ["areas/eng"], { priority: "readAhead", signal: controller.signal });
+    controller.abort();
+    await reading;
+    expect(keptReadings(readBody, ["areas/eng"]).size).toBe(0);
+
+    await readReadings(readBody, ["areas/eng"]);
+    expect(keptReadings(readBody, ["areas/eng"]).get("areas/eng")?.size).toBe(1);
+    expect(calls).toBe(2);
+  });
+
+  test("one caller's cancellation does not cancel or empty another caller's read of the same sheet", async () => {
+    forgetPageCache();
+    const readBody = (path: string, options?: FolderReadOptions) => {
+      if (options?.signal === undefined) {
+        return Promise.resolve(path in SHEETS ? { text: SHEETS[path]!, encrypted: false } : null);
+      }
+      return new Promise<{ text: string; encrypted: boolean } | null>((_resolve, reject) => {
+        const signal = options.signal!;
+        const cancel = () => reject(new ReadCancelled());
+        if (signal.aborted) cancel();
+        else signal.addEventListener("abort", cancel, { once: true });
+      });
+    };
+    const controller = new AbortController();
+    const cancelled = readReadings(readBody, ["areas/eng"], { priority: "readAhead", signal: controller.signal });
+    const answered = readReadings(readBody, ["areas/eng"]);
+    controller.abort();
+    await Promise.all([cancelled, answered]);
+    expect(keptReadings(readBody, ["areas/eng"]).get("areas/eng")?.size).toBe(1);
   });
 
   test("readings kept under one sign-in are forgotten with the page cache", async () => {

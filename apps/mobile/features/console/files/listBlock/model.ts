@@ -32,6 +32,7 @@ import {
 import { revealSelection } from "../livePreview/engagement";
 import { selectionTouches } from "../livePreview/reveal";
 import type { OwnerResolve, OwnerSearch, OwnerSuggest } from "../owners";
+import type { FolderReadOptions, FolderReadQueue } from "../folderReadQueue";
 
 export { LIST_FENCE_LANG };
 
@@ -66,7 +67,7 @@ export function loadsSubfolders(config: ListConfig): boolean {
 export type PropertyValue = string | readonly string[];
 
 /**
- * A project's lifecycle as the gateway's project index holds it (`apps/mcp/src/workspaceStore/projectSheets.js`): the
+ * A project's lifecycle as the gateway's project index holds it (`apps/mcp/src/projects/object/projectSheets.js`): the
  * sheet that governs it and that sheet's words, without the columns a list never draws. `etag` null: no sheet anywhere.
  */
 export interface IndexedLifecycle {
@@ -154,29 +155,36 @@ export interface FolderListSource {
   /** Check reachability before loading a remote query module. */
   isOffline?(): boolean;
   /** One permission-filtered SDK page. Never substitute a recursive listing for a failed query. */
-  queryNotes?(input: NoteQueryInput): Promise<NotePage>;
+  queryNotes?(input: NoteQueryInput, signal?: AbortSignal): Promise<NotePage>;
   /**
    * Names this source's workspace and clearance (`<scope>:<workspaceId>`), so a
    * folder page's reads can be kept for the tab across a reload
    * (`folderPage/pageCacheTab.ts`). Absent where nothing should be kept.
    */
   readonly tabKey?: string;
+  /** The shared folder-read queue for this source (`folderReadQueue.ts`), when scheduling is on. */
+  readonly readQueue?: FolderReadQueue;
+  /**
+   * Bumped whenever this source tells its subscribers the notes changed. A fresh read of the same epoch joins an
+   * in-flight read; a newer epoch supersedes it.
+   */
+  changeEpoch?(): number;
   /**
    * The folder's notes: directly in it, or beneath it with `subfolders`. With `depth` (a folder page), only that many
    * levels and the deeper folders' front notes (`withinDepth`); a source that cannot narrow may answer more.
    */
-  load(folder: string, subfolders: boolean, depth?: number): Promise<ListSource | null>;
+  load(folder: string, subfolders: boolean, depth?: number, options?: FolderReadOptions): Promise<ListSource | null>;
   /**
    * Only the front notes (`about.md`, `overview.md`, …) of each of `folders`,
    * for a folder page's inherited status lists. Absent where `load` is cheap
    * (a device's copy, a demo), and the page loads each folder above instead.
    */
-  loadFront?(folders: readonly string[]): Promise<readonly ListNote[]>;
+  loadFront?(folders: readonly string[], options?: FolderReadOptions): Promise<readonly ListNote[]>;
   /**
    * Every `about.md` beneath `folder`, however deep, and no other note: the org chart's areas
    * (`orgPage/useAreaNotes.ts`). Absent where `load` is cheap, and the whole folder is listed instead.
    */
-  loadAbouts?(folder: string): Promise<ListSource | null>;
+  loadAbouts?(folder: string, options?: FolderReadOptions): Promise<ListSource | null>;
   /**
    * Every note the reader may see whose front matter holds a project id, wherever it sits, with its properties: the
    * Projects List's rows from outside its folder (`folderPage/projects/projectIds.ts`). `null` where the server will
@@ -238,7 +246,7 @@ export interface FolderListSource {
    * an envelope rather than words. Null when neither has it. Absent where the
    * surface has nothing to read, and the panel then shows no body.
    */
-  readBody?(path: string): Promise<{ text: string; encrypted: boolean } | null>;
+  readBody?(path: string, options?: FolderReadOptions): Promise<{ text: string; encrypted: boolean } | null>;
   /**
    * A picture a listed note names (a bot's card names its logo in `avatar:`),
    * as an image `src`. The note is the gate, as for any picture in a note
@@ -299,7 +307,7 @@ export interface ListHostContext {
    * `FolderListSource.readBody`. Absent where the surface has nothing to
    * read, and an embed is then left as its text.
    */
-  readBody?(path: string): Promise<{ text: string; encrypted: boolean } | null>;
+  readBody?(path: string, options?: FolderReadOptions): Promise<{ text: string; encrypted: boolean } | null>;
   /** The note holding the block, which is never listed. */
   readonly selfPath: string | null;
 }

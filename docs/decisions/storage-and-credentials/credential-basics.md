@@ -295,6 +295,9 @@ it holds is decided by whoever writes to it.
 
 ### The setup credential is not a stored credential
 
+> Provisioning into a customer's own Cloudflare account was removed on 2026-12-31, its table and its cron with it. The
+> rule stays for anything that ever needs an account-level credential.
+
 Provisioning a bucket in a customer's Cloudflare account needs a credential that
 can create buckets and mint further credentials — categorically worse than the
 bucket key it produces. It is sealed for the length of one attempt and no

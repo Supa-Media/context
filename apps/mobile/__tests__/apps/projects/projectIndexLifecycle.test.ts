@@ -14,7 +14,7 @@ import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globa
 
 import { act, createElement, Fragment, useMemo, useState, type FunctionComponent } from "react";
 import { createRoot } from "react-dom/client";
-import { drawnSheet } from "../../../../mcp/src/workspaceStore/projectSheets.js";
+import { drawnSheet } from "../../../../mcp/src/projects/object/projectSheets.js";
 import type { FolderItem } from "../../../features/console/files/folderPage/model";
 import { forgetPageCache, readFolder, rememberBody } from "../../../features/console/files/folderPage/pageCache";
 import { useCardLifecycle } from "@context/projects/screens/logic/cardLifecycle";
@@ -200,7 +200,7 @@ describe("where the index has no answer, the sheet is read as before", () => {
     await settle();
     expect(page.cards).toEqual({ "areas/ops": "own done" });
     expect(page.statuses.at(-1)).toBe("verifying");
-    expect(readBody).toHaveBeenCalledWith(SHEET);
+    expect(readBody).toHaveBeenCalledWith(SHEET, expect.objectContaining({ priority: "page" }));
   });
 
   test("a sheet saved but not handed over yet: the change's answer leaves it out, and the row reads the edit", async () => {
@@ -214,7 +214,7 @@ describe("where the index has no answer, the sheet is read as before", () => {
     await settle();
     expect(page.cards).toEqual({ "areas/ops": "own done" });
     expect(page.statuses.at(-1)).toBe("verifying");
-    expect(readBody).toHaveBeenCalledWith(SHEET);
+    expect(readBody).toHaveBeenCalledWith(SHEET, expect.objectContaining({ priority: "page" }));
   });
 
   test("a change whose index read fails", async () => {

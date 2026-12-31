@@ -115,6 +115,7 @@ type ReadTransport = {
   token: (refresh: false | { rejected: string }) => Promise<string>;
   fetchImpl?: typeof fetch;
   timeoutMs?: number;
+  signal?: AbortSignal;
 };
 type SingleRead = ReadTransport & {
   path: string;
@@ -130,6 +131,8 @@ export function readNoteThroughGateway(options: SingleRead): Promise<GatewayNote
   // Only a peek is shared: it starts nothing and counts nothing, so two of them are the same read. An open is never merged.
   if (options.peek && options.background) return Promise.reject(new TypeError("Choose one read mode."));
   if (options.peek !== true) return inTurn(() => readOnce(options));
+  // A signal-bearing peek is its caller's alone: one caller's abort must never cancel another's shared peek.
+  if (options.signal !== undefined) return inTurn(() => readOnce(options));
   const key = `${options.url}\n${options.path}`;
   const shared = peeksInFlight.get(key);
   if (shared) return shared;
@@ -162,10 +165,18 @@ async function sendRead(
 ): Promise<GatewayAnswer | null> {
   const doFetch = options.fetchImpl ?? globalThis.fetch;
   if (typeof doFetch !== "function") return null;
+  const stopped = () => options.signal?.aborted === true;
   const send = async (token: string): Promise<GatewayAnswer> => {
     const abort = typeof AbortController === "function" ? new AbortController() : null;
+    const external = options.signal;
+    const onExternalAbort = () => abort?.abort();
+    if (abort !== null && external !== undefined) {
+      if (external.aborted) abort.abort();
+      else external.addEventListener("abort", onExternalAbort, { once: true });
+    }
     const deadline = setTimeout(() => abort?.abort(), options.timeoutMs ?? GATEWAY_NOTE_READ_TIMEOUT_MS);
     try {
+      if (stopped()) throw new TypeError("Network request failed");
       const response = await doFetch(options.url, {
         method: "POST",
         headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
@@ -173,13 +184,14 @@ async function sendRead(
         ...(abort === null ? {} : { signal: abort.signal }),
       });
       const body = await response.json().catch(() => null);
-      if (abort?.signal.aborted) throw new TypeError("Network request failed");
+      if (abort?.signal.aborted || stopped()) throw new TypeError("Network request failed");
       return { status: response.status, body };
     } catch {
       // The reason is dropped: an error here can carry the address.
       throw new TypeError("Network request failed");
     } finally {
       clearTimeout(deadline);
+      if (abort !== null && external !== undefined) external.removeEventListener("abort", onExternalAbort);
     }
   };
 

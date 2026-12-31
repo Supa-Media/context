@@ -1,4 +1,4 @@
-// The project index behind the Projects List (src/workspaceStore/projectIndex.js; SUPA-310, the brief at
+// The project index behind the Projects List (src/projects/object/projectIndex.js; SUPA-310, the brief at
 // projects/project-metadata-index/brief.md in @supa). Each case compares the indexed answer (`index: "serve"`) with the
 // old one (`index: "off"`, every note row read), so parity is what is pinned, not a copy of the expected list.
 //
@@ -30,7 +30,7 @@ import { serveWorkspaceStore } from "../src/workspaceStore/serve.js";
 import { workspaceClient, HOMES } from "../src/workspaceStore/api.js";
 import { isNotePath } from "../../../packages/shared/src/fileKinds.cjs";
 import { APPLY_BUDGET, MAX_TRIES } from "../src/workspaceStore/noteIndex.js";
-import { projectIndexMode } from "../src/workspaceStore/projectIndex.js";
+import { projectIndexMode } from "../src/projects/object/projectIndex.js";
 
 let DatabaseSync = null;
 try {
@@ -488,7 +488,7 @@ test("project previews count cold notes without writes, counter queries or a sec
   }
   assert.equal(statements.filter(q => q.includes("r.path LIKE '%.md'")).length, 3);
   // When Projects was last turned off is looked up once by the preview and once by the pass; the list asks nothing.
-  const offAsked = q => /FROM ws_project_ids WHERE k IN \('off_at', 'off_last'\)/.test(q);
+  const offAsked = q => /FROM ws_project_ids WHERE k IN \(\?, \?\)/.test(q);
   assert.equal(statements.filter(offAsked).length, 2);
   assert.ok(!statements.some(q => !offAsked(q) && /props LIKE|ws_project_index|SELECT .* FROM ws_project_ids/.test(q)));
 });

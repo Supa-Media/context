@@ -30,8 +30,8 @@ names from the Projects screens. They now call one contract in three parts,
 `packages/sdk/folder/app.d.ts`, wired in `appReads.ts`, `appItems.ts` and
 `appViews.ts` in `folderPage/appHost/`. The only console files that name the
 Projects package are `bundledApps.ts` and `bundledScreens.ts` in `plugins/`. One
-request of Projects' is still the console's own file
-(`folderPage/projects/lifecycleNoInbox.ts`), until it is an SDK action.
+read of Projects' own is asked by the host that supplies the sheet
+(`appHost/unreachedSteps.ts`), through the SDK's `readApp`.
 
 Projects' screens live in `packages/projects/screens`. They were moved there as
 they were, into `screens/old`, and are rebuilt on `@context/sdk/screens` one page

@@ -20,8 +20,8 @@ test("the import scan reads the gateway", () => {
   assert.ok(imports.some((one) => one.from === "tools/projectAuthority.js" && one.to === "approvals/authorityAction.js"), "a dynamic import counts");
 });
 
-test("organization, approvals, areas and asks never reach into Projects", () => {
-  for (const folder of ["organization/", "approvals/", "areas/", "asks/"]) {
+test("organization, approvals and asks never reach into Projects", () => {
+  for (const folder of ["organization/", "approvals/", "asks/"]) {
     assert.ok(files.some((name) => name.startsWith(folder)), folder);
     assert.deepEqual(between(folder, "projects/"), [], folder);
   }
@@ -41,25 +41,77 @@ test("the gateway's tools ask Projects about a note only through the app binding
 
 // This list only shrinks.
 test("Projects reaches into another app's folder only from the offline rehearsal", () => {
-  const owned = ["organization/", "approvals/", "areas/", "asks/"];
+  const owned = ["organization/", "approvals/", "asks/"];
   const users = Object.fromEntries(owned.map((folder) => [folder, between("projects/", folder)]));
   assert.deepEqual(users, {
     "organization/": [],
     "approvals/": ["projects/routingReplay.js"],
-    "areas/": [],
     "asks/": [],
   });
 });
 
-// The workspace object ends with nothing about projects in it. Nothing else in it reads a Projects file.
-const PROJECTS_IN_STORE = /^workspaceStore\/(project[A-Z]\w*|ownedProjects|assigneeRoutes|lifecycle[A-Z]\w*|ownSteps|shareWork)\.js$/;
+// The workspace object holds nothing about projects: what Projects does inside it is `projects/object/`.
+test("the workspace object holds none of Projects' files and reads none", () => {
+  assert.ok(files.includes("projects/object/projectObject.js"));
+  assert.deepEqual(files.filter((name) => /^workspaceStore\/(project[A-Z]|projectsOff|ownedProjects|assigneeRoutes|lifecycle[A-Z]|ownSteps|shareWork)/.test(name)), []);
+  assert.deepEqual([...between("workspaceStore/", "projects/"), ...between("workspaceStore.js", "projects/")], []);
+});
 
-test("nothing else in the workspace object reads Projects' files", () => {
-  assert.ok(files.filter((name) => PROJECTS_IN_STORE.test(name)).length > 0, "the pattern still names Projects' files");
-  const users = imports.filter((one) => /^workspaceStore[./]/.test(one.from) && !PROJECTS_IN_STORE.test(one.from) && PROJECTS_IN_STORE.test(one.to));
-  assert.deepEqual([...new Set(users.map((one) => one.from))].sort(), []);
-  // Everything else reaches the object through the one list of apps with work in it.
-  assert.deepEqual(imports.filter((one) => one.to === "workspaceStore/projectObject.js").map((one) => one.from), ["apps/bindings/object.js"]);
-  // Mail and Needs you know a project's asks only through this one.
-  assert.deepEqual(imports.filter((one) => one.to === "workspaceStore/projectAsks.js" && !PROJECTS_IN_STORE.test(one.from)).map((one) => one.from), ["apps/bindings/asks.js"]);
+test("what Projects does inside the object is reached through the lists of apps", () => {
+  // The three routes beside them serve the Projects List itself. This list only shrinks.
+  assert.deepEqual([...new Set(imports.filter((one) => one.to.startsWith("projects/object/") && !one.from.startsWith("projects/")).map((one) => one.from))].sort(), [
+    "apps/bindings/asks.js",
+    "apps/bindings/facts.js",
+    "apps/bindings/object.js",
+    "live/folderNotesRoute.js",
+    "live/indexHealth.js",
+    "live/projectListRoute.js",
+  ]);
+});
+
+// The object hands an app its database and helpers (`apps/objectDb.js`, `apps/objectHost.js`). A helper that takes the
+// object or its database is never imported: it would write a table every app shares.
+test("Projects' part of the object is handed the database and never holds the object's own", () => {
+  const own = files.filter((name) => name.startsWith("projects/object/"));
+  const code = (name) => readFileSync(new URL(name, SRC), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`])\/\/.*$/gm, "$1").replace(/"[^"\n]*"/g, "");
+  // `lifecycleActivity.js` runs in the gateway, over a notes store.
+  assert.deepEqual(own.filter((name) => /\b(sql|store)\b/.test(code(name))), ["projects/object/lifecycleActivity.js"]);
+  assert.match(code("workspaceStore/obligations.js"), /\bsql\b/, "the scan sees code");
+});
+
+// Pure words and dates. This list only shrinks.
+test("Projects' part of the object imports only plain functions from it", () => {
+  const taken = {};
+  const parsed = [];
+  for (const from of files.filter((name) => name.startsWith("projects/object/"))) {
+    for (const [, names, spec] of readFileSync(new URL(from, SRC), "utf8").matchAll(/^import\s*\{([^}]*)\}\s*from\s*"([^"]+)"/gm)) {
+      const to = new URL(spec, new URL(from, SRC)).href.slice(SRC.href.length);
+      parsed.push(`${from} ${to}`);
+      if (!to.startsWith("workspaceStore/")) continue;
+      const file = to.slice("workspaceStore/".length);
+      taken[file] ??= new Set();
+      for (const name of names.split(",")) if (name.trim() !== "") taken[file].add(name.trim().split(/\s+as\s+/)[0]);
+    }
+  }
+  // The object, what hands an app its part, and any import that doesn't name what it takes.
+  const reached = imports.filter((one) => one.from.startsWith("projects/object/") && /^(workspaceStore|apps\/)/.test(one.to));
+  assert.ok(reached.length > 20, "the scan sees them");
+  assert.deepEqual(reached.filter((one) => !one.to.startsWith("workspaceStore/") || !parsed.includes(`${one.from} ${one.to}`)), []);
+  assert.deepEqual(Object.fromEntries(Object.entries(taken).sort().map(([file, names]) => [file, [...names].sort()])), {
+    "botMail.js": ["areaOfMailNote"],
+    "commentReach.js": ["delegateOf", "propsOf"],
+    "darkRelay.js": ["RELAY_THREAD", "relayLine"],
+    "dueWords.js": ["WORKSPACE_ZONE", "parseDue"],
+    "lineNames.js": ["namesIn"],
+    "obligations.js": ["ROLE_MAIL_DUE_MS", "obligationId"],
+    "orgChart.js": ["positionByIdOrAlias"],
+    "personNamed.js": ["personNamed", "plainName", "sameName"],
+    "positionRoutines.js": ["positionHolderBot"],
+    "principals.js": ["deadLetterOwnerOf", "delegateOfPrincipal", "principalOf", "texAssists"],
+    "readLimit.js": ["ReadLimit"],
+    "rows.js": ["IS_ABOUT"],
+    "shortWords.js": ["shortWords"],
+    "treeOps.js": ["underHiddenRoot"],
+    "workWake.js": ["movable", "notFree", "workWakeOn"],
+  });
 });

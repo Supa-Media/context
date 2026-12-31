@@ -1,12 +1,13 @@
 // An `assignee:` line naming a person reaches that person's assistant (SUPA-254 slice 1,
-// `src/workspaceStore/assigneeRoutes.js`). Fake values only.
+// `src/projects/object/assigneeRoutes.js`). Fake values only.
 //
 // Sabotage: drop `inbox()?.add?.(...)` → "a person assignee reaches the assistant" fails; drop the receipt in `sync` →
 // "moving the line ends the ask" fails; drop `|| !enabled()` → "the switch off" fails; drop `isBot(name)` → "a bot
 // assignee is not routed" fails; ignore `personOf` → "named by their card" fails.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { assigneeLine, assigneeRoutesWatch, assigneeRoutingOn } from "../src/workspaceStore/assigneeRoutes.js";
+import { appDb } from "../src/apps/objectDb.js";
+import { assigneeLine, assigneeRoutesWatch, assigneeRoutingOn } from "../src/projects/object/assigneeRoutes.js";
 import { botInbox } from "../src/workspaceStore/botInbox.js";
 
 let DatabaseSync = null;
@@ -27,9 +28,9 @@ function world({ enabled = true, orgCore = false } = {}) {
   const notes = new Map();
   const rows = { byNoteId: (id) => (notes.has(id) ? { path: notes.get(id).path } : null), byPath: (path) => ({ noteId: [...notes].find(([, n]) => n.path === path)?.[0] }) };
   const inbox = botInbox(sql, { rows, now: () => clock });
-  const watch = assigneeRoutesWatch(sql, {
+  const watch = assigneeRoutesWatch(appDb(sql), {
     rows,
-    objects: { get: (key) => { const id = /^notes\/(.+)\.md$/.exec(key)?.[1]; return notes.has(id) ? { body: new TextEncoder().encode(notes.get(id).text) } : null; } },
+    noteText: (id) => notes.get(id)?.text ?? null,
     inbox: () => inbox,
     isBot: (name) => ["workhorse", "grok bot"].includes(name.toLowerCase()),
     delegateOf: (handle) => ({ ada: "grok-bot", cal: "tex" })[handle] ?? null,

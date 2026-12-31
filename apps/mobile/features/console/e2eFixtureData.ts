@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { installE2EEncryptionFixture } from "./e2eEncryptionFixture";
 import { useDemoConsoleData } from "./useDemoConsoleData";
 import type { ConsoleData } from "./types";
@@ -31,8 +31,19 @@ export function useE2EFixtureConsoleData(): ConsoleData {
   // from `localStorage`; nothing within one page load needs a second call.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const encryptionWriters = useMemo(() => installE2EEncryptionFixture(), []);
+  // An owner's app switches, kept for this page load: `apps.spec.ts` turns Projects off and on.
+  const [appsOff, setAppsOff] = useState<readonly string[]>(["context-chats"]);
   return {
     ...demo,
+    contextPlugins:
+      demo.contextPlugins.state !== "ready"
+        ? demo.contextPlugins
+        : {
+            ...demo.contextPlugins,
+            canManage: true,
+            plugins: demo.contextPlugins.plugins.map((plugin) => ({ ...plugin, enabled: !appsOff.includes(plugin.id) })),
+            actions: { setEnabled: (id, on) => setAppsOff((off) => (on ? off.filter((each) => each !== id) : [...off, id])) },
+          },
     files: { ...demo.files, canEdit: true, canShare: true, canSetVisibility: true },
     /*
       One other context with something new in it.

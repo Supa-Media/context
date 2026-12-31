@@ -9,23 +9,23 @@
  * then draws its own folder alone: a workspace whose notes are not in its object yet, one behind on a change, a reader
  * the object cannot judge.
  *
- * Only the workspace's own ids are listed (its label, `workspaceStore/projectIdFacts.js`): `id: ENG-42` copied from
+ * Only the workspace's own ids are listed (its label, `projects/object/projectIdFacts.js`): `id: ENG-42` copied from
  * somebody else's tracker makes no project here.
  *
  * Opening the list never numbers notes. The owner explicitly runs manage.project_ids
  * to migrate notes that predate stable IDs.
  *
  * The object answers from its project index or by reading every note row, by `CONTEXT_PROJECT_INDEX`, read on every
- * request (`workspaceStore/projectIndex.js` `projectIndexMode`; SUPA-310's rollback switch, on by default as shadow).
+ * request (`projects/object/projectIndex.js` `projectIndexMode`; SUPA-310's rollback switch, on by default as shadow).
  *
  * Served from the index, a project also carries its lifecycle where the index can tell it for certain
- * (`workspaceStore/projectSheets.js`): `{path, own, etag, text}`, the sheet that governs it, as the List draws it, at the
+ * (`projects/object/projectSheets.js`): `{path, own, etag, text}`, the sheet that governs it, as the List draws it, at the
  * version the sheet row holds now. A project without one is read by the app as before. In shadow, the object hands over
  * a few lifecycles it would have served (`lifecycleCheck`); each is read here from the sheet as stored and compared,
  * and the result counted in the object (`projectIndexParity`). A sheet saved since is not compared.
  *
  * Who may see each note is judged twice, as the folder notes route judges it: by the object, which names only what the
- * reader may see (`workspaceStore/projectIdFacts.js`), and here again with `canSee` over the rules the session reads.
+ * reader may see (`projects/object/projectIdFacts.js`), and here again with `canSee` over the rules the session reads.
  */
 
 import { canSee, isPlumbing } from "../privacy/engine.js";
@@ -35,7 +35,7 @@ import { PROJECT_PAGE, PROJECT_BYTES, projectSize } from "../projects/limits.js"
 import { projectIdPrefix } from "../projects/projectPaths.js";
 import { loadPrivacyState } from "../privacy/state.js";
 import { objectReader } from "../store/objectLookup.js";
-import { projectIndexMode } from "../workspaceStore/projectIndex.js";
+import { projectIndexMode } from "../projects/object/projectIndex.js";
 import { checkLifecycles, indexSaid } from "./indexHealth.js";
 export { indexSaid };
 import { propsAsking } from "./folderNotesRoute.js";

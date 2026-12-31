@@ -30,7 +30,6 @@ async function oneByOne(t: TestConvex, workspaceId: Id<"workspaces">) {
   const rotation = await t.query(internal.functions.encryptionKeys.getActiveWorkspaceKeyRotation, { workspaceId });
   return {
     projection: await t.query(internal.functions.fastSearch.projectionTargetForWorkspace, { workspaceId }),
-    meaningTarget: await t.query(internal.functions.meaningSearch.writeTargetForWorkspace, { workspaceId }),
     meaningOn: await t.query(internal.functions.meaningSearch.meaningOnForWorkspace, { workspaceId }),
     rotation: rotation === null ? null : { fromGeneration: rotation.fromGeneration, toGeneration: rotation.toGeneration },
     noteCap: await t.query(internal.functions.billing.noteCap, { workspaceId }),
@@ -51,11 +50,7 @@ describe("the binding answer's siblings, in one query", () => {
   test("the same answers the six queries gave: a plain workspace, then one encrypting with a rotation under way", async () => {
     const t = setupTest();
     const { workspaceId } = await connected(t, "siblings");
-    const strip = ({ meaningTarget, ...rest }: Awaited<ReturnType<typeof oneByOne>>) => ({
-      ...rest,
-      meaningTarget: meaningTarget === null ? null : { indexName: meaningTarget.indexName, state: meaningTarget.state },
-    });
-    expect(values(await t.query(internal.functions.bindingSiblings.forWorkspace, { workspaceId }))).toEqual(strip(await oneByOne(t, workspaceId)));
+    expect(values(await t.query(internal.functions.bindingSiblings.forWorkspace, { workspaceId }))).toEqual(await oneByOne(t, workspaceId));
 
     await t.run(async (ctx) => {
       await ctx.db.insert("managedEncryptionWorkspaces", { workspaceId, state: "encrypting", filesDone: 0, runId: 0, updatedAt: Date.now() });
@@ -65,7 +60,7 @@ describe("the binding answer's siblings, in one query", () => {
       await ctx.db.insert("workspaceKeyRotations", { workspaceId, fromGeneration: "k1", toGeneration: "k2", status: "in_progress", startedAt: 1 } as never);
     });
     const after = values(await t.query(internal.functions.bindingSiblings.forWorkspace, { workspaceId }));
-    expect(after).toEqual(strip(await oneByOne(t, workspaceId)));
+    expect(after).toEqual(await oneByOne(t, workspaceId));
     expect(after.encryptionMode).toBe("migrating");
     expect(after.rotation).toEqual({ fromGeneration: "k1", toGeneration: "k2" });
   });

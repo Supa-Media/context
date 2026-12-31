@@ -4,10 +4,11 @@
  * `bindings/object.js` and names no app itself, so taking an app out of that list takes out its work here.
  *
  * An app registers `{id, jobs, start}`:
- *  - `jobs`: `{<kind>: {failed, gap?, onMove?, wake(store), run(store)}}`, each a kind of the object's one list of due
+ *  - `jobs`: `{<kind>: {failed, gap?, onMove?, wake(hooks), run(hooks)}}`, each a kind of the object's one list of due
  *    times (`workspaceStore/dueTimes.js`). `failed` is the event logged when a run throws; `onMove` asks it for its next
- *    time again whenever rows moved.
- *  - `start(store, host)`, once as the object wakes. It makes the app's tables and answers its hooks, each optional:
+ *    time again whenever rows moved. Both are handed what the app's own `start` returned.
+ *  - `start(host)`, once as the object wakes, with what `objectHost.js` lets an app reach and never the object itself. It
+ *    makes the app's tables and answers its hooks, each optional:
  *    `noted(key, change)`, inside the write that stored `key`: only mark what to do, never read or write a note there;
  *    `saved({noteId, path}, change)`, after every other watcher, once a note's text changed;
  *    `treeChanged(change)`, once rows moved, landed or went;
@@ -25,10 +26,14 @@
  *    `atRest(bot, paths)`: the bot was woken twice and moved none of these.
  */
 
-/** @param {ReadonlyArray<{id: string, jobs?: Record<string, any>, start: (store: any, host: any) => any}>} apps */
+import { appHost } from "./objectHost.js";
+
+/** @param {ReadonlyArray<{id: string, jobs?: Record<string, any>, start: (host: any) => any}>} apps */
 export function objectApps(apps, log = (line) => console.log(JSON.stringify(line))) {
   const jobs = apps.flatMap((app) => Object.entries(app.jobs ?? {}).map(([kind, job]) => ({ app: app.id, kind, ...job })));
   let started = [];
+  /** What an app's `start` returned, or null before the object started it. */
+  const of = (id) => started.find((app) => app.id === id)?.hooks ?? null;
 
   const each = (hook) => (...said) => {
     for (const { id, hooks } of started) {
@@ -51,21 +56,22 @@ export function objectApps(apps, log = (line) => console.log(JSON.stringify(line
 
   return {
     /** The object's own kinds with every app's beside them. Two of one name would run one job on the other's time. */
-    kinds(own, store) {
+    kinds(own) {
       const found = { ...own };
-      for (const { kind, gap, wake } of jobs) {
+      for (const { app, kind, gap, wake } of jobs) {
         if (Object.hasOwn(found, kind)) throw new TypeError(`Two jobs named ${kind}`);
-        found[kind] = { ...(gap === undefined ? {} : { gap }), wake: () => wake(store) };
+        found[kind] = { ...(gap === undefined ? {} : { gap }), wake: () => (of(app) === null ? null : wake(of(app))) };
       }
       return found;
     },
     /** Runs each app's job through `runIfDue(kind, failed, work)`, in the order they are declared. */
-    async run(store, runIfDue) {
-      for (const { kind, failed, run } of jobs) await runIfDue(kind, failed, () => run(store));
+    async run(runIfDue) {
+      for (const { app, kind, failed, run } of jobs) await runIfDue(kind, failed, () => run(of(app)));
     },
-    start(store, host) {
-      started = apps.map(({ id, start }) => ({ id, hooks: start(store, host) }));
+    start(store, given) {
+      started = apps.map(({ id, start }) => ({ id, hooks: start(appHost(id, store, given)) }));
     },
+    of,
     /** The jobs asked again when rows moved. */
     onMove: Object.freeze(jobs.filter((job) => job.onMove === true).map((job) => job.kind)),
     work: (bot, sees, at) => started.flatMap(({ hooks }) => hooks?.work?.(bot, sees, at) ?? []),
