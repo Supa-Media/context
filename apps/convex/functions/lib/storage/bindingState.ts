@@ -166,11 +166,12 @@ export async function recordVerificationHandler(
 
   // The standard layout still runs at signup. If verification did not find
   // it, recheck just this workspace after the onboarding window. The daily
-  // backstop covers interruptions, including an unanswered targeted check.
+  // backstop covers interruptions. An unchanged result from this repair
+  // must not schedule another repair every hour.
   const reason = args.scaffoldReason ?? binding.scaffoldReason;
   if (args.ok && (reason === "empty" || reason === "existing-context") &&
       (binding.status !== "connected" || binding.scaffoldReason !== reason ||
-        binding.lastVerifiedAt === undefined || now - binding.lastVerifiedAt >= 60 * 60_000)) {
+        binding.lastVerifiedAt === undefined)) {
     await ctx.scheduler.runAfter(60 * 60_000, internal.functions.layoutHeal.relayMissingLayouts, {
       workspaceId: args.workspaceId,
     });

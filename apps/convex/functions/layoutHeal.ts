@@ -96,12 +96,13 @@ export const relayMissingLayouts = internalMutation({
       // only after the hour. `scaffoldQueuedAt` stays set too, because the console shows "setting up your folders"
       // while a layout is in flight, and a heal-written layout is one.
       await ctx.db.patch(binding._id, { scaffoldQueuedAt: now, layoutHealAt: now });
-      await ctx.scheduler.runAfter(queued * 2_000, internal.functions.provisioning.verifyStorageBinding, {
+      const delay = queued * 2_000;
+      await ctx.scheduler.runAfter(delay, internal.functions.provisioning.verifyStorageBinding, {
         workspaceId: binding.workspaceId,
         structure: { template: "para", folders: [], kind: "personal" },
         // A transient storage failure is retried for a minute, as the other callers do, rather than marking a
         // working binding `error`.
-        retryUntil: now + 60_000,
+        retryUntil: now + delay + 60_000,
       });
     }
     return { looked, queued };

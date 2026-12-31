@@ -83,6 +83,10 @@ describe("healing a workspace that never got its folders", () => {
     const ran = await t.mutation(internal.functions.layoutHeal.relayMissingLayouts, {});
     expect(ran).toEqual({ looked: 4, queued: 1 });
     expect(await queuedFor(t)).toEqual([stuck]);
+    const scheduled = await t.run(ctx => ctx.db.system.query("_scheduled_functions").collect());
+    const check = scheduled.find(job => job.name.includes("verifyStorageBinding"))!;
+    const args = check.args as [{ retryUntil: number }];
+    expect(args[0].retryUntil - check.scheduledTime).toBeGreaterThanOrEqual(59_000);
   });
 
   test("a second run within the hour queues nothing more", async () => {
@@ -162,6 +166,15 @@ describe("targeted layout recovery and its daily backstop", () => {
     const t = setupTest();
     const workspaceId = await newAccount(t, "target");
     await newAccount(t, "unrelated");
+    await t.mutation(internal.functions.storage.recordVerification, {
+      workspaceId, ok: true, scaffoldReason: "empty",
+    });
+    // An unchanged verification after the repair delay must not arm a loop.
+    await t.run(async ctx => {
+      const binding = await ctx.db.query("storageBindings")
+        .withIndex("by_workspace", q => q.eq("workspaceId", workspaceId)).unique();
+      await ctx.db.patch(binding!._id, { lastVerifiedAt: Date.now() - 7_200_000 });
+    });
     await t.mutation(internal.functions.storage.recordVerification, {
       workspaceId, ok: true, scaffoldReason: "empty",
     });
