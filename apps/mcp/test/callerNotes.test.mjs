@@ -2,12 +2,13 @@
  * The notes an app is handed (`src/apps/callerNotes.js`): the caller's own and nothing wider, over an ordinary store.
  *
  * Sabotage, confirmed, each failing the test that names it: `stored` without `sees`; `conflict` always false; `seenAlike`
- * without the tier; a drawing's or a sealed note's text handed over; `create`, `holds` or the binding's `own` dropped.
+ * without the tier; a drawing's or a sealed note's text handed over; an opened drawing's held back; `create`, `holds` or the binding's `own` dropped.
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { notesAs } from "../src/apps/callerNotes.js";
+import { encryptNote, generateWorkspaceKey } from "../src/encryption.js";
 import { PrivacyOverrides } from "../src/privacy/engine.js";
 import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
 import { withServedTree } from "./servedTree.mjs";
@@ -57,7 +58,7 @@ test("a note the caller may not see reads as one that isn't there, whole or as s
   assert.equal(team.sees("shut/plan.md"), false);
   assert.equal((await owner.read("shut/plan.md")).text, "secret");
   const read = await team.read("open/a.md");
-  assert.deepEqual({ ...read, etag: typeof read.etag }, { path: "open/a.md", text: "hello", etag: "string", kind: null });
+  assert.deepEqual({ ...read, etag: typeof read.etag }, { path: "open/a.md", text: "hello", etag: "string", kind: null, sealed: false });
   assert.deepEqual(await team.stored("open/a.md"), { text: "hello", etag: read.etag, sealed: false });
 });
 
@@ -108,6 +109,17 @@ test("a sealed note is said to be sealed and its text kept back", async () => {
   assert.equal(kept.text, null);
   assert.equal(team.sealed(SEALED), true);
   assert.equal((await team.stored("open/plain.csv")).sealed, false);
+});
+
+test("a sealed note the caller may open is read opened and marked, a drawing's too", async () => {
+  const { objects, store, team } = world();
+  const dataKey = generateWorkspaceKey();
+  Object.defineProperty(store, "encryptionKey", { value: { current: "k1", keys: { k1: dataKey } } });
+  for (const [path, text] of [["open/note.md", "---\nid: SUPA-9\n---\nhush\n"], ["open/map.excalidraw.md", DRAWING]]) {
+    objects.set(path, { etag: "s1", text: await encryptNote(text, { workspaceId: "ws_one", workspaceKey: dataKey, keyId: "k1" }) });
+    const read = await team.read(path);
+    assert.deepEqual(read, { path, text, etag: read.etag, kind: null, sealed: true });
+  }
 });
 
 test("two notes are seen alike only at one plain tier the caller may open", () => {

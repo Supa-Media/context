@@ -7,8 +7,9 @@
  *  - `sees(path)`: whether the caller may open it.
  *  - `seenAlike(paths, tier)`: whether the caller may open them all and each is seen by exactly `tier`, "team" or
  *    "private": what one says may then be repeated in another. False for a note shared any other way.
- *  - `read(path)`: `{path, text, etag, kind}` as `read_note` gives it, with `path` where the note is now, since it may have
- *    moved. `kind` is null, or "drawing", whose `text` is null since no app may write one back. `{problem}` where it is
+ *  - `read(path)`: `{path, text, etag, kind, sealed}` as `read_note` gives it, with `path` where the note is now, since it may have
+ *    moved. `kind` is null, or "drawing", whose `text` is null since no app may write one back. A sealed note the
+ *    caller may open comes opened, with `sealed` true: its text belongs in no other note. `{problem}` where it is
  *    there and can't be read; null where it isn't there or isn't the caller's to see, which are never told apart.
  *  - `stored(path)`: `{text, etag, sealed}`, the text as saved and nothing else, for a sheet or a quick look; `text` is
  *    null while `sealed`. Null as for `read`. It throws where storage can't answer.
@@ -48,8 +49,8 @@ export function notesAs({ store, scope, rules, overrides }, own = {}) {
       const { opened } = result ?? {};
       const etag = /^etag: (\S+)/.exec(wordsOf(result))?.[1];
       if (!opened || !etag) return { problem: "that note could not be read" };
-      const kind = isDrawingPath(opened.path) ? "drawing" : null;
-      return { path: opened.path, text: kind === null ? opened.text : null, etag, kind };
+      const kind = isDrawingPath(opened.path) && !opened.encrypted ? "drawing" : null;
+      return { path: opened.path, text: kind === null ? opened.text : null, etag, kind, sealed: opened.encrypted === true };
     },
     async stored(path) {
       const found = sees(path) ? await getWithLegacyFallback(store, path) : null;

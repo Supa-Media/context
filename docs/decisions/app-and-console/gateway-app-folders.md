@@ -162,8 +162,10 @@ rule hold without the app knowing them.
   answer is for refusing a name, checked against `sees` before it is said.
 - `conflict` is a flag. An app that wants to try again must not read the
   sentence written for people.
-- A drawing or a sealed note is named as one, with no text, so nothing an app
-  saves can write over it.
+- A drawing is named as one, with no text, so nothing an app saves can write
+  over it. `stored` does the same for a sealed note. `read` opens one the
+  caller may open, as `read_note` does, and says `sealed`, so an app doesn't
+  copy it into a plain note.
 
 `callerNotes.test.mjs` holds each of these. Reversing it means every app
 imports the gateway's read and save files again.
