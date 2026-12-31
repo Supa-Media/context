@@ -26,13 +26,12 @@ import { applyObservation } from "./lib/nodes/observe";
 import { idKeyFor, isNoteId } from "./lib/nodes/noteIds";
 import type { Observation } from "./lib/nodes/table";
 import { clampAt, entryOf, noteEntryValidator, type NoteEntry } from "./lib/noteIds/keyed";
-import { nodeAt } from "./lib/noteIds/state";
 import { isTexKeyFor, texHomesFor } from "./lib/noteIds/texHome";
 import { canonicalJobPath } from "./lib/nodes/folderJobs";
 import { copyStale } from "./lib/nodes/treeCopyStop";
 import { markNestedSiteWrite } from "./lib/websites/routeChangeAt";
 import type { DatabaseReader } from "../_generated/server";
-import { located } from "./lib/nodes/paths";
+import { located, nodeAt } from "./lib/nodes/paths";
 
 /**
  * The row a keyed path is looked up at: a built-in folder's default name reaches the folder doing that job
@@ -71,7 +70,7 @@ export const notesFor = internalQuery({
   },
 });
 
-/** `notesFor`'s answer, shared with `/gateway/note-ids/lookup`'s one query (`noteIdsLookup.ts`). */
+/** `notesFor`'s answer. */
 export async function notesForPaths(ctx: QueryCtx, workspaceId: Id<"workspaces">, paths: string[]) {
   const notes: NoteEntry[] = [];
   const empty: Array<{ asked: string; path: string }> = [];

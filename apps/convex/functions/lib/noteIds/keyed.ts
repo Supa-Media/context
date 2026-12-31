@@ -13,7 +13,6 @@
 
 import { v, type Infer } from "convex/values";
 import type { Doc } from "../../../_generated/dataModel";
-import { copyIsFresh, idKeyFor } from "../nodes/noteIds";
 
 export const noteEntryValidator = v.union(
   v.object({
@@ -26,14 +25,8 @@ export const noteEntryValidator = v.union(
     /** The path etag the row was keyed from, while the key still holds the version it was keyed at. */
     legacyEtag: v.optional(v.string()),
   }),
-  v.object({
-    path: v.string(),
-    state: v.literal("path"),
-    key: v.string(),
-    etag: v.union(v.string(), v.null()),
-    keyEtag: v.union(v.string(), v.null()),
-    fresh: v.boolean(),
-  }),
+  /** A row never given a key: nothing can read it. */
+  v.object({ path: v.string(), state: v.literal("path") }),
   v.object({ path: v.string(), state: v.literal("gone") }),
   v.object({ path: v.string(), state: v.literal("folder") }),
 );
@@ -61,14 +54,7 @@ export function entryOf(row: Doc<"nodes">): NoteEntry | null {
       ...(legacy === undefined ? {} : { legacyEtag: legacy }),
     };
   }
-  return {
-    path: row.path,
-    state: "path",
-    key: idKeyFor(row.noteId, row.path),
-    etag: row.idCopy?.etag ?? null,
-    keyEtag: row.idCopy?.keyEtag ?? null,
-    fresh: copyIsFresh(row),
-  };
+  return { path: row.path, state: "path" };
 }
 
 /**

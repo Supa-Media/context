@@ -19,13 +19,8 @@ one of three kinds:
 | --- | --- | --- |
 | `treeParents.checkDue` / `checkWorkspace` | Set each row's `name` and `parentId` from its stored path (the stage-3 backfill of [paths-on-read](./paths-on-read.md)) | The object keeps its own tree; a placing patch from Convex's paths would be pushed into it as a move. `report` counts such a workspace as `inObject`, never as waiting |
 | `nodeFacts.record`, `nodeFactsDrop.drop` | Wrote and cleared the control plane's copy of facts | Deleted 2026-12-31 with the copy ([facts-in-objects](./facts-in-objects.md)) |
-| `noteIds.keepCurrent` and the id check chain | Compared the bucket's keys with the rows and cleared `idCopy` | The bucket is a backup written behind; comparing it to Convex's rows proves nothing, and its patches would reach the object |
-| `noteIds.repairSharedIds` | Re-id'd rows that shared a note id | The object's ids are the record; a Convex re-id would rename a note under the object |
+| `noteIds.keepCurrent`, the id check chain, `noteIds.repairSharedIds`, the id copy pass and the old-copy cleanup | Compared the bucket's keys with the rows, copied, re-id'd or deleted by them | Deleted 2026-12-31 ([notes-by-id](./notes-by-id.md)): the bucket is a backup written behind and the object's ids are the record |
 | `nodesPurge.resetForStorage`, `noteIdsCopy.carryMoved`, `textGroupGuests.ensureChatFolderGrant` | Deleted: nothing called them | |
-
-The id copy pass, its backfill and its flip (`noteIdsCopy.run`, `backfill`, `flip`) have no production starter
-(`beginCopyPass` is reached only from tests) and touch only workspaces still on path keys, so they are left for the
-notes-by-id cleanup rather than gated here.
 
 ## Moves onto the object's write ops
 

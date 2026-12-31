@@ -22,8 +22,7 @@ import { internalQuery, type QueryCtx } from "../_generated/server";
 import { internalMutation } from "./lib/rowWatch/mutations";
 import { besideNames, noteIdOfKey } from "./lib/moveCatchUp";
 import { refreshSnapshot } from "./lib/nodes/accessBackfill";
-import { located } from "./lib/nodes/paths";
-import { nodeAt } from "./lib/noteIds/state";
+import { located, nodeAt } from "./lib/nodes/paths";
 import { adoptKeyedRow } from "./noteIdsKeyed";
 
 /** The live row keyed at `key`, at its path now, or null. */

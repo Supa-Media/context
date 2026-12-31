@@ -16,7 +16,6 @@ import { internal } from "../_generated/api";
 import { internalQuery, query } from "../_generated/server";
 import { internalMutation } from "./lib/rowWatch/mutations";
 import { TRASH_KEEP_DAYS } from "./lib/trash/bin";
-import { copyStale } from "./lib/nodes/treeCopyStop";
 
 /** Workspaces one page of the daily pass looks at. */
 const WORKSPACE_PAGE = 20;
@@ -53,21 +52,17 @@ export const listTrash = query({
 /* -------------------------------------------------------------------------- */
 
 /**
- * The daily pass (`crons.ts`): one page of keyed workspaces, each handed to the
+ * The daily pass (`crons.ts`): one page of workspaces, each handed to the
  * erase, and the next page scheduled.
  */
 export const emptyDue = internalMutation({
   args: { cursor: v.optional(v.string()) },
   returns: v.null(),
   handler: async (ctx, { cursor }) => {
-    const layout = await ctx.db.query("noteIdLayout").first();
-    if (layout?.mode !== "keys") return null;
-    const page = await ctx.db.query("noteIdCopies").paginate({ cursor: cursor ?? null, numItems: WORKSPACE_PAGE });
-    for (const copies of page.page) {
-      if (copies.keyedAt === undefined) continue;
+    const page = await ctx.db.query("workspaceObjectHomes").paginate({ cursor: cursor ?? null, numItems: WORKSPACE_PAGE });
+    for (const { workspaceId, home } of page.page) {
       // The erase asks the workspace's object what is due (`ws.trash.due`, `lib/trash/objectErase.ts`).
-      if (!(await copyStale(ctx, copies.workspaceId))) continue;
-      await ctx.scheduler.runAfter(0, internal.functions.trashEmptying.eraseWorkspace, { workspaceId: copies.workspaceId });
+      if (home === "object") await ctx.scheduler.runAfter(0, internal.functions.trashEmptying.eraseWorkspace, { workspaceId });
     }
     if (!page.isDone) await ctx.scheduler.runAfter(0, internal.functions.trash.emptyDue, { cursor: page.continueCursor });
     return null;

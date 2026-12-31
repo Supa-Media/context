@@ -591,18 +591,20 @@ function makeMemoryS3(bucket: string, options: MemoryS3Options): MemoryS3 {
     },
     fetchImpl,
   };
-  latestS3ByBucket.set(bucket, backend);
+  latestS3ByBucket().set(bucket, backend);
   return backend;
 }
 
 /**
  * The newest `memoryS3` made for `bucket`, so a fixture that seeds a workspace's
  * tree from its bucket's objects (`__tests__/fixtures.helpers.ts`) reads what the
- * test seeded without the test passing it in.
+ * test seeded without the test passing it in. On `globalThis`, cleared after each
+ * file (`cleanup.setup.ts`): the facts stand-in can hold another loaded copy of
+ * this file than the test does, and would find no bucket in a map of its own.
  */
-const latestS3ByBucket = new Map<string, MemoryS3>();
+const latestS3ByBucket = (): Map<string, MemoryS3> => ((globalThis as { __latestS3?: Map<string, MemoryS3> }).__latestS3 ??= new Map());
 export function latestS3Of(bucket: string): MemoryS3 | null {
-  return latestS3ByBucket.get(bucket) ?? null;
+  return latestS3ByBucket().get(bucket) ?? null;
 }
 
 function listXml(page: ReturnType<typeof listPage>, modifiedAt?: (key: string) => Date | undefined): string {

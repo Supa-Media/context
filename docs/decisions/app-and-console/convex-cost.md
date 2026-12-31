@@ -26,9 +26,8 @@ patterns combined to produce the bill:
 **The rules.**
 
 - A cron that walks a tree runs only when the tree changed since its last
-  walk. The change log head (`nodeLog`) is the signal: `copyPassOwed` for the
-  id copy, `factsDue` for the facts. A cron never rereads a tree because
-  time passed.
+  walk. The change log head (`nodeLog`) is the signal. A cron never rereads a
+  tree because time passed.
 - Bookkeeping that changes per save, per request or per keystroke never
   lives on a document that subscribed listings read. It gets its own row:
   `nodeTreeEdits`, not `nodeTrees`.
@@ -57,7 +56,6 @@ bill back.
 
 **Tests that fail.**
 
-- `noteIdsCopy.test.ts`: the cron starts nothing for an unchanged tree.
 - `gatewayTreeTouch.test.ts`: a save writes nothing a folder listing reads.
 - `grants.test.ts`: the stamp is written at most once every five minutes.
 - `relayV2SpeculativeUpdates.test.mjs`: solo keystrokes are authorized once.

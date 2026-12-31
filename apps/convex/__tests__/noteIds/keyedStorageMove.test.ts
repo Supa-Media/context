@@ -81,17 +81,7 @@ describe("a storage move", () => {
     expect(after.storageKey).toBe(brief.storageKey);
   });
 
-  test("in a keyed workspace checks every key in the new bucket, so rows take its versions", async () => {
-    const f = await keyedFixture();
-    await bind(f, "bucket-old");
-    await moveStorage(f, "bucket-new");
-    const scheduled = await f.t.run(async (ctx) =>
-      (await ctx.db.system.query("_scheduled_functions").collect()).map((job) => job.name),
-    );
-    expect(scheduled).toContain("functions/noteIdsCopy:runCheck");
-  });
-
-  test("keeps the rows of a workspace whose copy row was never flipped too: every workspace is keyed", async () => {
+  test("keeps the rows of a workspace whose rows have no keys yet too", async () => {
     const f = await fixture();
     await bind(f, "bucket-old");
     const before = await liveRows(f);

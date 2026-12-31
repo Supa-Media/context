@@ -18,7 +18,6 @@ import type { Id } from "../_generated/dataModel";
 import { seedStorageBinding, seedTreeRows, type TestConvex } from "./fixtures.helpers";
 import { atHome, drain, outbox, setFolder, setHome, world } from "./workspaceObjectWorld.helpers";
 import { idKeyFor } from "../functions/lib/nodes/noteIds";
-import { ensureCopyRow } from "../functions/lib/noteIds/state";
 import { setAccessRow } from "../functions/lib/nodes/setAccess";
 import type { MutationCtx } from "../_generated/server";
 import { setList } from "./rowAccess.helpers";
@@ -74,11 +73,6 @@ describe("background writers tell the object first", () => {
 
   test("a new note brings back a gone row and clears a bare tombstone folder without a narrowing", async () => {
     const { t, workspaceId } = await inObject();
-    // A keyed workspace: the switch at `keys` and the flip begun.
-    await t.run(async (ctx) => {
-      await ctx.db.insert("noteIdLayout", { paused: false, mode: "keys", updatedAt: 1, updatedBy: "test" });
-      await ctx.db.patch((await ensureCopyRow(ctx, workspaceId))._id, { keyedAt: 1 });
-    });
     const note = (n: string) => `0190a000-0000-7000-8000-00000000000${n}`;
     const adopt = (path: string, noteId: string, at: number) =>
       t.mutation(internal.functions.noteIdsKeyed.adoptKeyed, { workspaceId, path, noteId, key: idKeyFor(noteId, path), etag: `k-${noteId}`, at });
@@ -108,10 +102,6 @@ describe("background writers tell the object first", () => {
 
   test("a new note born with the access asked for it before it existed narrows nothing", async () => {
     const { t, owner, workspaceId, lookup } = await inObject();
-    await t.run(async (ctx) => {
-      await ctx.db.insert("noteIdLayout", { paused: false, mode: "keys", updatedAt: 1, updatedBy: "test" });
-      await ctx.db.patch((await ensureCopyRow(ctx, workspaceId))._id, { keyedAt: 1 });
-    });
     const path = "plans/secret.md";
     // Asked private before the note exists: it waits as a pending entry, and readers already treat the path as closed.
     expect(await t.run(async (ctx) => setAccessRow(ctx as MutationCtx, { workspaceId, path, base: "private", grantees: [], actor: { userId: owner, role: "owner" } }))).toMatchObject({ ok: true });

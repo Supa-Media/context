@@ -81,21 +81,9 @@ export async function keyedLinks(
   return f;
 }
 
-/** The keyed state: the switch at `keys`, the flip done, and every live note row named by its key with the bytes there. */
+/** The keyed state: every live note row named by its key with the bytes there. */
 async function key(t: TestConvex, ws: Id<"workspaces">, store: LinksStore): Promise<void> {
   await t.run(async (ctx) => {
-    await ctx.db.insert("noteIdLayout", { paused: false, mode: "keys", updatedAt: 1 });
-    await ctx.db.insert("noteIdCopies", {
-      workspaceId: ws,
-      status: "done",
-      runId: 1,
-      files: 0,
-      copied: 0,
-      failed: 0,
-      failures: [],
-      updatedAt: 1,
-      keyedAt: 1,
-    });
     const rows = await ctx.db.query("nodes").withIndex("by_workspace_path", (q) => q.eq("workspaceId", ws)).collect();
     for (const row of rows) {
       if (row.kind !== "file" || row.noteId === undefined) continue;

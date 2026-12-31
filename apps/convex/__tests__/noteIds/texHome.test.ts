@@ -12,27 +12,15 @@ import { internal } from "../../_generated/api";
 import type { Id } from "../../_generated/dataModel";
 import { migrate, pinnedWorld, type PinnedWorld } from "../pinnedReaders.helpers";
 import { idKeyFor } from "../../functions/lib/nodes/noteIds";
-import { ensureCopyRow } from "../../functions/lib/noteIds/state";
 import { createUser, createWorkspace, seedTreeRows } from "../fixtures.helpers";
 import { tester, type T } from "./noteIds.helpers";
 
 const NOTE = "0190a000-0000-7000-8000-0000000000aa";
 
-async function keyed(t: T, ws: Id<"workspaces">) {
-  await t.run(async (ctx) => {
-    const layout = await ctx.db.query("noteIdLayout").first();
-    if (layout === null) await ctx.db.insert("noteIdLayout", { paused: false, mode: "keys", updatedAt: 1, updatedBy: "test" });
-    else await ctx.db.patch(layout._id, { mode: "keys" });
-    const copies = await ensureCopyRow(ctx, ws);
-    await ctx.db.patch(copies._id, { keyedAt: 1 });
-  });
-}
-
 async function world(kind: "personal" | "shared") {
   const t = tester();
   const owner = await createUser(t, `tex-home-${kind}@example.com`);
   const ws = await createWorkspace(t, owner, `tex-home-${kind}`, { kind });
-  await keyed(t, ws);
   // The Tex folder, made by a note in it.
   await seedTreeRows(t, ws, [{ path: "tex/about-me.md", etag: "e1" }, { path: "projects/plan.md", etag: "e2" }]);
   return { t, ws };
@@ -93,7 +81,6 @@ describe("a group chat's home in the pinned workspace", () => {
   async function chatWorld(): Promise<PinnedWorld> {
     const w = await pinnedWorld();
     await migrate(w);
-    await keyed(w.t, w.pinned);
     await w.t.run(async (ctx) => {
       await ctx.db.insert("textGroups", { groupKey: CHAT, lastSeenAt: 1, homeWords: WORDS });
       await ctx.db.insert("textGroups", { groupKey: OTHER, lastSeenAt: 1, homeWords: "marsh-quiet-stone" });
@@ -140,7 +127,6 @@ describe("a group chat's home in the pinned workspace", () => {
     const w = await chatWorld();
     const owner = await createUser(w.t, "studio-owner@example.invalid");
     const studio = await createWorkspace(w.t, owner, "studio", { kind: "shared" });
-    await keyed(w.t, studio);
     const found = await w.t.query(internal.functions.noteIdsKeyed.notesFor, { workspaceId: studio, paths: [HOME_NOTE] });
     expect(found.texHomes).toEqual([]);
     const refused = await w.t.mutation(internal.functions.noteIdsKeyed.adoptKeyed, {

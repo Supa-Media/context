@@ -15,7 +15,6 @@ const NOT_NOTES: Record<string, string> = {
   "lib/managedEncryptionFns/walk.ts": "seals the bucket's own objects in place; the bucket stays the backup copy",
   "lib/managedProvisioningFns/targetReady.ts": "probes a new managed bucket before anything is in it",
   "lib/managedProvisioningFns/temporaryKey.ts": "probes a new managed bucket's key",
-  "lib/noteIds/deps.ts": "the path-to-id copy's HEADs, over the bucket's raw keys",
   "moveCatchUp.ts": "copies one bucket's raw objects to another during a storage move",
   "provisioning.ts": "probes a connected bucket before it holds notes",
   "vault.ts": "the autofill vault, under .context/vault, which stays in the bucket",

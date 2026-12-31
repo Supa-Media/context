@@ -1,16 +1,15 @@
 /**
- * A workspace's first binding starts it keyed (`lib/noteIds/born.ts`), a
- * managed bucket or one its owner brings, so its notes never sit on path keys.
+ * A workspace's first binding says its tree is whole (`lib/noteIds/born.ts`),
+ * for a managed bucket or one its owner brings, so it serves at once.
  *
  * Sabotage: drop the `keyIfBornEmpty` call from `storage.applyBinding` and the
- * first two cases fail (no copy row, never keyed).
+ * first two cases fail (no tree row).
  */
 
 import { describe, expect, test } from "vitest";
 import { internal } from "../../_generated/api";
 import type { Id } from "../../_generated/dataModel";
 import { managedBucketName } from "../../functions/lib/managedStorage";
-import { copyRowOf } from "../../functions/lib/noteIds/state";
 import { tester, user, type T } from "./noteIds.helpers";
 
 async function newWorkspace(t: T): Promise<{ ws: Id<"workspaces">; owner: Id<"users"> }> {
@@ -45,38 +44,31 @@ async function bind(t: T, ws: Id<"workspaces">, owner: Id<"users">, bucket: stri
   });
 }
 
+const treeOf = (t: T, ws: Id<"workspaces">) =>
+  t.run(async (ctx) => (await ctx.db.query("nodeTrees").collect()).find((tree) => tree.workspaceId === ws) ?? null);
+
 describe("a new workspace", () => {
-  test("bound to its managed bucket is keyed at once, with nothing left to flip", async () => {
+  test("bound to its managed bucket serves an empty tree at once, on built paths", async () => {
     const t = tester();
     const { ws, owner } = await newWorkspace(t);
     await bind(t, ws, owner, managedBucketName(ws));
-    expect((await t.run((ctx) => copyRowOf(ctx.db, ws)))?.keyedAt).toEqual(expect.any(Number));
-    expect(await t.run((ctx) => copyRowOf(ctx.db, ws))).toMatchObject({
-      status: "done",
-      keyedAt: expect.any(Number),
-      keyedDoneAt: expect.any(Number),
-    });
-    // Its tree serves at once: a keyed workspace is never swept, so nothing else would make it ready.
-    const tree = await t.run(async (ctx) => (await ctx.db.query("nodeTrees").collect()).find((tree) => tree.workspaceId === ws) ?? null);
-    expect(tree?.status).toBe("ready");
-    // And it builds its paths from parents from the start: there is nothing for the flip to walk.
-    expect(tree?.paths).toBe("built");
+    expect(await treeOf(t, ws)).toMatchObject({ status: "ready", paths: "built" });
   });
 
-  test("bound to a bucket its owner brings is keyed at once too: files already there are not picked up", async () => {
+  test("bound to a bucket its owner brings does too: files already there are not picked up", async () => {
     const t = tester();
     const { ws, owner } = await newWorkspace(t);
     await bind(t, ws, owner, "owners-own-bucket");
-    expect((await t.run((ctx) => copyRowOf(ctx.db, ws)))?.keyedAt).toEqual(expect.any(Number));
+    expect(await treeOf(t, ws)).toMatchObject({ status: "ready", paths: "built" });
   });
 
-  test("that already has tree rows is not marked keyed: they may be unkeyed", async () => {
+  test("that already has tree rows is not called whole", async () => {
     const t = tester();
     const { ws, owner } = await newWorkspace(t);
     await t.run(async (ctx) => {
       await ctx.db.insert("nodes", { workspaceId: ws, path: "inbox", name: "inbox", kind: "folder", observedAt: 1 });
     });
     await bind(t, ws, owner, managedBucketName(ws));
-    expect((await t.run((ctx) => copyRowOf(ctx.db, ws)))?.keyedAt).toBeUndefined();
+    expect(await treeOf(t, ws)).toBeNull();
   });
 });
