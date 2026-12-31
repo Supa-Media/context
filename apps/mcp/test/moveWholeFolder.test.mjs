@@ -36,11 +36,11 @@ const SET_ROWS = [
   { token: "row-archive", kind: "folder", path: "archive", base: "team", grantees: [] },
 ];
 
-function objectStore() {
+function objectStore(baseRows = ROWS) {
   const { sql, transact } = durableSqlite();
   const rows = workspaceRows(sql);
   rows.pinWorkspace(WS);
-  rows.put(ROWS);
+  rows.put(baseRows);
   const access = workspaceAccess(sql);
   const mirror = mirrorOutbox(sql);
   const store = {
@@ -425,6 +425,8 @@ test("a hidden destination folder holding a visible note is split: hidden rows a
   assert.equal(pathOf(store, "row-arch-visible"), "archive/projects/pack/sub/v.md");
   assert.equal(pathOf(store, "row-arch-sub"), "archive/projects/pack/sub (2)");
   assert.equal(pathOf(store, "row-arch-hidden"), "archive/projects/pack/sub (2)/h.md");
+  // The restored visible note's move is carried for forwarding, so its old links stay on the visible path.
+  assert.ok(answer.carriedMoves.some((move) => move.from === "archive/projects/pack/sub (2)/v.md" && move.to === "archive/projects/pack/sub/v.md"));
   const after = store.access.set();
   const live = store.access.liveOf();
   const rules = renderAccess(withChatSeal(after.rows.map((row) => ({ ...toAccessRow(row), path: live(row) ?? row.path }))), "member");
@@ -476,4 +478,80 @@ test("a carried hidden row keeps its inherited private access after its ancestor
   // The mirror is told to pin the carried row so Convex readers keep it private too.
   const pins = queued(mirror).filter((change) => change.op === "narrowBases").flatMap((change) => change.record.rows);
   assert.ok(pins.some((pin) => pin.rowId === "row-secret-hidden" && pin.base === "private"));
+});
+
+
+test("a hidden case-folded note at the archive destination is displaced aside and the visible note lands plain", async () => {
+  const { store } = objectStore();
+  const HIDDEN_TWIN = "0190aaaa-0000-7000-8000-0000000001a2";
+  store.rows.put([
+    { id: "row-projects", path: "projects", kind: "folder", at: 1 },
+    { id: "row-projects-a", noteId: VISIBLE, path: "projects/a.md", kind: "file", storageKey: "notes/a.md", etag: "e-a", at: 1 },
+    { id: "row-archive", path: "archive", kind: "folder", role: "archive", at: 1 },
+    { id: "row-arch-projects", path: "archive/projects", kind: "folder", at: 1 },
+    { id: "row-arch-hidden", noteId: HIDDEN_TWIN, path: "archive/projects/A.md", kind: "file", storageKey: "notes/A.md", etag: "e-A", at: 1 },
+  ]);
+  const set = setOf(5, [
+    { token: "row-projects", kind: "folder", path: "projects", base: "team", grantees: [] },
+    { token: "row-archive", kind: "folder", path: "archive", base: "team", grantees: [] },
+    { token: HIDDEN_TWIN, kind: "file", path: "archive/projects/A.md", base: "private", grantees: [] },
+  ]);
+  await push(store, set);
+
+  const answer = await (await callMove(store, {
+    from: "projects/a.md",
+    archive: { root: "archive", roots: ["archive"] },
+    ...TEAM,
+    wholeFolder: true,
+    userId: "user_1",
+  })).json();
+
+  assert.equal(answer.ok, true, JSON.stringify(answer));
+  assert.equal(pathOf(store, "row-projects-a"), "archive/projects/a.md");
+  assert.equal(pathOf(store, "row-arch-hidden"), "archive/projects/A (2).md");
+  const after = store.access.set();
+  const live = store.access.liveOf();
+  const rules = renderAccess(withChatSeal(after.rows.map((row) => ({ ...toAccessRow(row), path: live(row) ?? row.path }))), "member");
+  assert.equal(effectiveVisibility("archive/projects/a.md", rules.rules, rules.overrides), "team");
+  assert.equal(effectiveVisibility("archive/projects/A (2).md", rules.rules, rules.overrides), "private");
+});
+
+test("a seen-empty source folder on a split hidden destination lands at the clean numbered name and carries the restore move", async () => {
+  const { store } = objectStore([]);
+  const HIDDEN_DEST = "0190aaaa-0000-7000-8000-0000000001b1";
+  const HIDDEN_SRC = "0190aaaa-0000-7000-8000-0000000001b2";
+  const VISIBLE_SUB = "0190aaaa-0000-7000-8000-0000000001b3";
+  store.rows.put([
+    { id: "row-projects", path: "projects", kind: "folder", at: 1 },
+    { id: "row-src", path: "projects/pack", kind: "folder", at: 1 },
+    { id: "row-src-sub", path: "projects/pack/sub", kind: "folder", at: 1 },
+    { id: "row-src-hidden", noteId: HIDDEN_SRC, path: "projects/pack/sub/h.md", kind: "file", storageKey: "notes/h.md", etag: "e-h", at: 1 },
+    { id: "row-archive", path: "archive", kind: "folder", role: "archive", at: 1 },
+    { id: "row-arch-projects", path: "archive/projects", kind: "folder", at: 1 },
+    { id: "row-arch-src", path: "archive/projects/pack", kind: "folder", at: 1 },
+    { id: "row-arch-sub", noteId: HIDDEN_DEST, path: "archive/projects/pack/sub", kind: "folder", at: 1 },
+    { id: "row-arch-visible", noteId: VISIBLE_SUB, path: "archive/projects/pack/sub/v.md", kind: "file", storageKey: "notes/v.md", etag: "e-v", at: 1 },
+  ]);
+  const set = setOf(5, [
+    { token: "row-projects", kind: "folder", path: "projects", base: "team", grantees: [] },
+    { token: "row-archive", kind: "folder", path: "archive", base: "team", grantees: [] },
+    { token: HIDDEN_DEST, kind: "folder", path: "archive/projects/pack/sub", base: "private", grantees: [] },
+    { token: VISIBLE_SUB, kind: "file", path: "archive/projects/pack/sub/v.md", base: "team", grantees: [] },
+    { token: HIDDEN_SRC, kind: "file", path: "projects/pack/sub/h.md", base: "private", grantees: [] },
+  ]);
+  await push(store, set);
+
+  const answer = await (await callMove(store, {
+    from: "projects/pack",
+    archive: { root: "archive", roots: ["archive"], merge: true },
+    ...TEAM,
+    wholeFolder: true,
+    userId: "user_1",
+  })).json();
+
+  assert.equal(answer.ok, true, JSON.stringify(answer));
+  assert.equal(pathOf(store, "row-src-sub"), "archive/projects/pack/sub (2)");
+  assert.equal(pathOf(store, "row-src-hidden"), "archive/projects/pack/sub (2)/h.md");
+  assert.equal(pathOf(store, "row-arch-visible"), "archive/projects/pack/sub/v.md");
+  assert.ok(answer.carriedMoves.some((move) => move.from === "archive/projects/pack/sub (3)/v.md" && move.to === "archive/projects/pack/sub/v.md"));
 });

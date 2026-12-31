@@ -119,6 +119,9 @@ describe("whole-folder archive split, forwarding and rollback", () => {
     expect(await liveAt(f, "9-archive/1-projects/pack/sub/child/s0.md")).toBe(true);
     expect(await liveAt(f, "9-archive/1-projects/pack/sub/child/c0.md")).toBe(true);
     expect(await liveAt(f, "9-archive/1-projects/pack/sub/child (2)/s0.md")).toBe(false);
+    // Old links to the restored visible note stay on its own path, not the hidden aside.
+    const ledger = await readForwarding(f.store);
+    expect(forwardPath(ledger, "9-archive/1-projects/pack/sub/child/c0.md")).toBe("9-archive/1-projects/pack/sub/child/c0.md");
   });
 
   test("an over-cap visible arrival's forwarding follows the hidden displacement and stays the visible path", async () => {

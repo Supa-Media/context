@@ -85,6 +85,25 @@ async function childFiles(f: Fixture, folder: string, count: number, prefix: str
   });
 }
 
+async function namedFile(f: Fixture, folder: string, name: string, base: number) {
+  await f.t.run(async (ctx) => {
+    const parent = (await ctx.db.query("nodes").withIndex("by_workspace_path", (q) => q.eq("workspaceId", f.ws).eq("path", folder)).collect())
+      .find((row) => row.goneAt === undefined && row.kind === "folder");
+    if (parent === undefined) throw new Error(`no folder ${folder}`);
+    await ctx.db.insert("nodes", {
+      workspaceId: f.ws,
+      noteId: NOTE_ID(base),
+      path: `${folder}/${name}`,
+      parentId: parent._id,
+      name,
+      kind: "file",
+      etag: "e",
+      observedAt: 1,
+      storageKey: `notes/${NOTE_ID(base)}.md`,
+    });
+  });
+}
+
 function archiveIn(f: Fixture) {
   const args = { workspaceId: f.ws, scope: TEAM.scope, operation: { kind: "archive" as const } };
   attachQueueMove(f.ctx, args, f.store, f.store);
@@ -307,5 +326,155 @@ describe("Sensitive 333dd6e0 review fixes", () => {
     expect(await liveAt(f, "1-projects/big/n0.md")).toBe(true);
     expect(await liveAt(f, "3-resources/big")).toBe(false);
     expect(await f.t.run(async (ctx) => await ctx.db.get(opened.batchId!))).toBeNull();
+  });
+
+  test("numbering a visible arrival skips a hidden case-folded twin by displacing it aside, keeping the visible note team-visible", async () => {
+    const f = await keyedFixture();
+    await withArchiveFolder(f);
+    await bigFolder(f, "1-projects/pack", 0, 1000);
+    await namedFile(f, "1-projects/pack", "a0.md", 1100);
+    await bigFolder(f, "9-archive/1-projects/pack", 0, 3000);
+    await namedFile(f, "9-archive/1-projects/pack", "a0.md", 3100);
+    await namedFile(f, "9-archive/1-projects/pack", "A0 (2).md", 3200);
+    await setVisibility(f.store, { path: "9-archive/1-projects/pack/A0 (2).md", visibility: "private" });
+    const access = (path: string, kind: "folder" | "note", tier: "private" | "team") =>
+      f.t.mutation(internal.functions.nodesAccess.consoleAccess, { workspaceId: f.ws, actorUserId: f.ownerId, path, kind, tier });
+    await access("9-archive", "folder", "team");
+    await access("9-archive/1-projects/pack/a0.md", "note", "team");
+    await access("9-archive/1-projects/pack/A0 (2).md", "note", "private");
+    const archive = archiveIn(f);
+
+    const made = await archive("1-projects/pack");
+
+    expect(made.paths).toContain("9-archive/1-projects/pack/a0 (2).md");
+    expect(await liveAt(f, "9-archive/1-projects/pack/a0 (2).md")).toBe(true);
+    expect(await liveAt(f, "9-archive/1-projects/pack/A0 (2).md")).toBe(false);
+    expect(await liveAt(f, "9-archive/1-projects/pack/A0 (2) (2).md")).toBe(true);
+    const { judged } = await rowsJudged(f);
+    expect(canSee("9-archive/1-projects/pack/a0 (2).md", "team", judged.rules, judged.overrides, new Set())).toBe(true);
+    expect(canSee("9-archive/1-projects/pack/A0 (2) (2).md", "team", judged.rules, judged.overrides, new Set())).toBe(false);
+  });
+
+  test("a displaced hidden destination takes an aside that does not fold onto a visible arrival planned in the same merge", async () => {
+    for (const names of [["Secret0 (2).md", "Secret0.md"], ["Secret0.md", "secret0 (2).md"]]) {
+      const f = await keyedFixture();
+      await withArchiveFolder(f);
+      await bigFolder(f, "1-projects/pack", 0, 1000);
+      for (const [index, name] of names.entries()) await namedFile(f, "1-projects/pack", name, 1100 + index);
+      await bigFolder(f, "9-archive/1-projects/pack", 0, 3000);
+      await namedFile(f, "9-archive/1-projects/pack", "secret0.md", 3100);
+      await setVisibility(f.store, { path: "9-archive/1-projects/pack/secret0.md", visibility: "private" });
+      const access = (path: string, kind: "folder" | "note", tier: "private" | "team") =>
+        f.t.mutation(internal.functions.nodesAccess.consoleAccess, { workspaceId: f.ws, actorUserId: f.ownerId, path, kind, tier });
+      await access("9-archive", "folder", "team");
+      await access("9-archive/1-projects/pack/secret0.md", "note", "private");
+      const archive = archiveIn(f);
+
+      const made = await archive("1-projects/pack");
+
+      expect(made.paths).toContain(`9-archive/1-projects/pack/${names[0]}`);
+      expect(made.paths).toContain(`9-archive/1-projects/pack/${names[1]}`);
+      expect(await liveAt(f, `9-archive/1-projects/pack/${names[0]}`)).toBe(true);
+      expect(await liveAt(f, `9-archive/1-projects/pack/${names[1]}`)).toBe(true);
+      expect(await liveAt(f, "9-archive/1-projects/pack/secret0.md")).toBe(false);
+      expect(await liveAt(f, "9-archive/1-projects/pack/secret0 (3).md")).toBe(true);
+      const { judged } = await rowsJudged(f);
+      for (const name of names) {
+        expect(canSee(`9-archive/1-projects/pack/${name}`, "team", judged.rules, judged.overrides, new Set())).toBe(true);
+      }
+      expect(canSee("9-archive/1-projects/pack/secret0 (3).md", "team", judged.rules, judged.overrides, new Set())).toBe(false);
+    }
+  });
+
+  test("a hidden source folder holding visible content beside a hidden case twin displaces the twin and lands at its plain name", async () => {
+    const f = await keyedFixture();
+    await withArchiveFolder(f);
+    await bigFolder(f, "1-projects/pack", 0, 1000);
+    await childFolder(f, "1-projects/pack/secret", 0, 1100);
+    await childFiles(f, "1-projects/pack/secret", 1, "n", 1200);
+    await bigFolder(f, "9-archive/1-projects/pack", 0, 3000);
+    await childFolder(f, "9-archive/1-projects/pack/Secret", 1, 3100);
+    await setFolderVisibility(f.store, { path: "1-projects/pack/secret", visibility: "private" });
+    await setVisibility(f.store, { path: "1-projects/pack/secret/n0.md", visibility: "team" });
+    await setFolderVisibility(f.store, { path: "9-archive/1-projects/pack/Secret", visibility: "private" });
+    const access = (path: string, kind: "folder" | "note", tier: "private" | "team") =>
+      f.t.mutation(internal.functions.nodesAccess.consoleAccess, { workspaceId: f.ws, actorUserId: f.ownerId, path, kind, tier });
+    await access("9-archive", "folder", "team");
+    await access("1-projects/pack/secret", "folder", "private");
+    await access("1-projects/pack/secret/n0.md", "note", "team");
+    await access("9-archive/1-projects/pack/Secret", "folder", "private");
+    const archive = archiveIn(f);
+
+    const made = await archive("1-projects/pack");
+
+    expect(made.paths).toContain("9-archive/1-projects/pack/secret");
+    expect(made.paths).not.toContain("9-archive/1-projects/pack/secret (2)");
+    expect(await liveAt(f, "9-archive/1-projects/pack/secret/n0.md")).toBe(true);
+    expect(await liveAt(f, "9-archive/1-projects/pack/secret (2)/n0.md")).toBe(false);
+  });
+
+  test("the watchdog rollback refreshes the access snapshot so a private folder back at its old path stays private", async () => {
+    const f = await keyedFixture();
+    await bigFolder(f, "1-projects/vault", 1, 1000);
+    await f.t.mutation(internal.functions.nodesAccess.consoleAccess, { workspaceId: f.ws, actorUserId: f.ownerId, path: "1-projects/vault", kind: "folder", tier: "private" });
+    const now = Date.now();
+    const plan = [{ from: "1-projects/vault", to: "3-resources/vault", kind: "folder" as const, internal: false, rootSeen: true, rows: 2, tooLarge: false }];
+    const opened = await f.t.mutation(internal.functions.nodesAccess.narrowMoves, {
+      workspaceId: f.ws,
+      moves: [],
+      owner: true,
+      names: [],
+      check: true,
+      openBatch: { from: plan[0]!.from, to: plan[0]!.to, scope: "private", grantedNames: [], now, moves: plan },
+    });
+    if (opened.batchId === null) throw new Error("expected a durable batch record");
+    const etag = await f.t.query(internal.functions.nodesAccess.privacyEtagNow, { workspaceId: f.ws });
+    await f.t.mutation(internal.functions.nodeRowMoves.rowMoveBatch, {
+      workspaceId: f.ws,
+      moves: [{ from: plan[0]!.from, to: plan[0]!.to }],
+      privacyEtag: etag,
+      now,
+      batch: { id: opened.batchId, index: 0, count: 1 },
+    });
+    expect(await liveAt(f, "3-resources/vault/n0.md")).toBe(true);
+    for (let step = 0; step < 10; step += 1) {
+      const page = await f.t.mutation(internal.functions.nodeRowMoves.rowMovePage, { id: opened.batchId });
+      if (page.state === "done" || page.state === "gone") break;
+    }
+
+    expect(await liveAt(f, "1-projects/vault/n0.md")).toBe(true);
+    const { rows, judged } = await rowsJudged(f);
+    expect(rows.some((row) => row.path === "1-projects/vault" && row.base === "private")).toBe(true);
+    expect(rows.some((row) => row.path === "3-resources/vault")).toBe(false);
+    expect(canSee("1-projects/vault", "team", judged.rules, judged.overrides, new Set())).toBe(false);
+    expect(canSee("1-projects/vault/n0.md", "team", judged.rules, judged.overrides, new Set())).toBe(false);
+  });
+
+  test("a seen-empty visible source folder on a split hidden destination lands at the clean numbered name", async () => {
+    const f = await keyedFixture();
+    await withArchiveFolder(f);
+    await bigFolder(f, "1-projects/pack", 0, 1000);
+    await childFolder(f, "1-projects/pack/sub", 0, 1100);
+    await childFiles(f, "1-projects/pack/sub", 1, "h", 1200);
+    await bigFolder(f, "9-archive/1-projects/pack", 0, 3000);
+    await childFolder(f, "9-archive/1-projects/pack/sub", 0, 3100);
+    await childFiles(f, "9-archive/1-projects/pack/sub", 1, "v", 3200);
+    await setFolderVisibility(f.store, { path: "9-archive/1-projects/pack/sub", visibility: "private" });
+    await setVisibility(f.store, { path: "9-archive/1-projects/pack/sub/v0.md", visibility: "team" });
+    await setVisibility(f.store, { path: "1-projects/pack/sub/h0.md", visibility: "private" });
+    const access = (path: string, kind: "folder" | "note", tier: "private" | "team") =>
+      f.t.mutation(internal.functions.nodesAccess.consoleAccess, { workspaceId: f.ws, actorUserId: f.ownerId, path, kind, tier });
+    await access("9-archive", "folder", "team");
+    await access("9-archive/1-projects/pack/sub", "folder", "private");
+    await access("9-archive/1-projects/pack/sub/v0.md", "note", "team");
+    await access("1-projects/pack/sub/h0.md", "note", "private");
+    const archive = archiveIn(f);
+
+    const made = await archive("1-projects/pack");
+
+    expect(made.paths).toContain("9-archive/1-projects/pack/sub (2)");
+    expect(made.paths).not.toContain("9-archive/1-projects/pack/sub (3)");
+    expect(await liveAt(f, "9-archive/1-projects/pack/sub/v0.md")).toBe(true);
+    expect(await liveAt(f, "9-archive/1-projects/pack/sub (2)/h0.md")).toBe(true);
   });
 });

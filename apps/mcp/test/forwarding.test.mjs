@@ -294,6 +294,18 @@ export async function runForwardingChecks(check) {
     );
   }
 
+  {
+    // A split hidden destination displaces its hidden folder aside, then restores visible content to its own path.
+    const state = record(EMPTY, [
+      { from: "4-archive/pack/sub", to: "4-archive/pack/sub (2)", kind: "folder" },
+      { from: "4-archive/pack/sub (2)/child", to: "4-archive/pack/sub/child", kind: "folder" },
+    ], 1);
+    check(
+      "a visible note restored to where it started forwards to itself, not the hidden aside",
+      forwardPath(state, "4-archive/pack/sub/child/c0.md") === "4-archive/pack/sub/child/c0.md"
+    );
+  }
+
   /* -- parsing is total --------------------------------------------------- */
 
   {

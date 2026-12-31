@@ -303,6 +303,8 @@ async function rollbackBatchPage(ctx: MutationCtx, move: Doc<"rowMoves">): Promi
     const index = batch.reverseIndex ?? Math.max(0, batch.committed - 1);
     const undo = batch.undoByMove[index] ?? [];
     if (undo.length > 0) await undoBatchNarrowing(ctx, move.workspaceId, undo as NarrowUndo[]);
+    // The reverse move carried access rows back: refresh the snapshot and version whatever narrowing was undone.
+    await refreshSnapshot(ctx, move.workspaceId);
     const committed = Math.max(0, batch.committed - 1);
     if (committed === 0) {
       await ctx.db.delete(move._id);
@@ -346,7 +348,6 @@ async function rollbackBatchPage(ctx: MutationCtx, move: Doc<"rowMoves">): Promi
     chunk: { scope: "private", grantedNames: [] },
     wholeFolder: true,
     now: Date.now(),
-    skipAccessRefresh: true,
   });
   if (!answer.ok) {
     console.error(JSON.stringify({ event: "rowMoveBatch.rollback_failed", workspaceId: move.workspaceId, reason: answer.reason }));
@@ -360,6 +361,9 @@ async function rollbackBatchPage(ctx: MutationCtx, move: Doc<"rowMoves">): Promi
   }
   const undo = batch.undoByMove[index] ?? [];
   if (undo.length > 0) await undoBatchNarrowing(ctx, move.workspaceId, undo as NarrowUndo[]);
+  // Even with no narrowing to undo, the reversed rows carry their own access records back: rebuild or bump the
+  // snapshot so readers judge them at the restored path, not at the rolled-back destination.
+  await refreshSnapshot(ctx, move.workspaceId);
   const nextCommitted = committed - 1;
   if (nextCommitted === 0) {
     await ctx.db.delete(move._id);

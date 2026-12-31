@@ -191,28 +191,77 @@ async function planWholeArchive(
   };
   const twinVisible = async (twin: { path: string; kind: "file" | "folder" }) =>
     visibleAt(twin.path) || (twin.kind === "folder" && (await hasVisibleInside(twin.path)));
-  const freeNumbered = async (at: string, avoidVisibleFolds = false): Promise<string | null> => {
+  // Paths a caller-visible arrival is to take (including restored visible content): no hidden row may be moved
+  // aside or numbered onto one, exactly or by case fold, and a numbered visible arrival keeps the name a clean
+  // folder would give it.
+  const protectedFolds = new Set<string>();
+  const reservedVisibleFolds = new Set<string>();
+  const protectVisiblePath = (path: string) => {
+    const folded = foldPath(path);
+    protectedFolds.add(folded);
+    reservedVisibleFolds.add(folded);
+  };
+  /** A numbered name for a hidden row moved aside or numbered: clear of live rows, plans and visible folds. */
+  const hiddenAsideName = async (at: string): Promise<string | null> => {
     for (let n = 2; n <= 100; n += 1) {
       const candidate = numberedPath(at, n);
       if (reserved.has(candidate)) continue;
+      const folded = foldPath(candidate);
+      if (protectedFolds.has(folded) || reservedVisibleFolds.has(folded)) continue;
       if ((await destKind(candidate)) !== null) continue;
-      if (avoidVisibleFolds) {
-        let foldedTwin = false;
-        for (const twin of await caseTwinEntries(candidate)) {
-          if (await twinVisible(twin)) {
-            foldedTwin = true;
-            break;
-          }
-        }
-        if (foldedTwin) continue;
-      }
+      if ((await caseTwinEntries(candidate)).length > 0) continue;
       return candidate;
     }
     return null;
   };
+  /** The first numbered name a visible arrival takes against visible rows only, ignoring hidden occupancy. */
+  const visibleNumberedTarget = async (at: string): Promise<string | null> => {
+    for (let n = 2; n <= 100; n += 1) {
+      const candidate = numberedPath(at, n);
+      if (reservedVisibleFolds.has(foldPath(candidate))) continue;
+      const exact = await destKind(candidate);
+      if (exact !== null && (visibleAt(candidate) || (exact === "folder" && (await hasVisibleInside(candidate))))) continue;
+      return candidate;
+    }
+    return null;
+  };
+  /** Move a hidden row standing exactly at `path`, and hidden case-folded twins of it, aside. */
+  const displaceHiddenAt = async (path: string): Promise<void> => {
+    if ((await destKind(path)) !== null && !(await (async () => {
+      const kind = await destKind(path);
+      return kind !== null && (visibleAt(path) || (kind === "folder" && (await hasVisibleInside(path))));
+    })())) {
+      const apart = await hiddenAsideName(path);
+      if (apart === null) throw new Error("no free name in the archive");
+      add(path, apart, false, false);
+      hiddenDisplaced.add(path);
+    }
+    for (const twin of await caseTwinEntries(path)) {
+      if (await twinVisible(twin)) continue;
+      const apart = await hiddenAsideName(twin.path);
+      if (apart === null) throw new Error("no free name in the archive");
+      add(twin.path, apart, false, false);
+      hiddenDisplaced.add(twin.path);
+    }
+  };
   const add = (from: string, to: string, visible: boolean, shown: boolean) => {
     moves.push({ from, to, visible, shown });
     reserved.add(to);
+    if (visible || shown) protectVisiblePath(to);
+  };
+  const numberVisibleArrival = async (from: string, at: string, visible: boolean, shown: boolean): Promise<void> => {
+    const free = await visibleNumberedTarget(at);
+    if (free === null) throw new Error("no free name in the archive");
+    protectVisiblePath(free);
+    await displaceHiddenAt(free);
+    add(from, free, visible, shown);
+  };
+  const placeChildren = async (from: string, to: string, depth: number): Promise<void> => {
+    const entries = await childEntries(store, from);
+    // Protect the names the source children would land at, so a hidden aside chosen while planning one cannot
+    // take a folded name another visible child is about to land at.
+    for (const entry of entries) protectVisiblePath(`${to}/${entry.name}`);
+    for (const entry of entries) await place(`${from}/${entry.name}`, `${to}/${entry.name}`, depth + 1, entry.kind);
   };
   /**
    * A hidden destination folder holding visible content (`to`, `there === "folder"`, not visible itself, with some
@@ -228,6 +277,7 @@ async function planWholeArchive(
         const asidePath = `${asideFolder}/${name}`;
         if (visibleAt(orig)) {
           // A visible row, or a visible folder with its whole subtree, returns to its original path.
+          protectVisiblePath(orig);
           add(asidePath, orig, false, false);
           restored.set(orig, kind);
         } else if (kind === "folder" && (await hasVisibleInside(orig))) {
@@ -259,24 +309,26 @@ async function planWholeArchive(
         (await kindAt(store, to)) === "folder" &&
         (await hasVisibleInside(from))
       ) {
-        for (const entry of await childEntries(store, from)) {
-          await place(`${from}/${entry.name}`, `${to}/${entry.name}`, depth + 1, entry.kind);
-        }
+        await placeChildren(from, to, depth);
         return;
       }
-      const free = await freeNumbered(to, !srcVisible);
-      if (free === null) throw new Error("no free name in the archive");
-      add(from, free, srcVisible, srcShown);
+      if (srcShown) {
+        await numberVisibleArrival(from, to, srcVisible, srcShown);
+      } else {
+        const free = await hiddenAsideName(to);
+        if (free === null) throw new Error("no free name in the archive");
+        add(from, free, srcVisible, srcShown);
+      }
       return;
     }
     // Case-folded twins share one note override when rendered (`overrideFor`): a hidden item may never land beside a
-    // visible twin, nor a visible move beside a hidden one. Hidden moves take a number; hidden twins at a visible
-    // destination move aside before the visible move lands plain.
+    // visible twin, nor visible content beside a hidden one. A visible arrival (including a hidden folder carrying
+    // visible content, `srcShown`) moves hidden twins aside and lands at its plain name; a hidden item numbers.
     const twins = await caseTwinEntries(to);
-    if (srcVisible) {
+    if (srcShown) {
       for (const twin of twins) {
         if (await twinVisible(twin)) continue;
-        const apart = await freeNumbered(twin.path, true);
+        const apart = await hiddenAsideName(twin.path);
         if (apart === null) throw new Error("no free name in the archive");
         add(twin.path, apart, false, false);
         hiddenDisplaced.add(twin.path);
@@ -284,8 +336,8 @@ async function planWholeArchive(
     }
     const there = await destKind(to);
     if (there === null) {
-      if (!srcVisible && twins.length > 0) {
-        const free = await freeNumbered(to, true);
+      if (!srcShown && twins.length > 0) {
+        const free = await hiddenAsideName(to);
         if (free === null) throw new Error("no free name in the archive");
         add(from, free, srcVisible, srcShown);
         return;
@@ -297,23 +349,30 @@ async function planWholeArchive(
     // A hidden destination folder holding visible content is split: hidden rows aside, visible content kept at its
     // path. It is then a visible folder for the source to merge into, as it would be with the hidden rows absent.
     if (srcShown && !thereVisible && there === "folder" && (await hasVisibleInside(to))) {
-      const aside = await freeNumbered(to, true);
+      const mergeSource = here === "folder" && (await hasVisibleInside(from));
+      let visibleTarget: string | null = null;
+      if (mergeSource) {
+        protectVisiblePath(to);
+      } else {
+        visibleTarget = await visibleNumberedTarget(to);
+        if (visibleTarget === null) throw new Error("no free name in the archive");
+        protectVisiblePath(visibleTarget);
+      }
+      const aside = await hiddenAsideName(to);
       if (aside === null) throw new Error("no free name in the archive");
       await splitHiddenFolder(to, aside);
-      if (here === "folder" && (await hasVisibleInside(from))) {
-        for (const entry of await childEntries(store, from)) {
-          await place(`${from}/${entry.name}`, `${to}/${entry.name}`, depth + 1, entry.kind);
-        }
+      if (mergeSource) {
+        await placeChildren(from, to, depth);
         return;
       }
-      const free = await freeNumbered(to, !srcVisible);
-      if (free === null) throw new Error("no free name in the archive");
-      add(from, free, srcVisible, srcShown);
+      await displaceHiddenAt(visibleTarget!);
+      add(from, visibleTarget!, srcVisible, srcShown);
       return;
     }
     // A hidden row already at the name takes a number, so the visible one lands as it would with nothing there.
     if (srcShown && !thereVisible) {
-      const aside = await freeNumbered(to, true);
+      protectVisiblePath(to);
+      const aside = await hiddenAsideName(to);
       if (aside === null) throw new Error("no free name in the archive");
       add(to, aside, false, false);
       add(from, to, srcVisible, srcShown);
@@ -323,15 +382,17 @@ async function planWholeArchive(
       // A folder with visible content merges into the one there; one the caller sees as empty (even one holding only
       // hidden rows) takes a numbered name, as it does in the workspace object, and never merges hidden rows into it.
       if (await hasVisibleInside(from)) {
-        for (const entry of await childEntries(store, from)) {
-          await place(`${from}/${entry.name}`, `${to}/${entry.name}`, depth + 1, entry.kind);
-        }
+        await placeChildren(from, to, depth);
         return;
       }
     }
-    const free = await freeNumbered(to, !srcVisible);
-    if (free === null) throw new Error("no free name in the archive");
-    add(from, free, srcVisible, srcShown);
+    if (srcShown) {
+      await numberVisibleArrival(from, to, srcVisible, srcShown);
+    } else {
+      const free = await hiddenAsideName(to);
+      if (free === null) throw new Error("no free name in the archive");
+      add(from, free, srcVisible, srcShown);
+    }
   };
   await place(path, destination, 0);
   return moves;

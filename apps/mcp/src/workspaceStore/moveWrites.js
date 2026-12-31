@@ -107,7 +107,10 @@ export function move(ctx, body) {
   // The only hidden place a move may name is the old copies; the trash has its own op.
   if (trash && !body.to.startsWith(`${OLD_COPIES_ROOT}/`)) throw new WriteOpRefused("a hidden move goes among the old copies");
   const judge = judgeOf(ctx, body);
-  const ops = treeOps(ctx.sql);
+  // A folder carrying its own access record stays when a move empties it: a tombstone would leave that rule at the
+  // stored path, hiding whatever later stands there (a split's restored visible folder).
+  const folderTokens = new Set((ctx.access?.set()?.rows ?? []).filter((row) => row.kind === "folder").map((row) => row.token));
+  const ops = treeOps(ctx.sql, { keepsFolder: (row) => row.kind === "folder" && folderTokens.has(row.note_id ?? row.id) });
   return archiving ? archiveTo(ctx, body, judge, ops) : moveTo(ctx, body, body.to, judge, ops, trash);
 }
 
@@ -145,22 +148,46 @@ function archiveTo(ctx, body, judge, ops) {
   let displacedRules = false;
   // With whole-folder moves a hidden row already holding the destination's root name takes a number, so the visible
   // one lands where it would with nothing there (`planWholeArchive` does the same in the control plane).
+  if (body.wholeFolder === true) {
+    // A hidden case-folded twin at the name (`a.md` beside hidden `A.md`) folds its override onto the visible
+    // destination: move it aside too, before the visible arrival is judged.
+    const foldedHidden = caseTwinRows(ctx.sql, first).filter((twin) => !sees(twin.path));
+    const foldedAsides = [];
+    for (const twin of foldedHidden) {
+      const aside = firstFreeArchiveName(ctx, twin.path);
+      if (aside === null) return answerOnly("TAKEN");
+      foldedAsides.push({ twin, aside });
+    }
+    for (const { twin, aside } of foldedAsides) {
+      const carried = carryChild(ctx, body, twin.path, aside, ops);
+      if (carried.answer?.ok !== true) return carried;
+      displaced.push(...(carried.changes ?? (carried.change ? [carried.change] : [])));
+      carriedMoves.push({ from: twin.path, to: aside, kind: twin.kind === "folder" ? "folder" : "note" });
+      displacedRules = displacedRules || carried.rules === true;
+      refresh();
+    }
+  }
   if (body.wholeFolder === true && ctx.lookupLive(first) !== null && !sees(first)) {
-    const aside = firstFreeArchiveName(ctx, first);
-    if (aside === null) return answerOnly("TAKEN");
     const held = ctx.lookupLive(first);
     const hiddenKind = held?.kind === "folder" ? "folder" : "note";
     // A hidden folder holding visible content keeps that content at its path: its hidden rows move aside and its
     // visible children return. Distinguishing it by the caller's own sight keeps hidden items from changing the answer.
     const layout = held?.kind === "folder" ? visibleLayout(ctx.sql, first, sees) : [];
+    const splits = layoutHasVisible(layout);
+    // When the source will take a numbered name (a note, or a folder the caller sees as empty), the hidden aside
+    // must not consume the number the visible arrival takes as it would with nothing hidden there.
+    const willMerge = body.archive.merge === true && source.kind === "folder" && hasVisibleInside(ctx.sql, body.from, sees);
+    const visibleTarget = splits && !willMerge ? firstFreeVisibleNumbered(ctx.sql, first, sees) : null;
+    const aside = firstFreeArchiveName(ctx, first, visibleTarget === null ? null : new Set([foldPath(visibleTarget)]));
+    if (aside === null) return answerOnly("TAKEN");
     const carried = carryChild(ctx, body, first, aside, ops);
     if (carried.answer?.ok !== true) return carried;
     displaced.push(...(carried.changes ?? (carried.change ? [carried.change] : [])));
     carriedMoves.push({ from: first, to: aside, kind: hiddenKind });
-    displacedRules = carried.rules === true;
+    displacedRules = displacedRules || carried.rules === true;
     refresh();
-    if (layoutHasVisible(layout)) {
-      const env = { changes: displaced, refresh, rules: displacedRules };
+    if (splits) {
+      const env = { changes: displaced, refresh, rules: displacedRules, carriedMoves };
       restoreVisibleLayout(ctx, body, layout, first, aside, ops, env);
       displacedRules = env.rules;
       refresh();
@@ -215,9 +242,10 @@ function archiveTo(ctx, body, judge, ops) {
 }
 
 /** The first free numbered name after `path` in Archive, as a hidden row is moved aside. */
-function firstFreeArchiveName(ctx, path) {
+function firstFreeArchiveName(ctx, path, avoidFolded = null) {
   for (let n = 2; n <= ARCHIVE_NAMES; n += 1) {
     const candidate = numbered(path, n);
+    if (avoidFolded !== null && avoidFolded.has(foldPath(candidate))) continue;
     if (liveUnder(ctx.sql, candidate).length === 0) return candidate;
   }
   return null;
@@ -242,6 +270,28 @@ function childrenOf(sql, folder) {
 /** Whether a caller who sees `folder` or not still sees a note or folder anywhere beneath it. */
 function hasVisibleInside(sql, folder, sees) {
   return liveUnder(sql, folder).some((row) => row.path !== folder && sees(row.path));
+}
+
+const foldPath = (path) => path.normalize("NFC").toLowerCase();
+
+/** Live rows directly beside `path` that fold to its name (differing only by case). */
+function caseTwinRows(sql, path) {
+  const slash = path.lastIndexOf("/");
+  const parent = slash < 0 ? "" : path.slice(0, slash);
+  const folded = foldPath(path);
+  return childrenOf(sql, parent)
+    .filter((row) => row.path !== path && foldPath(row.path) === folded)
+    .map((row) => ({ path: row.path, kind: row.kind }));
+}
+
+/** The first numbered name a visible arrival takes against visible rows only, ignoring hidden occupancy. */
+function firstFreeVisibleNumbered(sql, path, sees) {
+  for (let n = 2; n <= ARCHIVE_NAMES; n += 1) {
+    const candidate = numbered(path, n);
+    if (liveUnder(sql, candidate).some((row) => sees(row.path))) continue;
+    return candidate;
+  }
+  return null;
 }
 
 /** The children of `folder` with each one's visibility to the caller now, recursively, before a displacement. */
@@ -272,6 +322,7 @@ function restoreVisibleLayout(ctx, body, nodes, origFolder, asideFolder, ops, en
       const restored = carryChild(ctx, body, from, to, ops);
       if (restored.answer?.ok !== true) throw new WriteBatchStopped(restored.answer);
       env.changes.push(...(restored.changes ?? (restored.change ? [restored.change] : [])));
+      env.carriedMoves.push({ from, to, kind: node.kind === "folder" ? "folder" : "note" });
       env.rules = env.rules || restored.rules === true;
       env.refresh();
     } else {
@@ -334,19 +385,23 @@ function mergeTo(ctx, body, dest, judge, ops) {
   /** Whether no live row is at `path` or under it. */
   const freeAt = (path) => liveUnder(ctx.sql, path).length === 0;
   /** The first free numbered name after `path`, or null. */
-  const firstFreeNumbered = (path) => {
-    for (let n = 2; n <= ARCHIVE_NAMES; n += 1) if (freeAt(numbered(path, n))) return numbered(path, n);
+  const firstFreeNumbered = (path, avoidFolded = null) => {
+    for (let n = 2; n <= ARCHIVE_NAMES; n += 1) {
+      const candidate = numbered(path, n);
+      if (avoidFolded !== null && avoidFolded.has(foldPath(candidate))) continue;
+      if (freeAt(candidate)) return candidate;
+    }
     return null;
   };
   // A hidden row already at a name the visible one takes moves aside first, to the first free numbered name.
-  const displaceHidden = (to) => {
+  const displaceHidden = (target, avoidFolded = null) => {
     if (moves.length + carriedMoves.length >= MERGE_MOVES) throw new WriteBatchStopped({ ok: false, code: "DEFER" });
-    const aside = firstFreeNumbered(to);
+    const aside = firstFreeNumbered(target, avoidFolded);
     if (aside === null) throw new WriteBatchStopped({ ok: false, code: "TAKEN" });
-    const asideResult = carryChild(ctx, body, to, aside, ops);
+    const asideResult = carryChild(ctx, body, target, aside, ops);
     if (asideResult.answer.ok !== true) throw new WriteBatchStopped(asideResult.answer);
     const kind = ctx.lookupLive(aside)?.kind === "folder" ? "folder" : "note";
-    carriedMoves.push({ from: to, to: aside, kind });
+    carriedMoves.push({ from: target, to: aside, kind });
     changes.push(...asideResult.changes);
     rules = rules || asideResult.rules === true;
     refresh();
@@ -357,14 +412,23 @@ function mergeTo(ctx, body, dest, judge, ops) {
     // A hidden folder may hold notes the caller sees; those notes land where a visible folder's would.
     const rowHasVisible = row.kind === "folder" && hasVisibleInside(ctx.sql, row.path, visible);
     const rowShown = rowVisible || rowHasVisible;
-    const destLive = ctx.lookupLive(to);
+    let destLive = ctx.lookupLive(to);
+    if (whole && rowShown) {
+      // Hidden case-folded twins at this destination move aside before the caller-visible arrival lands plain.
+      const foldedHidden = caseTwinRows(ctx.sql, to).filter((twin) => !visible(twin.path));
+      for (const twin of foldedHidden) displaceHidden(twin.path);
+      if (foldedHidden.length > 0) destLive = ctx.lookupLive(to);
+    }
     if (whole && destLive !== null && rowShown && !visible(to)) {
       // A hidden destination folder holding visible content is split: hidden rows aside, visible content kept at its
       // path, and the source merges into the visible folder that remains as it would with nothing hidden there.
       if (destLive.kind === "folder" && hasVisibleInside(ctx.sql, to, visible)) {
         if (moves.length + carriedMoves.length >= MERGE_MOVES) throw new WriteBatchStopped({ ok: false, code: "DEFER" });
         const layout = visibleLayout(ctx.sql, to, visible);
-        const aside = firstFreeNumbered(to);
+        const willMerge = row.kind === "folder" && rowHasVisible;
+        const visibleTarget = willMerge ? null : firstFreeVisibleNumbered(ctx.sql, to, visible);
+        if (!willMerge && visibleTarget === null) throw new WriteBatchStopped({ ok: false, code: "TAKEN" });
+        const aside = firstFreeNumbered(to, visibleTarget === null ? null : new Set([foldPath(visibleTarget)]));
         if (aside === null) throw new WriteBatchStopped({ ok: false, code: "TAKEN" });
         const asideResult = carryChild(ctx, body, to, aside, ops);
         if (asideResult.answer.ok !== true) throw new WriteBatchStopped(asideResult.answer);
@@ -372,7 +436,7 @@ function mergeTo(ctx, body, dest, judge, ops) {
         changes.push(...asideResult.changes);
         rules = rules || asideResult.rules === true;
         refresh();
-        const env = { changes, refresh, rules };
+        const env = { changes, refresh, rules, carriedMoves };
         restoreVisibleLayout(ctx, body, layout, to, aside, ops, env);
         rules = env.rules;
         refresh();
