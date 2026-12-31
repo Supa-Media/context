@@ -24,7 +24,7 @@ import { useTrashRoute } from "./trash/TrashRouteContext";
 import { useMailRoute } from "./mailPage/MailRouteContext";
 import { useOrgRoute } from "./orgPage/OrgRouteContext";
 import { useVaultRoute } from "./vault/route";
-import { localNotesFor } from "./files/device/localNotesDoor";
+import { useOnThisMac } from "./files/device/useLocalNotes";
 import { placeLine, tellsPlaces } from "./storage/macHost";
 import { canHostLocally } from "./storage/useLocalHosting";
 import { selectedContext, type ConsoleData } from "./types";
@@ -251,7 +251,8 @@ export function SwitcherMenu({
   const glyph = (_name: Parameters<typeof Icon>[0]["name"]): undefined => undefined;
   // Where each one lives, once one of them lives somewhere else: with all of them in the cloud it is noise.
   const placesTold = tellsPlaces(data.contexts);
-  const onThisMac = (context: (typeof data.contexts)[number]) => (context.id === current?.id ? data.files.onThisMac === true : localNotesFor(context) !== undefined);
+  const heldHere = useOnThisMac(data.contexts);
+  const onThisMac = (context: (typeof data.contexts)[number]) => (context.id === current?.id ? data.files.onThisMac === true : heldHere(context.id));
   const place = (context: (typeof data.contexts)[number]) => placeLine(context, onThisMac(context), context.id === current?.id ? data.macHost : undefined);
   // The phone's foot is where somebody away from the Mac sees which one it is, and whether it is awake.
   const footLine = current?.hosting === "local" ? place(current) : phoneFoot;

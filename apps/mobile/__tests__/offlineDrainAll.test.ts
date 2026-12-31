@@ -40,7 +40,7 @@
  */
 
 import { beforeEach, describe, expect, test } from "@jest/globals";
-import { getOutbox, putOutbox } from "../features/offline/cache";
+import { getOutbox, putOutbox, rememberContexts } from "../features/offline/cache";
 import { drainOtherContexts, workspacesWithQueues } from "../features/offline/drainAll";
 import { keyFor, scopedKeyFor } from "../features/offline/keys";
 import { memoryStore, type KeyValueStore } from "../features/offline/memory";
@@ -278,6 +278,15 @@ describe("what each write is", () => {
     expect(report!.conflicted).toBe(1);
     expect(r.calls).toHaveLength(1);
   });
+});
+
+test("words typed before a workspace moved to a Mac are not sent to the cloud", async () => {
+  await putOutbox(store, queued(OTHER, "a.md"));
+  await rememberContexts(store, [{ workspaceId: OTHER, slug: "o", displayName: "O", kind: "shared", role: "owner", hosting: "local" }], 1_000);
+  const r = recorder();
+  await drainOtherContexts(store, OPEN, deps(r.write));
+  expect(r.calls).toEqual([]);
+  expect((await getOutbox(store, OTHER)).writes).toHaveLength(1);
 });
 
 describe("a session that ends part-way through", () => {

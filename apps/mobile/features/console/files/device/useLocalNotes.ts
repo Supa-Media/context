@@ -1,34 +1,79 @@
-import { useMemo, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import type { Id } from "@context/convex/_generated/dataModel";
 import type { LocalNotes } from "@context/desktop-bridge";
 import { useConsoleGrant } from "../../../agent/useConsoleGrant";
 import { MCP_ENDPOINT } from "../../placeholderData";
 import type { ConsoleContext } from "../../types";
-import { localNotesFor } from "./localNotesDoor";
+import { forgetWhichMac, heardFrom, heldHere, localNotesFor, onWhichMac } from "./localNotesDoor";
 import type { MacAsleep } from "./macAsleep";
-import { relayedNotes, type RelayedNotes } from "./relayedNotes";
+import { relayedNotes, type MacReach, type RelayedNotes } from "./relayedNotes";
 
 /**
- * The door to a workspace kept on a Mac, for its owner: the Mac app's own where it is, and the gateway's way to that
- * Mac everywhere else. `undefined` for a workspace in the cloud and for everybody but the owner.
+ * The door to a workspace kept on a Mac, for its owner: the Mac app's own on the Mac that holds it, and the gateway's
+ * way to that Mac everywhere else, another of the owner's Macs included. `undefined` for a workspace in the cloud and
+ * for everybody but the owner.
  */
 export function useLocalNotes(context: Pick<ConsoleContext, "id" | "hosting" | "role"> | null | undefined): LocalNotes | undefined {
   const mint = useConsoleGrant();
-  const here = localNotesFor(context);
-  const away = here === undefined && context?.hosting === "local" && context.role === "owner" ? context.id : null;
-  const relayed = useMemo(() => away === null ? undefined : relayedNotes(
+  const id = context?.id;
+  useSyncExternalStore(onWhichMac, () => (id === undefined ? undefined : heldHere(id)), () => undefined);
+  const inCloud = context != null && context.hosting !== "local";
+  useEffect(() => {
+    if (inCloud && id !== undefined) forgetWhichMac(id);
+  }, [id, inCloud]);
+  const own = localNotesFor(context);
+  const owned = context?.hosting === "local" && context.role === "owner" ? context.id : null;
+  const relayed = useMemo(() => owned === null ? undefined : relayedNotes(
     MCP_ENDPOINT,
-    async (refresh) => (await mint({ workspaceId: away as Id<"workspaces"> }, refresh)).accessToken,
+    async (refresh) => (await mint({ workspaceId: owned as Id<"workspaces"> }, refresh)).accessToken,
     globalThis.fetch,
-  ), [away, mint]);
+  ), [owned, mint]);
+  const here = useMemo(() => own === undefined || relayed === undefined ? undefined : ownDoor(own, relayed), [own, relayed]);
   return here ?? relayed;
 }
 
+/** This Mac's own door, until it says it holds no such workspace: the same command then goes to the Mac that does. */
+function ownDoor(own: LocalNotes, relayed: LocalNotes): LocalNotes {
+  return async (workspaceId, command) => {
+    const reply = await own(workspaceId, command);
+    const here = reply.ok || reply.error !== "not_here";
+    if (here && !reply.ok) return reply;
+    heardFrom(workspaceId, here);
+    return here ? reply : await relayed(workspaceId, command);
+  };
+}
+
+/** Which of these workspaces are on this very Mac, asked of the app once each. Until it answers, none is said to be. */
+export function useOnThisMac(contexts: readonly Pick<ConsoleContext, "id" | "hosting" | "role">[]): (id: string) => boolean {
+  const known = useSyncExternalStore(onWhichMac, () => contexts.map(({ id }) => String(heldHere(id))).join(), () => "");
+  const latest = useRef(contexts);
+  latest.current = contexts;
+  const asking = contexts.map(({ id, hosting, role }) => (hosting === "local" && role === "owner" ? id : "")).join();
+  useEffect(() => {
+    for (const context of latest.current) {
+      const own = heldHere(context.id) === undefined ? localNotesFor(context) : undefined;
+      void own?.(context.id, { op: "list" }).then(
+        (reply) => { if (reply.ok || reply.error === "not_here") heardFrom(context.id, reply.ok); },
+        () => undefined,
+      );
+    }
+  }, [asking]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `known` is what the answer is read from.
+  return useCallback((id: string) => heldHere(id) === true, [known]);
+}
+
 const never = () => () => {};
-const awake = () => undefined;
+const unknown = () => undefined;
+const relayBehind = (door: LocalNotes | undefined) => (door !== undefined && "asleep" in door ? (door as RelayedNotes) : undefined);
 
 /** Whether the Mac behind `door` was asleep when last asked. Never, for the Mac app's own door. */
 export function useMacAsleep(door: LocalNotes | undefined): MacAsleep | undefined {
-  const relayed = door !== undefined && "asleep" in door ? (door as RelayedNotes) : undefined;
-  return useSyncExternalStore(relayed?.subscribe ?? never, relayed?.asleep ?? awake, awake);
+  const relayed = relayBehind(door);
+  return useSyncExternalStore(relayed?.subscribe ?? never, relayed?.asleep ?? unknown, unknown);
+}
+
+/** What the last answer said of the Mac behind `door`; nothing for the Mac app's own door. */
+export function useMacReach(door: LocalNotes | undefined): MacReach | undefined {
+  const relayed = relayBehind(door);
+  return useSyncExternalStore<MacReach | undefined>(relayed?.subscribe ?? never, relayed?.reach ?? unknown, unknown);
 }

@@ -1,7 +1,7 @@
 import { describe, expect, jest, test } from "@jest/globals";
 import { saveChip } from "../features/console/files/status";
 import { emptyEditor } from "../features/console/files/editor";
-import { awayWords, lastOnline, macHostOf, placeLine, tellsPlaces } from "../features/console/storage/macHost";
+import { awayWords, lastOnline, macHostOf, notesAreAway, placeLine, tellsPlaces } from "../features/console/storage/macHost";
 
 const now = new Date(2026, 11, 30, 22, 0).getTime();
 const at = (day: number, hour: number) => new Date(2026, 11, day, hour, 40).getTime();
@@ -13,6 +13,7 @@ test("where a workspace lives, on one line", () => {
   expect(placeLine({ role: "member", hosting: "local" }, false)).toBe("On its owner’s Mac");
   expect(placeLine({ role: "member", hosting: "local" }, false, { state: "asleep", name: "Sam’s iMac" })).toBe("On Sam’s iMac, asleep");
   expect(placeLine({ role: "owner", hosting: "local" }, false, { state: "checking" })).toBe("On your Mac");
+  expect(placeLine({ role: "owner", hosting: "local" }, false, { state: "unreachable" })).toBe("On your Mac");
 });
 
 test("places are told only when one of them is a Mac", () => {
@@ -32,6 +33,10 @@ describe("what to say instead of the notes", () => {
     [{ owner: true, macApp: true }, "latest Context for Mac"],
     [{ owner: false, macApp: true }, "Ask the owner"],
     [{ owner: true, macApp: false, host: { state: "asleep" as const } }, "Wake it to open them."],
+    // An older Mac app: no Mac has connected, and updating this one is what changes that.
+    [{ owner: true, macApp: true, host: { state: "absent" as const } }, "latest Context for Mac opens its notes"],
+    [{ owner: true, macApp: false, host: { state: "absent" as const } }, "This workspace lives there."],
+    [{ owner: true, macApp: true, host: { state: "unreachable" as const } }, "Check this device’s connection"],
   ])("%j", (who, words) => {
     expect(awayWords({ ...who, now }).detail).toContain(words);
   });
@@ -47,10 +52,25 @@ test("what the browser learned of the Mac, away from it", () => {
   const ensureListing = jest.fn();
   expect(macHostOf({ ensureListing })).toBeUndefined();
   expect(macHostOf({ ensureListing, onAMac: true, onThisMac: true })).toBeUndefined();
-  expect(macHostOf({ ensureListing, onAMac: true })).toEqual({ state: "awake" });
+  // Nothing heard yet, and a way there that failed, say nothing of the Mac being awake.
+  expect(macHostOf({ ensureListing, onAMac: true })).toEqual({ state: "checking" });
+  expect(macHostOf({ ensureListing, onAMac: true, macReach: "checking" })).toEqual({ state: "checking" });
+  expect(macHostOf({ ensureListing, onAMac: true, macReach: "awake" })).toEqual({ state: "awake" });
+  expect(macHostOf({ ensureListing, onAMac: true, macReach: "unreachable" })?.state).toBe("unreachable");
   expect(macHostOf({ ensureListing, onAMac: true, macAsleep: { mac: null, seen: false } })?.state).toBe("absent");
   const asleep = macHostOf({ ensureListing, onAMac: true, macAsleep: { mac: "Studio Mac", seen: true } });
   expect(asleep).toMatchObject({ state: "asleep", name: "Studio Mac" });
   asleep?.retry?.();
   expect(ensureListing).toHaveBeenCalledWith("", true);
+});
+
+test("its page is decided by whether the notes can be read here", () => {
+  const listings = {};
+  const read = { "": { path: "", folderDefault: "private" as const, entries: [], truncated: false, manifestUsable: true } };
+  expect(notesAreAway({ listings })).toBe(true);
+  expect(notesAreAway({ listings, onAMac: true, macReach: "checking" })).toBe(false);
+  expect(notesAreAway({ listings, onAMac: true, macAsleep: { mac: null, seen: true } })).toBe(true);
+  expect(notesAreAway({ listings, onAMac: true, macReach: "unreachable" })).toBe(true);
+  // One lost answer doesn't take away what is already drawn.
+  expect(notesAreAway({ listings: read, onAMac: true, macReach: "unreachable" })).toBe(false);
 });

@@ -20,11 +20,16 @@ struct Request {
     command: Value,
 }
 
+/// Not a status: this Mac answers for itself and holds no such workspace, which
+/// lives on another of the owner's Macs. The page asks that one instead.
+const NOT_HERE: u16 = 0;
+
 /// Always answers: `{ok:true,value}` or `{ok:false,status}`. A save that failed
 /// has to say why, or the page cannot tell a taken name from a stopped app.
 pub fn local_notes(tokens: &dyn TokenSource, device: &Mutex<Device>, payload: Value) -> Value {
     match answer(tokens, device, payload) {
         Ok(value) => json!({"ok":true,"value":value}),
+        Err(NOT_HERE) => json!({"ok":false,"status":404,"error":"not_here"}),
         Err(status) => json!({"ok":false,"status":status}),
     }
 }
@@ -40,13 +45,29 @@ fn answer(tokens: &dyn TokenSource, device: &Mutex<Device>, payload: Value) -> R
     device
         .account(Some(owner.local_partition().ok_or(401u16)?))
         .map_err(|_| 403u16)?;
-    device
-        .execute_hosted(&request.workspace_id, request.command)
-        .map_err(|error| match error.code() {
+    let status = match device.execute_hosted(&request.workspace_id, request.command) {
+        Ok(value) => return Ok(value),
+        Err(error) => match error.code() {
             "conflict" => 409,
             "invalid" => 400,
             "forbidden" => 403,
             "not_found" => 404,
             _ => 503,
-        })
+        },
+    };
+    if matches!(status, 403 | 503) && missing(&device, &request.workspace_id) {
+        return Err(NOT_HERE);
+    }
+    Err(status)
+}
+
+/// Said only when everything kept here could be read: a workspace that is here
+/// and damaged is not one that lives somewhere else.
+fn missing(device: &Device, id: &str) -> bool {
+    device.catalog().is_ok_and(|catalog| {
+        catalog["unavailable"] == 0
+            && catalog["spaces"]
+                .as_array()
+                .is_some_and(|spaces| spaces.iter().all(|space| space["id"] != id))
+    })
 }

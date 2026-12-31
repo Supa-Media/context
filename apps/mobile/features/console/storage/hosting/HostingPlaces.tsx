@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Switch } from "../../../design/components/Switch";
 import { RowButton, SettingsGroup, SettingsRow } from "../../settings/rows/SettingsRow";
 import { relativeTime } from "../../format";
+import { opensLocalNotes } from "../../files/device/localNotesDoor";
 import type { HostingMove, HostingPlace } from "../hostingMove";
 import { LocalHostingRow } from "../LocalHostingRow";
 import { opensOwnWindow } from "../useLocalHosting";
@@ -149,7 +150,7 @@ function OnThisMac({ handle, owner, move, connection, hosting, now, onMove, onCo
 
 /** On a Mac this window can't read it from: which one, whether it is awake, and what to do there. */
 function OnAnotherMac({ workspaceId, handle, owner, macApp, host, now }: HostingPlacesProps) {
-  const words = awayWords({ owner, host, macApp, now });
+  const words = awayWords({ owner, host, macApp: macApp && !opensLocalNotes(), now });
   const awake = host?.state === "awake";
   return (
     <>
@@ -158,9 +159,9 @@ function OnAnotherMac({ workspaceId, handle, owner, macApp, host, now }: Hosting
           icon="device"
           title={capital(macName(host, owner))}
           wrap
-          tone={awake ? "ok" : host?.state === "asleep" ? "waiting" : undefined}
+          tone={awake ? "ok" : host?.state === "asleep" || host?.state === "unreachable" ? "waiting" : undefined}
           value={awake ? "Awake" : words.detail}
-          control={host?.state === "asleep" && host.retry !== undefined ? <RowButton label="Check again" onPress={host.retry} /> : null}
+          control={(host?.state === "asleep" || host?.state === "unreachable") && host.retry !== undefined ? <RowButton label="Check again" onPress={host.retry} /> : null}
           testID="hosting-away"
         />
         {owner && macApp && opensOwnWindow() ? <LocalHostingRow workspaceId={workspaceId} /> : null}

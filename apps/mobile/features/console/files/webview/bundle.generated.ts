@@ -265,7 +265,7 @@ export const BUNDLE_SOURCES: Readonly<Record<string, string>> = {
   "apps/mobile/features/voice/dictation.ts": "29495a2188a79f0eaa8d2b64d862eca0892f1edd4da6394474015d66d2223e6b",
   "apps/mobile/features/voice/messageDictation.ts": "5d527d1dfdc49dd2710cf6a2da9f3f4820e1eddf80cf83031d4682d7a20be96a",
   "packages/desktop-bridge/src/bridge.ts": "354c539deebb4f78545400c4b5caccc8d51fa283a549c8f8b7e0749484018e1c",
-  "packages/desktop-bridge/src/contract.ts": "1291d72bb63d02b3f5144e7f1b26c37cd67ce3338e7c29a81fe0af74acf29f9f",
+  "packages/desktop-bridge/src/contract.ts": "411e9cda26c18a80d1c625394dc4be4b782554c95570b38620d5d30f7a3ab07f",
   "packages/desktop-bridge/src/index.ts": "d6acfccec952eb712bddb8ce14c19cf051800b1faf8386752a597e94ead7c40e",
   "packages/desktop-bridge/src/layout.ts": "6cb0ce04109e24044dcfb98206e30f008167c1a9f95e3521d7c851ff1f8c6e3e",
   "packages/desktop-bridge/src/machine.ts": "5a086216d42514bf5ec5db5a6fba1d802e6970acedf85f6ffc166488cea5ceea",

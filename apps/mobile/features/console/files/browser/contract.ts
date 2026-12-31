@@ -48,6 +48,7 @@ import type { BesideEditing, SearchAnswer, MoveDestination, ContextMoveProgress,
 import type { TitleEdit } from "../fileBrowser/useLinkedTitle";
 import type { OpeningNotice } from "../fileBrowser/openingNotice";
 import type { MacAsleep } from "../device/macAsleep";
+import type { MacReach } from "../device/relayedNotes";
 import type { ArchiveHow, OpeningNoticeValues } from "../fileBrowser/useOpeningNotice";
 
 export type { BesideEditing, SearchAnswer, MoveDestination, ContextMoveProgress, NoteRename } from "./supportingTypes";
@@ -69,6 +70,8 @@ export interface FileBrowser extends BesideEditing, TrashedEditing, Downloads {
   onThisMac?: boolean;
   /** Set while the notes are read from another device and their Mac is asleep or offline. A fresh listing asks it again. */
   macAsleep?: MacAsleep;
+  /** What the last answer said of that Mac, from another device; absent on the Mac itself. */
+  macReach?: MacReach;
 
   /**
    * The context every other field here is *about*, or `null` before any.

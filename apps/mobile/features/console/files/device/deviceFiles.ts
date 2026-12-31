@@ -24,6 +24,7 @@ import { retitled } from "../linkedTitle";
 import { baseName, duplicateName, isMarkdown, joinPath, moveTargetFor, parentPath } from "../paths";
 import type { ConflictCheck, FileEntry, FolderListing, OpenNote } from "../types";
 import type { LocalNotes } from "@context/desktop-bridge";
+import { inTurns } from "./inTurns";
 import { MAC_ASLEEP, macAsleepWords } from "./macAsleep";
 
 interface DeviceNode {
@@ -38,11 +39,18 @@ interface DeviceNode {
 /** Where Delete puts things: a folder of the same workspace, so a press never loses a note. */
 export const DEVICE_TRASH = "trash";
 
+<<<<<<< HEAD
 /** Who reads it once the workspace is in the cloud: the Mac makes everything private. An older Mac app doesn't say. */
 const rightsOf = ({ team }: DeviceNode) => {
   const reach = team === true ? "team" : "private";
   return { visibility: reach, inherited: reach, exception: false, readOnly: false } as const;
 };
+=======
+/** How many notes are read at once: from another device the gateway holds sixteen waiting commands for a Mac, whoever asked. */
+const AT_ONCE = 6;
+
+const RIGHTS = { visibility: "private", inherited: "private", exception: false, readOnly: false } as const;
+>>>>>>> wt/screens
 
 type Failure = { code: string; message: string; currentEtag?: string };
 const refusal = (failure: Failure) => new ConvexError({ ...failure });
@@ -163,8 +171,12 @@ export function deviceFiles(workspace: string, localNotes: LocalNotes) {
       return `${at.id}-${version}`;
     } catch (error) {
       const code = codeOf(error);
-      if (code !== "CONFLICT" && code !== "DESTINATION_EXISTS") throw error;
+      const stale = code === "CONFLICT" || code === "DESTINATION_EXISTS";
+      // A version this Mac never gave (typed while the workspace was in the cloud) names no note here, though one may be at the path.
+      const unknown = expectedEtag !== undefined && (code === "FILE_NOT_FOUND" || code === "PATH_INVALID");
+      if (!stale && !unknown) throw error;
       const current = await read(path).catch(() => null);
+      if (unknown && (current === null || current.noteId === versionIn(expectedEtag).id)) throw error;
       throw refusal({ ...failureOf(409), ...(current === null ? {} : { currentEtag: current.etag }) });
     }
   }
@@ -219,13 +231,13 @@ export function deviceFiles(workspace: string, localNotes: LocalNotes) {
     readNote: ({ path }: { path: string }) => read(path),
     readNotesAction: async ({ paths }: { paths: string[] }) => ({
       kind: "notes" as const,
-      results: await Promise.all(paths.map(async (path) => {
+      results: await inTurns(paths, AT_ONCE, async (path) => {
         try {
           return { path, outcome: "read" as const, note: await read(path) };
         } catch (error) {
           return { path, outcome: "error" as const, ...(error as ConvexError<{ code: string; message: string }>).data };
         }
-      })),
+      }),
     }),
     notePathsAction: async ({ withSheets }: { withSheets?: boolean }) => {
       const paths = (await everyNote()).map((node) => node.path).filter((path) => withSheets === true || isMarkdown(path));

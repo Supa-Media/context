@@ -9,6 +9,7 @@ import { displayName, parentPath } from "../files/paths";
 import { setReadMode, useReadMode } from "../files/readMode";
 import { findEntry, treeRowFor } from "../files/tree";
 import type { FileEntry } from "../files/types";
+import { cloudIdOf } from "../cloudId";
 import { selectedContext, type ConsoleData } from "../types";
 import { useNoteSubscription } from "../files/comments/useNoteSubscription";
 import { noteActionItems, type NoteActionId } from "./noteActions";
@@ -53,7 +54,7 @@ export function NoteActionsSheet({
   const asText = usePageAsText(entry.path);
   const page = PAGE_VIEW_AVAILABLE && isPagePath(entry.path);
   // The wide head's Subscribe bell, as a row: null, and no row, until the comments door says where the reader stands.
-  const subscription = useNoteSubscription(visitor !== undefined ? null : data.selectedContextId, selectedContext(data)?.slug, entry.kind === "file" ? entry.path : null, files.say);
+  const subscription = useNoteSubscription(visitor !== undefined ? null : cloudIdOf(selectedContext(data)), selectedContext(data)?.slug, entry.kind === "file" ? entry.path : null, files.say);
   const items = noteActionItems({
     entry,
     canEdit: files.canEdit,

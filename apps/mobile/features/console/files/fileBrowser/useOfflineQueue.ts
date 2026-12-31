@@ -247,6 +247,8 @@ export function useOfflineQueue(deps: OfflineQueueDeps) {
     stored: (path) => (workspaceId === null ? Promise.reject(new Error("No context is open.")) : storedIn(workspaceId, path)),
     onMoved,
     workspaceId: options.device === undefined || workspaceId === null ? workspaceId : onThisMac(workspaceId),
+    held: options.livesIn === "elsewhere",
+    ...(options.livesIn === undefined || options.livesIn === "elsewhere" || workspaceId === null ? {} : { livesIn: { workspaceId, side: options.livesIn } }),
     // The Mac app already keeps these notes on this device: no second copy of them, and no connection to wait for.
     tier: options.device === undefined ? options.tier : "unknown",
     alwaysReachable: options.device !== undefined,

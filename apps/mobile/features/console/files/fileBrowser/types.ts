@@ -56,6 +56,11 @@ export interface FileBrowserOptions {
    */
   conditionalWrite?: boolean;
   /**
+   * Where the notes live, once the server has said so today: never from a remembered list, which a move can have
+   * outdated. `elsewhere`: on a Mac this window has no way to.
+   */
+  livesIn?: "cloud" | "mac" | "elsewhere";
+  /**
    * The other contexts this person could move something into.
    *
    * Passed in rather than queried here, because the console already holds the

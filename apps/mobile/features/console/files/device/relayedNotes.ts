@@ -5,9 +5,17 @@ import type { MacAsleep } from "./macAsleep";
 /** Longer than the gateway waits for the Mac, so its answer about the Mac is the one heard. */
 const WAIT_MS = 20_000;
 
+/** Waits before a read the Mac was too busy for is asked again. */
+const BUSY_MS = [250, 750, 1_500, 3_000];
+const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** What the last answer says of that Mac: `checking` until there is one, `unreachable` when the way there failed. */
+export type MacReach = "checking" | "awake" | "asleep" | "unreachable";
+
 /** `LocalNotes` for an owner who is not at their Mac, with whether that Mac answered last. */
 export type RelayedNotes = LocalNotes & {
   asleep: () => MacAsleep | undefined;
+  reach: () => MacReach;
   subscribe: (listener: () => void) => () => void;
 };
 
@@ -16,6 +24,7 @@ export type RelayedNotes = LocalNotes & {
  * which hands them to that Mac while it is on (`apps/mcp/src/http/ownMac.js`). Nothing is kept here.
  *
  * A change is posted once. Its answer can be lost after the Mac made it, so what to do next is the person's to say.
+ * A read the gateway was too busy for is asked again, a little later each time.
  */
 export function relayedNotes(
   endpoint: string,
@@ -23,9 +32,11 @@ export function relayedNotes(
   send: typeof globalThis.fetch,
 ): RelayedNotes {
   let asleep: MacAsleep | undefined;
+  let reach: MacReach = "checking";
   const listeners = new Set<() => void>();
-  function heard(next: MacAsleep | undefined) {
-    if (next?.mac === asleep?.mac && next?.seen === asleep?.seen) return;
+  function heard(now: MacReach, next?: MacAsleep) {
+    if (now === reach && next?.mac === asleep?.mac && next?.seen === asleep?.seen) return;
+    reach = now;
     asleep = next;
     for (const listener of listeners) listener();
   }
@@ -43,29 +54,40 @@ export function relayedNotes(
     const timer = setTimeout(() => controller.abort(), WAIT_MS);
     let sent = false;
     try {
-      const access = await token(false);
+      let access = await token(false);
       sent = true;
       let reply = await post(access, workspaceId, command, controller.signal);
       // Refused before the Mac was asked, so a change is safe to send again with a fresh grant.
-      if (reply.status === 401) reply = await post(await token({ rejected: access }), workspaceId, command, controller.signal);
+      if (reply.status === 401) {
+        access = await token({ rejected: access });
+        reply = await post(access, workspaceId, command, controller.signal);
+      }
+      for (const wait of changes ? [] : BUSY_MS) {
+        if (reply.status !== 429) break;
+        await pause(wait);
+        reply = await post(access, workspaceId, command, controller.signal);
+      }
       const body = (await reply.json()) as { result?: unknown; error?: string; mac?: unknown; seen?: unknown };
       if (reply.ok && "result" in body) {
-        heard(undefined);
+        heard("awake");
         return { ok: true, value: body.result };
       }
       if (body.error === "mac_asleep") {
         const now = { mac: typeof body.mac === "string" ? body.mac : null, seen: body.seen === true };
-        heard(now);
+        heard("asleep", now);
         return { ok: false, status: 503, error: "mac_asleep", ...now };
       }
       if (body.error === "mac_uncertain") return { ok: false, status: 504, error: "mac_uncertain" };
       // What the Mac itself answered with means the same here as on that Mac. Anything else is about the way there.
       if ([400, 404, 409, 413].includes(reply.status)) {
-        heard(undefined);
+        heard("awake");
         return { ok: false, status: reply.status };
       }
+      // Busy is a Mac that is there with more to do than it can take.
+      heard(reply.status === 429 ? "awake" : "unreachable");
       return { ok: false, status: 503, error: "unreachable" };
     } catch (error) {
+      heard("unreachable");
       if (isDefinitiveGrantRefusal(error)) return { ok: false, status: 403, error: "unreachable" };
       return { ok: false, status: 503, error: sent && changes ? "mac_uncertain" : "unreachable" };
     } finally {
@@ -75,6 +97,7 @@ export function relayedNotes(
 
   return Object.assign(ask, {
     asleep: () => asleep,
+    reach: () => reach,
     subscribe: (listener: () => void) => {
       listeners.add(listener);
       return () => void listeners.delete(listener);

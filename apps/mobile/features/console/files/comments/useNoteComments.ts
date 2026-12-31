@@ -14,7 +14,7 @@ export function useNoteComments(data: ConsoleData | null, current: ConsoleContex
   });
   return useTexInNote({
     tex: data ? texChatTarget(data) : null,
-    note: editor ? noteRefOf(current?.id, editor) : null,
+    note: editor ? noteRefOf(cloudIdOf(current), editor) : null,
     people,
   });
 }

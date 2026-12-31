@@ -1,4 +1,5 @@
 import { EMPTY_QUERY_SPEC } from "./querySpec";
+import { knowLocalSlugs } from "./localAddress";
 import { personalGrants } from "@context/sdk/personalGrants";
 import { useObjectAccess } from "../access/useObjectAccess";
 import { personalId, personalLists } from "./liveConsole/personalLists";
@@ -258,6 +259,7 @@ export function useLiveConsoleData(
   }, [namedAtOpen]);
 
   const contexts: ConsoleContext[] = consoleContextsFrom(workspaces, results);
+  knowLocalSlugs(contexts);
 
   /*
     THE ONE PLACE A WORKSPACE ICON PHOTO IS FETCHED.
@@ -419,6 +421,7 @@ export function useLiveConsoleData(
     auditOpen: options.auditOpen === true,
     settingsOpen: options.settingsOpen === true,
     sharingOpen: options.sharingOpen === true,
+    settled: liveWorkspaces !== undefined,
   });
 
   const mirrors = useOfflineUpkeep({
