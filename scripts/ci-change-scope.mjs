@@ -127,7 +127,10 @@ export function changedFiles(env = process.env) {
   // (`push-diff`): the editor's browser run must not run on a merge that did
   // not touch the editor (Dev2, 2026-10-07). Every other job keeps the
   // unconditional main-branch backstop.
-  const pushDiff = env.GITHUB_EVENT_NAME === "push" && env.CI_SCOPE_PUSH_DIFF === "true";
+  // A full run by hand on a branch names the same base a run on main does
+  // (CI_SCOPE_BASE), so it is narrowed the same way; by hand with none, it runs.
+  const byHand = env.GITHUB_EVENT_NAME === "workflow_dispatch" && Boolean(env.CI_SCOPE_BASE);
+  const pushDiff = (env.GITHUB_EVENT_NAME === "push" || byHand) && env.CI_SCOPE_PUSH_DIFF === "true";
   const mergeGroup = env.GITHUB_EVENT_NAME === "merge_group";
   if (env.GITHUB_EVENT_NAME !== "pull_request" && !pushDiff && !mergeGroup) {
     return { files: [], backstop: `${env.GITHUB_EVENT_NAME || "local"} runs the main-branch backstop` };
@@ -267,6 +270,12 @@ export function selfTest() {
   if (!changedFiles({ GITHUB_EVENT_NAME: "push", GITHUB_EVENT_PATH: event, CI_SCOPE_PUSH_DIFF: "true", CI_SCOPE_BASE: "" }).backstop) {
     throw new Error("a full run with no green run before it was narrowed to its last push");
   }
+  // A full run by hand on a branch is narrowed by the base it names, and only then.
+  const byHand = (scopeBase, flag = "true") =>
+    changedFiles({ GITHUB_EVENT_NAME: "workflow_dispatch", GITHUB_EVENT_PATH: event, CI_SCOPE_PUSH_DIFF: flag, CI_SCOPE_BASE: scopeBase });
+  if (byHand(head).backstop) throw new Error("a full run by hand was not diffed against the base it named");
+  if (!byHand("").backstop || !byHand(undefined).backstop) throw new Error("a run by hand with no base was narrowed");
+  if (!byHand(head, "false").backstop) throw new Error("a run by hand was narrowed for a job that did not ask");
   // A merge group is diffed against its parent, and only when its head is the checkout.
   const group = { merge_group: { base_sha: "a".repeat(40), head_sha: "b".repeat(40) } };
   if (mergeGroupBase(group, "b".repeat(40)) !== "a".repeat(40)) throw new Error("a merge group was not diffed against its parent");
