@@ -7,7 +7,7 @@ import {
 } from "./phoneFakes";
 
 /**
- * THE RECORDER PEOPLE USE ON A PHONE, end to end: `sdkRecorder` over the Expo driver and the real clip store.
+ * THE RECORDER PEOPLE USE ON A PHONE, end to end: `appRecorder` over the Expo driver and the real clip store.
  *
  * `__tests__/meetingsCapture/` tests `capture/audio.ts`, which no app build reaches any more.
  */

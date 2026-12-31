@@ -1,5 +1,5 @@
 import { nextRecorderState } from "@context/recordings/recorder";
-import type { MeetingRecorder, RecorderState } from "./index";
+import type { AppRecorder, RecorderState } from "./recorder";
 
 /**
  * The recorder that records nothing, and says so.
@@ -28,7 +28,7 @@ import type { MeetingRecorder, RecorderState } from "./index";
  * call — not the far side of one on headphones. System audio is the desktop
  * app's job, and no copy anywhere may imply otherwise.
  */
-export function notesOnlyRecorder(platform: "ios" | "android" | "web"): MeetingRecorder {
+export function notesOnlyRecorder(platform: "ios" | "android" | "web"): AppRecorder {
   let state: RecorderState = "idle";
   return {
     capability: {

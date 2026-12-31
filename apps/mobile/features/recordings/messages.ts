@@ -1,5 +1,5 @@
-import { errorWords } from "../../../console/files/browser/errorWords";
-import type { CaptureOptions } from "../index";
+import { errorWords } from "../console/files/browser/errorWords";
+import type { CaptureOptions } from "./recorder";
 
 /**
  * The sentences `audio.web.ts` may put on the glass, and the two small
@@ -153,3 +153,7 @@ export function requireSessionId(options: CaptureOptions | undefined): string {
   if (id === "") throw new Error(NO_SESSION_ID);
   return id;
 }
+
+/** Said on an iPhone that cannot go on recording once the app is in the background. */
+export const IOS_BACKGROUND_UNAVAILABLE =
+  "Recording works while Context stays open, but locking your phone will stop the audio.";

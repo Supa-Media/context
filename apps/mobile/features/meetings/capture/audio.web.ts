@@ -3,9 +3,9 @@ import { browserSpeechSupported } from "../../recordings/browserSpeech";
 import { capabilitiesFrom, getDesktopBridge, type DesktopBridge } from "@context/desktop-bridge";
 import { desktopRecorder } from "./desktop";
 import type { MeetingRecorder } from "./index";
-import { notesOnlyRecorder } from "./notesOnly";
+import { notesOnlyRecorder } from "../../recordings/notesOnly";
 import { mediaRecorderRecorder } from "./audioWeb/recorder";
-import { CAPTURE_MESSAGES } from "./audioWeb/messages";
+import { CAPTURE_MESSAGES } from "../../recordings/messages";
 
 /**
  * Capture in a browser: `getUserMedia` + `MediaRecorder`, same interface.

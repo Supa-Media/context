@@ -11,7 +11,7 @@ import { endSession } from "../../features/offline/epoch";
 import { advance, resetWebBrowser, teardownWebBrowser, webState } from "../meetingsCaptureWeb/fixtures";
 
 /**
- * THE RECORDER PEOPLE USE IN THE MAC APP: `sdkRecorder` over the shell's bridge, up to the bridge.
+ * THE RECORDER PEOPLE USE IN THE MAC APP: `appRecorder` over the shell's bridge, up to the bridge.
  *
  * What the Mac itself does with its microphone is Rust's to prove; this is what the page asks of it and says of it.
  */

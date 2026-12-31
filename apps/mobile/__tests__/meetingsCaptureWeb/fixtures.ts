@@ -8,7 +8,7 @@ import { jest } from "@jest/globals";
 import type { MeetingRecorder, RecorderError } from "../../features/meetings/capture";
 import { audioRecorder } from "../../features/meetings/capture/audio.web";
 import { fakeTranscriber, setTranscriber, setTranscriptionConsent, type FakeTranscriber } from "../../features/recordings/transcriber";
-import { setCallAudioStorage } from "../../features/meetings/capture/callAudioMemory";
+import { setCallAudioStorage } from "../../features/recordings/callAudioMemory";
 
 /**
  * The browser build records the microphone, and reports honestly when it
