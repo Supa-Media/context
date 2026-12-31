@@ -5,7 +5,11 @@
  *
  * Counted by what differs, never by what a cell says: the log names a note's ID, columns and numbers.
  */
+import { reviewEvidence } from "../../../../../packages/shared/src/lifecycleGraph.cjs";
 import { parseCsvRecords } from "../../../../../packages/shared/src/sheetCsv.cjs";
+
+/** What today's tables keep of a cell that may hold a check's receipt (`drawnSheet`). */
+const TODAY = { evidence: reviewEvidence, check_run: (value) => /\bfails (\d{1,4})\b/.exec(value)?.[1] ?? "" };
 
 /** `{steps, twice, missing, extra, moved, columns}`: steps whose ID an earlier step has, which the index leaves out and marks
  * the file for, steps only the text has, only the rows have, out of order, and the columns that differ. */
@@ -15,7 +19,7 @@ export function compareRows(text, rows, columnNames) {
   // `waiting on` for `waiting_on`, which today's reading misses, so that shows here as a difference.
   const names = head.map((cell) => cell.trim().toLowerCase().replace(/:[a-z]+$/, ""));
   const at = new Map(columnNames.map((name) => [name, names.findIndex((each) => each === name || (name === "done_when" && each === "done when"))]));
-  const cell = (cells, name) => (at.get(name) < 0 ? "" : String(cells[at.get(name)] ?? "").trim());
+  const cell = (cells, name) => (at.get(name) < 0 ? "" : TODAY[name]?.(String(cells[at.get(name)] ?? "").trim()) ?? String(cells[at.get(name)] ?? "").trim());
   const steps = body.filter((cells) => cell(cells, "id") !== "" && cell(cells, "step") !== "");
   const byId = new Map(rows.map((row) => [row.id, row]));
   const columns = new Set();

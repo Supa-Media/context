@@ -7,8 +7,9 @@ import { lifecycleSheet } from "./lifecycleSheet.js";
 // version alone never requests a rewrite of somebody's notes.
 export const projectsApp = defineApp({
   ...projectsPresentation,
-  schemaVersion: 3,
-  migrations: [{ from: 1, to: 2, bind: ["folder", "controller"] }, { from: 2, to: 3, indexes: [{ id: "lifecycle", from: null, to: 1 }] }],
+  schemaVersion: 4,
+  migrations: [{ from: 1, to: 2, bind: ["folder", "controller"] }, { from: 2, to: 3, indexes: [{ id: "lifecycle", from: null, to: 1 }] },
+    { from: 3, to: 4, indexes: [{ id: "lifecycle", from: 1, to: 2 }] }],
   permissions: ["notes.read", "notes.write"],
   hooks: ["checkSave", "prepareSave", "sheetSaved", "appSaved", "toolSaved", "noteCopied"],
   indexes: [
