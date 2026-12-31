@@ -153,14 +153,14 @@ export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned 
       dropped += 1;
     }
     // A handover can change the recipient without changing the watch's original assignment, so a step nobody is asked
-    // any more leaves every queue it is in, or the bot it was handed to would keep it, and its start with it.
+    // any more, or this bot no more, leaves every queue it is in, or the bot it was handed to would keep it, and its start with it.
     // Open too: one whose name reaches no inbox now, which only the bot it was handed to can still answer.
     const open = new Set([...wanted.values(), ...unknown].map(({ step }) => step.id));
     const failedSteps = new Set(steps.filter(isFailedVerification).map(({ id }) => id));
     if (queue) {
-      for (const each of all(db.exec("SELECT bot, thread_key FROM ws_bot_asks WHERE note_key = ? AND kind = 'doc' AND thread_key LIKE 'lifecycle:%'", noteId))) {
+      for (const each of all(db.exec("SELECT bot, thread_key, handed_from FROM ws_bot_asks WHERE note_key = ? AND kind = 'doc' AND thread_key LIKE 'lifecycle:%'", noteId))) {
         const step = String(each.thread_key).slice(LIFECYCLE_THREAD.length);
-        if (open.has(step) && (!failedSteps.has(step) || wanted.has(`${step}\u0000${each.bot}`))) continue;
+        if (wanted.has(`${step}\u0000${each.bot}`) || (open.has(step) && each.handed_from !== null && !failedSteps.has(step))) continue;
         queue.dropDoc?.(each.bot, where, each.thread_key);
         queue.states?.settle?.(each.bot, where);
         dropped += 1;
@@ -211,6 +211,7 @@ export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned 
       retired ? "project-archived" : projectParked ? "project-parked" : modeNow(),
     );
     carry(noteId, project.path);
+    behind.delete(noteId);
     stepsHere.changed(noteId);
     check.kept(noteId, project.path, projectParked);
     changed(project.path); // In the same run its open steps are written: the project's row reads them (`projectIndex.js`).
@@ -233,7 +234,15 @@ export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned 
 
   // Every lifecycle sheet, archived ones too.
   const files = () => all(db.exec("SELECT path, note_id, etag FROM ws_rows INDEXED BY ws_rows_sheets WHERE gone = 0 AND kind = 'file' AND lower(substr(path, -13)) = 'lifecycle.csv' AND (path LIKE '%/lifecycle.csv' OR path LIKE '%.lifecycle.csv') ORDER BY path LIMIT 2000"));
-  const stepsHere = stepsNow({ rows, sheets, routing, inbox, files, roots, parked: (path) => lifecycleProjectParked(propsAt, path), rules: modeNow, now });
+  // Sheets whose steps reach others than were asked (a person's delegate changed): handed over again by the next sweep.
+  const behind = new Set();
+  const stepsHere = stepsNow({ rows, sheets, routing, inbox, files, roots,
+    asked: (noteId) => all(db.exec("SELECT bot, thread_key FROM ws_bot_asks WHERE note_key = ? AND kind = 'doc' AND thread_key LIKE 'lifecycle:%' AND handed_from IS NULL", noteId)),
+    moved: (noteId) => {
+      behind.add(noteId);
+      sweepDue = true;
+    },
+    parked: (path) => lifecycleProjectParked(propsAt, path), rules: modeNow, now });
   const answered = stepsAnswered({ db, rows, steps: stepsHere, on: () => sheets !== null && enabled() && fromRows() === true });
 
   // Beside these tables, the same answers from the sheet's rows in the row index, counted where they differ.
@@ -307,7 +316,7 @@ export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned 
           continue;
         }
         if (pauseIfParked(file.path, held)) continue;
-        if (held !== undefined && (held.etag ?? null) === (file.etag ?? null) && (held.mode ?? "") === mode) continue;
+        if (held !== undefined && (held.etag ?? null) === (file.etag ?? null) && (held.mode ?? "") === mode && !behind.has(file.note_id)) continue;
         waiting += 1;
         if (sees(file.path) && out.length < limit) out.push(file.path);
       }
@@ -371,8 +380,9 @@ export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned 
       if (name === "") return [];
       const path = rows.byNoteId?.(noteId)?.path;
       if (typeof path === "string" && lifecycleProjectParked(propsAt, path)) return [];
-      const queued = all(db.exec("SELECT thread_key, handed_from FROM ws_bot_asks WHERE bot = ? AND note_key = ? AND kind = 'doc' AND thread_key LIKE 'lifecycle:%'", name, noteId));
-      return answered.onBot(noteId, name, queued)
+      const queued = new Set(all(db.exec("SELECT thread_key FROM ws_bot_asks WHERE bot = ? AND note_key = ? AND kind = 'doc' AND thread_key LIKE 'lifecycle:%'", name, noteId)).map((row) => String(row.thread_key).slice(LIFECYCLE_THREAD.length)));
+      return answered.of(noteId)
+        .filter((held) => held.bot === name && queued.has(held.step))
         .map((held) => ({ project: held.project, step: held.step, stepName: held.step_name, roles: String(held.roles).split(",").filter(Boolean) }));
     },
     /**

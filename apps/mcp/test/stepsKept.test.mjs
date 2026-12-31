@@ -79,7 +79,7 @@ test("the look says on asks from before it was kept there when their step began 
   assert.deepEqual(starts(), [["aide", done], ["keeper", done]]);
   // Moved to another bot's queue (`botHandover.js`), it is still that step's.
   const { noteId, inbox } = { noteId: w.kept("ws_lifecycle_files")[0].note_id, inbox: w.store.apps.of("projects").app.inbox() };
-  w.change("UPDATE ws_bot_asks SET bot = 'other' WHERE bot = 'aide'");
+  w.change("UPDATE ws_bot_asks SET bot = 'other', handed_from = 'aide' WHERE bot = 'aide'");
   w.change("DELETE FROM ws_bot_asks WHERE bot = 'keeper'");
   assert.deepEqual([...inbox.waitedSince({ noteId })], [["lifecycle:qa", done]]);
   // Its names reach nobody any more, it is still open: the bot it was handed to keeps it.
@@ -123,7 +123,7 @@ async function looks(t, count, { sheets = () => new Map(), enabled = () => true 
   const read = [];
   const rows = { byNoteId: (id) => ({ path: `${id}/lifecycle.csv`, etag: "e" }), byPath: () => ({ etag: "e" }) };
   const routing = { stepsOf: () => [], routed: () => ({ wanted: new Map(), unknown: [], own: [] }) };
-  const steps = () => stepsNow({ rows, routing, sheets: ([id]) => (read.push(id), sheets(id)), inbox: () => null, files: () => [], roots: () => [], parked: () => false, rules: () => "now", now: () => clock.now });
+  const steps = () => stepsNow({ rows, routing, sheets: ([id]) => (read.push(id), sheets(id)), inbox: () => null, asked: () => [], files: () => [], roots: () => [], parked: () => false, rules: () => "now", now: () => clock.now });
   const start = () => stepsKept({ db: appDb(w.store.sql), rows, steps: steps(), carry() {}, resting: () => () => false, rules: () => "now", enabled, now: () => clock.now });
   return { ...w, ids, clock, read, start };
 }

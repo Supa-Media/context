@@ -99,7 +99,7 @@ the look for sheets not saved since. Step requests are still answered from their
 one waiting longest, who is waited on, a check-in's lines, and names with no inbox. It is `"on"` in production, which reads only the
 list's steps from them. A sheet's asks are remembered in memory by its version and read again after a save, a move or a change of its project
 (`stepsNow.js`), so asking again reads no row of it. A sheet whose rows can't answer for its newest save is told from the tables.
-The bots' queue says who was asked: where a step reaches another bot now (a person's delegate changed), it waits on the one asked until its next save.
+So is one whose steps reach other bots than were asked at its last save (a person's delegate changed); the next check-in's sweep hands it over again, which asks them.
 Every step of `projectCosts.workerd.test.mjs` stays within its limits with it on, but for a first build on an object that never
 kept the row index, which makes that index then (`LIFECYCLE_ROWS=steps`).
 

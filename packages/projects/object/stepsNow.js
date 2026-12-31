@@ -24,10 +24,11 @@ const byStep = (a, b) => (a.step < b.step ? -1 : a.step > b.step ? 1 : a.bot < b
  * `sheets` reads sheets from the row index, or is null where nothing keeps one. `files` lists every lifecycle sheet.
  * `rules()` names the rules a sheet is read under now, `roots()` the projects folders, `parked(path)` whether its project is on hold.
  *
+ * `asked(noteId)` is who has its steps in their queue, but for ones handed over; `moved(noteId)` is told where that is no longer who they reach.
  * @param {{rows: any, sheets: ((noteIds: string[]) => Map<string, {etag: string, rows: any[]}>) | null, routing: any, inbox: () => any,
- *   files: () => {note_id: string, path: string}[], roots: () => string[], parked: (path: string) => boolean, rules: () => string, now: () => number}} deps
+ *   files: () => {note_id: string, path: string}[], asked: (noteId: string) => {bot: string, thread_key: string}[], moved: (noteId: string) => void, roots: () => string[], parked: (path: string) => boolean, rules: () => string, now: () => number}} deps
  */
-export function stepsNow({ rows, sheets, routing, inbox, files, roots, parked, rules, now }) {
+export function stepsNow({ rows, sheets, routing, inbox, files, asked, moved, roots, parked, rules, now }) {
   /** `{asks, unknown, own}` of the sheet at `path` from its rows, or null where they can't answer for its newest save. `rests`: it asks nobody. */
   function read(noteId, path, rests, found = sheets([noteId])) {
     const kept = found.get(noteId);
@@ -63,6 +64,12 @@ export function stepsNow({ rows, sheets, routing, inbox, files, roots, parked, r
     const project = placeOf(row.path);
     const latest = read(noteId, row.path, project === null || parked(row.path), found);
     if (latest === null) return null;
+    // What the queues hold is who was asked at its last save. Where that is not who its steps reach now, the tables, as
+    // that save left them, answer until it is handed over again (`lifecycleAsks.js`).
+    if (asked(noteId).some(({ bot, thread_key: thread }) => !latest.asks.some((ask) => ask.bot === bot && `${LIFECYCLE_THREAD}${ask.step}` === thread))) {
+      moved(noteId);
+      return null;
+    }
     const of = { note_id: noteId, path: row.path, project: project?.project ?? "" };
     const kept = {
       version,
@@ -90,6 +97,8 @@ export function stepsNow({ rows, sheets, routing, inbox, files, roots, parked, r
     unreached(other) {
       const look = names === null ? files().map((file) => file.note_id).filter((noteId) => typeof noteId === "string") : [...again];
       names ??= new Map();
+      // Moved with a folder above it, which names no sheet.
+      for (const [noteId, [{ path }]] of names) if (rows.byNoteId?.(noteId)?.path !== path && !look.includes(noteId)) look.push(noteId);
       for (let from = 0; from < look.length; from += AT_ONCE) {
         const some = look.slice(from, from + AT_ONCE);
         const found = sheets(some);
