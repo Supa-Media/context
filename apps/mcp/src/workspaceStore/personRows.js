@@ -48,11 +48,13 @@ export const CONTROL_PLANE_CLIENTS = new Set([
   "context_dreams",
   "context_housekeeping",
 ]);
+/** The clients Tex's scheduled turns run under, each on one run's short grant. */
+export const SCHEDULED_CLIENTS = new Set([...CONTROL_PLANE_CLIENTS].filter((clientId) => clientId !== TEXTS_CLIENT_ID && clientId !== "context_texts_group"));
 /** The app's own client: its sessions carry the names the person answers to in every workspace. */
 export const CONSOLE_CLIENT_ID = "context_console";
 /** A managed bot run's own client, one a bot. Like the app's own and a scheduled turn's, its access token is never refreshed (`apps/convex/functions/lib/botRunGrants.ts`). */
 const BOT_RUNNER_CLIENT_PREFIX = "context_bot_runner_";
-const neverRefreshed = (clientId) => clientId === CONSOLE_CLIENT_ID || CONTROL_PLANE_CLIENTS.has(clientId) || clientId.startsWith(BOT_RUNNER_CLIENT_PREFIX);
+export const neverRefreshed = (clientId) => clientId === CONSOLE_CLIENT_ID || CONTROL_PLANE_CLIENTS.has(clientId) || clientId.startsWith(BOT_RUNNER_CLIENT_PREFIX);
 /** The most workspaces one session carries, as the control plane's `MAX_SESSION_CONTEXTS`; the pin is added after. */
 export const MAX_SESSION_CONTEXTS = 50;
 

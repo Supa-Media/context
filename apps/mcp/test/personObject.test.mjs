@@ -271,9 +271,10 @@ test("the app's own connection is kept with no index, for nobody holds its refre
   const { client } = await person(env, { pwid: "pH", userId: "uH", grantId: "gH", secret: SECRET("h") });
   const row = (await client.connections.list()).rows[0];
   const app = { ...row, grantId: "gApp", clientId: "context_console", tokenHash: "a".repeat(64), refreshHash: "b".repeat(64), previousRefreshHash: null, at: 41 };
+  const night = { ...row, grantId: "gNight", clientId: "context_dreams", tokenHash: "1".repeat(64), refreshHash: "2".repeat(64), previousRefreshHash: null, at: 41 };
   const other = { ...row, grantId: "gOther", tokenHash: "c".repeat(64), refreshHash: "d".repeat(64), previousRefreshHash: null, at: 41 };
   const before = new Set(env.WORKSPACE_STORE.names());
-  await client.connections.put([app, other]);
+  await client.connections.put([app, night, other]);
   assert.deepEqual(env.WORKSPACE_STORE.names().filter((name) => !before.has(name)), [`token:${"d".repeat(64)}`], "one object, for the connection that can be refreshed");
   assert.equal((await client.session("a".repeat(64))).grantId, "gApp", "the app's token opens its session all the same");
 });

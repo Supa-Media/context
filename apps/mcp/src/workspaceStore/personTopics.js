@@ -17,7 +17,7 @@
  */
 
 import { ACCESS_HOMES } from "./access.js";
-import { CONSOLE_CLIENT_ID, CONTROL_PLANE_CLIENTS, withoutHashes } from "./personRows.js";
+import { CONSOLE_CLIENT_ID, CONTROL_PLANE_CLIENTS, SCHEDULED_CLIENTS, withoutHashes } from "./personRows.js";
 
 /** As `MAX_GRANTS_RETURNED` and the session's workspace cap in the control plane. */
 const MAX_RETURNED = 200;
@@ -129,7 +129,7 @@ export function personAccessTopics(store, deps = {}) {
       rows: () =>
         person
           .live("connections")
-          .filter((row) => row.status === "active" && !(row.clientId === CONSOLE_CLIENT_ID && row.expiresAt <= now()))
+          .filter((row) => row.status === "active" && !SCHEDULED_CLIENTS.has(row.clientId) && !(row.clientId === CONSOLE_CLIENT_ID && row.expiresAt <= now()))
           .sort((a, b) => b.at - a.at)
           .slice(0, MAX_RETURNED)
           .map(({ previousRefreshHash, expiresAt, ...row }) => withoutHashes(row)),
