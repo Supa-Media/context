@@ -1,6 +1,6 @@
 import { expect, jest, test } from "@jest/globals";
 import { fakeSegment } from "../../features/meetings/capture/fake";
-import { DEVICE, fakeRecorder, harness, settle } from "./fixtures";
+import { DEVICE, fakeRecorder, harness, memoryStore, settle } from "./fixtures";
 import { bucket, writerOver, onlyNote } from "./checkpointFixture";
 
 test("a failed discard retries cleanup after restart and never files the abandoned draft", async () => {
@@ -145,4 +145,40 @@ test("discard during a checkpoint read blocks the later conditional write", asyn
   await saving;
   expect(notes.writes()).toBe(1);
   expect(onlyNote(notes).text).not.toContain("discard this update");
+});
+
+test.each([
+  ["discarded", "the first save"], ["discarded", "a later save"], ["reset", "the first save"], ["reset", "a later save"],
+])("a meeting %s while the device writes down %s sends nothing", async (how, which) => {
+  const notes = bucket();
+  const store = memoryStore();
+  const set = store.set.bind(store);
+  let resume!: () => void, enter!: () => void;
+  const waiting = new Promise<void>(done => { resume = done; });
+  const started = new Promise<void>(done => { enter = done; });
+  store.set = async (key, value) => {
+    const { checkpoint } = JSON.parse(value) as { checkpoint?: { trying?: { segmentWords: string[] } } };
+    if (checkpoint?.trying?.segmentWords.includes("secret words")) { enter(); await waiting; }
+    await set(key, value);
+  };
+  const tab = await harness({ store, gateway: writerOver(notes) });
+  const id = await tab.controller.start({ title: "Call" });
+  if (which === "a later save") {
+    tab.recorder.emit(fakeSegment("seg-1", 0, "already saved"));
+    await settle();
+    await tab.controller.sync();
+  }
+  const before = notes.writes();
+  tab.recorder.emit(fakeSegment("seg-2", 20000, "secret words"));
+  const saving = tab.controller.sync();
+  await started;
+  // Written down first, sent second.
+  await settle();
+  expect(notes.writes()).toBe(before);
+  const closing = how === "discarded" ? tab.controller.discard(id) : tab.controller.reset();
+  resume();
+  await Promise.all([closing, saving]);
+  await settle();
+  expect(notes.writes()).toBe(before);
+  expect([...notes.notes.values()].map(({ text }) => text).join()).not.toContain("secret words");
 });

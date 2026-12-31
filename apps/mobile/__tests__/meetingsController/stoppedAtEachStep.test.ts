@@ -1,8 +1,6 @@
 import { afterEach, describe, expect, test } from "@jest/globals";
 import { fakeSegment } from "../../features/meetings/capture/fake";
 import { continuationFromRecord } from "../../features/meetings/resume";
-import { meetingLanding } from "../../features/meetings/landing";
-import { MEETING_WRITE_SENTENCES } from "../../features/meetings/writeRefusals";
 import { NETWORK, quiet, times, world, type How, type Stop, type World } from "./stopWorld";
 
 /**
@@ -42,37 +40,25 @@ async function run(story: Story, stop?: Stop) {
   return { place, app };
 }
 
-/** Where today's saving is wrong, by step. `parked`: held on the device under "A different copy…", with every word. */
-interface Known {
-  neverStarted?: readonly string[];
-  parked?: readonly string[];
-}
-
 /** Whether the app was there to the end, so nothing it was told may be missing. */
 const lived = (stop: Stop | undefined) => stop === undefined || stop.how === "lost" || stop.how === "refused";
 
-async function everyStop(story: Story, check: (place: World, stop: Stop | undefined) => Promise<string[]>, known: Known = {}) {
+async function everyStop(story: Story, check: (place: World, stop: Stop | undefined) => Promise<string[]>) {
   const { place: untouched, app } = await run(story);
   const steps = [...app.steps];
   expect(steps.length).toBeGreaterThan(5);
   expect(await check(untouched, undefined)).toEqual([]);
   const wrong: string[] = [];
-  const neverStarted: string[] = [];
-  const parked: string[] = [];
   let tried = 0;
   for (const [at, name] of steps.entries()) {
     const ways: How[] = NETWORK.test(name) ? ["before", "after", "lost", "refused"] : ["before", "after"];
     for (const how of ways) {
       const { place } = await run(story, { at, how });
       tried += 1;
-      for (const line of await check(place, { at, how }))
-        if (line === "NEVER STARTED") neverStarted.push(`${how} ${at + 1}`);
-        else if (line === "PARKED") parked.push(`${how} ${at + 1}`);
-        else wrong.push(`${how} step ${at + 1} (${name}): ${line}`);
+      for (const line of await check(place, { at, how })) wrong.push(`${how} step ${at + 1} (${name}): ${line}`);
     }
   }
   expect(wrong).toEqual([]);
-  expect({ neverStarted, parked }).toEqual({ neverStarted: known.neverStarted ?? [], parked: known.parked ?? [] });
   return { steps, tried };
 }
 
@@ -96,31 +82,17 @@ async function oneWholeNote(place: World, stop: Stop | undefined, phrases: reado
   const app = await place.reopen();
   const notes = place.said();
   const wrong: string[] = [];
-  const all = app.controller.getSnapshot().records;
-  const records = all.filter(({ session }) => session.state !== "idle");
-  // The two things saving gets wrong today. Each story says where; both lists only shrink.
-  if (records.length < all.length) wrong.push("NEVER STARTED");
-  const parked = records.find(({ rejection }) => rejection?.message === MEETING_WRITE_SENTENCES.editedCopy);
-  if (parked !== undefined) {
-    const { notes: typed, transcript, title: named } = parked.session;
-    const lost = kept.filter((phrase) => !typed.includes(phrase) && !transcript.some((row) => row.text === phrase));
-    if (lost.length > 0) wrong.push(`parked and lost ${lost.join(", ")}`);
-    if (named !== called) wrong.push(`parked as "${named}"`);
-    if (meetingLanding(parked) === null) wrong.push("parked and says nothing");
-    wrong.push("PARKED");
-  }
+  const { records } = app.controller.getSnapshot();
   if (notes.length !== (kept.length > 0 ? 1 : 0)) wrong.push(`${notes.length} notes`);
   for (const phrase of phrases) {
     const count = notes.reduce((sum, { text }) => sum + times(text, phrase), 0);
-    if (count > 1 || (count === 0 && parked === undefined && kept.includes(phrase))) wrong.push(`"${phrase}" ${count} times`);
+    if (count > 1 || (count === 0 && kept.includes(phrase))) wrong.push(`"${phrase}" ${count} times`);
   }
   for (const { status, text } of notes) {
-    if (parked !== undefined) break;
     if (status !== "complete") wrong.push(`its note says ${status}`);
     if (called !== undefined && !text.includes(`\n# ${called}\n`)) wrong.push(`its note is not called "${called}"`);
   }
-  for (const { session, rejection } of records) {
-    if (rejection !== undefined && session.id === parked?.session.id) continue;
+  for (const { session } of records) {
     if (session.state !== "complete" && session.state !== "empty") wrong.push(`the device says ${session.state}`);
     if (session.state === "complete" && !place.notes.has(session.notePath ?? "")) wrong.push("the device points at no note");
   }
@@ -153,13 +125,7 @@ describe("a meeting saved as it records", () => {
   };
 
   test("is one whole note wherever the app stops", async () => {
-    const { steps, tried } = await everyStop(story, (place, stop) => oneWholeNote(place, stop, PHRASES, TITLE), {
-      neverStarted: ["after 1", "before 2"],
-      parked: [
-        "after 6", "before 7", "after 7", "before 8", "after 8", "before 9", "refused 9", "after 12",
-        "before 13", "after 13", "before 14", "after 14", "before 15", "after 15", "before 16", "after 16", "before 17",
-      ],
-    });
+    const { steps, tried } = await everyStop(story, (place, stop) => oneWholeNote(place, stop, PHRASES, TITLE));
     expect(steps.filter((name) => name === "write note").length).toBeGreaterThanOrEqual(3);
     expect(tried).toBeGreaterThan(40);
   });
@@ -187,7 +153,7 @@ describe("a meeting whose sound waits for a connection", () => {
   };
 
   test("is one whole note wherever the app stops", async () => {
-    const { steps } = await everyStop(story, (place, stop) => oneWholeNote(place, stop, PHRASES, TITLE), { neverStarted: ["after 1", "before 2"] });
+    const { steps } = await everyStop(story, (place, stop) => oneWholeNote(place, stop, PHRASES, TITLE));
     expect(steps.filter((name) => name === "transcribe")).toHaveLength(3);
   });
 });
@@ -213,7 +179,7 @@ describe("a meeting picked up again", () => {
   };
 
   test("is one note holding both parts wherever the app stops", async () => {
-    await everyStop(story, (place, stop) => oneWholeNote(place, stop, PHRASES, TITLE), { neverStarted: ["after 1", "before 2", "after 10", "before 11"] });
+    await everyStop(story, (place, stop) => oneWholeNote(place, stop, PHRASES, TITLE));
   });
 });
 
@@ -244,5 +210,52 @@ describe("a meeting thrown away", () => {
     });
     // Stops between writing the decision down and forgetting the meeting: before or after each thing let go.
     expect(decided).toBeGreaterThanOrEqual(4);
+  });
+});
+
+describe("a meeting made and never marked as recording", () => {
+  /** Record stopped between its two writes, with whatever `leave` puts beside it. */
+  async function halfStarted(leave: (place: World, id: string) => void) {
+    const { place } = await run(async (_place, { controller }) => void (await controller.start({ title: "Barely" })), { at: 0, how: "after" });
+    const [key, raw] = [...place.device][0]!;
+    const { session } = JSON.parse(raw) as { session: { id: string; state: string } };
+    expect(session.state).toBe("idle");
+    leave(place, session.id);
+    return { place, id: session.id, key };
+  }
+  const change = (place: World, more: { session?: object; checkpoint?: object }) => {
+    const [key, raw] = [...place.device][0]!;
+    const record = JSON.parse(raw);
+    place.device.set(key, JSON.stringify({ ...record, ...more, session: { ...record.session, ...more.session } }));
+  };
+
+  test("is gone when there is nothing in it", async () => {
+    const { place } = await halfStarted(() => {});
+    const app = await place.reopen();
+    expect(app.controller.getSnapshot().records).toEqual([]);
+    expect(place.device.size).toBe(0);
+    expect(place.notes.size).toBe(0);
+  });
+
+  test("is saved when something was typed", async () => {
+    const { place } = await halfStarted((at) => change(at, { session: { notes: "typed by hand" } }));
+    await place.reopen();
+    expect(place.said()).toEqual([expect.objectContaining({ status: "complete", text: expect.stringContaining("typed by hand") })]);
+  });
+
+  test("is saved when its sound is still here", async () => {
+    const { place } = await halfStarted((at, meetingId) => {
+      void at.spool.keep({ meetingId, index: 0, offsetMs: 0, durationMs: 20_000 }, { kind: "bytes", bytes: Uint8Array.of(0), mimeType: "audio/wav" }, 0);
+    });
+    await place.reopen();
+    expect(place.said()).toEqual([expect.objectContaining({ status: "complete", text: expect.stringContaining("sound 0") })]);
+  });
+
+  test("is kept while nobody can say whether it has sound", async () => {
+    const { place } = await halfStarted(() => {});
+    place.spool.restore = async () => { throw Error("index unavailable"); };
+    const app = place.launch();
+    await app.configured;
+    expect(place.device.size).toBe(1);
   });
 });

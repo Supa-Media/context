@@ -4,14 +4,14 @@
  * lacks (`completeInto`), and the note saved as the meeting records
  * (`checkpointNote`). Split out of `convexGateway.ts`, the writer that uses it.
  */
-import { liveReceipt, liveBatch } from "./liveReceipt";
+import { liveReceipt, liveBatch, receiptHolds } from "./liveReceipt";
 import { missingMeetingPart } from "@context/meetings/missingPart";
 import { parseDuration, parseMeetingNote, RESUMED_PREFIX, splitTranscript, type MeetingPart } from "@context/meetings/note";
 import { toFileError } from "../console/files/browser";
 import { MeetingGatewayError, type MeetingAddress } from "./gateway";
 import { continueMeetingNote, continuesMeetingNote, meetingNoteFacts, renderMeetingNote } from "./note";
 import { ERRORS, foreignSegmentSessions, type MeetingSession } from "./protocol";
-import type { MeetingCheckpoint } from "./checkpoint";
+import { resendable, settledAs, type MeetingCheckpoint } from "./checkpoint";
 import type { MeetingContinuation } from "./record";
 import { MEETING_WRITE_SENTENCES, asGatewayError } from "./writeRefusals";
 
@@ -29,6 +29,8 @@ function runningMs(session: MeetingSession, at: number): number {
   const since = Date.parse(session.recordingSince);
   return Number.isFinite(since) && Number.isFinite(at) && at > since ? at - since : 0;
 }
+
+type Keep = (checkpoint: MeetingCheckpoint | null) => Promise<void>;
 
 type ReadNote = (args: { workspaceId: string; path: string }) => Promise<{
   path: string;
@@ -126,12 +128,12 @@ export function createNoteSplicer(options: {
     workspaceId: string,
     path: string,
     session: MeetingSession,
-    how: { status: string; checkpoint?: MeetingCheckpoint | null; next?: MeetingCheckpoint; current?: () => boolean },
+    how: { status: string; checkpoint?: MeetingCheckpoint | null; next?: MeetingCheckpoint; current?: () => boolean; keep?: Keep },
   ): Promise<string | null> {
     if (options.readNote === undefined) return null;
     assertOwnTranscript(session);
     const prior = how.checkpoint?.segmentIds;
-    const continuous = prior !== undefined && confirmed.has(prior);
+    const continuous = prior !== undefined && (confirmed.has(prior) || how.checkpoint?.settled === true);
     let prepared: string | undefined;
     return spliceInto(
       workspaceId,
@@ -232,10 +234,14 @@ export function createNoteSplicer(options: {
       session.id,
       how.next ? async input => {
         try {
+          await markTrying(input, how.checkpoint ?? null, how.next!, how.keep);
+          // Asked last: a meeting discarded or signed out of while the device was writing sends nothing.
           if (how.current?.() === false) throw Error("Meeting closed");
           return await saveCheckpoint(input, how.next!);
         } catch (error) {
-          if (prior && !refused(error)) confirmed.delete(prior);
+          if (!refused(error)) {
+            if (prior) confirmed.delete(prior);
+          } else if (how.checkpoint?.segmentIds) await how.keep?.(how.checkpoint);
           throw error;
         }
       } : undefined,
@@ -256,6 +262,7 @@ export function createNoteSplicer(options: {
     session: MeetingSession,
     previous: MeetingCheckpoint | null,
     current?: () => boolean,
+    keep?: Keep,
   ): Promise<MeetingCheckpoint | null> {
     if (options.readNote === undefined || session.transcript.length === 0) return null;
     const workspaceId = options.workspaceFor(to);
@@ -267,6 +274,7 @@ export function createNoteSplicer(options: {
       notes: "",
       recordedMs: session.recordedMs + runningMs(session, Date.parse(now())),
     };
+    if (previous?.trying) previous = await settle(workspaceId, session, previous);
     const path = previous?.path ?? notePathFor(session, to);
     const title = previous?.title ?? session.title;
     const segmentWords = session.transcript.map(row => row.text);
@@ -285,19 +293,83 @@ export function createNoteSplicer(options: {
       }
     }
     if (create) {
-      if (current?.() === false) return null;
       try {
-        await saveCheckpoint({ workspaceId, path, text: liveReceipt(renderMeetingNote(live, { now: now() }), session) }, next);
+        const input = { workspaceId, path, text: liveReceipt(renderMeetingNote(live, { now: now() }), session) };
+        await markTrying(input, null, next, keep);
+        if (current?.() === false) return null;
+        await saveCheckpoint(input, next);
         confirmed.add(segmentIds);
-        return next;
+        return { ...next, settled: true };
       } catch (error) {
+        if (refused(error)) await keep?.(null);
         if (toFileError(error).code !== "CONFLICT") throw asGatewayError(error);
       }
     }
-    const landed = await completeInto(workspaceId, path, live, { status: live.state, checkpoint: previous ?? { path, title }, next, current });
+    const landed = await completeInto(workspaceId, path, live, { status: live.state, checkpoint: previous ?? { path, title }, next, current, keep });
     if (landed === null) return null;
     confirmed.add(segmentIds);
-    return { ...next, path: landed };
+    return { ...next, path: landed, settled: true };
+  }
+
+  /** Write down what is about to be sent, over the last save that was answered. */
+  async function markTrying(
+    input: { workspaceId: string; text: string; expectedEtag?: string },
+    before: MeetingCheckpoint | null,
+    next: MeetingCheckpoint,
+    keep: Keep | undefined,
+  ): Promise<void> {
+    if (keep === undefined) return;
+    const { settled: _answered, trying: _older, ...last } = before ?? { path: next.path, title: next.title };
+    await keep({
+      ...last,
+      trying: {
+        workspaceId: input.workspaceId,
+        ...(input.expectedEtag === undefined ? {} : { etag: input.expectedEtag }),
+        ...(resendable(input.expectedEtag) ? { text: input.text } : {}),
+        segmentIds: next.segmentIds!, segmentWords: next.segmentWords!, flagOffsets: next.flagOffsets!,
+      },
+    });
+  }
+
+  /**
+   * Find out what became of a save that was sent and never answered.
+   *
+   * The note's own receipt answers first. It names phrases and not their words, so it counts only for a save that
+   * changed no phrase the note already had. Otherwise the same save goes again, against the version it was first sent
+   * against: a server that has it (it remembers a note's last 64) changes nothing, even if somebody has taken words
+   * out since, and one that never got it adds them now. What neither can answer comes back unsettled, and new words
+   * stay on the device as they always have.
+   */
+  async function settle(workspaceId: string, session: MeetingSession, checkpoint: MeetingCheckpoint): Promise<MeetingCheckpoint | null> {
+    const { trying, settled: _answered, ...last } = checkpoint;
+    if (trying === undefined) return checkpoint;
+    if (trying.workspaceId !== workspaceId) return last;
+    const { path } = checkpoint;
+    const landed = () => {
+      uncertainWrite = undefined;
+      confirmed.add(trying.segmentIds);
+      return settledAs(checkpoint, trying);
+    };
+    const said = new Map(trying.segmentIds.map((id, index) => [id, trying.segmentWords[index]]));
+    const reworded = last.segmentIds?.some((id, index) => said.get(id) !== last.segmentWords?.[index]) ?? false;
+    try {
+      const { text } = await options.readNote!({ workspaceId, path });
+      const { type, "meeting-id": id } = parseMeetingNote(text).frontmatter;
+      if (type !== "meeting" || id !== session.id) return last;
+      if (!reworded && receiptHolds(text, session, trying)) return landed();
+    } catch (error) {
+      if (toFileError(error).code !== "FILE_NOT_FOUND") throw asGatewayError(error);
+      // The save that makes the note never made one.
+      return trying.etag === undefined ? null : last;
+    }
+    if (trying.text === undefined || !resendable(trying.etag)) return last;
+    try {
+      await options.writeNote({ workspaceId, path, text: trying.text, expectedEtag: trying.etag });
+      return landed();
+    } catch (error) {
+      if (toFileError(error).code !== "CONFLICT") throw asGatewayError(error);
+      return last;
+    }
   }
 
   /**
@@ -348,7 +420,7 @@ export function createNoteSplicer(options: {
     throw new MeetingGatewayError(ERRORS.unavailable, MEETING_WRITE_SENTENCES.noteBusy);
   }
 
-  return { continueInto, completeInto, checkpointNote };
+  return { continueInto, completeInto, checkpointNote, settle };
 }
 
 /**

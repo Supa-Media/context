@@ -197,6 +197,8 @@ export interface MeetingsGateway {
     session: MeetingSession,
     previous: MeetingCheckpoint | null,
     current?: () => boolean,
+    /** Write the save down before it is sent, and put it back when it was refused. See `MeetingCheckpoint.trying`. */
+    keep?: (checkpoint: MeetingCheckpoint | null) => Promise<void>,
   ): Promise<MeetingCheckpoint | null>;
   /**
    * Check a finished meeting against its note once, adding whatever the note

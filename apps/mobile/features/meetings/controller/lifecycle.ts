@@ -130,7 +130,7 @@ export class LifecycleMixin {
     if (held !== this.held) return;
     // An unavailable audio index is not evidence that a recording was empty.
     // Hold only records that might still need their audio, leaving New available.
-    const pending = unavailable ? records.filter((r) => isLive(r.session.state) || r.session.state === "finalizing") : [];
+    const pending = unavailable ? records.filter((r) => isLive(r.session.state) || r.session.state === "finalizing" || r.session.state === "idle") : [];
     const ready = pending.length ? records.filter((r) => !pending.includes(r)) : records;
     if (pending.length) {
       const epoch = this.epoch;
