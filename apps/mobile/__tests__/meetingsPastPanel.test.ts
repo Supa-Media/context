@@ -46,6 +46,10 @@ import { forgetAsideChoice } from "../features/console/aside/asideChoice";
 import { NO_MEETING } from "../features/console/aside/tabs";
 import { clearScheduledMeetings, setScheduledMeetings } from "../features/meetings/scheduled";
 import { meetingsFromNotes, newestMeetings, pastWhenLabel } from "../features/meetings/pastMeetings";
+import { rebuiltMeetings } from "../features/meetings/rebuilt";
+
+// Today's pages, which this file is about until they are deleted (SUPA-543); the rebuilt ones have their own tests.
+rebuiltMeetings.forced = false;
 
 const NORA = { id: "ws_nora", slug: "nora" };
 
