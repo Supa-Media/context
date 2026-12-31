@@ -19,6 +19,7 @@
 //   row at a path, `gone` rows let in. Asking per project again or looking for the sheets, failed "the projects alone".
 // - For the projects alone (`sheets: false`): returning every project whoever asks failed both "for a limited reader"
 //   cases; listing a project whose stored note is gone failed "whose stored note is gone".
+import { indexCatalog } from "../src/apps/indexCatalog.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
@@ -29,7 +30,7 @@ import { workspaceFacts } from "../src/workspaceStore/facts.js";
 import { serveWorkspaceStore } from "../src/workspaceStore/serve.js";
 import { workspaceClient, HOMES } from "../src/workspaceStore/api.js";
 import { isNotePath } from "../../../packages/shared/src/fileKinds.cjs";
-import { APPLY_BUDGET, MAX_TRIES } from "../src/workspaceStore/noteIndex.js";
+import { APPLY_BUDGET, DRAIN_KEYS, MAX_TRIES } from "../src/workspaceStore/noteIndex.js";
 import { projectIndexMode } from "../src/projects/object/projectIndex.js";
 
 let DatabaseSync = null;
@@ -280,13 +281,54 @@ test("a first build over many pages finishes in a few reads, and a write's mark 
   sql.exec("CREATE TABLE IF NOT EXISTS ws_project_dirty (key TEXT PRIMARY KEY, tries INTEGER NOT NULL DEFAULT 0, next_at INTEGER NOT NULL DEFAULT 0)");
   for (let i = 0; i < 25; i++) sql.exec("INSERT INTO ws_project_dirty (key) VALUES (?)", `notes/${ID(many - i)}.md`);
   const reads = [];
-  for (let i = 0; i < 4; i++) {
+  // Each column offered as a filter takes an equal share of what one read applies (`noteIndex.js` `drainKeys`).
+  for (let i = 0; i < 4 * (1 + indexCatalog.filters.length + indexCatalog.values.length); i++) {
     const { index } = await list(ws, "serve");
     reads.push(index);
     if (index.answered === "index") break;
   }
   assert.ok(reads.every(({ dirty }) => dirty === 0), JSON.stringify(reads));
   assert.equal(reads.at(-1).answered, "index", JSON.stringify(reads));
+  await same(ws);
+});
+
+/** `many` notes whose facts are kept, a third of them projects. */
+async function factsKept(many) {
+  const made = world();
+  const rows = Array.from({ length: many }, (_, i) => ({ id: `m${i}`, noteId: ID(i + 1), path: `projects/p${i}.md`, kind: "file", created: i, at: i }));
+  for (let at = 0; at < many; at += 1_000) await made.ws.rows.put(rows.slice(at, at + 1_000));
+  await made.ws.rules.put(RULES);
+  for (let i = 0; i < many; i++) await made.ws.bodies.put(`notes/${ID(i + 1)}.md`, i % 3 === 0 ? `---\nid: SUPA-${i + 1}\n---\n# P\n` : "# Not one\n");
+  await made.ws.setHome(HOMES.OBJECT);
+  for (let i = 0; i < 9 && (await list(made.ws, "off")).error; i++);
+  return made;
+}
+
+test("a note a write marked isn't counted twice, so a first build that fits in one read is done in one", { skip }, async () => {
+  // Every note marked as it was saved: the marks alone are over half of what one read applies.
+  const share = Math.floor(DRAIN_KEYS / (1 + indexCatalog.filters.length + indexCatalog.values.length));
+  const { sql, ws } = await factsKept(Math.floor(share * 0.6));
+  assert.equal(Number(sql.exec("SELECT count(*) AS c FROM ws_project_dirty").toArray()[0].c), Math.floor(share * 0.6));
+  const { index } = await list(ws, "serve");
+  assert.equal(index.answered, "index", JSON.stringify(index));
+  await same(ws);
+});
+
+test("a first build finishes over several reads with notes saved between them, and never marks more than it applies", { skip }, async () => {
+  const many = 5_000;
+  const { sql, ws } = await factsKept(many);
+  // As an index added beside notes already stored: none is marked, and those saved from now on are.
+  sql.exec("DELETE FROM ws_project_dirty");
+  const reads = [];
+  for (let i = 0; i < 20 && reads.at(-1)?.answered !== "index"; i++) {
+    // Ahead of the sweep, behind it, and one more project.
+    await ws.bodies.put(`notes/${ID(many - i)}.md`, `---\nid: SUPA-${9_000 + i}\n---\n# Changed\n`);
+    await ws.bodies.put(`notes/${ID(i + 2)}.md`, `# Changed ${i}\n`);
+    reads.push((await list(ws, "serve")).index);
+  }
+  assert.ok(reads.length > 1 && reads.length < 20, JSON.stringify(reads));
+  assert.ok(reads.every(({ dirty }) => dirty === 0), JSON.stringify(reads));
+  assert.equal(reads.at(-1).answered, "index");
   await same(ws);
 });
 
@@ -304,6 +346,7 @@ test("the backfill reads at most APPLY_BUDGET notes' text per list read; the res
   // The fallback itself reads facts, so the next read copies the rest from them.
   assert.ok(first.index.dirty > 0);
   assert.equal(Number(sql.exec("SELECT count(*) AS c FROM ws_project_index").toArray()[0].c), APPLY_BUDGET);
+  for (let i = 0; i < indexCatalog.values.length; i++) await list(ws, "serve");
   await same(ws);
 });
 

@@ -75,6 +75,9 @@ const STEPS = {
   // Turned off, an edit still keeps the project's ID and its lifecycle's history.
   "off: edit a project": { read: 660, written: 90, says: /^written/ },
   "off: the stall alerts": { read: 20, written: 0, says: /^3 told/ },
+  // The heaviest step of a first build too long for one call, without the walk of the notes that answers meanwhile.
+  // Twice: with every note's text still to read, then with its facts kept. A column offered as a filter halves a step.
+  "a step of a longer first build": { read: 25_000, written: 20_000, says: /^built in 7 steps, then in [24]$/ },
 };
 
 const WORKER = `
@@ -134,6 +137,7 @@ export class WorkspaceStore extends BenchStore {
       return Response.json("ran");
     }
     if (path === "/test/stalls") return (await this.ready().apps.of("projects").app.projectStalls.run(), await settled(this.behind), Response.json(this.uncounted.exec("SELECT count(owner_bot) AS n FROM ws_project_stalls WHERE cleared_at IS NULL").one().n + " told"));
+    if (path === "/test/build") return Response.json(await this.longBuild());
     if (path === "/test/fill") return Response.json(this.fill());
     if (path === "/test/sheets") {
       const store = this.ready(), text = await request.text();
@@ -155,6 +159,28 @@ export class WorkspaceStore extends BenchStore {
     claims.binding.capabilities = { conditionalWrite: true, conditionalCreate: true, conditionalDelete: true };
     binding.put({ sealed: await sealBinding(claims, { secret: this.env.GATEWAY_SECRET, workspaceId: input.workspaceId }), at: Date.now(), epoch: binding.get().epoch });
     return answer;
+  }
+  /** The index built from nothing with 3,000 more notes, one saved before each step. Leaves the heaviest step counted. */
+  async longBuild() {
+    const { sql, objects, facts, rows } = this.ready(), counts = [], keyOf = (i) => "0199a000-0000-7000-8000-" + String(i).padStart(12, "0");
+    const put = async (i, more = "") => (await objects.put("notes/" + keyOf(i) + ".md", note("title: More", "status: open") + more)).etag;
+    for (let i = 0; i < 3_000; i++) rows.put([{ id: "more" + i, noteId: keyOf(i), path: "notes/more" + i + ".md", kind: "file", etag: await put(i), at: 1 }]);
+    let heaviest = [], most = 0;
+    for (let build = 0; build < 2; build++) {
+      for (const table of ["ws_project_index", "ws_project_dirty", "ws_project_index_state"]) sql.exec("DELETE FROM " + table);
+      let steps = 0;
+      for (let found = null; found === null && steps < 40; steps++) {
+        await put(2_999 - steps, "Saved " + build);
+        ahead += 700_000;
+        seen = [];
+        found = facts.projectRows({ page: () => false }, () => true);
+        const read = seen.reduce((sum, [, cursor]) => sum + cursor.rowsRead, 0);
+        if (read > most) [heaviest, most] = [seen, read];
+      }
+      counts.push(steps);
+    }
+    seen = heaviest;
+    return "built in " + counts[0] + " steps, then in " + counts[1];
   }
   // The rest of the tree, as rows alone, and a counter past every number already written.
   fill() {
@@ -265,6 +291,7 @@ async function calls(real) {
     "off: open a project": { run: () => open("off") },
     "off: edit a project": fresh(front(6), (etag) => save(front(6), project(6, "done"), etag)),
     "off: the stall alerts": { run: () => inside("/test/stalls") },
+    "a step of a longer first build": { run: () => inside("/test/build") },
   } };
 }
 
