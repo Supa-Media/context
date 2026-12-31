@@ -1,5 +1,5 @@
 /**
- * Who may read, find and list a note in the trash from the control plane (`lib/trash/bin.ts`
+ * Who may read and find a note in the trash from the control plane (`lib/trash/bin.ts`
  * `rulesAsTrashed`).
  *
  * A trashed row is judged by the setting it took with it. With none of its own it is its owner's only.
@@ -10,14 +10,14 @@
  *  - drop the sealed rules from `rulesAsTrashed`.
  */
 
-import { trashRows } from "../rowEdits.helpers";
+import { trashRows, whereTrashed } from "../rowEdits.helpers";
 import { describe, expect, test } from "vitest";
 import { api, internal } from "../../_generated/api";
 import type { FileStore } from "../../functions/lib/fileOps";
 import { readTrashedText } from "../../functions/lib/fileOps/trashedReading";
 import { nodeAt } from "../../functions/lib/nodes/paths";
 import { mirrorFile } from "../../functions/lib/nodes/privacyMirror";
-import { readerMirror, rulesForReaders } from "../../functions/lib/nodes/readerRules";
+import { readerMirror } from "../../functions/lib/nodes/readerRules";
 import { PRIVACY_KEY, PrivacyOverrides, SEALED, canSee } from "../../functions/lib/privacy";
 import { rulesAsTrashed } from "../../functions/lib/trash/bin";
 import { keyedFixture } from "../nodes/keyedFixture.helpers";
@@ -56,22 +56,9 @@ const text = async (f: Fixture, path: string, key: string, clearance: typeof OWN
   return (await readTrashedText(await rowsStore(f), { path, trash: key, key: at, clearance })).text;
 };
 const place = (f: Fixture, who: Fixture["owner"], path: string) =>
-  who.query(api.functions.trashedNotes.trashedNote, { workspaceId: f.ws, path });
-const titles = async (f: Fixture, who: Fixture["owner"]) =>
-  (await who.query(api.functions.trash.listTrash, { workspaceId: f.ws })).items.map((item) => item.path);
+  whereTrashed(who, f.ws, path);
 /** The row's own setting, or `null` when it carries none. */
 const baseAt = async (f: Fixture, path: string) => await f.t.run(async (ctx) => (await nodeAt(ctx.db, f.ws, path))?.access?.base ?? null);
-const teammateSees = async (f: Fixture, path: string) =>
-  await f.t.run(async (ctx) => {
-    const { rules, overrides } = await rulesForReaders(ctx as never, f.ws);
-    return canSee(path, TEAM.scope, rules, overrides, TEAM.names);
-  });
-async function setBase(f: Fixture, path: string, base: "private" | "team") {
-  await f.t.mutation(internal.functions.nodesAccess.setOperationTier, { workspaceId: f.ws, path, base });
-}
-
-const NOT_FOUND = { data: { code: "FILE_NOT_FOUND" } };
-
 describe.each([
   ["first", async (f: Fixture) => void (await start(f, FOLDER, "1-projects/hidden"))],
   ["second", async (f: Fixture) => void (await trash(f, FOLDER))],
@@ -85,19 +72,17 @@ describe.each([
     return { f, key };
   }
 
-  test("a teammate is not given its text, its place or its title", async () => {
+  test("a teammate is not given its text or its place", async () => {
     const { f, key } = await setting();
     await expect(text(f, NOTE, key, TEAM)).rejects.toMatchObject({ code: "FILE_NOT_FOUND" });
     expect(await place(f, f.member, NOTE)).toBeNull();
-    expect(await titles(f, f.member)).toEqual([]);
   });
 
-  test("its owner is given all three", async () => {
+  test("its owner is given both", async () => {
     const { f, key } = await setting();
     expect(await text(f, NOTE, key, OWNER)).toBe(`bytes of ${NOTE}\n`);
     // The newest trail entry naming it: its own, or the folder's when that went after it.
     expect(await place(f, f.owner, NOTE)).toMatchObject({ trash: expect.stringMatching(/\/1-projects\/secret\/codes\.md$/) });
-    expect(await titles(f, f.owner)).toContain(NOTE);
   });
 });
 

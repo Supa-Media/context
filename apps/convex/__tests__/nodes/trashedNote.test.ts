@@ -11,15 +11,14 @@
  *  - drop the `/` from the folder match and `launch-old/` reads as inside a trashed `launch`;
  *  - match a restore only by its exact path and a note whose folder came back still reads as trashed;
  *  - drop the `normalizePath` check and `secret/../keep.md` reads as inside a trashed private folder.
- *  - drop the key from `trashedNoteFor` and a trashed note's text is not found, as it was (2026-12-22);
- *  - drop the `isIdKey` check and a row keyed by a path hands out that path.
+ * Over a real workspace object: `objectMoves.test.ts`.
  */
 
 import { describe, expect, test } from "vitest";
 import { api, internal } from "../../_generated/api";
 import { readTrashedText } from "../../functions/lib/fileOps/trashedReading";
-import { trashRows } from "../rowEdits.helpers";
-import { keyedFixture } from "./keyedFixture.helpers";
+import { trashRows, whereTrashed } from "../rowEdits.helpers";
+import { keyedFixture, rowOf } from "./keyedFixture.helpers";
 import { fixture, OWNER, TEAM, type Fixture } from "./moveFixture.helpers";
 
 const TRASH = ".context/trash/2026-10-14T05-00-00-000Z/1-projects/launch/brief.md";
@@ -39,7 +38,7 @@ describe("asking where the open note went", () => {
   test("answers the trash key and that the caller moved it", async () => {
     const f = await fixture("s3");
     await trashed(f, f.ownerId, "1-projects/launch/brief.md", TRASH);
-    const answer = await f.owner.query(api.functions.trashedNotes.trashedNote, { workspaceId: f.ws, path: "1-projects/launch/brief.md" });
+    const answer = await whereTrashed(f.owner, f.ws, "1-projects/launch/brief.md");
     expect(answer).toMatchObject({ trash: TRASH, byYou: true });
   });
 
@@ -50,7 +49,7 @@ describe("asking where the open note went", () => {
     await f.t.mutation(internal.functions.nodesAccess.setOperationTier, { workspaceId: f.ws, path, base: "team" });
     const to = await trashRows(f.t, f.ws, path);
     await trashed(f, f.ownerId, path, to);
-    const answer = await f.member.query(api.functions.trashedNotes.trashedNote, { workspaceId: f.ws, path });
+    const answer = await whereTrashed(f.member, f.ws, path);
     expect(answer).toMatchObject({ trash: to, byYou: false });
   });
 
@@ -64,19 +63,19 @@ describe("asking where the open note went", () => {
       paths: [TRASH, "1-projects/launch/brief.md"],
       details: { files: 1, restoredFromTrash: true },
     });
-    expect(await f.owner.query(api.functions.trashedNotes.trashedNote, { workspaceId: f.ws, path: "1-projects/launch/brief.md" })).toBeNull();
+    expect(await whereTrashed(f.owner, f.ws, "1-projects/launch/brief.md")).toBeNull();
   });
 
   test("answers nothing about a note the caller may not see", async () => {
     const f = await fixture("s3");
     await trashed(f, f.ownerId, "1-projects/secret/codes.md", SECRET_TRASH);
-    expect(await f.member.query(api.functions.trashedNotes.trashedNote, { workspaceId: f.ws, path: "1-projects/secret/codes.md" })).toBeNull();
-    expect(await f.owner.query(api.functions.trashedNotes.trashedNote, { workspaceId: f.ws, path: "1-projects/secret/codes.md" })).toMatchObject({ trash: SECRET_TRASH });
+    expect(await whereTrashed(f.member, f.ws, "1-projects/secret/codes.md")).toBeNull();
+    expect(await whereTrashed(f.owner, f.ws, "1-projects/secret/codes.md")).toMatchObject({ trash: SECRET_TRASH });
   });
 
   test("answers nothing for a note that was never trashed", async () => {
     const f = await fixture("s3");
-    expect(await f.owner.query(api.functions.trashedNotes.trashedNote, { workspaceId: f.ws, path: "1-projects/launch/plan.md" })).toBeNull();
+    expect(await whereTrashed(f.owner, f.ws, "1-projects/launch/plan.md")).toBeNull();
   });
 });
 
@@ -93,7 +92,7 @@ async function restored(f: Fixture, trash: string, to: string) {
 }
 
 const ask = (who: Fixture["owner"], f: Fixture, path: string) =>
-  who.query(api.functions.trashedNotes.trashedNote, { workspaceId: f.ws, path });
+  whereTrashed(who, f.ws, path);
 
 describe("asking about a note inside a folder that went to the trash", () => {
   test("answers where the note sits inside the folder's trash", async () => {
@@ -138,8 +137,7 @@ describe("asking about a note inside a folder that went to the trash", () => {
 
 describe("reading the text of a note in the trash", () => {
   const PATH = "1-projects/keep.md";
-  const key = (f: Fixture, actorUserId: Fixture["ownerId"], path: string) =>
-    f.t.query(internal.functions.trashedNotes.trashedNoteFor, { actorUserId, workspaceId: f.ws, path });
+  const text = (who: Fixture["owner"], f: Fixture, path: string) => who.action(api.functions.trashedNotes.readTrashedNote, { workspaceId: f.ws, path });
 
   async function trashRow(f: Fixture, path: string) {
     const to = await trashRows(f.t, f.ws, path);
@@ -150,10 +148,9 @@ describe("reading the text of a note in the trash", () => {
   test("reads the bytes at the note's own key, where a trash leaves them", async () => {
     const f = await keyedFixture();
     const trash = await trashRow(f, PATH);
-    const answer = await key(f, f.ownerId, PATH);
-    expect(answer).toMatchObject({ trash, key: expect.stringMatching(/^notes\/.+\.md$/) });
-    const read = await readTrashedText(f.store, { path: PATH, trash, key: answer!.key!, clearance: OWNER });
-    expect(read.text).toBe(`bytes of ${PATH}\n`);
+    const key = (await rowOf(f, trash)).storageKey!;
+    expect(key).toMatch(/^notes\/.+\.md$/);
+    expect((await readTrashedText(f.store, { path: PATH, trash, key, clearance: OWNER })).text).toBe(`bytes of ${PATH}\n`);
     // The trash name holds nothing: that is what it read before.
     await expect(readTrashedText(f.store, { path: PATH, trash, clearance: OWNER })).rejects.toThrow();
   });
@@ -162,19 +159,17 @@ describe("reading the text of a note in the trash", () => {
     const f = await keyedFixture();
     const path = "1-projects/secret/codes.md";
     const trash = await trashRow(f, path);
-    expect(await key(f, f.memberId, path)).toBeNull();
-    const owners = await key(f, f.ownerId, path);
-    expect(owners?.key).toBeTruthy();
-    await expect(readTrashedText(f.store, { path, trash, key: owners!.key!, clearance: TEAM })).rejects.toThrow();
+    await expect(text(f.member, f, path)).rejects.toMatchObject({ data: { code: "FILE_NOT_FOUND" } });
+    await expect(readTrashedText(f.store, { path, trash, key: (await rowOf(f, trash)).storageKey!, clearance: TEAM })).rejects.toThrow();
   });
+});
 
-  test("a row keyed by a path hands out no key", async () => {
-    const f = await keyedFixture();
-    const trash = await trashRow(f, PATH);
-    await f.t.run(async (ctx) => {
-      const rows = await ctx.db.query("nodes").withIndex("by_workspace_path", (q) => q.eq("workspaceId", f.ws)).collect();
-      for (const row of rows) if (row.name === "keep.md") await ctx.db.patch(row._id, { storageKey: PATH });
-    });
-    expect(await key(f, f.ownerId, PATH)).toEqual({ trash, key: null });
+describe("an installed app from before asks the query", () => {
+  test("its owner is answered, and a member is told nothing", async () => {
+    const f = await fixture("s3");
+    await trashed(f, f.ownerId, "1-projects/launch/brief.md", TRASH);
+    const old = (who: Fixture["owner"]) => who.query(api.functions.trashedNotes.trashedNote, { workspaceId: f.ws, path: "1-projects/launch/brief.md" });
+    expect(await old(f.owner)).toMatchObject({ trash: TRASH });
+    expect(await old(f.member)).toBeNull();
   });
 });

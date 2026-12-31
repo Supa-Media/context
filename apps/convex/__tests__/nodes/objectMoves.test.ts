@@ -9,6 +9,7 @@
  *  - attach the calls for every operation, and the last case fails.
  */
 
+import { whereTrashed } from "../rowEdits.helpers";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "../../_generated/api";
 import type { ActionCtx } from "../../_generated/server";
@@ -166,6 +167,35 @@ describe("on a real object", { timeout: 60_000 }, () => {
     expect(w.names(".context/trash/")).toEqual([expect.stringMatching(/\/1-projects\/final\.md$/)]);
     // The object tells the control plane, which keeps the audit trail: the person, what they did and how much.
     expect(await w.audits()).toEqual([["file.move", ["1-projects/draft.md", "1-projects/final.md"]], ["file.archive", expect.anything()]]);
+  });
+
+  // Convex has no row for either note. Sabotage: `answerFor` without its `canSee`, or judged by `rulesForReaders`; no key asked of the object.
+  test("a trashed note made in the object is found and read back by whoever could read it, and nobody else", async () => {
+    const w = await ready();
+    const store = w.stores.get(`workspace:${w.workspaceId}`) as never as Parameters<typeof runWriteOp>[0];
+    const paths = ["1-projects/open.md", "1-projects/closed.md"] as const;
+    for (const [at, path] of paths.entries()) {
+      const etag = await w.save(path, `# ${path}\n`);
+      const set = runWriteOp(store, WRITE_OPS["ws.write.access"], { workspaceId: w.workspaceId, path, kind: "file", base: at === 0 ? "team" : "private", workspaceKind: "shared", actor: { role: "owner" } } as never);
+      expect(set).toMatchObject({ answer: { ok: true } });
+      await w.run({ kind: "pluginDelete", path, expectedEtag: etag });
+    }
+    await w.settle();
+    const userId = await w.t.run(async (ctx) => {
+      const id = await ctx.db.insert("users", { email: "member@example.test", emailVerificationTime: 1 } as never);
+      await ctx.db.insert("workspaceMembers", { workspaceId: w.workspaceId, userId: id, role: "member", joinedAt: 1 });
+      return id;
+    });
+    const member = asUser(w.t, userId);
+    const { readTrashedNote } = api.functions.trashedNotes;
+    for (const path of paths) {
+      expect(await whereTrashed(w.as, w.workspaceId, path)).toMatchObject({ byYou: true, trash: expect.stringContaining(`/${path}`) });
+      expect((await w.as.action(readTrashedNote, { workspaceId: w.workspaceId, path })).text).toBe(`# ${path}\n`);
+    }
+    expect(await whereTrashed(member, w.workspaceId, paths[0])).toMatchObject({ byYou: false });
+    expect((await member.action(readTrashedNote, { workspaceId: w.workspaceId, path: paths[0] })).text).toBe(`# ${paths[0]}\n`);
+    expect(await whereTrashed(member, w.workspaceId, paths[1])).toBeNull();
+    await expect(member.action(readTrashedNote, { workspaceId: w.workspaceId, path: paths[1] })).rejects.toMatchObject({ data: { code: "FILE_NOT_FOUND" } });
   });
 
   test("a note that got its name in the object leaves for another workspace by that name, and lands only on a free one", async () => {

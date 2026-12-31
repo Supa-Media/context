@@ -1,6 +1,6 @@
 /**
  * `POST /files/trash-list`: the console's Trash page, its list answered by the workspace's object (`workspaceStore/trashList.js`)
- * with no control plane on the way. The answer is the list `listTrash` gives (`apps/convex/functions/trash.ts`): each
+ * with no control plane on the way. Each
  * trashed thing the caller may see, soonest erased first, 200 at most with `more`, and the days it is kept.
  *
  * The object judges what each thing was, who moved it and whether the caller may see it. This route judges again,

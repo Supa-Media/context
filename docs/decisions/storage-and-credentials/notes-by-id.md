@@ -284,13 +284,12 @@ never automatic before; the 7 days elsewhere in this file are for old copies.
   `apps/convex/__tests__/trash/trashedAccess.test.ts`.
 - **One stamp folder is one trash.** Each trash takes its own
   `.context/trash/<stamp>` folder, so its age is the stamp, and what was trashed
-  comes from the audit trail (`file.archive`, `trash: true`), or from its rows
-  when there is no trail.
-- **Rows first, in one transaction** (`trash.claimErasure`): it re-asks that the
-  workspace is keyed and the trash is past its date, deletes the rows and their
-  grants, drops links a trashed note left at a name nothing lives at now, writes
-  `file.delete` with `erasedFromTrash` to the audit, and records the notes' id
-  keys and trash names in `trashErasures`. From then nothing can restore a note
+  comes from the object's own record of it (`trashMovers.js`), or from its rows
+  when there is none.
+- **Rows first, in the workspace object** (`lib/trash/objectErase.ts`): it says
+  what is past its date and deletes the rows, a page at a time. The control
+  plane writes `file.delete` with `erasedFromTrash` to the audit, and records
+  the notes' id keys in `trashErasures`. From then nothing can restore a note
   whose bytes are going.
 - **The bucket after** (`functions/trashEmptying.ts`, `lib/trash/erase.ts`):
   the id keys, then each Markdown note's collaboration history

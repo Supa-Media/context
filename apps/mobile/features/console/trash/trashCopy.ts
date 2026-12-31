@@ -3,7 +3,7 @@ import { baseName, displayName, folderLabel, parentPath } from "../files/paths";
 /**
  * The Trash page's words and order (Dev2, 2026-12-29, replacing design A of
  * 2026-10-17): one list, what goes soonest first, with an amber clock in its
- * last week. The server decides the date (`functions/trash.ts`); this only
+ * last week. The server decides the date (`workspaceStore/trashList.js`); this only
  * says it.
  */
 
@@ -11,7 +11,7 @@ const DAY = 24 * 60 * 60 * 1000;
 /** Erased within this many days: said beside an amber clock. */
 export const SOON_DAYS = 7;
 
-/** What `trash.listTrash` answers for one thing in the trash. */
+/** What the list answers for one thing in the trash. */
 export interface TrashItem {
   trash: string;
   path: string;

@@ -4,7 +4,7 @@
  *
  * Two ways in. Somebody else deleted the note being read, which
  * `useFollowMoves` sees as the note leaving its folder and asks Convex about
- * (`trashedNotes.trashedNote`): it stays, so the reader keeps their place. Or
+ * (`trashedNotes.readTrashedNote`, `where`): it stays, so the reader keeps their place. Or
  * a note was opened by an address that outlived it (a reload on `?note=`),
  * shown with the text the trash holds (`trashedNotes.readTrashedNote`) instead
  * of "That file does not exist" (`openMissing`). A person's own delete is
@@ -18,7 +18,7 @@
  */
 import { requestMirrorRefresh } from "../../../offline/mirrorEvents";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useAction, useConvex } from "convex/react";
+import { useAction } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import { toFileError } from "../browser";
 import type { TrashedNote } from "../browser/supportingTypes";
@@ -49,7 +49,6 @@ export function useTrashedNote(deps: TrashedNoteDeps) {
     workspaceGenerationRef, options,
   } = deps;
   const onDevice = options.device !== undefined;
-  const convex = useConvex();
   const readTrashedNote = useAction(api.functions.trashedNotes.readTrashedNote);
   const [trashed, setTrashed] = useState<TrashedNote | null>(null);
   const [restoringTrashed, setRestoring] = useState(false);
@@ -93,12 +92,12 @@ export function useTrashedNote(deps: TrashedNoteDeps) {
       // The trash of a workspace on this Mac is an ordinary folder, with nothing in the cloud to ask.
       if (workspaceId === null || onDevice) return null;
       try {
-        return await convex.query(api.functions.trashedNotes.trashedNote, { workspaceId, path });
+        return (await readTrashedNote({ workspaceId, path, where: true })).where ?? null;
       } catch {
         return null;
       }
     },
-    [convex, onDevice, workspaceId],
+    [onDevice, readTrashedNote, workspaceId],
   );
 
   const restoreTrashed = useCallback(() => {

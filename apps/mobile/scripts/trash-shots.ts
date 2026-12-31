@@ -67,21 +67,12 @@ jest.mock("expo-router", () => ({
 
 const mockStableNoop = async () => ({});
 
+jest.mock("../features/console/trash/useTrashListing", () => ({ useTrashListing: () => ({ listing: mockShots.listing, refused: false }) }));
+
 jest.mock("convex/react", () => {
-  const fnName = (ref: unknown): string => {
-    const { getFunctionName } = require("convex/server") as typeof import("convex/server");
-    try {
-      return getFunctionName(ref as never);
-    } catch {
-      return String(ref);
-    }
-  };
   return {
     useConvexAuth: () => ({ isLoading: false, isAuthenticated: true }),
-    useQuery: (ref: unknown, args: unknown) => {
-      if (args === "skip") return undefined;
-      return fnName(ref).endsWith("listTrash") ? mockShots.listing : undefined;
-    },
+    useQuery: () => undefined,
     useMutation: () => mockStableNoop,
     useAction: () => mockStableNoop,
   };

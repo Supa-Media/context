@@ -14,7 +14,7 @@
  *
  * The trash's row is where the note is now (`rowTrash.ts`), and its bytes are
  * still at the row's own key: a trash name is plumbing, which the store never
- * looks up, so the caller sends that key (`trashedNoteFor`). A trash made as
+ * looks up, so the caller sends that key, by the object's word (`trashedNotes.ts` `keyOf`). A trash made as
  * bytes moved in the bucket has no such row and is read at its name.
  */
 

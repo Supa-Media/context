@@ -439,7 +439,7 @@
     "functions/textingObjects.ts": ["backfill","keepOpened","markPushed","push","recordFor","sessionHint","switchedPersonal","workspaceIdOf"],
     "functions/tokenTransport.ts": ["notePathToken"],
     "functions/transcriptionConsent.ts": ["allowTranscription","gatewayConsent","hasConsent","myTranscriptionConsent","withdrawTranscription"],
-    "functions/trash.ts": ["claimErasure","emptyDue","failErasure","finishErasure","listTrash","pendingErasures"],
+    "functions/trash.ts": ["emptyDue","failErasure","finishErasure","listTrash","pendingErasures"],
     "functions/trashEmptying.ts": ["eraseWorkspace"],
     "functions/trashObject.ts": ["append","begin"],
     "functions/trashedNotes.ts": ["readTrashedNote","trashedNote","trashedNoteFor"],

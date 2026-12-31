@@ -9,10 +9,9 @@
  */
 
 import { describe, expect, test } from "vitest";
-import { api, internal } from "../../_generated/api";
+import { api } from "../../_generated/api";
 import { OLD_COPIES_ROOT } from "../../functions/lib/fileOps/store";
 import { readOldCopyTexts } from "../../functions/lib/oldCopies/hiding";
-import { eraseWorkspaceTrash } from "../../functions/lib/trash/erase";
 import { liveAt } from "../nodes/keyedFixture.helpers";
 import { COPIES, OWN, SEEDED, copiesFixture, hideAll } from "./oldCopies.helpers";
 
@@ -87,14 +86,6 @@ describe("deleting them is the owner's own step", () => {
     const f = await copiesFixture();
     await hideAll(f);
     await expect(f.member.mutation(api.functions.oldCopies.deleteCopies, { workspaceId: f.ws })).rejects.toThrow();
-    for (const path of ALL_COPIES) expect(await liveAt(f, hidden(path))).toBe(true);
-  });
-
-  test("no timer deletes them: the trash's daily emptying leaves them where they are", async () => {
-    const f = await copiesFixture();
-    await hideAll(f);
-    expect(await f.t.mutation(internal.functions.trash.claimErasure, { workspaceId: f.ws })).toBeNull();
-    await eraseWorkspaceTrash(f.ctx, f.ws, async () => f.store);
     for (const path of ALL_COPIES) expect(await liveAt(f, hidden(path))).toBe(true);
   });
 });

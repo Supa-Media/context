@@ -1,6 +1,5 @@
 /**
- * The Trash page's list, answered by the workspace object from its own rows (`ws.trash.list`): the same answer
- * `listTrash` gives from Convex (`apps/convex/functions/trash.ts`, `lib/trash/bin.ts`), by the same rules.
+ * The Trash page's list, answered by the workspace object from its own rows (`ws.trash.list`), the only list there is.
  *
  * A trash is a stamp folder under `.context/trash` (`trashStamp` in `treeOps.js`): one folder per thing moved to the
  * trash, and the stamp is when. What it holds is read from its live files alone: the one file, or the deepest folder

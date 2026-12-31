@@ -681,7 +681,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
           }));
         }
         return Response.json(await settledAnswer(store, () => ROW_PAGES[op](rows, fields, judgeFor(rows, fields, store.members ?? null))));
-      case "ws.trash.list": // The Trash page's list (members only, as `listTrash` is), or what the emptying erases next (`trashList.js`).
+      case "ws.trash.list": // The Trash page's list (members only), or what the emptying erases next (`trashList.js`).
       case "ws.trash.due":
         if (rows.home() !== HOMES.OBJECT || !store.sql || (op === "ws.trash.list" && fields.audience !== "member")) return Response.json({ served: false });
         return Response.json(await settledAnswer(store, () => trashAsk(op, store.sql, () => judgeFor(rows, fields, store.members ?? null))));

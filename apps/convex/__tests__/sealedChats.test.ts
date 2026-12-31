@@ -22,7 +22,6 @@
  *  2. `withSealedChats` returning the rows as they are (`lib/nodes/sealedChats.ts`). → every owner test fails.
  *  3. `withSealedChats` keeping a `members` grant beneath the folder. → "only a person opens a home" fails.
  *  4. `setAccessRow` without the `sealedChange` guard (`lib/nodes/setAccess.ts`). → "no access setting" fails.
- *  6. `listTrash` skipping the rules for an owner (`functions/trash.ts`). → "not its trash" fails.
  *  7. `listEvents` without the chat homes skip (`functions/audit.ts`). → "nor the audit trail's line" fails.
  */
 
