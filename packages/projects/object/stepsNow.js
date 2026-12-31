@@ -97,9 +97,11 @@ export function stepsNow({ rows, sheets, routing, inbox, files, asked, moved, ro
       const kept = said(noteId);
       return kept === null ? null : begun(noteId, kept.path, kept.asks);
     },
-    /** What the open step kept under `thread` asks `person`, `{topic, expects}`, or null where its rows can't answer or ask them nothing. */
+    /**
+     * What the open step kept under `thread` asks `person`, `{topic, expects}`, or null where its rows can't
+     * answer or ask them nothing. One who owns and approves a step is asked the last, as `keepOwnSteps` keeps it. */
     request(noteId, thread, person) {
-      return said(noteId)?.requests.find((each) => each.thread === thread && each.person === person) ?? null;
+      return said(noteId)?.requests.findLast((each) => each.thread === thread && each.person === person) ?? null;
     },
     /** Every name an open step waits on that reaches no inbox, as the table's rows; `other(noteId)` answers for a sheet whose rows can't. */
     unreached(other) {

@@ -79,11 +79,24 @@ test("Needs you tells a person what their step asks, from the rows", async (t) =
   assert.deepEqual(you.filter((ask) => ask.note === A).map(({ interaction }) => [interaction.key, interaction.body, interaction.expects]), [["lifecycle:look", "Look — Look at it", "work"]]);
 });
 
+test("of two people one step asks, each is told their own, and one it asks twice the approval", async (t) => {
+  const sheet = OWNERS.replace("verification,@ben,,", "verification,@ben,@nora,").replace("verification,Nora Quill,Keeper; Nobody Here", "verification,@ben,@ben");
+  const asked = async (env) => {
+    const w = await both(t, env);
+    await w.save(A, sheet, "a2");
+    if (env === undefined) forget(w);
+    return told(w).requests;
+  };
+  const rows = await asked();
+  assert.deepEqual(rows, await asked({ CONTEXT_LIFECYCLE_ROWS: "on" }));
+  assert.deepEqual(rows.map(({ request, expects }) => `${request}: ${expects}`).sort(), ["Check, twice — Try it: approval", "Look — Look at it: approval", "Look — Look at it: work"]);
+});
+
 test("with the switch off the tables answer alone", async (t) => {
   const w = await both(t, { CONTEXT_LIFECYCLE_ROWS: "on" });
   forget(w);
   const now = told(w);
-  assert.deepEqual([now.waiting, now.due, now.open, now.unknown, now.pinned.flat(2)], [[], [null, null], [null, null], [], []]);
+  assert.deepEqual([now.waiting, now.due, now.open, now.unknown, now.pinned.flat(2), now.requests], [[], [null, null], [null, null], [], [], [null, null]]);
 });
 
 test("a save and a parked project are told at once", async (t) => {
