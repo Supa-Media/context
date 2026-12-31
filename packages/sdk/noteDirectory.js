@@ -70,3 +70,30 @@ export async function readFolderDirectory(folder, readPage) {
   }
   return { notes, missing, truncated: true };
 }
+
+// One physical level, including empty folders, ordering and visibility. A
+// table projection of note properties cannot stand in for the live file tree.
+export async function readFolderListing(folder, send) {
+  if (typeof folder !== "string" || folder.length > 1024 || folder.includes("\0") ||
+      (folder && folder.split("/").some(part => !part || part === "." || part === ".."))) {
+    throw new TypeError("Expected a folder in this workspace");
+  }
+  const reply = await send({ folder });
+  // Old gateways reject the folder selector on the manifest transport.
+  if (!reply || (reply.status === 400 && reply.body?.error === "invalid_request") ||
+      (reply.status === 409 && reply.body?.error === "not_object")) return null;
+  if (reply.status !== 200) throw new Error("folder_listing_refused");
+  const page = reply.body;
+  const prefix = folder ? folder + "/" : "";
+  const visibility = value => value === "team" || value === "private" || (typeof value === "string" && value.startsWith("@"));
+  if (page?.kind !== "listing" || page.path !== folder || page.manifestUsable !== true ||
+      !visibility(page.folderDefault) || typeof page.truncated !== "boolean" ||
+      !Array.isArray(page.entries) || page.entries.length > 5000 || !page.entries.every(row =>
+        (row?.kind === "file" || row?.kind === "folder") && typeof row.name === "string" &&
+        row.name && !row.name.includes("/") && row.path === prefix + row.name &&
+        visibility(row.visibility) && visibility(row.inherited) &&
+        typeof row.exception === "boolean" && typeof row.readOnly === "boolean")) {
+    throw new Error("invalid_folder_listing");
+  }
+  return page;
+}

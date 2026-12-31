@@ -46,6 +46,7 @@ import { serveCollabCommit, serveCollabReplace } from "./collabReplace.js";
 import { serveCreateNote } from "./createNote.js";
 import { serveCreateLinked } from "./linkedCreate.js";
 import { withOpen } from "./sessionOpen.js";
+import { folderJobs, jobPath } from "../../../../packages/shared/src/folderRoles.cjs";
 import { treeRows } from "./treeRows.js";
 import { absentHere, plainUnderHomes, texHomeOwner } from "./lookupMiss.js";
 import { namesTaken } from "./namesTaken.js";
@@ -270,7 +271,7 @@ function readFacts(store, fields) {
  * control plane already resolved (`scope`, its granted `groups`) and by the audience's rules, as the live tree socket
  * lists it (`treeSockets.js`). `{served: false}` where no rules are held for the audience: the control plane answers.
  */
-function listingAnswer(store, fields) {
+function listingAnswer(store, fields, reader = null) {
   if (!SCOPES.has(fields.scope)) throw new WorkspaceRowRefused("a listing needs its scope");
   if (!READERS.has(fields.audience ?? "member") || fields.audience === "chat") throw new WorkspaceRowRefused("not an audience");
   const folder = folderPathOf(fields.path);
@@ -278,9 +279,21 @@ function listingAnswer(store, fields) {
   const held = store.rows.rules(fields.audience ?? "member");
   if (held === null) return { served: false };
   const tree = treeRows(store.sql);
+  const roots = tree.jobRows();
+  // A moved built-in folder must still be carried by the legacy job lens.
+  // Never pass a different (possibly hidden) folder name back as the answer.
+  if (reader && folder !== "") {
+    const jobs = folderJobs(roots.map(row => ({ path: row.path, name: row.path, top: !row.path.includes("/"), role: row.role })));
+    if (jobPath(jobs, folder) !== folder) return { served: false };
+  }
   const { rows: children, more } = tree.children(folder);
-  const clearance = { scope: fields.scope, names: new Set(Array.isArray(fields.groups) ? fields.groups.filter((group) => typeof group === "string") : []) };
-  return { served: true, listing: listFolderFromRows({ folder, clearance, held, children, more, own: tree.own(folder), roots: tree.jobRows(), sortAt: (path) => tree.sortAt(path) }) };
+  const clearance = reader ?? { scope: fields.scope, names: new Set(Array.isArray(fields.groups) ? fields.groups.filter((group) => typeof group === "string") : []) };
+  const own = tree.own(folder);
+  const listing = listFolderFromRows({ folder, clearance, held, children, more, own, roots, sortAt: path => tree.sortAt(path) });
+  // A guessed missing path must look like a withheld sibling, even under
+  // a sorted parent. Real folders keep their inherited sort.
+  if (reader && !own && listing.entries.length === 0) delete listing.sort;
+  return { served: true, listing };
 }
 
 /**
@@ -624,6 +637,14 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
             () => ROW_PAGES[op](rows, fields, judgeFor(rows, fields, store.members ?? null)), fields)));
         }
         if (op === "ws.rows.tree" && rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
+        if (op === "ws.rows.tree" && fields.folder !== undefined) {
+          return Response.json(await settledAnswer(store, () => {
+            const judge = judgeFor(rows, fields, store.members ?? null);
+            if (!judge.member || !fields.userId || fields.seatRun || fields.setupRead) return { served: false, denied: true };
+            if (!store.sql || !judge.clearance) return { served: false };
+            return listingAnswer(store, { ...fields, path: fields.folder }, judge.clearance);
+          }));
+        }
         return Response.json(await settledAnswer(store, () => ROW_PAGES[op](rows, fields, judgeFor(rows, fields, store.members ?? null))));
       case "ws.trash.list": // The Trash page's list (members only, as `listTrash` is), or what the emptying erases next (`trashList.js`).
       case "ws.trash.due":

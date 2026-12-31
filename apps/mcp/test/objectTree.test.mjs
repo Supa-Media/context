@@ -106,3 +106,28 @@ test("a guest with no guest rules held is not served", { skip }, async () => {
   const ws = await seeded();
   assert.deepEqual(await ws.rows.tree({ scope: "team", groups: ["@@guest"], audience: "guest" }), { served: false });
 });
+
+test("one folder uses the live member, never a revoked member's previous clearance", { skip }, async () => {
+  const ws = await seeded();
+  const read = { scope: "team", userId: "member", folder: "1-projects" };
+  const answer = await ws.rows.tree(read);
+  assert.deepEqual(answer.listing.entries.map(row => row.path), ["1-projects/open.md"]);
+  assert.equal((await ws.rows.tree({ ...read, folder: "" })).listing.path, "");
+  await ws.rows.put([{ id: "root1", path: "1-projects", kind: "folder", at: 14 }]);
+  assert.deepEqual(await ws.rows.tree({ ...read, folder: "projects" }), { served: false });
+  await ws.members.setHome("object");
+  assert.deepEqual(await ws.rows.tree({ ...read, scope: "private" }), { served: false, denied: true });
+});
+
+test("a sorted parent does not distinguish a private child from a missing sibling", { skip }, async () => {
+  const ws = await seeded();
+  await ws.rows.put([
+    { id: "root1", path: "1-projects", kind: "folder", sort: "name-desc", at: 14 },
+    { id: "inner1", path: "1-projects/inner", kind: "folder", at: 14 },
+    { id: "private1", path: "1-projects/secret", kind: "folder", at: 14 },
+  ]);
+  const read = async name => (await ws.rows.tree({ scope: "team", userId: "member", folder: "1-projects/" + name })).listing;
+  assert.equal((await read("inner")).sort, "name-desc");
+  const absent = await read("absent");
+  assert.equal(JSON.stringify(await read("secret")), JSON.stringify(absent).replace("absent", "secret"));
+});

@@ -9,3 +9,16 @@ export function readFolderDirectory(
   missing: number;
   truncated: boolean;
 }>;
+
+type Visibility = "private" | "team" | `@${string}`;
+export function readFolderListing(
+  folder: string,
+  send: (request: { folder: string }) => Promise<{ status: number; body: unknown } | null>,
+): Promise<null | {
+  kind: "listing"; path: string; folderDefault: Visibility; manifestUsable: true; truncated: boolean; role?: string; sort?: string;
+  entries: Array<{
+    kind: "file" | "folder"; path: string; name: string; visibility: Visibility; inherited: Visibility;
+    exception: boolean; readOnly: boolean; size?: number; updatedAt?: number;
+    role?: string; order?: number; createdAt?: number; sort?: string; archiveOf?: string;
+  }>;
+}>;

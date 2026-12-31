@@ -8,6 +8,7 @@ import type { LeftBehind } from "../storage/handoff/leftBehind";
 
 export interface WorkspaceSummary {
   connectionRemovalPending?: boolean;
+  removalWorkspaces?: Id<"workspaces">[];
   workspaceId: Id<"workspaces">;
   slug: string;
   /** Former handles that still open it (a username keeps its old names). */

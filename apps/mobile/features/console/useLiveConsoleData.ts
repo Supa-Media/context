@@ -183,7 +183,8 @@ export function useLiveConsoleData(
   const lists = personalLists(liveWorkspaces, usable<WorkspaceSummary[]>(checks), snapshot);
   const checking = !!personal && (topic.pending || (needsChecks && checks === undefined));
   const skipKey = JSON.stringify([...lists.keys()].sort());
-  const legacy = includeConnections && !checking;
+  // Remembered contexts can draw the offline rail, but cannot request grants.
+  const legacy = includeConnections && liveWorkspaces !== undefined && !checking;
   // Keep function proxies out of the dependencies (see querySpec.ts).
   const queries = useMemo<RequestForQueries>(
     () => perWorkspaceQueries(workspaces, legacy, new Set<string>(JSON.parse(skipKey))),

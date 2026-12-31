@@ -84,13 +84,26 @@ export function personAccessTopics(store, deps = {}) {
           (row.clientId !== CONSOLE_CLIENT_ID || row.expiresAt > time)
         );
         // Older copies lack the trusted desktop classification. Never infer it from a client's display name.
-        if (active.length > MAX_RETURNED) {
-          return { complete: false, grants: [] };
-        }
         // An old connection only makes its own workspace incomplete. Older
         // apps see complete:false and keep their original management view.
         const missing = new Set(active.filter(row => row.clientId !== CONSOLE_CLIENT_ID &&
           typeof row.machine !== "boolean").map(row => row.workspaceId));
+        // Fit whole workspaces, smallest first. Never truncate one person's
+        // list midway or let a large workspace force every other one to poll.
+        if (active.length > MAX_RETURNED) {
+          const counts = new Map();
+          for (const { workspaceId } of active) {
+            if (missing.has(workspaceId)) continue;
+            counts.set(workspaceId, (counts.get(workspaceId) ?? 0) + 1);
+            if (counts.size + missing.size > 2 * MAX_RETURNED) return { complete: false, grants: [] };
+          }
+          let left = MAX_RETURNED;
+          for (const [workspaceId, count] of [...counts].sort((a, b) => a[1] - b[1])) {
+            if (count > left) missing.add(workspaceId);
+            else left -= count;
+          }
+        }
+        if (missing.size > MAX_RETURNED) return { complete: false, grants: [] };
         const grants = active
           .filter(row => !missing.has(row.workspaceId))
           .sort((a, b) => (b.createdAt ?? b.at) - (a.createdAt ?? a.at))

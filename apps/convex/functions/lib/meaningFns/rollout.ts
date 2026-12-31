@@ -23,7 +23,6 @@
  */
 
 import type { MutationCtx } from "../../../_generated/server";
-import { workspaceArchived } from "../archivedWorkspaces";
 import { enableMeaningHandler } from "./rows";
 
 /** Bindings one sweep looks at once the credential is proven. */
@@ -78,10 +77,10 @@ export async function rolloutMeaningStep(ctx: MutationCtx): Promise<number> {
       break;
     }
     const workspaceId = page.page[index]!.workspaceId;
-    if (await workspaceArchived(ctx.db, workspaceId)) continue;
     const { scheduled } = await enableMeaningHandler(ctx, {
       workspaceId,
       auto: true,
+      rollout: true,
     });
     if (scheduled) enabled += 1;
   }

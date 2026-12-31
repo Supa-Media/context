@@ -118,3 +118,18 @@ refusal the same bytes), `__tests__/customEmoji.test.ts` (a row's leaf never
 reaches another picture), and the gateway's `test/smallDataHooks.test.mjs` (no
 file read with the hooks, a hidden trail not found, an activity line about it
 absent). Each names the sabotage it was checked against.
+
+### Less work on idle queues and current search indexes (SUPA-93)
+
+Named pull request previews register no Convex timers. Production and staging
+keep recovery active. The hourly bot helper cleanup also checks the oldest
+phone invitation, render pass and vault request on their expiry indexes.
+Each nonempty backlog keeps its own transaction, batch size and expiry rule.
+Checking a pass when used remains mandatory even if cleanup never runs.
+
+The minute check skips parked sharing retries while looking for changes owed
+to Cloudflare. Four potentially large entries or 32 entries in total trigger
+the independent sweep, so the bound cannot conceal a later revocation.
+Both search rollouts check the existing index before reading the workspace
+and its accounts. They still check archive status before starting work.
+The 15-minute recovery walks and Cloudflare index refreshes remain active.
