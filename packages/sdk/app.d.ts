@@ -55,6 +55,13 @@ export type AppRead = Readonly<{
   whenOff?: never;
 }>;
 
+/** An action's button that other apps may show. `id` is its public name, starting with the app's own ID. `was` lists the names it had. */
+export type OfferedAction = Readonly<{ id: string; permission: AppPermission; was?: readonly string[] }>;
+/** The columns other apps may count on in the folder this app draws. `folder` is its job, never its name. */
+export type OfferedFolder = Readonly<{ folder: string; columns: Readonly<Record<string, "text" | "list">> }>;
+/** What an app may show from others, when it is there. Nothing here makes another app required. */
+export type AppUse = Readonly<{ id: string }> | Readonly<{ folder: string }>;
+
 export type AppManifest<View extends string = string> = Readonly<{
   id: string;
   name: string;
@@ -75,6 +82,9 @@ export type AppManifest<View extends string = string> = Readonly<{
   hooks?: readonly ("checkSave" | "prepareSave" | "sheetSaved" | "appSaved" | "toolSaved" | "noteCopied")[];
   actions: readonly (AppTool | AppRead)[];
   views: readonly Readonly<{ id: View; index?: string }>[];
+  /** What other apps may show of this one. A promise: see `offered.json`. */
+  offers?: readonly (OfferedAction | OfferedFolder)[];
+  uses?: readonly AppUse[];
 }>;
 
 /** Validate and snapshot an app's declarations. Only the host can grant access. */
