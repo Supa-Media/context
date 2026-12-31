@@ -50,7 +50,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Every row write reaches the workspace object](./storage-and-credentials/workspace-object-rows.md) (2026-11-01)
 - [Tree writes go to the workspace object first](./storage-and-credentials/object-row-writes.md) (2026-11-02)
 - [Notes' facts live in the workspace object](./storage-and-credentials/facts-in-objects.md) (2026-11-02)
-- [Moving a workspace between Context Cloud and a Mac](./storage-and-credentials/hosting-moves.md) (2026-12-31)
+- [Moving a workspace between Context Cloud and a Mac](./storage-and-credentials/hosting-moves.md) (2026-12-31); [it opens in the main window](./app-and-console/one-window-on-the-mac.md)
 - [An object-home workspace's access rules are judged from its object](./storage-and-credentials/privacy-from-the-object.md) (2026-12-22)
 - [Background tree writers, once the object writes the tree](./storage-and-credentials/background-tree-writers.md) (2026-11-03)
 - [The control plane's tree reads come from the workspace object](./storage-and-credentials/object-tree-reads.md) (2026-11-03)
@@ -693,7 +693,6 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [A received note's mocks are drawn still](./app-and-console/live-mocks.md#a-received-notes-mocks-are-drawn-still-2026-12-24)
 - [A mock runs only when the reader presses Run](./app-and-console/live-mocks.md#a-mock-runs-only-when-the-reader-presses-run-2026-12-24)
 - [Mocks look like the app, at device sizes, and full screen covers the window](./app-and-console/live-mocks.md#mocks-look-like-the-app-at-device-sizes-and-full-screen-covers-the-window-2026-12-04)
-- [A workspace on this Mac opens in the main window](./app-and-console/one-window-on-the-mac.md) (2026-12-31)
 
 ## [Meetings](./meetings.md)
 
