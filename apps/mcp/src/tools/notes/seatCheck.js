@@ -18,8 +18,7 @@
 import { checkIdentity } from "./seatExecution.js";
 import projectMail from "../../../../../packages/shared/src/projectMail.cjs";
 import { addColumn, changeRows, parseSheet, serializeSheet } from "../../sheets/csv.js";
-import { withLifecycleColumns } from "../../projects/lifecycleEvidence.js";
-import { templateCandidates } from "../../projects/lifecycleOnCreate.js";
+import { templateCandidates, withLifecycleColumns } from "../../projects/lifecycleOnCreate.js";
 import { lifecycleGraph } from "../../projects/graphSteps.js";
 import { graphReview, cellOf, FAILS_BEFORE_LEAD, isSeatStep, readRun, RUN_COLUMN, writeRun } from "../../projects/seatSteps.js";
 import { columnNamed } from "../../sheets/cells.js";

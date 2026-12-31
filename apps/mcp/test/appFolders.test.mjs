@@ -39,20 +39,20 @@ test("the gateway's tools ask Projects about a note only through the app binding
   assert.deepEqual(between("queryExtensions.js", "projects/"), []);
 });
 
-// Position numbers and the ask_lead sheet's check still run inside Projects' save hooks. This list only shrinks.
-test("Projects reaches into another app's folder only from its save hooks and the offline rehearsal", () => {
+// This list only shrinks.
+test("Projects reaches into another app's folder only from the offline rehearsal", () => {
   const owned = ["organization/", "approvals/", "areas/", "asks/"];
   const users = Object.fromEntries(owned.map((folder) => [folder, between("projects/", folder)]));
   assert.deepEqual(users, {
-    "organization/": ["projects/editHooks.js", "projects/saveHooks.js"],
+    "organization/": [],
     "approvals/": ["projects/routingReplay.js"],
     "areas/": [],
-    "asks/": ["projects/saveHooks.js"],
+    "asks/": [],
   });
 });
 
 // The workspace object ends with nothing about projects in it. What still reads a Projects file is listed, and only shrinks.
-const PROJECTS_IN_STORE = /^workspaceStore\/(project[A-Z]\w*|ownedProjects|assigneeRoutes|lifecycle[A-Z]\w*|ownSteps)\.js$/;
+const PROJECTS_IN_STORE = /^workspaceStore\/(project[A-Z]\w*|ownedProjects|assigneeRoutes|lifecycle[A-Z]\w*|ownSteps|shareWork)\.js$/;
 
 test("the workspace object reads Projects' files only where this list says", () => {
   assert.ok(files.filter((name) => PROJECTS_IN_STORE.test(name)).length > 0, "the pattern still names Projects' files");
@@ -67,9 +67,10 @@ test("the workspace object reads Projects' files only where this list says", () 
     "workspaceStore/flashCharge.js",
     "workspaceStore/loginRuns.js",
     "workspaceStore/mailRows/asks.js",
-    "workspaceStore/serve.js",
     "workspaceStore/serveBotCheck.js",
     "workspaceStore/serveMachines.js",
-    "workspaceStore/shareWork.js",
   ]);
+  assert.deepEqual(users.filter((one) => one.from === "workspaceStore.js").map((one) => one.to), ["workspaceStore/projectStalls.js"]);
+  // Everything else reaches the object through the one list of apps with work in it.
+  assert.deepEqual(imports.filter((one) => one.to === "workspaceStore/projectObject.js").map((one) => one.from), ["apps/bindings/object.js"]);
 });

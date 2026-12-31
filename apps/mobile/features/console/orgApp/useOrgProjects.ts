@@ -5,7 +5,7 @@
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { FolderListSource, ListNote } from "../files/listBlock/model";
-import { stopsProjectRead } from "../files/folderPage/projects/projectIndexFailure";
+import { stopsRead } from "../files/folderPage/appHost/stopsRead";
 import type { OrgHolder } from "./model";
 import { NO_PROJECTS, projectsOf, type OrgProjects } from "./orgProjects";
 
@@ -35,7 +35,7 @@ export function useOrgProjects(source: FolderListSource | undefined, holders: re
       try {
         notes = await (source.loadProjects?.() ?? null);
       } catch (error) {
-        refused = stopsProjectRead(error);
+        refused = stopsRead(error);
       }
       going = false;
       // A retired request cannot restore a snapshot after a newer refusal.

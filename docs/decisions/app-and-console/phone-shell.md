@@ -20,7 +20,7 @@ playable mock was approved at 2:15 AM ET. It changes these parts of what is unde
   thumb would press it unseen, and the page it opens has "Change it".
 - **New makes what the page is for** ("the plus should do different things on the different pages though be smart").
   One thing is made at once: a project on Projects, a workspace on Profile. Several are a short menu titled New, on a
-  tap: Note, CSV and Meeting on Home; Message and Group in Mail; Position and Area on Organization. Nothing is behind a
+  tap: Note, CSV, Drawing and Meeting on Home; Message and Group in Mail; Position and Area on Organization. Nothing is behind a
   hold any more, and the key is gone for somebody who may make nothing there. A new folder and a photo stay in the ••• on Home.
 
 **What a simplification would cost.** *A list in place of the chart* is what Dev said no to. *The New key's list kept in

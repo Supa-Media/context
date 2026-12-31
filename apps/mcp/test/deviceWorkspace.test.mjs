@@ -47,6 +47,30 @@ test("audience and hosting require shared workspace ownership, private write, an
   assert.equal(JSON.parse(req.headers.get(DEVICE_HEADER)).actor, "owner");
 });
 
+test("only the desktop shell's own client may list the audience or host a share", async () => {
+  // An owner's third-party OAuth client with context:write + context:private
+  // holds the same scopes as the Mac app's grant, so scopes alone admitted it
+  // as a live host. Only the registered desktop client is marked by the
+  // control plane; anything else — including an answer that omits the mark —
+  // is refused before the workspace object is asked anything.
+  for (const grant of [
+    { clientId: "mcp_third_party", clientDesktopShell: false },
+    { clientId: "mcp_third_party", clientDesktopShell: undefined },
+    { clientId: "mcp_third_party", clientDesktopShell: "yes" },
+    { clientId: "mcp_third_party", clientDesktopShell: 1 },
+  ]) {
+    const w = deviceWorld();
+    assert.equal((await w.request("audience", { grant })).status, 403);
+    assert.equal((await w.request("socket", { grant })).status, 403);
+    assert.equal(w.sockets.length, 0);
+    assert.equal(w.calls.length, 0);
+  }
+  const desktop = deviceWorld();
+  assert.equal((await desktop.request("audience", { grant: { clientDesktopShell: true } })).status, 200);
+  assert.equal((await desktop.request("socket", { grant: { clientDesktopShell: true } })).status, 200);
+  assert.equal(desktop.sockets.length, 1);
+});
+
 test("only the invited, signed-in member can discover the share and read", async () => {
   const w = await opened();
   const ws = w.sockets[0];
@@ -175,10 +199,11 @@ test("hosting requires separate console approval and Mac channels, owner identit
     return { ok: true, workspaceId, name: "Team", slug: "team", internal: "never sent" };
   } });
   const consoleGrant = { actorUserId: "owner", workspaces: [{ workspaceId: "ws_team", slug: "team", role: "owner", kind: "shared", grantedNames: [] }] };
-  const mac = { ...consoleGrant, clientId: "mcp_desktop", scopes: ["context:write", "context:private"] };
+  const mac = { ...consoleGrant, clientId: "mcp_desktop", clientDesktopShell: true, scopes: ["context:write", "context:private"] };
   const body = { approval: "a".repeat(64), serverId: "e95cfa03-6210-459b-b282-33f5b324f855" };
   assert.equal((await request("approve", { body })).status, 403);
   assert.equal((await request("host", { grant: consoleGrant, body })).status, 403);
+  assert.equal((await request("host", { grant: { ...mac, clientDesktopShell: false }, body })).status, 403);
   assert.equal((await request("approve", { grant: mac, body })).status, 403);
   assert.equal((await request("host", { grant: mac, body: { ...body, workspaceId: "wrong" } })).status, 403);
   assert.equal((await request("host", { grant: mac, body: { ...body, serverId: "invalid" } })).status, 400);

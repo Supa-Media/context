@@ -7,7 +7,7 @@ import { act, createElement } from "react";
 import { ConvexError } from "convex/values";
 import { createRoot } from "react-dom/client";
 import type { FileBrowser } from "../features/console/files/browser";
-import type { FolderListing, OpenNote } from "../features/console/files/types";
+import { FOLDER, fn, serveNotes } from "./unsavedWordsServer";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -37,7 +37,6 @@ import { useFileBrowser } from "../features/console/files/useFileBrowser";
 import { QUIET_TRIES, RETRY_WAITS_MS } from "../features/console/files/fileBrowser/useUnsavedWords";
 import { endSession } from "../features/offline/epoch";
 
-const FOLDER = "1-projects";
 const NOTE = `${FOLDER}/plan.md`;
 const OTHER = `${FOLDER}/other.md`;
 const RENAMED = `${FOLDER}/Launch.md`;
@@ -53,7 +52,6 @@ let browser: FileBrowser;
 let unmount: () => void;
 let open: (workspaceId: string) => Promise<void>;
 
-const fn = (name: string) => `functions/files:${name}`;
 // A note keeps its version when it is moved, as on the server.
 const etag = (path: string) => `v${files.get(path)!.version}`;
 
@@ -119,53 +117,12 @@ beforeEach(async () => {
   writes = [];
   trashed = [];
   failWrites = () => null;
-  actions[fn("listFiles")] = async (args: never) => {
-    const { path } = args as { path: string };
-    const row = (kind: string, at: string) => ({ kind, path: at, name: at.split("/").pop()!, visibility: "private", inherited: "private", exception: false, readOnly: false });
-    const entries = path === "" ? [row("folder", FOLDER)] : [...files.keys()].map((at) => row("file", at));
-    return { path, folderDefault: "private", truncated: false, manifestUsable: true, entries } as unknown as FolderListing;
-  };
-  actions[fn("readNote")] = async (args: never) => {
-    const { path } = args as { path: string };
-    const stored = files.get(path);
-    if (stored === undefined) throw new ConvexError({ code: "FILE_NOT_FOUND", message: "That file does not exist." });
-    return { path, text: stored.text, etag: etag(path), visibility: "private", inherited: "private", exception: false, readOnly: false } as OpenNote;
-  };
-  actions[fn("writeNote")] = async (args: never) => {
-    const write = args as { workspaceId: string; path: string; text: string; expectedEtag?: string };
-    writes.push(write);
-    const failure = failWrites();
-    if (failure !== null) throw failure;
-    const held = files.has(write.path) ? etag(write.path) : undefined;
-    if (write.expectedEtag !== held) {
-      throw new ConvexError({ code: "CONFLICT", message: "Someone else wrote this note.", currentEtag: held });
-    }
-    files.set(write.path, { text: write.text, version: (files.get(write.path)?.version ?? 0) + 1 });
-    return { path: write.path, etag: etag(write.path), conflictCheck: "conditional" };
-  };
-  const relocate = (from: string, to: string) => {
-    for (const [path, note] of [...files]) {
-      if (path !== from && !path.startsWith(`${from}/`)) continue;
-      files.delete(path);
-      files.set(to + path.slice(from.length), note);
-    }
-  };
-  actions[fn("moveEntry")] = async (args: never) => {
-    const { from, to } = args as { from: string; to: string };
-    relocate(from, to);
-    return { path: to };
-  };
-  actions[fn("trashEntry")] = async (args: never) => {
-    const { path } = args as { path: string };
-    trashed.push(path);
-    relocate(path, `trash/${path}`);
-    return { to: `trash/${path}` };
-  };
-  actions[fn("archiveEntry")] = async (args: never) => {
-    const { path } = args as { path: string };
-    relocate(path, `archive/${path}`);
-    return { to: `archive/${path}` };
-  };
+  serveNotes(actions, {
+    get files() { return files; },
+    get writes() { return writes; },
+    get trashed() { return trashed; },
+    failWrites: () => failWrites(),
+  });
   mount();
   await settle();
   await act(async () => browser.toggleFolder(FOLDER));
@@ -539,14 +496,14 @@ describe("words kept for a note that then goes somewhere", () => {
 
   /** Words wait for `NOTE`, and somebody else moves it before they are tried again. */
   const AT = `${FOLDER}/moved.md`;
-  const movedByOthers = async () => {
+  const movedByOthers = async (to = AT) => {
     await leaveUnsaved();
-    files.set(AT, files.get(NOTE)!);
+    files.set(to, files.get(NOTE)!);
     files.delete(NOTE);
     const read = actions[fn("readNote")]!;
     actions[fn("readNote")] = (args: never) => {
       const { path } = args as { path: string };
-      return read({ ...(args as object), path: path === NOTE && !files.has(NOTE) ? AT : path } as never);
+      return read({ ...(args as object), path: path === NOTE && !files.has(NOTE) ? to : path } as never);
     };
   };
   const seconds = async (count: number) => { for (let n = 0; n < count; n += 5) await wait(5_000); };
@@ -570,6 +527,113 @@ describe("words kept for a note that then goes somewhere", () => {
     await act(async () => browser.toggleFolder(FOLDER));
     await select(AT);
     expect(browser.editor.draft).toBe(MINE);
+  });
+
+  const OUT = "2-areas/moved.md";
+  const openThem = async () => {
+    await act(async () => browser.toasts.find((line) => line.action === "Open note")!.undo!());
+    await settle();
+    await wait(1_000);
+  };
+
+  test.each([
+    ["renamed", "asked", async () => browser.rename(FOLDER, "Work")],
+    ["renamed", "not asked yet", async () => browser.rename(FOLDER, "Work")],
+    ["deleted", "asked", async () => browser.destroy(FOLDER)],
+    ["deleted", "not asked yet", async () => browser.destroy(FOLDER)],
+  ])("of a note somebody else took out of a folder outlive the folder being %s (%s)", async (_, asked, change) => {
+    await movedByOthers(OUT);
+    if (asked === "asked") await wait(RETRY_WAITS_MS[0]);
+    await act(async () => change());
+    await settle();
+    expect(files.has(OTHER)).toBe(false);
+    if (asked === "asked") expect(words()).toEqual(["Unsaved words in plan"]);
+    await everyWait();
+    expect(files.get(OUT)!.text).toBe("# plan\n");
+    expect(words()).toEqual(["Unsaved words in plan"]);
+    await openThem();
+    expect(browser.editor).toMatchObject({ path: OUT, draft: MINE });
+    expect(words()).toEqual([]);
+  });
+
+  test.each([[false], [true]])("of a note taken out of a folder that is then renamed and deleted are still asked for (one read fails: %s)", async (fails) => {
+    await movedByOthers(OUT);
+    await act(async () => browser.rename(FOLDER, "Work"));
+    await settle();
+    const read = actions[fn("readNote")]!;
+    if (fails) actions[fn("readNote")] = async (args: never) => {
+      if ((args as { path: string }).path === NOTE) throw down();
+      return read(args);
+    };
+    await act(async () => browser.destroy("Work"));
+    await settle();
+    actions[fn("readNote")] = read;
+    expect(trashed).toEqual(fails ? [] : ["Work"]);
+    await everyWait();
+    expect(words()).toEqual(["Unsaved words in plan"]);
+    await openThem();
+    expect(browser.editor).toMatchObject({ path: OUT, draft: MINE });
+  });
+
+  test("of a note somebody else took out of a folder outlive the folder being deleted offline", async () => {
+    await movedByOthers(OUT);
+    await wait(RETRY_WAITS_MS[0]);
+    online(false);
+    await act(async () => browser.destroy(FOLDER));
+    await settle();
+    online(true);
+    await settle();
+    await everyWait();
+    expect(files.has(OTHER)).toBe(false);
+    expect(words()).toEqual(["Unsaved words in plan"]);
+    failWrites = down;
+    await act(async () => browser.toasts.find((line) => line.action === "Open note")!.undo!());
+    await settle();
+    expect(browser.editor).toMatchObject({ path: OUT, draft: MINE });
+    // Closed at any moment since, the words are still here.
+    expect(onDevice()).toContain("my words");
+  });
+
+  test.each([[false], [true]])("of a note somebody else changed and then took out outlive the folder being deleted (unread: %s)", async (unread) => {
+    await movedByOthers(OUT);
+    files.set(OUT, { text: "# plan\n\ntheirs\n", version: 7 });
+    const out = files.get(OUT)!;
+    files.set(NOTE, out);
+    await wait(RETRY_WAITS_MS[0]);
+    files.delete(NOTE);
+    const read = actions[fn("readNote")]!;
+    if (unread) actions[fn("readNote")] = async () => { throw down(); };
+    await act(async () => browser.destroy(FOLDER));
+    await settle();
+    actions[fn("readNote")] = read;
+    expect(trashed).toEqual(unread ? [] : [FOLDER]);
+    expect(words()).toContain("Unsaved words in plan");
+    await openThem();
+    expect(browser.editor).toMatchObject({ path: OUT, draft: MINE });
+  });
+
+  test.each([[false], [true]])("go with their folder, renamed before they were saved again (after a reload: %s)", async (reload) => {
+    await leaveUnsaved();
+    if (reload) {
+      unmount();
+      mount();
+      await settle();
+    }
+    await act(async () => browser.rename(FOLDER, "Work"));
+    await settle();
+    await everyWait();
+    expect(files.get("Work/plan.md")!.text).toBe(MINE);
+    expect(words()).toEqual([]);
+  });
+
+  test("of a note somebody else moved and locked stop being asked for once it is opened", async () => {
+    await movedByOthers();
+    await wait(RETRY_WAITS_MS[0]);
+    const read = actions[fn("readNote")]!;
+    actions[fn("readNote")] = async (args: never) => ({ ...(await read(args) as object), encrypted: true });
+    await openThem();
+    expect(browser.editor).toMatchObject({ path: AT, encrypted: true });
+    expect(words()).toEqual([]);
   });
 
   test("of a note somebody else moved are neither lost to typing there nor put over it", async () => {
@@ -659,6 +723,79 @@ describe("words kept for a note that then goes somewhere", () => {
     await everyWait();
     expect([...files.keys()].filter((path) => path === made)).toEqual([]);
     expect(words()).toEqual([]);
+  });
+
+  test.each([
+    ["renamed", false], ["renamed", true], ["renamed and deleted", false], ["renamed and deleted", true],
+  ])("a new note's first words are saved when its folder is %s before they went in (after a reload: %s)", async (then, reload) => {
+    failWrites = down;
+    await act(async () => browser.createUntitled(FOLDER, "note"));
+    await settle();
+    const made = browser.editor.path!;
+    await type("# untitled\n\nfirst words\n");
+    await select(OTHER);
+    expect(files.has(made)).toBe(false);
+    if (reload) {
+      unmount();
+      mount();
+      await settle();
+    }
+    failWrites = () => null;
+    await act(async () => browser.rename(FOLDER, "Work"));
+    await settle();
+    if (then !== "renamed") {
+      await act(async () => browser.destroy("Work"));
+      await settle();
+    }
+    await everyWait();
+    const at = made.replace(FOLDER, then === "renamed" ? "Work" : "trash/Work");
+    expect(files.get(at)?.text).toContain("first words");
+    expect(words()).toEqual([]);
+  });
+
+  test("a new note's first words are saved when they are refused after its folder was renamed", async () => {
+    await act(async () => browser.createUntitled(FOLDER, "note"));
+    await settle();
+    const made = browser.editor.path!;
+    await type("# untitled\n\nfirst words\n");
+    const refuse: (() => void)[] = [];
+    const write = actions[fn("writeNote")]!;
+    actions[fn("writeNote")] = () => new Promise((_, reject) => { refuse.push(() => reject(down())); });
+    await select(OTHER);
+    expect(refuse).toHaveLength(1);
+    actions[fn("writeNote")] = write;
+    await act(async () => browser.rename(FOLDER, "Work"));
+    await settle();
+    await act(async () => refuse[0]!());
+    await settle();
+    await everyWait();
+    expect(files.get(made.replace(FOLDER, "Work"))?.text).toContain("first words");
+    expect(words()).toEqual([]);
+  });
+
+  test("of a note somebody else moved, refused after its old folder was renamed, are still shown there", async () => {
+    await select(NOTE);
+    await type(MINE);
+    let refuse!: () => void;
+    const write = actions[fn("writeNote")]!;
+    actions[fn("writeNote")] = () => new Promise((_, reject) => { refuse = () => reject(down()); });
+    await select(OTHER);
+    actions[fn("writeNote")] = write;
+    files.set(OUT, files.get(NOTE)!);
+    files.delete(NOTE);
+    const read = actions[fn("readNote")]!;
+    actions[fn("readNote")] = (args: never) => {
+      const { path } = args as { path: string };
+      return read({ ...(args as object), path: path === NOTE ? OUT : path } as never);
+    };
+    await act(async () => browser.rename(FOLDER, "Work"));
+    await settle();
+    await act(async () => refuse());
+    await settle();
+    await everyWait();
+    expect(words()).toEqual(["Unsaved words in plan"]);
+    await openThem();
+    expect(browser.editor).toMatchObject({ path: OUT, draft: MINE });
   });
 
   test("a save answered after its note went to the trash says nothing", async () => {
@@ -804,6 +941,23 @@ describe("another workspace, and signing out", () => {
     await settle();
     expect(underKey("w2")).toEqual([]);
     mount();
+  });
+
+  test("nothing is sent when signing out begins while the note is being read", async () => {
+    failWrites = down;
+    await typeAndLeave();
+    failWrites = () => null;
+    await act(async () => browser.rename(FOLDER, "Work"));
+    await settle();
+    const read = actions[fn("readNote")]!;
+    let answer!: () => void;
+    actions[fn("readNote")] = (args: never) => new Promise((resolve) => { answer = () => resolve(read(args)); });
+    await wait(RETRY_WAITS_MS[0]);
+    writes = [];
+    act(() => void endSession());
+    await act(async () => answer());
+    await settle();
+    expect(writes).toEqual([]);
   });
 
   test("nothing is sent once signing out has begun, or the console has closed", async () => {

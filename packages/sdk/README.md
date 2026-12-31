@@ -66,6 +66,12 @@ import { ListGroup, ListRow, space, useThemedStyles } from "@context/sdk/screens
 
 The [contract](screens/index.d.ts) lists what is there. The host supplies the code by pointing its bundler at its own controls, so this path works in a screen and throws in plain Node. The console's list is [sdkHost.js](../../apps/mobile/sdkHost.js). Before adding a control, check that a second app needs it too.
 
+### Draw a folder
+
+An app with a job in a folder answers a [contract](folder/app.d.ts) in three parts, and the host calls it instead of importing its files: `FolderAppReads` for the host's own reads, `FolderAppItems` for what other pages say of its items, and `FolderAppViews` for the folder's page. The host draws the page, makes the page's writes and passes what the app may use. The one save an app makes itself is a row's sheet, as the reader, through the `SheetHost` it is lent. The org chart and the people on it are optional, and the page must work without them.
+
+The app reads the page's notes from `@context/sdk/folder` and takes the page's own rows and faces from `@context/sdk/folder/parts`. The host supplies both, as it does the controls. Keep code that only reads clear of `parts`, so reading a folder never loads a screen.
+
 ### Upgrade an installation
 
 `installationRecord(app, saved)` from `@context/sdk/installation.js` validates a saved record and returns the current record. A new install starts on the current schema. To add declared surfaces to an older installation, increment `schemaVersion` and declare the binding step. Projects uses this upgrade.
@@ -430,6 +436,6 @@ as snapshots. Never treat time between events as measured active effort.
 
 ### Interactions
 
-Use `createInteractions(send)` with a signed-in JSON transport for `/files/mail`. The methods return the gateway response. Use `pending()` to read outstanding requests and `history(thread)` for context. Use `ask`, `answer`, `update` and `accept` for turns. Existing clients can use `interactionRequest` directly to build the same requests.
+Use `createInteractions(send)` with a signed-in JSON transport for `/files/mail`. The methods return the gateway response. Use `pending()` to read outstanding requests and `history(thread)` for context. Use `ask`, `answer`, `update` and `accept` for turns. Use `mailLater`, `mailArchive` and `mailBringBack` from `@context/sdk/operations` to put whole topics aside for the reader alone; each has `call(send, { threads })` for the app and `mcp({ note, thread })` for `manage mail_pins`. Pass `shown`, when the last message on screen was sent for each thread in milliseconds, and one with newer mail stays where it is. Existing clients can use `interactionRequest` directly to build the same requests.
 
 `interactionOf(row)` projects a pending mail, comment, project or lifecycle record without creating another task. Keep its ID and original source when responding. An ask needs an answer. A completed answer awaits acceptance. Updates create no obligation. The gateway checks access and determines which actions are available. An inferred expectation describes the request and never grants permission.

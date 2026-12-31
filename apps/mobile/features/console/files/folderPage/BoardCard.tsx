@@ -5,7 +5,7 @@
  * is as a face.
  *
  * With the Projects redesign on, a project's card keeps this body and adds its
- * step track (`projects/CardSteps.tsx`) under its name in place of the bar and
+ * step track (`FolderAppViews.board.CardSteps`) under its name in place of the bar and
  * "2/4": the track is how the guide's card shows how far along it is. On Lanes,
  * `showFace` is off because the lane's head already shows whose it is.
  *
@@ -42,7 +42,8 @@ import { statusWhy } from "./statusWhy";
 import { estimateLabel } from "./EstimateCell";
 import { SketchBox } from "../../../design/components/sketch/SketchBox";
 import type { FolderListSource } from "../listBlock/model";
-import { CardSteps, useCardLifecycle, type CardLifecycle } from "./projects/CardSteps";
+import type { AppCard } from "@context/sdk/folder";
+import { folderApp } from "./appHost/appViews";
 
 export function BoardCard({
   item,
@@ -68,8 +69,8 @@ export function BoardCard({
   lifecycleSource?: FolderListSource;
   /** Whether the owner's face is drawn (off on Lanes, where the lane's head already shows it). */
   showFace?: boolean;
-  /** Drawn only when this says so of the card's own lifecycle ("Waiting on me", `projects/boardHead.ts`); absent, always drawn. */
-  hideUnless?: (lifecycle: CardLifecycle | null) => boolean;
+  /** Drawn only when this says so of the card's own lifecycle ("Waiting on me", `FolderAppViews.board.keeps`); absent, always drawn. */
+  hideUnless?: (card: AppCard | null) => boolean;
 }) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
@@ -95,7 +96,7 @@ export function BoardCard({
   // The redesign draws no bar, percent or fraction on a card: the step track says how far along it is.
   const progress = redesign ? null : (item.progress ?? (percent === null ? null : { done: percent, total: 100 }));
   // The step track reads the project's own lifecycle (redesign only).
-  const lifecycle = useCardLifecycle(redesign ? lifecycleSource : undefined, item.path, item.kind === "folder" ? "folder" : "note");
+  const lifecycle = folderApp.board.useCard(redesign ? lifecycleSource : undefined, item.path, item.kind === "folder" ? "folder" : "note");
   const selected = actions.selected === item.path;
   // A card outside the loop the page shows is not drawn at all (the Board's columns stay, empty).
   if (hideUnless !== undefined && !hideUnless(lifecycle)) return null;
@@ -138,7 +139,7 @@ export function BoardCard({
         </Text>
         {redesign && lifecycleSource !== undefined ? (
           <View style={styles.steps}>
-            <CardSteps lifecycle={lifecycle} />
+            <folderApp.board.CardSteps card={lifecycle} />
           </View>
         ) : null}
         {progress === null ? null : (

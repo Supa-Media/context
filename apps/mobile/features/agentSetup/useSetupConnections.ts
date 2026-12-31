@@ -6,7 +6,7 @@ import { isOwnClient, type GrantFacts } from "../onboarding/tools";
 type Context = { id: string; pinned?: boolean; role: string; kind: string };
 type Connection = GrantFacts & { workspaceId: string; machine: boolean | null };
 
-/** Owner-wide management views still need other members' grants and removal progress. */
+/** The map and settings show the signed-in person’s connections. */
 export function needsGrantLists(route: ConsoleRoute, settings: string | null, mapOpen: boolean) {
   return settings !== null || mapOpen || (route.kind === "app" && (route.section === "map" || route.section === "connections"));
 }

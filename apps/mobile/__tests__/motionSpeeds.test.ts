@@ -19,7 +19,7 @@
 
 import { describe, expect, test } from "@jest/globals";
 import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { PAGE_NUDGE, pageArrival } from "../features/design/components/PageSlide";
 import { layout } from "../features/design/tokens/layout";
 import { motion } from "../features/design/tokens/motion";
@@ -76,12 +76,12 @@ describe("the app", () => {
   test("holds no speed of its own", () => {
     // An animation's length written as a number, a spring, an overshoot, or a CSS time inside a transition or animation.
     const typed = /\bduration:\s*\d|Animated\.spring|Easing\.(?:back|bounce|elastic)|(?:transition|animation)[^\n;]*?\b\d*\.?\d+m?s\b/;
-    const found = sources(root)
-      .filter((path) => !LEFT_OUT.some((part) => path.slice(root.length + 1).includes(part)))
+    const found = [...sources(root), ...sources(join(__dirname, "../../../packages/projects/screens"))]
+      .filter((path) => !LEFT_OUT.some((part) => relative(root, path).includes(part)))
       .flatMap((path) =>
         readFileSync(path, "utf8")
           .split("\n")
-          .map((line, index) => ({ line, at: `${path.slice(root.length + 1)}:${index + 1}` }))
+          .map((line, index) => ({ line, at: `${relative(root, path)}:${index + 1}` }))
           .filter(({ line }) => !/^\s*(\*|\/\/|\/\*)/.test(line) && !/\binfinite\b/.test(line) && typed.test(line))
           .map(({ at }) => at),
       );

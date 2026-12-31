@@ -5,7 +5,7 @@
 Dev2, 2026-12-06, of the live Projects page beside the mock they approved:
 "the project page looks nothing like the mock, I was promised, fix this".
 
-The List of a projects folder (`folderPage/projects/RankedList.tsx`) is
+The List of a projects folder (`packages/projects/screens/old/RankedList.tsx`) is
 drawn as that mock:
 
 - **Count chips** over the list: active, in progress, to do, need attention,
@@ -74,7 +74,7 @@ The Mock Verifier scored the live page 54 of 100 against the approved mock
   at a column's edge and the rest scroll in sideways (`cutColumnWidth`),
   never a column cut mid-card. **The lifecycle's waiting box** (A-P19) draws
   the phone's layout at every width: the words and Open brief on one line,
-  Approve under them. `__tests__/projectsBoardBesidePanel.test.ts` fails if
+  Approve under them. `apps/projects/projectsBoardBesidePanel.test.ts` fails if
   either is reversed.
 
 ## Priorities P0 to P4 replace the rank (2026-12-08)
@@ -99,9 +99,9 @@ move) and everything that kept it: Up, Down, Remove rank and Rank it last, the `
   6 P2, 7 and 8 P3, 9 and after P4.
 
 What a "simplification" would cost: the page drifts from the look the owner
-approved, which is the complaint this answers. `__tests__/projectsRankedList.test.ts`
+approved, which is the complaint this answers. `apps/projects/projectsRankedList.test.ts`
 ("every row has its health pill", "the count chips") and
-`__tests__/projectsRedesign.test.ts` ("projectName", "a rank number, p5, blank and words are no priority") fail if it
+`apps/projects/projectsRedesign.test.ts` ("projectName", "a rank number, p5, blank and words are no priority") fail if it
 is reversed.
 
 ## Finished projects stay on the List; only the oldest past 30 are archived (Seyi, 2026-12-09)

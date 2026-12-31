@@ -236,7 +236,7 @@ export async function runStoredReadsChecks(check) {
     check(
       "a teammate's replay has the team reads, oldest first, with who made them",
       JSON.stringify(teamPaths) === JSON.stringify(["index.md", "1-projects/roadmap.md"]) &&
-        teamView.reads.every((read) => read.via === "Claude" && Number.isFinite(read.at)),
+        teamView.reads.every((read) => read.via === null && Number.isFinite(read.at)),
     );
     check(
       "a read of a note private when it was read stays hidden from the team after it is shared",
@@ -283,7 +283,8 @@ export async function runStoredReadsChecks(check) {
     const plainTrail = await callTool(env, OWNER, "list_changes", { limit: 50 });
     check(
       "list_changes with reads lists who read what, beside the changes",
-      /read \(read_note\) by .*Claude — 1-projects\/rates\.md/.test(ownerTrail) && ownerTrail.includes("move_note"),
+      /read \(read_note\) by .*AI client — 1-projects\/rates\.md/.test(ownerTrail) && ownerTrail.includes("move_note") &&
+        !ownerTrail.includes("Claude") && !teamTrail.includes("Claude"),
     );
     check(
       "a teammate's trail never shows a read the replay would hide",

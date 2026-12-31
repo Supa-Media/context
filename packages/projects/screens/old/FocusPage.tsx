@@ -1,0 +1,174 @@
+/**
+ * The Projects page's Leads and Areas (Seyi, 2026-12-26: "I want to be able to laser focus into just 1 lead or 1 area",
+ * after "I would show positions not names"): a page of every lead or area, and a page of one. Which one is
+ * `useProjectFocus`; its head is `FocusHead`.
+ *
+ * - **All of them** is a list of positions (or areas), each with how much of it is urgent and how many projects it has.
+ * - **One** is its projects alone, under P0, P1 and Later, with the places inside it as words over them. A place inside
+ *   opens as a page of its own; "Other" is what no place inside has.
+ * - A row says its assignee's position, except on a position's own page, where every row would say the same.
+ * - Parked and finished projects are counted apart, at the foot, and shown there when asked for.
+ */
+
+import { useProjectActivity } from "../logic/projectActivity";
+import { ProjectWorkTable, type WorkRow } from "./ProjectWorkRow";
+import { useState, type ReactNode } from "react";
+import { StyleSheet, View } from "react-native";
+import {
+  EmptyState,
+  ListGroup,
+  ListRow,
+  ROW_FACE,
+  SideScroll,
+  space,
+  SwipeChoice,
+  TextLink,
+  useThemedStyles,
+  type StatusTone,
+} from "@context/sdk/screens";
+import { assigneeOf, type Face, type FolderItem, type ReadWork } from "@context/sdk/folder";
+import { GroupHead, OwnerFace } from "@context/sdk/folder/parts";
+import { healthOf, projectName } from "../logic/projectFilters";
+import { byUrgencyGroups, urgentWords, type FocusPlace } from "../logic/projectFocus";
+import type { ProjectFocus } from "../logic/useProjectFocus";
+
+const ROW_WHO = 20;
+const countWords = (count: number) => (count === 1 ? "1 project" : `${count} projects`);
+
+export interface FocusPageProps {
+  readonly readWork?: ReadWork;
+  readonly focus: ProjectFocus;
+  readonly compact: boolean;
+  /** The project open in the panel beside the list; null for none. */
+  readonly openPath: string | null;
+  readonly onOpen: (item: FolderItem) => void;
+  /** The face of somebody who is on no position. */
+  readonly faceOf: (name: string | undefined) => Face;
+}
+
+export function FocusPage(props: FocusPageProps) {
+  const { focus, compact } = props;
+  const styles = useThemedStyles(makeStyles);
+
+  const here = focus.trail.at(-1);
+  const at = focus.trail.map((place) => place.id);
+  // "Other" is a pick on this page, not a place: another place starts from All.
+  const where = [focus.view, ...at].join("\n");
+  const [otherAt, setOtherAt] = useState<string | null>(null);
+  const other = otherAt === where && here !== undefined && here.own.length > 0;
+  const report = useProjectActivity(here ? (other ? here.own : here.items) : [], props.readWork);
+  const table = (groups: readonly ProjectGroup[]) =>
+    groups.length === 0 ? null : (
+      <ProjectWorkTable wide={!compact} groups={groups.map(({ label, items }) => ({
+        label,
+        heading: <View style={styles.head}><GroupHead caps label={label} count={items.length} testID="projects-focus-group" /></View>,
+        rows: items.map(item => ({ ...workRow(props, item, saysWho), ...report(item) })),
+      }))} />
+    );
+  /** On a position's own page every row is that position's. */
+  const saysWho = !(focus.view === "leads" && focus.trail.length > 1 && here?.inside.length === 0);
+  return (
+    <View style={styles.page} testID="projects-focus">
+      {here === undefined ? (
+        focus.places.length === 0 ? (
+          <EmptyState icon="folder" headline="No active projects" testID="projects-focus-empty" />
+        ) : (
+          <ListGroup>
+            {focus.places.map((place) => (
+              <ListRow
+                key={place.id}
+                title={place.label}
+                sub={urgentWords(place.items)}
+                side={countWords(place.items.length)}
+                {...(focus.view === "areas" || focus.Face === undefined ? {} : { face: <focus.Face holder={place.position === null ? null : focus.holderOf(place.position)} size={ROW_FACE} /> })}
+                onPress={() => focus.open([place.id])}
+                testID="projects-focus-place"
+              />
+            ))}
+          </ListGroup>
+        )
+      ) : (
+        <>
+          {here.inside.length === 0 ? null : (
+            <SideScroll contentContainerStyle={compact ? styles.wordsTouch : styles.words} style={styles.scroll} testID="projects-focus-inside">
+              <Word label="All" count={here.items.length} on={!other} onPress={() => setOtherAt(null)} />
+              {here.inside.map((place: FocusPlace) => (
+                <Word key={place.id} label={place.label} count={place.items.length} on={false} onPress={() => focus.open([...at, place.id])} />
+              ))}
+              {here.own.length === 0 ? null : <Word label="Other" count={here.own.length} on={other} onPress={() => setOtherAt(where)} />}
+            </SideScroll>
+          )}
+        </>
+      )}
+      <PutAway key={`${where}${other}`} parked={other ? focus.parked.own : focus.parked.items} finished={other ? focus.finished.own : focus.finished.items} groups={here ? byUrgencyGroups(other ? here.own : here.items) : []} table={table} />
+    </View>
+  );
+}
+
+function Word({ label, count, on, onPress }: { label: string; count: number; on: boolean; onPress: () => void }) {
+  return <SwipeChoice label={`${label} ${count}`} on={on} onPress={onPress} accessibilityLabel={`${label}, ${countWords(count)}`} testID="projects-focus-word" />;
+}
+
+type ProjectGroup = { label: string; items: readonly FolderItem[] };
+
+/** Include expanded groups in the same sort and horizontal scroll position. */
+function PutAway({ parked, finished, groups, table }: {
+  parked: readonly FolderItem[];
+  finished: readonly FolderItem[];
+  groups: readonly ProjectGroup[];
+  table: (groups: readonly ProjectGroup[]) => ReactNode;
+}) {
+  const styles = useThemedStyles(makeStyles);
+  const [shown, setShown] = useState<"parked" | "finished" | null>(null);
+  const kinds = [
+    { kind: "parked" as const, label: "Parked", items: parked },
+    { kind: "finished" as const, label: "Finished", items: finished },
+  ].filter(({ items }) => items.length > 0);
+  if (kinds.length === 0) return table(groups);
+  const open = kinds.find(({ kind }) => kind === shown);
+  return (
+    <>
+      {table(open ? [...groups, open] : groups)}
+      <View style={styles.foot}>
+        {kinds.map(({ kind, items }) => (
+          <TextLink
+            key={kind}
+            label={kind === shown ? `Hide ${kind}` : `${items.length} ${kind}`}
+            onPress={() => setShown(kind === shown ? null : kind)}
+            testID={`projects-focus-${kind}`}
+          />
+        ))}
+      </View>
+    </>
+  );
+}
+
+/** What a project's status says on its row: only what is out of the ordinary, since most are being worked on. A blocked one says why, as on the Board. */
+function saidOf(item: FolderItem): { tone: StatusTone; words: string } | null {
+  const word = item.status.trim().toLowerCase();
+  if (word === "verifying") return { tone: "waiting", words: "Verifying" };
+  return word === "blocked" || word === "stalled" ? { tone: "blocked", words: healthOf({ ...item, status: "stalled" }, 0).label } : null;
+}
+
+function workRow({ focus, compact, openPath, onOpen, faceOf }: FocusPageProps, item: FolderItem, saysWho: boolean): WorkRow {
+  const assignee = assigneeOf(item.properties);
+  const seat = assignee === undefined ? null : focus.seatOf(assignee);
+  const face = seat !== null && focus.Face !== undefined ? <focus.Face holder={focus.holderOf(seat)} size={ROW_WHO} /> :
+    assignee ? <OwnerFace face={faceOf(assignee)} size={ROW_WHO} /> : null;
+  return {
+    item, name: projectName(item), face,
+    ...(saysWho && seat !== null ? { position: focus.titleOf(seat) } : {}),
+    status: saidOf(item), picked: !compact && openPath === item.path, onPress: () => onOpen(item),
+  };
+}
+
+const makeStyles = () =>
+  StyleSheet.create({
+    page: { gap: space.x5 },
+    // The words carry 6 of their own room for the highlighter; the first still starts on the title's line.
+    scroll: { flexGrow: 0, marginLeft: -6 },
+    words: { flexDirection: "row", alignItems: "center", gap: space.x4, paddingVertical: space.x1 },
+    wordsTouch: { flexDirection: "row", alignItems: "center", gap: space.x3, paddingVertical: space.x1 },
+    head: { marginTop: space.x3 },
+    foot: { flexDirection: "row", gap: space.x5 },
+  });

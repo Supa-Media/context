@@ -29,7 +29,10 @@ module.exports = {
   // without this and 3.6 with it, in the same time (2026-12-26).
   ...(boxedTestWorkers() === undefined ? {} : { workerIdleMemoryLimit: "1GB" }),
   testEnvironment: "node",
-  testMatch: ["**/__tests__/**/*.test.js", "**/__tests__/**/*.test.ts"],
+  // An app's own screens are tested in its package, by this app's jest: it has the renderer and the SDK's host files.
+  // The whole package and the SDK, because jest finds the tests a change reaches only through files in these folders.
+  roots: ["<rootDir>", "<rootDir>/../../packages/projects", "<rootDir>/../../packages/sdk"],
+  testMatch: ["**/__tests__/**/*.test.js", "**/__tests__/**/*.test.ts", "**/packages/*/tests/**/*.test.ts"],
   // See jest.setup.js: `jest-environment-jsdom` has no `TextEncoder`/
   // `TextDecoder`, which every real engine this app ships to already does.
   setupFiles: ["<rootDir>/jest.setup.js"],

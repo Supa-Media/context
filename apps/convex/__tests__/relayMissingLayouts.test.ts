@@ -2,7 +2,7 @@
  * The keys Context wrote itself, and the repair for new accounts whose first layout was refused over them.
  *
  * `productNoteKeys` answers `activity.md` and `tex/` notes' keys and nothing else, so the layout's guard still
- * counts every note of the person's. `relayMissingLayouts` (hourly) asks the first check again only for a personal
+ * counts every note of the person's. `relayMissingLayouts` (after verification and daily) asks the first check again only for a personal
  * workspace meant to start with the standard folders, never laid out, whose only rows are Context's own.
  *
  * Sabotage (checked): make `onlyProductRows` always true and the first healing case fails.
@@ -83,6 +83,10 @@ describe("healing a workspace that never got its folders", () => {
     const ran = await t.mutation(internal.functions.layoutHeal.relayMissingLayouts, {});
     expect(ran).toEqual({ looked: 4, queued: 1 });
     expect(await queuedFor(t)).toEqual([stuck]);
+    const scheduled = await t.run(ctx => ctx.db.system.query("_scheduled_functions").collect());
+    const check = scheduled.find(job => job.name.includes("verifyStorageBinding"))!;
+    const args = check.args as [{ retryUntil: number }];
+    expect(args[0].retryUntil - check.scheduledTime).toBeGreaterThanOrEqual(59_000);
   });
 
   test("a second run within the hour queues nothing more", async () => {
@@ -154,5 +158,75 @@ describe("saying which accounts are short", () => {
     });
     const short = await t.query(internal.functions.layoutHeal.explainMissing, {});
     expect(short.map(({ reason, missing }) => ({ reason, missing }))).toEqual([{ reason: "partial", missing: ["archive/about.md"] }]);
+  });
+});
+
+describe("targeted layout recovery and its daily backstop", () => {
+  test("verification of a custom layout queues no standard layout repair", async () => {
+    const t = setupTest();
+    const workspaceId = await newAccount(t, "custom", "custom");
+    await t.mutation(internal.functions.storage.recordVerification, {
+      workspaceId, ok: true, scaffoldReason: "empty",
+    });
+    const scheduled = await t.run(ctx => ctx.db.system.query("_scheduled_functions").collect());
+    expect(scheduled.filter(job => job.name.includes("relayMissingLayouts"))).toEqual([]);
+  });
+
+  test("a verification wakes only its workspace and rechecks it before laying out folders", async () => {
+    const t = setupTest();
+    const workspaceId = await newAccount(t, "target");
+    await newAccount(t, "unrelated");
+    await t.mutation(internal.functions.storage.recordVerification, {
+      workspaceId, ok: true, scaffoldReason: "empty",
+    });
+    // An unchanged verification after the repair delay must not arm a loop.
+    await t.run(async ctx => {
+      const binding = await ctx.db.query("storageBindings")
+        .withIndex("by_workspace", q => q.eq("workspaceId", workspaceId)).unique();
+      await ctx.db.patch(binding!._id, { lastVerifiedAt: Date.now() - 7_200_000 });
+    });
+    await t.mutation(internal.functions.storage.recordVerification, {
+      workspaceId, ok: true, scaffoldReason: "empty",
+    });
+    const scheduled = await t.run(ctx => ctx.db.system.query("_scheduled_functions").collect());
+    const jobs = scheduled.filter(job => job.name.includes("relayMissingLayouts"));
+    expect(jobs.map(job => job.args)).toEqual([[{ workspaceId }]]);
+    expect(await t.mutation(internal.functions.layoutHeal.relayMissingLayouts, { workspaceId, dryRun: true }))
+      .toEqual({ looked: 1, queued: 1 });
+    await seedRow(t, workspaceId, "inbox");
+    expect(await t.mutation(internal.functions.layoutHeal.relayMissingLayouts, { workspaceId }))
+      .toEqual({ looked: 1, queued: 0 });
+    expect(await queuedFor(t)).toEqual([]);
+  });
+
+  test("a full page continues to older bindings even when every newer one is already complete", async () => {
+    const t = setupTest();
+    const oldest = await newAccount(t, "older");
+    const newest = await newAccount(t, "newer");
+    await t.run(async ctx => {
+      const row = await ctx.db.query("storageBindings").withIndex("by_workspace", q => q.eq("workspaceId", newest)).unique();
+      const { _id, _creationTime, ...fields } = row!;
+      await ctx.db.patch(_id, { scaffoldReason: "finished" });
+      for (let i = 0; i < 49; i++) await ctx.db.insert("storageBindings", { ...fields, scaffoldReason: "finished" });
+    });
+    const first = await t.mutation(internal.functions.layoutHeal.relayMissingLayouts, { page: null });
+    expect(first).toEqual({ looked: 50, queued: 0 });
+    const scheduled = await t.run(ctx => ctx.db.system.query("_scheduled_functions").collect());
+    const next = scheduled.find(job => job.name.includes("relayMissingLayouts"));
+    const page = (next!.args as [{page: string}])[0].page;
+    await t.mutation(internal.functions.layoutHeal.relayMissingLayouts, { page });
+    expect(await queuedFor(t)).toEqual([oldest]);
+  });
+
+  test("a full page of trashed rows cannot hide a live note", async () => {
+    const t = setupTest();
+    const workspaceId = await newAccount(t, "full-trash");
+    await t.run(async ctx => {
+      for (let i = 0; i < 20; i++) await ctx.db.insert("nodes", {
+        workspaceId, path: "inbox/" + i, name: String(i), kind: "folder", observedAt: 1, goneAt: 2,
+      });
+    });
+    await seedRow(t, workspaceId, "inbox/z.md");
+    expect((await t.mutation(internal.functions.layoutHeal.relayMissingLayouts, {})).queued).toBe(0);
   });
 });

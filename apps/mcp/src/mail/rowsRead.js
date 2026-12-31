@@ -23,11 +23,11 @@ export function readerOf(actor, workspaceId) {
   return { grantId: typeof actor?.grantId === "string" ? actor.grantId : null, helper, handles };
 }
 
-/** What the object is asked for `asked`, as the reader `reader` (`objectReader`) judges; null for no such read. */
-export function rowsFields(asked, actor, { judged, workspaceId }) {
+/** `page`: it is the app's page that asks, which alone shows what the person put aside (`mailRows/later.js`). What the object is asked for `asked`, as the reader `reader` (`objectReader`) judges; null for no such read. */
+export function rowsFields(asked, actor, { judged, workspaceId }, page = false) {
   if (!Object.hasOwn(FIELDS, asked.ask)) return null;
   const carried = Object.fromEntries(FIELDS[asked.ask].filter((key) => asked[key] !== undefined).map((key) => [key, asked[key]]));
-  return { ...carried, ask: asked.ask, ...readerOf(actor, workspaceId), ...judged };
+  return { ...carried, ask: asked.ask, ...(page ? { page } : {}), ...readerOf(actor, workspaceId), ...judged };
 }
 
 /**
@@ -40,7 +40,7 @@ export function rowsFields(asked, actor, { judged, workspaceId }) {
  * @param {{ scope: string, rules: any, overrides: any, names: Iterable<string> }} access as the session's rules read
  * `ahead` is this same question's answer where it went out before the store was open (`rowsAhead.js`), or null.
  */
-export async function askMailRows(store, actor, asked, { scope, rules, overrides, names }, { again = (read) => read(), ahead = () => null } = {}) {
+export async function askMailRows(store, actor, asked, { scope, rules, overrides, names }, { again = (read) => read(), ahead = () => null, page = false } = {}) {
   if (!Object.hasOwn(FIELDS, asked.ask)) return { refused: "invalid" };
   // Off, nothing is asked of the object: mail costs what it did.
   if (!mailRowsOn(store?.env)) return { refused: "not_served" };
@@ -48,7 +48,7 @@ export async function askMailRows(store, actor, asked, { scope, rules, overrides
   const reader = objectReader(store?.objectReading ?? {});
   if (reader === null || typeof reader.client.mailRows?.ask !== "function") return { refused: "not_served" };
   const { client, settledBehind, workspaceId } = reader;
-  const fields = rowsFields(asked, actor, reader);
+  const fields = rowsFields(asked, actor, reader, page);
   const early = (await ahead(fields, workspaceId)) ?? null;
   // One that failed, or came while a change was landing, is asked again now.
   const answer = early !== null && early.behind !== true ? early : await again(() => client.mailRows.ask(fields)).catch(() => null);

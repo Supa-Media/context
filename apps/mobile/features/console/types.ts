@@ -379,10 +379,10 @@ export interface ConsoleStat {
  *
  * The homepage is the console's own frame over the website's notes, with
  * `demo` set because nothing reaches a server. A visitor still writes — in
- * their tab only — so this is not the landing page's inert demo: the `+`
- * stays, the account button offers these two instead of Sign out, and Share
- * copies the page's public address rather than opening a dialog that needs a
- * workspace. See `ConsoleFrame`.
+ * their tab only — so this is not the landing page's inert demo, though the
+ * corner `+` stays hidden on it as on the demo; the account button offers
+ * these two instead of Sign out, and Share copies the page's public address
+ * rather than opening a dialog that needs a workspace. See `ConsoleFrame`.
  */
 export interface VisitorActions {
   /** For somebody not signed in. */

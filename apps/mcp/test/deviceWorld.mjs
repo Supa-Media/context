@@ -45,6 +45,10 @@ export function deviceWorld(deps = {}) {
       actorUserId: host ? "owner" : "reader", defaultWorkspaceId: "ws_team",
       scopes: host ? ["context:write", "context:private"] : ["context:read", "context:write"],
       workspaces: [{ workspaceId: "ws_team", slug: "team", role: host ? "owner" : "editor", kind: "shared", grantedNames: [] }],
+      // Hosting is the desktop shell's own OAuth client, as the control plane
+      // marks it in `/gateway/session`. A test overriding this to false (or
+      // omitting it) stands in for any other client the owner approved.
+      ...(host ? { clientDesktopShell: true } : {}),
       expiresAt: Date.now() + 3600000, ...grant,
     }) };
     const origin = "https://gateway.test";

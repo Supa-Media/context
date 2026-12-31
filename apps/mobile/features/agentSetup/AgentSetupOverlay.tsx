@@ -50,7 +50,8 @@ export function AgentSetupOverlay({
     workspaceId: workspaceId as Id<"workspaces">,
     activeOnly: true,
   } : "skip") as GrantFacts[] | undefined;
-  const grants = own.grants?.filter(row => row.workspaceId === workspaceId) ?? legacy;
+  const grants = (own.grants?.filter(row => row.workspaceId === workspaceId) ?? legacy)
+    ?.filter(row => row.status === "active" && row.isMine === true);
   const [progress, update] = useSetupProgress(workspaceId, agent);
   const other: SetupAgent = agent === "claude" ? "chatgpt" : "claude";
   const [otherProgress] = useSetupProgress(workspaceId, other);

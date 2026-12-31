@@ -72,7 +72,7 @@ export async function storedReadsAnswer(session, store, privacy, params, env, no
     visible,
   });
   return {
-    reads: reads.map((read) => ({ at: read.at, path: read.path, tool: read.tool, by: read.by, via: read.via })),
+    reads: reads.map((read) => ({ at: read.at, path: read.path, tool: read.tool, by: read.by, via: null })),
     readsTruncated: truncated,
   };
 }

@@ -715,8 +715,8 @@ export function ConsoleFrame({
           Clear of the phone's floating toolbar: see `FrameToastHost`.
         */}
         <FrameToastHost toasts={data.files.toasts} onDismiss={data.files.dismissToast} />
-        {/* Not on a page that fills the window, where Agent Mail's Send is, nor the demo, where it would make nothing. */}
-        {phone || whole || mailRoute?.open === true || !browsing || oneNote || (data.demo && visitor === undefined) ? null : <CreateButton makes={makes} />}
+        {/* Not on a page that fills the window, where Agent Mail's Send is, nor on the demo, visitor console included. */}
+        {phone || whole || mailRoute?.open === true || !browsing || oneNote || data.demo ? null : <CreateButton makes={makes} />}
         {/* Here for the toast's reason: every way of moving something can raise it. */}
         <OpeningNoticeDialog notice={data.files.openingNotice} />
 

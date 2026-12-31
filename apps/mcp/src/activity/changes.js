@@ -169,7 +169,7 @@ async function storedReadLines(store, scope, rules, overrides, limit) {
   const { reads, truncated } = await readsBetween(store, { from: now - LIST_READS_SPAN_MS, to: now, budget, visible });
   const lines = reads.slice(-limit).map((read) => {
     const at = new Date(read.at).toISOString();
-    const who = read.by && read.via ? `${read.by}'s ${read.via}` : read.via || read.by || "an AI client";
+    const who = read.by ? `${read.by}'s AI client` : "an AI client";
     return { at, text: `${at} — read (${read.tool}) by ${who} — ${read.path}` };
   });
   return { lines, truncated };

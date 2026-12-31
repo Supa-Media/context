@@ -12,12 +12,23 @@ forward"). The check-in already lists new mail read live from Gmail since its
 last look (`newMailSince`, since 2026-10-21), so a look pulled forward by a push sees the
 mail without any note, and Tex's code changes not at all.
 
-It ships in two pull requests. **The first adds the push path beside the
-timer** and removes nothing: the minute's `mailCopy.startFlagged`, the day
-notes and `lookSoonForMail` in the Gmail pass all keep running. The second
-removes them, and only after a test email has shown a push pulling a check-in
-forward in about two minutes (the owner's condition, so the 2026-11-07 miss
-is not repeated).
+**Current rollout (SUPA-93).** A verified Cloudflare push marks one
+eligible mailbox. Only a fresh mark schedules a check of that connection
+30 seconds later. The check confirms the mark still matches, the owner
+remains a member with the owner role, the flag is still on, and the mailbox
+is due. Both that check and the recovery sweep claim a pass in the same
+transaction that queues it. The Gmail-only pass rechecks consent before
+opening any credential.
+
+The recovery sweep runs every five minutes, the shortest ordinary polling
+interval. It covers missed pushes, work still running at the 30-second check,
+and installations without push. This replaces 1,440 scheduled checks of the
+flagged population each day with 288, plus individual mailbox checks on
+fresh pushes. Missed pushes may therefore wait longer for recovery.
+
+Removing the day notes and the recovery timer still requires a test email
+showing a push bringing a check-in forward within about two minutes (the
+owner's condition after the 2026-11-07 miss).
 
 **The path.**
 

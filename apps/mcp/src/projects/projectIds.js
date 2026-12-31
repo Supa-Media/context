@@ -13,19 +13,19 @@
  *  - **The backfill** (`fillProjectIdsPage`, `manage` action `project_ids`): every project with no id, oldest first,
  *    the archive included. It writes one `id:` line into each and nothing else, and logs its count.
  *
- * Nothing here decides who may write: every path runs after the save's own checks, or is the owner's.
+ * Which notes get an id is the Projects app's (`packages/projects/numbering.js`). This hands it the counter, the facts and
+ * the reads and writes of one store. Nothing here decides who may write: every path runs after the save's own checks, or is the owner's.
  */
 
 import { readDocument as readCollaborationDocument, eligible as collaborationEligible } from "@context/collaboration";
 import { passBudget, passOrder, stopped, validAfter, PASS_MS, PASS_WRITES } from "./pass.js";
-import { setNoteProperty } from "../lists.js";
-import { noteProperties } from "../lists/properties.js";
 import { isEncryptedNote } from "../encryption.js";
 import { factJobs } from "../tree/facts.js";
 import { conditionalNotes } from "../apps/atomic.js";
 import { projectsApp } from "../../../../packages/projects/manifest.js";
+import { projectNumbering } from "../../../../packages/projects/numbering.js";
 import { announceCommittedToPresence } from "../live/presence.js";
-import { newProjectLines, withOwner, projectFieldsApply, writeLifecycleBeside } from "./lifecycleOnCreate.js";
+import { newProjectLines, writeLifecycleBeside } from "./lifecycleOnCreate.js";
 import { effectiveVisibility } from "../privacy/engine.js";
 import {
   formatProjectId,
@@ -41,11 +41,27 @@ import {
   projectPlace,
   projectRoots,
   DEFAULT_PROJECT_ROOTS,
-  PROJECT_ID_KEY,
 } from "./projectPaths.js";
 
 /** A backfill pass stops starting notes after this long, and says to call again. */
 export const FILL_BUDGET_MS = PASS_MS;
+
+const numbering = projectNumbering({
+  roots: DEFAULT_PROJECT_ROOTS,
+  projectPlace,
+  placeIsProject,
+  frontNoteCandidates,
+  frontNoteOf,
+  projectIdIn,
+  projectIdNumber,
+  projectIdLabel,
+  asksForProjectId,
+  formatProjectId,
+  sealed: isEncryptedNote,
+});
+
+/** Every caller but a save hook runs only where the app is on already. */
+const always = async () => true;
 
 /** A structured line: the workspace and counts, never a path or a word of a note. */
 function said(store, event, fields = {}) {
@@ -61,18 +77,6 @@ export async function projectRootsOf(store) {
   const jobs = await factJobs(store).catch(() => null);
   const job = jobs?.jobs?.projects;
   return projectRoots(typeof job === "string" ? [job] : []);
-}
-
-/**
- * Whether `path` could hold a project's id, before the folder jobs are asked: under the usual projects folders, or
- * under a folder whose name says projects (`Work/Projects/`, `2 - Projects/`). Asking the jobs on every other save
- * would add a round trip to nearly every save for the rare projects folder named otherwise; its projects still get
- * their ids from the backfill, which asks.
- */
-function mayBeProjectNote(path) {
-  if (projectPlace(path, DEFAULT_PROJECT_ROOTS) !== null) return true;
-  const depth = path.replace(/^archive\//i, "").split("/").length;
-  return depth >= 2 && depth <= 6 && /project/i.test(path.slice(0, path.lastIndexOf("/")));
 }
 
 /** The workspace's id label: its name in capitals. */
@@ -100,74 +104,43 @@ export async function projectPathForId(store, asked) {
   }
 }
 
-/**
- * Whether the note at `path`, saved as `text`, is a project whose id lives in it: in a projects folder's shape, a
- * status where one is needed, and (for a folder) the first front note it holds, with no other front note there
- * holding an id already.
- */
-async function holdsProjectId(store, path, text) {
-  if (!mayBeProjectNote(path)) return false;
-  const place = projectPlace(path, await projectRootsOf(store));
-  if (!placeIsProject(place, noteProperties(text))) return false;
-  if (place.kind === "note") return true;
-  const siblings = frontNoteCandidates(place.folder).filter((candidate) => candidate.toLowerCase() !== path.toLowerCase());
-  const answer = typeof store?.objectFacts === "function" ? await store.objectFacts({ ask: "props", projectList: true, paths: siblings }).catch(() => null) : null;
-  if (answer?.error) return false;
-  const present = Array.isArray(answer?.props) ? answer.props : [];
-  const parse = (entry) => {
+/** What the notes at `paths` say in their front matter, or null when the object refuses to answer. */
+async function noteFacts(store, paths) {
+  const answer = typeof store?.objectFacts === "function" ? await store.objectFacts({ ask: "props", projectList: true, paths }).catch(() => null) : null;
+  if (answer?.error) return null;
+  return (Array.isArray(answer?.props) ? answer.props : []).map((entry) => {
     try {
-      return typeof entry.props === "string" ? JSON.parse(entry.props)?.properties ?? {} : {};
+      return { path: entry.path, properties: typeof entry.props === "string" ? JSON.parse(entry.props)?.properties ?? {} : {} };
     } catch {
-      return {};
+      return { path: entry.path, properties: {} };
     }
+  });
+}
+
+/** What the app's numbering may use of `store`. A write is conditional, on the version it read, and announced. */
+function hostOf(store, isOn = always) {
+  return {
+    label: prefixOf(store),
+    writer: store?.actor?.name,
+    isOn,
+    roots: () => projectRootsOf(store),
+    noteFacts: (paths) => noteFacts(store, paths),
+    next: (floor) => nextProjectNumber(store, floor),
+    said: (event, fields) => said(store, event, fields),
+    async read(path) {
+      const current = await readCollaborationDocument(store, path);
+      return typeof current?.text === "string" && collaborationEligible(path, current.text) ? current : null;
+    },
+    async replace(path, etag, text) {
+      const saved = await conditionalNotes(store, projectsApp).replace(path, etag, text);
+      await announceCommittedToPresence(store, path, saved).catch(() => null);
+    },
   };
-  if (present.some((entry) => projectIdNumber(parse(entry)[PROJECT_ID_KEY]) !== null)) return false;
-  return frontNoteOf([path, ...present.map((entry) => entry.path)]) === path;
 }
 
-/**
- * Whether `text`, saved at `path` on a note that had no id, brings one for Context to number: an `id:` line left
- * blank, anywhere (the ask), or a typed or copied id that could be one of this workspace's own, which is replaced with
- * the next number so no duplicate lands: one under this workspace's label, wherever it sits, or any in a projects
- * folder. Another label outside one (`id: ENG-42` from a ticket import, a template, an agent's issue) is somebody
- * else's field, and is left as written (Bug Basher's review of context#474).
- */
-function bringsId(store, path, text) {
-  const properties = noteProperties(text);
-  if (asksForProjectId(properties)) return true;
-  const label = projectIdLabel(properties[PROJECT_ID_KEY]);
-  return label !== null && (label === prefixOf(store) || mayBeProjectNote(path));
-}
-
-/** `text` with its id line set to `id`, or null where the front matter cannot take it safely. */
-function withId(text, id) {
-  const set = setNoteProperty(text, PROJECT_ID_KEY, id);
-  return "error" in set ? null : set.text;
-}
-
-/**
- * `write_note`'s text with the project's id kept or given, before it is stored. `storedBody` is the note now (null for
- * a new note). Unchanged wherever it is no project's note, it is sealed, or the object gives no number.
- */
-export async function projectIdForWrite(store, path, content, storedBody) {
-  if (typeof content !== "string" || isEncryptedNote(content) || (typeof storedBody === "string" && isEncryptedNote(storedBody))) return content;
-  try {
-    const kept = storedBody === null ? null : projectIdIn(storedBody);
-    if (kept !== null) {
-      // The number is the project's identity: a rewrite that dropped or changed it gets it back.
-      return projectIdIn(content) === kept ? content : (withId(content, kept) ?? content);
-    }
-    if (!bringsId(store, path, content) && !(await holdsProjectId(store, path, content))) return content;
-    const n = await nextProjectNumber(store);
-    if (n === null) return content;
-    const next = withId(content, formatProjectId(prefixOf(store), n));
-    if (next === null) return content;
-    said(store, "project_id_given", { by: "write", n });
-    return next;
-  } catch {
-    // An id is never worth a failed save: the backfill gives it later.
-    return content;
-  }
+/** `write_note`'s text with the project's id kept or given, before it is stored. `storedBody` is the note now (null for a new note). */
+export function projectIdForWrite(store, path, content, storedBody, isOn = always) {
+  return numbering.onWrite({ path, content, stored: storedBody }, hostOf(store, isOn));
 }
 
 /**
@@ -175,39 +148,14 @@ export async function projectIdForWrite(store, path, content, storedBody) {
  * merge on the saved version. `committed` is `{text, etag}`; `before` the note's text before the save (null for a new
  * note). Runs behind the answer (`store.defer`); returns the work's promise for a host without one, and tests.
  */
-export function stampProjectIdAfterSave(store, path, committed, before, access = null) {
-  if (typeof committed?.text !== "string" || typeof committed.etag !== "string" || isEncryptedNote(committed.text)) return null;
-  const kept = typeof before === "string" && !isEncryptedNote(before) ? projectIdIn(before) : null;
-  const now = projectIdIn(committed.text);
-  if (kept !== null && now === kept) return null;
-  // A note that had none: an id line it brings (blank, or typed or copied under this workspace's label) is numbered.
-  const brought = kept === null && bringsId(store, path, committed.text);
-  if (kept === null && !brought && (now !== null || !mayBeProjectNote(path))) return null;
-  const work = (async () => {
-    try {
-      if (kept === null && !brought && !(await holdsProjectId(store, path, committed.text))) return "not_project";
-      // Read as the editing history has it: a later save waiting its turn gets the id on its own.
-      const current = await readCollaborationDocument(store, path);
-      if (typeof current?.text !== "string" || current.text !== committed.text || !collaborationEligible(path, current.text)) return "superseded";
-      const n = kept === null ? await nextProjectNumber(store) : null;
-      const id = kept ?? (n === null ? null : formatProjectId(prefixOf(store), n));
-      if (id === null) return "no_number";
-      const numbered = withId(current.text, id);
-      if (numbered === null) return "skipped";
-      // A new project (`lifecycleOnCreate.js`): a blank owner is the person saving, in the same merge.
-      const fresh = kept === null && projectFieldsApply(path);
-      const text = fresh ? withOwner(numbered, store?.actor?.name) : numbered;
-      const result = await conditionalNotes(store, projectsApp).replace(path, current.etag, text);
-      await announceCommittedToPresence(store, path, result);
-      said(store, "project_id_given", { by: kept === null ? "app" : "app_kept", ...(n === null ? {} : { n }) });
-      if (fresh && access !== null) await newProjectLines(store, path, { ...access, content: text });
-      return "stamped";
-    } catch (error) {
-      // A later save landed first: it gets the id on its own save.
-      said(store, "project_id_skipped", { by: "app", code: String(error?.code ?? "error").slice(0, 40) });
-      return "skipped";
-    }
-  })();
+export function stampProjectIdAfterSave(store, path, committed, before, access = null, isOn = always) {
+  if (typeof committed?.etag !== "string") return null;
+  const needed = numbering.afterSave({ path, text: committed.text, before }, prefixOf(store));
+  if (needed === null) return null;
+  const work = numbering.stamp(needed, {
+    ...hostOf(store, isOn),
+    newProject: (at, content) => (access === null ? null : newProjectLines(store, at, { ...access, content })),
+  });
   if (typeof store?.defer === "function") {
     try {
       store.defer(work);
@@ -238,60 +186,24 @@ export async function fillProjectIdsPage(store, { dryRun = false, budgetMs = FIL
   const order = await passOrder(store, answer.projects, "number", after);
   if (order.error) return { served: false, error: order.error };
   if (!budget.live()) return stopped();
-  const numbers = answer.projects.map((project) => projectIdNumber(project.id)).filter((n) => n !== null);
-  const counts = new Map();
-  for (const n of numbers) counts.set(n, (counts.get(n) ?? 0) + 1);
-  const duplicates = [...counts.values()].filter((count) => count > 1).length;
-  const missing = answer.projects.filter((project) => project.id === null);
-  const result = { served: true, total: answer.projects.length, had: numbers.length, numbered: 0, skipped: 0, left: missing.length, duplicates, first: null, last: null };
+  const host = {
+    ...hostOf(store),
+    budget,
+    // The copy is made where the owner's pass can judge access (`lifecycleOnCreate.js`).
+    async numbered(path) {
+      if (access === null || !Array.isArray(access.rules)) return null;
+      const tier = effectiveVisibility(path, access.rules, access.overrides);
+      return (await writeLifecycleBeside(store, path, { ...access, tier, roots, budget }).catch(() => null))?.skipped ?? null;
+    },
+  };
+  const { projects, top } = answer;
+  const { result: counts, at } = await numbering.fill({ projects, top, start: order.start, dryRun, maxWrites: PASS_WRITES }, host);
+  const result = { served: true, ...counts };
   if (dryRun) return result;
-  // Above every number already written, by hand or by an earlier counter, so none is handed out twice.
-  // `top` counts the ids outside the projects folders too (one a person asked for, in an area).
-  const floor = numbers.reduce((top, n) => Math.max(top, n), Number.isSafeInteger(answer.top) ? answer.top : 0);
-  const prefix = prefixOf(store);
-  let attempts = 0;
-  let i = order.start;
-  for (; i < answer.projects.length; i++) {
-    const project = answer.projects[i];
-    if (project.id !== null) continue;
-    if (attempts++ >= PASS_WRITES || !budget.read()) break;
-    try {
-      const current = await readCollaborationDocument(store, project.path);
-      if (typeof current?.text !== "string" || !collaborationEligible(project.path, current.text) || isEncryptedNote(current.text) || projectIdIn(current.text) !== null) {
-        result.skipped += 1;
-        continue;
-      }
-      if (!budget.consume(current.text) || !budget.read()) break;
-      const n = await nextProjectNumber(store, floor);
-      if (n === null || !budget.live()) break;
-      const id = formatProjectId(prefix, n);
-      const text = withId(current.text, id);
-      if (text === null) {
-        result.skipped += 1;
-        continue;
-      }
-      const saved = await conditionalNotes(store, projectsApp).replace(project.path, current.etag, text);
-      result.numbered += 1;
-      await announceCommittedToPresence(store, project.path, saved).catch(() => null);
-      // Its lifecycle too, where the owner's pass can judge access (`lifecycleOnCreate.js`): the id-giving save's copy.
-      if (access !== null && Array.isArray(access.rules)) {
-        const tier = effectiveVisibility(project.path, access.rules, access.overrides);
-        const copy = await writeLifecycleBeside(store, project.path, { ...access, tier, roots, budget }).catch(() => null);
-        if (copy?.skipped === "budget") result.deferredLifecycle = true;
-      }
-      result.first ??= id;
-      result.last = id;
-    } catch (error) {
-      if (error?.code === "WRITE_BUDGET_EXCEEDED") break;
-      // A note somebody is saving right now: the next pass gives it its id.
-      result.skipped += 1;
-    }
+  if (at < projects.length) {
+    if (at === order.start) return { ...result, error: "query_budget_exceeded" };
+    result.after = order.cursor(at);
   }
-  result.left -= result.numbered + result.skipped;
-  if (i < answer.projects.length) {
-    if (!i || i === order.start) return { ...result, error: "query_budget_exceeded" };
-    result.after = order.cursor(i);
-  }
-  said(store, "project_ids_backfill", { total: result.total, had: result.had, numbered: result.numbered, skipped: result.skipped, left: result.left, duplicates });
+  said(store, "project_ids_backfill", { total: result.total, had: result.had, numbered: result.numbered, skipped: result.skipped, left: result.left, duplicates: result.duplicates });
   return result;
 }

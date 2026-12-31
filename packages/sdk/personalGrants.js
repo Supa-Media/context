@@ -2,8 +2,21 @@
 export const personalGrants = {
   side: "person",
   topic: "grant_list",
+  byWorkspace(answer) {
+    if (answer?.complete === true && answer.missingWorkspaces === undefined) {
+      const grants = personalGrants.read(answer);
+      return grants && { grants, missing: new Set() };
+    }
+    const omitted = answer?.missingWorkspaces;
+    if (answer?.complete !== false || !Array.isArray(omitted) || !omitted.length ||
+        omitted.length > 200 || !omitted.every(id => typeof id === "string" && id.trim())) return undefined;
+    const missing = new Set(omitted);
+    const grants = personalGrants.read({ complete: true, grants: answer.grants });
+    if (!grants || grants.some(row => missing.has(row.workspaceId))) return undefined;
+    return { grants, missing };
+  },
   read(answer) {
-    if (answer?.complete !== true || !Array.isArray(answer.grants) || answer.grants.length > 200) return undefined;
+    if (answer?.complete !== true || answer.missingWorkspaces !== undefined || !Array.isArray(answer.grants) || answer.grants.length > 200) return undefined;
     const ids = new Set();
     const grants = [];
     for (const row of answer.grants) {
