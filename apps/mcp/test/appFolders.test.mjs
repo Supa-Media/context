@@ -20,6 +20,12 @@ test("the import scan reads the gateway", () => {
   assert.ok(imports.some((one) => one.from === "tools/projectAuthority.js" && one.to === "approvals/authorityAction.js"), "a dynamic import counts");
 });
 
+test("only the app bindings reach into Projects", () => {
+  const users = imports.filter((one) => one.to.startsWith("projects/") && !one.from.startsWith("projects/")).map((one) => one.from);
+  assert.ok(users.length > 0, "the scan sees them");
+  assert.deepEqual(users.filter((name) => !name.startsWith("apps/bindings/")), []);
+});
+
 test("organization, approvals and asks never reach into Projects", () => {
   for (const folder of ["organization/", "approvals/", "asks/"]) {
     assert.ok(files.some((name) => name.startsWith(folder)), folder);
@@ -57,14 +63,10 @@ test("the workspace object holds none of Projects' files and reads none", () => 
 });
 
 test("what Projects does inside the object is reached through the lists of apps", () => {
-  // The three routes beside them serve the Projects List itself. This list only shrinks.
   assert.deepEqual([...new Set(imports.filter((one) => one.to.startsWith("projects/object/") && !one.from.startsWith("projects/")).map((one) => one.from))].sort(), [
     "apps/bindings/asks.js",
     "apps/bindings/facts.js",
     "apps/bindings/object.js",
-    "live/folderNotesRoute.js",
-    "live/indexHealth.js",
-    "live/projectListRoute.js",
   ]);
 });
 

@@ -66,7 +66,7 @@ import { toConvexError } from "./operationErrors";
 import { afterMaintenance } from "./maintenanceFollowUps";
 import { consoleTexRouting } from "../texStore";
 import { markedIfNarrowing } from "../rowWatch/objectFirst";
-import { attachAppAsks, attachCopiedTexts } from "./attachCopiedTexts";
+import { attachCopiedTexts } from "./attachCopiedTexts";
 import { readerAudience } from "./readerAudience";
 import { withActorSaver } from "./actorSaver";
 
@@ -490,7 +490,6 @@ export async function runFileOperationHandler(
   attachTreeListing(ctx, args.workspaceId, listing.store);
   await attachArrivalAccess(ctx, args, listing.store);
   attachCopiedTexts(ctx, args, listing.store, announcement.factsInObject);
-  attachAppAsks(ctx, args, listing.store, announcement.factsInObject);
   const followPlaces = attachPlacesFollower(ctx, args.workspaceId, listing.store);
   const sheetSaves = watchSheetSaves(listing.store as never, args.operation.kind); // reach the form wake (`../formWakeHandOver.ts`)
   // Where Tex's folder is before this runs: a move or trash may take it out of reach (see `routinePathsTouched`).

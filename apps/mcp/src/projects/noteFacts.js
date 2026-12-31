@@ -1,15 +1,16 @@
 /**
  * What Projects answers when one of the gateway's own tools asks about a note (`apps/notes.js`): the note a project's id
- * names, why a project's note is never copied, the columns a lifecycle needs before its rows change, and its sections of
- * orient's health.
+ * names, why a project's note is never copied, the columns a lifecycle needs before its rows change, a lifecycle as the
+ * index keeps it, and its sections of orient's health.
  */
 import { canSee } from "../privacy/engine.js";
 import { noInboxWords } from "./object/lifecycleAsks.js";
+import { drawnSheet } from "./object/projectSheets.js";
 import { projectsMissingFields, withLifecycleColumns } from "./lifecycleOnCreate.js";
 import { projectPathForId, projectRootsOf } from "./projectIds.js";
 import { projectIdIn } from "./projectPaths.js";
 
-export { projectPathForId as noteForId, withLifecycleColumns as sheetForRows };
+export { drawnSheet as indexedSheet, projectPathForId as noteForId, withLifecycleColumns as sheetForRows };
 
 /** The copy would hold the id too, and a project has one note. */
 export const copyProblem = (text) => (projectIdIn(text) === null ? null : "it is a project's own note, and its copy would hold the same id");

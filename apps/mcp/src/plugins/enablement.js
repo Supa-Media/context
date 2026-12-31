@@ -314,20 +314,6 @@ export async function setPluginEnabled(store, id, enabled) {
   return await save(store, state, next);
 }
 
-/**
- * Take back an "on" for this plugin, so nobody has decided and it takes its default again. An app's saved versions go
- * with it, as they came with it. An "off" stands. `state` is the `readEnablement` it was judged by: a choice made since
- * is an `EnablementConflict`, where the store can tell.
- */
-export async function undecide(store, id, state) {
-  if (state.error) throw new Error("this context's plugin settings could not be read");
-  if (!state.decisions.enabled.includes(id)) return state.decisions;
-  const { apps, ...lists } = state.decisions;
-  const kept = Object.entries(apps ?? {}).filter(([app]) => app !== installationFor(id)?.id);
-  const next = { ...lists, enabled: lists.enabled.filter((each) => each !== id), ...(kept.length ? { apps: Object.fromEntries(kept) } : {}) };
-  return await save(store, state, next);
-}
-
 /** Write `next` over the file `state` was read from, conditional on its etag where the store can. */
 async function save(store, state, next) {
   const body = renderEnablement(next);
@@ -357,17 +343,34 @@ async function save(store, state, next) {
  * alternative — caching per workspace in an isolate that outlives a request —
  * is the cache key that this gateway's own session module refuses for
  * credentials, for a preference that is not worth the class of bug.
+ *
+ * `undecided` on the answer names those held back only because their app starts
+ * off and nobody has chosen here (`listedOff`).
  */
 export async function disabledToolNames(store) {
-  const { plugins, error } = await resolveContextPlugins(store);
+  const { plugins, decisions, error } = await resolveContextPlugins(store);
   // Settings that could not be read say nothing about what is off.
   if (error === null) tellOff(store, plugins.map(({ manifest, enabled }) => ({ id: manifest.id, enabled })));
-  const names = new Set();
+  const names = Object.assign(new Set(), { undecided: new Set() });
   for (const { manifest, enabled } of plugins) {
     if (enabled) continue;
-    for (const tool of manifest.context.tools) names.add(tool);
+    const chosen = { ...decisions, enabled: [...decisions.enabled, manifest.id, parentOfTools(manifest.id)] };
+    for (const tool of manifest.context.tools) {
+      names.add(tool);
+      if (pluginEnabled(manifest, chosen)) names.undecided.add(tool);
+    }
   }
   return names;
+}
+
+/**
+ * The tools a connection's list leaves out, of those `off` in its own workspace. A connection has one list and may reach
+ * several workspaces, so one that does keeps a tool nobody turned off here: its app may be on in another. The call is
+ * judged by the workspace it names (`callToolForSession`).
+ */
+export function listedOff(off, session) {
+  if (!off.undecided?.size || (session?.workspaces?.length ?? 0) < 2) return off;
+  return new Set([...off].filter((tool) => !off.undecided.has(tool)));
 }
 
 /**

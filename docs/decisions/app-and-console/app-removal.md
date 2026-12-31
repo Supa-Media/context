@@ -56,21 +56,17 @@ date the gateway, the console and the SDK itself all failed to build without
   escalates.
 - **An app may start off** (2026-12-31). `startsOff: true` in its presentation
   means off until a workspace's owner turns it on; its tools come on with it.
-  Settings that can't be read still mean on.
+  Settings that can't be read still mean on. A connection that reaches several
+  workspaces still lists the tools of an app nobody chose in its own, since the
+  app may be on in another; the workspace a call names decides. **Projects starts off** (Dev2,
+  2026-12-31: "turn projects off by default please").
 - **Having the folder is not using the app** (Dev2, 2026-12-31: "24/111
   workspaces don't use the projects app, they use the project folder", and
   "im pretty sure supa is the only real workspace to keep the app on"). A
   projects folder and the numbers its projects were given come from the app
-  having been on. Using it means a lifecycle sheet, an open step waiting
-  on a person, or a stall alert (`apps/mcp/src/projects/object/projectUse.js`). So
-  Projects stays on in @supa alone.
-- **An "on" a job recorded is cleared before Projects starts off.** On
-  2026-12-31 a job recorded "on" by the older, looser rule. `scripts/clear-app-on.mjs`
-  (the workflow "Clear the recorded Projects switch") takes it back everywhere
-  but in the one workspace it is told to leave. An "off", and an "on" somebody
-  chose after turning the app off, are left alone; the workspace object keeps
-  which it was. It only counts unless told to clear. Run it before the release
-  that starts the app off: after that it clears nothing.
+  having been on. So "on" was recorded before the change in @supa alone, and
+  every other workspace starts off. Before another app that people use starts
+  off, record "on" where its features are used, not where its folder exists.
 - **An app imports only the SDK and shared helpers.** Never another app, the
   server or the console: an app that needs another asks through the SDK, and
   still works when the other is not installed. The same test checks every app
@@ -142,7 +138,7 @@ project's ID, its lifecycle's history and the index up to date.
 
 `apps/mcp/test/projectsInstallLife.test.mjs` uses an install, turns it off,
 creates, edits, copies, moves and deletes projects, and turns it on again,
-through the Worker. It starts from a workspace with no saved record and from
+through the Worker. It starts from a workspace where nobody has chosen, which is off, and from
 every record in `scripts/sdk-app-releases.json`, so the oldest always skips the
 most versions. Every word, ID and permission that was there has to stand, each
 number has to be held once, and the list and the alerts have to match the notes.

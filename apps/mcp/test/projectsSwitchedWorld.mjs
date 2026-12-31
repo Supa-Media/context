@@ -8,9 +8,9 @@ import { withChatSeal } from "./helpers/chatSeal.mjs";
 
 export const APP = "context-app-projects";
 
-/** The workspace, with its switch file read and written as the console does, and every read of it counted. */
-export const inSwitched = (notes, work) =>
-  inWorld({ notes }, async (w) => {
+/** The workspace, with Projects chosen on unless `undecided`, its switch file read and written as the console does, and every read of it counted. */
+export const inSwitched = (notes, work, { undecided = false } = {}) =>
+  inWorld({ notes, undecided }, async (w) => {
     const at = `/bucket-alice/${ENABLEMENT_KEY}`;
     const seen = { reads: 0 };
     let saves = 0;

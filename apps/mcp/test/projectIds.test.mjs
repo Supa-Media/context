@@ -17,6 +17,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { readDocument } from "@context/collaboration";
+import { ENABLEMENT_KEY, projectsOnFile } from "./helpers/projectsOn.mjs";
 import { boundedStore } from "../src/apps/budget.js";
 import { fillProjectIdsPage, projectIdForWrite, stampProjectIdAfterSave } from "../src/projects/projectIds.js";
 import { projectIdNumber, projectIdPrefix, projectPlace } from "../src/projects/projectPaths.js";
@@ -278,6 +279,7 @@ test("an app save with a blank id: line, outside any projects folder, gets its i
 
 test("project_ids with a path makes that one note a project, wherever it sits", async () => {
   const store = memoryStore();
+  await store.put(ENABLEMENT_KEY, projectsOnFile());
   await store.put("areas/finance/budget.md", "---\nowner: ada\n---\n# Budget\n");
   const made = await toolProjectIds(store, "private", { path: "areas/finance/budget.md" }, [], new Map());
   assert.equal(made.content[0].text, "areas/finance/budget.md is a project now: SUPA-1.");

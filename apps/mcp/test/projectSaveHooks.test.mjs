@@ -1,3 +1,4 @@
+import { ENABLEMENT_KEY, projectsOnFile } from "./helpers/projectsOn.mjs";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
@@ -46,7 +47,7 @@ test("the gateway binds lifecycle creation only after a successful save and deli
     actor: { workspaceSlug: "demo" },
     phase: (name, run) => { phases.push(name); return run(); },
     objectFacts: async ({ ask }) => { reads.push(ask); return { n: 12 }; },
-    get: async () => { reads.push("get"); return null; },
+    get: async (key) => { reads.push("get"); return key === ENABLEMENT_KEY ? { etag: "on", text: async () => projectsOnFile() } : null; },
     put: async () => { reads.push("put"); return null; },
   };
   const prepared = await prepareNoteSave(store, {
