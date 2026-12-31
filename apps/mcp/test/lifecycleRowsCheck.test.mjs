@@ -78,6 +78,18 @@ test("an older save arriving late, or one with Projects off, is not compared", a
   assert.equal(w.checks().length, 1);
 });
 
+test("of a check's receipt the rows keep only how often it failed, as today's tables do", async (t) => {
+  const w = await world(t);
+  const ticket = "ab".repeat(32);
+  const text = `id,step,state,evidence,check_run\none,Check it,failed,"Commit 123 [check: ticket ${ticket} · for wren · fails 2]",ticket ${ticket} · for wren · fails 2\ntwo,Check that,active,Commit 456 [check: see it live],\n`;
+  w.file("e1", 2);
+  await w.call("ws.lifecycle.saved", { path: SHEET, text, etag: "e1", scope: "private" });
+  const { rows } = w.store.sheets.rows("projects", "lifecycle", {}, () => true);
+  assert.deepEqual(rows.map(({ values }) => [values.evidence, values.check_run]), [["Commit 123", "2"], ["Commit 456 [check: see it live]", ""]]);
+  assert.equal(w.checks()[0].same, true);
+  for (const table of ["ws_sheet_rows", "ws_sheet_files"]) assert.ok(!JSON.stringify(w.store.sql.exec(`SELECT * FROM ${table}`).toArray()).includes(ticket), table);
+});
+
 test("each way the rows can differ is counted, and names only columns", () => {
   const rows = rowsOf(OLD);
   assert.deepEqual(compareRows(OLD, rows), { steps: 2, twice: 0, missing: 0, extra: 0, moved: false, columns: [] });

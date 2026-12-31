@@ -55,6 +55,25 @@ function withoutReason(value) {
   return at > 0 && at + 2 < value.length - 1 ? value.slice(0, at).trimEnd() : value;
 }
 
+/**
+ * What the app may read of a cell whose column `keeps` a part of it: the number after a word, or the text before a mark
+ * that opens the brackets ending the cell. By hand: a cell can be a megabyte, and a pattern over one can take minutes.
+ */
+function keptPart(keeps, value) {
+  if (keeps === undefined || value === "") return value;
+  if (keeps.before !== undefined) {
+    const at = value.endsWith("]") ? Math.max(...keeps.before.map((mark) => value.lastIndexOf(mark))) : -1;
+    return at < 0 || value.indexOf("]", at) !== value.length - 1 ? value : value.slice(0, at).trimEnd();
+  }
+  const word = keeps.numberAfter;
+  for (let at = value.indexOf(word); at >= 0; at = value.indexOf(word, at + word.length)) {
+    if (/\w/.test(value[at - 1] ?? "")) continue;
+    const digits = /^ (\d{1,4})(?!\w)/.exec(value.slice(at + word.length, at + word.length + 12));
+    if (digits) return digits[1];
+  }
+  return "";
+}
+
 /** Whether `path` is this declared file: `<folder>/lifecycle.csv`, or `<note>.lifecycle.csv` beside a single note. */
 export function isDeclaredFile(sheet, path) {
   if (typeof path !== "string") return false;
@@ -144,6 +163,10 @@ export function readDeclared(sheet, text) {
   if (torn.length) return { ...empty, bad: torn.map(({ line, why }) => ({ line, id: "", why: why() })) };
   const missing = absent.filter((name) => sheet.columns.some((column) => column.name === name && column.required));
   if (missing.length) return { ...empty, missing };
+  const parts = sheet.columns.filter((column) => column.keeps);
+  for (const { values } of rows) {
+    for (const { name, keeps } of parts) if (values[name] !== undefined) values[name] = keptPart(keeps, values[name]);
+  }
   return { rows, bad: bad.map(({ line, id, problems: [{ why, empty: only }] }) => ({ line, id, why: why(), ...(only ? { empty: only } : {}) })), missing, whole: true };
 }
 
