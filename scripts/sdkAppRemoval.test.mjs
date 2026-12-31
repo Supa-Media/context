@@ -12,7 +12,7 @@ import { createRequire } from "node:module";
 import { dirname, join, posix, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
-import { BINDINGS, REMOVALS } from "./without-app.mjs";
+import { BINDINGS, REMOVALS, withoutLines } from "./without-app.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const BASELINE = "scripts/sdk-app-removal.json";
@@ -134,6 +134,11 @@ test("taking an app out of the checkout takes out all that names it in the conso
       const stand = target(file, specifier) + ".ts";
       assert.ok(sources.has(stand), stand);
       assert.ok(!needsApp(stand, sources.get(stand), app), stand);
+      const left = withoutLines(sources.get(file), name, specifier);
+      assert.ok(!needsApp(file, left, app), file);
+      for (const other of APPS.filter(each => each !== app)) {
+        assert.equal(needsApp(file, left, other), needsApp(file, sources.get(file), other), `${file} still has ${other}`);
+      }
     }
   }
 });
