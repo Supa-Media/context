@@ -22,6 +22,7 @@
  * What it keeps: paths, times and mail names. Never a note's words.
  */
 
+import { stepsAnswered } from "./stepsAnswered.js";
 import botFolders from "../../shared/src/botFolders.cjs";
 import { PROJECT_META, PROJECT_SAVES } from "./lifecycleAskSchema.js";
 import { PROJECT_ZONE, isResting, ownerWords, parseDue, projectSteps, stalledStep } from "../rules/projectTimeline.js";
@@ -64,10 +65,11 @@ const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray(
  * @param {any} db
  * @param {{rows: any, noteText: (noteId: string) => string | null, facts: any, people: any, bots: () => any, inbox: () => any, sees: (handle: string, path: string) => boolean | null,
  *   tell: (message: object) => void, projectsRoot: () => string | null, raisedNow?: () => (noteId: string | undefined, holder: string) => {to: string, ask: string} | null, arm?: () => void,
+ *   steps?: () => {nextDue: (sheet: string) => any, firstOpen: (sheet: string) => any},
  *   shared?: (bot: string, sees: (path: string) => boolean, roomFor: (bots: string[]) => any[], at: number) => any[],
  *   defer?: (work: () => void) => void, now?: () => number}} deps
  */
-export function projectStallWatch(db, { rows, noteText, facts, people, bots, inbox, sees, tell, projectsRoot, ladderNow = () => () => [], seats = () => [], raisedNow = () => () => null, shared = () => [], arm = () => {}, defer = (work) => queueMicrotask(work), now = Date.now }) {
+export function projectStallWatch(db, { rows, steps = () => stepsAnswered({ db, rows }), noteText, facts, people, bots, inbox, sees, tell, projectsRoot, ladderNow = () => () => [], seats = () => [], raisedNow = () => () => null, shared = () => [], arm = () => {}, defer = (work) => queueMicrotask(work), now = Date.now }) {
   for (const statement of SCHEMA) db.exec(statement);
   const meta0 = all(db.exec("SELECT v FROM ws_project_meta WHERE k = 'since'"))[0]?.v ?? null;
   // Steps due before this watch first ran are history, as today's open asks are legacy: they never alert, so launch
@@ -169,7 +171,7 @@ export function projectStallWatch(db, { rows, noteText, facts, people, bots, inb
   function lifecycleDue(aboutPath) {
     try {
       const sheet = `${aboutPath.slice(0, aboutPath.lastIndexOf("/"))}/lifecycle.csv`;
-      const row = all(db.exec("SELECT due, step_name FROM ws_lifecycle_asks WHERE path = ? AND due IS NOT NULL ORDER BY due LIMIT 1", sheet))[0];
+      const row = steps().nextDue(sheet);
       return row && Number.isFinite(Number(row.due)) ? { due: Number(row.due), step: typeof row.step_name === "string" ? row.step_name : null } : null;
     } catch {
       // No lifecycle watch in this object yet: no lifecycle dues.
@@ -181,7 +183,7 @@ export function projectStallWatch(db, { rows, noteText, facts, people, bots, inb
   function openStep(aboutPath) {
     try {
       const sheet = `${aboutPath.slice(0, aboutPath.lastIndexOf("/"))}/lifecycle.csv`;
-      const row = all(db.exec("SELECT step_name, owner FROM ws_lifecycle_asks WHERE path = ? ORDER BY since, step LIMIT 1", sheet))[0];
+      const row = steps().firstOpen(sheet);
       return row ? { name: String(row.step_name), owner: String(row.owner ?? "") } : null;
     } catch {
       return null;

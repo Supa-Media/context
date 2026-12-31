@@ -1,0 +1,191 @@
+/**
+ * What waits, on whom and until when, answered from a sheet's rows in place of Projects' own tables
+ * (`CONTEXT_LIFECYCLE_ROWS = "steps"`, `packages/projects/object/stepsAnswered.js`, SUPA-542), through the real object.
+ * Fake values only.
+ *
+ * Sabotage, confirmed, each caught here: answer from the tables with the switch on, or from the rows with it off; keep
+ * what a sheet said past its save, its project being parked, a move, new rules or a renamed projects folder; tell of a
+ * sheet whose rows can't answer as if it asked nobody; leave a step to nobody, or its sheet unread, when its
+ * owner's delegate changed; read one again for a step handed over; lose a name with its folder; take the first step for the soonest due or the longest waiting; leave a project's
+ * row on the tables.
+ */
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { stepsNow } from "../src/projects/objectRules.js";
+import { A, B, GRAPH, OWNERS, world } from "./stepsWorld.mjs";
+
+const TABLES = ["ws_lifecycle_asks", "ws_lifecycle_unknown"];
+const STEPS = { CONTEXT_LIFECYCLE_ROWS: "steps", CONTEXT_LIFECYCLE_PINNED: "on", CONTEXT_LIFECYCLE_WAITING_ON: "on" };
+const DUE = Date.parse("2026-12-08T15:00:00Z");
+const DONE = Date.parse("2026-12-06T15:00:00Z");
+
+/** Everything the app tells of its open steps. */
+function told({ lifecycleAsks: asks, store, kept }) {
+  const id = (path) => store.rows.byPath(path).noteId;
+  const items = kept("ws_bot_asks").filter((row) => row.kind === "doc").map((row) => ({ kind: "doc", bot: row.bot, note: store.rows.byNoteId(row.note_id).path, thread: row.thread_key }));
+  const relay = { kind: "doc", note: A, thread: "lifecycle-relay:qa:keeper" };
+  return JSON.parse(JSON.stringify({
+    waiting: asks.waiting().sort(),
+    aide: asks.waiting("aide"),
+    other: asks.waiting("other"),
+    lines: items.map((item) => asks.describe(item.bot, [item])[0]),
+    // Handed to a bot no line names: it is told the step's first.
+    handed: asks.describe("other", [items[0], relay]),
+    pinned: ["aide", "keeper", "other"].map((bot) => [A, B].map((path) => asks.pinnedIn(bot, id(path)))),
+    due: [A, B].map((path) => asks.nextDue(path)?.due ?? null),
+    open: [A, B].map((path) => asks.firstOpen(path)?.step_name),
+    unknown: asks.unknown(),
+  }));
+}
+
+async function both(t, env = {}) {
+  const w = await world(t, { ...STEPS, ...env });
+  await w.save(A, OWNERS, "a1");
+  await w.save(B, GRAPH, "b1");
+  return w;
+}
+const forget = (w) => TABLES.forEach((table) => w.change(`DELETE FROM ${table}`));
+
+test("the rows answer every question as the tables do, and with the tables empty", async (t) => {
+  t.mock.method(Date, "now", () => Date.parse("2026-12-07T15:00:00Z"));
+  const off = told(await both(t, { CONTEXT_LIFECYCLE_ROWS: "on" }));
+  const w = await both(t);
+  assert.deepEqual(told(w), off);
+  // There was something to tell.
+  assert.deepEqual([off.waiting, off.due, off.open, off.unknown.map(({ name }) => name)], [["aide", "keeper"], [DUE, null], ["Check, twice", "Build it"], ["Nobody Here"]]);
+  assert.equal(off.lines.find((line) => line.bot === "keeper" && line.note === A).lifecycle.since, DONE);
+  assert.match(off.handed[1].relay, /Check, twice/);
+  forget(w);
+  assert.deepEqual(told(w), off);
+});
+
+test("with the switch off the tables answer alone", async (t) => {
+  const w = await both(t, { CONTEXT_LIFECYCLE_ROWS: "on" });
+  forget(w);
+  const now = told(w);
+  assert.deepEqual([now.waiting, now.due, now.open, now.unknown, now.pinned.flat(2)], [[], [null, null], [null, null], [], []]);
+});
+
+test("a save and a parked project are told at once", async (t) => {
+  const w = await both(t);
+  told(w);
+  await w.save(A, OWNERS.replace("2026-12-08", "2026-12-09").replace("Nobody Here", "Someone Else"), "a2");
+  forget(w);
+  assert.deepEqual([w.lifecycleAsks.nextDue(A).due, w.lifecycleAsks.unknown().map(({ name }) => name)], [DUE + 86_400_000, ["Someone Else"]]);
+  await w.put(15, "projects/a/about.md", "---\nstatus: parked\n---\n");
+  await w.settle();
+  assert.deepEqual([w.lifecycleAsks.nextDue(A), w.lifecycleAsks.unknown(), w.lifecycleAsks.waiting("aide")], [undefined, [], []]);
+});
+
+test("a sheet the index left a row out of, or whose newest save it hasn't read, is told from the tables", async (t) => {
+  const w = await both(t);
+  const twice = `${OWNERS}qa,Again,verification,Keeper,,,,2026-12-20T15:00:00Z,,,\n`;
+  await w.save(A, twice, "a2");
+  const now = told(w);
+  assert.deepEqual([now.due[0], now.unknown.map(({ name }) => name)], [DUE, ["Nobody Here"]]);
+  forget(w);
+  assert.deepEqual([told(w).due[0], told(w).unknown], [null, []]);
+  // Saved, and not handed over yet: nobody is woken from the copy before.
+  assert.deepEqual(w.lifecycleAsks.waiting("keeper"), []);
+  await w.save(A, OWNERS, "a3");
+  assert.deepEqual(w.lifecycleAsks.waiting("keeper"), ["keeper"]);
+  w.store.rows.put([{ ...w.store.rows.byPath(A), id: "row-41", kind: "file", etag: "a4", at: Date.now() }]);
+  assert.deepEqual(w.lifecycleAsks.waiting("keeper"), []);
+});
+
+test("asked again, a sheet's rows aren't read again", async (t) => {
+  const w = await both(t);
+  told(w);
+  w.change("DELETE FROM ws_sheet_rows");
+  forget(w);
+  assert.deepEqual(w.lifecycleAsks.unknown().map(({ name }) => name), ["Nobody Here"]);
+  assert.equal(w.lifecycleAsks.nextDue(A).due, DUE);
+});
+
+test("a step whose owner's delegate changed stays with the one asked until its sheet is handed over again, which the next sweep asks for", async (t) => {
+  const answer = async (env, delegate) => {
+    const w = await both(t, env);
+    const id = w.store.rows.byPath(A).noteId;
+    const now = () => ({ waiting: w.lifecycleAsks.waiting().sort(), pinned: ["aide", "keeper"].map((bot) => w.lifecycleAsks.pinnedIn(bot, id)), due: w.lifecycleAsks.nextDue(A)?.due, lines: told(w).lines.filter((line) => line.note === A) });
+    while (w.lifecycleAsks.stale().length > 0) assert.fail("nothing waits to be read");
+    await w.put(12, "areas/people/nora.md", `---\nkind: person\nname: Nora Quill\n${delegate}---\n`);
+    // Its project saved, so the sheet is read again.
+    await w.put(15, "projects/a/about.md", "---\nstatus: in progress\nupdated: 2026-12-08\n---\n");
+    await w.settle();
+    const before = now();
+    const stale = w.lifecycleAsks.stale();
+    await w.save(A, OWNERS, "a1");
+    return { before, stale, after: now(), left: w.lifecycleAsks.stale() };
+  };
+  for (const delegate of ["delegate: Keeper\n", "", "delegate: Tex\n"]) {
+    t.mock.method(Date, "now", () => Date.parse("2026-12-07T15:00:00Z"));
+    const [on, steps] = [await answer({ CONTEXT_LIFECYCLE_ROWS: "on" }, delegate), await answer({}, delegate)];
+    assert.deepEqual(steps.before, on.before);
+    assert.deepEqual(steps.before.waiting, ["aide", "keeper"]);
+    assert.deepEqual(steps.after, on.after);
+    assert.deepEqual([steps.stale, steps.left], [[A], []]);
+  }
+});
+
+test("a step handed over to another bot is still the first one's ask, and no reason to read its sheet again", async (t) => {
+  const w = await both(t);
+  w.change("UPDATE ws_bot_asks SET bot = 'other', handed_from = 'aide' WHERE bot = 'aide'");
+  forget(w);
+  w.lifecycleAsks.treeChanged({ paths: null });
+  w.lifecycleAsks.stale();
+  assert.deepEqual([w.lifecycleAsks.waiting("other"), w.lifecycleAsks.nextDue(A).bot], [[], "aide"]);
+});
+
+test("a name with no inbox is still told after a folder above its sheet moves", async (t) => {
+  const w = await both(t);
+  assert.equal(w.lifecycleAsks.unknown().length, 1);
+  for (const path of ["projects/a/about.md", A]) w.store.rows.put([{ ...w.store.rows.byPath(path), kind: "file", id: path === A ? "row-41" : "row-15", path: path.replace("/a/", "/c/"), at: Date.now() }]);
+  w.lifecycleAsks.treeChanged({ paths: ["projects/a", "projects/c"] });
+  assert.deepEqual(w.lifecycleAsks.unknown().map(({ path }) => path), ["projects/c/lifecycle.csv"]);
+});
+
+test("of several open steps, the soonest due and the longest waiting", async (t) => {
+  const w = await both(t);
+  await w.save(B, "id,step,type,assignee,depends_on,state,instructions,done_when,evidence,due\na,Later,manual,Aide,,pending,,,,2026-12-20T15:00:00Z\nb,Sooner,manual,Aide,,pending,,,,2026-12-10T15:00:00Z\n", "b2");
+  w.change("UPDATE ws_bot_asks SET since = 5 WHERE thread_key = 'lifecycle:b'");
+  forget(w);
+  assert.deepEqual([w.lifecycleAsks.nextDue(B).step_name, w.lifecycleAsks.firstOpen(B).step_name], ["Sooner", "Sooner"]);
+});
+
+test("a project's row takes its next step from the rows", async (t) => {
+  const w = await both(t);
+  forget(w);
+  // Filled at its first listing, when the tables have nothing to say.
+  await w.call("ws.facts", { ask: "projectList", label: "SUPA", index: "serve", scope: "private", groups: [], audience: "member" });
+  assert.equal(w.kept("ws_project_index").find((row) => row.next_step === "Check, twice")?.step_due, DUE);
+});
+
+test("what a sheet said is dropped when it moves, the rules change or the projects folder does, and by nothing else", () => {
+  const at = { path: "projects/a/lifecycle.csv", roots: ["projects"], rules: "one" };
+  let read = 0;
+  const steps = stepsNow({
+    rows: { byNoteId: () => ({ path: at.path, etag: "e" }), byPath: () => ({ etag: "e" }) },
+    sheets: () => new Map([["n", { etag: "e", rows: [{ id: "a", line: 2, values: {} }] }]]),
+    routing: { stepsOf: () => [{ id: "a", step: "Do it" }], routed: (_path, list) => (read += 1, { wanted: new Map(), own: [], unknown: list.map((step) => ({ step, name: "Nobody" })) }) },
+    inbox: () => null, asked: () => [], files: () => [{ note_id: "n", path: at.path }], roots: () => at.roots, parked: () => false, rules: () => at.rules, now: () => 1,
+  });
+  const names = () => steps.unreached(() => []).map(({ path, project }) => `${path} ${project}`);
+  assert.deepEqual([names(), names(), read], [["projects/a/lifecycle.csv a"], ["projects/a/lifecycle.csv a"], 1]);
+  at.path = "work/a/lifecycle.csv";
+  steps.changed("n");
+  assert.deepEqual(names(), [], "in no projects folder, it asks nobody");
+  at.roots = ["work"];
+  steps.moved();
+  steps.changed("n");
+  assert.deepEqual([names(), read], [["work/a/lifecycle.csv a"], 3]);
+  at.path = "work/b/lifecycle.csv";
+  steps.asks("n");
+  assert.equal(read, 4);
+  at.rules = "two";
+  steps.asks("n");
+  steps.asks("n");
+  assert.equal(read, 5);
+  steps.allChanged();
+  assert.deepEqual([names(), read], [["work/b/lifecycle.csv b"], 6]);
+});

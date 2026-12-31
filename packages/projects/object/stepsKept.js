@@ -9,10 +9,8 @@
  * The log names a sheet's ID, columns and numbers, never a word of it.
  */
 
-import { stepsOfRows } from "../rules/lifecycleSteps.js";
-import { LIFECYCLE_THREAD, stepInteraction } from "./ownSteps.js";
+import { stepInteraction } from "./ownSteps.js";
 import { PROJECT_META } from "./lifecycleAskSchema.js";
-import { askOf } from "./stepRouting.js";
 
 const LOOKED_AT = 10;
 const AGAIN_MS = 6 * 60 * 60_000;
@@ -37,38 +35,25 @@ function compared(kept, found, columns) {
 const ASK = ["step_name", "roles", "via", "due", "owner", "state", "done_when", "prompt", "step_assigned", "expects"];
 
 /**
- * `carry` says on a sheet's asks when each step began waiting, for one not saved since they kept that.
+ * `steps` reads a sheet from its rows (`stepsNow.js`), or is null where nothing keeps them. `carry` says on a sheet's asks when each step began waiting, for one not saved since they kept that.
  * `rules()` names the rules a sheet is read under now, as `ws_lifecycle_files.mode` keeps them. `resting()` says which sheets ask nobody: a parked project's, or one that is no project's any more.
  *
- * @param {{db: any, rows: any, sheets: ((noteIds: string[]) => Map<string, {etag: string, rows: any[]}>) | null, routing: any, inbox: () => any, carry: (noteId: string, path: string) => void,
+ * @param {{db: any, rows: any, steps: any, carry: (noteId: string, path: string) => void,
  *   resting: () => (path: string) => boolean, rules: () => string, enabled: () => boolean, now: () => number}} deps
  */
-export function stepsKept({ db, rows, sheets, routing, inbox, carry, resting, rules, enabled, now }) {
-  /** `{asks, unknown, own}` of the sheet at `path`, from its rows, or null where they can't answer for its newest save. */
-  function fromRows(noteId, path, rests) {
-    const kept = sheets([noteId]).get(noteId);
-    const etag = rows.byPath?.(path)?.etag;
-    if (kept === undefined || kept.etag !== etag) return null;
-    const has = kept.rows[0]?.values ?? {};
-    const graph = Object.hasOwn(has, "assignee") && Object.hasOwn(has, "depends_on");
-    const steps = rests ? [] : routing.stepsOf(path, graph, (builder, position) => stepsOfRows(kept.rows, builder, position));
-    const { wanted, unknown, own } = routing.routed(path, steps);
-    const starts = inbox()?.waitedSince?.({ noteId, note: path }) ?? new Map();
-    return { unknown, own, asks: [...wanted.values()].map((each) => ({ ...askOf(each), since: starts.get(`${LIFECYCLE_THREAD}${each.step.id}`) ?? null })) };
-  }
-
+export function stepsKept({ db, rows, steps, carry, resting, rules, enabled, now }) {
   /** What differs for one sheet: `{same, unsure}` or each list's counts. */
   function compare(noteId, path, rests) {
-    const found = fromRows(noteId, path, rests);
+    const found = steps.read(noteId, path, rests);
     if (found === null) return { same: false, unsure: true };
     const byAsk = (list) => new Map(list.map((row) => [key(row.step, row.bot), row]));
     const kept = byAsk(all(db.exec("SELECT * FROM ws_lifecycle_asks WHERE note_id = ?", noteId)));
-    const next = byAsk(found.asks);
+    const next = byAsk(steps.begun(noteId, path, found.asks));
     const asks = compared(kept, next, ASK);
     const since = [...kept].filter(([id, row]) => next.has(id) && Number(row.since) !== next.get(id).since).length;
     const unknown = compared(
       new Map(all(db.exec("SELECT step, name FROM ws_lifecycle_unknown WHERE note_id = ?", noteId)).map((row) => [key(row.step, row.name), row])),
-      new Map(found.unknown.slice(0, 20).map(({ step, name }) => [key(step.id, name.slice(0, 80)), {}])),
+      new Map(found.unknown.map(({ step, name }) => [key(step.id, name.slice(0, 80)), {}])),
       [],
     );
     const requests = compared(
@@ -105,7 +90,7 @@ export function stepsKept({ db, rows, sheets, routing, inbox, carry, resting, ru
   return {
     /** The sheet `noteId` was just written to the tables, `rests` as it was judged there. Never fails its save. */
     kept(noteId, path, rests) {
-      if (sheets === null) return;
+      if (steps === null) return;
       try {
         say(noteId, compare(noteId, path, rests), { on: "save" });
       } catch (error) {
@@ -113,7 +98,7 @@ export function stepsKept({ db, rows, sheets, routing, inbox, carry, resting, ru
       }
     },
     some() {
-      if (sheets === null || !enabled()) return;
+      if (steps === null || !enabled()) return;
       try {
         const { notBefore, after, ...count } = lookNow();
         if (now() < notBefore) return;
