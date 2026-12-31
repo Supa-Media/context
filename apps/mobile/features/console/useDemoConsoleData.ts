@@ -132,7 +132,7 @@ export const DEMO_CONTEXT_PLUGINS = [
       "The two contact tools disappear from connected clients, so an AI client can no longer list the people you correspond with or read one of their pages. Every contact page stays exactly where it is, still readable as an ordinary note and still shown in the console; the connected accounts that build them keep running, so turn one off under Email or Chats if that is what you meant.",
   },
   ...appViews.settings.map(row => ({
-    ...row, id: "context-" + row.id, author: "Context", enabled: true, defaultEnabled: true,
+    ...row, id: "context-" + row.id, author: "Context", enabled: true,
   })),
 ];
 

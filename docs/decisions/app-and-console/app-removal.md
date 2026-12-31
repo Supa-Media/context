@@ -49,10 +49,22 @@ date the gateway, the console and the SDK itself all failed to build without
   when a switch changes, and the gateway tells it again when it reads the file
   for a tool list or, at most every ten minutes, behind an `orient`, which corrects a failed call and covers a
   workspace switched off before this (`apps/mcp/src/workspaceStore/appsOff.js`).
-  Until told, an app counts as on. With Projects off, stall alerts and the index
+  It is told of apps that are on too, and keeps that. Until told, an app is at
+  its default. With Projects off, stall alerts and the index
   reads behind them stop; who holds a project is still answered. A step that
   fell due before Projects was turned back on never alerts; one already alerted still
   escalates.
+- **An app may start off** (2026-12-31). `startsOff: true` in its presentation
+  means off until a workspace's owner turns it on; its tools come on with it.
+  Settings that can't be read still mean on.
+- **Before an app that people use starts off, their choice is recorded.**
+  `scripts/keep-app-on.mjs` (the workflow "Keep Projects on where it is used")
+  asks each workspace's object whether it uses the app and gets a yes or no, no
+  paths and no text. For Projects that is a number ever handed out, or a project
+  in a projects folder. A yes, or no answer at all, is recorded as on. A choice
+  somebody made and a file that can't be read are left alone. It only counts
+  unless told to record. Run it just before the release that starts the app off,
+  and once after, for a workspace that began using the app in between.
 - **An app imports only the SDK and shared helpers.** Never another app, the
   server or the console: an app that needs another asks through the SDK, and
   still works when the other is not installed. The same test checks every app
