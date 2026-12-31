@@ -104,6 +104,9 @@ function adopt(ctx, body) {
   if (body.tier !== "private" && body.tier !== "team") throw new WriteOpRefused("an adoption names the tier it was written for");
 
   const { path, noteId, key } = body;
+  // The same adoption asked twice, its first answer lost: the row is this note's already, wherever it was moved since.
+  const own = ctx.rows.byNoteId(noteId);
+  if (own !== null && own.storageKey === key) return { answer: { ok: true, adopted: true, at: ctx.now }, change: null, narrows: false };
   if (isPlumbing(path)) return deferred("plumbing");
   // A new note in a Tex home is kept in that Tex object (`lookupMiss.js` `texHomeOwner`): its key is that object's, and
   // its folder must already be here. Any other key that is not the note's id key is the control plane's.
@@ -127,11 +130,9 @@ function adopt(ctx, body) {
   if (parent !== "" && folder === null && typeof ctx.sql?.exec !== "function") return deferred("no_sql");
   if (parent !== "" && folder === null && body.firstLayout !== true && reroutedByJob(ctx, path)) return deferred("job_folder");
   const there = ctx.lookupLive(path);
-  // The same adoption asked twice, its first answer lost: the row is this note's already.
-  if (there !== null && there.storageKey === key) return { answer: { ok: true, adopted: true, at: ctx.now }, change: null, narrows: false };
   // `noTwin`: a landing from another workspace makes no second name that differs from one here only in capitals.
   if (there !== null || (body.noTwin === true && hasTwin(ctx, path))) return deferred("taken");
-  if (ctx.rows.byNoteId(noteId) !== null) return deferred("note_id_held");
+  if (own !== null) return deferred("note_id_held");
   const held = ctx.rows.rules("member");
   if (held === null) return deferred("no_rules");
   if (body.tier === "private" && (heldVisibility(held, path) !== "private" || closedForNow(ctx, path))) return deferred("wider_here");

@@ -116,7 +116,7 @@ async function adoptLanding(ctx: ActionCtx, workspaceId: Id<"workspaces">, note:
   const workspaceKind = await ctx.runQuery(internal.functions.vaultPeople.workspaceKind, { workspaceId });
   const ask = async (fields: Record<string, unknown>) => {
     const once = async () => (await client.write.adopt({ ...note, tier: note.tier ?? "private", workspaceKind, noTwin: true, ...fields })) as { adopted?: boolean; reason?: string };
-    return await once().catch(() => once().catch((error) => { throw Object.assign(new Error("no answer about the landed note"), { mayHaveLanded: true, cause: error }); }));
+    return await once().catch(() => once().catch((error) => { throw Object.assign(new Error("The move could not be confirmed. Check the other workspace before you try again."), { mayHaveLanded: true, cause: error }); }));
   };
   let answer = await ask({});
   if (answer.reason === "job_folder" && (await objectCarry(ctx, workspaceId, [note.path]))[0] === note.path) answer = await ask({ firstLayout: true });

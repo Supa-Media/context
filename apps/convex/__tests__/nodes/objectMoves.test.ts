@@ -209,6 +209,8 @@ describe("on a real object", { timeout: 60_000 }, () => {
     expect(await land(note("1-projects/Plan.md", "private"))).toMatchObject({ landed: [], failure: { code: "DESTINATION_EXISTS" } });
     expect(teamSees("1-projects/plan.md")).toBe(true);
     expect(w.names("1-projects/")).toEqual(["1-projects/plan.md"]);
+    // With the move's own root it is refused as a taken root is, so a drag goes on to the next free name.
+    await expect(w.run({ kind: "contextMoveImport", objects: [note("1-projects/Plan.md", "team")], root: "1-projects/Plan.md" })).rejects.toThrow(/DESTINATION_EXISTS/);
   });
 
   // Sabotage: drop `contextMoveImport` from the job lens and both are refused as "updating", on every try.

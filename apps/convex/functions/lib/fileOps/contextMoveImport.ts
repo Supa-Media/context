@@ -229,6 +229,9 @@ export async function importContextMoveBatch(
         tier: entry.visibility === "team" ? "team" : "private",
       });
       if (created === null) {
+        // The first note under the move's own root is refused: the root is taken, in other capitals than the check above
+        // asked for. Said as that check says it, so a drag goes on to the next free name.
+        if (options.root !== undefined && landed.length === 0) throw new FileOpError("DESTINATION_EXISTS", `Something already exists at ${requirePath(options.root)}.`);
         return {
           landed,
           failure: {
@@ -244,6 +247,7 @@ export async function importContextMoveBatch(
         etag: created.etag,
       });
     } catch (error) {
+      if (error instanceof FileOpError && error.code === "DESTINATION_EXISTS") throw error;
       return {
         landed,
         failure: {

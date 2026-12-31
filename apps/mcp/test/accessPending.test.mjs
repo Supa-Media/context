@@ -242,6 +242,10 @@ test("the same adoption asked twice is answered the same way, once made; a twin'
   const sent = queued(mirror).length;
   assert.equal((await adopt(store, "team", 11)).body.adopted, true);
   assert.equal(queued(mirror).length, sent);
+  // Renamed before the second ask: it is still this note, and its text is still the row's.
+  store.sql.exec("UPDATE ws_rows SET path = 'projects/renamed.md' WHERE note_id = ?", NEW_NOTE);
+  assert.equal((await adopt(store, "team", 11)).body.adopted, true);
+  store.sql.exec("UPDATE ws_rows SET path = ? WHERE note_id = ?", NEW_PATH, NEW_NOTE);
   const other = "0190aaaa-0000-7000-8000-0000000000c2";
   const ask = async (path, noteId = other) =>
     await (await serveWrites(store, "ws.write.adopt", { workspaceId: WS, path, noteId, key: idKeyFor(noteId, path), etag: "e-2", at: 12, tier: "team", noTwin: true }, 12)).json();

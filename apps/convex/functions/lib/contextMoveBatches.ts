@@ -247,7 +247,7 @@ export async function carryHere(
         ...pass,
         failed:
         landed.failure.code === "DESTINATION_EXISTS"
-          ? "Something is already at that path in the other context, so the move stopped. Pick a name nothing there is using and run it again."
+          ? `${landed.failure.destination} is already there in the other workspace, so the move stopped. Pick a name nothing there is using and run it again.`
           : landed.failure.message,
       };
     }
