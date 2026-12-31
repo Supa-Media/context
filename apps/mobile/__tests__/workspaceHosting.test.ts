@@ -55,7 +55,7 @@ test("the owner pairs the existing ID once without starting cloud provisioning",
   globalThis.fetch = request;
   render();
   await act(async () => container.querySelector<HTMLElement>('[data-testid="workspace-location-mac"]')!.click());
-  expect(container.textContent).toContain("Works offline. Other devices reach it while this computer is awake.");
+  expect(container.textContent).toContain("Works offline. Other devices reach it while it’s awake.");
   const button = container.querySelector<HTMLElement>('[data-testid="workspace-location-continue"]')!;
   expect(container.textContent).toContain("Context Cloud");
   expect(container.textContent).not.toMatch(/bucket|S3/i);
@@ -92,7 +92,7 @@ test("a failed cloud availability check still lets the owner choose this compute
   expect(container.textContent).toContain("Couldn’t check Context Cloud");
   await act(async () => container.querySelector<HTMLElement>('[data-testid="workspace-location-mac"]')!.click());
   expect(container.textContent).toContain("Start on this computer");
-  expect(container.textContent).toContain("Works offline. Other devices reach it while this computer is awake.");
+  expect(container.textContent).toContain("Works offline. Other devices reach it while it’s awake.");
   expect(mockCloud).not.toHaveBeenCalled();
 });
 

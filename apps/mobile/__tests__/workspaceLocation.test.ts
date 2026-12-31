@@ -151,7 +151,7 @@ test("a browser on a computer starts on the cloud form without a picker", () => 
 
 test("the choice says when other devices reach a workspace on this computer, before it is picked", async () => {
   render({ shell, hostLocalWorkspace: mockOpen });
-  expect(container.textContent).toContain("Works offline. Other devices reach it while this computer is awake.");
+  expect(container.textContent).toContain("Works offline. Other devices reach it while it’s awake.");
   await press("workspace-location-mac");
   expect(container.textContent).toContain(
     "You can move it later, either way, in Settings, Hosting.",

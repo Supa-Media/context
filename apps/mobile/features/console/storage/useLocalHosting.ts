@@ -25,7 +25,7 @@ export function useLocalHosting() {
   const mint = useConsoleGrant();
   return useCallback(async (workspaceId: string) => {
     const host = localHost();
-    if (!host) throw new Error("Open Context on your computer.");
+    if (!host) throw new Error("Open the Context app on your computer.");
     const { pairHost } = process.env.EXPO_PUBLIC_CODE_SPLIT === "1"
       ? await import("../shared/pairHost")
       : // eslint-disable-next-line @typescript-eslint/no-require-imports

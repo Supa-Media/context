@@ -29,7 +29,7 @@ test("when the computer was last there", () => {
 
 describe("what to say instead of the notes", () => {
   test.each([
-    [{ owner: true, macApp: false }, "Open Context on that computer"],
+    [{ owner: true, macApp: false }, "Open the Context app on that computer"],
     [{ owner: true, macApp: true }, "latest Context"],
     [{ owner: false, macApp: true }, "shared with you while that computer is awake"],
     [{ owner: true, macApp: false, host: { state: "asleep" as const } }, "Wake it to open them."],

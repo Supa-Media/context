@@ -83,9 +83,9 @@ test("a workspace in the cloud says so, keeps its storage rows and offers this c
 });
 
 test("what can't be moved from here says what to do, with no button", () => {
-  expect(show({ mac: false })).toContain("Open Context on your computer, then come back to this page there.");
+  expect(show({ mac: false })).toContain("Open the Context app on your computer, then come back to this page there.");
   expect(container.querySelector('[data-testid="hosting-move-here"]')).toBeNull();
-  expect(show({ old: true })).toContain("Update Context to move it here.");
+  expect(show({ old: true })).toContain("Update the Context app to move it here.");
   expect(container.querySelector('[data-testid="hosting-move-here"]')).toBeNull();
   expect(show({ owner: false })).not.toContain("Move it to a computer");
   expect(show({ kind: "personal" })).not.toContain("Move it to a computer");
@@ -154,7 +154,7 @@ test("the keep-awake switch shows what the app says holds, for the owner on the 
 });
 
 test("away from its computer the page says which computer and what to do there", () => {
-  expect(show({ local: true, mac: false })).toContain("Open Context on that computer to read and write its notes.");
+  expect(show({ local: true, mac: false })).toContain("Open the Context app on that computer to read and write its notes.");
   expect(container.querySelector('[data-testid="hosting-move-here"]')).toBeNull();
   expect(show({ local: true, mac: false, owner: false })).toContain("Only its owner can move it, from that computer.");
   expect(show({ local: true, mac: false, host: { state: "asleep", name: "Dana’s MacBook Pro" } })).toContain("Wake it to open them.");

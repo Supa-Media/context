@@ -12,7 +12,7 @@ import { locationInk } from "./workspaceInk";
 
 const places = [
   { id: "cloud", name: "Context Cloud", detail: "Open it from any device, any time." },
-  { id: "mac", name: "This computer", detail: "Works offline. Other devices reach it while this computer is awake." },
+  { id: "mac", name: "This computer", detail: "Works offline. Other devices reach it while it’s awake." },
 ] as const;
 
 const question = "Where should it live?";

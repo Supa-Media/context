@@ -101,13 +101,13 @@ export function awayWords({ owner, host, macApp, now }: {
     return { headline: `Can’t reach ${macName(host, owner)}`, detail: "Check this device’s connection, then try again. The notes are safe on that computer." };
   }
   if (owner && macApp && host?.state !== "checking") {
-    return { headline: "Update Context to open this here", detail: "This workspace lives on a computer. If it’s this one, the latest Context app opens its notes in this window." };
+    return { headline: "Update the Context app to open this here", detail: "This workspace lives on a computer. If it’s this one, the latest Context app opens its notes in this window." };
   }
   if (owner && host?.state === "absent") {
-    return { headline: "Open Context on your computer", detail: "This workspace lives there. The latest Context app brings its notes here while the computer is awake." };
+    return { headline: "Open the Context app on your computer", detail: "This workspace lives there. The latest Context app brings its notes here while the computer is awake." };
   }
   if (!owner) {
     return { headline: "Kept on its owner’s computer", detail: "You can open what is shared with you while that computer is awake." };
   }
-  return { headline: "This workspace lives on your computer", detail: "Open Context on that computer to read and write its notes." };
+  return { headline: "This workspace lives on your computer", detail: "Open the Context app on that computer to read and write its notes." };
 }
