@@ -256,6 +256,7 @@ test/texStore.test.mjs
 test/sha256.test.mjs
 test/texStoreTicketCache.test.mjs
 test/texMerge.test.mjs
+test/texAway.test.mjs
 test/texStoreHand.test.mjs
 test/texStoreMove.test.mjs
 test/texRouting.test.mjs

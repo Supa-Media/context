@@ -11,7 +11,7 @@
  * The copy of the notes this object had (`tex_objects`, `tex_chunks`) is never read again and never changed.
  */
 
-import { META, pack, unpack } from "../../../../packages/shared/src/texContract/texStoreWire.cjs";
+import { META, unpack } from "../../../../packages/shared/src/texContract/texStoreWire.cjs";
 import { isEncryptedNote } from "../encryption.js";
 import { TEX_TABLES } from "../texStore/objects.js";
 import { hasTable } from "./hasTable.js";
@@ -22,6 +22,8 @@ const UNSETTLED = "";
 const HEAD_BYTES = 4096;
 
 const rows = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
+/** Only notes are searched: the chat's own bookkeeping (`state/`) is in no list. */
+const isNote = (key) => typeof key === "string" && key.startsWith("notes/");
 const decoder = new TextDecoder();
 const sealedText = (bytes) => (isEncryptedNote(decoder.decode(bytes)) ? 1 : 0);
 
@@ -34,8 +36,8 @@ export const isAway = (sql) => hasTable(sql, AWAY_TABLE);
  */
 export function leave(sql) {
   sql.exec(`CREATE TABLE IF NOT EXISTS ${AWAY_TABLE} (key TEXT PRIMARY KEY, etag TEXT NOT NULL, size INTEGER NOT NULL, sealed INTEGER NOT NULL DEFAULT 0)`);
-  sql.exec(`INSERT OR REPLACE INTO ${AWAY_TABLE} (key, etag, size, sealed) SELECT key, etag, size, 0 FROM ${TEX_TABLES.objects}`);
-  const heads = rows(sql.exec(`SELECT key, SUBSTR(data, 1, ${HEAD_BYTES}) AS head FROM ${TEX_TABLES.chunks} WHERE n = 0 AND SUBSTR(data, 1, 3) = CAST('---' AS BLOB)`));
+  sql.exec(`INSERT OR REPLACE INTO ${AWAY_TABLE} (key, etag, size, sealed) SELECT key, etag, size, 0 FROM ${TEX_TABLES.objects} WHERE key >= 'notes/' AND key < 'notes0'`);
+  const heads = rows(sql.exec(`SELECT key, SUBSTR(data, 1, ${HEAD_BYTES}) AS head FROM ${TEX_TABLES.chunks} WHERE key >= 'notes/' AND key < 'notes0' AND n = 0 AND SUBSTR(data, 1, 3) = CAST('---' AS BLOB)`));
   for (const { key, head } of heads) if (sealedText(new Uint8Array(head)) === 1) sql.exec(`UPDATE ${AWAY_TABLE} SET sealed = 1 WHERE key = ?`, key);
 }
 
@@ -88,8 +90,9 @@ export function texAway(sql, ask) {
 
     /** A `put` or `delete` passed on by `send`, the list settled by its answer. Any other call changes no note. */
     async write(call, body, send) {
-      if (call?.op !== "put" && call?.op !== "delete") return await send();
-      const keys = (Array.isArray(call.op === "put" ? call.key : call.keys) ? call.keys : [call.op === "put" ? call.key : call.keys]).filter((key) => typeof key === "string");
+      const named = call?.op === "put" ? [call.key] : call?.op === "delete" ? [call.keys].flat() : [];
+      const keys = [...new Set(named.filter(isNote))];
+      if (keys.length === 0) return await send();
       return await inTurn(keys, async () => {
         const before = new Map(keys.map((key) => [key, held(key)]));
         for (const key of keys) if (before.get(key) !== null || call.op === "put") unsettle(key);
@@ -107,6 +110,3 @@ export function texAway(sql, ask) {
     },
   };
 }
-
-/** A call's header as the store reads it. */
-export const callHeader = (call) => pack(call);
