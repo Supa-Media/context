@@ -81,8 +81,17 @@ function objectList(objects) {
   return listed;
 }
 
-/** Rows one at a time, so a caller that stops early never holds the rest. */
-const each = (cursor) => (typeof cursor?.[Symbol.iterator] === "function" ? cursor : rows(cursor));
+/**
+ * How many of the next ledger rows hold at most `chars`, and always one: sized first, then read whole. A read stopped
+ * early stays open in the runtime, and nothing in the object can drop a table until it is collected.
+ */
+function fits(sql, after, binds, chars) {
+  const sizes = rows(sql.exec(`SELECT length(entry) AS size FROM ledger WHERE ${after} ORDER BY chat, seq LIMIT ?`, ...binds, LEDGER_ROWS + 1));
+  let held = 0;
+  let count = 0;
+  while (count < Math.min(sizes.length, LEDGER_ROWS) && (count === 0 || held + Number(sizes[count].size) <= chars)) held += Number(sizes[count++].size);
+  return { count, more: sizes.length > count };
+}
 
 /**
  * A digest of one ledger's rows in order, made a piece at a time: each piece's digest starts from the one before. Read
@@ -90,24 +99,19 @@ const each = (cursor) => (typeof cursor?.[Symbol.iterator] === "function" ? curs
  */
 async function ledgerDigest(sql, chat) {
   let digest = "";
-  let count = 0;
+  let total = 0;
   let first = null;
   let seq = -Number.MAX_SAFE_INTEGER;
   for (;;) {
-    const lines = [];
-    let chars = 0;
-    for (const row of each(sql.exec("SELECT seq, id, at, kind, entry FROM ledger WHERE chat = ? AND seq > ? ORDER BY seq LIMIT ?", chat, seq, LEDGER_ROWS))) {
-      const line = JSON.stringify([Number(row.seq), String(row.id), Number(row.at), String(row.kind), String(row.entry)]);
-      lines.push(line);
-      chars += line.length;
-      seq = Number(row.seq);
-      first ??= String(row.id);
-      if (chars >= DIGEST_CHARS) break;
-    }
-    if (lines.length === 0) return { rows: count, first, digest };
-    count += lines.length;
-    const piece = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${digest}\n${lines.join("\n")}`)));
-    digest = Array.from(piece, (byte) => byte.toString(16).padStart(2, "0")).join("");
+    const { count } = fits(sql, "chat = ? AND seq > ?", [chat, seq], DIGEST_CHARS);
+    if (count === 0) return { rows: total, first, digest };
+    const piece = rows(sql.exec("SELECT seq, id, at, kind, entry FROM ledger WHERE chat = ? AND seq > ? ORDER BY chat, seq LIMIT ?", chat, seq, count));
+    first ??= String(piece[0].id);
+    seq = Number(piece.at(-1).seq);
+    total += piece.length;
+    const text = piece.map((row) => JSON.stringify([Number(row.seq), String(row.id), Number(row.at), String(row.kind), String(row.entry)])).join("\n");
+    const made = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${digest}\n${text}`)));
+    digest = Array.from(made, (byte) => byte.toString(16).padStart(2, "0")).join("");
   }
 }
 
@@ -187,19 +191,17 @@ function readNotesPage(buffer) {
 /** One page of ledger rows after `[chat, seq]`, in (chat, seq) order, as they were kept. */
 export function ledgerAfter(sql, after) {
   const [chat, seq] = Array.isArray(after) && typeof after[0] === "string" && Number.isSafeInteger(after[1]) ? after : ["", -Number.MAX_SAFE_INTEGER];
-  const out = [];
-  let bytes = 0;
-  let more = false;
   // The pair compared as one, so the read starts at `after` and never walks the rows before it.
-  for (const row of each(sql.exec("SELECT chat, seq, id, at, kind, entry FROM ledger WHERE (chat, seq) > (?, ?) ORDER BY chat, seq LIMIT ?", chat, seq, LEDGER_ROWS + 1))) {
-    const size = String(row.entry).length;
-    if (out.length >= LEDGER_ROWS || (out.length > 0 && bytes + size > LEDGER_BYTES)) {
-      more = true;
-      break;
-    }
-    out.push({ chat: String(row.chat), seq: Number(row.seq), id: String(row.id), at: Number(row.at), kind: String(row.kind), entry: String(row.entry) });
-    bytes += size;
-  }
+  const where = "(chat, seq) > (?, ?)";
+  const { count, more } = fits(sql, where, [chat, seq], LEDGER_BYTES);
+  const out = rows(sql.exec(`SELECT chat, seq, id, at, kind, entry FROM ledger WHERE ${where} ORDER BY chat, seq LIMIT ?`, chat, seq, count)).map((row) => ({
+    chat: String(row.chat),
+    seq: Number(row.seq),
+    id: String(row.id),
+    at: Number(row.at),
+    kind: String(row.kind),
+    entry: String(row.entry),
+  }));
   const last = out.at(-1);
   return { rows: out, more, last: last ? [last.chat, last.seq] : after ?? null };
 }
