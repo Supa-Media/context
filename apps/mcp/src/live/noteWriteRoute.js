@@ -86,6 +86,8 @@ const UNSAFE_CODES = new Set(["UNSUPPORTED_STORAGE", "STORAGE_WRITE_FAILED", "CO
 /** A save that posts in a memo, or changes one, from someone who may not: the app shows the words. */
 const refusedMemo = (message) => json({ error: "forbidden", code: "MAIL_READ_ONLY", message }, 403);
 const refusedSeat = (message) => json({ error: "forbidden", code: "SEAT_READ_ONLY", message }, 403);
+/** A value an app's own CSV file can't hold (`sheetWrite.js`): said, never handed to the control plane, which doesn't check. */
+const refusedSheet = (message) => json({ error: "invalid_request", code: "SHEET_VALUE", message }, 422);
 const refusedPosition = (message) => json({ error: "forbidden", code: POSITION_READ_ONLY, message }, 403);
 
 const conflict = (reason, currentEtag) =>
@@ -186,7 +188,7 @@ export async function handleNoteWrite(request, store, session) {
   // Judged on the path alone, before anything about the note is looked up: held back and missing answer alike.
   if (!canSee(path, session.scope, rules, overrides, session.grantedGroups)) return notServed(store, "hidden");
 
-  if (sheet) return await writeSheet(store, session, rules, overrides, { path, text, expectedEtag }, { conflict, notServed, written });
+  if (sheet) return await writeSheet(store, session, rules, overrides, { path, text, expectedEtag }, { conflict, notServed, written, refusedSheet });
 
   // Before anything about the name is looked up: a repeat is answered alike whatever became of the note.
   if (asked.pressedAt !== undefined) return await createLinked(store, session, rules, overrides, { path, text, sentPath: asked.sentPath, pressedAt: asked.pressedAt });
