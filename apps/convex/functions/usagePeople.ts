@@ -1,3 +1,4 @@
+import type { MutationCtx } from "../_generated/server";
 /**
  * THE CONTEXT USAGE SOURCE: who was active, by an id the control plane cannot turn back into an account.
  *
@@ -91,16 +92,18 @@ export const mark = internalMutation({
 /** Person-days past their retention, a batch at a time (`crons.ts`). */
 export const prune = internalMutation({
   args: { at: v.optional(v.number()) },
-  handler: async (ctx, args) => {
-    const cutoff = dayKey((args.at ?? Date.now()) - PEOPLE_RETENTION_DAYS * DAY_MS);
-    const old = await ctx.db
-      .query("usagePeopleDaily")
-      .withIndex("by_day", (q) => q.lt("day", cutoff))
-      .take(PRUNE_BATCH);
-    for (const row of old) await ctx.db.delete(row._id);
-    return { deleted: old.length };
-  },
+  handler: async (ctx, args) => await prunePersonDays(ctx, args.at ?? Date.now()),
 });
+
+export async function prunePersonDays(ctx: MutationCtx, now: number) {
+  const cutoff = dayKey(now - PEOPLE_RETENTION_DAYS * DAY_MS);
+  const old = await ctx.db
+    .query("usagePeopleDaily")
+    .withIndex("by_day", (q) => q.lt("day", cutoff))
+    .take(PRUNE_BATCH);
+  for (const row of old) await ctx.db.delete(row._id);
+  return { deleted: old.length };
+}
 
 export interface UsageExport {
   activity: { day: string; person: string; wrote: boolean; called: boolean }[];

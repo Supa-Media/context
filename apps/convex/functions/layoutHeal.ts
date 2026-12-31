@@ -16,7 +16,8 @@ import { internalMutation } from "./lib/rowWatch/mutations";
 import { scaffoldFiles } from "./lib/scaffold/run";
 import { copyStale } from "./lib/nodes/treeCopyStop";
 
-/** The most bindings one `relayMissingLayouts` run looks at, newest first. */
+/** Preserve the operator workflow's cap. The daily backstop continues through every page. */
+const DAILY_PAGE = 50;
 const RELAY_LAYOUT_SCAN = 1000;
 /** A layout queued this recently is still on its way, or was refused this hour: not asked for again. */
 const RELAY_LAYOUT_PAUSE_MS = 60 * 60 * 1000;
@@ -32,29 +33,23 @@ const ROWS_PER_RANGE = 20;
  * as the four path ranges around those, so a large `tex/` costs nothing.
  */
 export async function onlyProductRows(db: DatabaseReader, workspaceId: Id<"workspaces">): Promise<boolean> {
-  const others = [
-    ...(await db
-      .query("nodes")
-      .withIndex("by_workspace_path", (q) => q.eq("workspaceId", workspaceId).lt("path", "activity.md"))
-      .take(ROWS_PER_RANGE)),
-    ...(await db
-      .query("nodes")
-      .withIndex("by_workspace_path", (q) => q.eq("workspaceId", workspaceId).gt("path", "activity.md").lt("path", "tex"))
-      .take(ROWS_PER_RANGE)),
-    ...(await db
-      .query("nodes")
-      .withIndex("by_workspace_path", (q) => q.eq("workspaceId", workspaceId).gt("path", "tex").lt("path", "tex/"))
-      .take(ROWS_PER_RANGE)),
-    ...(await db
-      .query("nodes")
-      .withIndex("by_workspace_path", (q) => q.eq("workspaceId", workspaceId).gte("path", "tex0"))
-      .take(ROWS_PER_RANGE)),
+  // A single live row settles it. A full range cannot prove absence, so refuse
+  // rather than treating a page of trashed rows as an empty workspace.
+  const candidates = [
+    () => db.query("nodes").withIndex("by_workspace_path", q => q.eq("workspaceId", workspaceId).gt("path", "activity.md").lt("path", "tex")),
+    () => db.query("nodes").withIndex("by_workspace_path", q => q.eq("workspaceId", workspaceId).lt("path", "activity.md")),
+    () => db.query("nodes").withIndex("by_workspace_path", q => q.eq("workspaceId", workspaceId).gt("path", "tex").lt("path", "tex/")),
+    () => db.query("nodes").withIndex("by_workspace_path", q => q.eq("workspaceId", workspaceId).gte("path", "tex0")),
   ];
-  return others.every((row) => row.goneAt !== undefined);
+  for (const range of candidates) {
+    const page = await range().take(ROWS_PER_RANGE);
+    if (page.length === ROWS_PER_RANGE || page.some(row => row.goneAt === undefined)) return false;
+  }
+  return true;
 }
 
 /**
- * Heal a personal workspace that never got its five starting folders: hourly, and by hand
+ * Heal a personal workspace that never got its five starting folders after verification, daily and by hand
  * (`relay-missing-layouts.yml`, with `since` and `dryRun`). Counts only.
  *
  * Until 2026-12-01 a new account's first check saw Context's own first notes and laid out nothing. This asks that
@@ -64,10 +59,21 @@ export async function onlyProductRows(db: DatabaseReader, workspaceId: Id<"works
  * run changes nothing. A workspace with anything of its owner's in it is never queued, so this does not repeat.
  */
 export const relayMissingLayouts = internalMutation({
-  args: { since: v.optional(v.number()), dryRun: v.optional(v.boolean()) },
+  args: {
+    since: v.optional(v.number()), dryRun: v.optional(v.boolean()),
+    workspaceId: v.optional(v.id("workspaces")), page: v.optional(v.union(v.string(), v.null())),
+  },
   returns: v.object({ looked: v.number(), queued: v.number() }),
-  handler: async (ctx, { since, dryRun }): Promise<{ looked: number; queued: number }> => {
-    const bindings = await ctx.db.query("storageBindings").order("desc").take(RELAY_LAYOUT_SCAN);
+  handler: async (ctx, { since, dryRun, workspaceId, page }): Promise<{ looked: number; queued: number }> => {
+    const daily = workspaceId === undefined && page !== undefined
+      ? await ctx.db.query("storageBindings").order("desc").paginate({ cursor: page, numItems: DAILY_PAGE })
+      : null;
+    if (daily && !daily.isDone && !dryRun) {
+      await ctx.scheduler.runAfter(0, internal.functions.layoutHeal.relayMissingLayouts, { page: daily.continueCursor, since });
+    }
+    const bindings = workspaceId !== undefined
+      ? await ctx.db.query("storageBindings").withIndex("by_workspace", q => q.eq("workspaceId", workspaceId)).take(1)
+      : daily?.page ?? await ctx.db.query("storageBindings").order("desc").take(RELAY_LAYOUT_SCAN);
     const now = Date.now();
     let looked = 0;
     let queued = 0;
@@ -79,11 +85,11 @@ export const relayMissingLayouts = internalMutation({
       if (typeof binding.layoutHealAt === "number" && now - binding.layoutHealAt < RELAY_LAYOUT_PAUSE_MS) continue;
       const workspace = await ctx.db.get(binding.workspaceId);
       if (workspace === null || workspace.kind !== "personal" || workspace.structureTemplate !== "para") continue;
-      if (!(await onlyProductRows(ctx.db, binding.workspaceId))) continue;
       // Off Convex (SUPA-93): `onlyProductRows` reads Convex's copy of the tree. Once that copy has stopped for a
       // workspace on its object, notes made since are not in it, so it cannot say the person has none: no layout is
       // asked for.
       if (await copyStale(ctx, binding.workspaceId)) continue;
+      if (!(await onlyProductRows(ctx.db, binding.workspaceId))) continue;
       queued += 1;
       if (dryRun === true) continue;
       // `layoutHealAt` is the pause, and `recordVerification` never clears it: a refused layout is asked again

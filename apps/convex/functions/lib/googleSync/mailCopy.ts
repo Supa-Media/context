@@ -11,11 +11,12 @@
  *
  * So, for a person with the `mail.in-notes` feature flag on, and nobody else:
  *
- *  - every minute this looks at each flagged person's personal workspace and
+ *  - a Cloudflare push targets one mailbox. Every five minutes a recovery
+ *    look checks each flagged person's personal workspace and
  *    starts a Gmail pass on any connection that is due, exactly as the old
  *    sweep did, and only for Gmail (never Calendar or Chat days);
- *  - the pass is the old one, unchanged: it writes the day notes, renews the
- *    Gmail push watch, and a pass that wrote mail brings the check-in forward;
+ *  - the pass writes the day notes and a pass that wrote mail brings the
+ *    check-in forward. Cloudflare renews the Gmail push watch separately;
  *  - the pass itself asks the flag again before it opens a credential
  *    (`forwardSyncJob.ts`), so turning the flag off stops the copying at the
  *    next pass even if one was already queued.
@@ -77,8 +78,13 @@ export function gmailDue(row: Doc<"googleConnections">, now: number): boolean {
  */
 export async function startFlaggedMailPasses(ctx: MutationCtx, now: number): Promise<{ started: number }> {
   if (!mailConnectEnabled()) return { started: 0 };
+  return await claimMailPasses(ctx, now, await candidates(ctx, now));
+}
+
+/** One atomic claim, shared by push and recovery. A competing claim sees the running pass. */
+export async function claimMailPasses(ctx: MutationCtx, now: number, rows: Doc<"googleConnections">[]): Promise<{ started: number }> {
   let started = 0;
-  for (const row of await candidates(ctx, now)) {
+  for (const row of rows) {
     if (!gmailDue(row, now)) continue;
     await ctx.db.patch(row._id, {
       ...recordedDestinations(row),
