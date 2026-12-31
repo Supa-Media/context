@@ -42,5 +42,5 @@ export async function searchPiece(sql, fields, options, away) {
   const offset = fields.offset ?? 0;
   const bytes = found.bytes.subarray(offset, offset + answer.length);
   const nextOffset = offset + bytes.byteLength;
-  return { ...base, encrypted: false, changed: false, offset, nextOffset, bytes: bytesToBase64(bytes), done: nextOffset >= live.size };
+  return { ...base, encrypted: false, changed: false, offset, bytes: bytes.byteLength, nextOffset, done: nextOffset >= live.size, dataBase64: bytesToBase64(bytes) };
 }
