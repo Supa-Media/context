@@ -91,6 +91,8 @@ outside the app writing into the bucket is picked up, and it is why the
 five-minute bound on a served copy (see "Edits wait for Publish") is the only
 thing that limits such a page's visibility between sweeps. A row whose facts
 lag its note is read first ([lagging-facts](./websites/lagging-facts.md)).
+Where the notes live in the workspace object, all of this is asked of it:
+[object-sites](./websites/object-sites.md).
 
 The serving side does **not** fall back to a moved page's old key. A page a
 queued move carries away is off its old address at once, as it is after a move

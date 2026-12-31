@@ -20,6 +20,8 @@ import { internal } from "../../../_generated/api";
 import type { Id } from "../../../_generated/dataModel";
 import type { ActionCtx } from "../../../_generated/server";
 import { recordRowsVisibilityLine } from "../filesFns/visibility";
+import { storePrivacyAuthority } from "../nodes/storeAuthority";
+import { onObject, siteRootFor } from "./siteNotes";
 
 /** The only clearance a website page, menu entry or list row is read at. */
 export const PUBLICATION_SCOPE = "team" as const;
@@ -46,7 +48,12 @@ async function publishRowsDefault(
     args.actorUserId ?? (await ctx.runQuery(internal.functions.websites.publicationRepairActor, { workspaceId: args.workspaceId }));
   if (actorUserId === null) throw new Error("PUBLICATION_REPAIR_NO_OWNER");
   // The row is the website's folder wherever it is nested now (`./siteRoot.ts`).
-  const root = await ctx.runQuery(internal.functions.websites.siteRootNow, { workspaceId: args.workspaceId });
+  const root = await siteRootFor(ctx, args.workspaceId);
+  // A folder moved since Convex's rows stopped has a rule only its object knows: it stands, never widened by a blank row.
+  if (root !== DEFAULT_WEBSITE_ROOT && (await onObject(ctx, args.workspaceId))) {
+    const { rules } = await storePrivacyAuthority(ctx, args.workspaceId);
+    if (rules.folders.some((rule) => rule.prefix === root)) return { kind: "none" };
+  }
   const answer = await ctx.runMutation(internal.functions.nodesAccess.ensureFolderDefault, {
     workspaceId: args.workspaceId,
     actorUserId,
