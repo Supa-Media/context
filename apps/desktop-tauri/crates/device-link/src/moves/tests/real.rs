@@ -21,25 +21,43 @@ impl Door for Real {
 }
 impl Real {
     async fn texts(&self) -> Vec<(String, String, bool)> {
-        let items = self.ask(json!({"action":"list"})).await.unwrap()["items"].take();
+        let items = self
+            .ask(json!({"action":"list","files":true}))
+            .await
+            .unwrap()["items"]
+            .take();
         let mut all = vec![];
         for item in items
             .as_array()
             .unwrap()
             .iter()
-            .filter(|i| i["kind"] == "note")
+            .filter(|i| i["kind"] != "folder")
         {
+            let text = |v: &Value| v.as_str().unwrap().to_owned();
+            if item["kind"] != "note" {
+                let field = if item["kind"] == "file" {
+                    "id"
+                } else {
+                    "attachment"
+                };
+                let mut asked = json!({"action":"file","etag":item["etag"],"at":0});
+                asked[field] = item["id"].clone();
+                let read = self.ask(asked).await.unwrap();
+                let sum = format!("bytes {}", text(&read["hash"]));
+                all.push((text(&item["path"]), sum, item["team"] == true));
+                continue;
+            }
             let read = self
                 .ask(json!({"action":"read","ids":[item["id"]]}))
                 .await
                 .unwrap();
-            let text = |v: &Value| v.as_str().unwrap().to_owned();
             all.push((
                 text(&item["path"]),
                 text(&read["notes"][0]["text"]),
                 item["team"] == true,
             ));
         }
+        all.sort();
         all
     }
     async fn go(&self, mac: &Mac, to: &str) {
@@ -77,11 +95,13 @@ fn open(notes: &Value) -> (std::process::Child, Real) {
 #[tokio::test]
 #[ignore]
 async fn the_real_workspace_object_agrees() {
-    let notes = json!({"projects/a.md":"# A\n","projects/b.md":"---\nk: 1\n---\n# B é\n","projects/deep/c.md":"","projects/gone.md":"bye\n","hr/pay.md":"secret\n"});
+    let notes = json!({"projects/a.md":"# A\n","projects/b.md":"---\nk: 1\n---\n# B é\n","projects/deep/c.md":"","projects/gone.md":"bye\n","hr/pay.md":"secret\n",
+        "files":{"projects/pic.png":STANDARD.encode(PNG),"projects/deep/sums.csv":STANDARD.encode("a,b\né,1\n"),"hr/film.mov":PIECE + 10},
+        "attachments":{"paste-1.png":STANDARD.encode(PNG)}});
     let (mut node, cloud) = open(&notes);
     let mac = Mac::new();
     let before = cloud.texts().await;
-    assert_eq!(before.len(), 5);
+    assert_eq!(before.len(), 9);
     cloud.go(&mac, "mac").await;
     assert_eq!(mac.texts(), before);
 
@@ -113,6 +133,25 @@ async fn the_real_workspace_object_agrees() {
         .unwrap();
     let (c, cv) = mac.id_at("projects/deeper/c.md");
     mac.run(json!({"op":"move","id":c,"expected":cv,"parent":shut["id"],"name":"c.md"}))
+        .unwrap();
+    // Files made, changed and moved here, big and small, and a picture pasted into a note.
+    mac.keep(
+        &vec![9u8; PIECE * 2 + 3],
+        json!({"name":"big.bin","parent":shut["id"]}),
+    );
+    mac.keep(b"pasted", json!({"attachment":"paste-2.png"}));
+    mac.run(json!({"op":"create","kind":"note","name":"made.csv","parent":projects,"private":true,"markdown":"x\n"}))
+        .unwrap();
+    let rows = mac.run(json!({"op":"list","parent":projects})).unwrap();
+    let pic = rows
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|n| n["name"] == "pic.png")
+        .unwrap()["id"]
+        .clone();
+    mac.keep(b"drawn over", json!({"id":pic,"expected":1}));
+    mac.run(json!({"op":"move","id":pic,"expected":2,"parent":shut["id"],"name":"moved.png"}))
         .unwrap();
     let (gone, version) = mac.id_at("projects/gone.md");
     {

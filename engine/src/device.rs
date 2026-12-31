@@ -142,6 +142,12 @@ impl Device {
         Ok(hosts.join(key))
     }
 
+    /// Bytes free on the disk the hosted workspaces are kept on.
+    pub fn free(&self) -> Option<u64> {
+        let hosts = self.hosts.as_ref()?;
+        hosts.ancestors().find_map(crate::files::free)
+    }
+
     /// Persist the retry identity before the request can reach the gateway.
     /// Pending reservations are invisible and have no database.
     pub fn reserve(&self, id: &str) -> Result<String> {

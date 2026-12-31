@@ -6,7 +6,11 @@ import { workspaceId } from "./moveLinks.helpers.mjs";
 
 // The object's own log lines are not answers.
 console.log = console.error;
-const m = await moving(JSON.parse(process.argv[2]));
+const { files = {}, attachments = {}, ...notes } = JSON.parse(process.argv[2]);
+const m = await moving(notes);
+// A number is a file of that many bytes: a big one does not fit on a command line.
+for (const [path, bytes] of Object.entries(files)) await m.file(path, typeof bytes === "number" ? Buffer.alloc(bytes, 7) : Buffer.from(bytes, "base64"));
+for (const [name, bytes] of Object.entries(attachments)) await m.picture(name, Buffer.from(bytes, "base64"));
 for await (const line of createInterface({ input: process.stdin })) {
   const body = { ...JSON.parse(line), workspaceId };
   if (body.action === "born") {

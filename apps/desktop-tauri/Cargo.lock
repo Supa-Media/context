@@ -739,6 +739,7 @@ name = "context-device-link"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "base64 0.22.1",
  "context-connection",
  "context-engine",
  "context-mac-link",
@@ -759,7 +760,9 @@ dependencies = [
 name = "context-engine"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "rusqlite",
+ "rustix",
  "serde",
  "serde_json",
  "serde_yaml",

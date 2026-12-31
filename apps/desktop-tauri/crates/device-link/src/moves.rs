@@ -20,6 +20,7 @@ use std::{
 };
 
 mod diff;
+mod files;
 mod leave;
 
 const READS: usize = 200;
@@ -98,7 +99,7 @@ impl From<No> for Stop {
     }
 }
 
-/// The notes here under their cloud ids, each one's id on this Mac, and every id this Mac has ever had.
+/// The notes and files here under their cloud ids, each one's id on this Mac, and every id this Mac has ever had.
 type Here = (Vec<Item>, HashMap<String, String>, HashSet<String>);
 
 trait Door: Sync {
@@ -117,7 +118,7 @@ impl Door for Gateway<'_> {
         }
         let response = reqwest::Client::builder()
             .redirect(reqwest::redirect::Policy::none())
-            .timeout(Duration::from_secs(60))
+            .timeout(Duration::from_secs(120))
             .build()
             .map_err(|_| No::Unheard(503))?
             .post(format!("{}/device-workspace/move", held.base_url))
@@ -154,8 +155,10 @@ fn heard(success: bool, answer: Value) -> Result<Value, No> {
 struct Session {
     owner: Owner,
     to: To,
-    listed: HashMap<String, String>,
+    listed: HashMap<String, Item>,
     missing: Option<Vec<String>>,
+    /// The file that is half here: its id, its hash and its size.
+    part: Option<(String, String, u64)>,
     total: usize,
     stuck: HashSet<String>,
     dry: u8,
@@ -232,6 +235,7 @@ impl Moves {
                             to,
                             listed: HashMap::new(),
                             missing: None,
+                            part: None,
                             total: 0,
                             stuck: HashSet::new(),
                             dry: 0,
@@ -320,13 +324,16 @@ impl<D: Door> Run<'_, D> {
     }
 
     async fn plan(&self, to: To) -> Result<Value, Stop> {
-        let mut survey = json!({"to":to.name()});
+        let mut survey = json!({"to":to.name(),"files":true});
         let mut here = json!({});
         if to == To::Cloud {
             // The cloud's counts are its backup's. What would move is what is here.
             let items = self.leaving(|e| e.inventory(false))?;
             let notes = items.iter().filter(|i| i.kind == "note");
-            here = json!({"notes":notes.clone().count(),"bytes":notes.map(|i| i.size).sum::<u64>(),"files":0});
+            let files = items
+                .iter()
+                .filter(|i| i.kind == "file" || i.kind == "attachment");
+            here = json!({"notes":notes.count(),"bytes":items.iter().map(|i| i.size).sum::<u64>(),"files":files.count()});
             survey["notes"] = here["notes"].clone();
         }
         let mut plan = self.ask("survey", survey).await?;
@@ -339,6 +346,10 @@ impl<D: Door> Run<'_, D> {
         }
         if let Some(why) = plan["blocked"].as_str() {
             told["blocked"] = json!(why);
+        } else if to == To::Mac {
+            if let Some(why) = self.room_here(told["bytes"].as_u64().unwrap_or(0))? {
+                told["blocked"] = json!(why);
+            }
         }
         Ok(told)
     }
@@ -375,11 +386,16 @@ impl<D: Door> Run<'_, D> {
         }
     }
 
-    async fn list(&self) -> Result<Vec<Item>, Stop> {
+    /// `server`: the Mac that holds the notes says so, or the files in the cloud are closed to it as to everyone.
+    async fn list(&self, server: Option<&str>) -> Result<Vec<Item>, Stop> {
         let mut items: Vec<Item> = vec![];
         let mut after = Value::Null;
         loop {
-            let page = self.ask("list", json!({"after":after})).await?;
+            let mut asked = json!({"after":after,"files":true});
+            if let Some(server) = server {
+                asked["serverId"] = json!(server);
+            }
+            let page = self.ask("list", asked).await?;
             let found: Vec<Item> =
                 serde_json::from_value(page["items"].clone()).map_err(|_| stop(503))?;
             let more = page["after"].clone();
@@ -399,20 +415,28 @@ impl<D: Door> Run<'_, D> {
 
     /// Lists the cloud again and makes the copy's folders and names the same.
     async fn relist(&self, s: &mut Session) -> Result<(), Stop> {
-        let items = self.list().await?;
+        let items = self.list(None).await?;
         let missing = self.device(|d| d.moving(self.id)?.place(&items))?;
-        s.listed = items
-            .iter()
-            .map(|i| (i.id.clone(), i.path.clone()))
-            .collect();
-        s.total = items.iter().filter(|i| i.kind == "note").count();
+        s.total = items.iter().filter(|i| i.kind != "folder").count();
+        s.listed = items.into_iter().map(|i| (i.id.clone(), i)).collect();
+        let left = missing.iter().filter_map(|id| s.listed.get(id));
+        if let Some(why) = self.room_here(left.map(|i| i.size).sum())? {
+            return Err(Stop {
+                message: Some(why),
+                ..stop(507)
+            });
+        }
         s.missing = Some(missing);
         Ok(())
     }
 
-    /// One batch of texts. One edited since the list is taken as it is now: the next list decides.
-    async fn fetch(&self, missing: &mut Vec<String>, s: &Session) -> Result<(), Stop> {
-        let ids: Vec<&String> = missing.iter().take(READS).collect();
+    /// One batch of texts, or of files once every text is here. One edited since the list is taken as it is now: the next list decides.
+    async fn fetch(&self, missing: &mut Vec<String>, s: &mut Session) -> Result<(), Stop> {
+        let texts = |id: &&String| s.listed.get(*id).is_none_or(|i| i.kind == "note");
+        let ids: Vec<&String> = missing.iter().filter(texts).take(READS).collect();
+        if ids.is_empty() {
+            return self.fetch_files(missing, s).await;
+        }
         let answer = self.ask("read", json!({"ids":ids})).await?;
         let notes = answer["notes"].as_array().ok_or(stop(503))?;
         let mut texts = vec![];
@@ -427,7 +451,12 @@ impl<D: Door> Run<'_, D> {
                 continue;
             }
             let text = note["text"].as_str().ok_or_else(|| Stop {
-                items: s.listed.get(id).cloned().into_iter().collect(),
+                items: s
+                    .listed
+                    .get(id)
+                    .map(|i| i.path.clone())
+                    .into_iter()
+                    .collect(),
                 ..stop(422)
             })?;
             if note["etag"].as_str() != Some(&etag(text)) {
@@ -467,6 +496,8 @@ impl<D: Door> Run<'_, D> {
                 _ => at("switching", s.total, s.total),
             });
         };
+        // A file copied days ago is read again before the cloud's copy stops being the one that counts.
+        self.device(|d| d.moving(self.id)?.recheck())?;
         let token = Self::token(&self.server()?);
         match self.hold_same(s, &token).await {
             Ok(()) => self.commit(approval, true).await,
@@ -506,7 +537,7 @@ impl<D: Door> Run<'_, D> {
         let answer = self
             .ask(
                 "commit",
-                json!({"token":Self::token(&server),"digest":whole,"serverId":server,"approval":approval}),
+                json!({"token":Self::token(&server),"digest":whole,"serverId":server,"approval":approval,"files":true}),
             )
             .await;
         match answer {

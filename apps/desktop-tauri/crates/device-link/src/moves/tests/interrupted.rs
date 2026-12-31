@@ -98,6 +98,9 @@ async fn prepared(mac: &Mac, cloud: &Cloud, to: &str) -> Value {
         .unwrap();
     mac.run(json!({"op":"create","kind":"note","name":"n.md","parent":new["id"],"markdown":"new"}))
         .unwrap();
+    mac.keep(b"%PDF", json!({"name":"new.pdf","parent":new["id"]}));
+    mac.keep(b"changed", json!({"id":id(16),"expected":1}));
+    mac.keep(b"pasted", json!({"attachment":"paste-2.png"}));
     said
 }
 
@@ -209,7 +212,7 @@ async fn an_unanswered_switch_cannot_be_cancelled_and_is_settled_by_asking_again
         let mut state = cloud.0.lock().unwrap();
         state.approved = Some("mac");
         // hold, four pages of the list, hold, then the switch.
-        let pages = state.notes.len().div_ceil(2);
+        let pages = state.items().len().div_ceil(2);
         state.lose = Some((state.calls.len() + 2 + pages, Lost::After));
     }
     assert_eq!(
@@ -237,10 +240,9 @@ async fn an_unanswered_switch_cannot_be_cancelled_and_is_settled_by_asking_again
     {
         let mut state = cloud.0.lock().unwrap();
         // room, then all of the list, then the question.
-        state.lose = Some((state.calls.len() + 5, Lost::Before));
+        let pages = state.items().len().div_ceil(2);
+        state.lose = Some((state.calls.len() + 1 + pages, Lost::Before));
     }
-    let list = cloud.0.lock().unwrap().notes.len().div_ceil(2);
-    assert_eq!(list, 4);
     let said = mac
         .say(&cloud, json!({"action":"step","to":"cloud","approval":YES}))
         .await;

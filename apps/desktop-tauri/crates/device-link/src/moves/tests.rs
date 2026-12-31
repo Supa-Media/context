@@ -1,15 +1,28 @@
 use super::super::tests::SignedIn;
+use super::files::PIECE;
 use super::*;
+use base64::{engine::general_purpose::STANDARD, Engine as _};
+use context_engine::{files::hash, moves::ATTACHMENTS};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 const YES: &str = "adadadadadadadadadadadadadadadadadadadadadadadadadadadadadadadad";
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 struct Kept {
     path: String,
-    /// `None` is a folder.
     text: Option<String>,
+    /// A file's bytes, and the version the bucket gave them. With neither this nor a text it is a folder.
+    file: Option<(Vec<u8>, String)>,
     team: bool,
+}
+impl Kept {
+    fn folder(&self) -> bool {
+        self.text.is_none() && self.file.is_none()
+    }
+}
+/// How a file is shown among the texts a test compares.
+fn shown(bytes: &[u8]) -> String {
+    format!("bytes {}", hash(bytes))
 }
 
 /// How the line fails: the call never lands, or it lands and its answer is lost.
@@ -24,6 +37,16 @@ enum Lost {
 #[derive(Default)]
 struct State {
     notes: HashMap<String, Kept>,
+    /// The files inside notes, by name.
+    attachments: HashMap<String, (Vec<u8>, String)>,
+    /// Pieces of files on their way here, by hash.
+    pieces: HashMap<String, Vec<u8>>,
+    /// Every version the bucket gave, so no two are alike, even for the same bytes.
+    versions: usize,
+    /// What the cloud says a file takes, when it is not what it takes.
+    claims: Option<u64>,
+    /// Bends this many of the pieces it sends.
+    bends: usize,
     trash: Vec<(String, Kept)>,
     held: Option<String>,
     on_mac: Option<String>,
@@ -58,7 +81,30 @@ impl State {
         }
         let text = Some(text.to_owned());
         let path = path.to_owned();
-        self.notes.insert(id(n), Kept { path, text, team });
+        self.notes.insert(
+            id(n),
+            Kept {
+                path,
+                text,
+                team,
+                ..Kept::default()
+            },
+        );
+    }
+    fn version(&mut self) -> String {
+        self.versions += 1;
+        format!("bucket-{}", self.versions)
+    }
+    fn file(&mut self, n: u32, path: &str, bytes: &[u8], team: bool) {
+        self.put(n, path, "", team);
+        let version = self.version();
+        let kept = self.notes.get_mut(&id(n)).unwrap();
+        (kept.text, kept.file) = (None, Some((bytes.to_vec(), version)));
+    }
+    fn attach(&mut self, name: &str, bytes: &[u8]) {
+        let version = self.version();
+        self.attachments
+            .insert(name.into(), (bytes.to_vec(), version));
     }
     fn folder(&mut self, path: &str, team: bool) {
         if !self.notes.values().any(|k| k.path == path) {
@@ -67,8 +113,8 @@ impl State {
                 format!("folder-{path}"),
                 Kept {
                     path,
-                    text: None,
                     team,
+                    ..Kept::default()
                 },
             );
         }
@@ -80,12 +126,35 @@ impl State {
             .map(|(id, k)| Item {
                 id: id.clone(),
                 path: k.path.clone(),
-                kind: if k.text.is_some() { "note" } else { "folder" }.into(),
-                etag: k.text.as_deref().map(etag),
-                size: k.text.as_ref().map_or(0, |t| t.len() as u64),
+                kind: match (&k.text, &k.file) {
+                    (Some(_), _) => "note",
+                    (_, Some(_)) => "file",
+                    _ => "folder",
+                }
+                .into(),
+                etag: match &k.file {
+                    Some((_, version)) => Some(version.clone()),
+                    None => k.text.as_deref().map(etag),
+                },
+                size: match &k.file {
+                    Some((bytes, _)) => self.claims.unwrap_or(bytes.len() as u64),
+                    None => k.text.as_ref().map_or(0, |t| t.len() as u64),
+                },
                 team: k.team,
             })
             .collect();
+        items.extend(
+            self.attachments
+                .iter()
+                .map(|(name, (bytes, version))| Item {
+                    id: name.clone(),
+                    path: format!("{ATTACHMENTS}{name}"),
+                    kind: "attachment".into(),
+                    etag: Some(version.clone()),
+                    size: bytes.len() as u64,
+                    team: false,
+                }),
+        );
         items.sort_by(|a, b| a.path.cmp(&b.path));
         items
     }
@@ -93,8 +162,14 @@ impl State {
         let mut all: Vec<_> = self
             .notes
             .values()
-            .filter_map(|k| Some((k.path.clone(), k.text.clone()?, k.team)))
+            .filter_map(|k| {
+                let file = k.file.as_ref().map(|(bytes, _)| shown(bytes));
+                Some((k.path.clone(), k.text.clone().or(file)?, k.team))
+            })
             .collect();
+        for (name, (bytes, _)) in &self.attachments {
+            all.push((format!("{ATTACHMENTS}{name}"), shown(bytes), false));
+        }
         all.sort();
         all
     }
@@ -104,7 +179,7 @@ impl State {
         let taken = |s: &State| s.notes.values().any(|k| k.path == path);
         let homeless = |s: &State| {
             path.rsplit_once('/')
-                .is_some_and(|(up, _)| !s.notes.values().any(|k| k.path == up && k.text.is_none()))
+                .is_some_and(|(up, _)| !s.notes.values().any(|k| k.path == up && k.folder()))
         };
         match op["op"].as_str().unwrap() {
             "folder" if taken(self) => return Err("TAKEN"),
@@ -118,7 +193,15 @@ impl State {
             "create" if taken(self) || homeless(self) => return Err("TAKEN"),
             "create" => {
                 let (text, team) = (Some(text("text")), op["team"] == true);
-                self.notes.insert(id, Kept { path, text, team });
+                self.notes.insert(
+                    id,
+                    Kept {
+                        path,
+                        text,
+                        team,
+                        ..Kept::default()
+                    },
+                );
             }
             _ if !self.notes.contains_key(&id) => return Err("NOT_FOUND"),
             "move" if taken(self) || homeless(self) => return Err("TAKEN"),
@@ -151,6 +234,80 @@ impl State {
         }
         Ok(())
     }
+    /// One piece of a file out of the cloud.
+    fn piece(&mut self, body: &Value) -> Result<Value, No> {
+        let found = match body["attachment"].as_str() {
+            Some(name) => self.attachments.get(name),
+            None => self
+                .notes
+                .get(body["id"].as_str().unwrap())
+                .and_then(|k| k.file.as_ref()),
+        };
+        let Some((bytes, version)) = found else {
+            return no("NOT_FOUND");
+        };
+        if body["etag"].as_str() != Some(version) {
+            return no("CHANGED");
+        }
+        let at = body["at"].as_u64().unwrap() as usize;
+        let mut piece = bytes[at..bytes.len().min(at + PIECE)].to_vec();
+        let answer =
+            json!({"ok":true,"etag":version,"size":bytes.len(),"hash":hash(bytes),"at":at});
+        if self.bends > 0 && !piece.is_empty() {
+            self.bends -= 1;
+            piece[0] ^= 1;
+        }
+        let mut answer = answer;
+        answer["data"] = json!(STANDARD.encode(piece));
+        Ok(answer)
+    }
+    /// One piece of a file from the Mac, as `takeFile` in `apps/mcp/src/http/movingFiles.js` takes it.
+    fn take(&mut self, body: &Value) -> Result<Value, No> {
+        let size = body["size"].as_u64().unwrap() as usize;
+        let at = body["at"].as_u64().unwrap() as usize;
+        let sum = body["hash"].as_str().unwrap().to_owned();
+        let piece = STANDARD.decode(body["data"].as_str().unwrap()).unwrap();
+        assert!(piece.len() <= PIECE);
+        let whole = if at == 0 && piece.len() == size {
+            piece
+        } else {
+            let held = self.pieces.entry(sum.clone()).or_default();
+            if held.len() == at {
+                held.extend(&piece);
+            }
+            if held.len() < size {
+                return Ok(json!({"ok":true,"have":held.len()}));
+            }
+            self.pieces.remove(&sum).unwrap()
+        };
+        if hash(&whole) != sum {
+            return no("DAMAGED");
+        }
+        let version = self.version();
+        if let Some(name) = body["attachment"].as_str() {
+            self.attachments
+                .insert(name.into(), (whole, version.clone()));
+        } else {
+            let (id, path) = (body["id"].as_str().unwrap(), body["path"].as_str().unwrap());
+            if !self.notes.contains_key(id) {
+                if self.notes.values().any(|k| k.path == path) {
+                    return no("TAKEN");
+                }
+                let path = path.to_owned();
+                self.notes.insert(
+                    id.into(),
+                    Kept {
+                        path,
+                        ..Kept::default()
+                    },
+                );
+            }
+            let kept = self.notes.get_mut(id).unwrap();
+            assert!(kept.text.is_none(), "a note is never overwritten by bytes");
+            kept.file = Some((whole, version.clone()));
+        }
+        Ok(json!({"ok":true,"have":size,"etag":version}))
+    }
     fn answer(&mut self, body: &Value) -> Result<Value, No> {
         assert_eq!(body["workspaceId"], "ws_one");
         let text = |f: &str| body[f].as_str().map(str::to_owned);
@@ -164,8 +321,19 @@ impl State {
         };
         match body["action"].as_str().unwrap() {
             "survey" => {
-                Ok(json!({"ok":true,"notes":self.texts().len(),"files":0,"bytes":9,"people":2}))
+                assert_eq!(body["files"], true);
+                let items = self.items();
+                let count = |of: fn(&Item) -> bool| items.iter().filter(|i| of(i)).count();
+                let bytes: u64 = items.iter().map(|i| i.size).sum();
+                Ok(
+                    json!({"ok":true,"notes":count(|i| i.kind == "note"),"files":count(|i| i.kind == "file" || i.kind == "attachment"),"bytes":bytes,"people":2}),
+                )
             }
+            "file" => self.piece(body),
+            "send" if self.on_mac != server => no("ANOTHER_MAC"),
+            "send" if self.unborn.is_some() => no("NOT_READY"),
+            "send" => self.take(body),
+            "list" if self.on_mac.is_some() && self.on_mac != server => no("NO_STORAGE"),
             // Two a page, so paging is always walked.
             "list" => {
                 let items = self.items();
@@ -272,7 +440,7 @@ impl State {
                 let items = self.items();
                 let ours = items
                     .iter()
-                    .filter(|i| i.kind == "note" && known.contains(i.id.as_str()));
+                    .filter(|i| i.kind != "folder" && known.contains(i.id.as_str()));
                 if text("digest") != Some(digest(ours, false)) {
                     return no("CHANGED");
                 }
@@ -419,9 +587,28 @@ impl Mac {
         let items = engine.inventory(true).unwrap();
         items
             .into_iter()
-            .filter(|i| i.kind == "note")
-            .map(|i| (i.path, engine.text(&i.id).unwrap(), i.team))
+            .filter(|i| i.kind != "folder")
+            .map(|i| {
+                let bytes = engine.outgoing(&i.id, &i.kind).unwrap();
+                let text = match i.kind.as_str() {
+                    "note" => String::from_utf8(bytes).unwrap(),
+                    _ => shown(&bytes),
+                };
+                (i.path, text, i.team)
+            })
+            .collect::<std::collections::BTreeSet<_>>()
+            .into_iter()
             .collect()
+    }
+    /// A file kept here as the app keeps one: its pieces, then its place.
+    fn keep(&self, bytes: &[u8], mut place: Value) -> Value {
+        let (sum, size) = (hash(bytes), bytes.len());
+        for (n, piece) in bytes.chunks(512 * 1024).enumerate() {
+            self.run(json!({"op":"file_piece","hash":sum,"size":size,"at":n * 512 * 1024,"data":STANDARD.encode(piece)})).unwrap();
+        }
+        place["op"] = json!("file_keep");
+        (place["hash"], place["size"]) = (json!(sum), json!(size));
+        self.run(place).unwrap()
     }
     fn id_at(&self, path: &str) -> (String, i64) {
         let found = self.run(json!({"op":"query"})).unwrap();
@@ -457,6 +644,8 @@ impl Mac {
     }
 }
 
+const PNG: [u8; 7] = [0x89, b'P', b'N', b'G', 0, 255, 10];
+
 fn filled() -> Cloud {
     let mut state = State::default();
     state.put(1, "plans/a.md", "# A", true);
@@ -465,6 +654,9 @@ fn filled() -> Cloud {
     state.notes.get_mut("folder-hr").unwrap().team = false;
     state.put(4, "readme.md", "---\nx: [\n---\nhi", true);
     state.put(5, "plans/deep/c.md", "", true);
+    state.file(16, "plans/pic.png", &PNG, true);
+    state.file(17, "hr/sums.csv", "a,b\né,2\n".as_bytes(), false);
+    state.attach("paste-1.png", &PNG);
     Cloud(Mutex::new(state))
 }
 
@@ -515,7 +707,7 @@ async fn there_and_back_loses_nothing_and_lands_every_change() {
     let plan = mac.say(&cloud, json!({"action":"plan","to":"mac"})).await;
     assert_eq!(
         plan["value"],
-        json!({"from":"cloud","to":"mac","notes":5,"files":0,"bytes":9,"people":2})
+        json!({"from":"cloud","to":"mac","notes":5,"files":3,"bytes":53,"people":2})
     );
     assert_eq!(
         mac.go(&cloud, "mac").await,
@@ -619,7 +811,7 @@ async fn there_and_back_loses_nothing_and_lands_every_change() {
         kept.inventory(true)
             .unwrap()
             .iter()
-            .filter(|i| i.kind == "note")
+            .filter(|i| i.kind != "folder")
             .count(),
         here.len()
     );
@@ -645,5 +837,6 @@ fn only_a_named_refusal_counts_as_one() {
     }
 }
 
+mod carried;
 mod interrupted;
 mod real;

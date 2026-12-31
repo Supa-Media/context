@@ -63,7 +63,8 @@ export async function handleHostingMove(env, session, controlPlane, workspaces, 
 
   if (PASSED.has(action)) return say(await step({ ...body, action }));
   if (action === "list" || action === "file") {
-    const bucket = files || action === "file" ? await openBucket(env, session, controlPlane, workspace) : null;
+    const holder = typeof body.serverId === "string" && SERVER.test(body.serverId) ? body.serverId : null;
+    const bucket = files || action === "file" ? await openBucket(env, session, controlPlane, workspace, holder) : null;
     if (bucket === null) return action === "file" || files ? refused("NO_STORAGE", NO_STORAGE) : say(await step({ action, after: body.after }));
     return say(action === "file" ? await readFile(bucket, step, body) : await step({ action, after: body.after, ...(await look(bucket)) }));
   }

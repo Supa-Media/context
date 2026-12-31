@@ -29,6 +29,13 @@ pub enum Op {
         path: String,
         size: u64,
     },
+    /// The bytes of a file, or of an attachment, which has a name and no place in the tree.
+    File {
+        id: String,
+        path: String,
+        kind: String,
+        new: bool,
+    },
 }
 
 impl Op {
@@ -39,7 +46,8 @@ impl Op {
             | Op::Trash { id }
             | Op::Close { id }
             | Op::Text { id, .. }
-            | Op::Create { id, .. } => id,
+            | Op::Create { id, .. }
+            | Op::File { id, .. } => id,
         }
     }
     pub fn size(&self) -> u64 {
@@ -61,7 +69,10 @@ impl Op {
     /// The name to show for one that would not go.
     pub fn path(&self, mac: &[Item], cloud: &[Item]) -> String {
         match self {
-            Op::Folder { path } | Op::Move { path, .. } | Op::Create { path, .. } => path.clone(),
+            Op::Folder { path }
+            | Op::Move { path, .. }
+            | Op::Create { path, .. }
+            | Op::File { path, .. } => path.clone(),
             _ => mac
                 .iter()
                 .chain(cloud)
@@ -71,6 +82,8 @@ impl Op {
     }
     pub fn wire(&self, text: Option<String>) -> Value {
         match self {
+            // Never in a batch: its bytes go by themselves, a piece at a time (`leave.rs`).
+            Op::File { .. } => Value::Null,
             Op::Folder { path } => json!({"op":"folder","path":path}),
             Op::Move { id, path } => json!({"op":"move","id":id,"path":path}),
             Op::Trash { id } => json!({"op":"trash","id":id}),
@@ -89,7 +102,7 @@ impl Op {
 pub struct Next {
     /// One kind of change at a time, in an order that never has two notes in one place.
     pub ops: Vec<Op>,
-    /// Texts the cloud does not have yet.
+    /// Texts and files the cloud does not have yet.
     pub texts: usize,
 }
 
@@ -109,8 +122,12 @@ pub fn next(
     let here: HashMap<&str, &Item> = mac.iter().map(|i| (i.id.as_str(), i)).collect();
     let there: HashMap<&str, &Item> = cloud.iter().map(|i| (i.id.as_str(), i)).collect();
     let at: HashMap<&str, &Item> = cloud.iter().map(|i| (i.path.as_str(), i)).collect();
-    let notes = |items| <[Item]>::iter(items).filter(|i: &&Item| i.kind == "note");
-    let texts = notes(mac)
+    // Notes and files are placed alike. An attachment is in no folder, and is only ever added.
+    let notes =
+        |items| <[Item]>::iter(items).filter(|i: &&Item| i.kind == "note" || i.kind == "file");
+    let texts = mac
+        .iter()
+        .filter(|n| n.kind != "folder")
         .filter(|n| there.get(n.id.as_str()).is_none_or(|c| c.etag != n.etag))
         .count();
     let with = |ops: Vec<Op>| Next { ops, texts };
@@ -126,7 +143,7 @@ pub fn next(
     // A place still held by one of our own notes is waited for; that note has somewhere else to be.
     let ours = |path: &str| {
         at.get(path)
-            .filter(|c| c.kind == "note" && here.contains_key(c.id.as_str()))
+            .filter(|c| (c.kind == "note" || c.kind == "file") && here.contains_key(c.id.as_str()))
             .copied()
     };
     let mut waiting: Vec<&Item> = vec![];
@@ -192,7 +209,16 @@ pub fn next(
     }
     if let Some(note) = blocked.first() {
         // Two notes that traded names: one steps aside first.
-        let aside = format!("Moving {}.md", note.id);
+        let ending = note
+            .path
+            .rsplit('/')
+            .next()
+            .and_then(|n| n.rsplit_once('.'));
+        let aside = format!(
+            "Moving {}{}",
+            note.id,
+            ending.map_or_else(String::new, |(_, e)| format!(".{e}"))
+        );
         let path = match note.path.rsplit_once('/') {
             Some((above, _)) => format!("{above}/{aside}"),
             None => aside,
@@ -204,9 +230,21 @@ pub fn next(
     }
 
     let mut writes = vec![];
-    for note in notes(mac) {
+    let mut files = vec![];
+    for note in mac.iter().filter(|i| i.kind != "folder") {
         let etag = note.etag.clone().unwrap_or_default();
-        match there.get(note.id.as_str()) {
+        let at = there.get(note.id.as_str());
+        let same = at.is_some_and(|c| c.etag.as_deref() == Some(&etag));
+        if note.kind != "note" && !same {
+            files.push(Op::File {
+                id: note.id.clone(),
+                path: note.path.clone(),
+                kind: note.kind.clone(),
+                new: at.is_none(),
+            });
+            continue;
+        }
+        match at {
             None => writes.push(Op::Create {
                 id: note.id.clone(),
                 path: note.path.clone(),
@@ -225,6 +263,9 @@ pub fn next(
     }
     if !writes.is_empty() {
         return with(writes);
+    }
+    if !files.is_empty() {
+        return with(files);
     }
 
     let kept: HashSet<&str> = folders.iter().map(|f| f.path.as_str()).collect();
