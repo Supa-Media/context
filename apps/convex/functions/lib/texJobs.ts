@@ -52,7 +52,7 @@ export async function applyTexJobGrant(
     expiresAt: number;
     now: number;
   },
-): Promise<void> {
+): Promise<Id<"oauthGrants">> {
   const grants = await ctx.db
     .query("oauthGrants")
     .withIndex("by_workspace_user", (q) => q.eq("workspaceId", args.workspaceId).eq("userId", args.userId))
@@ -67,7 +67,7 @@ export async function applyTexJobGrant(
     accessTokenExpiresAt: args.expiresAt,
   };
   if (reusable === undefined) {
-    await ctx.db.insert("oauthGrants", {
+    return await ctx.db.insert("oauthGrants", {
       workspaceId: args.workspaceId,
       userId: args.userId,
       clientId: args.clientId,
@@ -75,20 +75,22 @@ export async function applyTexJobGrant(
       status: "active",
       createdAt: args.now,
     });
-  } else {
-    await forgetGrantResolveCache(ctx, { hashedAccessToken: reusable.hashedAccessToken });
-    await ctx.db.patch(reusable._id, fields);
   }
+  await forgetGrantResolveCache(ctx, { hashedAccessToken: reusable.hashedAccessToken });
+  await ctx.db.patch(reusable._id, fields);
+  return reusable._id;
 }
 
 /**
  * End the job's grant now: its turn has reported, so its token has nothing left to do. `hashedAccessToken` names the run
- * that ended, and only its grant ends; without one (a Tex that does not say), every live run of the job ends.
+ * that ended, and only its grant ends; without one (a Tex that does not say), every live run of the job ends. Answers
+ * the rows it ended, for the person's object to hear of (`accessHandOff/jobMint.ts`).
  */
 export async function endTexJobGrant(
   ctx: MutationCtx,
   args: { clientId: string; userId: Id<"users">; workspaceId: Id<"workspaces">; hashedAccessToken?: string; now: number },
-): Promise<void> {
+): Promise<Id<"oauthGrants">[]> {
+  const ended: Id<"oauthGrants">[] = [];
   const grants = await ctx.db
     .query("oauthGrants")
     .withIndex("by_workspace_user", (q) => q.eq("workspaceId", args.workspaceId).eq("userId", args.userId))
@@ -99,8 +101,10 @@ export async function endTexJobGrant(
     if ((grant.accessTokenExpiresAt ?? 0) > args.now) {
       await forgetGrantResolveCache(ctx, { hashedAccessToken: grant.hashedAccessToken });
       await ctx.db.patch(grant._id, { accessTokenExpiresAt: args.now });
+      ended.push(grant._id);
     }
   }
+  return ended;
 }
 
 /** The job's first-party client row, made the first time it runs. */

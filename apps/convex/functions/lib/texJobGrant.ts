@@ -46,7 +46,7 @@ const JOB_SCOPES = [SCOPE_READ, SCOPE_WRITE, SCOPE_PRIVATE];
 /** The most people one page of `linkedPeople` lists. */
 export const MAX_LINKED_PAGE = 200;
 
-export type GrantedJob = { token: number; workspaceId: Id<"workspaces">; timeZone: string; phones: string[] };
+export type GrantedJob = { grantId: Id<"oauthGrants">; workspaceId: Id<"workspaces">; timeZone: string; phones: string[] };
 
 async function ownPhones(ctx: MutationCtx, userId: Id<"users">): Promise<string[]> {
   const links = await ctx.db
@@ -76,7 +76,7 @@ export async function grantTexJobHandler(
   const spec = TEX_JOBS[args.job];
   const now = Date.now();
   await ensureTexJobClient(ctx, spec.clientId, spec.clientName);
-  await applyTexJobGrant(ctx, {
+  const grantId = await applyTexJobGrant(ctx, {
     clientId: spec.clientId,
     userId: args.userId,
     workspaceId,
@@ -98,7 +98,7 @@ export async function grantTexJobHandler(
     details: {},
   });
   return {
-    token: 0,
+    grantId,
     workspaceId,
     timeZone: effectiveTimeZone(undefined, await accountTimeZone(ctx, args.userId)),
     phones: await ownPhones(ctx, args.userId),
@@ -114,12 +114,12 @@ export async function grantTexJobHandler(
 export async function endTexJobHandler(
   ctx: MutationCtx,
   args: { userId: Id<"users">; job: TexJob; hashedAccessToken?: string; texted?: boolean; kind?: "attention" },
-): Promise<"ended" | "unknown"> {
-  if ((await ctx.db.get(args.userId)) === null) return "unknown";
+): Promise<{ status: "ended" | "unknown"; grantIds: Id<"oauthGrants">[] }> {
+  if ((await ctx.db.get(args.userId)) === null) return { status: "unknown", grantIds: [] };
   const workspaceId = await personalWorkspaceOf(ctx, args.userId);
-  if (workspaceId === null) return "unknown";
+  if (workspaceId === null) return { status: "unknown", grantIds: [] };
   const now = Date.now();
-  await endTexJobGrant(ctx, {
+  const grantIds = await endTexJobGrant(ctx, {
     clientId: TEX_JOBS[args.job].clientId,
     userId: args.userId,
     workspaceId,
@@ -127,7 +127,7 @@ export async function endTexJobHandler(
     now,
   });
   if (args.job === "heartbeat" && args.kind !== "attention") await settleMailNotices(ctx, args.userId, args.texted === true, now);
-  return "ended";
+  return { status: "ended", grantIds };
 }
 
 /** A check-in ended: what its look raised becomes a notice only if it texted them; either way nothing is raising now. */

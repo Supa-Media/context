@@ -170,8 +170,8 @@ export function personRows(sql) {
     const incoming = all(sql.exec(`SELECT key, row FROM access_stage WHERE tbl = ? AND epoch = ?`, tbl, epoch)).map((entry) => JSON.parse(entry.row));
     if (mode === "replace") {
       const wanted = new Set(incoming.map((row) => ROW_KEYS[tbl](row)));
-      // A texting connection is this object's own (`personTexting.js`): the control plane's copy never carries one, and never takes one away.
-      const stale = all(sql.exec(`SELECT key, at, row FROM access_rows WHERE tbl = ? AND gone = 0`, tbl)).filter((entry) => !wanted.has(entry.key) && !(tbl === "connections" && JSON.parse(entry.row).clientId === TEXTS_CLIENT_ID));
+      // A connection of Tex's, a text's (`personTexting.js`) or a scheduled turn's, is put here at its mint: the control plane's copy never carries one, and never takes one away.
+      const stale = all(sql.exec(`SELECT key, at, row FROM access_rows WHERE tbl = ? AND gone = 0`, tbl)).filter((entry) => !wanted.has(entry.key) && !(tbl === "connections" && CONTROL_PLANE_CLIENTS.has(JSON.parse(entry.row).clientId)));
       for (const entry of stale) remove(tbl, [entry.key], Math.max(Number(entry.at), Date.now()));
     }
     for (const row of incoming) keep(tbl, row);
@@ -184,9 +184,9 @@ export function personRows(sql) {
     const rows = live(tbl);
     const full = await accessDigest(tbl, rows);
     if (tbl !== "connections") return full;
-    // Text sessions are minted only here. Report the replicated subset
+    // Text sessions are minted only here, and a scheduled turn's is put here alone. Report the replicated subset
     // separately, keeping the original full digest for every switch decision.
-    const copied = rows.filter((row) => !(row.clientId === TEXTS_CLIENT_ID && row.grantId.startsWith(TEXTING_GRANT_PREFIX)));
+    const copied = rows.filter((row) => !SCHEDULED_CLIENTS.has(row.clientId) && !(row.clientId === TEXTS_CLIENT_ID && row.grantId.startsWith(TEXTING_GRANT_PREFIX)));
     return copied.length === rows.length ? full : { ...full, copied: await accessDigest(tbl, copied) };
   }
 

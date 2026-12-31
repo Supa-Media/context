@@ -16,15 +16,18 @@
  *  - `POST /agent-texts/jobs/linked` `{ cursor }` → `{ people: [{ userId, timeZone }], cursor }`.
  *  - `POST /agent-texts/jobs/person` `{ phone }` → `{ person: { userId, timeZone } | null }`.
  *
- * None carries note text. The plaintext token is made here and returned once;
- * only its hash reaches the database.
+ * None carries note text. The plaintext token is made at the mint and returned
+ * once; only its hash is stored, in the person's object and here
+ * (`accessHandOff/jobMint.ts`). 503 `connection_not_kept`: their object did not
+ * take it, so no token is given and Tex asks again.
  */
 
 import { internal } from "../../../_generated/api";
 import type { Id } from "../../../_generated/dataModel";
 import type { ActionCtx } from "../../../_generated/server";
 import { hashToken } from "../crypto";
-import { badRequest, json, randomOpaqueToken, stringField } from "../gatewayAuth";
+import { endJobGrants, mintJobGrant } from "../accessHandOff/jobMint";
+import { badRequest, json, stringField } from "../gatewayAuth";
 import { isTexJob } from "../texJobGrant";
 
 function userIdOf(body: Record<string, unknown>): string | null {
@@ -42,19 +45,13 @@ export async function agentJobGrantHandler(ctx: ActionCtx, body: Record<string, 
   if (raw === null || !isTexJob(body.job)) return badRequest();
   const userId = await normalizedUser(ctx, raw);
   if (userId === null) return json({ grant: null });
-  const accessToken = `cat_${randomOpaqueToken(32)}`;
-  const granted = await ctx.runMutation(internal.functions.texJobGrants.grantTexJob, {
-    userId,
-    job: body.job,
-    ...(body.kind === "attention" && body.job === "heartbeat" ? { kind: "attention" as const } : {}),
-    token: {
-      hashedAccessToken: await hashToken(accessToken),
-      hashedRefreshToken: await hashToken(`unissued_${randomOpaqueToken(32)}`),
-    },
-  });
-  if (granted === null) return json({ grant: null });
-  const { token: _token, ...grant } = granted;
-  return json({ grant: { ...grant, accessToken } });
+  const job = body.job;
+  const kind = body.kind === "attention" && job === "heartbeat" ? { kind: "attention" as const } : {};
+  const minted = await mintJobGrant(ctx, userId, async (token) => await ctx.runMutation(internal.functions.texJobGrants.grantTexJob, { userId, job, ...kind, token }));
+  if (minted.status === "refused") return json({ grant: null });
+  if (minted.status === "not_kept") return json({ error: "connection_not_kept" }, 503);
+  const { grantId: _grantId, ...grant } = minted.granted;
+  return json({ grant: { ...grant, accessToken: minted.accessToken } });
 }
 
 export async function agentJobEndHandler(ctx: ActionCtx, body: Record<string, unknown>): Promise<Response> {
@@ -64,13 +61,14 @@ export async function agentJobEndHandler(ctx: ActionCtx, body: Record<string, un
   if (userId === null) return json({ status: "unknown" });
   const accessToken = stringField(body, "accessToken");
   if (body.accessToken !== undefined && accessToken === null) return badRequest();
-  const status = await ctx.runMutation(internal.functions.texJobGrants.endTexJob, {
+  const { status, grantIds } = await ctx.runMutation(internal.functions.texJobGrants.endTexJob, {
     userId,
     job: body.job,
     ...(accessToken === null ? {} : { hashedAccessToken: await hashToken(accessToken) }),
     ...(body.texted === true ? { texted: true } : {}),
     ...(body.kind === "attention" && body.job === "heartbeat" ? { kind: "attention" as const } : {}),
   });
+  await endJobGrants(ctx, userId, grantIds);
   return json({ status });
 }
 

@@ -122,13 +122,13 @@ export const sweepRoutineWorkspaces = internalMutation({
 export const claimDueRoutines = internalMutation({
   args: {
     runIds: v.array(v.string()),
-    tokens: v.array(v.object({ hashedAccessToken: v.string(), hashedRefreshToken: v.string() })),
     scope: v.optional(v.object({ workspaceId: v.string(), path: v.string() })),
   },
   returns: v.array(
     v.object({
       runId: v.string(),
-      token: v.optional(v.number()),
+      writer: v.optional(v.id("users")),
+      workspaceId: v.optional(v.id("workspaces")),
       path: v.string(),
       timeZone: v.string(),
       send: sendValidator,
@@ -145,7 +145,10 @@ export const claimDueRoutines = internalMutation({
 
 export const recordRoutineResult = internalMutation({
   args: { runId: v.string(), outcome: v.string() },
-  returns: v.union(v.literal("recorded"), v.literal("unknown")),
+  returns: v.object({
+    status: v.union(v.literal("recorded"), v.literal("unknown")),
+    ended: v.optional(v.object({ userId: v.id("users"), grantIds: v.array(v.id("oauthGrants")) })),
+  }),
   handler: recordRoutineResultHandler,
 });
 

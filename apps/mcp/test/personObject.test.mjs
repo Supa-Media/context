@@ -239,6 +239,23 @@ test("a texting client's connection is never held here; its checks stay with the
   await assert.rejects(() => person(env, { pwid: "pE", userId: "uE", grantId: "gE", secret: SECRET("e"), clientId: "context_texts" }));
 });
 
+test("a scheduled turn's connection outlives a full copy that leaves it out, and is no difference from that copy", { skip }, async () => {
+  const env = { WORKSPACE_STORE: namespace() };
+  const { client, token, refresh } = await person(env, { pwid: "pS", userId: "uS", grantId: "gS", secret: SECRET("s") });
+  const listed = (await client.connections.list()).rows[0];
+  const copy = [{ ...listed, tokenHash: await sha256Hex(token), refreshHash: await sha256Hex(refresh) }];
+  await client.connections.put(copy);
+  const before = await client.connections.digest();
+  await client.connections.put([{ ...copy[0], grantId: "gJob", clientId: "context_routines", tokenHash: "4".repeat(64), refreshHash: "5".repeat(64), previousRefreshHash: null }]);
+  const held = await client.connections.digest();
+  assert.equal(held.count, before.count + 1);
+  assert.deepEqual(held.copied, before);
+  await client.connections.snapshot({ epoch: "e1", rows: copy, last: true, mode: "replace" });
+  assert.equal((await client.session("4".repeat(64)))?.grantId, "gJob", "a copy that never lists it does not end it");
+  await client.connections.snapshot({ epoch: "e2", rows: [], last: true, mode: "replace" });
+  assert.deepEqual((await client.connections.list()).rows.map((row) => row.grantId), ["gJob"], "any other the copy leaves out is ended");
+});
+
 test("rows keep the newest writer's clock, and the digest sees the live rows only", { skip }, async () => {
   const env = { WORKSPACE_STORE: namespace() };
   const { client } = await person(env, { pwid: "pF", userId: "uF", grantId: "gF", secret: SECRET("f"), shared: ["w1", "w2"] });

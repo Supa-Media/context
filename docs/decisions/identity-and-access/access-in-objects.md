@@ -80,21 +80,20 @@ The object keeps the app's connection without a refresh-token index: that hash
 is of a value nobody was given, so the index could never be asked for, and
 writing it made a new object, for good, on every mint.
 
-Some grants stay decided by the control plane, never held by an object: the
-texting grants, and the ones the texting assistant's own scheduled turns run
-under. Each job grant is minted for one run after the same questions the
-texting grant asks (a linked phone that is not paused), and those answers live
-in the control plane. The
-set is `CONVEX_ONLY_CLIENTS` in Convex and `CONTROL_PLANE_CLIENTS` in the
-gateway, and a test holds the two equal: a client in one and not the other
-would be refused by the object and never written behind, or held by the object
-while the control plane still answers its token.
+The texting grants stay decided by the control plane, never held by an object
+(`NEVER_HELD_CLIENTS` in Convex, `NEVER_PUT` in the gateway): each is minted after
+questions the control plane answers (a linked phone that is not paused).
 
-Since 2026-12-31 a person object takes the grant of a scheduled turn (`personRows.js`
-`NEVER_PUT` keeps out only the texting ones), so the control plane can hand those
-over next; until it does, it still answers them. This is a step to one list of a
-person's workspaces instead of two: the copies went apart once, and a workspace on a
-Mac would not open on a phone.
+Since 2026-12-31 a scheduled turn's grant (a routine, a check-in, a night) is
+held by its person's object. The control plane still asks whether the run may
+start and writes its row; the object keeps the connection and the token names the
+object (`accessHandOff/jobMint.ts`). One the object does not take is revoked and
+never handed out; there is no second answer to fall back to. The control plane's
+copy of a person's connections carries neither kind (`CONVEX_ONLY_CLIENTS` in
+Convex, `CONTROL_PLANE_CLIENTS` in the gateway, held equal by a test), so a full
+copy never takes one away.
+This is a step to one list of a person's workspaces instead of two: the copies
+went apart once, and a workspace on a Mac would not open on a phone.
 
 ## Deleting an account or a workspace
 
