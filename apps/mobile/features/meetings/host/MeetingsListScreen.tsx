@@ -11,9 +11,9 @@ import { Button } from "../../design/components/Button";
 import { Icon } from "../../design/components/Icon";
 import { useColors } from "../../design/theme";
 import { layout, space } from "../../design/tokens";
-import { useTranscriptionConsentGate } from "../../recordings/useTranscriptionConsent";
 import type { MeetingsListScreen as Today } from "../MeetingsListScreen";
 import { meetingsApp } from "../meetingsApp";
+import { recordings } from "../recordings";
 import { MEETINGS_ROUTE, meetingHref } from "../route";
 import { useScheduledMeetings } from "../scheduled";
 import { openMacApp } from "../screensHost";
@@ -32,7 +32,7 @@ export function MeetingsListScreen({ upcoming, from = null }: ComponentProps<typ
   const { quickAction } = useOptionalLocalSearchParams<{ quickAction?: string | string[] }>();
   const { capture, status } = useMeetingsAnswer((state) => state.device());
   const running = useMeetingsAnswer((state) => state.live()?.id ?? null);
-  const consent = useTranscriptionConsentGate({ capture });
+  const consent = recordings.consent.useConsent({ capability: capture });
   const keys = useRef<{ start: () => void; join: (meeting: (typeof scheduled.meetings)[number]) => void }>(null);
 
   // The widget's press, once a visit: going back to the page must not open the microphone again.
@@ -73,14 +73,14 @@ export function MeetingsListScreen({ upcoming, from = null }: ComponentProps<typ
         hasPlace
         onClaimName={null}
         computer={null}
-        consent={consent.gate}
+        consent={consent.ask}
         asksToShare={NEVER}
         browser={null}
         onMacApp={openMacApp}
         onCall={(url: string) => void Linking.openURL(url).catch(() => {})}
         onShow={(id: string) => router.push(meetingHref(id))}
       />
-      {consent.sheet}
+      {consent.question}
       {readsNotes}
     </>
   );
