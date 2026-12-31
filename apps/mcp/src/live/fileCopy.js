@@ -25,6 +25,7 @@ import {
   readDocument as readCollaborationDocument,
   supported as collaborationSupported,
 } from "@context/collaboration";
+import { copyTexts } from "../apps/copyHooks.js";
 import { recordChange } from "../activity/record.js";
 import { isEncryptedNote } from "../encryption.js";
 import { inChatHome } from "../notes/chatHomeSeal.js";
@@ -113,6 +114,8 @@ export async function copyNote(store, caller, fromArg, toArg) {
     return refusal("defer");
   }
   if (text === null) return refusal("not_found");
+  // An app may give the copy an identity of its own (`apps/copyHooks.js`).
+  [text] = await copyTexts(store)([{ path: to, content: text }]);
   // The tier first, so the copy is never seen wider than its source for a moment (`write.js` does the same).
   if (judged.carry) await persistExactVisibility(store, to, "private", rules);
   const put = await store.put(to, text, { onlyIf: { absent: true }, tier: judged.tier });

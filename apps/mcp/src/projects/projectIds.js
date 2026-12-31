@@ -10,6 +10,8 @@
  *    left blank asks for one, in any note: the save fills it (Dev, 2026-12-07).
  *  - **An app save** (`stampProjectIdAfterSave`, from `/files/write`): the same, written just behind the save as its
  *    own merge, so the editor's next save keeps it (as `notes/dateStamp.js` stamps dates).
+ *  - **A copy** (`projectIdsForCopies`, from the app's Copy and Duplicate): a copied project gets a number of its own in
+ *    the same step, and the original keeps its own.
  *  - **The backfill** (`fillProjectIdsPage`, `manage` action `project_ids`): every project with no id, oldest first,
  *    the archive included. It writes one `id:` line into each and nothing else, and logs its count. Then a copy that
  *    holds another project's number gets its own, where it is certain which is the copy (`packages/projects/repeats.js`).
@@ -90,6 +92,15 @@ export async function nextProjectNumber(store, floor = 0) {
   return Number.isSafeInteger(answer?.n) && answer.n > 0 ? answer.n : null;
 }
 
+/** `count` numbers from one ask, fewer where fewer are free, none where the object does not answer. */
+async function nextProjectNumbers(store, count) {
+  if (typeof store?.objectFacts !== "function") return [];
+  const answer = await store.objectFacts({ ask: "projectIdNext", count, label: prefixOf(store) }).catch(() => null);
+  // An object from before `count` answers one number alone.
+  const numbers = Array.isArray(answer?.ns) ? answer.ns : [answer?.n];
+  return numbers.filter((n) => Number.isSafeInteger(n) && n > 0).slice(0, count);
+}
+
 /**
  * The note of the project whose id names the same number as `asked`, asked under any prefix, among this workspace's own
  * ids (its labels, `workspaceStore/projectIdFacts.js`), or null: when `asked` is no id,
@@ -127,6 +138,7 @@ function hostOf(store, isOn = always) {
     roots: () => projectRootsOf(store),
     noteFacts: (paths) => noteFacts(store, paths),
     next: (floor) => nextProjectNumber(store, floor),
+    nextOf: (count) => nextProjectNumbers(store, count),
     said: (event, fields) => said(store, event, fields),
     async read(path) {
       const current = await readCollaborationDocument(store, path);
@@ -142,6 +154,15 @@ function hostOf(store, isOn = always) {
 /** `write_note`'s text with the project's id kept or given, before it is stored. `storedBody` is the note now (null for a new note). */
 export function projectIdForWrite(store, path, content, storedBody, isOn = always) {
   return numbering.onWrite({ path, content, stored: storedBody }, hostOf(store, isOn));
+}
+
+/**
+ * What copies of notes are stored with (`[{path, content}]` → their texts), each project's copy under a number of its
+ * own. A workspace whose notes are not in its object has no counter, so its copies stay as they are.
+ */
+export async function projectIdsForCopies(store, notes, isOn = always) {
+  if (typeof store?.objectFacts !== "function") return notes.map(({ content }) => content);
+  return numbering.onCopy(notes, hostOf(store, isOn));
 }
 
 /**

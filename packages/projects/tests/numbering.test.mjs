@@ -195,3 +195,30 @@ test("each certain copy gets the next number once; what can't be told or written
   assert.deepEqual(await settle(short.host, 0), { renumbered: [], unsettled: [], more: true });
   assert.deepEqual(short.calls, []);
 });
+
+test("a copy gets numbers of its own in one ask, and none that brings no id of ours is touched", async () => {
+  const asked = [];
+  const nextOf = async (count) => (asked.push(count), Array.from({ length: count }, (_, i) => 7 + i));
+  const copy = (notes, over = {}) => numbering.onCopy(notes, hostWith({ nextOf, ...over }).host);
+  const notes = [
+    { path: PATH, content: numbered("SUPA-1") },
+    { path: "projects/menu/notes.md", content: "# Notes\n" },
+    { path: "projects/other/about.md", content: numbered("SUPA-2") },
+    { path: "inbox/ticket.md", content: numbered("ENG-42") },
+    { path: "inbox/sealed.md", content: "sealed SUPA-3" },
+    { path: "projects/plain/about.md", content: NOTE },
+  ];
+  const after = [numbered("SUPA-7"), "# Notes\n", numbered("SUPA-8"), numbered("ENG-42"), "sealed SUPA-3", NOTE];
+  assert.deepEqual(await copy(notes), after);
+  assert.deepEqual(asked, [2]);
+  assert.deepEqual(await copy(notes.slice(1, 2)), ["# Notes\n"]);
+  assert.deepEqual(asked, [2], "a copy with no project asks for nothing");
+  assert.deepEqual(await copy(notes, { isOn: async () => false, nextOf: () => assert.fail("a number was taken") }), notes.map(({ content }) => content));
+});
+
+test("a copy no number came for keeps no id, never the original's", async () => {
+  const notes = [{ path: PATH, content: numbered("SUPA-1") }, { path: "projects/other/about.md", content: numbered("SUPA-2") }];
+  const copy = (nextOf) => numbering.onCopy(notes, hostWith({ nextOf }).host);
+  assert.deepEqual(await copy(async () => { throw new Error("down"); }), [NOTE, NOTE]);
+  assert.deepEqual(await copy(async () => [9]), [numbered("SUPA-9"), NOTE]);
+});
