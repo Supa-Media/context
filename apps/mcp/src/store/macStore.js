@@ -64,6 +64,20 @@ export function macStore(mac, { actor }) {
       }
     },
 
+    /** The computer's own earlier saves. It tells them to nobody but its owner. */
+    async noteVersions(key) {
+      const node = await asked(() => mac.find(key));
+      if (node?.kind !== "note") return null;
+      const saves = await asked(() => mac.versions({ id: node.id }));
+      return {
+        // A move gives the note a new version and no new words, so its newest save is what it says now.
+        versions: saves.map(({ version, at, lines, characters }, place) => ({
+          etag: etagOf(place === 0 ? node : { id: node.id, version }), at, lines, characters, current: place === 0,
+          read: async () => (await asked(() => mac.versions({ id: node.id, revision: version }))).markdown,
+        })),
+      };
+    },
+
     async delete(key) {
       if (!isPlumbing(key)) throw new Error("nothing is deleted on a computer from here");
     },

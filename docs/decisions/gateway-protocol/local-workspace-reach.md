@@ -74,10 +74,10 @@ The older sockets, one for each reader, and the endpoint at `/mcp/device` are go
 
 ## What may be asked
 
-`list`, `find`, `read`, `history`, `query`, `create`, `save` and `move`, and how rows are drawn (`arrange`, `sort`,
+`list`, `find`, `read`, `history`, `versions`, `query`, `create`, `save` and `move`, and how rows are drawn (`arrange`, `sort`,
 `icon`, `looks`), checked before the Mac hears of them. There is
 no `delete` and no `reindex`: the app's Delete is a move to `trash`. A command is at most 1 MB. Anybody but the owner has
-`trash` as a command of its own, and no `history`, whose old versions may be from before a place was opened to them.
+`trash` as a command of its own, and no `history` or `versions`: old words may be from before a place was opened to them.
 A picture or another file crosses in pieces of 512 KB (`file_read`, `file_piece`, `file_keep`), so a big one is many small
 commands; keeping one needs write access, and the Mac checks its hash.
 
@@ -170,7 +170,9 @@ and, in two real browsers, `apps/mcp/test/browser/localCursors.mjs`.
 - Search finds words, not meaning, and searching every workspace at once names this one as not searched.
 - Comments from an AI app use the ordinary comment tool over `store/macStore.js`, the computer as the store every other
   workspace's tools run over; the tools here move onto it one by one. Context's own keys (`.context/`) are dropped there,
-  never kept in the cloud. Nobody is told of a comment yet, so `mention`, follow and mute are refused.
+  never kept in the cloud. A note's earlier versions are the computer's own (`engine/src/versions.rs`), listed, read
+  and restored by the ordinary tools for its owner alone; one saved before their times were kept, or that arrived from
+  elsewhere, has no time. Nobody is told of a comment yet, so `mention`, follow and mute are refused.
 - A note can't be moved between a Mac and the cloud in one step from an AI app, and a move does not rewrite links.
 - A connection whose *own* workspace is on a Mac is told to connect to a cloud one and name it.
 - A Mac with an older app has no such connection, and reads as one that hasn't connected yet. One that connects but is

@@ -29,6 +29,7 @@ import { toolCommentNote } from "./notes/comment.js";
 import { addsToBody, checkShape, partEdit, withoutBlankPart, writesPart } from "./notes/writePart.js";
 import { capBatch, capWhole } from "./notes/readCapped.js";
 import { cutPart, partArgsRefusal, wantsPart } from "./notes/readPart.js";
+import { toolListNoteVersions, toolReadNoteVersion, toolRestoreNoteVersion } from "./notes/versions.js";
 import { shrinkRefusal, takePartialEtags } from "./partialEtag.js";
 import { toolIsWriting } from "./registry.js";
 import { toolError, toolText } from "./results.js";
@@ -135,7 +136,47 @@ async function readAt(mac, value) {
   return node === null || node.kind !== "note" ? null : asRead(await mac.open(node.id));
 }
 
-async function readNote(mac, args, { fetchCap }) {
+/** One of the ordinary tools over the computer's notes. What the computer refused is thrown in its own terms. */
+async function overStore(mac, target, run) {
+  const store = macStore(mac, { actor: actorFor(target) });
+  const { rules, overrides } = await loadPrivacyState(store);
+  const answer = await run(store, "private", rules, overrides).catch((error) => {
+    if (store.landed === null) throw store.failure ?? error;
+    return null;
+  });
+  if (store.landed === null && store.failure !== null) throw store.failure;
+  return { answer, landed: store.landed, overrides };
+}
+
+const visibilityLine = (overrides, path) => `visibility: ${overrideFor(overrides, path)}`;
+
+/** A note's earlier saves, by the tools every workspace uses. */
+async function versionsOf(mac, target, run) {
+  // They may be from before the note was opened to anybody else, so the computer tells them to its owner alone.
+  if (mac.role !== "owner") refuse("only the owner can see or restore a note's earlier versions in a workspace kept on a computer. Nothing was changed.");
+  const versions = async (which) => await mac.ask({ op: "versions", ...which }).catch((error) => {
+    // An older app, a second owner whose computer it isn't, or a connection without the private notes: all one answer.
+    if (error instanceof MacSaidNo && error.code === "invalid_request") refuse("earlier versions are shown only to the person whose computer this is, over a connection that reaches their private notes, and need the newest Context app on that computer. Nothing was changed.");
+    throw error;
+  });
+  return await overStore({ ...mac, versions }, target, run);
+}
+
+async function restoreNote(mac, args, { target }) {
+  notePath(args.path);
+  if (args.comment !== undefined || args.insert !== undefined || args.properties !== undefined) return toolError("restore takes only path: leave the rest out.");
+  const { answer, landed, overrides } = await versionsOf(mac, target, (...over) => toolRestoreNoteVersion(...over, args));
+  if (landed === null) return answer;
+  return toolText([
+    `restored ${bareEtag(args.restore)} as a new version.`, `written: ${landed.path} (etag ${landed.etag})`, visibilityLine(overrides, landed.path),
+  ].join("\n"));
+}
+
+async function readNote(mac, args, { fetchCap, target }) {
+  if (args.versions === true || given(args.version)) {
+    const run = args.versions === true ? toolListNoteVersions : toolReadNoteVersion;
+    return (await versionsOf(mac, target, (...over) => run(...over, { ...args, path: pathIn(args.path) }))).answer;
+  }
   const tooMany = partArgsRefusal(args);
   if (tooMany) return toolError(tooMany);
   const read = await readAt(mac, args.path);
@@ -287,18 +328,10 @@ async function commentNote(mac, args, { target }) {
   const { action, mention } = args.comment ?? {};
   if (!COMMENTED_ON.includes(action)) refuse(`comment.action must be ${COMMENTED_ON.join(", ")} for a note on a computer. Following and muting don't work here yet.`);
   if (given(mention)) refuse("nobody is told about a comment on a note kept on a computer yet, so mention doesn't work here. Leave it out and tell them yourself.");
-  const store = macStore(mac, { actor: actorFor(target) });
-  const { rules, overrides } = await loadPrivacyState(store);
-  const answer = await toolCommentNote(store, "private", rules, overrides, args).catch((error) => {
-    if (store.landed === null) throw store.failure ?? error;
-    return null;
-  });
-  if (store.landed === null) {
-    if (store.failure !== null) throw store.failure;
-    return answer;
-  }
+  const { answer, landed, overrides } = await overStore(mac, target, (...over) => toolCommentNote(...over, args));
+  if (landed === null) return answer;
   // What the cloud says after a save (publishing, a form's answers file, a folder's statuses) isn't done here, so it isn't said.
-  const { path, etag } = store.landed;
+  const { path, etag } = landed;
   const said = answer?.isError === true ? "" : (answer?.content[0].text ?? "");
   const about = said.split("\n").filter((line) => line.startsWith("comment: "));
   return toolText([
@@ -309,6 +342,7 @@ async function commentNote(mac, args, { target }) {
 }
 
 async function writeNote(mac, raw, about) {
+  if (raw.restore !== undefined) return await restoreNote(mac, raw, about);
   if (raw.comment !== undefined) return await commentNote(mac, raw, about);
   const args = withoutBlankPart(raw);
   const path = notePath(args.path);
@@ -424,10 +458,10 @@ const TOOLS = {
   search_notes: { run: searchNotes, takes: ["query", "prefix"], ignores: ["boost", "asker_text"] },
   search: { run: searchForOpenAi, takes: ["query", "args"] },
   list_notes: { run: listNotes, takes: ["prefix"] },
-  read_note: { run: readNote, takes: ["path", "outline", "section", "lines", "full"] },
+  read_note: { run: readNote, takes: ["path", "outline", "section", "lines", "full", "versions", "version"] },
   read_notes: { run: readNotes, takes: ["paths"] },
   fetch: { run: fetchNote, takes: ["id"] },
-  write_note: { run: writeNote, takes: ["path", "content", "expected_etag", "expected_part_hash", "section", "edits", "insert", "properties", "replace", "comment", "summary"] },
+  write_note: { run: writeNote, takes: ["path", "content", "expected_etag", "expected_part_hash", "section", "edits", "insert", "properties", "replace", "comment", "summary", "restore"] },
   move_note: { run: (mac, args) => moveOne(mac, args, "note"), takes: ["source", "destination", "expected_source_etag", "kind", "dry_run"] },
   move_folder: { run: (mac, args) => moveOne(mac, args, "folder"), takes: ["source", "destination", "kind", "dry_run"] },
   move_notes: { run: (mac, args) => moveSeveral(mac, args, "note"), takes: ["moves", "dry_run"] },
@@ -435,7 +469,7 @@ const TOOLS = {
   archive_note: { run: archiveNote, takes: ["path", "expected_etag"] },
 };
 
-const WORKS = "orient, search, and reading, writing, commenting on, moving and archiving notes work here. Sharing, mail, forms, versions and other apps don't.";
+const WORKS = "orient, search, and reading, writing, commenting on, restoring, moving and archiving notes work here. Sharing, mail, forms and other apps don't.";
 
 const given = (value) => value !== undefined && value !== null && value !== false;
 

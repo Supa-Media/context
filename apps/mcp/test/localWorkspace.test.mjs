@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { surveyOtherContexts } from "../src/orient/workspaces.js";
 import { HostedOnMac, noStorageWords } from "../src/http/ownMac.js";
+import { validPersonCommand } from "../src/workspaceStore/ownMac.js";
 import { localWorld, NAME } from "./localWorld.mjs";
 
 const PLAN = "projects/plan/launch.md";
@@ -114,7 +115,6 @@ test("what a computer can't do is said, and nothing is asked of it", async () =>
     ["write", { action: "comment", path: PLAN, args: { action: "add", quote: "spring", text: "hi", mention: ["alex"] } }],
     ["write", { action: "remember", args: { fact: "x" } }],
     ["write", { action: "save", args: { path: PLAN, content: "x", visibility: "team" } }],
-    ["fetch", { id: PLAN, args: { versions: true } }],
   ]) {
     const answer = await w.tool(tool, args);
     assert.equal(answer.error, true);
@@ -122,6 +122,48 @@ test("what a computer can't do is said, and nothing is asked of it", async () =>
   }
   assert.match((await w.save({ path: ".context/x.md", content: "x" })).text, /invalid path/);
   assert.equal(w.mac.asked.length, before);
+});
+
+test("a note's earlier versions are listed, read and put back, by its owner alone", async () => {
+  const w = await world();
+  await w.save({ path: PLAN, edits: [{ old: "spring", new: "autumn" }] });
+  const list = await w.fetch(PLAN, { versions: true });
+  assert.equal(list.error, false, list.text);
+  assert.match(list.text, /versions: 2, newest first/);
+  const [now, first] = [...list.text.matchAll(/^- (\S+) · .* · (\d+) lines · \d+ characters( · current)?$/gm)];
+  assert.deepEqual([now[2], now[3], first[2], first[3]], ["7", " · current", "7", undefined]);
+  const read = await w.fetch(PLAN, { version: first[1] });
+  assert.ok(read.text.endsWith(TEXT), read.text);
+  assert.match((await w.fetch(PLAN, { version: "nope-9" })).text, /no such version/);
+  assert.match((await w.save({ path: PLAN, restore: now[1] })).text, /current version: nothing to restore/);
+  const put = await w.save({ path: PLAN, restore: first[1] });
+  assert.equal(put.error, false, put.text);
+  assert.match(put.text, /^restored \S+-1 as a new version\.\nwritten: projects\/plan\/launch\.md \(etag @studio\S*-3\)/);
+  assert.ok((await w.fetch(PLAN)).text.endsWith(TEXT));
+  assert.match((await w.save({ path: PLAN, restore: first[1], content: "x" })).text, /restore takes only path/);
+  // A move is a new version with no new words.
+  await w.move({ source: PLAN, destination: "projects/plan/later.md" });
+  const etag = etagIn(await w.fetch("projects/plan/later.md"));
+  assert.match((await w.fetch("projects/plan/later.md", { versions: true })).text, /-4 · .* · current\n/);
+  assert.ok((await w.fetch("projects/plan/later.md", { version: etag })).text.endsWith(TEXT));
+  await w.move({ source: "projects/plan/later.md", destination: PLAN });
+  // An editor's read may open the note, and its old words may be from before it was open to them.
+  const { id } = w.mac.asked.find(({ command }) => command.op === "versions").command;
+  const before = w.mac.asked.length;
+  for (const call of [["fetch", { id: PLAN, args: { versions: true } }], ["fetch", { id: PLAN, args: { version: first[1] } }], ["write", { action: "save", args: { path: PLAN, restore: first[1] } }]]) {
+    const refused = await w.tool(call[0], call[1], "editor");
+    assert.equal(refused.error, true);
+    assert.match(refused.text, /only the owner/);
+  }
+  assert.equal(w.mac.asked.length, before);
+  assert.equal(validPersonCommand({ op: "versions", id }), false);
+  // An app from before this refuses the command.
+  const { localNotes } = w.mac;
+  w.mac.localNotes = async (space, command) => (command.op === "versions" ? { ok: false, status: 400 } : await localNotes(space, command));
+  assert.match((await w.fetch(PLAN, { versions: true })).text, /newest Context app/);
+  // What the computer says of the save is told as that, not as an old app.
+  w.mac.localNotes = async (space, command) => (command.op === "save" ? { ok: false, status: 400 } : await localNotes(space, command));
+  assert.match((await w.save({ path: PLAN, restore: first[1].replace(/-1$/, "-2") })).text, /properties at the top/);
 });
 
 test("a comment is added, answered, resolved and taken back as anywhere, and its people's edits are kept", async () => {
