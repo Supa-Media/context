@@ -226,7 +226,9 @@ test("a trashed copy is not a second project, and a copy outside the projects fo
     const { path, ...row } = w.store.rows.byPath(about("orbit"));
     w.store.rows.put([{ ...row, id: "f-old", noteId: "0199a000-0000-7000-8000-00000000ffff", storageKey: "notes/0199a000-0000-7000-8000-00000000ffff.md", path: ".context/old-copies/1/orbit.md", at: 3 }]);
     await w.store.objects.put("notes/0199a000-0000-7000-8000-00000000ffff.md", project("Orbit", "id: ALICE-1"));
+    await turn(false);
     await does("/files/copy", { from: about("orbit"), to: "areas/orbit-copy.md" });
+    await turn(true);
     assert.match((await number({ dry_run: true })).text, /A full run also looks at project ids held outside the projects folders\.$/);
     assert.match((await number()).text, /left as they are.*: ALICE-1 by areas\/orbit-copy\.md and projects\/orbit\/about\.md\./);
     for (const path of [about("orbit"), "areas/orbit-copy.md"]) assert.equal(idIn(await w.read(path)), "ALICE-1");
@@ -243,7 +245,10 @@ test("a project trashed and written again never loses its number to an older cop
   inSwitched({}, async (w) => {
     const { turn, does, number } = hands(w);
     await w.write({ path: about("real"), content: project("Real") });
+    // Copied the time before last that Projects was off: with it on, a copy gets a number of its own.
+    await turn(false);
     await does("/files/copy", { from: about("real"), to: about("oldcopy") });
+    await turn(true);
     await turn(false);
     await does("/files/trash", { path: about("real") });
     await w.write({ path: about("real"), content: project("Real", "id: ALICE-1\nstatus: to do") });

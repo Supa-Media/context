@@ -19,6 +19,7 @@ import { SCOPE_READ, SCOPE_WRITE } from "./consentScopes";
 import { recordAudit } from "./audit";
 import { phoneSignInPaused } from "./emailProof";
 import { ensureGroupClient } from "./textGroupClient";
+import { textTokensAfter } from "./groupTexter";
 import { keepEarlierToken } from "./controlPlane/earlierTokens";
 import { ensureChatHome, chatHomeOf } from "./textGroupHome";
 import { chatPerson, handleOf, linkedUser } from "./textGroupAccounts";
@@ -164,6 +165,7 @@ export async function homeOnlyTurn(
       reachGuests: own?.guests ?? reachGuests,
       tagger: senderUser,
       guestPhone: senderUser === null ? args.sender : undefined,
+      ownText: senderUser !== null && args.routine !== true,
       hashedAccessToken: args.hashedAccessToken,
       hashedRefreshToken: args.hashedRefreshToken,
       expiresAt: args.expiresAt,
@@ -232,6 +234,8 @@ async function mintHomeOnlyGrant(
     reachGuests: string[];
     tagger: Id<"users"> | null;
     guestPhone?: string;
+    /** An account holder's own text started this turn, not a routine, a report or a guest (`groupTexter.ts`). */
+    ownText: boolean;
     hashedAccessToken: string;
     hashedRefreshToken: string;
     expiresAt: number;
@@ -258,6 +262,7 @@ async function mintHomeOnlyGrant(
     ...(input.tagger === null ? {} : { taggerId: input.tagger, ownTagToken: input.hashedAccessToken, ...(input.present.length > 0 ? { ownTagPresent: input.present } : {}) }),
     ...(input.guestPhone === undefined ? {} : { guestPhone: input.guestPhone }),
   };
+  const ownToken = input.ownText ? input.hashedAccessToken : null;
   const token = {
     scopes,
     texGroup,
@@ -283,10 +288,10 @@ async function mintHomeOnlyGrant(
       grant.texGroup.guestPhone === input.guestPhone,
   );
   if (reusable === undefined) {
-    await ctx.db.insert("oauthGrants", { workspaceId: input.pinned._id, userId: input.holder, clientId: TEXTS_GROUP_CLIENT_ID, ...token, status: "active", createdAt: Date.now() });
+    await ctx.db.insert("oauthGrants", { workspaceId: input.pinned._id, userId: input.holder, clientId: TEXTS_GROUP_CLIENT_ID, ...token, texGroup: { ...texGroup, ...textTokensAfter(undefined, ownToken) }, status: "active", createdAt: Date.now() });
   } else {
     await keepEarlierToken(ctx, reusable);
-    await ctx.db.patch(reusable._id, token);
+    await ctx.db.patch(reusable._id, { ...token, texGroup: { ...texGroup, ...textTokensAfter(reusable.texGroup, ownToken) } });
   }
   // Set once, or again when the one it named has no account left (`stillAnAccount`). The precondition is asked here
   // rather than left to the caller's derivation: this field decides who pays and whose grant reaches the chat's

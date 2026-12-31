@@ -108,6 +108,25 @@ export function projectNumbering(shape) {
   }
 
   /**
+   * What each of `notes` (`[{path, content}]`, a copy's own path and its source's text) is stored with. A copy is another
+   * project: where Projects `isOn`, one that brings a project's id gets a number of its own, all asked for at once. Where
+   * no number comes, the copy keeps no id rather than the original's; in a projects folder its next save numbers it.
+   */
+  async function onCopy(notes, host) {
+    const contents = notes.map(({ content }) => content);
+    const copied = notes.flatMap(({ path, content }, at) =>
+      typeof content === "string" && !shape.sealed(content) && shape.projectIdIn(content) !== null && bringsId(path, content, host.label) ? [at] : []);
+    if (copied.length === 0 || !(await host.isOn())) return contents;
+    const numbers = await host.nextOf(copied.length).catch(() => []);
+    copied.forEach((at, turn) => {
+      const id = numbers[turn] === undefined ? null : shape.formatProjectId(host.label, numbers[turn]);
+      contents[at] = withId(contents[at], id) ?? contents[at];
+    });
+    host.said("project_id_given", { by: "copy", projects: copied.length, numbered: Math.min(numbers.length, copied.length) });
+    return contents;
+  }
+
+  /**
    * What an app save already stored as `text` still needs: null for nothing, else what `stamp` finishes. Reads nothing,
    * so most saves end here. `before` is the note's text before the save (null for a new note).
    */
@@ -259,5 +278,5 @@ export function projectNumbering(shape) {
     return done;
   }
 
-  return Object.freeze({ onWrite, afterSave, stamp, fill, settle });
+  return Object.freeze({ onWrite, onCopy, afterSave, stamp, fill, settle });
 }

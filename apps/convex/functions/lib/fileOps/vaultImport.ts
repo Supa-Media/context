@@ -10,6 +10,7 @@ import { canSee } from "../privacy";
 import { type Clearance } from "../clearance";
 import { type FileStore } from "./store";
 import { FileOpError, notFound } from "./errors";
+import { pasteImageLeaf, writeImage } from "./images";
 import { requirePath } from "./paths";
 import { loadPrivacyState } from "./privacyState";
 import { assertWritablePath } from "./writing";
@@ -33,6 +34,8 @@ export interface VaultImportFile {
   path: string;
   bytes: Uint8Array;
   contentType: string;
+  /** A picture a note in the folder names: stored as a paste is, under a name taken from its bytes, never at `path`. */
+  picture?: true;
 }
 
 export interface VaultImportResult {
@@ -89,6 +92,18 @@ export async function importVaultFiles(
   let bytesCreated = 0;
 
   for (const file of options.files) {
+    if (file.picture === true) {
+      const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new Uint8Array(file.bytes)));
+      const hash = Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("");
+      const { key } = await writeImage(store, {
+        leaf: pasteImageLeaf({ hash, contentType: file.contentType }),
+        bytes: file.bytes,
+        contentType: file.contentType,
+      });
+      created.push(key);
+      bytesCreated += file.bytes.byteLength;
+      continue;
+    }
     const path = requirePath(file.path);
     assertWritablePath(path);
     if (path.split("/").some((segment) => segment.startsWith("."))) {

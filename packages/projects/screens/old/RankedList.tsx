@@ -21,7 +21,7 @@
  * place of the mock's Updated: Dev2, 2026-12-26) and Links (the pull requests the project's `prs:` line names).
  */
 
-import { areaTag, assigneeOf, baseName, ownerLabel, ownersOf, priorityOf, priorityWord, type Face, type FileEntry, type FolderItem, type FolderListSource, type OwnerWords } from "@context/sdk/folder";
+import { assigneeOf, baseName, ownerLabel, ownersOf, priorityOf, priorityWord, type Face, type FileEntry, type FolderItem, type FolderListSource, type OwnerWords } from "@context/sdk/folder";
 import { FolderRow, GroupHead, useCardDrag, useColumnDrop, useRowDrop } from "@context/sdk/folder/parts";
 import { RowStep } from "./RowStep";
 import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
@@ -52,9 +52,7 @@ import {
   foldLowPriorities,
   formatStatusLabel,
   groupProjects,
-  healthOf,
   inQuick,
-  NO_AREA,
   NO_FILTER,
   PRIORITY_GROUPS,
   priorityKey,
@@ -68,32 +66,10 @@ import {
 import { useDerivedProjectItems } from "../logic/useDerivedProjectItems";
 import { planGroupDrop, runGroupDrop } from "../logic/dropPlans";
 import { prUrl, type PrWritten } from "../logic/prState";
-import { COLUMNS, MID_NAME_MIN, RANKED_COLUMNS, RankedLinks, RankedTrail, type ListDensity } from "./RankedTrail";
+import { RankedLinks, RankedTrail } from "./RankedTrail";
+import { densityOf, MID_NAME_MIN, NARROW_BELOW, RANKED_COLUMNS, sortedItems, STATUS_MAX, writeOf, type ListDensity } from "../logic/projectList";
 import { useCardLifecycle } from "../logic/cardLifecycle";
 import { healthWordsOf } from "../logic/healthWords";
-
-/** Under this many pixels a page is narrow: a phone's List, and a row's panel opens in place of it. */
-export const NARROW_BELOW = 880;
-/**
- * The List draws by its own width, not the page's (Dev2, 2026-12-07: with the panel open in a laptop window the
- * names were squeezed to nothing and "12 PRs" ran past the panel's rule): from `WIDE_FROM` the mock's full table,
- * from `MID_FROM` a row of priority, name, health words and the owner's and assignee's faces, and under it the phone's row.
- */
-export const WIDE_FROM = 760;
-export const MID_FROM = 520;
-export type { ListDensity };
-export function densityOf(width: number): ListDensity {
-  return width >= WIDE_FROM ? "wide" : width >= MID_FROM ? "mid" : "narrow";
-}
-/** A name's width at its widest; longer names wrap or are cut. */
-export const NAME_WIDTH = 360;
-/** The widest a row's status word is drawn. */
-export const STATUS_MAX = 160;
-export { COLUMNS };
-/** A wide page's List keeps this much: its priority and name, and the columns after it. */
-export const RANKED_WIDTH = NAME_WIDTH + 620;
-/** The panel beside the ranked List: the mock's narrow detail column, so the table keeps its columns. */
-export const RANKED_PANEL_WIDTH = 380;
 
 const GROUP_WORDS: Record<ProjectGroupBy, string> = { priority: "Priority", status: "Status", owner: "Owner", area: "Area" };
 const MENU_TITLES = { filter: "Filter", group: "Group" } as const;
@@ -363,37 +339,6 @@ export function RankedList(props: RankedListProps) {
 /** A phone's rows are the app's list; a table's rows draw their own lines. */
 function RowsBox({ phone, children }: { phone: boolean; children: ReactNode }) {
   return phone ? <ListGroup>{children}</ListGroup> : children;
-}
-
-const HEALTH_ORDER = { crit: 0, warn: 1, ok: 2 } as const;
-
-/** A group's projects by the column that was pressed; without one, in the list's own order. A project with nothing in that column comes last. */
-export function sortedItems(items: readonly FolderItem[], sorted: Sorted | null, now: number): readonly FolderItem[] {
-  if (sorted === null) return items;
-  const of = (item: FolderItem): string | number | null =>
-    sorted.key === "name"
-      ? projectName(item).toLowerCase()
-      : sorted.key === "owner"
-        ? (ownersOf(item.properties)[0]?.toLowerCase() ?? null)
-        : sorted.key === "assignee"
-          ? (assigneeOf(item.properties)?.toLowerCase() ?? null)
-          : HEALTH_ORDER[healthOf(item, now).tone];
-  const way = sorted.dir === "asc" ? 1 : -1;
-  return [...items].sort((a, b) => {
-    const x = of(a);
-    const y = of(b);
-    if (x === null || y === null) return x === y ? 0 : x === null ? 1 : -1;
-    return way * (typeof x === "string" && typeof y === "string" ? x.localeCompare(y) : Number(x) - Number(y));
-  });
-}
-
-/** The write a field change makes for a group: its status word, its owner, or its area folder; null to clear. */
-function writeOf(group: ProjectGroup<FolderItem>, by: ProjectGroupBy): string | null {
-  if (by === "priority") return group.key === "none" ? null : group.key;
-  if (by === "status") return group.key === "" ? null : group.key;
-  if (by === "owner") return group.key === "" ? null : group.label;
-  if (group.label === NO_AREA) return null;
-  return areaTag(group.items[0]?.properties ?? {}, null)?.folder ?? null;
 }
 
 /** A row the listing does not hold (a note read ahead of the listing): drawn as a plain note or folder. */

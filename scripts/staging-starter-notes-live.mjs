@@ -308,7 +308,9 @@ async function walkImport(ws) {
     const all = await page.getByText("4 files uploaded", { exact: true }).isVisible().catch(() => false);
     check("6 every file in it lands", all, all ? "" : "some were skipped");
     const note = await read(ws.convex, ws.workspaceId, `Imports/${EXPORT}/notes/Kitchen remodel.md`);
-    check("6 an imported note keeps its words", note !== null && body(note.text) === body(KITCHEN), note === null ? "missing" : body(note.text) === body(KITCHEN) ? "" : "changed");
+    // Its picture is stored like a pasted one, so the embed names the stored copy. Nothing else may change.
+    const kept = note !== null && body(note.text).replace(/\(paste-[0-9a-f]{16}\.[a-z]+\)/, "(../attachments/plan.png)") === body(KITCHEN);
+    check("6 an imported note keeps its words", kept, note === null ? "missing" : kept ? "" : "changed");
     await open(`Imports/${EXPORT}/collections/Home.md`);
     await shoot("5-index");
     await page.getByText("Kitchen remodel", { exact: true }).last().click();
@@ -316,8 +318,9 @@ async function walkImport(ws) {
     await pause(4000);
     await shoot("6-note");
     check("6 a link in an imported index opens its note", followed, followed ? "" : "the note never opened");
-    await open(`Imports/${EXPORT}/attachments/plan.png`);
+    const drawn = await page.waitForFunction(() => [...document.querySelectorAll(".cm-lp-images img")].some((img) => img.naturalWidth > 0), null, { timeout: 20_000 }).then(() => true, () => false);
     await shoot("7-picture");
+    check("6 an imported note's picture is drawn", drawn, drawn ? "" : "no picture on the page");
   } finally {
     await browser.close();
   }

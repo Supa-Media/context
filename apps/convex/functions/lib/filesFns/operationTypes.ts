@@ -143,7 +143,7 @@ export type FileOperation =
   | { kind: "write"; path: string; text: string; expectedEtag?: string; pressedAt?: number; sentPath?: string; onlyCurrent?: true; expectedNoteId?: string }
   | {
       kind: "importVault";
-      files: Array<{ path: string; bytes: ArrayBuffer; contentType: string }>;
+      files: Array<{ path: string; bytes: ArrayBuffer; contentType: string; picture?: true }>;
     }
   | { kind: "clearVault"; countOnly: boolean }
   /**
@@ -157,13 +157,13 @@ export type FileOperation =
   /** Undo of a new folder, only while it holds nothing but its placeholder (`removeNewFolder`). */
   | { kind: "removeNewFolder"; path: string }
   | { kind: "move"; from: string; to: string; expectedEtag?: string; followHeading?: boolean }
-  | { kind: "copy"; from: string; to: string; intoShared?: boolean }
+  | { kind: "copy"; from: string; to: string; intoShared?: boolean; workspaceSlug?: string }
   | { kind: "folderPaths" }
   | { kind: "contextMoveExport"; from: string; to: string; skip: string[] }
   | { kind: "contextMoveImport"; objects: ContextMoveObject[]; root?: string }
   | { kind: "contextMoveDelete"; sources: Array<{ path: string; etag: string }> }
   | { kind: "contextMoveFinish"; from: string; survivors: string[] }
-  | { kind: "duplicate"; path: string; intoShared?: boolean }
+  | { kind: "duplicate"; path: string; intoShared?: boolean; workspaceSlug?: string }
   | { kind: "archive"; path: string; expectedEtag?: string }
   /** The one-time tidy of Archive's date folders into its matching places (`fileOps/archiving.ts`); owner only. */
   | { kind: "archiveTidy" }

@@ -11,6 +11,8 @@ export interface PlannedVaultFile extends PickedVaultFile {
   /** Path inside the selected vault, which is also the bucket key. */
   path: string;
   contentType: string;
+  /** The name this picture is stored under, when a note names it (`vaultPictures.ts`); it lands there, not at `path`. */
+  leaf?: string;
 }
 
 export interface VaultPlan {
@@ -110,10 +112,13 @@ export function vaultPlanForStrategy(plan: VaultPlan, strategy: VaultImportStrat
     ...plan,
     // A browser may enumerate the same directory in a different order after a
     // reload. Stable ordering is what makes completed batch 12 mean the same
-    // files when that local vault is selected again.
+    // files when that local vault is selected again. Pictures go first: a note
+    // that lands is never waiting for a picture an interruption left behind.
     files: plan.files
       .map((file) => strategy === "folder" ? { ...file, path: `${prefix}/${file.path}` } : file)
-      .sort((left, right) => left.path < right.path ? -1 : left.path > right.path ? 1 : 0),
+      .sort((left, right) =>
+        Number(left.leaf === undefined) - Number(right.leaf === undefined) ||
+        (left.path < right.path ? -1 : left.path > right.path ? 1 : 0)),
   };
 }
 
@@ -126,7 +131,7 @@ export function vaultFingerprint(plan: VaultPlan, strategy: VaultImportStrategy)
   const manifest = [
     strategy,
     ...plan.files
-      .map((file) => `${file.path}\u0000${file.size}\u0000${file.contentType}`)
+      .map((file) => `${file.path}\u0000${file.size}\u0000${file.contentType}${file.leaf === undefined ? "" : `\u0000${file.leaf}`}`)
       .sort((left, right) => left.localeCompare(right)),
   ].join("\u0001");
   // Two independent 32-bit passes keep this synchronous on every supported
