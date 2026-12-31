@@ -1,4 +1,4 @@
-import { safeNotePath } from "@context/shared/src/notePath";
+import { safeNotePath } from "../../shared/src/notePath";
 
 /** Where a meeting's note is going. */
 export type MeetingDestination =

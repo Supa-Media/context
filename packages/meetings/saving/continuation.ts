@@ -1,5 +1,5 @@
-import { isNotePath } from "@context/shared/src/fileKinds.cjs";
-import { safeNotePath } from "@context/shared/src/notePath";
+import { isNotePath } from "../../shared/src/fileKinds.cjs";
+import { safeNotePath } from "../../shared/src/notePath";
 import { isMeetingId } from "../src/protocol.js";
 
 /**

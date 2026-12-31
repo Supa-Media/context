@@ -712,9 +712,6 @@ importers:
       '@context/sdk':
         specifier: workspace:*
         version: link:../sdk
-      '@context/shared':
-        specifier: workspace:*
-        version: link:../shared
       react:
         specifier: 19.1.0
         version: 19.1.0

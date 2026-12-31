@@ -26,8 +26,7 @@
     "./tasks": "./src/tasks.js"
   },
   "dependencies": {
-    "@context/recordings": "workspace:*",
-    "@context/shared": "workspace:*"
+    "@context/recordings": "workspace:*"
   },
   "peerDependencies": {
     "react": "19.1.0",
