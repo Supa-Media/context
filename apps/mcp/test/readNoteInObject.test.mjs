@@ -18,7 +18,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { readDocument, replaceText } from "@context/collaboration";
+import { readDocument, replaceText, tombstoneDocument } from "@context/collaboration";
 import { texObjects } from "../src/texStore/objects.js";
 import { texBucket } from "../src/texStore/wire.js";
 import { R2Store } from "../src/store/r2.js";
@@ -347,4 +347,16 @@ test("a peek writes nothing: a save cut off between its two writes is left for a
   const finished = await serveCollabRead(store, { path: PATH, byPath: true });
   assert.match(finished.markdown.text, /draft: true/);
   assert.ok(finished.writes.length > 0);
+});
+
+test("a peek removes nothing: a delete cut off before the note went is left for a read that can finish it", async () => {
+  const { store } = objectSide();
+  await store.objects.put(KEY, "# Plan\n\nOne\n");
+  const engine = engineStore(store.objects, { path: PATH, key: KEY, noteId: NOTE_ID });
+  await readDocument(engine.store, PATH);
+  engine.store.capabilities = { ...engine.store.capabilities, conditionalDelete: true };
+  engine.store.delete = async () => { throw new Error("cut off"); };
+  await assert.rejects(tombstoneDocument(engine.store, PATH));
+  assert.equal((await serveCollabRead(store, { path: PATH, byPath: true, peek: true })).reason, "unfinished");
+  assert.ok(store.objects.get(KEY), "the note is still there");
 });

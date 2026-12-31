@@ -128,9 +128,28 @@ type ObjectClient = NonNullable<ReturnType<typeof consoleWorkspaceClient>>;
  * What the object says of one website note, with every question asked at once: a visitor waits on this. The note is
  * asked for under the site's usual folder before anybody has said where that folder is; its answer counts only once the
  * object said that is the folder and its rules let the publication clearance see the note. `null` for anything else,
- * which says nothing about the note: ask the long way.
+ * which says nothing about the note, and for an answer later than `limitMs`: ask the long way. A workspace whose owner
+ * disconnected its storage is no answer either, as the long way refuses it.
  */
 async function noteAtOnce<Answer>(
+  ctx: ActionCtx,
+  workspaceId: Id<"workspaces">,
+  path: string,
+  limitMs: number,
+  ask: (client: ObjectClient) => Promise<Answer>,
+): Promise<Answer | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), limitMs);
+  });
+  try {
+    return await Promise.race([judgedNote(ctx, workspaceId, path, limitMs, ask), late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function judgedNote<Answer>(
   ctx: ActionCtx,
   workspaceId: Id<"workspaces">,
   path: string,
@@ -140,13 +159,14 @@ async function noteAtOnce<Answer>(
   try {
     const client = consoleWorkspaceClient(ctx, workspaceId, { caller: "website", timeoutMs });
     if (client === null || !namesWebsite(path)) return null;
-    const [inObject, root, authority, answer] = await Promise.all([
+    const [inObject, bound, root, authority, answer] = await Promise.all([
       onObject(ctx, workspaceId),
+      ctx.runQuery(internal.functions.nodes.bound, { workspaceId }),
       objectCarry(ctx, workspaceId, [DEFAULT_WEBSITE_ROOT], client),
       storePrivacyAuthority(ctx, workspaceId),
       ask(client),
     ]);
-    if (!inObject || root[0] !== DEFAULT_WEBSITE_ROOT) return null;
+    if (!inObject || !bound || root[0] !== DEFAULT_WEBSITE_ROOT) return null;
     const { rules, overrides } = await mirrorRules(mirrorOfHeld(authority.rules));
     return canSee(path, "team", rules, overrides, new Set()) ? answer : null;
   } catch {
