@@ -51,7 +51,7 @@
 import { ReadLimit } from "../../workspaceStore/readLimit.js";
 import { PROJECT_PAGE, PROJECT_BYTES, projectSize } from "../limits.js";
 import { projectHealth, projectIndexMode, projectParity } from "./projectIndex.js";
-import { areaKey } from "../../lists/areaKey.js";
+import { areaKey } from "../../../../../packages/shared/src/plainWords.cjs";
 import { lifecycleCandidatesOf } from "./projectSheets.js";
 import { frontNoteOf, isProjectId, placeIsProject, projectIdLabel, projectIdNumber, projectPlace, projectRoots, PROJECT_ID_KEY } from "../projectPaths.js";
 

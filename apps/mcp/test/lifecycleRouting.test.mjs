@@ -108,7 +108,7 @@ test("saving failed verification retires approval asks and sends the builder the
 });
 
 test("deferral also suspends deadline alerts", async () => {
-  const { isResting } = await import("../src/projects/object/projectSteps.js");
+  const { isResting } = await import("../src/projects/rules.js");
   assert.equal(isResting("Deferred"), true);
   assert.equal(isResting("in progress"), false);
 });

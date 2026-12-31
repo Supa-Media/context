@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { routingSnapshot } from "../src/projects/routingSnapshot.js";
+import { routingSnapshot } from "../rules/routingSnapshot.js";
 
 test("routing snapshot follows lifecycle current steps, approvals and parked holds", () => {
   const csv =

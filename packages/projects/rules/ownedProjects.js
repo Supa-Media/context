@@ -9,7 +9,7 @@
  *   - **Not finished.** Any status outside the Done group (`lists/statuses.js` `KNOWN_WORDS.done`: done, finished,
  *     shipped, cancelled, archived…), so a paused or backlog project still shows, marked so. No status shows as none.
  *   - **Next due.** The earliest of the `due:` front matter line, the first dated timeline step after the project's
- *     last update (`projectSteps.js` `nextStepAfter`), and its soonest due open lifecycle step (`lifecycle.csv`, as
+ *     last update (`projectTimeline.js` `nextStepAfter`), and its soonest due open lifecycle step (`lifecycle.csv`, as
  *     the lifecycle watch keeps it), each read in Eastern Time; overdue when it has passed.
  *   - **One holder.** A project's `assignee:` line names the one bot or person who holds it now (Dev2, 2026-12-17: "every
  *     project should have 1 person its currently assigned to"). The assignee sees it as theirs to act on, even when it
@@ -34,11 +34,9 @@
  *     due field, since a timeline or lifecycle deadline may belong to another step.
  */
 
-import { isFinished } from "../../lists/finishedStatus.js";
-import { foldStatus } from "../../lists/statuses.js";
-import { namesIn, shortWords } from "../../../../../packages/shared/src/plainWords.cjs";
-import { HELD_UNTIL } from "../../orient/heldWork.js";
-import { PROJECT_ZONE, isResting, nextStepAfter, parseDue, projectSteps } from "./projectSteps.js";
+import { namesIn, shortWords } from "../../shared/src/plainWords.cjs";
+import { foldStatus, HELD_UNTIL, isFinished } from "../../shared/src/workWords.cjs";
+import { PROJECT_ZONE, isResting, nextStepAfter, parseDue, projectSteps } from "./projectTimeline.js";
 
 /** Projects one check-in lists at most. */
 export const MAX_OWNED = 40;

@@ -1,6 +1,6 @@
 /** Read-only routing view of the lifecycle steps open in a project sheet. */
-import { parseCsvRecords } from "../../../../packages/shared/src/sheetCsv.cjs";
-import { currentSteps, isFailedVerification, lifecycleSteps } from "./object/lifecycleAsks.js";
+import { parseCsvRecords } from "../../shared/src/sheetCsv.cjs";
+import { currentSteps, isFailedVerification, lifecycleSteps } from "./lifecycleSteps.js";
 
 /**
  * Return the currently open lifecycle steps and the people still awaited.

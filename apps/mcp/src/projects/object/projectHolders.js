@@ -16,7 +16,7 @@ import areaBots from "../../../../../packages/shared/src/areaBots.cjs";
 import { DEFAULT_PROJECT_ROOTS, projectPlace } from "../projectPaths.js";
 import { propsOf } from "../../workspaceStore/commentReach.js";
 import { obligationId } from "../../workspaceStore/obligations.js";
-import { assigneeOf, isFinished } from "./ownedProjects.js";
+import { assigneeOf, isFinished } from "../../../../../packages/projects/rules/ownedProjects.js";
 
 const { mailJoinName } = areaBots;
 

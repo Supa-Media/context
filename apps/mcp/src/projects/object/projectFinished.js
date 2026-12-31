@@ -15,7 +15,8 @@
  */
 
 import { namesIn, shortWords } from "../../../../../packages/shared/src/plainWords.cjs";
-import { isFinished } from "./ownedProjects.js";
+import { isFinished } from "../../../../../packages/projects/rules/ownedProjects.js";
+import { finishedAsk } from "../../../../../packages/projects/rules/standingStill.js";
 import { FINISHED, prepareFinishes } from "./projectAsks.js";
 import { botNamed, reachedPerson } from "./projectHandoff.js";
 
@@ -24,10 +25,6 @@ const MAX_SHOWN = 10;
 
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 const said = (value) => (Array.isArray(value) ? value.join(", ") : value === null || value === undefined ? "" : String(value)).trim();
-
-/** What the bot that asked for it is told. */
-export const finishedAsk = (by, status) =>
-  `${by} marked this ${shortWords(status, 60)}, and you asked for it. Look at what was made. If it is what you asked for, add accepted: with your name to its about.md. If not, set status back to in progress, assignee to ${by} and ask to what is missing.`;
 
 /**
  * `{saved, rowsFor}` over the object's SQL.

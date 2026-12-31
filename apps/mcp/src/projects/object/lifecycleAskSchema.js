@@ -20,3 +20,8 @@ export function addNoteColumns(db) {
   const files = new Set(all(db.exec("PRAGMA table_info(ws_lifecycle_files)")).map((column) => column.name));
   if (!files.has("mode")) db.exec("ALTER TABLE ws_lifecycle_files ADD COLUMN mode TEXT NOT NULL DEFAULT ''");
 }
+
+/** When each project's page was last saved here (`projectStalls.js` writes it; its row in `projectIndex.js` reads it). */
+export const PROJECT_SAVES = "CREATE TABLE IF NOT EXISTS ws_project_saves (note_id TEXT PRIMARY KEY, at INTEGER NOT NULL)";
+/** Open lifecycle steps by their sheet's path (`lifecycleAsks.js`), as a project's row and a check-in look them up. */
+export const ASKS_BY_SHEET = "CREATE INDEX IF NOT EXISTS ws_lifecycle_asks_path ON ws_lifecycle_asks (path)";

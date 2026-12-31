@@ -23,7 +23,7 @@
 
 import botRunner from "../../../../../packages/shared/src/botRunner.cjs";
 import { propsOf } from "../../workspaceStore/commentReach.js";
-import { LIMIT_MS } from "./projectLimits.js";
+import { LIMIT_MS } from "../../../../../packages/projects/rules/standingStill.js";
 import { movable, notFree, workWakeOn } from "../../workspaceStore/workWake.js";
 
 const { runSettings } = botRunner;
