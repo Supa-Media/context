@@ -1,31 +1,6 @@
 /**
- * Creating a **workspace**, as a state machine.
- *
- * This is the first run for a shared context, and it is deliberately not the
- * same flow as `features/onboarding` even though four of its five screens
- * rhyme. Three differences make one flow serving both a worse flow for each:
- *
- *  1. **A workspace is not the thing you are only allowed one of.** Onboarding
- *     has no way back because step 1 claims the person's own name out of a
- *     namespace with no release path, and it is not re-runnable because
- *     `createWorkspace` writes exactly one personal context. Neither is true
- *     here: a person may own several workspaces, and creating one is a thing
- *     they will do again. The name claim is still permanent — so the *first*
- *     step is still one-way — but everything after it can be revisited, and the
- *     flow says so rather than borrowing onboarding's "there is no way back".
- *  2. **A workspace has no capture address.** Only a personal context gets an
- *     ingestion alias (`identity-and-access.md`), so the name step must not
- *     show `name@context.lc` as one of the things the name becomes. It is the
- *     single most consequential line in the onboarding name step and it is
- *     simply false here.
- *  3. **A workspace that nobody else is in is pointless.** Onboarding ends on
- *     "point your tools at it". This ends on "invite the people it is for",
- *     which is a step onboarding does not have and the only step here whose
- *     absence makes the whole thing a no-op.
- *
- * Everything genuinely shared is imported rather than copied: name validation
- * (`../onboarding/name`), the folder editor's rules (`../onboarding/structure`),
- * and the storage connect form (`../console/storage`).
+ * Both hosts use one shared workspace identity. The handle is permanent,
+ * and only personal workspaces have an email capture address.
  */
 
 import { parseInvitee } from "@context/convex/functions/lib/invitees";
@@ -36,44 +11,15 @@ export const NEW_WORKSPACE_ROUTE = "/workspace/new";
 
 export type WorkspaceStepKey = "name" | "storage" | "layout" | "image" | "people" | "done";
 
-/**
- * What happened on the storage step.
- *
- * The same three outcomes as onboarding's, and for the same reason —
- * `unverified` is "carry on anyway", which means a binding exists and nobody
- * has looked inside the bucket. Restated here rather than imported so that the
- * two flows can diverge without one silently changing the other; they are the
- * same three words today and that is a coincidence worth being able to break.
- */
-export type WorkspaceStorageOutcome = "connected" | "skipped" | "unverified";
+export type WorkspaceStorageOutcome = "connected" | "skipped";
 
 export interface WorkspaceFlowShape {
-  storage: WorkspaceStorageOutcome;
+  storage: WorkspaceStorageOutcome | "local";
 }
 
-/**
- * Which steps this run has.
- *
- * The layout step needs a **verified** bucket, for onboarding's reason:
- * `applyStructure` refuses a binding that is not `connected`
- * (`STORAGE_NOT_VERIFIED`), so offering the step would be offering a button
- * that cannot work.
- *
- * **The people step is offered either way, and that is the difference.**
- * Onboarding drops its remaining steps when storage fails because the one
- * remaining step instructs an AI client to go and write notes into a bucket we
- * could not reach. Inviting somebody writes nothing to any bucket — an
- * invitation is a control-plane row — and a workspace whose storage is not
- * sorted out yet is exactly the workspace whose members most need to know it
- * exists. So the invitation step survives a failed probe; what it must not do
- * is imply the context is ready, which is `peopleCaveat`'s job.
- *
- * **The image step survives too, narrowed.** An emoji is a field on the
- * control-plane row and needs no bucket; a photo is an object *in* the bucket
- * (`setWorkspaceIconPhoto`), so it is offered only on a connected run — see
- * `imageStepOffersPhoto`.
- */
+/** Local Server opens the claimed workspace directly. Cloud can also set up folders and invitations. */
 export function workspaceStepsFor(shape: WorkspaceFlowShape): WorkspaceStepKey[] {
+  if (shape.storage === "local") return ["name", "storage"];
   if (shape.storage === "connected") {
     return ["name", "storage", "layout", "image", "people", "done"];
   }
@@ -119,21 +65,20 @@ export function imageStepOffersPhoto(shape: WorkspaceFlowShape): boolean {
  */
 export function peopleCaveat(shape: WorkspaceFlowShape): string | null {
   switch (shape.storage) {
+    case "local":
     case "connected":
       return null;
     case "skipped":
       return "It has nowhere to keep notes yet, so whoever joins finds it empty until it does.";
-    case "unverified":
-      return "We couldn't confirm its bucket, so whoever joins may find it empty.";
   }
 }
 
-export function workspaceStepTitle(key: WorkspaceStepKey, displayName = "Your workspace"): string {
+export function workspaceStepTitle(key: WorkspaceStepKey, displayName = "Your workspace", shape?: WorkspaceFlowShape): string {
   switch (key) {
     case "name":
-      return "New shared workspace";
+      return shape?.storage === "local" ? "New local workspace" : "New shared workspace";
     case "storage":
-      return "Where should its notes live?";
+      return shape?.storage === "local" ? "Start Local Server" : "Set up Context Cloud";
     case "layout":
       return "What is it for?";
     case "image":
@@ -393,6 +338,6 @@ export const WORKSPACE_PRIVACY_NOTE =
  */
 export const WORKSPACE_AFTER_PAY = [
   "Stripe brings you back to the workspace's own settings, not to this flow.",
-  "We create its bucket, and the workspace then asks what kind it is before writing its folders.",
+  "Context Cloud sets up storage for this workspace.",
   "Keep Premium open until storage is confirmed — it can take up to 2 minutes. Then invite its people from settings.",
 ] as const;

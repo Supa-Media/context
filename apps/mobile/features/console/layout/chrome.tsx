@@ -57,17 +57,19 @@ export function StorageChip({
   // connected" about it is a warn pill on somebody's own bucket, and
   // `data.loading` does not cover it — see `ConsoleData.storage`.
   if (data.loading || data.storage !== null) return null;
+  const current = selectedContext(data);
+  if (current && (current.role !== "owner" || data.members?.actions?.iAmOwner === false)) return null;
 
   const pill = (
     <Pill tone="warn">
-      no bucket connected
+      {current?.hosting === "local" ? "Local Server" : "Choose hosting"}
     </Pill>
   );
 
   if (onOpenSettings === undefined) return pill;
   return (
     <PressRow
-      accessibilityLabel="Open storage settings"
+      accessibilityLabel="Open hosting settings"
       onPress={onOpenSettings}
       radius={radii.pill}
       style={styles.storagePress}

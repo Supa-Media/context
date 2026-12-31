@@ -447,7 +447,11 @@ export function BrowsePane({
       noteEncryption={noteEncryption}
       notices={notices}
       layingOut={layingOut}
-      noStorage={noStorage ? { onConnect: onOpenSettings && (() => onOpenSettings("storage")) } : null}
+      noStorage={noStorage ? {
+        local: current?.hosting === "local",
+        owner: current?.role === "owner" && data.members?.actions?.iAmOwner !== false,
+        onConnect: onOpenSettings ? () => onOpenSettings("storage") : undefined,
+      } : null}
       onNavigate={onNavigate}
       holding={holding}
     />

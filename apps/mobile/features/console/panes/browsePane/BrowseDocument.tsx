@@ -136,7 +136,7 @@ export function BrowseDocument({
   /** The folders after "Start fresh": being written, or just written. */
   layingOut: BrowseNoticeState["layingOut"];
   /** This workspace has nowhere to keep notes, and what connects somewhere. */
-  noStorage: { onConnect?: () => void } | null;
+  noStorage: { owner: boolean; local?: boolean; onConnect?: () => void } | null;
   /** Where the not-found page's Search goes: the search page, for the name's words. */
   onNavigate?: BrowsePaneProps["onNavigate"];
   /**
@@ -255,7 +255,7 @@ export function BrowseDocument({
    */
   const contextFoot = atContextRoot
     ? contextFootLine({
-        storage: data.storage,
+        storage: current?.hosting === "local" ? undefined : data.storage,
         fastSearch: data.fastSearch.status,
         listings: files.listings,
         // The phone's whole share of this feature: it has no file tree, so the

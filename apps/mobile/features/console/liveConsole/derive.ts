@@ -85,6 +85,7 @@ export function consoleContextsFrom(
     displayName: workspace.displayName,
     role: workspace.role,
     kind: workspace.kind,
+    ...(workspace.hosting === "local" ? { hosting: workspace.hosting } : {}),
     structureTemplate: workspace.structureTemplate,
     /*
       `contextToneFor`, not `contextTone`: the pinned context has no storage
@@ -93,7 +94,7 @@ export function consoleContextsFrom(
       about somebody else's bucket, on every account's rail. The distinction is
       argued in full where the function lives.
     */
-    status: contextToneFor({
+    status: workspace.hosting === "local" ? "neutral" : contextToneFor({
       storageStatus: usable<StorageBinding | null>(
         results[`storage:${workspace.workspaceId}`],
       )?.status,

@@ -11,7 +11,7 @@ use tokio_tungstenite::{
     },
 };
 
-struct SignedIn(AtomicBool);
+pub(super) struct SignedIn(pub(super) AtomicBool);
 
 #[async_trait::async_trait]
 impl TokenSource for SignedIn {

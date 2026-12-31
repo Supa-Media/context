@@ -94,6 +94,7 @@ export interface ConsoleContext {
    * named their own folders, and finishing those belongs to the flow that took
    * them rather than to a card that only knows the standard five.
    */
+  hosting?: "local";
   structureTemplate?: string;
   /**
    * Where meetings land in this context, when its owner has chosen one.

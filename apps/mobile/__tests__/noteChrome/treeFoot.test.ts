@@ -89,7 +89,7 @@ describe("the tree's foot became the context root page's foot", () => {
       storage: null,
     });
     expect(app.find("context-foot")).toBeNull();
-    expect(app.container.textContent).toContain("No storage connected");
+    expect(app.container.textContent).toContain("Where should this workspace live?");
   });
 
   test("a pointer layout draws no context foot", () => {

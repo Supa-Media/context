@@ -78,16 +78,13 @@ test("native shared-workspace creation can start storage we run", () => {
     proceed: jest.fn(), retry: jest.fn(), free: { cap: 1000 }, startedFree: false,
     startFree, startingFree: false, ours: { onChoose: startFree }, selling: false,
   };
-  const props = { connectState: { kind: "idle" as const }, workspaceId: "workspace", slug: "demo",
-    connect: async () => ({ status: "bound" }), managed, onSkip: jest.fn(), onContinuePast: jest.fn() };
+  const props = { slug: "demo", managed, onSkip: jest.fn() };
   try {
     act(() => root.render(createElement(WorkspaceStorageStepBody, props)));
-    expect(host.textContent).toContain("With Context");
-    expect(host.textContent).not.toContain("$5");
-    act(() => (host.querySelector('[data-testid="choose-ours"]') as HTMLElement).click());
+    expect(host.textContent).not.toMatch(/bucket|\$5/i);
     expect(startFree).toHaveBeenCalledTimes(1);
     act(() => root.render(createElement(WorkspaceStorageStepBody, { ...props, managed: { ...managed, mode: "settling", startedFree: true } })));
-    expect(host.textContent).toContain("opens in a few seconds");
+    expect(startFree).toHaveBeenCalledTimes(1);
     expect(host.textContent).not.toContain("Payment received");
   } finally {
     act(() => root.unmount());

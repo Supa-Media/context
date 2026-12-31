@@ -25,6 +25,7 @@ import { deploymentOffersFreeManaged } from "./lib/billing/plan";
 import { checkAvailability } from "./lib/nameClaims";
 import { describeRejection } from "./lib/names";
 import { createWorkspaceHandler } from "./lib/workspaces/create";
+import { chooseLocalHosting, hostingRequest } from "./lib/workspaces/localHosting";
 import { applyStructureHandler } from "./lib/workspaces/structure";
 import { inviteMemberHandler } from "./lib/invitations/invite";
 import { joinByInvitation } from "./lib/invitations/join";
@@ -110,16 +111,23 @@ export const createShared = internalMutation({
   },
 });
 
-/** `applyStructure`, as the person a grant resolved to. Owner-only there, as in the app. */
+/** Workspace setup uses the resolved actor. Choosing a host also rechecks the grant in the transaction. */
 export const applyLayout = internalMutation({
   args: {
     actorUserId: v.id("users"),
     workspaceId: v.id("workspaces"),
-    template: v.union(v.literal("para"), v.literal("custom")),
+    template: v.union(v.literal("para"), v.literal("custom"), hostingRequest),
     folders: v.optional(v.array(v.object({ folder: v.string(), description: v.string() }))),
   },
-  returns: v.object({ queued: v.boolean(), template: v.string(), folders: v.array(v.string()) }),
-  handler: async (ctx, { actorUserId, ...args }) => await applyStructureHandler(ctx, actorUserId, args),
+  returns: v.union(
+    v.null(),
+    v.object({ workspaceId: v.id("workspaces"), name: v.string(), slug: v.string() }),
+    v.object({ queued: v.boolean(), template: v.string(), folders: v.array(v.string()) }),
+  ),
+  handler: async (ctx, { actorUserId, workspaceId, template, folders }) =>
+    typeof template === "object"
+      ? await chooseLocalHosting(ctx, workspaceId, actorUserId, template)
+      : await applyStructureHandler(ctx, actorUserId, { workspaceId, template, folders }),
 });
 
 /**

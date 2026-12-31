@@ -31,6 +31,7 @@ export const workspaceSummary = v.object({
   aliases: v.optional(v.array(v.string())),
   displayName: v.string(),
   kind: v.string(),
+  hosting: v.optional(v.literal("local")),
   structureTemplate: v.string(),
   role: v.string(),
   /** Absent is the letter, which is what every workspace drew before this. */

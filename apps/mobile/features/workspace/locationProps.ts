@@ -1,6 +1,13 @@
+export type WorkspaceLocationId = "cloud" | "mac";
+
 export interface LocationProps {
-  deviceSharing: boolean;
-  onLeave: () => void;
-  onCloud: () => void;
-  openLocal: () => Promise<void>;
+  embedded?: boolean;
+  busy?: boolean;
+  continueDisabled?: boolean;
+  action?: string;
+  message?: string;
+  onLeave?: () => void;
+  value: WorkspaceLocationId;
+  onChange: (value: WorkspaceLocationId) => void;
+  onContinue: () => void;
 }

@@ -14,7 +14,7 @@ export function deviceWorld(deps = {}) {
     getWebSockets: (tag) => sockets.filter((ws) => ws.tags.includes(tag)),
   };
   const store = {
-    rows: { workspaceId: () => "ws_team" },
+    rows: { workspaceId: () => "ws_team", home: () => config.contentHome ?? "bucket", list: () => ({ rows: config.content ?? [] }) },
     members: {
       home: () => config.home, getMeta: () => ({ kind: "shared", slug: "team" }),
       member: (id) => people.get(id) ?? null, list: () => ({ rows: Array.from(people.values()) }),
@@ -40,7 +40,7 @@ export function deviceWorld(deps = {}) {
   const request = async (operation, { grant = {}, headers = {}, body = {}, slug = null } = {}) => {
     const host = ["audience", "socket"].includes(operation);
     const rpc = operation === "rpc";
-    const controlPlane = { resolveSession: async () => ({
+    const controlPlane = { layoutWorkspace: deps.layoutWorkspace, resolveSession: async () => ({
       grantId: "grant_mac", clientId: host ? "mcp_desktop" : rpc ? "mcp_client" : "context_console",
       actorUserId: host ? "owner" : "reader", defaultWorkspaceId: "ws_team",
       scopes: host ? ["context:write", "context:private"] : ["context:read", "context:write"],

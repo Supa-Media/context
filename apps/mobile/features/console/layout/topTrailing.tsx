@@ -5,7 +5,6 @@ import { StagingPill } from "../../app/StagingNotice";
 import { ConsoleLiveMeeting } from "../ConsoleLiveMeeting";
 import { TierChip } from "../ConsoleShell";
 import { settingsHref } from "../nav";
-import { SETTINGS_HOME } from "../settings/sections";
 import type { ConsoleContext, ConsoleData } from "../types";
 import { NoteLimitChip, StorageChip } from "./chrome";
 import { PhoneNoteTrailing } from "./PhoneNoteBar";
@@ -168,8 +167,8 @@ export function consoleTopTrailing({
                   context whose binding this chip is stating.
                 */
                 insideContext
-                ? () => router.setParams({ settings: SETTINGS_HOME })
-                : () => router.push(settingsHref(current.slug))
+                ? () => router.setParams({ settings: "storage" })
+                : () => router.push(settingsHref(current.slug, "storage"))
           }
         />
         {/*

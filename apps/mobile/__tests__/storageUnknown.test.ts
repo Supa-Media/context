@@ -9,7 +9,7 @@
  * of a second the console told the owner of a connected bucket that they had
  * none: a warn banner across Browse — "No bucket is connected to this context
  * yet, so there is nowhere to keep notes" — with a **Connect a bucket** button
- * under it, and "no bucket connected" in the chrome beside it. Then the answer
+ * under it, and "Choose hosting" in the chrome beside it. Then the answer
  * arrived and all of it vanished.
  *
  * Nothing was wrong with the claim's *condition*; the condition was
@@ -175,7 +175,7 @@ function render(data: ConsoleData): string {
   return text;
 }
 
-const NO_BUCKET = "No storage connected";
+const NO_BUCKET = "Where should this workspace live?";
 
 describe("Browse does not offer to connect a bucket it has not asked about", () => {
   test("a binding still in flight says nothing", () => {
@@ -198,7 +198,7 @@ describe("the pill's label answers for both absences and neither is a claim", ()
     `storagePillLabel` returns `null` for "no bucket" and for "not asked yet",
     which is right for the status bar — it omits the segment rather than
     printing a claim — and is exactly why the two callers that *do* print
-    "no bucket connected" have to check which one they were holding. That check
+    "Choose hosting" have to check which one they were holding. That check
     is in `console/_layout.tsx`; this pins the function's half of the contract.
   */
   test("an unresolved binding has no label", () => {
@@ -218,7 +218,7 @@ describe("the pill's label answers for both absences and neither is a claim", ()
 
 /**
  * The same rule, in the line that turns `storagePillLabel`'s `null` into the
- * words "no bucket connected" (`contextFootLine`, drawn at the foot of a
+ * words "Choose hosting" (`contextFootLine`, drawn at the foot of a
  * pointer layout's root page).
  *
  * It was the phone's Folders page foot too, until board 2 of
@@ -227,7 +227,7 @@ describe("the pill's label answers for both absences and neither is a claim", ()
  * asked directly, since no phone page draws the line any more.
  *
  * SABOTAGE: dropping the `storage === undefined` arm from `contextFootLine`, so
- * an unanswered binding reads as "no bucket connected", fails the first test.
+ * an unanswered binding reads as "Choose hosting", fails the first test.
  */
 describe("the context foot is held to the same rule", () => {
   const line = (storage: ConsoleStorage | null | undefined) =>
@@ -235,11 +235,11 @@ describe("the context foot is held to the same rule", () => {
 
   test("a binding still in flight puts nothing about storage on the line", () => {
     expect(line(undefined)).toContain("Nothing read yet");
-    expect(line(undefined)).not.toContain("no bucket connected");
+    expect(line(undefined)).not.toContain("Choose hosting");
   });
 
   test("and a context that really has none says so there", () => {
-    expect(line(null)).toContain("no bucket connected");
+    expect(line(null)).toContain("Choose hosting");
   });
 
   test("a connected one is named rather than described", () => {

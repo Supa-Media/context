@@ -531,6 +531,8 @@ export interface MeetingWriteAck {
 export interface DesktopBridge {
   /** Open or focus the Mac workspace window. All local data stays in that window. */
   openLocalWorkspaces?(): Promise<void>;
+  /** Bind an existing workspace using the signed-in owner's short-lived approval. */
+  hostLocalWorkspace?(workspaceId: string, approval: string): Promise<void>;
   /** Supports a locally approved reader. This flag never indicates an active share. */
   deviceSharing?: boolean;
   /** Optional on native shells. No filenames or audio cross the bridge. */

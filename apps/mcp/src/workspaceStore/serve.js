@@ -700,7 +700,11 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
           members: membersState(store),
         });
       case "ws.home":
-        if (fields.expectedHome !== undefined && fields.expectedHome !== rows.home()) return Response.json({ error: "home_changed" }, { status: 409 });
+        // A reply lost after a successful switch can be replayed without another mutation.
+        if (fields.expectedHome !== undefined && fields.expectedHome !== rows.home()) {
+          if (fields.home === rows.home()) return Response.json({ home: rows.home() });
+          return Response.json({ error: "home_changed" }, { status: 409 });
+        }
         rows.setHome(fields.home);
         store.moveLinks?.refresh();
         return Response.json({ home: rows.home() });

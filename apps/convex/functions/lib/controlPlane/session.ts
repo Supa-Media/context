@@ -217,6 +217,7 @@ export const resolveGrantByAccessTokenReturns = v.union(
         aliases: v.optional(v.array(v.string())),
         role: v.string(),
         kind: v.union(v.literal("personal"), v.literal("shared")),
+        hosting: v.optional(v.literal("local")),
         // Only the first-party console grant carries this live, per-request
         // clearance. Older and ordinary OAuth grants omit it and therefore
         // resolve to no group visibility in the gateway.

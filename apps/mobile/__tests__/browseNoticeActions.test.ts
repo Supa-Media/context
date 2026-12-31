@@ -148,7 +148,7 @@ describe("no storage", () => {
   ])("is one page, said once, by %s", (_, data, files) => {
     const { container, unmount } = mount({ ...noBucketConsole(files), ...data } as ConsoleData, () => {});
     expect(at(container, "browse-no-storage")).toHaveLength(1);
-    expect(container.textContent).toContain("No storage connected");
+    expect(container.textContent).toContain("Where should this workspace live?");
     expect(at(container, "browse-connect-storage")).toHaveLength(1);
     // The server's sentence says the same thing, so it is not said as well.
     expect(container.textContent).not.toContain("no bucket connected yet");
@@ -171,7 +171,7 @@ test("no storage is said over a folder's page too, not over a note's words", () 
   unmount();
   const refused = { id: "n", kind: "problem", text: "This context has no bucket connected yet. Connect storage before browsing files." } as const;
   expect(noticeLine(refused)).toBeNull();
-  expect(noticeLine(refused, true)).toMatchObject({ message: "No storage connected" });
+  expect(noticeLine(refused, true)).toMatchObject({ message: "Check workspace hosting" });
 });
 
 test("a message about a file is not drawn above the note", () => {

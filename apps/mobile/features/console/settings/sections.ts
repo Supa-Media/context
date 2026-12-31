@@ -441,9 +441,9 @@ export const SETTINGS_SECTIONS = [
       here or it lands nowhere.
     */
     keywords:
-      "bucket r2 s3 key credentials connect disconnect where files kept backup search find index fast lookup rebuild encryption keys export folder moves",
+      "hosting local server cloud storage bucket r2 s3 credentials connect disconnect where files kept backup search find index fast lookup rebuild encryption keys export folder moves",
     scope: "context",
-    label: "Storage",
+    label: "Hosting",
     group: null,
     icon: "drive",
     personalOnly: false,

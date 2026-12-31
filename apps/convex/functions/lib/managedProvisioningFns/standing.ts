@@ -32,7 +32,7 @@ export async function provisioningStandingHandler(
   ownerId: Id<"users"> | null;
 } | null> {
   const workspace = await ctx.db.get(args.workspaceId);
-  if (workspace === null) return null;
+  if (workspace === null || workspace.localServerHash !== undefined) return null;
   const plan = await ctx.db
     .query("workspacePlans")
     .withIndex("by_workspace", (q) => q.eq("workspaceId", args.workspaceId))
