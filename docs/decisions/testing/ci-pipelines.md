@@ -82,6 +82,10 @@ nothing opened. The same workflow mails the bots that must act
 A change that wants the full set first can run it on its branch:
 `gh workflow run full-checks.yml --ref <branch>`.
 
+It is the set main runs, so a real browser tests the note editor there and only
+when the editor changed. The whole browser suite runs daily; for a branch that
+needs it, run that one: `gh workflow run browser.yml --ref <branch>`.
+
 **What got stricter.** Production used to read `ci.yml` alone, so a red gateway,
 browser or Worker suite on main did not stop a deploy. Now any red suite does.
 
@@ -136,6 +140,30 @@ unchecked.
 
 Sections below that say what runs "on a pull request" describe the jobs as they
 were before this; the jobs are the same and run in the full set.
+
+## The machine runner's tests run when the runner changed
+
+_Decided by the owner (Dev2, 2026-12-31): "Can we just cut the fluff on the full
+suite"._ Two parts of the full set ran without proving anything about the change:
+
+- **The whole browser suite on a full run by hand.** GitHub gives a called
+  workflow its caller's event, so `browser.yml` took a hand-started full run for a
+  hand-started browser run. Of 260 full runs on Dec 30 and 31, its first half was
+  cut off at its 12 minute limit in 15, all on branches, and each of those had to
+  be run again. `full-checks.yml` now says it is the caller (`inputs.called`), and
+  a hand-started full run is narrowed against main's last green run, as main is.
+- **The machine runner's tests on every merge.** They took about 11 of a run's 91
+  runner minutes, were at times the last to finish, and failed in none of those
+  260 runs. The Rust tests now do their work only when `apps/machine-runner` or the protocol
+  examples it is built with changed since the last green run. The end-to-end run
+  also watches the gateway, because it tests the two together.
+
+Both jobs still start and report, so the last job's rule on skips is unchanged,
+and a base that can't be found runs everything. What this gives up: a browser
+fault outside the editor is seen by the daily run instead of on the branch, and a
+new Rust release that breaks the runner's lint shows on the next runner change.
+`check-ci-path-gates.mjs` and `ci-change-scope.mjs --self-test` fail if either is
+undone.
 
 ## Pull-request checks report broadly and work narrowly
 

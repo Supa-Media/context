@@ -10,8 +10,21 @@ name: Machine runner
 # Part of the full set of checks: full-checks.yml calls this on main after merges
 # (and by hand on a branch). A pull request runs only merge-check.yml
 # (docs/decisions/testing/ci-pipelines.md, "One check before a merge").
+#
+# Each job starts and reports every time, and does its work only when something it
+# proves changed since `base` (docs/decisions/testing/ci-pipelines.md, "The machine
+# runner's tests run when the runner changed").
 on:
   workflow_call:
+    inputs:
+      base:
+        description: The last commit a full run passed on. Empty runs everything.
+        type: string
+        default: ""
+
+# scripts/ci-change-scope.mjs diffs a push, or a full run by hand, against this.
+env:
+  CI_SCOPE_BASE: ${{ inputs.base }}
 
 permissions:
   contents: read
@@ -36,28 +49,43 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      - name: Does this touch the runner or what it is tested with?
+        uses: ./.github/actions/ci-scope
+        id: scope
+        with:
+          push-diff: "true"
+          paths: |
+            apps/machine-runner/**
+            packages/shared/src/machineProtocol.examples.json
+            .github/workflows/machine-runner.yml
+
       - uses: dtolnay/rust-toolchain@stable
+        if: steps.scope.outputs.affected == 'true'
         with:
           components: rustfmt, clippy
 
       - uses: Swatinem/rust-cache@v2
+        if: steps.scope.outputs.affected == 'true'
         with:
           workspaces: apps/machine-runner
 
       - name: Check formatting
+        if: steps.scope.outputs.affected == 'true'
         run: cargo fmt --check
 
       - name: Clippy
+        if: steps.scope.outputs.affected == 'true'
         run: cargo clippy --all-targets -- -D warnings
 
       # Somebody else's bot, held to its folder, against the real Claude Code and each system's own sandbox
       # (tests/real/confined.rs). The version is pinned: it is what the test proves, and no model is called.
       # Both are also tried through the login forwarder (src/forwarder/tests/real.rs), against a stand-in Context.
       - name: Install Claude Code and Codex
+        if: steps.scope.outputs.affected == 'true'
         run: npm install --prefix "$RUNNER_TEMP/claude" --no-audit --no-fund @anthropic-ai/claude-code@2.1.358 @openai/codex@0.180.0
 
       - name: Install the Linux sandbox
-        if: runner.os == 'Linux'
+        if: steps.scope.outputs.affected == 'true' && runner.os == 'Linux'
         run: |
           sudo apt-get update -q
           sudo apt-get install -y -q bubblewrap socat
@@ -66,7 +94,7 @@ jobs:
       # runner has to notice that and take no such run, so that is checked first; then the profile is replaced, by the
       # steps the README gives a person ("On Ubuntu").
       - name: A computer whose sandbox can't work is noticed
-        if: runner.os == 'Linux'
+        if: steps.scope.outputs.affected == 'true' && runner.os == 'Linux'
         run: |
           if sudo grep -q unpriv_bwrap /sys/kernel/security/apparmor/profiles; then
             cargo test --bins -- --ignored --exact confine::tests::ubuntus_own_bwrap_profile_counts_as_no_sandbox
@@ -74,6 +102,7 @@ jobs:
           sed -n "/^### On Ubuntu/,/^##/{/^    /s/^    //p}" README.md | bash -eux
 
       - name: Test
+        if: steps.scope.outputs.affected == 'true'
         env:
           CONTEXT_TEST_CLAUDE: ${{ runner.temp }}/claude/node_modules/.bin/claude
           CONTEXT_TEST_CODEX: ${{ runner.temp }}/claude/node_modules/.bin/codex
@@ -82,7 +111,7 @@ jobs:
       # Real boxes, as an ordinary account with no sign-in, started by a system service as they are on a server
       # (src/forwarder/tests/boxes.rs). The image is the one a server builds.
       - name: A server's boxes keep a run in
-        if: runner.os == 'Linux'
+        if: steps.scope.outputs.affected == 'true' && runner.os == 'Linux'
         run: |
           sudo apt-get install -y -q podman uidmap catatonit passt dbus-user-session
           sudo loginctl enable-linger "$USER"
@@ -104,6 +133,7 @@ jobs:
 
       # The system service with two real accounts, installed the way a person installs it (tests/real/system.rs).
       - name: A bot can't reach the computer's key
+        if: steps.scope.outputs.affected == 'true'
         # GitHub's Linux machine leaves /opt open to every account, which the install refuses.
         run: |
           if [ "$RUNNER_OS" = Linux ]; then sudo chmod go-w /opt; fi
@@ -122,28 +152,46 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      - name: Does this touch the runner or what it is tested with?
+        uses: ./.github/actions/ci-scope
+        id: scope
+        with:
+          push-diff: "true"
+          packages: |
+            @context/mcp
+          paths: |
+            apps/machine-runner/**
+            .github/workflows/machine-runner.yml
+
       - uses: dtolnay/rust-toolchain@stable
+        if: steps.scope.outputs.affected == 'true'
 
       - uses: Swatinem/rust-cache@v2
+        if: steps.scope.outputs.affected == 'true'
         with:
           workspaces: apps/machine-runner
 
       - name: Build the runner
+        if: steps.scope.outputs.affected == 'true'
         working-directory: apps/machine-runner
         run: cargo build
 
       - uses: actions/setup-node@v5
+        if: steps.scope.outputs.affected == 'true'
         with:
           node-version: 22
           # pnpm is installed below; do not try to locate its cache before then.
           package-manager-cache: false
 
       - uses: pnpm/action-setup@v4
+        if: steps.scope.outputs.affected == 'true'
 
       - name: Install the gateway
+        if: steps.scope.outputs.affected == 'true'
         run: pnpm install --filter "@context/mcp..." --frozen-lockfile
 
       - name: Run the end-to-end test
+        if: steps.scope.outputs.affected == 'true'
         working-directory: apps/mcp
         env:
           CI: "true"

@@ -441,6 +441,21 @@ export function check(root = ROOT) {
   if (!/\n    if: .*needs\.webkit_build\.outputs\.daily != 'true'/.test(editorJob)) {
     throw new Error("the note editor job no longer runs per push");
   }
+  // A called workflow sees its caller's event, so the event can't tell a full run by hand from the daily suite.
+  if (!scopeStep.includes("      daily: ${{ !inputs.called }}\n") || !/\n      called:\n(?:        .*\n)*        default: true\n/.test(browserTrigger)) {
+    throw new Error("a full run by hand on a branch takes the whole browser suite again; that is daily");
+  }
+  // The runner's own tests run only when it changed, and its end-to-end run when the gateway did too.
+  const runner = readFileSync(join(root, ".github/workflows/machine-runner.yml"), "utf8");
+  if (!/\nenv:\n  CI_SCOPE_BASE: \$\{\{ inputs\.base \}\}\n/.test(runner)) throw new Error("machine-runner.yml is not scoped by the full run's base");
+  for (const job of ["test", "e2e"]) {
+    if (!jobBlock(runner, job).includes('push-diff: "true"')) throw new Error(`machine-runner.yml ${job} runs on every merge again`);
+    if (!new Set(scopePaths(runner, job)).has("apps/machine-runner/**")) throw new Error(`machine-runner.yml ${job} does not watch the runner`);
+  }
+  if (!new Set(scopePaths(runner, "test")).has("packages/shared/src/machineProtocol.examples.json")) {
+    throw new Error("machine-runner.yml test does not watch the protocol examples its tests are built with");
+  }
+  assertScopedJob(runner, "e2e", ".github/workflows/machine-runner.yml", ["@context/mcp"]);
   const build = jobBlock(browser, "webkit_build");
   const shards = jobBlock(browser, "webkit_full");
   const summary = jobBlock(browser, "editor_webkit");
