@@ -6,3 +6,6 @@ export function markToken(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(31));
   return `m${Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("")}`.slice(0, 63);
 }
+
+/** What a mutation run with `unlessNarrows` throws when it would have narrowed something: run it again inside marks. */
+export const NEEDS_MARK = "needs_mark";

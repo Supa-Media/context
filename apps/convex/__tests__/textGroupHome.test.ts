@@ -177,6 +177,27 @@ describe("a chat's home", () => {
     expect((await homeRow(w, folder))?.people).toEqual(sorted([w.ada, w.bo, w.cy]));
   });
 
+  test("asked to run without a mark, a turn that takes somebody off the home undoes itself whole; one that takes nobody off runs", async () => {
+    const w = await world();
+    const people = [ADA, BO, CY, LINE];
+    await turn(w.t, ADA, people);
+    const folder = `tex/groups/${(await chatRow(w.t))!.homeWords}`;
+    const unmarked = async (participants: string[], n: string) =>
+      await w.t.mutation(internal.functions.textGroups.applyGroupTurn, {
+        line: LINE, groupKey: (await chatRow(w.t))!.groupKey, sender: ADA, participants, mint: true, unlessNarrows: true,
+        hashedAccessToken: `access_${n}`, hashedRefreshToken: `refresh_${n}`, expiresAt: Date.now() + 60_000,
+      });
+    const grants = async () => await w.t.run(async (ctx) => (await ctx.db.query("oauthGrants").collect()).map((grant) => [grant._id, grant.hashedAccessToken]));
+    expect(await unmarked(people, "same")).toMatchObject({ status: "ready", minted: true });
+    const before = { chat: await chatRow(w.t), grants: await grants() };
+    await expect(unmarked([ADA, BO, LINE], "fewer")).rejects.toThrow(/needs_mark/);
+    expect({ chat: await chatRow(w.t), grants: await grants() }).toEqual(before);
+    expect((await homeRow(w, folder))?.people).toEqual(sorted([w.ada, w.bo, w.cy]));
+    // Through the door the same turn runs again, marked, and he is off.
+    expect(await turn(w.t, ADA, [ADA, BO, LINE])).toMatchObject({ status: "ready", minted: true });
+    expect((await homeRow(w, folder))?.people).toEqual(sorted([w.ada, w.bo]));
+  });
+
   test("a member of the pin named on a home holds its names in the reach row the person object keeps, as the app's session gives them", async () => {
     const w = await world();
     // Ada is also a member of the pin, as the people who run it are: her session there is her membership's.

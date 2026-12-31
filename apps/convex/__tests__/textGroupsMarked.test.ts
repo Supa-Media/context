@@ -6,10 +6,15 @@
  * mark and no wait.
  *
  * Sabotage, each confirmed to fail a case here: have `turnWorkspaces` leave out the guest chat's workspace, the
- * one it left people in, or the pinned one for a home, or have the route call the turn straight.
+ * one it left people in, or the pinned one for a home, have the route call the turn straight, or have the mutation's
+ * own refusal (`internalMutationUnlessNarrows`) pass a turn that takes somebody off a home.
+ *
+ * A turn that takes nobody off anything is tried first without a mark, and opens none (2026-12-31: every group text
+ * waited on two calls to the object and on whatever else was on its way there).
  */
 
 import { getFunctionName } from "convex/server";
+import { ConvexError } from "convex/values";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
@@ -74,7 +79,7 @@ describe("a group chat's turn and the workspace's object", () => {
   });
 
   /** The route, with the control plane stubbed: which mutations it ran, in order. */
-  async function routeRuns(marked: string[]): Promise<string[]> {
+  async function routeRuns(marked: string[], { narrows = true, fails, roster }: { narrows?: boolean; fails?: Error; roster?: unknown } = {}): Promise<string[]> {
     const ran: string[] = [];
     const ctx = {
       runQuery: async (ref: Parameters<typeof getFunctionName>[0], args: { groupKey?: string }) => {
@@ -86,26 +91,46 @@ describe("a group chat's turn and the workspace's object", () => {
         // Nothing waits to reach the object.
         return false;
       },
-      runMutation: async (ref: Parameters<typeof getFunctionName>[0]) => {
+      runMutation: async (ref: Parameters<typeof getFunctionName>[0], args: { unlessNarrows?: boolean }) => {
         const name = getFunctionName(ref);
-        ran.push(name);
+        ran.push(args.unlessNarrows === true ? `${name}, unless it narrows` : name);
+        if (args.unlessNarrows === true && fails !== undefined) throw fails;
+        if (args.unlessNarrows === true && narrows) throw new ConvexError({ code: "needs_mark" });
         // A workspace not judged in its object: no mark is needed, and the turn runs as before.
         if (name === "functions/workspaceObjectMarks:open") return false;
         return { status: "refused" };
       },
     };
-    const response = await agentTextsGroupHandler(ctx as never, { line: LINE, groupId: GROUP, sender: ADA, participants: [ADA, LINE] });
+    const response = await agentTextsGroupHandler(ctx as never, { line: LINE, groupId: GROUP, ...(roster === undefined ? { sender: ADA, participants: [ADA, LINE] } : { roster }) });
     expect(await response.json()).toEqual({ status: "refused" });
     return ran;
   }
 
+  const TRIED = "functions/textGroups:applyGroupTurn, unless it narrows";
+
+  test("a turn that narrows nothing runs once, with no mark and no wait", async () => {
+    expect(await routeRuns(["ws-guest", "ws-pinned"], { narrows: false })).toEqual([TRIED]);
+  });
+
+  test("the list Tex sends by itself is tried the same way, and marked when it takes somebody off", async () => {
+    for (const roster of [{ listed: [ADA], readAt: 5 }, { gone: [{ address: ADA, at: 5 }] }]) {
+      expect(await routeRuns(["ws-pinned"], { roster })).toEqual([TRIED, "functions/workspaceObjectMarks:open", "functions/textGroups:applyGroupTurn"]);
+      expect(await routeRuns(["ws-pinned"], { roster, narrows: false })).toEqual([TRIED]);
+    }
+  });
+
+  test("any other failure of the first try is the turn's own: it is never run again", async () => {
+    await expect(routeRuns(["ws-pinned"], { fails: new Error("down") })).rejects.toThrow("down");
+    await expect(routeRuns(["ws-pinned"], { fails: new ConvexError({ code: "other" }) })).rejects.toThrow(ConvexError);
+  });
+
   test("a legacy guest chat's turn is told to its workspace's object first", async () => {
-    expect(await routeRuns(["ws-guest"])).toEqual(["functions/workspaceObjectMarks:open", "functions/textGroups:applyGroupTurn"]);
+    expect(await routeRuns(["ws-guest"])).toEqual([TRIED, "functions/workspaceObjectMarks:open", "functions/textGroups:applyGroupTurn"]);
   });
 
   test("a guest chat with a home is told to both objects before its turn", async () => {
     const opened = ["functions/workspaceObjectMarks:open", "functions/workspaceObjectMarks:open"];
-    expect(await routeRuns(["ws-guest", "ws-pinned"])).toEqual([...opened, "functions/textGroups:applyGroupTurn"]);
+    expect(await routeRuns(["ws-guest", "ws-pinned"])).toEqual([TRIED, ...opened, "functions/textGroups:applyGroupTurn"]);
   });
 
   test("any other chat's turn runs with no mark", async () => {
