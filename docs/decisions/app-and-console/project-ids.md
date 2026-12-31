@@ -47,7 +47,8 @@ sub-projects included; a sub-project's parent is its folder, so nothing else
 is repointed. Which copies count is a save's own rule: any ID in a projects
 folder, and elsewhere one under the workspace's name now. So a project under
 the name before a rename, copied to an ordinary folder, still keeps its ID. A folder asks for its numbers a batch at a time (100 notes), in
-one call to the object. The original is never written. Where no number comes,
+one call to the object. The original is never written. A project with no ID yet
+gives a copy with none, numbered like any other later. Where no number comes,
 the copy lands with no ID, never with the original's. With Projects off a copy
 is exactly its source, as before, and so it is in a workspace whose notes are
 not in its object. Pinned by `apps/mcp/test/fileCopy.test.mjs` and
