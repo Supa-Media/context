@@ -18,7 +18,8 @@ import type { Id } from "@context/convex/_generated/dataModel";
 import { useConsoleGrant } from "../../agent/useConsoleGrant";
 import { MCP_ENDPOINT } from "../placeholderData";
 import { NOTE_READ_UNAVAILABLE, noteReadUrl, readNoteThroughGateway, type GatewayNoteRead } from "./gatewayNoteRead";
-import { mySlugs, readRouteReader } from "./readRoute";
+import { throughReach } from "./pinnedReach";
+import { mySlugs, myWorkspaces, readRouteReader } from "./readRoute";
 import { ConvexError } from "convex/values";
 
 export { READ_ROUTE_TTL_MS, readRouteReader } from "./readRoute";
@@ -33,6 +34,9 @@ export function gatewayReader(deps: {
   /** The slug of the read's own workspace (`readRouteReader`), or `null` when not known. */
   route: (workspaceId: string) => Promise<{ slug: string | null }>;
   token: (workspaceId: string, refresh: false | { rejected: string }) => Promise<string>;
+  /** The client the pinned workspace's address is remembered for, and this person's workspaces (`pinnedReach.ts`). */
+  key?: object | null;
+  workspaces?: () => ReturnType<typeof myWorkspaces>;
   peek?: boolean;
   background?: boolean;
   endpoint?: string;
@@ -40,15 +44,18 @@ export function gatewayReader(deps: {
 }): ReadNote {
   return async (args) => {
     // A workspace with no slug known is addressed by the grant alone, as the note browser's open is.
-    const url = noteReadUrl(deps.endpoint ?? MCP_ENDPOINT, (await deps.route(args.workspaceId)).slug);
-    if (url === null) throw noGateway();
-    return await readNoteThroughGateway({
-      url,
-      token: (refresh) => deps.token(args.workspaceId, refresh),
-      path: args.path,
-      ...(deps.peek === true ? { peek: true } : {}),
-      ...(deps.background === true ? { background: true } : {}),
-      ...(deps.fetchImpl === undefined ? {} : { fetchImpl: deps.fetchImpl }),
+    const { slug } = await deps.route(args.workspaceId);
+    return await throughReach({ key: deps.key, mint: deps.token, workspaces: deps.workspaces ?? (async () => []) }, { workspaceId: args.workspaceId, slug }, async (at) => {
+      const url = noteReadUrl(deps.endpoint ?? MCP_ENDPOINT, at.slug);
+      if (url === null) throw noGateway();
+      return await readNoteThroughGateway({
+        url,
+        token: at.token,
+        path: args.path,
+        ...(deps.peek === true ? { peek: true } : {}),
+        ...(deps.background === true ? { background: true } : {}),
+        ...(deps.fetchImpl === undefined ? {} : { fetchImpl: deps.fetchImpl }),
+      });
     });
   };
 }
@@ -62,6 +69,8 @@ export function useReadNote(options: { peek?: boolean; background?: boolean } = 
   const reader = useRef<ReadNote | null>(null);
   if (reader.current === null) {
     reader.current = gatewayReader({
+      key: client,
+      workspaces: () => myWorkspaces(now.current.client),
       route: options.peek ? readRouteReader(() => mySlugs(now.current.client)) : async () => ({ slug: null }),
       token: async (workspaceId, refresh) =>
         (await now.current.mintGrant({ workspaceId: workspaceId as Id<"workspaces"> }, refresh)).accessToken,

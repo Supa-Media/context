@@ -135,7 +135,7 @@ describe("a batch", () => {
   });
 
   test("a refusal is the whole batch's error", async () => {
-    for (const [status, code] of [[403, "FORBIDDEN"], [503, "STORAGE_UNSAFE"]] as const) {
+    for (const [status, code] of [[403, "FORBIDDEN"], [400, "PATH_INVALID"]] as const) {
       const { read } = batchReader([{ status, body: { error: "x" } }]);
       await expect(read(["a.md", "b.md"])).rejects.toMatchObject({ data: { code } });
     }
@@ -161,5 +161,82 @@ describe("a batch", () => {
   test("a gateway that went out and did not come back is an error, not a second read", async () => {
     const { read } = batchReader([]);
     await expect(read(["a.md"])).rejects.toThrow("Network request failed");
+  });
+});
+
+/**
+ * The pinned workspace (`@context-lc`), which every account may read and most are no member of (`pinnedReach.ts`).
+ *
+ * Sabotage: `pinned === true` dropped → "a workspace this person cannot reach" fails.
+ */
+describe("the pinned workspace, for a person who is not a member of it", () => {
+  const refused = Object.assign(new Error("no"), { data: { code: "WORKSPACE_NOT_FOUND" } });
+  const workspaces = [
+    { workspaceId: "wsTeam", slug: "team", kind: "shared" },
+    { workspaceId: "wsOwn", slug: "alice", kind: "personal" },
+    { workspaceId: "wsPin", slug: "context-lc", kind: "shared", pinned: true },
+  ];
+  const world = (answers: { status: number; body: unknown }[], member: string[] = ["wsOwn", "wsTeam"]) => {
+    const sent: { url: string; init: RequestInit }[] = [];
+    const minted: string[] = [];
+    let listed = 0;
+    const deps = {
+      key: {},
+      route: async () => ({ slug: null }),
+      token: async (workspaceId: string) => {
+        minted.push(workspaceId);
+        if (!member.includes(workspaceId)) throw refused;
+        return `t-${workspaceId}`;
+      },
+      workspaces: async () => { listed += 1; return workspaces; },
+      endpoint: "https://gateway.test/mcp",
+      fetchImpl: fakeFetch(answers, sent),
+    };
+    return { deps, sent, minted, member, listed: () => listed };
+  };
+  const auth = (init: RequestInit) => (init.headers as Record<string, string>).authorization;
+
+  test("their own grant, at its address; remembered, so the next read asks for nothing first", async () => {
+    const w = world([{ status: 200, body: ANSWER }, { status: 200, body: ANSWER }, { status: 200, body: { results: [] } }]);
+    const read = gatewayReader(w.deps);
+    await read({ workspaceId: "wsPin" as never, path: "index.md" });
+    await read({ workspaceId: "wsPin" as never, path: "index.md" });
+    expect(w.sent.map((s) => [s.url, auth(s.init)])).toEqual(Array(2).fill(["https://gateway.test/@context-lc/files/read", "Bearer t-wsOwn"]));
+    expect([w.minted, w.listed()]).toEqual([["wsPin", "wsOwn", "wsOwn"], 1]);
+  });
+
+  test("a batch goes the same way", async () => {
+    const w = world([{ status: 200, body: { results: [{ path: "index.md", outcome: "read", note: { ...ANSWER, path: "index.md" } }] } }]);
+    await gatewayBatchReader(w.deps)({ workspaceId: "wsPin" as never, paths: ["index.md"] });
+    expect([w.sent[0].url, auth(w.sent[0].init)]).toEqual(["https://gateway.test/@context-lc/files/read-many", "Bearer t-wsOwn"]);
+  });
+
+  test("a workspace this person cannot reach is still that refusal, and nothing is sent", async () => {
+    const w = world([]);
+    await expect(gatewayReader(w.deps)({ workspaceId: "wsElse" as never, path: "index.md" })).rejects.toBe(refused);
+    expect(w.sent).toEqual([]);
+  });
+
+  test("somebody else signing in is found again, not read with the last person's workspace", async () => {
+    const w = world([{ status: 200, body: ANSWER }, { status: 200, body: ANSWER }]);
+    const read = gatewayReader(w.deps);
+    await read({ workspaceId: "wsPin" as never, path: "index.md" });
+    w.member.splice(0, w.member.length, "wsNew");
+    workspaces.splice(1, 1, { workspaceId: "wsNew", slug: "bob", kind: "personal" });
+    await read({ workspaceId: "wsPin" as never, path: "index.md" });
+    expect(auth(w.sent[1].init)).toBe("Bearer t-wsNew");
+  });
+});
+
+describe("what says nothing about the note is a network error, so the device's copy stands in", () => {
+  test("a spent grant allowance", async () => {
+    const spent = Object.assign(new Error("wait"), { data: { code: "RATE_LIMITED", retryAfterMs: 60_000 } });
+    const read = gatewayReader({ route: async () => ({ slug: "alice" }), token: async () => { throw spent; }, endpoint: "https://gateway.test/mcp", fetchImpl: fakeFetch([], []) });
+    await expect(read({ workspaceId: "ws1" as never, path: "a.md" })).rejects.toThrow(TypeError);
+  });
+
+  test("a batch the gateway could not answer", async () => {
+    const read = gatewayBatchReader({ route: async () => ({ slug: "alice" }), token: async () => "t", endpoint: "https://gateway.test/mcp", fetchImpl: fakeFetch([{ status: 503, body: {} }], []) });
+    await expect(read({ workspaceId: "ws1" as never, paths: ["a.md"] })).rejects.toThrow(TypeError);
   });
 });

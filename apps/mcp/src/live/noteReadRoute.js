@@ -117,7 +117,13 @@ export function objectReadView(store) {
 export async function readOneInObject({ view, session, privacy, path, start = false, plain = false }) {
   const { rules, overrides } = privacy;
   const seen = canSee(path, session.scope, rules, overrides, session.grantedGroups);
-  const row = await view.noteAt(path).catch(() => null);
+  let row;
+  try {
+    row = await view.noteAt(path);
+  } catch {
+    // The object could not be asked: nothing is known about the note, and the app drops its copy of a missing one.
+    return { outcome: "unavailable" };
+  }
   if (!seen || row === null) return { outcome: "not_served" };
 
   let answer;

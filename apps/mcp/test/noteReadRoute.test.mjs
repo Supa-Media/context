@@ -333,6 +333,39 @@ test("a renamed note's old address opens it where it is now, and only for a read
   assert.deepEqual([hidden.status, await hidden.json()], [404, { error: "not_found" }]);
 });
 
+// What lets a person outside `@context-lc` read it: `pinnedReach.ts` sends their own grant to its address.
+test("a person's own grant opens a pinned workspace by its name, for what its rules show a guest and nothing more", { skip }, async () => {
+  const w = await world();
+  const wsid = "wPinned";
+  const at = (n) => `0199a000-0000-7000-8000-00000000001${n}`;
+  // `index.md` is open to All Context users; `team` here means the members, so a guest's rules never say it.
+  const held = (index, staff) => ({ etag: "p.1", accessVersion: 1, folders: [], notes: [{ path: "index.md", visibility: index }, { path: "staff.md", visibility: staff }] });
+  await workspaceClient(w.env, PWID).access.reach.put([
+    { workspaceId: PWID, slug: SLUG, kind: "personal", role: "owner", groups: [], at: 1 },
+    { workspaceId: wsid, slug: "context-lc", kind: "shared", role: "member", groups: ["#reads-as-guest", "everyone"], pinned: true, at: 1 },
+  ]);
+  const client = workspaceClient(w.env, wsid);
+  await client.setHome("object");
+  await client.setEncryption("none");
+  const { store } = w.ns.get(w.ns.idFromName(`workspace:${wsid}`));
+  store.rows.pinWorkspace(wsid);
+  store.rows.put(["index.md", "staff.md"].map((path, n) => ({ id: `p-${n}`, path, kind: "file", at: n + 1, storageKey: `notes/${at(n)}.md`, noteId: at(n), etag: `p-${n}` })));
+  store.rows.putRules(held("team", "team"));
+  store.rows.putRules(held("@everyone", "private"), "guest");
+  store.members.setHome("object");
+  await store.objects.put(`notes/${at(0)}.md`, "# Welcome\n");
+  await store.objects.put(`notes/${at(1)}.md`, "# Staff\n");
+  store.rows.markBackfilled(1);
+  store.binding.put({ sealed: await sealBinding({ ...answerFor(wsid), privacy: held("team", "team") }, { secret: SECRET, workspaceId: wsid }), at: Date.now(), epoch: store.binding.get().epoch });
+  const seen = await open(w, "index.md", "/@context-lc");
+  assert.deepEqual([seen.status, (await seen.json()).text], [200, "# Welcome\n"]);
+  for (const path of ["staff.md", "nobody.md"]) {
+    const response = await open(w, path, "/@context-lc");
+    assert.deepEqual([response.status, await response.json()], [404, { error: "not_found" }], path);
+  }
+  assert.equal((await open(w, "index.md", "/@somebody-else")).status, 403);
+});
+
 /** The handler alone, over a store whose object answers `answer` for the read. */
 function handlerStore(answer, home = "object") {
   return {
@@ -389,6 +422,35 @@ test("a read the engine cannot finish is unavailable, never the note's Markdown 
   const store = handlerStore({ served: true, markdown: { etag: "raw", size: 3, text: "old" }, error: { code: "DEPENDENCY_PENDING", message: "waiting" } });
   const response = await handleNoteRead(request({ path: PLAN }), store, TEAM);
   assert.deepEqual([response.status, await response.json()], [503, { error: "unavailable" }]);
+});
+
+// The app drops its copy of a missing note, so a busy object must never read as one (review of context#2891).
+// Sabotage: `noteAt(path).catch(() => null)` put back, or `present` swallowing the throw → 404 here.
+test("a lookup that fails is unavailable, never missing, opened or in a batch, and alike for a held-back note", async () => {
+  const busy = async () => { throw new Error("Durable Object is overloaded"); };
+  const rowFails = () => {
+    const store = handlerStore(null);
+    const view = store.oneRead(store);
+    store.oneRead = () => ({ ...view, noteAt: busy, readManyInObject: async () => new Map() });
+    return store;
+  };
+  const probeFails = () => {
+    const store = handlerStore(null);
+    const view = store.oneRead(store);
+    store.oneRead = () => ({ ...view, existsMetadata: busy });
+    return store;
+  };
+  for (const make of [rowFails, probeFails]) {
+    for (const path of [PLAN, "2-areas/private.md"]) {
+      const response = await handleNoteRead(request({ path }), make(), TEAM);
+      assert.deepEqual([response.status, await response.json()], [503, { error: "unavailable" }], `${make.name} ${path}`);
+    }
+    for (const batchReads of [false, true]) {
+      resetBatchCounts();
+      const batch = await (await handleNoteReadMany(manyRequest({ paths: [PLAN, "2-areas/private.md"] }), { ...make(), batchReads }, TEAM)).json();
+      assert.deepEqual(batch.results.map((r) => r.code), ["STORAGE_UNSAFE", "STORAGE_UNSAFE"], `${make.name} ${batchReads}`);
+    }
+  }
 });
 
 // Sabotage (2026-11-17): without the `miss` check in `handleNoteRead`, this throws reading `markdown.text`.

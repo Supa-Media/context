@@ -7,7 +7,8 @@
  *
  *  - an address that names a note today is that note; only one that misses is looked up in the forwarding ledger, and
  *    the reader is judged again where it lands;
- *  - a note held back from this reader answers as a missing one, costs what one costs, and its words are never read;
+ *  - a note held back from this reader answers as a missing one, costs what one costs, and its words are never read
+ *    (at an address another note moved from, that is a dead link, as `read_note` answers it);
  *  - an encrypted note is its ciphertext, read-only.
  *
  * `view` is the request's one read of its store (`storedView`), so what the object's own read looked up is not looked
@@ -23,12 +24,27 @@ import {
 } from "@context/collaboration";
 import { isEncryptedNote } from "../encryption/format.js";
 import { forwardPath, readForwarding } from "../forwarding.js";
-import { probeWithLegacyFallback } from "../notes/storage.js";
 import { canSee, effectiveVisibility, PRIVACY_KEY, visibilityOf } from "../privacy/engine.js";
 import { getWithLegacyFallback } from "../storageLayout.js";
+import { legacyStorageKey } from "../../../../packages/shared/src/storageLayout.cjs";
 
 /** The most one read may hold as text: past any note the app writes, and far inside the isolate's memory. */
 export const STORED_READ_BYTES = 8 * 1024 * 1024;
+
+/**
+ * Whether a file is at `path`, by its row or metadata, never its words. A lookup that fails throws, so a busy object is
+ * never mistaken for a missing note: the app drops its copy of one that is missing.
+ */
+async function present(view, path) {
+  const there = async (key) => {
+    if (typeof view.existsMetadata === "function") return Boolean(await view.existsMetadata(key));
+    if (typeof view.head === "function") return Boolean(await view.head(key));
+    return typeof view.exists === "function" && Boolean(await view.exists(key));
+  };
+  if (await there(path)) return true;
+  const legacy = legacyStorageKey(path);
+  return Boolean(legacy) && (await there(legacy));
+}
 
 /** The request's store for one read, remembering what it looks up. */
 export const storedView = (store) => (typeof store.oneRead === "function" ? store.oneRead(store) : store);
@@ -41,7 +57,7 @@ export async function readStoredNote({ view, session, privacy, path, start = fal
   try {
     // Looked up whether or not it may be read, and read only then.
     let at = path;
-    const found = (await probeWithLegacyFallback(view, path)) !== null;
+    const found = await present(view, path);
     if (!found || !readable(path)) {
       if (!follow) return { outcome: "missing" };
       const landed = forwardPath(await readForwarding(view), path);
@@ -49,7 +65,8 @@ export async function readStoredNote({ view, session, privacy, path, start = fal
       at = landed;
     }
     const object = await getWithLegacyFallback(view, at);
-    if (!object) return { outcome: "missing" };
+    // There a moment ago: the next ask says whether it has gone.
+    if (!object) return { outcome: "unavailable" };
     if (typeof object.size === "number" && object.size > STORED_READ_BYTES) return { outcome: "too_large" };
     const text = await object.text();
     const encrypted = isEncryptedNote(text);

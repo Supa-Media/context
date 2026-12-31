@@ -41,8 +41,15 @@ Dev2, 2026-12-30: "take an Axe to convex except for auth ... we dont even need t
 - **A grant the app cannot mint is that failure**: a network error opens the device's copy, a person who is not a
   member is told so. A grant the gateway refuses twice is `STORAGE_UNSAFE`, which never closes an open note.
 - **A person's open of a Shopify source's sheet** is logged by the gateway under `.context/sheet-opens/`.
-- An installed app from before this asks Convex only for what an old gateway answered 409; with the 409s gone it asks
-  for nothing there.
+- **A lookup that fails is 503 `unavailable`, never "missing"**: the app drops its copy of a missing note, so a busy
+  object must not read as one. In the app a 5xx, a 429 and a spent grant allowance are all network errors.
+- **A person who is not a member of the pinned workspace** (`@context-lc`) reads it with their own workspace's grant and
+  its name in the address (`pinnedReach.ts`): a grant is minted for members alone, and the gateway already reaches the
+  pin for every connection. The slug selects; the gateway's rules still judge the reader.
+- **Accepted costs.** An app from before this asked Convex again on a 404. That function is gone, so it shows the
+  device's own copy, or a plain error, until it updates; while a deploy is half out, sheets, Tex notes and old addresses
+  fail for a few minutes. A held-back note sitting at an address another note moved from answers as missing where a
+  vacant address would forward: that it exists can be inferred, never its name or words, as with `read_note`.
 
 Putting a second reader back is how the app once closed a note under the person typing in it
 ([collaboration](../collaboration.md)). The checks are the cases named below, and "a renamed note's old address opens it

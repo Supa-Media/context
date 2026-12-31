@@ -31,6 +31,8 @@ import { movePage } from "../../home/phoneHistory";
 import { appSearchUrl, searchThroughGateway } from "../../search/gatewaySearch";
 import { gatewayNoteIcon, noteFiles } from "../gatewayNoteIcon";
 import { noteReadUrl, readNoteThroughGateway } from "../gatewayNoteRead";
+import { throughReach } from "../pinnedReach";
+import { myWorkspaces } from "../readRoute";
 import { noGateway, type ReadNote } from "../useReadNote";
 import { useReadNoteImage } from "../useReadNoteImage";
 import { useReadNotes } from "../useReadNotes";
@@ -105,16 +107,21 @@ export function useFileActions(deps: FileActionsDeps) {
   */
   // Read through a ref, so `readNote` keeps one identity: effects that list it (`useOfflineQueue`) must not re-run
   // because a grant minter or a name was rebuilt.
-  const noteReading = useRef({ mintGrant, slug, workspaceId });
-  noteReading.current = { mintGrant, slug, workspaceId };
+  const noteReading = useRef({ convexClient, mintGrant, slug, workspaceId });
+  noteReading.current = { convexClient, mintGrant, slug, workspaceId };
   const readNote = useCallback<ReadNote>(async (args) => {
     const now = noteReading.current;
-    const url = noteReadUrl(MCP_ENDPOINT, args.workspaceId === now.workspaceId ? now.slug : null);
-    if (url === null) throw noGateway();
-    return await readNoteThroughGateway({
-      url,
-      token: async (refresh) => (await now.mintGrant({ workspaceId: args.workspaceId }, refresh)).accessToken,
-      path: args.path,
+    const deps = {
+      key: now.convexClient,
+      mint: async (grantFor: string, refresh: false | { rejected: string }) =>
+        (await now.mintGrant({ workspaceId: grantFor as Id<"workspaces"> }, refresh)).accessToken,
+      workspaces: () => myWorkspaces(now.convexClient),
+    };
+    const slug = args.workspaceId === now.workspaceId ? now.slug : null;
+    return await throughReach(deps, { workspaceId: args.workspaceId, slug }, async (at) => {
+      const url = noteReadUrl(MCP_ENDPOINT, at.slug);
+      if (url === null) throw noGateway();
+      return await readNoteThroughGateway({ url, token: at.token, path: args.path });
     });
   }, []);
   /*

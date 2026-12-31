@@ -37,6 +37,8 @@ export const NOTE_READ_MANY_PATH = "/files/read-many";
 export const READ_MANY_PATHS = 50;
 /** Reads in flight at once; the object takes one call at a time anyway. */
 const CONCURRENCY = 8;
+/** The same for the files read from the store (`storedNoteRead.js`): each may be megabytes, held before it is counted. */
+const STORED_AT_ONCE = 2;
 const MAX_PATH = 1024;
 const MAX_BODY_BYTES = READ_MANY_PATHS * (MAX_PATH + 16) + 256;
 const FIELDS = new Set(["paths", "plain"]);
@@ -192,8 +194,8 @@ async function withStored(answered, { view, session, privacy, plain }) {
   const settled = [...answered];
   let bytes = answered.reduce((sum, result) => sum + (result.outcome === "read" ? result.note.text.length : 0), 0);
   const left = settled.flatMap((result, index) => (result.outcome === "not_served" ? [index] : []));
-  for (let at = 0; at < left.length; at += CONCURRENCY) {
-    const group = left.slice(at, at + CONCURRENCY);
+  for (let at = 0; at < left.length; at += STORED_AT_ONCE) {
+    const group = left.slice(at, at + STORED_AT_ONCE);
     const reads = bytes >= READ_MANY_BYTES ? null : await Promise.all(group.map((index) => readStoredNote({ view, session, privacy, path: settled[index].path, plain })));
     group.forEach((index, position) => {
       const { path } = settled[index];
@@ -301,10 +303,12 @@ async function readBatchInOneCall(view, session, privacy, paths, plain) {
   const served = (path) => isNotePath(path) && path.toLowerCase() !== PRIVACY_KEY;
   const notes = paths.filter(served);
   if (typeof view.prime === "function") await view.prime(paths).catch(() => {});
+  // Paths whose row could not be asked for: said to be unavailable, never missing.
+  const unasked = new Set();
   const judged = await Promise.all(
     notes.map(async (path) => {
       const seen = canSee(path, session.scope, privacy.rules, privacy.overrides, session.grantedGroups);
-      const row = await view.noteAt(path).catch(() => null);
+      const row = await view.noteAt(path).catch(() => (unasked.add(path), null));
       return seen && row !== null ? path : null;
     }),
   );
@@ -322,6 +326,10 @@ async function readBatchInOneCall(view, session, privacy, paths, plain) {
   let bytes = 0;
   let sent = 0;
   for (const path of paths) {
+    if (unasked.has(path)) {
+      answered.push({ path, outcome: "error", code: "STORAGE_UNSAFE", message: STORAGE_UNSAFE });
+      continue;
+    }
     if (!toRead.includes(path)) {
       answered.push({ path, outcome: "not_served" });
       continue;

@@ -18,6 +18,7 @@
 
 import { readNote, readNotes } from "@context/sdk/operations";
 import { ConvexError } from "convex/values";
+import { grantRetryAfterMs } from "../../agent/consoleGrantCache";
 import type { Visibility } from "./types";
 
 /** Long enough for a slow link; the open shows the device's copy meanwhile. */
@@ -204,11 +205,20 @@ async function sendRead(
   };
 
   // A grant that cannot be minted is the minting's own error: signed out, not a member, or no network.
-  let token = await options.token(false);
+  const mint = async (refresh: false | { rejected: string }) => {
+    try {
+      return await options.token(refresh);
+    } catch (error) {
+      // The hour's grants are spent: nothing was said about the note, so the device's copy stands in.
+      if (grantRetryAfterMs(error) !== null) throw new TypeError("Network request failed");
+      throw error;
+    }
+  };
+  let token = await mint(false);
   if (typeof token !== "string" || token === "") throw unavailable();
   let answer = await send(token);
   if (answer.status === 401) {
-    token = await options.token({ rejected: token });
+    token = await mint({ rejected: token });
     answer = await send(token);
   }
   return answer;
@@ -247,7 +257,8 @@ export async function readNotesThroughGateway(options: ReadTransport & {
 }): Promise<GatewayBatchRead[]> {
   const answer = await withReadTransport(options, send => readNotes.call(send, { paths: options.paths, plain: options.plain }));
   // Too many batches this minute: a failure like a dropped connection, so the caller stops and comes back later.
-  if (answer.status === 429) throw new TypeError("Network request failed");
+  // So is a gateway that cannot answer: it said nothing about any note.
+  if (answer.status === 429 || answer.status >= 500) throw new TypeError("Network request failed");
   if (answer.status !== 200) throw refusalOf(answer.status);
   const results = (answer.body as { results?: unknown } | null)?.results;
   if (!Array.isArray(results)) throw unavailable();

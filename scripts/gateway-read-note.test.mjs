@@ -37,3 +37,15 @@ test("a gateway that never answers is not a missing note", async () => {
   await assert.rejects(w.read(w.client, { workspaceId: "ws1", path: "a.md" }), (error) => error.data.code === "STORAGE_UNAVAILABLE");
   assert.equal(w.sent.length, 4);
 });
+
+test("a persona outside the pinned workspace reads it with their own grant, by its name; any other is refused", async () => {
+  const w = world([200]);
+  const refused = Object.assign(new Error("no"), { data: { code: "WORKSPACE_NOT_FOUND" } });
+  const client = {
+    action: async (_ref, { workspaceId }) => { if (workspaceId !== "own") throw refused; return { accessToken: "tOwn", expiresAt: Date.now() + 300_000 }; },
+    query: async () => [{ workspaceId: "own", slug: "beta" }, { workspaceId: "pin", slug: "context-lc", pinned: true }],
+  };
+  await w.read(client, { workspaceId: "pin", path: "index.md" });
+  assert.deepEqual(w.sent[0].slice(0, 2), ["https://gateway.test/@context-lc/files/read", "Bearer tOwn"]);
+  await assert.rejects(w.read(client, { workspaceId: "other", path: "index.md" }), (error) => error === refused);
+});

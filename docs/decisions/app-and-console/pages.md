@@ -355,8 +355,8 @@ sign-in the browser already holds for the app: the stored token, refreshed
 exactly as the app refreshes it and under the app's own lock
 (`__convexAuthRefreshToken`), so a tab of the app and the viewer never rotate
 the refresh token at once. It reads through the calls the app makes
-(`names:resolveMyName`, which answers only for a member, and
-`files:readNote`, the gateway's `/files/read` since 2026-12-31, which runs the note's own permission check), so it opens
+(`names:resolveMyName`, which answers only for a member, and, since
+2026-12-31, the gateway's `/files/read`, which runs the note's own permission check), so it opens
 exactly what the app would. The router looks nothing up for it and serves the
 same bytes for every address, so it says nothing about whether a note exists.
 Its CSP lets it talk to the control plane only, and frame only the page
