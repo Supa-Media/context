@@ -161,6 +161,8 @@ export function noteIndex({ sql, objects, read, filters = [], values = [], unrea
   const KEEP = `INSERT INTO ws_project_index (${[...OWN_COLUMNS, ...names].join(", ")}) VALUES (${[...OWN_COLUMNS, ...names].map(() => "?").join(", ")})
     ON CONFLICT(key) DO UPDATE SET ${["id", "etag", ...names].map((name) => `${name} = excluded.${name}`).join(", ")}`;
   let ready = false;
+  // The first use may be a save that is taken back, and the tables with it. A question looks again, once.
+  let confirmed = !values.length;
   function schema() {
     if (ready) return;
     for (const statement of SCHEMA) sql.exec(statement);
@@ -264,7 +266,7 @@ export function noteIndex({ sql, objects, read, filters = [], values = [], unrea
     let json = null;
     // Facts that didn't fit or couldn't be read, and not those of a note that holds none.
     let untold = true;
-    const columns = { [VALUES_AT]: object.etag };
+    const columns = { [VALUES_AT]: held.stamp(object.etag) };
     let readText = false;
     if (note !== null) {
       // A live note: its facts, read again as every facts ask reads them when they are behind, and the id copied from them.
@@ -423,7 +425,9 @@ export function noteIndex({ sql, objects, read, filters = [], values = [], unrea
 
   /** Whether the index holds every note as it is now, once this call's share of the sweep (`keys`) and the marks are applied. */
   function settled(keys) {
+    if (!confirmed) ready = false;
     schema();
+    confirmed = true;
     dropOutside();
     // No more marked than this read's drain can apply, so what a write marked is not carried over read after read.
     const share = state("ready") === "1" ? keys : BACKFILL_KEYS;

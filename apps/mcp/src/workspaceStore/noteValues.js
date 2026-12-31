@@ -29,7 +29,7 @@ const BEHIND = `CREATE INDEX IF NOT EXISTS ws_values_behind ON ws_project_index 
 const kept = (value) => value.slice(0, KEPT);
 
 export function noteValues(sql, columns) {
-  if (!columns.length) return { schema() {}, update() {}, forget() {}, find: () => null };
+  if (!columns.length) return { schema() {}, update() {}, forget() {}, stamp: () => null, find: () => null };
   const revision = JSON.stringify([SHAPE, ...[...columns].sort()]);
   let complete = false;
 
@@ -84,11 +84,20 @@ export function noteValues(sql, columns) {
   const rowsOf = (from, ...binds) => sql.exec(`SELECT i.key, i.etag, i.${VALUES_AT} AS at, f.etag AS parsed, f.whole, f.props
     FROM (${from}) i LEFT JOIN ws_facts f ON f.key = i.key ORDER BY i.key`, ...binds).toArray();
 
+  const build = () => sql.exec("SELECT revision, cursor FROM ws_value_build WHERE id = 1").toArray()[0];
+  const reached = (cursor) => sql.exec(`INSERT INTO ws_value_build (id, revision, cursor) VALUES (1, ?, ?)
+    ON CONFLICT(id) DO UPDATE SET revision = excluded.revision, cursor = excluded.cursor`, revision, cursor);
+
+  /** What the index notes beside a note it reads. Nothing while the values kept are another list of columns', which may come back. */
+  const stamp = (etag) => (build()?.revision === revision ? etag : null);
+
   /** Whether every note's values are kept as the note index has it. Takes its share of the reading where they aren't. */
   function filled(apply) {
-    const build = sql.exec("SELECT revision, cursor FROM ws_value_build WHERE id = 1").toArray()[0];
-    let cursor = build?.revision === revision ? build.cursor : "";
+    const held = build();
+    let cursor = held?.revision === revision ? held.cursor : "";
     if (cursor !== "done") {
+      // Before any note is read, so each is stamped as read for these columns.
+      if (held?.revision !== revision) reached("");
       let notes = 0;
       let written = 0;
       while (cursor !== "done" && notes < STEP_NOTES && written < STEP_WRITES) {
@@ -97,8 +106,7 @@ export function noteValues(sql, columns) {
         notes += rows.length;
         cursor = rows.length < 32 ? "done" : rows.at(-1).key;
       }
-      sql.exec(`INSERT INTO ws_value_build (id, revision, cursor) VALUES (1, ?, ?)
-        ON CONFLICT(id) DO UPDATE SET revision = excluded.revision, cursor = excluded.cursor`, revision, cursor);
+      reached(cursor);
       if (cursor !== "done") return false;
     }
     // Made once every note is read, when it holds none of them.
@@ -126,5 +134,5 @@ export function noteValues(sql, columns) {
     JSON.stringify(keys.map((row) => row.key))).toArray();
   }
 
-  return { schema, update, find, forget: () => sql.exec("DELETE FROM ws_note_values") };
+  return { schema, update, stamp, find, forget: () => sql.exec("DELETE FROM ws_note_values") };
 }

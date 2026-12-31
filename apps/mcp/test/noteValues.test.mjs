@@ -205,6 +205,39 @@ test("a list taken back with the save that began it is begun again", async () =>
   assert.equal((await w.matched("beds", { where: { title: "North" } })).page.rows.length, 1);
 });
 
+test("the first save of a workspace, taken back, takes no list with it", async () => {
+  const where = { field: "title", op: "present" };
+  const w = await world([]);
+  const declared = { version: 1, selector: "s", where, fields: ["title"], orderBy: { field: "path", direction: "asc" }, include: [] };
+  w.start([], [["s", where]], declared);
+  await w.put(1, "beds/one.md", doc("recipe: KIT-1\ntitle: One"));
+  const other = () => w.facts.workspaceIndex({ app: "a", indexId: "i", version: 1 }, yes);
+  assert.equal(other().notes.length, 1);
+  w.start(["recipe"], [["s", where]], declared);
+  assert.throws(() => savepoints(w.sql)(() => {
+    w.facts.noteIndexNoted(key(1));
+    throw new Error("refused");
+  }), /refused/);
+  await w.put(1, "beds/one.md", doc("recipe: KIT-2\ntitle: One"));
+  assert.equal(other().notes.length, 1);
+  assert.equal((await w.matched("beds", { where: { recipe: "KIT-2" } })).page.rows.length, 1);
+});
+
+test("a column taken back and offered again finds what changed meanwhile", async () => {
+  const where = { field: "title", op: "present" };
+  const w = await world(NOTES);
+  w.start(["recipe", "crop"]);
+  const crop = async () => (await w.matched("beds", { where: { crop: "leeks" } })).page.rows.map((row) => row.path);
+  assert.deepEqual(await crop(), []);
+  w.start(["recipe"], [["s", where]], { version: 1, selector: "s", where, fields: ["title"], orderBy: { field: "path", direction: "asc" }, include: [] });
+  await w.put(0, "beds/north.md", doc("recipe: KIT-1\ntitle: North\ncrop: leeks"));
+  // Another list takes the change up, and no question about a value is asked.
+  for (let ask = 0; ask < 3; ask++) try { w.facts.workspaceIndex({ app: "a", indexId: "i", version: 1 }, yes); } catch { /* still being built */ }
+  assert.equal(w.sql.exec("SELECT 1 FROM ws_project_dirty").toArray().length, 0);
+  w.start(["recipe", "crop"]);
+  assert.deepEqual(await crop(), ["beds/north.md"]);
+});
+
 test("only an exact text of an offered column, and only rows, come from here", async () => {
   const w = await world(NOTES);
   const recipe = "KIT-1";
