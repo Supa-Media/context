@@ -15,13 +15,14 @@
  * the save that went in, for one whose tool stumbled on something after it: that save is never told as a failure.
  */
 import { ACTIVITY_PATH } from "../../../../packages/shared/src/activity.cjs";
+import { isNotePath } from "../../../../packages/shared/src/fileKinds.cjs";
 import { isPlumbing, PRE_PARSED_RULES, PRIVACY_KEY, PrivacyOverrides } from "../privacy/engine.js";
 
 const stored = (etag, text) => ({ etag, text: async () => text, arrayBuffer: async () => new TextEncoder().encode(text).buffer });
 const etagOf = (node) => `${node.id}-${node.version}`;
 
 /** @param {{find: Function, open: Function, ask: Function}} mac the computer's rows, as `tools/localWorkspace.js` asks them */
-export function macStore(mac, { actor, about = null }) {
+export function macStore(mac, { actor, about = null, makes = false }) {
   /** Context's own writing, unless it is the very note the person asked about. */
   const ours = (key) => isPlumbing(key) || (key === ACTIVITY_PATH && key !== about);
   const overrides = new PrivacyOverrides();
@@ -50,7 +51,7 @@ export function macStore(mac, { actor, about = null }) {
       return node?.kind === "note" ? { etag: etagOf(node) } : null;
     },
 
-    /** Saves over the version that was read, or makes a note where there is none: nothing is ever written over unread. */
+    /** Saves over the version that was read. With `makes`, a note where there is none: nothing is written over unread. */
     async put(key, value, { onlyIf } = {}) {
       if (ours(key)) return { etag: "not-kept" };
       if (onlyIf?.etagMatches === undefined) return await make(key, value);
@@ -94,7 +95,7 @@ export function macStore(mac, { actor, about = null }) {
   };
 
   async function make(key, value) {
-    if (typeof value !== "string" || !key.endsWith(".md")) throw new Error("only a Markdown note is made on a computer from here");
+    if (!makes || typeof value !== "string" || !isNotePath(key)) throw new Error("only a Markdown note is made on a computer from here");
     try {
       const cut = key.lastIndexOf("/");
       const node = await mac.create(await mac.folder(key.slice(0, Math.max(0, cut))), key.slice(cut + 1), "note", value);

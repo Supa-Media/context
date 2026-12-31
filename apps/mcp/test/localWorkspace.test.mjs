@@ -212,12 +212,18 @@ test("a form is made, answered, changed and voted on, by whoever may edit its an
   assert.equal(over.error, false);
   assert.match(over.text, /form not collecting yet: hand/);
   assert.ok((await read(PLAN)).endsWith(TEXT));
+  // Context's own file is never one, and a comment on a form makes nothing.
+  assert.match((await w.tool("create_form", { path: "poll/c.md", responses: "activity.md", fields })).text, /Context's own/);
+  assert.match((await w.save({ path: "own.md", content: block("activity.md") })).text, /not collecting yet: hand \(activity\.md/);
+  await w.move({ source: ANSWERS, destination: "elsewhere.md" });
+  assert.equal((await w.tool("write", { action: "comment", path: POLL, args: { action: "add", quote: "Lunch", text: "When?" } })).error, false);
+  assert.match(await read(ANSWERS), /not found/);
   // The note is saved whatever becomes of its answers file.
   const { localNotes } = w.mac;
   w.mac.localNotes = async (space, command) => (command.op === "create" && command.name === "late.md" ? { ok: false, status: 503 } : await localNotes(space, command));
   const late = await w.save({ path: "late-form.md", content: block("late.md") });
   assert.equal(late.error, false, late.text);
-  assert.match(late.text, /^written: late-form\.md .*\n[^]*couldn't be made/);
+  assert.match(late.text, /^written: late-form\.md .*\n[^]*not collecting yet: hand → late\.md \(it couldn't be made/);
 });
 
 test("a form somebody may read and whose answers they may not edit is not answered, and says why", async () => {
@@ -232,6 +238,17 @@ test("a form somebody may read and whose answers they may not edit is not answer
   assert.match((await w.fetch("projects/poll.md")).text, /visibility: team/);
   for (const who of ["editor"]) assert.match((await answer(who)).text, /only somebody who can edit a form's answers/);
   assert.equal(w.mac.asked.some(({ command }) => command.op === "save"), false);
+  // Two forms of an editor's own: one's answers can be made, the other's name is taken by a note they can't see.
+  await w.save({ path: "team/seen.md", content: "x" });
+  await w.save({ path: "team/secret.md", content: "mine" });
+  const team = (await (await w.app({ op: "find", path: "team" })).json()).result.id;
+  await w.app({ op: "share", id: team, kind: "folder", base: "team", people: [], expected: 0 });
+  const secret = (await (await w.app({ op: "find", path: "team/secret.md" })).json()).result.id;
+  await w.app({ op: "share", id: secret, kind: "note", base: "private", people: [], expected: 0 });
+  const block = (name) => `\`\`\`form\nid: ${name}\nresponses: team/${name}.md\nlayout: table\nsubmit: member\nfields:\n  - { name: what, type: line, max: 90 }\n\`\`\`\n`;
+  const two = await w.save({ path: "team/two.md", content: `${block("fine")}\n${block("secret")}` }, "editor");
+  assert.match(two.text, /response file created: team\/fine\.md[^]*not collecting yet: secret → team\/secret\.md \(that name is taken/);
+  assert.ok((await w.fetch("team/secret.md")).text.endsWith("mine"));
 });
 
 test("a comment is added, answered, resolved and taken back as anywhere, and its people's edits are kept", async () => {

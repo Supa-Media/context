@@ -7,8 +7,10 @@
  * - Nobody is emailed about an answer: the cloud reads the answer back to write that mail, and keeps none of these.
  * - Answers are kept in a Markdown note. A `.csv` answers sheet is a file there, not a note.
  */
+import { ACTIVITY_PATH } from "../../../../packages/shared/src/activity.cjs";
 import { parseFormBlocks } from "../forms.js";
 import { isCsvResponses } from "../forms/csvResponses.js";
+import { normalizePath } from "../notes/paths.js";
 import { overrideFor } from "../privacy/engine.js";
 import { ensureFormResponseFiles } from "./forms/responses.js";
 import { formNote, toolRetractSubmission, toolSubmitForm, toolUpdateSubmission, toolVoteForm } from "./forms/tools.js";
@@ -26,24 +28,42 @@ export function formProblem(markdown) {
   return broken === undefined ? null : `the form block at line ${broken.line} is not valid: ${broken.error}. Fix it or remove it; a note is not saved with a form that cannot be used.`;
 }
 
+/** Why a computer can't keep a form's answers where it says, or null. */
+function wrongPlace(config) {
+  if (isCsvResponses(config)) return "on a computer its answers need a .md note, not a .csv";
+  return normalizePath(config.responses) === ACTIVITY_PATH ? `${ACTIVITY_PATH} is Context's own; name another note` : null;
+}
+
 export function newForm(args) {
   const form = formNote(args);
   if (form.refusal) return form;
-  return isCsvResponses(form.config) ? { refusal: toolError("a form on a computer keeps its answers in a Markdown note: pass responses as a path ending in .md") } : form;
+  const wrong = wrongPlace(form.config);
+  return wrong === null ? form : { refusal: toolError(`that form can't be made: ${wrong}. Nothing was written.`) };
 }
 
-/** Makes the answers file of each form in a note just saved, and says what came of it. Never throws. */
+/** Makes the answers file of each form in a note just saved, and says what came of each. Never throws. */
 export async function formLines(store, rules, overrides, markdown, path) {
   const blocks = parseFormBlocks(markdown);
-  if (blocks.length === 0) return [];
-  const [sheets, notes] = [blocks.filter((block) => isCsvResponses(block.config)), blocks.filter((block) => !isCsvResponses(block.config))];
-  const lines = sheets.map(({ config }) => `form not collecting yet: ${config.id} (its answers go to a .csv, and on a computer they need a .md note)`);
-  try {
-    const { created, occupied } = await ensureFormResponseFiles(store, "private", rules, overrides, notes, path);
-    lines.push(...created.map((made) => `response file created: ${made} (${overrideFor(overrides, made)}). Only people who can edit it can answer the form.`));
-    lines.push(...occupied.map((detail) => `form not collecting yet: ${detail}`));
-  } catch {
-    lines.push("form not collecting yet: its answers file couldn't be made or read. The note was saved; save it again to retry.");
+  const lines = [];
+  for (const block of blocks) {
+    const { config } = block;
+    const not = (why) => lines.push(`form not collecting yet: ${why}`);
+    const wrong = wrongPlace(config);
+    if (wrong !== null) {
+      not(`${config.id} (${wrong})`);
+      continue;
+    }
+    try {
+      const { created, occupied } = await ensureFormResponseFiles(store, "private", rules, overrides, [block], path);
+      for (const made of created) lines.push(`response file created: ${made} (${overrideFor(overrides, made)}). Only people who can edit it can answer the form.`);
+      occupied.forEach(not);
+      // Neither made nor there to be read: the name is taken, by something this person may not open or since a moment ago.
+      if (created.length + occupied.length === 0 && await store.head(normalizePath(config.responses)) === null) {
+        not(`${config.id} → ${config.responses} (that name is taken; name another note)`);
+      }
+    } catch {
+      not(`${config.id} → ${config.responses} (it couldn't be made or read; the note was saved, so save it again to retry)`);
+    }
   }
   if (blocks.some(({ config }) => config.notify)) lines.push("Nobody is emailed about answers in a workspace kept on a computer.");
   return lines;
