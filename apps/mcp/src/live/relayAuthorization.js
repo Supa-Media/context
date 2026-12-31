@@ -9,10 +9,10 @@ import {
   hasScope,
   resolveSession,
   SCOPE_READ,
-  SCOPE_WRITE,
   storeForSession,
 } from "../session.js";
 import { canSee, readsAsChat } from "../privacy/engine.js";
+import { mayEditNote } from "../privacy/noteEdit.js";
 import { collaborationHead } from "./collaborationHttp.js";
 import { createControlPlane } from "../controlPlane.js";
 import { presenceClientKey as livePresenceClientKey } from "./presence.js";
@@ -52,7 +52,7 @@ export async function authorizeLiveRelay(env, { sender, accessToken, documentId,
     session = await resolveSession(accessToken, sender.workspaceSlug || null, controlPlane);
     if (
       session.grantId !== sender.grantId || session.workspaceId !== sender.workspaceId ||
-      !hasScope(session, SCOPE_READ) || !hasScope(session, SCOPE_WRITE) ||
+      !hasScope(session, SCOPE_READ) ||
       await presenceClientKey(session.actorClientId) !== sender.clientKey
     ) {
       return refused;
@@ -83,7 +83,8 @@ export async function authorizeLiveRelay(env, { sender, accessToken, documentId,
   }
   if (
     privacy.error || !physicallyPresent || head?.status !== "active" || head.documentId !== documentId ||
-    !canSee(sender.path, session.scope, privacy.rules, privacy.overrides, session.grantedGroups)
+    !canSee(sender.path, session.scope, privacy.rules, privacy.overrides, session.grantedGroups) ||
+    !mayEditNote(session, sender.path, privacy.rules, privacy.overrides)
   ) {
     return refused;
   }

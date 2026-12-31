@@ -195,3 +195,20 @@ test("the workspace's kind goes with the add, so the object can refuse an edit g
   await wire({ client: object, add, workspaceKind: "shared" })({ path: "tex/heartbeat.md", entries: [{ email: "ana@example.test", role: "edit" }] });
   assert.equal(object.asked[1].workspaceKind, "shared");
 });
+
+test("a member's own address is sent as the member, and stays an address when the control plane says nothing", async () => {
+  for (const [answer, sent] of [
+    [{ ok: true, resolved: [{ handle: "ana@example.test", grantee: { kind: "user", id: "user-ana" } }, { handle: "cy@example.test", grantee: null }] }, [["user", "user-ana"], ["email", "cy@example.test"]]],
+    [{ ok: true, resolved: [{ handle: "ana@example.test", grantee: { kind: "group", id: "group-ana" } }] }, [["email", "ana@example.test"], ["email", "cy@example.test"]]],
+    [null, [["email", "ana@example.test"], ["email", "cy@example.test"]]],
+  ]) {
+    const calls = [];
+    const client = { write: { access: async (body) => { calls.push(body); return { ok: true, version: 7 }; } } };
+    const asked = [];
+    const resolve = async (handles, users) => { asked.push([handles, users]); if (answer === null) throw new Error("down"); return answer; };
+    const add = objectFirstAddGrantees(async () => assert.fail("never the control plane's own list"), resolve, { client, home: "object", role: "owner", canWrite: true, workspaceId: WS });
+    assert.deepEqual(await add({ path: PATH, entries: [{ email: "Ana@example.test", role: "view" }, { email: "cy@example.test", role: "view" }] }), { ok: true, version: 7 });
+    assert.deepEqual(asked, [[[], ["ana@example.test", "cy@example.test"]]]);
+    assert.deepEqual(calls[0].grantees.map(({ kind, id }) => [kind, id]), sent);
+  }
+});

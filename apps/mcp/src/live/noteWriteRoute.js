@@ -57,6 +57,7 @@ import { afterAppSave } from "../apps/editHooks.js";
 import { callToolForSession } from "../tools/session.js";
 import { memoGate, memoWho } from "../mail/memo.js";
 import { isNotePath, isSheetPath } from "../../../../packages/shared/src/fileKinds.cjs";
+import { mayEditNote, namedToEdit, VIEW_ONLY } from "../privacy/noteEdit.js";
 import { touchesBotsTotal } from "../tools/botsTotalGuard.js";
 import { inlineMockRefusal } from "../../../../packages/shared/src/htmlMocks.cjs";
 
@@ -88,6 +89,7 @@ const refusedMemo = (message) => json({ error: "forbidden", code: "MAIL_READ_ONL
 const refusedSeat = (message) => json({ error: "forbidden", code: "SEAT_READ_ONLY", message }, 403);
 /** A value an app's own CSV file can't hold (`sheetWrite.js`): said, never handed to the control plane, which doesn't check. */
 const refusedSheet = (message) => json({ error: "invalid_request", code: "SHEET_VALUE", message }, 422);
+const refusedView = () => json(VIEW_ONLY, 403);
 const refusedPosition = (message) => json({ error: "forbidden", code: POSITION_READ_ONLY, message }, 403);
 
 const conflict = (reason, currentEtag) =>
@@ -145,7 +147,6 @@ export async function handleNoteWrite(request, store, session) {
   if (session?.actorClientId !== CONSOLE_CLIENT_ID) {
     return json({ error: "forbidden", error_description: "Only the Context app saves here; an AI client saves with write_note." }, 403);
   }
-  if (!hasScope(session, SCOPE_WRITE)) return json({ error: "forbidden" }, 403);
   const body = await readBody(request);
   if (body === null) return json({ error: "invalid_request" }, 400);
   const asked = parse(body);
@@ -156,6 +157,12 @@ export async function handleNoteWrite(request, store, session) {
 
   const { path, expectedEtag } = asked;
   let { text } = asked;
+  // Without the write scope, only what somebody named this person to edit (`noteEdit.js`), before anything else is read.
+  if (!hasScope(session, SCOPE_WRITE)) {
+    if (!namedToEdit(session)) return json({ error: "forbidden" }, 403);
+    const held = await loadPrivacyState(store);
+    if (held.error || !canSee(path, session.scope, held.rules, held.overrides, session.grantedGroups) || !mayEditNote(session, path, held.rules, held.overrides)) return json({ error: "forbidden" }, 403);
+  }
   if (touchesBotsTotal(path) && session.role !== "owner") {
     return json({ error: "forbidden", code: "OWNER_ONLY", message: "Only a workspace owner can change the bots' daily total." }, 403);
   }
@@ -172,6 +179,13 @@ export async function handleNoteWrite(request, store, session) {
   if (memory?.refusal) return refusedPosition(memory.refusal);
   if (memory) text = memory.sign(text);
   if (asked.onlyCurrent && text !== asked.text) return conflict("changed");
+  const privacy = await loadPrivacyState(store);
+  if (privacy.error) return json({ error: "unavailable" }, 503);
+  const { rules, overrides } = privacy;
+  // Judged on the path alone, before anything about the note is looked up: held back and missing answer alike.
+  const visible = canSee(path, session.scope, rules, overrides, session.grantedGroups);
+  // Said before any answer that hands the save to the control plane, which doesn't ask who was named to edit.
+  if (visible && !mayEditNote(session, path, rules, overrides)) return refusedView();
   // Markdown and sheets: pictures and the old access file stay with the control plane's save.
   const sheet = isSheetPath(path) && !asked.onlyCurrent && asked.pressedAt === undefined;
   if ((!sheet && !path.endsWith(".md")) || path.toLowerCase() === PRIVACY_KEY) return notServed(store, "not_markdown");
@@ -182,11 +196,7 @@ export async function handleNoteWrite(request, store, session) {
   // A form's response file is seeded by the control plane's save (`fileOps` `ensureFormResponseFiles`).
   if (parseFormBlocks(text).length > 0) return notServed(store, "form");
 
-  const privacy = await loadPrivacyState(store);
-  if (privacy.error) return json({ error: "unavailable" }, 503);
-  const { rules, overrides } = privacy;
-  // Judged on the path alone, before anything about the note is looked up: held back and missing answer alike.
-  if (!canSee(path, session.scope, rules, overrides, session.grantedGroups)) return notServed(store, "hidden");
+  if (!visible) return notServed(store, "hidden");
 
   if (sheet) return await writeSheet(store, session, rules, overrides, { path, text, expectedEtag }, { conflict, notServed, written, refusedSheet });
 

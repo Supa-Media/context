@@ -100,6 +100,16 @@ export function objectFirstAddGrantees(controlAddGrantees, controlResolveHandles
         handles.push({ handle, role: entry.role });
       }
     }
+    // A member's own address names the member, who opens it as themself; anybody else's stays an address, as does one
+    // the control plane did not answer for.
+    if (grantees.length > 0) {
+      const asked = await Promise.resolve(controlResolveHandles([], grantees.map((grantee) => grantee.id))).catch(() => null);
+      const members = new Map((asked?.ok === true && Array.isArray(asked.resolved) ? asked.resolved : []).map((entry) => [entry.handle, entry.grantee]));
+      for (const grantee of grantees) {
+        const member = members.get(grantee.id);
+        if (member?.kind === "user") Object.assign(grantee, { kind: "user", id: member.id });
+      }
+    }
     const actor = { role, ...(userId ? { userId } : {}), ...(clientId ? { clientId } : {}) };
     const ask = (resolved) =>
       client.write.access({

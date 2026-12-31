@@ -26,6 +26,7 @@ import { getWithLegacyFallback } from "../storageLayout.js";
 import { hasScope, SCOPE_READ, SCOPE_WRITE } from "../session.js";
 import { json } from "../http/responses.js";
 import { loadPrivacyState } from "../privacy/state.js";
+import { mayEditNote, VIEW_ONLY } from "../privacy/noteEdit.js";
 import { normalizePath } from "../notes/paths.js";
 import { probeWithLegacyFallback } from "../notes/storage.js";
 import { projectWrittenNoteAfterResponse } from "../search/writeProjection.js";
@@ -92,9 +93,6 @@ export async function handleCollaboration(request, store, session, origin) {
         !/^[A-Za-z0-9+/]+={0,2}$/.test(body.update))) {
       return json({ error: "invalid_update" }, 400);
     }
-    if (!hasScope(session, SCOPE_WRITE)) {
-      return json({ error: "forbidden" }, 403);
-    }
   }
 
   const privacy = await loadPrivacyState(store);
@@ -104,6 +102,7 @@ export async function handleCollaboration(request, store, session, origin) {
   // paths.  A collaboration read must never become an existence oracle.
   let effectivePath = path;
   let visible = canSee(effectivePath, session.scope, rules, overrides, session.grantedGroups);
+  if (isUpdate && !hasScope(session, SCOPE_WRITE) && !(visible && mayEditNote(session, effectivePath, rules, overrides))) return json({ error: "forbidden" }, 403);
   let present = await probeWithLegacyFallback(store, effectivePath);
 
   if (!visible) return json({ error: "not_found" }, 404);
@@ -176,6 +175,8 @@ export async function handleCollaboration(request, store, session, origin) {
     }
   }
   if (!visible || !present) return json({ error: "not_found" }, 404);
+  // Judged on the path the update lands at: one named to view it, or a view of where it moved to, is not leave to edit.
+  if (isUpdate && !mayEditNote(session, effectivePath, rules, overrides)) return json(VIEW_ONLY, 403);
   // Re-check after a document id or moved head has resolved the path: a decoy path must not reach the cap note.
   if (isUpdate && touchesBotsTotal(effectivePath) && session.role !== "owner") {
     return json({ error: "forbidden", code: "OWNER_ONLY", message: "Only a workspace owner can change the bots' daily total." }, 403);

@@ -233,7 +233,7 @@ const refuse = (message) => {
 /** The most row names one reach row holds: one person named on this many notes in one workspace is far past any real one. */
 export const MAX_ROW_NAMES = 1000;
 /** A row grant's name as the control plane sends it, without its `@` (`privacy/rowAccess.js` `ROW_NAME_PATTERN`). */
-const ROW_NAME = /^#[a-z0-9-]{8,64}(?:!edit)?$/;
+const ROW_NAME = /^#[a-z0-9_-]{8,64}(?:!edit)?$/;
 /** The most former names one workspace keeps: a username changes twice in a lifetime (`apps/convex/functions/lib/usernameChange.ts`). */
 export const MAX_ALIASES = 8;
 const ALIAS = /^[a-z0-9][a-z0-9-]{0,63}$/;
@@ -389,8 +389,10 @@ export function checkMemberRow(row) {
   if (!id(row.personalWorkspaceId)) refuse("a member names their person object");
   if (!ROLES.includes(row.role)) refuse("not a role");
   if (!names(row.groups ?? [])) refuse("not a list of names");
+  if (row.groupIds !== undefined && !(Array.isArray(row.groupIds) && row.groupIds.length <= 100 && row.groupIds.every(id))) refuse("not a list of group ids");
   if (!clock(row.at)) refuse("a row needs its writer's clock");
-  return { userId: row.userId, personalWorkspaceId: row.personalWorkspaceId, role: row.role, groups: [...(row.groups ?? [])], at: row.at };
+  // `groupIds`: the same groups by id, as a grant names one. A name can pass to another group, an id can't.
+  return { userId: row.userId, personalWorkspaceId: row.personalWorkspaceId, role: row.role, groups: [...(row.groups ?? [])], ...(row.groupIds === undefined ? {} : { groupIds: [...new Set(row.groupIds)].sort() }), at: row.at };
 }
 
 /**
