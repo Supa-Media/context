@@ -112,6 +112,17 @@ test("a second meeting is refused while one is recording, and the first goes on"
   await recorder.stop();
 });
 
+test("Record pressed twice starts one recording, and each line is said once", async () => {
+  const { start, recorder, calls, rows, say } = await open(true);
+  const [first, second] = await Promise.allSettled([start(), start()]);
+  expect([first.status, second.status]).toEqual(["fulfilled", "rejected"]);
+  expect(calls.start).toBe(1);
+  say(MEETING, 0, "said once");
+  await advance(50);
+  expect(rows.map((row) => row.text)).toEqual(["said once"]);
+  await recorder.stop();
+});
+
 test("what the Mac says about its microphone is said in its words, and recording goes on", async () => {
   const { host, start, errors, recorder } = await open(true);
   await start();

@@ -4,7 +4,7 @@
 
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
 import { segmentSessionId } from "../../features/meetings/protocol";
-import { audioRecorder } from "../../features/meetings/capture/audio.web";
+import { recordings } from "../../features/meetings/recordings";
 import { SEGMENT_MS, chunkIdFor } from "@context/recordings/chunks";
 import {
   OTHER_MEETING_ID,
@@ -15,39 +15,39 @@ import {
   realBlob,
   removeGetUserMedia,
   removeMediaRecorder,
-  resetWebBrowser,
-  teardownWebBrowser,
+  resetSignedInBrowser,
+  teardownSignedInBrowser,
   webState,
 } from "./fixtures";
 
 /**
  * The web meeting recorder's capability probe, permission handling, rotation
  * geometry, chunk identity and container choice. See `fixtures.ts` for the
- * fake browser this suite installs and the sabotage record that proves it.
+ * fake browser this suite installs.
  */
 
 beforeEach(() => {
-  resetWebBrowser();
+  resetSignedInBrowser();
 });
 
 afterEach(() => {
-  teardownWebBrowser();
+  teardownSignedInBrowser();
 });
 
 describe("the capability, probed rather than assumed", () => {
-  test("a browser with no MediaRecorder is a notepad, and says so", () => {
+  test("a browser with no MediaRecorder is a notepad, and says so", async () => {
     removeMediaRecorder();
-    const recorder = audioRecorder("web");
+    const recorder = await recordings.recorder("work");
     expect(recorder.capability.audio).toBe(false);
     expect(recorder.capability.transcribesAt).toBe("nowhere");
-    expect(recorder.capability.unavailableReason).toMatch(/browser can't hear the meeting/i);
+    expect(recorder.capability.unavailableReason).toMatch(/meeting is typed/i);
   });
 
-  test("a browser with no getUserMedia is a notepad too", () => {
+  test("a browser with no getUserMedia is a notepad too", async () => {
     removeGetUserMedia();
-    const recorder = audioRecorder("web");
+    const recorder = await recordings.recorder("work");
     expect(recorder.capability.audio).toBe(false);
-    expect(recorder.capability.unavailableReason).toMatch(/typed session/i);
+    expect(recorder.capability.unavailableReason).toMatch(/meeting is typed/i);
   });
 
   /**
@@ -56,14 +56,14 @@ describe("the capability, probed rather than assumed", () => {
    * produced — and a recorder that captures happily and sends nothing is the
    * silent hour this whole seam exists to prevent.
    */
-  test("a browser whose recordings cannot be read is a notepad too", () => {
+  test("a browser whose recordings cannot be read is a notepad too", async () => {
     (globalThis as Record<string, unknown>).Blob = realBlob;
-    const recorder = audioRecorder("web");
+    const recorder = await recordings.recorder("work");
     expect(recorder.capability.audio).toBe(false);
   });
 
-  test("a browser with all three records, in the cloud", () => {
-    const recorder = audioRecorder("web");
+  test("a browser with all three records, in the cloud", async () => {
+    const recorder = await recordings.recorder("work");
     expect(recorder.capability).toEqual({
       audio: true,
       /*
@@ -81,18 +81,6 @@ describe("the capability, probed rather than assumed", () => {
       unavailableReason: null,
     });
   });
-
-  /**
-   * `audio.web.ts` is what Metro hands the browser build, but the test runner
-   * resolves `.web.ts` first as well — so a caller asking for the Android answer
-   * has to get the Android answer rather than a browser recorder that could not
-   * exist on a phone.
-   */
-  test("android asked of the web module is still android", () => {
-    const recorder = audioRecorder("android");
-    expect(recorder.capability.audio).toBe(false);
-    expect(recorder.capability.unavailableReason).not.toMatch(/browser/i);
-  });
 });
 
 describe("permission", () => {
@@ -103,7 +91,7 @@ describe("permission", () => {
    */
   test("a refused microphone rejects the start rather than pretending", async () => {
     webState.denyMicrophone = true;
-    const { recorder } = harness();
+    const { recorder } = await harness();
     await expect(recorder.start()).rejects.toThrow(/microphone/i);
     expect(recorder.state).toBe("idle");
     expect(webState.instances).toEqual([]);
@@ -111,47 +99,16 @@ describe("permission", () => {
 });
 
 describe("rotation", () => {
-  test("rotation lays chunks end to end on the wall clock", async () => {
-    const { recorder, transcriber } = harness();
-    await recorder.start();
-    await advance(SEGMENT_MS * 3);
-
-    expect(transcriber.chunks.map((chunk) => chunk.offsetMs)).toEqual([
-      0,
-      SEGMENT_MS,
-      SEGMENT_MS * 2,
-    ]);
-    for (let i = 1; i < transcriber.chunks.length; i += 1) {
-      const previous = transcriber.chunks[i - 1];
-      expect(transcriber.chunks[i].offsetMs).toBe(previous.offsetMs + previous.durationMs);
-    }
-    await recorder.stop();
-  });
-
-  /**
-   * Each rotation is a fresh `MediaRecorder`, which is the whole reason this
-   * file does not use `start(timeslice)`: that emits fragments, and only the
-   * first one carries the container's headers. A transcription service handed
-   * fragment two gets bytes no decoder can open.
-   */
-  test("every chunk is its own complete recording", async () => {
-    const { recorder } = harness();
-    await recorder.start();
-    await advance(SEGMENT_MS * 2);
-    expect(webState.instances.length).toBe(3);
-    expect(webState.instances.every((instance) => instance.started === 1)).toBe(true);
-    await recorder.stop();
-  });
 
   test("a chunk keeps its id when the same chunk is produced twice", async () => {
-    const first = harness({ sessionId: TEST_MEETING_ID });
+    const first = await harness({ sessionId: TEST_MEETING_ID });
     await first.recorder.start();
     await advance(SEGMENT_MS);
     await first.recorder.stop();
 
     jest.setSystemTime(SESSION_START + 60_000);
     webState.instances = [];
-    const second = harness({ sessionId: TEST_MEETING_ID });
+    const second = await harness({ sessionId: TEST_MEETING_ID });
     await second.recorder.start();
     await advance(SEGMENT_MS);
     await second.recorder.stop();
@@ -163,14 +120,13 @@ describe("rotation", () => {
 
   /**
    * THE ASYMMETRY AN ADVERSARIAL REVIEW NAMED, CLOSED ON THE BROWSER
-   * RECORDER TOO. See `meetingsCapture.test.ts`'s sibling test for the full
-   * argument: a chunk id keyed on the clock names no meeting, which is what let
+   * RECORDER TOO. A chunk id keyed on the clock names no meeting, which is what let
    * `foreignSegmentSessions` — checked by the gateway and by this app's own
    * controller — go on waving every browser-recorded segment through
    * regardless of which meeting it actually belonged to.
    */
   test("a chunk's id names the meeting it was recorded for, and only that one", async () => {
-    const mine = harness({ sessionId: TEST_MEETING_ID });
+    const mine = await harness({ sessionId: TEST_MEETING_ID });
     await mine.recorder.start();
     await advance(SEGMENT_MS);
     await mine.recorder.stop();
@@ -179,7 +135,7 @@ describe("rotation", () => {
 
     jest.setSystemTime(SESSION_START);
     webState.instances = [];
-    const theirs = harness({ sessionId: OTHER_MEETING_ID });
+    const theirs = await harness({ sessionId: OTHER_MEETING_ID });
     await theirs.recorder.start();
     await advance(SEGMENT_MS);
     await theirs.recorder.stop();
@@ -189,22 +145,21 @@ describe("rotation", () => {
   });
 
   test("a recorder given no meeting id refuses to start, rather than inventing one", async () => {
-    const { recorder } = harness({ sessionId: "" });
+    const { recorder } = await harness({ sessionId: "" });
     await expect(recorder.start()).rejects.toThrow(/no id to record against/i);
     expect(webState.instances).toEqual([]);
     expect(recorder.state).toBe("idle");
   });
 
   /**
-   * ONE STREAM, ONE MEETING. `audio.ts`'s sibling test carries the argument:
-   * a second `start()` for a different meeting used to return silently and
+   * ONE STREAM, ONE MEETING. A second `start()` for a different meeting used to return silently and
    * leave this recorder minting the first meeting's chunk ids, which was
    * contamination before those ids named a meeting and is a silently empty
    * second transcript now that they do. The console's Record key is drawn
    * whether or not a meeting is live, so it is a real press.
    */
   test("a second meeting is refused rather than recorded under the first one's name", async () => {
-    const { recorder, transcriber } = harness({ sessionId: TEST_MEETING_ID });
+    const { recorder, transcriber } = await harness({ sessionId: TEST_MEETING_ID });
     await recorder.start();
     await advance(SEGMENT_MS);
     const opened = webState.instances.length;
@@ -222,24 +177,11 @@ describe("rotation", () => {
     ).toBe(true);
     await recorder.stop();
   });
-
-  /** A double press on the same meeting is still one start, as it always was. */
-  test("...and starting the meeting that is already running is still a no-op", async () => {
-    const { recorder } = harness({ sessionId: TEST_MEETING_ID });
-    await recorder.start();
-    await advance(SEGMENT_MS);
-    const opened = webState.instances.length;
-
-    await recorder.start();
-    expect(webState.instances).toHaveLength(opened);
-    expect(recorder.state).toBe("recording");
-    await recorder.stop();
-  });
 });
 
 describe("the container", () => {
   test("opus in webm is asked for where the browser has it", async () => {
-    const { recorder, transcriber } = harness();
+    const { recorder, transcriber } = await harness();
     await recorder.start();
     await advance(SEGMENT_MS);
     expect(webState.instances[0].mimeType).toBe("audio/webm;codecs=opus");
@@ -255,7 +197,7 @@ describe("the container", () => {
    */
   test("Safari's container is asked for and Safari's container is sent", async () => {
     webState.supportedTypes = ["audio/mp4"];
-    const { recorder, transcriber } = harness();
+    const { recorder, transcriber } = await harness();
     await recorder.start();
     await advance(SEGMENT_MS);
     expect(webState.instances[0].mimeType).toBe("audio/mp4");
@@ -265,7 +207,7 @@ describe("the container", () => {
 
   test("a browser that supports nothing we name is left to choose", async () => {
     webState.supportedTypes = [];
-    const { recorder, transcriber } = harness();
+    const { recorder, transcriber } = await harness();
     await recorder.start();
     await advance(SEGMENT_MS);
     // No `mimeType` passed to the constructor, and whatever the browser

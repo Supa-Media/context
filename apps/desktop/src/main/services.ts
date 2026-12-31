@@ -150,7 +150,7 @@ export async function createServices(
       The console needs the *event* and not the state: `onChange` carries the
       whole transcript on every keystroke as well, and a page that diffed two
       arrays to find the new words would be a second implementation of what the
-      controller already knows. `capture/desktop.ts` on the other side takes
+      controller already knows. `packages/sdk/shellRecordings.ts` on the other side takes
       these straight into the app's own recorder interface.
     */
     onSegment: (segment) => ctx.consoleBridge?.emitSegment(segment),

@@ -30,3 +30,12 @@ What a "simplification" costs:
   stays with Context`, in `recordingsOffer.test.ts`.
 - Taking the line away, or stopping the controller with the switch, leaves audio on a device that nobody is told of. The
   checks are in `meetingsController/leftWaiting.test.ts` and `appsPanel.test.ts`.
+
+## The recorders before this one are deleted (2026-12-31)
+
+`features/meetings/capture/` held a recorder of Meetings' own for the phone, the browser and the Mac app
+(`audio.ts`, `audio.web.ts`, `desktop.ts`, `audioWeb/`, `phoneAudio/`). `features/recordings/appRecorder.ts` replaced
+all three, and older notes in this folder that name them describe that code. What they promised was checked against the
+recorder people use before they went: `__tests__/recordingsLive/`, `meetingsCaptureWeb/` and `meetingsDesktop/` drive it.
+Two of their rules were replaced, not lost: a send that falls behind keeps its clip on the device instead of dropping
+it, and a second Record on the same meeting is refused instead of ignored.

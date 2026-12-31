@@ -24,7 +24,7 @@ import {
  * account with no current yes, shows the dialog first and starts nothing until
  * it is answered. Allow saves the yes on the account before anything starts;
  * Not now saves nothing and still opens the notepad, and the recorder, finding
- * no yes, opens no microphone (`meetingsCapture/consent.test.ts` proves that
+ * no yes, opens no microphone (`recordingsLive/phone.test.ts` proves that
  * half).
  *
  * ## Sabotage record
@@ -224,7 +224,7 @@ describe("the question comes first", () => {
 
   test("after Not now the recorder refuses, and the meeting is still a notepad that keeps what is typed", async () => {
     const recorder = await configureCloud();
-    // What the real recorders do without a yes (meetingsCapture/consent.test.ts).
+    // What the real recorders do without a yes (recordingsLive/phone.test.ts).
     recorder.refuseStart(NO_TRANSCRIPTION_CONSENT);
     const unmount = mount(createElement(Harness, { contexts: [OWN] }));
     await settle();

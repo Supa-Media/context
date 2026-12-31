@@ -26,7 +26,7 @@ import {
 /**
  * A meeting recorded without signal, from the controller's side.
  *
- * The recorder keeps what it cannot send (`meetingsCapture.test.ts`), and the
+ * The recorder keeps what it cannot send (`recordingsLive/phone.test.ts`), and the
  * drain sends it later (`meetingsSpoolDrain.test.ts`). What is checked here is
  * the part between them that decides whether the meeting's note is whole: the
  * note waits for its audio, the words that come back land in the right

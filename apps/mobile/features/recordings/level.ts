@@ -183,8 +183,7 @@ export function publishRecorderLevel(level: number | null): void {
     try {
       listener(level);
     } catch {
-      // A screen's bug is never a reason to break capture. `audio.ts` guards
-      // its own listeners the same way and says why.
+      // A screen's bug is never a reason to break capture.
     }
   }
 }

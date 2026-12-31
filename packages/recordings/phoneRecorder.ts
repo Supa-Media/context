@@ -10,7 +10,7 @@ import { Platform } from "react-native";
 import { openInputs } from "./expo/recordingFiles";
 import type { PhoneRecorder } from "./phoneDictation";
 
-/** What a recording is, in the flat shape the native module reads (`meetings/capture/phoneAudio/recordingFormat.ts`). */
+/** What a recording is, in the flat shape the native module reads (`expo/recordingFormat.ts`). */
 const FORMAT = {
   extension: ".m4a",
   sampleRate: 16_000,

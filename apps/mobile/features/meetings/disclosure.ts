@@ -27,8 +27,8 @@ export const AUDIO_SENTENCE =
  *
  * Shown wherever `systemAudio` is not on offer, which is a browser, a phone,
  * and a desktop shell whose build macOS will not hand a loopback tap. It is the
- * sentence `capture/audio.web.ts` and `notesOnly.ts` have always made in their
- * headers. It is said in settings now rather than before every recording; the
+ * sentence `notesOnly.ts` has always made in its
+ * header. It is said in settings now rather than before every recording; the
  * card that runs beside a meeting says which of the two it is doing.
  */
 export const MIC_ONLY_SENTENCE =

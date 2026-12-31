@@ -32,7 +32,7 @@ function useCaptureOffline(): void {
  * design — a recording outlives the screen that started it. `SupaConvexProvider`
  * keeps the app's single `ConvexReactClient` as a module singleton and does not
  * export it, so a hook inside the provider is the only thing that can put it
- * where `audio.ts` and `audio.web.ts` reach it. Building a second client would
+ * where `appRecorder.ts` reaches it. Building a second client would
  * be a second websocket, a second auth state and a second set of credentials on
  * the device.
  *
