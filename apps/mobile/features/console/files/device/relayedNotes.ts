@@ -118,11 +118,11 @@ export function relayedNotes(
       try {
         return await typing.request(bearer, asked);
       } catch (error) {
-        const said = error instanceof Error ? error.message : "";
-        if (said === "401" && !renewed) {
+        const said = (status: string) => error instanceof Error && error.message === status;
+        if (said("401") && !renewed) {
           renewed = true;
           bearer = await typing.mint(access);
-        } else if (said === "429" && waits.length > 0) await pause(waits.shift()!);
+        } else if (said("429") && waits.length > 0) await pause(waits.shift()!);
         else throw error;
       }
     }
