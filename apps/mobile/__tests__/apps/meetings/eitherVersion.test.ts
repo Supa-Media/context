@@ -144,6 +144,15 @@ describe("the note's frame, when the switch arrives late", () => {
     open.again(page(field));
     expect(open.versions()).toEqual(["rebuilt"]);
   });
+  test("leaves the phone's page as it opened, since a question it has up would go with it", () => {
+    const list = () => h(MeetingsListScreen as ComponentType);
+    const open = draw(list());
+    answer([FLAG]);
+    open.again(list());
+    expect(open.versions()).toEqual(["today"]);
+    gone();
+    expect(draw(list()).versions()).toEqual(["rebuilt"]);
+  });
   test("is the rebuilt one from the next note", () => {
     const page = draw(frame("a.md", field));
     answer([FLAG]);

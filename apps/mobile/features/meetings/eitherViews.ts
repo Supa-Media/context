@@ -11,7 +11,7 @@ import { MeetingsTable as TableToday } from "./table/MeetingsTable";
 
 export const MeetingPage = eitherMeetings(PageToday, PageRebuilt);
 export const MeetingsTable = eitherMeetings(TableToday, TableRebuilt);
-export const MeetingsListScreen = eitherMeetings(ListToday, ListRebuilt);
+export const MeetingsListScreen = eitherMeetings(ListToday, ListRebuilt, "visit"); // It asks for consent, and a widget's press is answered once.
 export const MeetingsTab = eitherMeetings(TabToday, TabRebuilt);
 
 /** What `rebuiltViews.tsx` draws in the first load's places, once this is here. */

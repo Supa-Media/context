@@ -5,7 +5,7 @@
  */
 
 import { useState, type ReactNode } from "react";
-import { Keyboard, Platform } from "react-native";
+import { Keyboard, Platform, TextInput } from "react-native";
 
 import { useFlagOnceKnown, useFlagOrDefaultWhereConnected } from "../flags/useFlag";
 
@@ -25,7 +25,8 @@ export type Page<P> = (props: P) => ReactNode;
 
 /** Somebody has the keyboard in something they are writing. */
 function writing(): boolean {
-  if (Platform.OS !== "web") return Keyboard.isVisible();
+  // A keyboard of its own, beside a tablet, brings none up on the screen.
+  if (Platform.OS !== "web") return Keyboard.isVisible() || TextInput.State.currentlyFocusedInput() !== null;
   const at = typeof document === "undefined" ? null : (document.activeElement as HTMLElement | null);
   return at !== null && (at.isContentEditable || at.tagName === "INPUT" || at.tagName === "TEXTAREA");
 }
@@ -42,9 +43,10 @@ export function useHeldWhileWriting<P>(now: Page<P>, place: string | null = null
   return drawn;
 }
 
-export function eitherMeetings<P extends object>(Today: Page<P>, Rebuilt: Page<P>): Page<P> {
+/** With `visit`, the version it opened with stays until it is closed, for a page that asks something of its own. */
+export function eitherMeetings<P extends object>(Today: Page<P>, Rebuilt: Page<P>, visit?: "visit"): Page<P> {
   return function EitherMeetings(props: P) {
-    const Drawn = useHeldWhileWriting(useRebuiltMeetings() ? Rebuilt : Today);
+    const Drawn = useHeldWhileWriting(useRebuiltMeetings() ? Rebuilt : Today, visit);
     return <Drawn {...props} />;
   };
 }
