@@ -106,9 +106,9 @@ runner that updates itself has a published one within hours, and none goes back.
 What would break if "simplified":
 
 - **A second workflow on `pull_request`** is a second thing to wait for.
-  `check-workflow-triggers.mjs` rule P refuses it. It also refuses a merge check
-  whose required job says anything but `always()` or leaves a part out of its
-  `needs:`, since GitHub counts a skipped required check as passed.
+  `check-workflow-triggers.mjs` rule P refuses it, and refuses an `if:` or
+  `needs:` on the merge check's job, since GitHub counts a skipped required
+  check as passed.
 - **A suite not called by `full-checks.yml`** runs nowhere (rule F, and
   `check-package-tests-run.mjs`), and one its last job does not wait for could
   fail unseen (rule F).
@@ -146,11 +146,12 @@ were before this; the jobs are the same and run in the full set.
 
 _Dev2, 2026-12-31: "please optimize the dev experience for other threads to ship
 fast"._ `pnpm check` is still one command on a builder's machine. On GitHub each
-part has a machine of its own (`scripts/precheck-parts.mjs`): `words`, every guard
-that reads the title, description, labels or branch; `guards`, the other guards;
-`types`, both typechecks, lint, the SDK checks and the architecture check; and the
-`gateway`, `mobile` and `convex` tests the change reaches. The last job is the one
-named `Merge check`. It always runs, and fails unless every part succeeded.
+part has a machine of its own (`scripts/precheck-parts.mjs`): `guards`, the guards
+that read only the code; `types`, both typechecks, lint, the SDK checks and the
+architecture check; and the `gateway`, `mobile` and `convex` tests the change
+reaches. The job named `Merge check` starts beside them. It runs `words`, every guard
+that reads the title, description, labels or branch, then asks GitHub how the parts
+ended, and fails unless each succeeded.
 
 **Why.** On one machine the parts fought for four cores: guards that take about a
 minute alone took three to four, and the check 6.3 minutes at the median and 8.4 at
@@ -159,8 +160,8 @@ description, said after two to three minutes, and each edit to fix the words ran
 every test again on the same code.
 
 **An edit to the words reuses the code's pass.** When a code part passes, it keeps
-a note of the commit and the time in the Actions cache. A later run for the same
-commit, within three hours, reads it and stops (`scripts/merge-check-parts.mjs`).
+a note of the commit, the base branch and the time in the Actions cache. A later run
+for the same commit and base, within three hours, reads it and stops (`scripts/merge-check-parts.mjs`).
 GitHub already lets a commit's green check stand while main moves, so this allows
 nothing new, and three hours keeps an old draft from landing on a main it never
 met. A push is another commit, so every part runs. `words` never reuses anything.
@@ -170,13 +171,12 @@ What would break if "simplified":
 - **A code part told about the pull request.** Its pass would be reused after the
   words it judged had changed. A step that sets one of those names in `env:` runs in
   `words`, and the code parts are given none of them.
-- **`needs:` without `always()`** on the last job skips it when a part fails, which
-  GitHub counts as a pass.
+- **`needs:` on the required job** instead of asking. A job that needs others has no
+  check until they end, so after a `hold` label or an edit the older green one would
+  still let a merge through for those minutes (found in review). Skipped, it would
+  count as a pass.
 - **A part missing from the matrix** runs nowhere before a merge.
   `precheck.mjs --self-test` compares the two lists.
-
-An edit still cancels the run under way. That run's last job then ends red, saying a
-newer run decides; the newer one always reports after it.
 
 ## The machine runner's tests run when the runner changed
 

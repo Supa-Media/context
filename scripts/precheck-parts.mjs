@@ -21,7 +21,12 @@ export const PULL_REQUEST_NAMES = ["TEX_PR_BODY", "EVENT_BODY", "PR", "PR_HEAD",
 /** For each `run:` step of the guards job, in order, whether it reads the pull request's words. */
 export function readsWords(guardsWorkflow) {
   const steps = stepBlocks(jobBlock(guardsWorkflow, "guards")).filter((step) => /^\s*(?:- )?run:/m.test(step) && !/^\s*(?:- )?run: node --version$/m.test(step));
-  return steps.map((step) => PULL_REQUEST_NAMES.some((name) => envNames(step).has(name)));
+  return steps.map((step) => {
+    const names = [...envNames(step)].filter((name) => name !== "BASE_SHA");
+    const unknown = names.filter((name) => !PULL_REQUEST_NAMES.includes(name));
+    if (unknown.length > 0) throw new Error(`a guard step sets ${unknown.join(", ")}, which no part is told. If it is about the pull request, add it to PULL_REQUEST_NAMES`);
+    return names.length > 0;
+  });
 }
 
 /** The scripts of one part of the guards; all of them, in order, with no part named. */

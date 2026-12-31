@@ -17,13 +17,15 @@
  * run. On `merge_group` there is no pull request to compare, so it does nothing.
  *
  *   node scripts/check-pr-unchanged.mjs --note <file>     # before the guards
- *   node scripts/check-pr-unchanged.mjs --compare <file>  # the last job's last step
+ *   node scripts/check-pr-unchanged.mjs --compare <file>  # the job's last step
  *   node scripts/check-pr-unchanged.mjs --self-test
  */
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
+
+import { jobBlock } from "./lib/workflow-jobs.mjs";
 
 const hash = (text) => createHash("sha256").update(text).digest("hex");
 
@@ -110,7 +112,7 @@ function selfTest() {
   };
   const ok = "The title, description and labels are the ones this run read.";
   const workflow = readFileSync(new URL("../.github/workflows/merge-check.yml", import.meta.url), "utf8");
-  const steps = workflow.slice(workflow.indexOf("\n    steps:\n")).split(/\n(?= {6}- )/).slice(1);
+  const steps = `${jobBlock(workflow, "merge-check")}\n`.replace(/\n+(?: *#.*\n)*$/, "").split(/\n(?= {6}- )/).slice(1);
   const at = (words) => steps.findIndex((text) => text.includes(words));
   const cases = [
     ["nothing changed", ends(pull) === ok],

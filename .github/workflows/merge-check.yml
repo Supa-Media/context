@@ -2,14 +2,15 @@
 # docs/decisions/testing/ci-pipelines.md, "One check before a merge").
 #
 # It is `pnpm check`, the command everyone runs before a push, in parts, a machine
-# each (scripts/precheck-parts.mjs): the guards that read the description, the other
-# guards, the typechecks with lint and the architecture check, and the gateway, mobile
-# and Convex tests the change reaches, up to precheck's caps.
+# each (scripts/precheck-parts.mjs): the other guards, the typechecks with lint and
+# the architecture check, and the gateway, mobile and Convex tests the change
+# reaches, up to precheck's caps, run beside the job that reads the description.
 #
-# "Merge check", the last job, is the only name main's branch protection requires. It
-# says `always()` and fails unless every part succeeded, because GitHub counts a
-# skipped required check as a pass (check-workflow-triggers.mjs, rule P). What
-# precheck leaves out runs on main in full-checks.yml, and a failure there stops the
+# That job, "Merge check", is the only name main's branch protection requires. It
+# has no `if:` and no `needs:`: GitHub counts a skipped required check as a pass, and
+# a job that needs others has no check at all until they end, so an older green one
+# would stand meanwhile. It asks GitHub how the parts ended instead. What precheck
+# leaves out runs on main in full-checks.yml, and a failure there stops the
 # production deploy.
 #
 # `edited`, `labeled` and `unlabeled` start it again: the guards read the title,
@@ -44,13 +45,10 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Everything about the title, the description and the labels, in under a minute.
-  words:
-    name: Description and labels
+  merge-check:
+    name: Merge check
     runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
-    timeout-minutes: 10
-    outputs:
-      note: ${{ steps.note.outputs.note }}
+    timeout-minutes: 30
     steps:
       # The trial merge and its parents. The first parent is main as this change
       # would land on it, which is what precheck compares against.
@@ -59,16 +57,13 @@ jobs:
           fetch-depth: 2
           persist-credentials: false
 
-      # What this run is about, before any guard reads it. The last job reads it again.
+      # What this run is about, before any guard reads it. The last step reads it again.
       - name: Note the title, description and labels
-        id: note
         env:
           GH_TOKEN: ${{ github.token }}
           EVENT_NAME: ${{ github.event_name }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
-        run: |
-          node scripts/check-pr-unchanged.mjs --note "$RUNNER_TEMP/pr-note.json"
-          if [ -f "$RUNNER_TEMP/pr-note.json" ]; then echo "note=$(cat "$RUNNER_TEMP/pr-note.json")" >> "$GITHUB_OUTPUT"; fi
+        run: node scripts/check-pr-unchanged.mjs --note "$RUNNER_TEMP/pr-note.json"
 
       # A pull request with a label starting with `hold` fails here. The labels are
       # read live from the API; on merge_group, for the pull request the group was
@@ -102,6 +97,22 @@ jobs:
           EVENT_BODY: ${{ github.event.pull_request.body }}
         run: node scripts/precheck.mjs --only words
 
+      - name: Every other part passed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/merge-check-parts.mjs wait
+
+      # Last, so nothing slow comes after it: a result about words or labels that have
+      # since changed must not let auto-merge through. What is left is the time GitHub then takes to
+      # close the job: usually one to three seconds, nine in one run.
+      - name: The title, description and labels did not change during this run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: node scripts/check-pr-unchanged.mjs --compare "$RUNNER_TEMP/pr-note.json"
+
+  # Each part starts and reports by itself; the job above reads how it ended, by this name.
   code:
     name: ${{ matrix.part }}
     runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
@@ -128,12 +139,15 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/merge-check-pass.json
-          key: merge-check-pass-${{ matrix.part }}-${{ github.event.pull_request.head.sha }}
+          key: merge-check-pass-${{ matrix.part }}-${{ github.event.pull_request.head.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            merge-check-pass-${{ matrix.part }}-${{ github.event.pull_request.head.sha }}-
 
       - name: Did this part pass on this commit already?
         id: earlier
         env:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
         run: node scripts/merge-check-parts.mjs reuse "$RUNNER_TEMP/merge-check-pass.json"
 
       - name: Name the commit this change lands on
@@ -183,41 +197,14 @@ jobs:
         if: steps.earlier.outputs.reuse != 'true' && github.event_name == 'pull_request'
         env:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
         run: node scripts/merge-check-parts.mjs passed "$RUNNER_TEMP/merge-check-pass.json"
 
+      # A saved key never changes, so each run has its own; the newest is the one found.
       - name: Keep the pass
         if: steps.earlier.outputs.reuse != 'true' && github.event_name == 'pull_request'
         continue-on-error: true
         uses: actions/cache/save@v4
         with:
           path: ${{ runner.temp }}/merge-check-pass.json
-          key: merge-check-pass-${{ matrix.part }}-${{ github.event.pull_request.head.sha }}
-
-  merge-check:
-    name: Merge check
-    needs: [words, code]
-    if: ${{ always() }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          persist-credentials: false
-
-      - name: Every part passed
-        env:
-          NEEDS: ${{ toJSON(needs) }}
-        run: node scripts/merge-check-parts.mjs verdict
-
-      # Last, so nothing slow comes after it: a result about words or labels that have
-      # since changed must not let auto-merge through. What is left is the time GitHub then takes to
-      # close the job: usually one to three seconds, nine in one run.
-      - name: The title, description and labels did not change during this run
-        env:
-          GH_TOKEN: ${{ github.token }}
-          EVENT_NAME: ${{ github.event_name }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          NOTE: ${{ needs.words.outputs.note }}
-        run: |
-          printf '%s' "$NOTE" > "$RUNNER_TEMP/pr-note.json"
-          node scripts/check-pr-unchanged.mjs --compare "$RUNNER_TEMP/pr-note.json"
+          key: merge-check-pass-${{ matrix.part }}-${{ github.event.pull_request.head.sha }}-${{ github.run_id }}-${{ github.run_attempt }}

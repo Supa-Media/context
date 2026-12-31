@@ -24,12 +24,12 @@ export function envNames(yaml) {
 }
 
 /**
- * merge-check.yml's `words` job runs that part with every name a guard step reads. A guard handed no `PR` reads
+ * merge-check.yml's required job runs the `words` part with every name a guard step reads. A guard handed no `PR` reads
  * nothing and passes, so a missing name is a guard that stopped guarding. Its `code` job runs all the other parts, each
- * skipped only by its own earlier pass, and `merge-check` waits for both.
+ * skipped only by its own earlier pass, and the required job waits for them, by name.
  */
 export function assertMergeCheck(mergeCheck, guards, codeParts) {
-  const words = stepBlocks(jobBlock(mergeCheck, "words")).find((block) => /^\s*(?:- )?run: node scripts\/precheck\.mjs --only words\s*$/m.test(block));
+  const words = stepBlocks(jobBlock(mergeCheck, "merge-check")).find((block) => /^\s*(?:- )?run: node scripts\/precheck\.mjs --only words\s*$/m.test(block));
   if (!words) throw new Error("merge-check.yml does not run the guards that read the description");
   if (/^\s+(?:- )?(?:if|continue-on-error):/m.test(words)) throw new Error("merge-check.yml's precheck step can be skipped or ignored");
   const set = envNames(words);
@@ -37,6 +37,8 @@ export function assertMergeCheck(mergeCheck, guards, codeParts) {
   if (missing.length) throw new Error(`merge-check.yml's precheck step does not set ${missing.join(", ")}, which a guard in fast-guards.yml reads`);
 
   const code = jobBlock(mergeCheck, "code");
+  if (!/^    name: \$\{\{ matrix\.part \}\}$/m.test(code)) throw new Error("merge-check.yml's parts don't report under the names the required job reads");
+  if (/^    continue-on-error:/m.test(code)) throw new Error("merge-check.yml's precheck step can be skipped or ignored");
   const matrix = /^        part: \[([^\]]*)\]$/m.exec(code)?.[1].split(",").map((name) => name.trim()) ?? [];
   if (matrix.join() !== codeParts.join()) throw new Error(`merge-check.yml runs the parts ${matrix.join(", ")}, not ${codeParts.join(", ")}`);
   if (/^ {4,}(?:exclude|include):/m.test(code)) throw new Error("merge-check.yml's matrix adds or drops a part");
@@ -44,10 +46,11 @@ export function assertMergeCheck(mergeCheck, guards, codeParts) {
   if (runs.length !== 1 || !/^\s+PART: \$\{\{ matrix\.part \}\}$/m.test(runs[0])) throw new Error("merge-check.yml does not run each part of pnpm check");
   if (/continue-on-error/.test(runs[0])) throw new Error("merge-check.yml's precheck step can be skipped or ignored");
   if ([...runs[0].matchAll(/^\s+(?:- )?if: (.*)$/gm)].some(([, when]) => when !== "steps.earlier.outputs.reuse != 'true'")) throw new Error("merge-check.yml's part can be skipped without an earlier pass");
-  if (!/^\s+id: earlier\n(?:.*\n)*?\s+HEAD_SHA: \$\{\{ github\.event\.pull_request\.head\.sha \}\}\n\s+run: node scripts\/merge-check-parts\.mjs reuse /m.test(code)) {
-    throw new Error("merge-check.yml uses a pass that isn't tied to this commit");
+  if (!/^\s+id: earlier\n(?:.*\n)*?\s+HEAD_SHA: \$\{\{ github\.event\.pull_request\.head\.sha \}\}\n\s+BASE_REF: \$\{\{ github\.event\.pull_request\.base\.ref \}\}\n\s+run: node scripts\/merge-check-parts\.mjs reuse /m.test(code)) {
+    throw new Error("merge-check.yml uses a pass that isn't tied to this commit and base");
   }
-  if (!/^\s+run: node scripts\/merge-check-parts\.mjs verdict$/m.test(jobBlock(mergeCheck, "merge-check"))) throw new Error("Merge check does not read its parts' results");
+  const waits = stepBlocks(jobBlock(mergeCheck, "merge-check")).find((block) => /^\s+run: node scripts\/merge-check-parts\.mjs wait$/m.test(block));
+  if (!waits || /^\s+(?:- )?(?:if|continue-on-error):/m.test(waits)) throw new Error("Merge check does not read its parts' results");
 }
 
 /** The real files hold, and each way of breaking them is refused. */
@@ -64,8 +67,11 @@ export function assertMergeCheckDrift(sound, guards, codeParts) {
     ["another command", sound.replace(run, "        run: pnpm lint"), /does not run each part/],
     ["a part ignored", sound.replace(run, `        continue-on-error: true\n${run}`), /can be skipped/],
     ["a part skipped for another reason", sound.replace(/if: steps\.earlier\.outputs\.reuse != 'true'(\n +env:\n +PART:)/, "if: github.event_name == 'push'$1"), /without an earlier pass/],
-    ["any commit's pass", sound.replace(/HEAD_SHA: .*(\n +run: node scripts\/merge-check-parts\.mjs reuse)/, "HEAD_SHA: ${{ github.sha }}$1"), /isn't tied/],
-    ["results unread", sound.replace("merge-check-parts.mjs verdict", "merge-check-parts.mjs --help"), /does not read its parts/],
+    ["any commit's pass", sound.replace(/HEAD_SHA: .*(\n +BASE_REF: .*\n +run: node scripts\/merge-check-parts\.mjs reuse)/, "HEAD_SHA: ${{ github.sha }}$1"), /isn't tied/],
+    ["any base's pass", sound.replace(/\n +BASE_REF: .*(\n +run: node scripts\/merge-check-parts\.mjs reuse)/, "$1"), /isn't tied/],
+    ["a part under another name", sound.replace("name: ${{ matrix.part }}", "name: Part ${{ matrix.part }}"), /names the required job reads/],
+    ["results unread", sound.replace("merge-check-parts.mjs wait", "merge-check-parts.mjs --help"), /does not read its parts/],
+    ["results ignored", sound.replace("        run: node scripts/merge-check-parts.mjs wait", "        continue-on-error: true\n        run: node scripts/merge-check-parts.mjs wait"), /does not read its parts/],
   ];
   for (const [label, yaml, expected] of broken) {
     let message = "";

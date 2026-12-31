@@ -362,41 +362,6 @@ export const cases = [
     ["P merge-check.yml"],
   ],
   [
-    "a merge check that always runs and waits for its parts is sound",
-    [{ name: "merge-check.yml", text: "on:\n  merge_group:\n    types: [checks_requested]\n  pull_request:\njobs:\n  code:\n    steps: []\n  merge-check:\n    name: Merge check\n    needs: [code]\n    if: ${{ always() }}\n    steps: []\n" }],
-    [],
-  ],
-  [
-    "a merge check that waits but can be skipped when a part fails",
-    [{ name: "merge-check.yml", text: "on:\n  merge_group:\n    types: [checks_requested]\n  pull_request:\njobs:\n  code:\n    steps: []\n  merge-check:\n    name: Merge check\n    needs: [code]\n    steps: []\n" }],
-    ["P merge-check.yml"],
-  ],
-  [
-    "a merge check that says it runs only on success",
-    [{ name: "merge-check.yml", text: "on:\n  merge_group:\n    types: [checks_requested]\n  pull_request:\njobs:\n  code:\n    steps: []\n  merge-check:\n    name: Merge check\n    needs: [code]\n    if: ${{ always() && success() }}\n    steps: []\n" }],
-    ["P merge-check.yml"],
-  ],
-  [
-    "a merge check that leaves a part out",
-    [{ name: "merge-check.yml", text: "on:\n  merge_group:\n    types: [checks_requested]\n  pull_request:\njobs:\n  code:\n    steps: []\n  merge-check:\n    name: Merge check\n    if: ${{ always() }}\n    steps: []\n" }],
-    ["P merge-check.yml"],
-  ],
-  [
-    "a part of the merge check with an if of its own",
-    [{ name: "merge-check.yml", text: "on:\n  merge_group:\n    types: [checks_requested]\n  pull_request:\njobs:\n  code:\n    if: github.actor != 'x'\n    steps: []\n  merge-check:\n    name: Merge check\n    needs: [code]\n    if: ${{ always() }}\n    steps: []\n" }],
-    ["P merge-check.yml"],
-  ],
-  [
-    "a part whose failure is ignored",
-    [{ name: "merge-check.yml", text: "on:\n  merge_group:\n    types: [checks_requested]\n  pull_request:\njobs:\n  code:\n    continue-on-error: true\n    steps: []\n  merge-check:\n    name: Merge check\n    needs: [code]\n    if: ${{ always() }}\n    steps: []\n" }],
-    ["P merge-check.yml"],
-  ],
-  [
-    "a second job under the required name",
-    [{ name: "merge-check.yml", text: "on:\n  merge_group:\n    types: [checks_requested]\n  pull_request:\njobs:\n  code:\n    name: Merge check\n    steps: []\n  merge-check:\n    name: Merge check\n    needs: [code]\n    if: ${{ always() }}\n    steps: []\n" }],
-    ["P merge-check.yml"],
-  ],
-  [
     "a step's own if is not the job's",
     [{ name: "merge-check.yml", text: "on:\n  merge_group:\n    types: [checks_requested]\n  pull_request:\njobs:\n  merge-check:\n    steps:\n      - run: pnpm precheck\n        if: always()\n" }],
     [],
