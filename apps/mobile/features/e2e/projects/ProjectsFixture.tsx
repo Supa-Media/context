@@ -89,6 +89,7 @@ export function ProjectsFixture({
   lifecycle = false,
   noInbox = false,
   parked = false,
+  at = PROJECTS,
   view,
   open,
 }: {
@@ -107,6 +108,8 @@ export function ProjectsFixture({
   noInbox?: boolean;
   /** `parked=1`, with `lifecycle=1`: Harbor's brief is parked until a review, its reason in `link` (t_hjjd). */
   parked?: boolean;
+  /** `at=<folder>`: another folder of the same files to open in place of the Projects folder. */
+  at?: string;
   view?: FolderPageView;
   /** A row or card to open at once: the first whose text holds this name (its file's, or its heading's). */
   open?: string;
@@ -153,7 +156,7 @@ export function ProjectsFixture({
     [store],
   );
   const [, redraw] = useReducer((count: number) => count + 1, 0);
-  const [folder, setFolder] = useState(PROJECTS);
+  const [folder, setFolder] = useState(at);
   const [toasts, setToasts] = useState<readonly Toast[]>([]);
   useEffect(() => store.subscribe(redraw), [store]);
 

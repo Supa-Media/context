@@ -2,12 +2,11 @@
 import { test, expect, jest } from "@jest/globals";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
-import { ConsoleDataProvider } from "../features/console/ConsoleDataContext";
-import type { ConsoleData } from "../features/console/types";
-import { FolderPage } from "../features/console/files/folderPage/FolderPage";
-import { appViews, installedView } from "../features/console/plugins/appViews";
-import { projectsPresentation } from "../features/console/plugins/bundledApps";
-import { host } from "./projectPage/fixtures";
+import { ConsoleDataProvider } from "../../../features/console/ConsoleDataContext";
+import type { ConsoleData } from "../../../features/console/types";
+import { FolderPage } from "../../../features/console/files/folderPage/FolderPage";
+import { appViews, installedView, projectAppId } from "../../../features/console/plugins/appViews";
+import { host } from "../../projectPage/fixtures";
 
 test.each([
   { state: "loading" },
@@ -34,9 +33,9 @@ test.each([
 });
 
 test("the app registry binds only declared, installed surfaces to the host's views", () => {
-  const views = { [projectsPresentation.id]: { list: "rows", controller: "details" } };
+  const views = { [projectAppId]: { list: "rows", controller: "details" } };
   const folder = appViews.folder("projects");
-  const controller = appViews.surface(projectsPresentation.id, "controller");
+  const controller = appViews.surface(projectAppId, "controller");
   expect(installedView(undefined, folder, views)).toBe("rows");
   expect(installedView(undefined, controller, views)).toBe("details");
   expect(installedView({ state: "loading" }, controller, views)).toBeUndefined();
