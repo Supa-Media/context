@@ -33,6 +33,7 @@ import { ROW_PAGES } from "./manifest.js";
 import { trashAsk } from "./trashList.js";
 import { orientSurvey } from "./orientSurvey.js";
 import { settledGrep } from "./grepHere.js";
+import { searchSnippets } from "./searchAway.js";
 import { markTokens, waitForMarks, WorkspaceMarkRefused } from "./marks.js";
 import { BINDING_OPS, BindingRowRefused, serveBindingCall } from "./bindingRows.js";
 import { accessCall, accessOfPush, keepPushRows } from "./serveAccess.js";
@@ -265,6 +266,10 @@ function readFacts(store, fields) {
   if ((fields.ask === "workspaceIndex" || fields.ask === "jobs" || fields.ask === "folderSurvey" || fields.ask === "forwarding" || fields.ask === "botCard" || fields.ask === "orgAreas") && judge.parsed === null) return { served: false };
   // The ledger is not a note fact: its copy is kept beside them (`forwardingRows.js`).
   if (fields.ask === "forwarding") return store.forwarding ? store.forwarding.answer(fields, sees, folderSees, judge) : { served: false };
+  // Judged note by note: it has no folder to be seen.
+  if (fields.ask === "queryNotes" && Object.hasOwn(fields, "offer")) return judge.parsed === null ? { served: false } : store.facts.queryOffer({ ...fields, stamp: store.rows.queryStamp(judge) }, sees);
+  // Every other question is about a folder, and says which.
+  if (fields.ask === "queryNotes" && (typeof fields.folder !== "string" || !fields.folder)) return { served: false };
   if (fields.ask === "queryNotes" && fields.matched) return judge.parsed === null ? { served: false } : store.facts.queryMatched({ ...fields, stamp: store.rows.queryStamp(judge) }, sees, folderSees);
   if (fields.ask === "queryNotes" && fields.stamp !== store.rows.queryStamp(judge)) return { served: true, error: "retry_query" };
   return store.facts[fields.ask](fields, sees, folderSees);
@@ -273,22 +278,27 @@ function readFacts(store, fields) {
 /**
  * One folder's listing for the control plane's own `list` (`ws.rows.listing`, through the door): at the clearance the
  * control plane already resolved (`scope`, its granted `groups`) and by the audience's rules, as the live tree socket
- * lists it (`treeSockets.js`). `{served: false}` where no rules are held for the audience: the control plane answers.
+ * lists it (`treeSockets.js`). `{served: false}` where no rules are held for the audience.
+ *
+ * With a `reader` (the app's own ask, `ws.rows.tree` with a folder), a built-in folder's default name nobody's folder has
+ * is carried to the folder doing that job, as the control plane carried it, and only where this reader may see that
+ * folder: the answer then names its real path, so carrying to a hidden one would tell its name.
  */
 function listingAnswer(store, fields, reader = null) {
   if (!SCOPES.has(fields.scope)) throw new WorkspaceRowRefused("a listing needs its scope");
   if (!READERS.has(fields.audience ?? "member") || fields.audience === "chat") throw new WorkspaceRowRefused("not an audience");
-  const folder = folderPathOf(fields.path);
+  let folder = folderPathOf(fields.path);
   if (folder === null) throw new WorkspaceRowRefused("not a folder path");
   const held = store.rows.rules(fields.audience ?? "member");
   if (held === null) return { served: false };
   const tree = treeRows(store.sql);
   const roots = tree.jobRows();
-  // A moved built-in folder must still be carried by the legacy job lens.
-  // Never pass a different (possibly hidden) folder name back as the answer.
+  const asked = folder;
   if (reader && folder !== "") {
     const jobs = folderJobs(roots.map(row => ({ path: row.path, name: row.path, top: !row.path.includes("/"), role: row.role })));
-    if (jobPath(jobs, folder) !== folder) return { served: false };
+    const at = jobPath(jobs, folder);
+    const parsed = at === folder ? null : parsedRules(held);
+    if (parsed !== null && folderVisibleAtScope(at, reader, parsed.rules, parsed.overrides)) folder = at;
   }
   const { rows: children, more } = tree.children(folder);
   const clearance = reader ?? { scope: fields.scope, names: new Set(Array.isArray(fields.groups) ? fields.groups.filter((group) => typeof group === "string") : []) };
@@ -297,7 +307,7 @@ function listingAnswer(store, fields, reader = null) {
   // A guessed missing path must look like a withheld sibling, even under
   // a sorted parent. Real folders keep their inherited sort.
   if (reader && !own && listing.entries.length === 0) delete listing.sort;
-  return { served: true, listing };
+  return { served: true, listing, ...(folder === asked ? {} : { carriedFrom: asked }) };
 }
 
 /**
@@ -480,6 +490,12 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
       if (rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
       return Response.json({ served: true, ...store.sheets?.saved({ path: fields.path, etag: fields.etag, sealed: true }) });
     }
+    // The files apps declared with rows left out, and why, of those this reader may open.
+    if (op === "ws.sheet.flagged") {
+      if (rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
+      const judge = judgeFor(rows, fields, store.members ?? null);
+      return Response.json({ served: true, files: store.sheets?.allFlagged((path) => judge.sees({ path })) ?? [] });
+    }
     if (op === "ws.form.saved" && rows.home() === HOMES.OBJECT) {
       // An app's own file, its rows kept first so an app told of the save can ask for them (`sheetIndex.js`).
       store.sheets?.saved(fields);
@@ -637,7 +653,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
         // The passage each note found by meaning matched, read beside its text; the gateway asks only for notes its
         // `canSee` already let through.
         if (!store.meaning || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
-        return Response.json({ served: true, snippets: store.meaning.snippets(fields.asks, fields.chars) });
+        return Response.json({ served: true, snippets: await searchSnippets(store.meaning, fields.asks, fields.chars, store.texAway?.()) });
       case "ws.forwarding.put":
         // The control plane's ledger, whole, at the version it moved to (`forwardingRows.js`), through the door.
         if (!store.forwarding) return Response.json({ kept: false });
@@ -657,7 +673,9 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
         if (op === "ws.rows.tree" && fields.folder !== undefined) {
           return Response.json(await settledAnswer(store, () => {
             const judge = judgeFor(rows, fields, store.members ?? null);
-            if (!judge.member || !fields.userId || fields.seatRun || fields.setupRead) return { served: false, denied: true };
+            // A member named by the gateway, or a guest (a reader of the pinned workspace), by the guest's own rules.
+            const reads = fields.audience === "guest" || (judge.member && fields.userId && !fields.seatRun);
+            if (!reads || fields.setupRead) return { served: false, denied: true };
             if (!store.sql || !judge.clearance) return { served: false };
             return listingAnswer(store, { ...fields, path: fields.folder }, judge.clearance);
           }));

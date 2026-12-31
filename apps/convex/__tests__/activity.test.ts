@@ -24,6 +24,7 @@
  */
 
 import { afterEach, describe, expect, test, vi } from "vitest";
+import { objectMoved } from "./rowEdits.helpers";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { ACTIVITY_PATH, parseFile, renderFile } from "@context/shared/src/activity.cjs";
@@ -44,6 +45,7 @@ import {
 import { renderPrivacyManifest } from "./seededRules.helpers";
 import { nodeAt as treeNodeAt } from "../functions/lib/nodes/paths";
 import { activityRowOf, activityStampsOf, type ActivityStamps } from "../functions/lib/workspaces/activityStamps";
+import { readNoteAs } from "./readNoteAs.helpers";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -183,7 +185,7 @@ describe("a person editing in the console", { timeout: 60_000 }, () => {
     // Private by inheritance: a file at the root of the context is private
     // unless the owner says otherwise, so no member may read the trail.
     await expect(
-      asUser(f.t, f.member).action(api.functions.files.readNote, {
+      readNoteAs(asUser(f.t, f.member), {
         workspaceId: f.workspaceId,
         path: ACTIVITY_PATH,
       }),
@@ -216,7 +218,7 @@ describe("a person editing in the console", { timeout: 60_000 }, () => {
     );
     expect(row?.access).toEqual({ base: "private" });
     await expect(
-      asUser(f.t, f.member).action(api.functions.files.readNote, {
+      readNoteAs(asUser(f.t, f.member), {
         workspaceId: f.workspaceId,
         path: ACTIVITY_PATH,
       }),
@@ -335,11 +337,7 @@ describe("a line follows its note", () => {
       path: "1-projects/week-one.md",
       text: BODY,
     });
-    await asUser(f.t, f.owner).action(api.functions.files.moveEntry, {
-      workspaceId: f.workspaceId,
-      from: "1-projects/week-one.md",
-      to: "1-projects/week-one-renamed.md",
-    });
+    await objectMoved(f.t, f.workspaceId, f.owner, "1-projects/week-one.md", "1-projects/week-one-renamed.md");
 
     const entries = await asUser(f.t, f.owner).action(
       api.functions.files.listActivity,
@@ -642,7 +640,7 @@ describe("what never reaches the file", () => {
       text: BODY,
     });
     const before = await fileAt(f, ACTIVITY_PATH);
-    await asUser(f.t, f.owner).action(api.functions.files.readNote, {
+    await readNoteAs(asUser(f.t, f.owner), {
       workspaceId: f.workspaceId,
       path: "1-projects/week-one.md",
     });

@@ -1,5 +1,6 @@
 import { errorWords } from "../../../console/files/browser/errorWords";
 import type { CaptureOptions } from "../index";
+import { IOS_BACKGROUND_UNAVAILABLE } from "../../../recordings/messages";
 
 /**
  * Every sentence the phone recorder may put in front of somebody, and the two
@@ -89,9 +90,6 @@ export const SEND_BACKLOG =
 */
 export const NO_SPEECH =
   "No speech was heard in the last stretch of audio, so nothing was transcribed from it. Capture is still running.";
-
-export const IOS_BACKGROUND_UNAVAILABLE =
-  "Recording works while Context stays open, but locking your phone will stop the audio.";
 
 /**
  * Everything a `RecorderError` from this module may say, and the whole of it.

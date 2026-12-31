@@ -49,7 +49,8 @@ export async function draw(screen: Screen, state: State, width: keyof typeof WID
   document.body.appendChild(box);
   const root = createRoot(box);
   open = () => act(() => root.unmount());
-  act(() => root.render(screen.draw(width === "computer", state)));
+  // Awaited too, for what the page asks of the device as it is drawn.
+  await act(async () => root.render(screen.draw(width === "computer", state)));
   if (state.type !== undefined) type(state.type[0], state.type[1]);
   // Awaited, so what the press asked for has answered, or refused, before the page is read.
   for (const id of state.press ?? []) await act(async () => named(id).click());

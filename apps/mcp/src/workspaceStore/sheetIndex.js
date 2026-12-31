@@ -295,22 +295,45 @@ export function sheetIndex(sql, { catalog, isOn = () => true, together = (work) 
     return places;
   }
 
+  /**
+   * Of an app's files by ID, those kept whole, no row left out, each with its version: a Map of `{etag}`, and with
+   * `withRows` its rows in the file's order. For an app that found the files and judged who may see them itself, and
+   * holds the version against the file's own: nothing here says a file is where it was, or that it is up to date.
+   */
+  function whole(app, id, noteIds, withRows = false) {
+    const found = catalog.all.find((each) => each.key === `${app}/${id}`);
+    if (found === undefined) throw new TypeError("No such sheet");
+    const kept = new Map();
+    if (noteIds.length === 0 || !isOn(app)) return kept;
+    schema();
+    for (const file of all(sql.exec("SELECT note_id, etag FROM ws_sheet_files WHERE note_id IN (SELECT value FROM json_each(?)) AND sheet = ? AND version = ? AND state = 'ok' AND bad IS NULL", JSON.stringify(noteIds), found.key, found.sheet.version))) {
+      kept.set(file.note_id, { etag: file.etag, ...(withRows ? { rows: rowsOf(file.note_id) } : {}) });
+    }
+    return kept;
+  }
+
   /** Whether a file the reader may see waits to be read. */
   function behind(found, files, sees) {
     const late = files === undefined ? [...waiting.keys()] : files.filter((noteId) => waiting.has(noteId));
     return late.length > 0 && seenPlaces(found, late, sees).size > 0;
   }
 
-  /** The files whose rows are left out, whole or in part, that the reader may see: `[{noteId, path, state, bad}]`. */
+  /**
+   * The files whose rows are left out, whole or in part, that the reader may see: `[{noteId, path, state, bad}]`, `bad` the
+   * first of them. A reason quotes the file, so one kept from an older version is not told: its words may be gone since.
+   */
   function flagged(app, id, sees) {
     const found = catalog.all.find((each) => each.key === `${app}/${id}`);
     if (found === undefined) throw new TypeError("No such sheet");
     if (!isOn(app)) return [];
     schema();
-    const files = all(sql.exec("SELECT note_id, state, bad FROM ws_sheet_files WHERE sheet = ? AND (state <> 'ok' OR bad IS NOT NULL)", found.key));
+    const files = all(sql.exec("SELECT note_id, etag, state, bad FROM ws_sheet_files WHERE sheet = ? AND (state <> 'ok' OR bad IS NOT NULL)", found.key));
     const places = seenPlaces(found, files.map((file) => file.note_id), sees);
-    return files.filter((file) => places.has(file.note_id)).map((file) => ({ noteId: file.note_id, path: places.get(file.note_id).path, state: file.state, bad: file.bad === null ? [] : JSON.parse(file.bad) }));
+    return files.filter((file) => places.get(file.note_id)?.etag === file.etag).map((file) => ({ noteId: file.note_id, path: places.get(file.note_id).path, state: file.state, bad: file.bad === null ? [] : JSON.parse(file.bad) }));
   }
+
+  /** `flagged` of every app's files, by path. */
+  const allFlagged = (sees) => catalog.all.flatMap(({ app, sheet }) => flagged(app.id, sheet.id, sees)).sort((a, b) => (a.path < b.path ? -1 : 1));
 
   /**
    * Declared files whose newest version is not kept, of those the reader may see, a few at a time. One named is not named
@@ -393,7 +416,7 @@ export function sheetIndex(sql, { catalog, isOn = () => true, together = (work) 
     sql.exec("UPDATE ws_sheet_files SET version = 0 WHERE sheet IN (SELECT value FROM json_each(?)) AND NOT EXISTS (SELECT 1 FROM ws_rows r WHERE r.note_id = ws_sheet_files.note_id AND r.gone = 0 AND r.kind = 'file' AND r.etag = ws_sheet_files.etag)", JSON.stringify(catalog.all.filter(({ app }) => apps.includes(app.id)).map(({ key }) => key)));
   }
 
-  return { saved, rows, flagged, stale, treeChanged, switched };
+  return { saved, rows, whole, flagged, allFlagged, stale, treeChanged, switched };
 }
 
 

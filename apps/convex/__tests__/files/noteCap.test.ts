@@ -12,6 +12,7 @@
  * refusal fails 1 (a generic STORAGE_FAILED instead).
  */
 
+import { objectMoved, objectTrashed } from "../rowEdits.helpers";
 import { describe, expect, test } from "vitest";
 import { api } from "../../_generated/api";
 import type { Id } from "../../_generated/dataModel";
@@ -34,6 +35,7 @@ import {
 import { vi } from "vitest";
 import { bodyAtPath, noteBodies } from "./keyedNotes.helpers";
 import { renderPrivacyManifest } from "../seededRules.helpers";
+import { readNoteAs } from "../readNoteAs.helpers";
 
 /**
  * A free context on a bucket we run, holding exactly `notes` notes: the two
@@ -120,7 +122,7 @@ describe("the console at the free tier's note cap", { timeout: 180_000 }, () => 
     const f = await freeContext(FREE_MANAGED_NOTE_CAP);
     try {
       const owner = asUser(f.t, f.owner);
-      const read = await owner.action(api.functions.files.readNote, {
+      const read = await readNoteAs(owner, {
         workspaceId: f.workspaceId,
         path: "1-projects/note-0002.md",
       });
@@ -132,25 +134,15 @@ describe("the console at the free tier's note cap", { timeout: 180_000 }, () => 
       });
       expect(await bodyAtPath(f, "1-projects/note-0002.md")).toBe("# Edited\n");
 
-      await owner.action(api.functions.files.moveEntry, {
-        workspaceId: f.workspaceId,
-        from: "1-projects/note-0002.md",
-        to: "1-projects/renamed.md",
-      });
+      await objectMoved(f.t, f.workspaceId, f.owner, "1-projects/note-0002.md", "1-projects/renamed.md");
       expect(await bodyAtPath(f, "1-projects/renamed.md")).toBe("# Edited\n");
 
       // A keyed workspace takes nothing permanently: a removal is a trash.
-      await owner.action(api.functions.files.trashEntry, {
-        workspaceId: f.workspaceId,
-        path: "1-projects/renamed.md",
-      });
+      await objectTrashed(f.t, f.workspaceId, f.owner, "1-projects/renamed.md");
       // The move was logged to `activity.md`, which is written even at the cap
       // (it is Context's own log) and counted like every other note, as the
       // console's own count counts it. So two go to make room for one.
-      await owner.action(api.functions.files.trashEntry, {
-        workspaceId: f.workspaceId,
-        path: "1-projects/note-0003.md",
-      });
+      await objectTrashed(f.t, f.workspaceId, f.owner, "1-projects/note-0003.md");
       await owner.action(api.functions.files.writeNote, {
         workspaceId: f.workspaceId,
         path: "1-projects/room-again.md",

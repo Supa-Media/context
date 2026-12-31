@@ -13,6 +13,7 @@ export function publishPreview(id: string, text: string) {
   current = text ? { id, text } : undefined;
   for (const listener of listeners) listener();
 }
+export const previewWords = { subscribe: listen, words: (id: string) => (current?.id === id ? current.text : "") };
 export function useMeetingPreview(id: string) {
-  return useSyncExternalStore(listen, () => current?.id === id ? current.text : "", () => "");
+  return useSyncExternalStore(listen, () => previewWords.words(id), () => "");
 }

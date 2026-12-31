@@ -34,6 +34,10 @@ import { stagingSignInCode } from "./staging-sign-in-code.mjs";
 import { deleteRunAccounts, reasonOf } from "./staging-run-accounts.mjs";
 import { STAGING_STAFF as STAFF } from "./staging-staff.mjs";
 import { needsAdmission } from "./staging-signup-channels.mjs";
+import { gatewayLister, gatewayNoteReader } from "./gateway-read-note.mjs";
+
+const staging = gatewayLister("https://mcp-staging.context.lc");
+const readGatewayNote = gatewayNoteReader("https://mcp-staging.context.lc");
 
 const AGENTMAIL = "https://api.agentmail.to/v0";
 const APP = "https://staging.context.lc";
@@ -155,7 +159,7 @@ async function freshWorkspace(role, touchPath) {
 
 async function read(convex, workspaceId, path) {
   try {
-    return await convex.action(ref("functions/files:readNote"), { workspaceId, path });
+    return await readGatewayNote(convex, { workspaceId, path });
   } catch (error) {
     if (error?.data?.code === "FILE_NOT_FOUND") return null;
     throw error;
@@ -253,8 +257,8 @@ async function walkFirstRun(role) {
     await page.screenshot({ path: `${shots}/${role}-sidebar.png` });
     const workspace = (await convex.query(ref("functions/workspaces:listMyWorkspaces"), {})).find((w) => w.kind === "personal");
     const binding = workspace ? await convex.query(ref("functions/storage:getStorageBinding"), { workspaceId: workspace.workspaceId }) : null;
-    const held = workspace ? await convex.action(ref("functions/files:listFiles"), { workspaceId: workspace.workspaceId, path: "" }) : { entries: [] };
-    console.log(`      the server holds: ${held.entries.map((entry) => entry.name).join(", ") || "nothing"} (missing ${JSON.stringify(binding?.scaffoldMissing ?? null)})`);
+    const held = workspace ? await staging.folder(convex, { workspaceId: workspace.workspaceId, path: "" }) : [];
+    console.log(`      the server holds: ${held.map((entry) => entry.name).join(", ") || "nothing"} (missing ${JSON.stringify(binding?.scaffoldMissing ?? null)})`);
     await page.reload({ waitUntil: "domcontentloaded" });
     await pause(12_000);
     console.log(`      after a reload: ${(await drawn(page)).join(", ") || "none"}`);

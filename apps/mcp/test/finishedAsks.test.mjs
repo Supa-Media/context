@@ -3,14 +3,15 @@
 //
 // Sabotage, confirmed (applied, run, named case failing, reverted): the time, a person's line or the approval not asked in
 // `finishedWork.js`, or whose ask it is in `finishedAsks.js` → "never" fails; the reopens → "opened again" fails; `quiet`
-// not read in `closeAsks.js` → the first case fails; the sheets asked for in `finishedWork.js` → "without its lifecycle sheet" fails.
-// `ids` not passed on in `finishedWork.js` → "only the projects an ask names" fails.
+// not read in `closeAsks.js` → the first case fails; the sheets asked for in `projectsNamed.js` → "without its lifecycle sheet" fails.
+// `ids` not passed on in `projectsNamed.js` → "only the projects an ask names" fails.
 // `MAX_FINISHED` put back to 10 → "more than ten" fails.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import mail from "../../../packages/shared/src/mail.cjs";
 import threads from "../../../packages/shared/src/texShared/mailThreads.cjs";
 import { reopenAsks } from "../src/asks/reopenAsks.js";
+import { projectPlaces, projectsNamed } from "../src/projects/object/projectsNamed.js";
 import { finishedWork } from "../src/workspaceStore/asks/finishedWork.js";
 import { actWorld, mailNote } from "./mailActWorld.mjs";
 
@@ -19,6 +20,9 @@ const PAIR = "inbox/mail/direct/pos-1--pos-2.md";
 const HOUR = 60;
 const ago = (minutes) => new Date(Math.floor(Date.now() / 60_000) * 60_000 - minutes * 60_000).toISOString();
 const ask = (topic, { hours = 4, from = "atlas", to = "role:pos-3", ...more } = {}) => ({ at: ago(hours * HOUR + topic.length), from, to, text: `[topic: ${topic}] Please check it.`, mailKind: "ask", ...more });
+
+/** The object with Projects' own answer to where an ID is made from `projectList`. */
+const asking = ({ sql, facts }, projectList) => ({ sql, facts: { props: facts.props.bind(facts) }, apps: { named: projectsNamed, places: projectPlaces({ projectList }) } });
 
 /** A workspace with these projects, each saved an hour ago, and `asks` between Atlas and Birch. */
 async function office(asks, { projects = { "ORG-1": "finished", "ORG-2": "in progress" }, others = {}, settings } = {}) {
@@ -77,7 +81,7 @@ test("whether a project is finished is known without its lifecycle sheet", async
   const [{ id }] = w.team.sql.exec("SELECT id FROM ws_mail_threads WHERE topic = 'ORG-1 notes'").toArray();
   const { facts } = w.team;
   const answers = [];
-  const over = finishedWork({ sql: w.team.sql, facts: { props: facts.props.bind(facts), projectList: (...args) => (answers.push(facts.projectList(...args)), answers.at(-1)) } }, () => true)(id);
+  const over = finishedWork(asking(w.team, (...args) => (answers.push(facts.projectList(...args)), answers.at(-1))), () => true)(id);
   assert.deepEqual(over, ["ORG-1"]);
   assert.equal(answers.length, 1);
   assert.equal(answers[0].index.answered, "index");
@@ -90,7 +94,7 @@ test("only the projects an ask names are read, and the whole list once where the
   const { facts } = w.team;
   const look = (projectList) => {
     const answers = [];
-    const over = finishedWork({ sql: w.team.sql, facts: { props: facts.props.bind(facts), projectList: (asked, sees) => (answers.push(projectList(asked, sees)), answers.at(-1)) } }, () => true);
+    const over = finishedWork(asking(w.team, (asked, sees) => (answers.push(projectList(asked, sees)), answers.at(-1))), () => true);
     return { said: ["ORG-1 notes", "ORG-3 notes"].map((topic) => over(idOf(topic))), read: answers.map(({ projects }) => projects.map(({ id }) => id)) };
   };
   assert.deepEqual(look((...asked) => facts.projectList(...asked)), { said: [["ORG-1"], ["ORG-3"]], read: [["ORG-1"], ["ORG-3"]] });

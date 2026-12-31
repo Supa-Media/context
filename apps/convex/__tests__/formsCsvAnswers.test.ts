@@ -8,9 +8,9 @@
 
 import { describe, expect, test } from "vitest";
 import { compileWebsiteRoutes } from "@context/shared";
-import { api } from "../_generated/api";
 import { asUser } from "./fixtures.helpers";
 import { FORM_BLOCK, RESPONSES, bodyOf, fixture, rewriteForm, submit } from "./keyedFixture.forms.helpers";
+import { readNoteAs } from "./readNoteAs.helpers";
 
 describe("answers kept as a sheet (forms cut A2)", () => {
   const SHEET = "1-projects/feedback/answers.csv";
@@ -36,7 +36,7 @@ describe("answers kept as a sheet (forms cut A2)", () => {
     const f = await fixture();
     await rewriteForm(f, FORM_BLOCK.replace(`responses: ${RESPONSES}`, `responses: ${SHEET}`));
     const read = (who: typeof f.owner) =>
-      asUser(f.t, who).action(api.functions.files.readNote, { workspaceId: f.workspaceId, path: SHEET });
+      readNoteAs(asUser(f.t, who), { workspaceId: f.workspaceId, path: SHEET });
     await expect(read(f.member)).rejects.toThrow();
     await expect(read(f.owner)).resolves.toMatchObject({ path: SHEET });
     await submit(f, f.member, { summary: "Search is slow" });

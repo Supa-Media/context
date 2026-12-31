@@ -1,8 +1,9 @@
 /** @jest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, test } from "@jest/globals";
 import { CLOUD_TRANSCRIPTION_CONSENT_VERSION, NO_TRANSCRIPTION_CONSENT } from "@context/shared";
-import { createRecorderFor, type RecorderError } from "../../features/meetings/capture";
-import { CAPTURE_MESSAGES } from "../../features/meetings/capture/audioWeb/messages";
+import type { RecorderError } from "@context/sdk/recordings";
+import { recordings } from "../../features/meetings/recordings";
+import { CAPTURE_MESSAGES } from "../../features/recordings/messages";
 import { setCaptureOffline } from "../../features/recordings/connectivity";
 import { memorySpool, setAudioSpool } from "../../features/recordings/spool";
 import { fakeTranscriber, setTranscriber, setTranscriptionConsent } from "../../features/recordings/transcriber";
@@ -14,7 +15,7 @@ import {
 } from "../meetingsCaptureWeb/fixtures";
 
 /**
- * THE RECORDER PEOPLE USE IN A BROWSER, end to end: `sdkRecorder` over `@context/recordings`' browser driver.
+ * THE RECORDER PEOPLE USE IN A BROWSER, end to end: `appRecorder` over `@context/recordings`' browser driver.
  *
  * `__tests__/meetingsCaptureWeb/captureLifecycle`, `sendPath` and `transcriptionAndSharing` test
  * `capture/audio.web.ts`, which no app build reaches any more.
@@ -61,7 +62,7 @@ async function open() {
     },
   });
   setTranscriptionConsent(CLOUD_TRANSCRIPTION_CONSENT_VERSION);
-  const recorder = await createRecorderFor("work");
+  const recorder = await recordings.recorder("work");
   const errors: RecorderError[] = [];
   const rows: TranscriptSegment[] = [];
   recorder.onError((error) => errors.push(error));

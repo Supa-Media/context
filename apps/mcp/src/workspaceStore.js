@@ -393,6 +393,8 @@ export class WorkspaceStore {
       store.grepIndex = open();
       store.grepBuild = grepIndexBuilder(store, { sql, meter, open, owed: () => store.mirror.count() + store.members.pending().length });
     }
+    // The text of a person's Tex notes that live in Tex's own object, for search (`workspaceStore/texAway.js`).
+    store.texAway = () => this.tex().away;
     // Ordered SQLite trigger outbox for SearchStore (SUPA-461, `CONTEXT_SEARCH_OUTBOX`, default off).
     const outboxMode = searchOutboxMode(this.env);
     store.searchOutbox = null;
@@ -521,6 +523,7 @@ export class WorkspaceStore {
       facts: store.facts,
       tell: tellBot,
       managed: unified,
+      waiting: (bot) => apps.waiting(bot),
       signal: orTex((message) => {
         const sent = viaRunner(this.env, rows.workspaceId(), message, runnerCards, rows.runnerWorkspace(), store.botComputers ?? null);
         if (sent) this.state.waitUntil?.(sent);

@@ -9,6 +9,7 @@
 //  6. `reads` dropped → "may not open" fails.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { positionByIdOrAlias } from "../src/workspaceStore/orgChart.js";
 import { areasUp, leadSeat, projectLadder } from "../src/projects/object/projectLadder.js";
 
 const bot = (id, actor, parent, areas = [], more = {}) => ({ id, kind: "bot", actor, parent, areas, ...more });
@@ -31,7 +32,7 @@ const AREAS = {
 const BOTS = { stray: 1, chief: 1, maker: 1, helper: 1, seller: 1, counter: 1, aide: 1, ben: 1 };
 const ladder = (props, { seats = SEATS, areasRoot = "org/areas", areas = AREAS, assistants = { ada: "aide" }, standIns = {}, reads, path } = {}) =>
   projectLadder({
-    seats, areasRoot, reads,
+    seats, areasRoot, reads, seatNamed: positionByIdOrAlias,
     areaProps: (folder) => areas[folder] ?? null,
     botOf: (name) => (BOTS[String(name).toLowerCase()] ? String(name).toLowerCase() : null),
     assistantOf: (handle) => assistants[String(handle).replace("@", "")] ?? null,

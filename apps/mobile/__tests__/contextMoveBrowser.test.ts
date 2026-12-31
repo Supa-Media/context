@@ -63,6 +63,7 @@ jest.mock("convex/react", () => {
   };
 });
 
+import "./gatewayActions";
 import { useFileBrowser } from "../features/console/files/useFileBrowser";
 
 const HERE = "w-here";
@@ -342,10 +343,13 @@ describe("a move this console did not just start", () => {
     unmount();
 
     // And without another word from it, on a page that was open all along.
+    // The clock stands still while the page is drawn, which on a busy machine takes longer than the 60 ms left.
+    const clock = jest.spyOn(Date, "now").mockReturnValue(Date.now());
     mockMoves = [row({ updatedAt: Date.now() - 15 * 60_000 + 60 })];
     mount({ isOwner: true, destinations: [WORK] });
     await settle();
     expect(rows()).toEqual([]);
+    clock.mockRestore();
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 90)); });
     expect(rows()).toEqual(["note.md"]);
   });

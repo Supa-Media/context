@@ -20,6 +20,7 @@ import { setAccessRow } from "../../functions/lib/nodes/setAccess";
 import { addMember, asUser, captureError, createWorkspace, errorCode } from "../fixtures.helpers";
 import { fixture, share, type Fixture } from "./fixtures.helpers";
 import { rowsAuthority } from "./memberEditRows.helpers";
+import { readNoteAs } from "../readNoteAs.helpers";
 
 // A fixture copies its bucket into the tree and every test writes through the real actions.
 vi.setConfig({ testTimeout: 60_000 });
@@ -60,12 +61,12 @@ async function setRow(
 }
 
 async function etagOf(f: Fixture, path: string): Promise<string> {
-  const read = await asUser(f.t, f.owner).action(api.functions.files.readNote, { workspaceId: f.workspaceId, path });
+  const read = await readNoteAs(asUser(f.t, f.owner), { workspaceId: f.workspaceId, path });
   return read.etag;
 }
 
 async function readAsOwner(f: Fixture, path: string): Promise<string> {
-  const read = await asUser(f.t, f.owner).action(api.functions.files.readNote, { workspaceId: f.workspaceId, path });
+  const read = await readNoteAs(asUser(f.t, f.owner), { workspaceId: f.workspaceId, path });
   return read.text;
 }
 

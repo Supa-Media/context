@@ -37,6 +37,7 @@ jest.mock("convex/react", () => {
   return { useAction: record, useMutation: record, useQuery: (ref: never) => (getFunctionName(ref) === "functions/featureFlags:myFlags" ? mockFlags : undefined), useQueries: () => ({}), useConvex: () => client };
 });
 
+import "./gatewayActions";
 import { useFileBrowser } from "../features/console/files/useFileBrowser";
 import { useLinkedNote } from "../features/console/files/useLinkedNote";
 import { setCurrentAccount } from "../features/offline/account";

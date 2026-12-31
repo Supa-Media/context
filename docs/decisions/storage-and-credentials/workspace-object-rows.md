@@ -62,9 +62,7 @@ through and recorded with the module that defined its mutation (`workspaceObject
 object marks" workflow); a new name there is a writer to move behind a mark, not a reason to ask Convex per read again.
 
 Writers with no request behind them go first too (2026-11-02, from the report's first 72 hours): the trash's erasure
-(`lib/trash/erase.ts`), a stalled chunked move's pages, which the watchdog now runs from an action
-(`nodeRowMovesMarked.ts`), the folder-numbers nudge, the Tex group migration's trashing, a restore out of the trash
-(`restoreTrash` is in `NARROWING_OPERATIONS`), and sharing a Tex bug report or review with the team (`bugNotes.ts`). A
+(`lib/trash/erase.ts`), and sharing a Tex bug report or review with the team (`bugNotes.ts`). A
 fact fill is not a narrowing: a row's `sealed` is a parsed fact (its text could not be read), not a rule, and the
 object's row does not carry it. A narrowing that still skips the object is covered by its push: the drain opens a mark
 before the round that carries an unmarked entry and closes it with those rows, so a push that fails leaves the object
@@ -81,9 +79,7 @@ gateway route asks which workspaces a turn may touch and runs the turn inside `o
 (`textGroupsMarked.ts`). A chat with a home is the other such turn: the home's row in the pinned workspace names
 exactly the chat's people (`makeChatHome`), so a turn after somebody left takes them off it, and the backfill that
 names every home again (named by the report once it ran, and removed since) was an action that wrote inside the
-pinned workspace's mark. A chat with neither writes no rule and runs with no mark. The same report named one more
-`nodeRowMoves.rowMove`: a keyed move (`nodesMoveStart`, `nodesMoveBatch`) was run by the barrier before its marked
-path, so it never opened the mark its kind is listed for; it now runs inside `markedIfNarrowing` too. After that
+pinned workspace's mark. A chat with neither writes no rule and runs with no mark. After that
 deploy the report still named `adoptKeyed`: a note born where access was asked for it before it existed takes
 that access in the same mutation (`lib/nodes/pendingAccess.ts`), a patch of the new row and of `nodeAccessState`.
 The row watch now treats a patch of a row inserted in the same mutation as no narrowing, and a `nodeAccessState`

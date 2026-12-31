@@ -8,6 +8,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { durableSqlite } from "./durableSqlite.mjs";
 import { seedSeats } from "./orgSeats.mjs";
+import { objectPeople } from "../src/apps/objectPeople.js";
 import { appDb } from "../src/apps/objectDb.js";
 import { aboutSaved } from "../src/projects/object/projectSaved.js";
 import { assigneeAnswer } from "../src/projects/object/assigneeRoutes.js";
@@ -29,13 +30,13 @@ function world() {
   const w = { clock: T0, at: T0, soon: [], props: { status: "in progress", assignee: "worker" } };
   const now = () => w.clock;
   const isBot = (name) => BOTS.includes(name);
-  const holders = projectHolders(appDb(sql), { facts: { props: () => ({ props: [{ props: JSON.stringify({ properties: w.props }) }] }) }, projectsRoot: () => "projects", nameOf: (name) => (isBot(name) ? name : null), now });
+  const holders = projectHolders(appDb(sql), { props: () => w.props, projectsRoot: () => "projects", nameOf: (name) => (isBot(name) ? name : null), now });
   const limits = projectLimits(appDb(sql), {
     held: () => [{ noteId: "n1", path: PATH, holder: w.props.assignee }],
     passedAt: holders.since, passedBy: holders.passedBy, answered: (noteId, since) => assigneeAnswer(appDb(sql), noteId, since),
     savedAt: () => w.at, isBot, lastCheck: () => w.clock, ladder: () => ["lead"], soon: (bot) => w.soon.push(bot), now,
   });
-  const store = { projectHandoff: true, soon: (bot) => w.soon.push(bot), facts: { props: () => ({ props: [{ path: PATH, props: JSON.stringify({ properties: w.props }) }] }) }, projectHolders: holders, projectLimits: limits, rows: { byNoteId: () => ({ path: PATH }) }, lifecycleAsks: { treeChanged() {} } };
+  const store = { projectHandoff: true, soon: (bot) => w.soon.push(bot), props: () => w.props, projectHolders: holders, projectLimits: limits, rows: { byNoteId: () => ({ path: PATH }) }, lifecycleAsks: { treeChanged() {} } };
   const save = (assignee) => {
     w.props.assignee = assignee;
     w.at = w.clock;
@@ -54,6 +55,7 @@ test("a block on a person with a mailbox is refused, by handle, card name or pos
     rows: { filesUnder: () => [{ path: "areas/people/nora.md" }, { path: "areas/people/ben.md" }] },
     lifecycleAsks: { unreached: (names) => names.filter((name) => name !== "@nora") },
   };
+  Object.assign(store, objectPeople(store));
   for (const on of ["@nora", "Nora Quill (the sign-up test)", "Sales lead", "pos-8"]) assert.equal(refusedFor(store, "worker", on), "@nora", on);
   for (const on of ["@ben", "an outside site", "Friday"]) assert.equal(refusedFor(store, "worker", on), null, on);
   assert.match(handOverLine("@nora"), /^Hand it over: .*set assignee: nora and ask:/);
@@ -68,9 +70,10 @@ test("a block on a bot written as a person is refused as one on the bot, unless 
     facts: factsOf({ "areas/people/ben.md": { kind: "person" } }), rows: { filesUnder: () => [{ path: "areas/people/ben.md" }] },
     lifecycleAsks: { unreached: (names) => names },
   };
+  Object.assign(store, objectPeople(store));
   assert.deepEqual(["lead", "@lead", "@Lead", "@ben", "@nobody"].map((on) => refusedFor(store, "worker", on)), ["lead", "lead", "lead", null, null]);
   assert.equal(refusedFor(store, "lead", "@lead"), null, "itself");
-  assert.equal(refusedFor({ ...store, areasRoot: () => null }, "worker", "@lead"), null, "the people here can't be read");
+  assert.equal(refusedFor({ ...store, ...objectPeople({ ...store, areasRoot: () => null }), areasRoot: () => null }, "worker", "@lead"), null, "the people here can't be read");
 });
 
 test("a person's project comes back to the bot that passed it once they answer, with their words", () => {

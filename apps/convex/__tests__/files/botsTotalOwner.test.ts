@@ -23,10 +23,7 @@ describe("only an owner changes the bots folder's daily total", { timeout: 60_00
     });
     expect(wrote.kind).toBe("written");
     for (const call of [
-      () => asUser(f.t, f.editor).action(api.functions.files.moveEntry, { workspaceId: f.workspaceId, from: "bots/about.md", to: "notes/moved.md" }),
       () => asUser(f.t, f.editor).action(api.functions.files.copyEntry, { workspaceId: f.workspaceId, from: "notes/any.md", to: "bots/about.md" }),
-      () => asUser(f.t, f.editor).action(api.functions.files.archiveEntry, { workspaceId: f.workspaceId, path: "bots/about.md" }),
-      () => asUser(f.t, f.editor).action(api.functions.files.trashEntry, { workspaceId: f.workspaceId, path: "bots/about.md" }),
     ]) {
       const error = await captureError(call);
       expect(String((error as { message?: string }).message ?? error)).toMatch(/only a workspace owner/i);

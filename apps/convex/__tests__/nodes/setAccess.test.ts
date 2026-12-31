@@ -18,13 +18,13 @@ import type { MutationCtx } from "../../_generated/server";
 import schema from "../../schema";
 import { modules } from "../../test.setup";
 import { ADMIN_EMAILS_ENV_VAR } from "../../functions/lib/admin";
-import { narrowRowsForMoves, setAccessRow } from "../../functions/lib/nodes/setAccess";
+import { setAccessRow } from "../../functions/lib/nodes/setAccess";
 import { PRIVACY_KEY } from "../../functions/lib/privacy";
 import { gatewayPost, errorCode } from "../fixtures.helpers";
 import { ACCESS_A, ACCESS_B, CLIENT_A_SIBLING, bodyOf, seedConnectedClient, token, twoConnectedTenants } from "../controlPlane/fixtures.helpers";
 import { fixture } from "../files/fixtures.helpers";
 import { addMember, asUser, createUser } from "../fixtures.helpers";
-import { ADMIN, boundWorkspace, user } from "../noteIds/noteIds.helpers";
+import { ADMIN } from "../noteIds/noteIds.helpers";
 import { parentRows } from "./treeRows.helpers";
 import { nodeAt as treeNodeAt } from "../../functions/lib/nodes/paths";
 
@@ -281,22 +281,6 @@ describe("setAccess: the rows are the truth", () => {
     expect(tier).toEqual({ ok: true, path: "1-projects/other.md", visibility: "private", inherited: "private", exception: false });
     expect((await rowAt(w.t, w.ws, "1-projects/other.md"))?.access).toBeUndefined();
   });
-
-
-  test("a folder moved into a wider folder keeps its narrowing on its row, and a move that does not widen writes nothing", async () => {
-    const w = await world();
-    await addRows(w.t, w.ws, ["2-areas/", "2-areas/memo.md", "1-projects/", "3-archive/", "1-projects/sub/"]);
-    const folder = await rowAt(w.t, w.ws, "1-projects");
-    await w.t.run(async (ctx) => {
-      await ctx.db.patch(folder!._id, { access: { base: "team" } });
-    });
-    // A private folder moved into a team folder: the row takes the narrowing the file used to carry.
-    await w.t.run(async (ctx) => narrowRowsForMoves(ctx as MutationCtx, w.ws, [{ from: "2-areas", to: "1-projects/areas" }], { owner: true, names: new Set() }));
-    expect((await rowAt(w.t, w.ws, "2-areas"))?.access).toEqual({ base: "private" });
-    // A team folder moved into a private one is already narrower where it lands: nothing to write.
-    await w.t.run(async (ctx) => narrowRowsForMoves(ctx as MutationCtx, w.ws, [{ from: "1-projects", to: "3-archive/projects" }], { owner: true, names: new Set() }));
-    expect((await rowAt(w.t, w.ws, "1-projects"))?.access).toEqual({ base: "team" });
-  });
 });
 
 describe("the gateway's setAccess op", () => {
@@ -432,5 +416,4 @@ describe("the console in rows mode", () => {
       .then(() => null, (caught: unknown) => caught);
     expect(errorCode(error)).toBe("FILE_NOT_FOUND");
   });
-
 });

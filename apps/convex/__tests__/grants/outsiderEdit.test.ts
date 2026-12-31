@@ -37,6 +37,7 @@ import {
   type World,
 } from "./outsider.helpers";
 import { nodeAt as treeNodeAt } from "../../functions/lib/nodes/paths";
+import { readNoteAs } from "../readNoteAs.helpers";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -116,7 +117,7 @@ describe("an outsider with edit saves the note", () => {
     const withThread = "# Plan\n\nWords <!--c:k7f2-->here<!--/c:k7f2-->.\n\n```comments\n- k7f2 @owner: zzq-thread-marker-7c02\n```\n";
     // Written by the owner through the product: the workspace is keyed, so a path seeded into the bucket is never read.
     for (const path of [PLAN, HELD]) {
-      const current = await asUser(w.t, w.owner).action(api.functions.files.readNote, { workspaceId: w.ws, path });
+      const current = await readNoteAs(asUser(w.t, w.owner), { workspaceId: w.ws, path });
       await asUser(w.t, w.owner).action(api.functions.files.writeNote, {
         workspaceId: w.ws,
         path,

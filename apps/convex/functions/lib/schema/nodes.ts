@@ -201,10 +201,7 @@ export const nodeTables = {
      * names, so a move patches the moved row alone; absent, the stored `path`. Flipped with no row move in flight.
      */
     paths: v.optional(v.literal("built")),
-    /**
-     * Folder moves made on built paths. A device's feed token carries it (`nodesFeed.ts`): such a move renames
-     * everything beneath the folder with no change-log row, so a device walks after one.
-     */
+    /** Unused since 2026-12-31 (it counted folder moves for the devices' old change feed); stored rows still carry it. */
     folderMoves: v.optional(v.number()),
     /** The last parity check: how many paths disagreed with the bucket, over every clearance checked. */
     parity: v.optional(
@@ -255,9 +252,8 @@ export const nodeTables = {
 
   /**
    * The tree's change log (phase 6): one row per change to a file row, in
-   * commit order, so the desktop and phone apps catch up on what changed
-   * since their last sync instead of walking the whole tree
-   * (`lib/nodes/log.ts`, `functions/nodesFeed.ts`).
+   * commit order (`lib/nodes/log.ts`). Devices no longer catch up from it:
+   * they ask the workspace's object (2026-12-31).
    *
    * `seq` orders the rows: each append reads the workspace's last row, so two
    * appends conflict and commit one after the other, and a later commit
@@ -280,39 +276,6 @@ export const nodeTables = {
     gone: v.boolean(),
     audiences: v.optional(v.array(v.string())),
   }).index("by_workspace_seq", ["workspaceId", "seq"]),
-
-  /**
-   * A keyed folder move too big for one transaction (`lib/nodes/rowMoveChunks.ts`):
-   * its root has moved, and the rows beneath follow a page at a time. While
-   * it is `moving`, listings, the id layer's lookups and the access rows read
-   * through it, so a note is found once, at either name, and judged by the
-   * same rules at both. `moved` once the last row has; the starting request
-   * deletes it after the bucket-side steps. Paths and counts, never content.
-   */
-  rowMoves: defineTable({
-    workspaceId: v.id("workspaces"),
-    from: v.string(),
-    to: v.string(),
-    /** Into or out of `.context/trash` (`rowTrash.ts`): no rules are checked, no links or pins follow. */
-    trash: v.boolean(),
-    state: v.union(v.literal("moving"), v.literal("moved")),
-    /** The mover's clearance: a row it could not see is left behind, never moved unjudged. */
-    scope: v.union(v.literal("private"), v.literal("team")),
-    grantedNames: v.array(v.string()),
-    /** The rules' version the move was judged under, in file mode; a page waits for a re-carry when it moves. */
-    privacyEtag: v.union(v.string(), v.null()),
-    /** The last path under `from` a page reached, and which walk this is: a second walk from the start ends it. */
-    cursor: v.optional(v.string()),
-    pass: v.number(),
-    /** The moved folder's parent before the move: retired at the end if the move emptied it. */
-    oldParentId: v.optional(v.id("nodes")),
-    /** Rows moved, and rows left at the old name (taken, unkeyed or not the mover's to see). */
-    moved: v.number(),
-    left: v.number(),
-    now: v.number(),
-    createdAt: v.number(),
-    updatedAt: v.number(),
-  }).index("by_workspace", ["workspaceId"]),
 
   /**
    * Which note links to which (decided by the owner, 2026-10-13: the tree's

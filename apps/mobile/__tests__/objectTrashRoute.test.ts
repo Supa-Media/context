@@ -5,15 +5,11 @@
 /**
  * Which route trash and restore take in the file actions (`useFileActions.ts`).
  *
- * The gateway, whether or not the live tree's socket is open; the Convex action
- * when the gateway says `not_object`, or cannot answer. A refusal
- * from the gateway is surfaced and never sent on to Convex.
+ * The gateway, whether or not the live tree's socket is open, and nothing else: a refusal is surfaced, and one the
+ * gateway could not make is said not to have worked.
  *
- * Sabotage: drop the `otherwise()` fallback in `entryMoves.ts` and the
- * "not_object" case fails; send archive straight to its action in
- * `useFileActions.ts`, or put the `objectServes` check back in `sendObjectOp`,
- * and the "archive" cases fail; rethrow Convex's own "not there" in
- * `entryMoves.ts` and the "nobody could ask" case fails.
+ * Sabotage: answer a `null` in `entryMoves.ts` instead of throwing and the "did not make" cases fail; put the
+ * `objectServes` check back in `sendObjectOp` and the "archive" cases fail.
  */
 
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
@@ -83,12 +79,6 @@ beforeEach(() => {
     return { status: next.status, json: async () => next.body } as unknown;
   });
   globalThis.fetch = fetchMock as unknown as typeof fetch;
-  actions[fn("trashEntry")] = async (args: never) => ({ kind: "moved", from: (args as { path: string }).path, to: TRASH, paths: [NOTE] });
-  actions[fn("archiveEntry")] = async () => {
-    // What Convex says of any note made since its copy of the tree stopped.
-    throw new ConvexError({ code: "FILE_NOT_FOUND", message: "That file does not exist." });
-  };
-  actions[fn("restoreTrashEntry")] = async (args: never) => ({ kind: "moved", from: (args as { from: string }).from, to: (args as { to: string }).to, paths: [NOTE] });
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
@@ -114,17 +104,15 @@ describe("trash", () => {
     expect(result).toMatchObject({ kind: "moved", to: TRASH });
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fetchMock.mock.calls[0]![0]).toBe(TRASH_URL);
-    expect(named("trashEntry")).toEqual([]);
+    expect(convexCalls).toEqual([]);
     expect(moved).toHaveBeenCalledWith(NOTE, TRASH);
   });
 
-  test("409 not_object falls back to the Convex action", async () => {
-    setObjectServes(WS, true);
+  test("one the object did not make is said not to have worked, and Convex is never asked", async () => {
     fetchReplies = [{ status: 409, body: { error: "not_object" } }];
-    await values!.trashEntry({ workspaceId: WS as never, path: NOTE } as never);
-
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(named("trashEntry")).toHaveLength(1);
+    await expect(values!.trashEntry({ workspaceId: WS as never, path: NOTE } as never)).rejects.toMatchObject({ data: { code: "UNKNOWN" } });
+    expect(convexCalls).toEqual([]);
+    expect(moved).not.toHaveBeenCalled();
   });
 
   test("503 mirror_pending surfaces as SYNCING and is not sent to Convex", async () => {
@@ -137,7 +125,7 @@ describe("trash", () => {
       thrown = error;
     }
     expect((thrown as ConvexError<{ code: string }>).data.code).toBe("SYNCING");
-    expect(named("trashEntry")).toEqual([]);
+    expect(convexCalls).toEqual([]);
     expect(moved).not.toHaveBeenCalled();
   });
 
@@ -153,7 +141,7 @@ describe("trash", () => {
 
     expect(thrown).toBeInstanceOf(ConvexError);
     expect((thrown as ConvexError<{ code: string }>).data.code).toBe("FILE_NOT_FOUND");
-    expect(named("trashEntry")).toEqual([]);
+    expect(convexCalls).toEqual([]);
     expect(moved).not.toHaveBeenCalled();
   });
 });
@@ -165,19 +153,17 @@ describe("restore", () => {
     await values!.restoreTrashEntry({ workspaceId: WS as never, from: TRASH, to: NOTE } as never);
 
     expect(fetchMock.mock.calls[0]![0]).toBe(RESTORE_URL);
-    expect(named("restoreTrashEntry")).toEqual([]);
+    expect(convexCalls).toEqual([]);
     expect(moved).toHaveBeenCalledWith(TRASH, NOTE);
   });
 
-  test("a network failure falls back to Convex", async () => {
-    setObjectServes(WS, true);
+  test("a network failure is said, and nothing is restored", async () => {
     fetchMock.mockImplementationOnce(async () => {
       throw new TypeError("Failed to fetch");
     });
-    await values!.restoreTrashEntry({ workspaceId: WS as never, from: TRASH, to: NOTE } as never);
-
-    expect(named("restoreTrashEntry")).toEqual([{ workspaceId: WS, from: TRASH, to: NOTE }]);
-    expect(moved).toHaveBeenCalledWith(TRASH, NOTE);
+    await expect(values!.restoreTrashEntry({ workspaceId: WS as never, from: TRASH, to: NOTE } as never)).rejects.toMatchObject({ data: { code: "UNKNOWN" } });
+    expect(convexCalls).toEqual([]);
+    expect(moved).not.toHaveBeenCalled();
   });
 });
 
@@ -193,7 +179,7 @@ describe("archive", () => {
       expect(moved).toHaveBeenCalledWith(NOTE, ARCHIVED);
     }
     expect(JSON.parse((fetchMock.mock.calls[0]![1] as { body: string }).body)).toEqual({ from: NOTE, archive: true, expectedEtag: "e1" });
-    expect(named("archiveEntry")).toEqual([]);
+    expect(convexCalls).toEqual([]);
   });
 
   const failure = async () => {
@@ -205,15 +191,10 @@ describe("archive", () => {
     return null;
   };
 
-  test("where nobody could ask the object, Convex's \"not there\" is not believed", async () => {
+  test("where nobody could ask the object, it says it did not work", async () => {
     fetchReplies = [{ status: 502, body: null }];
     expect(await failure()).toBe("UNKNOWN");
     expect(moved).not.toHaveBeenCalled();
-  });
-
-  test("where the object left it to Convex, Convex's answer is the answer", async () => {
-    fetchReplies = [{ status: 409, body: { error: "not_object" } }];
-    expect(await failure()).toBe("FILE_NOT_FOUND");
   });
 });
 
@@ -225,7 +206,7 @@ describe("rename", () => {
 
     expect(fetchMock.mock.calls[0]![0]).toBe("https://mcp.context.lc/files/move");
     expect(JSON.parse((fetchMock.mock.calls[0]![1] as { body: string }).body)).toEqual({ from: NOTE, to: "1-projects/b.md", followHeading: true });
-    expect(named("moveEntry")).toEqual([]);
+    expect(convexCalls).toEqual([]);
   });
 });
 
@@ -258,12 +239,5 @@ describe("opening one folder", () => {
       await expect(values!.listFiles(args)).rejects.toBeInstanceOf(ConvexError);
     }
     expect(named("listFiles")).toEqual([]);
-  });
-
-  test("only a legacy workspace or older gateway hands back the listing", async () => {
-    actions[fn("listFiles")] = async () => page;
-    fetchReplies = [{ status: 409, body: { error: "not_object" } }, { status: 400, body: { error: "invalid_request" } }];
-    for (let i = 0; i < 2; i++) expect(await values!.listFiles(args)).toEqual(page);
-    expect(named("listFiles")).toEqual([args, args]);
   });
 });

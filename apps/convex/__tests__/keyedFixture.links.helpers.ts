@@ -20,7 +20,6 @@ import schema from "../schema";
 import { nodePaths } from "../functions/lib/nodes/paths";
 import { modules } from "../test.setup";
 import type { FileStore } from "../functions/lib/fileOps";
-import { attachQueueMove } from "../functions/lib/nodes/moveBarrier";
 import { attachTreeListing } from "../functions/lib/nodes/treeNames";
 import { PRIVACY_KEY } from "../functions/lib/privacy";
 import { renderPrivacyManifest } from "./seededRules.helpers";
@@ -107,16 +106,8 @@ async function key(t: TestConvex, ws: Id<"workspaces">, store: LinksStore): Prom
   });
 }
 
-/**
- * The barrier's seams for the operations these tests call: a move or archive
- * (`queueMove`), a trash (`trashKeyedRows`, its restore too), the tree's
- * listing, and the keyed question.
- */
+/** The tree's listing, as the barrier attaches it for these operations. */
 export function seamsOf(f: KeyedLinks): void {
-  const scope = "private" as const;
-  attachQueueMove(f.ctx, { workspaceId: f.ws, scope, operation: { kind: "move" } }, f.store, f.store);
-  attachQueueMove(f.ctx, { workspaceId: f.ws, scope, operation: { kind: "trash" } }, f.store, f.store);
-  attachQueueMove(f.ctx, { workspaceId: f.ws, scope, operation: { kind: "restoreTrash" } }, f.store, f.store);
   attachTreeListing(f.ctx, f.ws, f.store);
 }
 

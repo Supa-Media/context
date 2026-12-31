@@ -7,13 +7,7 @@
  */
 
 import { expect } from "vitest";
-import {
-  type TestConvex,
-  bindFakeStorage,
-  createUser,
-  createWorkspace,
-  setupTest,
-} from "../fixtures.helpers";
+import { bindFakeStorage, createUser, createWorkspace, setupTest } from "../fixtures.helpers";
 
 /**
  * Narrow a gateway credential to the S3 shape.

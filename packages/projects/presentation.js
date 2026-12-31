@@ -1,11 +1,11 @@
-import { projectActions } from "../shared/src/texContract/appActions.cjs";
+import { projectActions } from "./actions.cjs";
 
 // The console only needs the presentation portion of the app manifest on
 // startup. Its note queries and server hooks stay on their existing paths.
 export const projectsPresentation = {
   id: "projects",
   name: "Projects",
-  version: "0.2.0",
+  version: "0.5.0",
   actions: projectActions,
   ui: {
     startsOff: true,

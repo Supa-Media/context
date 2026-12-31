@@ -1,10 +1,10 @@
 /**
  * A KEYED workspace under the lib-level file-operation tests (`fileOps1`).
  *
- * The lib functions (`movePath`, `trashPath`, `followHeading`, ...) run against
+ * The lib functions (`writeFile`, `copyPath`, ...) run against
  * a store. In production that store is the id layer over the bucket
  * (`withIdLayout`, `apps/mcp/src/store/idLayout.js`) with the barrier's seams
- * attached (`attachQueueMove`, `attachTreeListing`), and
+ * attached (`attachTreeListing`), and
  * every path a person names is looked up in the Convex tree. This builds that
  * same stack over an in-memory bucket, so each test keeps asking for notes by
  * their path while the bytes live at `notes/<noteId>.md`.
@@ -18,7 +18,6 @@ import type { Id } from "../../_generated/dataModel";
 import type { ActionCtx } from "../../_generated/server";
 import { withIdLayout } from "../../../mcp/src/store/idLayout.js";
 import { internal } from "../../_generated/api";
-import { attachQueueMove } from "../../functions/lib/nodes/moveBarrier";
 import { attachTreeListing } from "../../functions/lib/nodes/treeNames";
 import type { TreeNames } from "../../functions/lib/fileOps/treeChecks";
 import { consoleIdLayoutHooks } from "../../functions/lib/noteIds/consoleLayer";
@@ -173,10 +172,6 @@ export async function keyedBucket(
 
   const store = withIdLayout(raw, consoleIdLayoutHooks(ctx, workspaceId) as unknown as Parameters<typeof withIdLayout>[1]) as unknown as FileStore & MemoryStore;
   attachFreshTree(ctx, workspaceId, store);
-  // The barrier attaches each row seam by the operation that needs it.
-  for (const kind of ["move", "trash", "restoreTrash"]) {
-    attachQueueMove(ctx, { workspaceId, operation: { kind } } as never, store, store, null);
-  }
 
   for (const [path, body] of Object.entries(seed)) {
     await store.put(path, body);

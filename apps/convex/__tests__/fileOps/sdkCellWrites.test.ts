@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
+import { moveRows } from "../rowEdits.helpers";
 import { clearanceOf } from "../../functions/lib/clearance";
-import { type FileStore, movePath, readFile, writeFile } from "../../functions/lib/fileOps";
+import { type FileStore, readFile, writeFile } from "../../functions/lib/fileOps";
 import { NOW, bucket, capture } from "./fixtures.helpers";
 import { keyedBucket, keyAt, textAt } from "./keyedFixture.fileops1.helpers";
 
@@ -51,7 +52,7 @@ test("the fallback cannot edit a moved row after resolving its ID", async () => 
   fixture.raw.get = async (...args) => {
     if (!moved && args[0] === key) {
       moved = true;
-      await movePath(fixture.store, { from: path, to, clearance, now: NOW });
+      await moveRows(fixture.t, fixture.workspaceId, path, to);
       await fixture.store.put(path, template);
     }
     return get(...args);
@@ -111,4 +112,26 @@ test("the console sends a form note cell to the same workspace object and never 
   expect(refused.code).toBe("CONFLICT");
   expect(calls).toHaveLength(2);
   await expect((await bodies.get(key))!.text()).resolves.toBe(edit.text);
+});
+
+test("the object's seat refusal on a selected card save is SEAT_READ_ONLY with its sentence, never STORAGE_FAILED", async () => {
+  const store = bucket({ conditional: true });
+  const path = "areas/people/ada.md";
+  const card = '---\nkind: person\nholder: "@ada"\ndelegate: Rex\n---\n# Ada\n';
+  const moved = card.replace("delegate: Rex", "delegate: Quill");
+  const clearance = clearanceOf("private");
+  store.seed(path, card);
+  const first = await readFile(store, { path, clearance });
+  const message = "refused: delegate on areas/people/ada.md says who @ada's executive assistant and missed-asks bot are, and only @ada may change it. Leave that line as it is, then try again. Nothing was written.";
+  Object.assign(store, {
+    oneWrite: () => store,
+    noteIdAt: async () => "row-a",
+    replaceInObject: async () => ({ served: true, error: { code: "SEAT_READ_ONLY", message } }),
+  });
+  const error = await capture(() =>
+    writeFile(store, { path, clearance, now: NOW, text: moved, onlyCurrent: true, expectedNoteId: "row-a", expectedEtag: first.etag, actorName: "@ada" }),
+  );
+  expect(error.code).toBe("SEAT_READ_ONLY");
+  expect(error.message).toBe(message);
+  expect((await readFile(store, { path, clearance })).text).toBe(card);
 });

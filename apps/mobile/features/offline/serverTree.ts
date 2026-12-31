@@ -13,14 +13,14 @@ import type { FileEntry, FolderListing, Visibility } from "../console/files/type
  * ("Loading…"), and a change made by somebody else never reached the tree,
  * because the hint that says "walk again" asked a mirror that was not there.
  *
- * So a tab without a mirror walks `syncManifest` — the same privacy-filtered,
+ * So a tab without a mirror walks the whole list (`gatewayTree.ts`) — the same privacy-filtered,
  * metadata-only walk the apps' mirror commits, paths and versions and no
  * bodies — and every folder then opens from it without a request. The tree
  * signal re-walks it, which is how a folder an agent moved appears without
  * anybody reloading.
  *
  * **Progressive, because a large workspace is several pages.** @seyi (9k
- * notes) is three or more `syncManifest` calls of 4,000 entries, one after
+ * notes) is three or more calls, one after
  * another, and holding the tree back until the last one landed left the panel
  * asking folder by folder for as long as the walk took. The manifest is in key
  * order, so once a page ends past every key a folder could hold, that folder

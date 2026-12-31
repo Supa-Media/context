@@ -41,6 +41,7 @@ import {
   setupTest,
 } from "./fixtures.helpers";
 import { renderPrivacyManifest } from "./seededRules.helpers";
+import { readNoteAs } from "./readNoteAs.helpers";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -384,7 +385,7 @@ describe("a switched-off plugin is off on every door, not only the gateway's", (
       pluginId: "context-images",
       enabled: false,
     });
-    const note = await asUser(f.t, f.owner).action(api.functions.files.readNote, {
+    const note = await readNoteAs(asUser(f.t, f.owner), {
       workspaceId: f.workspaceId,
       path: "index.md",
     });

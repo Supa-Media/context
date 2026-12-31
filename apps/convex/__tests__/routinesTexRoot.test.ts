@@ -5,7 +5,7 @@ import { mayTouchNestedRoutines, routinePathsTouched } from "../functions/lib/ro
 import { MAX_ROUTINES_PER_WORKSPACE } from "../functions/lib/routines/model";
 import { routinePathsOf } from "../functions/lib/routines/sync";
 import { asUser, copyTree } from "./fixtures.helpers";
-import { DAILY, DAILY_TEXT, due, makeDue, routineFixture, rowAt, rows, runPendingScans, signal } from "./routines.helpers";
+import { DAILY, DAILY_TEXT, due, makeDue, routineFixture, rowAt, rows, signal } from "./routines.helpers";
 import { parentRows } from "./nodes/treeRows.helpers";
 
 /**
@@ -80,54 +80,6 @@ describe("a scan reads both roots", () => {
     expect(runs.map((run) => run.path)).toEqual([TEX_DAILY]);
   });
 
-  test("a move from routines/ to tex/routines/ is picked up like any move", async () => {
-    const f = await routineFixture();
-    f.backend.seed(DAILY, DAILY_TEXT);
-    // A note in tex/ gives the folder a row to share: the rows hold a folder's access, so it must exist first.
-    f.backend.seed("tex/about-me.md", "# About me\n");
-    await signal(f.t, { workspaceId: f.workspaceId, userId: f.owner, paths: [DAILY] });
-    expect((await rows(f.t, f.workspaceId)).map((row) => row.path)).toEqual([DAILY]);
-
-    // The owner moves it: nobody but the person and their Tex writes in their Tex folder, so an editor cannot, and a
-    // team base there is refused (Architect, 2026-11-30; `texFolderEditShares.test.ts`).
-    await asUser(f.t, f.owner).action(api.functions.files.moveEntry, {
-      workspaceId: f.workspaceId,
-      from: DAILY,
-      to: "tex/routines/weekly/standup.md",
-    });
-    await runPendingScans(f.t);
-    const after = await rows(f.t, f.workspaceId);
-    expect(after.map((row) => row.path)).toEqual(["tex/routines/weekly/standup.md"]);
-    expect(after[0]).toMatchObject({ writerUserId: f.owner, cadence: { unit: "week", every: 1 } });
-
-    // And back again.
-    await asUser(f.t, f.owner).action(api.functions.files.moveEntry, {
-      workspaceId: f.workspaceId,
-      from: "tex/routines/weekly/standup.md",
-      to: DAILY,
-    });
-    await runPendingScans(f.t);
-    expect((await rows(f.t, f.workspaceId)).map((row) => row.path)).toEqual([DAILY]);
-  });
-
-  test("moving or trashing the tex folder re-reads the roots", async () => {
-    const f = await routineFixture();
-    f.backend.seed(TEX_DAILY, TEX_TEXT);
-    await signal(f.t, { workspaceId: f.workspaceId, userId: f.editor, paths: [TEX_DAILY] });
-    expect(await rows(f.t, f.workspaceId)).toHaveLength(1);
-
-    // Moved, Tex's folder is still Tex's folder wherever it sits (owner, 2026-10-18): its routine keeps
-    // running, named under tex/ as every reader asks.
-    await asUser(f.t, f.owner).action(api.functions.files.moveEntry, { workspaceId: f.workspaceId, from: "tex", to: "4-archive/tex" });
-    await runPendingScans(f.t);
-    expect((await rows(f.t, f.workspaceId)).map((row) => row.path)).toEqual([TEX_DAILY]);
-
-    // Trashed, it is no longer anybody's Tex folder, so its routine stops.
-    await asUser(f.t, f.owner).action(api.functions.files.trashEntry, { workspaceId: f.workspaceId, path: "4-archive/tex" });
-    await runPendingScans(f.t);
-    expect(await rows(f.t, f.workspaceId)).toEqual([]);
-  });
-
   test("both roots count toward one cap, the old root's routines first", async () => {
     const f = await routineFixture();
     const old = MAX_ROUTINES_PER_WORKSPACE - 5;
@@ -162,12 +114,11 @@ describe("a tex/routines/ note's runs", () => {
 describe("which paths are routine paths", () => {
   const written = { kind: "written" } as unknown as OperationResult;
   test("either root, either side of a move, and the tex folder, never a note beside it", () => {
-    const move = { kind: "move", from: DAILY, to: TEX_DAILY } as FileOperation;
+    const move = { kind: "copy", from: DAILY, to: TEX_DAILY } as FileOperation;
     const moved = { kind: "moved", from: DAILY, to: TEX_DAILY } as unknown as OperationResult;
     expect(routinePathsTouched(move, moved)).toEqual([DAILY, TEX_DAILY]);
     expect(routinePathsTouched({ kind: "write", path: TEX_DAILY, text: "" } as FileOperation, written)).toEqual([TEX_DAILY]);
     expect(routinePathsTouched({ kind: "write", path: "tex/about-me.md", text: "" } as FileOperation, written)).toEqual([]);
-    expect(routinePathsTouched({ kind: "trash", path: "tex" } as FileOperation, written)).toEqual(["tex"]);
     expect(routinePathsTouched({ kind: "write", path: "1-projects/tex/routines/daily/x.md", text: "" } as FileOperation, written)).toEqual([]);
     expect(routinePathsOf(["tex/about-me.md", "tex/routines/once/x.md", "texas/routines/daily/x.md"])).toEqual(["tex/routines/once/x.md"]);
   });

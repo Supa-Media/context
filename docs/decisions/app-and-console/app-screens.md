@@ -29,8 +29,12 @@ without it. `sdkScreens.test.ts` holds the contract to what the host supplies.
 The folder page, the org chart and a bot's panel used to import about forty
 names from the Projects screens. They now call one contract in three parts,
 `packages/sdk/folder/app.d.ts`, wired in `appReads.ts`, `appItems.ts` and
-`appViews.ts` in `folderPage/appHost/`. The only console files that name the
-Projects package are `bundledApps.ts` and `bundledScreens.ts` in `plugins/`. One
+`appViews.ts` in `folderPage/appHost/`. The only console files that name an app's
+package are `bundledApps.ts` and `bundledScreens.ts` in `plugins/`. The second has
+a paragraph for each app, read by what draws that app, so no app's page runs
+another's code and taking one app out leaves the rest. In the split web build they still share the chunk
+of the note and folder views: two chunks that share a module move it into the
+first load. One
 read of Projects' own is asked by the host that supplies the sheet
 (`appHost/unreachedSteps.ts`), through the SDK's `readApp`.
 
@@ -45,6 +49,17 @@ A rebuilt page is drawn in place of its old one only for whoever has
 draw, open and read what the old one does; `panelRebuilt.test.ts` compares the
 two element for element. The switch lives a week, so a page goes to everyone, and
 its old files go, within it.
+
+Meetings' pages are rebuilt the same way (SUPA-543). Context's part of each is in
+`features/meetings/host/`: the frame, the way back, the keyboard, consent and where
+a press leads. It takes what today's page takes, and `hosted.test.ts` compares the
+two whole pages. Nothing opens them until their switch exists.
+
+Meetings also draws over every page: that one is recording, and that one was not
+saved. Those come from `plugins/bundledEverywhere.ts`, which Context
+loads as it opens once those are switched on. An app puts there only what may never be late or missing, since a
+recording with nothing on the screen saying so must not happen, and everybody
+waits for its bytes. `appBoundary.test.ts` lists every file it may reach.
 
 - **Three parts, not one object.** The console's reads need Projects' query
   before any screen is drawn. One object would make every read import every
@@ -92,8 +107,17 @@ are `IfFolder`, `IfRows` and `IfAction` (`packages/sdk/together.tsx`).
   a key there (`"title": { "text": true }`).
 - **The list only grows.** Nothing takes an offer back yet. Doing so means
   changing the check on purpose, once no app and no phone uses the name.
-- **One folder layer.** A folder that files its notes in folders of their own,
-  as Meetings does by month, can't be offered this way.
+- **A folder is one layer.** For notes filed in folders of their own, as
+  meetings are by month, an app offers its workspace index instead:
+  `<IfRows index="meetings.notes" where={{ project: id }} …>`. The index is the
+  app's, so it answers only while that app is on, and only for the columns
+  offered. Over 240 made-up meetings in twelve folders, one project's five read
+  128 rows, 175 after a save elsewhere, and a save costs what it did. The first
+  questions in a workspace fill the index: 15,333, 3,595, then 1,891 rows there,
+  and more of them in a larger one. The page draws nothing and asks again
+  meanwhile.
+  `anywhere` in `noteQuery.js`, which skips the folder's own check, is set by the
+  code that asks and can't be sent.
 - **A page's questions are not joined on the server.** Measured 2026-12-31 over
   172 made-up projects, in rows read, sent apart and in one request: four
   questions on one folder 3,360 and 4,290, eight 8,784 and 8,546, four folders

@@ -5,7 +5,7 @@
  * Convex goes through here, so the answer has one place to be read. Names come from `grantedNames.ts`.
  */
 
-import type { Doc, Id } from "../../../_generated/dataModel";
+import type { Id } from "../../../_generated/dataModel";
 import type { QueryCtx } from "../../../_generated/server";
 import { accessRowsOf, accessVersionOf } from "./accessRows";
 import type { Rules } from "./log";
@@ -22,9 +22,8 @@ async function rowRules(
   ctx: QueryCtx,
   workspaceId: Id<"workspaces">,
   audience: Audience,
-  moving?: Doc<"rowMoves">[],
 ): Promise<Rules> {
-  return renderedFor(await accessRowsOf(ctx, workspaceId, moving), audience);
+  return renderedFor(await accessRowsOf(ctx, workspaceId), audience);
 }
 
 /** The access rows already read, rendered for an audience. */
@@ -44,7 +43,7 @@ export async function rulesForReaders(
 
 /**
  * The privacy view a Convex READER judges by: the rows' member rules (`rows: true`), with an etag that changes
- * whenever those rules do, so a check of "the rules I was shown are still current" (`rowMove`, `nodeMoves`)
+ * whenever those rules do, so a check of "the rules I was shown are still current"
  * answers from the rows.
  */
 export async function readerMirror(
@@ -56,16 +55,13 @@ export async function readerMirror(
 }
 
 /**
- * `readerMirror` and `rulesForReaders` together, from one read of the rows. `moving` is the workspace's moves still
- * moving (`movingRowMoves`) when the caller has read them already in this query; omitted, they are read here.
- */
+ * `readerMirror` and `rulesForReaders` together, from one read of the rows. */
 export async function readerView(
   ctx: QueryCtx,
   workspaceId: Id<"workspaces">,
   audience: Audience = "member",
-  moving?: Doc<"rowMoves">[],
 ): Promise<{ mirror: PrivacyMirror; judged: Rules }> {
-  const judged = await rowRules(ctx, workspaceId, audience, moving);
+  const judged = await rowRules(ctx, workspaceId, audience);
   return { mirror: rowsMirror(judged), judged };
 }
 

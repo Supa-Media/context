@@ -51,6 +51,7 @@ jest.mock("convex/react", () => {
   };
 });
 
+import "./gatewayActions";
 import { FileTree } from "../features/console/files/FileTree";
 import { buildTreeRows } from "../features/console/files/tree";
 import { useFileBrowser } from "../features/console/files/useFileBrowser";

@@ -51,6 +51,8 @@ export interface DurableCollaboration {
   onVersionedChange: (text: string, baseSnapshot: string) => string | void;
   repair: () => void;
   message?: string;
+  /** The server's sentence for a refusal it will not take (a delegate seat), shown instead of a status. */
+  refusal?: string;
   unsynced?: Unsynced;
   shared: SharedDoc | null;
   subscribeLiveUpdates?: (listener: (frame: LiveUpdate) => void) => () => void;
@@ -95,7 +97,7 @@ export interface DurableControllerOptions {
   legacyDraft?: { baseline: string; desired: string; baseEtag?: string | null };
   transport: CollaborationTransport;
   onText: (text: string) => void;
-  onState: (state: { status: DurableStatus; pending: number; etag: string | null; documentId: string | null; ready: boolean; drafting: boolean; text: string; unsynced?: Unsynced; recovery?: Recovery; legacyAdopted?: { path: string; text: string; baseEtag: string } }) => void;
+  onState: (state: { status: DurableStatus; pending: number; etag: string | null; documentId: string | null; ready: boolean; drafting: boolean; text: string; unsynced?: Unsynced; refusal?: string; recovery?: Recovery; legacyAdopted?: { path: string; text: string; baseEtag: string } }) => void;
   online?: () => boolean;
   store?: ReturnType<typeof openStore>;
   now?: () => number;

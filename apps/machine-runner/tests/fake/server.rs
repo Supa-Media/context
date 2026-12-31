@@ -29,12 +29,11 @@ esac"#,
     let asked = r.root.join("fake.podman");
     let body = if works { &answers } else { "exit 125" };
     let file = r.bin.join("podman");
-    std::fs::write(
+    crate::test_programs::write_program(
         &file,
-        format!("#!/bin/sh\necho asked >> \"{}\"\n{body}\n", asked.display()),
-    )
-    .unwrap();
-    std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).unwrap();
+        &format!("#!/bin/sh\necho asked >> \"{}\"\n{body}\n", asked.display()),
+        0o755,
+    );
 }
 
 // Threat: "a server that can't make a box takes work all the same".

@@ -1,10 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { clearanceOf } from "../../functions/lib/clearance";
 import { type FileStore, listFolder, readFile, writeFile } from "../../functions/lib/fileOps";
-import {
-  PRIVACY_KEY,
-  canSee,
-} from "../../functions/lib/privacy";
+import { PRIVACY_KEY } from "../../functions/lib/privacy";
 import {
   NOW,
   bucket,

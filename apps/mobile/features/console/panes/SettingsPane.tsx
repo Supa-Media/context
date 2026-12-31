@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { SourcesPanel } from "../settings/panels/SourcesPanel";
 import { MeetingsPanel } from "../settings/panels/MeetingsPanel";
@@ -14,6 +14,7 @@ import { HostingSection } from "../storage/hosting/HostingSection";
 import { WorkspaceHosting } from "../storage/WorkspaceHosting";
 import { SettingsStorageChoice, SettingsVaultImport } from "../storage/SettingsStorageChoice";
 import { AppsPanel } from "../settings/panels/AppsPanel";
+import { forWorkspace } from "../plugins/appsWaiting";
 import { ActivityPanel } from "../settings/panels/ActivityPanel";
 import { SharingSection } from "../settings/panels/SharingSection";
 import { EncryptionKeysRow } from "../settings/panels/StorageTools";
@@ -84,6 +85,7 @@ export function SettingsPane({
   const storage = data.storage;
   const actions = data.storageActions;
   const current = selectedContext(data);
+  const forHere = useMemo(() => forWorkspace(current, data.contexts), [current, data.contexts]);
   // A binding whose provider this build no longer runs (a retired provider,
   // until its cleanup lands) is shown as "not supported": no controls that
   // assume a provider we cannot operate, and nothing crashes on it.
@@ -308,7 +310,7 @@ export function SettingsPane({
 
       {show("meetings") ? <MeetingsPanel data={data} /> : null}
 
-      {show("workspaceApps") ? <AppsPanel view={data.contextPlugins} workspace={selectedContext(data)?.slug ?? null} /> : null}
+      {show("workspaceApps") ? <AppsPanel view={data.contextPlugins} workspace={selectedContext(data)?.slug ?? null} forHere={forHere} /> : null}
 
       {show("plugins") ? (
         <PluginsPanel

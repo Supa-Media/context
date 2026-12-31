@@ -1,18 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { clearanceOf } from "../../functions/lib/clearance";
-import {
-  deletePath,
-  readFile,
-  removeNoteEncryption,
-  writeFile,
-} from "../../functions/lib/fileOps";
-import {
-  NOW,
-  bucket,
-  capture,
-  errorShape,
-  names,
-} from "./fixtures.helpers";
+import { readFile, removeNoteEncryption, writeFile } from "../../functions/lib/fileOps";
+import { NOW, bucket, capture, errorShape } from "./fixtures.helpers";
 
 
 /**
@@ -430,7 +419,7 @@ describe("writeFile's widened door: an envelope may replace an envelope", () => 
    * authority the caller already has rather than by encryption:
    * `docs/decisions/encryption.md` opens by saying encryption "is not access
    * control, deletion protection, or availability", and the same caller can
-   * delete this note outright through `deletePath`. What the door does refuse
+   * put this note in the trash. What the door does refuse
    * is the thing that would be a disclosure — a readable byte of anybody's
    * plaintext landing at this path while it still answers as encrypted — and
    * the thing that would be a downgrade: a recipient added, dropped or swapped.

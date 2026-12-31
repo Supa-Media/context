@@ -12,7 +12,7 @@ request that certainly had not. Creating a note is the core of taking notes,
 and it was the one thing a phone on a train could not do.
 
 **One queue, not a second one.** The outbox gains `ops` beside `writes`
-(`PendingOp`: `move` — which is both rename and move, as `moveEntry` is —
+(`PendingOp`: `move` — which is both rename and move, as `/files/move` is —
 `archive`, `trash` and `folder`). Everything `outbox.ts` and `sync.ts` already
 promise holds for ops unchanged: one sequential drain, the transient-code
 allowlist, `MAX_ATTEMPTS`, a conflict parked for a person and never retried by
@@ -66,7 +66,7 @@ A rename typed on a train is a decision about the note as it was on the train.
 Sent blind, a rename of a note somebody rewrote in Obsidian meanwhile would
 carry their newer text under a name chosen for something else, and a queued
 delete would put it in the trash without anybody who asked being told. So
-`moveEntry`, `archiveEntry` and `trashEntry` now take an optional
+`/files/move` and `/files/trash` take an optional
 `expectedEtag` and answer `CONFLICT` with the current etag when the note moved
 on — compared after the visibility check, so a hidden note is still
 not-found and its version never leaves the server. Atomic where the bucket
@@ -195,9 +195,8 @@ next sync.
 
 - Sending an op without its version, or dropping it "to get things through":
   "it is never sent without the version it was asked about"
-  (`offlineFileOps.test.ts`) and, server side, the conflict tests in
-  `apps/convex/__tests__/offlineFileOps.test.ts` and "a queued rename or delete
-  of a note that changed is a conflict…" (`files.test.ts`).
+  (`offlineFileOps.test.ts`) and, server side, the stale-version cases of
+  `apps/mcp/test/moveWrites.test.mjs` and `fileOpsRoute.test.mjs`.
 - Binding the op sender to the open context: "every rename names the context
   its queue is filed under…" (`offlineDrainAll.test.ts`).
 - Sending an op past its note's parked edit: "its note's parked edit holds it

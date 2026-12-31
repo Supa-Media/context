@@ -15,6 +15,7 @@ import { isNotePath } from "../../../../packages/shared/src/fileKinds.cjs";
 import { isEncryptedNote } from "../encryption.js";
 import { TEX_TABLES } from "../texStore/objects.js";
 import { PERSON_TEX_KEY } from "./changeLog.js";
+import { AWAY_TABLE, UNSETTLED, isAway } from "./texAway.js";
 import { ACCESS_HOMES } from "./access.js";
 import { GREP_JUDGE_ROWS } from "./grepHere.js";
 import { WorkspaceRowRefused } from "./rows.js";
@@ -51,7 +52,7 @@ const asBytes = (data) => {
  * Live note location and **text** etag for `rowId`, from `objects` (or `tex_objects` for a
  * person's Tex note), matching `grepIndex.js` `liveAt`. Never returns `ws_rows.etag`.
  */
-export function liveNoteAt(sql, rowId, { texReady = false } = {}) {
+export function liveNoteAt(sql, rowId, { texReady = false, away = texReady && isAway(sql) } = {}) {
   if (typeof rowId !== "string" || rowId === "") return null;
   const row = all(sql.exec("SELECT id, path, storage_key, note_id, kind, gone FROM ws_rows WHERE id = ?", rowId))[0];
   if (!row || Number(row.gone) !== 0 || row.kind !== "file" || !isNotePath(row.path)) return null;
@@ -61,8 +62,10 @@ export function liveNoteAt(sql, rowId, { texReady = false } = {}) {
   if (texKey === null && !storageKey.startsWith("notes/")) return null;
   if (texKey !== null && !texReady) return null;
   const key = texKey ?? storageKey;
-  const table = texKey === null ? "objects" : TEX_TABLES.objects;
-  const text = all(sql.exec(`SELECT etag, size FROM ${table} WHERE key = ?`, key))[0];
+  // A person's Tex that lives in Tex's own object: its list is here, its text is not (`texAway.js`).
+  const elsewhere = texKey !== null && away;
+  const table = texKey === null ? "objects" : elsewhere ? AWAY_TABLE : TEX_TABLES.objects;
+  const text = all(sql.exec(`SELECT ${elsewhere ? "etag, size, sealed" : "etag, size"} FROM ${table} WHERE key = ?`, key))[0];
   if (text === undefined) return null;
   return {
     rowId: String(row.id),
@@ -71,6 +74,7 @@ export function liveNoteAt(sql, rowId, { texReady = false } = {}) {
     tex: texKey === null ? 0 : 1,
     etag: String(text.etag),
     size: Number(text.size),
+    ...(elsewhere ? { away: true, sealed: Number(text.sealed) === 1 } : {}),
     row: { id: String(row.id), path: String(row.path), storageKey, noteId: row.note_id ?? null },
   };
 }
@@ -97,6 +101,7 @@ function bytesAt(sql, live) {
  * the frontmatter starts with `---` and has not closed yet inside that prefix.
  */
 export function isEncryptedAt(sql, live) {
+  if (live.away) return live.sealed;
   const table = live.tex === 1 ? TEX_TABLES.chunks : "chunks";
   const prefixRow = all(sql.exec(`SELECT SUBSTR(data, 1, ?) AS head FROM ${table} WHERE key = ? AND n = 0`, ENCRYPTED_PREFIX_BYTES, live.key))[0];
   if (!prefixRow || prefixRow.head === undefined || prefixRow.head === null) return false;
@@ -160,6 +165,13 @@ export function readSearchBodies(sql, items, { texReady = false, includeText = t
       results.push({ rowId: item.rowId, live: false });
       continue;
     }
+    if (live.away && live.etag === UNSETTLED) {
+      // Its size and whether it is encrypted are not known either, until the caller has read it: so one a call.
+      if (bytes > 0) results.push({ rowId: live.rowId, live: true, unchanged: false, deferred: true, path: live.path, etag: live.etag, tex: live.tex, size: live.size });
+      else results.push({ rowId: live.rowId, away: live.key, ...(includeText ? {} : { includeText }) });
+      bytes += maxBytes;
+      continue;
+    }
     if (typeof item.etag === "string" && item.etag === live.etag) {
       results.push({ rowId: live.rowId, live: true, unchanged: true, path: live.path, etag: live.etag, tex: live.tex, size: live.size });
       continue;
@@ -174,6 +186,12 @@ export function readSearchBodies(sql, items, { texReady = false, includeText = t
     }
     if (bytes > 0 && bytes + live.size > maxBytes) {
       results.push({ rowId: live.rowId, live: true, unchanged: false, deferred: true, path: live.path, etag: live.etag, tex: live.tex, size: live.size });
+      continue;
+    }
+    if (live.away) {
+      // Read by the caller (`searchAway.js`), in the same place in the answer.
+      bytes += live.size;
+      results.push({ rowId: live.rowId, away: live.key });
       continue;
     }
     const raw = bytesAt(sql, live);
@@ -295,7 +313,7 @@ export function finalizeGrepRound({ authorized, roundsExhausted = false, nextCur
 }
 
 const BASE64_SLICE = 0x8000;
-function bytesToBase64(bytes) {
+export function bytesToBase64(bytes) {
   let binary = "";
   for (let at = 0; at < bytes.byteLength; at += BASE64_SLICE) {
     binary += String.fromCharCode.apply(null, bytes.subarray(at, at + BASE64_SLICE));
@@ -358,12 +376,14 @@ export function readSearchPiece(
   }
   const live = liveNoteAt(sql, rowId, { texReady });
   if (live === null) return { served: true, rowId, live: false };
+  if (live.away && live.etag === UNSETTLED) return { away: live.key, etag: UNSETTLED, length: 0 }; // answered as changed, under the etag it has
   if (typeof expectedEtag === "string" && expectedEtag !== live.etag) {
     return { served: true, rowId: live.rowId, live: true, changed: true, path: live.path, etag: live.etag, tex: live.tex, size: live.size };
   }
   if (offset === 0 && isEncryptedAt(sql, live)) {
     return { served: true, rowId: live.rowId, live: true, encrypted: true, changed: false, path: live.path, etag: live.etag, tex: live.tex, size: live.size, done: true };
   }
+  if (live.away) return { away: live.key, etag: live.etag, length: Math.min(rawLen, maxPieceBytes) }; // read by the caller (`searchAway.js`)
   const capped = Math.min(rawLen, maxPieceBytes);
   const { bytes, totalSize } = readPieceBytes(sql, live, offset, capped);
   const nextOffset = offset + bytes.byteLength;

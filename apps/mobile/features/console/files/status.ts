@@ -206,6 +206,14 @@ export function saveChip(facts: SaveFacts): StatusSegment | null {
   if (facts.trashed === true) return null;
 
   /*
+    The server refused these words for what they change (a delegate seat): not "Saved" and not "Saving soon",
+    at any width. The sentence beside it says what to leave as it is.
+  */
+  if (editor.refusal !== undefined) {
+    return { id: "save", text: "Not saved", tone: "crit", detail: editor.refusal };
+  }
+
+  /*
     Kept on this device and not on its way (SUPA-368). The note's foot says
     why, and this may not say "Saved" or "Saving soon" beside it.
   */

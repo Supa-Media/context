@@ -8,15 +8,15 @@
  * `read_sheet` (`fetch` of a `.csv` becomes one, `tools/v2`), or `read_file` past a sheet's size, and neither was.
  *
  * The record is the stored read's own: who (the person and the client), the workspace, the path and the time. Never
- * a cell. Only Shopify sources' sheets: any other sheet is not newly logged. A person's open in the app is the
- * control plane's to log (`apps/convex/functions/lib/filesFns/shopifySheetReads.ts`), and the hourly sync reads the
+ * a cell. Only Shopify sources' sheets: any other sheet is not newly logged. A person's open in the app
+ * (`live/noteReadRoute.js`) is kept beside them under `.context/sheet-opens/`, apart from what an AI read. The hourly sync reads the
  * sheet in the data sync object, never through a tool call, so it is never somebody's read.
  */
 
 import { normalizePath } from "../../notes/paths.js";
 import { isSheetPath } from "../../sheets/csv.js";
 import { getWithLegacyFallback } from "../../storageLayout.js";
-import { storeAgentRead } from "../../live/readLog.js";
+import { storeAgentRead, storePersonOpen } from "../../live/readLog.js";
 import { SHOPIFY_SETS } from "../connect/shopify.js";
 import { frontMatterFields } from "./about.js";
 
@@ -58,9 +58,18 @@ export async function isShopifySheet(store, path) {
 export function recordSheetRead(store, name, args, result) {
   if (!SHEET_READ_TOOLS.has(name) || !result || result.isError) return;
   const path = normalizePath(args?.path);
-  if (!path || shopifyAboutPathOf(path) === null) return;
+  if (path) keepSheetRead(store, path, () => storeAgentRead(store, { tool: name, path }));
+}
+
+/** The same for a person opening the sheet in the app: `store.actor` says who. */
+export function recordPersonSheetRead(store, path) {
+  keepSheetRead(store, path, () => storePersonOpen(store, { path }));
+}
+
+function keepSheetRead(store, path, keep) {
+  if (shopifyAboutPathOf(path) === null) return;
   const work = (async () => {
-    if (await isShopifySheet(store, path)) await storeAgentRead(store, { tool: name, path });
+    if (await isShopifySheet(store, path)) await keep();
   })().catch(() => null);
   if (typeof store?.defer === "function") {
     try {

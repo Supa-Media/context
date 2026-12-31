@@ -1,13 +1,11 @@
 /**
- * A served workspace and an in-memory R2 for the queued-move tests (phase 4
- * of `docs/decisions/app-and-console/convex-tree.md`): the real Convex
+ * A served workspace and an in-memory R2 for the tree tests: the real Convex
  * functions through `convex-test`, an owner and a member, and a tree seeded
  * from its bucket so it serves.
  */
 
 import { expect } from "vitest";
 import { convexTest } from "convex-test";
-import { api } from "../../_generated/api";
 import type { Id } from "../../_generated/dataModel";
 import type { ActionCtx } from "../../_generated/server";
 import schema from "../../schema";
@@ -15,11 +13,12 @@ import { modules } from "../../test.setup";
 import { clearanceOf } from "../../functions/lib/clearance";
 import type { FileStore } from "../../functions/lib/fileOps";
 import { PRIVACY_KEY } from "../../functions/lib/privacy";
-import { startRowMove } from "../../functions/lib/nodes/rowMoveStart";
 import { memoryStore, type MemoryStore } from "../storeStub.helpers";
 import { renderPrivacyManifest, setFolderVisibility, translateSeededRules } from "../seededRules.helpers";
 import { pathObjectsOf, seedTreeRows } from "../fixtures.helpers";
 import { withSession } from "../session.helpers";
+import { moveRows } from "../rowEdits.helpers";
+import { listFolderAs } from "../listing.helpers";
 
 export type T = ReturnType<typeof convexTest>;
 export type Store = MemoryStore & FileStore;
@@ -104,16 +103,12 @@ export async function fixture(kind: "r2" | "s3" = "r2") {
 export type Fixture = Awaited<ReturnType<typeof fixture>>;
 
 export async function listed(who: Fixture["owner"], ws: Id<"workspaces">, path: string): Promise<string[]> {
-  const listing = await who.query(api.functions.nodesListing.listFolder, { workspaceId: ws, path });
+  const listing = await listFolderAs(who, { workspaceId: ws, path });
   expect(listing).not.toBeNull();
   return listing!.entries.map((entry: { path: string }) => entry.path).sort();
 }
 
-/** A keyed folder or note move: a row change, answered in the call (there is no queue to wait on). */
-export const start = (f: Fixture, from: string, to: string, clearance = OWNER) =>
-  startRowMove(f.ctx, { workspaceId: f.ws, store: f.store, from, to, clearance, now: Date.now() });
-
-/** Kept for callers written when moves queued: keyed moves finish inside `start`, so there is nothing to drain. */
-export async function drain(_f: Fixture): Promise<void> {}
-
 export const bucketKeys = (store: Store) => Object.keys(store.snapshot()).filter((key) => !key.startsWith(".")).sort();
+
+/** Put rows at a new place, as a move made in the workspace's object would leave them (`rowEdits.helpers.ts`). */
+export const start = (f: Fixture, from: string, to: string) => moveRows(f.t, f.ws, from, to);

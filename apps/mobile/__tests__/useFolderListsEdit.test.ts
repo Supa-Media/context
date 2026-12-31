@@ -9,7 +9,7 @@
  * offering a button that would only ever fail.
  */
 
-import { describe, expect, jest, test } from "@jest/globals";
+import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -25,19 +25,12 @@ jest.mock("convex/react", () => ({
     const name = String((reference as { name?: string })?.name ?? reference);
     return async (args: Record<string, unknown>) => {
       mockCalls.push([name, args]);
-      if (name.includes("readNote") && String(args.path).includes("new")) {
-        const { ConvexError } = jest.requireActual<typeof import("convex/values")>("convex/values");
-        throw new ConvexError({ code: "FILE_NOT_FOUND", message: "gone" });
-      }
-      if (name.includes("readNote")) return { path: args.path, noteId: "row-a", text: "---\nstatus: planned\n---\n", etag: "e1" };
       return { path: args.path };
     };
   },
 }));
 jest.mock("@context/convex/_generated/api", () => ({
   api: { functions: { files: {
-        readNote: { name: "readNote" },
-        readNotes: { name: "readNotes" },
         syncManifest: { name: "syncManifest" },
         writeNote: { name: "writeNote" },
       },
@@ -67,7 +60,26 @@ function sourceFor(role: string | undefined): FolderListSource | undefined {
   return latest;
 }
 
+/** The gateway's answer to a read: a note in the workspace's object, or none at that path yet. */
+const gateway = async (_url: unknown, init?: { body?: unknown }) => {
+  const { path } = JSON.parse(String(init?.body)) as { path: string };
+  mockCalls.push(["read", { path }]);
+  if (path.includes("new")) return { status: 404, json: async () => ({ error: "FILE_NOT_FOUND" }) };
+  return {
+    status: 200,
+    json: async () => ({ kind: "file", path, noteId: "row-a", text: "---\nstatus: planned\n---\n", etag: "e1", visibility: "team", inherited: "team", exception: false, readOnly: false, encrypted: false }),
+  };
+};
+
 describe("changing a note from a folder list", () => {
+  const saved = globalThis.fetch;
+  beforeEach(() => {
+    globalThis.fetch = gateway as unknown as typeof fetch;
+  });
+  afterEach(() => {
+    globalThis.fetch = saved;
+  });
+
   test("is offered to an owner and an editor", () => {
     expect(sourceFor("owner")?.setProperty).toBeInstanceOf(Function);
     expect(sourceFor("editor")?.setProperty).toBeInstanceOf(Function);
@@ -83,7 +95,7 @@ describe("changing a note from a folder list", () => {
     const problem = await sourceFor("editor")!.setProperty!("p/web.md", "status", "active");
     expect(problem).toBeNull();
     expect(mockCalls).toEqual([
-      ["readNote", { workspaceId: "ws_one", path: "p/web.md" }],
+      ["read", { path: "p/web.md" }],
       ["writeNote", { workspaceId: "ws_one", path: "p/web.md", text: "---\nstatus: active\n---\n", expectedEtag: "e1" }],
     ]);
   });
@@ -93,7 +105,7 @@ describe("changing a note from a folder list", () => {
     const problem = await sourceFor("editor")!.setProperty!("p/web.md", "status", "active", { displayedEtag: "e1", noteId: "row-a" }, { status: "planned" });
     expect(problem).toBeNull();
     expect(mockCalls).toEqual([
-      ["readNote", { workspaceId: "ws_one", path: "p/web.md" }],
+      ["read", { path: "p/web.md" }],
       ["writeNote", { workspaceId: "ws_one", path: "p/web.md", text: "---\nstatus: active\n---\n", expectedEtag: "e1", onlyCurrent: true, expectedNoteId: "row-a" }],
     ]);
   });
@@ -103,7 +115,7 @@ describe("changing a note from a folder list", () => {
     const problem = await sourceFor("owner")!.setProperty!("p/new/overview.md", "status", "active", { create: true });
     expect(problem).toBeNull();
     expect(mockCalls).toEqual([
-      ["readNote", { workspaceId: "ws_one", path: "p/new/overview.md" }],
+      ["read", { path: "p/new/overview.md" }],
       ["writeNote", { workspaceId: "ws_one", path: "p/new/overview.md", text: "---\nstatus: active\n---\n" }],
     ]);
   });

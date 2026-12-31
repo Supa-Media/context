@@ -12,21 +12,23 @@ import { replayLocalQueue } from "./localQueue";
 import type { MeetingsControllerShape } from "./shape";
 import { currentTypingEpoch } from "../../offline/epoch";
 import { maySend } from "../../offline/filed";
-import { canRecognizeOffline, drainSpooledAudio, spooledAudioCounts, type SpooledAudioCounts } from "../capture";
+import type { UnsentCount } from "@context/sdk/recordings";
+import { recordings } from "../recordings";
 import { discardRecording } from "./discard";
+import { meetingKey } from "../keys";
 import { forgetMeeting } from "../local";
 import { MeetingGatewayError } from "../gateway";
 import { MEETING_WRITE_SENTENCES } from "../writeRefusals";
-import { isSynced, markSyncRejected, reopenFinalize, retrySync } from "../record";
+import { isSynced, markSyncRejected, reopenFinalize, parseRecord, retrySync, type MeetingRecord } from "../record";
 import { checkFinalizeTimeout } from "../recovery";
 import { acceptsTranscript, hasNothingCaptured, isLive } from "../session";
-import { drainMeetings } from "../sync";
+import { drainMeetings, writerFor } from "../sync";
 import { landingKey, meetingLanding } from "../landing";
 import { SYNC_THROTTLE_MS, INTERRUPTED_EMPTY_REASON } from "./types";
 
 function sameCounts(
-  a: Readonly<Record<string, SpooledAudioCounts>>,
-  b: Readonly<Record<string, SpooledAudioCounts>>,
+  a: Readonly<Record<string, UnsentCount>>,
+  b: Readonly<Record<string, UnsentCount>>,
 ): boolean {
   const keys = Object.keys(a);
   if (keys.length !== Object.keys(b).length) return false;
@@ -40,7 +42,7 @@ export class FinalizeRecoveryMixin {
    * behind it — not probably, unconditionally.
    *
    * Every `MeetingRecorder` this app can hand `configure()` — `capture/audio.ts`,
-   * `capture/audio.web.ts`, `capture/desktop.ts`, `capture/notesOnly.ts`,
+   * `capture/audio.web.ts`, `capture/desktop.ts`, `recordings/notesOnly.ts`,
    * `capture/fake.ts` — is a fresh object that starts at `"idle"` and has no way
    * to reattach to an input a previous process was holding: there is no OS API
    * a recorder here calls to ask "is something already recording for session
@@ -203,7 +205,7 @@ export class FinalizeRecoveryMixin {
       if (record.session.state !== "finalizing") continue;
       // An invalid destination needs a deliberate retry. A deadline alone
       // must never recreate a note somebody moved out of a shared folder.
-      if (record.rejection?.code === ERRORS.invalid) continue;
+      if (record.rejection?.code === ERRORS.invalid || record.reopened === true) continue;
       /*
         A meeting whose audio is still on this device is not stuck, it is
         waiting — on a connection, not on a finalize that got lost. Failing it
@@ -265,11 +267,15 @@ export class FinalizeRecoveryMixin {
   async retry(this: MeetingsControllerShape, meetingId: string): Promise<void> {
     const record = this.find(meetingId);
     if (record === undefined) return;
+    if (record.session.state === "complete" && record.leftOver?.length) {
+      await this.addLeftOver(record);
+      return;
+    }
     if (record.rejection?.code === "EDITED_COPY") {
       await this.healFinishedNotes();
       return;
     }
-    this.put(retrySync(record), { immediate: true });
+    this.put({ ...retrySync(record), reopened: undefined }, { immediate: true });
     await this.sync();
   }
 
@@ -317,6 +323,25 @@ export class FinalizeRecoveryMixin {
     await this.sync();
   }
 
+  /** The person asked for the words the finished note was left without. A failure leaves everything as it was. */
+  async addLeftOver(this: MeetingsControllerShape, record: MeetingRecord): Promise<void> {
+    const config = this.config;
+    const { id } = record.session;
+    const writer = config && writerFor(config.gateway, record);
+    if (!writer?.addLeftOver || !record.leftOver) return;
+    const held = () => this.config === config && !this.discards.has(id) && this.find(id) !== undefined && !this.find(id)!.discarding;
+    try {
+      if (!(await writer.addLeftOver(record.destination, record.session, record.leftOver, held))) return;
+    } catch (error) {
+      console.warn(`meeting_left_over_failed meeting=${id} reason=${error instanceof Error ? error.message : "unknown"}`);
+      return;
+    }
+    const current = this.find(id);
+    if (!held() || !current) return;
+    const { leftOver: _added, ...rest } = retrySync(current);
+    this.put({ ...rest, noteChecked: true }, { immediate: true });
+  }
+
   /* ------------------------------ healing notes ----------------------------- */
 
   /**
@@ -341,6 +366,7 @@ export class FinalizeRecoveryMixin {
         record.session.state === "complete" &&
         record.session.notePath !== null &&
         record.continues === undefined &&
+        record.leftOver === undefined &&
         record.noteChecked !== true,
     );
     for (const record of due) {
@@ -454,6 +480,18 @@ export class FinalizeRecoveryMixin {
           this.cancelPersist(meetingId);
           await this.persist(this.find(meetingId)!);
         },
+        keepLeftOver: async (meetingId, segmentIds) => {
+          const record = this.find(meetingId);
+          if (held !== this.held || !record || record.discarding) return false;
+          this.put({ ...record, leftOver: [...segmentIds] }, { immediate: false });
+          this.cancelPersist(meetingId);
+          await this.persist(this.find(meetingId)!);
+          return held === this.held && this.find(meetingId)?.discarding === undefined && !this.discards.has(meetingId) && this.find(meetingId) !== undefined;
+        },
+        storedLeftOver: async (meetingId) => {
+          const store = this.journalStores.get(meetingId) ?? config.store;
+          return parseRecord(await store.get(meetingKey(config.workspaceId, meetingId)), config.workspaceId)?.leftOver;
+        },
         onEvents: (meetingId, events) => {
           if (held !== this.held) return;
           for (const event of events) this.apply(meetingId, event);
@@ -488,6 +526,9 @@ export class FinalizeRecoveryMixin {
             ...(drained.handedOver === true ? { handedOver: true as const } : {}),
             // Where the meeting was saved while recording, and when.
             checkpoint: drained.checkpoint,
+            // Words its note was left without. Until the note is known to be finished, what the device named stands.
+            reopened: drained.reopened,
+            leftOver: drained.leftOver ?? (drained.acked.finalized ? undefined : current.leftOver),
           },
           { immediate: true },
         );
@@ -510,7 +551,7 @@ export class FinalizeRecoveryMixin {
   setOffline(this: MeetingsControllerShape, offline: boolean): void {
     this.offlineNow = offline;
     if (this.snapshot.offline !== offline) this.set({ ...this.snapshot, offline });
-    if (!offline || canRecognizeOffline()) this.requestAudioDrain();
+    if (!offline || recordings.unsent.worksOffline()) this.requestAudioDrain();
   }
 
   /**
@@ -526,7 +567,7 @@ export class FinalizeRecoveryMixin {
       return this.audioDraining;
     }
     const config = this.config;
-    if (config === null || (this.snapshot.offline && !canRecognizeOffline() && !this.snapshot.records.some(r => r.localQueue))) return;
+    if (config === null || (this.snapshot.offline && !recordings.unsent.worksOffline() && !this.snapshot.records.some(r => r.localQueue))) return;
     const epoch = this.epoch;
     const run = (async () => {
       do {
@@ -536,9 +577,8 @@ export class FinalizeRecoveryMixin {
           try { await replayLocalQueue(this, record); }
           catch { if (this.config === config) this.retryAudioAfter(15_000); }
         }
-        const visitor = config.recorder.visitorAudio;
-        const report = await drainSpooledAudio({
-          visitor,
+        const report = await recordings.unsent.send({
+          recorder: config.recorder,
           markCloud: (id) => this.markCloud(id),
           owns: (meetingId) => {
             const projection = this.projections.get(meetingId);
@@ -549,12 +589,12 @@ export class FinalizeRecoveryMixin {
             if (segments.length) this.apply(meetingId, { type: "segments", segments });
             await this.persistNow(meetingId, chunk);
           },
-          mine: () => this.config === config && epoch === currentTypingEpoch() && maySend(config.store) && (!visitor || visitor.current()),
+          mine: () => this.config === config && epoch === currentTypingEpoch() && maySend(config.store),
         }).catch(() => null);
         if (report === null || report.stoppedEarly) {
           // A transient fault can happen on a perfectly connected machine. No
           // foreground or network change is guaranteed to wake that last chunk.
-          if (this.config === config && (!this.snapshot.offline || canRecognizeOffline())) {
+          if (this.config === config && (!this.snapshot.offline || recordings.unsent.worksOffline())) {
             this.retryAudioAfter(report?.retryAfterMs ?? 15_000);
           }
           break;
@@ -600,7 +640,7 @@ export class FinalizeRecoveryMixin {
   /** Re-read the counts, and publish only if they changed. */
   refreshAudio(this: MeetingsControllerShape): void {
     if (this.config === null) return;
-    const next = spooledAudioCounts(this.config.recorder.visitorAudio);
+    const next = recordings.unsent.counts(this.config.recorder);
     if (sameCounts(this.snapshot.audio, next)) return;
     this.set({ ...this.snapshot, audio: next });
   }

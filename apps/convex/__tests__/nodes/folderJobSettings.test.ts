@@ -22,11 +22,7 @@ import { folderJobsOf } from "../../functions/lib/nodes/folderJobs";
 import { decideJobChange, isRefusal } from "../../functions/lib/nodes/folderJobSettings";
 import { folderJobs } from "@context/shared/src/folderRoles.cjs";
 import { guessFolderJobs } from "@context/shared/src/folderJobInfo.cjs";
-import { OWNER, fixture, type Fixture } from "./moveFixture.helpers";
-import type { FileStore } from "../../functions/lib/fileOps/store";
-import { assertNotProtectedFolder } from "../../functions/lib/fileOps/nameTwins";
-import { attachTreeListing } from "../../functions/lib/nodes/treeNames";
-import { keyedFixture } from "./keyedFixture.helpers";
+import { fixture, type Fixture } from "./moveFixture.helpers";
 import { nodeAt as treeNodeAt } from "../../functions/lib/nodes/paths";
 
 /** A live folder row at `path`, its parent row already there. */
@@ -197,71 +193,9 @@ describe("builtInFolders.jobs and setJob", () => {
   });
 });
 
-describe("the Inbox's own folders", () => {
-  test("stay where they are wherever the Inbox is, while folders of a person's own beside them move freely", async () => {
-    const f = await keyedFixture();
-    await addFolder(f, "Capture", "inbox");
-    await addFolder(f, "Capture/email");
-    await addFolder(f, "Capture/ideas");
-    // As the move barrier asks it: of the tree, on a store of its own.
-    const named = Object.create(f.store) as FileStore;
-    attachTreeListing(f.ctx, f.ws, named);
-    const guarded = (path: string, intent: "move" | "remove") =>
-      assertNotProtectedFolder(named, path, OWNER, intent).then(
-        () => "allowed",
-        (error: Error) => error.message,
-      );
-    expect(await guarded("Capture/email", "move")).toMatch(/Email is one of the Inbox's own folders/);
-    expect(await guarded("Capture/email", "remove")).toBe("allowed");
-    expect(await guarded("Capture/ideas", "move")).toBe("allowed");
-    expect(await guarded("Capture/email/2026", "move")).toBe("allowed");
-  });
-});
 
-describe("Tex's own folders (owner, 2026-10-21)", () => {
-  test("stay where they are wherever Tex's folder is, while folders of a person's own beside them move freely", async () => {
-    const f = await keyedFixture();
-    await addFolder(f, "Assistant", undefined);
-    await addFolder(f, "Assistant/tex", "tex");
-    await addFolder(f, "Assistant/tex/transcripts");
-    await addFolder(f, "Assistant/tex/trips");
-    await addFolder(f, "Work");
-    await addFolder(f, "Work/skills");
-    const named = Object.create(f.store) as FileStore;
-    attachTreeListing(f.ctx, f.ws, named);
-    const guarded = (path: string, intent: "move" | "remove") =>
-      assertNotProtectedFolder(named, path, OWNER, intent).then(
-        () => "allowed",
-        (error: Error) => error.message,
-      );
-    expect(await guarded("Assistant/tex/transcripts", "move")).toMatch(/transcripts is one of Tex's own folders/);
-    expect(await guarded("Assistant/tex/transcripts", "remove")).toBe("allowed");
-    expect(await guarded("Assistant/tex/trips", "move")).toBe("allowed");
-    expect(await guarded("Work/skills", "move")).toBe("allowed");
-  });
-});
 
 describe("the data folder's own folders", () => {
-  test("metrics stays where it is wherever the data folder is, while a source's folder beside it moves freely", async () => {
-    const f = await keyedFixture();
-    await addFolder(f, "Work", undefined);
-    await addFolder(f, "Work/Numbers", "data");
-    await addFolder(f, "Work/Numbers/metrics");
-    await addFolder(f, "Work/Numbers/github");
-    await addFolder(f, "Life");
-    await addFolder(f, "Life/metrics");
-    const named = Object.create(f.store) as FileStore;
-    attachTreeListing(f.ctx, f.ws, named);
-    const guarded = (path: string, intent: "move" | "remove") =>
-      assertNotProtectedFolder(named, path, OWNER, intent).then(
-        () => "allowed",
-        (error: Error) => error.message,
-      );
-    expect(await guarded("Work/Numbers/metrics", "move")).toMatch(/metrics is one of the data folder's own folders/);
-    expect(await guarded("Work/Numbers/metrics", "remove")).toBe("allowed");
-    expect(await guarded("Work/Numbers/github", "move")).toBe("allowed");
-    expect(await guarded("Life/metrics", "move")).toBe("allowed");
-  });
 
   test("an import's folder called data is never guessed as the Data folder", () => {
     expect(guessFolderJobs([{ path: "data" }, { path: "Work/Data" }], folderJobs([]))).toEqual([]);

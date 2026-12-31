@@ -151,6 +151,10 @@ export async function rewriteNote(
       if (code === "CONFLICT" && attempt < ATTEMPTS) continue;
       if (code === "CONFLICT") return "That note is changing right now. Try again in a moment.";
       if (code === "NOTE_ENCRYPTED") return "That note is encrypted, so it can only be changed from inside it.";
+      // A person's words about a refusal (a seat, a memo, a position's record), never a generic fault.
+      if (code === "SEAT_READ_ONLY" || code === "MAIL_READ_ONLY" || code === "POSITION_READ_ONLY") {
+        return message !== "" ? message : "That change could not be saved.";
+      }
       return "That change could not be saved.";
     }
   }

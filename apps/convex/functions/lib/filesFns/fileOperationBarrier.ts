@@ -24,7 +24,6 @@ import { storePrivacyAuthority } from "../nodes/storeAuthority";
 import { attachSmallData } from "../smallData/attach";
 import { consoleIdLayoutHooks } from "../noteIds/consoleLayer";
 import { encryptedUnreadable, managedEncryptionOption, rethrowUnreadable } from "../managedEncryptionFns/storeOption";
-import { asRelocation } from "../../../../mcp/src/store/noteCap.js";
 import type { GatewayCredential } from "../../storage";
 import { clearanceOf } from "../clearance";
 import { messageFor } from "../d1";
@@ -34,7 +33,7 @@ import { recordWrites } from "../treeAnnounce";
 import { indexChangeOf, treeChangeOf, treeChangeOfResult } from "./access";
 import { markWebsiteAfterOperation } from "../websites/routeChangeAt";
 import { siteLens } from "../websites/siteLens";
-import { mayRelocateRoutines, mayTouchNestedRoutines, routinePathsTouched } from "../routines/changes";
+import { mayTouchNestedRoutines, routinePathsTouched } from "../routines/changes";
 import { texFolderOf } from "../routines/texFolder";
 import { chatHomePaths } from "./chatHomePaths";
 import { executeOperation } from "./executeOperation";
@@ -44,12 +43,11 @@ import { recordProjectionOutcome } from "./projectionOutcome";
 import { isNodesOperation, runNodesOperation } from "../nodes/run";
 import { isTreeRead, treeReadAnswer } from "../nodes/treeReads";
 import { TreeUnbound } from "../nodes/treeGate";
-import { attachQueueMove, isMoveOperation, movesForOperation, runMoveOperation } from "../nodes/moveBarrier";
+import { attachObjectMoves } from "../nodes/objectMoves";
 import { watchSheetSaves } from "../formWakeHandOver";
 import { attachPlacesFollower } from "../nodes/followPlaces";
 import { attachTreeListing } from "../nodes/treeNames";
 import { jobLens } from "./jobLens";
-import { attachArrivalAccess } from "../nodes/arrivalAccess";
 import { servedNoteCount } from "../nodes/servedCount";
 import { runGoogleForwardSync } from "./forwardSync";
 import { failForwardSync, releaseForwardSync } from "./forwardSyncRecord";
@@ -59,7 +57,7 @@ import { type FileOperation, IDLE_INDEX_PASS, IDLE_PROJECTION, IDLE_PRUNE, type 
 import { operationValidator } from "./operationValidators";
 import { runPrunePass } from "./prunePass";
 import { readTrashedText } from "../fileOps/trashedReading";
-import { hideOldCopiesPass, readOldCopyTexts } from "../oldCopies/hiding";
+import { readOldCopyTexts } from "../oldCopies/hiding";
 import { isMessagesBackupOperation, runMessagesBackupOperation } from "../messagesBackup/exportLog";
 import { repairLinks } from "../nodes/linkRepair";
 import { toConvexError } from "./operationErrors";
@@ -69,9 +67,6 @@ import { markedIfNarrowing } from "../rowWatch/objectFirst";
 import { attachCopiedTexts } from "./attachCopiedTexts";
 import { readerAudience } from "./readerAudience";
 import { withActorSaver } from "./actorSaver";
-
-/** Operations that rearrange notes inside one context: never refused by the note cap. */
-const RELOCATING_OPERATIONS = new Set(["move", "archive", "archiveTidy", "trash"]);
 
 export async function runFileOperationHandler(
   ctx: ActionCtx,
@@ -157,7 +152,7 @@ export async function runFileOperationHandler(
   // `maintainIndex` stops here, before any credential, and `indexNotes`
   // follows the change into the database alone.
   let operation: FileOperation = args.operation as FileOperation;
-  if (args.operation.kind === "maintainIndex" || args.operation.kind === "indexNotes" || args.operation.kind === "pruneIndex" || args.operation.kind === "hideOldCopies") {
+  if (args.operation.kind === "maintainIndex" || args.operation.kind === "indexNotes" || args.operation.kind === "pruneIndex") {
     // Never fails the operation it rides on: a move's copy must not stop over a derivative.
     const target = await ctx
       .runQuery(internal.functions.fastSearch.projectionTargetForWorkspace, { workspaceId: args.workspaceId })
@@ -286,7 +281,6 @@ export async function runFileOperationHandler(
     .runQuery(internal.functions.billing.noteCap, { workspaceId: args.workspaceId })
     .catch(() => null);
   const encryptionLookup = managedEncryptionOption(ctx, args.workspaceId).catch(() => undefined);
-  const movesLookup = movesForOperation(ctx, args);
 
   let credential: GatewayCredential | null;
   try {
@@ -382,7 +376,7 @@ export async function runFileOperationHandler(
       // The cap counts the tree's rows, never the bucket (`store/noteCap.js`).
       noteCount: async () => (await servedNoteCount(ctx, args.workspaceId))?.notes ?? null,
       managedEncryption,
-      idLayout: consoleIdLayoutHooks(ctx, args.workspaceId, { routing, readiness: { notesHome, notesBehind, notesBackfilledAt }, args, moves: movesLookup }),
+      idLayout: consoleIdLayoutHooks(ctx, args.workspaceId, { routing, readiness: { notesHome, notesBehind, notesBackfilledAt }, args }),
       // Tex's notes, through the gateway (`lib/texStore.ts`).
       ...consoleTexRouting(ctx, args.workspaceId, landingChats.length === 0 ? {} : { ticketOwners: [`person:${args.workspaceId}`, ...landingChats.map((chat) => `chat:${chat}`)] }),
       texChats: landingChats,
@@ -421,19 +415,16 @@ export async function runFileOperationHandler(
     if (args.operation.kind !== "googleForwardSync") throw error;
     return await failForwardSync(ctx, args.operation.connectionId, "NOT_SERVED", "This workspace is updating. The next sync will try again.");
   }
-  store = withActorSaver(store, args.actorUserId);
+  store = withActorSaver(store, args.actorUserId, args.actorName);
   // The forwarding ledger and the icons from Convex (`lib/smallData/attach.ts`): their bucket files are never read back.
   attachSmallData(ctx, args.workspaceId, meterPuts(store, meter));
 
   if (isNodesOperation(args.operation)) return await runNodesOperation(ctx, { ...args, operation: args.operation }, store);
-  const move = isMoveOperation(args.operation) ? { ...args, operation: args.operation } : null;
-  if (move !== null) return await markedIfNarrowing(ctx, args, () => runMoveOperation(ctx, move, store, projection));
   if (args.operation.kind === "pruneIndex") {
     // Its census decides which rows are gone, so it reads the tree's names too: a bucket listing of uuid keys would delete every keyed row.
     attachTreeListing(ctx, args.workspaceId, store);
-    return await runPrunePass(ctx, { ...args, operation: args.operation }, store, projection, await movesLookup);
+    return await runPrunePass(ctx, { ...args, operation: args.operation }, store, projection);
   }
-  const bucket = store;
 
   // Non-enumerable, as the gateway attaches it: `searchNotes` asks it, and
   // no serializer walking the store can carry the token out.
@@ -444,10 +435,7 @@ export async function runFileOperationHandler(
     return await readTrashedText(store, { ...args.operation, clearance }).catch((error) => rethrowUnreadable(toConvexError(error)));
   }
 
-  // Old copies (`lib/oldCopies/hiding.ts`): rows moved to a hidden name, and the owner's export reading them back.
-  if (args.operation.kind === "hideOldCopies") {
-    return await hideOldCopiesPass(ctx, args.workspaceId, store, projection, args.operation.cursor ?? null);
-  }
+  // Old copies (`lib/oldCopies/hiding.ts`): the owner's export reading them back.
   if (args.operation.kind === "readOldCopies") {
     return { kind: "oldCopyTexts", results: await readOldCopyTexts(ctx, args.workspaceId, keyStore ?? store, args.operation.paths) };
   }
@@ -489,17 +477,12 @@ export async function runFileOperationHandler(
   */
   const treeChange = treeChangeOf(args.operation as FileOperation);
   const privacyBefore = treeChange?.narrows === true ? await loadPrivacyState(store).catch(() => null) : null;
-  // A move inside this context adds no note, so it runs in the cap's relocation window (`store/noteCap.js`). Copying,
-  // duplicating, restoring from the trash and a move in from another context all add one, and stay capped.
   const listing = { store };
-  attachQueueMove(ctx, args, listing.store, bucket, projection);
+  attachObjectMoves(ctx, args, listing.store);
   attachTreeListing(ctx, args.workspaceId, listing.store);
-  await attachArrivalAccess(ctx, args, listing.store);
   attachCopiedTexts(ctx, args, listing.store, announcement.factsInObject);
   const followPlaces = attachPlacesFollower(ctx, args.workspaceId, listing.store);
   const sheetSaves = watchSheetSaves(listing.store as never, args.operation.kind); // reach the form wake (`../formWakeHandOver.ts`)
-  // Where Tex's folder is before this runs: a move or trash may take it out of reach (see `routinePathsTouched`).
-  const texBefore = mayRelocateRoutines(args.operation as FileOperation) ? await texFolderOf(ctx, args.workspaceId) : null;
   // An operation that may narrow tells the workspace's object first (`../rowWatch/objectFirst.ts`).
   const operate = () => markedIfNarrowing(ctx, args, () => executeOperation(
     listing.store,
@@ -521,7 +504,7 @@ export async function runFileOperationHandler(
     },
     args.workspaceId,
   ));
-  const result = await sheetSaves.after<Awaited<ReturnType<typeof operate>>>(ctx, args.workspaceId, (RELOCATING_OPERATIONS.has(args.operation.kind) ? asRelocation(store, operate) : operate()).catch(rethrowUnreadable));
+  const result = await sheetSaves.after<Awaited<ReturnType<typeof operate>>>(ctx, args.workspaceId, operate().catch(rethrowUnreadable));
 
   // Website rows are a derivative of bucket bytes: mark them stale after the
   // canonical write lands. Best effort; the periodic reconciler repairs a miss.
@@ -531,7 +514,7 @@ export async function runFileOperationHandler(
   // `tex/routines/`) too. The person who acted is named by `actorName`, the handle `authorizeFileAccess` resolved from live
   // membership; `recordRoutineSignal` keeps them as the writer only if they
   // can write here now. Best effort, like the website mark above.
-  let routinePaths = routinePathsTouched(args.operation as FileOperation, result, texBefore);
+  let routinePaths = routinePathsTouched(args.operation as FileOperation, result, null);
   if (routinePaths.length === 0 && mayTouchNestedRoutines(args.operation as FileOperation, result)) {
     // Tex's folder may be nested anywhere (owner, 2026-10-18): ask where, and name its routines as rows do.
     routinePaths = routinePathsTouched(args.operation as FileOperation, result, await texFolderOf(ctx, args.workspaceId));

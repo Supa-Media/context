@@ -45,6 +45,7 @@ jest.mock("convex/react", () => {
   };
 });
 
+import "./gatewayActions";
 import { announceBucketWrite, onBucketWrite } from "../features/console/files/bucketWrites";
 import { useFileBrowser } from "../features/console/files/useFileBrowser";
 import { writeNoteThrough } from "../features/meetings/convexGateway";

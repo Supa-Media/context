@@ -65,6 +65,7 @@ jest.mock("convex/react", () => {
   };
 });
 
+import "./gatewayActions";
 import { useFileBrowser } from "../features/console/files/useFileBrowser";
 import { useOfflineNotes } from "../features/offline/useOfflineNotes";
 import { forgetLocalCopies, type ForgetResult } from "../features/offline/forget";

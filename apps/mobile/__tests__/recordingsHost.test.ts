@@ -118,8 +118,8 @@ function sources(dir: string): string[] {
 
 /** Everything a file imports from this app, as a path from the app's folder. */
 function imports(file: string): string[] {
-  const found = [...readFileSync(file, "utf8").matchAll(/(?:from\s+|import\(|import\s+|require\()"([^"]+)"/g)];
-  return found.map((match) => (match[1]!.startsWith(".") ? relative(APP, resolve(dirname(file), match[1]!)) : match[1]!));
+  const found = [...readFileSync(file, "utf8").matchAll(/(?:from\s+|import\(|import\s+|require\()["']([^"']+)["']/g)];
+  return found.map(([, path]) => (path!.startsWith(".") ? relative(APP, resolve(dirname(file), path!)) : path!.replace(/^@\//, "")));
 }
 
 describe("what may import what", () => {
@@ -163,25 +163,28 @@ describe("one microphone", () => {
   });
 });
 
+const HOLDS_AUDIO = ["setTranscriber", "fakeTranscriber", "audioSpool", "setAudioSpool", "memorySpool", "deviceSpool", "claimChunk", "appRecorder"];
+
 describe("nothing outside recording can hold the audio", () => {
   /** The spool reads kept audio back, and a transcriber is handed every chunk's bytes. A test reaches them by path. */
   /* eslint-disable @typescript-eslint/no-require-imports */
-  test.each([
-    ["recording's", () => require("../features/recordings") as object],
-    ["Meetings'", () => require("../features/meetings/capture") as object],
-  ])("%s front door offers counts, words and a way to forget, never the bytes", (_, load) => {
-    const door = Object.keys(load());
+  test("recording's front door offers counts, words and a way to forget, never the bytes", () => {
+    const door = Object.keys(require("../features/recordings") as object);
     expect(door).toEqual(expect.arrayContaining([
       "setTranscriptionClient", "spooledAudioCounts", "drainSpooledAudio", "forgetSpooledAudio", "forgetMeetingAudio",
     ]));
-    for (const name of ["setTranscriber", "fakeTranscriber", "audioSpool", "setAudioSpool", "memorySpool", "deviceSpool", "claimChunk"]) {
-      expect(door).not.toContain(name);
-    }
+    for (const name of [...HOLDS_AUDIO, "recordingsFor"]) expect(door).not.toContain(name);
+  });
+
+  test("Meetings' own door hands on nothing that records, sends or deletes", () => {
+    const door = Object.keys(require("../features/meetings/capture") as object);
+    for (const name of [...HOLDS_AUDIO, "createRecorderFor", "drainSpooledAudio", "forgetSpooledAudio", "forgetMeetingAudio",
+      "setTranscriptionClient", "setTranscriptionConsent"]) expect(door).not.toContain(name);
   });
 
   /* eslint-enable @typescript-eslint/no-require-imports */
 
-  /** Only Meetings' own recorders go round the door, and only until they move here too. */
+  /** Meetings' older recorders, which nothing reaches, go round the door until they are deleted. */
   test("no other file goes round the front door", () => {
     const open = ["features/recordings", "features/recordings/useRecordingsHost", "features/recordings/useTranscriptionConsent",
       "features/recordings/TranscriptionConsent", "features/recordings/transcriptionWithdrawal"];
@@ -190,6 +193,26 @@ describe("nothing outside recording can hold the audio", () => {
       .flatMap((file) => imports(file)
         .filter((path) => (path.startsWith("features/recordings") && !open.includes(path)) || path.startsWith("features/meetings/capture/"))
         .map((path) => `${relative(APP, file)} -> ${path}`));
-    expect(offenders).toEqual([]);
+    // The one line that asks for Meetings' own.
+    expect(offenders).toEqual(["features/meetings/recordings.ts -> features/recordings/recordingsFor"]);
+  });
+
+  /**
+   * Meetings records through `@context/sdk/recordings` and nothing else. What is left asks a browser's name, for screens
+   * that are being replaced. Shorter, never longer.
+   */
+  test("Meetings reaches recording only through what it is offered", () => {
+    const meetings = join(APP, "features", "meetings");
+    const reaches = [...sources(meetings), ...sources(join(APP, "../../packages/meetings/screens"))]
+      .filter((file) => !file.startsWith(CAPTURE) && file !== join(meetings, "recordings.ts"))
+      .flatMap((file) => imports(file)
+        .filter((path) => /^(features\/recordings|features\/meetings\/capture|@context\/recordings)(\/|$)/.test(path))
+        .map((path) => `${relative(APP, file)} -> ${path}`));
+    expect(reaches.sort()).toEqual([
+      "features/meetings/components/CallAudioPrimer.tsx -> features/meetings/capture",
+      "features/meetings/components/CallAudioWarning.tsx -> features/meetings/capture",
+      "features/meetings/index.ts -> features/meetings/capture",
+      "features/meetings/screensHost.ts -> features/meetings/capture",
+    ]);
   });
 });

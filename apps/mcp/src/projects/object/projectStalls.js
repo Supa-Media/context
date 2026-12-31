@@ -23,7 +23,6 @@
  */
 
 import botFolders from "../../../../../packages/shared/src/botFolders.cjs";
-import { deadLetterOwnerOf, delegateOfPrincipal, principalOf } from "../../workspaceStore/principals.js";
 import { PROJECT_SAVES } from "./lifecycleAskSchema.js";
 import { PROJECT_ZONE, isResting, ownerWords, parseDue, projectSteps, stalledStep } from "../../../../../packages/projects/rules/projectTimeline.js";
 import { actingHolder, assigneeOf, holderOf, isFinished, isPutOff, lookAgainLater, ownedProjects, partIn } from "../../../../../packages/projects/rules/ownedProjects.js";
@@ -63,12 +62,12 @@ const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray(
  * `{noted, treeChanged, drain, wake, run, stalls}` over the object's SQL.
  *
  * @param {any} db
- * @param {{rows: any, noteText: (noteId: string) => string | null, facts: any, bots: () => any, inbox: () => any, sees: (handle: string, path: string) => boolean | null,
- *   tell: (message: object) => void, projectsRoot: () => string | null, areasRoot: () => string | null, raisedNow?: () => (noteId: string | undefined, holder: string) => {to: string, ask: string} | null, arm?: () => void,
+ * @param {{rows: any, noteText: (noteId: string) => string | null, facts: any, people: any, bots: () => any, inbox: () => any, sees: (handle: string, path: string) => boolean | null,
+ *   tell: (message: object) => void, projectsRoot: () => string | null, raisedNow?: () => (noteId: string | undefined, holder: string) => {to: string, ask: string} | null, arm?: () => void,
  *   shared?: (bot: string, sees: (path: string) => boolean, roomFor: (bots: string[]) => any[], at: number) => any[],
  *   defer?: (work: () => void) => void, now?: () => number}} deps
  */
-export function projectStallWatch(db, { rows, noteText, facts, bots, inbox, sees, tell, projectsRoot, areasRoot, ladderNow = () => () => [], seats = () => [], raisedNow = () => () => null, shared = () => [], arm = () => {}, defer = (work) => queueMicrotask(work), now = Date.now }) {
+export function projectStallWatch(db, { rows, noteText, facts, people, bots, inbox, sees, tell, projectsRoot, ladderNow = () => () => [], seats = () => [], raisedNow = () => () => null, shared = () => [], arm = () => {}, defer = (work) => queueMicrotask(work), now = Date.now }) {
   for (const statement of SCHEMA) db.exec(statement);
   const meta0 = all(db.exec("SELECT v FROM ws_project_meta WHERE k = 'since'"))[0]?.v ?? null;
   // Steps due before this watch first ran are history, as today's open asks are legacy: they never alert, so launch
@@ -126,8 +125,6 @@ export function projectStallWatch(db, { rows, noteText, facts, bots, inbox, sees
       return null;
     }
   };
-  const where = () => ({ bots: bots(), facts, areasRoot });
-
   /** The mail name of the bot `name` is, or null. */
   function botMail(name) {
     const directory = bots();
@@ -139,7 +136,7 @@ export function projectStallWatch(db, { rows, noteText, facts, bots, inbox, sees
 
   /** Whether `bot`'s principal may already open `path`: nobody is told of a note their person cannot read. */
   function mayRead(bot, path) {
-    const principal = principalOf(bots(), bot, { facts, areasRoot });
+    const principal = people.behind(bot);
     return principal !== null && sees(principal, path) === true;
   }
 
@@ -151,11 +148,11 @@ export function projectStallWatch(db, { rows, noteText, facts, bots, inbox, sees
     const words = ownerWords(ownerSaid);
     if (words === null) return { bot: null, principal: null };
     if (words.startsWith("@")) {
-      const principal = principalOf(bots(), words, { facts, areasRoot });
-      return { bot: principal === null ? null : delegateOfPrincipal(where(), principal), principal };
+      const principal = people.behind(words);
+      return { bot: principal === null ? null : people.botOf(principal), principal };
     }
     const bot = botMail(words);
-    return { bot, principal: bot === null ? null : principalOf(bots(), bot, { facts, areasRoot }) };
+    return { bot, principal: bot === null ? null : people.behind(bot) };
   }
 
   /** The newest update of a project note: a save seen here, its row's time, or its `updated:` words. */
@@ -276,7 +273,7 @@ export function projectStallWatch(db, { rows, noteText, facts, bots, inbox, sees
         soonest(escalateAt);
         continue;
       }
-      const dead = route.principal === null ? null : deadLetterOwnerOf(where(), route.principal);
+      const dead = route.principal === null ? null : people.standInOf(route.principal);
       const told = dead !== null && dead !== kept.owner_bot && mayRead(dead, row.path) ? dead : null;
       db.exec("UPDATE ws_project_stalls SET dead_bot = ?, dead_at = ? WHERE path = ? AND due = ?", told, at, row.path, step.due);
       if (told !== null) alert(told, row, area, at);

@@ -45,7 +45,7 @@ export async function checkLifecycles(store, client, judged, checks) {
         if (typeof text !== "string" || text.length > 512 * 1024) return null;
         if (isEncryptedNote(text) || sealed === true) return { path, same: isEncryptedNote(text) && sealed === true };
         const indexed = indexedSheet(text);
-        return indexed === null ? null : { path, same: indexed === kept };
+        return indexed === null ? null : { path, same: indexed.includes(kept) };
       }),
     );
     const compared = results.filter((result) => result !== null);

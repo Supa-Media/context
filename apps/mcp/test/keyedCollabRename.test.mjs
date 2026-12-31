@@ -16,12 +16,13 @@ import { test } from "node:test";
 import { readDocument } from "@context/collaboration";
 import { toolMoveNote } from "../src/tools/moves/note.js";
 import { toolMoveFolder } from "../src/tools/moves/folder.js";
+import { movedByObject } from "./movedByObject.mjs";
 import { ANNOUNCE_MOVES_MAX } from "../src/moves/keyedCollaboration.js";
 
 /**
  * A keyed workspace's bucket: notes at id keys, reached by path through rows,
- * with plumbing (`.context/…`) at its own keys. `startQueuedMove` makes the
- * row change the control plane makes, and copies nothing.
+ * with plumbing (`.context/…`) at its own keys. The workspace's object
+ * makes the row change, and copies nothing.
  */
 function keyedRows(files) {
   const rows = new Map();
@@ -106,20 +107,20 @@ function keyedRows(files) {
         truncated: false,
       };
     },
-    async startQueuedMove(from, to) {
-      const moved = [];
-      for (const path of rows.keys()) {
-        if (path === from || path.startsWith(`${from}/`)) moved.push({ from: path, to: `${to}${path.slice(from.length)}` });
-      }
-      if (moved.length === 0) return { queued: false };
-      for (const pair of moved) {
-        if (rows.has(pair.to)) return { queued: false, error: "DESTINATION_EXISTS", message: "taken" };
-        rows.set(pair.to, rows.get(pair.from));
-        rows.delete(pair.from);
-      }
-      return { queued: true, count: moved.length, rowed: true, moved };
-    },
   };
+  movedByObject(store, async ({ from, to }) => {
+    const files = [];
+    for (const path of rows.keys()) {
+      if (path === from || path.startsWith(`${from}/`)) files.push({ from: path, to: `${to}${path.slice(from.length)}` });
+    }
+    if (files.length === 0) return { ok: false, code: "NOT_FOUND" };
+    if (files.some((pair) => rows.has(pair.to))) return { ok: false, code: "TAKEN" };
+    for (const pair of files) {
+      rows.set(pair.to, rows.get(pair.from));
+      rows.delete(pair.from);
+    }
+    return { ok: true, from, to, files };
+  });
   return { store, objects, writes, rooms, rows };
 }
 

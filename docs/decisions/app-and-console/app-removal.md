@@ -20,6 +20,13 @@ date the gateway, the console and the SDK itself all failed to build without
   `pnpm check` with the other SDK tests, and again on main after each merge,
   because two changes that each pass can break it together.
 
+- **An app's words in the Tex contract leave with it.** Its actions, and how a
+  call becomes one, are in its own package (`actions.cjs`, `contract.cjs`). Tex
+  installs the contract without this repository, so `scripts/app-contracts.mjs`
+  copies them into `texContract/apps/`, and fast guards fail while a copy is out
+  of date. `without-app.mjs` writes the copies again with the app gone.
+  Fails in `scripts/sdkAppContracts.test.mjs`.
+
 - **An index change needs a declared upgrade.** A saved install names the index
   versions it was made with, and one no migration step accounts for is refused
   (`packages/sdk/installation.js`). The refusal is the safety check, so it
@@ -103,8 +110,8 @@ date the gateway, the console and the SDK itself all failed to build without
   the owner beside the one it was copied from, and neither changes.
 - **Without the app, a registration file becomes its plain version.** Each names
   what the console calls (`folderViews`, `folderReads`) and not the app, so
-  `bundledApps.ts` can be `noApps.ts` and `bundledScreens.ts` can be
-  `noScreens.ts`, and no page has to ask whether there is an app. A folder is
+  what is left of `bundledApps.ts` and `bundledScreens.ts` once the app's lines
+  go can come from `noApps.ts` and `noScreens.ts`, and no page has to ask whether there is an app. A folder is
   then its ordinary files. To build your own console without Projects, run that
   script. The app builds, but its jest and lint do not run there: their settings
   and about fifteen style tests still list the package's folder.
@@ -113,7 +120,8 @@ date the gateway, the console and the SDK itself all failed to build without
   `apps/mobile/features/console/plugins/bundledApps.ts`, with the packages
   declared in `apps/mobile/package.json`. The list's screens are beside it in
   `bundledScreens.ts`: the console reads the list when it opens, and one file
-  would load every app's screens then. Those files are not on the shrinking
+  would load every app's screens then. What an app draws over every page is in
+  `bundledEverywhere.ts` (plain version: `noEverywhere.ts`). Those files are not on the shrinking
   list, because registering an app is their job. They hold wiring and no rules
   of any app.
 - **The console needs Projects nowhere else** (2026-12-30). Its screens moved

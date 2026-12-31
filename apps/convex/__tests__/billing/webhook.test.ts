@@ -1,15 +1,10 @@
 import { describe, expect, test, vi } from "vitest";
 import { api } from "../../_generated/api";
-import {
-  asUser,
-  setupTest,
-} from "../fixtures.helpers";
+import { asUser, setupTest } from "../fixtures.helpers";
 import {
   SIGNING_SECRET,
   context,
-  chooseBoth,
-  signed,
-  postWebhook,
+  chooseBoth, postWebhook,
   checkoutCompleted,
   subscriptionEvent,
 } from "./fixtures.helpers";

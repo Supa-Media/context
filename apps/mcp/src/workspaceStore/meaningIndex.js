@@ -658,20 +658,27 @@ export function workspaceMeaning(sql, { rows, objects, embed, together = (work) 
      * snippets}}`, `null` for a path that names no live note. Bounded, and only text: the gateway's `canSee` chose
      * which paths to ask for.
      */
-    snippets(asks, chars = 200) {
+    snippets(asks, chars) {
       schema();
       if (!Array.isArray(asks) || asks.length === 0 || asks.length > SNIPPET_ASKS) throw new MeaningAskRefused(`a snippet call names 1 to ${SNIPPET_ASKS} notes`);
-      const width = Number.isInteger(chars) && chars > 0 && chars <= SNIPPET_CHARS ? chars : 200;
       const out = {};
       for (const ask of asks) {
         if (!ask || typeof ask.path !== "string" || !Number.isInteger(ask.chunk) || ask.chunk < 0) throw new MeaningAskRefused("a snippet ask names a path and a passage");
         const live = all(sql.exec("SELECT path, storage_key, note_id, kind FROM ws_rows WHERE path = ? AND gone = 0 ORDER BY at DESC LIMIT 1", ask.path))[0] ?? null;
         const where = live && live.kind === "file" && isIndexableNote(live.path) ? textAt(live) : null;
+        // Its text lives in Tex's own object: the caller reads it there (`searchAway.js` `searchSnippets`).
+        if (where?.tex && log.texAway) {
+          out[ask.path] = { away: where.key };
+          continue;
+        }
         const found = where === null || (where.tex && !log.texReady) ? null : (where.tex ? texNotes() : objects).get(where.key);
-        out[ask.path] = found && found.body !== undefined ? snippetFromText(ask.path, new TextDecoder().decode(found.body), ask.chunk, width) : null;
+        out[ask.path] = found && found.body !== undefined ? this.cut(ask, new TextDecoder().decode(found.body), chars) : null;
       }
       return out;
     },
+
+    /** The passage `ask` names, of a note's text. */
+    cut: (ask, text, chars) => snippetFromText(ask.path, text, ask.chunk, Number.isInteger(chars) && chars > 0 && chars <= SNIPPET_CHARS ? chars : 200),
 
     /** Changes waiting, and whether the first build has finished. */
     state() {

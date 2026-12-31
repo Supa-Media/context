@@ -22,8 +22,6 @@ import type { Clearance } from "../clearance";
 import { type FileStore, loadPrivacyState } from "../fileOps";
 import { folderVisibleAtScope } from "../fileOps/listing";
 import { requireFolderPath } from "../fileOps/paths";
-import { servedMoves } from "../nodes/manifestStore";
-import { physicalCandidates } from "../nodes/movePaths";
 
 /** Notes one page of a List asks for: a bound on one answer. */
 export const FOLDER_PAGE_ROWS = 2_000;
@@ -95,25 +93,9 @@ export async function folderNotesFromNodes(
       inFolder(object.key, prefix, operation.subfolders) &&
       canSee(object.key, clearance.scope, state.rules, state.overrides, clearance.names),
   );
-  // While a folder move is pending the rows are listed at the names the tree
-  // draws, and a note's front matter is still filed under the key it sits at
-  // in the bucket: each is looked up at every key it may still sit at, so a
-  // List of a moving folder answers from the facts rather than re-reading
-  // every note (and promoting it) or falling back to the D1 table.
-  const moves = servedMoves(served);
-  const candidates = new Map(
-    tree.map((object) => [object.key, moves.length === 0 ? [object.key] : (physicalCandidates(object.key, [...moves]) as string[])]),
-  );
   let props: Awaited<ReturnType<PropSource["rows"]>>;
   try {
-    const found = await source.rows([...new Set([...candidates.values()].flat())]);
-    props = new Map();
-    for (const object of tree) {
-      const etag = (object as { etag?: unknown }).etag;
-      const held = candidates.get(object.key)!.map((key) => found.get(key)).filter((row) => row !== undefined);
-      const row = held.find((candidate) => candidate!.version === etag) ?? held[0];
-      if (row !== undefined) props.set(object.key, row);
-    }
+    props = await source.rows(tree.map((object) => object.key));
   } catch {
     // No props yet, or a source that cannot be read: not available, and a fill is asked for.
     return unavailable(true);

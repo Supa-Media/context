@@ -1,10 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { api } from "../../_generated/api";
-import {
-  asUser,
-  errorCode,
-  seedGoogleConnection,
-} from "../fixtures.helpers";
+import { asUser, seedGoogleConnection } from "../fixtures.helpers";
 import { encryptSecret, requireKeyset } from "../../functions/lib/crypto";
 import { GMAIL_PASS_HISTORY_PAGES } from "../../functions/lib/filesFns/gmailDayStore";
 import { readDocument, replaceText } from "@context/collaboration";

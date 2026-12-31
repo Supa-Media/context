@@ -22,10 +22,10 @@ const TALL = 16;
 const OFF = 0.12;
 const QUIET = 0.3;
 
-const heightOf = (part: number, live: boolean, level: number | null) =>
-  Math.max(2, Math.round(TALL * (!live ? OFF : level === null ? part : QUIET + (1 - QUIET) * Math.min(1, Math.max(0, level)) * part)));
+const heightOf = (part: number, size: number, live: boolean, level: number | null) =>
+  Math.max(2, Math.round(size * (!live ? OFF : level === null ? part : QUIET + (1 - QUIET) * Math.min(1, Math.max(0, level)) * part)));
 
-export function SoundMeter({ app, hear, live, testID }: { app: MeetingsApp; hear: HearSound; live: boolean; testID: string }) {
+export function SoundMeter({ app, hear, live, size = TALL, testID }: { app: MeetingsApp; hear: HearSound; live: boolean; /** The tallest bar. */ size?: number; testID?: string }) {
   const colors = useColors();
   // Where the call is not being recorded, a sound from it says nothing about this recording.
   const callHeard = useMeetings(app.state, (state) => state.notices().callAudio === null && state.notices().callAudioNote === null);
@@ -39,15 +39,13 @@ export function SoundMeter({ app, hear, live, testID }: { app: MeetingsApp; hear
   }, [hear, live, callHeard]);
   const color = live ? colors.accent : colors.muted;
   return (
-    <View testID={testID}>
-      <View style={styles.bars} aria-hidden testID={`${testID}-you`}>
-        {SHAPE.map((part, at) => <View key={at} style={[styles.bar, { height: heightOf(part, live, level), backgroundColor: color, opacity: 1 }]} />)}
-      </View>
+    <View style={[styles.bars, { height: size }]} aria-hidden testID={testID}>
+      {SHAPE.map((part, at) => <View key={at} style={[styles.bar, { height: heightOf(part, size, live, level), backgroundColor: color, opacity: 1 }]} />)}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  bars: { flexDirection: "row", alignItems: "center", gap: 2.5, height: TALL },
+  bars: { flexDirection: "row", alignItems: "center", gap: 2.5 },
   bar: { width: 2.5, borderRadius: radii.pill },
 });

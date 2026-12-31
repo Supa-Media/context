@@ -7,9 +7,7 @@
  */
 import { noteHeading, noteProperties } from "../../../../mcp/src/lists.js";
 import { isNotePath } from "@context/shared/src/fileKinds.cjs";
-import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
-import { useAction } from "convex/react";
 import { errorWords } from "../files/browser/errorWords";
 import { toFileError } from "../files/browser/errors";
 import { announceBucketWrite } from "../files/bucketWrites";
@@ -142,7 +140,7 @@ export interface Publishing {
 export function usePublish(context: { readonly id: string; readonly role?: string }, data: Pick<OrgData, "seats" | "send">): Publishing {
   const read = useReadNote({ peek: true });
   const write = useWriteNote();
-  const { moveEntry, trashEntry } = useEntryMoves(useAction(api.functions.files.moveEntry), useAction(api.functions.files.trashEntry));
+  const { moveEntry, trashEntry } = useEntryMoves();
   const { busy, stuck } = useOrgDraft(context.id);
   const workspaceId = context.id as Id<"workspaces">;
 

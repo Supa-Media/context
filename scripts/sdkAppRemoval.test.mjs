@@ -12,7 +12,7 @@ import { createRequire } from "node:module";
 import { dirname, join, posix, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
-import { BINDINGS, REMOVALS } from "./without-app.mjs";
+import { BINDINGS, REMOVALS, withoutLines } from "./without-app.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const BASELINE = "scripts/sdk-app-removal.json";
@@ -20,9 +20,10 @@ const APPS = ["meetings", "projects"];
 /** Tests of an app inside the console's own pages. They go with that app, so they may name it and no other. */
 function testsOf(app) { return `apps/mobile/__tests__/apps/${app}/`; }
 // The only places that may name an app: one list for the server, one for the
-// phone and web app (its screens apart, so they load with the page), which also has to declare the packages it lists.
+// phone and web app (its screens apart, so they load with the page, and what it draws over every page), which also has to
+// declare the packages it lists.
 const REGISTERS = ["apps/mcp/src/apps/bindings/", "apps/mobile/features/console/plugins/bundledApps.ts",
-  "apps/mobile/features/console/plugins/bundledScreens.ts", "apps/mobile/package.json",
+  "apps/mobile/features/console/plugins/bundledScreens.ts", "apps/mobile/features/console/plugins/bundledEverywhere.ts", "apps/mobile/package.json",
   ...APPS.map(testsOf)];
 // An app's adapter in the gateway: it goes with the app, so it may import it. What it takes from the gateway in turn is
 // listed in apps/mcp/test/appFolders.test.mjs, and that list only shrinks.
@@ -40,6 +41,8 @@ const CODE = /\.[cm]?[jt]sx?$/;
 /** Where `specifier`, written in `file`, points in this repository; null for a package from outside it. */
 export function target(file, specifier) {
   if (specifier.startsWith(".")) return posix.normalize(posix.join(posix.dirname(file), specifier));
+  // The phone and web app's own alias, which its bundler also follows from a package.
+  if (specifier.startsWith("@/")) return posix.normalize("apps/mobile/" + specifier.slice(2));
   const name = specifier.split("/").slice(0, specifier.startsWith("@") ? 2 : 1).join("/");
   if (folders.has(name)) return folders.get(name) + specifier.slice(name.length);
   return specifier.startsWith("@context/") ? specifier.replace("@context/", "packages/") : null;
@@ -127,13 +130,19 @@ test("an app imports only the SDK and shared helpers, never another app", () => 
 test("taking an app out of the checkout takes out all that names it in the console", () => {
   for (const [app, { package: name, folders: gone, registers: plain }] of Object.entries(REMOVALS)) {
     assert.equal(folders.get(name), `packages/${app}`);
-    const consoles = placesOf(app).filter(place => place.startsWith("apps/mobile/")).sort();
+    // A list that says nothing of this app stays as it is.
+    const consoles = placesOf(app).filter(place => place.startsWith("apps/mobile/") && (!sources.has(place) || needsApp(place, sources.get(place), app))).sort();
     const taken = [...gone.filter(folder => folder !== `packages/${app}` && folder + "/" !== ADAPTERS[app]).map(folder => folder + "/"), ...Object.keys(plain), "apps/mobile/package.json"];
     assert.deepEqual(taken.sort(), consoles);
     for (const [file, specifier] of Object.entries(plain)) {
       const stand = target(file, specifier) + ".ts";
       assert.ok(sources.has(stand), stand);
       assert.ok(!needsApp(stand, sources.get(stand), app), stand);
+      const left = withoutLines(sources.get(file), name, specifier);
+      assert.ok(!needsApp(file, left, app), file);
+      for (const other of APPS.filter(each => each !== app)) {
+        assert.equal(needsApp(file, left, other), needsApp(file, sources.get(file), other), `${file} still has ${other}`);
+      }
     }
   }
 });
@@ -254,6 +263,7 @@ test("an app's import of anything but the SDK and shared helpers is found", () =
     ['import "@context/recordings";', "packages/recordings"],
     ['import "@context/sdk-other";', "packages/sdk-other"],
     ['import "@supa-media/context-encryption-decryptor";', "packages/encryption-decryptor"],
+    ['import "@/features/console/nav";', "apps/mobile/features/console/nav"],
   ]) assert.deepEqual(reaches(file, code, "projects"), [found], code);
   for (const code of ['import "@context/sdk/data";', 'import "../../sdk/app.js";', 'import "../fields.js";',
     'import "../../shared/src/sheetCsv.cjs";', 'import "react";']) assert.deepEqual(reaches(file, code, "projects"), [], code);

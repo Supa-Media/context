@@ -7,11 +7,14 @@ import {
 } from "./phoneFakes";
 
 /**
- * THE RECORDER PEOPLE USE ON A PHONE, end to end: `sdkRecorder` over the Expo driver and the real clip store.
+ * THE RECORDER PEOPLE USE ON A PHONE, end to end: `appRecorder` over the Expo driver and the real clip store.
  *
  * `__tests__/meetingsCapture/` tests `capture/audio.ts`, which no app build reaches any more.
  */
 
+jest.mock("convex/react", () => ({}));
+// The question is drawn, and nothing is drawn here.
+jest.mock("../../features/recordings/useTranscriptionConsent", () => ({}));
 jest.mock("react-native", () => ({ AppState: { get currentState() { return mockPhone.onScreen ? "active" : "background"; } }, Platform: { get OS() { return mockPhone.os; } } }));
 jest.mock("expo-crypto", () => ({
   CryptoDigestAlgorithm: { SHA256: "sha256" }, digestStringAsync: async () => "a".repeat(64), randomUUID: () => "unused",
@@ -35,7 +38,7 @@ jest.mock("@context/sdk/recordingPlatform", () => jest.requireActual("@context/s
 jest.mock("../../features/recordings/spoolDevice", () => jest.requireActual("../../features/recordings/spoolDevice.ts"));
 
 /* eslint-disable @typescript-eslint/no-require-imports */
-const { createRecorderFor } = require("../../features/meetings/capture") as typeof import("../../features/meetings/capture");
+const { recordings } = require("../../features/meetings/recordings") as typeof import("../../features/meetings/recordings");
 const { fakeTranscriber, setTranscriber, setTranscriptionConsent } =
   require("../../features/recordings/transcriber") as typeof import("../../features/recordings/transcriber");
 const { audioSpool, setAudioSpool } = require("../../features/recordings/spool") as typeof import("../../features/recordings/spool");
@@ -68,7 +71,7 @@ async function open(os: "android" | "ios") {
     },
   });
   setTranscriptionConsent(CLOUD_TRANSCRIPTION_CONSENT_VERSION);
-  const recorder = await createRecorderFor("work");
+  const recorder = await recordings.recorder("work");
   const errors: RecorderError[] = [];
   const rows: TranscriptSegment[] = [];
   recorder.onError((error) => errors.push(error));
@@ -151,7 +154,7 @@ describe.each(phones)("no consent, no microphone (%s)", (os) => {
 test("an iPhone meeting started without consent never goes to the cloud after a later yes", async () => {
   const { cloud, kept } = await open("ios");
   mockPhone.speech = async () => { throw Error("model missing"); };
-  const withSpeech = await createRecorderFor("work");
+  const withSpeech = await recordings.recorder("work");
   setTranscriptionConsent(null);
   await withSpeech.start({ sessionId: MEETING, systemAudio: false, persistTranscript: async () => {} });
   setTranscriptionConsent(CLOUD_TRANSCRIPTION_CONSENT_VERSION);
@@ -301,6 +304,82 @@ describe.each(phones)("no words are lost (%s)", (os) => {
 });
 
 /** Nothing in `expo-audio` says a call happened: the recorder is simply no longer recording. */
+describe("a call on Android, while a meeting is recording", () => {
+  const said = (errors: RecorderError[]) => errors.map((error) => error.kind ?? "taken");
+
+  test("the phone hands over silence and no error: it is said once, and once more when words can be heard", async () => {
+    const { recorder, start, errors, rows } = await open("android");
+    mockPhone.meter = -40;
+    await start();
+    await advance(6_000);
+    mockPhone.meter = -160;
+    await advance(7_000);
+    expect(errors).toEqual([]);
+    await advance(23_000);
+    expect(said(errors)).toEqual(["taken"]);
+    expect(errors[0]).toMatchObject({ recoverable: true, message: expect.stringMatching(/picks up when it is free/) });
+    mockPhone.meter = -35;
+    await advance(500);
+    expect(said(errors)).toEqual(["taken", "capture-back"]);
+    await advance(9_500);
+    await recorder.stop();
+    await recorder.drain?.();
+    expect(said(errors)).toEqual(["taken", "capture-back"]);
+    expect(Math.abs(rows.at(-1)!.endMs - 46_000)).toBeLessThanOrEqual(200);
+  });
+
+  test("a quiet room is not a call", async () => {
+    const { recorder, start, errors } = await open("android");
+    mockPhone.meter = -160;
+    await start();
+    for (let i = 0; i < 6; i++) {
+      await advance(6_000);
+      mockPhone.meter = -75;
+      await advance(200);
+      mockPhone.meter = -160;
+    }
+    expect(errors).toEqual([]);
+    await recorder.stop();
+  });
+
+  test("a meeting paused during the call starts counting afresh when it resumes", async () => {
+    const { recorder, start, errors } = await open("android");
+    mockPhone.meter = -160;
+    await start();
+    await advance(6_000);
+    await recorder.pause();
+    await advance(60_000);
+    await recorder.resume();
+    await advance(6_000);
+    expect(errors).toEqual([]);
+    await advance(3_000);
+    expect(said(errors)).toEqual(["taken"]);
+    // Paused and resumed with the call still on: nothing is back until something is heard.
+    await recorder.pause();
+    await recorder.resume();
+    await advance(3_000);
+    expect(said(errors)).toEqual(["taken"]);
+    mockPhone.meter = -40;
+    await advance(200);
+    expect(said(errors)).toEqual(["taken", "capture-back"]);
+    await recorder.stop();
+  });
+
+  test("the time a failed recorder was away is not counted as silence", async () => {
+    const { recorder, start, errors } = await open("android");
+    mockPhone.meter = -160;
+    await start();
+    await advance(1_000);
+    mockPhone.busy = true;
+    mockPhone.devices.at(-1)!.fails();
+    await advance(20_000);
+    mockPhone.busy = false;
+    await advance(4_000);
+    expect(said(errors)).toEqual(["taken", "capture-back"]);
+    await recorder.stop();
+  });
+});
+
 describe("a call on an iPhone, while a meeting is recording", () => {
   const spoken = (rows: TranscriptSegment[]) => rows.reduce((total, row) => total + row.endMs - row.startMs, 0);
   const about = (value: number, wanted: number) => expect(Math.abs(value - wanted)).toBeLessThanOrEqual(1_000);

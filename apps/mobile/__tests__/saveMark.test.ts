@@ -94,6 +94,16 @@ describe("the states worth noticing keep their words", () => {
     expect(failed.icon).toBe("info");
     expect(mount(editorWith("conflict")).text).toBe("Conflict");
   });
+
+  test("a delegate-seat refusal is a blocked Not saved with the server's sentence, even while the editor is dirty or clean", () => {
+    const sentence = "refused: delegate on areas/people/bob.md says who @bob's executive assistant and missed-asks bot are, and only @bob may change it. Leave that line as it is, then try again. Nothing was written.";
+    for (const status of ["dirty", "clean", "saved"] as const) {
+      const refused = mount(editorWith(status, { refusal: sentence }));
+      expect(refused.text).toBe("Not saved");
+      expect(refused.icon).toBe("info");
+      expect(refused.label).toContain(sentence);
+    }
+  });
 });
 
 describe("a homepage visitor is never told about a bucket", () => {

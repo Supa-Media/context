@@ -12,12 +12,12 @@ judges them by the rules the object holds for the reader's audience. Callers jud
 where the rows and rules come from changes.
 
 Convex's rows answer only while the object cannot be the whole answer: the push's outbox holds a change Convex
-committed and the object has not taken (`workspaceObjectPush.waitingSince`, what a binding's `notesBehind` says), a
-chunked move is being drawn over Convex's rows (`nodeRowMoves.drawn`), the object says `behind` (a mark is open), or
+committed and the object has not taken (`workspaceObjectPush.waitingSince`, what a binding's `notesBehind` says), 
+the object says `behind` (a mark is open), or
 the gateway cannot be reached from the deployment. A walk whose later page finds the object behind fails
 (`ObjectTreeBehind`) rather than mix the object's rows with Convex's.
 
-The barrier's `list` (one folder: `files.listFiles`, shared folder links, share cards, routines, plugins) asks the
+The barrier's `list` (one folder: shared folder links, share cards, routines, plugins) asks the
 object for that folder (`ws.rows.listing`), drawn as the live tree socket draws it at the clearance the control plane
 resolved, under the same fallbacks (2026-11-03).
 

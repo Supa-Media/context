@@ -140,7 +140,7 @@ describe("a meeting the gateway refused", () => {
     );
     expect(landing?.kind).toBe("refused");
     expect(landing?.title).toBe("This meeting has not left the device");
-    expect(landing?.detail).toContain("Connect it again from Settings");
+    expect(landing?.detail).toContain("Connect it again in Settings");
     expect(landing?.detail).not.toContain("403");
   });
 
@@ -177,7 +177,7 @@ describe("a meeting still on its way", () => {
   test("is the only state that promises anything, and it promises sending", () => {
     const landing = meetingLanding(record({}, { state: "finalizing" }));
     expect(landing?.kind).toBe("pending");
-    expect(landing?.title).toBe("Not in your bucket yet");
+    expect(landing?.title).toBe("Not in your workspace yet");
     expect(landing?.detail).toContain("kept on this device");
     expect(landing?.retry).toBeNull();
   });

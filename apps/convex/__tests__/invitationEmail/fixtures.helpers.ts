@@ -38,7 +38,6 @@ import { internalMutation } from "../../_generated/server";
 import type { Id } from "../../_generated/dataModel";
 import schema from "../../schema";
 import { modules } from "../../test.setup";
-import { randomOpaqueToken } from "../../functions/lib/gatewayAuth";
 import { hashToken } from "../../functions/lib/crypto";
 import { MAGIC_LINK_PROVIDER_ID } from "@supa-media/convex/auth";
 import {

@@ -30,7 +30,6 @@
  */
 
 import { describe, expect, test } from "vitest";
-import { getFunctionName } from "convex/server";
 import { internal } from "../../_generated/api";
 import type { Id } from "../../_generated/dataModel";
 import { clearanceOf } from "../../functions/lib/clearance";
@@ -92,7 +91,6 @@ async function notCopied(t: Tester) {
 const READS: Record<string, unknown>[] = [
   { kind: "list", path: "1-projects" },
   { kind: "manifest", source: "tree" },
-  { kind: "notePaths" },
   { kind: "workspaceGraph" },
   { kind: "visiblePaths", paths: ["1-projects/pay.md", "1-projects/plan.md"] },
   { kind: "folderNotes", folder: "1-projects", subfolders: true },

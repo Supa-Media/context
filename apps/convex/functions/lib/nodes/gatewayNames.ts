@@ -17,7 +17,7 @@
  * answer was, and the gateway's tools decide what to say with `canSee`, as
  * they did over the bucket. So only a grant that may write here may ask: the
  * person's token must reach the workspace as `owner` or `editor`, with
- * `context:write`, the rule `/gateway/moves/start` holds a write to. Every
+ * `context:write`, the rule every gateway write is held to. Every
  * refusal is `{ served: false }`.
  */
 

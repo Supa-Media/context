@@ -26,10 +26,7 @@
  */
 
 import { afterEach, describe, expect, test, vi } from "vitest";
-
-// Each test builds a workspace with a bucket and a copied tree, which takes longer than the default five seconds.
-vi.setConfig({ testTimeout: 30_000 });
-import { api, internal } from "../_generated/api";
+import { api } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { PRIVACY_KEY } from "../functions/lib/privacy";
 import { encryptSecret, requireKeyset } from "../functions/lib/crypto";
@@ -47,6 +44,10 @@ import {
   drainScheduled,
 } from "./fixtures.helpers";
 import { renderPrivacyManifest } from "./seededRules.helpers";
+import { readNoteAs } from "./readNoteAs.helpers";
+
+// Each test builds a workspace with a bucket and a copied tree, which takes longer than the default five seconds.
+vi.setConfig({ testTimeout: 30_000 });
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -257,7 +258,7 @@ describe("what an unlisted link reaches", () => {
 
     // The premise: a signed-in member of the workspace can read it, so it is
     // genuinely `team` and this test is not passing on visibility.
-    const readable = await asUser(f.t, f.member).action(api.functions.files.readNote, {
+    const readable = await readNoteAs(asUser(f.t, f.member), {
       workspaceId: f.workspaceId,
       path: UNLINKED,
     });
@@ -913,8 +914,7 @@ describe("an unlisted link over an encrypted note", () => {
  * behind: the tree and its facts follow it, which is what the mint reads.
  */
 async function writeNote(f: Fixture, path: string, text: string): Promise<void> {
-  const current = await asUser(f.t, f.owner)
-    .action(api.functions.files.readNote, { workspaceId: f.workspaceId, path })
+  const current = await readNoteAs(asUser(f.t, f.owner), { workspaceId: f.workspaceId, path })
     .catch(() => null);
   await asUser(f.t, f.owner).action(api.functions.files.writeNote, {
     workspaceId: f.workspaceId,

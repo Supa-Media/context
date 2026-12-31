@@ -5,7 +5,7 @@ import type { KeyValueStore } from "../../offline/memory";
 import { OtherAccountError } from "../../offline/account";
 import type { MeetingsGateway } from "../gateway";
 import { saveMeeting } from "../local";
-import { releaseRecordingLease } from "../../recordings";
+import { recordings } from "../recordings";
 import type { MeetingsControllerShape } from "./shape";
 
 /** The same gateway, asked only while the account that owns `store` is the one signed in. */
@@ -41,7 +41,7 @@ export class AccountMixin {
     }
     if (live !== null) {
       if (!live.typedOnly) void Promise.resolve(config.recorder.stop()).catch(() => {});
-      releaseRecordingLease(live.session.id);
+      recordings.tabs.release(live.session.id);
     }
     this.reset();
   }

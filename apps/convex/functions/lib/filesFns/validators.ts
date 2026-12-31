@@ -189,9 +189,6 @@ export const manifestValidator = v.object({
   manifestUsable: v.boolean(),
   /** Where the keys came from: the Convex tree (`nodes`) or a walk of the bucket. `tree`, the retired D1 table, is no longer sent. */
   source: v.optional(v.union(v.literal("tree"), v.literal("nodes"))),
-  /** Where a catch-up after this walk starts. See `TreeChangesResult`. */
-  since: v.optional(v.number()),
-  privacy: v.optional(v.union(v.string(), v.null())),
 });
 
 /** One page of a folder List's notes from the Convex tree's facts. See `folderNotes.ts`. */
@@ -204,24 +201,9 @@ export const folderNotesValidator = v.object({
   fill: v.boolean(),
 });
 
-/** One page of what changed since a device's last sync. See `TreeChangesResult`. */
-export const treeChangesValidator = v.object({
-  kind: v.literal("treeChanges"),
-  full: v.boolean(),
-  entries: v.array(manifestEntryValidator),
-  folders: v.array(v.object({ path: v.string(), visibility: visibilityReadValidator })),
-  gone: v.array(v.string()),
-  goneFolders: v.array(v.string()),
-  since: v.number(),
-  after: v.string(),
-  more: v.boolean(),
-  privacy: v.union(v.string(), v.null()),
-  manifestUsable: v.boolean(),
-});
-
 /**
- * A batch read. Each note is `fileValidator` itself — the very shape
- * `readNote` returns — and a refusal is the code and message `readNote` would
+ * A batch read. Each note is `fileValidator` itself — the very shape a
+ * `read` returns — and a refusal is the code and message a `read` would
  * have thrown, so a hidden note and a missing one are the same row.
  */
 export const notesValidator = v.object({
@@ -285,16 +267,6 @@ export const movedValidator = v.object({
    * that note — see `movePath`.
    */
   etag: v.optional(v.string()),
-  /** Files a queued folder move carries; the bucket catches up behind the tree. See `movePath`. */
-  queued: v.optional(v.number()),
-  /**
-   * A keyed workspace's move: rows changed and no bytes moved (`lib/nodes/rowMoveStart.ts`), with each moved
-   * file's old and new path. Optional, because only that move reports them; without them in the validator a
-   * keyed rename through `moveEntry` failed validation after the rows had already moved.
-   */
-  rowed: v.optional(v.boolean()),
-  historyCarried: v.optional(v.boolean()),
-  moved: v.optional(v.array(v.object({ from: v.string(), to: v.string() }))),
 });
 
 export const deletedValidator = v.object({

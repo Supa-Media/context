@@ -7,7 +7,6 @@
  *  - the count from the rows is the count the bucket walk gives, plumbing,
  *    attachments and `privacy.md` excluded alike;
  *  - it is read without a single bucket listing;
- *  - a pending folder move changes nothing about the number;
  *  - where the tree does not serve, or its read fails, the answer is `null`,
  *    and `recountNotes` keeps the last figure rather than count the bucket
  *    (decided by the owner, 2026-10-13: no fallbacks to the bucket).
@@ -56,12 +55,11 @@ async function rowsOf(store: FileStore): Promise<NodeRow[]> {
     .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
 }
 
-function ctxServing(rows: NodeRow[] | null, moves: unknown[] = []) {
+function ctxServing(rows: NodeRow[] | null) {
   return {
     runQuery: vi.fn(async (ref: unknown, args: { after?: string; limit?: number }) => {
       const name = getFunctionName(ref as never);
       if (name === "functions/nodes:served") return rows === null ? null : { mirror: null };
-      if (name === "functions/nodeRowMoves:drawn") return moves;
       if (name === "functions/nodes:listLive") {
         const after = rows!.filter((row) => args.after === undefined || row.path > args.after);
         const page = after.slice(0, args.limit ?? 1000);
@@ -87,13 +85,6 @@ describe("the free plan's note count from the tree", () => {
     const list = vi.spyOn(store, "list");
     await servedNoteCount(ctxServing(rows), WS);
     expect(list).not.toHaveBeenCalled();
-  });
-
-  test("a pending folder move changes nothing about the number", async () => {
-    const store = bucket();
-    const moves = [{ from: "1-projects/launch", to: "4-archive/launch" }];
-    const served = await servedNoteCount(ctxServing(await rowsOf(store), moves), WS);
-    expect(served).toEqual({ notes: 11, truncated: false });
   });
 
   test("where the tree does not serve, there is no answer", async () => {

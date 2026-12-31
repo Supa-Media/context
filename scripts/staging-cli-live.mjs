@@ -24,6 +24,9 @@ import { ConvexHttpClient } from "convex/browser";
 import { makeFunctionReference } from "convex/server";
 import { stagingSignInCode } from "./staging-sign-in-code.mjs";
 import { STAGING_STAFF } from "./staging-staff.mjs";
+import { gatewayMover, gatewayNoteReader } from "./gateway-read-note.mjs";
+
+const readGatewayNote = gatewayNoteReader("https://mcp-staging.context.lc");
 
 const ENDPOINT = "https://mcp-staging.context.lc/mcp";
 const PERSONA = STAGING_STAFF;
@@ -157,7 +160,7 @@ try {
   // Read back through the persona's own session, which sees private notes.
   const fingerprint = createHash("sha256").update(`hook:claude-code\0claude-code:${sessionId}`).digest("hex").slice(0, 24);
   capturePath = `0-inbox/hook-claude-code/${fingerprint}.md`;
-  const inboxNote = await convex.action(ref("functions/files:readNote"), { workspaceId: personal.workspaceId, path: capturePath });
+  const inboxNote = await readGatewayNote(convex, { workspaceId: personal.workspaceId, path: capturePath });
   assert.ok(inboxNote.text.includes(`Live staging check ${sessionId}.`), "the capture note does not hold the session");
   pass(`session-end hook exits in ${elapsed} ms and the session lands in @${personal.slug}'s inbox`);
 
@@ -183,8 +186,8 @@ try {
   // Archive the capture and revoke the grant this run made, whatever happened
   // above, then sign out.
   if (capturePath) {
-    await convex
-      .action(ref("functions/files:archiveEntry"), { workspaceId: personalWorkspaceId, path: capturePath })
+    await gatewayMover("https://mcp-staging.context.lc")
+      .archive(convex, { workspaceId: personalWorkspaceId, path: capturePath })
       .then(() => console.log(`  archived ${capturePath}`))
       .catch((error) => console.log(`  could not archive ${capturePath}: ${error.message}`));
   }

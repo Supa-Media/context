@@ -15,7 +15,6 @@
  *
  *   `pruneSearchIndex` deletes nothing (runAll skipped)                     4
  *   `goneFromBucket` deletes without asking the bucket by name              1
- *   `runPrunePass` ignores pending moves                                    1
  *   the barrier runs `pruneIndex` against a `backfilling` row               1
  *   `schedulePrunes` never marks `prunedAt`                                 1
  *   `goneFromBucket` asks the bucket by name rather than the tree           3
@@ -143,16 +142,12 @@ describe("pruning a ready database", () => {
     const ctx = { scheduler: { runAfter: async (...args: unknown[]) => scheduled.push(args) } } as unknown as ActionCtx;
     const args = { workspaceId: "w" as Id<"workspaces">, operation: { passes: 3 } };
 
-    const moving = await runPrunePass(ctx, args, store, d1.client, [{ from: "0-inbox", to: "2-areas/inbox" } as never]);
-    expect(moving).toEqual({ kind: "indexPruned", deleted: 0, checked: false });
-    expect(d1.paths()).toContain("0-inbox/probe.md");
-
-    const settled = await runPrunePass(ctx, args, store, d1.client, []);
+    const settled = await runPrunePass(ctx, args, store, d1.client);
     expect(settled).toEqual({ kind: "indexPruned", deleted: 1, checked: true });
     expect(d1.paths()).toEqual(["2-areas/plans.md"]);
     // It removed something, so it looks again; with nothing left, the chain ends.
     expect(scheduled).toHaveLength(1);
-    await runPrunePass(ctx, args, store, d1.client, []);
+    await runPrunePass(ctx, args, store, d1.client);
     expect(scheduled).toHaveLength(1);
   });
 });
@@ -185,7 +180,7 @@ async function dailyCheck(store: FileStore, client: ReturnType<typeof stubD1>["c
         },
       },
     } as unknown as ActionCtx;
-    await runPrunePass(ctx, { workspaceId: "w" as Id<"workspaces">, operation: { passes: next } }, store, client, []);
+    await runPrunePass(ctx, { workspaceId: "w" as Id<"workspaces">, operation: { passes: next } }, store, client);
     next = scheduled;
   }
   return links;

@@ -2,7 +2,8 @@
 import { afterEach, beforeEach, describe, expect, test } from "@jest/globals";
 import { fakeDesktopBridge } from "@context/desktop-bridge/fake";
 import { CLOUD_TRANSCRIPTION_CONSENT_VERSION, NO_TRANSCRIPTION_CONSENT } from "@context/shared";
-import { createRecorderFor, type RecorderError } from "../../features/meetings/capture";
+import type { RecorderError } from "@context/sdk/recordings";
+import { recordings } from "../../features/meetings/recordings";
 import { memorySpool, setAudioSpool } from "../../features/recordings/spool";
 import { fakeTranscriber, setTranscriber, setTranscriptionConsent } from "../../features/recordings/transcriber";
 import type { TranscriptSegment } from "../../features/meetings/protocol";
@@ -11,7 +12,7 @@ import { endSession } from "../../features/offline/epoch";
 import { advance, resetWebBrowser, teardownWebBrowser, webState } from "../meetingsCaptureWeb/fixtures";
 
 /**
- * THE RECORDER PEOPLE USE IN THE MAC APP: `sdkRecorder` over the shell's bridge, up to the bridge.
+ * THE RECORDER PEOPLE USE IN THE MAC APP: `appRecorder` over the shell's bridge, up to the bridge.
  *
  * What the Mac itself does with its microphone is Rust's to prove; this is what the page asks of it and says of it.
  */
@@ -42,7 +43,7 @@ async function open(localSpeech: boolean) {
   }) });
   setTranscriber(fakeTranscriber());
   setTranscriptionConsent(CLOUD_TRANSCRIPTION_CONSENT_VERSION);
-  const recorder = await createRecorderFor("work");
+  const recorder = await recordings.recorder("work");
   const errors: RecorderError[] = [];
   const rows: TranscriptSegment[] = [];
   recorder.onError((error) => errors.push(error));

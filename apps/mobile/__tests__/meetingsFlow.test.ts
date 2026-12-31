@@ -8,11 +8,12 @@ import { fakeDesktopBridge } from "@context/desktop-bridge/fake";
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
 import { act, createElement, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
+import type { MeetingDestination } from "../features/meetings/destination";
 import {
   STOP_ASKING_AFTER,
   noteCallAudioShare,
   setCallAudioStorage,
-} from "../features/meetings/capture/callAudioMemory";
+} from "../features/recordings/callAudioMemory";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -181,6 +182,8 @@ async function configure(
       recorder,
       device: { platform: "web" },
       persistDebounceMs: 0,
+      // Null for today's flow, which names the folder itself; `apps/meetings/hostedStart.test.ts` leaves it to the recorder.
+      defaultDestination: () => (globalThis as { destinationOfRecorder?: () => MeetingDestination }).destinationOfRecorder?.() ?? null,
     });
   });
   return { store, recorder };
@@ -369,19 +372,16 @@ describe("a press that cannot record says so", () => {
       Just nothing at all."*
     */
     const { store } = await configure();
-    const controller = {
-      subscribe: meetings.subscribe,
-      getSnapshot: meetings.getSnapshot,
-      start: () => Promise.reject(new Error("no device")),
-    } as unknown as Parameters<typeof useMeetingFlow>[0]["controller"];
+    const start = jest.spyOn(meetings, "start").mockRejectedValue(new Error("no device"));
 
-    const mounted = mount(createElement(Harness, { contexts: [OWN], store, controller }));
+    const mounted = mount(createElement(Harness, { contexts: [OWN], store }));
     await settle();
 
     press("new-meeting");
     await settle();
 
     expect(text()).toContain(START_FAILED);
+    start.mockRestore();
     mounted.unmount();
   });
 

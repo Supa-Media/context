@@ -6,15 +6,11 @@
  * sheet and front note are (`mailTier`).
  */
 import projectMail from "../../../../../packages/shared/src/projectMail.cjs";
-import { writerActor } from "../../live/activityBot.js";
-import { effectiveVisibility } from "../../privacy/engine.js";
-import { parseRead } from "../../tools/notes/comment.js";
-import { toolReadNote } from "../../tools/notes/read.js";
+import { notesAs } from "../../apps/callerNotes.js";
+import { workspaceNotes } from "../../apps/workspaceNotes.js";
+import { projectsApp } from "../../../../../packages/projects/manifest.js";
 import { answeredSince, inWorkspace, lineOf, mailTier, runnerOf, seatOf, senderOf } from "../../tools/notes/seatSubagent.js";
-import { readSheet } from "../../tools/notes/sheetRows.js";
-import { toolWriteNote } from "../../tools/notes/write.js";
-import { toolError, toolText } from "../../tools/results.js";
-import { addMissingActivity } from "../lifecycleActivity.js";
+import { addMissingActivity } from "../../../../../packages/projects/lifecycleActivity.js";
 import { checkIdentity } from "./seatExecution.js";
 
 /** `context` is an app call's (`apps/run.js`). `now` is a test's clock. */
@@ -22,31 +18,38 @@ export function seatCheckHost({ store, scope, rules, overrides, args, options = 
   // Only this action decides a seat's step, and its saves say so (`projects/saveHooks.js`).
   const saving = { ...options.noteWrite, seatCheck: true };
 
-  const over = (access) => ({
-    here: inWorkspace(access[0]),
-    now,
-    say: toolText,
-    refuse: toolError,
-    readSheet: (path) => readSheet(...access, path),
-    seat: (slug, path) => seatOf(access, slug, path),
-    runner: (path) => runnerOf(access[0], path, args.mailbox),
-    mayMail: (project) => mailTier(access, project),
-    identity: (...asked) => checkIdentity(access[0], ...asked),
-    save: ({ path, content, etag, summary }) => toolWriteNote(...access, { path, content, expected_etag: etag, summary }, saving),
-    record: (ask, plan) => recordAnswer(ask, (current, look) => plan(current, over(look)), { options: saving, now }),
+  const over = (access) => {
+    const [of, seenAs, folderRules, exact] = access;
+    const notes = notesAs({ store: of, scope: seenAs, rules: folderRules, overrides: exact }, saving);
+    return {
+      here: inWorkspace(access[0]),
+      now,
+      say: notes.answer,
+      refuse: notes.refuse,
+      readSheet: notes.stored,
+      seat: (slug, path) => seatOf(access, slug, path),
+      runner: (path) => runnerOf(access[0], path, args.mailbox),
+      mayMail: (project) => mailTier(access, project),
+      identity: (...asked) => checkIdentity(access[0], ...asked),
+      save: async ({ path, content, etag, summary }) => {
+        const saved = await notes.save({ path, text: content, etag, summary });
+        return saved.answer ?? notes.refuse(saved.problem);
+      },
+      record: (ask, plan) => recordAnswer(ask, (current, look) => plan(current, over(look)), { options: saving, now }),
 
-    async answered({ folder, seat, run }) {
-      const read = await toolReadNote(...access, projectMail.projectMailPath(folder));
-      const body = read?.isError ? "" : (parseRead(read)?.body ?? "");
-      const line = lineOf(body, senderOf(seat), run);
-      return { line, newer: line !== undefined && answeredSince(body, senderOf(seat), line) };
-    },
+      async answered({ folder, seat, run }) {
+        const body = (await notes.read(projectMail.projectMailPath(folder)))?.text ?? "";
+        const line = lineOf(body, senderOf(seat), run);
+        return { line, newer: line !== undefined && answeredSince(body, senderOf(seat), line) };
+      },
 
-    finish({ path, text, step, eventId }) {
-      const actor = writerActor(access[0], { path }).catch(() => null);
-      return addMissingActivity(access, toolWriteNote, { path, text, id: step, eventId, visibility: effectiveVisibility(path, rules, overrides), actor })
-        .then(() => "kept", (error) => (error?.code === "ACTIVITY_UNREADABLE" ? "unreadable" : "lost"));
-    },
-  });
+      finish({ path, text, step, eventId }) {
+        const actor = workspaceNotes(of, projectsApp).actorAt(path);
+        const visibility = ["team", "private"].find((tier) => notes.seenAlike([path], tier));
+        return addMissingActivity(notesAs({ store: of, scope: seenAs, rules: folderRules, overrides: exact }), { path, text, id: step, eventId, visibility, actor })
+          .then(() => "kept", (error) => (error?.code === "ACTIVITY_UNREADABLE" ? "unreadable" : "lost"));
+      },
+    };
+  };
   return over([store, scope, rules, overrides]);
 }

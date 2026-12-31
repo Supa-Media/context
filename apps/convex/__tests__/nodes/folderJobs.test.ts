@@ -1,15 +1,13 @@
 import { describe, expect, test } from "vitest";
-import { api, internal } from "../../_generated/api";
+import { objectMoved } from "../rowEdits.helpers";
+import { internal } from "../../_generated/api";
 import type { Id } from "../../_generated/dataModel";
 import { canonicalJobPath, folderJobsOf, roleForNewFolder } from "../../functions/lib/nodes/folderJobs";
 import { followedPath } from "../../functions/lib/nodes/settingsFollow";
-import { listed, start } from "./moveFixture.helpers";
+import { start } from "./moveFixture.helpers";
 import { NOTE_ID, keyedFixture, liveAt, rowOf } from "./keyedFixture.helpers";
 import type { Fixture } from "./moveFixture.helpers";
-import { OWNER } from "./moveFixture.helpers";
-import { memoryStore } from "../storeStub.helpers";
-import type { FileStore } from "../../functions/lib/fileOps/store";
-import { assertNotProtectedFolder } from "../../functions/lib/fileOps/nameTwins";
+import { listFolderAs } from "../listing.helpers";
 
 // Built-in folders keep their job through a rename or a move (owner, 2026-10-18,
 // `docs/decisions/app-and-console/folder-jobs.md`).
@@ -34,24 +32,11 @@ describe("folder jobs on rows", () => {
   test("renaming the Projects folder keeps its job, and the job is found at the new name", async () => {
     const f = await keyedFixture();
     const before = await rowOf(f, "1-projects");
-    const moved = await start(f, "1-projects", "Work");
-    expect(moved).toMatchObject({ rowed: true });
+    await start(f, "1-projects", "Work");
     const after = await rowOf(f, "Work");
     expect(after._id).toBe(before._id);
     expect(await roleAt(f, "Work")).toBe("projects");
     expect((await jobs(f)).jobs.projects).toBe("Work");
-  });
-
-  test("a folder whose row predates jobs writes its job down before its first move", async () => {
-    const f = await keyedFixture();
-    // As every row made before `role` existed.
-    const resources = await rowOf(f, "3-resources");
-    await f.t.run(async (ctx) => await ctx.db.patch(resources._id, { role: undefined }));
-    expect((await jobs(f)).jobs.resources).toBe("3-resources");
-
-    await start(f, "3-resources", "1-projects/Library");
-    expect(await roleAt(f, "1-projects/Library")).toBe("resources");
-    expect((await jobs(f)).jobs.resources).toBe("1-projects/Library");
   });
 
   test("a note's visibility set under a default name lands on the note in the renamed folder", async () => {
@@ -117,14 +102,6 @@ describe("folder jobs on rows", () => {
     expect(path).toBe("projects/a.md");
   });
 
-  test("an emptied built-in folder stays; an emptied own folder goes", async () => {
-    const f = await keyedFixture();
-    await start(f, "3-resources/r.md", "1-projects/r.md");
-    expect(await liveAt(f, "3-resources")).toBe(true);
-    await start(f, "1-projects/secret/codes.md", "1-projects/codes.md");
-    expect(await liveAt(f, "1-projects/secret")).toBe(false);
-  });
-
   test("the data folder is made when used: a root data folder takes the job, and data/... follows it once renamed", async () => {
     const f = await keyedFixture();
     // No data folder yet: a root folder named data is the one to take the job; one nested by that name is not.
@@ -147,7 +124,7 @@ describe("folder jobs on rows", () => {
   test("the root listing carries each folder's job, and a renamed one keeps its place", async () => {
     const f = await keyedFixture();
     await start(f, "1-projects", "Zebra work");
-    const listing = await f.owner.query(api.functions.nodesListing.listFolder, { workspaceId: f.ws, path: "" });
+    const listing = await listFolderAs(f.owner, { workspaceId: f.ws, path: "" });
     const folders = listing!.entries.filter((entry: { kind: string }) => entry.kind === "folder");
     expect(folders.map((entry: { name: string; role?: string }) => [entry.name, entry.role])).toEqual([
       ["Zebra work", "projects"],
@@ -163,7 +140,7 @@ describe("folder jobs on rows", () => {
       folders: ["3-resources", "1-projects"],
     });
     expect(written).toBe(2);
-    const listing = await f.owner.query(api.functions.nodesListing.listFolder, { workspaceId: f.ws, path: "" });
+    const listing = await listFolderAs(f.owner, { workspaceId: f.ws, path: "" });
     const names = listing!.entries.filter((entry: { kind: string }) => entry.kind === "folder").map((entry: { name: string }) => entry.name);
     expect(names).toEqual(["3-resources", "1-projects"]);
     // A folder that is not directly under the parent is not ordered there.
@@ -187,7 +164,7 @@ describe("folder jobs on rows", () => {
         updatedAt: 1,
       } as never);
     });
-    await start(f, "1-projects", "Work");
+    await objectMoved(f.t, f.ws, f.ownerId, "1-projects", "Work");
     const after = await f.t.run(async (ctx) => ({
       meetings: (await ctx.db.get(f.ws as Id<"workspaces">))?.meetingsFolder,
       target: (await ctx.db.query("ingestionSettings").withIndex("by_workspace", (q) => q.eq("workspaceId", f.ws)).unique())?.targetFolder,
@@ -203,38 +180,5 @@ describe("followedPath", () => {
     expect(followedPath("0-inbox", "0-inbox", "Capture")).toBe("Capture");
     expect(followedPath("0-inbox-old/x", "0-inbox", "Capture")).toBeNull();
     expect(followedPath(undefined, "0-inbox", "Capture")).toBeNull();
-  });
-});
-
-describe("what a built-in folder may do", () => {
-  const guarded = async (path: string, intent: "move" | "remove", keyed: boolean) => {
-    const store = memoryStore() as unknown as FileStore & { seed(key: string, body: string): void };
-    store.seed("1-projects/a.md", "# A\n");
-    store.seed("website/index.md", "# Site\n");
-    store.seed("recipes/a.md", "# R\n");
-    Object.defineProperty(store, "workspaceKeyed", { value: async () => keyed });
-    // The tree's names are the store's own here: the barrier attaches the Convex tree in production.
-    Object.defineProperty(store, "treeListing", { value: { list: store.list.bind(store) }, enumerable: false, configurable: true });
-    return await assertNotProtectedFolder(store, path, OWNER, intent).then(
-      () => "allowed",
-      (error: Error) => error.message,
-    );
-  };
-
-  test("a main folder can be renamed or moved where notes are kept by id, never removed", async () => {
-    expect(await guarded("1-projects", "move", true)).toBe("allowed");
-    expect(await guarded("1-projects", "remove", true)).toMatch(/can't be archived or deleted/);
-  });
-
-  test("the data folder moves and goes like an own folder: only its metrics are kept by name", async () => {
-    expect(await guarded("data", "move", true)).toBe("allowed");
-    expect(await guarded("data", "remove", true)).toBe("allowed");
-  });
-
-  test("the website folder moves where notes are kept by id, and stays put elsewhere; own folders are free", async () => {
-    expect(await guarded("website", "move", true)).toBe("allowed");
-    expect(await guarded("website", "remove", true)).toBe("allowed");
-    expect(await guarded("recipes", "move", false)).toBe("allowed");
-    expect(await guarded("recipes", "remove", false)).toBe("allowed");
   });
 });

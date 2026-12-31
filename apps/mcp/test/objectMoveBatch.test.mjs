@@ -2,26 +2,26 @@
  * `startObjectMoveBatch` (`src/tools/moves/objectMove.js`, SUPA-220): a list of moves sent to the workspace object as
  * one `ws.write.moveMany`, all or nothing. Proven here: one call carries every item with the caller's identity from
  * `store.objectReading` (never the arguments); an ok answer gives every pair at once with one activity record; a
- * refusal names its item and says nothing moved; `DEFER`, an unknown code, an object without the op and a caller the
- * object does not serve all return null, so the list goes the old way; a thrown call, which may have committed, answers
+ * refusal names its item and says nothing moved; a code it cannot word refuses the
+ * whole list as one to try again; an object without the op or not serving the workspace returns null; a thrown call, which may have committed, answers
  * "could not confirm" and is never walked one at a time (t_o45j). `move_many` through
- * `startKeyedBatchMove` takes the batch when it is answered and walks the list one note at a time when it is not.
+ * `startKeyedBatchMove` takes the batch's answer and never walks the list one note at a time.
  *
  * Sabotage, confirmed to fail here: `return null` for a refusal in place of the worded error (the refusal case
- * fails), and the batch skipped in `objectBatchMove` (the one-call case fails: one `move` per note). Dec 14: `return null`
+ * fails), and the batch skipped in `startKeyedBatchMove` (the one-call case fails: one `move` per note). Dec 14: `return null`
  * on a thrown call fails the three commit-then-throw cases; dropping the `landed` guard fails the archive-without-`to` case.
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { startObjectMoveBatch } from "../src/tools/moves/objectMove.js";
-import { startKeyedBatchMove } from "../src/tools/moves/queuedFolder.js";
+import { startKeyedBatchMove } from "../src/tools/moves/keyedMoves.js";
 import { toolMoveFolderBatch } from "../src/tools/moves/keyedFolder.js";
 
 const PRIVACY = { rules: [], overrides: new Map() };
 const FOLDERS = { kind: "folder", action: "move_folder", privacy: PRIVACY };
 
 /** A store whose object answers `answer` to every batch; `single` answers each one-at-a-time move. */
-function objectStore(answer, { batchOp = true, single = { ok: false, code: "DEFER" } } = {}) {
+function objectStore(answer, { batchOp = true, single = { ok: false, code: "NOT_READY" } } = {}) {
   const batches = [];
   const singles = [];
   const records = [];
@@ -65,7 +65,6 @@ function objectStore(answer, { batchOp = true, single = { ok: false, code: "DEFE
   store.objectReading = { client: { write }, home: "object", behind: false, canWrite: true, scope: "team", names: new Set(["g1"]), userId: "u1", workspaceId: "w1", log: () => {} };
   store.keyedLayout = true;
   store.startMoveBatch = async () => ({ ok: true });
-  store.startQueuedMove = async () => ({ queued: true, rowed: true, count: 1 });
   return { store, batches, singles, records };
 }
 
@@ -121,16 +120,22 @@ test("a HIDDEN item is worded 'not found', as a single move's is", async () => {
   assert.match(result.content[0].text, /projects\/a was refused \(not found\)/);
 });
 
-test("DEFER, an unknown code, no batch op, or a caller the object does not serve: null, so the list goes the old way", async () => {
-  for (const answer of [{ ok: false, code: "DEFER", index: 0 }, { ok: false, code: "SOMETHING" }]) {
+test("a list the object cannot decide just now is refused whole, as one to try again", async () => {
+  for (const answer of [{ ok: false, code: "NOT_READY", index: 0 }, { ok: false, code: "SOMETHING" }]) {
     const { store } = objectStore(answer);
-    assert.equal(await startObjectMoveBatch(store, "team", ITEMS, FOLDERS), null);
+    const result = await startObjectMoveBatch(store, "team", ITEMS, FOLDERS);
+    assert.equal(result.isError, true);
+    assert.match(result.content[0].text, /^unavailable: .*nothing was moved/);
   }
+});
+
+test("a workspace whose object has no batch op, or that its object does not serve: null, and nothing is asked", async () => {
   const without = objectStore(OK, { batchOp: false });
   assert.equal(await startObjectMoveBatch(without.store, "team", ITEMS, FOLDERS), null);
-  const other = objectStore(OK);
-  assert.equal(await startObjectMoveBatch(other.store, "private", ITEMS, FOLDERS), null);
-  assert.equal(other.batches.length, 0);
+  const behind = objectStore(OK);
+  behind.store.objectReading.behind = true;
+  assert.equal(await startObjectMoveBatch(behind.store, "team", ITEMS, FOLDERS), null);
+  assert.equal(behind.batches.length, 0);
 });
 
 const NOTE_MOVES = [
@@ -155,12 +160,12 @@ test("move_many in an object workspace: one batch call, no one-at-a-time moves, 
   assert.match(result.content[0].text, /^moved notes: 2\n- a\/x\.md → b\/x\.md\n- a\/y\.md → b\/y\.md/);
 });
 
-test("move_many whose batch the object leaves to the control plane walks the list as before", async () => {
-  const { store, batches, singles } = owned(objectStore({ ok: false, code: "DEFER", index: 0 }));
+test("move_many the object cannot decide just now is refused, and never walked one at a time", async () => {
+  const { store, batches, singles } = owned(objectStore({ ok: false, code: "NOT_READY", index: 0 }));
   const result = await startKeyedBatchMove(store, "private", [], new Map(), NOTE_MOVES);
-  assert.notEqual(result.isError, true, result.content?.[0]?.text);
+  assert.equal(result.isError, true);
   assert.equal(batches.length, 1);
-  assert.equal(singles.length, 1, "the walk asks the first note, which defers, and the control plane takes the list");
+  assert.equal(singles.length, 0);
 });
 
 // Bug Basher's QA (t_o45j), gap 2: a batch call that throws after the object committed. Replayed with an object whose

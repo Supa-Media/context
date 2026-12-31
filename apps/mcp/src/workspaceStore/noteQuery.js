@@ -71,7 +71,11 @@ function reduction({ op, field }) {
   };
 }
 
-export function queryFolderFacts({ sql, key, read, stale, parsed, sources, uncached, repairLimit }) {
+/**
+ * `anywhere`: a reading for candidates from the whole workspace, which `offerQuery.js` alone makes. It has no folder to
+ * be in or to see, and a note whose `title` is missing or blank has its heading for one. Never taken from what a caller sends.
+ */
+export function queryFolderFacts({ anywhere = false, sql, key, read, stale, parsed, sources, uncached, repairLimit }) {
   // Reuse the same keys and stale-fact repair as a list. A bounded batch
   // avoids both a query per row and holding the entire folder's JSON in memory.
   const statement = `SELECT r.path, r.note_id AS noteId, ${key} AS key, o.etag, o.size,
@@ -80,6 +84,10 @@ export function queryFolderFacts({ sql, key, read, stale, parsed, sources, uncac
     LEFT JOIN objects o ON o.key = ${key}
     LEFT JOIN ws_facts f ON f.key = ${key}
     WHERE r.gone = 0 AND r.kind = 'file' AND r.path IN (SELECT value FROM json_each(?))`;
+  const propsIn = facts => {
+    const props = queryProperties(facts?.properties);
+    return anywhere && props && facts.heading && !own(props, "title")?.length ? { ...props, title: facts.heading } : props;
+  };
   function build(allowed, permitted, extension, { where, sort, select, aggregate, linksTo }, progress) {
     const reduce = progress?.reduce ?? (aggregate && reduction(aggregate));
     const [column] = Object.keys(sort);
@@ -132,10 +140,10 @@ export function queryFolderFacts({ sql, key, read, stale, parsed, sources, uncac
           facts = uncached(note);
           if (facts === undefined) return fail("incomplete_properties");
           sealed = facts === null;
-          if (!sealed) overflow.set(note.key, facts.properties);
+          if (!sealed) overflow.set(note.key, facts);
         }
         if (sealed) continue;
-        const props = queryProperties(facts?.properties);
+        const props = propsIn(facts);
         if (!props) return fail("incomplete_properties");
         if (!terms.every(([k, op, v]) => matches(own(props, k), op, v))) continue;
         prepared.push({ note, props });
@@ -183,13 +191,13 @@ export function queryFolderFacts({ sql, key, read, stale, parsed, sources, uncac
   // anywhere on this connection (even a body ahead of its tree row) invalidates it.
   let last = null;
   return async function queryNotes({ folder, candidates, query, stamp, repeat, projections = [] }, sees, folderSees) {
-    if (!Array.isArray(candidates) || candidates.length > QUERY_NOTES || !folderSees(folder)) return { served: false };
+    if (!Array.isArray(candidates) || candidates.length > QUERY_NOTES || (!anywhere && !folderSees(folder))) return { served: false };
     const options = checkedQuery(query);
     const { where, sort, limit, cursor, select, aggregate, linksTo } = options;
     const extension = queryExtension(options);
     const allowed = new Map();
     for (const { path, noteId } of candidates) {
-      if (!path.startsWith(folder + "/") || !sees(path) || allowed.has(path)) return { served: false };
+      if ((!anywhere && !path.startsWith(folder + "/")) || !sees(path) || allowed.has(path)) return { served: false };
       allowed.set(path, noteId);
     }
     const permitted = extension?.permissions(candidates, sees) ?? new Map();
@@ -228,7 +236,7 @@ export function queryFolderFacts({ sql, key, read, stale, parsed, sources, uncac
     let total = 0;
     const enrich = extension?.page(sources, page, projections);
     for (const [i, { path, noteId, key }] of page.entries()) {
-      const props = queryProperties(overflow.get(key) ?? JSON.parse(byKey.get(key)).properties);
+      const props = propsIn(overflow.get(key) ?? JSON.parse(byKey.get(key)));
       const properties = select ? Object.fromEntries(select.filter(k => Object.hasOwn(props, k)).map(k => [k, props[k]])) : props;
       const extra = enrich?.(i, props, missing.length);
       if (extra?.stop) break;

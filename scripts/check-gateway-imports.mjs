@@ -119,7 +119,7 @@ const isNodeBuiltin = (specifier) => specifier.startsWith("node:");
  * Packages the gateway may not reach **even by a relative path**.
  *
  * The rule above is "relative only", and inside this monorepo a relative path
- * leaves the package: `apps/mcp/src/meetings/ingest.js` legitimately imports
+ * leaves the package: `apps/mcp/src/meetings/state.js` legitimately imports
  * `../../../../packages/meetings/src/protocol.js`, because that file is the
  * meetings contract three clients and this gateway agree on. So "relative"
  * cannot be the whole rule — it says nothing about *which* sibling package.

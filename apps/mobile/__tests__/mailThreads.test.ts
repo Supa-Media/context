@@ -36,8 +36,8 @@ jest.mock("convex/react", () => ({
   useConvex: () => ({}),
   useConvexAuth: () => ({ isLoading: false, isAuthenticated: true }),
 }));
-// The app's note read (`useReadNote`) is Convex's `files.readNote` with the reads flag off: answered by this test's own
-// `useAction` for it.
+// The app's note read (`useReadNote`) goes to the gateway: here it is answered by this test's own `useAction`, under the
+// name `files.readNote`.
 jest.mock("../features/console/files/useReadNote", () => ({
   useReadNote: () =>
     (jest.requireMock("convex/react") as { useAction: (ref: unknown) => unknown }).useAction(

@@ -18,7 +18,7 @@ import { LIST_SIGNAL_FLOOR_MS } from "../offline/folderListSource";
 import { onMirrorListed, onMirrorNotesChanged } from "../offline/mirrorEvents";
 import { useReachability } from "../offline/reachability";
 
-type Reads = Pick<FolderListSource, "queryNotes" | "isOffline">;
+type Reads = Pick<FolderListSource, "queryNotes" | "queryOffer" | "isOffline">;
 type Listener = Parameters<TogetherData["subscribe"]>[0];
 
 /** The Data API's own word for what went wrong, or one for all the rest: a message may quote what was read. */
@@ -76,9 +76,10 @@ export function togetherData(workspaceId: string, reads: Reads): { data: Togethe
   };
 
   const ask = async (input: Parameters<TogetherData["ask"]>[0][number]): Promise<Answer> => {
-    if (!reads.queryNotes || offline()) return { error: "offline" };
+    if (offline()) return { error: "offline" };
     try {
-      return { page: await reads.queryNotes(input) };
+      const page = await ("offer" in input ? reads.queryOffer?.(input) : reads.queryNotes?.(input));
+      return page ? { page } : { error: "offline" };
     } catch (error) {
       return { error: offline() ? "offline" : wordFor(error) };
     }

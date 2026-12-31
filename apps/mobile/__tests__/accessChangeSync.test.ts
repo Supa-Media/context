@@ -77,44 +77,45 @@ let ruled = 1;
 /** Asks made with the object's marker. */
 let asks = 0;
 const entry = () => ({ path: NOTE, etag, size: 5, ...SHOWN });
-/** The log a server with one offers (`syncTreeChanges`): with it, a listing soon after another is only what changed since. */
-const syncTreeChanges = async ({ workspaceId, since, privacy }: { workspaceId: string; since: number; privacy: string }) => {
+/** What changed since a place in the made-up log. */
+const changedSince = async ({ workspaceId, since, privacy }: { workspaceId: string; since: number; privacy: string }) => {
   walks.push(workspaceId);
   if (refused) throw new Error("busy");
   const full = privacy !== `p${ruled}`;
   const entries = !full && since < logged && (readable || workspaceId !== "w1") ? [entry()] : [];
   return { full, entries, folders: [], gone: [], goneFolders: [], since: logged, after: "", more: false, privacy: `p${ruled}`, manifestUsable: true };
 };
-/** The same log from the workspace's object: a whole list with the object's marker, and what changed since it (`gatewayTree.ts`). */
+/** The whole list, with no marker on it. */
+const wholeTree = async ({ workspaceId }: { workspaceId: string }): Promise<ManifestPage> => {
+  walks.push(workspaceId);
+  if (refused) throw new Error("busy");
+  const shown = readable || workspaceId !== "w1";
+  return {
+    entries: [...(shown ? [entry()] : []), ...(broken ? [{ ...entry(), path: BROKEN }] : [])],
+    folders: [{ path: "", visibility: "private" }],
+    cursor: null,
+    truncated: false,
+    manifestUsable: true,
+  } as ManifestPage;
+};
+/** The list and the log as the workspace's object gives them: a whole list with the object's marker, and what changed since it (`gatewayTree.ts`). */
 const marker = () => `object:${ruled}.${logged}`;
 const gatewayTree = async ({ workspaceId }: { workspaceId: string }): Promise<ManifestPage> => ({
-  ...((await (actions.syncManifest as (args: { workspaceId: string }) => Promise<ManifestPage>)({ workspaceId }))),
+  ...((await wholeTree({ workspaceId }))),
   since: 0,
   privacy: marker(),
 });
 const gatewayChanges = async ({ workspaceId, marker: since }: { workspaceId: string; marker: string }) => {
   asks += 1;
   const [rules, place] = since.slice("object:".length).split(".");
-  const answer = await syncTreeChanges({ workspaceId, since: Number(place), privacy: `p${rules}` });
+  const answer = await changedSince({ workspaceId, since: Number(place), privacy: `p${rules}` });
   return { ...answer, since: 0, privacy: marker() };
 };
-/** The three ways a listing can follow another: whole again, by the control plane's log, or by the object's marker. */
-const FOLLOWING = { "no change log": {}, "the control plane's change log": { syncTreeChanges }, "the object's marker": { gatewayTree, gatewayChanges } };
+/** The two ways a listing can follow another: whole again, where the last one gave no marker, or by the object's marker. */
+const UNMARKED = { gatewayTree: async (asked: { workspaceId: string }) => await wholeTree(asked), gatewayChanges: async () => { throw new Error("no marker was given"); } };
+const FOLLOWING = { "no marker": UNMARKED, "the object's marker": { gatewayTree, gatewayChanges } };
 const actions: Record<string, unknown> = {
-  syncManifest: async ({ workspaceId }: { workspaceId: string }): Promise<ManifestPage> => {
-    walks.push(workspaceId);
-    if (refused) throw new Error("busy");
-    const shown = readable || workspaceId !== "w1";
-    return {
-      entries: [...(shown ? [entry()] : []), ...(broken ? [{ ...entry(), path: BROKEN }] : [])],
-      folders: [{ path: "", visibility: "private" }],
-      cursor: null,
-      truncated: false,
-      manifestUsable: true,
-      since: logged,
-      privacy: `p${ruled}`,
-    } as ManifestPage;
-  },
+  ...UNMARKED,
   readNotes: async ({ paths }: { paths: string[] }) => (await reading, {
     results: paths.map((path) =>
       path === BROKEN
@@ -124,7 +125,7 @@ const actions: Record<string, unknown> = {
   }),
 };
 
-/** The gateway's road, where a list word for word the last one is only said to be the same. Asked with a mark only where there is a change log. */
+/** The gateway's road, where a list word for word the last one is only said to be the same. */
 const markedTree = async ({ known }: { known?: string }) =>
   known === "m1"
     ? { entries: [], folders: [], cursor: null, truncated: false, manifestUsable: true, same: true }
@@ -155,7 +156,7 @@ beforeEach(() => {
   ruled = 1;
   mockReach = "online";
   asks = 0;
-  for (const each of Object.values(FOLLOWING)) for (const name of Object.keys(each)) delete actions[name];
+  Object.assign(actions, UNMARKED);
   walks = [];
   freshStore();
   jest.useFakeTimers({ doNotFake: ["queueMicrotask", "nextTick", "setImmediate"] });
@@ -312,7 +313,7 @@ describe("with the server updated", () => {
         expect([index?.complete, index?.remaining]).toEqual([true, 0]);
         await wait(30 * MINUTE);
         expect(await saved()).toBe(false);
-        expect(asks > 0).toBe("gatewayChanges" in roads);
+        expect(asks > 0).toBe(roads !== UNMARKED);
         await app.close();
       });
     }
@@ -409,7 +410,6 @@ describe("with the server updated", () => {
   test("a note opened here before any listing named it leaves too, though the list reads as it did before", async () => {
     // The gateway's road: a list word for word the last one is put down unread (`mirrorListing.ts` `markToAsk`).
     const NEW = "projects/new.md";
-    actions.syncTreeChanges = syncTreeChanges;
     actions.gatewayTree = markedTree;
     const app = await openApp(head(1, 1), "w1");
     const store = (await openMirrorStore())!;
@@ -426,7 +426,6 @@ describe("with the server updated", () => {
     const NEW = "projects/new.md";
     let answer = () => {};
     let held: Promise<void> | null = null;
-    actions.syncTreeChanges = syncTreeChanges;
     actions.gatewayTree = async (asked: { known?: string }) => (await held, markedTree(asked));
     const app = await openApp(head(1, 1), "w1");
     const store = (await openMirrorStore())!;
@@ -445,7 +444,6 @@ describe("with the server updated", () => {
 
   test("an old copy taken in from the read cache leaves too, though the list reads as it did before", async () => {
     const OLD = "projects/old.md";
-    actions.syncTreeChanges = syncTreeChanges;
     actions.gatewayTree = markedTree;
     const app = await openApp(head(1, 1), "w1");
     const store = (await openMirrorStore())!;

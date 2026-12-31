@@ -85,9 +85,9 @@ jest.mock("convex/react", () => {
   return { useAction: record, useMutation: record, useQuery: () => undefined, useQueries: () => ({}), useConvex: () => ({ query: async () => null }) };
 });
 
+import "./gatewayActions";
 import { useFileBrowser } from "../features/console/files/useFileBrowser";
 import { useNoteAddress } from "../features/console/useNoteAddress";
-
 const NOTE = "3-resources/engineering/shipping-an-expo-app-safely.md";
 const FOLDER = "3-resources/engineering";
 

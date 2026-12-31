@@ -44,47 +44,6 @@ export async function createDirectoryHandler(
   return result;
 }
 
-export async function moveEntryHandler(
-  ctx: ActionCtx,
-  args: {
-    workspaceId: Id<"workspaces">;
-    from: string;
-    to: string;
-    expectedEtag?: string;
-    followHeading?: boolean;
-  },
-): Promise<Extract<OperationResult, { kind: "moved" }>> {
-  const actorUserId = await callerId(ctx);
-  const { role, scope, grantedNames, actorName } = await ctx.runQuery(internal.functions.files.authorizeFileAccess, {
-    actorUserId,
-    workspaceId: args.workspaceId,
-    minimum: "editor",
-  });
-  requireBotsTotalOwner(role, [args.from, args.to]);
-  const result = (await ctx.runAction(internal.functions.files.runFileOperation, {
-    workspaceId: args.workspaceId,
-    scope,
-    grantedNames,
-    actorName,
-    operation: {
-      kind: "move",
-      from: args.from,
-      to: args.to,
-      ...(args.expectedEtag === undefined ? {} : { expectedEtag: args.expectedEtag }),
-      ...(args.followHeading === true ? { followHeading: true } : {}),
-    },
-  })) as Extract<OperationResult, { kind: "moved" }>;
-
-  await ctx.runMutation(internal.functions.audit.recordEvent, {
-    workspaceId: args.workspaceId,
-    actorUserId,
-    action: "file.move",
-    paths: [result.from, result.to],
-    details: { files: result.paths.length },
-  });
-  return result;
-}
-
 export async function copyEntryHandler(
   ctx: ActionCtx,
   args: {
@@ -151,115 +110,6 @@ export async function duplicateEntryHandler(
 }
 
 /**
- * Archive: move into `4-archive/<timestamp>/…`, recoverable by moving it back.
- *
- * This is the destructive-looking action the console offers first, precisely
- * because it is not destructive. Requires `editor`.
- */
-export async function archiveEntryHandler(
-  ctx: ActionCtx,
-  args: {
-    workspaceId: Id<"workspaces">;
-    path: string;
-    expectedEtag?: string;
-  },
-): Promise<Extract<OperationResult, { kind: "moved" }>> {
-  const actorUserId = await callerId(ctx);
-  const { role, scope, grantedNames, actorName } = await ctx.runQuery(internal.functions.files.authorizeFileAccess, {
-    actorUserId,
-    workspaceId: args.workspaceId,
-    minimum: "editor",
-  });
-  requireBotsTotalOwner(role, [args.path]);
-  const result = (await ctx.runAction(internal.functions.files.runFileOperation, {
-    workspaceId: args.workspaceId,
-    scope,
-    grantedNames,
-    actorName,
-    operation: {
-      kind: "archive",
-      path: args.path,
-      ...(args.expectedEtag === undefined ? {} : { expectedEtag: args.expectedEtag }),
-    },
-  })) as Extract<OperationResult, { kind: "moved" }>;
-
-  await ctx.runMutation(internal.functions.audit.recordEvent, {
-    workspaceId: args.workspaceId,
-    actorUserId,
-    action: "file.archive",
-    paths: [result.from, result.to],
-    details: { files: result.paths.length, recoverable: true },
-  });
-  return result;
-}
-
-export async function trashEntryHandler(
-  ctx: ActionCtx,
-  args: {
-    workspaceId: Id<"workspaces">;
-    path: string;
-    expectedEtag?: string;
-  },
-): Promise<Extract<OperationResult, { kind: "moved" }>> {
-  const actorUserId = await callerId(ctx);
-  const { role, scope, grantedNames } = await ctx.runQuery(internal.functions.files.authorizeFileAccess, {
-    actorUserId,
-    workspaceId: args.workspaceId,
-    minimum: "editor",
-  });
-  requireBotsTotalOwner(role, [args.path]);
-  const result = (await ctx.runAction(internal.functions.files.runFileOperation, {
-    workspaceId: args.workspaceId,
-    scope,
-    grantedNames,
-    operation: {
-      kind: "trash",
-      path: args.path,
-      ...(args.expectedEtag === undefined ? {} : { expectedEtag: args.expectedEtag }),
-    },
-  })) as Extract<OperationResult, { kind: "moved" }>;
-  await ctx.runMutation(internal.functions.audit.recordEvent, {
-    workspaceId: args.workspaceId,
-    actorUserId,
-    action: "file.archive",
-    paths: [result.from, result.to],
-    details: { files: result.paths.length, recoverable: true, trash: true },
-  });
-  return result;
-}
-
-export async function restoreTrashEntryHandler(
-  ctx: ActionCtx,
-  args: {
-    workspaceId: Id<"workspaces">;
-    from: string;
-    to: string;
-  },
-): Promise<Extract<OperationResult, { kind: "moved" }>> {
-  const actorUserId = await callerId(ctx);
-  const { role, scope, grantedNames } = await ctx.runQuery(internal.functions.files.authorizeFileAccess, {
-    actorUserId,
-    workspaceId: args.workspaceId,
-    minimum: "editor",
-  });
-  requireBotsTotalOwner(role, [args.from, args.to]);
-  const result = (await ctx.runAction(internal.functions.files.runFileOperation, {
-    workspaceId: args.workspaceId,
-    scope,
-    grantedNames,
-    operation: { kind: "restoreTrash", from: args.from, to: args.to },
-  })) as Extract<OperationResult, { kind: "moved" }>;
-  await ctx.runMutation(internal.functions.audit.recordEvent, {
-    workspaceId: args.workspaceId,
-    actorUserId,
-    action: "file.move",
-    paths: [result.from, result.to],
-    details: { files: result.paths.length, restoredFromTrash: true },
-  });
-  return result;
-}
-
-/**
  * Undo "New folder": remove it again, only while it is still empty. See
  * `removeNewFolder` in `lib/fileOps/newFolder.ts` for what "empty" means and
  * why it is decided by the bucket rather than by what the caller can see.
@@ -279,6 +129,7 @@ export async function removeNewFolderHandler(
     workspaceId: args.workspaceId,
     scope,
     grantedNames,
+    actorUserId,
     operation: { kind: "removeNewFolder", path: args.path },
   })) as Extract<OperationResult, { kind: "deleted" }>;
 

@@ -643,6 +643,7 @@ export const advanceContextMove = internalAction({
     try {
       await ctx.runAction(internal.functions.files.runFileOperation, {
         workspaceId: row.sourceWorkspaceId,
+        actorUserId: row.actorUserId,
         scope: source.scope,
         grantedNames: source.grantedNames,
         operation: {

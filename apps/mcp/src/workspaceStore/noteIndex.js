@@ -27,8 +27,9 @@
  * The sweep walks the note keys (`notes/`) in order, marking any key whose stored etag differs from the index's (or which the
  * index lacks, or which no longer exists): this is the backfill on a new or rebuilt index (up to `BACKFILL_KEYS` per list
  * read), and afterwards the scheduled reconciliation that catches a write no mark saw (`SWEEP_KEYS` per read). It marks
- * no more than the drain after it can apply (`DRAIN_KEYS` less what is already waiting), stopping at the last key it
- * marked, so a list read ends with nothing dirty unless an apply failed or writes outran it. Before this bound the sweep
+ * no more than the drain after it can apply (`DRAIN_KEYS` less what is already waiting; a key waiting already is not
+ * counted twice), stopping at the last key it marked, so a list read ends with nothing dirty unless an apply failed or
+ * writes outran it. Before this bound the sweep
  * marked a full page while the drain applied a page, so a key a write had marked was carried over on every read and the
  * first build never answered in a workspace larger than a few pages (@seyi, @kingdomcity-nyc, 2026-12-23).
  *
@@ -293,7 +294,18 @@ export function noteIndex({ sql, objects, read, filters = [], values = [], unrea
       id = idOf(json);
     }
     postings?.update(key, json);
-    held.update(key, untold ? UNTOLD : json);
+    // Kept by value even where its facts didn't fit: a note nothing is known of is looked at by every question.
+    if (untold && values.length) {
+      readText = true;
+      let known = UNTOLD;
+      try {
+        const props = propsOf(textOf(key));
+        known = props === null ? null : JSON.stringify({ properties: props.properties });
+      } catch (error) {
+        if (error instanceof ReadLimit) throw error;
+      }
+      held.update(key, known);
+    } else held.update(key, untold ? UNTOLD : json);
     sql.exec(KEEP, key, id, object.etag, ...names.map((name) => columns[name] ?? null));
     if (note === null) unread?.add(key);
     else unread?.drop(key);
@@ -323,8 +335,9 @@ export function noteIndex({ sql, objects, read, filters = [], values = [], unrea
 
   /**
    * One page of the sweep: up to `keys` object keys after `after`, and the index rows between, the ones that differ
-   * marked in key order until `budget` are. `{cursor, marked}`: `cursor` is the last key looked at (every key up to it
-   * compared), or null when the page reached the end of the keys.
+   * marked in key order until `budget` more are waiting than before.
+   * `{cursor, marked}`: `cursor` is the last key looked at (every key up to it compared), or null when the page reached
+   * the end of the keys; `marked` counts those that were not waiting already.
    */
   function sweepPage(after, keys, budget) {
     const from = after < FROM ? FROM : after;
@@ -350,15 +363,19 @@ export function noteIndex({ sql, objects, read, filters = [], values = [], unrea
     }
     // Index rows of keys no longer stored.
     for (const key of kept.keys()) if (indexed(key)) differ.push(key);
-    if (differ.length > budget) {
-      differ.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
-      const marked = differ.slice(0, budget);
-      for (const key of marked) noted(key);
+    differ.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+    // A key a write had marked already is among those the drain was counted for, so it takes none of the budget.
+    const already = differ.length === 0 ? new Set() : new Set(all(sql.exec(
+      "SELECT key FROM ws_project_dirty WHERE key > ? AND key <= ? ORDER BY key LIMIT ?", after, differ.at(-1), keys,
+    )).map((row) => row.key));
+    let marked = 0;
+    for (const [at, key] of differ.entries()) {
       // Every key up to the last one marked is compared; the rest of the page is looked at again next read.
-      return { cursor: budget === 0 ? after : marked[marked.length - 1], marked: marked.length };
+      if (!already.has(key) && marked === budget) return { cursor: at === 0 ? after : differ[at - 1], marked };
+      noted(key);
+      if (!already.has(key)) marked += 1;
     }
-    for (const key of differ) noted(key);
-    return { cursor: last, marked: differ.length };
+    return { cursor: last, marked };
   }
 
   /**
@@ -466,7 +483,7 @@ export function noteIndex({ sql, objects, read, filters = [], values = [], unrea
     return liveRows(all(sql.exec(MATCHED, selector)), true);
   }
 
-  /** Where the notes that may hold this value are, those of `folder` among them, `[{path, noteId}]`, or null when the index can't say for certain. */
+  /** Where the notes that may hold this value are, those of `folder` among them, or every one for null, `[{path, noteId}]`, or null when the index can't say for certain. */
   const valued = (folder, field, value) => (values.length > 0 && settled(0) ? held.find(folder, field, value, apply) : null);
 
   function liveRows(rows, withKeys) {

@@ -32,7 +32,7 @@ function sheetDeclaration(app, item) {
   check(identifier(sheet.id) && versionNumber(sheet.version) && app.permissions.includes("notes.read"), "sheet");
   check(typeof sheet.file === "string" && /^[a-z][a-z0-9-]{0,59}\.csv$/.test(sheet.file), "sheet file");
   sheet.columns = list("sheet columns", sheet.columns, 40, entry => {
-    const column = record(entry, ["name", "type", ...["required", "removable", "values", "reasons", "lookup"].filter(key => entry != null && Object.hasOwn(entry, key))]);
+    const column = record(entry, ["name", "type", ...["required", "removable", "values", "reasons", "lookup", "keeps"].filter(key => entry != null && Object.hasOwn(entry, key))]);
     // One spelling a column, as `sheets.js` compares them: never a space or a dash.
     check(typeof column.name === "string" && /^[a-z][a-z0-9_]{0,63}$/.test(column.name) && !Object.hasOwn(Object.prototype, column.name), "sheet column");
     check(sheetTypes.includes(column.type), "sheet column type");
@@ -46,6 +46,14 @@ function sheetDeclaration(app, item) {
     }
     check(!column.reasons || column.values, "sheet column reasons");
     check(!column.removable || !column.required, "sheet column removable");
+    if (Object.hasOwn(column, "keeps")) {
+      const number = column.keeps != null && Object.hasOwn(column.keeps, "numberAfter");
+      const keeps = record(column.keeps, [number ? "numberAfter" : "before"]);
+      if (!number) keeps.before = list("sheet column keeps", keeps.before, 4, mark => (check(label(mark), "sheet column keeps"), mark));
+      check(number ? label(keeps.numberAfter) : keeps.before.length > 0, "sheet column keeps");
+      column.keeps = Object.freeze(keeps);
+      check(column.type === "text" && !column.values && !column.lookup && !column.required, "sheet column keeps");
+    }
     return Object.freeze(column);
   }, column => column.name);
   const key = sheet.columns.find(column => column.name === sheet.key);
@@ -160,7 +168,7 @@ export function defineApp(input) {
     const mcp = record(action.mcp, ["tool", ...optional]);
     check(identifier(mcp.tool), "tool");
     if (optional.includes("family")) {
-      const families = action.permission === "notes.read" ? ["manage"] : ["manage", "write"];
+      const families = action.permission === "notes.read" ? ["fetch", "manage"] : ["manage", "write"];
       check(families.includes(mcp.family), "tool family");
     }
     if (optional.includes("carrier")) {

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from "@jest/globals";
 import { fakeSegment } from "../../features/meetings/capture/fake";
+import { meetingsWaiting } from "../../features/meetings/protocol";
 import { continuationFromRecord } from "../../features/meetings/resume";
 import { NETWORK, quiet, times, world, type How, type Stop, type World } from "./stopWorld";
 
@@ -83,6 +84,9 @@ async function oneWholeNote(place: World, stop: Stop | undefined, phrases: reado
   const notes = place.said();
   const wrong: string[] = [];
   const { records } = app.controller.getSnapshot();
+  // Nothing is owed any more, so saving may stop when Meetings is turned off.
+  const waiting = Object.entries(meetingsWaiting(records)).filter(([, ids]) => ids.length > 0);
+  if (waiting.length > 0) wrong.push(`still waiting: ${JSON.stringify(waiting)}`);
   if (notes.length !== (kept.length > 0 ? 1 : 0)) wrong.push(`${notes.length} notes`);
   for (const phrase of phrases) {
     const count = notes.reduce((sum, { text }) => sum + times(text, phrase), 0);

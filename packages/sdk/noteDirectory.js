@@ -73,6 +73,10 @@ export async function readFolderDirectory(folder, readPage) {
 
 // One physical level, including empty folders, ordering and visibility. A
 // table projection of note properties cannot stand in for the live file tree.
+//
+// `null` means no answer came (no network, or a host too old to be asked). A
+// built-in folder asked for by its default name may be answered as the folder
+// doing that job: `carriedFrom` is then the name asked for, `path` the real one.
 export async function readFolderListing(folder, send) {
   if (typeof folder !== "string" || folder.length > 1024 || folder.includes("\0") ||
       (folder && folder.split("/").some(part => !part || part === "." || part === ".."))) {
@@ -80,13 +84,13 @@ export async function readFolderListing(folder, send) {
   }
   const reply = await send({ folder });
   // Old gateways reject the folder selector on the manifest transport.
-  if (!reply || (reply.status === 400 && reply.body?.error === "invalid_request") ||
-      (reply.status === 409 && reply.body?.error === "not_object")) return null;
+  if (!reply || (reply.status === 400 && reply.body?.error === "invalid_request")) return null;
   if (reply.status !== 200) throw new Error("folder_listing_refused");
   const page = reply.body;
-  const prefix = folder ? folder + "/" : "";
+  const at = folder && page?.carriedFrom === folder && page.path && normalizePath(page.path) === page.path ? page.path : folder;
+  const prefix = at ? at + "/" : "";
   const visibility = value => value === "team" || value === "private" || (typeof value === "string" && value.startsWith("@"));
-  if (page?.kind !== "listing" || page.path !== folder || page.manifestUsable !== true ||
+  if (page?.kind !== "listing" || page.path !== at || page.manifestUsable !== true ||
       !visibility(page.folderDefault) || typeof page.truncated !== "boolean" ||
       !Array.isArray(page.entries) || page.entries.length > 5000 || !page.entries.every(row =>
         (row?.kind === "file" || row?.kind === "folder") && typeof row.name === "string" &&

@@ -8,11 +8,12 @@ import { ELSEWHERE, ELSEWHERE_INDEX } from "./moveLinks.js";
 import { ReadLimit } from "./readLimit.js";
 
 /** Raise it when what is kept for a note changes. Existing workspaces then read their notes again, in steps. */
-const SHAPE = 1;
+const SHAPE = 2;
 /** Characters of a value kept. The whole value is compared after (noteQuery.js). */
 const KEPT = 200;
-/** Notes one value finds at most. More, and the folder is read as before. */
+/** Notes one value finds at most. More, and the folder is read as before. Asked of the whole workspace there is no folder to read, so more are looked at. */
 const MOST = 500;
+const MOST_ANYWHERE = 2_000;
 /** Notes one ask reads, and rows it writes, while the values are first kept: the ask shares a budget with every list. */
 const STEP_NOTES = 512;
 const STEP_WRITES = 600;
@@ -66,7 +67,8 @@ export function noteValues(sql, columns) {
   /** Read one note of the index again. A note that can't be read stays findable, by every question. Rows written. */
   function reread(row, apply) {
     let json = Number(row.whole) === 1 ? row.props : UNTOLD;
-    if (row.etag !== row.parsed) {
+    // Facts that didn't fit name no properties, so the note is read for them, once for each version.
+    if (row.etag !== row.parsed || json === UNTOLD) {
       try {
         apply(row.key);
         return 4;
@@ -121,11 +123,16 @@ export function noteValues(sql, columns) {
   /** Where the notes that may hold this value are now, `[{path, noteId}]`, or null where the folder has to be read. Nobody's access is looked at here. */
   function find(folder, field, value, apply) {
     if (!columns.includes(field) || !filled(apply)) return null;
+    // Asked of the whole workspace, a note kept elsewhere is in no index either, as in every workspace index.
     // A note here whose text is kept elsewhere is in no index, and a read of the folder says so.
-    if (sql.exec(`SELECT 1 FROM ws_rows INDEXED BY ws_rows_elsewhere WHERE ${ELSEWHERE} AND path >= ? AND path < ? LIMIT 1`, folder + "/", folder + "0").toArray().length) return null;
-    const keys = sql.exec(`SELECT key FROM (SELECT key FROM ws_note_values WHERE field = ? AND value = ? LIMIT ${MOST + 1})
-      UNION SELECT key FROM (SELECT key FROM ws_note_values WHERE field = '' AND value = '' LIMIT ${MOST + 1})`, field, kept(value)).toArray();
-    if (keys.length > MOST) return null;
+    if (folder !== null && sql.exec(`SELECT 1 FROM ws_rows INDEXED BY ws_rows_elsewhere WHERE ${ELSEWHERE} AND path >= ? AND path < ? LIMIT 1`, folder + "/", folder + "0").toArray().length) return null;
+    const most = folder === null ? MOST_ANYWHERE : MOST;
+    const keys = sql.exec(`SELECT key FROM (SELECT key FROM ws_note_values WHERE field = ? AND value = ? LIMIT ${most + 1})
+      UNION SELECT key FROM (SELECT key FROM ws_note_values WHERE field = '' AND value = '' LIMIT ${most + 1})`, field, kept(value)).toArray();
+    if (keys.length > most) {
+      if (folder === null) throw new ReadLimit("folder_too_large");
+      return null;
+    }
     // A note's row names its key, or only its ID: `notes/<id>.md`.
     return sql.exec(`SELECT r.path, r.note_id AS noteId FROM json_each(?1) k CROSS JOIN ws_rows r INDEXED BY ws_search_rows_key
         ON r.storage_key = k.value WHERE r.gone = 0 AND r.kind = 'file'

@@ -15,6 +15,7 @@
 import { TEX_TABLES } from "../texStore/objects.js";
 import { PERSON_TEX_KEY } from "./changeLog.js";
 import { hasTable } from "./hasTable.js";
+import { AWAY_TABLE, isAway } from "./texAway.js";
 import { WorkspaceRowRefused } from "./rows.js";
 import { searchServeConfigured } from "../searchSplitFlags.js";
 
@@ -151,6 +152,7 @@ export function searchOutbox(sql) {
 
   let ready = false;
   let texReady = false;
+  let awayReady = false;
 
   const ensure = () => {
     if (!ready) {
@@ -164,6 +166,11 @@ export function searchOutbox(sql) {
     if (!texReady && hasTable(sql, TEX_TABLES.objects)) {
       for (const statement of textTriggers(TEX_TABLES.objects, 1)) sql.exec(statement);
       texReady = true;
+    }
+    // Tex notes that live in Tex's own object are followed in the list kept of them.
+    if (texReady && !awayReady && isAway(sql)) {
+      for (const statement of textTriggers(AWAY_TABLE, 1)) sql.exec(statement);
+      awayReady = true;
     }
   };
 

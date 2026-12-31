@@ -143,7 +143,7 @@ export function fakeGateway(
     calls.push(route);
     if (offlineCalls > 0) {
       offlineCalls -= 1;
-      throw new MeetingGatewayError(ERRORS.unavailable, "Your context could not be reached.");
+      throw new MeetingGatewayError(ERRORS.unavailable, "Your workspace could not be reached.");
     }
     if (queuedFailure !== null) {
       const failure = queuedFailure;

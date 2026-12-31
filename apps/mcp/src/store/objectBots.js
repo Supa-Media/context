@@ -133,6 +133,17 @@ export function objectFirstBots(options) {
         return null;
       }
     },
+    /** The CSV files apps declared with rows left out, in files this reader may open: `[{path, state, bad}]`, or null where unserved. */
+    async sheetsFlagged() {
+      if (typeof client.form?.flagged !== "function") return null;
+      try {
+        const answer = await client.form.flagged({ ...judged });
+        return answer?.served === true && Array.isArray(answer.files) ? answer.files : null;
+      } catch (error) {
+        log("workspace_object_bots_failed", { workspaceId, error: error?.name ?? "Error" });
+        return null;
+      }
+    },
     /** Of lifecycle owner names, the ones that reach no inbox (`lifecycleAsks.js` `unreached`), or null where unserved. */
     async lifecycleUnreached(names) {
       if (typeof client.lifecycle?.unreached !== "function") return null;

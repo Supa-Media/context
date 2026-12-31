@@ -29,9 +29,7 @@ import {
   pass,
   rowAt,
   runPass,
-  tester,
-  user,
-  type Chain,
+  tester, type Chain,
   type T,
 } from "./noteIds.helpers";
 import type { Store } from "./noteIds.helpers";

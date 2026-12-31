@@ -155,12 +155,10 @@ mod tests {
     /// Linux, and a Mac has no `timeout`.
     #[cfg(target_os = "linux")]
     fn prepared(home: &Path, repos: &str, setup: &str) -> String {
-        use std::os::unix::fs::PermissionsExt;
         let bin = home.join("bin");
         std::fs::create_dir_all(&bin).unwrap();
         let git = "#!/bin/sh\necho \"$*\" >> $HOME/asked\nfor to; do :; done\nmkdir -p $to; case \"$*\" in *acme/site.git*) echo hello > $to/file;; *) exit 128;; esac\n";
-        std::fs::write(bin.join("git"), git).unwrap();
-        std::fs::set_permissions(bin.join("git"), PermissionsExt::from_mode(0o755)).unwrap();
+        crate::test_programs::write_program(&bin.join("git"), git, 0o755);
         let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap());
         let ended = std::process::Command::new("bash")
             .args(["-c", PREPARE])

@@ -4,16 +4,9 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "vitest";
 import { internal } from "../../_generated/api";
 import { hashToken } from "../../functions/lib/crypto";
+import { MAX_RATE_LIMIT_WINDOW_MS, RATE_LIMIT_RETENTION_MS } from "../../functions/lib/rateLimit";
+import { gatewayPost, setupTest } from "../fixtures.helpers";
 import {
-  MAX_RATE_LIMIT_WINDOW_MS,
-  RATE_LIMIT_RETENTION_MS,
-} from "../../functions/lib/rateLimit";
-import {
-  gatewayPost,
-  setupTest,
-} from "../fixtures.helpers";
-import {
-  token,
   ACCESS_A,
   REFRESH_A,
   CLIENT_A,

@@ -39,7 +39,8 @@ before a deploy:
 
 - tests past precheck's caps (100 gateway, 150 mobile, 60 Convex files), and
   tests that depend on a file by a computed path;
-- lint, and the size of the web app's first load;
+- lint of files the change doesn't touch, and the size of the web app's first
+  load;
 - the iPhone and Android bundles, the Mac app starting, the Messages extension,
   and the editor and plugin sandbox in Safari's engine;
 - the edge and email Workers, the desktop app, the CLI, the machine runner and
@@ -50,6 +51,10 @@ types, so a wrong type in a Convex test (#1887) passed the merge check, turned
 main red and held every deploy after it. It adds no wait to a check that has
 main's saved result, because the tests beside it take longer
 (`scripts/precheck-convex.mjs`; `precheck-tests.test.mjs` fails if it is dropped).
+
+Lint left the list on 2026-12-31, after unused names turned main red twice in one
+night (#2729, #2912). `pnpm check` lints the app files a change touches, a few seconds,
+and the whole app only when the lint setup changed (`scripts/precheck-lint.mjs`).
 
 So main is sometimes red, and the answer is to undo the merge. The red run lists
 the merges since the last green one. Nothing deploys until main is green again.

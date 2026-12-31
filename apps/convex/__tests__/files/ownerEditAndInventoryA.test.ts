@@ -1,19 +1,11 @@
 import { describe, expect, test, vi } from "vitest";
 import { isLogicalDeleteMarker } from "../../../mcp/src/store/logicalDelete.js";
 import { api } from "../../_generated/api";
-import {
-  asUser,
-  captureError,
-  errorCode,
-} from "../fixtures.helpers";
-import {
-  Fixture,
-  fixture,
-  share,
-  errorShape,
-  danglingWorkspaceId,
-} from "./fixtures.helpers";
+import { asUser, captureError, errorCode } from "../fixtures.helpers";
+import { Fixture, fixture, share, errorShape, danglingWorkspaceId } from "./fixtures.helpers";
 import { bodyAtPath } from "./keyedNotes.helpers";
+import { readNoteAs } from "../readNoteAs.helpers";
+import { listFolderAs } from "../listing.helpers";
 
 describe("an owner can edit their context", { timeout: 60_000 }, () => {
   test("migrates only reserved system objects and leaves notes untouched", async () => {
@@ -160,7 +152,7 @@ describe("an owner can edit their context", { timeout: 60_000 }, () => {
 
   test("lists a folder", async () => {
     const f = await fixture();
-    const listing = await asUser(f.t, f.owner).action(api.functions.files.listFiles, {
+    const listing = await listFolderAs(asUser(f.t, f.owner), {
       workspaceId: f.workspaceId,
       path: "",
     });
@@ -174,7 +166,7 @@ describe("an owner can edit their context", { timeout: 60_000 }, () => {
 
   test("reads a note and gets an etag to save against", async () => {
     const f = await fixture();
-    const file = await asUser(f.t, f.owner).action(api.functions.files.readNote, {
+    const file = await readNoteAs(asUser(f.t, f.owner), {
       workspaceId: f.workspaceId,
       path: "1-projects/shared.md",
     });
@@ -182,7 +174,7 @@ describe("an owner can edit their context", { timeout: 60_000 }, () => {
     expect(file.etag).toBeTruthy();
   });
 
-  test("creates, renames, duplicates and archives", async () => {
+  test("creates and duplicates", async () => {
     const f = await fixture();
     const as = asUser(f.t, f.owner);
 
@@ -191,23 +183,13 @@ describe("an owner can edit their context", { timeout: 60_000 }, () => {
       path: "1-projects/new.md",
       text: "# New\n",
     });
-    await as.action(api.functions.files.moveEntry, {
-      workspaceId: f.workspaceId,
-      from: "1-projects/new.md",
-      to: "1-projects/renamed.md",
-    });
     const duplicated = await as.action(api.functions.files.duplicateEntry, {
       workspaceId: f.workspaceId,
-      path: "1-projects/renamed.md",
+      path: "1-projects/new.md",
     });
-    expect(duplicated.to).toBe("1-projects/renamed copy.md");
+    expect(duplicated.to).toBe("1-projects/new copy.md");
 
-    const archived = await as.action(api.functions.files.archiveEntry, {
-      workspaceId: f.workspaceId,
-      path: "1-projects/renamed.md",
-    });
-    expect(archived.to).toMatch(/^archive\//);
-    expect(await bodyAtPath(f, archived.to)).toBe("# New\n");
+    expect(await bodyAtPath(f, duplicated.to)).toBe("# New\n");
   });
 
   test("creates a folder", async () => {
@@ -238,7 +220,7 @@ describe("an owner can edit their context", { timeout: 60_000 }, () => {
     await share(f);
     const reader = asUser(f.t, f.reader);
     expect(
-      await reader.action(api.functions.files.readNote, { workspaceId: f.workspaceId, path: "1-projects/shared.md" }),
+      await readNoteAs(reader, { workspaceId: f.workspaceId, path: "1-projects/shared.md" }),
     ).toMatchObject({ path: "1-projects/shared.md" });
     const result = await asUser(f.t, f.owner).action(
       api.functions.files.setNoteVisibility,
@@ -251,7 +233,7 @@ describe("an owner can edit their context", { timeout: 60_000 }, () => {
     expect(result.exception).toBe(true);
     // The rule is read where a member's access is decided: the member no longer reads the note.
     await expect(
-      reader.action(api.functions.files.readNote, { workspaceId: f.workspaceId, path: "1-projects/shared.md" }),
+      readNoteAs(reader, { workspaceId: f.workspaceId, path: "1-projects/shared.md" }),
     ).rejects.toThrow();
   });
 });

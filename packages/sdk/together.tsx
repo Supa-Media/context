@@ -10,8 +10,8 @@
 import { Component, createContext, Suspense, useContext, useEffect, useState, type ComponentType, type ReactElement, type ReactNode } from "react";
 import offeredByApps from "./offered.json";
 import { appOf, currentName, type Offered } from "./offers.js";
-import type { NoteQueryInput, NoteRow, PropertyCondition } from "./data";
-import { createAsker, INVALID, questionKey, type Answer, type AskMany } from "./togetherAsk";
+import type { NoteRow, PropertyCondition } from "./data";
+import { createAsker, INVALID, questionKey, type Answer, type AskMany, type Question } from "./togetherAsk";
 
 /** The note a page is on. All that one app tells another. */
 export type FromNote = Readonly<{ path: string; noteId?: string }>;
@@ -86,19 +86,29 @@ function Shown({ part, name, what, otherwise, draw }: { part: TogetherFault["par
   );
 }
 
-/** The rows one question finds: null while it is asked, and a page or an error after. */
-function useAnswer(host: TogetherHost | null, folder: string | null, key: string | null, onError: (why: string) => void): Answer | null {
+/** How often a workspace that isn't ready is asked again, and how long is left between. */
+const WAITS = 10;
+const WAIT_MS = 3_000;
+
+/**
+ * The rows one question finds: null while it is asked, and a page or an error after. `folder` is where a change asks
+ * again. Undefined for an index, whose notes may be anywhere: a change to a row it shows does, and "anything may have".
+ */
+function useAnswer(host: TogetherHost | null, folder: string | undefined, key: string | null, onError: (why: string) => void): Answer | null {
   const [held, setHeld] = useState<{ data: TogetherData; key: string; answer: Answer } | null>(null);
   const data = host?.data;
   useEffect(() => {
-    if (!data || folder === null || key === null) return undefined;
+    if (!data || key === null) return undefined;
     if (key === INVALID) {
       onError("invalid_question");
       return undefined;
     }
     let live = true;
+    let shown: readonly string[] = [];
     let asking = false;
     let again = false;
+    let waits = 0;
+    let waiting: ReturnType<typeof setTimeout> | undefined;
     // One at a time: however often the folder changes meanwhile, it is asked once more after.
     const read = async () => {
       if (asking) {
@@ -106,13 +116,22 @@ function useAnswer(host: TogetherHost | null, folder: string | null, key: string
         return;
       }
       asking = true;
+      clearTimeout(waiting);
       do {
         again = false;
         const answer = await askerOf(data)(key);
         if (!live) return;
         const why = "error" in answer ? answer.error : null;
+        // The workspace is still keeping its notes by value, further on with each ask. No answer yet, and no fault.
+        if (why === "retry_query" && waits < WAITS) {
+          waits += 1;
+          waiting = setTimeout(() => void read(), WAIT_MS);
+          break;
+        }
+        waits = 0;
         // Nobody could say, so what is drawn stays. Any other error may mean the rows are no longer the reader's.
         const unsaid = why === "offline" || why === "note_query_unavailable";
+        if (!unsaid) shown = "page" in answer ? answer.page.rows.map((row) => row.path) : [];
         setHeld((held) => (unsaid && held?.data === data && held.key === key ? held : { data, key, answer }));
         // Nothing on the reader's device names what they may not see.
         if (why !== null && why !== "refused" && why !== "offline") onError(why);
@@ -121,10 +140,11 @@ function useAnswer(host: TogetherHost | null, folder: string | null, key: string
     };
     void read();
     const stop = data.subscribe((paths) => {
-      if (paths === null || paths.some((path) => path.startsWith(`${folder}/`))) void read();
+      if (paths === null || paths.some((path) => (folder === undefined ? shown.includes(path) : path.startsWith(`${folder}/`)))) void read();
     });
     return () => {
       live = false;
+      clearTimeout(waiting);
       stop();
     };
     // `onError` only reports. A new one is no reason to ask again.
@@ -143,23 +163,45 @@ function valueAs(type: { list?: boolean } | undefined, value: string | string[] 
 
 type FolderJob<List extends Offered> = keyof List["folders"] & string;
 type ActionName<List extends Offered> = keyof List["actions"] & string;
-type Columns<List extends Offered, Job extends FolderJob<List>> = List["folders"][Job]["columns"];
-type Column<List extends Offered, Job extends FolderJob<List>> = keyof Columns<List, Job> & string;
-type Filter<List extends Offered, Job extends FolderJob<List>> = {
+type IndexName<List extends Offered> = keyof List["indexes"] & string;
+/** Where a list's rows are: a folder by its job, or an app's index by its public name, which has a dot. */
+type Source<List extends Offered> = FolderJob<List> | IndexName<List>;
+type Columns<List extends Offered, At extends Source<List>> = (List["folders"] & List["indexes"])[At]["columns"];
+type Column<List extends Offered, Job extends Source<List>> = keyof Columns<List, Job> & string;
+type Filter<List extends Offered, Job extends Source<List>> = {
   [Name in Column<List, Job>]: Columns<List, Job>[Name] extends { filter: boolean } ? Name : never;
 }[Column<List, Job>];
 /** What finds a list's rows: the exact value of a column its app offers as a filter, and any other condition beside it. */
-type Where<List extends Offered, Job extends FolderJob<List>> =
+type Where<List extends Offered, Job extends Source<List>> =
   { readonly [Key in Column<List, Job>]?: PropertyCondition } &
   { [Name in Filter<List, Job>]: { readonly [Key in Name]: string | undefined } }[Filter<List, Job>];
 type ValueOf<Type> = Type extends { list: boolean } ? readonly string[] : string;
 
-/** A row of another app's folder: only the columns asked for, each missing where the note has none. */
-export type OfferedRow<List extends Offered, Job extends FolderJob<List>, Name extends Column<List, Job>> = Readonly<{
+/** A row of another app's: only the columns asked for, each missing where the note has none. */
+export type OfferedRow<List extends Offered, Job extends Source<List>, Name extends Column<List, Job>> = Readonly<{
   noteId: string;
   path: string;
   properties: { readonly [Key in Name]?: ValueOf<Columns<List, Job>[Key]> };
 }>;
+
+/** What a list asks of the rows of `At`, and draws. */
+type RowsAsked<List extends Offered, At extends Source<List>, Name extends Column<List, At>> = {
+  /**
+   * Never everything there: a list on every page must cost what it shows. A value that is undefined, such as the ID
+   * of a note with none, matches nothing.
+   */
+  where: Where<List, At>;
+  /** One column. */
+  sort?: { readonly [Key in Column<List, At>]?: "asc" | "desc" };
+  select: readonly Name[];
+  limit: number;
+  /** `more` says the rows were cut at the limit. */
+  children: (rows: readonly OfferedRow<List, At, Name>[], more: boolean) => ReactNode;
+  otherwise?: ReactNode;
+};
+/** Where its rows are: `folder` by its job, or `index` by its public name. */
+type From<List extends Offered, At extends Source<List>> =
+  At extends FolderJob<List> ? { folder: At; index?: never } : { index: At; folder?: never };
 
 /** The three parts for one list of offers. Apps import the ones made for `offered.json`, below. A test makes its own. */
 export function createParts<const List extends Offered>(offered: List) {
@@ -174,36 +216,27 @@ export function createParts<const List extends Offered>(offered: List) {
     return <Shown part="folder" name={job} what={path} otherwise={otherwise} draw={() => (typeof children === "function" ? children(path) : children)} />;
   }
 
-  /** The matching rows of that folder, drawn only when there are some. Needs no app on. */
-  function IfRows<Job extends FolderJob<List>, const Name extends Column<List, Job>>({ folder: job, where, sort, select, limit, children, otherwise = null }: {
-    folder: Job;
-    /**
-     * Never the whole folder: a list on every page must cost what it shows. A value that is undefined, such as the ID
-     * of a note with none, matches nothing.
-     */
-    where: Where<List, Job>;
-    /** One column. */
-    sort?: { readonly [Key in Column<List, Job>]?: "asc" | "desc" };
-    select: readonly Name[];
-    limit: number;
-    /** `more` says the rows were cut at the limit. */
-    children: (rows: readonly OfferedRow<List, Job, Name>[], more: boolean) => ReactNode;
-    otherwise?: ReactNode;
-  }): ReactElement | null {
+  /**
+   * The matching rows, drawn only when there are some. A folder's need no app on. An app's index is its own, so its notes,
+   * whichever folder they are in, are found only while that app is on.
+   */
+  function IfRows<At extends Source<List>, const Name extends Column<List, At>>({ folder: job, index, where, sort, select, limit, children, otherwise = null }:
+    From<List, At> & RowsAsked<List, At, Name>): ReactElement | null {
     const host = useContext(Host);
-    const folder = host?.folder(job) ?? null;
-    const key = folder === null ? null
-      : questionKey({ folder, select, limit, where, ...(sort ? { sort } : {}) } as NoteQueryInput);
-    const answer = useAnswer(host, folder, key, (why) => host?.onFault({ part: "rows", name: job, why }));
+    const name: string = (index ?? job)!;
+    const folder = job === undefined ? null : (host?.folder(job) ?? null);
+    const from = index === undefined ? folder && { folder } : host?.appOn(appOf(index)) ? { offer: index } : null;
+    const key = from && questionKey({ ...from, select, limit, where, ...(sort ? { sort } : {}) } as Question);
+    const answer = useAnswer(host, folder ?? undefined, key, (why) => host?.onFault({ part: "rows", name, why }));
     if (key && answer === null) return null;
     if (answer === null || !("page" in answer) || answer.page.rows.length === 0) return <>{otherwise}</>;
-    const columns = offered.folders[job]?.columns ?? {};
+    const columns = (index === undefined ? offered.folders[name] : offered.indexes[name])?.columns ?? {};
     const rowOf = ({ noteId, path, properties }: NoteRow) => ({
       noteId, path,
-      properties: Object.fromEntries(select.map((name) => [name, valueAs(columns[name], properties[name])]).filter(([, value]) => value !== undefined)),
-    }) as OfferedRow<List, Job, Name>;
+      properties: Object.fromEntries(select.map((column) => [column, valueAs(columns[column], properties[column])]).filter(([, value]) => value !== undefined)),
+    }) as OfferedRow<List, At, Name>;
     const { rows, nextCursor } = answer.page;
-    return <Shown part="rows" name={job} what={answer} otherwise={otherwise} draw={() => children(rows.map(rowOf), nextCursor !== null)} />;
+    return <Shown part="rows" name={name} what={answer} otherwise={otherwise} draw={() => children(rows.map(rowOf), nextCursor !== null)} />;
   }
 
   /** Another app's button, drawn only where that app is on and the reader may use it. The page says where it goes and which note it is on. */

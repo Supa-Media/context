@@ -11,7 +11,6 @@ import { afterEach, describe, expect, test } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { type JevCtx, withJev } from "../functions/lib/jev/client";
-import { JEV_FEATURES } from "../functions/lib/jev/features";
 import { addModelUsage, costMicroUsd, estimateTokens, utcDay } from "../functions/lib/jev/meter";
 import { CLEF_MODEL, GLM_MODEL } from "../functions/lib/jev/models";
 import type { JevTransport } from "../functions/lib/jev/worker";

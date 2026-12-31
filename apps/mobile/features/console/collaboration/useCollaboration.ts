@@ -25,7 +25,7 @@ export interface UseCollaborationOptions {
   editable: boolean;
   enabled?: boolean;
   onText: (text: string) => void;
-  onState?: (state: { text: string; etag: string | null; status: DurableStatus; pending: number; unsynced?: Unsynced; recovery?: { baseline: string; desired: string; baseEtag?: string | null }; legacyAdopted?: { path: string; text: string; baseEtag: string } }) => void;
+  onState?: (state: { text: string; etag: string | null; status: DurableStatus; pending: number; unsynced?: Unsynced; refusal?: string; recovery?: { baseline: string; desired: string; baseEtag?: string | null }; legacyAdopted?: { path: string; text: string; baseEtag: string } }) => void;
   /** `take` gives the controller typing that still goes to the old save path, until the page is drawn with this one. */
   onOwned?: (path: string, owned: boolean, take?: (text: string) => void) => void;
   /**
@@ -80,7 +80,8 @@ export const SYNC_REFUSED =
   "Sync isn't available right now. Your words are saved on this device and will sync when it's back.";
 
 /** What the note's foot says about its sync, or nothing where the save state says it all. */
-function syncMessage(state: Pick<DurableCollaboration, "status" | "recovery" | "unsynced">): string | undefined {
+function syncMessage(state: Pick<DurableCollaboration, "status" | "recovery" | "unsynced" | "refusal">): string | undefined {
+  if (state.refusal !== undefined) return state.refusal;
   if (state.unsynced === "revoked") return statusMessage("revoked");
   if (state.unsynced === "refused" && state.status !== "storing") return SYNC_REFUSED;
   // An offline draft typed here is not one to review: it says where it is, like any edit.
@@ -223,6 +224,7 @@ export function useCollaboration(options: UseCollaborationOptions): DurableColla
           text: nextState.text,
           revision: next?.state.revision ?? "",
           ...(nextState.unsynced === undefined ? {} : { unsynced: nextState.unsynced }),
+          ...(nextState.refusal === undefined ? {} : { refusal: nextState.refusal }),
           ...(nextState.recovery === undefined ? {} : { recovery: nextState.recovery }),
           ...(nextState.legacyAdopted === undefined ? {} : { legacyAdopted: nextState.legacyAdopted }),
           onUpdate: (documentId, update) => next.applyLocalUpdate(documentId, update),
@@ -238,6 +240,7 @@ export function useCollaboration(options: UseCollaborationOptions): DurableColla
           status: nextState.status,
           pending: nextState.pending,
           ...(nextState.unsynced === undefined ? {} : { unsynced: nextState.unsynced }),
+          ...(nextState.refusal === undefined ? {} : { refusal: nextState.refusal }),
           ...(nextState.recovery === undefined ? {} : { recovery: nextState.recovery }),
           ...(nextState.legacyAdopted === undefined ? {} : { legacyAdopted: nextState.legacyAdopted }),
         });
