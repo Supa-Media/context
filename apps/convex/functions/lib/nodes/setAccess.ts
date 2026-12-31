@@ -453,18 +453,58 @@ export async function writeRowAccess(ctx: MutationCtx, write: RowAccessWrite): P
 export async function narrowRowsForMoves(
   ctx: MutationCtx,
   workspaceId: Id<"workspaces">,
-  moves: readonly { from: string; to: string }[],
+  moves: readonly { from: string; to: string; carry?: boolean }[],
   mover: { owner: boolean; names: ReadonlySet<string> },
 ): Promise<MoveRefusal | null> {
+  let rows: Awaited<ReturnType<typeof scanAccessRows>> | null = null;
   let judged: (ReturnType<typeof renderAccess> & { lists: { token: string; grantees: Grantee[] }[] }) | null = null;
-  for (const { from, to } of moves) {
-    if (judged === null) {
-      const rows = await scanAccessRows(ctx, workspaceId);
+  let dirty = false;
+  for (const { from, to, carry } of moves) {
+    if (judged === null || rows === null) {
+      rows = await scanAccessRows(ctx, workspaceId);
       judged = { ...renderAccess(rows, "member"), lists: rows.map((row) => ({ token: row.noteId, grantees: row.grantees })) };
     }
     const { rules, overrides, lists } = judged;
     const was = effectiveVisibility(from, rules, overrides);
     const there = visibilityOf(to, rules);
+    if (carry === true) {
+      // A hidden row carried by a whole-folder archive keeps the access it had under a folder left behind, with its
+      // own copy written before the move. Not a permission question: its mover never chose it, and nobody gains or
+      // loses access (`pinCarriedAccess` in the workspace object's `accessMove.js` does the same).
+      if (was === there || was === "team" || there === "private") continue;
+      const row = await nodeAt(ctx.db, workspaceId, from);
+      if (row === null) continue;
+      // Its own setting (base or list) already travels with the row's id; only a row that inherited one needs a copy.
+      if (row.access !== undefined || rows.some((entry) => entry.path === from && entry.kind === row.kind)) continue;
+      const deciding = rows
+        .filter((entry) => entry.kind === "folder" && (entry.path === from || from.startsWith(`${entry.path}/`)) &&
+          ((entry.base !== undefined && entry.base !== "team") || entry.grantees.length > 0))
+        .sort((a, b) => b.path.length - a.path.length)[0];
+      if (deciding === undefined) continue;
+      await ctx.db.patch(row._id, { access: { base: "private" } });
+      if (deciding.grantees.length > 0) {
+        const source = await nodeAt(ctx.db, workspaceId, deciding.path);
+        if (source !== null) {
+          const grants = await ctx.db.query("nodeAccess").withIndex("by_node", (q) => q.eq("nodeId", source._id)).take(MAX_GRANTEES);
+          for (const grant of grants) {
+            await ctx.db.insert("nodeAccess", {
+              workspaceId,
+              nodeId: row._id,
+              granteeKind: grant.granteeKind,
+              ...(grant.granteeUserId === undefined ? {} : { granteeUserId: grant.granteeUserId }),
+              ...(grant.granteeGroupId === undefined ? {} : { granteeGroupId: grant.granteeGroupId }),
+              ...(grant.granteeEmail === undefined ? {} : { granteeEmail: grant.granteeEmail }),
+              role: grant.role,
+              ...(grant.grantedBy === undefined ? {} : { grantedBy: grant.grantedBy }),
+              at: grant.at,
+              source: "owner",
+            });
+          }
+        }
+      }
+      dirty = true;
+      continue;
+    }
     const outcome = moveOutcome(was, there, lists, mover);
     if (outcome === null) continue;
     const row = await nodeAt(ctx.db, workspaceId, from);
@@ -473,8 +513,10 @@ export async function narrowRowsForMoves(
     // The first row that needs it stops the rest, so nothing has been written.
     if (outcome !== "narrow") return outcome;
     await ctx.db.patch(row._id, { access: { base: "private" } });
-    await refreshSnapshot(ctx, workspaceId);
+    dirty = true;
     judged = null;
+    rows = null;
   }
+  if (dirty) await refreshSnapshot(ctx, workspaceId);
   return null;
 }

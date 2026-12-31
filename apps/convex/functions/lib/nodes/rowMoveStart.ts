@@ -113,6 +113,8 @@ interface RowMoveArgs {
   handOut?: boolean;
   /** A folder move carries hidden items too (`files.whole-folder-moves`). */
   wholeFolder?: boolean;
+  /** An archive merge's internal carry of a row the caller cannot see (`archivePath`); never set by a client call. */
+  allowHiddenSources?: boolean;
 }
 
 export async function startRowMove(ctx: ActionCtx, args: RowMoveArgs): Promise<MoveResult | null> {
@@ -147,7 +149,8 @@ export async function startRowMove(ctx: ActionCtx, args: RowMoveArgs): Promise<M
   if (planned.unkeyed) throw refusal("unkeyed", to, true);
 
   if (state.invalid) throw new FileOpError("PRIVACY_MANIFEST_INVALID", "The privacy rules could not be read; the move was not made.");
-  if (!canSee(from, clearance.scope, state.rules, state.overrides, clearance.names)) throw notFound();
+  const rootSeen = canSee(from, clearance.scope, state.rules, state.overrides, clearance.names);
+  if (!rootSeen && args.allowHiddenSources !== true) throw notFound();
   // A folder with something in it this caller cannot see cannot move as one: the row move takes all of it.
   // The refusal says nothing of what is hidden, so it does not show that anything is. Plumbing (a dot
   // segment, such as a mail pass's attachment list) is hidden from every caller alike, so it hides nothing
@@ -172,7 +175,14 @@ export async function startRowMove(ctx: ActionCtx, args: RowMoveArgs): Promise<M
   // In rows mode the rows are the truth and the rules are not carried: a folder that would widen keeps its
   // narrowing on its own row, which the move then carries (`narrowMove`). The file's own rules are left alone.
   if (rowsTruth) {
-    const refused = await ctx.runMutation(internal.functions.nodesAccess.narrowMove, { workspaceId, from, to, owner: clearance.scope === "private", names: [...clearance.names] });
+    const refused = await ctx.runMutation(internal.functions.nodesAccess.narrowMove, {
+      workspaceId,
+      from,
+      to,
+      owner: clearance.scope === "private",
+      names: [...clearance.names],
+      ...(!rootSeen && args.allowHiddenSources === true ? { carry: true } : {}),
+    });
     if (refused !== null) throw narrowingRefusal(refused);
   }
   const carried = rowsTruth

@@ -18,6 +18,7 @@ import { ConvexError, v } from "convex/values";
 import { internalQuery } from "../_generated/server";
 import { internalMutation } from "./lib/rowWatch/mutations";
 import { ROW_MOVE_MAX, applyRowMove, subtreeOf } from "./lib/nodes/rowMove";
+import { refreshSnapshotAfterMove } from "./lib/nodes/accessBackfill";
 import { ROW_MOVE_LEASE_MS, ROW_MOVE_SETTLE_MS, drawnMoves, moveRowPage, overlapsRowMove, rowMoveOf } from "./lib/nodes/rowMoveChunks";
 import { internal } from "../_generated/api";
 import { folderJobsOf } from "./lib/nodes/folderJobs";
@@ -177,8 +178,6 @@ export const rowMoveBatch = internalMutation({
     moves: v.array(batchMoveValidator),
     privacyEtag: v.union(v.string(), v.null()),
     now: v.number(),
-    /** An archive merge: one transaction lands every planned move, over the caller cap too (`rowMoveBatch.ts`). */
-    uncapped: v.optional(v.boolean()),
   },
   returns: v.array(
     v.object({
@@ -188,7 +187,7 @@ export const rowMoveBatch = internalMutation({
       etag: v.optional(v.string()),
     }),
   ),
-  handler: async (ctx, { workspaceId, moves, privacyEtag: handed, now, uncapped }) => {
+  handler: async (ctx, { workspaceId, moves, privacyEtag: handed, now }) => {
     const moved = [];
     let total = 0;
     // The first move is held to the version the caller was handed. What changes the rules after it is this batch's
@@ -203,14 +202,17 @@ export const rowMoveBatch = internalMutation({
         privacyChecked: index > 0,
         ...(move.expectedEtag === undefined ? {} : { expectedEtag: move.expectedEtag }),
         ...(move.plannedFiles === undefined ? {} : { plannedFiles: move.plannedFiles }),
-        ...(uncapped === true ? { maxRows: Number.MAX_SAFE_INTEGER, wholeFolder: true } : {}),
         now,
+        skipAccessRefresh: true,
       });
       if (!answer.ok) throw new ConvexError({ batchRefusal: true, index, reason: answer.reason });
       total += move.countedRows ?? answer.rows;
-      if (uncapped !== true && total > ROW_MOVE_MAX) throw new ConvexError({ batchRefusal: true, index, reason: "too_large" });
+      if (total > ROW_MOVE_MAX) throw new ConvexError({ batchRefusal: true, index, reason: "too_large" });
       moved.push({ from: move.from, to: move.to, rows: answer.rows, ...(answer.etag === undefined ? {} : { etag: answer.etag }) });
     }
+    // One snapshot refresh for the whole batch: a full row scan only when a moved path carries access, else one
+    // version bump (the scan per move was the largest read a batch of moves made).
+    await refreshSnapshotAfterMove(ctx, workspaceId, moves.flatMap((move) => [move.from, move.to]));
     return moved;
   },
 });

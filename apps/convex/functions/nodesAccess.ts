@@ -339,14 +339,15 @@ const moveRefusalValidator = v.union(v.literal("MOVE_NOT_ALLOWED"), v.literal("M
  * The code when the caller may not make the move (`moveOutcome`): refused, with nothing written.
  */
 export const narrowMove = internalMutation({
-  args: { workspaceId: v.id("workspaces"), from: v.string(), to: v.string(), owner: v.boolean(), names: v.array(v.string()) },
+  args: { workspaceId: v.id("workspaces"), from: v.string(), to: v.string(), owner: v.boolean(), names: v.array(v.string()), carry: v.optional(v.boolean()) },
   returns: moveRefusalValidator,
-  handler: async (ctx, { workspaceId, from, to, owner, names }): Promise<MoveRefusal | null> => await narrowRowsForMoves(ctx, workspaceId, [{ from, to }], { owner, names: new Set(names) }),
+  handler: async (ctx, { workspaceId, from, to, owner, names, carry }): Promise<MoveRefusal | null> =>
+    await narrowRowsForMoves(ctx, workspaceId, [{ from, to, ...(carry === true ? { carry: true } : {}) }], { owner, names: new Set(names) }),
 });
 
 /** `narrowMove` for every move of a batch in one transaction (`lib/nodes/rowMoveBatch.ts`). */
 export const narrowMoves = internalMutation({
-  args: { workspaceId: v.id("workspaces"), moves: v.array(v.object({ from: v.string(), to: v.string() })), owner: v.boolean(), names: v.array(v.string()) },
+  args: { workspaceId: v.id("workspaces"), moves: v.array(v.object({ from: v.string(), to: v.string(), carry: v.optional(v.boolean()) })), owner: v.boolean(), names: v.array(v.string()) },
   returns: moveRefusalValidator,
   handler: async (ctx, { workspaceId, moves, owner, names }): Promise<MoveRefusal | null> => await narrowRowsForMoves(ctx, workspaceId, moves, { owner, names: new Set(names) }),
 });

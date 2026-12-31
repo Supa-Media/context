@@ -28,7 +28,8 @@ import { canSee, visibilityOf } from "../privacy";
 import { archiveRoot, archiveRoots, insideArchive } from "../archiveRoots";
 import { type Clearance, clearanceOf } from "../clearance";
 import { type FileStore } from "./store";
-import { assertNotProtectedFolder } from "./nameTwins";
+import { assertNoNameTwin, assertNotProtectedFolder } from "./nameTwins";
+import { assertWritablePath } from "./writing";
 import { fileInTree, treeJobs } from "./treeChecks";
 import { FileOpError, notFound } from "./errors";
 import { mayLandIn } from "./moveRules";
@@ -74,7 +75,7 @@ type ArchiveMoveBatch = (
   moves: readonly { from: string; to: string; expectedEtag?: string }[],
   clearance: Clearance,
   now: number,
-  options: { wholeFolder?: boolean; fallbackWhenLarge?: boolean },
+  options: { wholeFolder?: boolean },
 ) => Promise<MoveResult[]>;
 
 /** The `n`th numbered name after `path` (`notes (2).md`), as `numberedName` spells it. */
@@ -237,9 +238,28 @@ export async function archivePath(
       if (error instanceof FileOpError && isMoveRefusal(error.code)) return new FileOpError(error.code, ARCHIVE_REFUSALS[error.code]);
       return error;
     };
-    // Every move lands in one transaction, all or nothing; the batch is capped only for caller-called batches.
-    // A single move still over the storage cap is made whole by the same mutation, which counts it against the
-    // caller's visible rows and carries hidden rows in the same transaction, so no half of a merge can commit.
+    // Every move the whole-folder merge plans is judged as `movePath` judges one, before anything moves: a writable
+    // path, not a protected folder, not into or over itself, and no case twin or role twin beside its destination.
+    // A refusal is the same whether or not an item is hidden from the caller.
+    try {
+      for (const { from, to } of planned) {
+        const src = requirePath(from);
+        const dst = requirePath(to);
+        assertWritablePath(src);
+        assertWritablePath(dst);
+        await assertNotProtectedFolder(store, src, options.clearance, "move");
+        if (src === dst || dst.startsWith(`${src}/`) || src.startsWith(`${dst}/`)) {
+          throw new FileOpError("PATH_INVALID", "A folder cannot be moved into, onto or over itself.");
+        }
+        await assertNoNameTwin(store, dst, options.clearance, "folder", src);
+      }
+    } catch (error) {
+      throw refusalOf(error);
+    }
+    // Small moves land in one transaction under the batch cap, all or nothing; a merge over the cap refuses
+    // `FOLDER_TOO_LARGE` before writing anything. A single move whose own subtree is over the cap goes through the
+    // paged move (`startRowMove`) so it stays inside Convex's transaction limits; hidden rows do not change the
+    // caller's limit decision.
     let made: MoveResult[];
     try {
       made = await batch(
@@ -250,7 +270,7 @@ export async function archivePath(
         })),
         options.clearance,
         options.now,
-        { wholeFolder: true, fallbackWhenLarge: true },
+        { wholeFolder: true },
       );
     } catch (error) {
       throw refusalOf(error);

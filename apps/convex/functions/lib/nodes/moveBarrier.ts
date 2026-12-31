@@ -183,7 +183,8 @@ export function attachQueueMove(
     enumerable: false,
     configurable: true,
   });
-  // An archive merge that carries hidden rows (`files.whole-folder-moves`): every move in one mutation, all or nothing.
+  // An archive merge that carries hidden rows (`files.whole-folder-moves`): small moves in one bounded mutation, all
+  // or nothing, and an over-cap move through the paged path (`rowMoveBatch.ts`).
   Object.defineProperty(store, "queueMoveBatch", {
     value: async (moves: readonly { from: string; to: string; expectedEtag?: string }[], clearance: ReturnType<typeof clearanceOf>, now: number, options: { wholeFolder?: boolean; fallbackWhenLarge?: boolean } = {}) => {
       const made = await startRowMoveBatch(ctx, {

@@ -10,6 +10,9 @@
  *
  * What each move does is `moveOutcome` (`../privacy/landing.js`). One its mover may not make answers `refused`, the
  * code, with nothing written.
+ *
+ * `pinCarriedAccess(ctx, moves)` is the hidden carry's counterpart: a hidden row moved out from under a folder left
+ * behind keeps its inherited setting as its own record, without a mover-permission check (the mover never chose it).
  */
 
 import { effectiveVisibility, PrivacyOverrides, visibilityOf } from "../privacy/engine.js";
@@ -59,6 +62,55 @@ export function narrowForMoves(ctx, moves, { owner = true, names = new Set() } =
     if (outcome !== "narrow") return { ready: true, refused: outcome, change: null };
     version ??= Math.max(ctx.now, set.version + 1);
     ctx.access.writeRecord({ token, kind: row.kind, path: row.path, base: "private", grantees: held?.grantees ?? [] }, version);
+    pinned.push({ rowId: row.id, base: "private" });
+    rules = null;
+  }
+  if (pinned.length === 0) return { ready: true, change: null };
+  keepRules(ctx, version);
+  return { ready: true, version, change: { op: "narrowBases", record: { rows: pinned, baseVersion: set.version, version }, objectAt: version } };
+}
+
+/**
+ * Pin the access a carried hidden row inherited from an ancestor left behind (`files.whole-folder-moves`): a hidden
+ * row moved out from under a private folder into a visible one keeps its own copy of the deciding folder's setting
+ * on its own record, before the move, so the move (and the mirror) carries it. Unlike `narrowForMoves`, this is not
+ * a permission decision: a whole-folder archive carries hidden rows as they are, and the mover never chose them.
+ */
+export function pinCarriedAccess(ctx, moves) {
+  const set = judgingSet(ctx);
+  if (set === null) return { ready: false, change: null };
+  let rules = null;
+  let lasting = null;
+  let version = null;
+  const pinned = [];
+  for (const { from, to } of moves) {
+    if (rules === null) {
+      const member = ctx.access.memberRules(ctx.now);
+      rules = judged(member.rules);
+      lasting = member.lasting === member.rules ? rules : judged(member.lasting);
+    }
+    const was = effectiveVisibility(from, rules.folders, rules.overrides);
+    const there = visibilityOf(to, lasting.folders);
+    if (was === there || was === "team" || there === "private") continue;
+    const row = ctx.rows.byPath(from);
+    if (row === null) continue;
+    const token = row.noteId ?? row.id;
+    const held = set.rows.find((record) => record.token === token && record.kind === row.kind) ?? null;
+    // Its own setting already travels with its record (by token); only a row that inherited one needs a copy.
+    if (held !== null && (held.base !== null || held.grantees.length > 0)) continue;
+    let deciding = null;
+    for (const record of set.rows) {
+      if (record.kind !== "folder") continue;
+      if (record.path !== from && !from.startsWith(`${record.path}/`)) continue;
+      if (!(record.base === "private" || (record.base !== "team" && record.grantees.length > 0))) continue;
+      if (deciding === null || record.path.length > deciding.path.length) deciding = record;
+    }
+    if (deciding === null) continue;
+    version ??= Math.max(ctx.now, set.version + 1);
+    ctx.access.writeRecord(
+      { token, kind: row.kind, path: row.path, base: deciding.base === "team" ? "private" : deciding.base, grantees: deciding.grantees },
+      version,
+    );
     pinned.push({ rowId: row.id, base: "private" });
     rules = null;
   }

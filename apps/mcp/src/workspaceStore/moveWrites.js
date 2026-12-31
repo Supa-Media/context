@@ -26,7 +26,7 @@
  */
 
 import { judgingSet, keepRules, WAIT_FOR_MIRROR } from "./accessWrite.js";
-import { narrowForMoves } from "./accessMove.js";
+import { narrowForMoves, pinCarriedAccess } from "./accessMove.js";
 import { auditOf, judgeOf, refused, treeChange } from "./treeWrites.js";
 import { OLD_COPIES_ROOT, treeOps } from "./treeOps.js";
 import { WriteBatchStopped, WriteOpRefused } from "./writeRefusal.js";
@@ -249,13 +249,17 @@ function carryChild(ctx, body, from, to, ops) {
   const checked = ops.move({ ...asked, check: true });
   if (!checked.ok) return refused(checked);
   if (deferred(ctx, ops, { from, to, trash: false, rows: checked.rows })) return answerOnly("DEFER");
+  // A hidden row that inherited its setting from an ancestor left behind keeps its own copy on its record, so the
+  // move into a visible folder never widens it.
+  const pinned = pinCarriedAccess(ctx, [{ from, to }]);
+  if (!pinned.ready) return answerOnly("DEFER");
   const result = ops.move(asked);
   if (!result.ok) throw new WriteOpRefused(`the carry refused after its check: ${result.reason}`);
   keepRules(ctx, ctx.access.set().version);
   const change = treeChange(result.moved, result.folders, result.removed, null, false);
   return {
     answer: { ok: true, from, to, count: result.count, at: result.moved.at, files: result.files },
-    changes: [change],
+    changes: pinned.change === null ? [change] : [pinned.change, change],
     narrows: WAIT_FOR_MIRROR,
     rules: true,
   };

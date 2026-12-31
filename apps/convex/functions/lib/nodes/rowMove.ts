@@ -40,7 +40,7 @@ import { folderChain, nameOf } from "./table";
 import { type Rules, audiencesNow, mirrorRules } from "./log";
 import { underHiddenRoot } from "../fileOps/store";
 import { isPlumbing } from "../privacy";
-import { refreshSnapshot } from "./accessBackfill";
+import { refreshSnapshotAfterMove } from "./accessBackfill";
 import { MAIN_ROLES, type MainRole, jobOfName } from "@context/shared/src/folderRoles.cjs";
 import { claimJobBeforeMove, jobOfRow, roleForNewFolder } from "./folderJobs";
 import { followFolderSettings } from "./settingsFollow";
@@ -187,6 +187,8 @@ export async function applyRowMove(
      * clearance. Absent, a folder over the cap is refused `too_large` (a batch, which must land whole).
      */
     chunk?: { scope: "private" | "team"; grantedNames: string[] };
+    /** A batch refreshes the access snapshot once after its last move (`nodeRowMoves.rowMoveBatch`). */
+    skipAccessRefresh?: boolean;
   },
 ): Promise<RowMoveAnswer> {
   const { workspaceId: ws, from, to, now } = args;
@@ -280,7 +282,7 @@ export async function applyRowMove(
   await freshenMeaningAfterActivity(ctx, ws);
   // The rows moved and the rules moved with them, so the access rows follow. A tombstone a rule named at the
   // destination (`nodes.access`) was replaced above; the row now holding its name takes the rule's access here.
-  await refreshSnapshot(ctx, ws);
+  if (args.skipAccessRefresh !== true) await refreshSnapshotAfterMove(ctx, ws, [from, to]);
 
   return {
     ok: true,

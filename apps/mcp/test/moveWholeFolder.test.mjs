@@ -257,6 +257,41 @@ test("a visible note inside a hidden folder merges into the archive folder and i
   assert.equal(audit[0].files, 2);
 });
 
+test("a hidden note inheriting private from a hidden folder keeps its access when merged into a visible archive folder", async () => {
+  const { store } = objectStore();
+  const N0 = "0190aaaa-0000-7000-8000-0000000000d3";
+  const SECRET_HIDDEN = "0190aaaa-0000-7000-8000-0000000000d4";
+  store.rows.put([
+    { id: "row-secret", path: "projects/pack/secret", kind: "folder", at: 1 },
+    { id: "row-secret-n0", noteId: N0, path: "projects/pack/secret/n0.md", kind: "file", storageKey: "notes/n0.md", etag: "e-n0", at: 1 },
+    { id: "row-secret-hidden", noteId: SECRET_HIDDEN, path: "projects/pack/secret/hidden.md", kind: "file", storageKey: "notes/sh.md", etag: "e-sh", at: 1 },
+    { id: "row-arch-secret", path: "archive/projects/pack/secret", kind: "folder", at: 1 },
+  ]);
+  // The hidden note has no access record of its own: it inherits the secret folder's private setting.
+  const set = setOf(5, [
+    ...SET_ROWS,
+    { token: "row-secret", kind: "folder", path: "projects/pack/secret", base: "private", grantees: [] },
+    { token: N0, kind: "file", path: "projects/pack/secret/n0.md", base: "team", grantees: [] },
+  ]);
+  await push(store, set);
+
+  const answer = await (await callMove(store, {
+    from: "projects/pack",
+    archive: { root: "archive", roots: ["archive"], merge: true },
+    ...TEAM,
+    wholeFolder: true,
+  })).json();
+
+  assert.equal(answer.ok, true, JSON.stringify(answer));
+  assert.equal(pathOf(store, "row-secret-n0"), "archive/projects/pack/secret/n0.md");
+  assert.equal(pathOf(store, "row-secret-hidden"), "archive/projects/pack/secret/hidden.md");
+  // The hidden note carries its own private record now that its folder stayed behind.
+  const after = store.access.set();
+  const live = store.access.liveOf();
+  const member = rendered(after.rows.map((row) => ({ ...row, path: live(row) ?? row.path })), "member", after.version);
+  assert.ok(member.notes.some((note) => note.path === "archive/projects/pack/secret/hidden.md" && note.visibility === "private"));
+});
+
 test("a folder holding only a hidden folder with a visible note merges into the archive folder and counts it", async () => {
   const { store, mirror } = objectStore();
   const N1 = "0190aaaa-0000-7000-8000-0000000000e1";

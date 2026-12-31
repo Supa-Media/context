@@ -5,6 +5,9 @@
 import { describe, expect, test } from "vitest";
 import { internal } from "../../_generated/api";
 import { archivePath } from "../../functions/lib/fileOps/archiving";
+import { accessRowsOf } from "../../functions/lib/nodes/accessRows";
+import { renderAccess } from "../../functions/lib/nodes/rowAccess";
+import { canSee } from "../../functions/lib/privacy";
 import { attachQueueMove } from "../../functions/lib/nodes/moveBarrier";
 import { attachTreeListing } from "../../functions/lib/nodes/treeNames";
 import { startRowMove } from "../../functions/lib/nodes/rowMoveStart";
@@ -173,20 +176,33 @@ describe("an archive merge carrying hidden rows", () => {
     expect(await liveAt(f, "9-archive/1-projects/pack/vault/n500.md")).toBe(true);
   });
 
-  test("a clean folder over 500 rows still merges into Archive, as the old one-by-one merge did", async () => {
+  test("a clean folder over 500 rows archives to a free Archive name through the paged move", async () => {
+    const f = await keyedFixture();
+    await withArchiveFolder(f);
+    await bigFolder(f, "1-projects/pack", 501, 1000);
+    const archive = archiveIn(f);
+
+    const made = await archive("1-projects/pack");
+
+    expect(made.to).toBe("9-archive/1-projects/pack");
+    expect(made.queued).toBe(501);
+    expect(await liveAt(f, "9-archive/1-projects/pack/n0.md")).toBe(true);
+    expect(await liveAt(f, "9-archive/1-projects/pack/n500.md")).toBe(true);
+    expect(await liveAt(f, "1-projects/pack")).toBe(false);
+  });
+
+  test("a clean merge over the batch cap refuses explicitly and changes nothing", async () => {
     const f = await keyedFixture();
     await withArchiveFolder(f);
     await bigFolder(f, "1-projects/pack", 501, 1000);
     await bigFolder(f, "9-archive/1-projects/pack", 1, 3000);
     const archive = archiveIn(f);
+    const before = await treeOf(f);
 
-    const made = await archive("1-projects/pack");
-
-    expect(made.paths.length).toBe(501);
-    expect(made.queued).toBe(501);
-    expect(await liveAt(f, "9-archive/1-projects/pack/n0 (2).md")).toBe(true);
-    expect(await liveAt(f, "9-archive/1-projects/pack/n500.md")).toBe(true);
-    expect(await liveAt(f, "1-projects/pack")).toBe(false);
+    // One mutation cannot land 501 separate moves within Convex's transaction budget: the whole merge refuses,
+    // as the same folder with hidden items does.
+    await expect(archive("1-projects/pack")).rejects.toMatchObject({ code: "FOLDER_TOO_LARGE" });
+    expect(await treeOf(f)).toEqual(before);
   });
 
   test("a paged whole-folder move counts visible notes inside a subfolder it cannot list", async () => {
@@ -398,5 +414,77 @@ describe("an archive merge carrying hidden rows", () => {
     })).rejects.toMatchObject({ code: "CONFLICT", message: "That folder cannot move in one step." });
     expect(await liveAt(f, "3-resources/moved/h0.md")).toBe(false);
     expect(await liveAt(f, "1-projects/pack/h0.md")).toBe(true);
+  });
+
+  test("a hidden note inheriting private from a hidden folder keeps its access when merged into a visible archive folder", async () => {
+    const f = await keyedFixture();
+    await withArchiveFolder(f);
+    await bigFolder(f, "1-projects/pack", 0, 1000);
+    await childFolder(f, "1-projects/pack/secret", 0, 2000);
+    await childFiles(f, "1-projects/pack/secret", 1, "vis", 2100);
+    await childFiles(f, "1-projects/pack/secret", 1, "hidden", 2200);
+    await bigFolder(f, "9-archive/1-projects/pack", 0, 3000);
+    await childFolder(f, "9-archive/1-projects/pack/secret", 0, 3100);
+    await setFolderVisibility(f.store, { path: "1-projects/pack/secret", visibility: "private" });
+    await setVisibility(f.store, { path: "1-projects/pack/secret/vis0.md", visibility: "team" });
+    await setFolderVisibility(f.store, { path: "9-archive", visibility: "team" });
+    const access = (path: string, kind: "folder" | "note", tier: "private" | "team") =>
+      f.t.mutation(internal.functions.nodesAccess.consoleAccess, { workspaceId: f.ws, actorUserId: f.ownerId, path, kind, tier });
+    await access("1-projects/pack/secret", "folder", "private");
+    await access("1-projects/pack/secret/vis0.md", "note", "team");
+    await access("9-archive", "folder", "team");
+    const archive = archiveIn(f);
+
+    const made = await archive("1-projects/pack");
+
+    expect(made.to).toBe("9-archive/1-projects/pack/secret/vis0.md");
+    expect(made.queued).toBe(1);
+    expect(await liveAt(f, "9-archive/1-projects/pack/secret/hidden0.md")).toBe(true);
+    const rows = await f.t.run(async (ctx) => await accessRowsOf(ctx, f.ws));
+    const judged = renderAccess(rows, "member");
+    expect(canSee("9-archive/1-projects/pack/secret/hidden0.md", "team", judged.rules, judged.overrides, new Set())).toBe(false);
+    expect(canSee("9-archive/1-projects/pack/secret/hidden0.md", "private", judged.rules, judged.overrides, new Set())).toBe(true);
+    expect(canSee("9-archive/1-projects/pack/secret/vis0.md", "team", judged.rules, judged.overrides, new Set())).toBe(true);
+  });
+
+  test("a whole-folder archive refuses a destination case twin before anything moves", async () => {
+    const f = await keyedFixture();
+    await withArchiveFolder(f);
+    await bigFolder(f, "1-projects/pack", 1, 1000);
+    await bigFolder(f, "9-archive/1-projects/pack", 0, 3000);
+    await childFiles(f, "9-archive/1-projects/pack", 1, "N", 3100);
+    const archive = archiveIn(f);
+    const before = await treeOf(f);
+
+    await expect(archive("1-projects/pack")).rejects.toMatchObject({ code: "DESTINATION_EXISTS" });
+    expect(await treeOf(f)).toEqual(before);
+  });
+
+  test("a whole-folder archive refuses one of the Inbox's own folders before anything moves", async () => {
+    const f = await keyedFixture();
+    await withArchiveFolder(f);
+    await f.t.run(async (ctx) => {
+      await ctx.db.insert("nodes", { workspaceId: f.ws, noteId: NOTE_ID(8800), path: "inbox", name: "inbox", kind: "folder", role: "inbox", observedAt: 1 });
+      await ctx.db.insert("nodes", { workspaceId: f.ws, noteId: NOTE_ID(8801), path: "inbox/email", name: "email", kind: "folder", observedAt: 1 });
+    });
+    await setFolderVisibility(f.store, { path: "inbox/email", visibility: "team" });
+    const archive = archiveIn(f);
+
+    await expect(archive("inbox/email")).rejects.toMatchObject({ code: "PATH_INVALID" });
+    expect(await liveAt(f, "inbox/email")).toBe(true);
+    expect(await liveAt(f, "9-archive/inbox/email")).toBe(false);
+  });
+
+  test("a whole-folder archive refuses a plumbing path before anything moves", async () => {
+    const f = await keyedFixture();
+    await withArchiveFolder(f);
+    await bigFolder(f, "1-projects/pack", 1, 1000);
+    await childFiles(f, "1-projects/pack", 1, ".dot", 1100);
+    await bigFolder(f, "9-archive/1-projects/pack", 0, 3000);
+    const archive = archiveIn(f);
+    const before = await treeOf(f);
+
+    await expect(archive("1-projects/pack")).rejects.toMatchObject({ code: "PATH_INVALID" });
+    expect(await treeOf(f)).toEqual(before);
   });
 });
