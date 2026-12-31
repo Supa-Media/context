@@ -4,8 +4,7 @@
  * - **The workspace's object serves its tree** (`objectServes`, learned from the live tree's socket): the
  *   `files.listFiles` action only. Its barrier lists the folder in the object (`lib/nodes/treeReads.ts`
  *   `oneFolder`, `objectTreeStore.ts` `objectFolderListing`), so nothing reads Convex's `nodes` copy for it. That
- *   copy is what the off-Convex project stops writing (`files.tree-copy-stopped`), and a reader left on it would
- *   list a stale folder once the copy stops.
+ *   copy is no longer written, so a reader left on it would list a stale folder.
  * - **Otherwise** (not switched over yet, or not known yet: the socket has not spoken): the Convex tree query
  *   (`nodesListing.listFolder`) first, as before, and the action when the query answers `null` or fails. The
  *   query answers `null` for a workspace on its object (`objectHomeNow`), so the first load of one, before its

@@ -16,3 +16,4 @@ export const noteBindings = {};
 export const objectBindings = Object.freeze([]);
 export const queryBindings = {};
 export const saveBindings = {};
+export const sheetFolders = {};

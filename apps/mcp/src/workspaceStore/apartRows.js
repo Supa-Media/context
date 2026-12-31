@@ -17,7 +17,7 @@ import { hasTable } from "./hasTable.js";
 
 const SCHEMA = `CREATE TABLE IF NOT EXISTS ws_apart (id TEXT PRIMARY KEY, path TEXT NOT NULL, here TEXT NOT NULL, stopped INTEGER NOT NULL, at INTEGER NOT NULL)`;
 
-/** The control plane's word for a change it leaves to this object (`treeCopyStop.ts` `TREE_COPY_STOPPED`). */
+/** The control plane's word for a change it leaves to this object (`gatewayRoutes/rowsMirror.ts` `COPY_STOPPED`). */
 const STOPPED = "stopped";
 /** How far the control plane's clock may run ahead of this object's, as a mark allows (`marks.js`). */
 const CLOCK_MARGIN_MS = 2000;
@@ -156,7 +156,7 @@ export function apartRows(sql) {
           if (taken) placed(id, to);
         }
         if (taken) for (const { id, path } of change.record?.folders ?? []) {
-          // One it had elsewhere is moved there, with what is in it (`mirrorTree.ts` `writeFolder`).
+          // One it had elsewhere is moved there, with what is in it.
           const held = recordOf(id);
           if (held !== null && held.path !== path) {
             forget(id);

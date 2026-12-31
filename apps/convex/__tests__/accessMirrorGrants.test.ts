@@ -81,7 +81,7 @@ describe("a removed member's grants where the notes live in the object", () => {
     expect((await scheduled(t)).some((name) => name.includes("accessMirrorGrants"))).toBe(true);
   });
 
-  test("the object's ok is the drop: Convex is left to the object's change, which comes back through the mirror", async () => {
+  test("the object's ok is the drop: Convex takes nothing out itself", async () => {
     const { t, owner, shared, member } = await world("object");
     const { client, calls } = dropper({ ok: true, version: 5, dropped: 1 });
     expect(await dropInObject(runner(t), { workspaceId: shared, userId: member, actorUserId: owner, actorRole: "owner" }, client)).toBe("object");
@@ -121,7 +121,7 @@ describe("a removed member's grants where the notes live in the object", () => {
 });
 
 describe("changes to one person's grants, sent in the order they were made", () => {
-  /** The object itself (`apps/mcp`), its changes sent through the mirror's route one at a time. */
+  /** The object itself (`apps/mcp`), the changes it sends taken by the control plane's route one at a time. */
   async function leaving() {
     // The pushes Convex schedules for the object are not run here.
     vi.useFakeTimers();
@@ -143,21 +143,19 @@ describe("changes to one person's grants, sent in the order they were made", () 
     };
     const ask = (over: object = {}, to: GranteeDropper = client) => dropInObject(runner(t), { workspaceId: shared, userId: member, actorUserId: owner, actorRole: "owner", ...over }, to);
     const leave = () => ask();
-    /** Everything queued, sent: how many grants the person has in Convex after each change. */
+    /** Everything queued, answered: the ops the object sent, none of which writes a grant in Convex. */
     const send = async () => {
-      const after: [string, number][] = [];
+      const ops: string[] = [];
       const done = await flushMirror(o.store as never, async (_workspace: string, changes: { seq: number; op: string }[]) => {
-        const applied: number[] = [];
-        for (const change of changes) {
-          const answer = await t.action(async (ctx) => (await gatewayRowsMirrorHandler(ctx, { workspaceId: shared, changes: [change] })).json());
-          expect(answer).toEqual({ applied: [change.seq], skipped: [] });
-          applied.push(change.seq);
-          after.push([change.op, (await grants(t, shared, member)).length]);
-        }
-        return { applied, skipped: [] };
+        const held = await grants(t, shared, member);
+        const answer = await t.action(async (ctx) => (await gatewayRowsMirrorHandler(ctx, { workspaceId: shared, changes })).json());
+        expect(answer).toEqual({ applied: [], skipped: changes.map(({ seq }) => ({ seq, reason: "stopped" })) });
+        expect(await grants(t, shared, member)).toEqual(held);
+        ops.push(...changes.map((change) => change.op));
+        return answer;
       }, () => {});
       expect(done).toEqual({ done: true });
-      return after;
+      return ops;
     };
     return { t, owner, shared, member, answers, ask, leave, send };
   }
@@ -170,7 +168,7 @@ describe("changes to one person's grants, sent in the order they were made", () 
     const [next] = await again(t);
     expect(next).toMatchObject({ userId: member, tries: 1 });
     expect(await ask(next)).toBe("convex");
-    expect((await send()).at(-1)).toEqual(["dropGrantee", 0]);
+    expect(await send()).toEqual(["dropGrantee"]);
     expect(await grants(t, shared, member)).toEqual([]);
     expect(await again(t)).toHaveLength(1);
   });
@@ -180,9 +178,7 @@ describe("changes to one person's grants, sent in the order they were made", () 
     expect(await leave()).toBe("convex");
     expect(answers).toEqual([{ ok: false, code: "NOT_READY" }]);
     expect(await grants(t, shared, member)).toEqual([]);
-    const after = await send();
-    expect(after).toContainEqual(["access", 1]);
-    expect(after.at(-1)).toEqual(["dropGrantee", 0]);
+    expect(await send()).toEqual(["dropGrantee"]);
     expect(await grants(t, shared, member)).toEqual([]);
     // The object is sent the access as Convex now has it.
     expect((await outbox(t)).some((entry) => entry.access === true)).toBe(true);

@@ -75,7 +75,7 @@ export const SCREENS: readonly Screen[] = [
       { name: "one being written", device: device([over("finalizing")]), says: ["Writing the summary…"] },
       { name: "one not saved", device: device([over("failed", { failureReason: "it timed out." })]), says: ["Not saved yet"] },
       { name: "more than fit", device: device(), notes: Array.from({ length: 51 }, (_, n) => listed(`Meeting ${n}`, n + 1)), says: ["Meeting 49", "Show more"], lacks: ["Meeting 50"] },
-      { name: "only another account's", device: device([], { foreignIds: ["mtg_4444444444444444444"] }), says: [], lacks: ["No meetings yet"] },
+      { name: "only one recording in another tab", device: device([], { foreignIds: ["mtg_4444444444444444444"] }), says: [], lacks: ["No meetings yet"] },
       { name: "some this device can't read", device: device([], { unreadable: 2 }), notes: HARBOR, says: ["2 meetings on this device could not be read."] },
     ],
   },

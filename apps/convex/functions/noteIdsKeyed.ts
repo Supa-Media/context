@@ -192,7 +192,7 @@ export const recordKeyed = internalMutation({
   handler: async (ctx, args) => await recordKeyedRow(ctx, args),
 });
 
-export type RecordKeyedArgs = {
+type RecordKeyedArgs = {
   workspaceId: Id<"workspaces">;
   path: string;
   key: string;
@@ -201,8 +201,7 @@ export type RecordKeyedArgs = {
   at: number;
 };
 
-/** `recordKeyed`'s body, run with the same ctx by another mutation (`objectRowsMirror.ts`). */
-export async function recordKeyedRow(
+async function recordKeyedRow(
   ctx: MutationCtx,
   { workspaceId, path: asked, key, etag, size, at }: RecordKeyedArgs,
 ): Promise<boolean> {

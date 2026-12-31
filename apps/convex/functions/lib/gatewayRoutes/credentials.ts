@@ -81,8 +81,7 @@ export async function gatewayBindingHandler(
   ]);
   if (opened === null) return json({ binding: null });
   // The gateway already holds this reader's rules from the workspace object (`apps/mcp/src/store/objectBinding.js`):
-  // where the workspace is on its object and `files.privacy-from-object` is on for it, they are not rendered here
-  // again (SUPA-93, `docs/decisions/storage-and-credentials/privacy-from-the-object.md`). Any other value is absent.
+  // where the workspace is on its object, they are not rendered here again (SUPA-93, `docs/decisions/storage-and-credentials/privacy-from-the-object.md`). Any other value is absent.
   const privacyFromObject = body?.privacyFromObject === true;
   // The workspace's access rules, rendered from its rows for this reader (`nodesPrivacy.ts`). Absent only when
   // they cannot be read, and the gateway then fails closed. The workspace is the one the grant opened, never one
@@ -91,7 +90,7 @@ export async function gatewayBindingHandler(
     ctx
       .runQuery(internal.functions.nodesPrivacy.authority, {
         workspaceId: opened.binding.workspaceId as Id<"workspaces">,
-        // Stopped tree copy: answer null so the route sends no rules (SUPA-93).
+        // On its object: the rules are the object's, so the route sends none (SUPA-93).
         failWhenCopyStopped: true as const,
         // A pin reader holds the rows as a guest sees them (`lib/pinnedReaders.ts`), so every read the gateway
         // judges by these rules, listing and search included, gives them the notes open to All Context users only.

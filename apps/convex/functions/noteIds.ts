@@ -153,10 +153,9 @@ export const recordCopy = internalMutation({
   handler: async (ctx, args) => await recordCopyRow(ctx, args),
 });
 
-export type RecordCopyArgs = { workspaceId: Id<"workspaces">; path: string; key: string; etag: string; keyEtag?: string };
+type RecordCopyArgs = { workspaceId: Id<"workspaces">; path: string; key: string; etag: string; keyEtag?: string };
 
-/** `recordCopy`'s body, run with the same ctx by another mutation (`objectRowsMirror.ts`). */
-export async function recordCopyRow(ctx: MutationCtx, { workspaceId, path, key, etag, keyEtag }: RecordCopyArgs): Promise<boolean> {
+async function recordCopyRow(ctx: MutationCtx, { workspaceId, path, key, etag, keyEtag }: RecordCopyArgs): Promise<boolean> {
   const row = await nodeAt(ctx.db, workspaceId, path);
   if (row === null || row.kind !== "file" || row.goneAt !== undefined || row.noteId === undefined) return false;
   // A row the flip keyed after the gateway's lookup: its path write was mirrored to the key, which is now the row's

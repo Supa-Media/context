@@ -29,7 +29,7 @@
  *   and "a plain folder in the trash…".
  *   any one test in `gone` but the empty token, which no row has → "which recorded folder still speaks…" fails.
  *   a recorded folder that is gone taken as standing → "a note of a top folder with no setting…" fails.
- *   the private setting queued after the move → "…goes to the control plane ahead of its move" fails.
+ *   the private setting queued after the move → "…is queued ahead of its move" fails.
  *   the people named on it dropped as it is made private → "…keeps the people named on it" fails.
  *   the records left when the trash is erased → "erasing the trash…" fails.
  *   a note's own setting not looked at → "a note shared with the team in a held folder…" fails.
@@ -38,7 +38,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { flushMirror } from "../src/workspaceStore/mirrorFlush.js";
 import { judgeFor } from "../src/workspaceStore/serve.js";
 import { serveWrites } from "../src/workspaceStore/serveWrites.js";
 import { trashListPage } from "../src/workspaceStore/trashList.js";
@@ -307,18 +306,13 @@ test("a note of a top folder with no setting comes back held once that folder is
   await staysHeld(o, to, path);
 });
 
-test("the private setting of a restored note goes to the control plane ahead of its move", async () => {
+test("the private setting of a restored note is queued ahead of its move", async () => {
   const o = await withInner();
   const { to } = await trash(o, X);
   await trash(o, "areas/inner");
   await o.taken();
   assert.equal((await restore(o, OWNER, to, X)).ok, true);
-  const queued = [];
-  await flushMirror(o.store, async (_workspace, changes) => {
-    queued.push(...changes.map((change) => change.op));
-    return { applied: changes.map((change) => change.seq), skipped: [] };
-  }, () => {});
-  assert.deepEqual(queued, ["narrowBases", "tree"]);
+  assert.deepEqual(o.store.mirror.pending().map((item) => item.change.op), ["narrowBases", "tree"]);
 });
 
 test("a restored note made private keeps the people named on it", async () => {
