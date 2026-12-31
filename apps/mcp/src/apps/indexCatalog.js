@@ -17,7 +17,7 @@ export function compileIndexes(manifests) {
       indexes.set(key, Object.freeze({ ...index, selector }));
       // What other apps may ask of it (`offerQuestion.js`), by its public name.
       const offer = app.offers?.find(item => item.index === index.id);
-      if (offer) offered.set(indexName(app, index.id), Object.freeze({ selector, where: index.where, columns: Object.keys(offer.columns), filter: offer.filter }));
+      if (offer) offered.set(indexName(app, index.id), Object.freeze({ where: index.where, columns: Object.keys(offer.columns), filter: offer.filter }));
     }
   }
   // Every changed key can affect at most this many distinct posting lists.

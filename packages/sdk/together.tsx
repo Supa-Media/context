@@ -86,6 +86,10 @@ function Shown({ part, name, what, otherwise, draw }: { part: TogetherFault["par
   );
 }
 
+/** How often a workspace that isn't ready is asked again, and how long is left between. */
+const WAITS = 10;
+const WAIT_MS = 3_000;
+
 /**
  * The rows one question finds: null while it is asked, and a page or an error after. `folder` is where a change asks
  * again. Undefined for an index, whose notes may be anywhere: a change to a row it shows does, and "anything may have".
@@ -103,6 +107,8 @@ function useAnswer(host: TogetherHost | null, folder: string | undefined, key: s
     let shown: readonly string[] = [];
     let asking = false;
     let again = false;
+    let waits = 0;
+    let waiting: ReturnType<typeof setTimeout> | undefined;
     // One at a time: however often the folder changes meanwhile, it is asked once more after.
     const read = async () => {
       if (asking) {
@@ -110,11 +116,19 @@ function useAnswer(host: TogetherHost | null, folder: string | undefined, key: s
         return;
       }
       asking = true;
+      clearTimeout(waiting);
       do {
         again = false;
         const answer = await askerOf(data)(key);
         if (!live) return;
         const why = "error" in answer ? answer.error : null;
+        // The workspace is still keeping its notes by value, further on with each ask. No answer yet, and no fault.
+        if (why === "retry_query" && waits < WAITS) {
+          waits += 1;
+          waiting = setTimeout(() => void read(), WAIT_MS);
+          break;
+        }
+        waits = 0;
         // Nobody could say, so what is drawn stays. Any other error may mean the rows are no longer the reader's.
         const unsaid = why === "offline" || why === "note_query_unavailable";
         if (!unsaid) shown = "page" in answer ? answer.page.rows.map((row) => row.path) : [];
@@ -130,6 +144,7 @@ function useAnswer(host: TogetherHost | null, folder: string | undefined, key: s
     });
     return () => {
       live = false;
+      clearTimeout(waiting);
       stop();
     };
     // `onError` only reports. A new one is no reason to ask again.
@@ -186,8 +201,7 @@ type RowsAsked<List extends Offered, At extends Source<List>, Name extends Colum
 };
 /** Where its rows are: `folder` by its job, or `index` by its public name. */
 type From<List extends Offered, At extends Source<List>> =
-  | { folder: At & FolderJob<List>; index?: never }
-  | { index: At & IndexName<List>; folder?: never };
+  At extends FolderJob<List> ? { folder: At; index?: never } : { index: At; folder?: never };
 
 /** The three parts for one list of offers. Apps import the ones made for `offered.json`, below. A test makes its own. */
 export function createParts<const List extends Offered>(offered: List) {

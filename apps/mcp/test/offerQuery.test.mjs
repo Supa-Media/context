@@ -107,19 +107,32 @@ test("a note the reader may not see is never counted, named or titled", async ()
   assert.deepEqual(await w.ask(query, () => false), { served: true, matched: [], page: { kind: "noteQuery", rows: [], nextCursor: null } });
 });
 
-test("a value too many notes hold comes from the index's own list, the same rows", async () => {
-  const many = Array.from({ length: 501 }, (_, n) => [`plans/${n}.md`, note("type: plan\nrecipe: KIT-1")]);
-  const w = await world([...NOTES, ...many]);
-  assert.deepEqual(paths(await w.ask(QUERY, team)), ["2026/05/leeks.md", "kitchen/diary/peas.md", "2026/06/kale.md"]);
+test("other notes holding the value cost no row, up to a limit that is told", async () => {
+  // Too many properties to keep: found by its value all the same.
+  const wide = ["2026/07/wide.md", note("type: picking\nrecipe: KIT-1\nweight: 1\nextra: " + "e".repeat(33000), "Wide")];
+  const many = (count) => Array.from({ length: count }, (_, n) => [`plans/${n}.md`, note("type: plan\nrecipe: KIT-1")]);
+  const w = await world([...NOTES, wide, ...many(600)]);
+  assert.deepEqual(paths(await w.ask(QUERY, team)), ["2026/05/leeks.md", "kitchen/diary/peas.md", "2026/06/kale.md", "2026/07/wide.md"]);
+  assert.deepEqual(await (await world(many(2001))).ask(), { served: true, error: "folder_too_large" });
+});
+
+test("notes too large to keep whole, somewhere else, stop no question", async () => {
+  const links = Array.from({ length: 2100 }, (_, n) => `[[page ${n}]] ${"w".repeat(400)}`).join("\n");
+  const w = await world([...NOTES, ...Array.from({ length: 6 }, (_, n) => [`logs/${n}.md`, note("type: log") + links])]);
+  assert.equal((await w.ask(QUERY, team)).page.rows.length, 3);
+  assert.equal(w.sql.exec("SELECT 1 FROM ws_note_values WHERE field = ''").toArray().length, 0);
+});
+
+test("a blank title is a missing one", async () => {
+  const w = await world([["a.md", note("type: picking\nrecipe: KIT-1\ntitle:", "One")], ["b.md", note('type: picking\nrecipe: KIT-1\ntitle: ""', "Two")]]);
+  const { page } = await w.ask({ ...QUERY, sort: { title: "asc" } });
+  assert.deepEqual(page.rows.map((row) => row.properties.title), ["One", "Two"]);
 });
 
 test("until it can say for certain it asks to be asked again, and a note kept elsewhere stands in nobody's way", async () => {
   const w = await world([...NOTES, ...Array.from({ length: 1500 }, (_, n) => [`plans/${n}.md`, note("type: plan\nrecipe: P-" + n)])]);
   w.rows.put([{ id: "t", noteId: id(9000), path: "2026/tex.md", kind: "file", at: 9000, storageKey: "tex/person:p/notes/" + id(9000) + ".md" }]);
   assert.deepEqual(await w.once(), { served: true, error: "retry_query" });
-  assert.equal((await w.ask(QUERY, team)).page.rows.length, 3);
-  // From the values, not the index's own list, which a value's notes never need.
-  w.sql.exec("DELETE FROM ws_note_matches");
   assert.equal((await w.ask(QUERY, team)).page.rows.length, 3);
 });
 

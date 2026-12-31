@@ -98,7 +98,9 @@ are `IfFolder`, `IfRows` and `IfAction` (`packages/sdk/together.tsx`).
   app's, so it answers only while that app is on, and only for the columns
   offered. Over 240 made-up meetings in twelve folders, one project's five read
   128 rows, 175 after a save elsewhere, and a save costs what it did. The first
-  questions in a workspace fill the index: 15,333, 3,595, then 1,891 rows.
+  questions in a workspace fill the index: 15,333, 3,595, then 1,891 rows there,
+  and more of them in a larger one. The page draws nothing and asks again
+  meanwhile.
   `anywhere` in `noteQuery.js`, which skips the folder's own check, is set by the
   code that asks and can't be sent.
 - **A page's questions are not joined on the server.** Measured 2026-12-31 over

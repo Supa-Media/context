@@ -308,9 +308,51 @@ describe("what a page costs", () => {
     expect(at.textContent).toBe("South");
     expect(asked[1]!.inputs.map(({ where }) => where)).toEqual([{ recipe: { eq: "a" } }]);
     await asked[1]!.answer([{ error: "retry_query" }]);
-    await asked[2]!.answer([{ error: "retry_query" }]);
-    expect(asked).toHaveLength(3);
-    expect(onFault).toHaveBeenCalledWith({ part: "rows", name: "beds", why: "retry_query" });
+    jest.useFakeTimers({ doNotFake: ["queueMicrotask"] });
+    try {
+      await asked[2]!.answer([{ error: "retry_query" }]);
+      // A workspace still being got ready is no fault. It is asked again in a while, three times each.
+      expect(asked).toHaveLength(3);
+      for (let wait = 1; wait <= 10; wait += 1) {
+        await act(async () => void jest.advanceTimersByTime(2_999));
+        expect(asked).toHaveLength(3 * wait);
+        await act(async () => void jest.advanceTimersByTime(1));
+        expect(onFault).not.toHaveBeenCalled();
+        for (let tries = 0; tries < 3; tries += 1) await asked.at(-1)!.answer([{ error: "retry_query" }]);
+      }
+      await act(async () => void jest.advanceTimersByTime(60_000));
+      expect(asked).toHaveLength(33);
+      expect(onFault).toHaveBeenCalledWith({ part: "rows", name: "beds", why: "retry_query" });
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  test("rows stay while the workspace is got ready, and nothing is asked once the page is gone", async () => {
+    const { host, asked, changed, onFault } = garden();
+    const { at, show } = await draw(host, rows("a", "1"));
+    await asked[0]!.answer([page([BEDS[0]!])]);
+    jest.useFakeTimers({ doNotFake: ["queueMicrotask"] });
+    try {
+      await changed(null);
+      for (let tries = 0; tries < 3; tries += 1) await asked.at(-1)!.answer([{ error: "retry_query" }]);
+      expect(at.textContent).toBe("North");
+      // A change meanwhile asks at once, and once.
+      await changed(null);
+      expect(asked).toHaveLength(5);
+      await asked[4]!.answer([page([BEDS[1]!])]);
+      expect(at.textContent).toBe("South");
+      await act(async () => void jest.advanceTimersByTime(60_000));
+      expect(asked).toHaveLength(5);
+      await changed(null);
+      for (let tries = 0; tries < 3; tries += 1) await asked.at(-1)!.answer([{ error: "retry_query" }]);
+      await show(host, "gone");
+      await act(async () => void jest.advanceTimersByTime(60_000));
+      expect(asked).toHaveLength(8);
+      expect(onFault).not.toHaveBeenCalled();
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   test("a change is read once more, however many come while it is being read, and only in that folder", async () => {
@@ -391,6 +433,13 @@ export function compileOnly() {
       // @ts-expect-error A column that wasn't asked for.
       children: ([bed]) => bed!.properties.crops,
     }),
+    // As a page writes it, with nothing said about types, from a list with both.
+    IfRows({ folder: "beds", where: { recipe: "KIT-1" }, sort: { crops: "asc" }, select: ["crops"], limit: 1, children: ([bed]) => bed!.properties.crops!.join() }),
+    IfRows({ index: "garden.pickings", where: { recipe: "KIT-1" }, sort: { weight: "asc" }, select: ["weight"], limit: 1, children: ([bed]) => bed!.properties.weight!.trim() }),
+    // @ts-expect-error A column only the index has.
+    IfRows({ folder: "beds", where: { recipe: "KIT-1" }, select: ["weight"], limit: 1, children }),
+    // @ts-expect-error A column only the folder has.
+    IfRows({ index: "garden.pickings", where: { recipe: "KIT-1" }, select: ["crops"], limit: 1, children }),
     // @ts-expect-error An index isn't a folder.
     createElement(IfRows<"garden.pickings", "title">, { folder: "garden.pickings", where: { recipe: "KIT-1" }, select: ["title"], limit: 1, children }),
     // @ts-expect-error Nor a folder an index.

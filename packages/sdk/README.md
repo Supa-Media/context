@@ -99,7 +99,7 @@ import { IfAction, IfFolder, IfRows } from "@context/sdk/together"
 
 A missing folder, no rows, no access, an app that is off, a failed read and a section that broke all look the same, so write no checks of your own. While rows are being read nothing is drawn. Only a fault reaches the host's `onFault`, and it never names what the reader may not see. A page's questions go out together, each is for one folder layer, and a change in that folder asks once more.
 
-Notes filed across many folders, such as meetings by month, come from the owning app's index instead of a folder. Give its public name, and expect rows only while that app is on. Each row's `title` is the note's own, or else its heading. A change to a row on the page asks again at once. A new row arrives with the next background sync.
+Notes filed across many folders, such as meetings by month, come from the owning app's index instead of a folder. Give its public name, and expect rows only while that app is on. Each row's `title` is the note's own, or else its heading. A row edited in this window is read again at once. Anything else arrives with the next background sync.
 
 ```tsx
 <IfRows index="meetings.notes" where={{ project: project.id }} sort={{ started: "desc" }} select={["title", "started"]} limit={5}>

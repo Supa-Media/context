@@ -73,7 +73,7 @@ function reduction({ op, field }) {
 
 /**
  * `anywhere`: a reading for candidates from the whole workspace, which `offerQuery.js` alone makes. It has no folder to
- * be in or to see, and a note with no `title` has its heading for one. Never taken from what a caller sends.
+ * be in or to see, and a note whose `title` is missing or blank has its heading for one. Never taken from what a caller sends.
  */
 export function queryFolderFacts({ anywhere = false, sql, key, read, stale, parsed, sources, uncached, repairLimit }) {
   // Reuse the same keys and stale-fact repair as a list. A bounded batch
@@ -86,7 +86,7 @@ export function queryFolderFacts({ anywhere = false, sql, key, read, stale, pars
     WHERE r.gone = 0 AND r.kind = 'file' AND r.path IN (SELECT value FROM json_each(?))`;
   const propsIn = facts => {
     const props = queryProperties(facts?.properties);
-    return anywhere && props && !Object.hasOwn(props, "title") && facts.heading ? { ...props, title: facts.heading } : props;
+    return anywhere && props && facts.heading && !own(props, "title")?.length ? { ...props, title: facts.heading } : props;
   };
   function build(allowed, permitted, extension, { where, sort, select, aggregate, linksTo }, progress) {
     const reduce = progress?.reduce ?? (aggregate && reduction(aggregate));
