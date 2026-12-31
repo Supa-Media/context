@@ -53,9 +53,6 @@ function repoFile(relative: string): string {
  * exists to make loud.
  */
 const SET_ELSEWHERE: Record<string, string> = {
-  CONVEX_VECTORIZE_REBUILD:
-    "the retired Convex indexer's rebuild, turned on by hand for one rebuild and never by a deploy (SUPA-93, " +
-    "docs/decisions/search/meaning-search.md); absent leaves it off",
   POSTHOG_ERRORS_ENABLED:
     "the way back, set by hand to exactly `false`; error capture is on wherever POSTHOG_PROJECT_TOKEN is set, and a " +
     "deploy must not silently stop it",
