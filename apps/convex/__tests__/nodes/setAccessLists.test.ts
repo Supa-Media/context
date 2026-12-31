@@ -154,6 +154,20 @@ describe("a tier change keeps the owner's list", () => {
     expect(await grantsOn(w.t, w.ws, "1-projects/plan.md")).toEqual(before);
   });
 
+  test("an editor's whole tier opens to the team and keeps the owner's list, built-in grant included; `inherit` is refused", async () => {
+    const w = await world();
+    const path = "1-projects/plan.md";
+    await w.t.run(async (ctx) =>
+      setAccessRow(ctx as MutationCtx, { workspaceId: w.ws, path, base: "private", grantees: [{ kind: "members", role: "view" }], actor: owner(w) }),
+    );
+    const editor = { userId: w.editor, role: "editor" as const };
+    const tier = (base: "team" | "inherit") => w.t.mutation(internal.functions.nodesAccess.setAccess, { workspaceId: w.ws, path, base, tier: "team", actor: editor });
+    expect(await tier("inherit")).toEqual({ ok: false, code: "FORBIDDEN" });
+    expect(await tier("team")).toMatchObject({ ok: true });
+    expect((await rowAt(w.t, w.ws, path))?.access).toEqual({ base: "team" });
+    expect((await grantsOn(w.t, w.ws, path)).map((grant) => grant.granteeKind)).toEqual(["members"]);
+  });
+
   test("the gateway's tier change (no grantees in the body) keeps the owner's list", async () => {
     const tenants = await twoConnectedTenants();
     const { t, aliceWs } = tenants;

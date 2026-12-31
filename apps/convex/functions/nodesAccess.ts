@@ -11,7 +11,7 @@
  */
 
 import { v } from "convex/values";
-import { internalQuery, type MutationCtx } from "../_generated/server";
+import { internalQuery, query, type MutationCtx } from "../_generated/server";
 import { internalMutation } from "./lib/rowWatch/mutations";
 import type { Doc, Id } from "../_generated/dataModel";
 import { addGranteesHandler } from "./lib/nodes/addGrantees";
@@ -244,6 +244,17 @@ export const ensureFolderDefault = internalMutation({
     if (!answer.ok) return { ok: false as const, code: answer.code };
     return { ok: true as const, visibility: "team", changed: true };
   },
+});
+
+/**
+ * The share dialog of an app from before 2026-12-31 asks this when its workspace's object is slow, and a missing
+ * function would throw as it draws. `null` is what it has answered every workspace on its object. Goes with the next
+ * release of the app.
+ */
+export const shareList = query({
+  args: { workspaceId: v.id("workspaces"), path: v.string() },
+  returns: v.null(),
+  handler: () => null,
 });
 
 /**

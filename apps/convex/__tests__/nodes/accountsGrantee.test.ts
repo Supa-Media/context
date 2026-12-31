@@ -164,6 +164,9 @@ describe("one rule for a tier in the pinned workspace, from the gateway", () => 
           const state = await stateOf(w.t, w.pinned);
           expect(state.grants).not.toContain("accounts:view");
           expect(state.grants).toContain("email:view");
+          // Until the pin's readers read as guests they read `team`, so Members there is private plus its members.
+          expect(state.grants.includes("members:view")).toBe(to === "team" && !migrated);
+          if (to === "team" && !migrated) expect(state.access).toEqual({ base: "private" });
         }
       });
     }

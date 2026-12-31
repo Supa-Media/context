@@ -87,11 +87,12 @@ for (const { slug, workspaceId, owner } of workspaces) {
   }
   for (const [path, text] of Object.entries(stagingNotes[slug])) {
     let existing;
+    let written;
     try { existing = await readGatewayNote(client, { workspaceId, path }); }
     catch (error) { if (error?.data?.code !== "FILE_NOT_FOUND") throw error; }
     const exactProductionMirror = slug === 'context-lc';
     if (!existing || reset || (exactProductionMirror && existing.text !== text) || (path === 'index.md' && !existing.text.includes('staging-personas-v1'))) {
-      const written = await client.action(ref('functions/files:writeNote'), { workspaceId, path, text, ...(existing ? { expectedEtag: existing.etag } : {}) });
+      written = await client.action(ref('functions/files:writeNote'), { workspaceId, path, text, ...(existing ? { expectedEtag: existing.etag } : {}) });
       // Names only, never the text: a note written under a renamed built-in folder lands at its new name.
       if (written?.path !== path) console.log(`${slug}/${path}: written as ${written?.path ?? 'nothing'}`);
     }
@@ -99,9 +100,10 @@ for (const { slug, workspaceId, owner } of workspaces) {
     // (`team` plus every account); Tex's setup under `ai/` stays staff-only `team`, read only through the setup read.
     const forEveryAccount = slug === 'context-lc' && !path.startsWith('ai/');
     const access = ['alpha','delta'].includes(slug) || path.includes('/leadership/') ? { visibility: 'private' } : { visibility: 'team', ...(forEveryAccount ? { accounts: true } : {}) };
-    try { await share.tier(client, { workspaceId, path, kind: 'file', ...access }); }
-    catch (error) { if (error?.data?.code === 'FILE_NOT_FOUND') describeMiss(slug, workspaceId, path); throw error; }
-    const read = await readGatewayNote(client, { workspaceId, path });
+    const at = written?.path ?? existing?.path ?? path;
+    try { await share.tier(client, { workspaceId, path: at, kind: 'file', ...access }); }
+    catch (error) { if (error?.data?.code === 'FILE_NOT_FOUND') describeMiss(slug, workspaceId, at); throw error; }
+    const read = await readGatewayNote(client, { workspaceId, path: at });
     if (reset) assert.equal(read.text, text, `${slug}/${path}: readback differs`);
     noteCount++;
   }

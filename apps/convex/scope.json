@@ -350,7 +350,7 @@
     "functions/nodeFactsDrop.ts": ["drop"],
     "functions/nodeLinkSources.ts": ["linking"],
     "functions/nodes.ts": ["bound","listChangedSince","listLive","paused","served","teamShareable"],
-    "functions/nodesAccess.ts": ["addGrantees","ensureFolderDefault","exportAccessState","keepActivityPrivate","rowsMode","setAccess","setOperationTier"],
+    "functions/nodesAccess.ts": ["addGrantees","ensureFolderDefault","exportAccessState","keepActivityPrivate","rowsMode","setAccess","setOperationTier","shareList"],
     "functions/nodesAccessObjects.ts": ["shareEntries","shareListFrame","shareListNow"],
     "functions/nodesGateway.ts": ["folderJobs","readClearance","taken"],
     "functions/nodesListing.ts": ["listFolder","listServed"],

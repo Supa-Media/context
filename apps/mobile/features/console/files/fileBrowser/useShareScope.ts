@@ -24,7 +24,6 @@ import { isGroupVisibility } from "../types";
 import type { BrowserStateValues } from "./useBrowserState";
 import type { FileActionsValues } from "./useFileActions";
 import type { OfflineQueueValues } from "./useOfflineQueue";
-import type { RunOperationValues } from "./useRunOperation";
 import type { SharesValues } from "./useShares";
 import type { VisibilityValues } from "./useVisibility";
 
@@ -32,7 +31,6 @@ type ShareScopeDeps =
   & Pick<FileActionsValues, "workspaceId">
   & Pick<BrowserStateValues, "setNotice">
   & Pick<OfflineQueueValues, "listingsRef">
-  & Pick<RunOperationValues, "run">
   & Pick<VisibilityValues, "setVisibility">
   & Pick<
     SharesValues,
@@ -59,7 +57,7 @@ export function scopeGuard(visibility: string): "group" | "listed" | "tier" {
 export function useShareScope(deps: ShareScopeDeps) {
   const {
     createLinkShareAction, createShare, createTeamShareMutation, listingsRef, publications, revokeShareMutation,
-    run, runShare, setNotice, setVisibility, sharesRef,
+    runShare, setNotice, setVisibility, sharesRef,
     workspaceId,
   } = deps;
 
