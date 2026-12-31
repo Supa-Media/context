@@ -103,9 +103,21 @@ const CODEXS: &[&str] = &[
     "OPENAI_API_KEY",
     "OPENAI_BASE_URL",
 ];
+/// Who a run that brings GitHub commits as: nobody's account, and an address that goes nowhere. It reaches git as a
+/// setting given in the environment, so a bot told to commit under its own name still can, with `git -c`.
+const COMMITTER: [(&str, &str); 2] = [
+    ("user.name", "Context bot"),
+    ("user.email", "bot@context-machine.invalid"),
+];
+
 /// The ways git and `gh` are given this computer's own GitHub, or sent to another.
 const GITHUBS: &[&str] = &[
     "GH_ENTERPRISE_TOKEN",
+    // These win over any git setting: the person's own name would sign the run's commits.
+    "GIT_AUTHOR_EMAIL",
+    "GIT_AUTHOR_NAME",
+    "GIT_COMMITTER_EMAIL",
+    "GIT_COMMITTER_NAME",
     "GH_HOST",
     "GITHUB_ENTERPRISE_TOKEN",
     "GITHUB_TOKEN",
@@ -267,6 +279,8 @@ fn run_env(held: Held, logins: &Logins, certificates: PathBuf) -> RunEnv {
         set.push(("GIT_SSH_COMMAND", "false".into()));
         // A folder's own git settings are still read. This clears the password helpers they name.
         keys.push(("credential.helper".into(), String::new()));
+        // With the global settings left out there is no name, and `git commit` would stop for one.
+        keys.extend(COMMITTER.map(|(key, value)| (key.to_string(), value.to_string())));
         let hub = "github.com";
         for ssh in [format!("git@{hub}:"), format!("ssh://git@{hub}/")] {
             keys.push((format!("url.https://{hub}/.insteadOf"), ssh));

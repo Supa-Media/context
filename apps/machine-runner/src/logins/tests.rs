@@ -95,6 +95,52 @@ async fn the_computers_own_github_is_left_out_where_the_environment_brings_one()
     assert_eq!(got["GH_TOKEN"], MADE_UP);
 }
 
+// Seen in review: with the person's settings left out, `git commit` had no name to sign with and stopped.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_run_that_brings_github_commits_as_the_bot_never_as_the_person() {
+    let d = tempfile::tempdir().unwrap();
+    let home = d.path().join("home");
+    std::fs::create_dir(&home).unwrap();
+    let mine = "[user]\n\tname = A Person\n\temail = person@example.com\n";
+    std::fs::write(home.join(".gitconfig"), mine).unwrap();
+    let mut l = logins(None, None);
+    l.hosts.push("github.com".into());
+    let env = run_env(held(), &l, PathBuf::new());
+    let repo = d.path().join("repo");
+    std::fs::create_dir(&repo).unwrap();
+    let signed = |script: &str| {
+        let mut cmd = tokio::process::Command::new("/bin/sh");
+        cmd.env_clear()
+            .env("PATH", std::env::var_os("PATH").unwrap())
+            .env("HOME", &home)
+            .current_dir(&repo);
+        for name in ["GIT_AUTHOR_NAME", "GIT_COMMITTER_NAME"] {
+            cmd.env(name, "A Person");
+        }
+        for name in ["GIT_AUTHOR_EMAIL", "GIT_COMMITTER_EMAIL"] {
+            cmd.env(name, "person@example.com");
+        }
+        env.apply(&mut cmd);
+        cmd.arg("-ec").arg(format!(
+            "{script}\ngit log -1 --format='%an <%ae>, %cn <%ce>'"
+        ));
+        async move {
+            let out = cmd.output().await.unwrap();
+            let why = String::from_utf8_lossy(&out.stderr).into_owned();
+            assert!(out.status.success(), "{why}");
+            String::from_utf8_lossy(&out.stdout).trim().to_string()
+        }
+    };
+    let bot = "Context bot <bot@context-machine.invalid>";
+    let got = signed("git init -q .\ngit commit -q --allow-empty -m one").await;
+    assert_eq!(got, format!("{bot}, {bot}"));
+    // The name a bot is told to use still wins.
+    let own = "git -c user.name=Own -c user.email=own@example.com commit -q --allow-empty -m two";
+    let got = signed(own).await;
+    assert_eq!(got, "Own <own@example.com>, Own <own@example.com>");
+}
+
 // Threat: "a run on the environment's ChatGPT sign-in uses, or changes, the one this computer has".
 #[tokio::test]
 async fn codex_on_a_sign_in_has_a_made_up_home_that_goes_with_the_run() {

@@ -41,8 +41,10 @@ it and checks again on every request, is a change of its own.
   environment too. The two usual ways to write GitHub's address for ssh are sent to https instead, and git may use
   nothing but https and folders on the computer: ssh addresses come in more spellings than a list can hold. So such a
   run can't reach any other server over ssh with git either. On a person's own computer this stops accidents, not a bot
-  that sets its own variables or starts ssh itself: there it runs as that person. git then knows no name to commit
-  under, so Context tells the bot which to use. `gh` checks certificates with a Mac's own list alone, we believe (not
+  that sets its own variables or starts ssh itself: there it runs as that person. With their settings left
+  out git would know no name to commit under, so the runner gives one, `Context bot` at an address that goes nowhere,
+  and takes their `GIT_AUTHOR_*` and `GIT_COMMITTER_*` out (2026-12-26). Context still tells the bot which name to use,
+  and `git -c` or `--author` puts it in place of the runner's. `gh` checks certificates with a Mac's own list alone, we believe (not
   tried), so there the bot is told to call the API with curl.
 - **git never keeps the forwarder's password.** After a proxy takes a password, git hands it to its credential helpers,
   which store it in a file or the Mac's Keychain. The run's environment clears the helpers for the forwarder's address
