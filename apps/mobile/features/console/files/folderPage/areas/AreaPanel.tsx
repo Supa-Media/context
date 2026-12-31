@@ -74,7 +74,7 @@ export interface AreaPanelProps {
 }
 
 /** The seat as an edit, with one change laid over it. */
-function editOf(seat: Seat, patch: Partial<SeatEdit>): SeatEdit {
+export function editOf(seat: Seat, patch: Partial<SeatEdit>): SeatEdit {
   return { owner: seat.ownOwner, delegate: seat.delegate, modes: seat.modes, metrics: seat.metrics, approvals: seat.approvals, ...patch };
 }
 
@@ -282,7 +282,7 @@ function fromWorkspace(reading: Reading | AreaReading | undefined): AreaReading 
 }
 
 /** The when of "Stripe + Cloudflare · last row 1h ago", as a sentence after the panel's: its sources are said before it. */
-function sourceSentence(source: string): string {
+export function sourceSentence(source: string): string {
   const when = source.split(" · ").find((part) => part.startsWith("last row "));
   return when === undefined ? "" : ` ${when.charAt(0).toUpperCase()}${when.slice(1)}.`;
 }

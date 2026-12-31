@@ -15,7 +15,7 @@ import { LOGOS } from "./BotsPageFixture";
  * and a reading for every one but the design area, which says "No metric yet". Fake names only. Writes land in
  * memory; nothing here reaches a gateway. `rebuilt=1` draws the list and the chart as the Areas app does, `areas=none` a
  * workspace with no areas yet, `reader=1` somebody who may only read, and `states=1` what the dense page
- * lacks: an objective at the top, a target only proposed and a metric with no reading.
+ * lacks: an objective at the top, Growth with projects, notes and a rule, a target only proposed and a metric with no reading.
  */
 const BOTS: [string, string, string, string][] = [
   ["finance", "Finance", "@ada", "grok"],
@@ -124,10 +124,22 @@ const NOTES: ListNote[] = [
 
 const STATE_LINES: Record<string, Record<string, unknown>> = {
   "areas/about.md": { owner: "@ada", delegate: "Atlas", metric: "Weekly actives", target: "at least 500" },
+  "areas/growth/about.md": { contributes: "drives", approvals: ["Spend over $500"] },
   "areas/brand/about.md": { metrics: ["Mentions \u00b7 proposed target at least 50"] },
   "areas/community/about.md": { metric: "New members", target: "at least 25" },
 };
-const STATES = NOTES.map((note) => (STATE_LINES[note.path] === undefined ? note : ({ path: note.path, properties: { ...note.properties, ...STATE_LINES[note.path] } } as ListNote)));
+/** What serves Growth, and what is kept in it: every kind of row the side panel has. */
+const PANEL_NOTES = ([
+  ["projects/referral-codes/about.md", { status: "In progress", owner: "@ada", area: "areas/growth" }],
+  ["projects/landing-page-for-the-spring-campaign-in-three-languages/about.md", { status: "In progress", owner: "Socials", area: "areas/growth/paid-ads" }],
+  ["projects/newsletter/about.md", { status: "Not started", area: "areas/growth" }],
+  ["projects/launch-video/about.md", { status: "Done", owner: "@lin", area: "areas/growth" }],
+  ["projects/pricing/about.md", { status: "In progress", owner: "@ada" }],
+  ["projects/uptime-page/about.md", { status: "Not started", area: "areas/devops" }],
+  ["areas/growth/launch-checklist.md", {}],
+  ["areas/growth/channels.page.md", {}],
+] as [string, Record<string, unknown>][]).map(([path, properties]) => ({ path, properties }) as ListNote);
+const STATES = [...PANEL_NOTES, ...NOTES].map((note) => (STATE_LINES[note.path] === undefined ? note : ({ path: note.path, properties: { ...note.properties, ...STATE_LINES[note.path] } } as ListNote)));
 
 const entry = (kind: "file" | "folder", path: string, name: string): FileEntry => ({
   kind,

@@ -25,6 +25,7 @@ import { AreaPanel, type AreaPanelProps } from "./AreaPanel";
 import { AreasChart } from "./AreasChart";
 import { AreasList } from "./AreasList";
 import { RebuiltAreas, useRebuiltAreas } from "./rebuiltAreas";
+import { RebuiltPanel } from "./rebuiltPanel";
 import type { AreaParts } from "./areaParts";
 import { SeatMenu } from "./SeatMenu";
 import { seatMenuModel, type SeatMenuId } from "./seatMenuParts";
@@ -450,11 +451,12 @@ function panelSlot() {
 
 function PanelSlot({ slot, width }: { slot: ReturnType<typeof panelSlot>; width: number }) {
   const props = useSyncExternalStore(slot.subscribe, slot.get, slot.get);
+  const Panel = useRebuiltAreas() ? RebuiltPanel : AreaPanel;
   if (props === null) return null;
   const { lookups, ...panel } = props;
   return (
     <BotLookupsScope lookups={lookups}>
-      <AreaPanel {...panel} width={width} />
+      <Panel {...panel} width={width} />
     </BotLookupsScope>
   );
 }
