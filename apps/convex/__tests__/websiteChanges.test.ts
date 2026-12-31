@@ -25,7 +25,7 @@ describe("website derivative invalidation", () => {
       touches({ kind: "write", path: "website/index.md", text: "page" }),
     ).toBe(true);
     expect(
-      touches({ kind: "copy", from: "notes/page.md", to: "website/page.md" }),
+      touches({ kind: "pluginRename", from: "notes/page.md", to: "website/page.md", expectedEtag: "e" }),
     ).toBe(true);
     expect(
       touches({ kind: "pluginRename", from: "website/page.md", to: "notes/page.md", expectedEtag: "e" }),
@@ -96,7 +96,7 @@ describe("website derivative invalidation", () => {
   test("uses landed paths when an operation reports a move", () => {
     expect(
       touches(
-        { kind: "duplicate", path: "notes/page.md" },
+        { kind: "pluginRename", from: "notes/page.md", to: "notes/other.md", expectedEtag: "e" },
         {
           kind: "moved",
           from: "notes/page.md",

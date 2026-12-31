@@ -15,8 +15,6 @@ import type { Scope } from "../privacy";
 import type { TreeChange } from "../treeAnnounce";
 import { type WorkspaceRole, requireWorkspaceAccess, requireWorkspaceRole } from "../workspaceAuth";
 import { getAuthUserId } from "../signedIn";
-import { flagOnFor } from "../featureFlags";
-import { COPY_INTO_SHARED_FLAG } from "../fileOps/refusals";
 import { grantedNamesFor } from "../grantedNames";
 import { guestNamesIn } from "../pinnedReaders";
 import { reachesPinnedContext } from "../pinnedContext";
@@ -39,10 +37,6 @@ export function treeChangeOf(operation: FileOperation): TreeChange | null {
         ? { paths: [operation.path], narrows: false }
         : null;
     case "createFolder":
-      return { paths: [operation.path], narrows: false };
-    case "copy":
-      return { paths: [operation.to], narrows: false };
-    case "duplicate":
       return { paths: [operation.path], narrows: false };
     case "importVault":
       return { paths: operation.files.map((file) => file.path), narrows: false };
@@ -179,8 +173,6 @@ export interface FileAccessArgs {
    * other call still needs the role, and a member is refused as before.
    */
   memberWrite?: MemberWrite;
-  /** Ask whether they may copy into a folder shared by a list (`files.copy-into-shared`). */
-  copying?: boolean;
 }
 
 /**
@@ -197,17 +189,11 @@ export async function resolveFileAccess(
   scope: Scope;
   grantedNames: string[];
   actorName: string | null;
-  copiesIntoShared?: boolean;
-  workspaceSlug?: string;
 }> {
   const { role, scope, admission } = await resolveFileRole(ctx, args);
-  // A copied project's new ID starts with the workspace's name (`attachCopiedTexts.ts`).
-  const slug = args.copying === true ? (await ctx.db.get(args.workspaceId))?.slug : undefined;
   return {
     role,
     scope,
-    ...(args.copying === true ? { copiesIntoShared: await flagOnFor(ctx, args.actorUserId, COPY_INTO_SHARED_FLAG) } : {}),
-    ...(slug === undefined ? {} : { workspaceSlug: slug }),
     grantedNames: await namesFor(ctx, args, admission),
     /*
       Resolved only for a caller who can change something.
@@ -291,8 +277,6 @@ export function indexChangeOf(
     case "removeEncryption":
     case "sheetAppend":
       return { written: [operation.path], gone: [] };
-    case "copy":
-      return { written: [operation.to], gone: [] };
     case "removeNewFolder":
     case "pluginDelete":
       return { written: [], gone: [operation.path] };

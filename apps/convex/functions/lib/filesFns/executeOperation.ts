@@ -12,10 +12,8 @@ import {
   type FileStore,
   type ProjectionClient,
   clearVaultBatch,
-  copyPath,
   createFolder,
   removeNewFolder,
-  duplicatePath,
   importVaultFiles,
   listFolder,
   indexChangedNotes,
@@ -424,19 +422,6 @@ export async function executeOperation(
           names: [...clearance.names],
         });
         return { kind: "activity", entries };
-      }
-      case "copy": {
-        const copied = await copyPath(store, {
-          from: operation.from,
-          to: operation.to,
-          clearance,
-          intoShared: operation.intoShared,
-        });
-        return { kind: "moved", ...copied };
-      }
-      case "duplicate": {
-        const copied = await duplicatePath(store, { path: operation.path, clearance, intoShared: operation.intoShared });
-        return { kind: "moved", ...copied };
       }
       case "visibilityLine": {
         // Rows mode: the change went to the rows (`visibility.ts`), and this is the activity line the file path

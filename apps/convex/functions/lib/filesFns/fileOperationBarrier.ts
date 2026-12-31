@@ -64,7 +64,6 @@ import { toConvexError } from "./operationErrors";
 import { afterMaintenance } from "./maintenanceFollowUps";
 import { consoleTexRouting } from "../texStore";
 import { markedIfNarrowing } from "../rowWatch/objectFirst";
-import { attachCopiedTexts } from "./attachCopiedTexts";
 import { readerAudience } from "./readerAudience";
 import { withActorSaver } from "./actorSaver";
 
@@ -480,7 +479,6 @@ export async function runFileOperationHandler(
   const listing = { store };
   attachObjectMoves(ctx, args, listing.store);
   attachTreeListing(ctx, args.workspaceId, listing.store);
-  attachCopiedTexts(ctx, args, listing.store, announcement.factsInObject);
   const followPlaces = attachPlacesFollower(ctx, args.workspaceId, listing.store);
   const sheetSaves = watchSheetSaves(listing.store as never, args.operation.kind); // reach the form wake (`../formWakeHandOver.ts`)
   // An operation that may narrow tells the workspace's object first (`../rowWatch/objectFirst.ts`).

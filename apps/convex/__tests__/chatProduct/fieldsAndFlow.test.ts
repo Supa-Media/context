@@ -23,7 +23,7 @@ describe("a connection records the folder it files into, rather than re-deriving
     `0-inbox/google-chat`.
 
     Relocating content is a privacy operation in this product, which is why
-    moves carry it and `copyPrivacy` in `lib/fileOps` exists — a move and
+    a move and
     even a copy carry the note's `note_overrides` exception with them, because
     an override names one exact path and a note that arrives at a new path
     arrives with none. A sync that re-renders to a new folder goes through

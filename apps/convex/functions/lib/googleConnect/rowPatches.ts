@@ -22,7 +22,7 @@ import { defaultGoogleDestinationFolder } from "./validation";
  * up to a year — so editing that constant rewrites a year of somebody's
  * conversations at new keys, with no action by them. Relocating notes is a
  * privacy operation in this product: a move and a
- * copy (`copyPrivacy`) carry a note's `note_overrides` exception with it, because an override names one exact path. A re-render goes
+ * copy carry a note's `note_overrides` exception with it, because an override names one exact path. A re-render goes
  * through neither, so a day its owner had marked `private` reappears under
  * whatever its new folder defaults to. Pinning is what keeps the folder a fact
  * about the connection rather than a value a deploy can change underneath it.

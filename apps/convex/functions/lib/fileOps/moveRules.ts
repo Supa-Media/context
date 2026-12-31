@@ -7,9 +7,8 @@
 
 import {
   type PrivacyRule,
-  type Visibility, narrowerVisibility,
-  hasOverride,
-  visibilityOf,
+  type Visibility, hasOverride,
+  visibilityOf
 } from "../privacy";
 import { type Clearance } from "../clearance";
 import { notFound } from "./errors";
@@ -83,48 +82,5 @@ export function assertDestinationsVisible(
     if (visibilityOf(destination, rules) !== "team") throw notFound();
     if (hasOverride(overrides, destination)) throw notFound();
   }
-}
-
-/**
- * One rule per prefix, and the more private of a pair wins.
- *
- * A rename can land a rule on a prefix that already had one - move `src` onto
- * `dst` when `src/hr` and `dst/hr` both carry rules - and the manifest then
- * holds two lines for the same folder with opposite visibility. `visibilityOf`
- * takes the first of equal length and `renderPrivacyRulesBlock`'s sort is
- * stable, so whichever it is survives the round trip and the file says two
- * things at once. Measured: `1-projects/dst/hr` emitted as both `team` and
- * `private`.
- *
- * The collision has no right answer - the arriving folder and the one already
- * there both have a claim - so it is resolved in the only direction that
- * cannot leak: the narrower of the two survives.
- *
- * That used to be spelled `existing.vis === "team" && rule.vis === "private"`,
- * which was the same thing while there were two values and stopped being it
- * the day a rule could name a group. Nothing in that test narrows `team` to a
- * group, and nothing narrows a group to `private`, so renaming a folder whose
- * subfolder was held back to `@supa-leads` over one whose matching subfolder
- * was `team` kept `team` - every note under it readable by the whole
- * workspace, from a rename. `narrowerVisibility` is the engine's own order and
- * is identical to the old test on the two tiers.
- */
-export function oneRulePerPrefix(rules: readonly PrivacyRule[]): PrivacyRule[] {
-  const byPrefix = new Map<string, PrivacyRule>();
-  for (const rule of rules) {
-    const existing = byPrefix.get(rule.prefix);
-    if (existing === undefined) {
-      byPrefix.set(rule.prefix, rule);
-      continue;
-    }
-    const narrower = narrowerVisibility(existing.vis, rule.vis);
-    // Keep the rule object whose value won, and prefer the incumbent on a tie
-    // so the pass stays stable. Two different groups narrow to `private`, which
-    // is neither rule's object - it is written as a fresh one rather than
-    // dropped, because "neither claim survives" must still leave a rule.
-    if (narrower === existing.vis) continue;
-    byPrefix.set(rule.prefix, narrower === rule.vis ? rule : { prefix: rule.prefix, vis: narrower as Visibility });
-  }
-  return [...byPrefix.values()];
 }
 

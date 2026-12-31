@@ -349,7 +349,6 @@ export const operationValidator = v.union(
     json: v.string(),
     expectedEtag: v.union(v.string(), v.null()),
   }),
-  v.object({ kind: v.literal("copy"), from: v.string(), to: v.string(), intoShared: v.optional(v.boolean()), workspaceSlug: v.optional(v.string()) }),
   /*
     THE THREE HALVES OF A MOVE INTO ANOTHER CONTEXT.
 
@@ -390,7 +389,6 @@ export const operationValidator = v.union(
     from: v.string(),
     survivors: v.array(v.string()),
   }),
-  v.object({ kind: v.literal("duplicate"), path: v.string(), intoShared: v.optional(v.boolean()), workspaceSlug: v.optional(v.string()) }),
   /** Sent only by `trashedNotes.readTrashedNote`, with the key the audit trail named. */
   v.object({ kind: v.literal("readTrashed"), path: v.string(), trash: v.string(), key: v.optional(v.string()) }),
   /** Sent only by `oldCopies.readForExport`, for an owner. */

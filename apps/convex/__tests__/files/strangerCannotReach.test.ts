@@ -113,10 +113,6 @@ describe("a stranger cannot reach another workspace's files", () => {
           sourceFingerprint: "vault-isolation",
         }),
       (workspaceId) =>
-        as.action(api.functions.files.copyEntry, { workspaceId, from: "a.md", to: "b.md" }),
-      (workspaceId) =>
-        as.action(api.functions.files.duplicateEntry, { workspaceId, path: "a.md" }),
-      (workspaceId) =>
         as.action(api.functions.files.createDirectory, { workspaceId, path: "a" }),
       (workspaceId) =>
         as.action(api.functions.files.setNoteVisibility, {

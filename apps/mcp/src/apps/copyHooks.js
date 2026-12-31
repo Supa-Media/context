@@ -1,5 +1,5 @@
-// What a copy of a note is stored with. The gateway's Copy of one note (`live/fileCopy.js`) and the control plane's of a
-// folder (`lib/fileOps/copying.ts`) both ask here, before the copy is written, so neither names an app.
+// What a copy of a note is stored with. The gateway's Copy (`live/fileCopy.js`), of one note or a folder, asks here before
+// the copy is written, so it names no app.
 import { copyBindings } from "./bindings/copy.js";
 import { bundledApps } from "./catalog.js";
 import { bindStages } from "./server.js";

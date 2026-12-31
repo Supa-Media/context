@@ -134,7 +134,7 @@ on the details it actually carries, and adding one is where that happens:
 - **A count taken over what a member cannot see.** `privacy.reset` reports the
   bucket's real top-level folder count, and `file.move` / `file.copy` /
   `file.duplicate` / `file.archive` report `{ files: result.paths.length }`,
-  which `keysUnder` expands at the **actor's** clearance. An owner archiving a
+  which the folder walk expands at the **actor's** clearance. An owner archiving a
   `team` folder holding three team notes and three private ones wrote
   `files: 6` where the member could list three: the exact subtraction the note
   census is owner-only to prevent.
@@ -180,7 +180,7 @@ through the real actions and the real privacy engine: a read-only member whose
 `listFiles` on a private folder correctly returns **zero entries** got a hidden
 note's full path out of `listEvents` three times over — from `file.create`,
 from `visibility.note` (labelled `visibility: "private"`, so they learned it
-was withheld from them), and from `file.delete`, which records `keysUnder(...)`
+was withheld from them), and from `file.delete`, which records the folder walk's list
 expanded at the owner's clearance and therefore names every private sibling.
 That was `audit.ts`'s own module-header example handed to a member.
 
@@ -205,7 +205,7 @@ time.
 So the gate is the strongest **sound under-approximation** of `canSee` a query
 can make: a path is released only where the reader demonstrably already had it.
 The owner had it by clearance. The actor had it by having supplied it — and a
-row's `paths` are expanded by `keysUnder` at the *actor's* clearance, so a
+row's `paths` are expanded by the folder walk at the *actor's* clearance, so a
 member's own row can only ever name what that member could already list. Being
 sound in that direction is the whole point: the failure mode of getting this
 wrong is a member seeing less than they might have, never a member seeing a

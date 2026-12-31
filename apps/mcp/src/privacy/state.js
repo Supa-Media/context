@@ -48,8 +48,8 @@ export const PRIVACY_CONCURRENT_ERROR = "privacy manifest changed concurrently; 
  * Rows mode (`store.rowAccess`): one row's tier through the control plane. The rows are the truth, so the
  * rules are never edited. `missingOk` is for a clear: a row that is gone (a note moved away) has nothing to clear.
  */
-export async function setRowTier(store, path, tier, { folder = false, missingOk = false } = {}) {
-  const answer = await store.rowAccess.setTier(path, tier, { folder });
+export async function setRowTier(store, path, tier, { folder = false, missingOk = false, newOnly = false } = {}) {
+  const answer = await store.rowAccess.setTier(path, tier, { folder, ...(newOnly ? { newOnly } : {}) });
   if (answer.ok === true) return true;
   if (answer.code === "NOT_FOUND" && missingOk) return false;
   if (answer.code === "CONFLICT") throw new Error(PRIVACY_CONCURRENT_ERROR);

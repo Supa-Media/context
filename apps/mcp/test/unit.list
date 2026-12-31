@@ -403,3 +403,4 @@ test/ownMac.test.mjs
 test/macPeople.test.mjs
 test/hostingMove.test.mjs
 test/hostingFiles.test.mjs
+test/fileCopyFolder.test.mjs

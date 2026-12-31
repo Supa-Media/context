@@ -106,13 +106,6 @@ const FLAGS = Object.freeze({
     defaultOn: true,
     staff: true,
   },
-  "files.copy-into-shared": {
-    guarded: true,
-    label: "Copy into shared folders", description: "People on a folder's list can copy and duplicate notes there. Off: only the workspace owner can.",
-    added: "2026-12-30",
-    expires: "2027-01-06",
-    defaultOn: true,
-  },
   "tex.invite-confirm": {
     label: "Tex asks about workspace invites",
     description: "When someone who texts Tex is invited to a workspace, Context tells Tex (an id and a zone, nothing else), and Tex texts them once to ask whether they want to join.",

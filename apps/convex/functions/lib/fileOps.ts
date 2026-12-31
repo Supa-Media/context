@@ -69,7 +69,7 @@ export { readFile, READ_BATCH_PATHS, READ_BATCH_BYTES, READ_CONCURRENCY, readFil
 export type { FileContents, BatchRead } from "./fileOps/reading";
 export { writeFile, removeNoteEncryption } from "./fileOps/writing";
 export type { WriteResult } from "./fileOps/writing";
-export { renderNewFolderAbout, createFolder, duplicateName } from "./fileOps/folders";
+export { renderNewFolderAbout, createFolder } from "./fileOps/folders";
 export { removeNewFolder } from "./fileOps/newFolder";
 export { moveInObject, trashInObject } from "./fileOps/moving";
 export type { MoveResult } from "./fileOps/moving";
@@ -95,7 +95,6 @@ export {
 } from "./fileOps/contextMoveImport";
 export type { ContextMoveImport } from "./fileOps/contextMoveImport";
 export type { ReferenceRewrite } from "./fileOps/references";
-export { copyPath, duplicatePath } from "./fileOps/copying";
 export {
   MAX_STORED_IMAGE_BYTES,
   IMAGE_PREFIX,

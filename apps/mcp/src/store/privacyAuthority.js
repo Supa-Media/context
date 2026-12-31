@@ -139,14 +139,15 @@ export function withPrivacyAuthority(store, authority, { names } = {}) {
    * up to date, so a later check in this request sees the write. `base` is `inherit` when a note's tier is what it
    * would inherit anyway, and `tier` otherwise. `tier` goes with it, since the row's list answers to it too: the
    * built-in grants go and the people named stay, as with the app's own switch (`accessWrite.js` `tierChange`).
+   * `newOnly` closes a path something is about to land at: `TAKEN`, and nothing changed, where a row has it already.
    */
-  const setRowTier = async (path, tier, { folder = false } = {}) => {
+  const setRowTier = async (path, tier, { folder = false, newOnly = false } = {}) => {
     const inherited = visibilityOf(
       path,
       held.folders.map((rule) => ({ prefix: rule.prefix, vis: rule.visibility })),
     );
     const base = !folder && tier !== "inherit" && tier === inherited ? "inherit" : tier;
-    const change = { path, base, ...(tier === "private" || tier === "team" ? { tier } : {}), ...sawTeam(held, path, tier), ...(folder ? { kind: "folder" } : {}) };
+    const change = { path, base, ...(tier === "private" || tier === "team" ? { tier } : {}), ...sawTeam(held, path, tier), ...(folder ? { kind: "folder" } : {}), ...(newOnly ? { newOnly: true } : {}) };
     let answer = await authority.setAccess({ ...change, expectedVersion: held.accessVersion });
     // The version is the whole workspace's, so another row's change since this request began moves it. It is sent once
     // more without the version rather than failing; `saw` stays, so it lands only where this path reads as it did.

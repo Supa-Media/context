@@ -287,8 +287,7 @@ step along a chain of moves, which forwarding covers.
   bucket's `privacy.md`, read after the move), and after an agent's move,
   which the gateway now names on its tree touch (`moves`).
 - **The walks inside an operation list the tree where it serves**
-  (`lib/nodes/treeNames.ts`): `isFolder` and `keysUnder` for move, copy and
-  delete, and the link rewrite's inventory of every note. That is one query
+  (`lib/nodes/treeNames.ts`): `isFolder`, and the link rewrite's inventory of every note. That is one query
   per two thousand names instead of one bucket request per thousand, and it is
   also a correction: while a folder is moving, deleting it at its new name
   must reach the files the worker has not copied yet, and only the folded tree
