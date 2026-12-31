@@ -3,9 +3,8 @@
  * 2026-11-02: `docs/decisions/storage-and-credentials/object-row-writes.md`, "Access writes in the object").
  *
  * `accessMirror.apply` copies the object's member removal into Convex. Where the workspace's tree rows live in the
- * object too, the person's grants are the object's to drop (`ws.write.dropGrantee`), and the object's change comes
- * back through the access mirror (`objectAccessMirror.dropGrantee`, which runs `removeUserGrantsIn` here with the same
- * audit row). A mutation cannot call the object, so `apply` schedules `drop` at once.
+ * object too, the person's grants are the object's to drop (`ws.write.dropGrantee`), and the object sends the audit line
+ * back (`objectAccessMirror.dropGrantee`). A mutation cannot call the object, so `apply` schedules `drop` at once.
  *
  * Every answer but an `ok` that dropped some takes the grants out in Convex instead (`fallback`): `NOT_READY` (the
  * object does not judge by its own access yet), a refusal, an object that could not be reached, or one that held

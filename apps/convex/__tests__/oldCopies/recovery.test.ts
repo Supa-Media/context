@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { internal } from "../../_generated/api";
-import { clearScheduled, putOnObject, stopTreeCopy } from "../treeCopyStop.helpers";
+import { clearScheduled, putOnObject } from "../treeCopyStop.helpers";
 import { copiesFixture } from "./oldCopies.helpers";
 
 test("hourly Archive recovery finds unfinished copies even without a date folder, manual Archive passes do not", async () => {
@@ -27,7 +27,6 @@ test("hourly Archive recovery finds unfinished copies even without a date folder
   expect(await pending()).toHaveLength(1);
   await clearScheduled(f.t);
   await putOnObject(f.t, f.ws);
-  await stopTreeCopy(f.t);
   await hourly();
   expect(await pending()).toHaveLength(0);
 });

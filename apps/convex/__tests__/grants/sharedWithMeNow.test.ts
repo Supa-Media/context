@@ -4,19 +4,18 @@
  * object) is asked of that object by its note id, and the ones it refuses are named for the app to
  * leave out. Proves: not on its object, the object is never asked and nothing is named; without `hidden`, the answer is the titles
  * alone, as older apps take it; on it, a grant the object took back leaves the list though Convex's copy
- * still names it, and one it opens stays; a declining object leaves Convex's answer while the copy is kept and drops the
- * grant once it has stopped; an object that cannot be reached drops that workspace's grants rather than answering from
+ * still names it, and one it opens stays; a declining object drops the grant; an object that cannot be reached drops that workspace's grants rather than answering from
  * the copy; and the reader's addresses and blocks travel to the object.
  *
- * Sabotage, each confirmed to fail here: `grantsTheObjectsRefuse` naming nothing (the "took back", unreachable and stopped-copy tests fail),
- * `grantsTheObjectKeeps` keeping `served: false` after the stop (the stopped-copy test fails), and keeping every grant
+ * Sabotage, each confirmed to fail here: `grantsTheObjectsRefuse` naming nothing (the "took back", unreachable and declining tests fail),
+ * `grantsTheObjectKeeps` keeping `served: false` (the declining test fails), and keeping every grant
  * on `ObjectUnreachable` (the unreachable test fails).
  */
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api } from "../../_generated/api";
 import { asUser, TEST_GATEWAY_SECRET } from "../fixtures.helpers";
-import { putOnObject, stopTreeCopy } from "../treeCopyStop.helpers";
+import { putOnObject } from "../treeCopyStop.helpers";
 import { grantUser, noteIdOf, PLAN, world, type World } from "./outsider.helpers";
 
 vi.setConfig({ testTimeout: 30_000 });
@@ -107,13 +106,6 @@ describe("for an object-home workspace: the object judges each grant", () => {
     expect(await listNow(w)).toEqual([PLAN]);
   });
 
-  test("an object that declines leaves Convex's answer while the copy is kept", async () => {
-    const { w } = await onObject();
-    answer = { served: false };
-    expect(await listNow(w)).toEqual([PLAN]);
-    expect(asked.filter((call) => call.op === "ws.grants.view")).toHaveLength(1);
-  });
-
   test("the reader's blocks go to the object", async () => {
     const { w } = await onObject();
     await w.t.run((ctx) => ctx.db.insert("userBlocks", { blockerId: w.kola, blockedId: w.carol, createdAt: 1 }));
@@ -129,11 +121,10 @@ describe("for an object-home workspace: the object judges each grant", () => {
   });
 });
 
-describe("once the copy has stopped, the object alone", () => {
+describe("an object that does not serve the ask", () => {
   test("a declining object drops the grant", async () => {
     const { w } = await granted();
     await putOnObject(w.t, w.ws);
-    await stopTreeCopy(w.t);
     answer = { served: false };
     expect(await listNow(w)).toEqual([]);
     expect(asked.filter((call) => call.op === "ws.grants.view")).toHaveLength(1);

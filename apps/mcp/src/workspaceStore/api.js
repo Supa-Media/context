@@ -108,7 +108,6 @@ export function workspaceStub(env, workspaceId) {
  * - `rows.snapshot({epoch, rows, last, mode})`: a whole copy in pages; `replace` swaps on the last page, `merge` upserts
  * - `rows.names({paths, canWrite})` → `{served, files, folders, behind?}`: a writer's "is that name taken?", unfiltered,
  *   only for a call the gateway attests is a writer's (`workspaceStore/namesTaken.js`)
- * - `rows.mirrorInventory({rows,access})` → aggregate differences for a stopped copy, or `{served:false}`. Never a switch check.
  * - `rows.digest()` → `{rows, sha256}` over the live rows in id order (fields: id, noteId, path, kind, storageKey, etag, size, collaborates, uploaded, role, order, archiveOf)
  * Every `ws.*` call names its workspace; the object pins the first it sees and refuses any other.
  * - `facts({ask, ..., scope, groups, audience})`: a note facts ask (`props`, `links`, `neighbors`) answered from the
@@ -191,7 +190,6 @@ export function workspaceClient(env, workspaceId, slug = null) {
       lookup: async ({ paths, scope, groups = [], audience = "member", userId = null, seatRun = false, chatNames = null, withBody = false, withSheets = false, metrics = false, workspaceKind = null, chatHome = null, setupRead = false }) => await ask("ws.rows.lookup", { paths, scope, groups, audience, ...(setupRead === true ? { setupRead: true } : {}), ...(userId ? { userId } : {}), ...(seatRun === true ? { seatRun: true } : {}), ...(Array.isArray(chatNames) ? { chatNames } : {}), ...(withBody === true ? { withBody: true } : {}), ...(withSheets === true ? { withSheets: true } : {}), ...(metrics === true ? { metrics: true } : {}), ...(workspaceKind === "personal" || workspaceKind === "shared" ? { workspaceKind } : {}), ...(chatHome && typeof chatHome === "object" ? { chatHome: { folder: chatHome.folder, chat: chatHome.chat } } : {}) }),
       resolve: async ({ noteIds, scope, groups = [], audience = "member", userId = null, seatRun = false, chatNames = null }) => await ask("ws.rows.resolve", { noteIds, scope, groups, audience, ...(userId ? { userId } : {}), ...(seatRun === true ? { seatRun: true } : {}), ...(Array.isArray(chatNames) ? { chatNames } : {}) }),
       list: async ({ after = null, limit = 1000 } = {}) => await ask("ws.rows.list", { after, limit }),
-      mirrorInventory: async (copy) => await ask("ws.rows.mirrorInventory", { copy }),
       listing: async (/** @type {{path: string, scope: string, groups?: string[], audience?: string}} */ options) =>
         await ask("ws.rows.listing", { path: options.path, scope: options.scope, groups: options.groups ?? [], audience: options.audience ?? "member" }),
       level: async (/** @type {{prefix: string, after?: string | null, limit?: number}} */ options) =>

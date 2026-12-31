@@ -82,9 +82,10 @@ stayed equal. A grant taken back is gone from the next set, and an older set nev
 replayed push cannot bring it back (`apps/mcp/test/workspaceAccessRows.test.mjs`,
 `apps/convex/__tests__/nodes/objectAccessParity.test.ts`).
 
-## Landed: the Convex mirror (`objectAt`)
+## The route behind the object (`/gateway/rows/mirror`)
 
-Convex keeps `nodes.objectAt`, the object's clock of the last change it made to the row. `POST /gateway/rows/mirror` (`functions/lib/gatewayRoutes/rowsMirror.ts`) takes a batch in order and calls `functions/objectRowsMirror.ts` `wrote` per change, built with `internalMutationMirrored` (no outbox entry, no push). A refused or missing row is `{ applied: false, reason }`, never a throw. Tests: `__tests__/objectRowsMirror.test.ts` (keyed write opens no outbox entry; `objectAt` never goes backwards; missing and refused rows; route order, bad body, transient stop). Sabotage: building `wrote` with the watched `internalMutation` fails the outbox case. `objectAt` is outside the object digest (`__tests__/workspaceObjects.test.ts`).
+It began as a mirror that wrote every change into Convex's rows. Since 2026-12-31 it writes no row: see "Convex keeps
+no copy" below for what is still sent and why.
 
 ## File operations in the object (2026-11-03)
 
@@ -99,14 +100,11 @@ characters. Whether the caller may see what it moves is the caller's `judge`, bu
 
 ## Rows the object makes keep the object's id (2026-11-03)
 
-A row the object makes (a folder a move stands up, a new note) has the object's id, `o_` and 32 hex characters, and
-Convex takes it behind under its own `_id`. Convex keeps the object's id as `nodes.objectId` (index
-`by_workspace_objectId`), every push names such a row by it (`lib/workspaceObjects/rows.ts` `objectIdOf`, the push's
-rows and removals and the whole-copy pages), and a mirrored change finds the row through `lib/nodes/objectIds.ts`
-`nodeByObjectId`. A row deleted outright no longer has its `objectId` to read, so the row watch keeps it on the outbox
-entry (`goneObjectIds`) and the push removes it under that id. Without the column, a Convex insert would come back to
-the object as a second row at the same path. Tests: `apps/convex/__tests__/objectRowIds.test.ts` (sabotage: naming the
-row by `_id` fails two cases, dropping `goneObjectIds` fails one).
+A row the object makes (a folder a move stands up, a new note) has the object's id, `o_` and 32 hex characters. Rows
+Convex took behind the object before the copy stopped keep that id as `nodes.objectId`, and a push still names such a
+row by it (`lib/workspaceObjects/rows.ts` `objectIdOf`; `goneObjectIds` for one deleted outright). Without it the push
+would bring the row back to the object as a second one at the same path. Tests:
+`apps/convex/__tests__/objectRowIds.test.ts` (sabotage: naming the row by `_id` fails, dropping `goneObjectIds` fails).
 
 ## Access writes in the object (2026-11-03)
 
@@ -121,37 +119,12 @@ It answers `NOT_READY` until the object's own rendering has been shown equal to 
 control plane" and nothing else (`apps/mcp/src/store/objectAccess.js`). The gateway's tier-only changes go there
 first; grantee lists and handle resolution stay on the control plane for now.
 
-The mirror (`functions/objectAccessMirror.ts`, op `access` on `/gateway/rows/mirror`) applies the object's change,
-not its whole row: the base only when the object changed it, and the grantees it added and took off, onto the list
-as Convex holds it. A writer still on Convex can change the same row before the mirror lands; replacing with the
-object's list would bring back a grant that writer took away. Convex's version goes to the object's when Convex had
-seen nothing the object had not (`baseVersion`), else one above it with an access push queued, so the object takes
-the merged set. The object never takes rules or a set at or below a version it minted, so a push read before its
-own write landed cannot undo it. The same holds when the row comes out of the mirror other than the object's record (2026-12-23, SUPA-93 step
-1): Convex's access set sends a share link's named reader as one of the row's grantees, an object write that sets the
-list (or inherit) takes it off, and Convex leaves a share as it is. Taking the object's version there left the two
-judging that row differently with no push able to level them; the mirror now goes one above with a push. The access
-parity run's `resync` does the same for a set an object already holds that way (`heldDetail` `minted:same`).
-Tests: `objectAccessMirror.test.ts` ("a share grant Convex keeps"), `workspaceObjectAccessParity.test.ts`.
+The object never takes rules or a set at or below a version it minted, so a push read before its own write landed
+cannot undo it. The control plane is told of a change only for its audit line ("Convex keeps no copy").
 
-**A narrowing answers before the mirror lands** (`WAIT_FOR_MIRROR` false), for the owner's bar of 0.1 s for every
-read and write (2026-11-03; asked on the thread's card, recommended, reversible by the constant). Every gateway read
-is judged by the object, which has the change at once. What it costs: for about the mirror's round trip a reader
-still on Convex (the app's Convex listing) may show what was just taken away; that window closes as those readers
-move to the object. Tests: `apps/mcp/test/accessWrite.test.mjs`, `apps/mcp/test/objectAccessWrite.test.mjs`,
-`apps/convex/__tests__/objectAccessMirror.test.ts` ("a tier change from an object behind Convex keeps the list as
-Convex holds it").
-
-## A stopped copy is not sent changes (2026-12-25)
-
-Only enable `CONTEXT_SKIP_STOPPED_MIRROR` after verifying the replay and reader prerequisites. Its default is off.
-With `files.tree-copy-stopped` on for a workspace, the control plane skips each change as `stopped`. When enabled, the object
-believes that answer for 60 seconds (`workspaceStore/mirrorFlush.js`) and sends only the changes the control plane
-still writes a record for: a removed account's grants, and a trash, restore, move or visibility change a person asked
-for, which have audit lines. The rest are answered in the object as the control plane would answer them. The time is
-short because nothing replays what was skipped, so turning the flag off again leaves at most that much more behind.
-What a simplification would cost: not queueing at all loses those audit lines, and a mark with no end never notices the
-copy resuming. The alarm step stays until those records have another way there.
+**A narrowing answers at once** (`WAIT_FOR_MIRROR` false), for the owner's bar of 0.1 s for every read and write
+(2026-11-03). Every read is judged by the object, which has the change. Tests: `apps/mcp/test/accessWrite.test.mjs`,
+`apps/mcp/test/objectAccessWrite.test.mjs`.
 
 ## Keeping a push in step with the object (2026-12-24)
 
@@ -181,7 +154,7 @@ keeps every push and then lays its own recent changes over it, in the same trans
   object alone keeps its record, or is given one when the move that emptied it is not taken: it is the same row when its
   name is used again, and the control plane may move it yet. What only a record closes is left out
   where a move, a new note or a tier is judged (`accessRows.js` `memberRules`), so a row takes a setting of its own
-  there. One made while the control plane keeps no copy (`files.tree-copy-stopped`) counts only under rules without a
+  there. One made while the control plane keeps no copy counts only under rules without a
   set, until any change is answered otherwise.
 - **Two folders at one name here** are two in the control plane: the one on record, and its own at the name that one
   was given. What a push or a taken change names in its own is on record at that path, and the rest is the first
@@ -195,15 +168,14 @@ keeps every push and then lays its own recent changes over it, in the same trans
 
 What a simplification would cost: rules name rows by path, so a push kept as sent speaks of the paths of the moment it
 was read; and a change laid over by its name alone can undo a later one the control plane made. Tests:
-`apps/mcp/test/pushBehindObject.test.mjs`, `apps/mcp/test/apartRows.test.mjs`, and `objectAccessMirror.test.ts` for the ask.
+`apps/mcp/test/pushBehindObject.test.mjs`, `apps/mcp/test/apartRows.test.mjs`. The control plane has not answered the ask since the
+copy stopped; it goes with the push.
 
 ## Trash and restore are object writes; the tree mirror (2026-11-03)
 
 `ws.write.trash` and `ws.write.restore` (`apps/mcp/src/workspaceStore/treeWrites.js`) run `treeOps` in one object
 transaction and answer with one `tree` change: the moved root, any folders stood up, and any rows retired. Convex
-takes it through `objectRowsMirror.tree` (`lib/nodes/mirrorTree.ts`), which plans the whole change before writing,
-revives or adopts folders by `objectId`, patches the moved root (and, on stored paths, every descendant, refused
-past 500), and runs the same follow-ups a Convex-side move runs. Trash narrows and waits for the mirror; restore
+writes the audit line and nothing else for either (`objectRowsMirror.tree`). A restore
 does not widen, because **a restore only returns a note to the name it came from**: `from` must be
 `.context/trash/<stamp>/<to>`. Letting the caller pick the name would let a member who can see a trashed private
 note put it somewhere the team can see. The test is `treeWrites.test.mjs` ("a restore to another name").
@@ -279,7 +251,7 @@ The owner's bar, 2026-11-03: every read and every write answers in under 0.1 s i
 path waits on Convex.
 
 - **A new note's row is made in the object** (`ws.write.adopt`, `workspaceStore/writeOps.js`), with an `o_` id, and
-  Convex takes it behind through the mirror's `adopt` op (`objectRowsMirror.adopt`, which keeps `nodes.objectId`).
+  Convex is not told of it.
   Only the plain case is taken: the note's own id key, a live parent folder, nothing live at the path or holding the
   note id. Everything else answers `DEFER` and the control plane adopts it as before.
 - **A new note's bytes and row go in one call** (`ws.create`, `workspaceStore/createNote.js`, added 2026-11-03). The
@@ -319,8 +291,7 @@ the folder-job or Tex check fails `lookupMiss.test.mjs`.
 A note saved private is given its tier before its bytes are put, so its row does not exist yet when the tier is
 asked for. For an object-home workspace the object now keeps that ask itself, as the control plane's
 `setPendingAccess` does: `ws.write.access` on a path with no row records a pending base in the access set, mints a
-version, and re-renders the rules, so the path is closed to members before the note exists. The change goes to the
-mirror as `accessPending` (`objectAccessMirror.pending`), ahead of the adoption that follows it. `ws.write.adopt` then
+version, and re-renders the rules, so the path is closed to members before the note exists. `ws.write.adopt` then
 finds the path private in the rules it holds and takes the note in the object instead of deferring it to the
 control plane, and in the same transaction the pending entry becomes the note's own access record
 (`accessRows.js` `takePending`). The version does not move on adoption, because the rules already said so. Only a
@@ -333,8 +304,7 @@ tier and another for its adoption; `apps/mcp/test/accessPending.test.mjs` fails 
 
 `ws.write.dropGrantee` (`accessDrop.js`) takes one account's own `user` grants out of every row of an object-home
 workspace in one minted version, with the rules re-rendered once. An owner may do it, and so may the account itself
-when it leaves. It mirrors to `objectAccessMirror.dropGrantee`, which calls the same `removeUserGrantsIn` the control
-plane uses, so the audit row is the same. There is no cap: a grant left behind would reach an outsider. Email grants
+when it leaves. `objectAccessMirror.dropGrantee` writes the same audit row as the control plane's own removal. There is no cap: a grant left behind would reach an outsider. Email grants
 stay, as in `removeUserGrants.ts`. `apps/mcp/test/accessDrop.test.mjs` fails if a held grant survives the drop.
 
 ### A move's narrowing in the object (2026-11-03)
@@ -398,19 +368,18 @@ to the control plane. `DEFER`, `UNKEYED`, an unreachable object or an unknown an
 done in the gateway: open editors are told, the change is recorded, and the forwarding ledger and folder icons follow
 behind the answer; links follow when the mirror takes the move, which queues the rewrite for a note and for a folder of any
 size (until 2026-12-24 only a folder past `ROW_MOVE_MAX` rows queued it, and every other link kept the old name;
-SUPA-346). Up to `ROW_MOVE_MAX` rows, only the links *to* the files follow (`inbound`, `paths-on-read.md`). The tests are `apps/mcp/test/objectMove.test.mjs` and `objectRowsMirrorTree.test.ts`. A
+SUPA-346). Up to `ROW_MOVE_MAX` rows, only the links *to* the files follow (`inbound`, `paths-on-read.md`). The tests are `apps/mcp/test/objectMove.test.mjs` and
+`apps/convex/__tests__/objectMirror.test.ts`. A
 keyed `move_notes` batch takes it too, note by note (2026-11-09, `queuedFolder.js` `objectBatchMove`): sent to the
 control plane, its versions (the object's rows') never matched Convex's (the bucket's) and every batch was refused as
 changed. A batch whose first note defers goes to the control plane whole; one stopped part-way names what landed
 (`keyedNoteMove.test.mjs`).
 
-A move into Archive, `archive_note` included, is taken in the object too (2026-11-03): the tree mirror marks the
-Archive twins of the built-in folders on its way (`markArchiveTwins` in `lib/nodes/mirrorTree.ts`), as a row move into
-Archive does, and a trash marks nothing. Carrying a built-in folder's twin after it is still the control plane's: a
-folder with a job defers. Before this, an archive asked of the control plane took about 10 s in production and the
+A move into Archive, `archive_note` included, is taken in the object too (2026-11-03). Carrying a built-in folder's
+Archive twin after it is still the control plane's: a folder with a job defers. Before this, an archive asked of the control plane took about 10 s in production and the
 gateway gave up at the 8-second lookup timeout, so every one answered "could not start the move right now" though it
 had moved. A move asked of the control plane now waits `CONTROL_PLANE_MOVE_TIMEOUT_MS` (30 s), and one it gives up on
-is told as one that may still finish. Removing the mark fails `objectRowsMirrorTree.test.ts` ("a move into Archive").
+is told as one that may still finish.
 
 `archive_note` asks the object before it reads anything else (`tools/moves/archive.js`): not the note's text, its
 editing history or the tree's names. Since 2026-11-04 it is one trip: the gateway sends `archive: {root, roots}` (the
@@ -500,47 +469,32 @@ entry points at someone who no longer exists and grants nobody. Entries are kept
 re-claimed by someone new is resolved afresh within it, and a group resolves only within its own workspace. The
 tests are `accessHandles.test.mjs`, `objectAddGrantees.test.mjs` and `apps/convex/__tests__/gatewayHandles.test.ts`.
 
-## Stopping the copy (`files.tree-copy-stopped`, 2026-12-09)
+## Convex keeps no copy (2026-12-31)
 
-Step 5 of the off-Convex plan: Convex stops copying a workspace's tree and access rows from its object, and keeps
-the tables. Behind `files.tree-copy-stopped` (off), checked in every mirror op (`objectRowsMirror` and
-`objectAccessMirror`, `functions/lib/nodes/treeCopyStop.ts`), which then answers `{ applied: false, reason: "stopped" }`
-and the gateway drops the change as it drops any refused one. The copy stops only for a workspace whose **every**
-member has the flag (at most 25 members), because a member without it may still be judged from Convex's rows; a
-workspace with no members keeps its copy. The audit lines the records carry (tree moves, visibility, a grantee's
-take-away) are still written: the audit trail stays in the control plane. Turning the flag off resumes the writes but
-does not replay what was skipped. It goes on for staff only once trash, Shared with me, share cards, granted notes and
-visibility are all on for staff (Steve Jobs, 2026-12-05), and for everyone only once the server readers of `nodes`
-and `nodeAccess` are moved. The test is `apps/convex/__tests__/treeCopyStop.test.ts`.
+Decided by the owner, 2026-12-30: take an axe to everything in Convex except sign-in, with no fallback to it kept. The
+copy of an object-home workspace's tree and access rows had been stopped for everyone since 2026-12-26 behind
+`files.tree-copy-stopped`; the flag, its way back, and the code that wrote the copy are gone, and so is
+`files.privacy-from-object`, which chose where a reader's rules come from. For a workspace on its object:
 
-Once the copy has stopped for a workspace on its object, the barrier's fallbacks to it (`nodesListing.listServed`,
-`nodes.served`, asked only when the object cannot answer) answer not served instead of listing it, because it is
-then the stale side (`copyStale`, 2026-12-18, SUPA-93). With the flag off they read the copy as before. The test is
-`apps/convex/__tests__/nodes/nodesListing.test.ts`.
+- **Nothing in Convex writes its rows from the object, and no reader answers from the ones left behind.** Every reader
+  asks the object, or refuses (`copyStale`, `functions/lib/nodes/treeCopyStop.ts`: true for a workspace on its object,
+  one that is gone, and one whose home cannot be read). An answer from the old rows would open what was closed since.
+- **The control plane is still told what only it can act on** (`apps/mcp/src/workspaceStore/mirrorFlush.js`
+  `keepsRecord`): a visibility change a person asked for and a removed account's grants, for their audit lines, and
+  every move, for its audit line and what follows it. Every answer is `stopped`, because no row was written.
+- **What follows a move** (`objectRowsMirror.tree`): the website's route index is marked changed, the folders the
+  workspace's settings name follow (meetings, ingestion, Google), and the link queue is told, which also carries the
+  owner's and members' pins and recents (`linkRepairs.repairWorkspace` `moved`). A trash is followed by none of them, so
+  Restore finds them where they were.
 
-The crons that decide from the copy start nothing for such a workspace either (`copyStale`, 2026-12-21, SUPA-93):
-the Archive tidy (`archiveTidy.catchUp`), the old-copies pass (`oldCopies.catchUp`), the missing-layout heal
-(`layoutHeal.relayMissingLayouts`) and the trash's daily erase (`trash.emptyDue`). Each would otherwise move, lay out
-or erase on rows the object has since changed: a note restored in the object can still look trashed in the copy. The
-id-copy cron (`noteIds.keepCurrent`) already skips a workspace on its object. With the flag off all four run as
-before. The tests are in `relayMissingLayouts.test.ts`, `trash/emptying.test.ts`, `oldCopies/oldCopies.test.ts` and
-`nodes/archiveMirror.test.ts`.
+What a simplification would cost: those follow-ups hung off the row writes, so stopping the copy on 2026-12-26 silently
+stopped them too, and for five days a move left links that are paths, pins and folder settings behind. Sending moves
+only when they carry an audit line brings that back. Path links from those days are followed at a workspace's next
+move, from the object's own log of moves, which keeps seven days. Tests:
+`apps/convex/__tests__/objectMirror.test.ts`, `apps/convex/__tests__/movedLinks.test.ts` ("pins and recents"),
+`apps/mcp/test/mirrorFlush.test.mjs`, `apps/convex/__tests__/nodes/nodesListing.test.ts`.
 
-The trash is still emptied after 30 days for such a workspace, on the object's word (2026-12-21, SUPA-93). The daily
-pass hands the workspace on whatever the copy says, and the erase asks the object which stamp folder is due
-(`ws.trash.due`, read from its own rows, a folder name and nothing in it). The erasure record takes no bytes keys from
-the copy: a note restored out of a trashed folder in the object is still under that folder in the copy, and its bytes
-would go with the rest. Only the object's erase pages name keys. `trashObject.settle` no longer reads the copy to
-decide an erase finished, so a run that dies between the object's erase and its record leaves those bytes in the
-bucket (a leak, never a loss). The owner's delete of old copies (`oldCopiesObject`) uses the same record, and the
-same rule. An object that is behind on a change, does not serve the ask, or answers with anything but a stamp folder
-erases nothing that pass. The tests are in `trash/objectEmptying.test.ts` and `apps/mcp/test/trashListRoute.test.mjs`.
+**Known gap.** Shared with me finds an outsider's grants through Convex's `nodeAccess` indexes, so a grant made in an
+object since the copy stopped opens from its link and is not listed. The design that closes it is in
+[privacy-from-the-object](./privacy-from-the-object.md), "A workspace object tells people about their grants itself".
 
-A path written under a built-in folder's default name (`inbox/...`) is carried to the folder doing that job on the
-object's word for such a workspace (2026-12-21, SUPA-93). The barrier's job lens (`lib/filesFns/jobLens.ts`) asked
-Convex's copy (`jobPaths.carry`, `canonicalJobPath`); once the copy has stopped that query carries nothing and says
-so, and the lens asks the object for its unfiltered folder jobs (`ws.facts.rows`, ask `jobs`: the same `folderJobs`
-over its own folder rows, through `jobPath`). An object that cannot answer refuses the operation as a retryable
-`CONFLICT`: the copy could name a folder renamed since, and an uncarried write is the twin the guard refuses. With the
-flag off the lens reads the copy as before. The tests are `apps/convex/__tests__/jobLensObject.test.ts` and
-`apps/mcp/test/objectFacts.test.mjs`.

@@ -15,9 +15,10 @@
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
-import { internalAction, internalQuery, type MutationCtx } from "../_generated/server";
+import { internalAction, internalQuery, type ActionCtx, type MutationCtx } from "../_generated/server";
 import { internalMutation } from "./lib/rowWatch/mutations";
 import { nodePaths } from "./lib/nodes/paths";
+import { consoleWorkspaceClient } from "./lib/workspaceObjects/door";
 import { expandFolder, queueFileLinks, REPAIR_PAIRS } from "./lib/nodes/folderLinks";
 
 export { REPAIR_PAIRS };
@@ -161,11 +162,23 @@ function codeOf(error: unknown): string {
   return typeof code === "string" && /^[A-Z_]{1,40}$/.test(code) ? code : "REPAIR_FAILED";
 }
 
-/** Work through a workspace's queue, an entry at a time, handing on to another pass when this one has done its share. */
+/** Members' pins and recents after moves made in the object, for whoever may see the new name by its rules now. A miss leaves them at the old name, not shown. */
+async function followPlaces(ctx: ActionCtx, workspaceId: Id<"workspaces">, moves: { from: string; to: string }[]): Promise<void> {
+  type Held = { folders: { prefix: string; visibility: string }[]; notes: { path: string; visibility: string }[] };
+  const { rules } = ((await consoleWorkspaceClient(ctx, workspaceId, { caller: "followPlaces" })?.rules.get("member")) ?? { rules: null }) as { rules: Held | null };
+  if (rules === null) return;
+  await ctx.runMutation(internal.functions.places.followMoves, { workspaceId, moves, rules: { invalid: false, folders: rules.folders, notes: rules.notes } });
+}
+
+/** `moved`: places alone follow those moves. Otherwise: work through a workspace's queue, an entry at a time, handing on to another pass when this one has done its share. */
 export const repairWorkspace = internalAction({
-  args: { workspaceId: v.id("workspaces"), expire: v.optional(v.literal(true)) },
+  args: { workspaceId: v.id("workspaces"), expire: v.optional(v.literal(true)), moved: v.optional(v.array(pair)) },
   returns: v.null(),
-  handler: async (ctx, { workspaceId, expire }) => {
+  handler: async (ctx, { workspaceId, expire, moved }) => {
+    if (moved !== undefined) {
+      await followPlaces(ctx, workspaceId, moved).catch(() => console.warn(JSON.stringify({ event: "places.follow_failed", workspaceId })));
+      return null;
+    }
     if (expire === true) {
       // A miss is the object's own to make up: it empties a log a week old on its alarm.
       await ctx

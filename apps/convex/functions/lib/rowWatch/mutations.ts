@@ -156,8 +156,8 @@ export const internalMutationWriteBehind = ((definition: unknown) =>
   convexInternalMutation(watched(definition, { writeBehind: true }) as never)) as typeof convexInternalMutation;
 
 /**
- * An `internalMutation` that copies a row change the workspace object already took (`functions/objectRowsMirror.ts`,
- * the gateway's `POST /gateway/rows/mirror`). It is written behind like `internalMutationWriteBehind`, and it does NOT
+ * An `internalMutation` that copies an access change the workspace object already took (`functions/accessMirror.ts`).
+ * It is written behind like `internalMutationWriteBehind`, and it does NOT
  * open an outbox entry or schedule a push. The object already holds the change, so an entry here would send it back
  * to the object, and mark the workspace behind, on every save: a mirror that opened an outbox entry would bounce each
  * change back and never let the workspace read as settled.

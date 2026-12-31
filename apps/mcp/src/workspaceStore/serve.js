@@ -18,7 +18,6 @@ import { judgedReader } from "./members.js";
 import { serveThreads } from "./sharedThreads.js";
 import { membersTokensOf, setupHeldRules } from "./setupRules.js";
 import { AUDIENCES, WorkspaceRowRefused } from "./rows.js";
-import { mirrorInventory } from "./mirrorRecovery.js";
 import { changed, pathsTouched, renamedBy } from "./treeChanged.js";
 import { chatRulesFrom, chatTokens } from "./chatRules.js";
 import { isPersonCall, servePersonCall } from "./personServe.js";
@@ -700,8 +699,6 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
         if (rows.home() !== HOMES.OBJECT || !store.sql) return Response.json({ served: false });
         // This view exposes names and sort metadata only. Version repair belongs to file reads.
         return Response.json(await settledAnswer(store, () => listingAnswer(store, fields)));
-      case "ws.rows.mirrorInventory":
-        return Response.json(mirrorInventory(store, fields.copy));
       case "ws.rows.list":
         return Response.json(rows.list(fields));
       case "ws.rules.put": {
