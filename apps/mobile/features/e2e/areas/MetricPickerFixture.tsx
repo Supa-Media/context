@@ -29,7 +29,7 @@ export function MetricPickerFixture({ rebuilt = false, none = false }: { rebuilt
     options: none ? [] : METRICS.map(([name, line, shown, series], index) => ({ path: `data/metrics/${index}.md`, name, line, shown, series, duplicate: index === METRICS.length - 1 })),
     known: true,
     current: none ? null : "data/metrics/0.md",
-    target: "over $5",
+    target: "at least $5",
     sheet: useWindowDimensions().width < 700,
     onNewMetric: nothing,
     onConnect: nothing,

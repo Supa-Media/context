@@ -401,9 +401,9 @@ export function AreasView(props: AreasViewProps) {
                   making.connect?.();
                 },
               })}
-          onSave={async (option, mode, value) => {
+          onSave={async (option, mode, value, target) => {
             const seat = picking;
-            const why = await save(seat, pickedEdit(seat, option.name, mode, value), []);
+            const why = await save(seat, pickedEdit(seat, option.name, mode, value, target), []);
             if (why === null) host?.tasks?.say(`${pickingTitle} now tracks ${option.name}.`);
             return why;
           }}

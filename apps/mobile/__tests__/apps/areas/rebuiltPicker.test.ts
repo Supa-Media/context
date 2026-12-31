@@ -5,7 +5,7 @@
  * The metric picker the Areas app draws (`packages/areas/screens/MetricPicker.tsx`), behind the same switch as the panel:
  * it hands back the metric, the direction and the number today's picker hands back, once, and only when one is picked.
  *
- * Sabotage, confirmed: the shape handed back the other way round, a second press saved twice, a metric that can't be
+ * Sabotage, confirmed: the shape handed back the other way round, an untouched goal rewritten, a second press saved twice, a metric that can't be
  * picked left pressable, or the dialog closed on a refusal.
  */
 import { afterEach, expect, test } from "@jest/globals";
@@ -46,11 +46,11 @@ async function render(more: Partial<MetricPickerProps> = {}) {
     options: OPTIONS,
     known: true,
     current: "data/metrics/revenue.md",
-    target: "over $5",
+    target: "at least $5",
     sheet: false,
     onNewMetric: () => void calls.push(["new"]),
     onConnect: () => void calls.push(["connect"]),
-    onSave: async (picked, mode, value) => (calls.push(["save", picked.name, mode, value]), null),
+    onSave: async (picked, _mode, _value, target) => (calls.push(["save", picked.name, target]), null),
     onClose: () => void calls.push(["close"]),
     ...more,
   };
@@ -78,7 +78,7 @@ test("it opens on the area's metric and its goal, said as the panel says it", as
   expect(strip(one("metric-target-shape").textContent)).toBe("At least");
   expect((one("metric-target-value") as HTMLInputElement).value).toBe("$5");
   expect(strip(one("metric-target-hint").textContent)).toBe("On track when the latest value is at least $5.");
-  expect(said()).toContain("Saved in areas/finance/about.md");
+  expect(said()).toContain("Saves to areas/finance/about.md");
 });
 
 test("another metric, shape and number are handed back, and it closes", async () => {
@@ -87,7 +87,38 @@ test("another metric, shape and number are handed back, and it closes", async ()
   await shape("at-most");
   await type("metric-target-value", "$3");
   await press(one("metric-picker-save"));
-  expect(calls).toEqual([["save", "AI spend", "under", "$3"], ["close"]]);
+  expect(calls).toEqual([["save", "AI spend", "at most $3"], ["close"]]);
+});
+
+test.each([
+  ["0", "at most 0."],
+  ["over $5", "over $5."],
+  ["at most $600", "at most $600."],
+  ["10 or more", "at least 10."],
+  ["100 by Dec 31", "at least 100 by Dec 31."],
+])("a goal nobody changed, %s, is said as it is judged and saved as it was written", async (target, said) => {
+  await render({ target });
+  expect(strip(one("metric-target-hint").textContent)).toBe(`On track when the latest value is ${said}`);
+  await press(one("metric-picker-save"));
+  expect(calls[0]).toEqual(["save", "Revenue", target]);
+});
+
+test("a goal with no number, or none, says it isn't judged", async () => {
+  await render({ target: "by Dec 31" });
+  expect(strip(one("metric-target-hint").textContent)).toBe("A goal with no number is shown and not judged.");
+  await type("metric-target-value", "");
+  expect(strip(one("metric-target-hint").textContent)).toBe("With no goal, the number is shown and not judged.");
+  await press(one("metric-picker-save"));
+  expect(calls[0]).toEqual(["save", "Revenue", null]);
+});
+
+test("metrics that arrive after it opens still find the area's own", async () => {
+  await render({ options: [], known: false, current: null });
+  await render();
+  expect(option("revenue").getAttribute("aria-current")).toBe("true");
+  await press(option("spend"));
+  await render();
+  expect(option("spend").getAttribute("aria-current")).toBe("true");
 });
 
 test("a second press saves once, and a refusal stays open and says why", async () => {
@@ -118,7 +149,9 @@ test("typing finds by name or by where it comes from", async () => {
   expect(all("metric-option-data/metrics/revenue.md")).toHaveLength(0);
   expect(all("metric-option-data/metrics/spend.md")).toHaveLength(1);
   await type("metric-picker-search", "nothing like it");
-  expect(said()).toContain("No metric by that name");
+  expect(said()).toContain("No matching metric");
+  await press(one("metric-picker-clear"));
+  expect(all("metric-option-data/metrics/revenue.md")).toHaveLength(1);
 });
 
 test("a workspace with no metrics offers a source, and only to somebody who may connect one", async () => {
@@ -129,5 +162,5 @@ test("a workspace with no metrics offers a source, and only to somebody who may 
   expect(calls).toEqual([["connect"]]);
   await render({ options: [], onConnect: undefined, onNewMetric: undefined });
   expect(all("metric-picker-connect")).toHaveLength(0);
-  expect(said()).toContain("Someone who can edit this workspace connects a source");
+  expect(said()).toContain("Someone who can edit this workspace can connect a source.");
 });

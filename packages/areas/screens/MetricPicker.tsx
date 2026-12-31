@@ -1,13 +1,16 @@
 /** An area picks its one metric from the workspace's, and says what it should reach. Save writes one line of the area's own note. */
 import { useRef, useState } from "react";
-import { ScrollView, StyleSheet, View } from "react-native";
-import { Busy, Button, Dialog, DialogActions, EmptyState, Icon, ListGroup, ListRow, Loading, RowFact, Text, TextField } from "@context/sdk/screens";
+import { Platform, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Busy, Button, Dialog, DialogActions, EmptyState, GroupHeading, Icon, ListGroup, ListRow, Loading, RowFact, Text, TextField } from "@context/sdk/screens";
 import type { MetricChoice, MetricPickerProps } from "./contract";
 import { Pick, valueType } from "./Pick";
 
 export function MetricPicker(props: MetricPickerProps) {
   const { area, compact, metrics, known, onNew, onConnect, onClose } = props;
-  const [picked, setPicked] = useState(props.current);
+  const [chosen, setPicked] = useState<string | null>(null);
+  // The area's own until somebody picks: its note may be read after the dialog opens.
+  const picked = chosen ?? props.current;
+  const { height } = useWindowDimensions();
   const [shape, setShape] = useState(props.goal.shape);
   const [bar, setBar] = useState(props.goal.bar);
   const [words, setWords] = useState("");
@@ -30,41 +33,54 @@ export function MetricPicker(props: MetricPickerProps) {
   };
   if (known && metrics.length === 0) {
     return (
-      <Dialog title={`${area} metric`} onClose={onClose} closable width={WIDTH} testID="metric-picker">
+      <Dialog title={`${area} metric`} onClose={onClose} closable testID="metric-picker">
         <EmptyState
-          headline="No metrics in this workspace yet"
+          headline="No metrics yet"
           level={2}
-          detail={onConnect === null ? "Someone who can edit this workspace connects a source from its data folder." : "A metric is worked out from data: GitHub, Stripe or Cloudflare, Context's own notes, or rows you send from code. Connecting makes a data folder in your workspace, which you can rename or move."}
+          detail={onConnect === null ? "Someone who can edit this workspace can connect a source." : "Connect a source, such as GitHub or Stripe, to make one."}
           {...(onConnect === null ? {} : { action: { label: "Connect a source", onPress: onConnect, testID: "metric-picker-connect" } })}
           testID="metric-picker-empty"
         />
       </Dialog>
     );
   }
-  return (
-    <Dialog title={`${area} metric`} onClose={onClose} width={WIDTH} testID="metric-picker">
-      <TextField label="Find a metric" labelHidden size="md" leading={<Icon name="search" size={16} />} value={words} onChangeText={setWords} placeholder="Find a metric" testID="metric-picker-search" />
-      <ScrollView style={styles.list} keyboardShouldPersistTaps="handled">
-        {known ? null : <Loading words="Reading the workspace's metrics" place="line" />}
-        {known && found.length === 0 ? <RowFact>No metric by that name</RowFact> : null}
-        <ListGroup>
-          {found.map((metric) => <Row key={metric.path} metric={metric} on={metric.path === picked} compact={compact} onPick={() => setPicked(metric.path)} />)}
-        </ListGroup>
-      </ScrollView>
-      {onNew === null ? null : (
-        <View style={styles.row}>
-          <Button label="New metric" kind="quiet" size={compact ? "lg" : "sm"} icon={({ size, color }) => <Icon name="plus" size={size} color={color} />} onPress={onNew} testID="metric-picker-new" />
-        </View>
-      )}
+  const goal = (
+    <View>
+      <GroupHeading>Goal</GroupHeading>
       <View style={styles.goal}>
-        <Text variant="rowTitle" style={styles.label}>Goal</Text>
         <View style={styles.fields}>
           <Pick label="Goal shape" says={shape} choices={props.goal.shapes} picked={shape} compact={compact} besideField onPick={setShape} testID="metric-target-shape" />
-          <TextField label={`Goal, ${shape.toLowerCase()}`} labelHidden size="sm" containerStyle={styles.bar} value={bar} onChangeText={setBar} placeholder="$5" onSubmitEditing={() => void save()} testID="metric-target-value" />
+          <TextField label={`Goal, ${shape.toLowerCase()}`} labelHidden size="md" containerStyle={styles.bar} value={bar} onChangeText={setBar} placeholder="A number" onSubmitEditing={() => void save()} testID="metric-target-value" />
         </View>
         <RowFact wrap testID="metric-target-hint">{props.judged(shape, bar)}</RowFact>
       </View>
-      {problem === null ? <RowFact wrap>{choice === undefined ? "Pick a metric to save." : `Saved in ${props.savedIn}`}</RowFact> : <Text variant="error" role="alert" testID="metric-picker-problem">{problem}</Text>}
+    </View>
+  );
+  // With room, the goal stays under the list; on a phone or in a short window it scrolls with it, so Save is always in reach.
+  const roomy = !compact && height >= ROOMY;
+  return (
+    <Dialog title={`${area} metric`} onClose={onClose} testID="metric-picker">
+      <TextField label="Find a metric" labelHidden size="md" leading={<Icon name="search" size={16} />} value={words} onChangeText={setWords} placeholder="Find a metric" testID="metric-picker-search" />
+      <ScrollView style={styles.scroll} contentContainerStyle={styles.list} keyboardShouldPersistTaps="handled">
+        {known ? null : <Loading words="Reading the workspace's metrics" place="line" />}
+        {known && found.length === 0 ? (
+          <View style={styles.none}>
+            <RowFact>No matching metric</RowFact>
+            <Button label="Clear" kind="quiet" size={compact ? "lg" : "sm"} onPress={() => setWords("")} testID="metric-picker-clear" />
+          </View>
+        ) : null}
+        <ListGroup>
+          {found.map((metric) => <Row key={metric.path} metric={metric} on={metric.path === picked} compact={compact} onPick={() => setPicked(metric.path)} />)}
+        </ListGroup>
+        {onNew === null ? null : (
+          <View style={styles.row}>
+            <Button label="New metric" kind="quiet" size={compact ? "lg" : "md"} icon={({ size, color }) => <Icon name="plus" size={size} color={color} />} onPress={onNew} testID="metric-picker-new" />
+          </View>
+        )}
+        {roomy ? null : goal}
+      </ScrollView>
+      {roomy ? goal : null}
+      {problem === null ? <RowFact wrap>{choice === undefined ? "Pick a metric to save." : `Saves to ${props.savedIn}`}</RowFact> : <Text variant="error" role="alert" testID="metric-picker-problem">{problem}</Text>}
       <DialogActions>
         <Button label="Cancel" kind="quiet" onPress={onClose} testID="metric-picker-cancel" />
         <Button label="Save" kind="primary" {...(busy ? { leading: <Busy /> } : {})} disabled={choice === undefined || busy} onPress={() => void save()} testID="metric-picker-save" />
@@ -73,32 +89,34 @@ export function MetricPicker(props: MetricPickerProps) {
   );
 }
 
-const WIDTH = 520;
+/** The window height that holds the goal and a few metrics at once. */
+const ROOMY = 640;
 
 function Row({ metric, on, compact, onPick }: { metric: MetricChoice; on: boolean; compact: boolean; onPick: () => void }) {
   return (
     <ListRow
       title={metric.name}
       {...(metric.from === "" ? {} : { sub: <RowFact wrap>{metric.from}</RowFact> })}
-      side={
+      side={metric.taken ? undefined : (
         <View style={styles.side}>
           {metric.trend}
           <Text variant={valueType(compact)} style={styles.value} numberOfLines={1}>{metric.value}</Text>
         </View>
-      }
-      label={[metric.name, metric.value, metric.from].filter((each) => each !== "").join(", ")}
+      )}
+      label={[metric.name, metric.value, metric.from, on && Platform.OS !== "web" ? "picked" : ""].filter((each) => each !== "").join(", ")}
       picked={on}
-      {...(metric.taken ? { idle: true } : { onPress: onPick })}
+      {...(metric.taken ? {} : { onPress: onPick })}
       testID={`metric-option-${metric.path}`}
     />
   );
 }
 
 const styles = StyleSheet.create({
-  list: { flexGrow: 0, flexShrink: 1 },
+  scroll: { flexGrow: 0, flexShrink: 1 },
+  list: { gap: 12 },
+  none: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   row: { flexDirection: "row" },
   goal: { gap: 4 },
-  label: { fontWeight: "600" },
   fields: { flexDirection: "row", alignItems: "stretch", gap: 8 },
   bar: { width: 120 },
   side: { flexDirection: "row", alignItems: "center", gap: 12 },
