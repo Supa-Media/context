@@ -142,8 +142,9 @@ function allKeys(): string[] {
   return found;
 }
 
-const keysFor = (workspaceId: string) =>
-  allKeys().filter((key) => parseKey(key)?.workspaceId === workspaceId);
+// On the disk, or among the copies this tab holds in memory (`tabCopies.ts`).
+const keysFor = async (workspaceId: string) =>
+  [...new Set([...allKeys(), ...(await openStore().keys())])].filter((key) => parseKey(key)?.workspaceId === workspaceId);
 
 /**
  * Nothing this context held was taken.
@@ -157,8 +158,8 @@ const keysFor = (workspaceId: string) =>
  * unchanged, and `keysFor(...).toEqual([])` two tests up still pins the clear
  * that is supposed to happen.
  */
-function expectNothingCleared(before: readonly string[], workspaceId: string): void {
-  const after = new Set(keysFor(workspaceId));
+async function expectNothingCleared(before: readonly string[], workspaceId: string): Promise<void> {
+  const after = new Set(await keysFor(workspaceId));
   for (const key of before) expect([...after]).toContain(key);
 }
 
@@ -209,7 +210,7 @@ beforeEach(() => {
 describe("leaving a context", () => {
   test("takes that context's copies off the device", async () => {
     await seedBothContexts();
-    expect(keysFor("w2").length).toBeGreaterThan(0);
+    expect((await keysFor("w2")).length).toBeGreaterThan(0);
 
     const app = mountConsole();
     await act(async () => {
@@ -217,7 +218,7 @@ describe("leaving a context", () => {
     });
     await settle();
 
-    expect(keysFor("w2")).toEqual([]);
+    expect(await keysFor("w2")).toEqual([]);
     app.unmount();
   });
 
@@ -230,7 +231,7 @@ describe("leaving a context", () => {
     });
     await settle();
 
-    expect(keysFor("w1").length).toBeGreaterThan(0);
+    expect((await keysFor("w1")).length).toBeGreaterThan(0);
     app.unmount();
   });
 
@@ -247,7 +248,7 @@ describe("leaving a context", () => {
     */
     leaveAnswer = { left: false };
     await seedBothContexts();
-    const before = keysFor("w2").sort();
+    const before = (await keysFor("w2")).sort();
 
     const app = mountConsole();
     await act(async () => {
@@ -255,7 +256,7 @@ describe("leaving a context", () => {
     });
     await settle();
 
-    expectNothingCleared(before, "w2");
+    await expectNothingCleared(before, "w2");
     app.unmount();
   });
 
@@ -276,7 +277,7 @@ describe("leaving a context", () => {
       message: "You own this context, so leaving would orphan it.",
     });
     await seedBothContexts();
-    const before = keysFor("w1").sort();
+    const before = (await keysFor("w1")).sort();
 
     const app = mountConsole();
     await act(async () => {
@@ -284,7 +285,7 @@ describe("leaving a context", () => {
     });
     await settle();
 
-    expectNothingCleared(before, "w1");
+    await expectNothingCleared(before, "w1");
     app.unmount();
   });
 

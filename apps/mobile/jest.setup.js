@@ -53,3 +53,16 @@ require("./features/offline/account").setCurrentAccount("test-account");
 
 // The router's own files are not built for Jest. A test that follows navigation mocks it itself, and that one wins.
 jest.mock("expo-router", () => ({ useRouter: () => ({ push: () => {}, replace: () => {}, back: () => {} }) }));
+
+/*
+  `localStorage.clear()` starts a test over, so what one tab holds in memory (`features/offline/tabCopies.ts`) goes
+  with it. A browser says it to every other tab, never to the one that clears, and `key: null` is how.
+*/
+const page = globalThis.window;
+if (page?.Storage !== undefined) {
+  const clear = page.Storage.prototype.clear;
+  page.Storage.prototype.clear = function () {
+    clear.call(this);
+    page.dispatchEvent(new page.StorageEvent("storage", { key: null }));
+  };
+}

@@ -33,12 +33,14 @@ function app() {
   const { ConvexReactClient } = require("convex/react") as typeof import("convex/react");
   const { AccountConnection } = require("../features/auth/AccountConnection") as typeof import("../features/auth/AccountConnection");
   const account = require("../features/offline/account") as typeof import("../features/offline/account");
-  const { openStore } = require("../features/offline/store") as typeof import("../features/offline/store");
+  const { gatherCopies, openStore } = require("../features/offline/store") as typeof import("../features/offline/store");
   const cache = require("../features/offline/cache") as typeof import("../features/offline/cache");
   const { emptyOutbox, enqueue } = require("../features/offline/outbox") as typeof import("../features/offline/outbox");
   const forget = require("../features/offline/forget") as typeof import("../features/offline/forget");
   /* eslint-enable @typescript-eslint/no-require-imports */
   account.setCurrentAccount(null);
+  // With `app.browser-copy` on, the text of notes is on the disk: what a clear has to take.
+  gatherCopies(true);
   const signIn = ConvexReactClient.prototype.setAuth;
   ConvexReactClient.prototype.setAuth = function (this: never, ...args: Parameters<typeof signIn>) {
     auths += 1;

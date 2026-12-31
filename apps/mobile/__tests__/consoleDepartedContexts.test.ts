@@ -33,6 +33,7 @@ import type { KeyValueStore } from "../features/offline/memory";
 let mockOpened: KeyValueStore;
 
 jest.mock("../features/offline/store", () => ({
+  gatherCopies: () => {},
   openStore: () => mockOpened,
 }));
 

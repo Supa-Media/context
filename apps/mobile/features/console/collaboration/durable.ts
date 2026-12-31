@@ -291,6 +291,8 @@ export class DurableCollaborationController {
     }
     this.loaded = true;
     this.markLoaded();
+    // Words an earlier visit left to send are this controller's now: written as its own, they go from the disk once sent (`tabCopies.ts`).
+    if (raw !== null && (this.record.pending.length > 0 || this.record.recovery !== undefined)) await this.persist();
     if (this.record.recovery !== undefined) {
       if (this.record.recovery !== kept || kept === held.recovery) await this.persist();
       this.readyState = false;

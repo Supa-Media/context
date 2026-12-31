@@ -1,8 +1,10 @@
 import { getDesktopBridge, offlineStoreOf } from "@context/desktop-bridge";
+import { LAST_ACCOUNT } from "./account";
 import { filedStore, parseFiled } from "./filed";
-import { makeRoom } from "./makeRoom";
+import { makeRoom, parsedOf } from "./makeRoom";
 import { memoryStore, type KeyValueStore } from "./memory";
 import { isKept, nativeCopy, type NativeCopy } from "./nativeCopy";
+import { tabCopies, type TabCopies } from "./tabCopies";
 
 /**
  * The durable store — web.
@@ -81,9 +83,9 @@ let noRoomUntil = 0;
 /**
  * Write, and in a full browser make room and write again. Full of saved copies,
  * it had no room for a meeting: Record took typed notes only, and a reload lost
- * the meeting (2026-12-31).
+ * the meeting (2026-12-31). `next` is written straight after, and what it needs is no spare copy.
  */
-function write(storage: Storage, key: string, value: string): void {
+function write(storage: Storage, key: string, value: string, next: readonly (readonly [key: string, raw: string])[] = []): void {
   try {
     storage.setItem(key, value);
   } catch (full) {
@@ -94,7 +96,7 @@ function write(storage: Storage, key: string, value: string): void {
       storage,
       key.length + value.length,
       (each) => each !== key && (copy === null || copy.settled || !isKept(each)),
-      [[key, value], ...(copy?.heldBack ?? [])],
+      [[key, value], ...next, ...(copy?.heldBack ?? [])],
     );
     if (gone.size === 0) {
       if (copy === null || copy.settled) noRoomUntil = Date.now() + LOOK_AGAIN_MS;
@@ -157,12 +159,71 @@ function openCopy(storage: Storage): NativeCopy | null {
   return (copy = app === null ? null : nativeCopy(storage, app));
 }
 
+/**
+ * Copies of notes in a browser (`tabCopies.ts`), or `null` in the desktop app, which keeps its own on the disk.
+ * One for the life of the tab: every caller opens its own store.
+ */
+let tab: TabCopies | null | undefined;
+
+function openTab(storage: Storage): TabCopies | null {
+  if (tab !== undefined) return tab;
+  if (getDesktopBridge() !== null) return (tab = null);
+  const copies = tabCopies(storage);
+  // Signed out, or into another account, in another tab: this one's copies go as well.
+  window.addEventListener?.("storage", ({ key }) => {
+    if (key === null || key === LAST_ACCOUNT) copies.clear();
+  });
+  if (typeof BroadcastChannel !== "undefined") {
+    removals = new BroadcastChannel("context-tab-copies");
+    removals.onmessage = ({ data }) => copies.drop(String(data));
+  }
+  return (tab = copies);
+}
+
+/** A copy removed in one tab, of a note locked or lost say, goes from every tab, as it did from the one disk they share. */
+let removals: BroadcastChannel | null = null;
+
+/** Drop every copy this tab holds, whether or not the disk can be written: for a sign-out (`forget.ts`). */
+export function clearTabCopies(): void {
+  tab?.clear();
+}
+
+/** Write copies down, for what is on the disk to be read with. One that doesn't fit stays in memory. */
+function writeDown(storage: Storage, tab: TabCopies | null, copies: Iterable<readonly [key: string, raw: string]>, next?: readonly [key: string, raw: string]): void {
+  for (const [key, raw] of copies) {
+    try {
+      write(storage, key, raw, next && [next]);
+      tab?.drop(key);
+      tab?.wrote(key, raw);
+    } catch {
+      // No room for a copy.
+    }
+  }
+}
+
+/**
+ * Take the live-sync records earlier versions left in this browser off its disk. `writeText`: whether the text of opened
+ * notes is still written down (`app.browser-copy`).
+ */
+export function gatherCopies(writeText: boolean): void {
+  try {
+    const storage = window.localStorage;
+    const tab = openTab(storage);
+    tab?.gather();
+    writeDown(storage, tab, tab?.writeText(writeText) ?? []);
+  } catch {
+    // Blocked storage holds none.
+  }
+}
+
 /** The browser's store, everybody's records in it. The app opens `openStore()`. */
 function deviceStore(): KeyValueStore {
   if (typeof window === "undefined" || !canWrite()) return (fallback ??= memoryStore());
 
   const storage = window.localStorage;
   const copy = openCopy(storage);
+  const tab = openTab(storage);
+  const kept = (key: string) => storage.getItem(key) ?? copy?.heldBack.get(key) ?? tab?.get(key) ?? tabMeeting(key);
   const changed = (key: string) => {
     if (copy !== null && isKept(key)) copy.changed(key);
   };
@@ -172,7 +233,7 @@ function deviceStore(): KeyValueStore {
     get: async (key) => {
       if (copy !== null && isKept(key)) await copy.ready();
       try {
-        return storage.getItem(key) ?? copy?.heldBack.get(key) ?? tabMeeting(key);
+        return kept(key);
       } catch {
         // A read that throws is a read that found nothing we can trust. The
         // caller's "nothing cached" branch is the honest one.
@@ -181,19 +242,25 @@ function deviceStore(): KeyValueStore {
     },
     getOrThrow: async (key) => {
       if (copy !== null && isKept(key)) await copy.ready();
-      return storage.getItem(key) ?? copy?.heldBack.get(key) ?? tabMeeting(key);
+      return kept(key);
     },
     set: async (key, value) => {
       // Deliberately unguarded — see the file comment. A quota failure has to
       // reach the caller, because for the outbox it means "this is not written
       // down anywhere".
+      if (tab?.hold(key, value) === true) return;
+      // Beside the draft or queued edit that needs them, and before it.
+      writeDown(storage, tab, tab?.neededBy(key, value) ?? [], [key, value]);
       write(storage, key, value);
+      tab?.wrote(key, value);
       changed(key);
       transient.delete(key);
       if (meetingKey(key)) await fallback?.remove(key);
     },
     remove: async (key) => {
       transient.delete(key);
+      tab?.drop(key);
+      if (parsedOf(key)?.kind === "note") removals?.postMessage(key);
       if (meetingKey(key)) await fallback?.remove(key);
       try {
         storage.removeItem(key);
@@ -210,7 +277,7 @@ function deviceStore(): KeyValueStore {
       // What the app still holds after everything was removed is not gone, and
       // a clear has to be told so.
       await copy?.ready();
-      const found: string[] = (await copy?.leftovers()) ?? [];
+      const found: string[] = [...((await copy?.leftovers()) ?? []), ...(tab?.keys() ?? [])];
       for (let index = 0; index < storage.length; index += 1) {
         const key = storage.key(index);
         if (key !== null) found.push(key);

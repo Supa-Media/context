@@ -68,7 +68,8 @@ version arrives**, and it is **labeled when it can't refresh**. Behind `app.brow
 
 - The copy is the bounded read cache a tab already kept (`putNote`, `localStorage`, filed under the clearance that
   read it); with the flag on, `instantCopy` serves it in a tab where it served `null`, and `useOpenNote` stops waiting
-  `INSTANT_OPEN_MS` for the server first (`offline.browserCopy`).
+  `INSTANT_OPEN_MS` for the server first (`offline.browserCopy`). With the flag off the text stays in the tab's memory unless a draft waits
+  ([words that wait](./offline-conflicts-and-startup.md), 2026-12-31).
 - Read-only: the early copy is opened with `readOnly: true`. The server's answer replaces it (`reloaded`) with the
   note's real mode. If the read fails by transport the copy stays, read-only, and says "Cached copy".
 - Access refused or note gone: `refuse` drops the copy at every clearance (`forgetNote`). A note someone lost access to

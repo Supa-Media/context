@@ -36,7 +36,7 @@ import { accountJoined, currentAccount, setCurrentAccount } from "../features/of
 import { getDraft, getOutbox, putNote, putOutbox } from "../features/offline/cache";
 import { forgetSavedCopies } from "../features/offline/forget";
 import { emptyOutbox, enqueue, type PendingWrite } from "../features/offline/outbox";
-import { openStore } from "../features/offline/store";
+import { gatherCopies, openStore } from "../features/offline/store";
 import { useOfflineNotes } from "../features/offline/useOfflineNotes";
 
 const TEAM = "wShared";
@@ -187,6 +187,8 @@ describe("group 2", () => {
 
 describe("group 3", () => {
   const leave = async () => {
+    // With `app.browser-copy` on, the text of notes is on the disk too.
+    gatherCopies(true);
     const store = openStore();
     await putNote(store, "team", TEAM, { path: "read.md", text: "words Ana read", etag: "1", visibility: "team", inherited: "team", exception: false, readOnly: false } as never, 1);
     await putOutbox(store, enqueue(emptyOutbox(TEAM), { path: "a.md", text: "words Ana typed", baseEtag: "v1", now: 1 }));
