@@ -68,7 +68,7 @@ const STEPS = {
   // Three projects past their next dated step: their owner's bot is told of each.
   "three stall alerts sent": { read: 7_500, written: 120, says: /^3 told/ },
   // Steps come from the row index, as in production: a row a step, where Projects' own copy reads one a sheet. The same
-  // limits hold for that copy: `LIFECYCLE_ROWS=off` runs all of this so.
+  // limits hold for that copy: `LIFECYCLE_ROWS=off` runs all of this so, and `on` reads the drawn steps alone from the index.
   "the index, every lifecycle read": { read: 6_400, written: 10, says: /^192 projects with 61 sheets/ },
   "the projects page, every lifecycle read": { read: 3_700, written: 0, says: /^174 projects/ },
   "off: the index": { read: 50, written: 0, says: /^app_disabled/ },
@@ -150,6 +150,7 @@ export class WorkspaceStore extends BenchStore {
       for (const { path, etag } of store.sql.exec("SELECT path, etag FROM ws_rows WHERE gone = 0 AND path LIKE '%/lifecycle.csv'").toArray()) store.sheets.saved({ path, text, etag }), store.facts.projectSheetSaved({ path, text, etag });
       return Response.json({});
     }
+    if (path === "/test/looked") return Response.json(this.ready().sheets.stale());
     if (path === "/test/sql") return Response.json(this.ready().sql.exec(await request.text()).toArray());
     const answer = await super.fetch(request);
     await settled(this.behind);
@@ -264,7 +265,8 @@ async function calls(real) {
   const fresh = (path, run) => ({ before: () => etagOf(path), run });
   const PLAIN = "notes/plain.md", front = (i) => "projects/p" + i + "/about.md";
   return { inside, steps: {
-    "the index, first build": { run: index },
+    // The row index of CSV files looks its own up by an index made as an object starts to use it, not by Projects.
+    "the index, first build": { before: () => inside("/test/looked"), run: index },
     "the index, the rest of a first build": { run: index },
     "the index, warm": { run: index },
     "the projects page, first": { run: () => page("controller") },
@@ -356,7 +358,7 @@ test("each thing the Projects app does reads and writes a bounded number of rows
       script: bundle.outputFiles[0].text,
       compatibilityDate: "2026-08-01",
       compatibilityFlags: ["nodejs_compat"],
-      bindings: { GATEWAY_SECRET: "a".repeat(32), CONTROL_PLANE_URL: "https://control.example.invalid", CONTROL_PLANE_SECRET: "c".repeat(40), SEARCH_SUBREQUEST_BUDGET: "600", CONTEXT_PROJECT_INDEX: "serve", CONTEXT_LIFECYCLE_ROWS: process.env.LIFECYCLE_ROWS ?? "on", ...on },
+      bindings: { GATEWAY_SECRET: "a".repeat(32), CONTROL_PLANE_URL: "https://control.example.invalid", CONTROL_PLANE_SECRET: "c".repeat(40), SEARCH_SUBREQUEST_BUDGET: "600", CONTEXT_PROJECT_INDEX: "serve", CONTEXT_LIFECYCLE_ROWS: process.env.LIFECYCLE_ROWS ?? "steps", ...on },
       durableObjects: { WORKSPACE_STORE: { className: "WorkspaceStore", useSQLite: true } },
       handleRuntimeStdio: (stdout, stderr) => (stdout.resume(), stderr.resume()),
     }),

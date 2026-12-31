@@ -47,6 +47,7 @@
  * when it is set to anything else. A parked step is not closed: it does not count toward done.
  */
 
+import { isNotePath } from "../../shared/src/fileKinds.cjs";
 import { askOf, stepRouting } from "./stepRouting.js";
 import { saidOf, stepsAnswered } from "./stepsAnswered.js";
 import { sheetsRead } from "./sheetsRead.js";
@@ -126,7 +127,9 @@ export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned 
     if (noteId === null) return { watched: false };
     const at = now();
     const projectParked = retired || lifecycleProjectParked(propsAt, path);
-    const steps = projectParked ? [] : routing.stepsOf(path, text.includes("assignee") && text.includes("depends_on"), (builder, position) => lifecycleSteps(text, builder, position));
+    // From its rows where they answer, so a save asks whoever they are then read to ask.
+    const fromIndex = projectParked || !on() ? null : stepsHere.stepsOf(noteId, project.path);
+    const steps = projectParked ? [] : fromIndex ?? routing.stepsOf(path, text.includes("assignee") && text.includes("depends_on"), (builder, position) => lifecycleSteps(text, builder, position));
     const { wanted, unknown, own } = routing.routed(project.path, steps);
     keepOwnSteps(db, { noteId, steps: own, at });
     const queue = inbox();
@@ -239,8 +242,10 @@ export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned 
   const files = () => all(db.exec("SELECT path, note_id, etag FROM ws_rows INDEXED BY ws_rows_sheets WHERE gone = 0 AND kind = 'file' AND lower(substr(path, -13)) = 'lifecycle.csv' AND (path LIKE '%/lifecycle.csv' OR path LIKE '%.lifecycle.csv') ORDER BY path LIMIT 2000"));
   // Sheets whose steps reach others than were asked (a person's delegate changed): handed over again by the next sweep.
   const behind = new Set();
+  // Sheets whose project's own note changed, which the next sweep compares: a project taken up again may be asked for by nobody.
+  const taken = new Set();
   const stepsHere = stepsNow({ db, rows, sheets, routing, files, roots,
-    asked: (noteId) => all(db.exec("SELECT bot, thread_key FROM ws_bot_asks WHERE note_key = ? AND kind = 'doc' AND thread_key LIKE 'lifecycle:%' AND handed_from IS NULL", noteId)),
+    asked: (noteId) => answered.last(noteId),
     moved: (noteId) => {
       behind.add(noteId);
       sweepDue = true;
@@ -272,6 +277,14 @@ export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned 
     firstOpen: answered.firstOpen,
     /** What a step asks a person, from its sheet's rows; null leaves it to `ownSteps.js` `lifecycleRequest`. */
     request: answered.request,
+    /** A note was saved that may be a whole project, `x.md`: its sheet, `x.lifecycle.csv`, is read for what it says now. */
+    noteSaved(path) {
+      const noteId = on() && isNotePath(path) ? rows.byPath?.(`${path.slice(0, -"md".length)}${LIFECYCLE_FILE}`)?.noteId : null;
+      if (!noteId) return;
+      stepsHere.changed(noteId);
+      taken.add(noteId);
+      sweepDue = true;
+    },
     treeChanged({ paths } = {}) {
       if (paths === null || (Array.isArray(paths) && paths.some(touchesLifecycle))) sweepDue = true;
       if (Array.isArray(paths)) stepsHere.moved();
@@ -285,6 +298,7 @@ export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned 
         if (!row?.noteId) continue;
         stepsHere.changed(row.noteId);
         if (!about) continue;
+        if (on()) taken.add(row.noteId);
         const held = read.of(row.noteId);
         if (held !== undefined) pauseIfParked(sheet, held);
       }
@@ -301,6 +315,8 @@ export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned 
       if (!sweepDue && sweptMode === modeAtStart) return [];
       // A gateway without Projects lets a bot's queue drop or close these rows like any other, so every sheet is read again.
       if (returned()) read.again();
+      for (const noteId of taken) stepsHere.asks(noteId);
+      taken.clear();
       let sheetsHere = [];
       try {
         sheetsHere = files();

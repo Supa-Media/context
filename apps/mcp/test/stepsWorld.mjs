@@ -31,7 +31,7 @@ export async function world(t, env = {}) {
   for (const [path, text] of Object.entries(NOTES)) await w.put(n++, path, text);
   await w.settle();
   const save = async (path, text, etag) => {
-    const id = path === A ? 41 : 42;
+    const id = path === A ? 41 : path === B ? 42 : 43;
     w.store.rows.put([{ id: `row-${id}`, noteId: `0199a000-0000-7000-8000-0000000000${id}`, path, kind: "file", etag, size: text.length, at: Date.now() }]);
     await w.call("ws.form.saved", { path, text, etag });
     await w.settle();

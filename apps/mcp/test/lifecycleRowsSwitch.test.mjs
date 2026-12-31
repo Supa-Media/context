@@ -92,6 +92,9 @@ test("with `steps` the rows alone answer, and a sheet they can't tell is left to
     const text = expected.get(name)?.text ?? null;
     assert.deepEqual([sheets.versions(paths).get(paths[n]).told, sheets.own(paths[n]).text, sheets.ownPage(paths).get(paths[n])?.text ?? null], [text !== null, text, text], name);
   }
+  // One whose row doesn't say how long it is, too.
+  w.store.sql.exec("UPDATE ws_rows SET size = NULL WHERE path = ?", paths[0]);
+  assert.deepEqual([sheets.versions(paths).get(paths[0]).told, sheets.own(paths[0]).text], [true, expected.get(NAMES[0]).text]);
   // Nothing there changes what it says, and turned back, its own copy answers again.
   w.forget("ws_project_sheets");
   assert.deepEqual(await w.list(), expected);

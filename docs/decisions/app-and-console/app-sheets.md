@@ -75,7 +75,7 @@ Two differences are expected: the index reads `waiting on` as `waiting_on`, and 
 first and marks the file. The log counts those as `twice`. A checked save can add none. `drawn` says whether the text the
 List would get from the rows is today's to the letter, and `sized: false` names a file whose row doesn't say how long it is.
 
-**The switch** (`CONTEXT_LIFECYCLE_ROWS`, on in `apps/mcp/wrangler.toml`; unset or anything else is off). On, a sheet's steps are written out from its rows
+**The switch** (`CONTEXT_LIFECYCLE_ROWS`, `"steps"` in `apps/mcp/wrangler.toml`, `"on"` its first half; unset or anything else is off). On, a sheet's steps are written out from its rows
 (`projectSheets.js` `drawnRows`); off, they come from Projects' own copy, `ws_project_sheets`. Both are kept at every save, so
 turning it on or off changes only which is read. They say the same but for sheets Projects' copy can't read: a blank first
 line, a column's width in the header, `waiting on` for `waiting_on`. From the rows those show their steps, and evidence a person
@@ -106,14 +106,14 @@ read again. The same text saved again there, or a project parked and taken up ag
 let one look finish before `"steps"`.
 
 `CONTEXT_LIFECYCLE_ROWS = "steps"` answers all of that from the rows (`stepsAnswered.js`): the next step due and the
-one waiting longest, who is waited on, a check-in's lines, what a step asks a person, and names with no inbox. It is `"on"` in production, which reads only the
+one waiting longest, who is waited on, a check-in's lines, what a step asks a person, and names with no inbox. `"on"` reads only the
 list's steps from them. A sheet's asks are remembered in memory by its version and read again after a save, a move or a change of its project
 (`stepsNow.js`), so asking again reads no row of it. A sheet whose rows can't answer for its newest save is told from the tables.
-So is one whose steps reach other bots than were asked at its last save (a person's delegate changed); the next check-in's sweep hands it over again, which asks them.
-Every step of `projectCosts.workerd.test.mjs` stays within its limits with it on, but for a first build on an object that never
-kept the row index, which makes that index then (`LIFECYCLE_ROWS=steps`).
+So is one whose steps reach other bots than were asked at its last save (a person's delegate
+changed, or a finished project was taken up again); the next check-in's sweep hands it over again, which asks them. A save asks by the rows too.
+Every step of `projectCosts.workerd.test.mjs` stays within the same limits with it, with `"on"` and off (`LIFECYCLE_ROWS`).
 
-So no table can go yet: production reads them, and with `"steps"` the open steps of a sheet its rows can't answer for.
+So no table can go yet: with `"steps"` they still tell the open steps of a sheet its rows can't answer for, and they are the way back.
 A sheet above many projects is read once an answer. A list of 192 projects with 61 three-step sheets reads 5,137 rows from the index and 4,908 from Projects' copy: a row a step
 in place of one a sheet (`projectCosts.workerd.test.mjs`).
 
