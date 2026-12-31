@@ -158,7 +158,6 @@ fn asked(dir: &std::path::Path) -> String {
 /// A server, and a stand-in podman that writes down what it is asked and answers as Claude Code would in a box.
 #[cfg(unix)]
 async fn server(dir: &std::path::Path) -> (Machine, mpsc::Receiver<RunnerMsg>) {
-    use std::os::unix::fs::PermissionsExt;
     let podman = dir.join("podman");
     let script = format!(
         r#"#!/bin/sh
@@ -168,8 +167,7 @@ exit 0
 "#,
         dir.join("asked").display()
     );
-    std::fs::write(&podman, script).unwrap();
-    std::fs::set_permissions(&podman, std::fs::Permissions::from_mode(0o755)).unwrap();
+    crate::test_programs::write_program(&podman, &script, 0o755);
     crate::boxes::STAND_IN.with(|s| *s.borrow_mut() = Some(podman));
     let (mut m, rx) = machine(&dir.join("state"));
     (m.key_apart, m.by_keeper) = (true, true);
