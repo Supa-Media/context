@@ -180,6 +180,7 @@ test/dependencyReplay.test.mjs
 test/routingMetrics.test.mjs
 test/routingReplay.test.mjs
 test/appFolders.test.mjs
+test/appHandovers.test.mjs
 test/declaredSheets.test.mjs
 test/sheetIndex.test.mjs
 test/sheetsFlagged.test.mjs
@@ -265,6 +266,7 @@ test/openProject.test.mjs
 test/recordAnswer.test.mjs
 test/seatCheckInObject.test.mjs
 test/seatCheck.test.mjs
+test/seatRun.test.mjs
 test/askLead.test.mjs
 test/botSignInBound.test.mjs
 test/assigneeInbox.test.mjs

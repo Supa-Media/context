@@ -1,7 +1,7 @@
 /**
  * The calls about lifecycle steps a workspace object answers (`lifecycleAsks.js`), and what a sheet's save hands over:
  * a sheet handed over, the sheets whose saves this object has not read, for a check-in's sweep
- * (`projects/lifecycleSweep.js`), and the names with no inbox, for orient's health. Each judged as a read is.
+ * (the gateway's `apps/unreadSheets.js`), and the names with no inbox, for orient's health. Each judged as a read is.
  */
 
 import { isLifecyclePath } from "./projectSheets.js";

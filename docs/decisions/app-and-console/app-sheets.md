@@ -91,5 +91,5 @@ So no table can go yet: `ws_project_sheets` still answers for the sheets above, 
 A sheet above many projects is read once an answer. A list of 192 projects with 61 three-step sheets reads 5,137 rows from the index and 4,908 from Projects' copy: a row a step
 in place of one a sheet (`projectCosts.workerd.test.mjs`).
 
-A save is checked only in a projects folder (`apps/mcp/src/projects/sheetFolders.js`). The index keeps every file of the
+A save is checked only in a projects folder (`packages/projects/roots.js`). The index keeps every file of the
 name, as Projects' own table does, because a note with a project ID is a project wherever it sits.

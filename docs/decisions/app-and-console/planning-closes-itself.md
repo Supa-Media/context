@@ -7,9 +7,10 @@ priority, estimate and builder are in `about.md`. Asks are made from the sheet
 alone, so until somebody ticked the row by hand its owner went on being asked
 for facts already written down. Context now ticks it (SUPA-357, approved by two
 engineering reviewers, 2026-12-24). The rules
-are the Projects app's: `packages/projects/planningClose.js` and
-`rules/planning.js`. The gateway's half, which reads and saves as the person who
-saved, is `apps/mcp/src/projects/planningClose.js`; tests:
+are the Projects app's: `packages/projects/planningClose.js`, `rules/planning.js`
+and, for which saves count and the wait for typing to pause, `planningSaves.js`.
+The gateway hands it the saver's own session
+(`apps/mcp/src/projects/planningClose.js`); tests:
 `apps/mcp/test/planningClose.test.mjs` and
 `packages/projects/tests/planningClose.test.mjs`.
 

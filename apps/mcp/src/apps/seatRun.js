@@ -1,4 +1,4 @@
-import { hashOf, newTicket } from "../../tools/notes/seatSubagent.js";
+import { hashOf, newTicket } from "../tools/notes/seatSubagent.js";
 
 // Computer runs have distinct live grants. The ticket carries only an issue time and
 // a pseudonym for the starter. The row digest also binds the bot, owner and step.

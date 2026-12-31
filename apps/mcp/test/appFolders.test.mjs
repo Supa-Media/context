@@ -7,11 +7,11 @@ import { test } from "node:test";
 const SRC = new URL("../src/", import.meta.url);
 const files = readdirSync(SRC, { recursive: true }).map((name) => name.replaceAll("\\", "/")).filter((name) => name.endsWith(".js"));
 
-/** Every relative import in the gateway, as `{from, to}` paths under `src/`. */
+/** Every relative import in the gateway, as `{from, to}` paths under `src/`; a file outside it keeps its whole address. */
 const imports = files.flatMap((from) => {
   const source = readFileSync(new URL(from, SRC), "utf8");
   return [...source.matchAll(/(?:\bfrom|\bimport|\bimport\()\s*["'](\.[^"']+)["']/g)]
-    .map(([, spec]) => ({ from, to: new URL(spec, new URL(from, SRC)).href.slice(SRC.href.length) }));
+    .map(([, spec]) => ({ from, to: new URL(spec, new URL(from, SRC)).href.replace(SRC.href, "") }));
 });
 const between = (from, to) => [...new Set(imports.filter((one) => one.from.startsWith(from) && one.to.startsWith(to)).map((one) => one.from))].sort();
 
@@ -53,28 +53,60 @@ test("no statement outside Projects names a table Projects keeps", () => {
   assert.deepEqual(outside.filter((name) => new RegExp(`\\b(${tables.join("|")})\\b`).test(readFileSync(new URL(name, SRC), "utf8"))), []);
 });
 
-// This list only shrinks.
-test("Projects reaches into another app's folder only from the offline rehearsal", () => {
+test("Projects reaches into no other app's folder", () => {
   const owned = ["organization/", "approvals/", "asks/"];
   const users = Object.fromEntries(owned.map((folder) => [folder, between("projects/", folder)]));
   assert.deepEqual(users, {
     "organization/": [],
-    "approvals/": ["projects/routingReplay.js"],
+    "approvals/": [],
     "asks/": [],
   });
 });
 
-// Everything Projects' folder still takes from the gateway beyond the app side of it (`apps/`). Projects can't leave whole
-// while it reaches these: each goes when a helper handed in through `apps/` replaces it, or its rule moves into
-// `packages/projects`. This list only shrinks.
-test("what Projects takes from inside the gateway is listed", () => {
-  const inside = (name) => files.includes(name) && !/^(projects|apps)\//.test(name);
+// Projects' folder reaches the gateway through the app side of it alone (`apps/`): what an app needs beyond that is a helper
+// there, for any app, or a rule of its own in `packages/projects`.
+test("Projects takes nothing from inside the gateway but what apps are handed", () => {
+  assert.ok(imports.some((one) => one.from.startsWith("projects/") && one.to.startsWith("apps/")), "the scan sees them");
+  // Any file under `src/`, whatever it ends in. One outside it is a package's.
+  const inside = (name) => !name.startsWith("file:") && !/^(projects|apps)\//.test(name);
   const taken = imports.filter((one) => one.from.startsWith("projects/") && inside(one.to)).map((one) => one.to);
-  assert.deepEqual([...new Set(taken)].sort(), [
-    "approvals/decisionRoute.js",
-    "approvals/dependencyReplay.js",
-    "tools/notes/seatSubagent.js",
-  ]);
+  assert.deepEqual([...new Set(taken)].sort(), []);
+});
+
+// Why each file is in Projects' gateway folder. All of them hand something of the gateway's to `packages/projects`, or
+// name that for a list in `apps/bindings/`; a rule goes in the package, and what any app could use goes in `apps/`. A
+// new file needs its reason here.
+const WIRING = {
+  "actions/create.js": "hands open_project the caller's notes",
+  "actions/number.js": "hands project_ids the caller's notes and the owner's passes",
+  "actions/seatCheck.js": "hands seat_check the caller's notes, the seat and the approval record",
+  "appTools.js": "names the app's tools for the catalog",
+  "assigneeInbox.js": "asks the object which names no mail reaches",
+  "copyHooks.js": "hands a copy's notes to numbering",
+  "decisionWriteback.js": "hands an approval's step the session's notes",
+  "editHooks.js": "hands an app or tool save to what follows it",
+  "folderMail.js": "names the app's mail for the list in bindings/mail.js",
+  "handlers.js": "names the tools' handlers, apart from their schemas",
+  "lifecycleOnCreate.js": "hands a new project's lifecycle the store's notes",
+  "noteFacts.js": "names what the gateway's tools ask, over the caller's access",
+  "objectRules.js": "lets the gateway's tests reach the package's object part",
+  "planningClose.js": "hands planning close the saver's session",
+  "projectAsks.js": "names the object part for bindings/asks.js",
+  "projectFacts.js": "names the object part for bindings/facts.js",
+  "projectIds.js": "hands numbering the store's notes",
+  "projectObject.js": "names the object part for bindings/object.js",
+  "queryAdapter.js": "hands the folder diagnosis the test for a sealed note",
+  "rules.js": "lets the gateway's tests reach the package's rules",
+  "saveHooks.js": "binds the save's stages to the writer",
+  "sheetFolders.js": "hands the folder question the store's notes",
+  "workspace.js": "names the object's answers for the package",
+};
+
+test("every file in Projects' gateway folder says why it is there", () => {
+  const FOLDER = new URL("projects/", SRC);
+  const there = readdirSync(FOLDER, { recursive: true, withFileTypes: true }).filter((each) => each.isFile())
+    .map((each) => `${each.parentPath}/${each.name}`.replaceAll("\\", "/").split("/src/projects/")[1].replace(/^\/+/, ""));
+  assert.deepEqual(there.sort(), Object.keys(WIRING).sort());
 });
 
 // The workspace object holds nothing about projects: what Projects does inside it is `packages/projects/object/`.

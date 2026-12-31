@@ -19,7 +19,7 @@
  * The sheet's bytes live in the files bucket, which this object cannot read, so the gateway hands each saved sheet over
  * (`saved`): the hand-over every sheet save already makes for form wakes (`ws.form.saved`, from a tool and from the
  * app), and a check-in's sweep of the sheets whose saves this object has not read yet (`stale`,
- * `projects/lifecycleSweep.js`). Nothing is kept of a sheet but paths, step ids and names, the step's name, its due
+ * the gateway's `apps/unreadSheets.js`). Nothing is kept of a sheet but paths, step ids and names, the step's name, its due
  * time and, for the unblock note, its owner, `done when` and `prompt` (each cut short). `CONTEXT_LIFECYCLE_INBOX = "off"`
  * turns it off.
  *

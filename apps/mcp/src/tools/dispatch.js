@@ -152,7 +152,7 @@ function pathsNamed(value, found = []) {
 
 /**
  * One orient call's store with its reads batched (`ORIENT_BATCHED_READS_FLAG`): marked `orientBatchedReads` for the
- * callers that batch (`personSeat.js`, `botCards.js`, `projects/lifecycleSweep.js`), and which folder does each job
+ * callers that batch (`personSeat.js`, `botCards.js`, `apps/unreadSheets.js`), and which folder does each job
  * (`treeFacts({ask: "jobs"})`) asked once, where every area owner's seat and every bot card lookup asked it again
  * (21 times in one overview of ten person-owned areas, `test/orientBatchedReads.test.mjs`). A failed answer is not
  * remembered. The view lives for this call only.
@@ -194,7 +194,7 @@ export async function callTool(name, args, store, scope, options = {}) {
     // One orient call's reads, batched and read once (`ORIENT_BATCHED_READS_FLAG`): marked on a view of its own, so
     // what it remembers lives only as long as this call.
     let oriented = name === "orient" && flagOn(options.session, ORIENT_BATCHED_READS_FLAG) ? batchedReadsView(view) : view;
-    // A check-in waits only briefly for its lifecycle sweep; the rest finishes behind the answer (`projects/lifecycleSweep.js`).
+    // A check-in waits only briefly for its lifecycle sweep; the rest finishes behind the answer (`apps/unreadSheets.js`).
     if (oriented !== view && flagOn(options.session, CHECK_SWEEP_BEHIND_FLAG)) oriented.sweepBehind = true;
     // And where the original of a converted page did not follow its note, that is said with it (`notes/originalsTold.js`).
     const result = await withOriginalsTold(name, await runTool(name, args, oriented, scope, options), store);

@@ -28,4 +28,3 @@ export { lifecycleEvidenceProblem, withLifecycleColumns } from "../../../../pack
 export { keepLifecycleComments } from "../../../../packages/projects/rules/lifecycleComments.js";
 export { LIFECYCLE_FILE, lifecycleCopy, templateCandidates } from "../../../../packages/projects/rules/newLifecycle.js";
 export { missingFields, missingFieldsLine, projectFieldsApply, withOwner } from "../../../../packages/projects/rules/newProject.js";
-export { closePlanning, planningFactsReady, samePlanningFacts } from "../../../../packages/projects/planningClose.js";

@@ -1,6 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { rehearse } from "../src/projects/routingReplay.js";
+import { decisionRoute } from "../src/approvals/decisionRoute.js";
+import { replayStep } from "../src/approvals/dependencyReplay.js";
+import { rehearsal } from "../src/projects/rules.js";
+
+const { rehearse } = rehearsal({ decisionRoute, replayStep });
 
 const scope = { workspace: "team", project: "example", revision: "v1" };
 const csv = "id,step,state,owner,approvers,approved,waiting_on\na,Review,active,Builder,Design; Finance,Design,Finance";
