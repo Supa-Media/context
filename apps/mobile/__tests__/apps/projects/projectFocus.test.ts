@@ -4,8 +4,8 @@
 
 /**
  * The Projects page's Leads and Areas (Seyi, 2026-12-26): whose each project is (`projects/projectLeads.ts`), the places
- * it is put in (`projects/projectFocus.ts`), and the page of all of them and of one (`projects/FocusPage.tsx`,
- * `FocusHead.tsx`), drawn by the real folder page over the fixture's made-up café.
+ * it is put in (`projects/projectFocus.ts`), and the page of all of them and of one (`projects/PlacesPage.tsx`,
+ * `PlaceHead.tsx`), drawn by the real folder page over the fixture's made-up café.
  */
 
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
@@ -17,6 +17,7 @@ import { act } from "react";
 import { clearBots, setBots } from "../../../features/console/faces/botIdentity";
 import { setJobFoldersNow } from "../../../features/console/files/jobIcons/jobFoldersNow";
 import { areaTitles } from "../../../features/console/files/folderPage/areas/useAreaChoices";
+import { rebuiltPages } from "../../../features/console/files/folderPage/appHost/eitherPage";
 import { folderItems, type FolderItem } from "../../../features/console/files/folderPage/model";
 import { cachedFolder, forgetPageCache, rememberFolder, readFolder } from "../../../features/console/files/folderPage/pageCache";
 import { areaPlaces, byUrgencyGroups, leadPlaces, placesAt, sentenceTitle, urgentWords, type FocusPlace } from "@context/projects/screens/logic/projectFocus";
@@ -115,7 +116,8 @@ describe("the places", () => {
   });
 });
 
-describe("the page", () => {
+// Both versions until the old one goes (SUPA-542).
+describe.each([false, true])("the page, rebuilt: %s", (rebuilt) => {
   const page = (chart: LeadChart | null = LEADS_CHART, files?: readonly (readonly [string, string])[]): FolderPageHost => ({
     source: store(files).source,
     workspaceId: "ws_test",
@@ -140,8 +142,10 @@ describe("the page", () => {
     windowOf(1280);
     setBots(LEADS_BOTS);
     setProjectsRedesign(true);
+    rebuiltPages.forced = rebuilt;
   });
   afterEach(() => {
+    rebuiltPages.forced = null;
     window.matchMedia = originalMatch;
     unmountAll();
     clearBots();

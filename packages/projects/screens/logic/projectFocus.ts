@@ -1,7 +1,7 @@
 /**
  * The Projects page's Leads and Areas (Seyi, 2026-12-26: "I want to be able to laser focus into just 1 lead or 1 area"):
  * the projects as a tree of leads and the positions under them, or of areas and their sub-areas. The page draws one
- * place in it at a time (`FocusPage.tsx`). Pure: no React, no storage.
+ * place in it at a time (`PlacesPage.tsx`). Pure: no React, no storage.
  *
  * - **Leads** are positions, never names. Under a lead, a project is in the place of the position it is assigned to when
  *   that position reports to the lead; assigned to anybody else, it is the lead's own.

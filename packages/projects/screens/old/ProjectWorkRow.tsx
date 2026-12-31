@@ -20,23 +20,10 @@ import {
   type Colors,
   type Column,
   type Sorted,
-  type StatusTone,
 } from "@context/sdk/screens";
 import { ScrollView, StyleSheet, View } from "react-native";
-import { assigneeOf } from "@context/sdk/folder";
-import type { ProjectItem } from "../logic/projectItem";
+import { inOrder, type WorkFacts as Cell, type WorkRow } from "../logic/workFacts";
 
-export interface WorkRow {
-  activity?: string;
-  timing?: ReturnType<typeof import("../logic/projectActivity").stepTime>;
-  item: ProjectItem;
-  name: string;
-  position?: string;
-  face?: ReactNode;
-  status: { tone: StatusTone; words: string } | null;
-  picked: boolean;
-  onPress: () => void;
-}
 const columns: readonly Column[] = [
   { label: "Project", sortKey: "name", flex: 2.7 },
   { label: "Size", sortKey: "size", width: 52, hint: "Declared project size" },
@@ -65,78 +52,6 @@ const columns: readonly Column[] = [
   { label: "Owner", sortKey: "owner", flex: 1.35 },
 ];
 
-function summary({ item, name, position, status, activity = "Unknown", timing }: WorkRow) {
-  const { properties: p, projectWork: work } = item;
-  const estimate = String(p.size || p.estimate || "").trim();
-  const size = /^(?:\d+\s*[x×]\s*)?(?:XS|S|M|L|XL|XXL)\b/i.exec(estimate)?.[0]?.toUpperCase();
-  const d = work?.diagnosis;
-  const measured =
-    d && d.percent !== null && d.remaining !== null && d.total ? { part: d.total - d.remaining, total: d.total, percent: d.percent } : null;
-  const percent = measured ? (measured.percent === 0 && measured.part > 0 ? "<1" : measured.percent) + "%" : null;
-  const progress = measured ? percent + " verified · " + measured.part + " of " + measured.total + " estimated min" : "Progress unavailable";
-  const stage = work?.stage || (/^(done|finished|closed|completed)$/i.test(item.status) ? "Finished" : "Unavailable");
-  const assignee = assigneeOf(p);
-  const assigned = assignee ? "Assignee " + assignee : "Not assigned";
-  const owner = String(p.owner ?? "").trim();
-  const label = [
-    name,
-    status?.words,
-    "Stage · " + stage,
-    "Activity " + activity,
-    timing ? "Elapsed versus scope " + timing.step + " " + timing.label + (timing.over ? " over twice estimate" : "") : "",
-    (size ? "Size " + size : "Size unset") + " · " + progress,
-    position ? assigned + " · " + position : assigned,
-    "Owner " + (owner || "unset"),
-  ]
-    .filter(Boolean)
-    .join(", ");
-  return { path: item.path, activity, timing, size, measured, percent, stage, assignee, owner, label };
-}
-
-type Cell = ReturnType<typeof summary>;
-const sizes = ["XS", "S", "M", "L", "XL", "XXL"];
-function sortValue(row: WorkRow, s: Cell, key: string) {
-  switch (key) {
-    case "activity":
-      return s.activity === "Unknown" ? null : s.activity;
-    case "time":
-      return s.timing?.ratio ?? null;
-    case "progress":
-      return s.measured ? s.measured.part / s.measured.total : null;
-    case "size":
-      return s.size
-        ? sizes.includes(s.size)
-          ? sizes.indexOf(s.size)
-          : sizes.length * (1 + parseInt(s.size, 10)) + sizes.indexOf(s.size.replace(/^\d+\s*[X×]\s*/, ""))
-        : null;
-    case "stage":
-      return s.stage === "Unavailable" ? null : s.stage;
-    case "assignee":
-      return s.assignee ?? null;
-    case "owner":
-      return s.owner || null;
-    default:
-      return row.name;
-  }
-}
-
-/** Sort inside this priority only. Unknown values stay last in both directions. */
-function ordered(rows: readonly WorkRow[], sorted: Sorted | null) {
-  const entries = rows.map((row) => ({ row, s: summary(row) }));
-  if (sorted)
-    entries.sort((a, b) => {
-      const left = sortValue(a.row, a.s, sorted.key),
-        right = sortValue(b.row, b.s, sorted.key);
-      if (left === null || right === null) return Number(left === null) - Number(right === null);
-      const delta =
-        typeof left === "number" && typeof right === "number"
-          ? left - right
-          : String(left).localeCompare(String(right), undefined, { numeric: true, sensitivity: "base" });
-      return sorted.dir === "asc" ? delta : -delta;
-    });
-  return entries;
-}
-
 type WorkGroup = { label: string; heading: ReactNode; rows: readonly WorkRow[] };
 
 export function ProjectWorkTable({ groups, wide }: { groups: readonly WorkGroup[]; wide: boolean }) {
@@ -156,7 +71,7 @@ export function ProjectWorkTable({ groups, wide }: { groups: readonly WorkGroup[
       {groups.map(group => (
         <View key={group.label} testID="project-priority">
           {group.heading}
-          {ordered(group.rows, wide ? sorted : null).map(({ row, s }) => (
+          {inOrder(group.rows, wide ? sorted : null).map(({ row, facts: s }) => (
             <ProjectWorkRow key={row.item.path} row={row} s={s} wide={wide} />
           ))}
         </View>
