@@ -563,11 +563,11 @@ export function useListings(deps: ListingsDeps) {
   }, [isCurrent, notePathsAction, workspaceId]);
 
   /** The same list read for one question (`useLinkedNote.ts`): `null` for offline, refused or too slow, never a guess. */
-  const readNotePaths = useCallback(async (): Promise<readonly string[] | null> => {
+  const readNotePaths = useCallback(async (waitMs: number = NOTE_PATHS_WAIT_MS): Promise<readonly string[] | null> => {
     if (workspaceId === null || offlineRef.current.reachability === "offline") return null;
     for (const delay of [...NOTE_PATHS_RETRY_MS, null]) {
       const read = await raceTimeout(notePathsAction({ workspaceId }), {
-        ms: NOTE_PATHS_WAIT_MS,
+        ms: waitMs,
         schedule: (fn, ms) => setTimeout(fn, ms),
         cancel: (handle) => clearTimeout(handle),
       });

@@ -110,7 +110,7 @@ export function PhoneNotes({
     was.current = unanswered;
     if (!answered || Platform.OS !== "web" || document.activeElement !== document.body) return;
     const here = page.current as unknown as HTMLElement | null;
-    here?.querySelector<HTMLElement>('[data-testid="phone-note-row"], [data-testid="phone-meetings-row"]')?.focus();
+    (here?.querySelector<HTMLElement>('[data-testid="phone-note-row"]') ?? here?.querySelector<HTMLElement>('[data-testid="phone-meetings-row"]'))?.focus();
   }, [unanswered]);
   // The scroller holds its content clear of the keys; the list's own ground runs up under them, so the page is one colour.
   const under = insets.top + layout.phoneTopBar;

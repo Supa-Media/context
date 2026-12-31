@@ -3,6 +3,8 @@ import type { FileBrowser } from "../files/browser";
 
 /** A burst of listings is one question to the Mac. */
 const SETTLE_MS = 400;
+/** As long as the way to a Mac waits for one answer (`relayedNotes.ts`): a slow Mac still lists its notes. */
+const MAC_WAIT_MS = 20_000;
 
 /**
  * Every note's path in a workspace on a Mac, for a phone, which keeps no copy to read them from. Asked again whenever
@@ -32,7 +34,7 @@ export function useMacNotePaths(
     if (!asking || asleep || contextId === null) return;
     let cancelled = false;
     const timer = setTimeout(() => {
-      void read.current?.().then(
+      void read.current?.(MAC_WAIT_MS).then(
         (paths) => {
           if (cancelled) return;
           setAgain(false);

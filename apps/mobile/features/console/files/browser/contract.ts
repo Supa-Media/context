@@ -485,7 +485,7 @@ export interface FileBrowser extends BesideEditing, TrashedEditing, Downloads {
    */
   createLinkedNote?: (folder: string, name: string, opened: (path: string) => void) => Promise<void>;
   /** Every note path the server lets this person see, read now; `null` when it can't say. */
-  readNotePaths?: () => Promise<readonly string[] | null>;
+  readNotePaths?: (waitMs?: number) => Promise<readonly string[] | null>;
   /**
    * New drawing, by the name a person would say rather than the file it becomes.
    *
