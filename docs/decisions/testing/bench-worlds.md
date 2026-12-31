@@ -75,8 +75,7 @@ A world's binding names a bucket that does not exist, so its bucket keys outside
 
 A check-in's, a routine's and a night's grants (`context_heartbeat`, `context_routines`, `context_dreams`,
 `context_housekeeping`) are held by the world person's own object as connections, since a world has no control plane
-to mint them: only the bench objects' class lets a person object hold one (`personRows.js` `WORLD_HELD_CLIENTS`,
-`SearchBench.personOptions`), and a real person object refuses every one.
+to mint them. Any person object may hold one (`personRows.js` `NEVER_PUT` names the clients none may).
 
 Each world personal workspace has a `tex` folder, as every real one does, so a note Tex keeps beneath it (a reminder
 under `tex/routines/once/`) is placed in the person's Tex tables by the object itself, and `changes` reads those

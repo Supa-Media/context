@@ -1,12 +1,13 @@
 /**
  * A member's row names, read against the rows this object holds. `names` is for this object's own reads, `rules` is for
- * what `ws.open` answers. Neither adds a name the reader did not bring.
+ * what `ws.open` answers. Neither adds a name the reader did not bring. `held` says which names the rows give a member,
+ * for `ws.open` to hand to a session that reads as that person (`store/heldNames.js`).
  */
 
 import { CHAT_HOMES_FOLDER } from "./accessRows.js";
 import { rulesEtag } from "./accessWrite.js";
 
-const ROW_NAME = /^@#([a-z0-9-]{8,64})(!edit)?$/;
+const ROW_NAME = /^@#([a-z0-9_-]{8,64})(!edit)?$/;
 /** Bound values one statement takes, under a Durable Object's limit of 100. */
 const PER_STATEMENT = 90;
 /** The least time between two log lines of one object. */
@@ -36,6 +37,7 @@ export function memberRowGrants(sql, access, rows, facts = null, { now = Date.no
   const applies = (grantee, member) => {
     if (grantee.kind === "user") return grantee.id === member.userId;
     if (grantee.kind !== "group" && grantee.kind !== "email") return true;
+    if (grantee.kind === "group" && Array.isArray(member.groupIds)) return member.groupIds.includes(grantee.id);
     if (grantee.kind === "group" && member.groups.length === 0) return false;
     const known = facts?.of(grantee.kind, grantee.id);
     if (known === undefined) return true;
@@ -69,6 +71,48 @@ export function memberRowGrants(sql, access, rows, facts = null, { now = Date.no
   };
 
   return {
+    /**
+     * The names (`@#<id>`, and `@#<id>!edit`) this workspace's rows give `member` now, by their account, `members`, a
+     * group they are in (by its id: a name can pass to another group) or an address known to be theirs. What isn't known
+     * gives nothing here, where `applies` takes nothing away. `null` while the rules held may not be the rows' own. A grant
+     * the rules leave out gives nothing either (`accessRows.js` `judgedAccessRows`): in a chat's home only people named
+     * themselves, and every account only in the pinned workspace.
+     *
+     * `unsure` has the names of rows given to a group that shares its name with one of the member's, for a member row
+     * kept before `groupIds`: not given, and not taken from a session that brought them. An address with no account known
+     * is never one: it would keep a name for everybody taken off that row.
+     */
+    held(member) {
+      if (!decides()) return null;
+      const accounts = access.honoursAccounts();
+      const emails = new Set(facts?.addressesOf(member.userId) ?? []);
+      const groups = new Set(member.groupIds ?? []);
+      const mine = (grantee, sealed) => {
+        if (grantee.kind === "user") return grantee.id === member.userId;
+        if (grantee.kind === "email") return emails.has(grantee.id);
+        if (sealed) return false;
+        return grantee.kind === "members" || (grantee.kind === "accounts" && accounts) || (grantee.kind === "group" && groups.has(grantee.id));
+      };
+      const byId = Array.isArray(member.groupIds) || member.groups.length === 0;
+      const names = new Set();
+      const unsure = new Set();
+      const text = [member.userId, ...emails, ...groups].map((name) => JSON.stringify(name)).concat(...(byId ? [] : ['"group"']), '"members"', ...(accounts ? ['"accounts"'] : []));
+      for (let start = 0; start < text.length; start += PER_STATEMENT) {
+        const some = text.slice(start, start + PER_STATEMENT);
+        for (const row of all(sql.exec(`SELECT token, kind, path, grantees FROM ws_access INDEXED BY ws_access_granted WHERE grantees <> '[]' AND (${some.map(() => "instr(grantees, ?) > 0").join(" OR ")})`, ...some))) {
+          const sealed = inChatHomes(access.standsAt(row));
+          const grantees = JSON.parse(row.grantees);
+          const lay = (into, some) => {
+            if (some.length > 0) into.add(`@#${row.token}`);
+            if (some.some((grantee) => grantee.role === "edit")) into.add(`@#${row.token}!edit`);
+          };
+          lay(names, grantees.filter((grantee) => mine(grantee, sealed)));
+          lay(unsure, grantees.filter((grantee) => !byId && !sealed && grantee.kind === "group" && member.groups.includes(facts?.of("group", grantee.id))));
+        }
+      }
+      return { names: [...names], unsure: [...unsure].filter((name) => !names.has(name)) };
+    },
+
     /** `tokens`, kept to the rows that apply to `member`. */
     names(member, tokens) {
       const asked = [...tokens].map((token) => ROW_NAME.exec(token)).filter((match) => match !== null);

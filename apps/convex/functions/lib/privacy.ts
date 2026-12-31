@@ -546,7 +546,7 @@ export function readsAsGuest(names: ReadonlySet<string> | undefined): boolean {
 export const SEALED = "@#sealed-chats";
 
 /** A row's token, as `nodes/rowAccess.ts` renders it: the only visibility that opens anything under a sealed rule. */
-const ROW_TOKEN = /^@#[a-z0-9-]{8,64}$/;
+const ROW_TOKEN = /^@#[a-z0-9_-]{8,64}$/;
 
 /**
  * Whether `key` is under a sealed rule (`SEALED`), compared folded, so no spelling of a path slips out from under it.

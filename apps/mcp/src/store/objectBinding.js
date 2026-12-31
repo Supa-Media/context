@@ -35,6 +35,7 @@
 import { bindingAnswerOf } from "../controlPlane/session.js";
 import { BindingSealRefused, openBinding, sealBinding } from "../workspaceStore/bindingSeal.js";
 import { workspaceClient } from "../workspaceStore/api.js";
+import { takeHeldNames } from "./heldNames.js";
 import { audienceOf } from "./objectLookup.js";
 import { takeOpened } from "./openedHere.js";
 import { holdReadAhead, readPathOf } from "./readAhead.js";
@@ -193,6 +194,7 @@ export async function openedFromObject(session, env, controlPlane, { now = Date.
   }
   if (!held.rules || typeof held.rules !== "object") return fail("no_rules");
   if (behind !== false || held.behind === true) return fail("behind");
+  if (audience === "member") takeHeldNames(session, held.names, held.namesWhole === true, Array.isArray(held.namesUnsure) ? held.namesUnsure : []);
   const secret = secretOf(env);
   const keep = keeper(object, session.workspaceId, secret, held.epoch, held.encryption, now);
   const kept = held.binding;

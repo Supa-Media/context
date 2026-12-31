@@ -179,11 +179,6 @@ export class WorkspaceStore {
     }
   }
 
-  /** How this object's person rows are checked (`personRows.js`): strictly, unless a bench object says otherwise. */
-  personOptions() {
-    return {};
-  }
-
   /** `kind`'s work changed: ask it for its next time again, and re-arm the one alarm (`workspaceStore/dueTimes.js`). */
   armFor(kind) {
     this.ready().due.touch(kind);
@@ -336,7 +331,7 @@ export class WorkspaceStore {
       // The storage binding, sealed so this object cannot read it (`workspaceStore/bindingRows.js`).
       binding: bindingRows(sql),
       // A personal workspace's object is also its person's: reach, shares to them and their connections.
-      person: personRows(sql, this.personOptions()),
+      person: personRows(sql),
       sql,
       // Whose phone an alert address is now (`workspaceStore/phoneIndex.js`).
       phoneIndex: phoneIndexClient(this.env),

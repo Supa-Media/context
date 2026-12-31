@@ -127,6 +127,7 @@ export function serveBindingCall(store, op, fields, accessHomeObject, { behind =
           behind: behind === true,
         });
       }
+      const held = member ? (members.rowGrants?.held?.(row) ?? null) : null;
       return Response.json({
         home: store.rows.home(),
         backfilledAt: store.rows.backfilledAt(),
@@ -134,6 +135,9 @@ export function serveBindingCall(store, op, fields, accessHomeObject, { behind =
         accessHome,
         member,
         ...(member ? { reader: "member" } : {}),
+        // The names the rows here give this person, which nobody else keeps (`store/heldNames.js`).
+        // Absent while the rows can't say. An owner's are only added to: their place opens rows that don't name them.
+        ...(held === null ? {} : { names: held.names, ...(row.role === "owner" ? {} : { namesWhole: true, namesUnsure: held.unsure }) }),
         // The member rules as they apply to this member (`rowNames.js`).
         rules: member ? (members.rowGrants?.rules(row, store.rows.rules("member")) ?? store.rows.rules("member")) : null,
         binding: member && kept.sealed !== null ? { sealed: kept.sealed, at: kept.at } : null,

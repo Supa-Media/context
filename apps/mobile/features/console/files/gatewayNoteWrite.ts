@@ -185,6 +185,10 @@ export async function writeNoteThroughGateway(options: {
         : "refused: only a person may change their own delegate seat. Nothing was written.",
     });
   }
+  // A note shared with this person to view (`privacy/noteEdit.js`).
+  if (answer.status === 403 && fields.code === "VIEW_ONLY") {
+    throw new ConvexError({ code: "VIEW_ONLY", message: "You can view this note, but you can't change it. Ask its owner for edit access." });
+  }
   if (answer.status === 503 && fields.code === "STORAGE_UNSAFE" && typeof fields.message === "string") {
     throw new ConvexError({ code: "STORAGE_UNSAFE", message: fields.message });
   }

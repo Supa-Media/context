@@ -1,0 +1,264 @@
+// The names a workspace's rows give the person reading, laid on their session as the store opens
+// (src/store/heldNames.js, src/workspaceStore/rowNames.js `held`, `ws.open`). The rows live only in the workspace's
+// object, so without this a member named on a private note is told it is shared and still can't open it. Proves: a
+// member named by account, `members`, a group or a folder opens it with a session that brought no name, for view and for
+// edit, and no longer once taken off; a folder the object made (`o_…`) too; what isn't known gives nothing; and a
+// session that doesn't read as its person is given none. A group is known by its id alone, so a deleted group's note stays
+// shut to a new group of its name; and nothing is given that the rules themselves leave out.
+//
+// Sabotage, each confirmed to fail here: a group matched by name; `sealed` or `accounts` ignored in `held`; every address counted as the member's; `held` without `decides`; a
+// token pattern without `_`; `readsAsPerson` without its room, chat, seat run or client check; `takeHeldNames` not
+// called by `openedFromObject`; `asPerson` dropped by `judgedReader`.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+
+import { workspaceRows } from "../src/workspaceStore/rows.js";
+import { workspaceAccess } from "../src/workspaceStore/accessRows.js";
+import { keepRules } from "../src/workspaceStore/accessWrite.js";
+import { judgedReader, workspaceMembers } from "../src/workspaceStore/members.js";
+import { memberRowGrants } from "../src/workspaceStore/rowNames.js";
+import { grantFacts } from "../src/workspaceStore/grantFacts.js";
+import { mirrorOutbox } from "../src/workspaceStore/mirrorOutbox.js";
+import { workspaceHandles } from "../src/workspaceStore/handleCache.js";
+import { serveBindingCall } from "../src/workspaceStore/bindingRows.js";
+import { serveWrites } from "../src/workspaceStore/serveWrites.js";
+import { TREE_READER_HEADER, treeSockets } from "../src/workspaceStore/treeSockets.js";
+import { openedFromObject } from "../src/store/objectBinding.js";
+import { readsAsPerson } from "../src/store/heldNames.js";
+import { canSee, READS_AS_CHAT, READS_AS_GUEST } from "../src/privacy/engine.js";
+import { parsedRules } from "../src/workspaceStore/parsedRules.js";
+import { durableSqlite } from "./durableSqlite.mjs";
+
+// Fake identifiers only.
+const PLAN = "0190aaaa-0000-7000-8000-00000000000a";
+const MADE = "o_0123456789abcdef0123456789abcdef";
+const OWNER = { role: "owner", userId: "olu", clientId: "context_console" };
+
+function object({ equal = true, plan = [], at = "notes/plan.md", accounts = false } = {}) {
+  const { sql, transact } = durableSqlite();
+  const rows = workspaceRows(sql);
+  const access = workspaceAccess(sql);
+  const facts = grantFacts(sql);
+  const members = workspaceMembers(sql, { rowGrants: memberRowGrants(sql, access, rows, facts, { log: () => {} }) });
+  const store = { sql, rows, access, members, grantFacts: facts, handles: workspaceHandles(sql), mirror: mirrorOutbox(sql), mirrorSoon() {}, transact };
+  rows.pinWorkspace("ws_one");
+  rows.setHome("object");
+  rows.put([
+    { id: "row-notes", path: "notes", kind: "folder", at: 1 },
+    { id: "row-plan", noteId: PLAN, path: at, kind: "file", at: 1 },
+    { id: MADE, path: "made", kind: "folder", at: 1 },
+    { id: "row-in", noteId: "0190aaaa-0000-7000-8000-00000000000b", path: "made/in.md", kind: "file", at: 1 },
+  ]);
+  access.put({ version: 5, rows: [{ token: MADE, kind: "folder", path: "made", base: "private", grantees: [] }, { token: PLAN, kind: "file", path: at, base: "private", grantees: plan }], pending: [], accounts, sealsChats: false, moving: 0 });
+  access.recordParity({ version: 5, audiences: { member: { equal }, guest: { equal } } }, 1);
+  keepRules({ rows, access, now: 5 }, 5);
+  members.put("members", [
+    { userId: "olu", personalWorkspaceId: "pOlu", role: "owner", groups: [], at: 1 },
+    { userId: "ada", personalWorkspaceId: "pAda", role: "member", groups: [], at: 1 },
+    { userId: "ben", personalWorkspaceId: "pBen", role: "editor", groups: ["crew"], groupIds: ["g1"], at: 1 },
+  ]);
+  members.setHome("object");
+  let now = 10;
+  const send = async (path, kind, grantees, resolved = []) => {
+    const response = await serveWrites(store, "ws.write.sharing", { workspaceId: "ws_one", workspaceKind: "shared", path, kind, base: "private", grantees, resolved, actor: OWNER }, (now += 1));
+    return await response.json();
+  };
+  return { store, send };
+}
+
+const session = (userId, more = {}) => ({ workspaceId: "ws_one", workspaceSlug: "one", actorUserId: userId, actorClientId: "context_console", scope: "team", role: "member", room: null, chatNames: null, grantedGroups: new Set(), ...more });
+
+/** What the gateway makes of `path` for a session once its store is opened: view and edit. */
+async function opens(store, reading, path, id) {
+  const client = { open: async (userId, asked) => ({ ...(await serveBindingCall(store, "ws.open", { userId, ...asked }, "object").json()), encryption: "none" }) };
+  const { rules: held } = await openedFromObject(reading, { GATEWAY_SECRET: "a-made-up-gateway-secret" }, {}, { client });
+  if (!held) return null;
+  const { rules, overrides } = parsedRules(held);
+  return { view: canSee(path, reading.scope, rules, overrides, reading.grantedGroups), edit: reading.grantedGroups.has(`@#${id}!edit`) };
+}
+
+test("a member named on a private note opens it, to view or to edit, and no longer once taken off", async () => {
+  const { store, send } = object();
+  assert.deepEqual(await opens(store, session("ada"), "notes/plan.md", PLAN), { view: false, edit: false });
+  assert.equal((await send("notes/plan.md", "file", [{ userId: "ada", role: "view" }], [{ handle: "ada", grantee: { kind: "user", id: "ada" } }])).ok, true);
+  assert.deepEqual(await opens(store, session("ada"), "notes/plan.md", PLAN), { view: true, edit: false });
+  assert.deepEqual(await opens(store, session("ben"), "notes/plan.md", PLAN), { view: false, edit: false }, "nobody else");
+  assert.equal((await send("notes/plan.md", "file", [{ userId: "ada", role: "edit" }])).ok, true);
+  assert.deepEqual(await opens(store, session("ada"), "notes/plan.md", PLAN), { view: true, edit: true });
+  assert.equal((await send("notes/plan.md", "file", [])).ok, true);
+  assert.deepEqual(await opens(store, session("ada"), "notes/plan.md", PLAN), { view: false, edit: false });
+});
+
+test("a member's own address names the member; anybody else's stays an address and opens nothing here", async () => {
+  const { store, send } = object();
+  const list = [{ email: "Ada@example.test", role: "view" }, { email: "cy@example.test", role: "view" }];
+  assert.deepEqual(await send("notes/plan.md", "file", list), { ok: false, code: "RESOLVE", handles: [], users: ["ada@example.test", "cy@example.test"] });
+  await send("notes/plan.md", "file", list, [{ handle: "ada@example.test", grantee: { kind: "user", id: "ada" } }, { handle: "cy@example.test", grantee: null }]);
+  assert.deepEqual(store.access.set().rows.find((row) => row.token === PLAN).grantees.map(({ kind, id }) => [kind, id]).sort(), [["email", "cy@example.test"], ["user", "ada"]]);
+  assert.equal((await opens(store, session("ada"), "notes/plan.md", PLAN)).view, true);
+  assert.equal((await opens(store, session("ben"), "notes/plan.md", PLAN)).view, false);
+});
+
+test("a group opens for the people in it by its id, never for a later group of the same name", async () => {
+  const { store, send } = object();
+  assert.equal((await send("notes/plan.md", "file", [{ handle: "@crew", role: "edit" }], [{ handle: "@crew", grantee: { kind: "group", id: "g1" } }])).ok, true);
+  assert.deepEqual(await opens(store, session("ben"), "notes/plan.md", PLAN), { view: true, edit: true });
+  assert.equal((await opens(store, session("ada"), "notes/plan.md", PLAN)).view, false);
+  // The group is deleted, and a new one takes its name with other people; the row still names the old one.
+  store.members.put("members", [
+    { userId: "ben", personalWorkspaceId: "pBen", role: "editor", groups: [], groupIds: [], at: 2 },
+    { userId: "ada", personalWorkspaceId: "pAda", role: "member", groups: ["crew"], groupIds: ["g2"], at: 2 },
+  ]);
+  assert.deepEqual(await opens(store, session("ben"), "notes/plan.md", PLAN), { view: false, edit: false });
+  assert.deepEqual(await opens(store, session("ada"), "notes/plan.md", PLAN), { view: false, edit: false });
+  // A name brought from a copy made before is judged by the id as well.
+  assert.deepEqual([...judgedReader(store.members, { userId: "ada", scope: "team", groups: [`@#${PLAN}`, `@#${PLAN}!edit`] }).tokens], ["@crew"]);
+  // A member row sent before rows carried ids opens nothing by a group.
+  store.members.put("members", [{ userId: "ben", personalWorkspaceId: "pBen", role: "editor", groups: ["crew"], at: 3 }]);
+  assert.equal((await opens(store, session("ben"), "notes/plan.md", PLAN)).view, false);
+});
+
+test("an address opens only for the account it is known to be, and its note's other people keep theirs", () => {
+  const named = [{ kind: "email", id: "ada@example.test", role: "edit" }, { kind: "email", id: "cy@example.test", role: "view" }];
+  const { store } = object({ plan: named });
+  const held = (who) => store.members.rowGrants.held(store.members.member(who)).names;
+  assert.deepEqual([held("ada"), held("ben")], [[], []], "nobody known");
+  store.grantFacts.put([{ kind: "email", id: "ada@example.test", value: "ada" }, { kind: "email", id: "cy@example.test", value: "cy" }], 5);
+  assert.deepEqual([held("ada"), held("ben")], [[`@#${PLAN}`, `@#${PLAN}!edit`], []]);
+});
+
+test("in a chat's home only people named themselves, and every account only in the pinned workspace", () => {
+  const mixed = [{ kind: "user", id: "ada", role: "view" }, { kind: "members", id: "members", role: "edit" }, { kind: "group", id: "g1", role: "edit" }];
+  const held = (store, who) => store.members.rowGrants.held(store.members.member(who)).names;
+  const open = object({ plan: mixed });
+  assert.deepEqual(held(open.store, "ben"), [`@#${PLAN}`, `@#${PLAN}!edit`]);
+  const home = object({ plan: mixed, at: "tex/Groups/blue-sky/plan.md" });
+  assert.deepEqual([held(home.store, "ada"), held(home.store, "ben"), held(home.store, "olu")], [[`@#${PLAN}`], [], []]);
+  const everyone = [{ kind: "accounts", id: "accounts", role: "view" }];
+  assert.deepEqual(held(object({ plan: everyone }).store, "ben"), []);
+  assert.deepEqual(held(object({ plan: everyone, accounts: true }).store, "ben"), [`@#${PLAN}`]);
+});
+
+test("a row found by one of its grants gives what that one gives, never what the others on it do", () => {
+  const all = [{ kind: "user", id: "ada", role: "view" }, { kind: "email", id: "cy@example.test", role: "edit" }, { kind: "group", id: "g9", role: "edit" }, { kind: "accounts", id: "accounts", role: "edit" }];
+  const { store } = object({ plan: all });
+  store.members.put("members", [{ userId: "ada", personalWorkspaceId: "pAda", role: "member", groups: ["crew"], groupIds: ["g2"], at: 2 }]);
+  assert.deepEqual(store.members.rowGrants.held(store.members.member("ada"))?.names, [`@#${PLAN}`]);
+});
+
+test("a name brought from before is dropped once the rows say otherwise, kept while they can't, and never added to by a guess", async () => {
+  const brought = () => session("ada", { grantedGroups: new Set(["@elsewhere", `@#${PLAN}`, `@#${PLAN}!edit`]) });
+  const lowered = object({ plan: [{ kind: "user", id: "ada", role: "view" }] });
+  assert.deepEqual(await opens(lowered.store, brought(), "notes/plan.md", PLAN), { view: true, edit: false });
+  const kept = brought();
+  await opens(object({ equal: false, plan: [{ kind: "user", id: "ada", role: "view" }] }).store, kept, "notes/plan.md", PLAN);
+  assert.deepEqual([...kept.grantedGroups], ["@elsewhere", `@#${PLAN}`, `@#${PLAN}!edit`]);
+  // An owner's place opens rows that don't name them, so theirs are only added to.
+  const owner = session("olu", { role: "owner", grantedGroups: new Set([`@#${PLAN}!edit`]) });
+  await opens(object().store, owner, "notes/plan.md", PLAN);
+  assert.deepEqual([...owner.grantedGroups], [`@#${PLAN}!edit`]);
+});
+
+test("a name the rows can't resolve for the person is neither given nor taken", async () => {
+  const brought = [`@#${PLAN}`, `@#${PLAN}!edit`];
+  const left = async (plan, { member, fact, role = "editor" } = {}) => {
+    const { store } = object({ plan });
+    store.members.put("members", [{ userId: "ben", personalWorkspaceId: "pBen", role, groups: ["crew"], at: 2, ...member }]);
+    if (fact) store.grantFacts.put(fact, 5);
+    const reading = session("ben", { grantedGroups: new Set(brought) });
+    await opens(store, reading, "notes/plan.md", PLAN);
+    const empty = session("ben");
+    await opens(store, empty, "notes/plan.md", PLAN);
+    assert.deepEqual([...empty.grantedGroups], [], "never given");
+    return [...reading.grantedGroups];
+  };
+  const crew = [{ kind: "group", id: "g1", role: "edit" }];
+  const fact = [{ kind: "group", id: "g1", value: "crew" }];
+  // A member row kept before it carried ids: a group of one of their names keeps what they brought.
+  assert.deepEqual(await left(crew, { fact }), brought);
+  assert.deepEqual(await left([{ ...crew[0], role: "view" }], { fact }), brought.slice(0, 1), "only as much as the row gives");
+  assert.deepEqual(await left(crew), [], "a group nothing is known of");
+  assert.deepEqual(await left(crew, { fact: [{ ...fact[0], value: "others" }] }), []);
+  assert.deepEqual(await left(crew, { fact: [{ kind: "group", id: "g1", value: null }] }), []);
+  assert.deepEqual(await left(crew, { fact, member: { groupIds: [] } }), []);
+  assert.deepEqual(await left(crew, { fact, member: { groups: [] } }), []);
+  const mail = [{ kind: "email", id: "ben@example.test", role: "edit" }];
+  assert.deepEqual(await left(mail), [], "an address with no account known keeps nobody on the row");
+});
+
+test("a chat's home is judged where the row stands now, not where it was when it was shared", () => {
+  const { store } = object({ plan: [{ kind: "user", id: "ada", role: "view" }, { kind: "members", id: "members", role: "view" }] });
+  assert.equal(store.members.rowGrants.held(store.members.member("ben"))?.names.length, 1);
+  store.rows.put([{ id: "row-plan", noteId: PLAN, path: "tex/groups/blue/plan.md", kind: "file", at: 9 }]);
+  assert.deepEqual(store.members.rowGrants.held(store.members.member("ben"))?.names, []);
+});
+
+test("one person given twice, by account and by address, keeps the more", async () => {
+  const { store, send } = object();
+  const told = [{ handle: "ada@example.test", grantee: { kind: "user", id: "ada" } }, { handle: "ada", grantee: { kind: "user", id: "ada" } }];
+  for (const [mine, theirs] of [["edit", "view"], ["view", "edit"]]) {
+    assert.equal((await send("notes/plan.md", "file", [{ userId: "ada", role: mine }, { email: "ada@example.test", role: theirs }], told)).ok, true);
+    assert.equal((await opens(store, session("ada"), "notes/plan.md", PLAN)).edit, true, `${mine} and ${theirs}`);
+  }
+});
+
+test("every member, and a folder the object made, whose own id names it", async () => {
+  const { store, send } = object();
+  assert.equal((await send("made", "folder", [{ userId: "ada", role: "view" }], [{ handle: "ada", grantee: { kind: "user", id: "ada" } }])).ok, true);
+  assert.deepEqual(await opens(store, session("ada"), "made/in.md", MADE), { view: true, edit: false });
+  assert.equal((await opens(store, session("ben"), "made/in.md", MADE)).view, false);
+  assert.equal((await send("made", "folder", [{ members: true, role: "edit" }])).ok, true);
+  assert.deepEqual(await opens(store, session("ben"), "made/in.md", MADE), { view: true, edit: true });
+});
+
+test("no name is given while the rules held may not be the rows' own", () => {
+  for (const equal of [true, false]) {
+    const { store } = object({ equal, plan: [{ kind: "user", id: "ada", role: "view" }] });
+    assert.deepEqual(store.members.rowGrants.held(store.members.member("ada"))?.names, equal ? [`@#${PLAN}`] : undefined);
+  }
+});
+
+test("a session that doesn't read as its person is given no name", async () => {
+  const { store, send } = object();
+  await send("notes/plan.md", "file", [{ userId: "ada", role: "edit" }], [{ handle: "ada", grantee: { kind: "user", id: "ada" } }]);
+  assert.equal(readsAsPerson(session("ada", { actorClientId: "a-connected-ai" })), true);
+  for (const more of [
+    { room: { askerCanEdit: true } }, { askerOwn: true }, { texChatId: "chat_1" }, { seatRun: { seat: "pos-1" } },
+    { actorClientId: "context_texts_group" }, { actorClientId: "context_routines" }, { actorClientId: undefined }, { setupRead: true },
+    { grantedGroups: new Set([READS_AS_GUEST]) }, { grantedGroups: new Set([READS_AS_CHAT]) }, { chatNames: ["one"] },
+  ]) {
+    const reading = session("ada", more);
+    assert.equal(readsAsPerson(reading), false, JSON.stringify(more));
+    await opens(store, reading, "notes/plan.md", PLAN);
+    assert.equal([...reading.grantedGroups].some((name) => name.startsWith("@#0190")), false, JSON.stringify(more));
+  }
+});
+
+test("a live tree that reads as the person shows what they were given since it opened; another reader's doesn't", async () => {
+  const { store, send } = object();
+  const accepted = [];
+  const socket = () => ({
+    sent: [], readyState: 1, attachment: null,
+    send(frame) { this.sent.push(JSON.parse(frame)); },
+    close() { this.readyState = 3; },
+    serializeAttachment(value) { this.attachment = structuredClone(value); },
+    deserializeAttachment() { return this.attachment; },
+  });
+  const state = { acceptWebSocket: (ws) => accepted.push(ws), getWebSockets: () => accepted.filter((ws) => ws.readyState === 1) };
+  const tree = treeSockets(state, store.sql, store, { now: () => 1000, pair: () => [socket(), socket()], schedule: () => {}, upgraded: () => ({ status: 101 }) });
+  store.onTreeChange = (change) => tree.changed(change);
+  const watch = async (asPerson) => {
+    tree.accept(new Request("https://x/tree", { headers: { [TREE_READER_HEADER]: JSON.stringify({ scope: "team", groups: [], deadline: 200_000, userId: "ada", asPerson }) } }));
+    const ws = accepted.at(-1);
+    await tree.message(ws, JSON.stringify({ t: "watch", folders: ["notes"] }));
+    return () => ws.sent.at(-1).page?.entries.map((entry) => entry.path) ?? [];
+  };
+  const [person, bare, odd] = [await watch(true), await watch(undefined), await watch("yes")];
+  assert.deepEqual([person(), bare(), odd()], [[], [], []]);
+  await send("notes/plan.md", "file", [{ userId: "ada", role: "view" }], [{ handle: "ada", grantee: { kind: "user", id: "ada" } }]);
+  await tree.flush();
+  assert.deepEqual([person(), bare(), odd()], [["notes/plan.md"], [], []]);
+  await send("notes/plan.md", "file", []);
+  await tree.flush();
+  assert.deepEqual(person(), []);
+});

@@ -90,6 +90,12 @@ gateway, and a test holds the two equal: a client in one and not the other
 would be refused by the object and never written behind, or held by the object
 while the control plane still answers its token.
 
+Since 2026-12-31 a person object takes the grant of a scheduled turn (`personRows.js`
+`NEVER_PUT` keeps out only the texting ones), so the control plane can hand those
+over next; until it does, it still answers them. This is a step to one list of a
+person's workspaces instead of two: the copies went apart once, and a workspace on a
+Mac would not open on a phone.
+
 ## Deleting an account or a workspace
 
 A mutation cannot call an object, so a deletion that touches any scope on

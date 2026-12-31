@@ -83,6 +83,7 @@ export function readerOf(raw) {
     deadline: reader.deadline,
     behind: reader.behind === true,
     ...(reader.userId ? { userId: reader.userId } : {}),
+    ...(reader.asPerson === true ? { asPerson: true } : {}),
   };
 }
 
@@ -145,7 +146,7 @@ export function treeSockets(state, sql, store, deps = {}) {
     const members = store.members ?? null;
     if (members === null || members.home() !== ACCESS_HOMES.OBJECT) return { scope: reader.scope, names: new Set(reader.groups) };
     if (typeof reader.userId !== "string") return null;
-    const judged = judgedReader(members, { userId: reader.userId, scope: reader.scope, groups: reader.groups });
+    const judged = judgedReader(members, { userId: reader.userId, scope: reader.scope, groups: reader.groups, asPerson: reader.asPerson === true });
     return judged === null ? null : { scope: judged.scope, names: judged.tokens };
   };
 

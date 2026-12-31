@@ -448,7 +448,7 @@ export function readsAsChat(names) {
 export const SEALED = "@#sealed-chats";
 
 /** A row's token (`rowAccess.js` `ROW_TOKEN_PATTERN`): the only visibility that opens anything under a sealed rule. */
-const SEALED_TOKEN = /^@#[a-z0-9-]{8,64}$/;
+const SEALED_TOKEN = /^@#[a-z0-9_-]{8,64}$/;
 
 /** Whether `key` is under a sealed rule, compared folded. A sealed rule outranks scope in `canSee`. */
 export function sealedCovers(key, rules) {

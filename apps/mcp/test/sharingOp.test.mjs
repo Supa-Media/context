@@ -125,7 +125,12 @@ async function ready({ flushDone = true, set = {} } = {}) {
 /** `ws.write.sharing` as `serve.js` dispatches it: the body's status and JSON. */
 async function write(store, fields, now = 4) {
   const response = await serveWrites(store, "ws.write.sharing", { workspaceId: WS, kind: "file", workspaceKind: "shared", ...fields }, now);
-  return { status: response.status, body: await response.json() };
+  const body = await response.json();
+  // Addresses alone are asked for: nobody's here, unless a test says whose they are.
+  if (body.code === "RESOLVE" && body.handles.length === 0 && body.users.every((id) => id.includes("@"))) {
+    return await write(store, { ...fields, resolved: [...(fields.resolved ?? []), ...body.users.map((handle) => ({ handle, grantee: null }))] }, now);
+  }
+  return { status: response.status, body };
 }
 
 /** A user grant on the note, set by an AI client's op: `ws.write.access`. */
@@ -280,8 +285,8 @@ test("a name the object can't place is asked for with nothing written, then take
   const grantees = [{ handle: "@Ada", role: "view" }, { userId: "user-ben", role: "edit" }, { email: "cy@example.com", role: "view" }];
   const send = (resolved, now = 6) => write(store, { path: PLAN_PATH, grantees, ...(resolved ? { resolved } : {}), actor: OWNER }, now).then(({ body }) => body);
   const ada = { handle: "@ada", grantee: { kind: "user", id: "user-ada" } };
-  assert.deepEqual(await send(), { ok: false, code: "RESOLVE", handles: ["@ada"], users: ["user-ben"] });
-  assert.deepEqual(await send([ada]), { ok: false, code: "RESOLVE", handles: [], users: ["user-ben"] });
+  assert.deepEqual(await send(), { ok: false, code: "RESOLVE", handles: ["@ada"], users: ["user-ben", "cy@example.com"] });
+  assert.deepEqual(await send([ada]), { ok: false, code: "RESOLVE", handles: [], users: ["user-ben", "cy@example.com"] });
   assert.deepEqual(await send([ada, { handle: "user-ben", grantee: null }]), { ok: false, code: "GRANTEE_NOT_FOUND" });
   assert.deepEqual(await send([{ handle: "@ada", grantee: null }, { handle: "user-ben", grantee: { kind: "user", id: "user-ben" } }]), { ok: false, code: "GRANTEE_NOT_FOUND" });
   assert.equal(mirror.count(), 0);

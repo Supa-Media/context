@@ -354,4 +354,18 @@ describe("sending every person's reach again", () => {
     await t.mutation(internal.functions.accessReachResend.resend, { dryRun: false });
     expect(await jobs()).toEqual([["rename", workspaceId]]);
   });
+
+  test("with `members`, queues the people in a group of each workspace, and nothing else", async () => {
+    const { t, shared, guest, ownerPersonal } = await world();
+    await setHomes(t, shared, { access: "object" });
+    await setHomes(t, ownerPersonal, { access: "object", personAccess: "object" });
+    await t.run(async (ctx) => {
+      const groupId = await ctx.db.insert("workspaceGroups", { workspaceId: shared, name: "crew", createdBy: guest, createdAt: 1 } as never);
+      await ctx.db.insert("workspaceGroupMembers", { groupId, workspaceId: shared, userId: guest, addedBy: guest, addedAt: 1 });
+    });
+    expect(await t.mutation(internal.functions.accessReachResend.resend, { dryRun: true, members: true })).toMatchObject({ people: 1, queued: 1, done: true });
+    expect(await t.run((ctx) => ctx.db.query("accessObjectOutbox").collect())).toEqual([]);
+    await t.mutation(internal.functions.accessReachResend.resend, { dryRun: false, members: true });
+    expect(await t.run((ctx) => ctx.db.query("accessObjectOutbox").collect())).toMatchObject([{ workspaceId: shared, tables: [], adds: { userIds: [String(guest)], inviteIds: [] } }]);
+  });
 });
