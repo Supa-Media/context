@@ -29,7 +29,7 @@ import { judgingSet, keepRules, WAIT_FOR_MIRROR } from "./accessWrite.js";
 import { narrowForMoves, pinCarriedAccess } from "./accessMove.js";
 import { auditOf, judgeOf, refused, treeChange } from "./treeWrites.js";
 import { OLD_COPIES_ROOT, treeOps } from "./treeOps.js";
-import { updateMoveVis } from "./moveLog.js";
+import { moveLogKept, stateOf, updateMoveVis } from "./moveLog.js";
 import { WriteBatchStopped, WriteOpRefused } from "./writeRefusal.js";
 import { folderJobsAnswer } from "./jobsAnswer.js";
 import { folderVisibleAtScope } from "./listing.js";
@@ -414,6 +414,7 @@ function carryChild(ctx, body, from, to, ops) {
   const result = ops.move(asked);
   if (!result.ok) throw new WriteOpRefused(`the carry refused after its check: ${result.reason}`);
   keepRules(ctx, ctx.access.set().version);
+  if (result.logSeq > 0) updateMoveVis(ctx.sql, result.logSeq);
   const change = treeChange(result.moved, result.folders, result.removed, null, false);
   return {
     answer: { ok: true, from, to, count: result.count, at: result.moved.at, files: result.files },
@@ -433,6 +434,7 @@ function carryChild(ctx, body, from, to, ops) {
 function mergeTo(ctx, body, dest, judge, ops, keepPaths) {
   const { archive: _archive, expectedEtag: _expectedEtag, ...caller } = body;
   const whole = body.wholeFolder === true;
+  const logFrom = moveLogKept(ctx.sql) ? stateOf(ctx.sql, "seq") + 1 : 0;
   const moves = [];
   const carriedMoves = [];
   const files = [];
@@ -529,12 +531,19 @@ function mergeTo(ctx, body, dest, judge, ops, keepPaths) {
     let result = { answer: { ok: false, code: "TAKEN" } };
     for (let n = 1; n <= ARCHIVE_NAMES && result.answer.code === "TAKEN"; n += 1) {
       const candidate = numbered(to, n);
-      if (rowVisible && whole) {
-        // A visible case-folded folder holding visible content occupies this name visibly: number past it.
-        const visibleTwin = caseTwinRows(ctx.sql, candidate).some(
+      if (rowShown && whole) {
+        // A visible case-folded sibling at the destination name is refused by the control plane (`assertNoNameTwin`),
+        // so the object defers; one at a numbered slot is numbered past. A hidden case-folded folder holding visible
+        // content occupies the name visibly, so it is numbered past too. A hidden folder carrying visible descendants
+        // is judged as a visible arrival, as the control plane does.
+        const twins = caseTwinRows(ctx.sql, candidate);
+        const visibleTwin = twins.some(
           (twin) => visible(twin.path) || (twin.kind === "folder" && hasVisibleInside(ctx.sql, twin.path, visible)),
         );
-        if (visibleTwin) continue;
+        if (visibleTwin) {
+          if (n === 1 && twins.some((twin) => visible(twin.path))) throw new WriteBatchStopped({ ok: false, code: "DEFER" });
+          continue;
+        }
         // Hidden rows standing at the clean numbered target move aside first, so visible content keeps its clean path.
         const hiddenHere = [];
         const exact = ctx.lookupLive(candidate);
@@ -572,6 +581,7 @@ function mergeTo(ctx, body, dest, judge, ops, keepPaths) {
   };
   for (const child of childrenOf(ctx.sql, body.from)) place(child, `${dest}/${child.path.slice(body.from.length + 1)}`);
   if (rules && judgingSet(ctx) !== null) keepRules(ctx, ctx.access.set().version);
+  if (logFrom > 0) updateMoveVis(ctx.sql, logFrom);
   // One archive to whoever asked, so one audit line: the first change's, naming the folder.
   const audit = auditOf(body, "move", files.length);
   const told = changes.filter((change) => change.op === "tree");

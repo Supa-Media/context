@@ -550,18 +550,21 @@ export async function archivePath(
     // One shared read of the privacy state, jobs and listings for every planned path, not one per path.
     const guard: NameGuardCache = {};
     try {
-      for (const { from, to, visible } of planned) {
+      for (const { from, to, visible, shown } of planned) {
         const src = requirePath(from);
         const dst = requirePath(to);
         assertWritablePath(src);
         assertWritablePath(dst);
-        if (visible) await assertNotProtectedFolder(store, src, options.clearance, "move", guard);
+        // A hidden folder carrying visible descendants is judged as a visible arrival for these guards, as a visible
+        // folder with the same content would be: a hidden setting may not change the answer.
+        const judgedVisible = visible || shown;
+        if (judgedVisible) await assertNotProtectedFolder(store, src, options.clearance, "move", guard);
         if (src === dst || dst.startsWith(`${src}/`) || src.startsWith(`${dst}/`)) {
           throw new FileOpError("PATH_INVALID", "A folder cannot be moved into, onto or over itself.");
         }
-        // A hidden planned move is never judged by visible siblings: a refusal must be the same with or without
-        // hidden items, so a hidden item's name never changes the answer.
-        if (visible) await assertNoNameTwin(store, dst, options.clearance, "folder", src, guard);
+        // A hidden planned move that shows the caller nothing is never judged by visible siblings: a refusal must be
+        // the same with or without hidden items, so a hidden item's name never changes the answer.
+        if (judgedVisible) await assertNoNameTwin(store, dst, options.clearance, "folder", src, guard);
       }
     } catch (error) {
       throw refusalOf(error);

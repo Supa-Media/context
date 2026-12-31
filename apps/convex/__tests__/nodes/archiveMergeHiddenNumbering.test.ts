@@ -281,6 +281,56 @@ test("hidden arrivals keep a list-granted hidden note clear of another hidden pl
 });
 
 
+test("a hidden source folder holding visible content refuses beside a visible case-folded destination folder", async () => {
+  const f = await keyedFixture();
+  await withArchiveFolder(f);
+  await bigFolder(f, "1-projects/pack", 0, 1000);
+  await childFolder(f, "1-projects/pack/secret", 0, 1100);
+  await childFiles(f, "1-projects/pack/secret", 1, "n", 1200);
+  await bigFolder(f, "9-archive/1-projects/pack", 0, 3000);
+  await childFolder(f, "9-archive/1-projects/pack/Secret", 0, 3100);
+  await childFiles(f, "9-archive/1-projects/pack/Secret", 1, "m", 3200);
+  await setFolderVisibility(f.store, { path: "1-projects/pack/secret", visibility: "private" });
+  await setVisibility(f.store, { path: "1-projects/pack/secret/n0.md", visibility: "team" });
+  const access = (path: string, kind: "folder" | "note", tier: "private" | "team") =>
+    f.t.mutation(internal.functions.nodesAccess.consoleAccess, { workspaceId: f.ws, actorUserId: f.ownerId, path, kind, tier });
+  await access("9-archive", "folder", "team");
+  await access("1-projects/pack/secret", "folder", "private");
+  await access("1-projects/pack/secret/n0.md", "note", "team");
+  await access("9-archive/1-projects/pack/Secret", "folder", "team");
+  await access("9-archive/1-projects/pack/Secret/m0.md", "note", "team");
+  const archive = archiveIn(f);
+
+  await expect(archive("1-projects/pack")).rejects.toMatchObject({ code: "DESTINATION_EXISTS", message: expect.stringContaining("Secret") });
+  expect(await liveAt(f, "9-archive/1-projects/pack/secret/n0.md")).toBe(false);
+  expect(await liveAt(f, "1-projects/pack/secret/n0.md")).toBe(true);
+});
+
+test("a visible source folder beside a visible case-folded destination folder still refuses DESTINATION_EXISTS", async () => {
+  const f = await keyedFixture();
+  await withArchiveFolder(f);
+  await bigFolder(f, "1-projects/pack", 0, 1000);
+  await childFolder(f, "1-projects/pack/secret", 0, 1100);
+  await childFiles(f, "1-projects/pack/secret", 1, "n", 1200);
+  await bigFolder(f, "9-archive/1-projects/pack", 0, 3000);
+  await childFolder(f, "9-archive/1-projects/pack/Secret", 0, 3100);
+  await childFiles(f, "9-archive/1-projects/pack/Secret", 1, "m", 3200);
+  await setFolderVisibility(f.store, { path: "1-projects/pack/secret", visibility: "team" });
+  await setVisibility(f.store, { path: "1-projects/pack/secret/n0.md", visibility: "team" });
+  const access = (path: string, kind: "folder" | "note", tier: "private" | "team") =>
+    f.t.mutation(internal.functions.nodesAccess.consoleAccess, { workspaceId: f.ws, actorUserId: f.ownerId, path, kind, tier });
+  await access("9-archive", "folder", "team");
+  await access("1-projects/pack/secret", "folder", "team");
+  await access("1-projects/pack/secret/n0.md", "note", "team");
+  await access("9-archive/1-projects/pack/Secret", "folder", "team");
+  await access("9-archive/1-projects/pack/Secret/m0.md", "note", "team");
+  const archive = archiveIn(f);
+
+  await expect(archive("1-projects/pack")).rejects.toMatchObject({ code: "DESTINATION_EXISTS", message: expect.stringContaining("Secret") });
+  expect(await liveAt(f, "9-archive/1-projects/pack/secret/n0.md")).toBe(false);
+  expect(await liveAt(f, "1-projects/pack/secret/n0.md")).toBe(true);
+});
+
 // Escalated to Urkel/Steve Jobs/Torvalds: a hidden built-in role folder inside the archived folder still refuses
 // PATH_INVALID, which reveals its existence. Carrying a built-in job folder into Archive, or leaving it behind
 // without changing the answer, needs a policy decision; this test pins the current refusal and its repro until then.
