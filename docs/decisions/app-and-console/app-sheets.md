@@ -109,7 +109,8 @@ let one look finish before `"steps"`.
 one waiting longest, who is waited on, a check-in's lines, what a step asks a person, and names with no inbox. `"on"` reads only the
 list's steps from them. A sheet's asks are remembered in memory by its version and read again after a save, a move or a change of its project
 (`stepsNow.js`), so asking again reads no row of it. A sheet whose rows can't answer for its newest save is told from the tables.
-So is one whose steps reach other bots than were asked at its last save (a person's delegate changed); the next check-in's sweep hands it over again, which asks them.
+So is one whose steps reach other bots than were asked at its last save (a person's delegate
+changed, or a finished project was taken up again); the next check-in's sweep hands it over again, which asks them. A save asks by the rows too.
 Every step of `projectCosts.workerd.test.mjs` stays within the same limits with it, with `"on"` and off (`LIFECYCLE_ROWS`).
 
 So no table can go yet: with `"steps"` they still tell the open steps of a sheet its rows can't answer for, and they are the way back.

@@ -24,18 +24,25 @@ const byStep = (a, b) => (a.step < b.step ? -1 : a.step > b.step ? 1 : a.bot < b
  * `sheets` reads sheets from the row index, or is null where nothing keeps one. `files` lists every lifecycle sheet.
  * `rules()` names the rules a sheet is read under now, `roots()` the projects folders, `parked(path)` whether its project is on hold.
  *
- * `asked(noteId)` is who has its steps in their queue, but for ones handed over; `moved(noteId)` is told where that is no longer who they reach.
+ * `asked(noteId)` is whom its last save asked; `moved(noteId)` is told where that is no longer who they reach.
  * @param {{db: any, rows: any, sheets: ((noteIds: string[]) => Map<string, {etag: string, rows: any[]}>) | null, routing: any,
- *   files: () => {note_id: string, path: string}[], asked: (noteId: string) => {bot: string, thread_key: string}[], moved: (noteId: string) => void, roots: () => string[], parked: (path: string) => boolean, rules: () => string, now: () => number}} deps
+ *   files: () => {note_id: string, path: string}[], asked: (noteId: string) => {bot: string, step: string}[], moved: (noteId: string) => void, roots: () => string[], parked: (path: string) => boolean, rules: () => string, now: () => number}} deps
  */
 export function stepsNow({ db, rows, sheets, routing, files, asked, moved, roots, parked, rules, now }) {
-  /** `{asks, unknown, own}` of the sheet at `path` from its rows, or null where they can't answer for its newest save. `rests`: it asks nobody. */
-  function read(noteId, path, rests, found = sheets([noteId])) {
+  /** The steps of the sheet at `path` from its rows, or null where they can't answer for its newest save. */
+  function stepsOf(noteId, path, found = sheets([noteId])) {
     const kept = found.get(noteId);
     if (kept === undefined || kept.etag !== rows.byPath?.(path)?.etag) return null;
     const has = kept.rows[0]?.values ?? {};
     const graph = Object.hasOwn(has, "assignee") && Object.hasOwn(has, "depends_on");
-    const steps = rests ? [] : routing.stepsOf(path, graph, (builder, position) => stepsOfRows(kept.rows, builder, position));
+    return routing.stepsOf(path, graph, (builder, position) => stepsOfRows(kept.rows, builder, position));
+  }
+
+  /** `{asks, unknown, own}` of the same, or null. `rests`: it asks nobody. */
+  function read(noteId, path, rests, found) {
+    const told = stepsOf(noteId, path, found);
+    if (told === null) return null;
+    const steps = rests ? [] : told;
     const { wanted, unknown, own } = routing.routed(path, steps);
     return { unknown: unknown.slice(0, UNREACHED), own, asks: [...wanted.values()].map(askOf) };
   }
@@ -65,9 +72,11 @@ export function stepsNow({ db, rows, sheets, routing, files, asked, moved, roots
     const project = placeOf(row.path);
     const latest = read(noteId, row.path, project === null || parked(row.path), found);
     if (latest === null) return null;
-    // What the queues hold is who was asked at its last save. Where that is not who its steps reach now, the tables, as
-    // that save left them, answer until it is handed over again (`lifecycleAsks.js`).
-    if (asked(noteId).some(({ bot, thread_key: thread }) => !latest.asks.some((ask) => ask.bot === bot && `${LIFECYCLE_THREAD}${ask.step}` === thread))) {
+    // The queues hold who was asked at its last save. Where that is not who its steps reach now (a person's delegate
+    // changed, a finished project was taken up again), the tables, as that save left them, answer until it is handed
+    // over again, which asks and lets go (`lifecycleAsks.js`).
+    const last = asked(noteId);
+    if (last.length !== latest.asks.length || last.some(({ step, bot }) => !latest.asks.some((ask) => ask.bot === bot && ask.step === step))) {
       moved(noteId);
       return null;
     }
@@ -91,6 +100,7 @@ export function stepsNow({ db, rows, sheets, routing, files, asked, moved, roots
   const again = new Set();
 
   return {
+    stepsOf,
     read,
     begun,
     /** The asks of the sheet `noteId`, as the table's rows by step and bot, or null where its rows can't answer. */

@@ -6,7 +6,7 @@
  * Sabotage, confirmed, each caught here: answer from the tables with the switch on, or from the rows with it off; keep
  * what a sheet said past its save, its project being parked, a move, new rules or a renamed projects folder; tell of a
  * sheet whose rows can't answer as if it asked nobody; leave a step to nobody, or its sheet unread, when its owner's
- * delegate changed; read one again for a step handed over; lose a name with its folder; take the first step for the
+ * delegate changed; ask nobody when a finished project is taken up again; read one again for a step handed over; lose a name with its folder; take the first step for the
  * soonest due or the longest waiting; leave a project's row, what Needs you tells, or who the last save asked, on the
  * tables, or never read the tables for the last; the same of which save a sweep has seen; trust the record where
  * an older gateway wrote the table alone; forget when an ask was due, or its start.
@@ -160,6 +160,66 @@ test("a step whose owner's delegate changed stays with the one asked until its s
     assert.deepEqual(steps.after, on.after);
     assert.deepEqual([steps.stale, steps.left], [[A], []]);
   }
+});
+
+test("a finished project taken up again asks whom it asked before, at the next sweep", async (t) => {
+  const answer = async (env) => {
+    t.mock.method(Date, "now", () => Date.parse("2026-12-07T15:00:00Z"));
+    const w = await both(t, env);
+    const about = async (status, day) => {
+      await w.put(15, "projects/a/about.md", `---\nstatus: ${status}\nupdated: 2026-12-0${day}\n---\n`);
+      await w.put(16, "projects/b/about.md", `---\nstatus: ${status}\nassignee: Aide\nupdated: 2026-12-0${day}\n---\n`);
+    };
+    // Each sweep as a check-in runs it: what it names is handed over, until it names nothing.
+    const sweeps = async () => {
+      await w.settle();
+      told(w);
+      let handed = 0;
+      for (let round = 0; round < 4; round += 1) {
+        const stale = w.lifecycleAsks.stale();
+        if (stale.length === 0) return handed;
+        for (const path of stale) await w.save(path, path === A ? OWNERS : GRAPH, path === A ? "a1" : "b1");
+        handed += stale.length;
+        told(w);
+      }
+      return assert.fail("handed over at every sweep");
+    };
+    await about("done", 8);
+    await sweeps();
+    await about("in progress", 9);
+    await sweeps();
+    return { again: w.lifecycleAsks.waiting().sort(), queued: w.kept("ws_bot_asks").filter((row) => row.kind === "doc").map((row) => `${row.bot} ${row.thread_key}`).sort() };
+  };
+  const [on, steps] = [await answer({ CONTEXT_LIFECYCLE_ROWS: "on" }), await answer({})];
+  assert.deepEqual([steps.again, steps.queued], [on.again, on.queued]);
+  assert.ok(steps.queued.length > 1);
+});
+
+test("a delegate taken away and given back is asked again, and a header the rows read otherwise is handed over once", async (t) => {
+  t.mock.method(Date, "now", () => Date.parse("2026-12-07T15:00:00Z"));
+  const w = await both(t);
+  const sheet = OWNERS.trimEnd().split("\n").map((line, i) => `${line},${["waiting on", "", "Keeper", ""][i]}\n`).join("");
+  let day = 8;
+  const sweep = async (text) => {
+    await w.put(15, "projects/a/about.md", `---\nstatus: in progress\nupdated: 2026-12-${String((day += 1)).padStart(2, "0")}\n---\n`);
+    await w.settle();
+    told(w);
+    const stale = w.lifecycleAsks.stale();
+    if (stale.includes(A)) await w.save(A, text, text === sheet ? "a2" : "a1");
+    told(w);
+    return stale;
+  };
+  const queue = () => w.kept("ws_bot_asks").filter((row) => row.kind === "doc" && row.note === A).map((row) => `${row.bot} ${row.thread_key}`).sort();
+  const before = queue();
+  await w.put(12, "areas/people/nora.md", "---\nkind: person\nname: Nora Quill\n---\n");
+  await sweep(OWNERS);
+  await w.put(12, "areas/people/nora.md", "---\nkind: person\nname: Nora Quill\ndelegate: Aide\n---\n");
+  await sweep(OWNERS);
+  assert.deepEqual(queue(), before);
+  await w.save(A, sheet, "a2");
+  told(w);
+  await sweep(sheet);
+  assert.deepEqual(await sweep(sheet), []);
 });
 
 test("a step handed over to another bot is still the first one's ask, and no reason to read its sheet again", async (t) => {

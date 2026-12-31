@@ -126,7 +126,9 @@ export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned 
     if (noteId === null) return { watched: false };
     const at = now();
     const projectParked = retired || lifecycleProjectParked(propsAt, path);
-    const steps = projectParked ? [] : routing.stepsOf(path, text.includes("assignee") && text.includes("depends_on"), (builder, position) => lifecycleSteps(text, builder, position));
+    // From its rows where they answer, so a save asks whoever they are then read to ask.
+    const fromIndex = projectParked || !on() ? null : stepsHere.stepsOf(noteId, project.path);
+    const steps = projectParked ? [] : fromIndex ?? routing.stepsOf(path, text.includes("assignee") && text.includes("depends_on"), (builder, position) => lifecycleSteps(text, builder, position));
     const { wanted, unknown, own } = routing.routed(project.path, steps);
     keepOwnSteps(db, { noteId, steps: own, at });
     const queue = inbox();
@@ -240,7 +242,7 @@ export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned 
   // Sheets whose steps reach others than were asked (a person's delegate changed): handed over again by the next sweep.
   const behind = new Set();
   const stepsHere = stepsNow({ db, rows, sheets, routing, files, roots,
-    asked: (noteId) => all(db.exec("SELECT bot, thread_key FROM ws_bot_asks WHERE note_key = ? AND kind = 'doc' AND thread_key LIKE 'lifecycle:%' AND handed_from IS NULL", noteId)),
+    asked: (noteId) => answered.last(noteId),
     moved: (noteId) => {
       behind.add(noteId);
       sweepDue = true;
