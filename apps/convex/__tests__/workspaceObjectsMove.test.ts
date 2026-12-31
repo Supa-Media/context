@@ -232,8 +232,11 @@ describe("born on its object", () => {
   });
 
   test.each(["personal", "shared"] as const)("a new %s workspace's first folders are laid in its object, with their access", async (kind) => {
+    // Held, so the layout the binding schedules never runs beside this one: each would lose files to the other.
+    vi.useFakeTimers({ toFake: ["setTimeout", "setInterval"] });
     const w = await newWorkspace(`laid-${kind}`, kind);
     await provision(w);
+    await advance(w);
     await w.t.action(internal.functions.provisioning.verifyStorageBinding, { workspaceId: w.workspaceId, structure: { template: "para", folders: [], kind } } as never);
     const { rows } = w.stores.get(`workspace:${w.workspaceId}`)!;
     for (const path of ["projects", "index.md"]) expect(rows.byPath(path), path).not.toBeNull();
