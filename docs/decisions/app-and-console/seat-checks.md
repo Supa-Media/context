@@ -8,7 +8,7 @@ had to approve, for as long as that bot was busy, paused or out of money.
 - **The step names a seat** (`apps/mcp/src/projects/seatSteps.js`). In a project's `lifecycle.csv` a row whose `type` is
   `subagent approval` has a `seat` cell: the folder name of a position in `organization/positions/`. Its owner is the bot
   that has the project. Context no longer writes approvers of its own into a new project's sheet.
-- **One action runs it** (`apps/mcp/src/tools/notes/seatCheck.js`, write action `seat_check`). `start` takes one exact
+- **One action runs it** (`packages/projects/seatCheck.js`, write action `seat_check`). `start` takes one exact
   version (a pull request with its commit, or a note) and answers a short brief with a one-time ticket for a new subagent.
   `open` tells that subagent what to check, `done when` and `check` in the template's row. `verdict` records pass or fail with the reasons. A fail sets the row to
   `failed`; the bot fixes it and starts again. After 3 fails the seat of the project's lead decides what happens.
@@ -69,3 +69,20 @@ the row another.
   keeps the sheet's own spelling byte for byte. Putting it through this step would weaken those.
 
 `apps/mcp/test/recordAnswer.test.mjs` fails every write in turn, before and after it lands, once and for good.
+
+## The check is Projects' own action, and stays while Projects is off (2026-12-30)
+
+SUPA-542. Which step a check is of, what it asks and what a verdict makes of the row are in the Projects package. The
+gateway hands it one caller's reads and saves (`apps/mcp/src/projects/actions/seatCheck.js`) and Context's step above, once
+per call and with the app's name filled in by the gateway.
+
+- **Turning Projects off doesn't stop a check.** An ordinary save can't mark a seat's step done, so a check started before
+  the switch would have no way to end. A manifest action may say `whenOff: true`, and only `seat_check` does. The default
+  is no, and a test names every action that says yes, so adding one is a decision somebody reads.
+- **Off widens nothing.** The same call gets the same answer on and off, a refusal included.
+- **Taking Projects out takes the check with it.** Context's own approvals don't use it and carry on.
+- **It is held to an app call's limits** like Projects' other actions. Starting a check writes at most 6 times,
+  or 8 with saves lost to somebody else's, where the ninth it could want is a line of the derived `activity.md`. Only the
+  recording has a ceiling of its own.
+
+`projectsApp.test.mjs` and `seatCheck.test.mjs` in `apps/mcp/test/`, and `packages/projects/tests/seatCheck.test.mjs`, fail if any of it is reversed.

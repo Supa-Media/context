@@ -4,7 +4,7 @@
  *
  *   - **A project never waits on another bot, and never moves to one** (Seyi, 2026-12-27: "most bots should be able to
  *     complete their work even if other bots are paused"). A block on another bot is refused: its holder keeps the
- *     project and has a fresh subagent stand in for that bot's seat (`tools/notes/seatCheck.js`). Waiting on a date or a
+ *     project and has a fresh subagent stand in for that bot's seat (`packages/projects/seatCheck.js`). Waiting on a date or a
  *     check is still a block: nobody could go on.
  *   - **Waiting on a person who has a mailbox is a handoff** (Seyi, 2026-12-26: "if its a person, why isnt the person the assignee
  *     and therefore in that persons mail"). The project is given to them, which asks them (`assigneeRoutes.js`), and it

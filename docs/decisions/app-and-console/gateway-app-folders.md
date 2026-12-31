@@ -24,8 +24,6 @@ to do with projects.
   folder query asks `apps/bindings/query.js`. With no app there, an id is not
   found and the rest treat the note as any other. An app answers with words
   and paths, never access: the tool still opens the note under its own checks.
-  `tools/notes/seatCheck.js` still imports Projects, because checking a step is
-  Projects' own tool and moves there with its other actions.
 - **A read only an app's screens need is declared, not routed.** The app's
   manifest names it (`agent` in place of `mcp`) with the tool call that gives
   an agent the same answer, and `POST /files/app-action` serves every such

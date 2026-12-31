@@ -14,6 +14,13 @@ const manifest = () => ({
   views: [{ id: "list" }],
 });
 
+test("an action stays offered while its app is off only when it says true", () => {
+  const said = value => ({ ...manifest(), actions: [{ ...manifest().actions[0], whenOff: value }] });
+  assert.equal(defineApp(said(true)).actions[0].whenOff, true);
+  assert.ok(!Object.hasOwn(defineApp(manifest()).actions[0], "whenOff"));
+  for (const value of [false, undefined, "yes", 1]) assert.throws(() => defineApp(said(value)), /whenOff/);
+});
+
 test("defineApp takes a deeply immutable, serializable snapshot and leaves the caller's data alone", () => {
   const input = manifest();
   const app = defineApp(input);

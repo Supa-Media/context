@@ -1,6 +1,6 @@
 /**
  * What a seat's subagent is started and answers with, shared by the two actions that use one: `seat_check` (a project's
- * step is checked, `seatCheck.js`) and `ask_lead` (a stuck bot's question is answered, `askLead.js`).
+ * step is checked, `packages/projects/seatCheck.js`) and `ask_lead` (a stuck bot's question is answered, `askLead.js`).
  *
  * The seat is a position's folder. Its subagent holds a one-time ticket, and answers in the project's own mail as
  * `<seat>-subagent`, in a closed thread that nobody owes an answer, seen by no more people than the project is.
