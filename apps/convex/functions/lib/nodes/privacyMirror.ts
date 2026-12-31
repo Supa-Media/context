@@ -81,28 +81,6 @@ function rowsFile(mirror: PrivacyMirror): MirrorObject {
   };
 }
 
-/**
- * Whether two mirrors hold the same rules: the same folder defaults and the
- * same exceptions, whatever order they were read in, and the same validity.
- *
- * Order-insensitive because a file's rule order is the customer's to change,
- * and a reordered file is not a different policy. The etag is not compared:
- * it names a version of the file, and two versions can say the same thing.
- */
-export function sameRules(a: PrivacyMirror, b: PrivacyMirror): boolean {
-  if (a.invalid !== b.invalid) return false;
-  return (
-    sameSet(
-      a.folders.map((folder) => JSON.stringify([folder.prefix, folder.visibility])),
-      b.folders.map((folder) => JSON.stringify([folder.prefix, folder.visibility])),
-    ) &&
-    sameSet(
-      a.notes.map((note) => JSON.stringify([note.path, note.visibility])),
-      b.notes.map((note) => JSON.stringify([note.path, note.visibility])),
-    )
-  );
-}
-
 function sameSet(a: string[], b: string[]): boolean {
   if (a.length !== b.length) return false;
   const x = [...a].sort();

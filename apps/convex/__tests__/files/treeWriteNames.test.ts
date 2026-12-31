@@ -87,19 +87,6 @@ afterEach(() => {
 
 describe("a console write asks the tree which names are taken", { timeout: 60_000 }, () => {
 
-  test("a copy onto a name the tree holds is refused", async () => {
-    const f = await fixture();
-    const error = await captureError(() =>
-      asUser(f.t, f.owner).action(api.functions.files.copyEntry, {
-        workspaceId: f.workspaceId,
-        from: "1-projects/plan.md",
-        to: "1-projects/taken.md",
-      }),
-    );
-    expect(errorCode(error)).toBe("DESTINATION_EXISTS");
-    expect(await bodyAtPath(f, "1-projects/taken.md")).toBe("# Taken\n");
-  });
-
   test("a new folder whose about note the tree already holds is refused by the write", async () => {
     const f = await fixture();
     await asUser(f.t, f.owner).action(api.functions.files.writeNote, {
@@ -115,17 +102,5 @@ describe("a console write asks the tree which names are taken", { timeout: 60_00
     );
     expect(errorCode(error)).toBe("DESTINATION_EXISTS");
     expect(await bodyAtPath(f, "2-areas/fresh/about.md")).toBe("# Somebody's own words\n");
-  });
-
-  test("on storage without conditional create, the tree is the whole answer, and it is still asked", async () => {
-    const f = await fixture({ conditionalCreate: false, storage: { ignoreIfMatch: true } });
-    const error = await captureError(() =>
-      asUser(f.t, f.owner).action(api.functions.files.copyEntry, {
-        workspaceId: f.workspaceId,
-        from: "1-projects/plan.md",
-        to: "1-projects/taken.md",
-      }),
-    );
-    expect(errorCode(error)).toBe("DESTINATION_EXISTS");
   });
 });

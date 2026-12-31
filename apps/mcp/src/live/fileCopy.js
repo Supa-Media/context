@@ -1,48 +1,54 @@
 /**
- * The app's Copy and Duplicate of one note, made by the gateway for a workspace whose notes live in its object
- * (`POST /files/copy`, `/files/duplicate`, served by `fileOpsRoute.js`): the copy's text is put under a new note id,
- * which the object adopts as a new row (`ws.write.adopt`), with the bucket's backup copy and Convex's row following
- * behind. The control plane is not asked on the way
+ * The app's Copy and Duplicate, of a note, a file or a folder (`POST /files/copy`, `/files/duplicate`, served by
+ * `fileOpsRoute.js`): each copy is put under a new note id, which the workspace's object adopts as a new row, with the
+ * bucket's backup copy following behind. The control plane is not asked
  * (`docs/decisions/storage-and-credentials/object-row-writes.md`, "Copies in the object").
  *
- * Only the plain case is taken, and the rest answers `defer`, which the app sends to `files.copyEntry` /
- * `files.duplicateEntry` as before:
- * - a folder, or a file that is not a Markdown note (a picture, a PDF);
- * - a source with its own exception (an exact rule, a group or person grant), or one seen through anything but the
- *   two tiers: carrying an exception is the control plane's (`copyPrivacy`);
- * - anything under a chat's sealed home.
+ * Who may open each copy is decided for the whole copy before any of it is written, and a copy that stays private is
+ * closed before its text lands (`copyPlan.js`). What the caller cannot see under a copied folder is left out and never
+ * mentioned (Torvalds, 2026-12-24). A note's text is its current text, its shared-editing document where it has one,
+ * after each app has seen it (`apps/copyHooks.js`); any other file is copied as its bytes.
  *
- * What travels is the control plane's rule: a note that was private only because of its folder stays private when its
- * copy lands in a team folder, and otherwise the copy takes its new folder's tier. The text is the note's current text,
- * its shared-editing document where it has one, as `copyPath` reads it, after each app has seen it (`apps/copyHooks.js`).
- *
- * Answers `{ok: true, from, to}`, `{ok: false, code}` with `not_found`, `taken`, `invalid_path`, `forbidden`, or
- * `defer`.
+ * Answers `{ok: true, from, to, paths}`, or `{ok: false, code, message?}` with `not_found`, `taken`, `invalid_path`,
+ * `forbidden`, `copy_not_allowed` or `too_large`; anything thrown is `unavailable`. A copy that stops part way keeps
+ * what it made: taking it back by name could remove another writer's note.
  */
 
 import {
   eligible as collaborationEligible,
-  readDocument as readCollaborationDocument,
+  readDocumentIfStarted as readStartedDocument,
   supported as collaborationSupported,
 } from "@context/collaboration";
-import { copyTexts } from "../apps/copyHooks.js";
+import { COPY_BATCH, copyTexts } from "../apps/copyHooks.js";
 import { recordChange } from "../activity/record.js";
 import { isEncryptedNote } from "../encryption.js";
-import { inChatHome } from "../notes/chatHomeSeal.js";
 import { normalizePath } from "../notes/paths.js";
-import { probeWithLegacyFallback } from "../notes/storage.js";
+import { listAllKeys } from "../notes/storage.js";
 import { getWithLegacyFallback } from "../storageLayout.js";
-import { canSee, hasOverride, isPlumbing, visibilityOf } from "../privacy/engine.js";
-import { loadPrivacyState, persistExactVisibility } from "../privacy/state.js";
+import { ATTACHMENT_CONTENT_TYPE, LOGICAL_DELETE_CONTENT_TYPE, WRITABLE_CONTENT_TYPES } from "../store/contentTypes.js";
+import { canSee, isPlumbing } from "../privacy/engine.js";
+import { loadPrivacyState, setRowTier } from "../privacy/state.js";
+import { servedListingStore } from "../tree/served.js";
+import { nameTwinRefusal } from "../tree/twins.js";
+import { NAMES_PER_ASK } from "../workspaceStore/namesTaken.js";
+import { planCopy } from "./copyPlan.js";
 
-const TIERS = new Set(["private", "team"]);
-const refusal = (code) => ({ ok: false, code });
+/** The most files one copy takes, as the control plane's did (`FOLDER_OPERATION_CAP`). */
+export const COPY_FILES = 500;
+/** Reads and writes in flight at once. */
+const IN_FLIGHT = 8;
+/** "… copy N" names Duplicate asks about at once, and how often it asks again when one was taken meanwhile. */
+export const DUPLICATE_NAMES = 50;
+const DUPLICATE_ROUNDS = 3;
+
+const refusal = (code, message) => ({ ok: false, code, ...(message === undefined ? {} : { message }) });
+const isNote = (path) => path.toLowerCase().endsWith(".md");
 
 /** The parent folder of `path`, or "" at the top. */
 const parentOf = (path) => (path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "");
 const nameOf = (path) => path.slice(path.lastIndexOf("/") + 1);
 
-/** `x copy.md`, then `x copy 2.md`, … as the control plane's `duplicateName` picks them. */
+/** `x copy.md`, then `x copy 2.md`, … */
 export function duplicateNames(path) {
   const name = nameOf(path);
   const parent = parentOf(path);
@@ -56,89 +62,190 @@ export function duplicateNames(path) {
   };
 }
 
-/** How many "… copy N" names Duplicate tries before it leaves the choice to the control plane. */
-export const DUPLICATE_TRIES = 20;
-
-/**
- * Whether `caller` may copy `from` and what the copy's tier is, or a refusal. `rules`/`overrides` are this request's.
- * The source is judged first, so a source the caller cannot see is `not_found` wherever they aimed it.
- */
-function judge({ scope, groups }, from, to, rules, overrides) {
-  if (!canSee(from, scope, rules, overrides, groups)) return { refused: refusal("not_found") };
-  // A source with its own exception, or one seen through a group or a person: the control plane carries those.
-  const source = visibilityOf(from, rules);
-  if (hasOverride(overrides, from) || !TIERS.has(source)) return { refused: refusal("defer") };
-  const folder = visibilityOf(to, rules);
-  if (!TIERS.has(folder) || hasOverride(overrides, to)) return { refused: refusal("defer") };
-  // A team caller writes only where the team may: the move's own check (`tools/moves/note.js`).
-  if (scope !== "private" && folder !== "team") return { refused: refusal("forbidden") };
-  // Private only because of its folder: the copy stays private in a team folder (`copyPrivacy`'s inherited case).
-  const tier = source === "private" || folder === "private" ? "private" : "team";
-  return { tier, carry: source === "private" && folder === "team" };
+/** Run `work` over `items`, at most `IN_FLIGHT` at once, answers in order. The first failure stops what has not begun. */
+async function eachOf(items, work) {
+  const answers = new Array(items.length);
+  let next = 0;
+  let failed = null;
+  const run = async () => {
+    while (next < items.length && failed === null) {
+      const at = next;
+      next += 1;
+      try {
+        answers[at] = await work(items[at], at);
+      } catch (error) {
+        failed ??= { error };
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(IN_FLIGHT, items.length) }, run));
+  if (failed !== null) throw failed.error;
+  return answers;
 }
 
-/** The note's current text: its shared-editing document where it has one, else what is stored. */
-async function currentText(store, path) {
+/**
+ * Which of `paths` a live file sits at, and which are folders, from the object's own rows. Unfiltered: a name somebody
+ * else's hidden note holds is taken, and the caller only ever hears so of a folder they may add notes to.
+ */
+async function namesHeld(store, paths) {
+  const files = new Set();
+  const folders = new Set();
+  for (let at = 0; at < paths.length; at += NAMES_PER_ASK) {
+    const answer = await store.objectReading.client.rows.names({ paths: paths.slice(at, at + NAMES_PER_ASK), canWrite: true });
+    if (answer?.served !== true || answer.behind === true) throw new Error("the workspace's names could not be read");
+    for (const path of answer.files) files.add(path);
+    for (const path of answer.folders) folders.add(path);
+  }
+  return { files, folders };
+}
+
+class Stopped extends Error {
+  constructor(answer) {
+    super(answer.code);
+    this.answer = answer;
+  }
+}
+
+/** What a copy of `path` is written with: a note's current text, or a file's bytes and type. */
+async function contentOf(store, path) {
   const object = await getWithLegacyFallback(store, path);
-  if (object === null) return null;
+  if (object === null) throw new Stopped(refusal("not_found"));
+  if (!isNote(path)) {
+    const type = object.contentType ?? object.httpMetadata?.contentType;
+    // A type no store may write (a PDF somebody put in the bucket) lands as an attachment, never as a note.
+    const kept = typeof type === "string" && type !== LOGICAL_DELETE_CONTENT_TYPE && WRITABLE_CONTENT_TYPES.has(type);
+    return { body: await object.arrayBuffer(), contentType: kept ? type : ATTACHMENT_CONTENT_TYPE };
+  }
   const stored = await object.text();
-  if (!collaborationSupported(store) || isEncryptedNote(stored) || !collaborationEligible(path, stored)) return stored;
-  const document = await readCollaborationDocument(store, path);
-  return typeof document?.text === "string" ? document.text : stored;
+  if (!collaborationSupported(store) || isEncryptedNote(stored) || !collaborationEligible(path, stored)) return { body: stored };
+  // Only where there is one: starting a document costs some 15 calls, and a copy only reads its source.
+  const document = await readStartedDocument(store, path);
+  return { body: typeof document?.text === "string" ? document.text : stored };
+}
+
+const taken = (path) => new Stopped(refusal("taken", `Something already exists at ${path}.`));
+
+/** Closes a path nothing is at yet, so what lands there is private from its first moment. Never another's note. */
+async function close(store, path, { folder = false } = {}) {
+  try {
+    await setRowTier(store, path, "private", { folder, newOnly: true });
+  } catch (error) {
+    throw error?.code === "TAKEN" ? taken(path) : error;
+  }
 }
 
 /**
- * Copies the note at `from` to `to` for `caller` (`{scope, groups}`, this session's: `groups` is the session's Set of
- * names, as `canSee` reads it), on `store` (the request's).
- * A destination is judged before it is looked up: one the caller may not write to is `forbidden` (or `defer` where
- * it carries its own rule) whether or not something is there, so nothing hidden is named by `taken`.
+ * Writes every copy, notes first in batches the apps are asked about together, then files one by one. Each that stays
+ * private is closed just before its own write: closed all at once, more than 100 would not fit (`accessRows.js`).
  */
-export async function copyNote(store, caller, fromArg, toArg) {
+async function land(store, pairs, { files, tierOf }) {
+  const closed = new Set(files);
+  const put = async (path, { body, contentType }) => {
+    if (closed.has(path)) await close(store, path);
+    const made = await store.put(path, body, {
+      onlyIf: { absent: true },
+      tier: tierOf(path),
+      ...(contentType === undefined ? {} : { httpMetadata: { contentType } }),
+    });
+    // Taken while this ran. A narrowing already written stays: taking it back could open the other writer's note.
+    if (!made) throw taken(path);
+  };
+  const texts = copyTexts(store);
+  let waiting = [];
+  let characters = 0;
+  const flush = async () => {
+    const batch = waiting;
+    waiting = [];
+    characters = 0;
+    const bodies = await texts(batch.map(({ destination, body }) => ({ path: destination, content: body })));
+    await eachOf(batch, async ({ destination }, at) => await put(destination, { body: bodies[at] }));
+  };
+  const notes = pairs.filter(({ source }) => isNote(source));
+  for (let at = 0; at < notes.length; at += IN_FLIGHT) {
+    const some = notes.slice(at, at + IN_FLIGHT);
+    const read = await eachOf(some, async ({ source }) => await contentOf(store, source));
+    for (const [index, { destination }] of some.entries()) {
+      waiting.push({ destination, body: read[index].body });
+      characters += read[index].body.length;
+    }
+    if (waiting.length + IN_FLIGHT > COPY_BATCH.notes || characters >= COPY_BATCH.characters) await flush();
+  }
+  if (waiting.length > 0) await flush();
+  // One at a time: a picture's bytes are held whole while they are copied.
+  for (const { source, destination } of pairs) if (!isNote(source)) await put(destination, await contentOf(store, source));
+}
+
+/**
+ * Copies the note, file or folder at `from` to `to` for `caller` (`{scope, groups}`, this session's: `groups` is the
+ * session's Set of names, as `canSee` reads it), on `store` (the request's).
+ * The source is judged first, so one the caller cannot see is `not_found` wherever they aimed it, and a destination
+ * before it is looked up, so nothing hidden is named by `taken`.
+ */
+export async function copyPath(store, caller, fromArg, toArg) {
   const from = normalizePath(fromArg);
   const to = normalizePath(toArg);
-  if (!from || !to || from === to || isPlumbing(from) || isPlumbing(to)) return refusal("invalid_path");
-  if (!from.toLowerCase().endsWith(".md") || !to.toLowerCase().endsWith(".md")) return refusal("defer");
-  if (inChatHome(store, from) || inChatHome(store, to)) return refusal("defer");
-  const { rules, overrides, error } = await loadPrivacyState(store);
-  if (error) return refusal("defer");
-  const judged = judge(caller, from, to, rules, overrides);
-  if (judged.refused) return judged.refused;
-  if (!(await probeWithLegacyFallback(store, from))) return refusal("not_found");
-  if (await probeWithLegacyFallback(store, to)) return refusal("taken");
+  if (!from || !to || isPlumbing(from) || isPlumbing(to) || to === from || to.startsWith(`${from}/`)) return refusal("invalid_path");
+  const state = await loadPrivacyState(store);
+  if (!state || state.error) throw new Error("the workspace's access could not be read");
+  const { scope, groups } = caller;
+  const { rules, overrides } = state;
+  if (!canSee(from, scope, rules, overrides, groups)) return refusal("not_found");
 
-  let text;
+  const source = await namesHeld(store, [from]);
+  const folder = source.folders.has(from);
+  if (!folder && !source.files.has(from)) return refusal("not_found");
+  const sources = folder
+    ? (await listAllKeys(servedListingStore(store), `${from}/`)).map(({ key }) => key).filter((key) => !isPlumbing(key) && canSee(key, scope, rules, overrides, groups))
+    : [from];
+  if (sources.length === 0) return refusal("not_found");
+  if (sources.length > COPY_FILES) return refusal("too_large", `This folder has more than ${COPY_FILES} files, so nothing was copied. Copy it in smaller pieces.`);
+  const pairs = sources.map((key) => ({ source: key, destination: `${to}${key.slice(from.length)}` }));
+
+  const readOnlyAt = (path) => store.readOnlyAt?.(path) === true;
+  const plan = planCopy({ from, to, folder, pairs, scope, groups, readOnlyAt }, state);
+  if (plan.refused) return refusal(plan.refused, plan.message);
+  const held = await namesHeld(store, pairs.map(({ destination }) => destination));
+  const clash = pairs.find(({ destination }) => held.files.has(destination) || held.folders.has(destination));
+  if (clash !== undefined) return refusal("taken", `Something already exists at ${clash.destination}.`);
+  const twin = await nameTwinRefusal(store, scope, rules, overrides, to, { kind: folder ? "folder" : "file" });
+  if (twin !== null) return refusal("taken", twin);
+
   try {
-    text = await currentText(store, from);
-  } catch {
-    // A shared-editing document that could not be read: the control plane refuses it the same way.
-    return refusal("defer");
+    // The folders that stay private before anything in the copy; a file on its own as it is written (`land`).
+    for (const path of plan.folders) await close(store, path, { folder: true });
+    await land(store, pairs, plan);
+  } catch (error) {
+    if (error instanceof Stopped) return error.answer;
+    throw error;
   }
-  if (text === null) return refusal("not_found");
-  // An app may give the copy an identity of its own (`apps/copyHooks.js`).
-  [text] = await copyTexts(store)([{ path: to, content: text }]);
-  // The tier first, so the copy is never seen wider than its source for a moment (`write.js` does the same).
-  if (judged.carry) await persistExactVisibility(store, to, "private", rules);
-  const put = await store.put(to, text, { onlyIf: { absent: true }, tier: judged.tier });
-  // Taken while this ran. A narrowing written above stays: taking it back could publish the other writer's note
-  // (`moves/objects.js` `clearExactVisibilityIfAbsent` says why), and a stale private rule is the safe direction.
-  if (!put) return refusal("taken");
+  const paths = pairs.map(({ destination }) => destination);
   // The copy is made: its bookkeeping may fail without failing it, or the app would make a second copy.
   try {
-    await recordChange(store, "copy_note", caller.scope, [to], { copiedFrom: from });
+    await recordChange(store, "copy_note", scope, paths, { copiedFrom: from });
   } catch {
     // The search derivatives catch up on their next pass; the audit line is the one thing lost.
   }
-  return { ok: true, from, to };
+  return { ok: true, from, to, paths };
 }
 
-/** Copies the note at `path` beside itself under the first free "… copy" name. */
-export async function duplicateNote(store, caller, pathArg) {
+/** Copies what is at `path` beside itself under the first free "… copy" name. */
+export async function duplicatePath(store, caller, pathArg) {
   const path = normalizePath(pathArg);
-  if (!path) return refusal("invalid_path");
+  if (!path || isPlumbing(path)) return refusal("invalid_path");
+  const state = await loadPrivacyState(store);
+  if (!state || state.error) throw new Error("the workspace's access could not be read");
+  // Before any name is asked about, so a name typed at random learns nothing of the folder it is in.
+  if (!canSee(path, caller.scope, state.rules, state.overrides, caller.groups)) return refusal("not_found");
   const names = duplicateNames(path)();
-  for (let tried = 0; tried < DUPLICATE_TRIES; tried += 1) {
-    const answer = await copyNote(store, caller, path, names.next().value);
+  let answer = refusal("taken");
+  for (let round = 0; round < DUPLICATE_ROUNDS; round += 1) {
+    const asked = Array.from({ length: DUPLICATE_NAMES }, () => names.next().value);
+    // Every name in use, not every name this caller can see: a hidden note's name would only be refused after.
+    const held = await namesHeld(store, asked);
+    const free = asked.find((name) => !held.files.has(name) && !held.folders.has(name));
+    if (free === undefined) continue;
+    answer = await copyPath(store, caller, path, free);
     if (answer.ok || answer.code !== "taken") return answer;
   }
-  return refusal("defer");
+  return answer;
 }

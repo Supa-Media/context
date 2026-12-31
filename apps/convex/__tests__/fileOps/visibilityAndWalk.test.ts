@@ -1,11 +1,11 @@
 import { describe, expect, test } from "vitest";
 import { clearanceOf } from "../../functions/lib/clearance";
-import { type FileStore, copyPath, duplicatePath, listFolder, readFile } from "../../functions/lib/fileOps";
+import { type FileStore, listFolder } from "../../functions/lib/fileOps";
 import { PRIVACY_KEY, parsePrivacyManifest } from "../../functions/lib/privacy";
 import { gatewayInternals } from "../gatewayFormat.helpers";
 import { type MemoryStore } from "../storeStub.helpers";
-import { bucket, shareProjects, capture, errorShape, names } from "./fixtures.helpers";
-import { type KeyedBucket, bodyAt, keyedBucket, withTreeListing } from "../keyedFixture.fileops2.helpers";
+import { bucket, shareProjects, names } from "./fixtures.helpers";
+import { type KeyedBucket, withTreeListing } from "../keyedFixture.fileops2.helpers";
 import { setFolderVisibility, setVisibility } from "../seededRules.helpers";
 import { withTreeOf } from "../storeStub.helpers";
 
@@ -147,73 +147,6 @@ describe("a walk that says it is truncated and offers nowhere to go", () => {
     });
   }
 
-  test("a folder delete is refused rather than half-done", async () => {
-    const k = await keyedBucket(async (store) => {
-      await shareProjects(store);
-      store.seed("1-projects/huge/aaa.md", "# A\n");
-      store.seed("1-projects/huge/zdeep/secret.md", "# Salaries\n\n200k\n");
-      await setFolderVisibility(store, {
-        path: "1-projects/huge/zdeep",
-        visibility: "private",
-        clearance: clearanceOf("private"),
-      });
-    });
-
-    // A folder's walk is what a copy makes; the delete a person asks for is a trash, which walks nothing.
-    const error = await capture(() =>
-      copyPath(stalling(k), {
-        from: "1-projects/huge",
-        to: "1-projects/huge-copy",
-        clearance: clearanceOf("team"),
-      }),
-    );
-
-    expect(error.code).toBe("LISTING_INCOMPLETE");
-    expect(await bodyAt(k, "1-projects/huge/aaa.md")).toBe("# A\n");
-    const leak = await capture(() =>
-      readFile(k.store, { path: "1-projects/huge/zdeep/secret.md", clearance: clearanceOf("team") }),
-    );
-    expect(leak.code).toBe("FILE_NOT_FOUND");
-  });
-
-  test("a duplicate is refused rather than picking a name off a short list", async () => {
-    // `namesInUse`. A short list of taken names is not a smaller answer, it is
-    // a wrong one: the name it picks is then refused by `copyPath`'s guard if
-    // and only if a hidden note holds it.
-    const store = bucket();
-    await shareProjects(store);
-
-    const error = await capture(() =>
-      duplicatePath(stallingPlain(store), { path: "1-projects/context-lc.md", clearance: clearanceOf("team") }),
-    );
-
-    expect(error.code).toBe("LISTING_INCOMPLETE");
-  });
-
-  test("a store that replays one cursor is a store fault on every walk", async () => {
-    // `keysUnder` had this pinned on both its exits; `namesInUse` and
-    // `namesExtending` had only the no-cursor one, so reverting their
-    // `stop = "store"` on the REPEATED-cursor exit passed all 1121 checks. The
-    // code was right at all six sites and pinned at four. What drifts back if
-    // nothing holds it is the wrong remedy: somebody duplicating a note against
-    // a cursor-replaying endpoint told to "move some of them first".
-    const k = await keyedBucket(async (store) => {
-      await shareProjects(store);
-      store.seed("1-projects/context-lc.md.notes.md", "# Notes\n");
-    });
-    const replaying = withTreeListing(k, (list) => async (options) => {
-      const page = (await list(options)) as object;
-      return { ...page, truncated: true, cursor: (options as { cursor?: string } | undefined)?.cursor ?? "same" };
-    });
-
-    // `namesInUse`, via duplicate.
-    expect(
-      (await capture(() =>
-        duplicatePath(replaying, { path: "1-projects/context-lc.md", clearance: clearanceOf("team") }),
-      )).code,
-    ).toBe("LISTING_INCOMPLETE");
-  });
-
   test("a listing that could not finish says so", async () => {
     const store = bucket();
     await shareProjects(store);
@@ -222,73 +155,6 @@ describe("a walk that says it is truncated and offers nowhere to go", () => {
 
     // A floor is never printed as a total — the rule the note census follows.
     expect(listing.truncated).toBe(true);
-  });
-
-  test("a path the caller cannot see is refused before its parent is walked", async () => {
-    // `duplicatePath` listed the parent folder to pick a free name, and did it
-    // before anything had checked the path the caller named.
-    //
-    // What that discloses is the parent's **size**, not its existence — the two
-    // paths below differ in which folder they name, and both folders are ones
-    // this caller cannot see into. `namesInUse` refuses a walk it could not
-    // finish, so the big one answered `LISTING_INCOMPLETE` and the small one
-    // `FILE_NOT_FOUND`. (An earlier version of this comment claimed the
-    // difference was hidden-versus-absent, which is wrong: those two share a
-    // parent, so no ordering can separate them. A comment about what a test
-    // proves is a claim with nothing checking it — this one is measured.)
-    //
-    // The other half is that a full walk of a folder the caller cannot see ran
-    // at all, on the strength of a name they typed.
-    const store = bucket();
-    await shareProjects(store);
-    store.seed("2-areas/big/x.md", "# X\n");
-    store.seed("2-areas/small/x.md", "# X\n");
-
-    // Only the big folder stalls. Everything else lists normally, so the two
-    // probes differ in exactly one thing.
-    const lopsided: FileStore = withTreeOf({
-      ...store,
-      list: async (options) => {
-        const page = await store.list(options);
-        return options?.prefix === "2-areas/big/"
-          ? { ...page, truncated: true, cursor: undefined }
-          : page;
-      },
-    });
-
-    const big = await capture(() =>
-      duplicatePath(lopsided, { path: "2-areas/big/x.md", clearance: clearanceOf("team") }),
-    );
-    const small = await capture(() =>
-      duplicatePath(lopsided, { path: "2-areas/small/x.md", clearance: clearanceOf("team") }),
-    );
-
-    expect(big.code).toBe("FILE_NOT_FOUND");
-    expect(errorShape(big)).toBe(errorShape(small));
-  });
-
-  test("duplicate refuses a reserved path the way every other operation does", async () => {
-    // Putting the visibility check first is only safe in `copyPath`'s order,
-    // which is `assertWritablePath` and then `canSee`. Dropped, it made
-    // Duplicate the one operation in this file answering `FILE_NOT_FOUND` for a
-    // dot-prefixed path — a difference with no security in either direction and
-    // every chance of confusing somebody reading two error messages side by
-    // side. Pinned against `copyPath`, so the two cannot drift again.
-    const store = bucket();
-    await shareProjects(store);
-
-    for (const [path, scope] of [
-      [PRIVACY_KEY, "team"],
-      [PRIVACY_KEY, "private"],
-      [".history/1-projects/context-lc.md.old.md", "private"],
-      [".history/1-projects/context-lc.md.old.md", "team"],
-    ] as const) {
-      const viaDuplicate = await capture(() => duplicatePath(store, { path, clearance: clearanceOf(scope) }));
-      const viaCopy = await capture(() =>
-        copyPath(store, { from: path, to: "1-projects/anywhere.md", clearance: clearanceOf(scope) }),
-      );
-      expect(errorShape(viaDuplicate)).toBe(errorShape(viaCopy));
-    }
   });
 
 });

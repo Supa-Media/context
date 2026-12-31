@@ -17,7 +17,3 @@ export const ARCHIVE_REFUSALS = {
   MOVE_VIEW_ONLY: "You can't archive this, because you can only view the folder it's in.",
 } as const;
 export type MoveRefusal = keyof typeof MOVE_REFUSALS;
-export const isMoveRefusal = (code: string): code is MoveRefusal => Object.hasOwn(MOVE_REFUSALS, code);
-
-/** Whether somebody who isn't an owner may copy into a folder shared by a list. Remove with its flag. */
-export const COPY_INTO_SHARED_FLAG = "files.copy-into-shared";

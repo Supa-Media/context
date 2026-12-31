@@ -114,7 +114,7 @@ describe("a tex/routines/ note's runs", () => {
 describe("which paths are routine paths", () => {
   const written = { kind: "written" } as unknown as OperationResult;
   test("either root, either side of a move, and the tex folder, never a note beside it", () => {
-    const move = { kind: "copy", from: DAILY, to: TEX_DAILY } as FileOperation;
+    const move = { kind: "pluginRename", from: DAILY, to: TEX_DAILY, expectedEtag: "e" } as FileOperation;
     const moved = { kind: "moved", from: DAILY, to: TEX_DAILY } as unknown as OperationResult;
     expect(routinePathsTouched(move, moved)).toEqual([DAILY, TEX_DAILY]);
     expect(routinePathsTouched({ kind: "write", path: TEX_DAILY, text: "" } as FileOperation, written)).toEqual([TEX_DAILY]);

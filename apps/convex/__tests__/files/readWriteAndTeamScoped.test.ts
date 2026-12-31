@@ -53,29 +53,10 @@ describe("read access and write access are different grants", { timeout: 60_000 
    *
    * Every write action's clearance lives in one `minimum:` line in
    * `functions/files.ts`, and this list is the only thing holding those lines.
-   * Mutating each of the ten in turn — `editor` to `member`, `owner` to
-   * `editor` — found **four that produced zero failures across all 1123
-   * checks**: `copyEntry`, `duplicateEntry`, one since removed, and `resetPrivacy`.
-   * All four were added after this list was written and never added to it.
-   *
-   * **They are not the same kind of hole, and the difference is measured rather
-   * than assumed.** With its bar lowered to `member`:
-   *
-   *  - `copyEntry` and `duplicateEntry` **resolve**, and the key lands
-   *    (`1-projects/copied.md`, `1-projects/shared copy.md`). The role gate is
-   *    the only thing between a read tier and a write.
-   *  - `resetPrivacy` is refused `PRIVACY_MANIFEST_READ_ONLY` by the module —
-   *    the belt-and-braces CLAUDE.md states deliberately, "checked at the action
-   *    (`minimum: "owner"`) and again in the module a test can drive without a
-   *    session". The braces held it; only the belt was unheld.
-   *
-   * An earlier version of this comment said the first three were "the only
-   * thing standing between a read-only member and a write". That was true of
-   * two of them. Getting it wrong here is worse than elsewhere, because the
-   * distinction it missed is the one the same comment draws for `resetPrivacy`
-   * two paragraphs down.
+   * With an action's bar lowered to `member`, the role gate is the only thing
+   * between a read tier and a write, so an action added there is added here.
    */
-  test("a read-only member cannot copy, add a folder, or change visibility either", async () => {
+  test("a read-only member cannot add a folder or change visibility either", async () => {
     const f = await fixture();
     await share(f);
     const as = asUser(f.t, f.reader);
@@ -92,25 +73,13 @@ describe("read access and write access are different grants", { timeout: 60_000 
           workspaceId: f.workspaceId,
           path: "1-projects/new-folder",
         }),
-      () =>
-        as.action(api.functions.files.copyEntry, {
-          workspaceId: f.workspaceId,
-          from: "1-projects/shared.md",
-          to: "1-projects/copied.md",
-        }),
-      () =>
-        as.action(api.functions.files.duplicateEntry, {
-          workspaceId: f.workspaceId,
-          path: "1-projects/shared.md",
-        }),
     ]) {
       expect(errorCode(await captureError(call))).toBe("INSUFFICIENT_ROLE");
     }
     expect(await bodyAtPath(f, "1-projects/shared.md")).toBe("# Shared\n");
     // Nothing arrived anywhere either — a refusal that still wrote the
     // destination would pass every assertion above. Every note body in the
-    // bucket is compared, so a copy, a duplicate or an archive that landed under
-    // a fresh key is caught too.
+    // bucket is compared, so one that landed under a fresh key is caught too.
     expect(noteBodies(f.backend)).toEqual(before);
   });
 

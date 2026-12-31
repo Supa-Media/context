@@ -179,14 +179,12 @@ describe("a picture in a note", () => {
   });
 });
 
-test("no other screen uses bare the Convex actions a new note is missing from", () => {
-  const asked = /(?:useAction|\.action)\(\s*api\.functions\.files\.(?:copyEntry|duplicateEntry|readNoteImage)\b/;
+test("no other screen uses bare the Convex action a new note is missing from", () => {
+  const asked = /(?:useAction|\.action)\(\s*api\.functions\.files\.readNoteImage\b/;
   const wrapped = /\buseReadNoteImage\([\s\S]*?\);/g;
-  // It asks the object first.
-  const allowed = ["features/console/files/fileBrowser/useFileActions.ts"];
   const found = readdirSync(join(__dirname, "../features"), { recursive: true, encoding: "utf8" })
     .filter((file) => /\.tsx?$/.test(file) && !file.startsWith("e2e/"))
     .map((file) => `features/${file.replaceAll("\\", "/")}`)
     .filter((file) => asked.test(readFileSync(join(__dirname, "..", file), "utf8").replace(wrapped, "")));
-  expect(found.sort()).toEqual(allowed);
+  expect(found).toEqual([]);
 });

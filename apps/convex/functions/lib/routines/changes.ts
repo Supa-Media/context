@@ -40,11 +40,7 @@ function pathsTouched(operation: FileOperation, result: OperationResult): string
   switch (operation.kind) {
     case "write":
     case "removeEncryption":
-    case "duplicate":
       candidates.push(operation.path);
-      break;
-    case "copy":
-      candidates.push(operation.from, operation.to);
       break;
     case "importVault":
       for (const file of operation.files) candidates.push(file.path);

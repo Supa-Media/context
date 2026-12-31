@@ -297,6 +297,7 @@ test/noteVisibilityRoute.test.mjs
 test/fileOpsFrontDoor.test.mjs
 test/routeWords.test.mjs
 test/fileCopy.test.mjs
+test/fileCopyFolder.test.mjs
 test/treeErase.test.mjs
 test/workspaceReaders.test.mjs
 test/workspaceRouting.test.mjs
@@ -987,7 +988,6 @@ test/serverWatch.test.mjs
 test/commentAsks.test.mjs
 test/oldPageLinks.test.mjs
 test/searchSplitFindings.test.mjs
-
 test/holdAtCap.test.mjs
 test/usageBatch.test.mjs
 test/botHarnessSharedLogins.test.mjs

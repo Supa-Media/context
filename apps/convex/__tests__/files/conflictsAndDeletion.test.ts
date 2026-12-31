@@ -180,10 +180,6 @@ describe("note content never lands in the control plane", () => {
       text: `${body}more\n`,
       expectedEtag: read.etag,
     });
-    await as.action(api.functions.files.duplicateEntry, {
-      workspaceId: f.workspaceId,
-      path: "1-projects/sensitive.md",
-    });
     await as.action(api.functions.files.setNoteVisibility, {
       workspaceId: f.workspaceId,
       path: "1-projects/sensitive.md",
@@ -227,9 +223,9 @@ describe("note content never lands in the control plane", () => {
       path: "1-projects/a.md",
       text: "# A\n",
     });
-    await as.action(api.functions.files.duplicateEntry, {
+    await as.action(api.functions.files.createDirectory, {
       workspaceId: f.workspaceId,
-      path: "1-projects/a.md",
+      path: "1-projects/plans",
     });
 
     const events = await asUser(f.t, f.owner).query(api.functions.audit.listEvents, {
@@ -237,8 +233,8 @@ describe("note content never lands in the control plane", () => {
     });
     const actions = events.map((event) => event.action);
     expect(actions).toContain("file.create");
-    expect(actions).toContain("file.duplicate");
-    for (const event of events.filter((e) => e.action.startsWith("file."))) {
+    expect(actions).toContain("folder.create");
+    for (const event of events.filter((e) => /^(file|folder)\./.test(e.action))) {
       expect(event.actorUserId).toBe(f.editor);
     }
   });

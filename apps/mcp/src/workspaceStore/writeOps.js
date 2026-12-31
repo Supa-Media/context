@@ -141,6 +141,8 @@ function adopt(ctx, body) {
   if (parent !== "" && folder === null) {
     stood = treeOps(ctx.sql, { mintId: ctx.mintId }).createFolder({ path: parent, now: ctx.now });
     if (stood.ok !== true || stood.created !== true) return deferred("folders");
+    // A folder closed before it was made (a copied one, `live/fileCopy.js`) holds that itself from here on, as a note does.
+    for (const made of stood.folders) ctx.access?.takePending?.(made.path, "folder", made.noteId ?? made.id, ctx.now);
   }
 
   const row = ctx.rows.originateNew(

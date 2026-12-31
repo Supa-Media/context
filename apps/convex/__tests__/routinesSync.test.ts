@@ -340,7 +340,7 @@ describe("which console operations touch routines/", () => {
   const moved = { kind: "moved", from: "1-projects/a.md", to: "routines/daily/a.md" } as unknown as OperationResult;
   const written = { kind: "written" } as unknown as OperationResult;
   test("either side of a move, a write, and not elsewhere", () => {
-    expect(routinePathsTouched({ kind: "copy", from: "1-projects/a.md", to: "routines/daily/a.md" }, moved)).toEqual([
+    expect(routinePathsTouched({ kind: "pluginRename", from: "1-projects/a.md", to: "routines/daily/a.md", expectedEtag: "e" }, moved)).toEqual([
       "routines/daily/a.md",
     ]);
     expect(routinePathsTouched({ kind: "write", path: "routines/daily/a.md", text: "" } as FileOperation, written)).toEqual([

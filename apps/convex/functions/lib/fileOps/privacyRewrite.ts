@@ -8,18 +8,12 @@
 import {
   PRIVACY_KEY,
   type PrivacyRule,
-  type Visibility, effectiveVisibility,
-  narrowerVisibility,
-  hasOverride, nextOverrides,
-  overrideFor,
-  replacePrivacyRulesBlock,
-  UnreadableManifestError,
-  visibilityOf,
+  type Visibility, replacePrivacyRulesBlock,
+  UnreadableManifestError
 } from "../privacy";
 import { MANIFEST_CAS_ATTEMPTS, type FileStore } from "./store";
 import { FileOpError } from "./errors";
 import { loadPrivacyState } from "./privacyState";
-import { oneRulePerPrefix } from "./moveRules";
 /** A path the rule format cannot record (it contains a character the format uses). */
 const UNWRITABLE_PATH_MESSAGE =
   "That path cannot be recorded in privacy.md: it contains a character the rule " +
@@ -83,91 +77,3 @@ export async function mutateManifest(
     "Your visibility settings are being changed somewhere else. Try again.",
   );
 }
-
-/**
- * Give a copy what its original had — its exception where it had one, and
- * otherwise the visibility its folder gave it.
- *
- * The second half is not the rarer half: a note is usually private because its FOLDER is, with nothing in
- * the manifest naming the note. Carrying only exceptions meant a copy taken
- * into a shared folder arrived readable by every member, and the copy is the
- * operation where that is hardest to notice — the original is still sitting
- * where it was, still private, so nothing the owner is looking at changed.
- *
- * Narrowed against the destination, never widened, exactly as a move is.
- *
- * For a store ruled by its `privacy.md`. Where the rules are the tree's rows,
- * `copyPath` sets each copy's access before writing it (`copyTierWriter`).
- */
-export async function copyPrivacy(
-  store: FileStore,
-  pairs: { from: string; to: string }[],
-  folderCopy: { from: string; to: string } | null = null,
-): Promise<void> {
-  const state = await loadPrivacyState(store);
-  if (state.invalid || state.text === null) return;
-  const wasVisibleAs = new Map<string, Visibility>();
-  for (const pair of pairs) {
-    wasVisibleAs.set(pair.from, effectiveVisibility(pair.from, state.rules, state.overrides));
-  }
-  const carriesSomething = pairs.some(
-    ({ from }) => hasOverride(state.overrides, from) || wasVisibleAs.get(from) === "private",
-  );
-  if (!carriesSomething) return;
-
-  await mutateManifest(store, (current) => {
-    // One rule for a copied folder that was private only because its parent
-    // was: an exception per note turns a
-    // customer's `privacy.md` into a list of everything they ever copied.
-    const rules = [...current.rules];
-    if (folderCopy !== null) {
-      const inherited = visibilityOf(folderCopy.from, current.rules);
-      if (inherited === "private" && visibilityOf(folderCopy.to, current.rules) === "team") {
-        rules.push({ prefix: folderCopy.to, vis: inherited });
-      }
-    }
-    const deduped = oneRulePerPrefix(rules);
-    let overrides = current.overrides;
-    for (const pair of pairs) {
-      const existing = overrideFor(current.overrides, pair.from);
-      const was = wasVisibleAs.get(pair.from);
-      // An exception is carried as it stands — the owner chose it, and
-      // re-deriving it here would retier that choice. Only the inherited case
-      // is computed, and `nextOverrides` writes nothing where the destination
-      // folder already gives the copy what the original had.
-      const carry =
-        existing ?? (was === undefined ? undefined : narrowerVisibility(was, visibilityOf(pair.to, deduped)));
-      if (carry === undefined) continue;
-      overrides = nextOverrides(pair.to, carry, deduped, overrides);
-    }
-    return { rules: deduped, overrides };
-  });
-}
-
-/** The rows' tier writer a store opened by the barrier carries (`apps/mcp/src/store/privacyAuthority.js`). */
-interface RowAccess {
-  setTier: (path: string, tier: string, options?: { folder?: boolean }) => Promise<{ ok: boolean; code?: string }>;
-}
-
-/** A store with no tier writer cannot narrow a copy, so a copy that needs narrowing is refused rather than made wider. */
-const NO_ROW_WRITER: RowAccess = { setTier: async () => ({ ok: false, code: "NO_ROW_WRITER" }) };
-
-function rowAccessOf(store: FileStore): RowAccess | undefined {
-  const access = (store as { rowAccess?: RowAccess }).rowAccess;
-  return access !== undefined && typeof access.setTier === "function" ? access : undefined;
-}
-
-/**
- * Makes one copied path private on its row, before the row exists: the access waits for the row and closes the path
- * meanwhile (`nodes/pendingAccess.ts`). A refusal stops the copy before the first write. Leave earlier pending
- * restrictions to lapse, since clearing one could open a note somebody else just made there.
- */
-export function copyTierWriter(store: FileStore) {
-  const rows = rowAccessOf(store) ?? NO_ROW_WRITER;
-  return async (path: string, options: { folder?: boolean } = {}): Promise<void> => {
-    const answer = await rows.setTier(path, "private", options).catch(() => ({ ok: false }));
-    if (answer.ok === true) return;
-    throw new FileOpError("STORAGE_UNSAFE", "The copy could not keep its source's privacy, so it was not made.");
-  };
-}
-

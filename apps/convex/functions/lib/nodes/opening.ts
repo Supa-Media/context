@@ -25,8 +25,7 @@ import { openingLeaves, openingPairs } from "../../../../mcp/src/privacy/opening
 import { resolveGroupMembers } from "../../groups";
 import { archiveRoot } from "../archiveRoots";
 import { hashToken } from "../crypto";
-import { flagOnFor } from "../featureFlags";
-import { ARCHIVE_REFUSALS, CHAT_COPY_NOT_ALLOWED, CHAT_MOVE_NOT_ALLOWED, COPY_INTO_SHARED_FLAG, COPY_NOT_ALLOWED, MOVE_REFUSALS } from "../fileOps/refusals";
+import { ARCHIVE_REFUSALS, CHAT_COPY_NOT_ALLOWED, CHAT_MOVE_NOT_ALLOWED, COPY_NOT_ALLOWED, MOVE_REFUSALS } from "../fileOps/refusals";
 import { getMembership } from "../workspaceAuth";
 import { accessRowsOf } from "./accessRows";
 import { folderJobsOf } from "./folderJobs";
@@ -203,8 +202,6 @@ export async function openingOf(
   if (workspace === null || membership === null || membership.role === "member") return NOBODY;
   const owner = membership.role === "owner" && asEditor !== true;
   const me = `user:${userId}`;
-  // A copy into a folder shared by a list is only for owners while the flag is off (`copyAccess.ts`).
-  const mayAdd = owner || action !== "copy" || (await flagOnFor(ctx, userId, COPY_INTO_SHARED_FLAG));
   const judged: { was: People; there: People; to: Setting; kept: boolean }[] = [];
   let refused: string | undefined;
   const { pairs, leaves } = compared ?? (await comparedByRows(ctx, workspaceId, action, items, owner));
@@ -215,7 +212,6 @@ export async function openingOf(
     const there = pair.there === pair.was ? was : await peopleOf(ctx, workspaceId, pair.there);
     // Nor a place they can't open, or may not add to: the copy or move answers that it is not there.
     if (!there.has(me) && (pair.there.sealed || !owner)) return NOBODY;
-    if (!mayAdd && pair.there.base !== "team") return NOBODY;
     if (pair.refused !== undefined) refused ??= REFUSALS[pair.refused];
     if (pair.viewersRefused === true && !(await peopleOf(ctx, workspaceId, { ...pair.was, grantees: pair.was.grantees.filter(({ role }) => role === "edit") })).has(me)) {
       refused ??= (action === "archive" ? ARCHIVE_REFUSALS : MOVE_REFUSALS).MOVE_VIEW_ONLY;

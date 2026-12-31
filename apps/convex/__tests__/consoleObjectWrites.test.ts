@@ -13,10 +13,9 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { api } from "../_generated/api";
 import { keyAtPath } from "./files/keyedNotes.helpers";
-import { asUser, drainScheduled } from "./fixtures.helpers";
+import { asUser } from "./fixtures.helpers";
 import { workspaceFacts } from "../../mcp/src/workspaceStore/facts.js";
 import { objectHomeWorkspace } from "./objectHomeWorkspace.helpers";
-import { drain } from "./workspaceObjectWorld.helpers";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -58,67 +57,6 @@ test("turning an app off or on is told to the workspace's object, which can't re
   vi.stubGlobal("fetch", reach);
   await turn(true);
   expect(isOff()).toBe(0);
-});
-
-describe("a copied project gets an ID of its own", { timeout: 60_000 }, () => {
-  const project = (id: string, name: string) => `---\nstatus: active\nid: ${id}\n---\n# ${name}\n`;
-  async function projects(notes: Record<string, string>) {
-    const f = await objectHomeWorkspace();
-    await f.env.WORKSPACE_STORE.get(`workspace:${f.workspaceId}`).fetch(new Request("https://workspace-store.internal/ask")).catch(() => null);
-    const held = f.stores.get(`workspace:${f.workspaceId}`)!;
-    held.rows.setHome("object");
-    Object.assign(held, { facts: workspaceFacts(held.sql, held.objects) });
-    const files = api.functions.files;
-    await asUser(f.t, f.owner).action(api.functions.contextPlugins.setPluginEnabled, { workspaceId: f.workspaceId, pluginId: "context-app-projects", enabled: true });
-    for (const [path, text] of Object.entries(notes)) {
-      await asUser(f.t, f.owner).action(files.writeNote, { workspaceId: f.workspaceId, path, text });
-    }
-    // The copy of a note just saved waits for the save to reach the object, as a person's does.
-    await drainScheduled(f.t);
-    await drain(f.t, f.workspaceId);
-    return {
-      ...f,
-      copy: (from: string, to: string) => asUser(f.t, f.owner).action(files.copyEntry, { workspaceId: f.workspaceId, from, to }),
-      duplicate: (path: string) => asUser(f.t, f.owner).action(files.duplicateEntry, { workspaceId: f.workspaceId, path }),
-      text: async (path: string) => f.inObject((await keyAtPath(f.bucket, path))!),
-      off: () => asUser(f.t, f.owner).action(api.functions.contextPlugins.setPluginEnabled, { workspaceId: f.workspaceId, pluginId: "context-app-projects", enabled: false }),
-    };
-  }
-  const idOf = (text: string | null) => /^id: (.*)$/m.exec(text ?? "")?.[1] ?? null;
-
-  test("every project in a copied folder, sub-projects too, with the originals unchanged and one ask for the lot", async () => {
-    const f = await projects({
-      "1-projects/menu/about.md": project("OBJECT-PUSH-3", "Menu"),
-      "1-projects/menu/notes.md": "# Notes\n",
-      "1-projects/menu/tasting/about.md": project("OBJECT-PUSH-4", "Tasting"),
-    });
-    const before = f.ops().length;
-    await f.copy("1-projects/menu", "1-projects/menu again");
-    const asked = f.ops().slice(before).filter((op) => op === "ws.facts").length;
-    const ids = [idOf(await f.text("1-projects/menu again/about.md")), idOf(await f.text("1-projects/menu again/tasting/about.md"))];
-    expect(new Set([...ids, "OBJECT-PUSH-3", "OBJECT-PUSH-4"]).size).toBe(4);
-    for (const id of ids) expect(id).toMatch(/^OBJECT-PUSH-\d+$/);
-    expect(await f.text("1-projects/menu again/notes.md")).toBe("# Notes\n");
-    expect(await f.text("1-projects/menu/about.md")).toBe(project("OBJECT-PUSH-3", "Menu"));
-    expect(await f.text("1-projects/menu/tasting/about.md")).toBe(project("OBJECT-PUSH-4", "Tasting"));
-    expect(asked).toBe(1);
-  });
-
-  test("a duplicated folder too, and with Projects off a copy is exactly its source", async () => {
-    const f = await projects({ "1-projects/menu/about.md": project("OBJECT-PUSH-3", "Menu") });
-    const made = await f.duplicate("1-projects/menu");
-    expect(idOf(await f.text(`${made.to}/about.md`))).not.toBe("OBJECT-PUSH-3");
-    await f.off();
-    await f.copy("1-projects/menu", "1-projects/while off");
-    expect(await f.text("1-projects/while off/about.md")).toBe(project("OBJECT-PUSH-3", "Menu"));
-  });
-
-  test("where the object gives no number, the copy lands with no ID rather than the original's", async () => {
-    const f = await projects({ "1-projects/menu/about.md": project("OBJECT-PUSH-3", "Menu") });
-    f.fail(["ws.facts"]);
-    await f.copy("1-projects/menu", "1-projects/menu again");
-    expect(await f.text("1-projects/menu again/about.md")).toBe("---\nstatus: active\n---\n# Menu\n");
-  });
 });
 
 describe("the app's note writes in a workspace read from its object", { timeout: 60_000 }, () => {
