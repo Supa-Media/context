@@ -21,7 +21,7 @@ import { factProps } from "../tree/facts.js";
 import areaLines from "../../../../packages/shared/src/areaLines.cjs";
 import { isNotePath, withoutTextExtension } from "../../../../packages/shared/src/fileKinds.cjs";
 
-const { metricOfLine } = areaLines;
+const { parseMetric, text } = areaLines;
 
 /** Periods a reading lists, the current one last. */
 const PERIODS_SHOWN = 6;
@@ -247,7 +247,7 @@ function said(result, format, empty = "") {
  * missing: true}` when no metric note it can see has that name. `now` and each of `recent` are words.
  */
 export async function metricReading(store, scope, rules, overrides, entries, dataFolder, line, at = Date.now()) {
-  const metric = metricOfLine(line);
+  const metric = text(line) === "" ? null : parseMetric(text(line));
   if (metric === null) return null;
   const note = dataFolder ? await metricNote(store, entries, dataFolder, metric.name) : null;
   if (note === null) return { ...metric, missing: true };

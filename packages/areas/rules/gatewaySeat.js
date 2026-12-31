@@ -1,31 +1,29 @@
 /**
  * An area's `about.md` as the gateway tells bots of it, from that note's lines alone.
  *
- * It answers five cases differently from the app (`seat.js`), and both keep their answer until somebody decides
+ * It answers three cases differently from the app (`seat.js`), and both keep their answer until somebody decides
  * otherwise. `tests/bothReadings.test.mjs` holds each one:
  *
- * 1. a target after a comma (`Revenue, target over $5`) is part of the metric's name here;
- * 2. a `metric:` with a target of its own keeps it when there is a `target:` line too, so it says both;
- * 3. a delegate is said only for a person owner: a bot's area has none;
- * 4. `area: false` beside a seat's lines is still listed (`statesSeat`);
- * 5. a folder that says nothing of a seat isn't.
+ * 1. a delegate is said only for a person owner: a bot's area has none;
+ * 2. `area: false` beside a seat's lines is still listed (`statesSeat`): its owner's routines still run, so they are told;
+ * 3. a folder that says nothing of a seat isn't.
  */
 
 import areaBots from "../../shared/src/areaBots.cjs";
 import areaLines from "../../shared/src/areaLines.cjs";
 
 const { knownModes } = areaBots;
-const { list, text } = areaLines;
+const { list, parseMetric, text } = areaLines;
 
 /** People are @handles; a bot or Tex is a name. */
 export function isPerson(word) {
   return typeof word === "string" && word.trim().startsWith("@");
 }
 
-/** The area's one metric as its line, its `target:` written after it; null when it says none. */
+/** The area's one metric as its line; a `target:` line wins over a target in `metric:`, as in the app. Null when it says none. */
 export function metricLineOf(properties) {
   const one = text(properties?.metric);
-  if (one !== "") return text(properties?.target) ? `${one} · target ${text(properties.target)}` : one;
+  if (one !== "") return text(properties?.target) ? `${parseMetric(one).name} · target ${text(properties.target)}` : one;
   return list(properties?.metrics)[0] ?? null;
 }
 

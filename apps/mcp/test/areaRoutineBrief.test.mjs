@@ -79,6 +79,16 @@ test("orient area works the metric out now, for the area and each sub-area, with
   assert.match(out, /- areas\/finance\/payroll\/ — owner @nora, Finance acting for them · mail `areas\/finance\/payroll\/mail\/`[^\n]*\n  - Metric: Payroll cost · target under \$5000\n    - Now \(this month\): \$4,?000\.00/);
 });
 
+test("a target after a comma is a target, and a target: line wins over one in metric:, as the app reads them", async () => {
+  const at = async (lines) => {
+    const { store } = await world({ ...NOTES, "areas/finance/about.md": `---\nowner: Finance\n${lines}\n---\n# Finance\n` });
+    return said(await toolOrient(store, "private", RULES, new PrivacyOverrides(), { area: "areas/finance" }));
+  };
+  for (const lines of ["metrics:\n  - Monthly cost, target under $600", "metric: Monthly cost, target under $600", "metric: Monthly cost · target under $900\ntarget: under $600"]) {
+    assert.match(await at(lines), /- Metric: Monthly cost · target under \$600\n  - Now \(this month\): \$150\.50/, lines);
+  }
+});
+
 test("a sheet this connection can't read makes the value hidden, never a number or a reason", async () => {
   const { store } = await world();
   const out = said(await toolOrient(store, "team", RULES, new PrivacyOverrides(), { area: "areas/finance" }));
@@ -205,9 +215,9 @@ test("one routine runs at several times a day, in order, and says each; a time i
 });
 
 test("a proposed target keeps the metric's name, so its note is still found, and says it is proposed", () => {
-  assert.deepEqual(areaLines.metricOfLine("Weekly engagements · proposed target 200"), { name: "Weekly engagements", target: "200", proposed: true });
-  assert.deepEqual(areaLines.metricOfLine("Monthly cost · target under $600"), { name: "Monthly cost", target: "under $600" });
-  assert.deepEqual(areaLines.metricOfLine("Payroll run on time"), { name: "Payroll run on time", target: null });
+  assert.deepEqual(areaLines.parseMetric("Weekly engagements · proposed target 200"), { name: "Weekly engagements", target: "200", proposed: true });
+  assert.deepEqual(areaLines.parseMetric("Monthly cost · target under $600"), { name: "Monthly cost", target: "under $600" });
+  assert.deepEqual(areaLines.parseMetric("Payroll run on time"), { name: "Payroll run on time", target: null });
 });
 
 test("a metric note's on: places rows by that date column, as the app reads it", async () => {

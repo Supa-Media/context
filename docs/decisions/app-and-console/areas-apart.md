@@ -80,10 +80,12 @@ Organization is to follow. Their screens and the bots' shared one folder,
   `files.js` the words for its files, `gatewaySeat.js` what bots are told of
   one note. The console takes them through `folderPage/areas/seat.ts` alone and
   the gateway through `apps/mcp/src/areas/rules.js` alone.
-- **The two sides read five cases differently, and both kept their answer in
-  the move.** They are a target written after a comma, a `metric:` and a
-  `target:` line that both name a target, a delegate on an area no person owns,
-  `area: false` beside a seat's lines, and a folder that says nothing.
+- **The two sides read three cases differently, and that is kept.** They are a
+  delegate on an area no person owns, `area: false` beside a seat's lines, and a
+  folder that says nothing. The second stays because such a folder's routines
+  still run, so the bot that owns it has to be told it does. A target after a
+  comma, and a `metric:` and `target:` line that both name one, read alike
+  since 2026-12-31.
   `packages/areas/tests/bothReadings.test.mjs` reads 41 made-up notes with both
   and holds each side's answer, so a change to one is a choice somebody makes.
 - **How a metric's line is written is Context's**
