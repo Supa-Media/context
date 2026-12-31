@@ -8,7 +8,7 @@
 // fails; drop the `inbox` check from `src/projects/saveHooks.js` → "the write tool refuses" fails.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { lifecycleAsksWatch } from "../src/workspaceStore/lifecycleAsks.js";
+import { lifecycleAsksWatch } from "../src/projects/object/lifecycleAsks.js";
 import { botInbox } from "../src/workspaceStore/botInbox.js";
 import { askStates, withAskStates } from "../src/workspaceStore/askStates.js";
 import { toolWriteNote } from "../src/tools/notes/write.js";

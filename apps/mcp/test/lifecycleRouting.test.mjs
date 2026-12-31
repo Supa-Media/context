@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { currentSteps, lifecycleAsksWatch, lifecycleSteps, waitsOn } from "../src/workspaceStore/lifecycleAsks.js";
+import { currentSteps, lifecycleAsksWatch, lifecycleSteps, waitsOn } from "../src/projects/object/lifecycleAsks.js";
 
 import { botInbox } from "../src/workspaceStore/botInbox.js";
 
@@ -107,7 +107,7 @@ test("saving failed verification retires approval asks and sends the builder the
 });
 
 test("deferral also suspends deadline alerts", async () => {
-  const { isResting } = await import("../src/workspaceStore/projectSteps.js");
+  const { isResting } = await import("../src/projects/object/projectSteps.js");
   assert.equal(isResting("Deferred"), true);
   assert.equal(isResting("in progress"), false);
 });

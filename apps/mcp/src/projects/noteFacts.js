@@ -4,7 +4,7 @@
  * orient's health.
  */
 import { canSee } from "../privacy/engine.js";
-import { noInboxWords } from "../workspaceStore/lifecycleAsks.js";
+import { noInboxWords } from "./object/lifecycleAsks.js";
 import { projectsMissingFields, withLifecycleColumns } from "./lifecycleOnCreate.js";
 import { projectPathForId, projectRootsOf } from "./projectIds.js";
 import { projectIdIn } from "./projectPaths.js";
@@ -28,7 +28,7 @@ async function projectFieldsSection(store, scope, rules, overrides) {
   );
 }
 
-/** Open lifecycle steps that wait on a name with no inbox (`workspaceStore/lifecycleAsks.js`), in sheets the caller may open. */
+/** Open lifecycle steps that wait on a name with no inbox (`projects/object/lifecycleAsks.js`), in sheets the caller may open. */
 async function lifecycleInboxSection(store) {
   const found = typeof store?.objectBots?.lifecycleUnknown === "function" ? await store.objectBots.lifecycleUnknown() : [];
   if (found.length === 0) return null;

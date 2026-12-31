@@ -17,8 +17,8 @@
  * What it keeps: per note, the assignee name, the assistant and the time. Never the words of the note.
  */
 
-import { areaOfMailNote } from "./botMail.js";
-import { obligations, ROLE_MAIL_DUE_MS } from "./obligations.js";
+import { areaOfMailNote } from "../../workspaceStore/botMail.js";
+import { obligations, ROLE_MAIL_DUE_MS } from "../../workspaceStore/obligations.js";
 import { assigneeOf } from "./ownedProjects.js";
 
 const PROJECT_NOTE = /^(?:.+\/)?projects\/.+\/about\.md$/;

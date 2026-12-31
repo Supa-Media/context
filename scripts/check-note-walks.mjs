@@ -41,9 +41,10 @@ import { scanRepo, scanSource } from "./check-do-sqlite-scans.mjs";
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const SRC = join(ROOT, "apps/mcp/src");
 const BASELINE = join(ROOT, "apps/mcp/note-walks-baseline.json");
-const STORE = "apps/mcp/src/workspaceStore";
+/** What runs inside the workspace object: its own files, and Projects' (`projects/object/`). */
+const PROJECTS = "apps/mcp/src/projects/object";
 /** What builds the table reads the notes, so nothing else has to. */
-const BUILDS_THE_TABLE = new Set(["projectIndex.js", "projectIdFacts.js", "projectSheets.js", "projectColumns.js", "projectRows.js"].map((name) => `${STORE}/${name}`));
+const BUILDS_THE_TABLE = new Set(["projectIndex.js", "projectIdFacts.js", "projectSheets.js", "projectColumns.js", "projectRows.js"].map((name) => `${PROJECTS}/${name}`));
 const MEANT = /\/\/\s*note-walk-ok\s*:\s*\S+/i;
 
 /** The indexes that hold every live file, so a scan of one is a scan of every note. */

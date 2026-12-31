@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { botCheckAnswer } from "../src/orient/botCheck.js";
 import { botInbox } from "../src/workspaceStore/botInbox.js";
-import { ownedProjects } from "../src/workspaceStore/ownedProjects.js";
+import { ownedProjects } from "../src/projects/object/ownedProjects.js";
 import { noteProperties } from "../src/lists/properties.js";
 import { durableSqlite } from "./durableSqlite.mjs";
 import { refresh } from "../../../infra/bot-runner/src/work.mjs";

@@ -3,10 +3,10 @@
  * form watch also gets stale handovers and backfills, so it cannot establish a transition.
  * A sheet is a file. The sibling append has its own conditional write and retry.
  */
-import { parseSheet, serializeSheet } from "../sheets/csv.js";
-import { isEncryptedNote } from "../encryption.js";
-import { canSee, effectiveVisibility } from "../privacy/engine.js";
-import { reviewEvidence } from "../projects/seatSteps.js";
+import { parseSheet, serializeSheet } from "../../sheets/csv.js";
+import { isEncryptedNote } from "../../encryption.js";
+import { canSee, effectiveVisibility } from "../../privacy/engine.js";
+import { reviewEvidence } from "../seatSteps.js";
 
 const header = "event_id,timestamp,step_id,event,actor,attempt,duration_min,reason,evidence,run_id,caused_by";
 const closed = state => ["done", "cancelled", "skipped", "failed"].includes(state);

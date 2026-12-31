@@ -1,4 +1,4 @@
-// A project that waits on an overloaded bot is shown to its manager with who is free (`src/workspaceStore/shareWork.js`,
+// A project that waits on an overloaded bot is shown to its manager with who is free (`src/projects/object/shareWork.js`,
 // SUPA-473; Seyi, 2026-12-25: "Yes, managers move it"). Made-up bots and projects.
 //
 // Sabotage, confirmed (applied, run, named case failing, reverted):
@@ -19,8 +19,8 @@ import assert from "node:assert/strict";
 import { durableSqlite } from "./durableSqlite.mjs";
 import { cardText, objectOf } from "./texBotsWorld.mjs";
 import { workTasks } from "../src/orient/workList.js";
-import { projectStallWatch } from "../src/workspaceStore/projectStalls.js";
-import { LOOK_MS, MAX_SHOWN, loadOf, shareAsk, shareWork, shareWorkOn, waitingIn } from "../src/workspaceStore/shareWork.js";
+import { projectStallWatch } from "../src/projects/object/projectStalls.js";
+import { LOOK_MS, MAX_SHOWN, loadOf, shareAsk, shareWork, shareWorkOn, waitingIn } from "../src/projects/object/shareWork.js";
 import { kindOf, planOf } from "../src/workspaceStore/wakePlan.js";
 import { movable, stuck, wakesFor } from "../src/workspaceStore/workWake.js";
 

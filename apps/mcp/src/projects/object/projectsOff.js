@@ -1,6 +1,6 @@
 // When Projects was last turned off here, and the last number given out by then: what tells a copy made since from the
 // project it was copied from (`packages/projects/repeats.js`). Kept beside the counter, and after Projects is on again.
-import { atomicCounters } from "./atomicCounters.js";
+import { atomicCounters } from "../../workspaceStore/atomicCounters.js";
 
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 
