@@ -117,7 +117,7 @@ export const BUNDLE_SOURCES: Readonly<Record<string, string>> = {
   "apps/mobile/features/console/files/linkSelection.ts": "b917083f775ca517fe778c1ddff00238289c14e284fd3ce0c6af2179efa40c95",
   "apps/mobile/features/console/files/listBlock/board.ts": "c2c80bd7f658bec4f39ecc40075fd173ffc44941caf5f19627579a4bc9500993",
   "apps/mobile/features/console/files/listBlock/edit.ts": "c7c37896b0c94b0f921e9dd216dc6d0f075c86ded8fbf4b4b4b8edbc2a94069c",
-  "apps/mobile/features/console/files/listBlock/model.ts": "58b0ddbe8e67d1647d9e8ddc841c04ec27621493e282b4547279a2d6515f53e5",
+  "apps/mobile/features/console/files/listBlock/model.ts": "15668d7493b59e7811ca4850bb6fe98f6b6c1de1c85c3359dab1d6bffb2e1cb6",
   "apps/mobile/features/console/files/listBlock/panel.ts": "28af1d8395234a4510fe5d913a803ca3c7fcd090d1863c47943e5589dd5a5dea",
   "apps/mobile/features/console/files/listBlock/valueMenu.ts": "9b19068b28a3565fcbb02627a7793314f06a8a54c935c99b2ed795e89b398d70",
   "apps/mobile/features/console/files/listBlock/widget.ts": "3cd607d05753b548f53c8113815f3aab8b442bd10eb344e597a6f62cb7a12ffc",
