@@ -434,39 +434,17 @@ crons.interval(
  * fifteen minutes, so a pass that is still running is never overtaken by a
  * second one.
  */
-/**
- * Re-probe a storage binding that predates a capability field.
- *
- * **The third job here that starts work rather than deleting it**, and the
- * second that reaches outside this database, so it owes both paragraphs.
- *
- * It holds no decision. `sweepUnprobedCapabilities` finds rows whose
- * `capabilities` is missing a field this deployment knows how to probe, and
- * `verifyStorageBinding` re-asks everything that could have changed since —
- * whether the binding still exists, whether its credential opens, what the
- * bucket actually enforces — at the moment it runs. This decides only *when
- * to look*, and each row stops matching as soon as it has been looked at.
- *
- * It does touch a customer's bucket: the probe writes and deletes objects
- * under `.context/`, never note surface, and cleans up after itself. It is the
- * same probe a reconnect runs and it carries no `structure`, so it cannot
- * scaffold. That is the honest cost, and it buys back a capability the
- * customer is paying for and cannot otherwise get: a binding verified before
- * 2026-09-12 carries no `conditionalDelete`, the gateway fails closed on an
- * absent field, and every move in that workspace refuses against an R2 bucket
- * that supports all of it.
- *
- * Hourly, matching the other repairs, and self-terminating — once every row
- * carries every field this costs one scan an hour and queues nothing.
- */
-crons.interval(
-  "re-probe unprobed storage capabilities",
-  { hours: 1 },
-  internal.functions.storage.sweepUnprobedCapabilities,
-  {},
-);
-
 /*
+ * No "re-probe unprobed storage capabilities" job: the hourly capability
+ * scan was retired on 2026-12-31. Every production writer now records all
+ * four capability fields (`applyBinding` through `initialCapabilities()`, and
+ * `recordVerification` from every probe), and the sweep had already repaired
+ * the `connected` rows that predated the fields. The internal mutation
+ * `sweepUnprobedCapabilities` stays registered, unscheduled, for a manual
+ * backfill when a capability field is added or a row is found unprobed;
+ * `__tests__/capabilityBackfill.test.ts` fails if anything schedules it
+ * again.
+ *
  * No "sync due Google accounts" job: mail, calendar and chat are read from
  * Google when asked and never copied into notes (owner, 2026-10-21;
  * `docs/decisions/communications/live-not-copied.md`). The pass it started

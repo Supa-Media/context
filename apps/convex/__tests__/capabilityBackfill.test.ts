@@ -24,11 +24,15 @@
  *     terminates instead of re-listing somebody's bucket hourly forever;
  *  3. a row that is not `connected` is left to its owner;
  *  4. the batch is bounded, and the filter runs before the bound, so a
- *     deployment whose first rows are already repaired still reaches the rest.
+ *     deployment whose first rows are already repaired still reaches the rest;
+ *  5. the hourly scan is retired — the mutation is a manual backfill, and
+ *     nothing in `crons.ts` or any function schedules it again.
  *
  * Every value here is obviously fake. This repository is public.
  */
 
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { join, relative } from "node:path";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
@@ -361,5 +365,43 @@ describe("the repaired capabilities reach the gateway", () => {
       binding: { capabilities?: Record<string, boolean> } | null;
     };
     expect(body.binding?.capabilities).toEqual(PROBED_CAPABILITIES);
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+
+const CONVEX_ROOT = join(__dirname, "..");
+
+function sourceFiles(dir: string): string[] {
+  return readdirSync(dir).flatMap((name) => {
+    const path = join(dir, name);
+    if (name === "_generated" || name === "node_modules") return [];
+    if (statSync(path).isDirectory()) return sourceFiles(path);
+    return name.endsWith(".ts") ? [path] : [];
+  });
+}
+
+describe("the hourly capability scan is retired", () => {
+  /**
+   * Sabotage record (2026-12-31): putting the `re-probe unprobed storage
+   * capabilities` cron back in `crons.ts` fails the first check; adding a
+   * `runAfter`/`runAt` schedule of `sweepUnprobedCapabilities` to any function
+   * fails the second.
+   */
+  test("crons.ts no longer schedules the sweep", () => {
+    const crons = readFileSync(join(CONVEX_ROOT, "crons.ts"), "utf8");
+    expect(crons).not.toMatch(/internal\.functions\.storage\.sweepUnprobedCapabilities/);
+    expect(crons).not.toMatch(/crons\.\w+\(\s*"re-probe unprobed storage capabilities"/);
+  });
+
+  test("nothing schedules the sweep automatically", () => {
+    const schedulers = sourceFiles(join(CONVEX_ROOT, "functions"))
+      .filter((path) =>
+        /(runAfter|runAt)\([^)]*sweepUnprobedCapabilities/s.test(
+          readFileSync(path, "utf8"),
+        ),
+      )
+      .map((path) => relative(CONVEX_ROOT, path));
+    expect(schedulers).toEqual([]);
   });
 });

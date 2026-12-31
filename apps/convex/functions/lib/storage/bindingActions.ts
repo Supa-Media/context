@@ -1,7 +1,7 @@
 /**
  * What happens to a binding after it is written: asking its bucket where the
- * storage-layout migration got to, re-probing it on an owner's request or on
- * the hourly capability sweep, and forgetting it.
+ * storage-layout migration got to, re-probing it on an owner's request or
+ * through the unscheduled manual capability backfill, and forgetting it.
  *
  * Split out of `functions/storage.ts`, which keeps `observeStorageLayout`,
  * `reverifyStorage`, `sweepUnprobedCapabilities` and `disconnectStorage`
@@ -210,6 +210,7 @@ export async function reverifyStorageHandler(
 
 /**
  * Re-probe a binding that predates a capability field, so the field reaches it.
+ * Internal and unscheduled: a manual backfill, not a timer.
  *
  * ## The failure this repairs
  *
@@ -226,17 +227,29 @@ export async function reverifyStorageHandler(
  * storage job in `crons.ts`, and `reverifyStorage` needs an owner to press a
  * button for a fault they cannot see and would not guess at.
  *
- * ## Why this is a sweep and not a one-shot migration
+ * ## Why the hourly scan was retired on 2026-12-31
  *
- * A one-shot repairs today's rows and leaves the next optional capability to
- * be found by a customer again. The predicate is "any capability field this
- * deployment knows about is absent from this row", so a field added tomorrow
- * is backfilled by the same job without anybody remembering to write one.
- * That is also why it is bounded and self-terminating: once every row carries
- * every field it matches nothing, costs one indexless scan an hour, and stays
- * quiet until the schema grows again.
+ * The sweep ran hourly in production from the day the fields were added until
+ * 2026-12-31, and repaired every `connected` row that predated them. Every
+ * production writer now records all four fields: `applyBinding` is the only
+ * insert and writes `initialCapabilities()`, and `recordVerification` writes
+ * the full object from every probe. So no current code path creates a
+ * `connected` row with a missing field, and the hourly indexless scan spent a
+ * Convex timer reading `storageBindings` in full for nothing. No production
+ * rows were read to retire it.
  *
- * ## What `crons.ts` requires of a job that acts outside this database
+ * ## When to call it
+ *
+ * Keep this as the manual backfill for the case the timer used to cover: a
+ * capability field is added in the schema (add it to the predicate below
+ * first), or an older row is found with a field absent. Run it by hand through
+ * `npx convex run functions/storage:sweepUnprobedCapabilities`. It is bounded
+ * and self-terminating: once every row carries every field it matches nothing.
+ * Because its predicate is indexless, a deployment past roughly ten thousand
+ * bindings should replace it with an indexed `capabilitiesProbedVersion`
+ * rather than raise the batch.
+ *
+ * ## What every caller requires of a job that acts outside this database
  *
  * It holds no decision. Whether this binding may be probed at all, whether its
  * credential still opens, and what the bucket actually enforces are re-asked
@@ -253,23 +266,15 @@ export async function reverifyStorageHandler(
  *
  * Restricted to `connected` rows: an `error` or `unverified` binding has an
  * owner already being told to act, and re-probing a credential the provider
- * has revoked on an hourly clock is noise against somebody else's endpoint.
+ * has revoked on a clock is noise against somebody else's endpoint.
  *
  * ## The scan is indexless, and that is a bound worth naming
  *
  * "Is a field absent" is not something an index answers, so this reads
  * `storageBindings` — one row per workspace that has storage — and stops at
  * the first `CAPABILITY_SWEEP_BATCH` matches. Once every row is repaired it
- * matches nothing and reads the table in full, hourly, for nothing.
- *
- * That is affordable at this deployment's size and it is **not** affordable
- * forever: a Convex transaction may read on the order of ten thousand
- * documents, so a deployment past that many bindings turns this into an hourly
- * error. It fails loudly rather than silently, which is the tolerable
- * direction, and the remedy when it happens is to make the predicate indexed —
- * a `capabilitiesProbedVersion` on the row, bumped when a capability is added,
- * read through a range index — rather than to raise the batch. Stated here so
- * the next person meets the limit as a decision instead of as an incident.
+ * matches nothing and reads the table in full, for nothing. That is why it no
+ * longer runs on a timer.
  */
 export async function sweepUnprobedCapabilitiesHandler(
   ctx: MutationCtx,
