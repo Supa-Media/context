@@ -63,15 +63,15 @@ let mockShareListArgs: unknown[] = [];
 
 jest.mock("convex/react", () => ({ // useConvex feeds an owner picker, which nothing here opens
   useQueries: () => ({}), useConvex: () => ({ query: async () => undefined }), useMutation: () => async () => ({ ok: true }),
-  // Link controls are available once the owner's access list has loaded.
-  useQuery: (ref: never, args: unknown) => {
-    if (args !== "skip" && jest.requireActual<typeof import("convex/server")>("convex/server").getFunctionName(ref).endsWith(":shareList")) {
-      mockShareListArgs.push(args);
-      return mockShareListAnswer;
-    }
-    return undefined;
-  },
-  useAction: () => async () => Promise.reject(new Error("not used in this test")),
+  useQuery: () => undefined,
+  // Link controls are available once the owner's access list has loaded: answered in the same turn, so it has.
+  useAction: (ref: never) =>
+    jest.requireActual<typeof import("convex/server")>("convex/server").getFunctionName(ref).endsWith(":shareListNow")
+      ? (args: unknown) => {
+          mockShareListArgs.push(args);
+          return { then: (land: (answer: unknown) => void) => (land({ list: mockShareListAnswer }), Promise.resolve()) };
+        }
+      : async () => Promise.reject(new Error("not used in this test")),
 }));
 
 jest.mock("react-native-safe-area-context", () => ({
