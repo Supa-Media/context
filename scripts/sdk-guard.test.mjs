@@ -5,9 +5,12 @@ import { NOTE_READ_MANY_PATH, READ_MANY_PATHS } from "../apps/mcp/src/live/noteR
 import { baseToolDefinitions } from "../apps/mcp/src/tools/schemas.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import ts from "typescript";
-import { inspectSdk, inventory, sdkBindings, appReads, declaredReads, legacy, directCalls, additions, asksThroughSdk, callsSdk, movedFrom } from "./sdk-guard.mjs";
+import { inspectSdk, inventory, sdkBindings, appReads, declaredReads, legacy, directCalls, additions, asksThroughSdk, callsSdk, checkClients, movedFrom } from "./sdk-guard.mjs";
 
 test("every gateway entry is accounted for; one property operation shares a tool with older operations", () => {
   const report = inspectSdk();
@@ -268,4 +271,40 @@ test("a moved file is held to its old self, and a copy, an edit or a new file is
   const status = ["M", "a.ts", "R094", "old/b.ts", "new/b.ts", "A", "c.ts", "C100", "d.ts", "e.ts", "R100", "old/f.ts", "new/f.ts", ""].join("\0");
   assert.deepEqual([...movedFrom(status)], [["new/b.ts", "old/b.ts"], ["new/f.ts", "old/f.ts"]]);
   assert.deepEqual([...movedFrom("")], []);
+});
+
+/** Every later move of an app rests on this: moving a file can never raise the number of direct calls in the repository. */
+test("a rename carries its direct calls once: a copy, a second new file or an added call is refused", () => {
+  const from = "apps/mobile/features/meetings/ask.ts", to = "apps/mobile/features/recordings/ask.ts", other = "apps/mobile/features/voice/ask.ts";
+  const text = Array.from({ length: 30 }, (_, line) => `export const line${line} = ${line};`).join("\n") + "\nuseQuery(api.answer, {});\n";
+  const here = process.cwd();
+  const after = change => {
+    const root = mkdtempSync(join(tmpdir(), "sdk-guard-"));
+    const git = (...args) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", ...args], { cwd: root, encoding: "utf8" });
+    const put = (path, body) => { mkdirSync(dirname(join(root, path)), { recursive: true }); writeFileSync(join(root, path), body); };
+    git("init", "-q");
+    put(from, text);
+    git("add", "-A");
+    git("commit", "-qm", "before");
+    const base = git("rev-parse", "HEAD").trim();
+    change(put, path => rmSync(join(root, path)));
+    git("add", "-A");
+    try {
+      process.chdir(root);
+      checkClients(base);
+      return "passes";
+    } catch (error) {
+      return /new direct call/.test(error.message) ? "refused" : error.message;
+    } finally {
+      process.chdir(here);
+      rmSync(root, { recursive: true });
+    }
+  };
+  assert.equal(after((put, drop) => { drop(from); put(to, text); }), "passes", "a plain move");
+  assert.equal(after((put, drop) => { drop(from); put(to, text + "// moved\n"); }), "passes", "a move with an edit");
+  assert.equal(after((put, drop) => { drop(from); put(to, text + "useQuery(api.other, {});\n"); }), "refused", "a move that adds a call");
+  assert.equal(after((put, drop) => { drop(from); put(to, text + "useQuery(api.answer, {});\n"); }), "refused", "a move that asks the same twice");
+  assert.equal(after(put => put(to, text)), "refused", "a copy, with the old one left in place");
+  assert.equal(after((put, drop) => { drop(from); put(to, text); put(other, text); }), "refused", "one old file as two new ones");
+  assert.equal(after((put, drop) => { drop(from); put(to, text); put(other, text + "// two\n"); }), "refused", "one old file as two, one edited");
 });

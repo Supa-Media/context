@@ -270,7 +270,7 @@ export function movedFrom(status) {
 }
 
 const git = (...args) => execFileSync("git", args, { encoding: "utf8", maxBuffer: 16 * 1024 * 1024 });
-function checkClients(base) {
+export function checkClients(base) {
   const paths = ["apps/mobile/features", "apps/mobile/app", "apps/desktop/src", "packages"];
   const changed = git("diff", "--no-renames", "--name-only", "--diff-filter=AM", "-z", base, "--", ...paths);
   const moved = movedFrom(git("diff", "--name-status", "-M", "-z", base, "--", ...paths));
