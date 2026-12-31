@@ -98,7 +98,12 @@ date the gateway, the console and the SDK itself all failed to build without
   it over the same stored data, works there, and puts Projects back. Nothing is
   lost, the counter goes on, and no request asks for what isn't there: the List
   answers 409 `not_object`, its index 404 `unknown_index`. Unlike turning it off,
-  nothing records when the app was gone. A project copied meanwhile is named to
+  nothing records when the app was gone. A bot's queue may meanwhile drop a step
+  that waited on it, as it drops any old ask, so a gateway without the app marks
+  that it ran, and Projects then reads every lifecycle again once
+  (`noteIndex.js` `returned`). An ask to a person that they or its age closed
+  meanwhile stays closed, and a project given to somebody else meanwhile tells
+  them on its next save. A project copied meanwhile is named to
   the owner beside the one it was copied from, and neither changes.
 - **Without the app, a registration file becomes its plain version.** Each names
   what the console calls (`folderViews`, `folderReads`) and not the app, so

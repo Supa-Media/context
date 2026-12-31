@@ -562,6 +562,9 @@ export function lifecycleAsksWatch(db, { rows, facts, inbox, bots, areasRoot, pr
       if (!enabled()) return [];
       const modeAtStart = modeNow();
       if (!sweepDue && sweptMode === modeAtStart) return [];
+      // A gateway without Projects lets a bot's queue drop or close these rows like any other, so every sheet is read again.
+      // full-scan-ok: one row a sheet, once after such a gateway ran.
+      if (facts.projectsReturned?.()) db.exec("UPDATE ws_lifecycle_files SET mode = '' WHERE mode LIKE 'routing-%'");
       let files = [];
       try {
         files = all(db.exec("SELECT path, note_id, etag FROM ws_rows INDEXED BY ws_rows_sheets WHERE gone = 0 AND kind = 'file' AND lower(substr(path, -13)) = 'lifecycle.csv' AND (path LIKE '%/lifecycle.csv' OR path LIKE '%.lifecycle.csv') ORDER BY path LIMIT 2000"));

@@ -100,3 +100,31 @@ test("a gateway without Projects serves the workspace's ordinary work, and Proje
     await w.alarm();
     assert.deepEqual(w.failed, []);
   }));
+
+test("a step waiting on a bot is in its queue again once Projects is back, though the queue dropped it meanwhile", () =>
+  inSwitched({ "projects/lifecycle.csv": TEMPLATE }, async (w) => {
+    const queued = () => w.store.sql.exec("SELECT bot, thread_key FROM ws_bot_asks WHERE thread_key LIKE 'lifecycle:%'").toArray().map((row) => `${row.bot} ${row.thread_key}`);
+    const checkIn = async () => {
+      const answer = await w.tool("orient", FORGE);
+      assert.equal(answer.isError, false, answer.text);
+      await w.settled();
+    };
+    assert.equal((await w.tool("manage", { action: "area", args: { bind_bot: "forge" } })).isError, false);
+    assert.equal((await w.tool("write", { action: "open_project", args: { slug: "opened", title: "Opened", priority: "P2", builder: "Forge" } })).isError, false);
+    await w.settled();
+    const before = queued();
+    assert.deepEqual(before, ["forge lifecycle:brief"]);
+    w.store.sql.exec("UPDATE ws_bot_asks SET at = at - ?", 15 * 86_400_000);
+    await checkIn();
+    assert.deepEqual(queued(), before, "Projects keeps a step however old it is");
+    await w.deploy(await gatewayWithoutApps());
+    await checkIn();
+    assert.deepEqual(queued(), [], "with nobody keeping it, it ages out like any other");
+    await w.deploy({ worker, WorkspaceStore });
+    await checkIn();
+    assert.deepEqual(queued(), before);
+    const { at } = w.store.sql.exec("SELECT at FROM ws_lifecycle_files").toArray()[0];
+    await w.deploy({ worker, WorkspaceStore });
+    await checkIn();
+    assert.equal(w.store.sql.exec("SELECT at FROM ws_lifecycle_files").toArray()[0].at, at, "read again once, not at every start");
+  }));
