@@ -7,3 +7,5 @@ export type { ComputerBrowser } from "./CallSound";
 export type { HearSound, SoundLevel } from "./SoundMeter";
 export { MeetingPage } from "./MeetingPage";
 export type { HearWords } from "./Transcript";
+export { RecorderOnNote, ResumeOnNote } from "./OnNote";
+export { RedoSummary } from "./RedoSummary";

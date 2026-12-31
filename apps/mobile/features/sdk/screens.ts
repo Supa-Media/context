@@ -5,6 +5,7 @@
  * declarations. `HostScreens` at the foot is what holds the two together: a control whose props stop fitting the SDK's
  * contract fails the typecheck here, before an app's screen meets it.
  */
+import { createElement, type ComponentProps } from "react";
 import { BackButton } from "../design/components/BackButton";
 import { Banner } from "../design/components/Banner";
 import { Button } from "../design/components/Button";
@@ -20,6 +21,7 @@ import { Menu } from "../design/components/Menu";
 import { MoreMenu } from "../design/components/MoreMenu";
 import { PageTitle } from "../design/components/PageTitle";
 import { PickedName } from "../design/components/PickedName";
+import { Popover as HostPopover } from "../design/components/Popover";
 import { PressRow } from "../design/components/PressRow";
 import { ProgressRing } from "../design/components/ProgressRing";
 import { SideScroll } from "../design/components/SideScroll";
@@ -84,6 +86,11 @@ export {
 };
 
 export const layout = { ...tokens, noteColumn: noteColumnWidth };
+/** The console's box, told where it opens from in the SDK's one kind of anchor. */
+export function Popover({ anchor, ...box }: Omit<ComponentProps<typeof HostPopover>, "anchor"> & { anchor: { x: number; y: number; width?: number; height?: number } | null }) {
+  const button = anchor === null ? null : { x: anchor.x, y: anchor.y, width: anchor.width ?? 0, height: anchor.height ?? 0 };
+  return createElement(HostPopover, { ...box, anchor: button === null ? null : { x: button.x, y: button.y + button.height + space.x1, bottom: button.y + button.height, button } } as ComponentProps<typeof HostPopover>);
+}
 export const useShadows = () => useTheme().shadows;
 
 type Fits<Host extends Contract, Contract> = Host;
