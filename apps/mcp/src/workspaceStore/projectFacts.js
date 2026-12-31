@@ -34,7 +34,13 @@ export const projectFacts = Object.freeze({
       sources: { sheets },
       serve(index) {
         const table = projectRows({ sql, index, sheets, root });
+        const asks = projectIdAsks({ ...parts, index, sheets, table, root });
         return {
+          // The ids of project folders a bot's run named, by their names (`runUse.js`), wherever each is kept now.
+          idsOfFolders(slugs) {
+            const pages = new Map(slugs.flatMap((slug) => ["", "archive/"].flatMap((at) => ["", "backlog/"].map((in_) => [`${at}${root()}/${in_}${slug}/about.md`, slug]))));
+            return new Map((asks.projectRowsFor({ paths: [...pages.keys()] }, () => true) ?? []).filter(({ id }) => id).map(({ path, id }) => [pages.get(path), id]));
+          },
           // A lifecycle sheet's open steps changed (`lifecycleAsks.js`): the project beside it is read again.
           projectStepsNoted: sheetNoted(index),
           // A lifecycle sheet's save handed over (`serve.js`): its steps kept at the etag it wrote.
@@ -43,7 +49,7 @@ export const projectFacts = Object.freeze({
           projectSheetStale: sheets.stale,
           projectSheetsChanged: sheets.treeChanged,
           // `projectIdNext`, `projectIds`, `projectIdFind`, `projectList`: the workspace's project id counter and its projects.
-          ...projectIdAsks({ ...parts, index, sheets, table, root }),
+          ...asks,
         };
       },
     };

@@ -8,7 +8,7 @@ afterwards from the helpers' own words left about a tenth of the spending matche
   names or ids (`SUPA-12`). A name that isn't one is dropped, and never refuses the run. The names decide nothing: they only
   say where the run is counted.
 - **The gateway counts it.** The run's row keeps the names. As each model answer's tokens are counted on the bot
-  (`botRunner/spend.js`), the same report counts them on the projects (`workspaceStore/projectUse.js`), in the workspace
+  (`botRunner/spend.js`), the same report counts them on the projects (`workspaceStore/runUse.js`), in the workspace
   object's own table: one row a day for each project and part. A report sent twice counts once. A run for several
   projects is shared evenly, so the rows add up to what was used, and it counts as a run of each. Work that goes on in
   further parts is one run.
@@ -40,7 +40,7 @@ afterwards from the helpers' own words left about a tenth of the spending matche
 Not counted here: runs in the cloud box on Codex or Antigravity, and pull requests or people's own work.
 
 Simplifying it to one row a project would lose the overhead, which is what the owner needs to compare. The tests are
-`apps/mcp/test/projectUse.test.mjs`, the project tests in `botSpend.test.mjs`, `loginOut.test.mjs` and `serverWatch.test.mjs`,
+`apps/mcp/test/runUse.test.mjs`, the project tests in `botSpend.test.mjs`, `loginOut.test.mjs` and `serverWatch.test.mjs`,
 and `infra/bot-runner/test/answerCount.test.mjs`.
 
 ## Input cache reads by hour

@@ -99,7 +99,7 @@ export const workOf = (body) => ({
   doneWhen: body.doneWhen,
   resumeSession: body.resumeSession,
   chatName: body.chatName,
-  // Which projects the work is for, for the count of what each used (`workspaceStore/projectUse.js`).
+  // Which projects the work is for, for the count of what each used (`workspaceStore/runUse.js`).
   ...(Array.isArray(body.projects) ? { projects: body.projects } : {}),
 });
 

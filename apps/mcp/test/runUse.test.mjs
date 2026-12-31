@@ -1,32 +1,42 @@
 /**
- * What each project's bot runs used (`src/workspaceStore/projectUse.js`): a start names its projects, the run's row keeps
+ * What each project's bot runs used (`src/workspaceStore/runUse.js`): a start names its projects, the run's row keeps
  * them, and each model answer is counted on them. The attacks: a name that is no project's, a report sent twice, a count
  * that says it is the gateway's own when it isn't, and a run somebody else's words try to put on a project.
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { addRun, addUse, cacheHours, isUse, projectDays, projectsOf, UNNUMBERED, usedFor } from "../src/workspaceStore/projectUse.js";
+import { addRun, addUse, cacheHours, isUse, projectDays, projectsOf, UNNUMBERED, usedFor } from "../src/workspaceStore/runUse.js";
 import { durableSqlite } from "./durableSqlite.mjs";
+import { objectOf } from "./texBotsWorld.mjs";
 import { setup, turnOf } from "./machineBotHelpersWorld.mjs";
 
 const NOW = Date.parse("2026-12-27T17:00:00Z");
 const DAY = 24 * 60 * 60 * 1000;
 const tokens = { fresh: 90, cacheWrite: 30, cacheRead: 600, output: 12 };
 
-/** The object's own facts, as far as a start asks them (`serverWatch.test.mjs` asks the real ones): one numbered folder in each place. */
-const facts = {
-  jobs: () => ({ jobs: { projects: "projects" } }),
-  projectRowsFor: ({ paths }) => [["projects/org-app/about.md", "SUPA-7"], ["archive/projects/backlog/old-work/about.md", "SUPA-3"], ["projects/unnumbered/about.md", null]].filter(([path]) => paths.includes(path)).map(([path, id]) => ({ path, id })),
-};
+/** What Projects answers a start with (`serverWatch.test.mjs` asks the real one): two numbered folders. */
+const facts = { idsOfFolders: (slugs) => new Map([["org-app", "SUPA-7"], ["old-work", "SUPA-3"]].filter(([slug]) => slugs.includes(slug))) };
 
 test("a project is kept by its id, however it is named, each once and five at most", () => {
   assert.deepEqual(projectsOf(facts, ["org-app", "SUPA-7", "old-work", "CRYSTAL-CARE-3", "../x", "Has Spaces", "", 7, null, "a".repeat(81)]), ["SUPA-7", "SUPA-3", "CRYSTAL-CARE-3"]);
   assert.deepEqual(projectsOf(facts, ["unnumbered", "nowhere"]), [UNNUMBERED]);
   assert.equal(projectsOf(facts, ["A-1", "A-2", "A-3", "A-4", "A-5", "A-6"]).length, 5);
   for (const none of [undefined, null, "org-app", { 0: "org-app" }]) assert.deepEqual(projectsOf(facts, none), []);
-  // The projects can't be looked up just now.
-  assert.deepEqual(projectsOf({ ...facts, projectRowsFor: () => null }, ["org-app", "SUPA-7"]), [UNNUMBERED, "SUPA-7"]);
+  // No app numbers folders here.
+  assert.deepEqual(projectsOf({}, ["org-app", "SUPA-7"]), [UNNUMBERED, "SUPA-7"]);
+});
+
+test("Projects finds a folder's id where it is now: open, in the backlog or archived", async () => {
+  const { store, put, settle } = await objectOf("ws_fake");
+  const at = { "org-app": "projects/org-app", waiting: "projects/backlog/waiting", old: "archive/projects/old", older: "archive/projects/backlog/older" };
+  const slugs = Object.keys(at);
+  for (const [n, slug] of slugs.entries()) await put(30 + n, `${at[slug]}/about.md`, `---\nid: WS-${n + 1}\nstatus: in progress\n---\n`);
+  await put(40, "projects/unnumbered/about.md", "---\nstatus: in progress\n---\n");
+  await settle();
+  store.facts.projectIdNext({ label: "WS" });
+  assert.deepEqual(projectsOf(store.facts, slugs), ["WS-1", "WS-2", "WS-3", "WS-4"]);
+  assert.deepEqual(projectsOf(store.facts, ["unnumbered", "org-app"]), [UNNUMBERED, "WS-1"]);
 });
 
 test("a run for several projects is shared evenly, so a day adds up to what was used", () => {
