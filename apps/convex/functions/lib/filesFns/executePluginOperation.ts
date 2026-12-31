@@ -8,8 +8,7 @@
 
 import { FileOpError, type FileStore, moveInObject, readFile, trashInObject } from "../fileOps";
 import { inventoryPlugins, listManagedInstalls } from "../../../../mcp/src/plugins/inventory.js";
-import { readEnablement, resolveContextPlugins, setPluginEnabled, switchFound } from "../../../../mcp/src/plugins/enablement.js";
-import { appStates } from "../../../../mcp/src/apps/tellOff.js";
+import { resolveContextPlugins, setPluginEnabled } from "../../../../mcp/src/plugins/enablement.js";
 import { recordForwarding } from "../../../../mcp/src/forwarding.js";
 import { remapIcons } from "@context/shared/src/folderIcons.cjs";
 import type { Clearance } from "../clearance";
@@ -81,14 +80,6 @@ export async function executePluginOperation(
         // what the bucket now says, which is the only thing the console should
         // draw a switch from.
         return contextPluginsResult(await resolveContextPlugins(store));
-      }
-      // Records "on" where nobody has chosen, before an app starts off (`areaUse.ts`, SUPA-553). It goes with that job.
-      case "contextAppKeep": {
-        const id = `context-app-${operation.appId}`;
-        const was = switchFound(await readEnablement(store), id);
-        if (was === "undecided" && !operation.dryRun) await setPluginEnabled(store, id, true, { undecidedOnly: true });
-        const now = await resolveContextPlugins(store);
-        return { kind: "contextAppKept", was, states: now.error === null ? appStates(now.plugins.map(({ manifest, enabled }) => ({ id: manifest.id, enabled }))) : null };
       }
       case "pluginManagedInstall": {
         if (
