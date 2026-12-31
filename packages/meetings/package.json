@@ -8,6 +8,7 @@
   "exports": {
     ".": "./src/index.js",
     "./screens": "./screens/index.ts",
+    "./screens/everywhere": "./screens/everywhere.ts",
     "./contract": {
       "types": "./src/contract.d.ts"
     },

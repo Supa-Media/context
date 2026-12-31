@@ -4,7 +4,7 @@ import { Button, radii, space, Text, useThemedStyles, type Colors } from "@conte
 import type { MeetingsApp, MeetingView } from "../src/contract";
 import { CallSound, type CallSoundProps } from "./CallSound";
 import { CutWords } from "./CutWords";
-import { clockWords } from "./logic/words";
+import { clockWords } from "./logic/recordingWords";
 import { PauseButton } from "./PauseButton";
 import { SoundMeter, type HearSound } from "./SoundMeter";
 import { useHeld, useNow } from "./useMeetingsApp";

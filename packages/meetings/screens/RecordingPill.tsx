@@ -6,8 +6,7 @@
 import { Pressable, StyleSheet } from "react-native";
 import { fonts, Glass, layout, radii, space, Text, touchType, useShadows, useThemedStyles, type Colors } from "@context/sdk/screens";
 import type { MeetingsApp, MeetingView } from "../src/contract";
-import { soundWhileRecording } from "./logic/pageWords";
-import { clockWords } from "./logic/words";
+import { clockWords, soundWhileRecording } from "./logic/recordingWords";
 import { SoundMeter, type HearSound } from "./SoundMeter";
 import { useMeetings, useNow } from "./useMeetingsApp";
 

@@ -55,6 +55,12 @@ Meetings' pages are rebuilt the same way (SUPA-543). Context's part of each is i
 a press leads. It takes what today's page takes, and `hosted.test.ts` compares the
 two whole pages. Nothing opens them until their switch exists.
 
+Meetings also draws over every page: that one is recording, and that one was not
+saved. Those come from `plugins/bundledEverywhere.ts`, which Context
+loads as it opens once those are switched on. An app puts there only what may never be late or missing, since a
+recording with nothing on the screen saying so must not happen, and everybody
+waits for its bytes. `appBoundary.test.ts` lists every file it may reach.
+
 - **Three parts, not one object.** The console's reads need Projects' query
   before any screen is drawn. One object would make every read import every
   screen, and the screens import the reads, so the modules would load in a loop.

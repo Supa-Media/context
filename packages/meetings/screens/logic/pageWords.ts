@@ -1,13 +1,8 @@
 /** What a meeting's own page says about it: when and who, where its sound is, and what its summary waits for. */
-import { Platform } from "react-native";
 import type { DeviceView, LiveNotices, MeetingView } from "../../src/contract";
 import { lengthWords, whenWords } from "./words";
 import { RUNNING } from "./meetingRows";
-
-export interface Sound {
-  readonly waiting: number;
-  readonly kept: number;
-}
+import { pieces, soundWhileRecording, type Sound } from "./recordingWords";
 
 /** Names said before the rest are counted. */
 const NAMED = 3;
@@ -41,17 +36,6 @@ export function factsOf(meeting: MeetingView, now: number): string {
     peopleWords(meeting.people.filter((each) => !each.self).map((each) => each.name)),
     CALLS[meeting.source] ?? "",
   ].filter(Boolean).join(" · ");
-}
-
-const pieces = (count: number) => (count === 1 ? "1 piece" : `${count} pieces`);
-
-/** Where the sound is while it records, when that is worth knowing. */
-export function soundWhileRecording({ waiting }: Sound, offline: boolean, here: boolean): string | null {
-  if (here) return waiting > 1 ? `Transcribing on this device · ${pieces(waiting)} waiting` : offline ? "Transcribing on this device" : null;
-  // A browser that sends its sound away keeps none until some is waiting.
-  if (offline && waiting === 0 && Platform.OS === "web") return null;
-  if (offline) return `Offline — recording is saved on this device and will be transcribed when you're back online${waiting > 0 ? ` · ${pieces(waiting)} waiting` : ""}`;
-  return waiting > 1 ? `Saved on this device · ${pieces(waiting)} of audio waiting to be transcribed` : null;
 }
 
 /** Whether its note, or that there will be none, is final. A meeting nothing was heard in yet may still have sound on its way to words. */
