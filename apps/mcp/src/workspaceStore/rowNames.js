@@ -69,6 +69,28 @@ export function memberRowGrants(sql, access, rows, facts = null, { now = Date.no
     return parity?.version === version && parity.audiences?.member?.equal === true;
   };
 
+  /**
+   * Whether `member` may write `path` by an edit grant on the row that governs it, read against the rows this object
+   * holds now: `{edit: true}`, `{edit: false}`, or `{edit: false, unavailable: true}` when this object cannot judge
+   * yet (no access set held, rules not rendered from it, parity unsettled). The control plane's `memberMayWrite`
+   * reads rows frozen since Dec 26; this is the object-side check the gateway's write door uses. Everything else
+   * fails closed: no live member, no governing row, an unresolvable grant or a sealed chat home all answer no.
+   */
+  const editVerdict = (member, path) => {
+    if (member === null || member === undefined || member.role !== "member") return { edit: false };
+    if (typeof path !== "string" || path === "") return { edit: false };
+    // The sealed chat homes are never an edit grant's to open, even under an outer folder's grant.
+    if (inChatHomes(path)) return { edit: false };
+    if (access.version() === null) return { edit: false, unavailable: true };
+    if (!decides()) return { edit: false, unavailable: true };
+    const judged = access.judged();
+    if (judged === null) return { edit: false, unavailable: true };
+    const governing = governingAccessRow(judged, path);
+    if (governing === null || typeof governing.noteId !== "string" || governing.noteId === "") return { edit: false };
+    const grants = [...governing.grantees, ...access.leftOut().filter((entry) => entry.token === governing.noteId)];
+    return { edit: grants.some((grantee) => grantee.role === "edit" && editApplies(grantee, member)) };
+  };
+
   /** By token, for each of `ids` with a row here: whether its view name, and its edit name, apply to `member`. */
   const givenOn = (member, ids) => {
     const given = new Map();
@@ -132,24 +154,12 @@ export function memberRowGrants(sql, access, rows, facts = null, { now = Date.no
       return { ...narrowed, etag: rulesEtag(narrowed, rules.accessVersion) };
     },
 
-    /**
-     * Whether `member` may write `path` by an edit grant on the row that governs it, read against the rows this object
-     * holds now. The control plane's `memberMayWrite` reads rows frozen since Dec 26; this is the object-side check
-     * the gateway's write door uses. Fails closed: no access set, rules not rendered from it, no live member, no
-     * governing row, or an unresolvable grant all answer false.
-     */
+    /** Whether `member` may write `path` by an edit grant on the row that governs it, with "cannot tell yet" kept. */
+    editVerdict,
+
+    /** Whether `member` may write `path`, as a boolean: false when this object cannot judge yet too. */
     mayEdit(member, path) {
-      if (member === null || member === undefined || member.role !== "member") return false;
-      if (typeof path !== "string" || path === "") return false;
-      // The sealed chat homes are never an edit grant's to open, even under an outer folder's grant.
-      if (inChatHomes(path)) return false;
-      if (!decides()) return false;
-      const judged = access.judged();
-      if (judged === null) return false;
-      const governing = governingAccessRow(judged, path);
-      if (governing === null || typeof governing.noteId !== "string" || governing.noteId === "") return false;
-      const grants = [...governing.grantees, ...access.leftOut().filter((entry) => entry.token === governing.noteId)];
-      return grants.some((grantee) => grantee.role === "edit" && editApplies(grantee, member));
+      return editVerdict(member, path).edit === true;
     },
   };
 }

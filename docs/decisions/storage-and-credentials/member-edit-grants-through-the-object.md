@@ -18,7 +18,7 @@ refuse a current one. The object holds the rows that still move, so it answers t
   visibility changes and every other write stay editor-only, as `memberWriteCoverage.test.ts` pins in the control plane.
 - **Shape:** the path must be canonical (no empty, `.` or `..` segment and no backslash) and the text must carry no
   form block, the same two refusals the control plane's `memberMayWrite` makes.
-- **Grant:** `ws.access.edit` in the workspace object asks `rowNames.js` `mayEdit`: the governing row (an exact note
+- **Grant:** `ws.access.edit` in the workspace object asks `rowNames.js` `editVerdict`: the governing row (an exact note
   row, else the deepest folder row above) must name the member with role `edit`. A person grant matches by account id,
   a group grant only through a known group fact and the member's live groups, an address grant only through a known
   address fact. An unknown fact, a missing access set, rules not rendered from that set, a non-object home or a removed
@@ -34,12 +34,18 @@ refuse a current one. The object holds the rows that still move, so it answers t
   the control plane answers false on an object-home workspace (`lib/filesFns/memberWrite.ts` `copyStale`), so a direct
   call or an old installed build cannot authorize from Convex's frozen rows.
 - **Race with a narrowing:** `ws.access.edit` waits for open marks (`marks.js`, as `grantView.js` does) and answers
-  false if one is still open; a member's `ws.collab.replace` carries `memberEdit: {userId}` and re-checks the grant
-  synchronously just before its flush (`collabReplace.js`), so a revocation or mark that lands while the engine runs
-  refuses the save and writes nothing.
+  `{edit: false, unavailable: true}` if one is still open, or if no access set is held or the rules held were not
+  rendered from it (parity unsettled). A member's `ws.collab.replace` carries `memberEdit: {userId}` and re-checks the
+  grant synchronously just before its flush (`collabReplace.js`); a member's sheet put carries
+  `memberEdit: {userId, path}` and the object re-checks the grant and marks in the same call as its conditional write
+  (`ws.file.memberPut`, `memberFilePut.js`). A revocation, narrowing or mark that lands while the save runs therefore
+  refuses the save and writes nothing, for notes (whole-note and `onlyCurrent`) and sheets alike.
 - **Refusal:** `403 { code: "INSUFFICIENT_ROLE" }` with the control plane's sentence, so a member learns the same
-  answer whether the note is view-only, missing, or they hold no grant. An unreachable object answers `503 unavailable`
-  (retryable), never an allow.
+  answer whether the note is view-only, missing, or they hold no grant. When the object cannot tell yet (an open
+  narrowing mark still open after the wait, no access set, unsettled parity, an unreachable object, or an object that
+  did not serve a member save) it answers `503 unavailable` (retryable), which the app retries rather than parking as
+  rejected; the internal `MEMBER_EDIT_UNAVAILABLE` code is mapped to that 503 by the gateway for both whole-note and
+  `onlyCurrent` saves, never to `CONFLICT` or `STORAGE_UNSAFE`.
 
 ## What a simplification would cost
 
@@ -56,5 +62,6 @@ refuse a current one. The object holds the rows that still move, so it answers t
   rows frozen since 2026-12-26; `gatewayNoteWrite.test.ts` fails on the member refusal case and
   `memberWriteRoute.test.mjs` on the `activity.md` and locked-sheet cases.
 - Checking the grant only before the engine runs lets a revocation or narrowing mark that lands during the save write;
-  `memberWriteRoute.test.mjs` fails on the grant revoked after the door answered, and `memberEditGrant.test.mjs` on
-  the open mark and sealed chat homes.
+  `memberWriteRoute.test.mjs` fails on the grant revoked after the door answered (note and sheet), the mark opened
+  after the door answered, and the member save the object did not serve, and `memberEditGrant.test.mjs` on the open
+  mark, unsettled access and sealed chat homes.

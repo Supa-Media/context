@@ -371,6 +371,21 @@ describe("the app's save, gateway first", () => {
     expect(back.convex).toEqual([]);
   });
 
+  test("a member's save the object cannot judge yet (503 unavailable) is retried from the outbox, never parked", async () => {
+    // A narrowing mark still open, no access set, or unsettled parity: the gateway answers 503 unavailable, which the
+    // app treats as a transient failure and retries, rather than the terminal INSUFFICIENT_ROLE it parks.
+    const body = { error: "unavailable" };
+    const { write, convex, sent } = writer({ slug: "alice", answers: [{ status: 503, body }] });
+    await expect(write(args)).rejects.toBeInstanceOf(TypeError);
+    expect(convex).toEqual([]);
+    expect(sent).toHaveLength(1);
+    const back = writer({ slug: "alice", answers: [{ status: 503, body }] });
+    const send = queuedWriteSender(back.write as never);
+    const outcome = await send("ws1", { path: "areas/plan.md", text: "# Plan\n", baseEtag: "c2.doc.rev1" } as PendingWrite);
+    expect(outcome.kind).toBe("failed");
+    expect(back.convex).toEqual([]);
+  });
+
   test("a 403 insufficient_scope force-refreshes the read-only grant once and saves after promotion to editor", async () => {
     const refreshes: (false | { rejected: string })[] = [];
     let held = "read-only";

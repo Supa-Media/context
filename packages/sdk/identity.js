@@ -21,5 +21,8 @@ export async function replaceSelectedNote(store, path, { expectedEtag, text, pro
     if (answer.error) throw Object.assign(new Error(answer.error.message), { code: answer.error.code });
     if (typeof answer.result?.etag === "string" && typeof answer.result.text === "string") return answer.result;
   }
+  // A member's save is judged only by the object that holds the grant: an answer it did not serve is retryable
+  // (the object could not judge yet), never a conflict with the note.
+  if (memberEdit !== undefined) throw Object.assign(new Error("The workspace object could not judge this save yet."), { code: "MEMBER_EDIT_UNAVAILABLE" });
   throw Object.assign(new Error("The note changed. Refresh the list and try again."), { code: "CONFLICT" });
 }

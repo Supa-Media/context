@@ -113,6 +113,17 @@ const refusedPosition = (message) => json({ error: "forbidden", code: POSITION_R
 /** The control plane's refusal for a member with no edit grant on the row (`workspaceAuth.ts` `requireWorkspaceRole`). */
 const refusedMember = () => json({ error: "forbidden", code: "INSUFFICIENT_ROLE", message: 'This action requires the "editor" role or higher.' }, 403);
 
+/**
+ * A member save the workspace object refused or could not judge yet at write/flush time: a judged denial is the
+ * terminal `INSUFFICIENT_ROLE`, and "cannot tell yet" is a retryable `503 unavailable` (code-guide F4).
+ */
+function memberWriteAnswer(error, memberDoor) {
+  const code = error && typeof error === "object" && "code" in error ? String(error.code) : "";
+  if (code === "MEMBER_EDIT_UNAVAILABLE") return json({ error: "unavailable" }, 503);
+  if (code === "INSUFFICIENT_ROLE" && memberDoor) return refusedMember();
+  return null;
+}
+
 const conflict = (reason, currentEtag) =>
   json({ error: "conflict", code: "CONFLICT", message: CONFLICT_MESSAGES[reason], ...(typeof currentEtag === "string" ? { currentEtag } : {}) }, 409);
 
@@ -198,6 +209,7 @@ export async function handleNoteWrite(request, store, session) {
       } catch {
         return json({ error: "unavailable" }, 503);
       }
+      if (allowed?.unavailable === true) return json({ error: "unavailable" }, 503);
       if (allowed?.edit !== true) return refusedMember();
     }
   }
@@ -241,7 +253,23 @@ export async function handleNoteWrite(request, store, session) {
   // Judged on the path alone, before anything about the note is looked up: held back and missing answer alike.
   if (!canSee(path, session.scope, rules, overrides, session.grantedGroups)) return memberDoor ? refusedMember() : notServed(store, "hidden");
 
-  if (sheet) return await writeSheet(store, session, rules, overrides, { path, text, expectedEtag }, { conflict, notServed: unserved, written, refusedSheet });
+  if (sheet) {
+    try {
+      return await writeSheet(
+        store,
+        session,
+        rules,
+        overrides,
+        { path, text, expectedEtag, ...(memberDoor ? { memberEdit: { userId: session.actorUserId, path } } : {}) },
+        { conflict, notServed: unserved, written, refusedSheet },
+      );
+    } catch (error) {
+      if (error?.code === "INSUFFICIENT_ROLE" && memberDoor) return unserved("engine_refused");
+      const mapped = memberWriteAnswer(error, memberDoor);
+      if (mapped !== null) return mapped;
+      throw error;
+    }
+  }
 
   // Before anything about the name is looked up: a repeat is answered alike whatever became of the note.
   if (asked.pressedAt !== undefined) return await createLinked(store, session, rules, overrides, { path, text, sentPath: asked.sentPath, pressedAt: asked.pressedAt });
@@ -286,6 +314,10 @@ export async function handleNoteWrite(request, store, session) {
     // The workspace object's own memo check (`workspaceStore/memoCheck.js`): said, never handed back to be saved elsewhere.
     if (code === "MAIL_READ_ONLY") return refusedMemo(String(error.message));
     if (code === "SEAT_READ_ONLY") return refusedSeat(String(error.message));
+    // "Cannot tell yet" at the object's flush (a narrowing mark still open, access unsettled): retryable, not a
+    // terminal refusal the app would park as rejected.
+    if (code === "MEMBER_EDIT_UNAVAILABLE") return json({ error: "unavailable" }, 503);
+    if (code === "INSUFFICIENT_ROLE" && memberDoor) return unserved("engine_refused");
     if (UNSAFE_CODES.has(code)) return json({ error: "unsafe", code: "STORAGE_UNSAFE", message: UNSAFE_MESSAGE }, 503);
     // Anything else (a note moved on the way, a malformed answer) is the control plane's to answer, as it did before;
     // for an object-home member the object's answer is final, so it is refused here instead.

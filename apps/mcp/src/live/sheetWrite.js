@@ -8,8 +8,10 @@
  * sheet's words: what a person typed is kept, a ragged row included, as it was before. Only a file an app declared is
  * checked, against that app's columns (`apps/sheetCheck.js`), and what the save itself made wrong is refused in words.
  *
- * What the control plane still settles is handed back with `notServed`: a locked sheet, one over its size limit, a
- * folder whose access is a group, a name twinned by case, and text that reads as a mail memo's.
+ * What the control plane still settles is handed back with `notServed(reason)`: a locked sheet, one over its size
+ * limit, a folder whose access is a group, a name twinned by case, and text that reads as a mail memo's. A member's
+ * save (`memberEdit: {userId, path}`) carries that grant into its put, so the workspace object re-checks it with its
+ * narrowing marks in the same call as the conditional write (`memberFilePut.js`).
  *
  * Not put in the search copies a note's save goes to (`search/writeProjection.js`): nothing follows a sheet there when
  * it is moved, trashed or made private, and the control plane's save never put one in.
@@ -30,15 +32,15 @@ const { memoAsked } = memoMail;
 const MAX_SHEET_BYTES = 2_000_000;
 
 /** @param {{conflict: Function, notServed: Function, written: Function, refusedSheet: Function}} answers the route's own */
-export async function writeSheet(store, session, rules, overrides, { path, text, expectedEtag }, { conflict, notServed, written, refusedSheet }, check = checkDeclaredSheet) {
-  if (byteSize(text) > MAX_SHEET_BYTES) return notServed(store, "too_large");
-  if (isEncryptedNote(text)) return notServed(store, "envelope");
-  if (store.capabilities?.conditionalWrite !== true || store.capabilities?.conditionalCreate !== true) return notServed(store, "unconditional");
+export async function writeSheet(store, session, rules, overrides, { path, text, expectedEtag, memberEdit = null }, { conflict, notServed, written, refusedSheet }, check = checkDeclaredSheet) {
+  if (byteSize(text) > MAX_SHEET_BYTES) return notServed("too_large");
+  if (isEncryptedNote(text)) return notServed("envelope");
+  if (store.capabilities?.conditionalWrite !== true || store.capabilities?.conditionalCreate !== true) return notServed("unconditional");
   const stored = await getWithLegacyFallback(store, path);
-  if (stored !== null && isTexKey(stored.key)) return notServed(store, "tex");
+  if (stored !== null && isTexKey(stored.key)) return notServed("tex");
   const before = stored === null ? null : await stored.text();
-  if (before !== null && isEncryptedNote(before)) return notServed(store, "encrypted");
-  if (memoAsked(before, text)) return notServed(store, "memo");
+  if (before !== null && isEncryptedNote(before)) return notServed("encrypted");
+  if (memoAsked(before, text)) return notServed("memo");
   if (stored === null && expectedEtag !== undefined) return conflict("gone");
   if (stored !== null && expectedEtag === undefined) return conflict("exists", stored.etag);
   if (stored !== null && stored.etag !== expectedEtag) return conflict("changed", stored.etag);
@@ -46,9 +48,9 @@ export async function writeSheet(store, session, rules, overrides, { path, text,
   const inherited = visibilityOf(path, rules);
   if (stored === null) {
     // As a new note's (`noteWriteRoute.js` `create`): its folder's access, and only where the folder is open to them.
-    if (inherited !== "private" && inherited !== "team") return notServed(store, "group_folder");
-    if (session.scope !== "private" && inherited !== "team") return notServed(store, "hidden");
-    if (await nameTwinRefusal(store, session.scope, rules, overrides, path).catch(() => "unknown")) return notServed(store, "name_twin");
+    if (inherited !== "private" && inherited !== "team") return notServed("group_folder");
+    if (session.scope !== "private" && inherited !== "team") return notServed("hidden");
+    if (await nameTwinRefusal(store, session.scope, rules, overrides, path).catch(() => "unknown")) return notServed("name_twin");
   }
 
   const checked = await check(store, { path, previous: before, content: text, typing: true });
@@ -56,13 +58,18 @@ export async function writeSheet(store, session, rules, overrides, { path, text,
 
   // The workspace object cannot read a sheet, so its text is handed over once it has landed, as an agent's save is.
   const watched = formWatchedStore(store, { env: store.env, session, tool: "write_note" });
+  const member =
+    memberEdit !== null && typeof memberEdit === "object" && typeof memberEdit.userId === "string" && memberEdit.userId !== ""
+      ? { memberEdit: { userId: memberEdit.userId, path } }
+      : {};
   let put;
   try {
-    put = await watched.put(path, text, stored === null ? { onlyIf: { absent: true }, tier: inherited } : { onlyIf: { etagMatches: stored.etag } });
+    put = await watched.put(path, text, stored === null ? { onlyIf: { absent: true }, tier: inherited, ...member } : { onlyIf: { etagMatches: stored.etag }, ...member });
   } catch (error) {
     if (error?.name === "NoteCreateRaced") return conflict("exists", typeof error.currentEtag === "string" ? error.currentEtag : undefined);
     // The free plan's cap refuses before anything is put: the control plane's save says so in its own words.
-    if (error?.name === "NoteCapReached") return notServed(store, "note_cap");
+    if (error?.name === "NoteCapReached") return notServed("note_cap");
+    // A member's grant refused or not judging yet at the object (`memberFilePut.js`): the route answers it.
     throw error;
   }
   if (!put) {

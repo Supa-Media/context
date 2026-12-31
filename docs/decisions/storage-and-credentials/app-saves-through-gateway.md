@@ -154,9 +154,13 @@ retries transient failures, never saving through the control plane.
 since 2026-12-26. A workspace `member` also holds no gateway write scope (`clampScopes`, `member` is read-only), so the
 gateway's `POST /files/write` has a member edit-grant door for workspaces on their object
 (`member-edit-grants-through-the-object.md`): the object answers `ws.access.edit` from its own rows, a named `403
-INSUFFICIENT_ROLE` is parked by the app as terminal (never a control-plane fallback), and for a member on an object
-home every save the route cannot serve is refused `INSUFFICIENT_ROLE`, never handed back as `409 not_object`. A
-non-object home keeps the `409 not_object` hand-back, where the control plane's own rows still move.
+INSUFFICIENT_ROLE` is parked by the app as terminal (never a control-plane fallback), a `503 unavailable` when the
+object cannot tell yet (open narrowing mark, no access set, unsettled parity) or could not serve a member save is
+retried by the outbox (transient, for both whole-note and `onlyCurrent` saves, never `CONFLICT` or `STORAGE_UNSAFE`),
+and for a member on an object home every save the route cannot serve is refused `INSUFFICIENT_ROLE`, never handed back
+as `409 not_object`. A member's sheet put carries its grant and marks to the object (`ws.file.memberPut`), re-checked
+synchronously with the conditional write. A non-object home keeps the `409 not_object` hand-back, where the control
+plane's own rows still move.
 
 What a "simplification" would cost: putting the fallback back re-opens the stale-row authorization for member edit
 grants and sends refusals through a second save door; caching an empty slug list on a read error sends a whole minute

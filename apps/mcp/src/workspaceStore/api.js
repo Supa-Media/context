@@ -277,9 +277,11 @@ export function workspaceClient(env, workspaceId, slug = null) {
     grants: {
       view: async ({ userId, emails, blocked = [], noteId = null, path = null, list = false }) =>
         await ask("ws.grants.view", { userId, emails, ...(blocked.length > 0 ? { blocked } : {}), ...(noteId !== null ? { noteId } : { path }), ...(list ? { list: true } : {}) }),
-      // Whether a live workspace member holds an edit grant on the row governing a path (`rowNames.js` `mayEdit`).
+      // Whether a live workspace member holds an edit grant on the row governing a path (`rowNames.js` `editVerdict`).
       memberEdit: async ({ userId, path }) => await ask("ws.access.edit", { userId, path }),
     },
+    // A member's sheet save: the grant and marks are re-checked in the object in the same call as the conditional put.
+    memberFilePut: async (fields) => await ask("ws.file.memberPut", fields),
     // The control plane's forwarding ledger, whole, at its version (`workspaceStore/forwardingRows.js`).
     forwardingPut: async ({ version, entries }) => await ask("ws.forwarding.put", { version, entries }),
     rules: {

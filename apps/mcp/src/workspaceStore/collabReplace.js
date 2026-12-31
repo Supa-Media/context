@@ -27,8 +27,8 @@
 
 import { CollaborationError, commitUpdate, replaceText } from "@context/collaboration";
 import { etagHex } from "../../../../packages/shared/src/texContract/objectEtag.cjs";
-import { ACCESS_HOMES } from "./access.js";
 import { HOMES, isRevisionKey, documentStateId } from "./api.js";
+import { MEMBER_EDIT_REFUSED, MEMBER_EDIT_UNAVAILABLE, memberEditVerdict } from "./memberEdit.js";
 import { liveRowByPath } from "./rowsByPath.js";
 import { objectRowId } from "./treeOps.js";
 import { WRITE_OPS, WriteOpRefused } from "./writeOps.js";
@@ -327,22 +327,15 @@ const wantsRecord = (fields) => typeof fields.workspaceId === "string" && Number
 
 /**
  * Whether a member's save still holds the edit grant here, checked synchronously just before the flush so a narrowing
- * push or mark that landed while the engine ran refuses it (code-guide F3). `null` when this is not a member's save.
+ * push or mark that landed while the engine ran refuses it (code-guide F3). `null` when it does; a refusal says
+ * whether the grant is gone (`INSUFFICIENT_ROLE`) or the object cannot tell yet (`MEMBER_EDIT_UNAVAILABLE`, a mark
+ * still open or access unsettled), which the gateway answers as a retryable 503.
  */
 function memberEditRefusal(store, memberEdit, path) {
-  const refused = { code: "INSUFFICIENT_ROLE", message: 'This action requires the "editor" role or higher.' };
-  const userId = memberEdit?.userId;
-  if (typeof userId !== "string" || userId === "" || userId.length > 64) return refused;
-  if (store.marks?.behind?.() === true) return refused;
-  const members = store.members;
-  const member = members && typeof members.member === "function" ? members.member(userId) : null;
-  const allowed =
-    member !== null &&
-    members.home?.() === ACCESS_HOMES.OBJECT &&
-    store.rows?.home?.() === HOMES.OBJECT &&
-    typeof members.rowGrants?.mayEdit === "function" &&
-    members.rowGrants.mayEdit(member, path) === true;
-  return allowed ? null : refused;
+  const verdict = memberEditVerdict(store, memberEdit?.userId, path);
+  if (verdict.unavailable === true) return { code: MEMBER_EDIT_UNAVAILABLE.code, message: MEMBER_EDIT_UNAVAILABLE.message };
+  if (verdict.edit !== true) return { code: MEMBER_EDIT_REFUSED.code, message: MEMBER_EDIT_REFUSED.message };
+  return null;
 }
 
 /**

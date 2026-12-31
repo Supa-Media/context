@@ -32,16 +32,16 @@ const TEAM_ROWS = [
 ];
 
 const grant = (id, role) => ({ kind: "user", id, role });
-const ACCESS_ROWS = (todoRole = "edit", extra = []) => [
+const ACCESS_ROWS = (todoRole = "edit", extra = [], teamRole = "edit") => [
   { token: TODO_ID, kind: "file", path: "todo.md", base: null, grantees: [grant(USER, todoRole)] },
   { token: DANIEL_ID, kind: "file", path: "areas/daniel-2.md", base: null, grantees: [grant(USER, "view")] },
-  { token: TEAM_FOLDER_ID, kind: "folder", path: "teams", base: null, grantees: [grant(USER, "edit")] },
+  { token: TEAM_FOLDER_ID, kind: "folder", path: "teams", base: null, grantees: [grant(USER, teamRole)] },
   ...extra,
 ];
 const ROW_NAMES = [`#${TODO_ID}`, `#${TODO_ID}!edit`, `#${DANIEL_ID}`, `#${TEAM_FOLDER_ID}`];
 
-function setAccess(store, version, todoRole = "edit", extra = []) {
-  store.access.put({ version, rows: ACCESS_ROWS(todoRole, extra), pending: [], accounts: false, sealsChats: false, moving: 0 });
+function setAccess(store, version, todoRole = "edit", extra = [], teamRole = "edit") {
+  store.access.put({ version, rows: ACCESS_ROWS(todoRole, extra, teamRole), pending: [], accounts: false, sealsChats: false, moving: 0 });
   store.access.mint(version);
   keepRules({ rows: store.rows, access: store.access, now: 10 }, version);
 }
@@ -145,10 +145,14 @@ test("a member sheet save with an edit grant lands; a sheet the route would hand
     notes: { [SHEET_KEY]: "id,step\na,One\n", [LOCKED_SHEET_KEY]: locked },
   });
   const sheetEtag = w.object.store.objects.head(SHEET_KEY).etag;
+  w.ns.ops.length = 0;
   const saved = await save(w, { path: "teams/plan.csv", text: "id,step\na,Two\n", expectedEtag: sheetEtag });
   assert.equal(saved.status, 200, JSON.stringify(saved.body));
   assert.equal(saved.body.kind, "written");
   assert.equal(await stored(w, SHEET_KEY), "id,step\na,Two\n");
+  const judged = w.ns.ops.indexOf("ws.access.edit");
+  const putOp = w.ns.ops.indexOf("ws.file.memberPut");
+  assert.ok(judged >= 0 && putOp > judged, `the object judged the grant before the sheet put: ${w.ns.ops.join(", ")}`);
   const stale = await save(w, { path: "teams/plan.csv", text: "id,step\na,Three\n", expectedEtag: sheetEtag });
   assert.equal(stale.status, 409, JSON.stringify(stale.body));
   assert.equal(stale.body.code, "CONFLICT");
@@ -158,6 +162,163 @@ test("a member sheet save with an edit grant lands; a sheet the route would hand
   assert.equal(refused.status, 403, JSON.stringify(refused.body));
   assert.equal(refused.body.code, "INSUFFICIENT_ROLE");
   assert.equal(await stored(w, LOCKED_SHEET_KEY), locked);
+}));
+
+test("a sheet save whose edit grant is revoked after the door answered is refused at the object put and writes nothing", { skip }, withBucket(async () => {
+  const w = await memberWorld({
+    rows: [{ id: "f-sheet", noteId: SHEET_ID, path: "teams/plan.csv", kind: "file", at: 7, storageKey: SHEET_KEY, etag: "e-sheet" }],
+    notes: { [SHEET_KEY]: "id,step\na,One\n" },
+  });
+  const sheetEtag = w.object.store.objects.head(SHEET_KEY).etag;
+  const realFetch = w.object.fetch;
+  let revoked = false;
+  let carried = null;
+  w.object.fetch = async (request) => {
+    const call = JSON.parse(decodeURIComponent(request.headers.get("x-tex-call") ?? "{}"));
+    if (call.op === "ws.file.memberPut") carried = JSON.parse(await request.clone().text());
+    const answer = await realFetch(request);
+    if (!revoked && call.op === "ws.access.edit") {
+      revoked = true;
+      setAccess(w.object.store, 3, "edit", [], "view");
+    }
+    return answer;
+  };
+  try {
+    const saved = await save(w, { path: "teams/plan.csv", text: "id,step\na,Two\n", expectedEtag: sheetEtag });
+    assert.equal(saved.status, 403, JSON.stringify(saved.body));
+    assert.equal(saved.body.code, "INSUFFICIENT_ROLE");
+    assert.equal(await stored(w, SHEET_KEY), "id,step\na,One\n");
+    assert.ok(carried !== null, "the sheet put carried the member check to the object");
+    assert.deepEqual([carried.memberEdit, carried.path], [{ userId: USER }, "teams/plan.csv"]);
+  } finally {
+    w.object.fetch = realFetch;
+  }
+}));
+
+test("a sheet save with a narrowing mark opened after the door answered is retryable 503 and writes nothing", { skip }, withBucket(async () => {
+  const w = await memberWorld({
+    rows: [{ id: "f-sheet", noteId: SHEET_ID, path: "teams/plan.csv", kind: "file", at: 7, storageKey: SHEET_KEY, etag: "e-sheet" }],
+    notes: { [SHEET_KEY]: "id,step\na,One\n" },
+  });
+  const sheetEtag = w.object.store.objects.head(SHEET_KEY).etag;
+  const realFetch = w.object.fetch;
+  let opened = false;
+  w.object.fetch = async (request) => {
+    const call = JSON.parse(decodeURIComponent(request.headers.get("x-tex-call") ?? "{}"));
+    if (!opened && call.op === "ws.file.memberPut") {
+      opened = true;
+      w.object.store.marks.open("narrowing-mark-1");
+    }
+    return await realFetch(request);
+  };
+  try {
+    const saved = await save(w, { path: "teams/plan.csv", text: "id,step\na,Two\n", expectedEtag: sheetEtag });
+    assert.equal(saved.status, 503, JSON.stringify(saved.body));
+    assert.deepEqual(saved.body, { error: "unavailable" });
+    assert.equal(await stored(w, SHEET_KEY), "id,step\na,One\n");
+  } finally {
+    w.object.fetch = realFetch;
+    w.object.store.marks.close(["narrowing-mark-1"]);
+  }
+}));
+
+test("a note save with a narrowing mark opened after the door answered is retryable 503 and writes nothing", { skip }, withBucket(async () => {
+  const w = await memberWorld();
+  const first = await open(w, "todo.md");
+  const realFetch = w.object.fetch;
+  let opened = false;
+  w.object.fetch = async (request) => {
+    const call = JSON.parse(decodeURIComponent(request.headers.get("x-tex-call") ?? "{}"));
+    if (!opened && call.op === "ws.collab.replace") {
+      opened = true;
+      w.object.store.marks.open("narrowing-mark-2");
+    }
+    return await realFetch(request);
+  };
+  try {
+    const saved = await save(w, { path: "todo.md", text: "# Todo\n\nRaced.\n", expectedEtag: first.body.etag });
+    assert.equal(saved.status, 503, JSON.stringify(saved.body));
+    assert.deepEqual(saved.body, { error: "unavailable" });
+    assert.equal(await stored(w, TODO_KEY), "# Todo\n\nBuy milk.\n");
+  } finally {
+    w.object.fetch = realFetch;
+    w.object.store.marks.close(["narrowing-mark-2"]);
+  }
+}));
+
+test("a member's sheet refusal logs its reason string, not the request store", { skip }, withBucket(async () => {
+  const locked = renderEncryptedNote({ v: 1, kdf: { name: "x" }, iv: "i", ciphertext: "c" });
+  const w = await memberWorld({
+    rows: [{ id: "f-locked", noteId: LOCKED_SHEET_ID, path: "teams/locked.csv", kind: "file", at: 8, storageKey: LOCKED_SHEET_KEY, etag: "e-locked" }],
+    notes: { [LOCKED_SHEET_KEY]: locked },
+  });
+  const lines = [];
+  const realLog = console.log;
+  console.log = (...args) => { lines.push(args.map(String).join(" ")); };
+  try {
+    const refused = await save(w, { path: "teams/locked.csv", text: "id\n", expectedEtag: "e-locked" });
+    assert.equal(refused.status, 403, JSON.stringify(refused.body));
+  } finally {
+    console.log = realLog;
+  }
+  const events = lines.map((line) => {
+    try { return JSON.parse(line); } catch { return null; }
+  }).filter((entry) => entry !== null);
+  const logged = events.find((entry) => entry.event === "app_save_member_refused");
+  assert.ok(logged !== undefined, lines.join("\n"));
+  assert.equal(logged.reason, "encrypted");
+  assert.equal(typeof logged.reason, "string");
+}));
+
+test("a member onlyCurrent save lands with the object re-check, and a revocation after the door is refused", { skip }, withBucket(async () => {
+  const doc = (status) => `---\nstatus: ${status}\n---\n# Keep me`;
+  const w = await memberWorld({ notes: { [TODO_KEY]: doc("planned") } });
+  const first = await open(w, "todo.md");
+  const saved = await save(w, { path: "todo.md", text: doc("active"), expectedEtag: first.body.etag, onlyCurrent: true, expectedNoteId: TODO_ID });
+  assert.equal(saved.status, 200, JSON.stringify(saved.body));
+  assert.equal(await stored(w, TODO_KEY), doc("active"));
+  const realFetch = w.object.fetch;
+  let revoked = false;
+  w.object.fetch = async (request) => {
+    const answer = await realFetch(request);
+    const call = JSON.parse(decodeURIComponent(request.headers.get("x-tex-call") ?? "{}"));
+    if (!revoked && call.op === "ws.access.edit") {
+      revoked = true;
+      setAccess(w.object.store, 4, "view");
+    }
+    return answer;
+  };
+  try {
+    const second = await save(w, { path: "todo.md", text: doc("done"), expectedEtag: saved.body.etag, onlyCurrent: true, expectedNoteId: TODO_ID });
+    assert.equal(second.status, 403, JSON.stringify(second.body));
+    assert.equal(second.body.code, "INSUFFICIENT_ROLE");
+    assert.equal(await stored(w, TODO_KEY), doc("active"));
+  } finally {
+    w.object.fetch = realFetch;
+  }
+}));
+
+test("a member save the object does not serve is retryable 503 unavailable, for whole-note and onlyCurrent alike", { skip }, withBucket(async () => {
+  const doc = (status) => `---\nstatus: ${status}\n---\n# Keep me`;
+  const w = await memberWorld({ notes: { [TODO_KEY]: doc("planned") } });
+  const first = await open(w, "todo.md");
+  const realFetch = w.object.fetch;
+  w.object.fetch = async (request) => {
+    const call = JSON.parse(decodeURIComponent(request.headers.get("x-tex-call") ?? "{}"));
+    if (call.op === "ws.collab.replace") return Response.json({ served: false, reason: "row_moved" });
+    return await realFetch(request);
+  };
+  try {
+    const whole = await save(w, { path: "todo.md", text: doc("cancelled"), expectedEtag: first.body.etag });
+    assert.equal(whole.status, 503, JSON.stringify(whole.body));
+    assert.deepEqual(whole.body, { error: "unavailable" });
+    const selected = await save(w, { path: "todo.md", text: doc("active"), expectedEtag: first.body.etag, onlyCurrent: true, expectedNoteId: TODO_ID });
+    assert.equal(selected.status, 503, JSON.stringify(selected.body));
+    assert.deepEqual(selected.body, { error: "unavailable" });
+    assert.equal(await stored(w, TODO_KEY), doc("planned"));
+  } finally {
+    w.object.fetch = realFetch;
+  }
 }));
 
 test("an object-home member save the route cannot serve is refused INSUFFICIENT_ROLE, never 409 not_object", { skip }, withBucket(async () => {
@@ -192,6 +353,14 @@ test("a member save is refused when the object is behind or its grant call fails
   const failing = await call({ client: { grants: { memberEdit: async () => { asked += 1; throw new Error("object down"); } } }, home: "object", behind: false });
   assert.equal(failing.status, 503);
   assert.equal(asked, 1);
+  // "Cannot tell yet" is retryable 503 unavailable, never the terminal 403 the app would park.
+  const unsure = await call({ client: { grants: { memberEdit: async () => ({ edit: false, unavailable: true }) } }, home: "object", behind: false });
+  assert.equal(unsure.status, 503);
+  assert.deepEqual(await unsure.json(), { error: "unavailable" });
+  // A judged no grant is the terminal 403 INSUFFICIENT_ROLE.
+  const denied = await call({ client: { grants: { memberEdit: async () => ({ edit: false }) } }, home: "object", behind: false });
+  assert.equal(denied.status, 403);
+  assert.deepEqual(await denied.json(), { error: "forbidden", code: "INSUFFICIENT_ROLE", message: 'This action requires the "editor" role or higher.' });
 });
 
 test("a grant revoked after the door answered is refused at the object flush", { skip }, withBucket(async () => {

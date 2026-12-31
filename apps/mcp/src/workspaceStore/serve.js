@@ -43,6 +43,7 @@ import { isWriteOp, serveWrites } from "./serveWrites.js";
 import { serveCollabRead, serveCollabReadMany } from "./collabRead.js";
 import { readAhead, withReadClocks } from "./readBeside.js";
 import { serveCollabCommit, serveCollabReplace } from "./collabReplace.js";
+import { serveMemberFilePut } from "./memberFilePut.js";
 import { serveCreateNote } from "./createNote.js";
 import { serveCreateLinked } from "./linkedCreate.js";
 import { withOpen } from "./sessionOpen.js";
@@ -766,6 +767,9 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
       case "ws.collab.replace":
         // A whole-note save's editing history in one call (`collabReplace.js`); `{served: false}` sends it back.
         return Response.json(await serveCollabReplace(store, fields));
+      case "ws.file.memberPut":
+        // A member's sheet save, edit grant re-checked synchronously with the conditional put (`memberFilePut.js`).
+        return Response.json(await serveMemberFilePut(store, fields));
       case "ws.collab.commit":
         // A live edit from the app's editor, committed here in one call (`collabReplace.js`); `{served: false}` sends it back.
         return Response.json(await serveCollabCommit(store, fields));

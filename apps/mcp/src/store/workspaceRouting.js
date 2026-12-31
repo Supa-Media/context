@@ -229,8 +229,33 @@ export function withWorkspaceRouting(store, { workspaceId, client = null, known 
 
   const plainOptions = (options) => {
     if (!options || typeof options !== "object") return options;
-    const { onlyIf: _onlyIf, ...rest } = options;
+    const { onlyIf: _onlyIf, memberEdit: _memberEdit, ...rest } = options;
     return rest;
+  };
+
+  const memberEditOf = (options) => {
+    const member = options?.memberEdit;
+    if (!member || typeof member !== "object" || typeof member.userId !== "string" || member.userId === "") return null;
+    return { userId: member.userId, ...(typeof member.path === "string" && member.path !== "" ? { path: member.path } : {}) };
+  };
+  const memberUnavailable = (message = "the workspace object could not judge this save yet") => Object.assign(new Error(message), { code: "MEMBER_EDIT_UNAVAILABLE" });
+  const memberRefused = (message = 'This action requires the "editor" role or higher.') => Object.assign(new Error(message), { code: "INSUFFICIENT_ROLE" });
+  const memberAnswerError = (answer) => {
+    if (answer?.code === "INSUFFICIENT_ROLE") return memberRefused(typeof answer.message === "string" && answer.message !== "" ? answer.message : undefined);
+    return memberUnavailable(typeof answer?.message === "string" && answer.message !== "" ? answer.message : undefined);
+  };
+  /** One fresh object answer on the grant right before a put the object cannot hold (`ws.access.edit`). */
+  const checkMemberDoor = async (member) => {
+    if (typeof member.path !== "string" || member.path === "") throw memberUnavailable();
+    if (typeof client.grants?.memberEdit !== "function") throw memberUnavailable();
+    let verdict;
+    try {
+      verdict = await client.grants.memberEdit({ userId: member.userId, path: member.path });
+    } catch {
+      throw memberUnavailable();
+    }
+    if (verdict?.unavailable === true) throw memberUnavailable();
+    if (verdict?.edit !== true) throw memberRefused();
   };
 
   for (const method of ["get", "head"]) {
@@ -260,13 +285,54 @@ export function withWorkspaceRouting(store, { workspaceId, client = null, known 
   if (typeof store.put === "function") {
     wrapped.put = async (key, value, options = {}) => {
       const routed = await sides(key);
-      if (routed === null) return await store.put(key, value, options);
+      const member = memberEditOf(options);
+      // A malformed member save never falls back to an ordinary put: fail closed, retryable.
+      if (options?.memberEdit !== undefined && options?.memberEdit !== null && member === null) throw memberUnavailable();
+      if (routed === null) {
+        // A key the bucket holds (a sheet's `files/<id>.csv` in production): the object cannot write it, so ask the
+        // object again for the grant right before the put; a revoked or narrowed grant writes nothing.
+        if (member === null) return await store.put(key, value, options);
+        await checkMemberDoor(member);
+        const { memberEdit: _memberEdit, ...clean } = options;
+        return await store.put(key, value, clean);
+      }
       const bytes = value instanceof Uint8Array || typeof value === "string" ? value : new Uint8Array(await new Response(value).arrayBuffer());
       const who = writer();
       // The saver rides on note writes: an object key under `notes/`, or a key whose name ends in `.md` as written (a bare `.md`
       // name too). `isNotePath` also takes `.MD`, which the earlier `endsWith` check did not, so the written ending is kept.
       const putOptions = who?.userId && typeof key === "string" && (key.startsWith("notes/") || ((isNotePath(key) || key.slice(key.lastIndexOf("/") + 1) === ".md") && key.slice(-3) === ".md")) ? { ...options, saver: who.userId } : options;
-      const written = await routed.primary.put(key, bytes, putOptions);
+      let written;
+      if (member !== null && routed.primary === object) {
+        // A member's sheet save: the object re-checks the edit grant and narrowing marks in the same call as its
+        // conditional put (`ws.file.memberPut`, `memberFilePut.js`), so a grant changed after the door answered lands
+        // nothing. A refused save never falls back to the gateway's engine or the bucket alone.
+        if (typeof value !== "string" || typeof member.path !== "string" || member.path === "") throw memberUnavailable();
+        if (typeof client.memberFilePut !== "function") throw memberUnavailable();
+        let answer;
+        try {
+          answer = await client.memberFilePut({
+            path: member.path,
+            key,
+            text: value,
+            expectedEtag: options?.onlyIf?.etagMatches,
+            memberEdit: { userId: member.userId },
+            ...(typeof putOptions?.saver === "string" && putOptions.saver !== "" ? { saver: putOptions.saver } : {}),
+            ...(putOptions?.own === true ? { own: true } : {}),
+          });
+        } catch (error) {
+          if (error?.code === "MEMBER_EDIT_UNAVAILABLE" || error?.code === "INSUFFICIENT_ROLE") throw error;
+          throw memberUnavailable();
+        }
+        if (answer?.served !== true) throw memberAnswerError(answer);
+        written = answer.written ?? null;
+      } else if (member !== null) {
+        // Any other primary (dual home): ask the object just before the put, and never pass memberEdit down.
+        await checkMemberDoor(member);
+        const { memberEdit: _memberEdit, ...clean } = putOptions;
+        written = await routed.primary.put(key, bytes, clean);
+      } else {
+        written = await routed.primary.put(key, bytes, putOptions);
+      }
       if (written !== null) {
         // A save's `beforePut` may rewrite what is stored (a note's links as it is decrypted): mirror and prune the
         // bytes that actually landed, not the caller's original text. If those bytes cannot be read back, mirror

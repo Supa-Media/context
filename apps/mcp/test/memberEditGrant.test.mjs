@@ -122,11 +122,14 @@ test("group and address edit grants match only through a known fact; an unknown 
   assert.equal(email.members.rowGrants.mayEdit(email.members.member(EDITOR), "plans/other.md"), false);
 });
 
-test("no access set or an unsettled rule set answers no", () => {
+test("no access set or an unsettled rule set answers no, and the door says it cannot tell yet", async () => {
   const none = fixture({ set: null });
   assert.equal(none.members.rowGrants.mayEdit(none.members.member(MEMBER), "clients/note.md"), false);
+  assert.deepEqual(await none.call("ws.access.edit", { userId: MEMBER, path: "clients/note.md" }), { status: 200, body: { edit: false, unavailable: true } });
   const unsettled = fixture({ parity: false });
   assert.equal(unsettled.members.rowGrants.mayEdit(unsettled.members.member(MEMBER), "clients/note.md"), false);
+  assert.deepEqual(await unsettled.call("ws.access.edit", { userId: MEMBER, path: "clients/note.md" }), { status: 200, body: { edit: false, unavailable: true } });
+  assert.deepEqual(unsettled.members.rowGrants.editVerdict(unsettled.members.member(MEMBER), "clients/note.md"), { edit: false, unavailable: true });
 });
 
 test("ws.access.edit answers through the object's door, refuses non-object homes, and refuses another workspace", async () => {
@@ -166,7 +169,7 @@ test("ws.access.edit waits for an open narrowing mark before judging the grant",
   at.store.marks = { behind: () => (checks += 1) < 3 };
   assert.deepEqual(await at.call("ws.access.edit", { userId: MEMBER, path: "clients/note.md" }), { status: 200, body: { edit: true } });
   assert.ok(checks >= 3, `the op did not wait on the mark: ${checks}`);
-  // Still open after the wait: fail closed.
+  // Still open after the wait: the object cannot tell yet, never a terminal refusal.
   at.store.marks = { behind: () => true };
-  assert.deepEqual(await at.call("ws.access.edit", { userId: MEMBER, path: "clients/note.md" }), { status: 200, body: { edit: false } });
+  assert.deepEqual(await at.call("ws.access.edit", { userId: MEMBER, path: "clients/note.md" }), { status: 200, body: { edit: false, unavailable: true } });
 });

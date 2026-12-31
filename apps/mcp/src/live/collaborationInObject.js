@@ -77,6 +77,7 @@ export async function replaceLiveText(store, path, input) {
     }
   }
   // A member's save is only judged by the object that holds the grant; never run it through the gateway's engine.
-  if (input.memberEdit !== undefined) throw refusal({ code: "STORAGE_WRITE_FAILED", message: "the workspace object did not judge this save" });
+  // Not served means the object could not judge yet (not held, a row moved): retryable, never a terminal refusal.
+  if (input.memberEdit !== undefined) throw refusal({ code: "MEMBER_EDIT_UNAVAILABLE", message: "the workspace object did not judge this save" });
   return await replaceText(store, path, input);
 }
