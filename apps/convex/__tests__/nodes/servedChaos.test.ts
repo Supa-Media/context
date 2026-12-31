@@ -3,10 +3,9 @@
  *
  * On a served workspace the app's score is counted at read time from the
  * tree's keys, with only the per-note extras a key
- * cannot carry (long notes, contact reviews) read from the Convex facts. It
+ * cannot carry (long notes, contact reviews) read from the workspace object. It
  * must answer exactly what reading those extras straight from the bucket
- * answers, at both clearances. Until the facts have read every note there is no score: the search
- * database's own numbers it once fell back to left in phase 7.
+ * answers, at both clearances. Where the object does not answer there is no score.
  *
  * Sabotage-checked: answering a member from every key (not the team-visible
  * ones) fails the team case; dropping the `present` check lists a deleted long note.
@@ -21,12 +20,12 @@ import { nodesPagedStore, type NodePage } from "../../functions/lib/nodes/manife
 import { privacyMirrorOf } from "../privacyMirrorOf.helpers";
 import { compareKeys } from "../../functions/lib/nodes/table";
 import type { NodeRow } from "../../functions/lib/nodes/table";
-import { chaosExtraOf } from "../../functions/lib/nodes/facts";
-import { factsOf } from "../../functions/lib/nodes/factFill";
+import { chaosExtraOf } from "../../../mcp/src/tree/chaosExtra.js";
+import { objectChaosSource } from "../../functions/lib/nodes/objectFacts";
+import { factsFrom, factsOfText, standInRows } from "../factsStandIn.helpers";
 import { memoryStore, type MemoryStore } from "../storeStub.helpers";
-import { factChaosSource } from "../../functions/lib/nodes/factSources";
 import { internal } from "../../_generated/api";
-import { factCtx, fillAll, observeBucket, tester, workspace as convexWorkspace } from "./facts.helpers";
+import { factCtx, observeBucket, tester, workspace as convexWorkspace } from "./facts.helpers";
 import { renderPrivacyManifest, setFolderVisibility } from "../seededRules.helpers";
 
 type Bucket = MemoryStore & FileStore;
@@ -57,20 +56,21 @@ async function bucketSource(store: Bucket): Promise<ChaosSource> {
   for (const { key } of listing.objects as { key: string }[]) {
     if (!key.endsWith(".md")) continue;
     const object = await store.get(key);
-    const extra = object ? chaosExtraOf(key, factsOf(key, await object.text()).props) : null;
+    const extra = object ? chaosExtraOf(key, factsOfText(key, await object.text()).props) : null;
     if (extra !== null) extras.set(key, extra);
   }
   return { extras: async () => extras, weekAgo: async () => null };
 }
 
-/** The Convex tree mirroring `bucket`, its facts filled. */
+/** The Convex tree mirroring `bucket`, its notes' facts read from it. */
 async function withFacts(bucket: Bucket, slug: string) {
   const t = tester();
   const ws = await convexWorkspace(t, slug);
   await observeBucket(t, ws, bucket);
-  await fillAll(t, ws, bucket);
+  factsFrom(ws, bucket);
   const { ctx } = factCtx(t);
-  return { t, ws, source: () => factChaosSource(ctx, ws) };
+  const rows = await standInRows(ctx, ws);
+  return { t, ws, source: () => objectChaosSource(ctx, ws, rows) };
 }
 
 async function servedOf(bucket: Bucket) {
@@ -86,7 +86,7 @@ async function servedOf(bucket: Bucket) {
 }
 
 describe("chaos counted from the tree's rows", () => {
-  test("the Convex facts answer what the bucket's own notes say, for the owner and a team member", async () => {
+  test("the object's facts answer what the bucket's own notes say, for the owner and a team member", async () => {
     const bucket = await workspace();
     const { source } = await withFacts(bucket, "chaos");
     const oracle = await bucketSource(bucket);
@@ -117,18 +117,22 @@ describe("chaos counted from the tree's rows", () => {
   test("a long note gone from the tree is not listed", async () => {
     const bucket = await workspace();
     const { source } = await withFacts(bucket, "gone");
+    // The object's answer from before the delete: the listing decides what is there.
+    const extras = await source().extras();
+    expect([...extras!.keys()]).toContain("2-areas/payroll/ledger-history.md");
+    const kept = { ...source(), extras: async () => extras };
     await bucket.delete("2-areas/payroll/ledger-history.md");
-    const answer = (await liveChaosScoreOf(await servedOf(bucket), source(), {}, OWNER))!;
+    const answer = (await liveChaosScoreOf(await servedOf(bucket), kept, {}, OWNER))!;
     expect(answer.longNotes.map((note) => note.path)).not.toContain("2-areas/payroll/ledger-history.md");
   });
 
-  test("nothing from the Convex facts until they have read every note", async () => {
+  test("nothing where the object does not answer", async () => {
     const bucket = await workspace();
     const t = tester();
     const ws = await convexWorkspace(t, "unread");
     await observeBucket(t, ws, bucket);
     const { ctx } = factCtx(t);
-    expect(await liveChaosScoreOf(await servedOf(bucket), factChaosSource(ctx, ws), {}, OWNER)).toBeNull();
+    expect(await liveChaosScoreOf(await servedOf(bucket), objectChaosSource(ctx, ws, null), {}, OWNER)).toBeNull();
   });
 
   test("history starts in Convex: today is recorded, and a week ago is read back from the recorded days", async () => {

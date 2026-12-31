@@ -211,6 +211,8 @@ export function workspaceClient(env, workspaceId, slug = null) {
     // The Trash page's list (`trashList.js`): each trashed thing this reader may see, judged as a listing is.
     trash: {
       list: async ({ scope, groups = [], audience = "member", userId = null, seatRun = false }) => await ask("ws.trash.list", { scope, groups, audience, ...(userId ? { userId } : {}), ...(seatRun === true ? { seatRun: true } : {}) }),
+      // Where the note once at `path` went (`trashedPlace`).
+      place: async (/** @type {{path: string, scope: string, groups?: string[], audience?: string, userId?: string | null}} */ { path, scope, groups = [], audience = "member", userId = null }) => await ask("ws.trash.list", { path, scope, groups, audience, ...(userId ? { userId } : {}) }),
       // The stamp folder the daily emptying erases next (`dueStampFolder`), for the control plane once its copy has stopped.
       due: async () => await ask("ws.trash.due", {}),
     },
@@ -332,7 +334,7 @@ export function workspaceClient(env, workspaceId, slug = null) {
       expire: async () => await ask("ws.links.expire"),
     },
     // An area's routines and its bots' week (`workspaceStore/routinesWatch.js`), at a reader's clearance.
-    botsState: async ({ scope, groups = [], audience = "member", userId = null, seatRun = false, scorecards = false, feedback = false }) => await ask("ws.bots.state", { scope, groups, audience, ...(userId ? { userId } : {}), ...(seatRun === true ? { seatRun: true } : {}), ...(scorecards === true ? { scorecards: true } : {}), ...(feedback === true ? { feedback: true } : {}) }),
+    botsState: async ({ scope, groups = [], audience = "member", userId = null, seatRun = false, scorecards = false, feedback = false, stops = false }) => await ask("ws.bots.state", { scope, groups, audience, ...(userId ? { userId } : {}), ...(seatRun === true ? { seatRun: true } : {}), ...(scorecards === true ? { scorecards: true } : {}), ...(feedback === true ? { feedback: true } : {}), ...(stops === true ? { stops: true } : {}) }),
     // The live office (`workspaceStore/orgLive.js`): positions, obligations, bot status and recent mail, at a reader's
     // clearance; with `from` and `to`, a past window to replay.
     // Each bot's obligations over 24h or 7d (`workspaceStore/obligationLog.js`, SUPA-255), at a reader's clearance.

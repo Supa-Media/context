@@ -26,6 +26,7 @@ import { acceptWait, unansweredEnd } from "./acceptWait.js";
 import { negotiateHealth } from "./machineHealth.js";
 import { pausesWhole } from "./machineRoom.js";
 import { rulesOf } from "./machines.js";
+import { hostKey } from "./machineHost.js";
 import { checkKey, delivered, failures, progress, runnerAnswers, skipped } from "./nodeRuns.js";
 
 const { PROTOCOL_VERSION, parseRunnerFrame, helloSigningText } = protocol;
@@ -334,6 +335,10 @@ export function machineSockets(state, sql, machines, deps = {}) {
         machines.install(machineId, { id: held.id, tool: held.tool, state: message.state, step: message.step, percent: message.percent, version: message.version, error: message.error });
         return;
       }
+      case "hosted":
+        // To whoever asked, while they still wait; an answer nobody waits for is dropped, and none is kept.
+        answers.give(hostKey(machineId, message.askId), message);
+        return;
       default:
         close(ws, CLOSE_PROTOCOL, "unknown frame");
     }

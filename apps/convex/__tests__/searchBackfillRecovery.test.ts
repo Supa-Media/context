@@ -77,7 +77,7 @@ describe("a projection that fails on a blip", () => {
     d1.fail = "RATE_LIMITED";
     // The census is the tree's names (`keyedCensus.test.ts`): the tree copies the notes first.
     await copyTree(t, workspaceId);
-    // The copy leaves its own follow-up jobs (`nodesParity`, `nodesFactFill`) pending
+    // The copy leaves its own follow-up jobs (`nodesParity`) pending
     // behind a zero-delay timer, and they are `runFileOperation` too. Asserting on the
     // queue before the event loop has run them counts them, so the assertion passed or
     // failed by how fast the machine was. Run them to completion first.

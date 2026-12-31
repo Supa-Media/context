@@ -34,6 +34,8 @@ import { setEditorName } from "../editorName";
 import { setNoteUx } from "../noteUx";
 import { listHost, type ListHostRef, type ListNote, type ListSource, type PropertyValue } from "../listBlock/model";
 import type { NoteLinkRef } from "../noteLinks";
+import { guestCarets, wireCarets } from "./carets";
+import { setRemoteCarets } from "../../presence/remoteCarets";
 import { threadOpener } from "./openThread";
 import { PROTOCOL_VERSION, type ToGuest, type ToHost } from "./protocol";
 import { sidewaysTouch } from "./sidewaysTouch";
@@ -117,6 +119,7 @@ export function guestExtras(post: (message: ToHost) => void, links: NoteLinkRef)
       noteTranscript(),
       listHost.of(lists),
       threads.extension,
+      guestCarets(post),
       sidewaysTouch(() => post({ v: PROTOCOL_VERSION, type: "sideways" })),
     ],
     documentReplaced: () => {
@@ -143,6 +146,9 @@ export function guestExtras(post: (message: ToHost) => void, links: NoteLinkRef)
           return true;
         case "thread":
           threads.want(message.thread, view);
+          return true;
+        case "carets":
+          view.dispatch({ effects: setRemoteCarets.of(wireCarets(message.members)) });
           return true;
         case "note-ux":
           setNoteUx(message.on === true);

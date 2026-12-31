@@ -29,8 +29,9 @@ export const projectFacts = Object.freeze({
     const root = () => jobs().projects ?? "projects";
     // Each lifecycle sheet's steps at the version handed over, for the Projects List.
     const sheets = projectSheets({ db, isSealed });
+    const own = projectIndex({ db, sheets, root });
     return {
-      index: projectIndex({ db, sheets, root }),
+      index: own,
       sources: { sheets },
       serve(index) {
         const table = projectRows({ db, index, sheets, root });
@@ -49,6 +50,8 @@ export const projectFacts = Object.freeze({
           projectSheetSaved: sheets.saved,
           // Where its sheets are read from: the row index, or null for what `projectSheetSaved` kept.
           projectSheetRows: sheets.readRows,
+          // Where a project's next due step is read from (`stepsAnswered.js`).
+          projectStepsFrom: own.readSteps,
           // The sheets behind, for a check-in's sweep, and the row changes that flag it.
           projectSheetStale: sheets.stale,
           projectSheetsChanged: sheets.treeChanged,

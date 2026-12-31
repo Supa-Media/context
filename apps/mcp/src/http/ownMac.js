@@ -9,6 +9,7 @@ import { changesNotes, MAC_ASLEEP, MAC_OLD, MAC_UNCERTAIN } from "../workspaceSt
 import { readsAsMember } from "../store/objectLookup.js";
 import { MACHINE_RUN_CLIENT_ID } from "../tools/machineRun.js";
 import { StorageUnavailable } from "../store/factory.js";
+import { announceLocalNote } from "../live/presence.js";
 import { json } from "./responses.js";
 
 const reply = (value, status) => json(value, status, { "Cache-Control": "no-store" });
@@ -70,6 +71,8 @@ export function readerOf(session, workspaceId) {
 /** What an owner asks the workspace itself rather than the Mac: who a place is open to, sharing it, and that the Mac's own window changed something. */
 const SHARING = { access: { scope: SCOPE_READ, fields: ({ ids }) => ({ ids }) }, share: { scope: SCOPE_WRITE, fields: ({ op: _op, ...change }) => change }, touched: { scope: SCOPE_WRITE, fields: ({ kind }) => ({ kind }) } };
 
+const noteIdIn = (value) => typeof value === "string" && value.length > 0 && value.length <= 256;
+
 /** Runs one command on the Mac as the person who asked. Answers `{result}`, or an error the relay named. */
 export async function askOwnMac(env, session, workspaceId, command) {
   const forbidden = () => reply({ error: "forbidden" }, 403);
@@ -81,10 +84,40 @@ export async function askOwnMac(env, session, workspaceId, command) {
   if (sharing !== null) {
     // From the app alone, where a person sees who it is they are letting in.
     if (own === null || session.actorClientId !== "context_console" || !scopes.includes(sharing.scope)) return forbidden();
+    // Typed in the Mac's own window, which saves on its own disk: whoever else has the note open is told here.
+    if (command.op === "touched" && command.kind === "typed") {
+      const { id, document: documentId, etag } = command;
+      if (![id, documentId, etag].every(noteIdIn)) return reply({ error: "invalid_request" }, 400);
+      await announceLocalNote(env, workspaceId, id, { documentId, etag });
+      return reply({ result: null });
+    }
+    // Saved there by something that types in no shared document.
+    if (command.op === "touched" && noteIdIn(command.id)) await announceLocalNote(env, workspaceId, command.id);
     return await forward(env, own, command.op, { command: sharing.fields(command) });
   }
   if (changesNotes(command) && !scopes.includes(SCOPE_WRITE)) return forbidden();
-  return await forward(env, own ?? { workspace: workspaceId, actor: session.actorUserId }, "ask", { command, reader });
+  const answer = await forward(env, own ?? { workspace: workspaceId, actor: session.actorUserId }, "ask", { command, reader });
+  if (command?.op === "save" && (answer.ok || answer.status === 504)) await announceLocalNote(env, workspaceId, command.id);
+  return answer;
+}
+
+/**
+ * The gateway's own question about a note people type in together (`live/localTyping.js`), as the person it is for.
+ * Never what a caller sent: the record in it is made here, so no client may send one.
+ */
+export async function askTogether(env, session, workspaceId, command) {
+  const own = ownIdentity(session, workspaceId);
+  const reader = readerOf(session, workspaceId);
+  const scopes = session.grantScopes ?? [];
+  if ((own === null && reader === null) || !scopes.includes(SCOPE_READ)) return reply({ error: "forbidden" }, 403);
+  if (command.markdown !== undefined && !scopes.includes(SCOPE_WRITE)) return reply({ error: "forbidden" }, 403);
+  return await forward(env, own ?? { workspace: workspaceId, actor: session.actorUserId }, "ask", { command, reader, together: true });
+}
+
+/** Whether that computer lets somebody else, known by their live grant, read the note `command` names. */
+export async function macSaid(env, workspaceId, { userId, reader }, command) {
+  if (!validId(userId) || !readsAsMember(reader.names)) return false;
+  return (await forward(env, { workspace: workspaceId, actor: userId }, "ask", { command, reader, together: true })).ok;
 }
 
 /**

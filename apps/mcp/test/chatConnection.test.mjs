@@ -3,7 +3,8 @@
 // tokens stand side by side; and nothing is kept that a chat may not hold.
 //
 // Sabotage, each confirmed to fail here: the person's own `reach` read for a chat; the row keyed by its grant; `paused`
-// not asked; the sixteen minutes, the one home, the names elsewhere or the readers not checked; a chat put again not taking.
+// not asked; the sixteen minutes, the one home, the names elsewhere or the readers not checked; a chat put again not taking; an
+// end told again leaving the clock of the first.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
@@ -97,6 +98,16 @@ test("a chat put again under the same token is read anew, and one put ended read
   assert.equal(sessionFor(people, "a".repeat(64)), null);
   people.put("connections", [row("a", { at: 2 })]);
   assert.equal(sessionFor(people, "a".repeat(64)), null, "an older word");
+});
+
+test("a start still on its way never undoes a stop told after it, however often the turn was ended before", () => {
+  const people = ada();
+  people.put("connections", [row("a", { at: 1 })]);
+  assert.deepEqual([people.revoke(row("a").grantId, 2), people.revoke(row("a").grantId, 10), people.revoke(row("a").grantId, 4)], [{ revoked: true }, { revoked: true }, { revoked: true }]);
+  people.put("connections", [row("a", { at: 5 })]);
+  assert.equal(sessionFor(people, "a".repeat(64)), null);
+  people.put("connections", [row("a", { at: 11 })]);
+  assert.notEqual(sessionFor(people, "a".repeat(64)), null, "started again after the last stop");
 });
 
 test("a chat that works on one workspace keeps it, with its setup row", () => {

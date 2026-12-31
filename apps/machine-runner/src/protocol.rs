@@ -4,12 +4,14 @@
 //! The schema is the only definition. These types follow it field for field,
 //! closed like it (`deny_unknown_fields`), and `tests/protocol_schema.rs`
 //! reads and re-writes every example in `machineProtocol.examples.json` and
-//! checks every message the schema names has a type here, so the two cannot
-//! drift without a failing test.
+//! checks every message the schema names has a type here.
 //!
 //! Nothing the gateway can send runs a command: an assignment's brief is words
 //! for the agent, and every assignment is checked against the local rules
 //! (`rules.rs`) before anything starts.
+
+mod hosting;
+pub use hosting::{Host, HostOp, Hosted};
 
 use serde::{Deserialize, Serialize};
 
@@ -167,6 +169,9 @@ pub struct MachineFacts {
     /// The tools this runner can install from the app (`install`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub install: Option<Vec<Tool>>,
+    /// This runner can keep a workspace's notes on its computer (`host`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hosts: Option<bool>,
     /// This runner takes an assignment's `settings`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub run_settings: Option<bool>,
@@ -683,6 +688,7 @@ pub enum ServerMsg {
     CheckRun(CheckRun),
     SignIn(SignIn),
     Install(Install),
+    Host(Host),
     Goodbye(Goodbye),
 }
 
@@ -917,6 +923,7 @@ pub enum RunnerMsg {
     Status(Status),
     SignInState(SignInState),
     InstallState(InstallState),
+    Hosted(Hosted),
     Delivered(Delivered),
     RunState(RunState),
 }

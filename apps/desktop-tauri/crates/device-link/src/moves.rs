@@ -377,6 +377,8 @@ impl<D: Door> Run<'_, D> {
             return match settled {
                 Err(why) if self.device(|d| d.asked(self.id))?.is_some() => Err(why),
                 Err(_) => Ok(at("copying", 0, 0)),
+                // An older switch the other way is finished, and the one asked for now is only starting.
+                Ok(_) if (way == "mac") != matches!(s.to, To::Mac) => Ok(at("copying", 0, 0)),
                 done => done,
             };
         }
@@ -530,6 +532,11 @@ impl<D: Door> Run<'_, D> {
     /// about what happened, so the question stays open.
     async fn commit(&self, approval: &str, first: bool) -> Result<Value, Stop> {
         let server = self.server()?;
+        // Heard already, and cut off while the copy was being made the workspace: nothing is left to ask.
+        if let Some((name, slug)) = self.device(|d| d.heard(self.id))? {
+            self.device(|d| d.publish(self.id, &server, &name, &slug))?;
+            return Ok(json!({"step":"done"}));
+        }
         let whole = self.device(|d| {
             d.ask_arriving(self.id, true)?;
             Ok(digest(d.moving(self.id)?.inventory(false)?.iter(), true))

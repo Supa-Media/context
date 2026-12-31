@@ -21,8 +21,8 @@
  * carrying the heading — the note's own first line of prose, which says more
  * than the file name beside it.
  *
- * So the title is asked the same question the read is, off the same rules
- * mirror the share-link mint uses (`nodes.teamShareable`): `team` scope with
+ * So the title is asked the same question the read is, off the rules
+ * mirror: `team` scope with
  * no granted names, which is how `readThroughShare` opens it. No rules, an
  * unparsable manifest or a narrowed note each give no title rather than a
  * stale one. The row itself still stands — only its title is withheld — so

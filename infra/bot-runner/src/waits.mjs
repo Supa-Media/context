@@ -141,11 +141,15 @@ async function deployOf(repo, { merge, mergedAt }, workflowsOf, runsOf, github) 
   if (full === undefined) return null;
   let fullRuns;
   try { fullRuns = await runsOf(repo, full.id, "&branch=main"); } catch { return null; }
+  // Every one of them, not the newest alone: two can go at once, and the older may still pass and deploy the merge.
+  let red = 0;
   for (const run of fullRuns) {
+    if (red >= MAX_COMPARED) break;
     if (run.conclusion === "cancelled" || Date.parse(run.created_at) < mergedAt - 60_000 || !(await has(run))) continue;
-    return run.status === "completed" && !good(run.conclusion) ? "failed" : null;
+    if (run.status !== "completed" || good(run.conclusion)) return null;
+    red += 1;
   }
-  return null;
+  return red > 0 ? "failed" : null;
 }
 
 const byRepo = (name) => name.split("#")[0];

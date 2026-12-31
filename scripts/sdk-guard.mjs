@@ -36,11 +36,13 @@ export const sdkBindings = [
   { ...queryNotes, client: ["apps/mobile/features/offline/gatewayFolderNotes.ts", "queryNotes", "call"] },
   ...["readNote", "readNotes"].map(symbol => ({ ...sdk[symbol], client: [consoleRoot + "files/gatewayNoteRead.ts", symbol, "call"] })),
   ...["botKey", "botEnvironmentStatus", "botEnvironmentDisconnect", "botEnvironmentOpenRouterShare", "botLoginsStatus", "botLoginsApprove", "botLoginsWithdraw", "botRestart"].map(symbol => ({ ...sdk[symbol], client: [botClient, symbol, "call"] })),
+  { ...sdk.hostOnServer, client: [consoleRoot + "storage/serverDoor.ts", "hostOnServer", "call"] },
   ...["mailLater", "mailArchive", "mailBringBack"].map(symbol => ({ ...sdk[symbol], client: [consoleRoot + "agentMail/live/liveApi.ts", symbol, "call"] })),
 ];
 // Reads only an app's screens ask for (`agent` in its manifest), and the file that asks.
 export const appReads = {
   "app:projects.unreached": consoleRoot + "files/folderPage/appHost/unreachedSteps.ts",
+  "app:areas.stopping": consoleRoot + "plugins/routineStops.ts",
 };
 export const declaredReads = new Map(bundledApps.flatMap(({ manifest }) => manifest.actions.filter(action => action.agent)
   .map(action => [appReadName(manifest.id, action.id), { app: manifest.id, action: action.id, agent: action.agent }])));

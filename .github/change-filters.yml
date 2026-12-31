@@ -154,6 +154,7 @@ convex:
   - 'apps/mcp/src/forms/**'
   - 'apps/mcp/src/forwarding.js'
   - 'apps/mcp/src/history/**'
+  - 'apps/mcp/src/hostScope.js'
   - 'apps/mcp/src/http/**'
   - 'apps/mcp/src/ingestion/inbox.js'
   - 'apps/mcp/src/labSandbox/**'

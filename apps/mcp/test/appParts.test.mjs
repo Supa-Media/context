@@ -47,3 +47,11 @@ test("with no Areas, a bot is still told its place and the other bots, and nobod
   assert.equal(await WITHOUT_AREAS.areaSeatsSection(), "");
   assert.equal((await WITHOUT_AREAS.areaAnswer()).isError, true);
 });
+
+test("with no Areas, a bot whose card is inside an Areas folder by another name is still on the roster", async () => {
+  const { store } = await world({ "areas/about.md": "# Not it\n", "organization/areas/bots/ledger/about.md": BOTS["bots/ledger/about.md"] });
+  const facts = store.treeFacts?.bind(store);
+  store.treeFacts = async (ask) => (ask?.ask === "jobs" ? { served: true, roots: ["areas", "organization"], jobs: { areas: "organization/areas" } } : (await facts?.(ask)) ?? null);
+  const at = [store, "private", [...RULES, { prefix: "organization", vis: "team" }], new PrivacyOverrides()];
+  assert.match(said(await WITHOUT_AREAS.rosterAnswer(...at, ORG)), /- Ledger \(@nora's\)/);
+});

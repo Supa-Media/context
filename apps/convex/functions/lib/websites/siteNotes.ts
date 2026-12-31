@@ -1,9 +1,9 @@
 /**
  * Which notes a website may publish, whose names it may show and where its folder is, for an action.
  *
- * Where a workspace's notes live in its object, the object answers: Convex's rows and rules of such a workspace
+ * The workspace object answers: Convex's rows and rules of such a workspace
  * stopped on Dec 26 2026 (`copyStale`), so a page made since then had no row and was never published, and one made
- * private since then still read as published. Anywhere else Convex's queries answer, as before. An object that does
+ * private since then still read as published. An object that does
  * not answer is `null`, never the old rows; every caller already treats that as "can't tell".
  */
 
@@ -12,6 +12,7 @@ import { internal } from "../../../_generated/api";
 import type { Id } from "../../../_generated/dataModel";
 import type { ActionCtx } from "../../../_generated/server";
 import type { Clearance } from "../clearance";
+import { onObject } from "../workspaceObjects/home";
 import { objectCarry } from "../filesFns/jobLens";
 import { isEncryptedNote } from "../noteEncryption";
 import { PROPS_AT_PATHS } from "../nodes/facts";
@@ -23,7 +24,7 @@ import { objectDoor } from "../rowWatch/objectDoor";
 import { consoleWorkspaceClient } from "../workspaceObjects/door";
 import { namesWebsite, realSitePath } from "./siteRoot";
 
-/** One note the publication clearance may see (`nodeFacts.publishedRows`). */
+/** One note the publication clearance may see. */
 export type PublishedRow = {
   path: string;
   /** Where the note is now: `path` itself, or under the site's folder for a `website/` path. */
@@ -40,11 +41,6 @@ export type PublishedRow = {
 type HeldNote = { path: string; at: string; etag: string | null; uploaded: number | null };
 type IndexKeys = { served?: boolean; behind?: boolean; rows?: Array<{ path: string; found: boolean; kind?: string; etag?: string | null; uploaded?: number | null }> };
 type PropsAnswer = { served?: boolean; props?: Array<{ path: string; version: string | null; sealed: boolean; props: string | null }> };
-
-/** Whether the workspace's notes live in its object. A failed query throws: no reader may guess the old rows are current. */
-export async function onObject(ctx: ActionCtx, workspaceId: Id<"workspaces">): Promise<boolean> {
-  return (await ctx.runQuery(internal.functions.workspaceObjectsRows.homeOf, { workspaceId })) === "object";
-}
 
 /** The folder doing the website's job, by the object's word on which folder does each job. */
 async function rootInObject(ctx: ActionCtx, workspaceId: Id<"workspaces">): Promise<string> {
@@ -87,7 +83,7 @@ async function heldNotes(
   });
 }
 
-/** `nodeFacts.publishedRows` for a workspace wherever its notes live; `null` where nobody can say. At most `PROPS_AT_PATHS` paths. */
+/** The published notes among `paths`, from the workspace object; `null` where nobody can say. At most `PROPS_AT_PATHS` paths. */
 export async function publishedNotes(
   ctx: ActionCtx,
   workspaceId: Id<"workspaces">,
@@ -95,9 +91,7 @@ export async function publishedNotes(
 ): Promise<PublishedRow[] | null> {
   if (paths.length > PROPS_AT_PATHS) throw new Error("nodes.props_at_too_many");
   try {
-    if (!(await onObject(ctx, workspaceId))) {
-      return await ctx.runQuery(internal.functions.nodeFacts.publishedRows, { workspaceId, paths: [...paths] });
-    }
+    if (!(await onObject(ctx, workspaceId))) return null;
     const held = await heldNotes(ctx, workspaceId, paths, { scope: "team", names: new Set() });
     if (held.length === 0) return [];
     const client = consoleWorkspaceClient(ctx, workspaceId, { caller: "website" });
@@ -162,7 +156,7 @@ async function judgedNote<Answer>(
     const [inObject, bound, root, authority, answer] = await Promise.all([
       onObject(ctx, workspaceId),
       ctx.runQuery(internal.functions.nodes.bound, { workspaceId }),
-      objectCarry(ctx, workspaceId, [DEFAULT_WEBSITE_ROOT], client),
+      objectCarry(ctx, workspaceId, [DEFAULT_WEBSITE_ROOT], async () => async (request) => (await client.factRows(request)) as Record<string, unknown>),
       storePrivacyAuthority(ctx, workspaceId),
       ask(client),
     ]);
@@ -211,7 +205,7 @@ export async function siteNoteNow(
   return { kind: "file", text: current.text, etag, encrypted: isEncryptedNote(markdown.text) };
 }
 
-/** `nodeFacts.visibleNotes` for a workspace wherever its notes live; `null` where nobody can say. */
+/** The notes among `paths` this clearance may see, from the workspace object; `null` where nobody can say. */
 export async function visibleSiteNotes(
   ctx: ActionCtx,
   workspaceId: Id<"workspaces">,
@@ -220,14 +214,7 @@ export async function visibleSiteNotes(
 ): Promise<string[] | null> {
   if (paths.length > PROPS_AT_PATHS) throw new Error("nodes.props_at_too_many");
   try {
-    if (!(await onObject(ctx, workspaceId))) {
-      return await ctx.runQuery(internal.functions.nodeFacts.visibleNotes, {
-        workspaceId,
-        paths: [...paths],
-        scope: clearance.scope,
-        names: [...clearance.names],
-      });
-    }
+    if (!(await onObject(ctx, workspaceId))) return null;
     return (await heldNotes(ctx, workspaceId, paths, clearance)).map(({ path }) => path);
   } catch {
     return null;

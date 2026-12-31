@@ -52,7 +52,7 @@ export const CONVEX_ONLY_CLIENTS: ReadonlySet<string> = new Set([
   "context_housekeeping",
 ]);
 
-/** The ones no object ever holds: Convex decides a texting grant's checks (a paused phone, a group chat's co-viewers). */
+/** The grants no object ever holds: Convex decides their checks (a paused phone, who is in a group chat). A chat's tokens are put there one by one (`chatRows.ts`). */
 export const NEVER_HELD_CLIENTS: ReadonlySet<string> = new Set(["context_texts", "context_texts_group"]);
 
 /**

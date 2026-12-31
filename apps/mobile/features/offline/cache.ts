@@ -670,7 +670,7 @@ export async function sweep(
     if (parsed === null) continue;
     if (isOwnTyping(parsed.kind)) continue;
     // A setting, not a copy: it has no age (`downloadChoice.ts`).
-    if (parsed.kind === "download") continue;
+    if (parsed.kind === "download" || parsed.kind === "appsOff") continue;
 
     const record = decode<unknown>(await store.get(key));
     if (record === null || options.now - record.cachedAt > maxAge) {

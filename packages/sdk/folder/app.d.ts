@@ -154,7 +154,8 @@ export interface FolderAppViews<Page extends AppPage = AppPage, Places extends A
     useRows(items: readonly FolderItem[], source: FolderListSource | undefined): { readonly items: readonly FolderItem[]; readonly known: boolean; readonly held: ReadonlySet<string> };
     usePlaces(input: {
       readonly page: Page;
-      readonly view: "leads" | "areas";
+      /** The picked view's id; the app draws its own first one for any it doesn't know. */
+      readonly view: string;
       readonly items: readonly FolderItem[];
       readonly held: ReadonlySet<string>;
       readonly areaTitled: ((path: string) => string | null) | undefined;

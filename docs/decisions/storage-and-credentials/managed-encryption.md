@@ -125,7 +125,7 @@ is read again). Only then does the workspace become `encrypted`.
   `afterPlainWrites` once its plain writes land, which restarts the walk from
   the top unless the row is still `waiting` (`reseal.ts`). A workspace already
   left like that is repaired by staff's **Seal again** in admin › Search ›
-  Indexes, shown on the File tree box while the facts fill reports notes it
+  Indexes, shown while an indexer reports notes it
   cannot read as `unsealed` (`readFailure.js`). Not automatic on a refused
   read: encrypted-only reads refuse a plain object as possible tampering too,
   and serving it is a person's call. Audited as `managed_encryption.reseal`.

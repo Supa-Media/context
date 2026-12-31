@@ -95,14 +95,12 @@ export async function flipPage(
 
 /**
  * A row keyed by the flip: its bytes are the key's, its etag the key's version,
- * and the path version it had is kept in `keyedFrom`. A `parsed` read of the
- * path version is the same text, so it is rebased to the key's version.
+ * and the path version it had is kept in `keyedFrom`.
  */
 async function keyRow(ctx: MutationCtx, row: Doc<"nodes">, target: FlipTarget): Promise<void> {
   await ctx.db.patch(row._id, {
     storageKey: target.storageKey,
     etag: target.keyEtag,
     keyedFrom: { pathEtag: target.pathEtag, keyEtag: target.keyEtag },
-    ...(row.parsed === target.pathEtag ? { parsed: target.keyEtag } : {}),
   });
 }

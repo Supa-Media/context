@@ -5,7 +5,8 @@
 import { beforeEach, describe, expect, test } from "@jest/globals";
 import type { UsageAudience } from "@context/convex/functions/lib/adminFns/usageAnalyticsShape";
 import { axis, drawGraphs, graph } from "../features/admin/console/graph";
-import { visitSections } from "../features/admin/console/pages/visits";
+import { renderUsage } from "../features/admin/console/pages/Usage.web";
+import { hostedSection, visitSections } from "../features/admin/console/pages/visits";
 import { recordedSince, sourceRows, visitTimes } from "../features/admin/console/pages/visitsData";
 import { S } from "../features/admin/console/state";
 
@@ -160,5 +161,37 @@ describe("the graph", () => {
     expect(tip.hidden).toBe(false);
     document.body.dispatchEvent(new Event("pointerdown", { bubbles: true }));
     expect(tip.hidden).toBe(true);
+  });
+});
+
+describe("hosted sites", () => {
+  test("lists each site's visits and top page, escaped, and tells none from unknown", () => {
+    S.d = "30";
+    const html = hostedSection({ hosted: [{ site: "atlas", visits: 1240, topPage: "/<b>about" }] });
+    expect(html).toContain("@atlas");
+    expect(html).toContain("1,240");
+    expect(html).toContain("/&lt;b&gt;about");
+    expect(hostedSection({ hosted: [] })).toContain("No visits to hosted sites");
+    expect(hostedSection({ hosted: null })).toContain("could not be counted");
+    expect(hostedSection({})).toContain("could not be counted");
+    expect(hostedSection(undefined)).not.toContain("could not be counted");
+  });
+
+  test("shows on a phone what the third column shows on a computer", () => {
+    const html = hostedSection({ hosted: [{ site: "atlas", visits: 3, topPage: "/about" }] });
+    expect(html).toMatch(/<div class="sub ponly">Most opened: \/about<\/div>/);
+    expect(html).toMatch(/<td class="wrap hp"[^>]*>\/about<\/td>/);
+  });
+
+  test("says it is only the most visited when the list is full", () => {
+    const sites = (n: number) => Array.from({ length: n }, (_, i) => ({ site: `s${i}`, visits: 1, topPage: "/" }));
+    expect(hostedSection({ hosted: sites(3) })).not.toContain("most visited");
+    expect(hostedSection({ hosted: sites(25) })).toContain("The 25 most visited.");
+  });
+
+  test("is there when PostHog is off or failing", () => {
+    const hosted = [{ site: "atlas", visits: 3, topPage: "/about" }];
+    for (const analytics of [{ connected: false as const, hosted }, { connected: true as const, error: "timeout", hosted }])
+      expect(renderUsage({ analytics } as never)).toContain("@atlas");
   });
 });

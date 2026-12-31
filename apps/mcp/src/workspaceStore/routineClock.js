@@ -83,7 +83,9 @@ function propsOf(json) {
  *     `owns(folder)`, whether who holds `folder` is its to say;
  *     `holderOf(props, said, folder)`, `{bot, name, cap}` from the folder's `about.md` (its facts' JSON, and the properties
  *     in it): the bot, its mail name, and its share of its week there, null for no cap. Null when no bot holds it;
- *     `rescans()`, whether its folder is looked through again every few hours with nothing waiting.
+ *     `rescans()`, whether its folder is looked through again every few hours with nothing waiting;
+ *     and, for an app a workspace can turn off, `app`, its id, `isOn()`, and `onSince()`, when it was last turned on, or 0.
+ *     While it is off its routines are kept with their last run and none is sent; on again, none that fell due meanwhile is.
  *
  * @param {any} sql
  * @param {{rows: any, objects: any, facts: any, tell: (message: object) => any, work: any, sources: any[], arm: () => void, defer: (work: () => void) => void, now: () => number}} deps
@@ -109,6 +111,9 @@ export function routineClock(sql, { rows, objects, facts, tell, work, sources, a
     }
     return null;
   };
+  /** Whose routine the note at `path` is, or null. */
+  const sourceAt = (path) => sources.find((source) => source.routineOf(path) !== null) ?? null;
+  const isOn = (source) => source?.isOn?.() !== false;
   const underRoutineRoots = (path) => sources.some((source) => source.covers(path));
   function markStale() {
     setMeta("stale", "1");
@@ -141,14 +146,16 @@ export function routineClock(sql, { rows, objects, facts, tell, work, sources, a
         // Its next time after its last run (or after it was first seen): a run that came due while nothing woke the
         // object still goes out, once, and a new routine never runs for a time before it existed.
         const before = kept.get(row.path);
-        const since = before ? (before.last_at ?? before.seen_at ?? at) : at;
+        // One whose app was off meanwhile starts from when it was turned on again.
+        const source = sourceAt(row.path);
+        const since = before ? Math.max(before.last_at ?? before.seen_at ?? at, source?.onSince?.() ?? 0) : at;
         const next = areaRoutineNext(routine, textOf(row.noteId), since);
         sql.exec(
           "INSERT INTO ws_area_routines (path, note_id, area, next_at, problem, seen_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(path) DO UPDATE SET note_id = excluded.note_id, area = excluded.area, next_at = excluded.next_at, problem = excluded.problem",
           row.path,
           row.noteId ?? null,
           routine.area,
-          next.at,
+          isOn(source) ? next.at : null,
           next.problems.length > 0 ? next.problems.join(" ").slice(0, 500) : null,
           at,
         );
@@ -244,6 +251,30 @@ export function routineClock(sql, { rows, objects, facts, tell, work, sources, a
       if (paths !== null && !paths.some((path) => typeof path === "string" && underRoutineRoots(path))) return;
       markStale();
     },
+    /** An app was turned on or off here: the next alarm rebuilds the list. */
+    switched() {
+      markStale();
+      arm();
+    },
+    /**
+     * How many routines would stop if each app were turned off, `{<app>: n}`, of those `sees` may read: the ones a bot is
+     * waiting to be sent, on a time or an event. A paused one, one with a problem and one no bot holds are stopped already.
+     */
+    stops(sees, at = now()) {
+      due(at);
+      const found = {};
+      // full-scan-ok: one row a routine, capped at MAX_AREA_ROUTINES, read when the Apps page asks before turning one off.
+      for (const row of all(sql.exec("SELECT path, note_id, area, next_at FROM ws_area_routines ORDER BY path"))) {
+        const source = sourceAt(row.path);
+        if (source?.app === undefined || !isOn(source) || !sees(row.path)) continue;
+        if (row.next_at === null) {
+          const { problems, settings } = areaRoutineNext(routineAt(row.path), textOf(row.note_id), at);
+          if (!routineAt(row.path)?.cadence?.event || problems.length > 0 || settings?.paused === true) continue;
+        }
+        if (budget(row.area, at) !== null) found[source.app] = (found[source.app] ?? 0) + 1;
+      }
+      return found;
+    },
     /** Whether the list is to be rebuilt at the next alarm. */
     stale: () => meta("stale") === "1",
     /** When the alarm should next run for these routines, or null when nothing is waiting. */
@@ -259,6 +290,11 @@ export function routineClock(sql, { rows, objects, facts, tell, work, sources, a
       due(at);
       const outcomes = [];
       for (const row of all(sql.exec("SELECT * FROM ws_area_routines WHERE next_at IS NOT NULL AND next_at <= ? ORDER BY next_at", at))) {
+        // Off without this having been told, as when an app comes to start off: the next look at the list agrees.
+        if (!isOn(sourceAt(row.path))) {
+          sql.exec("UPDATE ws_area_routines SET next_at = NULL WHERE path = ?", row.path);
+          continue;
+        }
         const holder = budget(row.area, at);
         // One at a time: a bot still on its last routine gets this one once it answers, or after twenty minutes.
         if (holder !== null && !spent(holder) && busy(holder.name, at)) {
@@ -308,7 +344,7 @@ export function routineClock(sql, { rows, objects, facts, tell, work, sources, a
       // full-scan-ok: one row a routine, capped at MAX_AREA_ROUTINES, read when the server stops or is back.
       for (const row of all(sql.exec("SELECT * FROM ws_area_routines WHERE path LIKE '%/routines/when-%' ORDER BY path"))) {
         const routine = routineAt(row.path);
-        if (routine?.cadence?.event !== event) continue;
+        if (routine?.cadence?.event !== event || !isOn(sourceAt(row.path))) continue;
         const { problems, settings } = areaRoutineNext(routine, textOf(row.note_id), at);
         if (problems.length > 0 || settings?.paused === true) continue;
         const { found, outcome } = send(row, at);

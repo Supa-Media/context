@@ -296,7 +296,8 @@ with a manager and counts as an update, so writing `ws_project_raised` or an
 alert there would undo it. And three of the copies say who was told last, which
 is how one change tells somebody once.
 
-The number counter, `ws_project_ids`, is the object's and not in the sixteen.
+The number counter, `ws_project_ids`, is the object's and not in the sixteen. So is `ws_last_asked`, whom an app's note asked at its last save (`db.lastAsked()`), and
+`ws_last_read`, which save of it the app last read (`db.lastRead()`).
 Notes hold the numbers in use, not one whose note was deleted, so a rebuilt
 counter could give a number out twice.
 

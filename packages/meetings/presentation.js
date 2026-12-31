@@ -11,9 +11,9 @@ export const meetingsPresentation = {
   ],
   // No `startsOff`: people record with it today, so it is on until an owner turns it off.
   ui: {
-    description: "Record meetings, with transcripts and summaries",
-    // The middle sentences hold only while `useMeetingsSetup` and the recording pill stay mounted with Meetings off.
-    offMeans: "New meetings can't be recorded, and the Meetings pages go. A meeting already recording is finished and saved, and so is anything still waiting. If something on your device can't be saved, it is shown here. Your meeting notes stay as ordinary files, and dictation still works.",
+    description: "Record and summarize meetings",
+    // The middle sentence holds only while `useMeetingsSetup` and the recording pill stay mounted with Meetings off.
+    offMeans: "Nothing new is recorded. Meetings already recorded, or recording now, are still saved, and any that can't be are shown here. Assistants can't list meetings. Your notes and dictation stay.",
     tools: {
       description: "Assistants can list and read meetings",
       offMeans: "Assistants lose the two meeting tools. Meetings are still recorded, and their notes can still be read as notes.",

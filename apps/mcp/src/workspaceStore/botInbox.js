@@ -180,8 +180,6 @@ function addHandoverColumns(sql) {
   if (!columns.includes("handed_why")) sql.exec("ALTER TABLE ws_bot_asks ADD COLUMN handed_why TEXT");
   // `expects`: 'accept' for an Answer to this bot's own ask, which it accepts or asks again (`mailStanding.js`).
   if (!columns.includes("expects")) sql.exec("ALTER TABLE ws_bot_asks ADD COLUMN expects TEXT");
-  // `since`: when what a doc row asks began waiting, where that is before its bot was asked; null where nobody said (`waits`).
-  if (!columns.includes("since")) sql.exec("ALTER TABLE ws_bot_asks ADD COLUMN since INTEGER");
 }
 
 /** Whether an item is unread: its bot has not read its note since its newest line. */
@@ -358,20 +356,6 @@ export function botInbox(sql, { rows = null, objects = null, now = Date.now, dir
         events.record({ bot: name, event: "closed", noteKey: key, note: row.note, mailKind: "ask", by: "doc", at: now() });
       }
       return { closed: gone.length };
-    },
-    /**
-     * When what a note's doc asks are about began waiting, whoever is asked now: `starts` by thread key. Said on every
-     * row of each, and a hand-over (`botHandover.js`) takes it along.
-     */
-    waits({ noteId = null, note = "" }, starts) {
-      for (const row of all(sql.exec("SELECT rowid AS id, thread_key, since FROM ws_bot_asks WHERE note_key = ? AND kind = 'doc'", keyOf(noteId, note)))) {
-        const since = starts.get(row.thread_key);
-        if (Number.isFinite(since) && row.since !== since) sql.exec("UPDATE ws_bot_asks SET since = ? WHERE rowid = ?", since, row.id);
-      }
-    },
-    /** Those starts, the earliest of each, a Map by thread key: none where nobody said one or nobody is asked. */
-    waitedSince({ noteId = null, note = "" }) {
-      return new Map(all(sql.exec("SELECT thread_key, MIN(since) AS since FROM ws_bot_asks WHERE note_key = ? AND kind = 'doc' AND since IS NOT NULL GROUP BY thread_key", keyOf(noteId, note))).map((row) => [row.thread_key, Number(row.since)]));
     },
     /**
      * The ask `bot` was sent here at `at` is closed by finished work (`askUntil.js`): the item goes, or, when newer lines

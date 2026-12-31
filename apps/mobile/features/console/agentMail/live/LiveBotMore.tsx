@@ -9,6 +9,7 @@ import { StyleSheet, View } from "react-native";
 import { Loading } from "../../../design/components/Loading";
 import { BotMore } from "../../files/folderPage/bots/BotMore";
 import { BotLookupsScope, botLookups } from "../../files/folderPage/bots/botHealth";
+import { AREAS } from "../../files/folderPage/areasHere";
 import { botsOf, conversationsOf, mailOfBot, withHooks, type Bot } from "../../files/folderPage/bots/bots";
 import type { HookRow } from "../../files/folderPage/bots/PanelBotHook";
 import { useAreaRoutineState } from "../../files/folderPage/useAreaRoutineState";
@@ -18,6 +19,7 @@ import type { PropertyChanges } from "../../files/folderPage/useFolderPage";
 import type { FolderListSource, ListNote } from "../../files/listBlock/model";
 import { useWriteNote } from "../../files/useWriteNote";
 import { useMailIO } from "../../mailPage/useMailIO";
+import { useAreasOn } from "../../plugins/areasOn";
 
 export interface LiveBotMoreProps {
   bot: Bot;
@@ -37,15 +39,16 @@ export interface LiveBotMoreProps {
 export function LiveBotMore({ bot: known, root, held, hooks, source, workspaceId, workspace, me, canEdit, managed, open }: LiveBotMoreProps) {
   const io = useMailIO(workspaceId);
   const writeNote = useWriteNote();
+  const app = useAreasOn() === true ? AREAS : null;
   const areas = useNotesIn(source, [root]);
-  const bots = useMemo(() => withHooks(botsOf(root, [...held, ...(areas ?? [])], me), hooks === undefined ? undefined : new Set(hooks.map((row) => row.bot))), [root, held, areas, me, hooks]);
+  const bots = useMemo(() => withHooks(botsOf(root, [...held, ...(areas ?? [])], me, app), hooks === undefined ? undefined : new Set(hooks.map((row) => row.bot))), [root, held, areas, me, app, hooks]);
   const bot = bots.find((each) => each.slug === known.slug) ?? known;
   // Its routines sit below what a folder's read holds, so each of its areas' own is asked for by name.
   const routines = useNotesIn(source, bot.areas.map((area) => `${area.folder}/routines`));
   const notes = useMemo(() => [...new Map([...held, ...(areas ?? []), ...(routines ?? [])].map((note) => [note.path, note])).values()], [held, areas, routines]);
   const { state } = useAreaRoutineState(true, "");
   const lookups = useMemo(() => (hooks === undefined ? undefined : botLookups(hooks, state, Date.now())), [hooks, state]);
-  const mail = useMemo(() => mailOfBot(bot, conversationsOf(root, notes, bots, me)), [bot, root, notes, bots, me]);
+  const mail = useMemo(() => mailOfBot(bot, conversationsOf(root, notes, bots, me, app)), [bot, root, notes, bots, me, app]);
   const paths = useMemo(() => mail.map((each) => each.path), [mail]);
   const threads = useThreads(paths, source.readBody);
   // "No area yet" is said only once the areas are read.

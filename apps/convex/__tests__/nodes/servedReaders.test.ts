@@ -8,9 +8,8 @@
  *  - drop the delimiter branch in `nodesPagedStore` and the one-level and
  *    picker cases fail (every key comes back as a file, no folder);
  *  - drop `canSee` in `folderNotesFromNodes` and the team List case fails;
- *  - treat a props row at another version as fresh and the "edit the facts
- *    missed" case fails (no fill is asked for); read the note again instead
- *    and it fails too (the new front matter appears, and the bucket is read);
+ *  - read a note the facts missed again and the "edit they missed" case fails
+ *    (the new front matter appears, and the bucket is read);
  *  - read link completion from the docmap on a served store and the
  *    "exact now" case fails.
  */
@@ -19,11 +18,12 @@ import { describe, expect, test, vi } from "vitest";
 import { clearanceOf, type Clearance } from "../../functions/lib/clearance";
 import { type FileStore, listFolder } from "../../functions/lib/fileOps";
 import { workspaceGraph } from "../../functions/lib/fileOps/graph";
-import { attachLinkTable, convexLinkRows, type LinkTable } from "../../functions/lib/nodes/linkTable";
+import { attachLinkTable, type LinkTable } from "../../functions/lib/nodes/linkTable";
 import { folderNotesFromNodes, type PropSource } from "../../functions/lib/filesFns/folderNotes";
-import { factPropSource } from "../../functions/lib/nodes/factSources";
+import { objectPropSource } from "../../functions/lib/nodes/objectFacts";
+import { factsFrom, standInRows } from "../factsStandIn.helpers";
 import { propsOf } from "../../../mcp/src/tree/props.js";
-import { factCtx, fillAll, observeBucket, tester, workspace as convexWorkspace } from "./facts.helpers";
+import { factCtx, observeBucket, tester, workspace as convexWorkspace } from "./facts.helpers";
 import { PRIVACY_KEY } from "../../functions/lib/privacy";
 import { nodesPagedStore, type NodePage } from "../../functions/lib/nodes/manifestStore";
 import { privacyMirrorOf } from "../privacyMirrorOf.helpers";
@@ -91,14 +91,14 @@ async function servedOf(
   return nodesPagedStore(bucket, listed, mirror);
 }
 
-/** The Convex tree mirroring `bucket`, its facts filled: what a List and the map read. */
+/** The Convex tree mirroring `bucket`, its notes' facts as the object held them then: what a List and the map read. */
 async function withFacts(bucket: Store) {
   const t = tester();
   const ws = await convexWorkspace(t, "readers");
   await observeBucket(t, ws, bucket);
-  await fillAll(t, ws, bucket);
-  const { ctx } = factCtx(t);
-  return { source: factPropSource(ctx, ws), links: () => convexLinkRows(ctx, ws) };
+  factsFrom(ws, { objects: new Map(bucket.objects) });
+  const rows = await standInRows(factCtx(t).ctx, ws);
+  return { source: objectPropSource(rows), links: async () => (await rows!({ ask: "links" })).links as string[][] };
 }
 
 /** What reading every note from the bucket gives: what the facts must answer, without the reads. */
@@ -107,7 +107,7 @@ const BUCKET_READS = parsedFromBucket;
 /**
  * Every note's front matter parsed from the bucket as it is now, at its
  * current version: what reading every note would give, the reference the
- * Convex facts must agree with. Test-only; the app never reads a note for a
+ * object's facts must agree with. Test-only; the app never reads a note for a
  * List (decided by the owner, 2026-10-13).
  */
 function parsedFromBucket(bucket: Store): PropSource {
@@ -167,21 +167,19 @@ async function allPages(
 ): Promise<Awaited<ReturnType<typeof folderNotesFromNodes>>> {
   const notes: Awaited<ReturnType<typeof folderNotesFromNodes>>["notes"] = [];
   const missing: string[] = [];
-  let fill = false;
   let cursor: string | undefined;
   for (let page = 0; page < 50; page += 1) {
     const answer = await folderNotesFromNodes(served, source, { ...operation, ...(cursor === undefined ? {} : { cursor }) }, clearance);
     if (!answer.available) return answer;
     notes.push(...answer.notes);
     missing.push(...answer.missing);
-    fill ||= answer.fill === true;
-    if (answer.cursor === null) return { ...answer, notes, missing, fill };
+    if (answer.cursor === null) return { ...answer, notes, missing };
     cursor = answer.cursor;
   }
   throw new Error("the List did not end");
 }
 
-describe("a folder's List from the Convex facts", () => {
+describe("a folder's List from the object's facts", () => {
   const byPath = (result: Awaited<ReturnType<typeof folderNotesFromNodes>>) =>
     Object.fromEntries(result.notes.map((note) => [note.path, JSON.parse(note.props)]));
 
@@ -207,7 +205,7 @@ describe("a folder's List from the Convex facts", () => {
   test("a note the facts have never seen is a gap, and an edit they missed shows what was last parsed; no note is read", async () => {
     const bucket = await workspace();
     const { source } = await withFacts(bucket);
-    // Written after the facts filled: the rows know them, the facts do not.
+    // Written after the object answered: the rows know them, its answer does not.
     bucket.seed("1-projects/gamma.md", "---\nstatus: todo\n---\n# Gamma\n");
     await bucket.put("1-projects/alpha/task-one.md", "---\nstatus: doing\n---\n# Task one\n");
     const served = await servedOf(bucket);
@@ -218,7 +216,6 @@ describe("a folder's List from the Convex facts", () => {
     expect(notes["1-projects/gamma.md"]).toBeUndefined();
     expect(answer.missing).toEqual(["1-projects/gamma.md"]);
     expect(notes["1-projects/alpha/task-one.md"]?.properties).toEqual({ status: "done" });
-    expect(answer.fill).toBe(true);
     expect(get.mock.calls.map(([key]) => key).filter((key) => key !== PRIVACY_KEY)).toEqual([]);
   });
 
@@ -234,13 +231,13 @@ describe("a folder's List from the Convex facts", () => {
     expect(every.some((path) => path.includes("/.hidden/") || path.endsWith(".png") || path.endsWith("locked.md"))).toBe(false);
   });
 
-  test("however many notes the facts have not read, none is read: each is a gap, and a fill is asked for", async () => {
+  test("however many notes the facts have not read, none is read: each is a gap", async () => {
     const bucket = await workspace();
     const { source } = await withFacts(bucket);
     for (let index = 0; index <= 200; index += 1) bucket.seed(`1-projects/many/n${index}.md`, "# n\n");
     const get = vi.spyOn(bucket, "get");
     const answer = await folderNotesFromNodes(await servedOf(bucket, { pageSize: 10_000 }), source, { folder: "1-projects", subfolders: true }, OWNER);
-    expect(answer).toMatchObject({ available: true, fill: true });
+    expect(answer).toMatchObject({ available: true });
     expect(answer.missing).toHaveLength(201);
     expect(get.mock.calls.map(([key]) => key).filter((key) => key !== PRIVACY_KEY)).toEqual([]);
   });
@@ -265,7 +262,7 @@ describe("the map from the rows", () => {
     edges: graph.edges.map(([from, to]) => `${graph.nodes[from]!.path} > ${graph.nodes[to]!.path}`).sort(),
   });
 
-  test("the Convex facts' links draw what the notes say, at every clearance", async () => {
+  test("the object's links draw what the notes say, at every clearance", async () => {
     const bucket = await workspace();
     const { links } = await withFacts(bucket);
     const edges = [

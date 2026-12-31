@@ -1,5 +1,5 @@
 import { isLoopbackHost } from "../controlPlane.js";
-import { SUPPORTED_SCOPES } from "../session.js";
+import { ASKABLE_SCOPES } from "../session.js";
 import { DEFAULT_REQUESTED_SCOPE } from "./policy.js";
 import { oauthError } from "./responses.js";
 import { resourceMatches, slugFromResource } from "./discovery.js";
@@ -79,7 +79,7 @@ export async function handleAuthorize(request, env, controlPlane, { origin, slug
   const scope = params.get("scope");
   if (scope) {
     const requested = scope.split(/\s+/).filter(Boolean);
-    const unknown = requested.filter((entry) => !SUPPORTED_SCOPES.includes(entry));
+    const unknown = requested.filter((entry) => !ASKABLE_SCOPES.includes(entry));
     if (unknown.length) return fail("invalid_scope", "Unknown scope requested.");
   }
 

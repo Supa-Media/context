@@ -416,7 +416,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
     if (op === "ws.bots.state") {
       if (store.areaRoutines === undefined || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
       const judge = judgeFor(rows, fields, store.members ?? null);
-      return Response.json({ served: true, ...store.areaRoutines.state((path) => judge.sees({ path }), undefined, { scorecards: fields.scorecards === true, feedback: fields.feedback === true }) });
+      return Response.json({ served: true, ...store.areaRoutines.state((path) => judge.sees({ path }), undefined, { scorecards: fields.scorecards === true, feedback: fields.feedback === true, stops: fields.stops === true }) });
     }
     if (op === ORG_LIVE_OP || op === OBLIGATION_LOG_OP) return Response.json((op === ORG_LIVE_OP ? serveOrgLive : serveObligations)(store, fields, judgeFor(rows, fields, store.members ?? null)));
     // A bot's check-in (`botInbox.js`): its time kept, and what waits for it in notes this reader may read.
@@ -681,10 +681,10 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
           }));
         }
         return Response.json(await settledAnswer(store, () => ROW_PAGES[op](rows, fields, judgeFor(rows, fields, store.members ?? null))));
-      case "ws.trash.list": // The Trash page's list (members only, as `listTrash` is), or what the emptying erases next (`trashList.js`).
+      case "ws.trash.list": // The Trash page's list (members only) or where one note went, or what the emptying erases next (`trashList.js`).
       case "ws.trash.due":
         if (rows.home() !== HOMES.OBJECT || !store.sql || (op === "ws.trash.list" && fields.audience !== "member")) return Response.json({ served: false });
-        return Response.json(await settledAnswer(store, () => trashAsk(op, store.sql, () => judgeFor(rows, fields, store.members ?? null))));
+        return Response.json(await settledAnswer(store, () => trashAsk(op, store.sql, () => judgeFor(rows, fields, store.members ?? null), fields.path)));
       case "ws.mark.open":
         if (!store.marks) throw new WorkspaceRowRefused("this object keeps no marks");
         return Response.json(store.marks.open(fields.token, fields.ttlMs));

@@ -2,8 +2,8 @@
  * Open steps worked out from a sheet's rows, held against the tables that answer (`packages/projects/object/stepsKept.js`,
  * SUPA-542), through the real object. Fake values only.
  *
- * Sabotage, confirmed, each caught here: never compare `since`, or leave the people's requests out of `same`; take a
- * cut character as written; keep no start on the asks, from a save or the look; answer for a
+ * Sabotage, confirmed, each caught here: never compare `since`, or leave the people's requests, or what the next save or sweep is told, out of `same`; take a
+ * cut character as written; keep nothing for the next save, from a save or the look; answer for a
  * sheet the index left a row out of; read `done when` by its old name; read an assignee's sheet as an owner's; look again
  * at once.
  */
@@ -11,52 +11,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { appDb } from "../src/apps/objectDb.js";
-import { stepsKept } from "../src/projects/objectRules.js";
-import { projectsOnHere } from "./helpers/projectsOn.mjs";
-import { cardText, objectOf } from "./texBotsWorld.mjs";
-
-const bot = (name) => cardText({ holder: name, mail_name: name.toLowerCase(), bot: name.toLowerCase(), system: null });
-const NOTES = {
-  "bots/nora/aide/about.md": bot("Aide"),
-  "bots/nora/keeper/about.md": bot("Keeper"),
-  "areas/people/nora.md": "---\nkind: person\nname: Nora Quill\ndelegate: Aide\n---\n",
-  "areas/people/ben.md": "---\nkind: person\ndelegate: Tex\n---\n",
-  "organization/positions/pos-3/about.md": "---\nid: pos-3\nkind: bot\nholder: Keeper\nactor: keeper\n---\n",
-  "projects/a/about.md": "---\nstatus: in progress\n---\n",
-  "projects/b/about.md": "---\nstatus: in progress\nassignee: Aide\n---\n",
-};
-const A = "projects/a/lifecycle.csv";
-const B = "projects/b/lifecycle.csv";
-const OWNERS = "id,step,type,owner,approvers,approved,state,due,done when,prompt,at\nbrief,Write it,blocking,Keeper,,,done,,,,2026-12-06T15:00:00Z\nqa,\"Check, twice\",verification,Nora Quill,Keeper; Nobody Here,,active,2026-12-08T15:00:00Z,It holds,Try it,\nlook,Look,verification,@ben,,,active,,,Look at it,\n";
-const GRAPH = "id,step,type,assignee,depends_on,state,instructions,done_when,evidence\nbuild,Build it,manual,position:pos-3,,pending,Build,It runs,\nreview,Review it,review,subagent:qa,,pending,Check it,Sound,\nship,Ship it,manual,Nora Quill,build,pending,Ship,Live,\n";
-
-async function world(t) {
-  const lines = [];
-  t.mock.method(console, "log", (line) => void lines.push(line));
-  t.mock.method(globalThis, "fetch", async () => Response.json({ ok: true }));
-  const w = await objectOf("ws_fake", { lines: { system: null }, env: { CONTEXT_POSITION_ACTOR_LINKS: "on" } });
-  projectsOnHere(w.store.sql);
-  w.store.members.setMeta("identity", { kind: "personal", slug: "nora" });
-  const folders = new Set(Object.keys(NOTES).flatMap((path) => path.split("/").slice(0, -1).map((_, i, parts) => parts.slice(0, i + 1).join("/"))));
-  w.store.rows.put([...folders].map((path, i) => ({ id: `g-${i}`, path, kind: "folder", at: 1 })));
-  let n = 10;
-  for (const [path, text] of Object.entries(NOTES)) await w.put(n++, path, text);
-  await w.settle();
-  const save = async (path, text, etag) => {
-    const id = path === A ? 41 : 42;
-    w.store.rows.put([{ id: `row-${id}`, noteId: `0199a000-0000-7000-8000-0000000000${id}`, path, kind: "file", etag, size: text.length, at: Date.now() }]);
-    await w.call("ws.form.saved", { path, text, etag });
-    await w.settle();
-  };
-  const { lifecycleAsks } = w.store.apps.of("projects").app;
-  /** What was logged under `event` while `work` ran, without the note's ID. */
-  const said = async (event, work) => {
-    lines.length = 0;
-    await work();
-    return lines.map((line) => JSON.parse(line)).filter((line) => line.event === event).map(({ event: _event, noteId: _noteId, ...rest }) => rest);
-  };
-  return { ...w, save, said, some: () => lifecycleAsks.checkSome(), change: (statement) => w.store.sql.exec(statement), kept: (table) => w.store.sql.exec(`SELECT * FROM ${table}`).toArray() };
-}
+import { stepsKept, stepsNow } from "../src/projects/objectRules.js";
+import { A, B, GRAPH, OWNERS, world } from "./stepsWorld.mjs";
 
 test("after a save the rows say the same as the tables, in both shapes", async (t) => {
   const w = await world(t);
@@ -87,6 +43,7 @@ test("each difference is counted, by its list and column, and no cell's words ar
   assert.deepEqual(found, {
     same: false, asks: 2, on: "look", since: 1,
     inbox: { missing: 1, extra: 0, columns: ["due", "prompt"] },
+    last: { missing: 1, extra: 0, columns: ["due"] },
     unknown: { missing: 1, extra: 1, columns: [] },
     requests: { missing: 0, extra: 0, columns: ["topic"] },
   });
@@ -97,6 +54,22 @@ test("a list that differs alone is enough", async (t) => {
   await w.save(A, OWNERS, "a1");
   w.change("DELETE FROM ws_step_requests WHERE person = '@ben'");
   assert.deepEqual(await w.said("lifecycle_steps_check", w.some), [{ same: false, asks: 2, on: "look", requests: { missing: 0, extra: 1, columns: [] } }]);
+});
+
+test("so is what the next save is told of the last", async (t) => {
+  const w = await world(t);
+  await w.save(A, OWNERS, "a1");
+  w.change("UPDATE ws_last_asked SET said = replace(said, 'active', 'ready') WHERE bot = 'aide'");
+  assert.deepEqual(await w.said("lifecycle_steps_check", w.some), [{ same: false, asks: 2, on: "look", last: { missing: 0, extra: 0, columns: ["state"] } }]);
+});
+
+test("so is which save the next sweep is told was read, which the look mends", async (t) => {
+  const w = await world(t);
+  await w.save(A, OWNERS, "a1");
+  w.change("UPDATE ws_last_read SET etag = 'a0'");
+  assert.deepEqual(await w.said("lifecycle_steps_check", w.some), [{ same: false, asks: 2, on: "look", read: { missing: 0, extra: 0, columns: ["etag"] } }]);
+  const [{ etag, mode }] = w.kept("ws_lifecycle_files");
+  assert.deepEqual(w.kept("ws_last_read").map(({ reader, etag: read, said }) => [reader, read, said]), [["lifecycle", etag, mode]]);
 });
 
 test("a step's start stays what the save made of it, whoever is added and whatever the clock says", async (t) => {
@@ -112,27 +85,18 @@ test("a step's start stays what the save made of it, whoever is added and whatev
   assert.deepEqual(await w.said("lifecycle_steps_check", () => w.save(A, OWNERS.replace("2026-12-06T15:00:00Z", "").replace("Nora Quill,Keeper; Nobody Here", "Keeper,"), "a3")), [{ same: true, asks: 1, on: "save" }], "whoever is left was asked later");
 });
 
-test("the look says on asks from before it was kept there when their step began waiting", async (t) => {
+test("the look keeps what a sheet asked for its next save, for one saved before that was kept", async (t) => {
   const w = await world(t);
   await w.save(A, OWNERS, "a1");
-  const starts = () => w.kept("ws_bot_asks").filter((row) => row.kind === "doc").map((row) => [row.bot, row.since]);
-  const done = Date.parse("2026-12-06T15:00:00Z");
-  assert.deepEqual(starts(), [["aide", done], ["keeper", done]]);
-  w.change("UPDATE ws_bot_asks SET since = NULL");
-  assert.deepEqual(await w.said("lifecycle_steps_check", w.some), [{ same: false, asks: 2, since: 2, on: "look" }]);
-  assert.deepEqual(starts(), [["aide", done], ["keeper", done]]);
-  // Moved to another bot's queue (`botHandover.js`), it is still that step's.
-  const { noteId, inbox } = { noteId: w.kept("ws_lifecycle_files")[0].note_id, inbox: w.store.apps.of("projects").app.inbox() };
-  w.change("UPDATE ws_bot_asks SET bot = 'other' WHERE bot = 'aide'");
-  w.change("DELETE FROM ws_bot_asks WHERE bot = 'keeper'");
-  assert.deepEqual([...inbox.waitedSince({ noteId })], [["lifecycle:qa", done]]);
-  // Its names reach nobody any more, it is still open: the bot it was handed to keeps it.
-  await w.save(A, OWNERS.replace("Nora Quill,Keeper; Nobody Here", "Nobody Here,"), "a2");
-  assert.deepEqual(starts(), [["other", done]]);
-  // The step closed, it leaves whoever has it, so asked again it starts again.
-  await w.save(A, OWNERS.replace("Keeper; Nobody Here,,active", "Keeper; Nobody Here,,done"), "a3");
-  assert.deepEqual(starts(), []);
-  assert.deepEqual([...inbox.waitedSince({ noteId })], []);
+  const last = () => w.kept("ws_last_asked").map(({ thread, bot, since, said }) => [thread, bot, since, ...JSON.parse(said)]);
+  const done = Date.parse("2026-12-06T15:00:00Z"), due = Date.parse("2026-12-08T15:00:00Z");
+  const asked = [["lifecycle:qa", "aide", done, "active", "owner", due], ["lifecycle:qa", "keeper", done, "active", "approve", due]];
+  assert.deepEqual(last(), asked);
+  w.change("DELETE FROM ws_last_asked");
+  assert.deepEqual(await w.said("lifecycle_steps_check", w.some), [{ same: false, asks: 2, last: { missing: 2, extra: 0, columns: [] }, since: 2, on: "look" }]);
+  assert.deepEqual(last(), asked);
+  await w.save(A, OWNERS.replace("Keeper; Nobody Here,,active", "Keeper; Nobody Here,,done"), "a2");
+  assert.deepEqual(last(), []);
 });
 
 test("two open steps of one sheet each keep their own start", async (t) => {
@@ -143,7 +107,7 @@ test("two open steps of one sheet each keep their own start", async (t) => {
   await w.save(B, GRAPH, "b1");
   at += 3_600_000;
   await w.save(B, `${GRAPH}extra,Another,manual,Nora Quill,,pending,More,Done,\n`, "b2");
-  const starts = new Map(w.kept("ws_bot_asks").filter((row) => row.kind === "doc").map((row) => [row.thread_key, row.since]));
+  const starts = new Map(w.kept("ws_last_asked").map((row) => [row.thread, row.since]));
   assert.deepEqual([starts.get("lifecycle:build"), starts.get("lifecycle:review"), starts.get("lifecycle:extra")], [first, first, at]);
 });
 
@@ -163,13 +127,13 @@ async function looks(t, count, { sheets = () => new Map(), enabled = () => true 
   const w = await world(t);
   const ids = Array.from({ length: count }, (_, n) => `n${String(n).padStart(2, "0")}`);
   for (const id of ids) w.store.sql.exec("INSERT INTO ws_lifecycle_files (note_id, path, etag, at, mode) VALUES (?, ?, 'e', 1, 'now')", id, `${id}/lifecycle.csv`);
+  for (const id of ids) appDb(w.store.sql).lastRead().keep("lifecycle", id, { etag: "e", said: "now" });
   const clock = { now: 1_000 };
   const read = [];
-  const start = () => stepsKept({
-    db: appDb(w.store.sql), routing: { stepsOf: () => [], routed: () => ({ wanted: new Map(), unknown: [], own: [] }) },
-    rows: { byNoteId: (id) => ({ path: `${id}/lifecycle.csv`, etag: "e" }), byPath: () => ({ etag: "e" }) },
-    sheets: ([id]) => (read.push(id), sheets(id)), inbox: () => null, carry() {}, resting: () => () => false, rules: () => "now", enabled, now: () => clock.now,
-  });
+  const rows = { byNoteId: (id) => ({ path: `${id}/lifecycle.csv`, etag: "e" }), byPath: () => ({ etag: "e" }) };
+  const routing = { stepsOf: () => [], routed: () => ({ wanted: new Map(), unknown: [], own: [] }) };
+  const steps = () => stepsNow({ db: appDb(w.store.sql), rows, routing, sheets: ([id]) => (read.push(id), sheets(id)), asked: () => [], files: () => [], roots: () => [], parked: () => false, rules: () => "now", now: () => clock.now });
+  const start = () => stepsKept({ db: appDb(w.store.sql), rows, steps: steps(), carry() {}, resting: () => () => false, rules: () => "now", enabled, now: () => clock.now });
   return { ...w, ids, clock, read, start };
 }
 const blank = (id) => new Map([[id, { etag: "e", rows: [] }]]);

@@ -35,6 +35,7 @@ import {
   activityRecordedValidator,
   writtenValidator,
 } from "./validators";
+import { areaUseValidator, contextAppKeptValidator } from "./areaUse";
 import {
   contextPluginsValidator,
   pluginBundleValidator,
@@ -124,6 +125,8 @@ export const operationResultValidator = v.union(
   emojiRemovedValidator,
   pluginInventoryValidator,
   pluginManagedInstallsValidator,
+  areaUseValidator,
+  contextAppKeptValidator,
   contextPluginsValidator,
   pluginSettingsValidator,
   pluginManagedValidator,
@@ -225,10 +228,9 @@ export const operationValidator = v.union(
   v.object({ kind: v.literal("projectIndex"), passes: v.optional(v.number()) }),
   /** Remove a `ready` database's rows for notes that are gone; scheduled only, like `projectIndex`. */
   v.object({ kind: v.literal("pruneIndex"), passes: v.optional(v.number()) }),
-  /** The Convex tree's facts fill (`lib/nodes/run.ts`); scheduled only. */
-  v.object({ kind: v.literal("nodesFactFill"), passes: v.optional(v.number()) }),
+  /** The small files' import and write (`lib/smallData/sync.ts`); scheduled only. */
   v.object({ kind: v.literal("nodesSmallData") }),
-  /** A folder List's notes from the Convex tree's facts (`folderNotes.ts`). */
+  /** A folder List's notes from the object's facts (`folderNotes.ts`). */
   v.object({ kind: v.literal("folderNotes"), folder: v.string(), subfolders: v.boolean(), cursor: v.optional(v.string()) }),
   /** The chaos score for this reader (`chaosOps.ts`). */
   v.object({ kind: v.literal("chaosScore"), folder: v.optional(v.string()) }),
@@ -304,6 +306,8 @@ export const operationValidator = v.union(
   v.object({ kind: v.literal("pluginInventory") }),
   v.object({ kind: v.literal("pluginManagedList") }),
   v.object({ kind: v.literal("contextPlugins") }),
+  v.object({ kind: v.literal("areaUse"), keep: v.optional(v.union(v.literal("look"), v.literal("record"))) }),
+  v.object({ kind: v.literal("contextAppKeep"), appId: v.string(), dryRun: v.boolean() }),
   v.object({
     kind: v.literal("contextPluginSet"),
     pluginId: v.string(),
@@ -390,7 +394,7 @@ export const operationValidator = v.union(
     survivors: v.array(v.string()),
   }),
   /** Sent only by `trashedNotes.readTrashedNote`, with the key the audit trail named. */
-  v.object({ kind: v.literal("readTrashed"), path: v.string(), trash: v.string(), key: v.optional(v.string()) }),
+  v.object({ kind: v.literal("readTrashed"), path: v.string(), trash: v.string(), key: v.string() }),
   /** Sent only by `oldCopies.readForExport`, for an owner. */
   v.object({ kind: v.literal("readOldCopies"), paths: v.array(v.string()) }),
   /** Sent only by `messagesExport.readLogForExport`, for an owner. */

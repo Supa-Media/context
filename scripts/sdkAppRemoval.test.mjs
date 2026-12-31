@@ -209,15 +209,23 @@ test("the SDK loads with every optional app missing", () => {
   assert.match(broken.stderr, /missing app/);
 });
 
-/** Whether `file` registers `app` in the gateway, so taking it out swaps the file for its plain version. */
+/** Whether `file` registers `app` in the gateway, so taking it out changes the file. */
 const registration = (file, app) => file?.startsWith(BINDINGS + "/") === true && bindingWithout(sources.get(file), app) !== sources.get(file);
 
 test("taking one app out of the gateway leaves the others registered", () => {
   const files = [...sources.keys()].filter(file => file.startsWith(BINDINGS + "/"));
   const of = app => files.filter(file => registration(file, app)).map(file => file.slice(BINDINGS.length + 1, -3));
-  assert.deepEqual(of("areas"), ["parts", "routines"]);
+  assert.deepEqual(of("areas"), ["actions", "catalog", "notes", "parts", "routines"]);
   assert.ok(of("projects").length >= 12 && !of("projects").includes("parts"));
   assert.deepEqual(files.filter(file => !Object.keys(ADAPTERS).some(app => registration(file, app))), [], "each registers an app this knows");
+  // Without one of them, what the others registered in the same file is still there.
+  const left = (app, file) => bindingWithout(sources.get(`${BINDINGS}/${file}.js`), app);
+  for (const [app, kept] of [["areas", ["projectTools,", "meetingTools,"]], ["projects", ["meetingTools,", "manifest: areasApp"]]]) {
+    for (const each of kept) assert.ok(left(app, "catalog").includes(each), `${each} without ${app}`);
+  }
+  assert.match(left("areas", "actions"), /projects: \{[\s\S]*meetings: \{/);
+  assert.doesNotMatch(left("projects", "actions"), /projects|const check/);
+  assert.equal(left("projects", "save"), 'export * from "../noApps.js";\n');
 });
 
 test("the gateway builds without an optional app, except for the listed files", async () => {
@@ -234,12 +242,11 @@ test("the gateway builds without an optional app, except for the listed files", 
       external: ["cloudflare:*"], loader: { ".wasm": "empty" },
       plugins: [{
         name: "missing-app",
-        setup({ onResolve }) {
+        setup({ onResolve, onLoad }) {
           const adapter = ADAPTERS[app];
           // An app with its adapter apart is taken out whole, as scripts/without-app.mjs does it.
-          if (adapter) onResolve({ filter: /bindings\// }, ({ path, importer }) =>
-            registration(target(relative(ROOT, importer).split("\\").join("/"), path), app)
-              ? { path: join(gateway, "src/apps/noApps.js") } : undefined);
+          if (adapter) onLoad({ filter: /apps\/bindings\/\w+\.js$/ }, ({ path }) =>
+            ({ contents: bindingWithout(sources.get(relative(ROOT, path).split("\\").join("/")), app), loader: "js" }));
           onResolve({ filter: new RegExp(app) }, ({ path, importer }) => {
             const file = relative(ROOT, importer).split("\\").join("/");
             if (adapter && target(file, path)?.startsWith(adapter)) {

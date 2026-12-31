@@ -28,6 +28,9 @@ function Why({ says, children }: { says: string | null; children: ReactNode }) {
   return <View ref={box}>{children}</View>;
 }
 
+/** The boxes about areas, left out while Areas is off. */
+const OF_AREAS: ReadonlySet<keyof OrgShow> = new Set(["areas", "numbers", "every", "unheld"]);
+
 /** How much each card of the chart says. With the areas off, their numbers go too, and everybody is shown: no card has an area then. */
 export function ShowOnChart() {
   const ui = useStillOrg();
@@ -36,7 +39,7 @@ export function ShowOnChart() {
   return (
     <>
       <SideHead>Show on the chart</SideHead>
-      {BOXES.map(({ key, says, within }) => {
+      {BOXES.filter(({ key }) => ui.areasOn !== false || !OF_AREAS.has(key)).map(({ key, says, within }) => {
         const off = within !== undefined ? !show[within] : key === "unheld" && (!show.areas || show.projects);
         const on = off ? key === "unheld" : show[key];
         const why = !off ? null : within === "projects" ? "Turn on Projects first" : within === "areas" ? "Turn on Areas first" : show.projects ? "Everybody is shown while Projects is on" : "Everybody is shown while Areas is off";

@@ -41,3 +41,12 @@ export type DragRef = (node: unknown) => (() => void) | void;
 export function useCardDrag(options: { path: string; enabled: boolean; onStart(): void; onEnd(): void }): DragRef;
 export function useColumnDrop(options: { enabled: boolean; onOver(over: boolean): void; onDrop(path: string): void }): DragRef;
 export function useRowDrop(options: { enabled: boolean; onOver(zone: "above" | "middle" | "below" | null): void; onDrop(zone: "above" | "middle" | "below"): void }): DragRef;
+
+/** The lines a chart of boxes hangs from: a stem under the top box, then a row of columns that scrolls sideways. */
+export function ChartRow(props: { children: ReactNode }): ReactNode;
+export function ChartColumn(props: { at: number; of: number; children: ReactNode; testID?: string }): ReactNode;
+/** A box stacked under another; `elbow` is how far down it the line meets it. */
+export function ChartSub(props: { last: boolean; elbow?: number; children: ReactNode }): ReactNode;
+
+/** A menu on a right-click. Return whether one opened, so the browser's own still shows where none did. Nothing on a phone. */
+export function useRightClick(onMenu?: (at: { x: number; y: number }) => boolean): { ref?: (node: unknown) => void };

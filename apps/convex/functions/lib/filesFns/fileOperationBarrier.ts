@@ -48,6 +48,7 @@ import { watchSheetSaves } from "../formWakeHandOver";
 import { attachPlacesFollower } from "../nodes/followPlaces";
 import { attachTreeListing } from "../nodes/treeNames";
 import { jobLens } from "./jobLens";
+import { areaUseHere, type ContextAppKept } from "./areaUse";
 import { servedNoteCount } from "../nodes/servedCount";
 import { runGoogleForwardSync } from "./forwardSync";
 import { failForwardSync, releaseForwardSync } from "./forwardSyncRecord";
@@ -81,6 +82,11 @@ export async function runFileOperationHandler(
   meter?: EgressMeter,
 ): Promise<OperationResult> {
   if (meter === undefined) return await meteredOperation(args.operation.kind, (counted) => runFileOperationHandler(ctx, args, counted));
+  // Counts from the workspace's object alone: no storage is opened for it.
+  if (args.operation.kind === "areaUse") {
+    return await areaUseHere(ctx, args.workspaceId, args.operation.keep, async (dryRun) =>
+      (await runFileOperationHandler(ctx, { ...args, operation: { kind: "contextAppKeep", appId: "areas", dryRun } }, meter)) as ContextAppKept);
+  }
   // The site's reads by `website/...` are judged where its folder is now, and answered by the name asked
   // (`lib/websites/siteLens.ts`, owner 2026-10-21).
   const lens = await siteLens(ctx, args);
@@ -334,7 +340,7 @@ export async function runFileOperationHandler(
   // The plaintext credential below only constructs the stores. Never log it, return it
   // or pass it to fileOps, which receives the store alone.
   let store: FileStore;
-  const announcement = { workspaceId: args.workspaceId, scope: args.scope, factsInObject: false };
+  const announcement = { workspaceId: args.workspaceId, scope: args.scope };
   // The owner's Download of old copies reads each at the key its row names, a pinned path included, so past the id layer (`lib/oldCopies/folders.ts`).
   let keyStore: FileStore | null = null;
   // A note under a chat's home is kept in that chat's object, so the ticket and the store name it (`chatHomePaths.ts`).
@@ -367,7 +373,6 @@ export async function runFileOperationHandler(
       links: args.operation.kind === "repairLinks",
       cell: args.operation.kind === "write" && args.operation.onlyCurrent === true,
     });
-    announcement.factsInObject = routing.home === "object";
     const { notesHome, notesBehind, notesBackfilledAt } = credential;
     store = storeForBinding(routing.credential(credential), undefined, {
       ...routing.options, fetchImpl: meter.wrap(timeoutFetch),
@@ -430,8 +435,7 @@ export async function runFileOperationHandler(
 
   // A read, through the pending moves and nothing after this (`fileOps/trashedReading.ts`).
   if (args.operation.kind === "readTrashed") {
-    const clearance = clearanceOf(args.scope, args.grantedNames ?? []);
-    return await readTrashedText(store, { ...args.operation, clearance }).catch((error) => rethrowUnreadable(toConvexError(error)));
+    return await readTrashedText(store, args.operation).catch((error) => rethrowUnreadable(toConvexError(error)));
   }
 
   // Old copies (`lib/oldCopies/hiding.ts`): the owner's export reading them back.
@@ -557,7 +561,7 @@ export async function runFileOperationHandler(
 
   const indexChange = indexChangeOf(args.operation as FileOperation, result);
   const landedChange = treeChange ?? treeChangeOfResult(args.operation as FileOperation, result);
-  await announceTreeChange(ctx, store, announcement, landedChange, result, privacyBefore, indexChange?.written);
+  await announceTreeChange(ctx, store, announcement, landedChange, result, privacyBefore);
   await followPlaces();
 
   /*

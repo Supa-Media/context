@@ -126,10 +126,18 @@ test("each shipped action resolves to a unique MCP schema and the same server bi
   assert.equal(new Set(tools.map(t => t.name)).size, tools.length);
   for (const app of bundledApps) {
     assert.throws(() => registerApps([app, app]), /Duplicate app/);
+    // Areas has no tool of its own: `manage area` is Context's.
+    if (!app.manifest.actions.some(action => action.mcp)) continue;
     assert.throws(() => registerApps([{ ...app, bindings: {} }]), /Unbound/);
     assert.throws(() => registerApps([app, { ...app, manifest: { ...app.manifest, id: "another" } }]), /Duplicate app tool/);
     for (const action of app.manifest.actions.filter(a => a.mcp)) {
       const name = action.mcp.tool;
+      if (action.mcp.family === "fetch") {
+        // A fetch names an address, not an action: `v2SearchFetch.test.mjs` holds which tool each one reaches.
+        assert.ok(tools.some(t => t.name === name), name);
+        assert.deepEqual([appTool(name, {}).app, appTool(name, {}).action], [app.manifest.id, action.id]);
+        continue;
+      }
       const [entry, ...others] = Object.values(ACTIONS).map(family => family[name]).filter(Boolean);
       assert.ok(entry, name);
       assert.deepEqual(others, []);

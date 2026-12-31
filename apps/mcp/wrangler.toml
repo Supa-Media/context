@@ -59,7 +59,7 @@ CONTEXT_MAIL_TIDY = "on"
 # Bots on Cloudflare (infra/bot-runner): mail for a card with `runs_on: cloudflare` goes to the runner, and a run
 # may start. Each person still needs the `bots.runner` flag. Off (unset), every bot stays self-hosted.
 CONTEXT_BOT_RUNNER = "on"
-# SUPA-316: status.healthV1 (allowlist runner 0.3.4 only); unset/anything else off; clear for rollback
+# SUPA-316: status.healthV1 (allowlist runners 0.3.4, 0.4.0); unset/anything else off; clear for rollback
 CONTEXT_HEALTH_REPORTING = "on"
 # SUPA-226. All managed bots in this workspace. Clear for rollback.
 CONTEXT_UNIFIED_INBOX = "on"

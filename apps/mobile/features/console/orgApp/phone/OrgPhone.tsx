@@ -25,7 +25,7 @@ export function OrgPhone({ bar, children }: { bar: OrgBarProps; children: ReactN
   const styles = useThemedStyles(makeStyles);
   const back = ui.open !== null ? ui.back : ui.listing ? () => ui.setListing(false) : null;
   const add = (what: "seat" | "area") => () => ui.setAsking({ what, parent: null });
-  usePhoneWorkPage(true, { back, news: ui.canEdit ? { position: add("seat"), area: add("area") } : {} });
+  usePhoneWorkPage(true, { back, news: ui.canEdit ? { position: add("seat"), ...(ui.areasOn === false ? {} : { area: add("area") }) } : {} });
   return (
     // Two, one in the other: what was found in the list is still there on the way back from it.
     <PushedPage over={ui.open !== null ? <OrgPanel /> : null} onBack={ui.back}>

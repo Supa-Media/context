@@ -15,7 +15,7 @@
  * SABOTAGE (each a temporary local edit, reverted):
  *  - drop the `siteLens` call at the top of `runFileOperationHandler`
  *    (`fileOperationBarrier.ts`): nothing publishes from the nested folder;
- *  - drop `sitePaths` in `nodeFacts.ts`: the tree's answer case fails (the
+ *  - drop `sitePaths` in `siteNotes.ts`: the tree's answer case fails (the
  *    design notes, lists, probes and history read the tree by the site's name);
  *  - judge at the asked name in `siteLens.ts` (`realSitePath` returning its
  *    path): the nested site is empty;
@@ -24,6 +24,8 @@
 
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "../_generated/api";
+import type { ActionCtx } from "../_generated/server";
+import { publishedNotes, visibleSiteNotes } from "../functions/lib/websites/siteNotes";
 import { markNestedSiteWrite } from "../functions/lib/websites/routeChangeAt";
 import { realSitePath, siteNameOf } from "../functions/lib/websites/siteRoot";
 import { asUser, copyTree } from "./fixtures.helpers";
@@ -200,17 +202,10 @@ describe("a website nested in another folder", () => {
 
   test("the tree answers for a page by the site's name where the folder is", async () => {
     const f = await nested();
-    const published = await f.t.query(internal.functions.nodeFacts.publishedRows, {
-      workspaceId: f.workspaceId,
-      paths: ["website/about.md", "website/held.md"],
-    });
+    const ctx = { runQuery: f.t.query } as unknown as ActionCtx;
+    const published = await publishedNotes(ctx, f.workspaceId, ["website/about.md", "website/held.md"]);
     expect(published?.map((row) => row.path)).toEqual(["website/about.md"]);
-    const visible = await f.t.query(internal.functions.nodeFacts.visibleNotes, {
-      workspaceId: f.workspaceId,
-      paths: ["website/about.md", "website/held.md"],
-      scope: "private",
-      names: [],
-    });
+    const visible = await visibleSiteNotes(ctx, f.workspaceId, ["website/about.md", "website/held.md"], { scope: "private", names: new Set() });
     expect(visible).toEqual(["website/about.md", "website/held.md"]);
   }, 30_000);
 

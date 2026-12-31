@@ -107,7 +107,7 @@ test("what this computer's own window changed is told to the others, unwaited fo
   const door = doorFor({ id: "w-touch", hosting: "local", role: "owner" });
   for (const command of [{ op: "list" }, { op: "read", id: "n1" }, { ...SAVE }, { op: "move", id: "n1", expected: 1, name: "secret" }, { op: "create", name: "secret", kind: "note" }]) await door("w-touch", command);
   await act(async () => {});
-  expect(sent.map(({ init }) => JSON.parse(init.body).command)).toEqual([{ op: "touched", kind: "note" }, { op: "touched", kind: "tree" }]);
+  expect(sent.map(({ init }) => JSON.parse(init.body).command)).toEqual([{ op: "touched", kind: "note", id: SAVE.id }, { op: "touched", kind: "tree" }]);
 });
 
 test("sharing goes past the Mac app's own door, to where who a place is open to is kept", async () => {
@@ -224,4 +224,24 @@ test("many notes are read six at a time", async () => {
   expect(results.map(({ path }) => path)).toEqual(paths);
   expect(results.map((each: any) => each.note.text)).toEqual(paths);
   expect(most).toBe(6);
+});
+
+test("opening a note to type in is asked again while the way there is busy, and typing in it is not", async () => {
+  jest.useFakeTimers();
+  try {
+    const opened = { documentId: "doc-1", etag: "c2.doc-1.r1", text: "one", snapshot: "AAA=" };
+    replies = [{ status: 429, body: {} }, { status: 401, body: {} }, { status: 200, body: opened }];
+    const asked = door().together("w1", { path: "plan.md" }).catch((error: Error) => error.message);
+    await jest.advanceTimersByTimeAsync(1_000);
+    await asked;
+    expect(sent.map(({ init }) => init.headers.authorization)).toEqual(["Bearer first", "Bearer first", "Bearer second"]);
+    sent.length = 0;
+    replies = [{ status: 429, body: {} }];
+    const typed = door().together("w1", { path: "plan.md", documentId: "doc-1", update: "AAA=" }).catch((error: Error) => error.message);
+    await jest.advanceTimersByTimeAsync(10_000);
+    expect(await typed).toBe("429");
+    expect(sent).toHaveLength(1);
+  } finally {
+    jest.useRealTimers();
+  }
 });

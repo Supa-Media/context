@@ -7,7 +7,6 @@
  * words of a local workspace stay on the Mac, and who a place is open to is
  * kept by id (`macSharing.ts`).
  */
-import type { LocalNotes } from "@context/desktop-bridge";
 import { ConvexError } from "convex/values";
 import type { FileActionsValues } from "../fileBrowser/useFileActions";
 import { dataUrlFor } from "../imageBytes";
@@ -16,6 +15,7 @@ import { baseName } from "../paths";
 import { deviceFileType, leafOf, pastedName } from "./deviceBytes";
 import { deviceFiles } from "./deviceFiles";
 import { NOT_ON_THIS_MAC } from "./deviceWords";
+import type { NotesDoor } from "./notesDoor";
 import { macSharing, sharingWords } from "./macSharing";
 
 /** What `useFileActions` keeps for either kind of workspace. */
@@ -31,7 +31,7 @@ const refuse = async (): Promise<never> => {
 
 export function deviceActions(
   workspace: string,
-  localNotes: LocalNotes,
+  localNotes: NotesDoor,
   moved: (from: string, to: string) => void,
   owner = true,
 ): DeviceActions {

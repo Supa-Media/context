@@ -9,6 +9,7 @@
  *  - attach the calls for every operation, and the last case fails.
  */
 
+import { whereTrashed } from "../rowEdits.helpers";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "../../_generated/api";
 import type { ActionCtx } from "../../_generated/server";
@@ -166,6 +167,50 @@ describe("on a real object", { timeout: 60_000 }, () => {
     expect(w.names(".context/trash/")).toEqual([expect.stringMatching(/\/1-projects\/final\.md$/)]);
     // The object tells the control plane, which keeps the audit trail: the person, what they did and how much.
     expect(await w.audits()).toEqual([["file.move", ["1-projects/draft.md", "1-projects/final.md"]], ["file.archive", expect.anything()]]);
+  });
+
+  // Convex has no row for any of these. Who may see each is the object's own test (`apps/mcp/test/trashListRoute.test.mjs`).
+  // Sabotage (checked): `placeOf` asking as the owner, at `private`, for everybody.
+  test("a trashed note made in the object is found and read back by whoever could read it, and nobody else", async () => {
+    const w = await ready();
+    const store = w.stores.get(`workspace:${w.workspaceId}`) as never as Parameters<typeof runWriteOp>[0];
+    const [open, inherits, closed] = ["1-projects/open.md", "1-projects/shared/inherits.md", "1-projects/closed.md"] as const;
+    const paths = [open, inherits, closed];
+    const etags = new Map<string, string>();
+    for (const path of paths) etags.set(path, await w.save(path, `# ${path}\n`));
+    const set = (path: string, kind: "file" | "folder", base: "team" | "private") =>
+      expect(runWriteOp(store, WRITE_OPS["ws.write.access"], { workspaceId: w.workspaceId, path, kind, base, workspaceKind: "shared", actor: { role: "owner" } } as never))
+        .toMatchObject({ answer: { ok: true } });
+    set(open, "file", "team");
+    set("1-projects/shared", "folder", "team");
+    set(closed, "file", "private");
+    // No setting is written after a trash: that would draw the rules again and hide a note judged by the wrong ones.
+    for (const path of paths) await w.run({ kind: "pluginDelete", path, expectedEtag: etags.get(path)! });
+    await w.settle();
+    const userId = await w.t.run(async (ctx) => {
+      const id = await ctx.db.insert("users", { email: "member@example.test", emailVerificationTime: 1 } as never);
+      await ctx.db.insert("workspaceMembers", { workspaceId: w.workspaceId, userId: id, role: "member", joinedAt: 1 });
+      return id;
+    });
+    // The object decides by its own list of members.
+    (store as unknown as { members: { put: (table: string, rows: unknown[]) => unknown } }).members.put("members", [
+      { userId: w.owner, personalWorkspaceId: w.workspaceId, role: "owner", groups: [], at: 1 },
+      { userId, personalWorkspaceId: w.workspaceId, role: "member", groups: [], at: 1 },
+    ]);
+    const member = asUser(w.t, userId);
+    const read = async (who: typeof member, path: string) => (await who.action(api.functions.trashedNotes.readTrashedNote, { workspaceId: w.workspaceId, path })).text;
+    for (const path of paths) {
+      expect(await whereTrashed(w.as, w.workspaceId, path)).toMatchObject({ byYou: true, trash: expect.stringContaining(`/${path}`) });
+      expect(await read(w.as, path)).toBe(`# ${path}\n`);
+    }
+    for (const path of [open, inherits]) {
+      expect(await whereTrashed(member, w.workspaceId, path)).toMatchObject({ byYou: false, eraseAt: expect.any(Number) });
+      expect(await read(member, path)).toBe(`# ${path}\n`);
+    }
+    expect(await whereTrashed(member, w.workspaceId, closed)).toBeNull();
+    await expect(read(member, closed)).rejects.toMatchObject({ data: { code: "FILE_NOT_FOUND" } });
+    // A path that is not stored as written is nobody's note.
+    expect(await whereTrashed(w.as, w.workspaceId, `1-projects/shared/../closed.md`)).toBeNull();
   });
 
   test("a note that got its name in the object leaves for another workspace by that name, and lands only on a free one", async () => {

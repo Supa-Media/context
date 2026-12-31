@@ -147,7 +147,9 @@ export type UnscopedKind =
    * A setting, not a copy and not anybody's typing: purged with the
    * workspace, never aged out.
    */
-  | "download";
+  | "download"
+  /** Which of Context's apps is off in a workspace (`../meetings/switchedOff.ts`). A setting, as `download` is. */
+  | "appsOff";
 
 /** What a key can be about. */
 export type Kind = ScopedKind | UnscopedKind;
@@ -159,7 +161,7 @@ export type Kind = ScopedKind | UnscopedKind;
   checks are derived from them, so the two representations cannot disagree.
 */
 const SCOPED: Record<ScopedKind, true> = { note: true, listing: true, collaboration: true };
-const UNSCOPED: Record<UnscopedKind, true> = { draft: true, outbox: true, mail: true, context: true, download: true };
+const UNSCOPED: Record<UnscopedKind, true> = { draft: true, outbox: true, mail: true, context: true, download: true, appsOff: true };
 
 /**
  * The kinds that are the only copy of something a person typed.
@@ -183,6 +185,7 @@ const OWN_TYPING: Record<Kind, boolean> = {
   mail: true,
   context: false,
   download: false,
+  appsOff: false,
 };
 
 /** Whether this kind is somebody's own typing, and therefore never disposable. */

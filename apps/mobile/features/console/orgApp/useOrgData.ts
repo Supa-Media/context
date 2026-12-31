@@ -19,6 +19,7 @@ import { useOrgLiveIO, type OrgLiveIO } from "../office/useOrgLiveIO";
 import { usePeopleNames } from "../orgPage/peopleNames";
 import { readAreaNotes, useAreaNotes } from "../orgPage/useAreaNotes";
 import { useOrgAreas, type OrgAreas } from "../orgPage/useOrgAreas";
+import { useAreasOn } from "../plugins/areasOn";
 import { MCP_ENDPOINT } from "../placeholderData";
 import { requestAuthority, type Request } from "../settings/organization/projectAuthority";
 import { heldBack } from "../settings/organization/seatSettings";
@@ -36,6 +37,8 @@ export type OrgRead = { readonly kind: "loading" } | { readonly kind: "failed"; 
 
 export interface OrgData {
   readonly read: OrgRead;
+  /** Off, positions are drawn alone and no area is offered. */
+  readonly areasOn: boolean;
   /** The areas could not be read, so positions are drawn alone. */
   readonly areasFailed: boolean;
   /** The chart as the door answered it: the versions and grants a publish needs. */
@@ -122,18 +125,21 @@ export function useOrgData(context: { readonly id: string; readonly slug: string
   // Where the gateway says the Areas folder is. The listings know it only once its parent has been opened, so one inside
   // `organization/` was taken for `areas`, and every position was drawn with none (Seyi, 2026-12-25).
   const root = seats?.data?.areasRoot ?? areasFolderNow();
-  const areaNotes = useAreaNotes(host?.source, root, round);
+  const areasOn = useAreasOn();
+  const areaNotes = useAreaNotes(areasOn === true ? host?.source : undefined, root, round);
   const notes = areaNotes.kind === "ready" ? areaNotes.notes : NO_NOTES;
   const chart = seats?.data?.chart ?? null;
   const positions = useMemo(() => {
     const held = seats?.data?.held ?? [];
-    return (chart?.positions ?? []).map((position) => ({ ...position, noteWritable: position.noteWritable === true && !heldBack(chart!.positions, position.id, held) }));
-  }, [chart, seats]);
+    return (chart?.positions ?? []).map((position) => ({ ...position, noteWritable: position.noteWritable === true && !heldBack(chart!.positions, position.id, held),
+      // Off, a position holds none here, or its areas would look unread and keep it from being removed.
+      ...(areasOn === true ? {} : { areas: [] }) }));
+  }, [chart, seats, areasOn]);
   const areas = useOrgAreas(positions, root, areaNotes.kind === "ready" ? notes : null, host, listings);
   const metrics = areas?.metrics;
   const model = useMemo(
-    () => (chart === null || areaNotes.kind === "loading" ? null : buildModel({ positions, root, notes, metrics: metrics ?? [], people, live })),
-    [chart, areaNotes.kind, positions, root, notes, metrics, people, live],
+    () => (chart === null || areasOn === "pending" || areaNotes.kind === "loading" ? null : buildModel({ positions, root, notes, metrics: metrics ?? [], people, live })),
+    [chart, areasOn, areaNotes.kind, positions, root, notes, metrics, people, live],
   );
   // Asked for by every card each time it is drawn, so each is worked out once for what was read.
   const reading = useMemo(() => {
@@ -157,9 +163,9 @@ export function useOrgData(context: { readonly id: string; readonly slug: string
   const { projects, again: readProjects } = useOrgProjects(source, holders);
   const reload = useCallback(async () => {
     setSeats((was) => (was?.data ? was : null));
-    await Promise.all([read(), source === undefined ? null : readAreaNotes(source, root)]);
+    await Promise.all([read(), source === undefined || areasOn !== true ? null : readAreaNotes(source, root)]);
     setRound((n) => n + 1);
-  }, [read, source, root]);
+  }, [read, source, areasOn, root]);
 
   // Published from a page that was closed since: this one may have read the notes before the last of them was written.
   const { published } = useOrgDraft(context.id);
@@ -172,5 +178,5 @@ export function useOrgData(context: { readonly id: string; readonly slug: string
 
   const metricNames = useMemo(() => [...new Set((metrics ?? []).map((metric) => metric.name))].sort((a, b) => a.localeCompare(b)), [metrics]);
   const answer: OrgRead = model !== null ? { kind: "ready", model } : seats !== null && seats.data === null ? { kind: "failed", said: seats.said } : { kind: "loading" };
-  return { read: answer, areasFailed: areaNotes.kind === "failed", seats: seats?.data ?? null, live, replay: io?.replay, holders, projects, readProjects, reading, metricNames, reload, send };
+  return { read: answer, areasOn: areasOn !== false, areasFailed: areaNotes.kind === "failed", seats: seats?.data ?? null, live, replay: io?.replay, holders, projects, readProjects, reading, metricNames, reload, send };
 }

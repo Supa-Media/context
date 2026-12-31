@@ -1,9 +1,8 @@
 import { defineApp } from "../sdk/app.js";
 import { meetingsPresentation } from "./presentation.js";
 
-// What Meetings declares to Context. Nothing registers it yet, so nobody sees it: `apps/mcp/src/apps/bindings/catalog.js`
-// does that, and puts Meetings on the Apps page with a switch. The same change takes `meetings` out of
-// `apps/mcp/src/plugins/catalog.js`, which holds its two tools until then.
+// What Meetings declares to Context. `apps/mcp/src/apps/bindings/catalog.js` registers it, which puts Meetings on the Apps
+// page with a switch of its own, on until an owner turns it off.
 //
 // It asks for notes and nothing more. The microphone, the sound of a call, sending sound to the cloud and the calendar
 // are Context's to give, each asked of the person when it is needed. Having Meetings on allows none of them.

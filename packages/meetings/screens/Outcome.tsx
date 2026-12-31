@@ -9,7 +9,7 @@ export interface OutcomeProps {
   readonly meeting: MeetingView;
   readonly wide: boolean;
   readonly onNote: (note: NotePlace) => void;
-  readonly onRecordAgain: () => void;
+  readonly onRecordAgain: (() => void) | null;
 }
 
 /** A written note whose notice says what it has not got: the notice has its one thing to press, so the way to the note is on the page's line of facts. */
@@ -45,7 +45,7 @@ export function Outcome({ app, meeting, wide, onNote, onRecordAgain }: OutcomePr
       {...(titleID === undefined ? {} : { titleTestID: titleID })}
       icon={({ color }) => <Icon name="mic" size={16} color={color} />}
       action={
-        kind === "empty" ? (
+        kind === "empty" ? onRecordAgain === null ? undefined : (
           <Button kind="quiet" size="sm" label="Record again" onPress={onRecordAgain} accessibilityLabel="Record this meeting again" testID="meeting-record-again" />
         ) : outcome.retry ? (
           <Button kind="quiet" size="sm" label="Try again" onPress={() => void app.actions.retry(meeting.id)} accessibilityLabel={kind === "refused" ? "Try sending this meeting again" : "Try filing this meeting again"} testID={kind === "refused" ? "meeting-retry-sync" : "meeting-retry-finalize"} />

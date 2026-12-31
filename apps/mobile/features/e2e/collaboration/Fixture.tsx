@@ -9,13 +9,15 @@ import { useNoteRoom } from "../../console/presence/useNoteRoom";
 import { isUnsaved } from "../../console/files/editor";
 import { NoteEditor } from "../../console/files/NoteEditor";
 import { PresencePile } from "../../console/presence/PresencePile";
-import { ConsoleGrantSessionContext } from "../../agent/useConsoleGrant";
+import type { Id } from "@context/convex/_generated/dataModel";
+import { relayedNotes } from "../../console/files/device/relayedNotes";
+import { ConsoleGrantSessionContext, useConsoleGrant } from "../../agent/useConsoleGrant";
 
 type FixtureWindow = Window & {
   fixture?: { files: unknown; presence: unknown; editorText: () => string | null };
 };
 
-export function CollaborationFixture({ user = "ana", note = "1-projects/verify.md" }: { user?: string; note?: string }) {
+export function CollaborationFixture({ user = "ana", note = "1-projects/verify.md", onComputer = false }: { user?: string; note?: string; onComputer?: boolean }) {
   const client = useMemo(() => ({
     action: async (ref: FunctionReference<"action">, args: unknown) => {
       const name = getFunctionName(ref).split(":").at(-1);
@@ -32,15 +34,23 @@ export function CollaborationFixture({ user = "ana", note = "1-projects/verify.m
   }) as unknown as ConvexReactClient, [user]);
   return <ConvexProvider client={client}>
     <ConsoleGrantSessionContext.Provider value={`fixture-${user}`}>
-      <Session user={user} note={note} />
+      <Session user={user} note={note} onComputer={onComputer} />
     </ConsoleGrantSessionContext.Provider>
   </ConvexProvider>;
 }
 
-function Session({ user, note }: { user: string; note: string }) {
-  const files = useFileBrowser({ workspaceId: "ws_local_verify", canEdit: user !== "reader", tier: "team", conditionalWrite: true });
+const ENDPOINT = "http://127.0.0.1:8799/mcp";
+
+function Session({ user, note, onComputer }: { user: string; note: string; onComputer: boolean }) {
+  // The way there `useLocalNotes` makes for a workspace kept on somebody's computer.
+  const mint = useConsoleGrant();
+  const door = useMemo(() => onComputer
+    ? relayedNotes(ENDPOINT, async (refresh) => (await mint({ workspaceId: "ws_local_verify" as Id<"workspaces"> }, refresh)).accessToken, globalThis.fetch)
+    : undefined, [mint, onComputer]);
+  const files = useFileBrowser({ workspaceId: "ws_local_verify", canEdit: user !== "reader", tier: "team", conditionalWrite: true, ...(door === undefined ? {} : { device: door }) });
   const { presence } = useNoteRoom({
-    workspaceId: "ws_local_verify", endpoint: "http://127.0.0.1:8799/mcp",
+    workspaceId: "ws_local_verify", endpoint: ENDPOINT,
+    ...(door === undefined ? {} : { door }),
     notePath: files.editor.path, conflicted: files.editor.status === "conflict",
     unsaved: isUnsaved(files.editor),
     textForSeed: () => files.editor.draft,

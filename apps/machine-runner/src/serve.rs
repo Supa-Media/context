@@ -4,8 +4,8 @@
 use crate::ending::{app_gone, watch_stdin};
 use crate::state::{self, State};
 use crate::{
-    awake, boxes, conn, default_endpoint, facts, goodbye_error, guard, keeper, logins, machine,
-    pair, protocol, update,
+    awake, boxes, conn, default_endpoint, facts, goodbye_error, guard, host, keeper, logins,
+    machine, pair, protocol, update,
 };
 use anyhow::{bail, Result};
 use std::path::PathBuf;
@@ -69,13 +69,22 @@ fn dial(state: &State, opts: &RunOpts) -> Result<conn::Dial> {
     })
 }
 
+/// What this computer is called in the app.
+fn name_of(state: &State, given: Option<String>) -> String {
+    given
+        .or_else(|| Some(state.machine().name).filter(|n| !n.is_empty()))
+        .unwrap_or_else(pair::default_name)
+}
+
 /// The keeper: this computer's key and its connection, and nothing that a run could ask of it.
 pub(crate) async fn keep(state: &State, server: bool) -> Result<()> {
     let worker = keeper::Pair::inherited()?;
     let dial = dial(state, &RunOpts::default())?;
-    let runs = keeper::Runs::new(state, &dial, &default_endpoint(state), server)?;
+    let endpoint = default_endpoint(state);
+    let runs = keeper::Runs::new(state, &dial, &endpoint, server)?;
+    let host = host::Host::open(state, &endpoint, &name_of(state, None)).await;
     let reason = tokio::select! {
-        ended = keeper::keep(state, dial, worker, runs) => ended?,
+        ended = keeper::keep(state, dial, worker, runs, host) => ended?,
         _ = shutdown() => return Ok(()),
     };
     if reason == protocol::GoodbyeReason::Revoked {
@@ -120,7 +129,6 @@ pub(crate) async fn run(state: State, mut opts: RunOpts) -> Result<()> {
         Some(_) => None,
         None => Some(dial(&state, &opts)?),
     };
-    let saved = state.machine();
     let apart = key_apart(keeper.is_some());
     if let (Some(pair), true) = (&keeper, apart) {
         logins::ask(pair.asker());
@@ -134,16 +142,20 @@ pub(crate) async fn run(state: State, mut opts: RunOpts) -> Result<()> {
         boxes::ready(&state).await;
     }
     let facts = gather(opts.boxes).await;
-    let name = opts
-        .name
-        .clone()
-        .or_else(|| Some(saved.name.clone()).filter(|n| !n.is_empty()))
-        .unwrap_or_else(pair::default_name);
+    let name = name_of(&state, opts.name.clone());
     let (out_tx, out_rx) = tokio::sync::mpsc::channel(1000);
     let exe = std::env::current_exe()?;
     let mut m = machine::Machine::new(state.clone(), facts, out_tx, exe, name);
     m.by_keeper = keeper.is_some();
     m.key_apart = apart;
+    // The desktop app keeps its owner's workspaces itself, and starts this runner only for Tex.
+    if keeper.is_none() && !opts.stop_with_stdin {
+        let endpoint = opts
+            .endpoint
+            .clone()
+            .unwrap_or_else(|| default_endpoint(&state));
+        m.host = host::Host::open(&state, &endpoint, &m.name).await;
+    }
     if opts.boxes {
         m.room = Some(boxes::room::Room::of(facts::memory().total_mb));
         tokio::spawn(boxes::look_after(state.clone()));

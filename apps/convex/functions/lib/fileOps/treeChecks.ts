@@ -24,7 +24,7 @@ export interface TreeNames extends Pick<FileStore, "list"> {
   jobs?(): Promise<TreeJobs>;
   /**
    * The notes whose links name one of `sources` by path or one of `names` bare, and the notes changed since
-   * their links were read (`nodeFacts.candidates`); `null` where the facts are not whole. Unfiltered.
+   * their links were read; `null` where the facts are not whole. Unfiltered.
    */
   links?(ask: { sources: string[]; names: string[] }): Promise<{ pointing: string[]; unparsed: string[] } | null>;
   /**
@@ -33,7 +33,7 @@ export interface TreeNames extends Pick<FileStore, "list"> {
    * `works_in` names one of `folders`. `null` where it cannot be sure, and the rewrite lists. Unfiltered.
    */
   moveLinks?(ask: { sources: string[]; names: string[]; shared: string[]; folders: string[] }): Promise<MoveLinks | null>;
-  /** Which of `paths` hold links of their own (`nodeLinkSources.linking`). Unfiltered. */
+  /** Which of `paths` hold links of their own. Unfiltered. */
   linking?(paths: string[]): Promise<string[]>;
 }
 

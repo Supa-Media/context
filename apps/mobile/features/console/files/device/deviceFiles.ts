@@ -16,17 +16,19 @@
  * question however deep it is, so a row renamed in another window can never be
  * answered from a stale id and a phone asking over the relay waits once.
  */
-import { withoutTextExtension } from "@context/shared/src/fileKinds.cjs";
+import { isNotePath, withoutTextExtension } from "@context/shared/src/fileKinds.cjs";
 import { DEFAULT_FOLDER } from "@context/shared/src/folderRoles.cjs";
 import { ConvexError } from "convex/values";
 import { listingJobs } from "../jobIcons/folderJobs";
 import { retitled } from "../linkedTitle";
 import { baseName, duplicateName, isMarkdown, joinPath, moveTargetFor, parentPath } from "../paths";
 import type { ConflictCheck, FileEntry, FolderListing, OpenNote } from "../types";
-import type { LocalNotes } from "@context/desktop-bridge";
+import { isDrawingPath } from "@context/drawings";
+import { refusalOf } from "../../collaboration/refusals";
 import { BrokenFile, deviceBytes } from "./deviceBytes";
 import { inTurns } from "./inTurns";
 import { MAC_ASLEEP, macAsleepWords } from "./macAsleep";
+import { documentOf, isShared, type NotesDoor } from "./notesDoor";
 
 interface DeviceNode {
   id: string;
@@ -89,7 +91,7 @@ function failureOf(status: number, said: { error?: string; mac?: string | null; 
 }
 
 /** `owner`: the person here owns the workspace. Everybody else is held to what is shared with them, by that Mac. */
-export function deviceFiles(workspace: string, localNotes: LocalNotes, owner = true) {
+export function deviceFiles(workspace: string, localNotes: NotesDoor, owner = true) {
   async function ask<T>(command: Record<string, unknown>): Promise<T> {
     let failure = failureOf(503);
     try {
@@ -159,6 +161,14 @@ export function deviceFiles(workspace: string, localNotes: LocalNotes, owner = t
     return { id: etag.slice(0, cut), expected: Number(etag.slice(cut + 1)) };
   }
 
+  /** Whether `at` changed since the version somebody saw. Typing carries on in the shared document, wherever the note goes. */
+  async function unchanged(path: string, at: DeviceNode, expectedEtag: string | undefined): Promise<void> {
+    if (expectedEtag === undefined || etagOf(at) === expectedEtag) return;
+    // Another note may have its name by now, and that one has another document.
+    if (isShared(expectedEtag) && at.kind === "note" && documentOf((await readTogether(path)).etag) === documentOf(expectedEtag)) return;
+    throw refusal({ ...failureOf(409), currentEtag: etagOf(at) });
+  }
+
   /** The folder doing Archive's job, whatever it is called now. */
   async function archive(): Promise<string> {
     for (const [path, job] of listingJobs("", await list(""))) if (job === "archive") return path;
@@ -172,18 +182,47 @@ export function deviceFiles(workspace: string, localNotes: LocalNotes, owner = t
     return { path, folderDefault: "private", entries, truncated: false, manifestUsable: true };
   }
 
-  async function read(path: string): Promise<OpenNote> {
+  /** The note, and whether that computer keeps shared documents and has none for these words yet. */
+  async function look(path: string): Promise<{ note: OpenNote; unbegun: boolean }> {
     const at = await resolve(path);
     if (at.kind !== "note") throw refusal(failureOf(404));
-    const { node, markdown } = await ask<{ node: DeviceNode; markdown: string }>({ op: "read", id: at.id });
-    return { ...rightsOf(node), path, noteId: node.id, text: markdown, etag: etagOf(node), rawEtag: etagOf(node) };
+    const { node, markdown, together } = await ask<{ node: DeviceNode; markdown: string; together?: string | null }>({ op: "read", id: at.id });
+    const note = { ...rightsOf(node), path, noteId: node.id, text: markdown, etag: together ?? etagOf(node), rawEtag: etagOf(node) };
+    return { note, unbegun: together === null };
+  }
+  const read = async (path: string) => (await look(path)).note;
+
+  const canBegin = (path: string) => localNotes.together !== undefined && isNotePath(path) && !isDrawingPath(path);
+
+  /** `read`, with its shared document begun, so whoever opens the note next types in the same one. */
+  async function readTogether(path: string): Promise<OpenNote> {
+    const { note, unbegun } = await look(path);
+    if (!unbegun || !canBegin(path)) return note;
+    try {
+      const { text, etag } = await localNotes.together!(workspace, { path });
+      return { ...note, text, etag };
+    } catch {
+      return note; // It is edited as it always was.
+    }
+  }
+
+  /** Words over the version of the shared document they were typed on. */
+  async function replace(path: string, text: string, expectedEtag: string): Promise<string> {
+    try {
+      return (await localNotes.together!(workspace, { path, replacement: { expectedEtag, text } })).etag;
+    } catch (error) {
+      const said = refusalOf(error);
+      if (said !== null) throw refusal({ code: said.code, message: said.sentence });
+      const status = Number((error as Error).message);
+      throw refusal(status >= 400 ? failureOf(status, {}, owner) : failureOf(503, { error: "unreachable" }, owner));
+    }
   }
 
   /** Each note opened here and the id it had there, so one moved from anywhere since is found at its new name. */
   const opened = new Map<string, string>();
   async function open(path: string): Promise<OpenNote> {
     try {
-      const note = await read(path);
+      const note = await readTogether(path);
       if (note.noteId !== undefined) opened.set(path, note.noteId);
       return note;
     } catch (error) {
@@ -192,7 +231,7 @@ export function deviceFiles(workspace: string, localNotes: LocalNotes, owner = t
       const { node } = await ask<{ node: DeviceNode }>({ op: "read", id });
       // In the trash it is gone, as far as anybody looking for it is concerned.
       if (node.path === path || node.path.split("/")[0] === DEVICE_TRASH) throw error;
-      return await read(node.path);
+      return await readTogether(node.path);
     }
   }
 
@@ -202,6 +241,7 @@ export function deviceFiles(workspace: string, localNotes: LocalNotes, owner = t
       // A new note under a name another one had here is not that one.
       if (expectedEtag === undefined) opened.delete(path);
       if (expectedEtag === undefined) return etagOf(await create(await folderId(parentPath(path), true), baseName(path), "note", text));
+      if (isShared(expectedEtag) && localNotes.together !== undefined) return await replace(path, text, expectedEtag);
       const at = versionIn(expectedEtag);
       const { version } = await ask<{ version: number }>({ op: "save", ...at, markdown: text });
       return `${at.id}-${version}`;
@@ -219,7 +259,7 @@ export function deviceFiles(workspace: string, localNotes: LocalNotes, owner = t
 
   async function relocate(from: string, to: string, expectedEtag?: string): Promise<DeviceNode> {
     const at = await resolve(from);
-    if (expectedEtag !== undefined && etagOf(at) !== expectedEtag) throw refusal({ ...failureOf(409), currentEtag: etagOf(at) });
+    await unchanged(from, at, expectedEtag);
     // Refused before any folder is made for it: a folder cannot go inside itself.
     if (to.startsWith(`${from}/`)) throw refusal({ code: "PATH_INVALID", message: "A folder can't be moved into itself." });
     const parent = await folderId(parentPath(to), true);
@@ -230,7 +270,7 @@ export function deviceFiles(workspace: string, localNotes: LocalNotes, owner = t
       if (codeOf(error) !== "CONFLICT") throw error;
       // One status for two things: a taken name, or a save that landed since. Only the second is worth asking again.
       const now = at.kind === "file" ? await resolve(from) : (await ask<{ node: DeviceNode }>({ op: "read", id: at.id })).node;
-      if (now.version === at.version || expectedEtag !== undefined) return await naming(Promise.reject(error));
+      if (now.version === at.version || (expectedEtag !== undefined && !isShared(expectedEtag))) return await naming(Promise.reject(error));
       return await naming(move(now.version));
     }
   }
@@ -243,7 +283,7 @@ export function deviceFiles(workspace: string, localNotes: LocalNotes, owner = t
       throw refusal({ code: "PATH_INVALID", message: `It is already in ${folder}.` });
     }
     const to = moveTargetFor(path, folder, await namesIn(folder));
-    return moved(path, to, await relocate(path, to, expectedEtag));
+    return moved(path, to, await relocate(path, to, expectedEtag), expectedEtag);
   }
 
   /**
@@ -259,7 +299,7 @@ export function deviceFiles(workspace: string, localNotes: LocalNotes, owner = t
       }
     }
     const at = await resolve(path);
-    if (expectedEtag !== undefined && etagOf(at) !== expectedEtag) throw refusal({ ...failureOf(409), currentEtag: etagOf(at) });
+    await unchanged(path, at, expectedEtag);
     await ask({ op: "trash", id: at.id, expected: at.version });
     const to = joinPath(DEVICE_TRASH, baseName(path));
     return { kind: "moved" as const, from: path, to, paths: [to] };
@@ -272,8 +312,8 @@ export function deviceFiles(workspace: string, localNotes: LocalNotes, owner = t
     return moved(from, to, await relocate(from, to));
   }
 
-  const moved = (from: string, to: string, node: DeviceNode) =>
-    ({ kind: "moved" as const, from, to, paths: [to], ...(node.kind === "note" ? { etag: etagOf(node) } : {}) });
+  const moved = (from: string, to: string, node: DeviceNode, was?: string) =>
+    ({ kind: "moved" as const, from, to, paths: [to], ...(node.kind === "note" ? { etag: isShared(was) ? was : etagOf(node) } : {}) });
 
   const keepFile = <T = DeviceNode>(file: ArrayBuffer, place: Parameters<typeof bytes.keep>[1]) => whole(bytes.keep<T>(file, place));
 
@@ -307,7 +347,8 @@ export function deviceFiles(workspace: string, localNotes: LocalNotes, owner = t
       kind: "notes" as const,
       results: await inTurns(paths, AT_ONCE, async (path) => {
         try {
-          return { path, outcome: "read" as const, note: await read(path) };
+          const { note, unbegun } = await look(path);
+          return { path, outcome: "read" as const, note, ...(unbegun && canBegin(path) ? { unbegun } : {}) };
         } catch (error) {
           return { path, outcome: "error" as const, ...(error as ConvexError<{ code: string; message: string }>).data };
         }
@@ -341,16 +382,17 @@ export function deviceFiles(workspace: string, localNotes: LocalNotes, owner = t
     undoNewFolder: async ({ path }: { path: string }) => void (await trash(path)),
     moveEntry: async ({ from, to, expectedEtag, followHeading }: { from: string; to: string; expectedEtag?: string; followHeading?: boolean }) => {
       let node = await relocate(from, to, expectedEtag);
+      let etag = expectedEtag;
       // Moved from here, so this app knows, and the name is free for another.
       opened.delete(from);
       if (followHeading === true && node.kind === "note") {
         const note = await read(to);
         const text = retitled(from, to, note.text);
         // The move has landed: a heading that could not follow it is not a failed move.
-        if (text !== null) await write(to, text, note.etag).catch(() => undefined);
+        if (text !== null) etag = await write(to, text, note.etag).catch(() => etag);
         node = await resolve(to);
       }
-      return moved(from, to, node);
+      return moved(from, to, node, etag);
     },
     copyEntry: async ({ from, to }: { from: string; to: string }) => moved(from, to, await copy(from, to)),
     duplicateEntry: async ({ path }: { path: string }) => {

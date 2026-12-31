@@ -13,6 +13,7 @@
 import { useEffect } from "react";
 import { usePresence, type Presence } from "./usePresence";
 import { useCollaboration } from "../collaboration/useCollaboration";
+import type { NotesDoor } from "../files/device/notesDoor";
 import type { CacheScope } from "../../offline/keys";
 import { isDrawingPath } from "@context/drawings";
 import {
@@ -24,6 +25,8 @@ import {
 export function useNoteRoom(options: {
   workspaceId: string | null;
   endpoint: string | null;
+  /** The way to the notes of a workspace kept on somebody's computer. */
+  door?: NotesDoor;
   notePath: string | null;
   /** True while the open note is waiting on a conflict decision. */
   conflicted: boolean;
@@ -64,6 +67,7 @@ export function useNoteRoom(options: {
   const collaboration = useCollaboration({
     workspaceId: options.workspaceId,
     endpoint: options.endpoint,
+    ...(options.door === undefined ? {} : { door: options.door }),
     path,
     scope: options.scope ?? "team",
     initialText: options.textForSeed,

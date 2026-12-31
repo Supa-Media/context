@@ -8,7 +8,7 @@
  * suite there holds every merge after it out of production until it is undone. This
  * finds it and opens the revert, so undoing it is one press, not an investigation.
  *
- * After a failed full run on main (or by hand with no target), it reads main's
+ * After a full run on main ends (or by hand with no target), it reads main's
  * latest full run and the commits since the last green one:
  *
  *   - a full run still going: nothing now. Its own completion runs this again, and

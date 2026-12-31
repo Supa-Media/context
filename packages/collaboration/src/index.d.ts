@@ -170,3 +170,27 @@ export function fileHeadsByNote(
 ): Promise<{ cursor: string | null; done: boolean; filed: number; left: number }>;
 /** Whether `path` still holds a live head filed at the name (before heads were filed by note id). One read. */
 export function pathHeadLive(store: ContextStore, path: string): Promise<boolean>;
+
+/** A note on the computer that keeps it, as `engine/src/together.rs` answers. */
+export interface OneNote {
+  node: OneNoteNode;
+  markdown: string;
+  from: number;
+  record: string | null;
+}
+export interface OneNoteNode { id: string; path: string; kind: string; version: number; editable?: boolean }
+export interface OneNoteChange { id: string; expected: number; from: number; etag: string; document: string; record: string; markdown?: string }
+export interface OneNoteWhich { id?: string; path?: string; document?: string }
+/** How to ask that computer. `save` answers null where the note changed since it was read. */
+export interface OneNoteDoor {
+  read(which: OneNoteWhich): Promise<OneNote>;
+  save(change: OneNoteChange): Promise<OneNoteNode | null>;
+}
+/** `before`: the words this replaced, when it changed any. */
+export interface OneNoteResult { node: OneNoteNode; result: DocumentResult; before?: string }
+export function readOneNote(door: OneNoteDoor, which: OneNoteWhich): Promise<OneNoteResult>;
+export function commitOneNote(door: OneNoteDoor, which: OneNoteWhich, input: CommitUpdateInput): Promise<OneNoteResult>;
+export function replaceOneNote(door: OneNoteDoor, which: OneNoteWhich, input: ReplaceTextInput): Promise<OneNoteResult>;
+/** What `/collaboration` takes, answered for a note on the computer behind `door`. */
+export interface OneNoteAsk { path: string; documentId?: string; update?: string; replacement?: { expectedEtag: string; text: string; unseen?: boolean } }
+export function answerOneNote(door: OneNoteDoor, asked: OneNoteAsk): Promise<OneNoteResult>;

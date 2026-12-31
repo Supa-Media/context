@@ -1,5 +1,5 @@
 /**
- * `POST /gateway/tree/facts`: the Convex tree's facts (`lib/nodes/facts.ts`)
+ * `POST /gateway/tree/facts`: the tree's facts (`lib/nodes/objectFacts.ts`)
  * for the gateway, so a move's link rewrite and `orient`'s chaos score stop
  * asking the search database (decided by the owner, 2026-10-13).
  *
@@ -12,16 +12,15 @@
  *
  * - `ask: "links"` with `sources` and `names`: the notes pointing at what a
  *   move renamed, and every note changed since its links were read
- *   (`nodeFacts.candidates`). `candidates: null` where the facts cannot be
+ *   (`objectFacts.ts`). `candidates: null` where the facts cannot be
  *   trusted for it, and the rewrite reads every note as before.
  * - `ask: "chaos"`: the long notes and contact reviews the score needs beyond
  *   the keys, and the score a week ago for this reader's audience. With
  *   `today` from an owner reading privately (the only reader whose keys
  *   count both audiences), today's score is kept too.
  * - `ask: "props"` with `paths` (at most `PROPS_REQUEST_PATHS`): each note's
- *   props as its row keeps them (`props`, `sealed`, the `version` they were
- *   read at), for the notes the reader may see. A note whose text the facts
- *   have not read yet is absent. This is what `orient`'s folder descriptions,
+ *   props (`props`, `sealed`, the `version` they were read at), for the notes
+ *   the reader may see. One the object does not answer is absent. This is what `orient`'s folder descriptions,
  *   `evaluate_lists`, `list_meetings`, `list_channel_days` and
  *   `list_contacts` show in place of reading note bodies.
  * - `ask: "names"`: a write's "is this name taken?" and the note cap's count,
@@ -39,15 +38,12 @@
  * - `ask: "neighbors"` with `path`: that note's links and backlinks, for
  *   `related_notes` (`neighbors.ts`), every one a note this reader may see.
  *   A seed they may not see answers exactly what an absent one does.
- *   `neighbors: null` until the facts have read every note once.
+ *   `neighbors: null` where the object does not answer.
  *
- * Where the workspace's notes live in its object (home `object`), `links`,
- * `props`, `neighbors` and the chaos extras are read from the object
- * (`objectFacts.ts`), unfiltered, and judged here by the control plane's
- * rules, so this answers even after the control plane stops keeping its own
- * copy of those notes' facts (`facts-in-objects.md`). The gateway asks here
- * only when the object did not serve it, such as while the object is behind.
- *
+ * `links`, `props`, `neighbors` and the chaos extras are read from the
+ * workspace object (`objectFacts.ts`), unfiltered, and judged here by the
+ * control plane's rules. The control plane keeps no copy of them
+ * (`facts-in-objects.md`).
  */
 
 import { internal } from "../../../_generated/api";
@@ -64,7 +60,6 @@ import { NO_BUCKET, servedKeys, servedNodesStore } from "./manifestStore";
 import { namesFor } from "./gatewayNames";
 import { resolveNeighbors } from "./neighbors";
 import { isIndexableNote } from "../../../../mcp/src/search/indexable.js";
-import { factPropSource } from "./factSources";
 import { objectCandidates, objectChaosSource, objectFactRows, objectNeighborRows, objectPropSource } from "./objectFacts";
 
 const NOT_SERVED = { served: false } as const;
@@ -125,15 +120,7 @@ async function factsFor(ctx: ActionCtx, body: Record<string, unknown>): Promise<
     const objectRows = body.ask === "links" || body.ask === "props" || body.ask === "neighbors" || body.ask === "chaos" ? await objectFactRows(ctx, reader.workspaceId) : null;
 
     if (body.ask === "links") {
-      const fromObject = await objectCandidates(objectRows, sources, names);
-      const found =
-        fromObject !== undefined
-          ? fromObject
-          : await ctx.runQuery(internal.functions.nodeFacts.candidates, {
-              workspaceId: reader.workspaceId,
-              sources,
-              names,
-            });
+      const found = await objectCandidates(objectRows, sources, names);
       if (found === null) return { served: true, candidates: null };
       return {
         served: true,
@@ -142,7 +129,7 @@ async function factsFor(ctx: ActionCtx, body: Record<string, unknown>): Promise<
     }
 
     if (body.ask === "neighbors") {
-      const rows = (await objectNeighborRows(objectRows, seed)) ?? (await ctx.runQuery(internal.functions.nodeFacts.neighbors, { workspaceId: reader.workspaceId, path: seed }));
+      const rows = await objectNeighborRows(objectRows, seed);
       if (rows === null) return { served: true, neighbors: null };
       // Asked either way, so a hidden seed costs what a visible one does.
       const notes = new Set<string>();
@@ -180,18 +167,13 @@ async function factsFor(ctx: ActionCtx, body: Record<string, unknown>): Promise<
     if (body.ask === "props") {
       // Filtered before the lookup, so a path the reader may not see is never read.
       const seen = [...new Set(paths)].filter(visible);
-      const held = seen.length === 0 ? new Map() : await objectPropSource(objectRows, factPropSource(ctx, reader.workspaceId)).rows(seen);
+      const held = seen.length === 0 ? new Map() : await objectPropSource(objectRows).rows(seen);
       const props = [...held].map(([path, row]) => ({ path, version: row.version, sealed: row.encrypted, props: row.props }));
       return { served: true, props };
     }
 
-    const found = await objectChaosSource(objectRows, {
-      extras: async () => {
-        const rows = await ctx.runQuery(internal.functions.nodeChaos.extras, { workspaceId: reader.workspaceId });
-        return rows === null ? null : new Map(rows.map(({ path, ...extra }) => [path, extra]));
-      },
-      weekAgo: async () => null,
-    }).extras();
+    const chaos = objectChaosSource(ctx, reader.workspaceId, objectRows);
+    const found = await chaos.extras();
     if (found === null) return { served: true, chaos: null };
     const extras = [...found].map(([path, extra]) => ({ path, ...extra }));
     const now = Date.now();

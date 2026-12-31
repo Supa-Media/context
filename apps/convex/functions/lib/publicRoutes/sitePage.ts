@@ -38,8 +38,10 @@ const STANDS_LIMIT_MS = 2_000;
  * `/site/page` still checks before any word of it is served.
  *
  * With `check: true` as well, `stands: true` when the live note was asked too and still publishes the page. The router
- * asks it for a page it holds and has not checked for a few minutes; `check: "finished"` asks only for a page that is `designed`. Absent is no answer, never a no: the router then
+ * asks it for a page it holds and has not checked for a few minutes. Absent is no answer, never a no: the router then
  * asks `/site/page` to check, the long way, which also notes a restriction nobody reported.
+ *
+ * `memberParts` as in `/site/page` below, said here too so such a page's visitor on context.lc gets the app at once.
  */
 export async function siteRevisionRouteHandler(ctx: ActionCtx, request: Request): Promise<Response> {
   const body = await readJsonBody(request);
@@ -52,13 +54,12 @@ export async function siteRevisionRouteHandler(ctx: ActionCtx, request: Request)
     ctx.runQuery(internal.functions.websites.websiteResolutionPlan, { handle, routePath, actorUserId: null }),
   ]);
   const page = plan.kind === "probe" || revision?.endsWith(":pending") ? "unknown" : plan.kind === "read" && plan.audience === "public" ? "published" : "missing";
-  // The site's own design would draw it, so the router can send it finished (`infra/router/src/finishedPage.ts`).
-  const designed = page === "published" && plan.kind === "read" && (plan.code === "html" || (plan.designNotes ?? []).some((note) => note.audience === "public"));
   const stands =
-    (body?.check === true || (body?.check === "finished" && designed)) && page === "published" && plan.kind === "read" && (await noteStillPublishes(ctx, plan.workspaceId, plan.objectKey, STANDS_LIMIT_MS));
+    body?.check === true && page === "published" && plan.kind === "read" && (await noteStillPublishes(ctx, plan.workspaceId, plan.objectKey, STANDS_LIMIT_MS));
   // What the router counts a visit under (`infra/router/src/siteVisits.ts`): the page's one address, however it was typed.
   const visit = page === "published" && plan.kind === "read" ? { site: await siteKey(plan.workspaceId), page: plan.routePath } : null;
-  return json({ revision, page, ...(designed ? { designed } : {}), ...(stands ? { stands } : {}), ...(visit === null ? {} : { visit }) });
+  const memberParts = page === "published" && plan.kind === "read" && plan.memberParts === true;
+  return json({ revision, page, ...(memberParts ? { memberParts } : {}), ...(stands ? { stands } : {}), ...(visit === null ? {} : { visit }) });
 }
 
 /**

@@ -24,6 +24,9 @@ import type { PropertyChanges } from "../useFolderPage";
 import { AreaPanel, type AreaPanelProps } from "./AreaPanel";
 import { AreasChart } from "./AreasChart";
 import { AreasList } from "./AreasList";
+import { RebuiltAreas, useRebuiltAreas } from "./rebuiltAreas";
+import { RebuiltPicker } from "./rebuiltPicker";
+import { RebuiltPanel } from "./rebuiltPanel";
 import type { AreaParts } from "./areaParts";
 import { SeatMenu } from "./SeatMenu";
 import { seatMenuModel, type SeatMenuId } from "./seatMenuParts";
@@ -50,7 +53,7 @@ import { areaTitle } from "../noteLines";
 import { AREA_KEY, type AreaNode, type Seat, type SeatEdit } from "../areaSeat";
 import { areaTree, notesUnder, PEOPLE_ABOUT, seatChanges } from "./seat";
 import { mailNotesOf } from "../areaMail";
-import { BotLookupsScope, botLookups, type BotLookups } from "../bots/botHealth";
+import { BotLookupsScope, botLookups, MailCounts, useBotMail, type BotLookups } from "../bots/botHealth";
 import { HookRows, type HookRow } from "../bots/HookRows";
 import { useAreaProjects } from "./useAreaProjects";
 import { useHolders } from "../useHolders";
@@ -303,6 +306,8 @@ export function AreasView(props: AreasViewProps) {
   useEffect(() => () => onPanel?.(null), [onPanel]);
   const countNotes = useCallback((path: string) => notesUnder(path, notes), [notes]);
   const shared = { tree, rootTitle, notesUnder: countNotes, compact, faceOf, label, reach, onMenu: openMenu, readingOf, ...(projectTools === null ? {} : { projectsOf: projectTools.of }), ...(host === undefined ? {} : { remember: { workspaceId: host.workspaceId, folder } }) };
+  const rebuilt = useRebuiltAreas();
+  const Picker = rebuilt ? RebuiltPicker : MetricPicker;
   const pickingTitle = picking === null ? "" : picking.folder === folder ? rootTitle : areaTitle(picking.name);
   return (
     <View testID="areas-view">
@@ -312,7 +317,20 @@ export function AreasView(props: AreasViewProps) {
           {problem}
         </Text>
       ) : null}
-      {view === "chart" ? (
+      {rebuilt ? (
+        <RebuiltAreas
+          {...shared}
+          key={view}
+          view={view}
+          inside={folder !== root}
+          Mail={SeatMail}
+          onArea={onArea}
+          selected={peek}
+          rootPeeks={onPanel !== undefined}
+          onAdd={canEdit ? setAdding : null}
+          onAssign={canEdit ? (seat) => setEditing({ seat }) : null}
+        />
+      ) : view === "chart" ? (
         <AreasChart
           {...shared}
           onOpen={onSelect}
@@ -357,7 +375,7 @@ export function AreasView(props: AreasViewProps) {
         />
       ) : null}
       {picking !== null ? (
-        <MetricPicker
+        <Picker
           area={pickingTitle}
           face={faceOf(picking.owner)}
           owner={picking.owner === null ? null : label(picking.owner)}
@@ -383,9 +401,9 @@ export function AreasView(props: AreasViewProps) {
                   making.connect?.();
                 },
               })}
-          onSave={async (option, mode, value) => {
+          onSave={async (option, mode, value, target) => {
             const seat = picking;
-            const why = await save(seat, pickedEdit(seat, option.name, mode, value), []);
+            const why = await save(seat, pickedEdit(seat, option.name, mode, value, target), []);
             if (why === null) host?.tasks?.say(`${pickingTitle} now tracks ${option.name}.`);
             return why;
           }}
@@ -406,6 +424,12 @@ export function AreasView(props: AreasViewProps) {
       ) : null}
     </View>
   );
+}
+
+/** The mail waiting for the bot that owns an area, else the one that acts for its owner. */
+function SeatMail({ seat }: { seat: Seat }) {
+  const bot = [seat.owner, seat.delegate].find((holder) => holder !== null && !holder.startsWith("@")) ?? null;
+  return <MailCounts mail={useBotMail(bot)} testID={`area-box-mail-${seat.folder}`} />;
 }
 
 type PanelProps = (Omit<AreaPanelProps, "width"> & { lookups?: BotLookups }) | null;
@@ -429,11 +453,12 @@ function panelSlot() {
 
 function PanelSlot({ slot, width }: { slot: ReturnType<typeof panelSlot>; width: number }) {
   const props = useSyncExternalStore(slot.subscribe, slot.get, slot.get);
+  const Panel = useRebuiltAreas() ? RebuiltPanel : AreaPanel;
   if (props === null) return null;
   const { lookups, ...panel } = props;
   return (
     <BotLookupsScope lookups={lookups}>
-      <AreaPanel {...panel} width={width} />
+      <Panel {...panel} width={width} />
     </BotLookupsScope>
   );
 }

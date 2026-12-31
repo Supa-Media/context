@@ -22,8 +22,8 @@ import type { VoicePage } from "./VoiceButton";
 
 export interface VoiceHost {
   page: VoicePage;
-  /** Opens the meeting's own destination sheet. See `VoiceSheet`. */
-  onRecordMeeting: () => void;
+  /** Opens the meeting's own destination sheet. See `VoiceSheet`. `null` where Meetings is off: dictation is offered alone. */
+  onRecordMeeting: (() => void) | null;
   /**
    * Whether this console draws a floating control in the corner the microphone
    * used to own.

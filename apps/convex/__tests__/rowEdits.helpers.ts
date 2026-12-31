@@ -5,7 +5,7 @@
  * the forwarding the gateway records, so what follows a moved path follows it as in production.
  */
 
-import { internal } from "../_generated/api";
+import { api, internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { refreshSnapshot } from "../functions/lib/nodes/accessBackfill";
@@ -13,6 +13,10 @@ import { nodeAt, nodePaths } from "../functions/lib/nodes/paths";
 import { chainAt, removeReplaced, standFolders } from "../functions/lib/nodes/standFolders";
 import { nameOf } from "../functions/lib/nodes/table";
 import type { TestConvex } from "./fixtures.helpers";
+
+/** Where the app is told a note went when it was trashed (`trashedNotes.readTrashedNote`, `where`), or `null`. */
+export const whereTrashed = async (who: Pick<TestConvex, "action">, workspaceId: Id<"workspaces">, path: string) =>
+  (await who.action(api.functions.trashedNotes.readTrashedNote, { workspaceId, path, where: true })).where;
 
 type Runner = Pick<TestConvex, "run" | "mutation">;
 type Ws = Id<"workspaces">;

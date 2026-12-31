@@ -6,14 +6,15 @@
 import { v } from "convex/values";
 import { internalMutation } from "./lib/rowWatch/mutations";
 import { developer } from "./labWho";
+import { chatKey } from "./lib/accessHandOff/chatConnection";
 import { labGroupSession } from "./lib/textGroupLabSession";
 
 export const open = internalMutation({
-  args: { hashedAccessToken: v.string(), chat: v.string(), hashedLabToken: v.string(), hashedRefreshToken: v.string(), expiresAt: v.number() },
+  args: { hashedAccessToken: v.string(), chat: v.string(), hashedLabToken: v.string(), hashedRefreshToken: v.string(), secret: v.optional(v.string()), expiresAt: v.number() },
   returns: v.any(),
   handler: async (ctx, args) => {
     const userId = await developer(ctx, args.hashedAccessToken);
     if (userId === null) return { status: "refused" };
-    return await labGroupSession(ctx, { developer: userId, groupKey: args.chat, hashedAccessToken: args.hashedLabToken, hashedRefreshToken: args.hashedRefreshToken, expiresAt: args.expiresAt });
+    return await labGroupSession(ctx, { developer: userId, groupKey: args.chat, key: chatKey({ secret: args.secret, hashedAccessToken: args.hashedLabToken }), hashedRefreshToken: args.hashedRefreshToken, expiresAt: args.expiresAt });
   },
 });

@@ -48,7 +48,10 @@
  */
 
 import { askOf, stepRouting } from "./stepRouting.js";
+import { saidOf, stepsAnswered } from "./stepsAnswered.js";
+import { sheetsRead } from "./sheetsRead.js";
 import { stepsKept } from "./stepsKept.js";
+import { stepsNow } from "./stepsNow.js";
 import areaBots from "../../shared/src/areaBots.cjs";
 import { plainName, sameName } from "../../shared/src/plainWords.cjs";
 import { currentSteps, isFailedVerification, isLifecycleSheetPath, LIFECYCLE_FILE, lifecycleSteps, namesIn, projectOfLifecycle, RELAY_THREAD, relayLine, unblockNote, waitsOn } from "../rules/lifecycleSteps.js";
@@ -79,7 +82,7 @@ const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray(
  * @param {{rows: any, props: (path: string) => any, people: any, returned?: () => boolean, inbox: () => any, bots: () => any, areasRoot: () => string | null,
  *   projectsRoot?: () => string | null, enabled?: () => boolean, changed?: (path: string) => void, now?: () => number}} deps
  */
-export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned = () => false, inbox, bots, areasRoot, projectsRoot = () => null, enabled = () => true, pinned = () => false, waitingOn = () => false, holderOf = () => null, dark = null, sheets = null, changed = () => {}, now = Date.now }) {
+export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned = () => false, inbox, bots, areasRoot, projectsRoot = () => null, enabled = () => true, pinned = () => false, waitingOn = () => false, holderOf = () => null, dark = null, sheets = null, fromRows = () => false, changed = () => {}, now = Date.now }) {
   for (const statement of [...SCHEMA, ASKS_BY_SHEET, STEP_REQUESTS]) db.exec(statement);
   addNoteColumns(db);
   // `dark` (`{seats, lastCheck, enabled}`) turns on the relay of an ask to a dark seat to its manager (`darkRelay.js`).
@@ -88,6 +91,9 @@ export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned 
   const { inboxOf, senderOf, sinceOf } = routing;
   const pinnedOn = () => enabled() && pinned() === true;
   const waitingOnOn = () => enabled() && waitingOn() === true;
+  // Whether a sheet's rows answer in place of this app's tables, and what it kept for itself beside them does.
+  const on = () => sheets !== null && enabled() && fromRows() === true;
+  const read = sheetsRead({ db, on });
   // Backfill human step requests and typed runner tasks from open sheets.
   const modeNow = () => `routing-v6:${pinnedOn() ? "pinned" : ""}${waitingOnOn() ? "+waiting" : ""}`;
 
@@ -109,7 +115,7 @@ export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned 
     let retired = false;
     if (project === null && typeof path === "string" && isLifecycleSheetPath(path)) {
       const gone = rows.byPath?.(path)?.noteId;
-      if (typeof gone === "string" && all(db.exec("SELECT 1 FROM ws_lifecycle_files WHERE note_id = ?", gone)).length > 0) {
+      if (typeof gone === "string" && read.of(gone) !== undefined) {
         project = { project: "", path };
         retired = true;
       }
@@ -125,7 +131,7 @@ export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned 
     keepOwnSteps(db, { noteId, steps: own, at });
     const queue = inbox();
     const where = { noteId, note: project.path };
-    const kept = new Map(all(db.exec("SELECT * FROM ws_lifecycle_asks WHERE note_id = ?", noteId)).map((each) => [`${each.step}\u0000${each.bot}`, each]));
+    const kept = new Map(answered.last(noteId).map((each) => [`${each.step}\u0000${each.bot}`, each]));
     // The open step survives a recipient change. A closed step leaves no row
     // here, so a later episode cannot inherit a previous episode's age.
     const opened = new Map();
@@ -151,20 +157,21 @@ export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned 
       dropped += 1;
     }
     // A handover can change the recipient without changing the watch's original assignment, so a step nobody is asked
-    // any more leaves every queue it is in, or the bot it was handed to would keep it, and its start with it.
+    // any more, or this bot no more, leaves every queue it is in, or the bot it was handed to would keep it, and its start with it.
     // Open too: one whose name reaches no inbox now, which only the bot it was handed to can still answer.
     const open = new Set([...wanted.values(), ...unknown].map(({ step }) => step.id));
     const failedSteps = new Set(steps.filter(isFailedVerification).map(({ id }) => id));
     if (queue) {
-      for (const each of all(db.exec("SELECT bot, thread_key FROM ws_bot_asks WHERE note_key = ? AND kind = 'doc' AND thread_key LIKE 'lifecycle:%'", noteId))) {
+      for (const each of all(db.exec("SELECT bot, thread_key, handed_from FROM ws_bot_asks WHERE note_key = ? AND kind = 'doc' AND thread_key LIKE 'lifecycle:%'", noteId))) {
         const step = String(each.thread_key).slice(LIFECYCLE_THREAD.length);
-        if (open.has(step) && (!failedSteps.has(step) || wanted.has(`${step}\u0000${each.bot}`))) continue;
+        if (wanted.has(`${step}\u0000${each.bot}`) || (open.has(step) && each.handed_from !== null && !failedSteps.has(step))) continue;
         queue.dropDoc?.(each.bot, where, each.thread_key);
         queue.states?.settle?.(each.bot, where);
         dropped += 1;
       }
     }
     let added = 0;
+    const asks = [];
     for (const [key, each] of wanted) {
       const held = kept.get(key);
       const ask = askOf(each);
@@ -189,6 +196,7 @@ export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned 
       relay?.relay({ noteId, note: project.path, step: each.step.id, stepName: each.step.step, bot: each.bot, thread, from: senderOf(each.step, project.path, each.bot) });
       const since = opened.get(each.step.id) ?? sinceOf(steps, each.step, at);
       if (held === undefined) log.opened({ id: stepId(each.step.id, each.bot), kind: "lifecycle", bot: each.bot, noteId, path: project.path, at });
+      asks.push({ ...ask, since });
       db.exec(
         "INSERT INTO ws_lifecycle_asks (note_id, step, bot, path, project, step_name, roles, via, due, since, owner, state, done_when, prompt, step_assigned, expects) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(note_id, step, bot) DO UPDATE SET path = excluded.path, project = excluded.project, step_name = excluded.step_name, roles = excluded.roles, via = excluded.via, due = excluded.due, since = excluded.since, owner = excluded.owner, state = excluded.state, done_when = excluded.done_when, prompt = excluded.prompt, step_assigned = excluded.step_assigned, expects = excluded.expects",
         noteId,
@@ -200,15 +208,15 @@ export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned 
     for (const { step, name } of unknown.slice(0, 20)) {
       db.exec("INSERT OR IGNORE INTO ws_lifecycle_unknown (note_id, step, name, path, step_name) VALUES (?, ?, ?, ?, ?)", noteId, step.id, name.slice(0, 80), project.path, step.step.slice(0, 120));
     }
-    db.exec(
-      "INSERT INTO ws_lifecycle_files (note_id, path, etag, at, mode) VALUES (?, ?, ?, ?, ?) ON CONFLICT(note_id) DO UPDATE SET path = excluded.path, etag = excluded.etag, at = excluded.at, mode = excluded.mode",
-      noteId,
-      project.path,
-      typeof row?.etag === "string" ? row.etag : null,
+    read.kept(noteId, {
+      path: project.path,
+      etag: typeof row?.etag === "string" ? row.etag : null,
+      mode: retired ? "project-archived" : projectParked ? "project-parked" : modeNow(),
       at,
-      retired ? "project-archived" : projectParked ? "project-parked" : modeNow(),
-    );
-    carry(noteId, project.path);
+    });
+    remember(noteId, asks);
+    behind.delete(noteId);
+    stepsHere.changed(noteId);
     check.kept(noteId, project.path, projectParked);
     changed(project.path); // In the same run its open steps are written: the project's row reads them (`projectIndex.js`).
     if (added + dropped + unknown.length > 0) console.log(JSON.stringify({ event: "lifecycle_asks", noteId, open: wanted.size, added, dropped, unknown: unknown.length }));
@@ -222,14 +230,29 @@ export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned 
     return true;
   }
 
-  /** When each open step began waiting, said on the asks themselves, which keep it without these tables. */
-  function carry(noteId, path) {
-    const starts = new Map(all(db.exec("SELECT step, since FROM ws_lifecycle_asks WHERE note_id = ?", noteId)).map(({ step, since }) => [`${LIFECYCLE_THREAD}${step}`, Number(since)]));
-    inbox()?.waits?.({ noteId, note: path }, starts);
+  /** What a save asked, `asks` or as the table has it, kept for the next one (`stepsAnswered.js` `last`). */
+  function remember(noteId, asks = all(db.exec("SELECT * FROM ws_lifecycle_asks WHERE note_id = ?", noteId))) {
+    db.lastAsked().keep(noteId, LIFECYCLE_THREAD, asks.map((ask) => ({ thread: `${LIFECYCLE_THREAD}${ask.step}`, bot: ask.bot, since: Number(ask.since), said: saidOf(ask) })));
   }
 
+  // Every lifecycle sheet, archived ones too.
+  const files = () => all(db.exec("SELECT path, note_id, etag FROM ws_rows INDEXED BY ws_rows_sheets WHERE gone = 0 AND kind = 'file' AND lower(substr(path, -13)) = 'lifecycle.csv' AND (path LIKE '%/lifecycle.csv' OR path LIKE '%.lifecycle.csv') ORDER BY path LIMIT 2000"));
+  // Sheets whose steps reach others than were asked (a person's delegate changed): handed over again by the next sweep.
+  const behind = new Set();
+  const stepsHere = stepsNow({ db, rows, sheets, routing, files, roots,
+    asked: (noteId) => all(db.exec("SELECT bot, thread_key FROM ws_bot_asks WHERE note_key = ? AND kind = 'doc' AND thread_key LIKE 'lifecycle:%' AND handed_from IS NULL", noteId)),
+    moved: (noteId) => {
+      behind.add(noteId);
+      sweepDue = true;
+    },
+    parked: (path) => lifecycleProjectParked(propsAt, path), rules: modeNow, now });
+  const answered = stepsAnswered({ db, rows, steps: stepsHere, on, behind: read.behind });
+
   // Beside these tables, the same answers from the sheet's rows in the row index, counted where they differ.
-  const check = stepsKept({ db, rows, sheets, routing, inbox, carry, resting: () => {
+  const check = stepsKept({ db, rows, steps: sheets === null ? null : stepsHere, carry: (noteId) => {
+    remember(noteId);
+    read.carry(noteId);
+  }, resting: () => {
     const under = roots();
     return (path) => projectOfLifecycle(path, under) === null || lifecycleProjectParked(propsAt, path);
   }, rules: modeNow, enabled, now });
@@ -244,15 +267,25 @@ export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned 
   return {
     saved,
     checkSome: check.some,
+    /** The soonest due open step of the sheet at a path, and the one that has waited longest. */
+    nextDue: answered.nextDue,
+    firstOpen: answered.firstOpen,
+    /** What a step asks a person, from its sheet's rows; null leaves it to `ownSteps.js` `lifecycleRequest`. */
+    request: answered.request,
     treeChanged({ paths } = {}) {
       if (paths === null || (Array.isArray(paths) && paths.some(touchesLifecycle))) sweepDue = true;
+      if (Array.isArray(paths)) stepsHere.moved();
+      else stepsHere.allChanged();
       if (!enabled() || !Array.isArray(paths)) return;
       for (const path of paths) {
-        if (!path.endsWith("/about.md")) continue;
-        const sheet = `${path.slice(0, -"about.md".length)}${LIFECYCLE_FILE}`;
+        const about = path.endsWith("/about.md");
+        if (!about && !touchesLifecycle(path)) continue;
+        const sheet = about ? `${path.slice(0, -"about.md".length)}${LIFECYCLE_FILE}` : path;
         const row = rows.byPath?.(sheet);
         if (!row?.noteId) continue;
-        const held = all(db.exec("SELECT mode FROM ws_lifecycle_files WHERE note_id = ?", row.noteId))[0];
+        stepsHere.changed(row.noteId);
+        if (!about) continue;
+        const held = read.of(row.noteId);
         if (held !== undefined) pauseIfParked(sheet, held);
       }
     },
@@ -267,15 +300,14 @@ export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned 
       const modeAtStart = modeNow();
       if (!sweepDue && sweptMode === modeAtStart) return [];
       // A gateway without Projects lets a bot's queue drop or close these rows like any other, so every sheet is read again.
-      // full-scan-ok: one row a sheet, once after such a gateway ran.
-      if (returned()) db.exec("UPDATE ws_lifecycle_files SET mode = '' WHERE mode LIKE 'routing-%'");
-      let files = [];
+      if (returned()) read.again();
+      let sheetsHere = [];
       try {
-        files = all(db.exec("SELECT path, note_id, etag FROM ws_rows INDEXED BY ws_rows_sheets WHERE gone = 0 AND kind = 'file' AND lower(substr(path, -13)) = 'lifecycle.csv' AND (path LIKE '%/lifecycle.csv' OR path LIKE '%.lifecycle.csv') ORDER BY path LIMIT 2000"));
+        sheetsHere = files();
       } catch {
         return [];
       }
-      const seen = new Map(all(db.exec("SELECT note_id, etag, mode FROM ws_lifecycle_files")).map((each) => [each.note_id, each]));
+      const seen = read.all();
       const mode = modeNow();
       // Once a sweep: finding the projects root lists every folder (`facts.jobs`), so once a sheet read every folder
       // once per sheet (2026-12-16: about 110k rows a sweep on @supa).
@@ -283,7 +315,7 @@ export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned 
       const out = [];
       // Waiting for any reader, not only this one: the flag stays set until no sheet waits at all.
       let waiting = 0;
-      for (const file of files) {
+      for (const file of sheetsHere) {
         const held = typeof file.note_id === "string" ? seen.get(file.note_id) : undefined;
         if (typeof file.note_id !== "string") continue;
         if (projectOfLifecycle(file.path, projectRoots) === null) {
@@ -291,11 +323,11 @@ export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned 
           continue;
         }
         if (pauseIfParked(file.path, held)) continue;
-        if (held !== undefined && (held.etag ?? null) === (file.etag ?? null) && (held.mode ?? "") === mode) continue;
+        if (held !== undefined && (held.etag ?? null) === (file.etag ?? null) && (held.mode ?? "") === mode && !behind.has(file.note_id)) continue;
         waiting += 1;
         if (sees(file.path) && out.length < limit) out.push(file.path);
       }
-      if (waiting === 0 && files.length < 2000) {
+      if (waiting === 0 && sheetsHere.length < 2000) {
         sweepDue = false;
         sweptMode = modeAtStart;
       }
@@ -306,35 +338,31 @@ export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned 
      * `waiting_on` of. Read from sheets kept as they are now, so an old copy never wakes anybody.
      */
     waiting(only = null) {
-      return all(db.exec(
-        `SELECT DISTINCT q.bot FROM ws_bot_asks q
-         JOIN ws_rows r ON r.note_id = q.note_id AND r.kind = 'file' AND r.gone = 0
-         JOIN ws_lifecycle_files f ON f.note_id = q.note_id AND f.etag IS r.etag
-         JOIN ws_lifecycle_asks l ON l.note_id = q.note_id AND l.bot = q.bot AND 'lifecycle:' || l.step = q.thread_key
-         WHERE q.kind = 'doc' AND (l.state = 'active' OR l.roles = 'waiting')${only === null ? "" : " AND q.bot = ?"}`,
-        ...(only === null ? [] : [only]),
-      )).map(({ bot }) => bot);
+      return answered.waiting(only);
     },
     /** A check-in's items, each lifecycle row given what its line says: project, step, roles, for whom, since. */
     describe(bot, items) {
       const name = mailJoinName(bot ?? "");
+      const read = new Map(); // Each sheet once, however many of its steps are listed.
+      const asksOf = (noteId) => read.get(noteId) ?? read.set(noteId, answered.of(noteId)).get(noteId);
       return items.map((item) => {
         if (item?.kind === "doc" && typeof item.thread === "string" && item.thread.startsWith(RELAY_THREAD)) {
           const [step, ...rest] = item.thread.slice(RELAY_THREAD.length).split(":");
           const dark = rest.join(":");
           const noteId = rows.byPath?.(item.note)?.noteId ?? null;
-          const held = noteId === null ? undefined : all(db.exec("SELECT project, step_name FROM ws_lifecycle_asks WHERE note_id = ? AND step = ? AND bot = ?", noteId, step, dark))[0];
+          const held = noteId === null ? undefined : asksOf(noteId).find((ask) => ask.step === step && ask.bot === dark);
           return { ...item, relay: relayLine({ bot: dark, step, stepName: held?.step_name ?? "", project: held?.project ?? "", thread: `${LIFECYCLE_THREAD}${step}`, note: item.note }) };
         }
         if (item?.kind !== "doc" || typeof item.thread !== "string" || !item.thread.startsWith(LIFECYCLE_THREAD)) return item;
         const noteId = rows.byPath?.(item.note)?.noteId ?? null;
         const step = item.thread.slice(LIFECYCLE_THREAD.length);
         // Its own row, else the one it was handed over from (`botHandover.js`).
-        const held = noteId === null ? undefined : all(db.exec("SELECT * FROM ws_lifecycle_asks WHERE note_id = ? AND step = ? ORDER BY bot = ? DESC LIMIT 1", noteId, step, name))[0];
+        const asks = noteId === null ? [] : asksOf(noteId).filter((ask) => ask.step === step);
+        const held = asks.find((ask) => ask.bot === name) ?? asks[0];
         if (held === undefined) return item;
         const roles = String(held.roles).split(",").filter(Boolean);
         const via = String(held.via).split(",").filter(Boolean);
-        const lifecycle = { project: held.project, step: held.step, stepName: held.step_name, roles, via, since: Number(held.since) };
+        const lifecycle = { project: held.project, step: held.step, stepName: held.step_name, roles, via, since: Number(held.since ?? item.at) };
         // A handover can show a row addressed to someone else. Preserve its ordinary holder check.
         if (held.step_assigned === 1 && held.bot === name) lifecycle.stepAssigned = true;
         if (!roles.includes("cant") && (held.state === "blocked" || held.state === "failed" || roles.includes("waiting"))) {
@@ -360,8 +388,8 @@ export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned 
       const path = rows.byNoteId?.(noteId)?.path;
       if (typeof path === "string" && lifecycleProjectParked(propsAt, path)) return [];
       const queued = new Set(all(db.exec("SELECT thread_key FROM ws_bot_asks WHERE bot = ? AND note_key = ? AND kind = 'doc' AND thread_key LIKE 'lifecycle:%'", name, noteId)).map((row) => String(row.thread_key).slice(LIFECYCLE_THREAD.length)));
-      return all(db.exec("SELECT * FROM ws_lifecycle_asks WHERE note_id = ? AND bot = ? ORDER BY step", noteId, name))
-        .filter((held) => queued.has(held.step))
+      return answered.of(noteId)
+        .filter((held) => held.bot === name && queued.has(held.step))
         .map((held) => ({ project: held.project, step: held.step, stepName: held.step_name, roles: String(held.roles).split(",").filter(Boolean) }));
     },
     /**
@@ -387,7 +415,7 @@ export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned 
     unknown(sees = () => true) {
       if (!enabled()) return [];
       const found = [];
-      for (const each of all(db.exec("SELECT * FROM ws_lifecycle_unknown ORDER BY path, step LIMIT 200"))) {
+      for (const each of answered.unreached()) {
         if (rows.byNoteId?.(each.note_id)?.path !== each.path || !sees(each.path) || lifecycleProjectParked(propsAt, each.path)) continue;
         for (const name of namesIn(each.name)) {
           if (inboxOf(name) !== null || people.named(name) !== null) continue;

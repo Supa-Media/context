@@ -20,7 +20,8 @@ export type PublishedImages = Readonly<Record<string, string>>;
 export const NO_PUBLISHED_IMAGES: PublishedImages = {};
 
 export function publishedImages(value: unknown): PublishedImages {
-  const kept: Record<string, string> = {};
+  // Nothing inherited: a page may name a picture `constructor`.
+  const kept: Record<string, string> = Object.create(null);
   if (typeof value !== "object" || value === null || Array.isArray(value)) return kept;
   for (const [leaf, url] of Object.entries(value).slice(0, MAX)) {
     if (PUBLISHED_IMAGE_LEAF.test(leaf) && typeof url === "string" && (PICTURE.test(url) || SITE_PICTURE_ADDRESS.test(url))) kept[leaf] = url;

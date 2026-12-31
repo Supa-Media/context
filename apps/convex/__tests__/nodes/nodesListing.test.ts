@@ -16,7 +16,7 @@
  *  - drop the `objectHomeNow` gate and the on-its-object case fails; make it gate on `dual` too and the same case
  *    fails on its `dual` line.
  *  - drop the `copyStale` gate in `listServed` or `nodes.served` and the stopped-copy case fails; make `copyStale`
- *    ignore the home and its `dual` line fails; drop `treeOnly` and its fact-fill line fails.
+ *    ignore the home and its `dual` line fails.
  */
 
 import { applyTreeObservation, seedTreeRows, type TestConvex } from "../fixtures.helpers";
@@ -157,13 +157,11 @@ describe("when the tree answers", () => {
   });
 
   // Off Convex (SUPA-93): the barrier's fallbacks (`listServed`, `nodes.served`) answer not served for a workspace on
-  // its object, whose rows Convex no longer holds. `dual` answers, and fact fill still asks whether the tree serves
-  // (`treeOnly`).
+  // its object, whose rows Convex no longer holds. `dual` answers.
   test("the barrier's fallbacks refuse a workspace on its object, and only then", async () => {
     const { t, ws } = await fixture();
     const listServed = () => t.query(internal.functions.nodesListing.listServed, { workspaceId: ws, path: "", scope: "private" });
     const served = () => t.query(internal.functions.nodes.served, { workspaceId: ws });
-    const treeOnly = () => t.query(internal.functions.nodes.served, { workspaceId: ws, treeOnly: true });
     const setHome = (home: "dual" | "object") =>
       t.run(async (ctx) => {
         const held = await ctx.db.query("workspaceObjectHomes").withIndex("by_workspace", (q) => q.eq("workspaceId", ws)).unique();
@@ -173,7 +171,6 @@ describe("when the tree answers", () => {
     await setHome("object");
     expect(await listServed()).toBeNull();
     expect(await served()).toBeNull();
-    expect(await treeOnly()).not.toBeNull();
     // `dual` still keeps Convex's rows current.
     await setHome("dual");
     expect(await listServed()).not.toBeNull();

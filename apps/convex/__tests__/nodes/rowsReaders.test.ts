@@ -12,6 +12,8 @@
  * `loadPrivacyState` and the token-rules case fails.
  */
 
+import type { ActionCtx } from "../../_generated/server";
+import { visibleSiteNotes } from "../../functions/lib/websites/siteNotes";
 import { seedTreeRows } from "../fixtures.helpers";
 import { describe, expect, test } from "vitest";
 import { convexTest } from "convex-test";
@@ -170,12 +172,6 @@ describe("rows mode: a member's readers judge by the rows", () => {
     expect(graph.nodes.map((node) => node.path)).not.toContain("1-projects/plan.md");
   });
 
-  test("a share link's courtesy check reads the rows: the note is not visible at team", async () => {
-    const f = await rowsWithPlanPrivate();
-    const check = await f.t.query(internal.functions.nodes.teamShareable, { workspaceId: f.ws, path: "1-projects/plan.md" });
-    expect(check?.visible).toBe(false);
-  });
-
   test("the served mirror is the rows' judgement, and says so in its etag", async () => {
     const f = await rowsWithPlanPrivate();
     const served = await f.t.query(internal.functions.nodes.served, { workspaceId: f.ws });
@@ -188,12 +184,7 @@ describe("rows mode: a member's readers judge by the rows", () => {
 describe("the remaining readers: facts and inbox titles", () => {
   test("the facts' visible-notes check leaves a row-private note out for a member", async () => {
     const f = await rowsWithPlanPrivate();
-    const visible = await f.t.query(internal.functions.nodeFacts.visibleNotes, {
-      workspaceId: f.ws,
-      paths: ["1-projects/plan.md", "2-areas/mine.md"],
-      scope: "team",
-      names: [],
-    });
+    const visible = await visibleSiteNotes({ runQuery: f.t.query } as unknown as ActionCtx, f.ws, ["1-projects/plan.md", "2-areas/mine.md"], { scope: "team", names: new Set() });
     expect(JSON.stringify(visible)).not.toContain("1-projects/plan.md");
     expect(JSON.stringify(visible)).toContain("2-areas/mine.md");
   });

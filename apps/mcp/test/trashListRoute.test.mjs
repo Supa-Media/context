@@ -338,10 +338,10 @@ test("a workspace whose notes are not in its object is refused before the object
   }
 });
 
-test("a guest is refused with not_object: the trash list is the members' page", { skip }, async () => {
-  const { store, asked } = handlerStore([], { names: [READS_AS_GUEST] });
+test("a guest is given an empty list, and the object is never asked: the trash is the members' own", { skip }, async () => {
+  const { store, asked } = handlerStore([{ trash: ".context/trash/s/a.md", path: "a.md" }], { names: [READS_AS_GUEST] });
   const response = await handleTrashList(request({}), store, TEAM);
-  assert.deepEqual([response.status, await response.json()], [409, { error: "not_object" }]);
+  assert.deepEqual([response.status, await response.json()], [200, { kind: "trashList", items: [], more: false, keepDays: 30 }]);
   assert.equal(asked.list, 0);
 });
 
@@ -485,6 +485,71 @@ test("the object answers no list for a workspace whose notes are not on it, or f
   const bucket = await client.trash.list({ scope: "private", groups: [], audience: "member", userId: w.alice.user });
   assert.equal(bucket.served, false, JSON.stringify(bucket));
   assert.equal(bucket.items, undefined);
+});
+
+// Where one trashed note went (`trashedPlace`), for the note's own screen. Sabotage (checked): judge by the live rules
+// instead of `rulesOfTrashed` and the setting that went with its note fails; drop its `canSee` and the hidden cases fail; drop the live
+// row check and "back" fails; drop `DESC` and the newest case fails.
+const placer = (w) => (path, scope, audience = "member") => workspaceClient(w.env, w.alice.pwid).trash.place({ path, scope, groups: [], audience, userId: w.alice.user });
+
+test("where a trashed note went: a teammate is told of a team note, its own setting or its folder's, never of a hidden one", { skip }, async () => {
+  const w = await world();
+  const place = placer(w);
+  const paths = ["areas/money.md", "areas/secret.md"];
+  const went = {};
+  for (const path of paths) went[path] = (await call(w, w.alice.token, "/files/trash", { path })).body.to;
+  for (const path of paths) {
+    const { served, place: found } = await place(path, "private");
+    assert.equal(served, true);
+    assert.equal(found.trash, went[path]);
+    assert.equal(found.by, w.alice.user);
+    assert.equal(found.eraseAt, found.at + 30 * DAY);
+    assert.match(found.key, /^notes\/[^/]+\.md$/);
+  }
+  assert.equal((await place("areas/money.md", "team")).place.trash, went["areas/money.md"], "the folder's own team setting, inherited");
+  assert.deepEqual(await place("areas/secret.md", "team"), { served: true, place: null });
+  assert.deepEqual(await place("areas/never.md", "private"), { served: true, place: null });
+  assert.deepEqual(await place("areas/x/../money.md", "private"), { served: true, place: null });
+  assert.equal((await place("areas/money.md", "team", "guest")).served, false);
+});
+
+test("where a trashed note went: inside a trashed folder, a private one stays its owner's", { skip }, async () => {
+  const w = await world();
+  const place = placer(w);
+  const { rows } = w.alice.object.store;
+  rows.put([
+    { id: "d-proj", path: "areas/proj", kind: "folder", at: 1 },
+    ...["open", "closed"].map((name, n) => ({ id: `p-${name}`, path: `areas/proj/${name}.md`, kind: "file", at: 1, storageKey: `notes/${id(700 + n)}.md`, noteId: id(700 + n), etag: `p-${n}` })),
+  ]);
+  rows.putRules({ ...RULES, etag: "m.2", accessVersion: 2, notes: [...RULES.notes, { path: "areas/proj/closed.md", visibility: "private" }] });
+  const trashed = await call(w, w.alice.token, "/files/trash", { path: "areas/proj" });
+  assert.equal(trashed.status, 200, JSON.stringify(trashed.body));
+  assert.equal((await place("areas/proj/open.md", "team")).place.trash, `${trashed.body.to}/open.md`);
+  assert.equal((await place("areas/proj/closed.md", "team")).place, null);
+  assert.equal((await place("areas/proj/closed.md", "private")).place.trash, `${trashed.body.to}/closed.md`);
+});
+
+test("where a trashed note went: the newest trash, nothing once it is back, and never a sealed chat home", { skip }, async () => {
+  const w = await world();
+  const place = placer(w);
+  const at = [Date.UTC(2026, 10, 3, 3), Date.UTC(2026, 10, 5, 3)];
+  seedTrash(w, [{ at: at[1], files: ["areas/twice.md", "areas/money.md"] }, { at: at[0], files: ["areas/twice.md", "tex/groups/abc/a.md"] }]);
+  assert.equal((await place("areas/twice.md", "private")).place.at, at[1]);
+  assert.equal((await place("areas/money.md", "private")).place, null, "a note lives at that name");
+  assert.equal((await place("tex/groups/abc/a.md", "private")).place, null);
+  // A setting that went to the trash with its note is what it is judged by, whatever its old folder says.
+  assert.equal((await place("areas/twice.md", "team")).place.at, at[1]);
+  const trash = `.context/trash/${stampOf(at[1])}/areas/twice.md`;
+  w.alice.object.store.rows.putRules({ ...RULES, etag: "m.2", accessVersion: 2, notes: [...RULES.notes, { path: trash, visibility: "private" }] });
+  assert.equal((await place("areas/twice.md", "team")).place, null);
+  assert.equal((await place("areas/twice.md", "private")).place.trash, trash);
+});
+
+test("where a trashed note went: the newest of more trashes than the list reads", { skip }, async () => {
+  const w = await world();
+  const from = Date.UTC(2026, 10, 3, 3);
+  seedTrash(w, Array.from({ length: 1_001 }, (_, n) => ({ at: from + n * 1_000, files: [`areas/n${n}.md`] })));
+  for (const n of [0, 1_000]) assert.equal((await placer(w)(`areas/n${n}.md`, "private")).place?.at, from + n * 1_000);
 });
 
 // Off Convex (SUPA-93): once Convex's copy of the tree has stopped, the daily emptying asks the object what is due

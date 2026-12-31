@@ -22,7 +22,7 @@ import { CommentCardFixture } from "./CommentCardFixture";
 import { MailFrameFixture, MailPageFixture } from "./MailPageFixture";
 import { OrgAppFixture } from "./OrgAppFixture";
 import { OrgPageFixture } from "./OrgPageFixture";
-import { AreaMailFixture } from "./areaPieces";
+import { AreaMailFixture, AreaRoutinesFixture, MetricPickerFixture } from "./areaPieces";
 import { BotsPageFixture } from "./BotsPageFixture";
 import { OfficeFixture } from "./OfficeFixture";
 import { BotPickerFixture } from "./BotPickerFixture";
@@ -108,6 +108,8 @@ export interface FixtureParams {
    * this note, `#anchor` and all, as the real route's `?note=` is read.
    */
   note?: string | string[];
+  /** `screen=collaboration`: `computer` for a note kept on somebody's computer. */
+  place?: string | string[];
   /** `screen=mail-page`: `1` draws the whole app window with Agent Mail open in it, as its file tree shows it. */
   frame?: string | string[];
   user?: string | string[];
@@ -177,6 +179,9 @@ export interface FixtureParams {
   redesign?: string | string[];
   /** `screen=projects`: `0` draws the old versions of the pages rebuilt inside the Projects app. */
   rebuilt?: string | string[];
+  areas?: string | string[];
+  reader?: string | string[];
+  states?: string | string[];
   /** `screen=projects` with `redesign=1`: `1` gives it an org chart, so its views are Leads, Areas and Board. */
   leads?: string | string[];
   /** `screen=projects`: `1` draws the project panel's Comments over the Harbor refit's threads (`projects.comments`). */
@@ -234,7 +239,7 @@ function settingUp(data: ConsoleData): ConsoleData {
 }
 
 export function FixtureScreen({ params }: { params: FixtureParams }) {
-  if (first(params.screen) === "collaboration") return <CollaborationFixture user={first(params.user)} note={first(params.note)} />;
+  if (first(params.screen) === "collaboration") return <CollaborationFixture user={first(params.user)} note={first(params.note)} onComputer={first(params.place) === "computer"} />;
   if (first(params.screen) === "agent-mail-page") return <AgentMailPageFixture sheet={first(params.open) as FixtureSheet | undefined} />;
   if (first(params.screen) === "agent-mail") return <AgentMailFixture at={first(params.at)} />;
   // Every page opened from a link, a sign-in or a way back from another app, one state at a time: `LINK_PAGES` lists them.
@@ -279,6 +284,8 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
   // The Organization app, on a made-up company. See its own header.
   if (first(params.screen) === "org-app") return <OrgAppFixture at={first(params.at)} address={{ view: first(params.view), team: first(params.team), seat: first(params.seat), area: first(params.area) }} />;
   if (first(params.screen) === "area-mail") return <AreaMailFixture write={first(params.at) === "write"} />;
+  if (first(params.screen) === "area-routines") return <AreaRoutinesFixture rebuilt={first(params.rebuilt) === "1"} />;
+  if (first(params.screen) === "metric-picker") return <MetricPickerFixture rebuilt={first(params.rebuilt) === "1"} none={first(params.at) === "none"} />;
   if(first(params.screen)==="managed-setup")return <ManagedSetupFixture/>;
   // SUPA-361 synthetic fixture route: Bots -> bot -> Setup -> Harness (opened by `bot=<slug>&connect=codex`), at 390px
   // and 1440px, never the phone's bot chat. Fixture-only; see BotsPageFixture's `?harness=` states.
@@ -289,7 +296,7 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
   // The seat settings panel open beside the live office. See its own header.
   if (first(params.screen) === "seat-settings") return <SeatSettingsFixture />;
   // An area panel's Owner and Delegate lists over many bots and agents.
-  if (first(params.screen) === "bot-picker") return <BotPickerFixture />;
+  if (first(params.screen) === "bot-picker") return <BotPickerFixture rebuilt={first(params.rebuilt) === "1"} none={first(params.areas) === "none"} reader={first(params.reader) === "1"} states={first(params.states) === "1"} />;
   // The Run panel's Box row in each state (SUPA-241). See its own header.
   if (first(params.screen) === "bot-run-box") return <BotRunBoxFixture />;
   // The Run order row in each state its mock draws (SUPA-359). See its own header.

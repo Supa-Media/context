@@ -299,19 +299,6 @@ describe("emptying the trash where the notes live in the object", () => {
     expect(await audits(f, "file.delete")).toMatchObject([{ paths: [folder] }]);
   });
 
-  test("a workspace whose notes are in the bucket never calls the object: the old claim path empties it", async () => {
-    const f = await keyedFixture();
-    const key = await trash(f, "1-projects/keep.md", Date.now() - 31 * DAY);
-    const storageKey = (await rowOf(f, key)).storageKey!;
-    const { client, calls } = objectOf(f, []);
-
-    expect(await eraseWorkspaceTrash(f.ctx, f.ws, async () => f.store, async () => client)).toEqual({ claimed: 1, finished: 1, failed: 0 });
-
-    expect(calls).toEqual([]);
-    expect(f.store.snapshot()[storageKey]).toBeUndefined();
-    expect(await erasures(f)).toEqual([]);
-  });
-
   test("nothing due: the object is never asked, and nothing is erased", async () => {
     const f = await keyedFixture();
     const key = await trash(f, "1-projects/keep.md", Date.now() - 2 * DAY);

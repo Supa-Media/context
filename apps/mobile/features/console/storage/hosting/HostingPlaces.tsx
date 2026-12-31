@@ -3,10 +3,12 @@ import { Switch } from "../../../design/components/Switch";
 import { RowButton, SettingsGroup, SettingsRow } from "../../settings/rows/SettingsRow";
 import { relativeTime } from "../../format";
 import { opensLocalNotes } from "../../files/device/localNotesDoor";
+import { placeName } from "./hostingWords";
 import type { HostingMove, HostingPlace } from "../hostingMove";
 import { LocalHostingRow } from "../LocalHostingRow";
 import { opensOwnWindow } from "../useLocalHosting";
 import { awayWords, macName, type MacHost, type MacHosting } from "../macHost";
+import type { KnownServer } from "../serverDoor";
 import type { HostingConnection } from "../useHostingConnection";
 
 export interface HostingPlacesProps {
@@ -26,7 +28,7 @@ export interface HostingPlacesProps {
   host?: MacHost;
   hosting?: MacHosting;
   now: number;
-  onMove: (to: HostingPlace) => void;
+  onMove: (to: HostingPlace, server?: KnownServer) => void;
   onConnect: () => void;
 }
 
@@ -49,7 +51,7 @@ function Arrived({ handle, move }: HostingPlacesProps) {
         icon={move.state.to === "mac" ? "device" : "cloud"}
         title={`${handle} moved`}
         tone="ok"
-        value={move.state.to === "mac" ? "Every note is on this computer" : "Every note is in the cloud"}
+        value={move.state.to === "mac" ? `Every note is on ${placeName("mac", move.on)}` : "Every note is in the cloud"}
         control={<RowButton label="Done" accessibilityLabel="Put away the message about the move" onPress={move.close} />}
       />
     </SettingsGroup>
@@ -77,6 +79,18 @@ function InCloud({ handle, owner, shared, macApp, move, onMove }: HostingPlacesP
               control={move.plan === undefined ? null : <MoveHere to="this computer" onPress={() => onMove("mac")} />}
             />
           ) : null}
+          {(move.servers ?? []).map((server) => (
+            <SettingsRow
+              key={server.id}
+              icon="drive"
+              title={server.name}
+              wrap
+              tone={server.online ? undefined : "waiting"}
+              value={server.online ? "Works while it’s on and online." : "Offline. Turn it on to move there."}
+              control={server.online ? <MoveHere to={server.name} at={server.id} onPress={() => onMove("mac", server)} /> : null}
+              testID={`hosting-server-${server.id}`}
+            />
+          ))}
           <SettingsRow
             icon="device"
             title={macApp ? "Another computer" : "Your computer"}
@@ -149,15 +163,19 @@ function OnThisMac({ handle, owner, move, connection, hosting, now, onMove, onCo
 }
 
 /** On a Mac this window can't read it from: which one, whether it is awake, and what to do there. */
-function OnAnotherMac({ workspaceId, handle, owner, macApp, host, now }: HostingPlacesProps) {
+function OnAnotherMac({ workspaceId, handle, owner, macApp, move, host, now, onMove }: HostingPlacesProps) {
+  // A server of the owner's needs nobody in front of it: what moves it is here.
+  const servers = owner ? move.servers ?? [] : [];
+  const server = servers.find((one) => one.here === true);
+  const maybe = servers.some((one) => one.here === undefined);
   const words = awayWords({ owner, host, macApp: macApp && !opensLocalNotes(), now });
   const awake = host?.state === "awake";
   return (
     <>
       <Lives handle={handle}>
         <SettingsRow
-          icon="device"
-          title={capital(macName(host, owner))}
+          icon={server === undefined ? "device" : "drive"}
+          title={server?.name ?? capital(macName(host, owner))}
           wrap
           tone={awake ? "ok" : host?.state === "asleep" || host?.state === "unreachable" ? "waiting" : undefined}
           value={awake ? "Awake" : words.detail}
@@ -171,15 +189,16 @@ function OnAnotherMac({ workspaceId, handle, owner, macApp, host, now }: Hosting
           icon="cloud"
           title="Context Cloud"
           wrap
-          value={owner ? "Open the Context app on that computer, then come back to this page there." : "Only its owner can move it, from that computer."}
+          value={server !== undefined ? "Always on, no computer needed." : maybe ? "Open the Context app on that computer, or turn your server on, then come back to this page." : owner ? "Open the Context app on that computer, then come back to this page there." : "Only its owner can move it, from that computer."}
+          control={server === undefined ? null : <MoveHere to="Context Cloud" onPress={() => onMove("cloud", server)} />}
         />
       </SettingsGroup>
     </>
   );
 }
 
-const MoveHere = ({ to, onPress }: { to: string; onPress: () => void }) => (
-  <RowButton label="Move here" accessibilityLabel={`Move to ${to}`} onPress={onPress} testID="hosting-move-here" />
+const MoveHere = ({ to, at, onPress }: { to: string; /** Which of several. */ at?: string; onPress: () => void }) => (
+  <RowButton label="Move here" accessibilityLabel={`Move to ${to}`} onPress={onPress} testID={at === undefined ? "hosting-move-here" : `hosting-move-here-${at}`} />
 );
 
 const capital = (words: string) => `${words.charAt(0).toUpperCase()}${words.slice(1)}`;

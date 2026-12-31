@@ -71,8 +71,9 @@ describe("a default name reaches the folder doing its job", { timeout: 60_000 },
 // A link's new note names one id on both routes from the path as sent (SUPA-416), so the carry leaves `sentPath` alone.
 describe("a link's press through the lens", () => {
   test("the path is carried and the path as sent is kept", async () => {
-    const ctx = { runQuery: async () => ["0-inbox/plan.md"] } as never;
+    const f = await legacyInbox();
+    const ctx = { runQuery: f.t.query } as never;
     const operation = { kind: "write", path: "inbox/plan.md", text: "# plan\n\n", pressedAt: 1, sentPath: "inbox/plan.md" };
-    await expect(jobLens(ctx, { workspaceId: "ws" as never, operation })).resolves.toEqual({ ...operation, path: "0-inbox/plan.md" });
+    await expect(jobLens(ctx, { workspaceId: f.workspaceId, operation })).resolves.toEqual({ ...operation, path: "0-inbox/plan.md" });
   });
 });

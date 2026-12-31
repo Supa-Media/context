@@ -451,8 +451,7 @@ export async function readThroughShare(
     /*
       THE TREE DECIDES SEALED BEFORE THE BUCKET IS ASKED FOR THE BODY.
 
-      The tree records each note's sealed state when its facts are read
-      (`writeFacts`, from the same envelope the body check looks for), so it
+      The tree's facts say whether each note is sealed (read from the same envelope the body check looks for), so it
       can refuse a sealed note without opening the object. A body rewritten in
       the bucket since then still reads as sealed here until the tree catches
       up, and that is the point: the tree is the answer for names and front

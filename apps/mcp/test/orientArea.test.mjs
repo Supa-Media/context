@@ -2,6 +2,7 @@
 // holds an area orients in that area alone, and a person's delegate in every
 // area they hold (the owner, 2026-11-25). Read at the connection's own
 // clearance: an area it cannot see answers exactly like one that is missing.
+import { ENABLEMENT_KEY } from "../src/plugins/enablement.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { toolOrient } from "../src/orient/tool.js";
@@ -405,6 +406,8 @@ function approvalStore(flag, overrides = {}) {
     env: { CONTEXT_AUTHORITY_PREVIEW: flag },
     treeEntries: async () => [...ENTRIES, ...Object.keys(notes).filter((key) => notes[key] !== null).map((key) => ({ key }))],
     get: async (key) => {
+      // The workspace's own app switches, which say Areas is on.
+      if (key === ENABLEMENT_KEY) return null;
       reads.push(key);
       assert.ok(notes[key], `unexpected read of ${key}`);
       return { text: async () => notes[key] };

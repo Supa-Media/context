@@ -74,7 +74,7 @@ function namespace() {
 const SECRET = (c) => c.repeat(43);
 const FUTURE = Date.now() + 3_600_000;
 
-async function person(env, { pwid, userId, grantId, secret, clientId = "claude-ai", shared = [] }) {
+async function person(env, { pwid, userId, grantId, secret, clientId = "claude-ai", shared = [], scopes = ["context:read", "context:write"] }) {
   const token = objectToken("access", pwid, secret);
   const refresh = objectToken("refresh", pwid, secret.replace(/./g, "R"));
   const client = workspaceClient(env, pwid).access;
@@ -85,7 +85,7 @@ async function person(env, { pwid, userId, grantId, secret, clientId = "claude-a
     { workspaceId: "pinned1", slug: "context-lc", kind: "shared", role: "member", groups: ["#pin-reader"], pinned: true, at: 1 },
   ]);
   await client.connections.put([
-    { grantId, clientId, clientName: "Claude", workspaceId: pwid, scopes: ["context:read", "context:write"], tokenHash: await sha256Hex(token), refreshHash: await sha256Hex(refresh), expiresAt: FUTURE, status: "active", at: 1 },
+    { grantId, clientId, clientName: "Claude", workspaceId: pwid, scopes, tokenHash: await sha256Hex(token), refreshHash: await sha256Hex(refresh), expiresAt: FUTURE, status: "active", at: 1 },
   ]);
   await client.setHome(ACCESS_HOMES.OBJECT);
   return { token, refresh, client };
@@ -235,6 +235,15 @@ test("a refresh spends its token; presenting the spent one again revokes the who
   assert.ok(await client.session("1".repeat(64)));
   assert.equal(await client.connections.rotate({ refreshHash: await sha256Hex(refresh), clientId: "claude-ai", next: { ...next, tokenHash: "3".repeat(64) }, at: 31 }), null);
   assert.equal(await client.session("1".repeat(64)), null, "the live token died with the grant");
+});
+
+// Threat: a server's grant is bounded by the scope it carries (`hostScope.js`), so a renewal that leaves it out would open every door.
+test("a server's hosting grant is renewed as it is, whatever fewer it asks for", { skip }, async () => {
+  const env = { WORKSPACE_STORE: namespace() };
+  const scopes = ["context:write", "context:private", "context:host"];
+  const { client, refresh } = await person(env, { pwid: "pH", userId: "uH", grantId: "gH", secret: SECRET("h"), scopes });
+  const next = { tokenHash: "4".repeat(64), refreshHash: "5".repeat(64), expiresAt: FUTURE, scopes: scopes.slice(0, 2) };
+  assert.deepEqual((await client.connections.rotate({ refreshHash: await sha256Hex(refresh), clientId: "claude-ai", next, at: 30 })).scopes, scopes);
 });
 
 test("a texting client's connection is never held here; its checks stay with the control plane", { skip }, async () => {

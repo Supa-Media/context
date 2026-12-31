@@ -50,7 +50,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Every row write reaches the workspace object](./storage-and-credentials/workspace-object-rows.md) (2026-11-01)
 - [Tree writes go to the workspace object first](./storage-and-credentials/object-row-writes.md) (2026-11-02)
 - [Notes' facts live in the workspace object](./storage-and-credentials/facts-in-objects.md) (2026-11-02)
-- [Moving a workspace between Context Cloud and a Mac](./storage-and-credentials/hosting-moves.md) (2026-12-31); [it opens in the main window](./app-and-console/one-window-on-the-mac.md)
+- [Moving a workspace between Context Cloud and a Mac](./storage-and-credentials/hosting-moves.md) (2026-12-31); [it opens in the main window](./app-and-console/one-window-on-the-mac.md); [on a server with no screen](./app-and-console/server-hosting.md)
 - [An object-home workspace's access rules are judged from its object](./storage-and-credentials/privacy-from-the-object.md) (2026-12-22)
 - [Background tree writers, once the object writes the tree](./storage-and-credentials/background-tree-writers.md) (2026-11-03)
 - [The control plane's tree reads come from the workspace object](./storage-and-credentials/object-tree-reads.md) (2026-11-03)
@@ -96,6 +96,9 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - The app opens a note through the gateway, read by the object's one engine
 - An owner may purge a note's earlier versions
 - `activity.md` keeps no editing history
+
+### [Carets in a shared note](./collaboration/carets.md)
+- Carets: everybody else's, and your own other device while you type there (2026-12-31)
 
 ## [Premium, Stripe, and the promise money may not touch](./billing.md)
 - A plan belongs to a workspace, never to a person
@@ -390,7 +393,6 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [A site draws its own forms, and answers go through the form's collect link](./websites/site-forms.md)
 - [A site can draw Spotify's player, and no other frame](./websites/spotify-player.md)
 - [A site page reads its address's query, but never draws it as text](./websites/url-params.md)
-- [A lagging row is read before a page is left out](./websites/lagging-facts.md)
 - [A site on its workspace object asks the object, never Convex's rows](./websites/object-sites.md)
 - [A site's page is asked for with its document](./websites/load-speed.md)
 - [A public page is sent finished, without the app](./websites/finished-pages.md)
@@ -708,6 +710,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - A meeting lands at an ordinary path, and nothing about it is namespaced
 - The Mac app is signed by a workflow nobody's branch can start, and builds honestly unsigned until then
 - What is deliberately not built
+- Meetings is an app with a switch, and it is on until an owner turns it off
 - Consent is the customer's, and the product may never make recording invisible
 - A `finalizing` session has a deadline, because the gateway does not need one
 - Silence is not a transcript, and the engine's own evidence is what says so
@@ -909,6 +912,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [The report-only policy is enforced against the browser specs before production](./testing/csp-candidate.md)
 - [Per-branch preview environments (2026-11-19)](./testing/preview-environments.md)
 - [A red main mails the bots that must act](./testing/red-main-mail.md)
+- [Main tests two groups of merges at once](./testing/main-two-lanes.md)
 
 ## [Vocabulary and the workspace model](./vocabulary-and-workspaces.md)
 - Vocabulary

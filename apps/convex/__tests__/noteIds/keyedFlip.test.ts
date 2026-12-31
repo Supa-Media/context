@@ -109,7 +109,7 @@ async function copyRow(t: T, ws: Id<"workspaces">) {
 }
 
 /** A live file row that already holds a fresh copy, written straight into the tree (no bucket). */
-async function insertCopied(t: T, ws: Id<"workspaces">, path: string, etag: string, extra: { parsed?: string } = {}): Promise<string> {
+async function insertCopied(t: T, ws: Id<"workspaces">, path: string, etag: string): Promise<string> {
   return await t.run(async (ctx) => {
     const noteId = newNoteId();
     return await ctx.db.insert("nodes", {
@@ -121,7 +121,6 @@ async function insertCopied(t: T, ws: Id<"workspaces">, path: string, etag: stri
       observedAt: Date.now(),
       noteId,
       idCopy: { key: idKeyFor(noteId, path), etag, copiedAt: Date.now(), keyEtag: `key-${etag}` },
-      ...(extra.parsed === undefined ? {} : { parsed: extra.parsed }),
     });
   });
 }
@@ -178,19 +177,6 @@ describe("the flip: which rows are keyed, and when", () => {
     await flipNow(c);
     const logAfter = await t.run((ctx) => ctx.db.query("nodeLog").collect().then((rows) => rows.length));
     expect(logAfter).toBe(logBefore);
-  });
-
-  test("a parsed read of the path version is rebased to the key's; another version is left alone", async () => {
-    const t = tester();
-    const ws = await boundWorkspace(t, "flipparsed");
-    const same = await insertCopied(t, ws, "1-projects/same.md", "e-same", { parsed: "e-same" });
-    const other = await insertCopied(t, ws, "1-projects/other.md", "e-other", { parsed: "e-older" });
-    await keysReady(t, ws);
-    const c = chain(t, ws, bucket({}));
-    await flipNow(c);
-
-    expect(await t.run((ctx) => ctx.db.get(same as never))).toMatchObject({ storageKey: expect.any(String), parsed: "key-e-same" });
-    expect(await t.run((ctx) => ctx.db.get(other as never))).toMatchObject({ storageKey: expect.any(String), parsed: "e-older" });
   });
 
   test("a row whose copy was recorded under another key is not keyed, and nothing is keyed in its place", async () => {

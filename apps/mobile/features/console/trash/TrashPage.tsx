@@ -35,8 +35,7 @@ import { Loading } from "../../design/components/Loading";
  * last week; Restore in the same place on every row, a phone's included; no
  * Delete forever (Dev2, 2026-10-14).
  *
- * The list is the workspace object's list through the gateway (or
- * `trash.listTrash` when the object is not the one to answer; see `useTrashListing`), which
+ * The list is the workspace object's, through the gateway (`useTrashListing`), which
  * shows only what this person could see before it was trashed. A refused list
  * shows the unavailable line, and only the rows put back from here. Restore is made in the object (`useObjectMoves`); the row
  * stays where it is when the server says it is back, saying so with Open in

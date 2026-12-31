@@ -333,19 +333,11 @@ export async function keyWorkspace(t: TestConvex, workspaceId: Id<"workspaces">)
 }
 
 /**
- * What a product write leaves behind: the bucket's notes copied into the tree,
- * and each note's front matter read into its facts. Tests that seed the bucket
- * directly call this where production would have touched the tree.
+ * What a product write leaves behind: the bucket's notes copied into the tree.
+ * What each note says is read from its text when asked (`factsStandIn.helpers.ts`).
  */
 export async function readIntoTree(t: TestConvex, workspaceId: Id<"workspaces">): Promise<void> {
   await copyTree(t, workspaceId);
-  for (let pass = 0; pass < 4; pass += 1) {
-    await t.action(internal.functions.files.runFileOperation, {
-      workspaceId,
-      scope: "private" as const,
-      operation: { kind: "nodesFactFill" as const },
-    });
-  }
 }
 
 /**

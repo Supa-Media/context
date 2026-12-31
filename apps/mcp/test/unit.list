@@ -1,5 +1,6 @@
 test/gatewaySourceGuards.test.mjs
 test/dataSyncStatusLine.test.mjs
+test/localTyping.test.mjs
 test/texContractGateway.test.mjs
 test/texMachineTools.test.mjs
 test/vaultType.test.mjs
@@ -416,4 +417,10 @@ test/namedNoteEdits.test.mjs
 test/stepsKept.test.mjs
 test/areaCosts.workerd.test.mjs
 test/areaOwners.test.mjs
+test/stepsAnswered.test.mjs
+test/areaUse.test.mjs
 test/appParts.test.mjs
+test/machineHost.test.mjs
+test/meetingsApp.test.mjs
+test/areasApp.test.mjs
+test/sessionFromConvex.test.mjs

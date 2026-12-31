@@ -189,14 +189,13 @@ export const manifestValidator = v.object({
   source: v.optional(v.union(v.literal("tree"), v.literal("nodes"))),
 });
 
-/** One page of a folder List's notes from the Convex tree's facts. See `folderNotes.ts`. */
+/** One page of a folder List's notes from the tree and its object's facts. See `folderNotes.ts`. */
 export const folderNotesValidator = v.object({
   kind: v.literal("folderNotes"),
   available: v.boolean(),
   notes: v.array(v.object({ path: v.string(), updatedAt: v.optional(v.number()), size: v.optional(v.number()), rawEtag: v.optional(v.string()), noteId: v.optional(v.string()), props: v.string() })),
   cursor: v.union(v.string(), v.null()),
   missing: v.array(v.string()),
-  fill: v.boolean(),
 });
 
 /**

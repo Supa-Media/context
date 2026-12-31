@@ -1,6 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { useQuery } from "convex/react";
-import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { useConsoleGrant } from "../../agent/useConsoleGrant";
 import { gatewayOriginFrom } from "../../meetings/gateway";
@@ -11,10 +9,8 @@ import { trashListThroughGateway, type TrashListAnswer, type TrashListing } from
 export const TRASH_LIST_POLL_MS = 60_000;
 
 /**
- * The Trash page's listing: the gateway's list from the workspace object, with Convex skipped (launched for everyone
- * 2026-12-09; the flag `files.app-trash-list-in-objects` is gone). A fallback answer (see `gatewayTrashList.ts`)
- * switches that workspace to `trash.listTrash` for the rest of this mount; a refusal shows no list (`refused`) and
- * does not reach Convex.
+ * The Trash page's listing: the workspace object's list, through the gateway. It is the only list. With none on screen
+ * yet, an ask that reaches nobody reads as refused, and the next ask can still bring it; one already on screen stays.
  *
  * The gateway is asked once per workspace and again every minute while mounted. An answer that arrives after the
  * page unmounts or moves to another workspace is dropped.
@@ -26,8 +22,6 @@ export function useTrashListing(workspaceId: string): { listing: TrashListing | 
   mint.current = mintGrant;
   const origin = gatewayOriginFrom(MCP_ENDPOINT);
   const [answers, setAnswers] = useState<Record<string, TrashListAnswer>>({});
-  // Workspaces the gateway has said are not its to answer: asked no more while this page is mounted.
-  const fellBack = useRef(new Set<string>());
 
   useEffect(() => {
     let current = true;
@@ -40,11 +34,9 @@ export function useTrashListing(workspaceId: string): { listing: TrashListing | 
           .then((grant) => grant.accessToken),
     };
     const ask = () => {
-      if (fellBack.current.has(workspaceId)) return;
       void trashListThroughGateway(target).then((answer) => {
         if (!current) return;
-        if (answer.kind === "fallback") fellBack.current.add(workspaceId);
-        setAnswers((prev) => ({ ...prev, [workspaceId]: answer }));
+        setAnswers((prev) => (answer.kind === "unreached" && prev[workspaceId]?.kind === "listed" ? prev : { ...prev, [workspaceId]: answer }));
       });
     };
     ask();
@@ -56,11 +48,6 @@ export function useTrashListing(workspaceId: string): { listing: TrashListing | 
   }, [workspaceId, origin]);
 
   const answer = answers[workspaceId];
-  const convexLive = answer?.kind === "fallback";
-  const convex = useQuery(api.functions.trash.listTrash, convexLive ? { workspaceId: workspaceId as Id<"workspaces"> } : "skip");
-
   if (answer?.kind === "listed") return { listing: answer.listing, refused: false };
-  if (answer?.kind === "refused") return { listing: undefined, refused: true };
-  if (answer?.kind === "fallback") return { listing: convex, refused: false };
-  return { listing: undefined, refused: false };
+  return { listing: undefined, refused: answer !== undefined };
 }

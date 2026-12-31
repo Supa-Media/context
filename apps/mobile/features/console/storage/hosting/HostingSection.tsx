@@ -5,6 +5,7 @@ import { settingsSectionLabel } from "../../settings/sections";
 import { SettingsPage } from "../../settings/rows/SettingsRow";
 import { selectedContext, type ConsoleData } from "../../types";
 import type { HostingMove, HostingPlace } from "../hostingMove";
+import type { KnownServer } from "../serverDoor";
 import { canHostLocally } from "../useLocalHosting";
 import { useHostingConnection, type HostingConnection } from "../useHostingConnection";
 import { useHostingMove } from "../useHostingMove";
@@ -83,9 +84,10 @@ function HostingStep({ data, owner, mac, move, connection, onClose, children, co
     return <ConnectMacPage handle={handle} email={email} connection={connection} onLeave={() => setConnecting(null)} />;
   }
 
-  const choose = (to: HostingPlace) => {
+  const choose = (to: HostingPlace, server?: KnownServer) => {
     opening();
-    if (to === "mac" && !ready) setConnecting("move");
+    if (server !== undefined) move.planOn?.(to, server);
+    else if (to === "mac" && !ready) setConnecting("move");
     else plan?.(to);
   };
   return (

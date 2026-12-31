@@ -69,11 +69,10 @@ import {
   toolReadChannelDay,
   toolReadContact,
 } from "./communications.js";
-import { toolListMeetings, toolReadMeeting } from "./meetings.js";
 import { toolReadCalendar } from "./calendarRead.js";
 import { toolListNotes, toolReadNote, toolReadNotes } from "./notes/read.js";
 import { withSyncLine } from "../data/sync/aboutStatus.js";
-import { appPart } from "../apps/parts.js";
+import { appPartHere } from "../apps/parts.js";
 import { AREA_ORG } from "../orient/areaOrg.js";
 import { toolListPlugins } from "../plugins/listPluginsTool.js";
 import { toolMigrateStorageLayout } from "../notes/storage.js";
@@ -276,7 +275,9 @@ async function runTool(name, args, store, scope, options = {}) {
         // A group chat's Tex is told the notes beside it named alike (`notes/namedAlike.js`).
         if (options.namedAlike === true) read = await readWithNamedAlike(read, servedListingStore(store), scope, rules, overrides);
         if (options.fetchCap === true && args.full !== true) read = capWhole(read);
-        return appPart("withRoutineBrief")?.(read, servedListingStore(store), scope, rules, overrides, args.path, AREA_ORG) ?? read;
+        // Only a note that may be a routine asks whether Areas is on.
+        const brief = String(args.path).includes("/routines/") ? await appPartHere(store, "withRoutineBrief") : null;
+        return brief === null ? read : await brief(read, servedListingStore(store), scope, rules, overrides, args.path, AREA_ORG);
       }
     case "read_notes":
       if (options.fetchCap === true) return capBatch(await toolReadNotes(store, scope, rules, overrides, args.paths));
@@ -288,12 +289,8 @@ async function runTool(name, args, store, scope, options = {}) {
         return toolError("routing suggestions are unavailable on this deployment; pick the folder yourself");
       }
       return store.suggestDestination(args);
-    case "list_meetings":
-      return toolListMeetings(store, scope, rules, overrides, args);
     case "read_calendar":
       return toolReadCalendar(store, scope, rules, overrides, args);
-    case "read_meeting":
-      return toolReadMeeting(store, scope, rules, overrides, args);
     case "list_channel_days":
       return toolListChannelDays(store, scope, rules, overrides, args);
     case "read_channel_day":

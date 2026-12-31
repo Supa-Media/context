@@ -29,6 +29,7 @@ import { EditorView } from "@codemirror/view";
 import { Compartment, StateEffect } from "@codemirror/state";
 import * as Y from "yjs";
 import { yCollab } from "y-codemirror.next";
+import { setCaretDocument } from "../../presence/remoteCarets";
 import {
   editability,
   editorStateFor,
@@ -547,6 +548,7 @@ export function mountGuest(
       view.dispatch({
         effects: [
           crdtCompartment.reconfigure([]),
+          setCaretDocument.of(null),
           editableCompartment.reconfigure(editability(effectiveEditable())),
         ],
       });
@@ -606,6 +608,7 @@ export function mountGuest(
     view.dispatch({
       effects: [
         crdtCompartment.reconfigure(yCollab(text, null)),
+        setCaretDocument.of(doc),
         editableCompartment.reconfigure(editability(false)),
       ],
     });

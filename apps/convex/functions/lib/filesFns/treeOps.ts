@@ -17,7 +17,6 @@ import type { Id } from "../../../_generated/dataModel";
 import type { ActionCtx } from "../../../_generated/server";
 import { type FileStore, loadPrivacyState, type PrivacyState } from "../fileOps";
 import { audiencesForChange, type TreeChange, trimTrailingSlashes } from "../treeAnnounce";
-import { scheduleFactFill } from "../nodes/factFill";
 import type { OperationResult } from "./operationTypes";
 
 async function markChanged(ctx: ActionCtx, workspaceId: Id<"workspaces">, audiences: string[]) {
@@ -25,22 +24,6 @@ async function markChanged(ctx: ActionCtx, workspaceId: Id<"workspaces">, audien
   await ctx
     .runMutation(internal.functions.treeSignals.markTreeChanged, { workspaceId, audiences })
     .catch(() => {});
-}
-
-/**
- * After a change: the notes it touched now say something new, so their facts
- * are read again, and the audiences that can see it are told their tree is
- * stale. The rows themselves were already written by the change's seam.
- */
-export async function keepTreeAndAnnounce(
-  ctx: ActionCtx,
-  args: { workspaceId: Id<"workspaces">; factsInObject?: boolean },
-  change: { paths: string[]; files: string[]; audiences: string[] },
-): Promise<void> {
-  // The workspace object reads facts beside its text. A Convex fill there only checks
-  // for an old copy to drop, which the quarter-hour recovery sweep already does.
-  if (!args.factsInObject && change.paths.length + change.files.length > 0) await scheduleFactFill(ctx, args.workspaceId).catch(() => {});
-  await markChanged(ctx, args.workspaceId, change.audiences);
 }
 
 /**
@@ -53,24 +36,17 @@ export async function keepTreeAndAnnounce(
  * periodic walk. An operation that threw never reaches here, so a failed
  * change is never announced.
  *
- * Who is told is `audiencesForChange`, beside `treeAudiences`. The paths are
- * re-checked in the Convex tree first and the audiences told after
- * (`keepTreeAndAnnounce`); `files` are notes whose text alone changed,
- * re-checked without telling anybody.
+ * Who is told is `audiencesForChange`, beside `treeAudiences`.
  */
 export async function announceTreeChange(
   ctx: ActionCtx,
   store: FileStore,
-  args: { workspaceId: Id<"workspaces">; scope: "private" | "team"; factsInObject?: boolean },
+  args: { workspaceId: Id<"workspaces">; scope: "private" | "team" },
   change: TreeChange | null,
   result: OperationResult,
   before: PrivacyState | null,
-  files: string[] = [],
 ): Promise<void> {
-  if (change === null) {
-    if (files.length > 0) await keepTreeAndAnnounce(ctx, args, { paths: [], files, audiences: [] });
-    return;
-  }
+  if (change === null) return;
   try {
     const paths = [...change.paths];
     const gone = new Set((change.gone ?? []).map(trimTrailingSlashes));
@@ -86,7 +62,7 @@ export async function announceTreeChange(
     }
     const after = await loadPrivacyState(store);
     const audiences = audiencesForChange({ change, paths, gone, before, after });
-    await keepTreeAndAnnounce(ctx, args, { paths: [...paths, ...gone], files, audiences });
+    await markChanged(ctx, args.workspaceId, audiences);
   } catch {
     // See above: a hint is never a failed change.
   }

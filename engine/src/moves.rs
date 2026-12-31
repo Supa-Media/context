@@ -10,7 +10,7 @@ use sha2::{Digest, Sha256};
 use std::{
     collections::{HashMap, HashSet},
     fs,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::Arc,
 };
 
@@ -170,6 +170,7 @@ impl Engine {
                 Err(e) => return Err(e),
             };
             tx.execute("DELETE FROM revisions WHERE id=?1", [id])?;
+            crate::together::forget(&tx, id)?;
             index::import(&tx, id, text)?;
             insert_revision(&tx, &node, text)?;
         }
@@ -311,6 +312,65 @@ impl OptionalText for Result<String> {
 const ASKED: &str = "asked";
 const ASKED_ARRIVING: &str = "asked-arriving";
 
+/// Where one hosted workspace is, as its folder says it: with no account, no grant and no connection.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Place {
+    /// Empty for a folder whose own word for it can't be read.
+    pub id: String,
+    /// Its notes are here.
+    pub here: bool,
+    /// The way of a switch nobody has heard the end of.
+    pub asked: Option<&'static str>,
+    /// It was here, and the last thing that happened was its return to the cloud.
+    pub returned: bool,
+}
+
+impl Place {
+    /// Whether deleting its folder could lose the only copy.
+    pub fn kept(&self) -> bool {
+        self.here || self.asked.is_some()
+    }
+}
+
+/// Every hosted workspace with a folder under `root`, for any account. What can't be read is an error, never "none".
+pub fn places(root: &Path) -> Result<Vec<Place>> {
+    fn folders(at: &Path) -> Result<Vec<PathBuf>> {
+        match fs::read_dir(at) {
+            Ok(all) => all.map(|entry| Ok(entry?.path())).collect(),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(vec![]),
+            Err(e) => Err(e.into()),
+        }
+    }
+    let mut all = vec![];
+    for account in folders(root)? {
+        let hosts = account
+            .file_name()
+            .is_some_and(|n| n.to_string_lossy().starts_with(".host-"));
+        if !hosts || !account.is_dir() {
+            continue;
+        }
+        for path in folders(&account)?.into_iter().filter(|p| p.is_dir()) {
+            let (data, moving) = (path.join("data"), path.join("moving"));
+            let here = data.try_exists()?;
+            let arriving = if here { &data } else { &moving };
+            let asked = if here && data.join(ASKED).try_exists()? {
+                Some("cloud")
+            } else if arriving.join(ASKED_ARRIVING).try_exists()? {
+                Some("mac")
+            } else {
+                None
+            };
+            all.push(Place {
+                id: crate::device::metadata_text(&path, "id").unwrap_or_default(),
+                here,
+                asked,
+                returned: !here && !moving.try_exists()? && path.join("backup-1").try_exists()?,
+            });
+        }
+    }
+    Ok(all)
+}
+
 impl Device {
     fn arriving(&self, id: &str) -> Result<PathBuf> {
         Ok(self.reservation(id)?.join("moving"))
@@ -342,13 +402,26 @@ impl Device {
         if path.join("data").join(ASKED).try_exists()? {
             return Ok(Some("cloud"));
         }
-        let arriving = !path.join("data").try_exists()?
-            && path.join("moving").join(ASKED_ARRIVING).try_exists()?;
+        // In `data`, the switch was heard and the copy was still being made the workspace when it stopped.
+        let arriving = path.join("data").join(ASKED_ARRIVING).try_exists()?
+            || (!path.join("data").try_exists()?
+                && path.join("moving").join(ASKED_ARRIVING).try_exists()?);
         Ok(arriving.then_some("mac"))
     }
 
     pub fn ask_arriving(&self, id: &str, asked: bool) -> Result<()> {
         mark(self.arriving(id)?.join(ASKED_ARRIVING), asked)
+    }
+
+    /// The name and address of a copy whose switch was heard, and that stopped while it was being made the workspace.
+    /// It only has to be published again: the cloud has already said yes.
+    pub fn heard(&self, id: &str) -> Result<Option<(String, String)>> {
+        let data = self.reservation(id)?.join("data");
+        if !data.join(ASKED_ARRIVING).try_exists()? {
+            return Ok(None);
+        }
+        let said = |field| crate::device::metadata_text(&data, field);
+        Ok(Some((said("name")?, said("slug")?)))
     }
 
     /// The cloud has switched: the finished copy becomes the workspace, in one rename. Safe to repeat.
@@ -439,227 +512,4 @@ fn mark(path: PathBuf, set: bool) -> Result<()> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-
-    const A: &str = "0190a000-0000-7000-8000-00000000000a";
-    const B: &str = "0190a000-0000-7000-8000-00000000000b";
-
-    fn note(id: &str, path: &str, text: &str, team: bool) -> Item {
-        Item {
-            id: id.into(),
-            path: path.into(),
-            kind: "note".into(),
-            etag: Some(etag(text)),
-            size: 0,
-            team,
-        }
-    }
-    fn folder(id: &str, path: &str, team: bool) -> Item {
-        Item {
-            id: id.into(),
-            path: path.into(),
-            kind: "folder".into(),
-            etag: None,
-            size: 0,
-            team,
-        }
-    }
-    fn device(dir: &std::path::Path) -> (Device, String) {
-        let mut device = Device::new(dir.into());
-        device.account(Some("a")).unwrap();
-        let server = device.reserve("ws_a").unwrap();
-        (device, server)
-    }
-
-    /// The same three lines are in `apps/mcp/test/hostingMove.test.mjs`: the two sides must agree to the letter.
-    #[test]
-    fn the_digest_is_the_workspace_objects_own() {
-        assert_eq!(etag("one"), "7692c3ad3540bb803c020b3aee66cd88");
-        let items = [
-            note(A, "team/one.md", "one", true),
-            folder("f1", "team", true),
-            note(B, "two.md", "é\u{1F600}", false),
-        ];
-        assert_eq!(
-            digest(items.iter(), true),
-            "aa311253b9e72907ba8c8b42e44ba668"
-        );
-        assert_eq!(
-            digest(items.iter(), false),
-            "4a9b32ebbf673f567381bf5a8f152e6c"
-        );
-    }
-
-    #[test]
-    fn a_note_made_here_gets_one_cloud_id_and_a_cloud_note_keeps_its_own() {
-        let made = "3f2504e0-4f89-41d3-9a0c-0305e82c3301";
-        assert_eq!(cloud_id(made), "3f2504e0-4f89-71d3-9a0c-0305e82c3301");
-        assert_eq!(cloud_id(&cloud_id(made)), cloud_id(made));
-        assert_eq!(cloud_id(A), A);
-    }
-
-    #[test]
-    fn a_copy_follows_the_list_and_is_seen_only_once_published() {
-        let dir = tempfile::tempdir().unwrap();
-        let (mut device, server) = device(dir.path());
-        let mut items = vec![
-            folder("f1", "team", true),
-            note(A, "team/one.md", "one", true),
-            note(B, "two.md", "two", false),
-        ];
-        let mut copy = device.moving("ws_a").unwrap();
-        assert_eq!(copy.place(&items).unwrap(), [A, B]);
-        copy.take(&[(A.into(), "one".into()), ("gone".into(), "x".into())])
-            .unwrap();
-        // A text that is not the one listed is still missing.
-        copy.take(&[(B.into(), "tow".into())]).unwrap();
-        assert_eq!(copy.place(&items).unwrap(), [B]);
-        assert_ne!(
-            digest(copy.inventory(false).unwrap().iter(), true),
-            digest(items.iter(), true)
-        );
-        drop(copy);
-        // Quit here: nothing is listed, and the next run carries on with what it has.
-        assert_eq!(device.catalog().unwrap()["spaces"], json!([]));
-        assert!(device.execute_hosted("ws_a", json!({"op":"list"})).is_err());
-        let mut copy = device.moving("ws_a").unwrap();
-        // Meanwhile the two traded places in the cloud, one lost its folder's sharing, and one folder went.
-        items = vec![
-            note(B, "one.md", "two", false),
-            note(A, "two.md", "one", false),
-        ];
-        assert_eq!(copy.place(&items).unwrap(), [B]);
-        copy.take(&[(B.into(), "two".into())]).unwrap();
-        assert!(copy.place(&items).unwrap().is_empty());
-        assert_eq!(
-            digest(copy.inventory(false).unwrap().iter(), true),
-            digest(items.iter(), true)
-        );
-        drop(copy);
-        device.publish("ws_a", &server, "Team", "team").unwrap();
-        device.publish("ws_a", &server, "Team", "team").unwrap();
-        assert_eq!(
-            device
-                .execute_hosted("ws_a", json!({"op":"read","id":A}))
-                .unwrap()["markdown"],
-            "one"
-        );
-        assert_eq!(device.catalog().unwrap()["unavailable"], 0);
-        assert!(device.moving("ws_a").is_err());
-        let found = device
-            .execute_hosted("ws_a", json!({"op":"query","text":"two"}))
-            .unwrap();
-        assert_eq!(found[0]["id"], B);
-    }
-
-    #[test]
-    fn a_list_this_mac_cannot_keep_is_refused_and_changes_nothing() {
-        let dir = tempfile::tempdir().unwrap();
-        let (device, _) = device(dir.path());
-        let mut copy = device.moving("ws_a").unwrap();
-        let good = [note(A, "one.md", "one", true)];
-        copy.place(&good).unwrap();
-        copy.take(&[(A.into(), "one".into())]).unwrap();
-        for bad in [
-            vec![note(A, "lost/one.md", "one", true)],
-            vec![note(A, "a.md", "", true), note(A, "b.md", "", true)],
-            vec![note(A, "a.md", "", true), note(B, "a.md", "", true)],
-            vec![note(A, "..", "", true)],
-            vec![note(A, " a.md", "", true)],
-            vec![folder("f", "", true)],
-        ] {
-            assert!(matches!(copy.place(&bad), Err(Error::Invalid(_))));
-            assert_eq!(copy.inventory(false).unwrap()[0].path, "one.md");
-        }
-    }
-
-    #[test]
-    fn a_still_workspace_changes_for_nobody_and_a_retired_one_is_kept_unlisted() {
-        let dir = tempfile::tempdir().unwrap();
-        let (mut device, server) = device(dir.path());
-        device.host("ws_a", &server, "Team", "team").unwrap();
-        let create =
-            json!({"op":"create","name":"N.md","kind":"note","private":true,"markdown":"mine"});
-        let made = device.execute_hosted("ws_a", create.clone()).unwrap();
-        assert!(device.retire("ws_a").is_err());
-        let session = device.hosted_writer("ws_a").unwrap();
-        device.still("ws_a", true).unwrap();
-        assert!(device.execute_hosted("ws_a", create.clone()).is_err());
-        assert!(session
-            .lock()
-            .unwrap()
-            .execute(
-                crate::Role::Owner,
-                serde_json::from_value(create.clone()).unwrap()
-            )
-            .is_err());
-        assert!(device
-            .execute_hosted("ws_a", json!({"op":"read","id":made["id"]}))
-            .is_ok());
-        drop((device, session));
-        // It stays still over a restart, until somebody says otherwise.
-        let (mut device, _) = self::device(dir.path());
-        assert_eq!(device.asked("ws_a").unwrap(), Some("cloud"));
-        assert!(device.execute_hosted("ws_a", create.clone()).is_err());
-        device.still("ws_a", false).unwrap();
-        assert!(device
-            .execute_hosted("ws_a", create)
-            .is_err_and(|e| e.code() == "conflict"));
-        device.still("ws_a", true).unwrap();
-        device.retire("ws_a").unwrap();
-        let catalog = device.catalog().unwrap();
-        assert_eq!(
-            (
-                &catalog["spaces"],
-                &catalog["unavailable"],
-                &catalog["selected"]
-            ),
-            (&json!([]), &json!(0), &json!(null))
-        );
-        assert!(device.execute_hosted("ws_a", json!({"op":"list"})).is_err());
-        let kept =
-            Engine::open_read_only(device.reservation("ws_a").unwrap().join("backup-1")).unwrap();
-        assert_eq!(kept.inventory(true).unwrap()[0].etag, Some(etag("mine")));
-        // A second round trip leaves the first backup alone.
-        device.moving("ws_a").unwrap().place(&[]).unwrap();
-        device.publish("ws_a", &server, "Team", "team").unwrap();
-        device.still("ws_a", true).unwrap();
-        device.retire("ws_a").unwrap();
-        assert!(device
-            .reservation("ws_a")
-            .unwrap()
-            .join("backup-2")
-            .is_dir());
-    }
-
-    #[test]
-    fn another_account_or_a_planted_link_reaches_no_copy() {
-        let dir = tempfile::tempdir().unwrap();
-        let (mut device, server) = device(dir.path());
-        device
-            .moving("ws_a")
-            .unwrap()
-            .place(&[note(A, "a.md", "a", true)])
-            .unwrap();
-        device.ask_arriving("ws_a", true).unwrap();
-        assert!(device.discard("ws_a").is_err());
-        device.account(Some("b")).unwrap();
-        assert!(device.moving("ws_a").is_err());
-        assert!(device.publish("ws_a", &server, "Team", "team").is_err());
-        assert_ne!(device.reserve("ws_a").unwrap(), server);
-        assert_eq!(device.asked("ws_a").unwrap(), None);
-        device.account(Some("a")).unwrap();
-        device.ask_arriving("ws_a", false).unwrap();
-        device.discard("ws_a").unwrap();
-        #[cfg(unix)]
-        {
-            let elsewhere = tempfile::tempdir().unwrap();
-            std::os::unix::fs::symlink(elsewhere.path(), device.arriving("ws_a").unwrap()).unwrap();
-            assert!(device.moving("ws_a").is_err());
-            assert!(device.discard("ws_a").is_err());
-            assert!(elsewhere.path().exists());
-        }
-    }
-}
+mod tests;

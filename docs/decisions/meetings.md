@@ -129,6 +129,10 @@ Moved to [The Mac app is signed by a workflow nobody's branch can start, and bui
 
 Moved to [What is deliberately not built](./meetings/namespacing-and-signing.md#what-is-deliberately-not-built).
 
+### Meetings is an app with a switch, and it is on until an owner turns it off
+
+Moved to [Meetings turned off](./meetings/turned-off.md).
+
 ### Consent is the customer's, and the product may never make recording invisible
 
 Moved to [Consent is the customer's, and the product may never make recording invisible](./meetings/namespacing-and-signing.md#consent-is-the-customers-and-the-product-may-never-make-recording-invisible).

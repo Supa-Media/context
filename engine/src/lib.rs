@@ -5,6 +5,7 @@ mod index;
 pub mod keepsake;
 pub mod moves;
 pub mod people;
+pub mod together;
 mod tree;
 use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use serde::{Deserialize, Serialize};
@@ -116,6 +117,24 @@ pub enum Command {
         folder: Option<String>,
     },
     Reindex,
+    /// A note as somebody typing in it with others needs it, or `brief`: only which document it is. Named by its
+    /// document, which stays the note's own wherever it is moved, else by its id or its path.
+    TogetherRead {
+        id: Option<String>,
+        path: Option<String>,
+        document: Option<String>,
+        #[serde(default)]
+        brief: bool,
+    },
+    TogetherSave {
+        id: String,
+        expected: i64,
+        from: i64,
+        etag: String,
+        document: String,
+        record: String,
+        markdown: Option<String>,
+    },
     /// One piece of a file in the tree, or of an attachment a note names, from `at` on.
     FileRead {
         id: Option<String>,
@@ -183,6 +202,7 @@ impl Engine {
         tree::init(&tx)?;
         index::init(&tx)?;
         people::init(&tx)?;
+        together::init(&tx)?;
         tx.execute_batch(
             "CREATE TABLE IF NOT EXISTS revisions (
  id TEXT NOT NULL REFERENCES nodes(id) ON DELETE CASCADE,
@@ -205,7 +225,12 @@ impl Engine {
         use Command::*;
         let read = matches!(
             command,
-            List { .. } | Find { .. } | Read { .. } | Query { .. } | FileRead { .. }
+            List { .. }
+                | Find { .. }
+                | Read { .. }
+                | Query { .. }
+                | FileRead { .. }
+                | TogetherRead { .. }
         );
         if role == Role::Guest && !read {
             return Err(Error::Forbidden);
@@ -280,13 +305,43 @@ impl Engine {
             Find { path } => json!(tree::find(db, &path, role)?),
             Read { id } => {
                 let n = tree::get(db, &id, role)?;
-                let markdown = if n.kind == "note" {
-                    Some(body(db, &id, None)?)
+                if n.kind == "note" {
+                    json!({"node":n,"markdown":body(db, &id, None)?,"together":together::etag(db, &id)?})
                 } else {
-                    None
-                };
-                json!({"node":n,"markdown":markdown})
+                    json!({"node":n,"markdown":null})
+                }
             }
+            TogetherRead {
+                id,
+                path,
+                document,
+                brief,
+            } => {
+                let id = together::which(db, id, path, document)?;
+                let n = tree::get(db, &id, role)?;
+                note(db, &id)?;
+                together::read(db, json!(n), &id, brief)?
+            }
+            TogetherSave {
+                id,
+                expected,
+                from,
+                etag,
+                document,
+                record,
+                markdown,
+            } => json!(together::save(
+                db,
+                together::Change {
+                    id,
+                    expected,
+                    from,
+                    etag,
+                    document,
+                    record,
+                    markdown
+                }
+            )?),
             Save {
                 id,
                 expected,

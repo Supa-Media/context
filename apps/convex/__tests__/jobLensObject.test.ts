@@ -1,13 +1,10 @@
 /**
- * The job lens once Convex's copy of the tree has stopped (SUPA-93, order step 5 in
- * `projects/off-convex/server-readers.md`): `jobPaths.carry` reads that copy, so for a workspace on its object whose
- * copy has stopped (`copyStale`) it carries nothing and says so, and the lens carries by the object's word
- * (`ws.facts.rows`, ask `jobs`). An object that cannot answer refuses the operation as a retryable conflict rather than
- * carry by the stale copy. With the flag off, or the workspace not on its object, nothing changes.
+ * The job lens carries by the workspace object's word (`ws.facts.rows`, ask `jobs`; SUPA-93). An object that cannot
+ * answer refuses the operation as a retryable conflict.
  *
- * SABOTAGE (temporary local edits, reverted): drop the `copyStale` check in `jobPaths.carry` → "stopped" and "the
- * barrier refuses" fail; make `objectCarry` return the paths unchanged when the object does not answer → the three
- * refusal cases and the barrier case fail; skip `jobPath` and return the paths as asked → "carried by the object's word" fails.
+ * SABOTAGE (temporary local edits, reverted): make `objectCarry` return the paths unchanged when the object does not
+ * answer → the refusal cases and the barrier case fail; skip `jobPath` and return the paths as asked → "carried by the
+ * object's word" fails.
  */
 
 import { afterEach, describe, expect, test, vi } from "vitest";
@@ -29,55 +26,35 @@ async function legacyInbox(): Promise<Fixture> {
   return f;
 }
 
-const carry = (f: Fixture, paths: string[]) => f.t.query(internal.functions.jobPaths.carry, { workspaceId: f.workspaceId, paths });
-
-describe("jobPaths.carry reads the copy only for a workspace not on its object", { timeout: 60_000 }, () => {
-  test("not on the object: carried by the copy", async () => {
-    const f = await legacyInbox();
-    expect(await carry(f, ["inbox/memories/a.md"])).toEqual(["0-inbox/memories/a.md"]);
-  });
-
-  test("stopped: on its object with the copy stopped, it carries nothing and says so", async () => {
-    const f = await legacyInbox();
-    await putOnObject(f.t, f.workspaceId);
-    expect(await carry(f, ["inbox/memories/a.md"])).toEqual({ stopped: true });
-  });
-});
-
 describe("the lens carries by the object's word", () => {
-  const ctx = {} as ActionCtx;
   const ws = "ws_jobs" as never;
+  const ctx = {} as ActionCtx;
 
   test("carried by the object's word: a renamed Inbox, a real root left alone, other paths untouched", async () => {
     const asked: unknown[] = [];
-    const client = {
-      factRows: async (request: unknown) => {
-        asked.push(request);
-        return { served: true, jobs: { ...NO_JOB, inbox: "Capture", projects: "projects" }, roots: ["Capture", "projects"] };
-      },
+    const rows = async (request: unknown) => {
+      asked.push(request);
+      return { served: true, jobs: { ...NO_JOB, inbox: "Capture", projects: "projects" }, roots: ["Capture", "projects"] };
     };
-    const out = await objectCarry(ctx, ws, ["inbox/memories/a.md", "inbox", "projects/plan.md", "notes/a.md"], client as never);
+    const out = await objectCarry(ctx, ws, ["inbox/memories/a.md", "inbox", "projects/plan.md", "notes/a.md"], async () => rows);
     expect(out).toEqual(["Capture/memories/a.md", "Capture", "projects/plan.md", "notes/a.md"]);
     expect(asked).toEqual([{ ask: "jobs" }]);
   });
 
   test("an object that does not serve the ask refuses, never carrying by the stale copy", async () => {
-    const client = { factRows: async () => ({ served: false }) };
-    await expect(objectCarry(ctx, ws, ["inbox/a.md"], client as never)).rejects.toMatchObject({ code: "CONFLICT", message: JOBS_NOT_SERVED });
+    await expect(objectCarry(ctx, ws, ["inbox/a.md"], async () => async () => ({ served: false }))).rejects.toMatchObject({ code: "CONFLICT", message: JOBS_NOT_SERVED });
   });
 
   test("an object that fails refuses", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
-    const client = {
-      factRows: async () => {
-        throw new Error("unreachable");
-      },
+    const rows = async () => {
+      throw new Error("unreachable");
     };
-    await expect(objectCarry(ctx, ws, ["inbox/a.md"], client as never)).rejects.toMatchObject({ code: "CONFLICT" });
+    await expect(objectCarry(ctx, ws, ["inbox/a.md"], async () => rows)).rejects.toMatchObject({ code: "CONFLICT" });
   });
 
   test("no door to the object refuses", async () => {
-    await expect(objectCarry(ctx, ws, ["inbox/a.md"], null)).rejects.toMatchObject({ code: "CONFLICT" });
+    await expect(objectCarry(ctx, ws, ["inbox/a.md"], async () => null)).rejects.toMatchObject({ code: "CONFLICT" });
   });
 });
 

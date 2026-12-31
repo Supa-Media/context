@@ -49,6 +49,7 @@ import type { TitleEdit } from "../fileBrowser/useLinkedTitle";
 import type { OpeningNotice } from "../fileBrowser/openingNotice";
 import type { MacAsleep } from "../device/macAsleep";
 import type { MacReach } from "../device/relayedNotes";
+import type { NotesDoor } from "../device/notesDoor";
 import type { MacSharingDoor } from "../fileBrowser/useMacSharing";
 import type { ArchiveHow, OpeningNoticeValues } from "../fileBrowser/useOpeningNotice";
 
@@ -67,6 +68,8 @@ export interface FileBrowser extends BesideEditing, TrashedEditing, Downloads {
   readOnlyReason?: string;
   /** The notes are on their owner's Mac, and this browser reads them there: at that Mac, or from another device. */
   onAMac?: boolean;
+  /** The way to them, for whoever types in the open one (`useNoteRoom`). */
+  notesDoor?: NotesDoor;
   /** This window is on that Mac. */
   onThisMac?: boolean;
   /** Set while the notes are read from another device and their Mac is asleep or offline. A fresh listing asks it again. */

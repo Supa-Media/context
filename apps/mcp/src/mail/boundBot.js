@@ -32,20 +32,6 @@ function mailClientOf(store) {
 const grantOf = (store) => (typeof store?.actor?.grantId === "string" && store.actor.grantId !== "" ? store.actor.grantId : null);
 
 /**
- * A login bound before bindings moved here (kept for a day in the control plane, `botLoginsCarry.ts`), copied into
- * this workspace's object once, so no bot binds twice. Null when there is none.
- */
-async function carried(store, client, grantId) {
-  if (typeof store.botHooks !== "function") return null;
-  const answer = await store.botHooks({ action: "carried" }).catch(() => null);
-  const bot = typeof answer?.bot === "string" ? answer.bot : "";
-  if (bot === "") return null;
-  const name = typeof answer.name === "string" && answer.name !== "" ? answer.name : bot;
-  const copied = await client.bind({ grantId, bot, name }).catch(() => null);
-  return copied?.ok === true ? { bot, name } : null;
-}
-
-/**
  * The grant's bound bots for the lines an answer carries (the identity hint, the waiting count), kept a minute per
  * grant in this isolate (2026-12-06: asking the object on every fetch kept fetch's median near 340 ms). Who a mail
  * line is signed as and what a call shows as still read `boundBotsOf` afresh. A store that names no grant keeps nothing.
@@ -82,14 +68,11 @@ export function boundBotsOf(store) {
           .then(() => client.bound({ grantId }))
           .then(async (answer) => {
             if (answer?.served !== true) return [];
-            const bots = (Array.isArray(answer.bots) ? answer.bots : []).flatMap((each) =>
+            return (Array.isArray(answer.bots) ? answer.bots : []).flatMap((each) =>
               typeof each?.bot === "string" && each.bot !== ""
                 ? [{ bot: each.bot, name: typeof each.name === "string" && each.name !== "" ? each.name : each.bot, ...(typeof each.seat === "string" && each.seat !== "" ? { seat: each.seat } : {}) }]
                 : [],
             );
-            if (bots.length > 0) return bots;
-            const copied = await carried(store, client, grantId);
-            return copied === null ? [] : [copied];
           })
           .catch(() => []);
   asked.set(actor, work);

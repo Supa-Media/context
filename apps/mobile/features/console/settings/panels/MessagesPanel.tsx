@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { MessagesBackupFiles, MessagesLiveView } from "@context/desktop-bridge";
 import { Switch } from "../../../design/components/Switch";
 import { RowButton, RowDetail, RowNote, SettingsGroup, SettingsPage, SettingsRow } from "../rows/SettingsRow";
-// The component's own path, not the meetings barrel, which imports a router.
+// The component by its own path, which imports no router.
 import { ThisMachineCard } from "../../../meetings/components/ThisMachineCard";
 import { DeleteBackup } from "../../../messagesBackup/DeleteBackup";
 import { ReadHistory } from "../../../messagesBackup/ReadHistory";

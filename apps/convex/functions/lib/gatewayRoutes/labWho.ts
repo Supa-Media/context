@@ -33,7 +33,8 @@
 import { internal } from "../../../_generated/api";
 import type { ActionCtx } from "../../../_generated/server";
 import { hashToken } from "../crypto";
-import { json, randomOpaqueToken, stringField } from "../gatewayAuth";
+import { chatMint, notKept } from "../accessHandOff/chatMint";
+import { json, stringField } from "../gatewayAuth";
 import { TEXTS_GROUP_GRANT_TTL_MS } from "../../textGroups";
 import { GROUP_KEY } from "../textGroupLabSession";
 import { TEX_ONBOARDING_ROUTES } from "./texOnboarding";
@@ -119,16 +120,19 @@ export async function labGroupSessionHandler(ctx: ActionCtx, body: Record<string
   const hashedAccessToken = await hashedOf(body);
   const chat = stringField(body, "chat");
   if (hashedAccessToken === null || chat === null || !GROUP_KEY.test(chat)) return json({ status: "bad_request" });
-  const accessToken = `cat_${randomOpaqueToken(32)}`;
+  const mint = await chatMint();
   const answer = await ctx.runMutation(internal.functions.labGroupSession.open, {
     hashedAccessToken,
     chat,
-    hashedLabToken: await hashToken(accessToken),
-    // The hash of a value nobody was given: this grant has no refresh token.
-    hashedRefreshToken: await hashToken(`unissued_${randomOpaqueToken(32)}`),
+    secret: mint.args.secret,
+    hashedLabToken: mint.args.hashedAccessToken,
+    hashedRefreshToken: mint.args.hashedRefreshToken,
     expiresAt: Date.now() + TEXTS_GROUP_GRANT_TTL_MS,
   });
-  return json(answer?.status === "ok" ? { ...answer, accessToken } : answer);
+  if (answer?.status !== "ok") return json(answer);
+  const { kept, ...said } = answer;
+  const accessToken = await mint.token(ctx, kept);
+  return accessToken === null ? notKept() : json({ ...said, accessToken });
 }
 
 export async function ownLineHandler(ctx: ActionCtx, body: Record<string, unknown>): Promise<Response> {

@@ -197,6 +197,7 @@ export function useFileBrowserValue(deps: FileBrowserValueDeps): FileBrowser {
       canEdit: options.canEdit,
       onThisMac: options.device !== undefined && !("asleep" in options.device),
       onAMac: options.device !== undefined,
+      notesDoor: options.device,
       macAsleep,
       macReach,
       iconOf,

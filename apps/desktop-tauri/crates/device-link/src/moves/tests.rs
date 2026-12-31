@@ -485,6 +485,19 @@ impl Door for Cloud {
     }
 }
 
+fn asks(cloud: &Cloud, action: &str) -> usize {
+    let state = cloud.0.lock().unwrap();
+    state.calls.iter().filter(|call| *call == action).count()
+}
+/// The folder of the one workspace on this Mac.
+fn space(mac: &Mac) -> std::path::PathBuf {
+    let only = |at: &std::path::Path| {
+        let mut all = std::fs::read_dir(at).unwrap().map(|e| e.unwrap().path());
+        all.find(|p| p.is_dir()).unwrap()
+    };
+    only(&only(mac.dir.path()))
+}
+
 struct Mac {
     dir: tempfile::TempDir,
     tokens: SignedIn,

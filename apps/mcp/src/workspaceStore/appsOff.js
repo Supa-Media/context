@@ -50,6 +50,7 @@ export function tellAppsOff(store, { off, on }) {
     // First: an app back on finds its rows waiting to be read again.
     store.sheets?.switched(changed);
     store.apps?.switched();
+    store.areaRoutines?.switched();
   }
   return { served: changed !== null };
 }

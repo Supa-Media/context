@@ -15,7 +15,7 @@
  */
 
 import { describe, expect, test } from "vitest";
-import { isNodesOperation, runNodesOperation } from "../functions/lib/nodes/run";
+import { isNodesOperation } from "../functions/lib/nodes/run";
 import { operationResultValidator, operationValidator } from "../functions/lib/filesFns/operationValidators";
 
 /** The `kind` literal of each member of a union validator, read from its JSON form. */
@@ -27,8 +27,7 @@ function kindsOf(validator: unknown): string[] {
 }
 
 describe("isNodesOperation", () => {
-  test("claims the three Convex tree operations", () => {
-    expect(isNodesOperation({ kind: "nodesFactFill" })).toBe(true);
+  test("claims the Convex tree operation", () => {
     expect(isNodesOperation({ kind: "nodesSmallData" })).toBe(true);
   });
 
@@ -42,7 +41,7 @@ describe("isNodesOperation", () => {
 describe("runFileOperation's validators name the Convex tree operations", () => {
   test("the operation argument accepts each of them", () => {
     const kinds = kindsOf(operationValidator);
-    expect(kinds).toEqual(expect.arrayContaining(["nodesFactFill", "nodesSmallData"]));
+    expect(kinds).toEqual(expect.arrayContaining(["nodesSmallData"]));
   });
 
   test("the result returns each of their answers", () => {
@@ -50,41 +49,10 @@ describe("runFileOperation's validators name the Convex tree operations", () => 
     expect(kinds).toEqual(expect.arrayContaining(["nodesKept"]));
   });
 
-  test("the D1 tree's sweep, re-check and health are neither accepted nor answered", () => {
+  test("the D1 tree's operations and the facts fill are neither accepted nor answered", () => {
     const operations = kindsOf(operationValidator);
-    for (const kind of ["sweepTree", "touchTree", "treeState"]) expect(operations).not.toContain(kind);
+    for (const kind of ["sweepTree", "touchTree", "treeState", "nodesFactFill"]) expect(operations).not.toContain(kind);
     const results = kindsOf(operationResultValidator);
     for (const kind of ["treeKept", "treeState"]) expect(results).not.toContain(kind);
   });
 });
-
-describe("a paused migration", () => {
-  // Every query answers "paused"; a store that is listed fails the test.
-  function pausedCtx() {
-    const mutations: unknown[] = [];
-    const ctx = {
-      runQuery: async () => true,
-      runMutation: async (_ref: unknown, args: unknown) => {
-        mutations.push(args);
-        return null;
-      },
-      scheduler: { runAfter: async () => "job" },
-    };
-    const store = {
-      list: async () => {
-        throw new Error("listed the bucket while paused");
-      },
-      get: async () => null,
-    };
-    return { ctx, store, mutations };
-  }
-  const workspaceId = "w" as never;
-
-  test("a scheduled facts fill stops before it reads anything", async () => {
-    const { ctx, store, mutations } = pausedCtx();
-    const result = await runNodesOperation(ctx as never, { workspaceId, scope: "private", operation: { kind: "nodesFactFill" } }, store as never);
-    expect(result).toEqual({ kind: "nodesKept", complete: false });
-    expect(mutations).toEqual([]);
-  });
-});
-

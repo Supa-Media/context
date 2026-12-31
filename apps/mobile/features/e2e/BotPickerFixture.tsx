@@ -5,6 +5,7 @@ import type { FolderPageHost } from "../console/files/folderPage/FolderPage";
 import type { ListNote } from "../console/files/listBlock/model";
 import type { FileEntry, FolderListing } from "../console/files/types";
 import { useColors } from "../design/theme";
+import { drawRebuiltAreas } from "./areaPieces";
 import { LOGOS } from "./BotsPageFixture";
 
 /**
@@ -12,7 +13,9 @@ import { LOGOS } from "./BotsPageFixture";
  * pickers: two people's bots (some with logos, one named in lower case as typed), Tex, and the plain agents a
  * workspace collects. The Areas are dense, as the mock: five top-level areas with one to three sub-areas each,
  * and a reading for every one but the design area, which says "No metric yet". Fake names only. Writes land in
- * memory; nothing here reaches a gateway.
+ * memory; nothing here reaches a gateway. `rebuilt=1` draws the list and the chart as the Areas app does, `areas=none` a
+ * workspace with no areas yet, `reader=1` somebody who may only read, and `states=1` what the dense page
+ * lacks: an objective at the top, Growth with projects, notes and a rule, a target only proposed and a metric with no reading.
  */
 const BOTS: [string, string, string, string][] = [
   ["finance", "Finance", "@ada", "grok"],
@@ -51,6 +54,8 @@ const AREAS: [string, Record<string, unknown>][] = [
   ["security", { owner: "Atlas", delegate: "Ledger" }],
   ["data", { owner: "@ada", delegate: "Atlas" }],
   ["community", { owner: "Socials" }],
+  // Nobody holds it, under a long name: its box offers an owner.
+  ["customer-education-and-certification", {}],
 ];
 
 /** Sub-areas by parent: each has its own about.md, owner and metric. Mix: exceeds, on pace, under, a broken limit. */
@@ -69,6 +74,8 @@ const SUB_AREAS: [string, string, Record<string, unknown>][] = [
 
 /** Each area's readings, as its metrics.csv: folder, metric, value, date. Oldest first where a pace line starts. */
 const READINGS: [string, string, string, string][] = [
+  ["areas", "Weekly actives", "320", "2026-12-08"],
+  ["areas/brand", "Mentions", "31", "2026-12-08"],
   ["areas/growth", "Weekly signups", "186", "2026-12-08"],
   ["areas/growth/paid-ads", "Cost per signup", "$52", "2026-12-08"],
   ["areas/growth/referrals", "Referral signups", "40", "2026-10-01"],
@@ -115,6 +122,25 @@ const NOTES: ListNote[] = [
   ...SUB_AREAS.map(([parent, slug, props]) => ({ path: `areas/${parent}/${slug}/about.md`, properties: props }) as ListNote),
 ];
 
+const STATE_LINES: Record<string, Record<string, unknown>> = {
+  "areas/about.md": { owner: "@ada", delegate: "Atlas", metric: "Weekly actives", target: "at least 500" },
+  "areas/growth/about.md": { contributes: "drives", approvals: ["Spend over $500"] },
+  "areas/brand/about.md": { metrics: ["Mentions \u00b7 proposed target at least 50"] },
+  "areas/community/about.md": { metric: "New members", target: "at least 25" },
+};
+/** What serves Growth, and what is kept in it: every kind of row the side panel has. */
+const PANEL_NOTES = ([
+  ["projects/referral-codes/about.md", { status: "In progress", owner: "@ada", area: "areas/growth" }],
+  ["projects/landing-page-for-the-spring-campaign-in-three-languages/about.md", { status: "In progress", owner: "Socials", area: "areas/growth/paid-ads" }],
+  ["projects/newsletter/about.md", { status: "Not started", area: "areas/growth" }],
+  ["projects/launch-video/about.md", { status: "Done", owner: "@lin", area: "areas/growth" }],
+  ["projects/pricing/about.md", { status: "In progress", owner: "@ada" }],
+  ["projects/uptime-page/about.md", { status: "Not started", area: "areas/devops" }],
+  ["areas/growth/launch-checklist.md", {}],
+  ["areas/growth/channels.page.md", {}],
+] as [string, Record<string, unknown>][]).map(([path, properties]) => ({ path, properties }) as ListNote);
+const STATES = [...PANEL_NOTES, ...NOTES].map((note) => (STATE_LINES[note.path] === undefined ? note : ({ path: note.path, properties: { ...note.properties, ...STATE_LINES[note.path] } } as ListNote)));
+
 const entry = (kind: "file" | "folder", path: string, name: string): FileEntry => ({
   kind,
   path,
@@ -132,10 +158,10 @@ const LISTING: FolderListing = {
   manifestUsable: true,
 };
 
-export function BotPickerFixture() {
+export function BotPickerFixture({ rebuilt = false, none = false, reader = false, states = false }: { rebuilt?: boolean; none?: boolean; reader?: boolean; states?: boolean }) {
   const colors = useColors();
   const { width } = useWindowDimensions();
-  const [notes, setNotes] = useState(NOTES);
+  const [notes, setNotes] = useState(() => (states ? STATES : none ? NOTES.filter((note) => !/^areas\/(?!people)[^/]+\/.*about\.md$/.test(note.path)) : NOTES));
   const host = useMemo<FolderPageHost>(() => {
     const write = (path: string, changes: readonly (readonly [string, unknown])[]) =>
       setNotes((was) => {
@@ -166,15 +192,20 @@ export function BotPickerFixture() {
           truncated: false,
         }),
         readPicture: async (card: string) => LOGOS[card.split("/")[1] ?? ""] ?? null,
-        setProperty: async (path: string, key: string, value: string | null) => (write(path, [[key, value]]), null),
-        setProperties: async (path: string, changes: readonly (readonly [string, unknown])[]) => (write(path, changes), null),
+        ...(reader
+          ? {}
+          : {
+              setProperty: async (path: string, key: string, value: string | null) => (write(path, [[key, value]]), null),
+              setProperties: async (path: string, changes: readonly (readonly [string, unknown])[]) => (write(path, changes), null),
+            }),
       },
     } as unknown as FolderPageHost;
-  }, [notes]);
+  }, [notes, reader]);
+  drawRebuiltAreas(rebuilt);
   return (
     <ScrollView style={[styles.page, { backgroundColor: colors.surface }]} contentContainerStyle={{ padding: width < 700 ? 16 : 32 }}>
       <View style={styles.inner}>
-        <FolderView entry={entry("folder", "areas", "areas")} listing={LISTING} canSetVisibility contextLabel="@acme" onSelect={() => {}} page={host} />
+        <FolderView entry={entry("folder", "areas", "areas")} listing={LISTING} canSetVisibility={!reader} contextLabel="@acme" onSelect={() => {}} page={host} />
       </View>
     </ScrollView>
   );

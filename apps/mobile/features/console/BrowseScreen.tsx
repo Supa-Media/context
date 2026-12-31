@@ -12,6 +12,7 @@ import { legacyDraftFor } from "./collaboration/legacyDraft";
 import { isUnsaved } from "./files/editor";
 import { roomPathOf } from "./files/noteEditor/trashed";
 import { BrowsePane } from "./panes/BrowsePane";
+import { useMeetingsOn } from "./plugins/meetingsOn";
 import { useNoteRoom } from "./presence/useNoteRoom";
 import { useConsoleIcon } from "./useConsoleIcon";
 import { SETTINGS_HOME, type SettingsSectionKey } from "./settings/sections";
@@ -45,11 +46,21 @@ export function BrowseScreen({ data, slug, note, anchor }: {
     capability the surface does not have is not passed, rather than passed and
     refused.
   */
-  // A workspace on a Mac has no room, and its words are not sent to one: nothing about its open note leaves here.
-  const cloudContextId = viewedContext?.hosting === "local" ? null : data.selectedContextId;
+  // A note on somebody's computer has a room once it is typed in together. Until then nothing about it leaves here.
+  const onAComputer = viewedContext?.hosting === "local";
+  const cloudContextId = onAComputer ? null : data.selectedContextId;
+  const { editor } = data.files;
+  // Durable collaboration is a protocol capability advertised by the
+  // bucket's generation marker. Older/legacy notes, encrypted notes and
+  // newly-created local notes keep the ordinary editor until a read returns
+  // a verified c2 generation; a gateway 404 during rollout therefore cannot
+  // turn the legacy writer into an unsafe raw fallback.
+  const durable = editor.path?.endsWith(".md") === true && !editor.path.endsWith(".excalidraw.md") &&
+    editor.encrypted !== true && editor.etag?.startsWith("c2.") === true;
   const { presence, drawingCollaboration } = useNoteRoom({
-    workspaceId: cloudContextId,
+    workspaceId: onAComputer && durable && data.files.notesDoor !== undefined ? data.selectedContextId : cloudContextId,
     endpoint: data.endpoint,
+    ...(onAComputer && data.files.notesDoor !== undefined ? { door: data.files.notesDoor } : {}),
     // None for a note in the trash: read-only, and its room is not joined (`roomPathOf`).
     notePath: roomPathOf(data.files),
     conflicted: data.files.editor.status === "conflict",
@@ -76,16 +87,7 @@ export function BrowseScreen({ data, slug, note, anchor }: {
       would announce it.
     */
     onSaved: data.files.onSaved,
-    // Durable collaboration is a protocol capability advertised by the
-    // bucket's generation marker. Older/legacy notes, encrypted notes and
-    // newly-created local notes keep the ordinary editor until a read returns
-    // a verified c2 generation; a gateway 404 during rollout therefore cannot
-    // turn the legacy writer into an unsafe raw fallback.
-    durable:
-      data.files.editor.path?.endsWith(".md") === true &&
-      !data.files.editor.path.endsWith(".excalidraw.md") &&
-      data.files.editor.encrypted !== true &&
-      data.files.editor.etag?.startsWith("c2.") === true,
+    durable,
     canEdit: data.files.canEdit,
     scope: visibilityTierForRole(viewedContext?.role) === "private" ? "private" : "team",
     onCollaborationOwned: data.files.setCollaborationOwned,
@@ -99,8 +101,10 @@ export function BrowseScreen({ data, slug, note, anchor }: {
     to `useNoteRoom`, because both need the console's grant and this route is
     never the landing page's demo. Visitors on the homepage have no gateway.
   */
+  const meetingsOn = useMeetingsOn(data);
   const summary = useMeetingSummary({
-    workspaceId: data.visitor === undefined ? cloudContextId : null,
+    // With Meetings off a meeting's note is a file like any other, and nothing rewrites it.
+    workspaceId: data.visitor === undefined && meetingsOn ? cloudContextId : null,
     endpoint: data.visitor === undefined ? data.endpoint : null,
     path: data.files.editor.path,
     text: presence?.collaboration?.text ?? data.files.editor.draft,

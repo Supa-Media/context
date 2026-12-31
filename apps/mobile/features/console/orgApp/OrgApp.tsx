@@ -100,6 +100,7 @@ export function OrgApp({ route, compact, host: given, listings, onOpen }: { rout
         if (why === null) await data.reload().catch(() => undefined);
         return why;
       }}
+      areasOn={data.areasOn}
       compact={compact}
       now={data.live?.at ?? now}
       mail={async (seat, text) => {

@@ -3,13 +3,13 @@
  * so a page made since has no row there: the site must find it, judge it and publish it by the object's word.
  *
  * SABOTAGE (temporary local edits, reverted): drop `SERVICE_READS` from `consoleLayer.ts` → "a page made after"
- * fails; make `publishedNotes` ask `nodeFacts.publishedRows` whatever the home → the served, private and unanswered
+ * fails; make `publishedNotes` answer an empty list whatever the object says → the served, private and unanswered
  * cases fail; make `siteLens` guess `website` when nobody can say → the "never reading as an empty site" case fails;
  * drop the `canSee` filter in `heldNotes` → the private case fails.
  */
 
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { internal } from "../_generated/api";
+import { api, internal } from "../_generated/api";
 import type { ActionCtx } from "../_generated/server";
 import { scanWebsiteRoutes } from "../functions/lib/websites/routes";
 import { formSiteStartFor, publishedNotes, siteNoteNow, visibleSiteNotes } from "../functions/lib/websites/siteNotes";
@@ -17,6 +17,7 @@ import { noteStillPublishes } from "../functions/lib/websites/treeFacts";
 import { PUBLICATION_CLEARANCE } from "../functions/lib/websites/publication";
 import { readDocument, replaceText } from "@context/collaboration";
 import { engineStore } from "../../mcp/src/workspaceStore/collabReplace.js";
+import { asUser, captureError, errorCode } from "./fixtures.helpers";
 import { objectHomeWorkspace, holdsAll } from "./objectHomeWorkspace.helpers";
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -242,5 +243,34 @@ describe("a site over notes that live in the workspace's object", () => {
     await w.make("website/briefings.md", NEW);
     expect(await formSiteStartFor(w.ctx, w.workspaceId, "website/sign-up.md")).toMatchObject({ formFound: true, others: 1 });
     expect(await formSiteStartFor(w.ctx, w.workspaceId, "website/none.md")).toMatchObject({ formFound: false });
+  });
+});
+
+describe("an anyone link over notes that live in the workspace's object", () => {
+  const mint = (w: World, path: string) => asUser(w.t, w.owner).action(api.functions.shares.createLinkShare, { workspaceId: w.workspaceId, path });
+  const refusal = async (w: World, path: string) => errorCode(await captureError(() => mint(w, path)));
+
+  test("a note made after the move can be shared, and a private or encrypted one cannot", async () => {
+    const w = await site();
+    await w.make("website/new.md", NEW);
+    await w.make("website/held.md", NEW);
+    await w.make("website/locked.md", "---\ncontext_encryption: v1\ncontext_encryption_key: ws:k1\n---\n\n```context-encrypted\n{}\n```\n");
+    w.rules([{ path: "website/held.md", visibility: "private" }]);
+    expect((await mint(w, "website/new.md")).token).toEqual(expect.any(String));
+    expect(await refusal(w, "website/held.md")).toBe("PATH_NOT_TEAM_VISIBLE");
+    expect(await refusal(w, "website/locked.md")).toBe("PATH_ENCRYPTED");
+  });
+
+  test("a note with too many links for its facts to be held can still be shared", async () => {
+    const w = await site();
+    await w.make("website/big.md", `# Big\n\n${Array.from({ length: 2_001 }, (_, at) => `[[note-${at}]]`).join(" ")}\n`);
+    expect((await mint(w, "website/big.md")).token).toEqual(expect.any(String));
+  });
+
+  test("an object that does not answer refuses for now, and never says the note is private", async () => {
+    const w = await site();
+    await w.make("website/new.md", NEW);
+    vi.stubGlobal("fetch", async () => new Response("", { status: 503 }));
+    expect(await refusal(w, "website/new.md")).toBe("NOT_SERVED");
   });
 });

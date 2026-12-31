@@ -108,9 +108,43 @@ Organization is to follow. Their screens and the bots' shared one folder,
   since 2026-12-31.
   `packages/areas/tests/bothReadings.test.mjs` reads 41 made-up notes with both
   and holds each side's answer, so a change to one is a choice somebody makes.
+- **`packages/areas/screens` draws the list, the chart, the side
+  panel, the routines and the metric picker**, on
+  `@context/sdk/screens`. `folderPage/areas/rebuiltAreas.tsx` hands them what the
+  page knows: each area's number already read and judged, whether its sub-areas
+  are showing, and where a press goes. They stand beside today's versions behind
+  `areas.rebuilt-pages`, on for staff since 2026-12-31; the switch
+  lives a week, and the old files go with it. How a number stands is said in
+  words, never by its colour, and a target nobody has agreed is marked as proposed.
 - **How a metric's line is written is Context's**
   (`packages/shared/src/areaLines.cjs`), because the Data page and the org
   chart read it with no Areas app here.
+
+## A workspace turns Areas off
+
+*Dev2, 2026-12-31: turning Areas off stops its bots' routines, and the Apps
+page says how many first.*
+
+- **The switch is `packages/areas`' own**, on Settings > Apps, on for a
+  workspace that never chose. Off, no note changes.
+- **The routines of its areas stop, and nothing is owed.** The clock keeps their
+  rows with no next time. On again, each waits for its next time, and what fell
+  due in between is never sent (`workspaceStore/routineClock.js`). A position's
+  own routines are Organization's and carry on. Run now sends nothing either.
+- **The question says how many before it can be answered.** The page asks
+  Areas' own read, `areas.stopping` (`packages/areas/stopping.js`), which an
+  agent gets from `orient { about: "health" }`, and Turn off waits for the
+  number for eight seconds at most. A number that can't be had is said, and
+  never keeps the app on (`plugins/routineStops.ts`).
+- **Off is the build without Areas, for one workspace.** The folder is ordinary
+  files, a bot holds no area and the org chart draws positions alone
+  (`plugins/areasOn.ts`); `orient` says nobody holds one, and `manage area`
+  refuses an area's lines and still sets up bots (`apps/parts.js`).
+- **Nothing is drawn until the switch is read**, so a page never shows areas and
+  takes them away. A switch that can't be read counts as on.
+
+Held by `apps/mcp/test/areasApp.test.mjs`, `areaRoutines.test.mjs`,
+`apps/areas/areasOff.test.ts` and `appsPanel.test.ts`.
 
 Reversing it puts three owners back in one folder, and taking one out breaks
 the other two.

@@ -104,8 +104,21 @@ needs no second list of workspaces. The person's own `reach` is never read for i
 - The object holds a row to a chat's shape: read and write at most, one home, no
   names outside it, never a personal workspace as its owner.
 
-The gateway half ships first; the control plane starts minting these after it is live.
-Attacked in `apps/mcp/test/chatConnection.test.mjs`.
+The control plane mints one for every turn, job report and lab text of a chat whose
+person's access is on their object, and hands out the token only once the object has
+taken the row. If it hasn't after two tries, the turn is told 503 `connection_not_kept`
+and there is no token: falling back to the control plane's own would keep the second list
+alive. A person not switched yet still gets a token the control plane answers.
+
+A change to the chat (who is in it, stopped or started, a phone's sign-in paused or let
+back, its grant removed in the app) queues one telling (`accessTakeAways`, kind `chat`),
+which works out every running turn of that chat again from the rows as they are then.
+Each token is told by itself, so one person's object that does not answer keeps nobody
+else's from hearing. It is tried again until all have. An end told before its sign-in
+arrives is asked again until it lands.
+
+Attacked in `apps/mcp/test/chatConnection.test.mjs` and
+`apps/convex/__tests__/accessChatMint.test.ts`.
 
 ## A scheduled turn's connection
 

@@ -195,7 +195,7 @@ jobs:
           # The daily check for Claude models the bot model picker does not list (new-claude-models.yml).
           node --test scripts/new-claude-models.test.mjs
           # The form-wake e2e's log keep-list and verdict (form-wake-live-staging.yml).
-          node --test scripts/staging-form-wake-logs.test.mjs scripts/mail-read-timings.test.mjs scripts/metric-read-timings.test.mjs scripts/object-load.test.mjs scripts/app-timings.test.mjs scripts/object-profile.test.mjs scripts/routine-writer-census.test.mjs
+          node --test scripts/staging-form-wake-logs.test.mjs scripts/mail-read-timings.test.mjs scripts/metric-read-timings.test.mjs scripts/object-load.test.mjs scripts/app-timings.test.mjs scripts/object-profile.test.mjs scripts/routine-writer-census.test.mjs scripts/area-use-census.test.mjs
           # The one-text staging fixture used before the form-wake e2e (form-wake-one-text.yml).
           node --test scripts/staging-form-wake-one-text.test.mjs
           # The per-pull-request previews: their guards, config, and teardown (seed and smoke import convex, which this job does not install).
@@ -423,10 +423,10 @@ jobs:
       # build for a reason that is not the one this job is asking about.
       # Metro's transform cache from an earlier run of this job (2026-10-07).
       # Metro keys every entry on the file's content and the transform config,
-      # and re-reads EXPO_PUBLIC_ values per export (checked: a warm export
-      # with a different EXPO_PUBLIC_CONVEX_URL carried the new value), so a
-      # warm export produces byte-identical output to a cold one (diffed) —
-      # measured 110s cold against 19s warm. The lockfile is in the key so a
+      # not on EXPO_PUBLIC_ values: a warm export keeps the ones the cache was
+      # made with (seen 2026-12-31). They are fixed here, so warm equals cold —
+      # measured 110s cold against 19s warm. Never use this cache for a build
+      # that ships. The lockfile is in the key so a
       # dependency change starts cold; each run saves under its own commit.
       - name: Restore Metro's cache
         uses: actions/cache@v4

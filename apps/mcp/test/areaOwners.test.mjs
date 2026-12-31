@@ -42,7 +42,7 @@ test("Areas takes nothing from Organization: it is handed what it needs", () => 
 });
 
 test("every answer about an area is handed Organization's part", () => {
-  const calls = files.filter((name) => !name.startsWith("areas/")).flatMap((name) => readFileSync(new URL(name, SRC), "utf8").split("\n").filter((line) => /(ofAreas|appPart)\("\w+"\)(\?\.)?\(/.test(line)).map((line) => [name, line.trim()]))
+  const calls = files.filter((name) => !name.startsWith("areas/")).flatMap((name) => readFileSync(new URL(name, SRC), "utf8").split("\n").filter((line) => /ofAreas\(store, "\w+"\)|await brief\(/.test(line)).map((line) => [name, line.trim()]))
     .filter(([name]) => name !== "tools/notes/setArea.js");
   assert.equal(calls.length, 7, "six in orient and the routine's brief");
   assert.deepEqual(calls.filter(([, line]) => !line.includes("AREA_ORG")), []);
@@ -50,6 +50,8 @@ test("every answer about an area is handed Organization's part", () => {
 
 test("only the app bindings reach into Areas", () => {
   assert.deepEqual(crossings(files.filter((name) => !name.startsWith("areas/")), (name) => name.startsWith("areas/")).sort(), [
+    "apps/bindings/actions.js takes areas/stopping.js",
+    "apps/bindings/notes.js takes areas/stopping.js",
     "apps/bindings/parts.js takes areas/parts.js",
     "apps/bindings/routines.js takes areas/routineSource.js",
   ]);
@@ -140,7 +142,7 @@ test("with no Areas, a position's routine is still sent, and an area's never", n
 });
 
 test("Areas, which answers for any folder left, is asked last", () => {
-  const made = routineSources.map((source) => source({ areasRoot: () => "areas", work: {} }));
+  const made = routineSources.map(({ source }) => source({ areasRoot: () => "areas", work: {} }));
   assert.deepEqual(made.map((source) => source.owns("no/such/folder")), [...made.slice(1).map(() => false), true]);
 });
 

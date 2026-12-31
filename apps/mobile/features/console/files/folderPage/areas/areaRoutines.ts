@@ -13,15 +13,15 @@
  *   `at:` (a list when there are several), the switch is `paused:`.
  */
 
-import { areaRoutineNext, areaRoutineOf, areaRoutineWhen, botCapIn, cardSlug, MAX_ROUTINE_TIMES, parseWorksIn, type AreaRoutine } from "@context/shared/src/areaRoutines.cjs";
+import { ALL_DAYS, blankDraft, MAX_ROUTINE_TIMES, readTime, REPEATS, timeWords, withRepeats, type Draft, type Repeats } from "@context/areas/screens/routineDraft";
+import { areaRoutineNext, areaRoutineOf, areaRoutineWhen, botCapIn, cardSlug, parseWorksIn, type AreaRoutine } from "@context/shared/src/areaRoutines.cjs";
 import { pulseTemplates, templatePath, templateText } from "@context/shared/src/areaRoutineTemplates.cjs";
 import { mailJoinName } from "@context/shared/src/areaBots.cjs";
-import { cadenceFromFolder, frontMatter, parseTime, parseWeekdays } from "@context/shared/src/routines.cjs";
+import { cadenceFromFolder, frontMatter, parseWeekdays } from "@context/shared/src/routines.cjs";
 import type { ListNote, PropertyValue } from "../../listBlock/model";
 import type { Outcome, RoutineStateNow } from "../routineState";
 
-export type Repeats = "Daily" | "Weekly" | "Monthly" | "Hourly";
-export const REPEATS: readonly Repeats[] = ["Daily", "Weekly", "Monthly", "Hourly"];
+export { blankDraft, readTime, REPEATS, timeWords, withRepeats, type Draft, type Repeats };
 
 export interface LastRun {
   readonly at: number | null;
@@ -132,35 +132,7 @@ export function budgetOf(area: string, bot: string | null, worksIn: PropertyValu
 
 // ── Drafts ───────────────────────────────────────────────────────────────────
 
-export interface Draft {
-  readonly name: string;
-  readonly repeats: Repeats;
-  /** The folder it is in now, kept while Repeats still says the same (`every-2-weeks` stays). */
-  readonly folder: string;
-  /** 0 = Monday. */
-  readonly days: readonly number[];
-  /** "9 am", "1:30 pm". */
-  readonly times: readonly string[];
-  readonly everyHours: number;
-  readonly paused: boolean;
-  /** `on:` for a monthly one (`1st`, `last`), kept as written. */
-  readonly monthDay: string | null;
-}
-
-const ALL_DAYS = [0, 1, 2, 3, 4, 5, 6];
 const WEEKDAY_WORDS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
-
-/** `{hour: 13, minute: 30}` → "1:30 pm". */
-export function timeWords(at: { hour: number; minute: number }): string {
-  const hour = at.hour % 12 === 0 ? 12 : at.hour % 12;
-  return `${hour}${at.minute === 0 ? "" : `:${String(at.minute).padStart(2, "0")}`} ${at.hour < 12 ? "am" : "pm"}`;
-}
-
-/** A time typed in the editor, "2pm" or "14:00", as the chip says it; null when it isn't one. */
-export function readTime(typed: string): string | null {
-  const at = parseTime(typed);
-  return at === null ? null : timeWords(at);
-}
 
 function repeatsOf(folder: string): { repeats: Repeats; everyHours: number } {
   const cadence = cadenceFromFolder(folder);
@@ -168,11 +140,6 @@ function repeatsOf(folder: string): { repeats: Repeats; everyHours: number } {
   if (cadence?.unit === "week") return { repeats: "Weekly", everyHours: 3 };
   if (cadence?.unit === "month") return { repeats: "Monthly", everyHours: 3 };
   return { repeats: "Daily", everyHours: 3 };
-}
-
-/** A new routine's draft: every day at 9 am. */
-export function blankDraft(): Draft {
-  return { name: "", repeats: "Daily", folder: "daily", days: ALL_DAYS, times: ["9 am"], everyHours: 3, paused: false, monthDay: null };
 }
 
 /** The draft a routine note is now. */
@@ -195,14 +162,6 @@ export function folderOf(draft: Draft): string {
   if (draft.repeats === "Hourly") return draft.everyHours <= 1 ? "hourly" : `every-${draft.everyHours}-hours`;
   if (kept.repeats === draft.repeats && cadenceFromFolder(draft.folder) !== null) return draft.folder;
   return draft.repeats.toLowerCase();
-}
-
-/** Repeats changed: On and At follow what the new one can say. */
-export function withRepeats(draft: Draft, repeats: Repeats): Draft {
-  if (repeats === draft.repeats) return draft;
-  const times = repeats === "Hourly" ? [] : draft.times.length === 0 ? ["9 am"] : draft.times;
-  const days = repeats === "Weekly" && draft.days.length === 7 ? [0] : draft.repeats === "Monthly" || repeats === "Hourly" ? ALL_DAYS : draft.days;
-  return { ...draft, repeats, times, days, monthDay: null };
 }
 
 function onValue(draft: Draft): string | null {

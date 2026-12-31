@@ -44,8 +44,8 @@ function usePage({ on, source, workspaceId, dataFolder, chart: read }: Parameter
   return { listed: outside.notes, listedKnown: outside.known, byPlace, placesKnown: leads.known, ...(areasRoot === undefined ? {} : { areasRoot }), leads, sheet };
 }
 
-function usePlaces({ page, ...input }: Parameters<FolderAppViews<ProjectsPage, ProjectPlaces>["page"]["usePlaces"]>[0]): ProjectPlaces {
-  const focus = useProjectFocus({ ...input, chart: page.byPlace ? page.leads.chart : null });
+function usePlaces({ page, view, ...input }: Parameters<FolderAppViews<ProjectsPage, ProjectPlaces>["page"]["usePlaces"]>[0]): ProjectPlaces {
+  const focus = useProjectFocus({ ...input, view: view === "areas" ? "areas" : "leads", chart: page.byPlace ? page.leads.chart : null });
   return useMemo(() => {
     const at = focus.trail.at(-1);
     if (at === undefined) return { focus };

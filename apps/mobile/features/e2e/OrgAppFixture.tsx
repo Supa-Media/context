@@ -15,13 +15,13 @@ import { COMPANY, COMPANY_HOLDERS, COMPANY_LIVE, COMPANY_NOW, COMPANY_PROJECTS, 
  * `at=stuck` makes it fail half way, and `at=reader` is somebody who can only look. `at=day-waits` and `at=day-fails` are
  * a replay whose day never comes, and one that can't be read. `at=numbers-land`
  * has its numbers and projects come in three lots, seconds after the chart. `at=projects-wait` and
- * `at=projects-fail` never have the projects. Nothing here reaches a gateway.
+ * `at=projects-fail` never have the projects. `at=areas-off` is a workspace with Areas off. Nothing here reaches a gateway.
  */
 export function OrgAppFixture({ at, address: first = {} }: { at?: string; address?: Record<string, string | undefined> }) {
   const colors = useColors();
   const compact = densityFor(useWindowDimensions().width) === "compact";
   const [address, setAddress] = useState<OrgAddress>(() => orgAddressFrom(first));
-  const [model, setModel] = useState(COMPANY);
+  const [model, setModel] = useState(at === "areas-off" ? { ...COMPANY, areas: [] } : COMPANY);
   const [open, setOpen] = useState(true);
   const [stuck, setStuck] = useState(false);
   const landed = useLanded(at === "numbers-land");
@@ -46,6 +46,7 @@ export function OrgAppFixture({ at, address: first = {} }: { at?: string; addres
               address={address ?? ORG_HOME}
               go={setAddress}
               canEdit={at !== "reader"}
+              areasOn={at !== "areas-off"}
               compact={compact}
               now={COMPANY_NOW}
               mail={async () => null}

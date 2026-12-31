@@ -151,7 +151,10 @@ export function consoleAsidePanel({
   vaultIn = null,
   onNewMeeting = null,
   resume = null,
+  meetingsOn = true,
 }: {
+  /** Meetings is on here; off, the panel has no Meetings tab. */
+  meetingsOn?: boolean;
   data: ConsoleData;
   meetingsAt: number | null;
   /** Whether the Tex chat may load before it is opened (`AsidePanel`). */
@@ -210,6 +213,7 @@ export function consoleAsidePanel({
     data.demo && data.visitor?.meetings === undefined ? undefined : (
       <AsidePanel
         started={meetingsAt}
+        meetings={meetingsOn}
         tex={tex}
         warmTex={warmTex}
         vault={vaultIn === null || data.demo ? null : { workspaceId: vaultIn }}

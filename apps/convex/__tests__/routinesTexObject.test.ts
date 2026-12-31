@@ -2,7 +2,7 @@
  * ROUTINES IN TEX'S OBJECTS: a Tex routine's time reaches its row once the workspace's notes live in its object.
  *
  * Tex's own notes keep their text in Tex's tables (`tex/<owner>/notes/<id>.md`), which the workspace object's facts
- * never read, and since the move to object homes the control plane keeps no facts for such a workspace. Every new or changed Tex
+ * never read, and the control plane keeps no facts. Every new or changed Tex
  * routine then waited forever: from 2026-11-02 a reminder Tex had set never ran, and one moved from 6 pm to 4:30 pm
  * still ran at 6 (production `routine_alarm runs: 0` at the new times). The scan now reads such a routine's front
  * matter from Tex's object (`lib/routines/texFacts.ts`), through the gateway's real door.
@@ -69,7 +69,6 @@ async function onObjects(t: TestConvex, workspaceId: Id<"workspaces">, texts: Re
     });
   }
   await setHome(t, workspaceId, "object");
-  await t.mutation(internal.functions.nodeFactsDrop.drop, { workspaceId });
 
   const sql = durableSql();
   const held = { rows: workspaceRows(sql), objects: texObjects(sql), sql, facts: undefined as unknown };

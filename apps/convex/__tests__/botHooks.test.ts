@@ -599,4 +599,10 @@ describe("a bot's webhook", () => {
     const audit = await t.run((ctx) => ctx.db.query("auditEvents").collect());
     expect(audit.filter((event) => event.action === "bot_hook.removed")).toHaveLength(3);
   });
+
+  test("a gateway from before Dec 31 2026 is told no old login waits, so an owner's connection is not taken for a bot", async () => {
+    const t = setupTest();
+    const answer = await gatewayPost(t, "/gateway/bots/hook", { accessToken: "any", expectedWorkspaceId: "any", action: "carried" });
+    expect(await answer.json()).toEqual({ bot: null });
+  });
 });

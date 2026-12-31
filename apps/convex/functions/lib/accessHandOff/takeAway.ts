@@ -20,6 +20,7 @@ import type { MutationCtx, QueryCtx } from "../../../_generated/server";
 import { accessHomeOf, type AccessHome } from "../accessObjects/home";
 import { personalWorkspaceOf } from "../faces/people";
 import { soleOwnerOf } from "../account/soleOwner";
+import { chatConnectionId, chatTokensOf } from "./chatTokens";
 import { NEVER_HELD_CLIENTS } from "./record";
 import { bookTry } from "./tries";
 
@@ -90,6 +91,8 @@ export async function takeAwaySteps(ctx: QueryCtx, target: TakeAwayTarget): Prom
       .withIndex("by_user", (q) => q.eq("userId", target.userId))
       .collect()) {
       revoke(grant);
+      // A group chat's sign-in is kept by its tokens (`chatConnection.ts`).
+      if (grant.texGroup !== undefined) for (const { hash } of await chatTokensOf(ctx, grant)) revoked.set(target.userId, (revoked.get(target.userId) ?? new Set<string>()).add(chatConnectionId(hash)));
     }
   }
   for (const workspaceId of deleting) {

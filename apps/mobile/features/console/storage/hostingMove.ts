@@ -1,5 +1,8 @@
+import type { KnownServer } from "./serverDoor";
+
 /**
- * Moving a workspace between Context Cloud and this Mac, as its screens see it (SUPA-544).
+ * Moving a workspace between Context Cloud and a computer, as its screens see it (SUPA-544). `mac` is that computer:
+ * the one this window is on, or a server of the owner's, which is then named.
  *
  * The move itself is `useHostingMove`; the screens draw this and nothing else, so what a person is told and what is
  * happening cannot drift apart.
@@ -31,6 +34,12 @@ export type HostingMoveState =
 
 export interface HostingMove {
   state: HostingMoveState;
+  /** The server the move is to or from. Absent for the computer this window is on. */
+  on?: string;
+  /** The owner's servers that can keep this workspace, whatever window this is. */
+  servers?: readonly KnownServer[];
+  /** The same as `plan`, for one of them. */
+  planOn?: (to: HostingPlace, server: KnownServer) => void;
   /** Absent where a move cannot be made from here (not the owner, not the Mac app, an older Mac app). */
   plan?: (to: HostingPlace) => void;
   /** Starts the move under review. */

@@ -4,11 +4,13 @@ import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { SAFE_AREA_MARK } from "../../app/Screen";
+import { useOptionalConsoleData } from "../../console/ConsoleDataContext";
 import { Breadcrumb } from "../../console/files/Breadcrumb";
 import { noteHref } from "../../console/nav";
 import { PhoneKey } from "../../console/phoneShell/PhoneKeys";
 import { useKeyboardUp } from "../../console/phoneShell/useKeyboardUp";
 import { meetingScreens } from "../../console/plugins/bundledScreens";
+import { useMeetingsOn } from "../../console/plugins/meetingsOn";
 import { writeClipboard } from "../../design/clipboard";
 import { useKeyboardRoom } from "../../design/keyboardRoom";
 import { dismissKeyboard } from "../../design/keyboardSticky";
@@ -50,6 +52,7 @@ export function MeetingPage({ meetingId, wide = false, onBack, onNote, onFolder 
   ) : (
     <PhoneKey icon="chevronLeft" label="Back" onPress={onBack} testID="meeting-back" />
   );
+  const meetingsOn = useMeetingsOn(useOptionalConsoleData());
   const copy = useCallback(async (id: string) => {
     const record = meetings.getSnapshot().records.find((each) => each.session.id === id);
     return record !== undefined && (await writeClipboard(renderMeetingNote(record.session)));
@@ -73,7 +76,7 @@ export function MeetingPage({ meetingId, wide = false, onBack, onNote, onFolder 
           onNote(noteHref(note.workspace, note.path), note.path, note.workspace);
         }}
         onGone={onBack}
-        onRecordAgain={() => router.push(MEETINGS_RECORD_ROUTE)}
+        onRecordAgain={meetingsOn ? () => router.push(MEETINGS_RECORD_ROUTE) : null}
         onCopy={copy}
       />
     </View>

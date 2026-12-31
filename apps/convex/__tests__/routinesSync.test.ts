@@ -70,22 +70,20 @@ describe("a scan reads the tree, never the bucket", () => {
     expect(f.backend.requests.filter((request) => request.method === "GET")).toEqual([]);
   });
 
-  test("a routine whose front matter the tree has not read yet waits, and keeps its writer", async () => {
+  test("a routine whose text nobody can say waits, and keeps its writer", async () => {
     const f = await routineFixture();
     f.backend.seed(DAILY, DAILY_TEXT);
     await gatewaySignalOnly(f);
     await copyTree(f.t, f.workspaceId);
-    // Scanned before the facts are read: no schedule, and nothing deleted or handed to the owner.
+    const key = await storageKeyAt(f.t, f.workspaceId, DAILY);
+    const held = f.backend.objects.get(key)!;
+    f.backend.objects.delete(key);
+    f.backend.objects.delete(DAILY);
+    // No schedule, and nothing deleted or handed to the owner.
     await f.t.action(internal.functions.routines.reconcileRoutines, { workspaceId: f.workspaceId });
     expect(await rowAt(f.t, f.workspaceId, DAILY)).toBeNull();
-    // The facts landing scan it again, as the editor who wrote it.
-    for (let pass = 0; pass < 4; pass += 1) {
-      await f.t.action(internal.functions.files.runFileOperation, {
-        workspaceId: f.workspaceId,
-        scope: "private" as const,
-        operation: { kind: "nodesFactFill" as const },
-      });
-    }
+    // The next scan that can read it keeps the editor who wrote it.
+    f.backend.objects.set(key, held);
     await runPendingScans(f.t);
     expect(await rowAt(f.t, f.workspaceId, DAILY)).toMatchObject({ writerUserId: f.editor, at: { hour: 7, minute: 30 } });
   });

@@ -122,7 +122,7 @@ folders its own way, so a job can no longer come from a root name alone.
   `role: "none"` (`NO_JOB`), so its name never claims the job back. Archive
   stays at the top; Website's job stays with its own folder, which can be
   moved and renamed instead; a folder already doing
-  another job is refused. `lib/nodes/folderJobSettings.ts` `decideJobChange`
+  another job is refused. `folderJobChange.cjs` `decideJobChange`
   is the whole rule.
 - **Guesses after an import** (`guessFolderJobs`): a folder at most three
   deep whose name says a job, its own word before another word for it

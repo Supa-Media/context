@@ -11,14 +11,12 @@
 
 import { v } from "convex/values";
 import { internalQuery } from "../_generated/server";
-import { internalMutation } from "./lib/rowWatch/mutations";
 import { treeServesNow } from "./lib/nodes/listing";
 import { copyStale } from "./lib/nodes/treeCopyStop";
 import { readerMirror } from "./lib/nodes/readerRules";
 import { liveNode } from "./lib/nodes/facts";
 import { mirrorRules } from "./lib/nodes/log";
 import { canSee } from "./lib/privacy";
-import { migrationPaused } from "./lib/nodes/pause";
 import { nodePaths } from "./lib/nodes/paths";
 
 /** Rows one `listLive` call returns at most. */
@@ -135,25 +133,6 @@ export const listLive = internalQuery({
 });
 
 /**
- * Whether a link's readers, at `team` with no names, would see this note, and
- * whether its facts say it is sealed: the share-link mint's courtesy check,
- * from the rows and the rules mirror rather than by opening the note. `null`
- * while the tree does not serve. An unreadable `privacy.md` sees nothing.
- */
-export const teamShareable = internalQuery({
-  args: { workspaceId: v.id("workspaces"), path: v.string() },
-  returns: v.union(v.null(), v.object({ visible: v.boolean(), sealed: v.boolean() })),
-  handler: async (ctx, { workspaceId, path }) => {
-    if (!(await treeServesNow(ctx.db, workspaceId))) return null;
-    const row = await liveNode(ctx.db, workspaceId, path);
-    const mirror = await readerMirror(ctx, workspaceId);
-    if (row === null || mirror?.invalid === true) return { visible: false, sealed: false };
-    const rules = await mirrorRules(mirror);
-    return { visible: canSee(path, "team", rules.rules, rules.overrides), sealed: row.sealed === true };
-  },
-});
-
-/**
  * Whether the tree answers this workspace's walks (its `nodeTrees` row is
  * `ready`), and with which rules: read in one transaction, so a walk never
  * pairs a served tree with rules from before the check. `null` is "not
@@ -161,24 +140,15 @@ export const teamShareable = internalQuery({
  */
 export const served = internalQuery({
   // `guest`: the rules a pin reader is judged by (`lib/pinnedReaders.ts`). A member's when absent.
-  // `treeOnly`: the caller asks only whether the tree serves and pages none of the copy's rows (`factFill.ts`).
   args: {
     workspaceId: v.id("workspaces"),
     audience: v.optional(v.union(v.literal("member"), v.literal("guest"))),
-    treeOnly: v.optional(v.boolean()),
   },
   returns: v.union(v.null(), v.object({ mirror: v.union(v.null(), mirrorValidator) })),
-  handler: async (ctx, { workspaceId, audience, treeOnly }) => {
+  handler: async (ctx, { workspaceId, audience }) => {
     if (!(await treeServesNow(ctx.db, workspaceId))) return null;
     // A workspace on its object that could not answer is not served: nothing falls back to Convex (SUPA-93).
-    if (treeOnly !== true && (await copyStale(ctx, workspaceId))) return null;
+    if (await copyStale(ctx, workspaceId)) return null;
     return { mirror: await readerMirror(ctx, workspaceId, audience ?? "member") };
   },
-});
-
-/** Whether staff paused the migration (`lib/nodes/pause.ts`). */
-export const paused = internalQuery({
-  args: {},
-  returns: v.boolean(),
-  handler: async (ctx): Promise<boolean> => await migrationPaused(ctx.db),
 });

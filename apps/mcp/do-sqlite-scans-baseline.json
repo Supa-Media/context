@@ -2,8 +2,6 @@
   "_comment": "Full-table / full-index scans in Durable Object SQLite queries, per file. Only shrinks: node scripts/check-do-sqlite-scans.mjs --write",
   "scans": {
     "apps/mcp/src/history/table.js": 1,
-    "packages/projects/object/lifecycleAsks.js": 2,
-    "packages/projects/object/projectStalls.js": 3,
     "apps/mcp/src/search/d1/backfill.js": 3,
     "apps/mcp/src/searchBench/env.js": 1,
     "apps/mcp/src/searchBench/plans.js": 1,
@@ -17,7 +15,6 @@
     "apps/mcp/src/texStore/warm.js": 1,
     "apps/mcp/src/workspaceStore/accessRows.js": 3,
     "apps/mcp/src/workspaceStore/accessSockets.js": 1,
-    "apps/mcp/src/workspaceStore/routineClock.js": 5,
     "apps/mcp/src/workspaceStore/askStates.js": 4,
     "apps/mcp/src/workspaceStore/askUntil.js": 1,
     "apps/mcp/src/workspaceStore/botEvents.js": 1,
@@ -46,10 +43,12 @@
     "apps/mcp/src/workspaceStore/mirrorOutbox.js": 2,
     "apps/mcp/src/workspaceStore/obligationLog.js": 2,
     "apps/mcp/src/workspaceStore/orgLive.js": 2,
+    "apps/mcp/src/workspaceStore/routineClock.js": 5,
     "apps/mcp/src/workspaceStore/rows.js": 4,
     "apps/mcp/src/workspaceStore/searchIndex.js": 2,
     "apps/mcp/src/workspaceStore/shareTokens.js": 1,
     "apps/mcp/src/workspaceStore/texHost.js": 1,
-    "apps/mcp/src/workspaceStore/treeSockets.js": 2
+    "apps/mcp/src/workspaceStore/treeSockets.js": 2,
+    "packages/projects/object/projectStalls.js": 3
   }
 }

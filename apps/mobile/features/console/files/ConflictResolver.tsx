@@ -148,7 +148,7 @@ export function ConflictResolver({
         </Text>
         <Text variant="paneSub" style={styles.lede}>
           {review.theirsDeleted
-            ? "Nothing has been written and your draft is safe. The bucket copy was deleted — choose whether to leave it deleted or recreate yours."
+            ? "Nothing has been written and your draft is safe. The other copy was deleted — choose whether to leave it deleted or recreate yours."
             : CONFLICT_REASSURANCE}
         </Text>
         {review.message === undefined ? null : (
@@ -160,7 +160,7 @@ export function ConflictResolver({
         <View style={[styles.versions, compact && styles.versionsStacked]}>
           <Version title="Yours, on this device" body={review.mine} />
           <Version
-            title="Theirs, in your bucket"
+            title="Theirs"
             body={review.theirs}
             /*
               Never an empty box. A blank panel labelled "theirs" reads as "they
@@ -169,7 +169,7 @@ export function ConflictResolver({
             */
             absent={
               review.theirsDeleted
-                ? "This note was deleted from your bucket."
+                ? "This note was deleted somewhere else."
                 : review.reading
                 ? "Reading it now…"
                 : (review.unreadable ??
@@ -182,7 +182,7 @@ export function ConflictResolver({
           {review.retry === undefined ? null : (
             <Choice
               label="Try again now"
-              detail="Read the bucket version again without reloading this page."
+              detail="Read the other version again without reloading this page."
               onPress={review.retry}
               testID="conflict-retry-read"
             />
@@ -191,7 +191,7 @@ export function ConflictResolver({
             label={review.theirsDeleted ? "Keep deleted" : CHOICES.theirs.label}
             detail={
               review.theirsDeleted
-                ? "Discard what you typed here and leave the bucket path absent."
+                ? "Discard what you typed here and leave the note deleted."
                 : CHOICES.theirs.detail
             }
             onPress={onKeepTheirs}

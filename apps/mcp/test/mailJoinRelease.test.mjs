@@ -80,7 +80,7 @@ async function world(actor, { bot = null } = {}) {
     workspaceId: "ws-test",
     userId: "u1",
   };
-  store.botHooks = async (request) => (request.action === "carried" ? { bot: null } : { error: "not asked" });
+  store.botHooks = async () => ({ error: "not asked" });
   // The control plane's mailboxes for this one connection, as `functions/noteMail.ts` keeps them.
   const boxes = new Map();
   const asked = { leave: [], handOver: [] };

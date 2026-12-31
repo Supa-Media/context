@@ -9,13 +9,13 @@
  * The log names a sheet's ID, columns and numbers, never a word of it.
  */
 
-import { stepsOfRows } from "../rules/lifecycleSteps.js";
-import { LIFECYCLE_THREAD, stepInteraction } from "./ownSteps.js";
+import { stepInteraction } from "./ownSteps.js";
+import { readHere } from "./sheetsRead.js";
+import { lastAsks } from "./stepsAnswered.js";
 import { PROJECT_META } from "./lifecycleAskSchema.js";
-import { askOf } from "./stepRouting.js";
 
 const LOOKED_AT = 10;
-const AGAIN_MS = 6 * 60 * 60_000;
+const AGAIN_MS = 60 * 60_000;
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 const key = (...parts) => parts.map(told).join("\u0000");
 
@@ -37,38 +37,30 @@ function compared(kept, found, columns) {
 const ASK = ["step_name", "roles", "via", "due", "owner", "state", "done_when", "prompt", "step_assigned", "expects"];
 
 /**
- * `carry` says on a sheet's asks when each step began waiting, for one not saved since they kept that.
+ * `steps` reads a sheet from its rows (`stepsNow.js`), or is null where nothing keeps them. `carry` keeps what a sheet asked, and which save was read, outside these tables, for one not saved since they are kept there.
  * `rules()` names the rules a sheet is read under now, as `ws_lifecycle_files.mode` keeps them. `resting()` says which sheets ask nobody: a parked project's, or one that is no project's any more.
  *
- * @param {{db: any, rows: any, sheets: ((noteIds: string[]) => Map<string, {etag: string, rows: any[]}>) | null, routing: any, inbox: () => any, carry: (noteId: string, path: string) => void,
+ * @param {{db: any, rows: any, steps: any, carry: (noteId: string) => void,
  *   resting: () => (path: string) => boolean, rules: () => string, enabled: () => boolean, now: () => number}} deps
  */
-export function stepsKept({ db, rows, sheets, routing, inbox, carry, resting, rules, enabled, now }) {
-  /** `{asks, unknown, own}` of the sheet at `path`, from its rows, or null where they can't answer for its newest save. */
-  function fromRows(noteId, path, rests) {
-    const kept = sheets([noteId]).get(noteId);
-    const etag = rows.byPath?.(path)?.etag;
-    if (kept === undefined || kept.etag !== etag) return null;
-    const has = kept.rows[0]?.values ?? {};
-    const graph = Object.hasOwn(has, "assignee") && Object.hasOwn(has, "depends_on");
-    const steps = rests ? [] : routing.stepsOf(path, graph, (builder, position) => stepsOfRows(kept.rows, builder, position));
-    const { wanted, unknown, own } = routing.routed(path, steps);
-    const starts = inbox()?.waitedSince?.({ noteId, note: path }) ?? new Map();
-    return { unknown, own, asks: [...wanted.values()].map((each) => ({ ...askOf(each), since: starts.get(`${LIFECYCLE_THREAD}${each.step.id}`) ?? null })) };
-  }
-
+export function stepsKept({ db, rows, steps, carry, resting, rules, enabled, now }) {
   /** What differs for one sheet: `{same, unsure}` or each list's counts. */
   function compare(noteId, path, rests) {
-    const found = fromRows(noteId, path, rests);
+    const found = steps.read(noteId, path, rests);
     if (found === null) return { same: false, unsure: true };
     const byAsk = (list) => new Map(list.map((row) => [key(row.step, row.bot), row]));
     const kept = byAsk(all(db.exec("SELECT * FROM ws_lifecycle_asks WHERE note_id = ?", noteId)));
-    const next = byAsk(found.asks);
+    const next = byAsk(steps.begun(noteId, found.asks));
     const asks = compared(kept, next, ASK);
     const since = [...kept].filter(([id, row]) => next.has(id) && Number(row.since) !== next.get(id).since).length;
+    // What the next save is told of this one, in place of the table.
+    const last = compared(kept, byAsk(lastAsks(db, noteId)), ["state", "roles", "due"]);
+    // And which save the next sweep is told was read.
+    const one = (each) => new Map(each === undefined ? [] : [["", each]]);
+    const read = compared(one(all(db.exec("SELECT etag, mode FROM ws_lifecycle_files WHERE note_id = ?", noteId))[0]), one(readHere(db, noteId)), ["etag", "mode"]);
     const unknown = compared(
       new Map(all(db.exec("SELECT step, name FROM ws_lifecycle_unknown WHERE note_id = ?", noteId)).map((row) => [key(row.step, row.name), row])),
-      new Map(found.unknown.slice(0, 20).map(({ step, name }) => [key(step.id, name.slice(0, 80)), {}])),
+      new Map(found.unknown.map(({ step, name }) => [key(step.id, name.slice(0, 80)), {}])),
       [],
     );
     const requests = compared(
@@ -80,15 +72,15 @@ export function stepsKept({ db, rows, sheets, routing, inbox, carry, resting, ru
       ["topic", "expects"],
     );
     const off = ({ missing, extra, columns }) => missing + extra + columns.length > 0;
-    const same = !off(asks) && since === 0 && !off(unknown) && !off(requests);
-    return { same, asks: next.size, ...(same ? {} : { ...(off(asks) ? { inbox: asks } : {}), ...(since > 0 ? { since } : {}), ...(off(unknown) ? { unknown } : {}), ...(off(requests) ? { requests } : {}) }) };
+    const same = !off(asks) && !off(last) && !off(read) && since === 0 && !off(unknown) && !off(requests);
+    return { same, asks: next.size, ...(same ? {} : { ...(off(asks) ? { inbox: asks } : {}), ...(off(last) ? { last } : {}), ...(off(read) ? { read } : {}), ...(since > 0 ? { since } : {}), ...(off(unknown) ? { unknown } : {}), ...(off(requests) ? { requests } : {}) }) };
   }
 
   const say = (noteId, found, more) => console.log(JSON.stringify({ event: "lifecycle_steps_check", noteId, ...found, ...more }));
 
   // The look over every sheet: where it stands, what it has counted, and when the next may start. Kept in the table, as an
   // object that restarts often would never get past the first few.
-  const LOOK = "steps_look";
+  const LOOK = "steps_look_4"; // Named anew where what a look finds or mends changed, so the next starts at once.
   const NEW = { after: "", notBefore: 0, sheets: 0, same: 0, unsure: 0 };
   let look = null;
   function lookNow() {
@@ -105,7 +97,7 @@ export function stepsKept({ db, rows, sheets, routing, inbox, carry, resting, ru
   return {
     /** The sheet `noteId` was just written to the tables, `rests` as it was judged there. Never fails its save. */
     kept(noteId, path, rests) {
-      if (sheets === null) return;
+      if (steps === null) return;
       try {
         say(noteId, compare(noteId, path, rests), { on: "save" });
       } catch (error) {
@@ -113,7 +105,7 @@ export function stepsKept({ db, rows, sheets, routing, inbox, carry, resting, ru
       }
     },
     some() {
-      if (sheets === null || !enabled()) return;
+      if (steps === null || !enabled()) return;
       try {
         const { notBefore, after, ...count } = lookNow();
         if (now() < notBefore) return;
@@ -130,7 +122,7 @@ export function stepsKept({ db, rows, sheets, routing, inbox, carry, resting, ru
           if (resting ? !mode.startsWith("project-") : mode !== rules()) continue;
           const found = compare(noteId, path, resting);
           // After it, so a start its ask lost is counted once before it is said again.
-          carry(noteId, path);
+          carry(noteId);
           count.sheets += 1;
           if (found.same) count.same += 1;
           else if (found.unsure) count.unsure += 1;

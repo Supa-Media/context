@@ -35,6 +35,7 @@ import { isPhoneNumber, personalWorkspaceOf } from "../textLinks";
 import { askerReach, liveReach, reachOf, type RoomPerson, type RoomRole } from "./textGroupReach";
 import { reachBlockers, type Blocker } from "./textGroupBlockers";
 import { speaksUpOf } from "./texChatRules";
+import { heldBy, tellChat, type ChatKey } from "./accessHandOff/chatConnection";
 import { peopleHashes, unlockedSlugs } from "./groupHoldPeople";
 
 /** The client every group grant is minted for, and its name (`functions/textGroups.ts` holds the same two). */
@@ -47,7 +48,7 @@ export interface HomeOnlyArgs {
   sender: string;
   command?: unknown;
   mint: boolean;
-  hashedAccessToken: string;
+  key: ChatKey;
   hashedRefreshToken: string;
   expiresAt: number;
   /**
@@ -135,6 +136,8 @@ export async function homeOnlyTurn(
   const chatReach = await reachOf(ctx, chat, reachPeople, reachGuests);
   const chatReachIds = chatReach.map((row) => row.workspace._id);
   await ctx.db.patch(chat._id, { reach: chatReachIds, reachPeople, reachGuests });
+  // Somebody came or went: what the chat's running turns read is worked out again (`accessHandOff/chatConnection.ts`).
+  if (!sameSet(chat.reachPeople, reachPeople) || !sameSet(chat.reachGuests, reachGuests)) await tellChat(ctx, chat._id);
   // A turn somebody asked for reads the ASKER's own workspaces (rulebook rule 2, Dev2 2026-11-25), on a grant of the
   // asker's own, so another person's tag never changes what this turn's tokens, earlier tokens or job parts read.
   // A held answer the asker shared here opens its workspaces to the people present then, and only while nobody else is
@@ -166,7 +169,7 @@ export async function homeOnlyTurn(
       tagger: senderUser,
       guestPhone: senderUser === null ? args.sender : undefined,
       ownText: senderUser !== null && args.routine !== true,
-      hashedAccessToken: args.hashedAccessToken,
+      key: args.key,
       hashedRefreshToken: args.hashedRefreshToken,
       expiresAt: args.expiresAt,
       participants: others.length,
@@ -202,6 +205,9 @@ export async function homeOnlyTurn(
   };
 }
 
+/** Whether a chat last worked out names the same ones. A chat with no turn yet has nothing running to tell. */
+const sameSet = (before: readonly string[] | undefined, now: readonly string[]): boolean => before === undefined || (new Set(before).size === new Set(now).size && now.every((one) => before.includes(one)));
+
 /** `userId` while its account still exists, else undefined. */
 async function stillAnAccount(ctx: MutationCtx, userId: Id<"users"> | undefined): Promise<Id<"users"> | undefined> {
   return userId !== undefined && (await ctx.db.get(userId)) !== null ? userId : undefined;
@@ -236,7 +242,7 @@ async function mintHomeOnlyGrant(
     guestPhone?: string;
     /** An account holder's own text started this turn, not a routine, a report or a guest (`groupTexter.ts`). */
     ownText: boolean;
-    hashedAccessToken: string;
+    key: ChatKey;
     hashedRefreshToken: string;
     expiresAt: number;
     participants: number;
@@ -248,6 +254,7 @@ async function mintHomeOnlyGrant(
   const folder = await ensureChatHome(ctx, (await ctx.db.get(input.chat._id)) ?? input.chat, await namesOnTurn(ctx, input.chat._id, input.found), input.sponsor);
   if (folder === null) return false;
   await ensureGroupClient(ctx, TEXTS_GROUP_CLIENT_ID, TEXTS_GROUP_CLIENT_NAME);
+  await heldBy(ctx, input.key, input.holder);
   // The home is the one thing this grant may change; its row's own role (`liveGrants.ts`) says it is an editor's.
   const scopes = [SCOPE_READ, SCOPE_WRITE];
   const texGroup = {
@@ -259,15 +266,15 @@ async function mintHomeOnlyGrant(
     reach: input.reach,
     reachPeople: input.reachPeople,
     reachGuests: input.reachGuests,
-    ...(input.tagger === null ? {} : { taggerId: input.tagger, ownTagToken: input.hashedAccessToken, ...(input.present.length > 0 ? { ownTagPresent: input.present } : {}) }),
+    ...(input.tagger === null ? {} : { taggerId: input.tagger, ownTagToken: input.key.hashedAccessToken, ...(input.present.length > 0 ? { ownTagPresent: input.present } : {}) }),
     ...(input.guestPhone === undefined ? {} : { guestPhone: input.guestPhone }),
   };
-  const ownToken = input.ownText ? input.hashedAccessToken : null;
+  const ownToken = input.ownText ? input.key.hashedAccessToken : null;
   const token = {
     scopes,
     texGroup,
     hashedRefreshToken: input.hashedRefreshToken,
-    hashedAccessToken: input.hashedAccessToken,
+    hashedAccessToken: input.key.hashedAccessToken,
     accessTokenExpiresAt: input.expiresAt,
   };
   // One grant per holder per chat, per kind of reach and per guest; a new turn's token replaces the last, which stays good
