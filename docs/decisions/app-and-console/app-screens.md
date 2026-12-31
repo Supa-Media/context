@@ -34,7 +34,7 @@ Projects folder (`lifecycleNoInbox.ts`), which has to become an SDK action
 before that folder goes.
 
 New Projects screens live in `packages/projects/screens` and reach the console
-through `plugins/bundledApps.ts`, one page at a time: each page is rebuilt or
+through `plugins/bundledScreens.ts`, one page at a time: each page is rebuilt or
 moved there and its old file deleted. "Next action" and "Project controller"
 (`Checks.tsx`) were the first.
 

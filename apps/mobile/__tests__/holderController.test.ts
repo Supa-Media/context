@@ -7,7 +7,7 @@ import type { NotePage } from "@context/sdk";
 import { ConsoleDataProvider } from "../features/console/ConsoleDataContext";
 import type { ConsoleData } from "../features/console/types";
 import { AppChecks } from "../features/console/files/folderPage/appHost/AppChecks";
-import { ProjectChecks } from "../features/console/plugins/bundledApps";
+import { ProjectChecks } from "../features/console/plugins/bundledScreens";
 import type { FolderListSource } from "../features/console/files/listBlock/model";
 import { ORG_HOME } from "../features/console/orgApp/orgAddress";
 import { OrgSide } from "../features/console/orgApp/OrgSide";
