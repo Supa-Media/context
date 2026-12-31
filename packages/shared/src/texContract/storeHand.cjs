@@ -1,6 +1,6 @@
 /**
  * Handing a group chat's Tex store to the Tex object that runs the chat: the calls, shared by the two sides
- * (Context's `apps/mcp/src/texStore/handOut.js` answers them, Tex's `packages/tex/gateway/chatStore` makes them).
+ * (Context's `apps/mcp/src/texStore/handOut.js` answers them, Tex's the chat store in its own repository makes them).
  *
  * Tex posts each to `STORE_HAND_PATH` on the `TexMcp` binding with the chat's own grant in `Authorization`, the call in
  * `x-tex-call` as every store call is (`texStoreWire.cjs`), naming in `to` the id of the `TexChat` object that asks:
