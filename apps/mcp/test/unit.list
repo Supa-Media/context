@@ -265,6 +265,7 @@ test/openProject.test.mjs
 test/recordAnswer.test.mjs
 test/seatCheckInObject.test.mjs
 test/seatCheck.test.mjs
+test/seatRun.test.mjs
 test/askLead.test.mjs
 test/botSignInBound.test.mjs
 test/assigneeInbox.test.mjs

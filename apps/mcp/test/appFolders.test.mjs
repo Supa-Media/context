@@ -7,11 +7,11 @@ import { test } from "node:test";
 const SRC = new URL("../src/", import.meta.url);
 const files = readdirSync(SRC, { recursive: true }).map((name) => name.replaceAll("\\", "/")).filter((name) => name.endsWith(".js"));
 
-/** Every relative import in the gateway, as `{from, to}` paths under `src/`. */
+/** Every relative import in the gateway, as `{from, to}` paths under `src/`; a file outside it keeps its whole address. */
 const imports = files.flatMap((from) => {
   const source = readFileSync(new URL(from, SRC), "utf8");
   return [...source.matchAll(/(?:\bfrom|\bimport|\bimport\()\s*["'](\.[^"']+)["']/g)]
-    .map(([, spec]) => ({ from, to: new URL(spec, new URL(from, SRC)).href.slice(SRC.href.length) }));
+    .map(([, spec]) => ({ from, to: new URL(spec, new URL(from, SRC)).href.replace(SRC.href, "") }));
 });
 const between = (from, to) => [...new Set(imports.filter((one) => one.from.startsWith(from) && one.to.startsWith(to)).map((one) => one.from))].sort();
 
@@ -67,7 +67,8 @@ test("Projects reaches into no other app's folder", () => {
 // there, for any app, or a rule of its own in `packages/projects`.
 test("Projects takes nothing from inside the gateway but what apps are handed", () => {
   assert.ok(imports.some((one) => one.from.startsWith("projects/") && one.to.startsWith("apps/")), "the scan sees them");
-  const inside = (name) => files.includes(name) && !/^(projects|apps)\//.test(name);
+  // Any file under `src/`, whatever it ends in. One outside it is a package's.
+  const inside = (name) => !name.startsWith("file:") && !/^(projects|apps)\//.test(name);
   const taken = imports.filter((one) => one.from.startsWith("projects/") && inside(one.to)).map((one) => one.to);
   assert.deepEqual([...new Set(taken)].sort(), []);
 });
