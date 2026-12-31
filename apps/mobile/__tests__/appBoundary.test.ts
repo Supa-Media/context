@@ -3,7 +3,7 @@
  * console's (`docs/decisions/app-and-console/app-screens.md`), so a page of theirs can be replaced on its own.
  *
  * Sabotage, confirmed: `./projects/RankedList` imported in `FolderPage.tsx`, or `../pageCache` in `RankedList.tsx`, or
- * `ProjectChecks` exported from `bundledApps.ts`.
+ * `ProjectChecks` exported from `bundledApps.ts`, or `./lifecycle` imported in `indexedLifecycles.ts`.
  */
 import { expect, jest, test } from "@jest/globals";
 import { readdirSync, readFileSync } from "node:fs";
@@ -56,4 +56,19 @@ test("what the console reads of its apps when it opens loads no screen", () => {
     require("../features/console/plugins/bundledScreens");
     expect(loaded).toContain("@context/projects/screens");
   });
+});
+
+test("the console's reads load neither a screen nor the rules for a sheet's steps", () => {
+  const loaded: string[] = [];
+  jest.isolateModules(() => {
+    for (const name of ["@context/sdk/screens", "@context/sdk/folder/parts", "../features/console/files/folderPage/projects/lifecycle"]) {
+      jest.doMock(name, () => {
+        loaded.push(name);
+        return {};
+      });
+    }
+    const { appReads } = require("../features/console/files/folderPage/appHost/appReads") as typeof import("../features/console/files/folderPage/appHost/appReads");
+    expect(appReads.readDirectory).toBeInstanceOf(Function);
+  });
+  expect(loaded).toEqual([]);
 });
