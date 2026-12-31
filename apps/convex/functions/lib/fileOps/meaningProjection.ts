@@ -103,7 +103,7 @@ export async function projectMeaningIndex(
     truncated: boolean;
   };
   try {
-    await recoverMeaningConflicts(store, meaning.generation);
+    await recoverMeaningConflicts(store);
     listing = await listNoteObjects(store, budget, 0, (key: string) => key.endsWith(".md") && !isPlumbing(key));
   } catch {
     // The bucket could not be listed: nothing is decided from a census nobody

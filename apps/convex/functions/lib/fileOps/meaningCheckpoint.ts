@@ -23,7 +23,7 @@ export function meaningCheckpoint(store: FileStore) {
       if (!await invalidateConflicts(store, pending).catch(() => false)) {
         // The map is still changing. Leave an independent repair for
         // the next action rather than overwriting another indexer's work.
-        await store.put(repairPrefix(JSON.parse(pending).generation) + crypto.randomUUID(), pending);
+        await store.put(REPAIR_PREFIX + crypto.randomUUID(), pending);
       }
       throw new Error("meaning_checkpoint_conflict");
     }
@@ -94,26 +94,25 @@ async function invalidateConflicts(store: FileStore, pending: string) {
   return false;
 }
 
-function repairPrefix(generation: string) {
-  return MEANING_STATE_KEY + ".retry/" + encodeURIComponent(generation) + "/";
-}
+const REPAIR_PREFIX = MEANING_STATE_KEY + ".retry/";
 
 // Only search metadata under the reserved prefix, never a listing of
 // workspace files. A crash before deletion can repeat an invalidation.
-export async function recoverMeaningConflicts(store: FileStore, generation: string) {
+export async function recoverMeaningConflicts(store: FileStore) {
   if (!store.capabilities?.conditionalWrite) return;
-  const prefix = repairPrefix(generation);
+  const prefix = REPAIR_PREFIX;
   const page = await store.list({ prefix, limit: 3 });
   for (const { key } of page.objects.slice(0, 3)) {
     if (!key.startsWith(prefix) || !/^[a-f0-9-]{36}$/.test(key.slice(prefix.length))) continue;
     const repair = await store.get(key);
     if (!repair) continue;
     const pending = await repair.text();
-    const data = JSON.parse(pending);
-    if (data.generation === generation && !await invalidateConflicts(store, pending)) {
+    // Compare against the stored generation, even when a new index has
+    // started. Superseded maps can then be discarded on the same pass.
+    if (!await invalidateConflicts(store, pending)) {
       throw new Error("meaning_checkpoint_conflict");
     }
-    if (data.generation === generation) await store.delete(key);
+    await store.delete(key);
   }
   if (page.truncated || page.objects.length > 3) throw new Error("meaning_checkpoint_backlog");
 }

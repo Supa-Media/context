@@ -324,7 +324,8 @@ removals remain recoverable. A failed comparison retries against the new
 version up to three times. A later generation keeps its own map.
 
 After three consecutive conflicts the losing pass puts its map in a
-generation-specific retry folder under the same search prefix. Each new
+shared retry folder under the same search prefix. Each new
 listing checks that prefix once on conditional stores. It processes at most
-three repairs and clears them only after comparison. Normal indexing adds
+three repairs and clears them after comparison, including obsolete generations.
+Normal indexing adds
 one bounded storage request per listing. No note text goes into these files.

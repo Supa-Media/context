@@ -94,6 +94,17 @@ describe("one listing serves a run of passes", () => {
     expect(value).toBe(2);
     expect(repairs()).toHaveLength(0);
   });
+  test("a replacement generation clears obsolete repairs without replaying their paths", async () => {
+    const store = memoryStore({ conditional: true });
+    const { link } = await run(() => 0, plain, undefined, store);
+    const key = MEANING_STATE_KEY + ".retry/" + crypto.randomUUID();
+    const state = JSON.parse(store.snapshot()[MEANING_STATE_KEY]);
+    store.seed(key, JSON.stringify({ ...state, generation: "obsolete", notes: { "old.md": "v1" } }));
+    expect(await link()).toMatchObject({ ready: true, embedded: 0 });
+    expect(store.snapshot()[key]).toBeUndefined();
+    expect(store.snapshot()[MEANING_STATE_KEY]).not.toContain("old.md");
+  });
+
 
   test("a concurrent replacement wins over this run's progress", async () => {
     let calls = 0;
