@@ -10,9 +10,16 @@ import { canSee, effectiveVisibility } from "../privacy";
 import { FileOpError, notFound } from "./errors";
 import type { PrivacyState } from "./privacyState";
 
-export function assertMayChange(path: string, { scope, names }: Clearance, { rules, overrides }: Pick<PrivacyState, "rules" | "overrides">): void {
-  if (!canSee(path, scope, rules, overrides, names)) throw notFound();
-  if (!namedForChange(effectiveVisibility(path, rules, overrides), scope, names)) {
+type Rules = Pick<PrivacyState, "rules" | "overrides">;
+
+/** Whether what `path` is held to names people, and this caller only to view. Says nothing of whether they see it. */
+export function namedToViewOnly(path: string, { scope, names }: Clearance, { rules, overrides }: Rules): boolean {
+  return !namedForChange(effectiveVisibility(path, rules, overrides), scope, names);
+}
+
+export function assertMayChange(path: string, clearance: Clearance, state: Rules): void {
+  if (!canSee(path, clearance.scope, state.rules, state.overrides, clearance.names)) throw notFound();
+  if (namedToViewOnly(path, clearance, state)) {
     throw new FileOpError("VIEW_ONLY", "You can view this note, but you can't change it. Ask its owner for edit access.");
   }
 }

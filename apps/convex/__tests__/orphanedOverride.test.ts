@@ -128,7 +128,9 @@ describe("an exception that outlived its note", () => {
       clearance: clearanceOf("private"),
     });
     // A row names its group by a token derived from the row's own id, and that token is the name a member answers to.
-    const inCircle = clearanceOf("team", [await groupTokenOf(f, "1-projects")]);
+    // The folder was shared with the group to edit, so its member holds the token's `!edit` name as well.
+    const token = await groupTokenOf(f, "1-projects");
+    const inCircle = clearanceOf("team", [token, `${token}!edit`]);
     // Non-vacuity: without the group's name, the team caller is refused there.
     await expect(
       writeFile(f.store, { path: "1-projects/other.md", text: "# Other\n", clearance: clearanceOf("team"), now: Date.UTC(2026, 8, 18) }),
