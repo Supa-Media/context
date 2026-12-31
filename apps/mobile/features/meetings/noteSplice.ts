@@ -4,11 +4,11 @@
  * lacks (`completeInto`), and the note saved as the meeting records
  * (`checkpointNote`). Split out of `convexGateway.ts`, the writer that uses it.
  */
-import { liveReceipt, liveBatch, receiptHolds } from "./liveReceipt";
+import { leftOut, liveReceipt, liveBatch, receiptHolds } from "./liveReceipt";
 import { missingMeetingPart } from "@context/meetings/missingPart";
 import { parseDuration, parseMeetingNote, RESUMED_PREFIX, splitTranscript, type MeetingPart } from "@context/meetings/note";
 import { toFileError } from "../console/files/browser";
-import { MeetingGatewayError, type MeetingAddress } from "./gateway";
+import { MeetingGatewayError, type LeavingWords, type MeetingAddress } from "./gateway";
 import { continueMeetingNote, continuesMeetingNote, meetingNoteFacts, renderMeetingNote } from "./note";
 import { ERRORS, foreignSegmentSessions, type MeetingSession } from "./protocol";
 import { resendable, settledAs, type MeetingCheckpoint } from "./checkpoint";
@@ -128,7 +128,7 @@ export function createNoteSplicer(options: {
     workspaceId: string,
     path: string,
     session: MeetingSession,
-    how: { status: string; checkpoint?: MeetingCheckpoint | null; next?: MeetingCheckpoint; current?: () => boolean; keep?: Keep },
+    how: { status: string; checkpoint?: MeetingCheckpoint | null; next?: MeetingCheckpoint; current?: () => boolean; keep?: Keep; leaving?: LeavingWords },
   ): Promise<string | null> {
     if (options.readNote === undefined) return null;
     assertOwnTranscript(session);
@@ -149,6 +149,13 @@ export function createNoteSplicer(options: {
           // Never reopen another tab's final note during a live checkpoint.
           if (how.status !== "complete") throw new MeetingGatewayError(ERRORS.unavailable, MEETING_WRITE_SENTENCES.noteBusy);
           const facts = meetingNoteFacts(text);
+          if (how.leaving) how.leaving.finished = true;
+          // This device finished it, without the words it named first, and stopped before hearing so. What was typed
+          // since still goes in.
+          if (how.leaving?.before && (facts?.parts ?? 1) <= 1) {
+            how.leaving.left = how.leaving.before;
+            return missingMeetingPart(text, { ...session, transcript: [], flags: [] }, { status: how.status });
+          }
           const { duration, started } = note.frontmatter;
           const typed = session.notes?.trim();
           if (typed && !(note.notes ?? "").includes(typed)) {
@@ -202,7 +209,7 @@ export function createNoteSplicer(options: {
           const committed = attempt?.text === text;
           const old = committed ? attempt.checkpoint : how.checkpoint;
           // ETags can be content hashes. A restored redaction can carry the same ETag.
-          const batch = liveBatch(text, session, old, continuous || committed);
+          const batch = finishable(text, session, old, continuous || committed, how.leaving);
           if (batch) {
             expected = batch.session;
             source = batch.source;
@@ -244,6 +251,10 @@ export function createNoteSplicer(options: {
           } else if (how.checkpoint?.segmentIds) await how.keep?.(how.checkpoint);
           throw error;
         }
+      } : how.leaving ? async input => {
+        const { left } = how.leaving!;
+        if (left && !(await how.leaving!.keep(left))) throw Error("Meeting closed");
+        return options.writeNote(input);
       } : undefined,
     );
   }
@@ -309,6 +320,40 @@ export function createNoteSplicer(options: {
     if (landed === null) return null;
     confirmed.add(segmentIds);
     return { ...next, path: landed, settled: true };
+  }
+
+  /**
+   * `liveBatch`, except that a meeting which has ended is finished either way. When nobody can tell whether the words
+   * the note lacks never arrived or were taken out, the note is closed with what it has and what was typed, and the
+   * rest is named for the person to add (`addLeftOver`).
+   */
+  function finishable(text: string, session: MeetingSession, checkpoint: MeetingCheckpoint | null | undefined, sure: boolean, leaving?: LeavingWords) {
+    if (leaving) leaving.left = undefined;
+    try {
+      return liveBatch(text, session, checkpoint, sure);
+    } catch (error) {
+      if (!leaving || !(error instanceof MeetingGatewayError) || error.message !== MEETING_WRITE_SENTENCES.editedCopy) throw error;
+      leaving.left = leftOut(text, session, checkpoint);
+      return { source: splitTranscript(text).head + "\n## Transcript\n", base: text, session: { ...session, transcript: [], flags: [] } };
+    }
+  }
+
+  /** Words a finished note was left without, added after a seam that says when they begin, which also makes it once. */
+  async function addLeftOver(workspaceId: string, path: string, session: MeetingSession, segmentIds: readonly string[], current?: () => boolean): Promise<boolean> {
+    if (options.readNote === undefined) return false;
+    assertOwnTranscript(session);
+    const transcript = session.transcript.filter(({ id }) => segmentIds.includes(id));
+    if (transcript.length === 0) return false;
+    const startedAt = new Date(Date.parse(session.startedAt) + Math.min(...transcript.map(({ startMs }) => startMs))).toISOString();
+    const landed = await spliceInto(workspaceId, path, (text) => {
+      const { type, "meeting-id": id } = parseMeetingNote(text).frontmatter;
+      if (type !== "meeting" || id !== session.id) return null;
+      return { session: { ...session, startedAt, transcript, flags: [], notes: "" }, offsetMs: 0, previousEndedAt: null };
+    }, { clock: false }, undefined, session.id, async (input) => {
+      if (current?.() === false) throw Error("Meeting closed");
+      return options.writeNote(input);
+    });
+    return landed !== null;
   }
 
   /** Write down what is about to be sent, over the last save that was answered. */
@@ -381,7 +426,7 @@ export function createNoteSplicer(options: {
     workspaceId: string,
     path: string,
     partFor: (text: string) => MeetingPart | null,
-    spliceOptions: { seam?: boolean; status?: string } = {},
+    spliceOptions: { seam?: boolean; status?: string; clock?: false } = {},
     before: (text: string) => string = (text) => text,
     sessionId?: string,
     save: typeof options.writeNote = options.writeNote,
@@ -420,7 +465,7 @@ export function createNoteSplicer(options: {
     throw new MeetingGatewayError(ERRORS.unavailable, MEETING_WRITE_SENTENCES.noteBusy);
   }
 
-  return { continueInto, completeInto, checkpointNote, settle };
+  return { continueInto, completeInto, checkpointNote, settle, addLeftOver };
 }
 
 /**

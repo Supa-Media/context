@@ -115,7 +115,7 @@ async fn a_message_is_answered_for_and_never_taken_twice() {
         "extra=\"$line\"; done",
         "extra=\"$line\"; echo \"$line\" >> \"$FAKE_LOG.mail\"; done",
     );
-    std::fs::write(r.bin.join("claude"), counting).unwrap();
+    crate::test_programs::write_program(&r.bin.join("claude"), &counting, 0o755);
     // Started after that: it asks the tool at once whether it is signed in.
     let mut runner = start_runner(&r, l.local_addr().unwrap().port());
     let (mut ws, _) = accept(&r, &l, &[]).await;
@@ -231,8 +231,7 @@ echo '{"type":"turn.completed","usage":{"input_tokens":5,"output_tokens":7}}'
 async fn codex_reads_a_turn_from_stdin_and_a_message_after_its_step() {
     let r = rig();
     let codex = r.bin.join("codex");
-    std::fs::write(&codex, FAKE_CODEX).unwrap();
-    std::fs::set_permissions(&codex, std::fs::Permissions::from_mode(0o755)).unwrap();
+    crate::test_programs::write_program(&codex, FAKE_CODEX, 0o755);
     let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let mut runner = start_runner(&r, l.local_addr().unwrap().port());
     let (mut ws, _) = accept(&r, &l, &[]).await;
@@ -286,7 +285,7 @@ async fn a_silent_command_that_works_is_not_taken_for_a_stuck_one() {
         let r = rig();
         let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let fake = FAKE_CLAUDE.replace(r#"sleep "$secs""#, command);
-        std::fs::write(r.bin.join("claude"), fake).unwrap();
+        crate::test_programs::write_program(&r.bin.join("claude"), &fake, 0o755);
         // Started after that: it asks the tool at once whether it is signed in.
         let mut runner = start_runner(&r, l.local_addr().unwrap().port());
         let (mut ws, _) = accept(&r, &l, &[]).await;
@@ -321,7 +320,7 @@ res="all done""#;
     let r = rig();
     let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let fake = FAKE_CLAUDE.replacen(r#"res="all done""#, calls, 1);
-    std::fs::write(r.bin.join("claude"), fake).unwrap();
+    crate::test_programs::write_program(&r.bin.join("claude"), &fake, 0o755);
     // Started after that: it asks the tool at once whether it is signed in.
     let mut runner = start_runner(&r, l.local_addr().unwrap().port());
     let (mut ws, _) = accept(&r, &l, &[]).await;

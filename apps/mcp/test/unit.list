@@ -844,6 +844,7 @@ test/checkInCardNames.test.mjs
 test/askBlockers.test.mjs
 test/lifecycleActivity.test.mjs
 test/lifecycleOwners.test.mjs
+test/lifecycleRowsCheck.test.mjs
 test/lifecycleSweepCost.test.mjs
 test/lifecycleSheetsIndex.test.mjs
 test/checkSweepBehind.test.mjs
@@ -852,6 +853,7 @@ test/areaMail.test.mjs
 test/restartRetry.test.mjs
 test/openRestart.workerd.test.mjs
 test/seatOnboarding.test.mjs
+test/callerNotes.test.mjs
 test/openProject.test.mjs
 test/recordAnswer.test.mjs
 test/seatCheckInObject.test.mjs

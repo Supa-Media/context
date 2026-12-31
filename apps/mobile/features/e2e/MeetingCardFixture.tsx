@@ -18,7 +18,7 @@ import { useColors } from "../design/theme";
  * `primer` (the first-time note) or `settings` (the Settings › Meetings row
  * for a browser that stopped being asked). The controller's snapshot is set
  * directly: nothing records, nothing syncs. The sentences are copies of
- * `capture/audioWeb/messages.ts` and `capture/desktop.ts`, which nothing
+ * `features/recordings/messages.ts` and `capture/desktop.ts`, which nothing
  * above `capture/` may import.
  */
 const WARNINGS: Record<string, string> = {

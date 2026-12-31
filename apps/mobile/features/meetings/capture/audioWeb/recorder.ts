@@ -2,13 +2,13 @@ import { createWebSender } from "./sender";
 import type { TranscriptSegment } from "../../protocol";
 import type { CaptureOptions, MeetingRecorder, RecorderError, RecorderState } from "../index";
 import { meterLevel, publishRecorderLevel, publishRecorderSplit } from "../../../recordings/level";
-import { callAudioGivenUp, noteCallAudioShare, readCallAudioMemory } from "../callAudioMemory";
-import { browserName } from "../browser";
+import { callAudioGivenUp, noteCallAudioShare, readCallAudioMemory } from "../../../recordings/callAudioMemory";
+import { browserName } from "../../../recordings/browser";
 import { MAX_INFLIGHT_CHUNKS, SEGMENT_MS, chunkIdFor } from "@context/recordings/chunks";
 import { NO_TRANSCRIPTION_CONSENT } from "@context/shared";
 import { browserSpeechSupported, warmBrowserSpeech } from "../../../recordings/browserSpeech";
 import { blockedByConsent, browserTranscriber, cloudTranscriptionAllowed, resolveTranscriber } from "../../../recordings/transcriber";
-import { talkTimeline } from "../talkTimeline";
+import { talkTimeline } from "../../../recordings/talkTimeline";
 import {
   type AudioGraph,
   listenForCheckpoints, openSlice, stopAndCollect, FALLBACK_MIME,
@@ -38,7 +38,7 @@ import {
   callAudioSkipped,
   messageOf,
   requireSessionId,
-} from "./messages";
+} from "../../../recordings/messages";
 
 /**
  * How often the browser's own meter is read, in milliseconds.

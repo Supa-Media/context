@@ -37,6 +37,8 @@ mod sign_in;
 mod slots;
 mod state;
 mod status_cmd;
+#[cfg(all(test, unix))]
+mod test_programs;
 mod update;
 mod workdir;
 

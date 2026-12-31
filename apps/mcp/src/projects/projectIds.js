@@ -21,7 +21,8 @@
  */
 
 import { readDocument as readCollaborationDocument, eligible as collaborationEligible } from "@context/collaboration";
-import { passBudget, passOrder, stopped, validAfter, PASS_MS, PASS_WRITES } from "./pass.js";
+import { passBudget, passOrder, stopped, PASS_MS, PASS_WRITES } from "./pass.js";
+import { validAfter } from "../../../../packages/projects/numberProjects.js";
 import { isEncryptedNote } from "../encryption.js";
 import { factJobs } from "../tree/facts.js";
 import { conditionalNotes } from "../apps/atomic.js";

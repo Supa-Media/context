@@ -5,7 +5,7 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
 import { act, createElement, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
-import { setCallAudioStorage, noteCallAudioShare } from "../features/meetings/capture/callAudioMemory";
+import { setCallAudioStorage, noteCallAudioShare } from "../features/recordings/callAudioMemory";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

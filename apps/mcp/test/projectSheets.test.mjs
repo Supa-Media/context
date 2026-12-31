@@ -60,7 +60,7 @@ function world() {
   facts = workspaceFacts(sql, kept);
   const store = { objects: kept, rows, members: workspaceMembers(sql), facts };
   // The object's part of Projects, with nothing running in it but the index above.
-  const part = { app: { facts, lifecycleAsks: { stale: () => [], unreached: () => [], unknown: () => [], saved: () => ({ watched: false }), treeChanged() {} } } };
+  const part = { app: { facts, rows, sheetsBehind: () => [], sheetRead: () => ({ served: true }), sheetRows: () => ({ rows: [], behind: true }), lifecycleAsks: { stale: () => [], unreached: () => [], unknown: () => [], saved: () => ({ watched: false }), treeChanged() {} } } };
   store.apps = { of: () => part };
   const env = { WORKSPACE_STORE: { idFromName: (name) => ({ name }), get: () => ({ fetch: (request) => serveWorkspaceStore(store, request) }) } };
   return { sql, store, ws: workspaceClient(env, "ws_one") };

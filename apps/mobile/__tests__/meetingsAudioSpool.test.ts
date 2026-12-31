@@ -485,8 +485,8 @@ test("the production iPhone adapter saves each device slice to the note before r
   setCurrentAccount("phone");
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const { sdkRecorder } = require("../features/meetings/capture/sdkRecorder") as typeof import("../features/meetings/capture/sdkRecorder");
-    const recorder = await sdkRecorder("work");
+    const { appRecorder } = require("../features/recordings/appRecorder") as typeof import("../features/recordings/appRecorder");
+    const recorder = await appRecorder("work");
     const writes: string[] = [];
     recorder.onSegment(row => writes.push(row.id));
     await recorder.start({ sessionId: ONE, systemAudio: false, persistTranscript: async () => {

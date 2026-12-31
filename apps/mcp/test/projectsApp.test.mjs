@@ -177,7 +177,7 @@ test("discovery and help do not suggest disabled actions", async () => {
 
 test("the write carrier and Projects agree on the note for each supported slug form", async () => {
   const { translateV2Params } = await import("../src/tools/v2/translate.js");
-  const { readOpenProject } = await import("../src/projects/actions/create.js");
+  const { readOpenProject } = await import("../src/projects/rules.js");
   for (const slug of ["build-cmd", "Build-Cmd.md", "projects/Build-Cmd/about.md", "build-cmd/overview.md",
     "projects/build-cmd/README.md", "build-cmd/index.md"]) {
     const args = { slug, title: "Build", priority: "P1", builder: "Wren" };
@@ -195,7 +195,7 @@ test("removal and reinstall share one record, keep data and preserve an owner's 
   let writes = 0;
   store.put = async (key, value) => { writes++; return put(key, value); };
   const installed = await setPluginEnabled(store, id, false);
-  const record = { version: projectsApp.version, schemaVersion: 2, indexes: { workspace: 1, controller: 1, list: 1 },
+  const record = { version: projectsApp.version, schemaVersion: 3, indexes: { workspace: 1, controller: 1, list: 1, lifecycle: 1 },
     bindings: { folder: "list", controller: "controller" } };
   assert.deepEqual(installed.apps.projects, record);
   await setPluginEnabled(store, id, false);
@@ -260,7 +260,7 @@ test("re-enabling a v1 installation upgrades only the settings object, once and 
   assert.deepEqual(JSON.parse(text).apps.projects, legacy);
   conflict = false;
   const next = await setPluginEnabled(store, app, true);
-  assert.deepEqual(next.apps.projects, { ...legacy, schemaVersion: 2, version: projectsApp.version,
+  assert.deepEqual(next.apps.projects, { ...legacy, schemaVersion: 3, version: projectsApp.version, indexes: { ...legacy.indexes, lifecycle: 1 },
     bindings: { folder: "list", controller: "controller" } });
   assert.deepEqual(next.apps.other, other);
   assert.deepEqual(next.disabled, ["context-projects"]);

@@ -51,9 +51,23 @@ across every folder without opening a file: `sheetRows` and `sheetFlags` on what
 - **Limits.** An answer holds 2,000 rows and 3 MB. A question that would look at over 20,000 rows its reader may see, or
   that 8 MB of rows answer, is refused, never cut short: filter it on a column marked `lookup`.
 
-Only what runs inside the object can ask so far. The sweep isn't run by any check-in yet, and the signed-in Data API
-doesn't take a sheet. Both come before an app relies on this.
+Only what runs inside the object can ask so far, and the signed-in Data API doesn't take a sheet. A check-in's sweep reads
+missed files through the app's own (`sheetsBehind` and `sheetRead`), until one asks for every app's itself.
 
 `scripts/sdkSheets.test.mjs`, `apps/mcp/test/declaredSheets.test.mjs`, `sheetIndex.test.mjs` and `objectApps.test.mjs`
-try all of it with made-up apps. No shipped app declares a sheet yet, so no save changes and no workspace keeps these
-tables.
+try all of it with made-up apps.
+
+## Projects' lifecycles, side by side
+
+Projects 0.3.0 declares `lifecycle.csv` (`packages/projects/lifecycleSheet.js`). Both shapes in use fit it, so no file is
+rewritten: only `id` and `step` are required, and every column but `state` may go as a file moves from one to the other.
+`evidence` and `check_run` aren't declared, since a check's receipt is never kept in the object.
+
+Projects still answers from its own tables. Each time a sheet is handed over, its steps as read today are held against the
+index's rows (`apps/mcp/src/projects/object/lifecycleRowsCheck.js`), and the log event `lifecycle_rows_check` says `same`,
+or counts what differs and names the columns, never what a cell says. `apps/mcp/test/lifecycleRowsCheck.test.mjs` tries it.
+Two differences are expected: the index reads `waiting on` as `waiting_on`, and of two steps with one ID it keeps the
+first and marks the file. The log counts those as `twice`. A checked save can add none.
+
+A save is checked only in a projects folder (`apps/mcp/src/projects/sheetFolders.js`). The index keeps every file of the
+name, as Projects' own table does, because a note with a project ID is a project wherever it sits.

@@ -7,7 +7,7 @@ import {
   STOP_ASKING_AFTER,
   askForCallAudioAgain,
   readCallAudioMemory,
-} from "../../features/meetings/capture/callAudioMemory";
+} from "../../features/recordings/callAudioMemory";
 import { onRecorderSplit, type SplitLevel } from "../../features/recordings/level";
 import {
   advance,

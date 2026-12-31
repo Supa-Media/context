@@ -2,7 +2,7 @@ import { meetingElapsedMs, meetings, type MeetingsController, type MeetingsSnaps
 import { RECORDING_ELSEWHERE } from "./controller/types";
 import { joinStartInput } from "./join";
 import { meetingLanding, unacknowledgedStranded } from "./landing";
-import { savedLoose } from "./page/savedLoose";
+import { LEFT_OVER, savedLoose } from "./page/savedLoose";
 import type {
   DeviceView, Done, LiveNotices, MeetingPhase, MeetingsActions, MeetingsApp, MeetingsState, MeetingView, OpenNote, Refusal, StartMeeting,
   Started, TranscriptLine, TranscriptSegment,
@@ -60,7 +60,7 @@ function viewOf(record: MeetingRecord, snapshot: MeetingsSnapshot, noticed: Read
     notePath: session.notePath,
     summary: session.enhanced,
     outcome: landing === null ? null : { kind: landing.kind, title: landing.title, detail: landing.detail, retry: landing.retry !== null },
-    looseEnds: session.state === "complete" ? savedLoose(record) : [],
+    looseEnds: session.state === "complete" ? savedLoose(record).filter(({ id }) => id !== LEFT_OVER) : [],
     needsNotice: noticed.has(session.id),
     tried: record.attempts > 0,
     interrupted: record.interrupted === true,
@@ -344,9 +344,11 @@ function actionsOver(controller: MeetingsController): MeetingsActions {
       if (record === undefined) return no("no-meeting");
       const way = DISCARDED(record) ? null : (meetingLanding(record)?.retry ?? null);
       if (way === null) return no("not-now");
+      const adding = record.session.state === "complete" && record.leftOver !== undefined;
       try {
         await (way === "finalize" ? controller.retryFinalize(id) : controller.retry(id));
-        return OK;
+        // The words are still only here: offline, or the note is not where it was.
+        return adding && find(id)?.leftOver?.length ? no("failed") : OK;
       } catch {
         return no("failed");
       }

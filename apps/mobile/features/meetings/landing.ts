@@ -1,5 +1,6 @@
 import { ERRORS } from "./protocol";
 import type { MeetingRecord } from "./record";
+import { MEETING_WRITE_SENTENCES } from "./writeRefusals";
 
 /**
  * A meeting that is not in the customer's bucket: what is true about it, and
@@ -77,6 +78,12 @@ const emptyTitle = (reason: string | null | undefined): string =>
  */
 export function meetingLanding(record: MeetingRecord): MeetingLanding | null {
   const { session } = record;
+  // Its note is finished without some words, which Retry adds. With none to name, there is nothing to press.
+  if (session.state === "complete" && record.leftOver) {
+    return record.leftOver.length > 0
+      ? { kind: "refused", title: "Some words are only on this device", detail: MEETING_WRITE_SENTENCES.leftOver, retry: "sync" }
+      : { kind: "refused", title: "This device has a different copy", detail: MEETING_WRITE_SENTENCES.editedCopy, retry: null };
+  }
   if (record.rejection?.code === "EDITED_COPY") {
     return { kind: "refused", title: "This device has a different copy", detail: record.rejection.message, retry: "sync" };
   }
@@ -246,6 +253,8 @@ export function strandedMeetings(records: readonly MeetingRecord[]): MeetingReco
  */
 export function unacknowledgedStranded(records: readonly MeetingRecord[]): MeetingRecord[] {
   return strandedMeetings(records).filter((record) => {
+    // Its note is saved, so a bar that says "not saved" would be wrong. Its page and its row say what is missing.
+    if (record.session.state === "complete" && record.leftOver) return false;
     if (record.noticeDismissed === undefined) return true;
     const landing = meetingLanding(record);
     return landing === null || landingKey(landing) !== record.noticeDismissed;

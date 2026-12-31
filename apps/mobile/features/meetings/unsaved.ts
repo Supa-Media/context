@@ -13,7 +13,7 @@ import { hasNothingCaptured, isLive } from "./session";
  */
 export function wouldBeLost(record: MeetingRecord): boolean {
   const { session, acked } = record;
-  if (record.rejection?.code === "EDITED_COPY" || isLive(session.state)) return true;
+  if (record.leftOver !== undefined || record.rejection?.code === "EDITED_COPY" || isLive(session.state)) return true;
   if (hasNothingCaptured(session)) return false;
   const held = new Set(acked.segmentIds);
   const unsent = session.transcript.some((segment) => !held.has(segment.id));

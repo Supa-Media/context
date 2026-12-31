@@ -4,6 +4,7 @@ import { parseDestination, type MeetingDestination } from "./destination";
 import { ERRORS } from "./protocol";
 import type { MeetingSession, TranscriptSegment } from "./protocol";
 import { hasNothingCaptured } from "./session";
+import { MEETING_WRITE_SENTENCES } from "./writeRefusals";
 
 /**
  * What one meeting looks like on this device, and what still has to reach the
@@ -109,6 +110,13 @@ export interface MeetingRecord {
    * `session.notePath` is the only answer to that, and it is the gateway's.
    */
   folderRejected?: true;
+  /** The phrases its finished note was left without, by id, until the person adds them. See `LeavingWords`. */
+  leftOver?: string[];
+  /**
+   * An older build parked this ended meeting, and opening the app asked again. That may finish the note it has and
+   * never make one: somebody may have moved it. The person's own Retry clears this.
+   */
+  reopened?: true;
   /**
    * This recording was cut short by the device, not by a person.
    *
@@ -584,13 +592,15 @@ export function parseRecord(raw: string | null, workspaceId: string): MeetingRec
     */
     ...(continues === null ? {} : { continues }),
     ...(checkpoint === null ? {} : { checkpoint }),
+    ...(Array.isArray(record.leftOver) && record.leftOver.every((id) => typeof id === "string") ? { leftOver: record.leftOver } : {}),
+    ...(record.reopened === true ? { reopened: true as const } : {}),
     ...(record.noteChecked === true ? { noteChecked: true as const } : {}),
     acked,
     runningSince: typeof record.runningSince === "string" ? record.runningSince : null,
     updatedAt: typeof record.updatedAt === "number" ? record.updatedAt : 0,
     attempts: typeof record.attempts === "number" ? record.attempts : 0,
-    ...restoredSyncState(record),
     retriedAt: typeof record.retriedAt === "number" ? record.retriedAt : undefined,
+    ...restoredSyncState(record),
     ...(typeof record.noticeDismissed === "string" ? { noticeDismissed: record.noticeDismissed } : {}),
   };
 }
@@ -606,8 +616,15 @@ export function parseRecord(raw: string | null, workspaceId: string): MeetingRec
  */
 function restoredSyncState(
   record: Partial<MeetingRecord>,
-): Pick<MeetingRecord, "rejection" | "lastError" | "handedOver"> & { attempts?: number } {
+): Pick<MeetingRecord, "rejection" | "lastError" | "handedOver" | "reopened"> & { attempts?: number; retriedAt?: undefined } {
   const rejection = record.rejection;
+  /*
+    Builds before `leftOver` parked a meeting that had ended rather than finish its note without words they could not
+    vouch for, so the note went on saying `recording`. Asked again, it is finished.
+  */
+  if (rejection?.message === MEETING_WRITE_SENTENCES.editedCopy && record.session?.state === "finalizing") {
+    return { rejection: undefined, lastError: undefined, attempts: 0, retriedAt: undefined, reopened: true };
+  }
   if (
     rejection !== undefined &&
     rejection.code === "RETRIES_EXHAUSTED" &&
