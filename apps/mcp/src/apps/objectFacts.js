@@ -10,8 +10,15 @@
  *  - `ops`: `{<call>: (store, fields, sees) => answer}`, calls to the object the app answers whole. Refused as not
  *    served before they reach it while the notes don't live in the object. `sees(path)` judges the reader.
  *  - `sheetSaved(store, fields)`: a spreadsheet was saved, handed over with its text. It must not throw.
- *  - `start(parts)`, once as the object wakes, over the object's own readers. It returns a function for each name in
- *    `asks`, `(fields, sees) => answer`, and whatever its own code in the object calls.
+ *  - `start(parts)`, once as the object wakes, over the object's own readers. It returns `{serve, index, sources}`:
+ *     - `serve(index)`: over the note index (`workspaceStore/noteIndex.js`), a function for each name in `asks`,
+ *       `(fields, sees) => answer`, and whatever the app's own code in the object calls;
+ *     - `index`, optional: what the app keeps in that index about its own notes, `{columns, setup, idOf, holds, columnsOf}`;
+ *     - `sources`, optional: what a folder query's extension of the app reads (`queryExtensions.js`), by a name of its own.
+ *
+ *    `serve` may also return `lists`, what its declared workspace indexes need beyond a property match
+ *    (`workspaceStore/workspaceIndex.js`): `numbered({label, index, sheets}, sees, true)`, the notes holding an id of
+ *    this workspace's, and `include: {<name>: (rows, sees) => {projects}}`, by the name a declaration includes.
  */
 
 export function objectFacts(apps) {
@@ -35,14 +42,25 @@ export function objectFacts(apps) {
       for (const app of apps) app.sheetSaved?.(store, fields);
     },
     start(parts) {
-      const served = {};
-      for (const app of apps) {
-        const own = app.start(parts);
-        const missing = app.asks.find((name) => typeof own[name] !== "function");
-        if (missing !== undefined) throw new TypeError(`${app.id} answers no ${missing}`);
-        Object.assign(served, own);
-      }
-      return served;
+      const started = apps.map((app) => [app, app.start(parts)]);
+      return {
+        indexes: started.flatMap(([, own]) => own.index ?? []),
+        sources: Object.assign({}, ...started.map(([, own]) => own.sources)),
+        serve(index) {
+          const served = {};
+          const lists = { include: {} };
+          for (const [app, own] of started) {
+            const { lists: adds, ...answers } = own.serve(index);
+            const missing = app.asks.find((name) => typeof answers[name] !== "function");
+            if (missing !== undefined) throw new TypeError(`${app.id} answers no ${missing}`);
+            Object.assign(served, answers);
+            if (adds?.numbered && lists.numbered) throw new TypeError("Two apps list notes by id");
+            if (adds?.numbered) lists.numbered = adds.numbered;
+            Object.assign(lists.include, adds?.include);
+          }
+          return { served, lists };
+        },
+      };
     },
   });
 }

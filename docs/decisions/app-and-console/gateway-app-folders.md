@@ -91,4 +91,21 @@ as before and never name the app.
 - Position numbers are Organization's (`positionNumbers.js`). Their counter
   stays in `ws_project_ids`, so no number is handed out twice.
 
+**What an app keeps in the note index.** `workspaceStore/noteIndex.js` keeps
+one row a note: the id its front matter holds, plus the columns apps declare.
+It marks changes, applies them in batches, sweeps for what nobody marked and
+finds the live notes. An app's `start` returns its part: the columns, which
+notes are its own, how to read an id and how to fill the columns. Projects'
+is `projectIndex.js`.
+
+- The tables keep the names `ws_project_index`, `ws_project_dirty` and
+  `ws_project_index_state`. A rename would rebuild every workspace's index and
+  hold back each list until it was done.
+- Two apps can't declare one column, and only one app reads ids, since a row
+  holds one. If no app reads ids for a while and one comes back, the index is
+  read again from the notes: rows written in between hold no id.
+- `workspaceIndex` is the object's own ask. A declared index that lists by id
+  or includes something more needs an app to offer it (`lists`); with none
+  offering it, the answer is `unknown_index`.
+
 Reversing this means taking an app out needs edits in the object itself.

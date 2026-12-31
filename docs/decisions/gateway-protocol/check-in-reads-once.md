@@ -22,7 +22,7 @@ check-ins that have both.
 A check-in that finds a mail thread about a project asks whether that project is
 finished (`asks/finishedWork.js`), which read the whole project list: three
 statements a project, then each project's lifecycle sheet, which it never used.
-The list now finds its projects in one statement (`projectIndex.js` `HELD`), and
+The list now finds its projects in one statement (`noteIndex.js` `HELD`), and
 `sheets: false` leaves the sheets out. The answer is the same;
 tests hold it to the rows read one at a time.
 

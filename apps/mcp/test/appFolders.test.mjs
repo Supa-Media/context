@@ -63,7 +63,6 @@ test("the workspace object reads Projects' files only where this list says", () 
     "workspaceStore/asks/forPerson.js",
     "workspaceStore/asks/rules.js",
     "workspaceStore/botSpend.js",
-    "workspaceStore/facts.js",
     "workspaceStore/flashCharge.js",
     "workspaceStore/loginRuns.js",
     "workspaceStore/mailRows/asks.js",

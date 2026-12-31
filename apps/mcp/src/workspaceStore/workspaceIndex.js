@@ -32,17 +32,20 @@ function project(row, entry, declaration, index) {
   };
 }
 
-export function readWorkspaceIndex({ sql, catalog, index, numberedRows, withLifecycles, stale, parsed, read }) {
+/** `lists`: what a declaration needs beyond a property match (`../apps/objectFacts.js`). */
+export function readWorkspaceIndex({ sql, catalog, index, lists, stale, parsed, read }) {
   return function workspaceIndex({ app, indexId, version, label, mode }, sees) {
     const declaration = catalog.find(app, indexId);
     if (!declaration) return { served: true, error: "unknown_index" };
     if (declaration.version !== version) return { served: true, error: "index_version_mismatch" };
-    const sheets = declaration.include.includes("lifecycle");
+    const { numbered, include } = lists;
+    const adds = declaration.include;
+    if ((declaration.where.op === "workspaceId" && !numbered) || adds.some(name => !Object.hasOwn(include, name))) return { served: true, error: "unknown_index" };
     let candidates;
     let health;
     let lifecycleCheck;
     if (declaration.where.op === "workspaceId") {
-      const result = numberedRows({ label, index: mode ?? "serve", sheets }, sees, true);
+      const result = numbered({ label, index: mode ?? "serve", sheets: adds.includes("lifecycle") }, sees, true);
       candidates = result.projects;
       health = result.index;
       lifecycleCheck = result.lifecycleCheck;
@@ -50,7 +53,7 @@ export function readWorkspaceIndex({ sql, catalog, index, numberedRows, withLife
       const selected = index.selected(declaration.selector);
       if (selected === null) throw new ReadLimit("retry_query");
       candidates = selected.filter(row => sees(row.path));
-      if (sheets) candidates = withLifecycles(candidates, sees).projects;
+      for (const name of adds) candidates = include[name](candidates, sees).projects;
     }
     if (candidates.length > INDEX_ROWS) throw new ReadLimit();
     candidates.sort(ordered(declaration.orderBy));

@@ -45,8 +45,7 @@
 
 import { ReadLimit } from "./readLimit.js";
 import { PROJECT_PAGE, PROJECT_BYTES, projectSize } from "../projects/limits.js";
-import { readWorkspaceIndex } from "./workspaceIndex.js";
-import { projectIndexMode } from "./projectIndex.js";
+import { projectHealth, projectIndexMode, projectParity } from "./projectIndex.js";
 import { areaKey } from "../areas/areaKey.js";
 import { lifecycleCandidatesOf } from "./projectSheets.js";
 import { notePropertiesOf } from "./noteProperties.js";
@@ -81,7 +80,7 @@ function rootsOf(value) {
  *   `facts.js`'s own helpers over the same object; `index` its project index (`projectIndex.js`), `sheets` the
  *   index's lifecycle part (`projectSheets.js`), `table` its rows with their columns (`projectRows.js`); `root` the projects folder.
  */
-export function projectIdAsks({ sql, catalog, notes, parsed, stale, read, preview, work, index = null, sheets = null, table = null, root = () => "projects", now = Date.now }) {
+export function projectIdAsks({ sql, notes, parsed, stale, read, preview, work, index = null, sheets = null, table = null, root = () => "projects", now = Date.now }) {
   const counters = atomicCounters(sql);
 
   const propertiesOf = notePropertiesOf({ sql, stale, parsed, read, preview });
@@ -211,7 +210,7 @@ export function projectIdAsks({ sql, catalog, notes, parsed, stale, read, previe
       held.push(lifecycle);
     }
     if (held.length === 0) return [];
-    const start = index.turn("lifecycle_turn") % held.length;
+    const start = index.count("lifecycle_turn") % held.length;
     const out = [];
     for (let at = 0; at < Math.min(LIFECYCLE_CHECKS, held.length); at += 1) {
       const { path, etag, text, sealed } = held[(start + at) % held.length];
@@ -231,9 +230,9 @@ export function projectIdAsks({ sql, catalog, notes, parsed, stale, read, previe
       if (indexed !== null && wanted === false) return { served: true, numbered: numbered(), projects: listed(indexed), index: { answered: "index" } };
       if (indexed !== null) {
         const { projects, lifecycles } = withLifecycles(listed(indexed), sees);
-        return { served: true, numbered: numbered(), projects, index: { ...index.health(), lifecycles, answered: "index" } };
+        return { served: true, numbered: numbered(), projects, index: { ...projectHealth(index), lifecycles, answered: "index" } };
       }
-      return { served: true, numbered: numbered(), projects: listed(idHolders(undefined, withKeys)), index: { ...index.health(), answered: "fallback" } };
+      return { served: true, numbered: numbered(), projects: listed(idHolders(undefined, withKeys)), index: { ...projectHealth(index), answered: "fallback" } };
     }
     const projects = listed(idHolders(undefined, withKeys));
     const indexed = index.holders();
@@ -244,7 +243,7 @@ export function projectIdAsks({ sql, catalog, notes, parsed, stale, read, previe
       const fresh = new Set(shadow.map(key));
       const missing = projects.filter((row) => !fresh.has(key(row))).map(({ path }) => path).slice(0, 20);
       const extra = shadow.filter((row) => !old.has(key(row))).map(({ path }) => path).slice(0, 20);
-      index.parity(missing.length === 0 && extra.length === 0, { listed: projects.length, indexed: shadow.length, missing, extra });
+      projectParity(index, missing.length === 0 && extra.length === 0, { listed: projects.length, indexed: shadow.length, missing, extra });
     }
     // The lifecycles the index would serve: counted, and a few handed to the gateway to check against the sheets as
     // stored (`lifecycleCheck`), never returned as the answer's own.
@@ -259,7 +258,7 @@ export function projectIdAsks({ sql, catalog, notes, parsed, stale, read, previe
       served: true,
       numbered: numbered(),
       projects,
-      index: { ...index.health(), ...(lifecycles === undefined ? {} : { lifecycles }), answered: indexed === null ? "old, index not ready" : "old, compared" },
+      index: { ...projectHealth(index), ...(lifecycles === undefined ? {} : { lifecycles }), answered: indexed === null ? "old, index not ready" : "old, compared" },
       ...(lifecycleCheck.length > 0 ? { lifecycleCheck } : {}),
     };
   }
@@ -294,7 +293,7 @@ export function projectIdAsks({ sql, catalog, notes, parsed, stale, read, previe
     },
 
     /** One comparison of the table with the notes, counted in the index's health (`projectRowsCheck.js`). */
-    projectTableParity: (same, detail) => index?.parity(same, detail, "table"),
+    projectTableParity: (same, detail) => (index === null ? undefined : projectParity(index, same, detail, "table")),
 
     projectIdNext({ floor = 0, label }) {
       const least = Number.isSafeInteger(floor) && floor > 0 ? floor : 0;
@@ -346,7 +345,8 @@ export function projectIdAsks({ sql, catalog, notes, parsed, stale, read, previe
 
     // Object keys are private to the synchronous projection below.
     projectList: (fields, sees) => numberedRows(fields, sees),
-    workspaceIndex: readWorkspaceIndex({ sql, catalog, index, numberedRows, withLifecycles, stale, parsed, read }),
+    // What Projects' declared workspace indexes list by (`workspaceIndex.js`).
+    lists: { numbered: numberedRows, include: { lifecycle: withLifecycles } },
 
     /**
      * `{ask: "projectSheetsHeld", folder, paths, label?, index}` → `{held: [{path, etag}]}`: of these lifecycle sheets, those `projectList`
@@ -369,7 +369,7 @@ export function projectIdAsks({ sql, catalog, notes, parsed, stale, read, previe
     projectIndexParity({ same, paths } = {}) {
       if (index === null) return { served: true };
       const named = Array.isArray(paths) ? paths.filter((path) => typeof path === "string" && path.length <= PATH_LENGTH).slice(0, 20) : [];
-      index.parity(same === true, { differ: named }, "lifecycle");
+      projectParity(index, same === true, { differ: named }, "lifecycle");
       return { served: true };
     },
   };

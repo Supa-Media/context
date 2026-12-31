@@ -1,6 +1,6 @@
 import { INDEX_BYTES } from "../../../../packages/sdk/workspaceIndex.js";
 import { ReadLimit } from "./readLimit.js";
-const sizeOf = value => new TextEncoder().encode(JSON.stringify(value)).length;
+export const sizeOf = value => new TextEncoder().encode(JSON.stringify(value)).length;
 
 /**
  * What one ask may read (`facts.js`). A budgeted ask runs synchronously on one object, and may use both an index and its

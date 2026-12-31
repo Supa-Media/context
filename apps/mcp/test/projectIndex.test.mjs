@@ -29,7 +29,8 @@ import { workspaceFacts } from "../src/workspaceStore/facts.js";
 import { serveWorkspaceStore } from "../src/workspaceStore/serve.js";
 import { workspaceClient, HOMES } from "../src/workspaceStore/api.js";
 import { isNotePath } from "../../../packages/shared/src/fileKinds.cjs";
-import { APPLY_BUDGET, MAX_TRIES, projectIndexMode } from "../src/workspaceStore/projectIndex.js";
+import { APPLY_BUDGET, MAX_TRIES } from "../src/workspaceStore/noteIndex.js";
+import { projectIndexMode } from "../src/workspaceStore/projectIndex.js";
 
 let DatabaseSync = null;
 try {
@@ -63,8 +64,8 @@ function world({ wired = true, budget } = {}) {
   const sql = durableSql();
   let facts = null;
   const kept = texObjects(sql, {
-    onPut: (key, change) => wired && change.changed && facts?.projectIndexNoted(key),
-    onDelete: (key) => wired && facts?.projectIndexNoted(key),
+    onPut: (key, change) => wired && change.changed && facts?.noteIndexNoted(key),
+    onDelete: (key) => wired && facts?.noteIndexNoted(key),
   });
   const rows = workspaceRows(sql);
   facts = workspaceFacts(sql, kept);
