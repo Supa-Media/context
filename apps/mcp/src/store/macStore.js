@@ -64,6 +64,19 @@ export function macStore(mac, { actor }) {
       }
     },
 
+    /** The computer's own earlier saves. It tells them to nobody but its owner. */
+    async noteVersions(key) {
+      const node = await asked(() => mac.find(key));
+      if (node?.kind !== "note") return null;
+      const saves = await asked(() => mac.ask({ op: "versions", id: node.id }));
+      return {
+        versions: saves.map(({ version, at, lines, characters }) => ({
+          etag: etagOf({ id: node.id, version }), at, lines, characters, current: version === node.version,
+          read: async () => (await asked(() => mac.ask({ op: "versions", id: node.id, revision: version }))).markdown,
+        })),
+      };
+    },
+
     async delete(key) {
       if (!isPlumbing(key)) throw new Error("nothing is deleted on a computer from here");
     },

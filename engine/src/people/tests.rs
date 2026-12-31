@@ -177,6 +177,7 @@ fn a_viewer_changes_nothing_and_an_editor_only_what_is_open_to_them() {
     assert_eq!(code(w.ask(&editor, closed)), "not_found");
     for unknown in [
         json!({"op":"history","id":"open"}),
+        json!({"op":"versions","id":"open"}),
         json!({"op":"delete","id":"open","expected":1}),
         json!({"op":"reindex"}),
         json!({"op":"list","role":"owner"}),

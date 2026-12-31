@@ -16,10 +16,10 @@ import type { LocalNotes, LocalNotesReply } from "@context/desktop-bridge";
 /** What one person may open, by id, as the workspace object sends it (`apps/mcp/src/workspaceStore/macPeople.js`). */
 export interface Rules { root?: [number, string]; set: Record<string, [number, string]> }
 
-type Command = { op?: string; path?: string; id?: string; expected?: number; parent?: string | null; name: string; kind: Row["kind"]; private?: boolean; markdown?: string; text?: string; folder?: string; hash?: string; size?: number; at?: number; data?: string; attachment?: string; brief?: boolean; ids?: string[]; sort?: string | null; inside?: boolean; icon?: string | null; document?: string; from?: number; etag?: string; record?: string };
+type Command = { op?: string; path?: string; id?: string; expected?: number; parent?: string | null; name: string; kind: Row["kind"]; private?: boolean; markdown?: string; text?: string; folder?: string; hash?: string; size?: number; at?: number; data?: string; attachment?: string; brief?: boolean; revision?: number; ids?: string[]; sort?: string | null; inside?: boolean; icon?: string | null; document?: string; from?: number; etag?: string; record?: string };
 /** One piece of a file, as the engine cuts them. */
 const PIECE = 512 * 1024;
-interface Row { id: string; parent: string | null; name: string; kind: "note" | "folder" | "file"; version: number; private: boolean; markdown: string; hash?: string; placed?: string | null; order?: number; sort?: string | null; icon?: string | null; together?: { from: number; document: string; etag: string; record: string; words: string } }
+interface Row { id: string; parent: string | null; name: string; kind: "note" | "folder" | "file"; version: number; private: boolean; markdown: string; hash?: string; placed?: string | null; saves?: string[]; order?: number; sort?: string | null; icon?: string | null; together?: { from: number; document: string; etag: string; record: string; words: string } }
 
 export interface FakeMac {
   localNotes: LocalNotes;
@@ -143,7 +143,16 @@ function inMemory() {
         rows.set(made.id, made);
         return { ok: true, value: node(made) };
       }
+      case "versions": {
+        const saves = [...(row!.saves ?? []), row!.markdown].map((markdown, at) => ({ version: at + 1, at: null, markdown }));
+        if (command.revision !== undefined) {
+          const one = saves[command.revision - 1];
+          return one === undefined ? no(404) : { ok: true, value: one };
+        }
+        return { ok: true, value: saves.reverse().map(({ markdown, ...save }) => ({ ...save, lines: markdown.split("\n").filter((line) => line.trim() !== "").length, characters: markdown.length })) };
+      }
       case "save":
+        row!.saves = [...(row!.saves ?? []), row!.markdown];
         row!.markdown = command.markdown ?? "";
         row!.version += 1;
         return { ok: true, value: { version: row!.version } };

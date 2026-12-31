@@ -106,6 +106,11 @@ pub enum Command {
     History {
         id: String,
     },
+    /// The newest saves of a note, or the words of one of them.
+    Versions {
+        id: String,
+        revision: Option<i64>,
+    },
     Restore {
         id: String,
         expected: i64,
@@ -234,6 +239,7 @@ impl Engine {
             tx.execute_batch("PRAGMA user_version=2;")?;
         }
         looks::init(&tx)?;
+        versions::init(&tx)?;
         tx.commit()?;
         Ok(Self {
             db,
@@ -252,9 +258,11 @@ impl Engine {
                 | Query { .. }
                 | FileRead { .. }
                 | TogetherRead { .. }
+                | Versions { .. }
                 | Looks
         );
-        if role == Role::Guest && !read {
+        // What a note once said may be from before it was opened to anybody else.
+        if role == Role::Guest && (!read || matches!(command, Versions { .. })) {
             return Err(Error::Forbidden);
         }
         if self.still && !(read || matches!(command, History { .. })) {
@@ -428,6 +436,10 @@ impl Engine {
                     .collect::<rusqlite::Result<Vec<_>>>()?;
                 json!(revisions)
             }
+            Versions { id, revision } => {
+                note(db, &id)?;
+                versions::read(db, &id, revision)?
+            }
             Query {
                 text,
                 properties,
@@ -520,6 +532,7 @@ fn edit(
     Ok(json!(n))
 }
 mod snapshot;
+mod versions;
 
 #[cfg(feature = "parity")]
 pub mod compat;

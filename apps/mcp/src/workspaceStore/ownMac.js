@@ -49,6 +49,7 @@ export function validOwnCommand(command) {
     case "find": return only("path") && words(path) && path.length > 0 && path.length <= 4096;
     case "read":
     case "history": return only("id") && nodeId(id);
+    case "versions": return only("id", "revision") && nodeId(id) && (command.revision === undefined || (Number.isSafeInteger(command.revision) && command.revision > 0));
     case "query": return only("text", "folder") && (text === undefined || (words(text) && text.length <= 1000)) && (folder === undefined || nodeId(folder));
     case "create": return only("parent", "name", "kind", "private", "markdown") && under && nodeId(name) &&
       (command.private === undefined || typeof command.private === "boolean") &&
@@ -77,7 +78,7 @@ export function validOwnCommand(command) {
 
 /** Somebody else's: an owner's own but for a note's history, and a Delete that finds the trash itself. */
 export function validPersonCommand(command) {
-  if (command?.op !== "trash") return command?.op !== "history" && validOwnCommand(command);
+  if (command?.op !== "trash") return !["history", "versions"].includes(command?.op) && validOwnCommand(command);
   const { id, expected } = command;
   return Object.keys(command).length === 3 && nodeId(id) && Number.isSafeInteger(expected) && expected > 0;
 }

@@ -4,7 +4,8 @@
  * 64-line note to 13 lines and nothing could show what it had said).
  *
  * The versions are the ones the note's editing history already keeps (`@context/collaboration` `noteVersions`): its
- * last saves, rebuilt from the markers its state keeps. Nothing new is stored.
+ * last saves, rebuilt from the markers its state keeps. Nothing new is stored. A store that keeps its own (a computer,
+ * `store/macStore.js`) lists them through `store.noteVersions`: each with its length, and its text once it is asked for.
  *
  * Who may do what is decided exactly as for the note itself: every call reads the note through `toolReadNote` first,
  * so a note this caller may not see is "not found" in the same words, and a restore is a save through `toolWriteNote`,
@@ -34,14 +35,17 @@ async function versionsFor(store, scope, rules, overrides, path) {
     return { error: toolError("this note's versions cannot be read here: an encrypted note is read and restored in the app.") };
   }
   if (/^kind: drawing$/m.test(header)) return { error: toolError("a drawing's versions are not read here: open it in the app.") };
-  if (!collaborationSupported(store)) return { error: toolError(NONE) };
-  const found = await noteVersions(store, opened.path ?? path).catch(() => null);
+  if (!store.noteVersions && !collaborationSupported(store)) return { error: toolError(NONE) };
+  const found = store.noteVersions ? await store.noteVersions(opened.path ?? path) : await noteVersions(store, opened.path ?? path).catch(() => null);
   if (!found || found.versions.length === 0) return { error: toolError(NONE) };
   return { read, opened, current: /^etag: (\S+)$/m.exec(header)?.[1], versions: found.versions };
 }
 
 const lineCount = (text) => text.split("\n").filter((line) => line.trim() !== "").length;
 const when = (at) => (Number.isFinite(at) ? new Date(at).toISOString().replace(/\.\d{3}Z$/, "Z") : "time not kept");
+
+const sized = (version) => ({ lines: version.lines ?? lineCount(version.text), characters: version.characters ?? version.text.length });
+const withText = async (version) => (typeof version?.text === "string" || !version ? version : { ...version, text: await version.read() });
 
 function byEtag(versions, etag) {
   const wanted = typeof etag === "string" ? etag.trim().replace(/;part(?:#[0-9a-f]{8})?$/, "").replace(/^@[^:]+:/, "") : "";
@@ -53,7 +57,7 @@ export async function toolListNoteVersions(store, scope, rules, overrides, args)
   const found = await versionsFor(store, scope, rules, overrides, args.path);
   if (found.error) return found.error;
   const lines = found.versions.map(
-    (version) => `- ${version.etag} · ${when(version.at)} · ${lineCount(version.text)} lines · ${version.text.length} characters${version.current ? " · current" : ""}`,
+    (version) => `- ${version.etag} · ${when(version.at)} · ${sized(version).lines} lines · ${sized(version).characters} characters${version.current ? " · current" : ""}`,
   );
   return toolText(
     [
@@ -71,7 +75,7 @@ export async function toolListNoteVersions(store, scope, rules, overrides, args)
 export async function toolReadNoteVersion(store, scope, rules, overrides, args) {
   const found = await versionsFor(store, scope, rules, overrides, args.path);
   if (found.error) return found.error;
-  const version = byEtag(found.versions, args.version);
+  const version = await withText(byEtag(found.versions, args.version));
   if (!version) return toolError("no such version of this note: list them with versions: true and copy one's etag.");
   return toolText(
     [
@@ -117,7 +121,7 @@ export async function toolRestoreNoteVersion(store, scope, rules, overrides, arg
   if (args.content !== undefined || args.section !== undefined || args.edits !== undefined) return toolError("restore takes only path: leave content, section and edits out.");
   const found = await versionsFor(store, scope, rules, overrides, args.path);
   if (found.error) return found.error;
-  const version = byEtag(found.versions, args.restore);
+  const version = await withText(byEtag(found.versions, args.restore));
   if (!version) return toolError("no such version of this note: list them with read_note { path, versions: true } and copy one's etag.");
   if (version.current) return toolError("that is the note's current version: nothing to restore.");
   const content = restoredText(version.text, found.opened.text);

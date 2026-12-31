@@ -52,7 +52,7 @@ pub fn undated(db: &Connection) -> Result<()> {
         "UPDATE looks SET made=NULL,saved=NULL WHERE made IS NOT NULL OR saved IS NOT NULL",
         [],
     )?;
-    Ok(())
+    crate::versions::undated(db)
 }
 
 /// One opened only to be read may be from before any of this was kept.

@@ -433,6 +433,7 @@ impl Device {
             | Command::Icon { .. }
             | Command::Looks
             | Command::History { .. }
+            | Command::Versions { .. }
             | Command::TogetherRead { .. }
             | Command::TogetherSave { .. }
             | Command::FileRead { .. }
