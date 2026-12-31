@@ -1,6 +1,21 @@
 {
   "actions": {},
-  "folders": {},
+  "folders": {
+    "projects": {
+      "columns": {
+        "id": {
+          "text": true,
+          "filter": true
+        },
+        "status": {
+          "text": true
+        },
+        "title": {
+          "text": true
+        }
+      }
+    }
+  },
   "indexes": {
     "meetings.notes": {
       "columns": {
