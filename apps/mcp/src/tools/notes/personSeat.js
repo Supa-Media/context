@@ -39,7 +39,7 @@ const { seatOn } = mailRoles;
 export const SEAT_FIELDS = Object.freeze(["delegate", "dead_letter"]);
 /**
  * Flag `mcp.orient-batched-reads`: one orient call reads bot cards and the assistants' cards once, looks up area
- * owners' seats a few at a time, and hands over stale lifecycle sheets in one lookup (`projects/lifecycleSweep.js`).
+ * owners' seats a few at a time, and hands over stale lifecycle sheets in one lookup (`apps/unreadSheets.js`).
  * Production, run 51229616254 (2026-12-23): `obj:ws.rows.lookup` p50 8.5 s in 27% of orient calls and area seats
  * p50 2.3 s in 19%, each from reads made one after another.
  */

@@ -73,6 +73,39 @@ test("Projects takes nothing from inside the gateway but what apps are handed", 
   assert.deepEqual([...new Set(taken)].sort(), []);
 });
 
+// Why each file is in Projects' gateway folder. All of them hand something of the gateway's to `packages/projects`, or
+// name that for a list in `apps/bindings/`; a rule goes in the package, and what any app could use goes in `apps/`. A
+// new file needs its reason here.
+const WIRING = {
+  "actions/create.js": "hands open_project the caller's notes",
+  "actions/number.js": "hands project_ids the caller's notes and the owner's passes",
+  "actions/seatCheck.js": "hands seat_check the caller's notes, the seat and the approval record",
+  "appTools.js": "names the app's tools for the catalog",
+  "assigneeInbox.js": "asks the object which names no mail reaches",
+  "copyHooks.js": "hands a copy's notes to numbering",
+  "decisionWriteback.js": "hands an approval's step the session's notes",
+  "editHooks.js": "hands an app or tool save to what follows it",
+  "folderMail.js": "names the app's mail for the list in bindings/mail.js",
+  "handlers.js": "names the tools' handlers, apart from their schemas",
+  "lifecycleOnCreate.js": "hands a new project's lifecycle the store's notes",
+  "noteFacts.js": "names what the gateway's tools ask, over the caller's access",
+  "objectRules.js": "lets the gateway's tests reach the package's object part",
+  "planningClose.js": "hands planning close the saver's session",
+  "projectAsks.js": "names the object part for bindings/asks.js",
+  "projectFacts.js": "names the object part for bindings/facts.js",
+  "projectIds.js": "hands numbering the store's notes",
+  "projectObject.js": "names the object part for bindings/object.js",
+  "queryAdapter.js": "hands the folder diagnosis the test for a sealed note",
+  "rules.js": "lets the gateway's tests reach the package's rules",
+  "saveHooks.js": "binds the save's stages to the writer",
+  "sheetFolders.js": "hands the folder question the store's notes",
+  "workspace.js": "names the object's answers for the package",
+};
+
+test("every file in Projects' gateway folder says why it is there", () => {
+  assert.deepEqual(files.filter((name) => name.startsWith("projects/")).map((name) => name.slice("projects/".length)).sort(), Object.keys(WIRING).sort());
+});
+
 // The workspace object holds nothing about projects: what Projects does inside it is `packages/projects/object/`.
 test("the workspace object holds none of Projects' files and reads none", () => {
   assert.ok(files.includes("projects/projectObject.js"));

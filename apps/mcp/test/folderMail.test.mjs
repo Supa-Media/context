@@ -13,9 +13,9 @@ import { folderMail } from "../src/apps/folderMail.js";
 import { projectFolderMail } from "../src/projects/folderMail.js";
 import { areaOfMailNote, botOfArea } from "../src/workspaceStore/botMail.js";
 
-const bots = { cardOfMail: (name) => (name === "ledger" ? {} : null), mailOf: (name) => name.toLowerCase(), seatOf: () => "helper" };
+const bots = { cardOfMail: (name) => (["ledger", "notetaker"].includes(name) ? {} : null), mailOf: (name) => name.toLowerCase(), seatOf: () => "helper" };
 const props = (properties) => JSON.stringify({ properties });
-const meetings = { id: "meetings", folderOf: (path) => /^(meetings\/[^/]+)\/thread\.md$/.exec(path)?.[1] ?? null, holder: ({ meeting }) => (meeting ? "Notetaker" : undefined) };
+const meetings = { id: "meetings", folderOf: (path) => /^(meetings\/[^/]+)\/thread\.md$/.exec(path)?.[1] ?? null, heardBy: ({ meeting }) => (meeting ? "@ben, Notetaker" : undefined) };
 
 test("a project's mail is its folder's, answered by the first bot its owner line names", () => {
   assert.equal(areaOfMailNote("projects/launch/mail.md"), "projects/launch");

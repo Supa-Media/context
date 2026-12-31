@@ -22,7 +22,8 @@ import { SHEETS_INDEX } from "../src/workspaceStore/rows.js";
 import { botInbox, BOT_INBOX_KEPT_MS, MAX_PER_BOT } from "../src/workspaceStore/botInbox.js";
 import { askStates, LOOP_LIMIT_MS, withAskStates } from "../src/workspaceStore/askStates.js";
 import { botCheckAnswer } from "../src/orient/botCheck.js";
-import { sweepLifecycles } from "../src/projects/lifecycleSweep.js";
+import { handOverUnread } from "../src/apps/unreadSheets.js";
+import { unreadLifecycles } from "../src/projects/rules.js";
 import { pinnedWords } from "../src/tools/notes/mailClose.js";
 import { noCard } from "./cardRead.mjs";
 
@@ -208,7 +209,7 @@ test("launch: every open step gets its row, and a check-in's sweep hands over th
     get: async (path) => (files.has(path) ? { text: async () => files.get(path) } : null),
     objectBots: { lifecycleStale: async () => watch.stale(), lifecycleSaved: async (path, text) => watch.saved({ path, text }) },
   };
-  assert.equal(await sweepLifecycles(store), 1);
+  assert.equal(await handOverUnread(store, unreadLifecycles), 1);
   assert.deepEqual(keys(inbox.check("workhorse")), ["lifecycle:brief"]);
   assert.deepEqual(watch.stale(), [], "read once, until its etag moves");
 });

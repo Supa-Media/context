@@ -25,6 +25,12 @@ to do with projects.
   folder query asks `apps/bindings/query.js`. With no app there, an id is not
   found and the rest treat the note as any other. An app answers with words
   and paths, never access: the tool still opens the note under its own checks.
+- **An app's gateway folder only passes calls through.** Projects' folder imports
+  nothing from the gateway but `apps/`, and each of its files has its reason in
+  `appFolders.test.mjs`: a new one fails until it has one. A rule goes in the
+  package. What any app could use goes in `apps/`, and the app declares its part:
+  which sheets its object has not read (`apps/unreadSheets.js`), and which line of
+  a folder's front matter says who hears its mail (`apps/folderMail.js`).
 - **A read only an app's screens need is declared, not routed.** The app's
   manifest names it (`agent` in place of `mcp`) with the tool call that gives
   an agent the same answer, and `POST /files/app-action` serves every such
@@ -124,7 +130,8 @@ whether only a save of the note moves it on. No rule and no age closes one.
 
 **Mail inside an app's own folder** is listed in `apps/bindings/mail.js`
 (contract: `apps/folderMail.js`): which note holds it and who answers it, for
-Projects `mail.md` and the first bot its `owner:` names. The thread list still
+Projects `mail.md` and its `owner:` line. That the first bot named there with a
+card hears it is Context's rule, the same for every app. The thread list still
 calls the folder a thread belongs to its `project`, which is that API's word.
 
 **What bot runs used** (`runUse.js`) is Bots': a run names what it is for, and

@@ -66,7 +66,7 @@ export async function runNoteQuery(store, scope, rawFolder, input, privacy, name
       const rows = result.page?.rows;
       if (!Array.isArray(rows) || rows.some(r => !r.noteId || approved.get(r.path)?.noteId !== r.noteId)) return unavailable;
       if (pass || !extension || !result.missing?.length || typeof store.get !== "function") return result.page;
-      const projections = await extension.projections(store, approved, rows, result.missing);
+      const projections = await extension.projections((path) => store.get(path), approved, rows, result.missing);
       if (projections === null) return unavailable;
       if (!projections.length) return result.page;
       // Recheck the manifest stamp and visibility. Enrichment may shrink
