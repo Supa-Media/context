@@ -276,7 +276,9 @@ that needs one of those objects asks Tex's Worker over `TEXTING`. Binding them
 again breaks the first deploy of every preview whose Tex shares its namespace
 (Cloudflare refuses a class that is not there);
 `packages/sandbox/src/config.test.mjs` fails. Staging's and production's
-bindings are unchanged.
+bindings are unchanged. Since 2026-12-30 one file reads `TEX_CHAT`: a group chat's
+store handed to its Tex object (`apps/mcp/src/texStore/handOut.js`). Without the
+binding it refuses, so a preview's chats stay in the gateway's own store.
 
 **One new preview at a time adds namespaces (2026-12-24).** A count holds
 nothing: that morning two new previews each read the same 41 free within a

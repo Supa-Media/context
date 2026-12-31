@@ -917,8 +917,8 @@ class_name = "LiveTicket"
 name = "GMAIL_PUSH_MAILBOX"
 class_name = "GmailPushMailbox"
 
-# Not bound here: Tex's chat and job objects (TEX_CHAT, TEX_JOB). They are the preview's Tex Worker's own, no code in
-# this gateway reads them, and a binding by class name would make that Worker keep a Durable Object namespace for each
+# Not bound here: Tex's chat and job objects (TEX_CHAT, TEX_JOB). They are the preview's Tex Worker's own, the one
+# reader here (texStore/handOut.js) refuses without them, and a binding by class name would make that Worker keep a Durable Object namespace for each
 # (the account allows 500; packages/sandbox/src/config.mjs `stripTexObjects`).
 [[env.preview.durable_objects.bindings]]
 name = "SEARCH_QUALITY_KEY"
