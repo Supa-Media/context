@@ -39,6 +39,12 @@ at a time: a page is finished when its old files are deleted. A new page may use
 the rules in `screens/logic` and never a file in `screens/old`. "Next action" and
 "Project controller" (`Checks.tsx`) were the first.
 
+A rebuilt page is drawn in place of its old one only for whoever has
+`projects.rebuilt-pages` on, staff first (`appHost/eitherPage.tsx`). It has to
+draw, open and read what the old one does; `panelRebuilt.test.ts` compares the
+two element for element. The switch lives a week, so a page goes to everyone, and
+its old files go, within it.
+
 - **Three parts, not one object.** The console's reads need Projects' query
   before any screen is drawn. One object would make every read import every
   screen, and the screens import the reads, so the modules would load in a loop.

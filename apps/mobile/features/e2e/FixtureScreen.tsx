@@ -166,6 +166,8 @@ export interface FixtureParams {
   slow?: string | string[];
   /** `screen=projects`: `1` draws the Projects page redesign mock (`projectsLook.ts`). */
   redesign?: string | string[];
+  /** `screen=projects`: `1` draws the pages rebuilt inside the Projects app, in place of their old versions. */
+  rebuilt?: string | string[];
   /** `screen=projects` with `redesign=1`: `1` gives it an org chart, so its views are Leads, Areas and Board. */
   leads?: string | string[];
   /** `screen=projects`: `1` draws the project panel's Comments over the Harbor refit's threads (`projects.comments`). */
@@ -244,6 +246,7 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
         member={first(params.role) === "member"}
         slowBodies={Number.isFinite(slow) ? slow : 0}
         redesign={first(params.redesign) === "1"}
+        rebuilt={first(params.rebuilt) === "1"}
         leads={first(params.leads) === "1"}
         comments={first(params.comments) === "1"}
         lifecycle={first(params.lifecycle) === "1"}

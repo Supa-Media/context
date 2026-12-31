@@ -65,6 +65,7 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
  *   },
  */
 const FLAGS = Object.freeze({
+  "projects.rebuilt-pages": { label: "Rebuilt Projects pages", description: "Draws each Projects page that has been rebuilt inside the Projects app in place of its old version. They look and work the same; off returns to the old version.", added: "2026-12-31", expires: "2027-01-07", defaultOn: false, staff: true },
   "bots.shared-harness": { guarded: true, label: "Bot harness on shared logins", description: "A bot that only uses its environment's shared logins can test and change its main provider (Claude, Codex, Google) in Setup, behind the off rollback flag. Off returns Setup to today's own-sign-in path.", added: "2026-12-30", expires: "2027-01-06", defaultOn: false },
   "mobile.small-page-fixes": { label: "Small page fixes", description: "Show the empty Mail message and align the Notes and welcome card layouts. Off returns to the previous layouts.", added: "2026-12-26", expires: "2027-01-02", defaultOn: false },
   // Kept until staff can read its console setting (2026-12-24, SUPA-369); then launched or removed.

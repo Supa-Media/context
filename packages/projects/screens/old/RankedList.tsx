@@ -45,7 +45,6 @@ import {
   type Anchor,
   type Colors,
   type Sorted,
-  type StatusTone,
 } from "@context/sdk/screens";
 import {
   areaLabelOf,
@@ -70,8 +69,8 @@ import { useDerivedProjectItems } from "../logic/useDerivedProjectItems";
 import { planGroupDrop, runGroupDrop } from "../logic/dropPlans";
 import { prUrl, type PrWritten } from "../logic/prState";
 import { COLUMNS, MID_NAME_MIN, RANKED_COLUMNS, RankedLinks, RankedTrail, type ListDensity } from "./RankedTrail";
-import { useCardLifecycle, type CardLifecycle } from "../logic/cardLifecycle";
-import { cardStatus } from "../logic/cardStatus";
+import { useCardLifecycle } from "../logic/cardLifecycle";
+import { healthWordsOf } from "../logic/healthWords";
 
 /** Under this many pixels a page is narrow: a phone's List, and a row's panel opens in place of it. */
 export const NARROW_BELOW = 880;
@@ -386,27 +385,6 @@ export function sortedItems(items: readonly FolderItem[], sorted: Sorted | null,
     if (x === null || y === null) return x === y ? 0 : x === null ? 1 : -1;
     return way * (typeof x === "string" && typeof y === "string" ? x.localeCompare(y) : Number(x) - Number(y));
   });
-}
-
-const HEALTH_TONE: Record<ReturnType<typeof healthOf>["tone"], StatusTone> = { ok: "track", warn: "waiting", crit: "blocked" };
-
-/**
- * A row's health words, the Board card's (`cardStatus`, from the project's own lifecycle; a folder's copy above it says
- * Not started). With no lifecycle source to read, today's `healthOf` words in the same tones. A done project says Done.
- */
-export function healthWordsOf(
-  item: FolderItem,
-  now: number,
-  done: boolean,
-  lifecycleSource: FolderListSource | undefined,
-  lifecycle: CardLifecycle | null,
-): { tone: StatusTone; words: string } {
-  if (done) return { tone: "done", words: "Done" };
-  if (lifecycleSource === undefined) {
-    const health = healthOf(item, now);
-    return { tone: HEALTH_TONE[health.tone], words: health.label };
-  }
-  return cardStatus(lifecycle?.own === true ? lifecycle.steps : null, done);
 }
 
 /** The write a field change makes for a group: its status word, its owner, or its area folder; null to clear. */

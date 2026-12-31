@@ -11,7 +11,7 @@ import { useCardLifecycle } from "../logic/cardLifecycle";
 import { threadsOf } from "../logic/projectFilters";
 import { isProjectId } from "../logic/projectIds";
 import { prRefsOf, prUrl, usePrStates, type PrInfo, type PrState } from "../logic/prState";
-import { healthWordsOf } from "./RankedList";
+import { healthWordsOf } from "../logic/healthWords";
 import { sheetPrsOf, useSheetIndex, withLinePrs } from "../logic/sheetPrs";
 
 const textOf = (properties: FolderItem["properties"], key: string): string => {
