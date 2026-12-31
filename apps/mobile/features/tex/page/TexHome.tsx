@@ -47,6 +47,7 @@ export function TexHome({
   overview,
   pickChat,
   openNote,
+  openFiles,
 }: ViewProps & { overview: Overview; pickChat: (chatKey: string) => void }) {
   const wide = useWide();
   const now = useNow();
@@ -163,6 +164,7 @@ export function TexHome({
           <ListRow title="Advisor" sub={advisorLine(overview.behind.advisor)} onPress={() => go({ view: "advisor" })} testID="tex-behind-advisor" />
           <ListRow title="Email check" sub={mailcheckLine(overview.behind.mailcheck)} onPress={() => go({ view: "mailcheck" })} testID="tex-behind-mailcheck" />
           <ListRow title="What Tex sees" sub="The chat as Tex reads it on the next text" onPress={() => go({ view: "sees" })} testID="tex-behind-sees" />
+          {openFiles ? <ListRow title="Files" sub="Everything Tex keeps for you, by folder" onPress={openFiles} testID="tex-behind-files" /> : null}
         </ListBox>
       </View>
     </>

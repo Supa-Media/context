@@ -150,7 +150,15 @@ export interface BuildTreeOptions {
   workspaceSort?: ListingSort | null;
   /** The workspace's first folders are being written, so an empty root says nothing rather than "Empty". */
   settingUp?: boolean;
+  /** A person's own workspace: their Tex's folder is on the Tex page, not among the files (`TEX_FOLDER`). */
+  personal?: boolean;
 }
+
+/**
+ * Where a person's Tex keeps its notes. It is not a folder of theirs in the file list (decided by Dev2, 2026-12-31:
+ * "move the folder out"): the Tex page opens it, and search, links and Download as folders still reach every note.
+ */
+export const TEX_FOLDER = "tex";
 
 /**
  * The entries of one folder (`parent`), in the order the tree draws them
@@ -277,7 +285,7 @@ export function buildTreeRows(options: BuildTreeOptions): TreeRow[] {
       sort: listingSortOf(listing, options.workspaceSort ?? null),
       parent: folder,
       keep: options.selectedPath,
-    });
+    }).filter((entry) => !(options.personal === true && entry.kind === "folder" && entry.path === TEX_FOLDER));
     if (entries.length === 0) {
       if (folder === "" && options.settingUp === true) return;
       rows.push({

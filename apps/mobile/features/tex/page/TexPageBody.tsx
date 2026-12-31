@@ -47,6 +47,8 @@ export interface ViewProps {
   history?: HistoryChoice;
   /** A note opened in the app, as a page Tex made is; omitted where there is no app to open it in. */
   openNote?: (context: string, path: string) => void;
+  /** The folder everything Tex keeps is in, opened in the app. The person's own chat only. */
+  openFiles?: () => void;
 }
 
 /**
@@ -63,6 +65,7 @@ export function TexPageBody({
   openComputer,
   exit,
   openNote,
+  openFiles,
   now,
   wide: forceWide,
 }: {
@@ -79,6 +82,7 @@ export function TexPageBody({
    */
   exit?: () => void;
   openNote?: (context: string, path: string) => void;
+  openFiles?: () => void;
   now?: () => number;
   /** Overrides the measured width (the screenshot pass, where jsdom never lays out). */
   wide?: boolean;
@@ -97,6 +101,7 @@ export function TexPageBody({
     ...(place.machine ? { machine: place.machine } : {}),
     ...(place.history ? { history: place.history } : {}),
     ...(openNote ? { openNote } : {}),
+    ...(openFiles && place.chat === "me" ? { openFiles } : {}),
   };
   const home = () => go({ chat: place.chat });
 

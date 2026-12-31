@@ -135,6 +135,7 @@ export function Explorer({
     onOverlayChange,
     pickProp,
     onPickChange,
+    personal,
     activity,
     agents,
     frame,

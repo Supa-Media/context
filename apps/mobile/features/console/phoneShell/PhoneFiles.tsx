@@ -18,12 +18,15 @@ import { SwitcherMenu } from "../SwitcherMenu";
  */
 export function PhoneFiles({
   files,
+  personal,
   open,
   onSearch,
   onOpened,
   switcherProps,
 }: {
   files: FileBrowser;
+  /** The open workspace is the person's own. */
+  personal?: boolean;
   /** Whether it is on screen; it stays drawn while it is not. */
   open: boolean;
   onSearch: () => void;
@@ -48,7 +51,7 @@ export function PhoneFiles({
   }, [open, files]);
 
   const titles = useChatHomeTitles();
-  const rows = useMemo(() => withChatHomeTitles(relabelled(buildTreeRows({ listings, expanded, selectedPath }), titleEdit), titles), [listings, expanded, selectedPath, titleEdit, titles]);
+  const rows = useMemo(() => withChatHomeTitles(relabelled(buildTreeRows({ listings, expanded, selectedPath, personal }), titleEdit), titles), [personal, listings, expanded, selectedPath, titleEdit, titles]);
   const press = (row: TreeRow) => {
     const tap = treeRowTap(row);
     if (tap === "toggle") files.toggleFolder(row.path);
