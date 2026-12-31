@@ -32,10 +32,10 @@ jest.mock("../features/agent/useConsoleGrant", () => ({
 
 import { act } from "react";
 import { engineLinesOf } from "@context/shared/src/texContract/engineChoice.cjs";
-import type { RunComputer } from "../features/console/files/folderPage/areas/botComputers";
-import { answeringNow, answersEdit, answersOf, STILL_IN_CLOUD, backupWords, placeChoices, placeWords, waitsNow, type AnswersPatch, type OwnComputer } from "../features/console/files/folderPage/areas/botAnswers";
-import { pullLink, workFact, workItemsOf, workStatus, workSummary, type WorkAct } from "../features/console/files/folderPage/areas/botWork";
-import { botRunIOOver, type BotRunIO } from "../features/console/files/folderPage/areas/useBotRunIO";
+import type { RunComputer } from "../features/console/files/folderPage/bots/botComputers";
+import { answeringNow, answersEdit, answersOf, STILL_IN_CLOUD, backupWords, placeChoices, placeWords, waitsNow, type AnswersPatch, type OwnComputer } from "../features/console/files/folderPage/bots/botAnswers";
+import { pullLink, workFact, workItemsOf, workStatus, workSummary, type WorkAct } from "../features/console/files/folderPage/bots/botWork";
+import { botRunIOOver, type BotRunIO } from "../features/console/files/folderPage/bots/useBotRunIO";
 import { CARD, fakeIO, panel, status } from "./botRunner/fixtures";
 import { all, one, press, strip, type } from "./projectPage/fixtures";
 

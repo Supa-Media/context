@@ -1,9 +1,9 @@
 import { ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
 import type { RunSettings } from "@context/shared/src/botRunner.cjs";
-import { BotRunRows } from "../console/files/folderPage/areas/BotRunRows";
-import type { BotRunIO } from "../console/files/folderPage/areas/useBotRunIO";
-import type { FreshControl } from "../console/files/folderPage/areas/WorkspaceRow";
-import type { RunKey } from "../console/files/folderPage/areas/runSetup";
+import { BotRunRows } from "../console/files/folderPage/bots/BotRunRows";
+import type { BotRunIO } from "../console/files/folderPage/bots/useBotRunIO";
+import type { FreshControl } from "../console/files/folderPage/bots/WorkspaceRow";
+import type { RunKey } from "../console/files/folderPage/bots/runSetup";
 import { Text } from "../design/components/Text";
 import { useColors } from "../design/theme";
 

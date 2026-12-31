@@ -18,8 +18,8 @@ import { isNotePath } from "@context/shared/src/fileKinds.cjs";
 import type { ListNote, PropertyValue } from "../../listBlock/model";
 import { botOwnerLine, botShownName, cardMailName, cardOwner, findBotCard } from "@context/shared/src/botFolders.cjs";
 import { backupOf, runtimeLabel } from "@context/shared/src/botPresence.cjs";
-import { areaTitle, areaTree, botCardsIn, botsFolder, botsFolderOfBot, cardOf, cardSlug, isBotCardPath, type AreaNode, type Card } from "./seat";
-import { senderOf } from "./areaMail";
+import { areaTitle, areaTree, botCardsIn, botsFolder, botsFolderOfBot, cardOf, cardSlug, isBotCardPath, type AreaNode, type Card } from "../areas/seat";
+import { senderOf } from "../areas/areaMail";
 import type { RunSettings } from "@context/shared/src/botRunner.cjs";
 import { environmentOfCard, runOfCard } from "./runSetup";
 

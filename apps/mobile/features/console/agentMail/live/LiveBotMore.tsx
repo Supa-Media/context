@@ -1,5 +1,5 @@
 /**
- * The rest of a bot's settings in Agent Mail: the Bots page's own rows (`areas/BotMore.tsx`). It is mounted only once
+ * The rest of a bot's settings in Agent Mail: the Bots page's own rows (`bots/BotMore.tsx`). It is mounted only once
  * More settings is open, and reads then what the chat never needs: the areas, their routines and how those ran.
  */
 
@@ -7,13 +7,13 @@ import type { Id } from "@context/convex/_generated/dataModel";
 import { useMemo } from "react";
 import { StyleSheet, View } from "react-native";
 import { Loading } from "../../../design/components/Loading";
-import { BotMore } from "../../files/folderPage/areas/BotMore";
-import { BotLookupsScope, botLookups } from "../../files/folderPage/areas/botHealth";
-import { botsOf, conversationsOf, mailOfBot, withHooks, type Bot } from "../../files/folderPage/areas/bots";
-import type { HookRow } from "../../files/folderPage/areas/PanelBotHook";
+import { BotMore } from "../../files/folderPage/bots/BotMore";
+import { BotLookupsScope, botLookups } from "../../files/folderPage/bots/botHealth";
+import { botsOf, conversationsOf, mailOfBot, withHooks, type Bot } from "../../files/folderPage/bots/bots";
+import type { HookRow } from "../../files/folderPage/bots/PanelBotHook";
 import { useAreaRoutineState } from "../../files/folderPage/areas/useAreaRoutineState";
-import { useNotesIn } from "../../files/folderPage/areas/useNotesIn";
-import { useThreads } from "../../files/folderPage/areas/useThreads";
+import { useNotesIn } from "../../files/folderPage/bots/useNotesIn";
+import { useThreads } from "../../files/folderPage/bots/useThreads";
 import type { PropertyChanges } from "../../files/folderPage/useFolderPage";
 import type { FolderListSource, ListNote } from "../../files/listBlock/model";
 import { useWriteNote } from "../../files/useWriteNote";

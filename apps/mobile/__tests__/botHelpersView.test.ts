@@ -34,8 +34,8 @@ jest.mock("../features/agent/useConsoleGrant", () => ({
 import type { ListNote } from "../features/console/files/listBlock/model";
 import type { FolderListing } from "../features/console/files/types";
 import { forgetViews } from "../features/console/files/folderPage/viewMemory";
-import { resetRefreshes } from "../features/console/files/folderPage/areas/refreshBot";
-import { endedLine, helpersOf, liveLine, statusWords } from "../features/console/files/folderPage/areas/botHelpers";
+import { resetRefreshes } from "../features/console/files/folderPage/bots/refreshBot";
+import { endedLine, helpersOf, liveLine, statusWords } from "../features/console/files/folderPage/bots/botHelpers";
 import { helperOfBot, helperParts, helperWords } from "../features/console/faces/helperName";
 import { nameOf } from "../features/console/mailPage/model";
 import { all, entry, host, mount, one, press, strip, unmountAll, windowOf } from "./projectPage/fixtures";

@@ -19,7 +19,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { FolderListSource, ListNote } from "../../listBlock/model";
 import { cachedFolder, readFolder } from "../pageCache";
 import { isReadCancelled } from "../../folderReadQueue";
-import { botsFolder, isBotCardPath, legacyBotsFolder, peopleFolder } from "./seat";
+import { botsFolder, isBotCardPath, legacyBotsFolder, peopleFolder } from "../areas/seat";
 
 const NONE: readonly ListNote[] = [];
 

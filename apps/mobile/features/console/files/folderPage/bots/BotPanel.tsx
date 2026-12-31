@@ -30,7 +30,7 @@ import { AppChecks } from "../appHost/AppChecks";
 import type { FolderListSource, ListNote } from "../../listBlock/model";
 import type { PropertyChanges } from "../useFolderPage";
 import { OwnerFace, type Face } from "../Glyphs";
-import type { Thread } from "./areaMail";
+import type { Thread } from "../areas/areaMail";
 import { botMailNote, mailOfBot, type Bot, type Conversation } from "./bots";
 import { setupPromptOf } from "./BotSetup";
 import { BotMore } from "./BotMore";

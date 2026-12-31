@@ -8,7 +8,7 @@
 
 import { describe, expect, test } from "@jest/globals";
 import { botsFolder, botsFolderOfBot, isBotCardPath } from "../features/console/files/folderPage/areas/seat";
-import { botsShelfOf } from "../features/console/files/folderPage/areas/useBotsFolder";
+import { botsShelfOf } from "../features/console/files/folderPage/bots/useBotsFolder";
 
 const NESTED = "organization/areas";
 

@@ -37,10 +37,10 @@ import { cadenceWords, DEFAULT_CHECK_MINUTES, offlineAfterMs, presenceOf } from 
 import { Text } from "../../../../design/components/Text";
 import { type StatusTone as WordsTone } from "../../../../design/components/StatusWords";
 import { useColors } from "../../../../design/theme";
-import { clockAt, type RoutineStateNow } from "./areaRoutines";
+import { clockAt, type RoutineStateNow } from "../areas/areaRoutines";
 import type { BotFeedback, BotScorecard } from "./botScorecard";
 import type { ObligationWindows } from "./botObligations";
-import { cardSlug } from "./seat";
+import { cardSlug } from "../areas/seat";
 import type { HookRow } from "./PanelBotHook";
 
 export type HealthState = "not set up" | "webhook failing" | "not answering" | "not tried" | "reachable" | "answering" | "not checking" | "stopped checking" | "checking" | "paused";

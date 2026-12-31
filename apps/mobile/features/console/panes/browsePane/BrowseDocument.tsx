@@ -65,7 +65,7 @@ import { isHistoryView } from "../../files/ledgerDownload";
 import { HistoryFileView } from "../../../tex/history/HistoryFileView";
 import { useSeatIO } from "../../files/folderPage/organization/useSeatIO";
 import { useFlagOnceKnown } from "../../../flags/useFlag";
-import { useBotRunIO } from "../../files/folderPage/areas/useBotRunIO";
+import { useBotRunIO } from "../../files/folderPage/bots/useBotRunIO";
 
 /**
  * Whatever is in front of somebody: the empty state or the phone's landing

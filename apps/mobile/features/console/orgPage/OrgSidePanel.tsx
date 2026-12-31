@@ -13,7 +13,7 @@ import { defaultActorName, SeatSettingsView } from "../settings/organization/Sea
 import { resolveSelection } from "../settings/organization/seatSettings";
 import { useSeatSettings, type SeatReads, type SeatSettingsIO } from "../settings/organization/useSeatSettings";
 import type { ConsoleContext } from "../types";
-import { BotPanelOrgProvider, type SeatMailSent } from "../files/folderPage/areas/botPanelOrg";
+import { BotPanelOrgProvider, type SeatMailSent } from "../files/folderPage/bots/botPanelOrg";
 import { OrgBotPanel } from "./OrgBotPanel";
 import { usePositionMail } from "./positionMailClient";
 import { BotState, OrgPersonPanel } from "./OrgPersonPanel";

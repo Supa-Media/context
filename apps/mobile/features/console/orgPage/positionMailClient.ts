@@ -2,7 +2,7 @@ import type { Id } from "@context/convex/_generated/dataModel";
 import { useCallback } from "react";
 import { useConsoleGrant } from "../../agent/useConsoleGrant";
 import { postDataSync } from "../files/data/dataSync";
-import type { SeatMailSent } from "../files/folderPage/areas/botPanelOrg";
+import type { SeatMailSent } from "../files/folderPage/bots/botPanelOrg";
 import { MCP_ENDPOINT } from "../placeholderData";
 import type { ConsoleContext } from "../types";
 

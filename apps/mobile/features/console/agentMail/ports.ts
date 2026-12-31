@@ -4,9 +4,9 @@
  */
 
 import type { ComponentType, ReactNode } from "react";
-import type { BotRunRowsProps } from "../files/folderPage/areas/BotRunRows";
-import type { Helper } from "../files/folderPage/areas/botHelpers";
-import type { RunNow } from "../files/folderPage/areas/runSetup";
+import type { BotRunRowsProps } from "../files/folderPage/bots/BotRunRows";
+import type { Helper } from "../files/folderPage/bots/botHelpers";
+import type { RunNow } from "../files/folderPage/bots/runSetup";
 import type { StatusTone } from "../../design/components/StatusWords";
 import type { SpeechPort } from "../../voice/phone/speech";
 import type { FilesPort } from "./data/attachments";
@@ -57,7 +57,7 @@ export interface BotView {
   onPause?: () => Promise<string | null>;
   /** The sessions it started for deep work, each with a thread of its own. */
   helpers?: readonly Helper[];
-  /** What a bot on Tex's system is working on, with its own heading (`areas/TexBotView.tsx`). */
+  /** What a bot on Tex's system is working on, with its own heading (`bots/TexBotView.tsx`). */
   work?: (preview: boolean) => ReactNode;
   /** Only when the current engine reports metered usage. */
   spend?: ReactNode;
@@ -67,7 +67,7 @@ export interface BotView {
   files: { of: string; what: "the position" | "the bot"; rows: BotFile[] }[];
   /** How it runs, in the Bots page's own rows; absent for a bot that runs outside Context. */
   run?: { rows: Omit<BotRunRowsProps, "only">; now: RunNow; editable: boolean; onLimit: (dollars: number) => Promise<string | null>; /** Raises today's limit. */ onRaise?: () => Promise<string | null> };
-  /** How it is reached, where it works, its mail and its backup, last under More settings (`areas/BotMore.tsx`). */
+  /** How it is reached, where it works, its mail and its backup, last under More settings (`bots/BotMore.tsx`). */
   more?: ReactNode;
   /** Opens More settings each time it changes to another number. */
   askMore?: number;

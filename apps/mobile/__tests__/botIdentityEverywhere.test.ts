@@ -31,7 +31,7 @@ import { drawFace, DEFAULT_LOOK, type Style } from "../features/console/map/live
 import { activityActor } from "../features/console/advanced/auditActivity";
 import { auditActorLabel, type ConsoleAuditEvent } from "../features/console/advanced/advanced";
 import { folderActivity } from "../features/console/home/folderHead";
-import { helpersOf } from "../features/console/files/folderPage/areas/botHelpers";
+import { helpersOf } from "../features/console/files/folderPage/bots/botHelpers";
 
 const LOGO = "data:image/png;base64,AAAA";
 

@@ -10,7 +10,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { FolderListSource, ListNote } from "../../listBlock/model";
 import { cachedFolder, readFolder } from "../pageCache";
 import { isReadCancelled } from "../../folderReadQueue";
-import { botsFolder, botsFolderOfBot } from "./seat";
+import { botsFolder, botsFolderOfBot } from "../areas/seat";
 
 /**
  * What the folder at `folder` is: the bots folder (`bot` null), one bot's folder or one owner's (`bots/shyoh/muse`,

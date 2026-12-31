@@ -28,7 +28,7 @@ import type { MenuItem } from "../../menuItem";
 import type { OwnerSearch } from "../../owners";
 import { agentName } from "../agents";
 import { pickSquarePhoto } from "../../../settings/panels/pickSquarePhotoEntry";
-import type { Card } from "./seat";
+import type { Card } from "../areas/seat";
 
 /** The words a bot is shown with in a menu: "@seyi's Grok bot". */
 export function botDetail(card: Card, label: (owner: string) => string): string {
