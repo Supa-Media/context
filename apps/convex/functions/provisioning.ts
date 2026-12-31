@@ -327,7 +327,7 @@ export const verifyStorageBinding = internalAction({
     try {
       credential = await ctx.runAction(
         internal.functions.storage.getBindingForGateway,
-        { workspaceId: args.workspaceId },
+        { workspaceId: args.workspaceId, settingUp: true },
       );
     } catch (error) {
       // The envelope would not open — a rotated-away key, or a row whose

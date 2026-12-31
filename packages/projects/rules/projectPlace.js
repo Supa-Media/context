@@ -54,6 +54,9 @@ export function projectRoots(extra = []) {
   return [...roots];
 }
 
+/** Every folder a project's note can sit under (`projectPlace`): the projects folders, here and in the archive. */
+export const projectFolders = (roots) => roots.flatMap((root) => [root, `${ARCHIVE}/${root}`]);
+
 /**
  * Where `path` sits as a project's note, or null when it can hold no project's id:
  * `{kind: "folder" | "sub" | "note", folder}`, where `folder` is the project folder (for a single-file project, the

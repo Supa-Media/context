@@ -331,7 +331,6 @@ function Workspace({ ws, request, guard, ctx }) {
     </Notes.Provider>
   );
 }
-const nativeDevice = window.location.href === "tauri://localhost/";
 function App() {
   const guard = useRef(false);
   const [session, setSession] = useState(null);
@@ -349,7 +348,7 @@ function App() {
     if (guard.current) return;
     const ws = selectWorkspace(spaces, selected, id);
     setSession({ owner, spaces, ws, request });
-    if (page === "new" || (nativeDevice && !id)) setPage(null);
+    if (page === "new") setPage(null);
     setError(
       unavailable
         ? "Some workspaces are incomplete. Restore them from your backup."
@@ -358,16 +357,6 @@ function App() {
   };
   const login = async (token) => {
     const call = async (op, args) => {
-      if (nativeDevice) {
-        try {
-          return await window.__TAURI_INTERNALS__.invoke("device_request", {
-            op,
-            args,
-          });
-        } catch (status) {
-          throw Object.assign(Error("Local request failed"), { status });
-        }
-      }
       const r = await fetch("/" + op, {
         method: "POST",
         mode: "same-origin",
@@ -388,7 +377,7 @@ function App() {
       return op === "execute" ? data.result : data;
     };
     try {
-      await refresh(call, nativeDevice ? undefined : "supa-local");
+      await refresh(call, "supa-local");
     } catch {
       setError("Check the access code and try again.");
     }
@@ -399,14 +388,6 @@ function App() {
   useEffect(() => {
     if (desktop) void login("desktop");
   }, [desktop]);
-  useEffect(() => {
-    if (!nativeDevice || !request) return;
-    const hosted = () => {
-      refresh(request).catch(() => setError("Couldn’t open the workspace."));
-    };
-    window.addEventListener("workspace-hosted", hosted);
-    return () => window.removeEventListener("workspace-hosted", hosted);
-  }, [request, page]);
   useEffect(() => {
     if (!session || session.owner) return;
     let live = true;
@@ -457,22 +438,20 @@ function App() {
       </section>
     );
   const { owner, spaces, ws } = session;
-  const create = async (name, importing = false) => {
+  const create = async (name) => {
     if (guard.current) return;
     try {
-      const { id } = await request(importing ? "import" : "create", {
+      const { id } = await request("create", {
         name,
       });
       setCode("");
       await refresh(request, id);
     } catch (e) {
-      if (e.status === 499) return;
       setError(
         e.status === 409
           ? "Choose a unique workspace name."
-          : importing
-            ? "Couldn’t copy this workspace. Choose a valid Context workspace.sqlite file and check free disk space."
-            : "Check the name and available disk space.",
+          
+: "Check the name and available disk space.",
       );
     }
   };
@@ -490,7 +469,7 @@ function App() {
   };
 
   if (!ws)
-    return <DevicePage page="new" nativeDevice error={error} create={create} />;
+    return <DevicePage page="new" error={error} create={create} />;
   const contexts = localContexts(spaces);
   const open = (next) => {
     if (next && guard.current)
@@ -528,8 +507,6 @@ function App() {
             code,
             error,
             desktop,
-            nativeDevice,
-            request,
           }}
           close={() => open(null)}
           hide={() => setCode("")}
@@ -546,7 +523,7 @@ function App() {
 }
 createRoot(document.getElementById("root")).render(
   <SafeAreaProvider>
-    <ThemeProvider scheme={nativeDevice ? undefined : "light"}>
+    <ThemeProvider scheme="light">
       <App />
     </ThemeProvider>
   </SafeAreaProvider>,

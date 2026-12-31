@@ -2,7 +2,8 @@ import { useId, type ReactNode } from "react";
 import { useColors } from "../theme";
 import { fonts, pointerType as t, radii, space } from "../tokens";
 import { Card } from "./Card";
-import { Icon } from "./Icon";
+import { SketchBox } from "./sketch/SketchBox";
+import { useTurnedOn } from "../useEased";
 
 const css = `
 .illustrated-choice { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:${space.x6}px; margin:${space.x8}px 0 ${space.x5}px }
@@ -10,7 +11,6 @@ const css = `
 .illustrated-choice label:hover, .illustrated-choice label:focus-within { outline:1px solid currentColor }
 .illustrated-choice label:has(:focus-visible) { outline:2px solid currentColor; outline-offset:${space.x1}px }
 .illustrated-choice input { position:absolute; opacity:0; pointer-events:none }
-.illustrated-choice-mark { float:right;display:grid;place-items:center;border-radius:50%;width:${space.x5}px;height:${space.x5}px;margin-top:${space.x1}px }
 @media (max-width: 34rem) { .illustrated-choice {grid-template-columns:1fr} }
 `;
 
@@ -53,16 +53,25 @@ export function IllustratedChoice<T extends string>({
             <Card style={{ padding: 0, overflow: "hidden", borderColor, borderWidth: selected ? 2 : 1 }}>
               {illustration(id, selected, uniqueId)}
               <div style={{ padding: space.x6, color: c.text }}>
-                <span aria-hidden className="illustrated-choice-mark" style={{ border: `1px solid ${borderColor}` }}>
-                  {selected ? <Icon name="check" size={16} color={c.accent} bold /> : null}
-                </span>
-                <strong style={{ fontFamily: fonts.reading, fontWeight: 600, fontSize: t.title }}>{name}</strong>
+                <PickedName name={name} picked={selected} />
                 <div id={`${uniqueId}-detail`} style={{ color: c.muted, fontSize: t.body, marginTop: space.x2, lineHeight: 1.45 }}>{detail}</div>
               </div>
             </Card>
           </label>
         );
       })}
+    </div>
+  );
+}
+
+/** The picked one is marked as everything picked is: the highlighter behind its name (UI guide, section 4). */
+function PickedName({ name, picked }: { name: string; picked: boolean }) {
+  const c = useColors();
+  const arrives = useTurnedOn(picked);
+  const words = <strong style={{ fontFamily: fonts.reading, fontWeight: 600, fontSize: t.title, position: "relative", color: picked ? c.pickInk : c.text }}>{name}</strong>;
+  return (
+    <div style={{ display: "flex" }}>
+      {picked ? <SketchBox look="pick" color={c.pickWash} seed={`choice:${name}`} arrives={arrives} style={{ paddingHorizontal: space.x2, marginLeft: -space.x2 }}>{words}</SketchBox> : words}
     </div>
   );
 }

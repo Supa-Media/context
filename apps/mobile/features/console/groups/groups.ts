@@ -25,6 +25,7 @@
  */
 
 import type { ConsoleFailure } from "../failure";
+import type { RecipientGroup } from "../files/recipients";
 
 /** One person named in a group, exactly as `listGroups` returns them. */
 export interface ConsoleGroupMember {
@@ -181,4 +182,11 @@ export function canMakeGroup(label: string, userIds: readonly string[]): boolean
 export function previewGroupName(slug: string, label: string): string {
   const trimmed = label.trim();
   return `@${slug}-${trimmed.length === 0 ? "…" : trimmed}`;
+}
+
+/** The groups as the share field offers them. */
+export function recipientGroups(view: Pick<GroupsView, "groups"> | undefined): RecipientGroup[] {
+  return (view?.groups ?? []).map(({ groupId, name, label, members }) => ({
+    groupId, name, label, liveCount: members.filter(({ live }) => live).length,
+  }));
 }

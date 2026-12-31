@@ -82,13 +82,13 @@ function enterName() {
   });
 }
 
-test("Local Server uses the shared identity, and retries hosting without claiming a second name", async () => {
+test("This Mac uses the shared identity, and retries hosting without claiming a second name", async () => {
   render({ shell, hostLocalWorkspace: mockOpen });
   expect(container.textContent).toContain("Context Cloud");
-  expect(container.textContent).toContain("Local Server");
+  expect(container.textContent).toContain("This Mac");
   expect((find("workspace-location-cloud") as HTMLInputElement).checked).toBe(true);
   await press("workspace-location-mac");
-  expect(container.textContent).toContain("Your Mac must be online for others to reach your workspace.");
+  expect(container.textContent).toContain("You can move it later, either way, in Settings, Hosting.");
   await press("workspace-location-continue");
   expect(mockOpen).not.toHaveBeenCalled();
   enterName();
@@ -141,7 +141,7 @@ test("a browser on a Mac starts on the cloud form without a picker", () => {
   try {
     render(null);
     expect(find("workspace-display-name")).not.toBeNull();
-    expect(container.textContent).not.toMatch(/This Mac|Where should your notes live/);
+    expect(container.textContent).not.toMatch(/This Mac|Where should it live/);
     expect(container.querySelector('input[type="radio"]')).toBeNull();
   } finally {
     if (original) Object.defineProperty(navigator, "platform", original);
@@ -149,12 +149,12 @@ test("a browser on a Mac starts on the cloud form without a picker", () => {
   }
 });
 
-test("a sharing-capable Mac explains exactly when others can connect", async () => {
-  render({ shell, hostLocalWorkspace: mockOpen, deviceSharing: true });
-  expect(container.textContent).not.toContain("Your Mac must be online");
+test("the choice says when other devices reach a workspace on this Mac, before it is picked", async () => {
+  render({ shell, hostLocalWorkspace: mockOpen });
+  expect(container.textContent).toContain("Works offline. Other devices reach it while this Mac is awake.");
   await press("workspace-location-mac");
   expect(container.textContent).toContain(
-    "Your Mac must be online for others to reach your workspace.",
+    "You can move it later, either way, in Settings, Hosting.",
   );
   expect(mockMutation).not.toHaveBeenCalled();
   expect(mockAvailability).not.toHaveBeenCalled();

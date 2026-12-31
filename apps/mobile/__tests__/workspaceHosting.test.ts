@@ -2,6 +2,7 @@
 import { afterEach, expect, jest, test } from "@jest/globals";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
+import { LocalHostingRow } from "../features/console/storage/LocalHostingRow";
 import { WorkspaceHosting } from "../features/console/storage/WorkspaceHosting";
 
 const mockHost = jest.fn(async (_workspaceId: string, _approval: string) => {});
@@ -36,7 +37,7 @@ let root: ReturnType<typeof createRoot>;
 function render(owner = true, local = false) {
   document.body.appendChild(container);
   root = createRoot(container);
-  act(() => root.render(createElement(WorkspaceHosting, { workspaceId: "existing", contextName: "@studio", owner, local })));
+  act(() => root.render(local ? createElement(LocalHostingRow, { workspaceId: "existing" }) : createElement(WorkspaceHosting, { workspaceId: "existing", contextName: "@studio", owner })));
   return container.querySelector<HTMLElement>('[data-testid="host-on-mac"]');
 }
 afterEach(() => {
@@ -54,7 +55,7 @@ test("the owner pairs the existing ID once without starting cloud provisioning",
   globalThis.fetch = request;
   render();
   await act(async () => container.querySelector<HTMLElement>('[data-testid="workspace-location-mac"]')!.click());
-  expect(container.textContent).toContain("Your Mac must be online for others to reach your workspace.");
+  expect(container.textContent).toContain("Works offline. Other devices reach it while this Mac is awake.");
   const button = container.querySelector<HTMLElement>('[data-testid="workspace-location-continue"]')!;
   expect(container.textContent).toContain("Context Cloud");
   expect(container.textContent).not.toMatch(/bucket|S3/i);
@@ -85,20 +86,20 @@ test.each([[false, true], [true, false]])("owner %s and Mac %s cannot pair alone
   expect(mockMint).not.toHaveBeenCalled();
 });
 
-test("a failed cloud availability check still lets the owner choose Local Server", async () => {
+test("a failed cloud availability check still lets the owner choose this Mac", async () => {
   mockUnavailable = true;
   render();
   expect(container.textContent).toContain("Couldn’t check Context Cloud");
   await act(async () => container.querySelector<HTMLElement>('[data-testid="workspace-location-mac"]')!.click());
-  expect(container.textContent).toContain("Use this Mac");
-  expect(container.textContent).toContain("Your Mac must be online for others to reach your workspace.");
+  expect(container.textContent).toContain("Start on this Mac");
+  expect(container.textContent).toContain("Works offline. Other devices reach it while this Mac is awake.");
   expect(mockCloud).not.toHaveBeenCalled();
 });
 
 test.each<[number, string]>([
   [403, "The primary owner must set up this Mac."],
   [409, "Only an empty workspace"],
-  [500, "Couldn’t start Local Server"],
+  [500, "Couldn’t set this Mac up"],
 ])("hosting failure %i shows only safe copy", async (status, copy) => {
   globalThis.fetch = async () => ({ ok: false, status, statusText: "private detail" }) as Response;
   render();
@@ -125,7 +126,7 @@ test("a disconnected Mac needs a separate click to connect and confirmation befo
   expect(container.textContent).toContain("Couldn’t connect");
   expect(container.textContent).not.toContain("private detail");
   act(() => mockUpdate({ state: "connected" }));
-  expect(button.textContent).toContain("Use this Mac");
+  expect(button.textContent).toContain("Start on this Mac");
   expect(mockMint).not.toHaveBeenCalled();
   expect(mockHost).not.toHaveBeenCalled();
 });

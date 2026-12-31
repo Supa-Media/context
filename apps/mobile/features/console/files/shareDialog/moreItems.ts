@@ -28,7 +28,7 @@ export function moreItems({
   copyAndClose: (target: CopyTarget) => void;
   onRevoke: ShareDialogProps["onRevoke"];
   onSetPreviewTitle: ShareDialogProps["onSetPreviewTitle"];
-  onToggleHelp: () => void;
+  onToggleHelp?: () => void;
 }): ShareMenuItem[] {
   const items: ShareMenuItem[] = [];
   if (openLink !== undefined) {
@@ -58,7 +58,7 @@ export function moreItems({
   if (advanced !== undefined) {
     items.push({ ...advanced, separatorBefore: items.length > 0 });
   }
-  items.push({
+  if (onToggleHelp !== undefined) items.push({
     id: "help",
     label: help ? "Hide how sharing works" : "How sharing works",
     icon: "info",

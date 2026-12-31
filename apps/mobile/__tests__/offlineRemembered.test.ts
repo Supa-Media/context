@@ -27,6 +27,7 @@
  *    `recallContexts` and onto the key, for the reason written above it.
  */
 
+import { consoleContextsFrom } from "../features/console/liveConsole/derive";
 import { beforeEach, describe, expect, test } from "@jest/globals";
 import {
   MAX_AGE_MS,
@@ -83,6 +84,13 @@ describe("what is written down, and what is not", () => {
     await rememberContexts(store, [full], 1_000);
 
     expect(await recallContexts(store, { now: 2_000 })).toEqual([full]);
+  });
+
+  test("a workspace kept on a Mac is remembered as one, never as a cloud workspace to type into", async () => {
+    await rememberContexts(store, [row({ hosting: "local" })], 1_000);
+    const [recalled] = await recallContexts(store, { now: 2_000 });
+    expect(recalled).toMatchObject({ hosting: "local" });
+    expect(consoleContextsFrom([recalled] as never, {})[0]).toMatchObject({ hosting: "local" });
   });
 
   /**

@@ -165,7 +165,7 @@ test("a change under apps/mcp/test runs the source guards whatever the cap, and 
   const graph = gatewayGraph(REPO);
   const pick = (changed) => selectGateway({ root: REPO, changed, graph }).tests;
   // A deleted or unlisted test file, and the list itself: none is a test the graph knows.
-  for (const file of ["apps/mcp/test/notThere.test.mjs", "apps/mcp/test/unit.list"]) {
+  for (const file of ["apps/mcp/test/notThere.test.mjs", "apps/mcp/test/unit.list", "apps/mcp/test/unit.earlier.list"]) {
     assert.deepEqual(pick([file]), [{ file: GATEWAY_GUARD, distance: 0 }]);
   }
   // Beside a source change that reaches many tests, it is the one a cap of 1 keeps.

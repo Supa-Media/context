@@ -1,6 +1,9 @@
 //! One device account. The renderer sees opaque IDs, never disk paths.
 //! The native file picker is the only source of an import directory.
-use crate::{Command, Engine, Error, Result, Role};
+use crate::{
+    people::{Rules, Shared},
+    Command, Engine, Error, Result, Role,
+};
 use serde_json::{json, Value};
 use std::{
     collections::HashMap,
@@ -11,9 +14,9 @@ use std::{
 use uuid::Uuid;
 
 pub struct Device {
-    root: PathBuf,
-    hosts: Option<PathBuf>,
-    writers: HashMap<String, Arc<Mutex<Engine>>>,
+    pub(crate) root: PathBuf,
+    pub(crate) hosts: Option<PathBuf>,
+    pub(crate) writers: HashMap<String, Arc<Mutex<Engine>>>,
 }
 
 fn folder(path: &Path) -> Result<()> {
@@ -27,7 +30,7 @@ fn folder(path: &Path) -> Result<()> {
     Ok(())
 }
 
-fn checked(path: &Path) -> Result<()> {
+pub(crate) fn checked(path: &Path) -> Result<()> {
     if !path.symlink_metadata()?.is_dir() {
         return Err(Error::Forbidden);
     }
@@ -57,17 +60,22 @@ fn checked(path: &Path) -> Result<()> {
             Err(e) => return Err(e.into()),
         }
     }
-    Ok(())
+    // A link in its place would have the app read, or write, somewhere else.
+    match path.join("files").symlink_metadata() {
+        Ok(m) if !m.is_dir() => Err(Error::Forbidden),
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.into()),
+        _ => Ok(()),
+    }
 }
 
-fn directory(path: &Path) -> Result<()> {
+pub(crate) fn directory(path: &Path) -> Result<()> {
     if !path.symlink_metadata()?.is_dir() {
         return Err(Error::Forbidden);
     }
     Ok(())
 }
 
-fn ensure_folder(path: &Path) -> Result<()> {
+pub(crate) fn ensure_folder(path: &Path) -> Result<()> {
     if !path.try_exists()? {
         folder(path)?;
     }
@@ -90,6 +98,20 @@ fn metadata_text(path: &Path, field: &str) -> Result<String> {
     Ok(fs::read_to_string(file)?)
 }
 
+pub(crate) fn titled(name: &str, slug: &str) -> Result<()> {
+    if name.trim().is_empty()
+        || name.chars().count() > 256
+        || name.chars().any(char::is_control)
+        || !(2..=32).contains(&slug.len())
+        || !slug
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+    {
+        return Err(Error::Forbidden);
+    }
+    Ok(())
+}
+
 impl Device {
     /// Native-only partition. Never reuse an open writer after switching accounts.
     pub fn account(&mut self, account: Option<&str>) -> Result<()> {
@@ -106,7 +128,7 @@ impl Device {
         Ok(())
     }
 
-    fn reservation(&self, id: &str) -> Result<PathBuf> {
+    pub(crate) fn reservation(&self, id: &str) -> Result<PathBuf> {
         if id.is_empty()
             || id.len() > 64
             || !id
@@ -121,6 +143,12 @@ impl Device {
         // Distinct even on a case-insensitive volume. No supplied path components.
         let key: String = id.bytes().map(|b| format!("{b:02x}")).collect();
         Ok(hosts.join(key))
+    }
+
+    /// Bytes free on the disk the hosted workspaces are kept on.
+    pub fn free(&self) -> Option<u64> {
+        let hosts = self.hosts.as_ref()?;
+        hosts.ancestors().find_map(crate::files::free)
     }
 
     /// Persist the retry identity before the request can reach the gateway.
@@ -154,16 +182,7 @@ impl Device {
     /// Only after a successful owner-authorized binding. Replaying a response
     /// never replaces an existing database, including an incomplete one.
     pub fn host(&mut self, id: &str, server: &str, name: &str, slug: &str) -> Result<()> {
-        if name.trim().is_empty()
-            || name.chars().count() > 256
-            || name.chars().any(char::is_control)
-            || !(2..=32).contains(&slug.len())
-            || !slug
-                .bytes()
-                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
-        {
-            return Err(Error::Forbidden);
-        }
+        titled(name, slug)?;
         let path = self.reservation(id)?;
         directory(&path)?;
         if metadata_text(&path, "server")? != server || metadata_text(&path, "id")? != id {
@@ -328,6 +347,8 @@ impl Device {
                 }
                 copy.db
                     .prepare("SELECT id,parent,kind,version,name,private FROM nodes")?;
+                crate::files::Blobs::of(&staging)
+                    .copy_from(&crate::files::Blobs::of(src), &copy.db)?;
             }
             let mut engine = Engine::open(&staging)?;
             if source.is_none() {
@@ -344,21 +365,6 @@ impl Device {
         }
         Ok(id)
     }
-    /// Existing shared workspaces can be offered only to their own members.
-    pub fn share_writer(&mut self, id: &str, audience: &str) -> Result<Arc<Mutex<Engine>>> {
-        if id != audience && self.data_path(id)? != self.root.join(id) {
-            return Err(Error::Forbidden);
-        }
-        self.writer(id)
-    }
-
-    /// Only native code can bind a share to a device database. The reader
-    /// gets a separate read-only connection, never a path or the owner's handle.
-    pub fn reader(&self, id: &str) -> Result<Engine> {
-        let path = self.data_path(id)?;
-        checked(&path)?;
-        Engine::open_read_only(path)
-    }
     /// Native callers and runner sessions share one queue for this workspace.
     /// Keep handles held by a session across local workspace switches.
     pub fn writer(&mut self, id: &str) -> Result<Arc<Mutex<Engine>>> {
@@ -369,22 +375,63 @@ impl Device {
         }
         let path = self.data_path(id)?;
         checked(&path)?;
-        let writer = Arc::new(Mutex::new(Engine::open(path)?));
+        let mut engine = Engine::open(&path)?;
+        engine.still = path.join("asked").try_exists()?;
+        let writer = Arc::new(Mutex::new(engine));
         self.writers.insert(id.to_owned(), writer.clone());
         Ok(writer)
     }
+    /// The console's own door: a workspace hosted for this account and nothing
+    /// else. A workspace that exists only on this device was never listed to
+    /// the console, so naming one is refused like an unknown id.
+    pub fn execute_hosted(&mut self, id: &str, request: Value) -> Result<Value> {
+        self.hosted_writer(id)?;
+        let mut request = request;
+        // Its owner is told that what they make here is private to them, so it is, whatever folder it is made in.
+        if request["op"] == "create" {
+            request["private"] = json!(true);
+        }
+        self.execute(id, request)
+    }
+
+    /// Somebody the workspace object let in, by the settings it sent. Never what the owner's own door does.
+    pub fn execute_for(&mut self, id: &str, rules: &Rules, request: Value) -> Result<Value> {
+        self.hosted_writer(id)?
+            .lock()
+            .map_err(|_| Error::Forbidden)?
+            .execute_for(rules, request)
+    }
+
+    pub fn share(&mut self, id: &str, shared: &Shared) -> Result<()> {
+        self.hosted_writer(id)?
+            .lock()
+            .map_err(|_| Error::Forbidden)?
+            .share(shared)
+    }
+
+    pub fn hosted_writer(&mut self, id: &str) -> Result<Arc<Mutex<Engine>>> {
+        if self.data_path(id)? != self.reservation(id)?.join("data") {
+            return Err(Error::Forbidden);
+        }
+        self.writer(id)
+    }
+
     pub fn execute(&mut self, id: &str, request: Value) -> Result<Value> {
         let command: Command = serde_json::from_value(request)
             .map_err(|_| Error::Invalid("Invalid command".into()))?;
         if !matches!(
             command,
             Command::Read { .. }
+                | Command::Find { .. }
                 | Command::List { .. }
                 | Command::Query { .. }
                 | Command::Create { .. }
                 | Command::Save { .. }
                 | Command::Move { .. }
                 | Command::History { .. }
+                | Command::FileRead { .. }
+                | Command::FilePiece { .. }
+                | Command::FileKeep { .. }
         ) {
             return Err(Error::Forbidden);
         }
@@ -415,6 +462,101 @@ mod hosting_tests {
         assert_eq!(device.catalog().unwrap()["unavailable"], 1);
         fs::hard_link(path.join("server"), dir.path().join("linked")).unwrap();
         assert!(device.reserve("ws_a").is_err());
+    }
+
+    #[test]
+    fn the_consoles_door_opens_only_this_accounts_hosted_workspaces() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut device = Device::new(dir.path().into());
+        let list = json!({"op":"list"});
+        let local = device.create("Only here", None).unwrap();
+        // Signed out: nothing at all, a device-only workspace included.
+        assert!(device.execute_hosted(&local, list.clone()).is_err());
+        device.account(Some("a")).unwrap();
+        let server = device.reserve("ws_a").unwrap();
+        assert!(device.execute_hosted("ws_a", list.clone()).is_err());
+        device.host("ws_a", &server, "Team", "team").unwrap();
+        assert_eq!(
+            device.execute_hosted("ws_a", list.clone()).unwrap(),
+            json!([])
+        );
+        assert!(device.execute(&local, list.clone()).is_ok());
+        for id in [local.as_str(), "ws_b", "../ws_a", ""] {
+            assert!(device.execute_hosted(id, list.clone()).is_err());
+        }
+        for command in [
+            json!({"op":"reindex"}),
+            json!({"op":"delete","id":"n","expected":1}),
+            json!({"op":"restore","id":"n","expected":1,"revision":1}),
+        ] {
+            assert!(device.execute_hosted("ws_a", command).is_err());
+        }
+        device.account(Some("b")).unwrap();
+        assert!(device.execute_hosted("ws_a", list).is_err());
+    }
+
+    /// The console and AI apps tell the owner that notes here are private to them, so nothing done here opens one.
+    #[test]
+    fn nothing_made_or_moved_here_becomes_readable_by_the_team() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut device = Device::new(dir.path().into());
+        device.account(Some("a")).unwrap();
+        let server = device.reserve("ws_a").unwrap();
+        device.host("ws_a", &server, "Team", "team").unwrap();
+        // Two folders and a note the team read before the workspace came here.
+        let writer = device.hosted_writer("ws_a").unwrap();
+        let brought = |kind: &str, name: &str, parent: Value| {
+            let command =
+                json!({"op":"create","kind":kind,"name":name,"parent":parent,"private":false});
+            let command = serde_json::from_value(command).unwrap();
+            let made = writer
+                .lock()
+                .unwrap()
+                .execute(crate::Role::Owner, command)
+                .unwrap();
+            assert_eq!(made["team"], false, "{name}: not until it is let in");
+            made
+        };
+        let plans = brought("folder", "plans", json!(null));
+        let later = brought("folder", "later", json!(null));
+        let old = brought("note", "old.md", plans["id"].clone());
+        writer.lock().unwrap().place_all().unwrap();
+
+        let mut run = |command: Value| device.execute_hosted("ws_a", command).unwrap();
+        let read = run(json!({"op":"read","id":old["id"]}));
+        assert_eq!(read["node"]["team"], true);
+        let mut make = |kind: &str, name: &str, parent: &Value| {
+            run(json!({"op":"create","kind":kind,"name":name,"parent":parent,"private":false}))
+        };
+        let inside = make("note", "new.md", &plans["id"]);
+        assert_eq!(
+            (&inside["team"], &inside["private"]),
+            (&json!(false), &json!(true))
+        );
+        let mine = make("folder", "mine", &json!(null));
+        let within = make("note", "within.md", &mine["id"]);
+        // One brought as open, kept only by the private folder it is put in, then taken out again.
+        let mut shift = |node: &Value, parent: &Value| {
+            run(
+                json!({"op":"move","id":node["id"],"expected":node["version"],"parent":parent,"name":node["name"]}),
+            )
+        };
+        let old = shift(&old, &later["id"]);
+        assert_eq!(old["team"], false, "until it is shared where it is now");
+        let old = shift(&old, &mine["id"]);
+        assert_eq!(
+            (&old["team"], &old["private"]),
+            (&json!(false), &json!(false))
+        );
+        let old = shift(&old, &plans["id"]);
+        assert_eq!(old["team"], false);
+        assert_eq!(shift(&mine, &plans["id"])["team"], false);
+        let listed = run(json!({"op":"list","parent":plans["id"]}));
+        for node in listed.as_array().unwrap() {
+            assert_eq!(node["team"], false, "{}", node["name"]);
+        }
+        let read = run(json!({"op":"read","id":within["id"]}));
+        assert_eq!(read["node"]["team"], false, "by the folder above it");
     }
 
     #[test]
@@ -460,8 +602,6 @@ mod hosting_tests {
         let mut device = open("a");
         assert_eq!(device.execute(id, read).unwrap()["markdown"], "offline");
         device.host(id, &server, "Renamed", "alpha").unwrap();
-        assert!(device.share_writer(id, "other").is_err());
-        assert!(device.share_writer(id, id).is_ok());
         let catalog = device.catalog().unwrap();
         assert_eq!(catalog["selected"], id);
         assert_eq!(catalog["spaces"].as_array().unwrap().len(), 2);

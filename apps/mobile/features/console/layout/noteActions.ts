@@ -38,6 +38,8 @@ export interface NoteActionContext {
   canEdit: boolean;
   /** Owner-only: the share sheet, and the team link Copy link copies. */
   canShare: boolean;
+  /** False for a note on a Mac: a link would open nothing. */
+  linkable?: boolean;
   /** The homepage's visitor, whose Copy link copies the page's own address. */
   visitor: boolean;
   /**
@@ -69,6 +71,7 @@ export function noteActionItems({
   entry,
   canEdit,
   canShare,
+  linkable = true,
   visitor,
   reading,
   pageAsText,
@@ -130,7 +133,7 @@ export function noteActionItems({
   if (!visitor && subscribed !== undefined && entry.kind === "file" && !archived && !isSheetPath(entry.path)) {
     items.push({ id: "subscribe", label: subscribed ? "Subscribed to comments" : "Subscribe to comments", testID: "note-action-subscribe" });
   }
-  if (visitor || canShare) {
+  if (visitor || (canShare && linkable)) {
     items.push({ id: "copyLink", label: "Copy link", testID: "note-action-copy-link" });
   }
   if (!visitor && writable) {

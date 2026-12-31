@@ -450,6 +450,23 @@ export function markSyncFailed(
   return { ...record, attempts, lastError: message };
 }
 
+/**
+ * What stands between a meeting and its next send, given what it holds now.
+ *
+ * "Nothing was captured" is true only while nothing is: a meeting that could not be sent before anybody spoke is
+ * parked with it, and its first word or typed note lifts it. Left standing it hides Retry and keeps the drain away,
+ * so the words would never be sent.
+ */
+export function standingRefusal(
+  record: Pick<MeetingRecord, "session" | "attempts" | "rejection" | "lastError">,
+): Pick<MeetingRecord, "attempts" | "rejection" | "lastError"> {
+  const { session, attempts, rejection, lastError } = record;
+  if (rejection?.code === "NOTHING_CAPTURED" && !hasNothingCaptured(session)) {
+    return { attempts: 0, rejection: undefined, lastError: undefined };
+  }
+  return { attempts, rejection, lastError };
+}
+
 export function markSyncRejected(
   record: MeetingRecord,
   rejection: { code: string; message: string },
@@ -649,6 +666,10 @@ function restoredSyncState(
     rejection.message.includes("outbox.json")
   ) {
     return { rejection: undefined, lastError: rejection.message, attempts: 0 };
+  }
+  if (rejection?.code === "NOTHING_CAPTURED" && isSession(record.session) && !hasNothingCaptured(record.session)) {
+    // Parked by a build that never lifted it: see `standingRefusal`.
+    return { rejection: undefined, lastError: undefined, attempts: 0 };
   }
   return {
     rejection,

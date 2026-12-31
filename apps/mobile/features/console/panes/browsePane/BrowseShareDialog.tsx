@@ -1,5 +1,5 @@
 import { errorWords } from "../../files/browser/errorWords";
-import type { Dispatch, SetStateAction } from "react";
+import { useMemo, type Dispatch, type SetStateAction } from "react";
 import { useEncryptionAction } from "../../encryption/useEncryptionAction";
 import { LiveShareDialog } from "../../files/shareDialog/LiveShareDialog";
 import type { FileBrowser } from "../../files/browser";
@@ -8,6 +8,7 @@ import { removalHandler } from "../../files/access";
 import type { entryAt } from "../../files/tree";
 import { audienceContextOf } from "../../privacy/audience";
 import { capabilitiesForRole } from "../../capabilities";
+import { recipientGroups } from "../../groups/groups";
 import type { ConsoleData, selectedContext } from "../../types";
 import type { BrowsePaneProps } from "./props";
 import type { BrowseEncryption } from "./useBrowseEncryption";
@@ -47,6 +48,7 @@ export function BrowseShareDialog({
   lockError: string | undefined;
   setLockError: BrowseEncryption["setLockError"];
 }) {
+  const groups = useMemo(() => recipientGroups(data.groups), [data.groups]);
   /*
     Only when the editor is actually holding this note — the same guard the
     breadcrumb's title uses, for the same reason: the plaintext this locks is
@@ -122,6 +124,8 @@ export function BrowseShareDialog({
         its literal shares, as it did before the live list existed.
       */
       workspaceId={data.demo ? null : files.contextId}
+      mac={files.macSharing}
+      groups={files.macSharing === undefined ? undefined : groups}
       path={sharing}
       footExtra={
         files.contextId !== null && isWebsiteFolder(sharing) ? (

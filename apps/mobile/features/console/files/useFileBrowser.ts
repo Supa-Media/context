@@ -49,6 +49,7 @@ import { useContextMoves } from "./fileBrowser/useContextMoves";
 import { useRowCommands } from "./fileBrowser/useRowCommands";
 import { useBatch } from "./fileBrowser/useBatch";
 import { useDevicePictures } from "./fileBrowser/useDevicePictures";
+import { useMacSharing } from "./fileBrowser/useMacSharing";
 import { useVisibility } from "./fileBrowser/useVisibility";
 import { useShares } from "./fileBrowser/useShares";
 import { useShareScope } from "./fileBrowser/useShareScope";
@@ -113,7 +114,7 @@ export function useFileBrowser(options: FileBrowserOptions): FileBrowser {
   const withContextMoves = { ...withNoteCreate, ...useContextMoves(withNoteCreate) };
   const withRowCommands = { ...withContextMoves, ...useRowCommands(withContextMoves) };
   const withBatch = { ...withRowCommands, ...useBatch(withRowCommands) };
-  const withVisibility = { ...withBatch, ...useVisibility(withBatch) };
+  const withVisibility = { ...withBatch, ...useVisibility(withBatch), ...useMacSharing(withBatch) };
   const withShares = { ...withVisibility, ...useShares(withVisibility) };
   const withShareScope = { ...withShares, ...useShareScope(withShares) };
   const withPendingOps = { ...withShareScope, ...usePendingOps(withShareScope) };

@@ -61,7 +61,12 @@ read budget. In a workspace that predates numbering, the List may be empty
 until the owner runs `manage` action `project_ids` with full access.
 Existing IDs still display. New projects still receive an ID on save.
 
-A workspace pass admits up to 2,000 candidates including hidden projects.
+A workspace pass admits up to 2,000 candidates including hidden projects. It
+reads the projects folders alone, through the index on the folded path, so how
+many other notes a workspace holds doesn't matter: read whole, a workspace of
+22,000 notes and about 500 projects was refused as too large (2026-12-31). A
+projects folder named with a letter SQLite can't fold is still looked for among
+every note, up to 20,000. Fails in `projectIndex.test.mjs`.
 The gateway stops starting work after 20 seconds and limits each pass to
 100 checks, 32 numbering or lifecycle attempts, 256 maintenance reads and
 4 MiB of text. Numbering can also copy a lifecycle alongside each new ID.

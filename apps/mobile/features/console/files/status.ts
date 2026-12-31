@@ -47,6 +47,8 @@ export interface SaveFacts {
   now: number;
   /** When the open note was last saved in this session. */
   savedAt?: number;
+  /** The workspace lives on this Mac, so that is where a save went. */
+  onThisMac?: boolean;
 }
 
 export interface StatusFacts extends SaveFacts {
@@ -243,7 +245,7 @@ export function saveChip(facts: SaveFacts): StatusSegment | null {
       }
       return {
         id: "save",
-        text: savedAt === undefined ? "Saved" : `Saved ${relativeTime(savedAt, now)}`,
+        text: `Saved${facts.onThisMac === true ? " on this Mac" : ""}${savedAt === undefined ? "" : ` ${relativeTime(savedAt, now)}`}`,
         tone: "quiet",
         detail: message,
       };
@@ -283,7 +285,7 @@ export function saveChip(facts: SaveFacts): StatusSegment | null {
       };
 
     case "saved":
-      return { id: "save", text: "Saved", tone: "ok", detail: message };
+      return { id: "save", text: facts.onThisMac === true ? "Saved on this Mac" : "Saved", tone: "ok", detail: message };
 
     case "queued":
       /*

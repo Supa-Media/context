@@ -2,7 +2,7 @@
  * @jest-environment jsdom
  */
 
-import { afterEach, describe, expect, jest, test } from "@jest/globals";
+import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 
@@ -142,6 +142,62 @@ describe("useNoteUrl", () => {
         "/console/nora/1-projects/b.md",
       ]);
       expect(kept).toEqual([]);
+    });
+  });
+
+  /* A reload asks the web server for the whole query, and a local note's name is not for it (SUPA-544). */
+  describe("a workspace on a Mac", () => {
+    beforeEach(() => {
+      // eslint-disable-next-line @typescript-eslint/no-var-requires
+      const { knowLocalSlugs } = require("../features/console/localAddress") as typeof import("../features/console/localAddress");
+      knowLocalSlugs([{ slug: "cabin", hosting: "local" }, { slug: "nora" }]);
+    });
+
+    test.each([false, true])("a note somebody opens is still an entry for Back, named after the # (clean addresses: %s)", (cleanUrls) => {
+      const address = mount({ slug: "cabin", cleanUrls, query: { slug: "cabin", "#": "note=private/old.md" } });
+      act(() => address("private/50% plan.md", "push"));
+      expect(pushed).toEqual(["/console/@cabin#note=private%2F50%25%20plan.md"]);
+      expect(pushed[0]!.split("#")[0]).not.toContain("private");
+    });
+
+    test("a correction, or a write beside an open panel, is the same screen's parameters", () => {
+      const address = mount({ slug: "cabin", cleanUrls: true, query: { slug: "cabin", settings: "groups" }, pushable: false });
+      act(() => address("private/b.md", "push"));
+      act(() => address(null, "replace"));
+      expect(calls).toEqual([{ note: undefined, "#": "note=private%2Fb.md" }, { note: undefined, "#": undefined }]);
+      expect([...pushed, ...replaced]).toEqual([]);
+    });
+
+    test("an address that names only its note there can be pushed over; one with a heading or a panel is as before", () => {
+      // eslint-disable-next-line @typescript-eslint/no-var-requires
+      const { onlyNamesNote } = require("../features/console/useNoteUrl") as typeof import("../features/console/useNoteUrl");
+      expect(onlyNamesNote({ slug: "cabin", "#": "note=a.md" })).toBe(true);
+      expect(onlyNamesNote({ slug: "cabin", "#": undefined })).toBe(true);
+      expect(onlyNamesNote({ slug: "nora", "#": "day" })).toBe(false);
+      expect(onlyNamesNote({ slug: "cabin", "#": "note=a.md", settings: "groups" })).toBe(false);
+    });
+
+    test("the router reads the note back from that address, and writes it the same", () => {
+      /* eslint-disable @typescript-eslint/no-var-requires */
+      const { getStateFromPath } = require("expo-router/build/fork/getStateFromPath");
+      const { getPathFromState } = require("expo-router/build/fork/getPathFromState");
+      const { noteInFragment } = require("../features/console/localAddress") as typeof import("../features/console/localAddress");
+      const { noteHref, noteFromQuery } = require("../features/console/nav") as typeof import("../features/console/nav");
+      /* eslint-enable @typescript-eslint/no-var-requires */
+      const config = { screens: { console: "console/:slug" } };
+      const href = noteHref("cabin", "private/50% plan & more.md");
+      const state = getStateFromPath(href, config);
+      const params = state.routes[0].params;
+      expect(params.note).toBeUndefined();
+      // `useLocalSearchParams` decodes each value once.
+      expect(noteFromQuery(noteInFragment(decodeURIComponent(params["#"])))).toBe("private/50% plan & more.md");
+      expect(getPathFromState(state, config).split("#")[1]).toBe(href.split("#")[1]);
+    });
+
+    test("one in the cloud is addressed as it always was", () => {
+      const address = mount({ slug: "nora" });
+      act(() => address("1-projects/a.md", "push"));
+      expect(pushed).toEqual(["/console/@nora?note=1-projects%2Fa.md"]);
     });
   });
 

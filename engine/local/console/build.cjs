@@ -7,7 +7,6 @@ const { HOST_MODULES } = require(mobile + "/sdkHost");
 const options = {
   entryPoints: [__dirname + "/main.jsx"],
   bundle: true,
-  minify: process.env.CONTEXT_DEVICE_BUILD === "1",
   banner: { js: "globalThis.process={env:{NODE_ENV:'production'}};" },
   plugins: [
     {

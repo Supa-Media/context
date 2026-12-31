@@ -15,7 +15,10 @@ import { isMarkdown, opensAsDocument } from "../files/paths";
 import { isPagePath } from "@context/shared/src/pages/index.cjs";
 import { entryAt } from "../files/tree";
 import { atName } from "../format";
+import { cloudIdOf } from "../cloudId";
 import { selectedContext } from "../types";
+import { opensLocalNotes } from "../files/device/localNotesDoor";
+import { canHostLocally } from "../storage/useLocalHosting";
 import { NEW_WORKSPACE_ROUTE } from "../../workspace/create";
 import { classifyCommsPath } from "../communications/paths";
 import { didntOpenOnScreen } from "./browsePane/DidntOpenNote";
@@ -242,7 +245,7 @@ export function BrowsePane({
   } = useFolderListing({ files, contextLabel, settled, current, data, onShare: files.canShare ? setSharing : undefined });
   // The workspace's bots and their logos, so a comment, an activity line or a face in the pile names the bot (`faces/botIdentity.ts`).
   const tier = visibilityTierForRole(data.contexts?.find((each) => each.id === data.selectedContextId)?.role);
-  useBotDirectory(folderLists, data.visitor !== undefined ? null : data.selectedContextId, tier === "unknown" ? null : tier);
+  useBotDirectory(folderLists, data.visitor !== undefined ? null : cloudIdOf(selectedContext(data)), tier === "unknown" ? null : tier);
   /*
     A folder page is drawn from three reads besides its listing (`pageCache`):
     until they land the page on screen stays, and the press that chose the
@@ -457,6 +460,8 @@ export function BrowsePane({
       layingOut={layingOut}
       noStorage={noStorage ? {
         local: current?.hosting === "local",
+        host: data.macHost,
+        macApp: canHostLocally() && !opensLocalNotes(),
         owner: current?.role === "owner" && data.members?.actions?.iAmOwner !== false,
         onConnect: onOpenSettings ? () => onOpenSettings("storage") : undefined,
       } : null}

@@ -35,14 +35,16 @@ import { useReadNotes } from "../useReadNotes";
 import { setMockReader } from "../mockFrame/host";
 import { collectBotStores } from "../botStoresDownload";
 import { gatewayOriginFrom } from "../../../meetings/gateway";
+import { deviceActionsLater } from "../device/deviceCodeEntry";
 
 type FileActionsDeps = { options: FileBrowserOptions; folderIcons: FolderIconsValues };
 
-export function useFileActions(deps: FileActionsDeps) {
+function useCloudFileActions(deps: FileActionsDeps) {
   const { options, folderIcons } = deps;
   const { moved: iconMoved } = folderIcons;
 
   const workspaceId = options.workspaceId as Id<"workspaces"> | null;
+  const onDevice = options.device !== undefined;
   // What follows a file to its new path: its folder's icon, and the phone's ‹.
   const moved = useCallback(
     (from: string, to: string) => {
@@ -95,12 +97,12 @@ export function useFileActions(deps: FileActionsDeps) {
     file is `null`, and the editor shows the named gap.
   */
   useEffect(() => {
-    if (workspaceId === null) return undefined;
+    if (workspaceId === null || onDevice) return undefined;
     return setMockReader(async (path) => {
       const note = await readNote({ workspaceId, path }).catch(() => null);
       return note !== null && typeof note.text === "string" && note.encrypted !== true ? note.text : null;
     });
-  }, [readNote, workspaceId]);
+  }, [onDevice, readNote, workspaceId]);
   // The workspace search is read-only. The palette handles a failed request
   // using its device copy, without forwarding the query to another service.
   const searchContext = useCallback(
@@ -258,7 +260,7 @@ export function useFileActions(deps: FileActionsDeps) {
   const updateStorageLayoutAction = useAction(api.functions.files.updateStorageLayout);
 
   return {
-    workspaceId, workspaceGenerationRef, saidRef, slug, listFiles, readNote, readNotesAction, searchContext, notePathsAction,
+    workspaceId, moved, workspaceGenerationRef, saidRef, slug, listFiles, readNote, readNotesAction, searchContext, notePathsAction,
     writeNote, submitFormAction, storeNoteImageAction, loadNoteIcon, readNoteImage, readRemoteImageAction, readEmojiAction, imageCache, exportAccessAction,
     listOldCopiesAction, readOldCopiesAction, readMessagesLogAction, readChatLedgerAction, listChatLedgersAction, readBotStores, exportImageReader,
     voteFormAction, updateSubmissionAction, retractSubmissionAction, createDirectory, undoNewFolder, moveEntry,
@@ -266,7 +268,26 @@ export function useFileActions(deps: FileActionsDeps) {
     copyEntry, duplicateEntry, archiveEntry, trashEntry, restoreTrashEntry, setNoteVisibility,
     setNoteGroupAction, setFolderGroupAction, setDirectoryVisibility,
     updateStorageLayoutAction,
+    /** Opens a file that is not text, and says what became of it. Only a workspace on a Mac can, so far. */
+    openFile: undefined as ((path: string) => Promise<string>) | undefined,
   };
 }
 
-export type FileActionsValues = ReturnType<typeof useFileActions>;
+export type FileActionsValues = ReturnType<typeof useCloudFileActions>;
+
+/** The same actions, answered by the Mac app for a workspace hosted on this Mac (`device/deviceActions.ts`). */
+export function useFileActions(deps: FileActionsDeps): FileActionsValues {
+  const cloud = useCloudFileActions(deps);
+  const { device, isOwner } = deps.options;
+  const { moved, workspaceId } = cloud;
+  const local = useMemo(
+    () => (device === undefined || workspaceId === null ? null : deviceActionsLater(workspaceId, device, moved, isOwner === true)),
+    [device, isOwner, moved, workspaceId],
+  );
+  // The live mocks of a note, read where the note is; the cloud's own reader stands aside above.
+  useEffect(() => {
+    if (local === null || workspaceId === null) return undefined;
+    return setMockReader(async (path) => (await local.readNote({ workspaceId, path }).catch(() => null))?.text ?? null);
+  }, [local, workspaceId]);
+  return local === null ? cloud : { ...cloud, ...local };
+}

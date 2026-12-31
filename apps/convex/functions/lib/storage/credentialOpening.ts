@@ -48,11 +48,11 @@ export const TEMPORARY_CREDENTIAL_MARGIN_MS = 5 * 60 * 1000;
 // Same inference cycle as `bindStorage`: annotated, not inferred.
 export const getBindingForGatewayHandler = async (
   ctx: ActionCtx,
-  args: { workspaceId: Id<"workspaces"> },
+  args: { workspaceId: Id<"workspaces">; settingUp?: boolean; heldBy?: string },
 ): Promise<GatewayCredential | null> => {
   const binding: SealedBinding | null = await ctx.runQuery(
     internal.functions.storage.getBindingRow,
-    { workspaceId: args.workspaceId },
+    args,
   );
   if (binding === null) return null;
 

@@ -89,6 +89,8 @@ export function useOpeningNotice(deps: OpeningNoticeDeps) {
   /** The server's answer, or null without one. */
   const answerOf = useCallback(
     async (command: OpeningCommand, items: readonly OpeningItem[], undo = false): Promise<Opening | null> => {
+      // Everything in a workspace on this Mac is its owner's, wherever in it a note moves.
+      if (options.device !== undefined) return { readers: null };
       const leaving = placesOf(items.map(({ from }) => from));
       const before = undo ? befores.current.get(placesOf(items.map(({ to }) => to))) : undefined;
       befores.current.delete(leaving);
@@ -109,7 +111,7 @@ export function useOpeningNotice(deps: OpeningNoticeDeps) {
       if (answer?.before !== undefined && action !== "copy") befores.current.set(leaving, answer.before);
       return answer;
     },
-    [ask, isOffline, workspaceId],
+    [ask, isOffline, options.device, workspaceId],
   );
 
   const openingFor = useCallback(

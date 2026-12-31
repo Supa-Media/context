@@ -131,6 +131,7 @@ const FROM_CONTEXT: Partial<Record<IconName, string>> = {
   chat: "chat",
   phone: "phone",
   laptop: "laptop",
+  moon: "moon",
   sun: "sun",
   card: "card",
   plugin: "puzzle",

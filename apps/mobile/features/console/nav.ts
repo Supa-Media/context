@@ -1,5 +1,6 @@
 import { safeNotePath } from "@context/shared/src/notePath";
 import { DEFAULT_SETTINGS_SECTION, SETTINGS_HOME, isSettingsSection, type SettingsSectionKey } from "./settings/sections";
+import { isLocalSlug, noteFragment } from "./localAddress";
 import { inviteHref } from "../auth/redirect";
 import {
   cleanConsolePath,
@@ -201,6 +202,8 @@ export function noteHref(
   anchor?: string,
   options?: CleanUrlOptions,
 ): string {
+  // Its name is not for the web server: see `localAddress.ts`.
+  if (isLocalSlug(slug)) return `${browseHref(slug)}#${noteFragment(anchor ? `${path}#${anchor}` : path)}`;
   if (options?.cleanUrls === true) {
     const workspace = normalizeWorkspaceSlug(slugFromSegment(slug));
     const clean = cleanNotePathFor(options.index ?? null, path);

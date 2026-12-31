@@ -12,6 +12,7 @@ import { baseName, folderLabel } from "../paths";
 import { onNarrowTree } from "../treeFilter";
 import { itemsFromListings, rank } from "../palette";
 import { NO_PICK, type TreePick } from "../selection";
+import { macOutOfReach } from "../../storage/macHost";
 import { buildTreeRows, targetFolder, type TreeRow } from "../tree";
 import type { MenuState } from "./menuState";
 import type { ExplorerProps } from "./props";
@@ -160,8 +161,10 @@ export function useExplorer({
         selectedPath: files.selectedPath,
         workspaceSort,
         settingUp: foldersComing,
+        unread: macOutOfReach(files),
       }),
-    [foldersComing, workspaceSort, files.expanded, files.listings, files.selectedPath],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `files` is a new object at every drawing; only these two are read.
+    [foldersComing, workspaceSort, files.expanded, files.listings, files.selectedPath, files.macAsleep, files.macReach],
   );
 
   const { shown, rows, pickedRows, onPick } = useTreePick({
