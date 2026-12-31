@@ -492,7 +492,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
       case "ws.rows.digest":
         return Response.json(await rows.digest());
       case "ws.rows.put": {
-        const rows = loggedRows(store);
+        const rows = loggedRows(store, fields.rulesVersion);
         const paths = Array.isArray(fields.rows) ? pathsTouched(rows, fields.rows.map((row) => row?.id), fields.rows) : [];
         const renamed = renamedBy(rows, fields.rows);
         const answer = rows.put(fields.rows);
@@ -501,7 +501,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
       }
       case "ws.rows.remove": {
         const paths = Array.isArray(fields.ids) ? pathsTouched(rows, fields.ids) : [];
-        const answer = loggedPush(store, { removed: fields.ids }, () => rows.remove(fields.ids, fields.at));
+        const answer = loggedPush(store, { removed: fields.ids }, () => rows.remove(fields.ids, fields.at), fields.rulesVersion);
         changed(store, { paths, rules: false });
         return Response.json(answer);
       }

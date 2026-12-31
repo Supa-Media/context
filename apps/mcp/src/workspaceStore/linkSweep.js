@@ -17,7 +17,7 @@
 
 import { readerReaches, recordToWire, sealedRecord, sealedWaiting, settleNote, under, moveReplay, TRASH, OLD_COPIES } from "../moves/linkReplay.js";
 import { indexableText, isEncryptedNote } from "../encryption/format.js";
-import { LIVE_NOTES_AT, ROW_KEY, rowsPast, ruleVisAt, setState, stateOf } from "./moveLog.js";
+import { LIVE_NOTES_AT, ROW_KEY, pruneRuleVis, rowsHistory, rowsPast, ruleVisAt, setState, stateOf } from "./moveLog.js";
 import { canSee, effectiveVisibility } from "../privacy/engine.js";
 import { parsedRules } from "./parsedRules.js";
 import { forgetRecord, movedSince, placeOf, readRecord, writeRecord } from "./linkNumbers.js";
@@ -146,13 +146,11 @@ export function linkSweep(sql, { objects, numbers, current, busy, now = Date.now
     const rows = all(sql.exec("SELECT COUNT(*) AS n FROM ws_move_log"))[0].n;
     // Keep what the log held, so a repair can still tell a logged move it emptied from one made before the log began.
     // full-scan-ok: moves the whole log to its emptied history, once each time the log empties.
-    sql.exec("INSERT OR IGNORE INTO ws_move_old (seq, src, dst, lost, at) SELECT seq, src, dst, lost, at FROM ws_move_log"); // full-scan-ok: whole log, once when it empties
-    sql.exec("INSERT OR IGNORE INTO ws_move_old (seq, src, dst, lost, at) SELECT seq, src, dst, 1, at FROM ws_move_lost"); // full-scan-ok: whole lost list, once when the log empties
+    sql.exec("INSERT OR IGNORE INTO ws_move_old (seq, src, dst, lost, at, vis, rv, vis_map) SELECT seq, src, dst, lost, at, vis, rv, vis_map FROM ws_move_log"); // full-scan-ok: whole log, once when it empties
+    sql.exec("INSERT OR IGNORE INTO ws_move_old (seq, src, dst, lost, at, vis, rv, vis_map) SELECT seq, src, dst, 1, at, NULL, NULL, NULL FROM ws_move_lost"); // full-scan-ok: whole lost list, once when the log empties
     sql.exec("DELETE FROM ws_move_log");
     sql.exec("DELETE FROM ws_move_lost");
     sql.exec("DELETE FROM ws_move_dirty");
-    // full-scan-ok: once each time the log empties; keeps only the latest event per rule key.
-    sql.exec("DELETE FROM ws_rule_vis WHERE rv < (SELECT MAX(rv) FROM ws_rule_vis r2 WHERE r2.kind = ws_rule_vis.kind AND r2.path = ws_rule_vis.path)");
     // Bound the emptied history: older than the log's own week, or past twice its row cap. Once a row is let go,
     // a move missing from the history is unknown, and the repair falls back to the queue time against the start.
     const hi = Number(all(sql.exec("SELECT MAX(seq) AS hi FROM ws_move_old"))[0]?.hi ?? 0);
@@ -162,6 +160,8 @@ export function linkSweep(sql, { objects, numbers, current, busy, now = Date.now
       if (expired !== undefined) sql.exec("DELETE FROM ws_move_old WHERE at < ?", now() - LOG_KEPT_MS);
       setState(sql, "history", 0);
     }
+    // full-scan-ok: once each time the log empties; keeps rule history its retained move rows can still ask about.
+    pruneRuleVis(sql);
     setState(sql, "base", seq);
     setState(sql, "settled", seq);
     setState(sql, "early", 0);
@@ -210,7 +210,10 @@ export function linkSweep(sql, { objects, numbers, current, busy, now = Date.now
       }
       // full-scan-ok: rule visibility changes are small and travel with a repair page so it can judge at a note's move.
       const ruleVis = all(sql.exec("SELECT kind, path, rv, vis, active FROM ws_rule_vis"));
-      return { ...stamp, rulesVersion, ruleVis, rows: notes.length === 0 ? [] : rowsPast(sql, oldest), moved, notes, more: found.more };
+      // A page asked for particular notes (`of`: the names pass) carries every retained row, current log and emptied
+      // history: a target's moves may be older than the note, or already moved into the history when its page is read.
+      const rows = notes.length === 0 ? [] : of === null ? rowsPast(sql, oldest) : rowsHistory(sql, 0);
+      return { ...stamp, rulesVersion, ruleVis, rows, moved, notes, more: found.more };
     },
 
     /**

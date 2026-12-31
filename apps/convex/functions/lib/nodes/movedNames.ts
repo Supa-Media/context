@@ -14,12 +14,16 @@ import { canSee, effectiveVisibility, isPlumbing, narrowerVisibility } from "../
 import type { Clearance } from "../clearance";
 import type { PrivacyState } from "../fileOps/privacyState";
 import type { LinksInObject, MoveRow } from "./movedLinks";
-import { linkCounts, linkState, moveReplay, readFrom, readerReaches, recordFromWire, recordToWire, settleNote, under } from "../../../../mcp/src/moves/linkReplay.js";
+import { TRASH, UNSURE, linkCounts, linkState, moveReplay, readFrom, readerReaches, recordFromWire, recordToWire, settleNote, under } from "../../../../mcp/src/moves/linkReplay.js";
+import { linkTargetOf, parseLinks } from "../../../../mcp/src/links.js";
+import { resolveLink } from "@context/shared/src/links";
 
 export type Pair = { from: string; to: string };
 type Rewrite = (text: string) => { text: string; changed: number } | null;
 /** What became of one note: links changed (0 for none), or `null` where it has to be tried again. */
-export type SaveNames = (path: string, rewrite: Rewrite) => Promise<number | null>;
+/** What the rewriter's listing knows: every note's basename after the move, to resolve a bare name it wrote. */
+export type RewriteContext = { names?: ReadonlyMap<string, string[]> };
+export type SaveNames = (path: string, rewrite: Rewrite, context?: RewriteContext) => Promise<number | null>;
 
 const TRIES = 3;
 
@@ -166,7 +170,7 @@ export function saveNames(links: LinksInObject, pairs: ReturnType<typeof pairsNo
       return { vis: "private", rv: tombstone };
     };
   };
-  return async (path, rewrite) => {
+  return async (path, rewrite, context = {}) => {
     for (let attempt = 0; attempt < TRIES; attempt += 1) {
       const page = await links.waiting({ of: [path], since: pairs.since() });
       if (page.served !== true || page.behind === true) return null;
@@ -192,16 +196,20 @@ export function saveNames(links: LinksInObject, pairs: ReturnType<typeof pairsNo
         readerVisibility = visibility(note.path);
         reaches = (target, seen) => sees(target) && readerReaches(readerVisibility, visibility(target), typeof seen === "string" ? seen : null);
       }
+      const rows = page.rows as MoveRow[];
+      const replay = moveReplay(rows as never);
+      const ruleAt = ruleAtFor(pageRules.ruleVis);
+      const wire = recordFromWire(note.record as never);
       const settled = settleNote({
         place: note.path,
-        note: recordFromWire(note.record as never),
+        note: wire,
         text: note.text,
-        replay: moveReplay(page.rows as never),
+        replay,
         tip: page.tip,
         live: () => ((waits = true), false),
         reaches,
         rulesVersion: pageRules.rulesVersion ?? null,
-        ruleAt: ruleAtFor(pageRules.ruleVis),
+        ruleAt,
       });
       // A path in it waits too, for a move made just now: that is followed first.
       if (waits) return null;
@@ -216,18 +224,104 @@ export function saveNames(links: LinksInObject, pairs: ReturnType<typeof pairsNo
       const written = [...after].filter(([key, count]) => count > (before.get(key) ?? 0)).map(([key]) => key as string);
       // The same text is already there and means another note, or nobody knows which: a second one would be lost in it.
       if (written.some((key) => { const state = linkState(settled.record, key); return state.mark === true || typeof state.pin === "string"; })) return 0;
-      // A path the names pass has just written must be one this note's readers may open, and one a private move of the
-      // target did not hide from them (rule 8), even when the target was opened later.
+
+      // Every link the rewrite actually changed, bare names included: the names pass writes `[[bar]]` and `[f](bar.md)`
+      // for a uniquely-named rename, not only a rooted path. Resolve each to the note it names, then judge it.
+      const beforeLinks = parseLinks(note.text);
+      const afterLinks = parseLinks(next.text);
+      if (beforeLinks.length !== afterLinks.length) return 0;
+      const changed = new Set<string>();
+      const resolveName = (name: string): string | null => {
+        const found = new Set([...pairs.renames().values()]);
+        const candidates = [...found].filter((candidate) => candidate.slice(candidate.lastIndexOf("/") + 1).replace(/\.md$/, "") === name);
+        return candidates.length === 1 ? candidates[0]! : null;
+      };
+      for (let index = 0; index < beforeLinks.length; index += 1) {
+        const was = beforeLinks[index]!;
+        const now = afterLinks[index]!;
+        if (was.kind !== now.kind) return 0;
+        if (was.target === now.target) continue;
+        const resolved = linkTargetOf(now as never, note.path) as { kind: string; path?: string; name?: string } | null;
+        if (resolved === null) continue;
+        let target: string | null = null;
+        if (resolved.kind === "path") target = resolved.path ?? null;
+        else if (resolved.kind === "name") {
+          if (context.names !== undefined) target = (resolveLink(now as never, note.path, context.names as never, { strict: true }) as string | null) ?? null;
+          if (target === null && resolved.name !== undefined) target = resolveName(resolved.name);
+        }
+        // A changed link whose new target cannot be told is never saved.
+        if (typeof target !== "string" || target === "") return 0;
+        changed.add(target);
+      }
+
+      // A target the names pass has just written must be one this note's readers may open now, and one no private move
+      // (its own or the linking note's, by move visibility or rule history) hides from them (rule 8).
+      const isLegacyRow = (row: MoveRow) => row.vis === undefined && row.visMap === undefined;
       const allowedTarget = (target: string): boolean => {
         if (state === null) return true;
         if (!reaches(target, null)) return false;
-        for (const row of page.rows as MoveRow[]) {
-          if (row.to === null || row.lost) continue;
-          if (target !== row.to && !target.startsWith(`${row.to}/`)) continue;
-          const suffix = target.slice(row.to.length).replace(/^\/+/, "");
-          const map = row.visMap;
-          const seen = map !== null && map !== undefined && Object.prototype.hasOwnProperty.call(map, suffix) ? map[suffix] : row.vis;
-          if (typeof seen === "string" && seen !== "" && !readerReaches(readerVisibility, visibilityOf(target), seen)) return false;
+        // A lost row that names the target or an ancestor of it leaves what became of it unsure.
+        for (const row of rows) {
+          if (row.lost !== true || typeof row.to !== "string") continue;
+          if (target === row.to || target.startsWith(`${row.to}/`)) return false;
+        }
+        // Every move the target went through, from the retained log and the history of emptied logs: a target private,
+        // token-only or unknown at any of them is never followed later (rule 8), however often it moved since.
+        const chain = typeof replay.moves === "function" ? replay.moves(target, -1) : [];
+        const bySeq = new Map(rows.map((row) => [row.seq, row]));
+        const history: { seq: number; row: MoveRow }[] = [];
+        for (const move of chain) {
+          if (move.lost === true) return false;
+          const row = bySeq.get(move.seq);
+          if (row === undefined || typeof row.to !== "string") return false;
+          history.push({ seq: move.seq, row });
+        }
+        const seenAt = (row: MoveRow): { vis: string; rv: number | null } | null => {
+          if (under(row.to as string, TRASH) || isLegacyRow(row)) return null;
+          const suffix = target.slice((row.to as string).length).replace(/^\/+/, "");
+          const map = row.visMap && typeof row.visMap === "object" ? row.visMap : null;
+          const rowVis = map !== null && Object.prototype.hasOwnProperty.call(map, suffix) ? map[suffix] : row.vis;
+          return { vis: typeof rowVis === "string" && rowVis !== "" ? rowVis : "@#unknown", rv: row.rv ?? null };
+        };
+        for (const { row } of history) {
+          const seen = seenAt(row);
+          if (seen === null) continue;
+          if (!readerReaches(readerVisibility, visibilityOf(target), seen.vis)) return false;
+        }
+        // Rule 8 is judged at every move of the linking note too: a target private then, by its move visibility or
+        // the rules at that version, is not followed when it opens or moves later.
+        const ownRows = typeof replay.moves === "function" ? replay.moves(note.path, wire.saved) : [];
+        for (const own of ownRows) {
+          if (own.lost === true) return false;
+          if (under(own.from, TRASH) || (typeof own.to === "string" && under(own.to, TRASH))) continue;
+          const ownRv = own.rv ?? (typeof ruleAt === "function" ? 0 : null);
+          if (ownRv === null) continue;
+          const earlyPath = typeof replay.back === "function" ? replay.back(target, own.seq) : target;
+          if (earlyPath === UNSURE || typeof earlyPath !== "string") return false;
+          let earlyVis: string | null = null;
+          let earlyRv: number | null = null;
+          for (const { seq, row } of history) {
+            if (seq > own.seq) break;
+            const seen = seenAt(row);
+            if (seen === null) continue;
+            if (earlyVis === null) { earlyVis = seen.vis; earlyRv = seen.rv; }
+            else {
+              earlyVis = earlyVis === "@#unknown" || seen.vis === "@#unknown" ? "@#unknown" : (narrowerVisibility(earlyVis as never, seen.vis as never) as string);
+              if (seen.rv !== null && (earlyRv === null || seen.rv >= earlyRv)) earlyRv = seen.rv;
+            }
+          }
+          let earlyRule: { vis: string; rv: number } | null = null;
+          let ruleChecked = false;
+          if (typeof ruleAt === "function") {
+            earlyRule = ruleAt(earlyPath, ownRv);
+            ruleChecked = true;
+            if (earlyRule !== null && typeof earlyRule.vis === "string" && (earlyRv === null || earlyRule.rv >= earlyRv)) {
+              earlyVis = earlyVis === null ? earlyRule.vis : (narrowerVisibility(earlyVis as never, earlyRule.vis as never) as string);
+            }
+          }
+          if (earlyVis !== null && !reaches(earlyPath, earlyVis)) return false;
+          // No rule history answered and the target's move visibility is unknown: fail closed.
+          if (earlyVis === null && ruleChecked && earlyRule === null) return false;
         }
         return true;
       };
@@ -235,7 +329,9 @@ export function saveNames(links: LinksInObject, pairs: ReturnType<typeof pairsNo
         const target = readFrom(key, note.path);
         if (target !== null && !allowedTarget(target)) return 0;
       }
-      const targets = [...new Set(written.map((key) => readFrom(key, note.path)).filter((target): target is string => target !== null))];
+      for (const target of changed) if (!allowedTarget(target)) return 0;
+
+      const targets = [...new Set([...changed, ...written.map((key) => readFrom(key, note.path)).filter((target): target is string => target !== null)])];
       if (targets.length > 0 && !(await links.live({ at: page.tip, paths: targets })).live.every(Boolean)) return null;
 
       const answer = await links

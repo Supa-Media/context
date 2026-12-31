@@ -171,7 +171,7 @@ export async function rewriteReferences(
       withAreaLine(rewriteLinks(text, { fromPath, toPath: key, renames, byName, names, inbound }), text, renames);
     if (linksOf(ahead) === null) continue;
     if (options.inbound?.names !== undefined) {
-      const changed = await options.inbound.names.save(key, linksOf).catch(() => null);
+      const changed = await options.inbound.names.save(key, linksOf, { names }).catch(() => null);
       if (changed === null) failed.push(key);
       else if (changed > 0) {
         notes += 1;

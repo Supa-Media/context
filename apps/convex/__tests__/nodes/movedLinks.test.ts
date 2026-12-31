@@ -10,6 +10,7 @@ import { asUser, drainScheduled } from "../fixtures.helpers";
 import { BEHIND_MS, REPAIR_ATTEMPTS } from "../../functions/linkRepairs";
 import { api, internal } from "../../_generated/api";
 import { movedWorld } from "./movedLinks.helpers";
+import { setFolder } from "../workspaceObjectWorld.helpers";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -465,6 +466,19 @@ describe("bare names and area lines, beside the log", () => {
     await settle(w);
     expect(once).toBe(true);
     expect(w.opens("projects/x.md")).toEqual([foo]);
+  });
+
+  test("a real unique-name rename is not rewritten for a target that moved while private and opened before the repair", async () => {
+    const w = await movedWorld(
+      { "projects/x.md": "[[foo]]\nkeep\n", "projects/foo.md": "F\n", "projects/about.md": "P\n", "secret/keep.md": "S\n" },
+      { access: { secret: "private" } },
+    );
+    await w.move("projects/foo.md", "secret/bar.md");
+    // Its owner opens the folder to the team after the move and before the queued repair runs.
+    await setFolder(w.t, w.workspaceId, w.owner, "secret", "team");
+    await w.push();
+    await settle(w);
+    expect(w.textOf("projects/x.md")).toBe("[[foo]]\nkeep\n");
   });
 
   test("a project's area line follows its area's folder", async () => {

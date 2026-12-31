@@ -135,7 +135,11 @@ export function moveReplay(rows) {
         // The trash is a place, not a visibility (rule 7): a restore or move out of it carries the pin on. A folder row
         // may keep a narrower per-suffix visibility for a note it carried (`visMap`); a row with none known (`null`,
         // e.g. written before vis was kept) fails closed.
-        if (!under(next.to, TRASH)) {
+        // A row written by an object older than move-row visibility has neither field: nothing was kept of its
+        // destination's visibility, so the link is judged by the rules now as before (deploy window). A row that carries
+        // the fields with `vis: null` is a new object's unknown visibility and fails closed below.
+        const legacy = next.vis === undefined && next.visMap === undefined;
+        if (!under(next.to, TRASH) && !legacy) {
           const map = next.visMap && typeof next.visMap === "object" ? next.visMap : null;
           const suffix = at.slice(next.from.length).replace(/^\/+/, "");
           const rowVis = map !== null && Object.prototype.hasOwnProperty.call(map, suffix) ? map[suffix] : next.vis;

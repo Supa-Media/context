@@ -426,8 +426,7 @@ test("a target moved private after the linking note moved stays left alone after
 test("rule history treats token changes as narrowing and records wider folder children", async () => {
   const w = await world({ "vault/t.md": "T\n", "projects/a/n.md": "[t](/vault/t.md)\n" }, { rules: { vault: "private" } });
   const sql = w.raw.sql;
-  const changed = recordRuleVis(sql, { folders: [{ prefix: "vault", visibility: "@#token-a" }], notes: [] }, { folders: [{ prefix: "vault", visibility: "@#token-b" }], notes: [], accessVersion: 6 });
-  assert.equal(changed, true);
+  recordRuleVis(sql, { folders: [{ prefix: "vault", visibility: "@#token-a" }], notes: [] }, { folders: [{ prefix: "vault", visibility: "@#token-b" }], notes: [], accessVersion: 6 });
   assert.deepEqual(ruleVisAt(sql, "vault/t.md", 6), { vis: "@#token-b", rv: 6 });
   const held = {
     folders: [
@@ -453,7 +452,7 @@ test("a lost own move row leaves a pinned link alone", () => {
     { seq: 2, from: "inbox/t.md", to: "private/t.md", lost: false, vis: "private", rv: 5 },
   ];
   const record = { saved: 0, flag: 0, links: new Map([["i/inbox/t.md", { since: 0, pin: "inbox/t.md" }]]) };
-  const settled = settleNote({ place: "b/x.md", note: record, text: "[t](/inbox/t.md)\n", replay: moveReplay(rows), tip: 2, live: () => true, reaches: () => false });
+  const settled = settleNote({ place: "b/x.md", note: record, text: "[t](/inbox/t.md)\n", replay: moveReplay(rows), tip: 2, live: () => true, reaches: () => true });
   assert.deepEqual(settled.record.links.get("i/inbox/t.md"), { mark: true });
 });
 
@@ -465,21 +464,109 @@ test("a trash pin carries when the target moved before and the note moves while 
   ];
   const record = { saved: 0, flag: 0, links: new Map() };
   const reaches = (path, seen) => path !== ".context/trash/s/private/t.md" && (seen !== "private" || path === "private/t.md");
-  const settled = settleNote({ place: "b/x.md", note: record, text: "[t](/inbox/t.md)\n", replay: moveReplay(rows), tip: 3, live: () => true, reaches, rulesVersion: 6 });
+  // A rule lookup that answers nothing for the early path keeps the carried visibility: the check at the pre-trash
+  // path is what decides, where earlier code checked the trash path itself and marked the link instead of carrying it.
+  const settled = settleNote({ place: "b/x.md", note: record, text: "[t](/inbox/t.md)\n", replay: moveReplay(rows), tip: 3, live: () => true, reaches, rulesVersion: 6, ruleAt: () => ({ vis: "private", rv: 5 }) });
   const state = settled.record.links.get("i/inbox/t.md");
   assert.equal(state.pin, ".context/trash/s/private/t.md");
 });
 
-test("a pending move row settles on the next rules push and later pushes leave it alone", async () => {
+test("a pending move row settles on its companion rules push and later pushes leave it alone", async () => {
   const w = await world({ "projects/a/n.md": "[t](/vault/t.md)\n", "vault/t.md": "T\n" }, { rules: { vault: "private" } });
   const sql = w.raw.sql;
-  sql.exec("INSERT INTO ws_move_log (seq, src, dst, lost, at, vis, rv) VALUES (1, 'projects/a/n.md', 'projects/b/n.md', 0, 1, 'team', 5)");
-  sql.exec("INSERT INTO ws_move_dirty (seq) VALUES (1)");
-  w.raw.rows.putRules({ folders: [{ prefix: "projects", visibility: "team" }, { prefix: "vault", visibility: "team" }], notes: [], accessVersion: 6 }, "member");
-  let row = sql.exec("SELECT vis, rv FROM ws_move_log WHERE seq = 1").toArray()[0];
+  // A rows push under the held rules (projects team, vault private) that names the rules version its companion push carries.
+  await w.push([["projects/a/n.md", "projects/c/n.md"]], { op: "ws.rows.put", rulesVersion: 6 });
+  const rowOf = () => sql.exec("SELECT vis, rv FROM ws_move_log WHERE src = 'projects/a/n.md' ORDER BY seq DESC LIMIT 1").toArray()[0];
+  let row = rowOf();
+  assert.deepEqual([row.vis, Number(row.rv)], ["team", 5]);
+  assert.equal(Number(sql.exec("SELECT COUNT(*) AS n FROM ws_move_dirty").toArray()[0].n), 1);
+  // Its companion push keeps every held folder: only vault opens (a widening that does not touch the row's destination).
+  w.raw.rows.putRules({
+    folders: [
+      { prefix: "projects", visibility: "team" },
+      { prefix: "inbox", visibility: "team" },
+      { prefix: "archive", visibility: "team" },
+      { prefix: "vault", visibility: "team" },
+      { prefix: "tex/groups", visibility: "@#sealed-chats" },
+    ],
+    notes: [],
+    accessVersion: 6,
+  }, "member");
+  row = rowOf();
   assert.deepEqual([row.vis, Number(row.rv)], ["team", 6]);
   assert.equal(Number(sql.exec("SELECT COUNT(*) AS n FROM ws_move_dirty").toArray()[0].n), 0);
-  w.raw.rows.putRules({ folders: [{ prefix: "projects", visibility: "private" }, { prefix: "vault", visibility: "team" }], notes: [], accessVersion: 7 }, "member");
-  row = sql.exec("SELECT vis, rv FROM ws_move_log WHERE seq = 1").toArray()[0];
+  // A later, unrelated rules push leaves the settled row untouched.
+  w.raw.rows.putRules({
+    folders: [
+      { prefix: "projects", visibility: "private" },
+      { prefix: "inbox", visibility: "team" },
+      { prefix: "archive", visibility: "team" },
+      { prefix: "vault", visibility: "team" },
+      { prefix: "tex/groups", visibility: "@#sealed-chats" },
+    ],
+    notes: [],
+    accessVersion: 7,
+  }, "member");
+  row = rowOf();
   assert.deepEqual([row.vis, Number(row.rv)], ["team", 6]);
+});
+
+test("a dirty row's companion rules push narrows it, and never widens it", async () => {
+  for (const narrower of [true, false]) {
+    const w = await world({ "projects/a/n.md": "[t](/inbox/t.md)\n", "inbox/t.md": "T\n", "vault/keep.md": "K\n" }, { rules: { vault: "team" } });
+    const sql = w.raw.sql;
+    // The move into vault is logged under the held rules (vault team, version 5) with the companion rules version 6.
+    await w.push([["inbox/t.md", "vault/t.md"]], { op: "ws.rows.put", rulesVersion: 6 });
+    // Companion rules push at version 6: narrowing when vault closes, widening when vault opens.
+    w.raw.rows.putRules({
+      folders: [
+        { prefix: "projects", visibility: "team" },
+        { prefix: "inbox", visibility: "team" },
+        { prefix: "archive", visibility: "team" },
+        { prefix: "vault", visibility: narrower ? "private" : "team" },
+        { prefix: "tex/groups", visibility: "@#sealed-chats" },
+      ],
+      notes: [],
+      accessVersion: 6,
+    }, "member");
+    const row = sql.exec("SELECT vis, rv FROM ws_move_log WHERE src = 'inbox/t.md' AND dst = 'vault/t.md'").toArray()[0];
+    assert.deepEqual([row.vis, Number(row.rv)], [narrower ? "private" : "team", 6], narrower ? "narrowing" : "same");
+    assert.equal(Number(sql.exec("SELECT COUNT(*) AS n FROM ws_move_dirty").toArray()[0].n), 0);
+  }
+});
+
+test("a widening rules push after a rows-only move push never widens the move row or its rule-8 poison", async () => {
+  for (const op of ["ws.rows.put", "ws.rows.snapshot"]) {
+    const w = await world({ "projects/a/n.md": "[t](/inbox/t.md)\n", "inbox/t.md": "T\n", "vault/keep.md": "K\n" }, { rules: { vault: "private" } });
+    const sql = w.raw.sql;
+    const push = op === "ws.rows.put"
+      ? { op }
+      : { op, mode: "merge", last: true, epoch: "push-1" };
+    await w.push([["inbox/t.md", "vault/t.md"]], push);
+    const rowOf = () => sql.exec("SELECT seq, vis, rv FROM ws_move_log WHERE src = 'inbox/t.md' AND dst = 'vault/t.md' ORDER BY seq DESC LIMIT 1").toArray()[0];
+    let row = rowOf();
+    assert.deepEqual([row.vis, Number(row.rv)], ["private", 5], `${op}: logged under the held rules`);
+    // An unrelated, later member-rules push opens vault to the team: it is not the companion of the rows push.
+    await w.setRules({ projects: "team", inbox: "team", archive: "team", vault: "team" }, 6);
+    row = rowOf();
+    assert.deepEqual([row.vis, Number(row.rv)], ["private", 5], `${op}: a later widening push never widens or re-versions the row`);
+    assert.equal(Number(sql.exec("SELECT COUNT(*) AS n FROM ws_move_dirty").toArray()[0].n), 0, `${op}: pending row settled without widening`);
+    await w.repair();
+    assert.equal(w.textOf(w.idAt("projects/a/n.md")), "[t](/inbox/t.md)\n", `${op}: the link stays as written (rule 8)`);
+    assert.ok(w.marks("projects/a/n.md").includes("/inbox/t.md"), `${op}: the link is left alone`);
+  }
+});
+
+test("a companion rules push that opens the target never widens a dirty row's recorded visibility", async () => {
+  const w = await world({ "projects/a/n.md": "[t](/inbox/t.md)\n", "inbox/t.md": "T\n", "vault/keep.md": "K\n" }, { rules: { vault: "private" } });
+  const sql = w.raw.sql;
+  // Rows push and its rules companion (version 6) both belong to the same round; the row is logged while vault is
+  // still private in the held rules, and the companion push opens vault.
+  await w.push([["inbox/t.md", "vault/t.md"]], { op: "ws.rows.put", rulesVersion: 6 });
+  await w.setRules({ projects: "team", inbox: "team", archive: "team", vault: "team" }, 6);
+  const row = sql.exec("SELECT vis, rv FROM ws_move_log WHERE src = 'inbox/t.md' AND dst = 'vault/t.md' ORDER BY seq DESC LIMIT 1").toArray()[0];
+  assert.deepEqual([row.vis, Number(row.rv)], ["private", 6], "the companion version settles rv, visibility only narrows");
+  assert.equal(Number(sql.exec("SELECT COUNT(*) AS n FROM ws_move_dirty").toArray()[0].n), 0);
+  await w.repair();
+  assert.equal(w.textOf(w.idAt("projects/a/n.md")), "[t](/inbox/t.md)\n");
 });

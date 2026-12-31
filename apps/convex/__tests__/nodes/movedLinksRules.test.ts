@@ -10,6 +10,8 @@ import { type LinksInObject, type MoveRow, repairMovedLinks } from "../../functi
 import { pairsNow, saveNames } from "../../functions/lib/nodes/movedNames";
 import type { PrivacyState } from "../../functions/lib/fileOps/privacyState";
 import { NO_NAMES } from "../../functions/lib/clearance";
+import { rewriteLinks } from "@context/shared/src/linkRewrite";
+import { indexByName } from "@context/shared/src/links";
 
 type Fields = { skip?: string[]; since?: number; of?: string[]; [name: string]: unknown };
 type Note = { key: string; path: string; etag: string; rev: number; record: { saved: number; flag: number; links: [string, unknown][] }; text: string };
@@ -98,6 +100,15 @@ describe("the repair of links that are paths", () => {
     await repair(links);
     expect(calls.saved).toEqual([]);
     expect(calls.settled[0]!.record.links).toEqual([["i/a/y.md", { mark: true }]]);
+  });
+
+  test("rows from an object older than move-row visibility are followed as before", async () => {
+    const held = note("b/x.md", "[y](/a/y.md)");
+    // The base object's page has rows carrying no visibility fields at all (deploy window).
+    const old = { seq: 1, from: "a/y.md", to: "b/y.md", lost: false } as unknown as MoveRow;
+    const { links, calls } = object([held], { rows: [old] });
+    await repair(links);
+    expect(calls.saved.map(({ text }) => text)).toEqual(["[y](b/y.md)"]);
   });
 
   test("a target private by rule history at the note's move is left alone when the rule later opens", async () => {
@@ -333,6 +344,70 @@ describe("the save of a note's rewritten names", () => {
     pairs.follow({ moved: ROWS, base: 0, tip: 1 });
     const save = saveNames(links, pairs, undefined, { clearance: { scope: "team", names: NO_NAMES }, rules: async () => RULES });
     expect(await save("p/x.md", (text) => ({ text: text.replace("/a/foo.md", "/b/foo.md"), changed: 1 }))).toBe(0);
+    expect(calls.saved).toEqual([]);
+  });
+
+  const privacy = { clearance: { scope: "team" as const, names: NO_NAMES }, rules: async () => RULES };
+  const realRewrite = (from: string, to: string, all: string[]) => {
+    const renames = new Map([[from, to]]);
+    const before = all.includes(from) ? all : [...all, from];
+    const byName = indexByName(before, []);
+    const names = indexByName(all, []);
+    return (text: string) =>
+      rewriteLinks(text, { fromPath: "p/x.md", toPath: "p/x.md", renames, byName, names, inbound: { relative: "rooted", names, namesOnly: true } });
+  };
+
+  test("the real unique-name rewrite output (bare name and inline name) is judged, not only a rooted path", async () => {
+    const moved = [row(1, "a/foo.md", "b/bar.md", "private", 5)];
+    const { links, calls } = object([note("p/x.md", "[[foo]] and [f](foo.md)")], { rows: moved });
+    const pairs = pairsNow([{ from: "a/foo.md", to: "b/bar.md" }], []);
+    pairs.follow({ moved, base: 0, tip: 1 });
+    const rewrite = realRewrite("a/foo.md", "b/bar.md", ["p/x.md", "b/bar.md"]);
+    expect(rewrite("[[foo]] and [f](foo.md)")).toEqual({ text: "[[bar]] and [f](bar.md)", changed: 2 });
+    const save = saveNames(links, pairs, undefined, privacy);
+    expect(await save("p/x.md", rewrite, { names: indexByName(["p/x.md", "b/bar.md"], []) })).toBe(0);
+    expect(calls.saved).toEqual([]);
+  });
+
+  test("a target that moved while private and then moved again is not followed when it opens", async () => {
+    const moved = [row(1, "a/foo.md", "b/bar.md", "private", 5), row(2, "b/bar.md", "c/bar.md", "team", 6)];
+    const { links, calls } = object([note("p/x.md", "[[foo]]")], { rows: moved });
+    const pairs = pairsNow([{ from: "a/foo.md", to: "c/bar.md" }], []);
+    pairs.follow({ moved, base: 0, tip: 2 });
+    const save = saveNames(links, pairs, undefined, privacy);
+    const rewrite = realRewrite("a/foo.md", "c/bar.md", ["p/x.md", "c/bar.md"]);
+    expect(rewrite("[[foo]]")).toEqual({ text: "[[bar]]", changed: 1 });
+    expect(await save("p/x.md", rewrite, { names: indexByName(["p/x.md", "c/bar.md"], []) })).toBe(0);
+    expect(calls.saved).toEqual([]);
+  });
+
+  test("a legacy row with unknown visibility and a lost row naming the target fail closed", async () => {
+    for (const rows of [
+      [row(1, "a/foo.md", "b/bar.md", null)],
+      [{ seq: 1, from: "a/foo.md", to: "b/bar.md", lost: true, vis: "team", rv: 5, visMap: null } as MoveRow],
+    ]) {
+      const { links, calls } = object([note("p/x.md", "[[foo]]")], { rows });
+      const pairs = pairsNow([{ from: "a/foo.md", to: "b/bar.md" }], []);
+      pairs.follow({ moved: rows, base: 0, tip: 1 });
+      const save = saveNames(links, pairs, undefined, privacy);
+      expect(await save("p/x.md", realRewrite("a/foo.md", "b/bar.md", ["p/x.md", "b/bar.md"]), { names: indexByName(["p/x.md", "b/bar.md"], []) })).toBe(0);
+      expect(calls.saved).toEqual([]);
+    }
+  });
+
+  test("a target private by rule history at the linking note's move is not written by the names pass when it opens", async () => {
+    const moved = [row(1, "p/x.md", "p/y.md", "team", 5), row(2, "a/foo.md", "b/bar.md", "team", 6)];
+    const ruleVis = [
+      { kind: "folder", path: "a", rv: 5, vis: "private", active: 1 },
+      { kind: "folder", path: "a", rv: 6, vis: "team", active: 1 },
+    ];
+    const { links, calls } = object([note("p/y.md", "[[foo]]")], { rows: moved, rulesVersion: 6, ruleVis });
+    const pairs = pairsNow([{ from: "a/foo.md", to: "b/bar.md" }], []);
+    pairs.follow({ moved, base: 0, tip: 2 });
+    const save = saveNames(links, pairs, undefined, privacy);
+    const rewrite = realRewrite("a/foo.md", "b/bar.md", ["p/y.md", "b/bar.md"]);
+    expect(rewrite("[[foo]]")).toEqual({ text: "[[bar]]", changed: 1 });
+    expect(await save("p/y.md", rewrite, { names: indexByName(["p/y.md", "b/bar.md"], []) })).toBe(0);
     expect(calls.saved).toEqual([]);
   });
 });

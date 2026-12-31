@@ -537,9 +537,8 @@ export function workspaceRows(sql) {
       setMeta(`rules:${audience}`, JSON.stringify(rules));
       const answer = { kept: true, accessVersion: rules.accessVersion };
       if (audience === "member") {
-        const narrowed = recordRuleVis(sql, held, rules) === true;
+        recordRuleVis(sql, held, rules);
         if (hasTable(sql, "ws_move_dirty")) refreshDirtyVis(sql);
-        Object.defineProperty(answer, "narrowed", { value: narrowed, enumerable: false });
       }
       return answer;
     },

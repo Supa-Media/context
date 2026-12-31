@@ -28,7 +28,7 @@ const TABLES = [
   "CREATE TABLE IF NOT EXISTS ws_move_lost (seq INTEGER PRIMARY KEY, src TEXT NOT NULL, dst TEXT, at INTEGER NOT NULL)",
   // The rows the log has emptied: kept only so a repair can tell a move the log held and emptied from one made before
   // the log began, without comparing two clocks. Dropped with the log when the switch is off.
-  "CREATE TABLE IF NOT EXISTS ws_move_old (seq INTEGER PRIMARY KEY, src TEXT NOT NULL, dst TEXT, lost INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL)",
+  "CREATE TABLE IF NOT EXISTS ws_move_old (seq INTEGER PRIMARY KEY, src TEXT NOT NULL, dst TEXT, lost INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL, vis TEXT, rv INTEGER, vis_map TEXT)",
   // Asked by the place a link's note stands at now, so a move since its number is a lookup and not a read of the log.
   "CREATE INDEX IF NOT EXISTS ws_move_log_src ON ws_move_log (src)",
   "CREATE INDEX IF NOT EXISTS ws_move_log_dst ON ws_move_log (dst)",
@@ -43,7 +43,9 @@ const TABLES = [
   "CREATE TABLE IF NOT EXISTS ws_link_state (key TEXT NOT NULL, link TEXT NOT NULL, since INTEGER, mark INTEGER NOT NULL DEFAULT 0, pin TEXT, PRIMARY KEY (key, link)) WITHOUT ROWID",
   "CREATE INDEX IF NOT EXISTS ws_link_state_pin ON ws_link_state (pin) WHERE pin IS NOT NULL",
   // Move rows written before their final rules arrived (a rows push whose rules follow): refreshed by seq, never history.
-  "CREATE TABLE IF NOT EXISTS ws_move_dirty (seq INTEGER PRIMARY KEY, tainted INTEGER NOT NULL DEFAULT 0)",
+  // `expect_rv` is the member-rules version the push said its companion rules carry; a rules push at another version
+  // never settles them.
+  "CREATE TABLE IF NOT EXISTS ws_move_dirty (seq INTEGER PRIMARY KEY, expect_rv INTEGER)",
   // Visibility rule changes in order: a target made private (or opened) by rules between moves is judged at the note's
   // own move (rule 8).
   "CREATE TABLE IF NOT EXISTS ws_rule_vis (kind TEXT NOT NULL, path TEXT NOT NULL, rv INTEGER NOT NULL, vis TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1, PRIMARY KEY (kind, path, rv)) WITHOUT ROWID",
@@ -68,6 +70,16 @@ export const bumpState = (sql, name) => {
   return next;
 };
 
+function wireRows(found) {
+  return found.map((row) => {
+    let visMap = null;
+    if (typeof row.vis_map === "string") {
+      try { visMap = JSON.parse(row.vis_map); } catch { visMap = null; }
+    }
+    return { seq: Number(row.seq), from: row.src, to: row.dst ?? null, lost: Number(row.lost) === 1, vis: row.vis ?? null, rv: row.rv === null || row.rv === undefined ? null : Number(row.rv), visMap };
+  });
+}
+
 /** Every row of the log past `since`, oldest first, as `moveReplay` takes them. */
 export function rowsPast(sql, since, limit = -1) {
   const found = all(
@@ -77,13 +89,21 @@ export function rowsPast(sql, since, limit = -1) {
       since, since, limit,
     ),
   );
-  return found.map((row) => {
-    let visMap = null;
-    if (typeof row.vis_map === "string") {
-      try { visMap = JSON.parse(row.vis_map); } catch { visMap = null; }
-    }
-    return { seq: Number(row.seq), from: row.src, to: row.dst ?? null, lost: Number(row.lost) === 1, vis: row.vis ?? null, rv: row.rv === null || row.rv === undefined ? null : Number(row.rv), visMap };
-  });
+  return wireRows(found);
+}
+
+/** Every retained row of the log and the history of emptied logs past `since`, oldest first. */
+export function rowsHistory(sql, since = 0) {
+  const found = all(
+    sql.exec(
+      `SELECT seq, src, dst, lost, vis, rv, vis_map FROM ws_move_old WHERE seq > ?
+       UNION ALL SELECT seq, src, dst, lost, vis, rv, vis_map FROM ws_move_log WHERE seq > ?
+       UNION ALL SELECT seq, src, dst, 1 AS lost, NULL AS vis, NULL AS rv, NULL AS vis_map FROM ws_move_lost WHERE seq > ?
+       ORDER BY seq`,
+      since, since, since,
+    ),
+  );
+  return wireRows(found);
 }
 
 /** Leave every link now in the live notes at or under `path` alone: the relative ones (1), or all of them (2). */
@@ -121,7 +141,10 @@ export function prepareMoveLog(sql, { on, ledger = null, moves = [], now = Date.
   try { sql.exec("ALTER TABLE ws_move_log ADD COLUMN rv INTEGER"); } catch { /* already there */ }
   try { sql.exec("ALTER TABLE ws_move_log ADD COLUMN vis_map TEXT"); } catch { /* already there */ }
   try { sql.exec("ALTER TABLE ws_rule_vis ADD COLUMN active INTEGER NOT NULL DEFAULT 1"); } catch { /* already there */ }
-  try { sql.exec("ALTER TABLE ws_move_dirty ADD COLUMN tainted INTEGER NOT NULL DEFAULT 0"); } catch { /* already there */ }
+  try { sql.exec("ALTER TABLE ws_move_old ADD COLUMN vis TEXT"); } catch { /* already there */ }
+  try { sql.exec("ALTER TABLE ws_move_old ADD COLUMN rv INTEGER"); } catch { /* already there */ }
+  try { sql.exec("ALTER TABLE ws_move_old ADD COLUMN vis_map TEXT"); } catch { /* already there */ }
+  try { sql.exec("ALTER TABLE ws_move_dirty ADD COLUMN expect_rv INTEGER"); } catch { /* already there */ }
   seedRuleVis(sql);
   if (started) {
     if (!hadHistory) setState(sql, "history", 0);
@@ -203,43 +226,36 @@ function seedRuleVis(sql) {
 }
 
 export function recordRuleVis(sql, oldRules, newRules) {
-  if (!hasTable(sql, "ws_rule_vis") || !newRules || !Array.isArray(newRules.folders) || !Array.isArray(newRules.notes)) return false;
+  if (!hasTable(sql, "ws_rule_vis") || !newRules || !Array.isArray(newRules.folders) || !Array.isArray(newRules.notes)) return;
   const rv = Number.isFinite(Number(newRules.accessVersion)) ? Number(newRules.accessVersion) : 0;
   const oldF = new Map((oldRules?.folders ?? []).map((f) => [f.prefix, f.visibility]));
   const newF = new Map(newRules.folders.map((f) => [f.prefix, f.visibility]));
   const oldN = new Map((oldRules?.notes ?? []).map((n) => [n.path, n.visibility]));
   const newN = new Map(newRules.notes.map((n) => [n.path, n.visibility]));
   const put = (kind, path, vis, active = 1) => sql.exec("INSERT INTO ws_rule_vis (kind, path, rv, vis, active) VALUES (?, ?, ?, ?, ?) ON CONFLICT(kind, path, rv) DO UPDATE SET vis = excluded.vis, active = excluded.active", kind, path, rv, String(vis), active);
-  let narrowed = false;
-  const oldFolders = [...oldF].map(([prefix, vis]) => ({ prefix, vis }));
-  const newFolders = [...newF].map(([prefix, vis]) => ({ prefix, vis }));
-  const oldOverrides = new Map(oldN);
-  const newOverrides = new Map(newN);
-  const changedTo = (beforeVis, afterVis) => beforeVis !== afterVis && narrowerVisibility(beforeVis, afterVis) !== beforeVis;
-  for (const [path, vis] of newF) if (oldF.get(path) !== vis) {
-    if (changedTo(effectiveVisibility(path, oldFolders, new Map()), effectiveVisibility(path, newFolders, new Map()))) narrowed = true;
-    put("folder", path, vis);
-  }
-  for (const path of oldF.keys()) if (!newF.has(path)) {
-    if (changedTo(effectiveVisibility(path, oldFolders, new Map()), effectiveVisibility(path, newFolders, new Map()))) narrowed = true;
-    put("folder", path, "private", 0);
-  }
-  for (const [path, vis] of newN) if (oldN.get(path) !== vis) {
-    if (changedTo(effectiveVisibility(path, oldFolders, oldOverrides), effectiveVisibility(path, newFolders, newOverrides))) narrowed = true;
-    put("note", path, vis);
-  }
-  for (const path of oldN.keys()) if (!newN.has(path)) {
-    if (changedTo(effectiveVisibility(path, oldFolders, oldOverrides), effectiveVisibility(path, newFolders, newOverrides))) narrowed = true;
-    put("note", path, "private", 0);
-  }
-  // With no log rows, history older than the latest event per key is not needed for any pending move.
+  for (const [path, vis] of newF) if (oldF.get(path) !== vis) put("folder", path, vis);
+  for (const path of oldF.keys()) if (!newF.has(path)) put("folder", path, "private", 0);
+  for (const [path, vis] of newN) if (oldN.get(path) !== vis) put("note", path, vis);
+  for (const path of oldN.keys()) if (!newN.has(path)) put("note", path, "private", 0);
   try {
-    if (stateOf(sql, "seq") === stateOf(sql, "base")) {
-      // full-scan-ok: keeps only the latest event per rule key; runs only when the log is empty.
-      sql.exec("DELETE FROM ws_rule_vis WHERE rv < (SELECT MAX(rv) FROM ws_rule_vis r2 WHERE r2.kind = ws_rule_vis.kind AND r2.path = ws_rule_vis.path)");
-    }
+    pruneRuleVis(sql);
   } catch { /* log state not ready */ }
-  return narrowed;
+}
+
+/**
+ * Drop rule-visibility events older than every retained move row (and older than the latest event per key): a move
+ * row's own rules version, current log or emptied history, must still be able to ask what a path was read by then.
+ */
+export function pruneRuleVis(sql) {
+  if (!hasTable(sql, "ws_rule_vis")) return;
+  // full-scan-ok: ws_rule_vis keeps only rule changes and is small; reads the oldest retained move rules version.
+  const [held] = all(sql.exec("SELECT MIN(rv) AS lo FROM (SELECT rv FROM ws_move_log WHERE rv IS NOT NULL UNION ALL SELECT rv FROM ws_move_old WHERE rv IS NOT NULL)"));
+  const lo = held?.lo === null || held?.lo === undefined ? null : Number(held.lo);
+  if (lo === null) {
+    sql.exec("DELETE FROM ws_rule_vis WHERE rv < (SELECT MAX(rv) FROM ws_rule_vis r2 WHERE r2.kind = ws_rule_vis.kind AND r2.path = ws_rule_vis.path)"); // full-scan-ok: ws_rule_vis holds one row per changed rule, pruned after each push
+  } else {
+    sql.exec("DELETE FROM ws_rule_vis WHERE rv < ? AND rv < (SELECT MAX(rv) FROM ws_rule_vis r2 WHERE r2.kind = ws_rule_vis.kind AND r2.path = ws_rule_vis.path)", lo); // full-scan-ok: same small rule-history table, pruned in place
+  }
 }
 
 /** What `path` was read by at rules version `rv` (latest active event at or before it), default private. */
@@ -500,44 +516,78 @@ export function watchPush(sql, { rows: pushed, removed: taken, now = Date.now() 
 }
 
 const inOne = (store, work) => (typeof store.transact === "function" ? store.transact(work) : work());
-/** Mark the log rows written between `beforeSeq` and `afterSeq` as written before their final rules arrived. */
-export function markVisDirty(sql, beforeSeq, afterSeq) {
+/**
+ * Mark the log rows written between `beforeSeq` and `afterSeq` as written before their final rules arrived. `expectRv`
+ * is the member-rules version the push named as its companion; `null` where the push named none (no rules follow it).
+ */
+export function markVisDirty(sql, beforeSeq, afterSeq, expectRv = null) {
   if (!moveLogKept(sql)) return;
-  sql.exec("INSERT OR IGNORE INTO ws_move_dirty (seq) SELECT seq FROM ws_move_log WHERE seq > ? AND seq <= ?", beforeSeq, afterSeq);
+  const expected = Number.isFinite(expectRv) ? Number(expectRv) : null;
+  sql.exec(
+    "INSERT OR IGNORE INTO ws_move_dirty (seq, expect_rv) SELECT seq, ? FROM ws_move_log WHERE seq > ? AND seq <= ?",
+    expected, beforeSeq, afterSeq,
+  );
 }
 
-/** Refresh only the rows marked dirty with the member rules now held (never earlier moves), then forget them. */
+/**
+ * Settle pending rows only against the companion rules push their own push named, and only by narrowing the visibility
+ * already recorded: a later, unrelated rules push never widens a move row's `vis`/`visMap` or advances its `rv`.
+ */
 export function refreshDirtyVis(sql) {
   if (!moveLogKept(sql)) return;
   const held = memberRules(sql);
-  if (held !== null) {
-    // full-scan-ok: only rows waiting for their rules push, bounded by one snapshot's moves.
-    for (const dirty of all(sql.exec("SELECT seq FROM ws_move_dirty"))) {
-      const row = all(sql.exec("SELECT seq, dst FROM ws_move_log WHERE seq = ?", Number(dirty.seq)))[0];
-      if (row === undefined) continue;
-      const next = destinationInfo(sql, row.dst, held);
-      sql.exec("UPDATE ws_move_log SET vis = ?, rv = ?, vis_map = ? WHERE seq = ?", next.vis, next.rv, next.visMap === null ? null : JSON.stringify(next.visMap), Number(row.seq));
+  if (held === null) return;
+  const version = Number(held.accessVersion);
+  // full-scan-ok: only rows waiting for their rules push, bounded by one snapshot's moves.
+  for (const dirty of all(sql.exec("SELECT seq, expect_rv FROM ws_move_dirty"))) {
+    const expected = dirty.expect_rv === null || dirty.expect_rv === undefined ? null : Number(dirty.expect_rv);
+    // A rows push that named no companion rules keeps the visibility it recorded under the rules then held.
+    if (expected === null || version > expected) {
+      sql.exec("DELETE FROM ws_move_dirty WHERE seq = ?", Number(dirty.seq));
+      continue;
     }
-    sql.exec("DELETE FROM ws_move_dirty");
+    if (version < expected) continue;
+    const row = all(sql.exec("SELECT seq, dst, vis, rv, vis_map FROM ws_move_log WHERE seq = ?", Number(dirty.seq)))[0];
+    sql.exec("DELETE FROM ws_move_dirty WHERE seq = ?", Number(dirty.seq));
+    if (row === undefined) continue;
+    const next = destinationInfo(sql, row.dst, held);
+    let vis = row.vis ?? null;
+    let map = null;
+    if (typeof row.vis_map === "string") {
+      try { map = JSON.parse(row.vis_map); } catch { map = null; }
+    }
+    // Only narrow: a dirty row's recorded visibility may never be widened by a later rules push.
+    if (typeof vis === "string" && typeof next.vis === "string" && next.vis !== vis && narrowerVisibility(vis, next.vis) === next.vis) vis = next.vis;
+    if (next.visMap && typeof vis === "string") {
+      for (const [suffix, child] of Object.entries(next.visMap)) {
+        if (typeof child !== "string") continue;
+        const have = map !== null && Object.prototype.hasOwnProperty.call(map, suffix) ? map[suffix] : vis;
+        if (child !== have && narrowerVisibility(have, child) === child) {
+          map ??= {};
+          map[suffix] = child;
+        }
+      }
+    }
+    sql.exec("UPDATE ws_move_log SET vis = ?, rv = ?, vis_map = ? WHERE seq = ?", vis, next.rv, map === null ? null : JSON.stringify(map), Number(row.seq));
   }
 }
 /** `watchPush` in a storage transaction of its own. */
-export const loggedPush = (store, change, work) =>
+export const loggedPush = (store, change, work, expectRv = null) =>
   inOne(store, () => {
     const before = moveLogKept(store.sql) ? stateOf(store.sql, "seq") : 0;
     const result = watchPush(store.sql, change, work);
-    if (moveLogKept(store.sql)) markVisDirty(store.sql, before, stateOf(store.sql, "seq"));
+    if (moveLogKept(store.sql)) markVisDirty(store.sql, before, stateOf(store.sql, "seq"), expectRv);
     return result;
   });
 /** The store's rows, with a `put` that is logged. */
-export const loggedRows = (store) =>
-  Object.assign(Object.create(store.rows), { put: (rows) => loggedPush(store, { rows }, () => store.rows.put(rows)) });
+export const loggedRows = (store, expectRv = null) =>
+  Object.assign(Object.create(store.rows), { put: (rows) => loggedPush(store, { rows }, () => store.rows.put(rows), expectRv) });
 /** A page of a whole copy only waits its turn, and the last one swaps every row; a page to merge is a push. */
-export const loggedSnapshot = (store, { rows, last, mode }, work) =>
+export const loggedSnapshot = (store, { rows, last, mode, rulesVersion }, work) =>
   inOne(store, () => {
     const before = moveLogKept(store.sql) ? stateOf(store.sql, "seq") : 0;
     const result = last === true && mode !== "merge" ? watchSnapshot(store.sql, {}, work) : watchPush(store.sql, { rows: mode === "merge" ? rows : [] }, work);
-    if (moveLogKept(store.sql)) markVisDirty(store.sql, before, stateOf(store.sql, "seq"));
+    if (moveLogKept(store.sql)) markVisDirty(store.sql, before, stateOf(store.sql, "seq"), Number.isFinite(rulesVersion) ? rulesVersion : null);
     return result;
   });
 
