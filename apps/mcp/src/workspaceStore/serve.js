@@ -288,7 +288,12 @@ function listingAnswer(store, fields, reader = null) {
   }
   const { rows: children, more } = tree.children(folder);
   const clearance = reader ?? { scope: fields.scope, names: new Set(Array.isArray(fields.groups) ? fields.groups.filter((group) => typeof group === "string") : []) };
-  return { served: true, listing: listFolderFromRows({ folder, clearance, held, children, more, own: tree.own(folder), roots, sortAt: (path) => tree.sortAt(path) }) };
+  const own = tree.own(folder);
+  const listing = listFolderFromRows({ folder, clearance, held, children, more, own, roots, sortAt: path => tree.sortAt(path) });
+  // A guessed missing path must look like a withheld sibling, even under
+  // a sorted parent. Real folders keep their inherited sort.
+  if (reader && !own && listing.entries.length === 0) delete listing.sort;
+  return { served: true, listing };
 }
 
 /**

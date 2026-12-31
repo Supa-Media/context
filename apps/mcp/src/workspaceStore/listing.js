@@ -85,7 +85,7 @@ export function folderVisibleAtScope(folderPath, clearance, rules, overrides) {
 
 export function withheldListing(folder, clearance, rules, overrides) {
   const folderDefault = visibilityOf(nearestVisibleAncestor(folder, clearance, rules, overrides), rules);
-  return { path: folder, entries: [], folderDefault, truncated: false, manifestUsable: true };
+  return { path: folder, folderDefault, entries: [], truncated: false, manifestUsable: true };
 }
 
 function nearestVisibleAncestor(folder, clearance, rules, overrides) {
