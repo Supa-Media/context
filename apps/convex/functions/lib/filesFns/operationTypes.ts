@@ -26,7 +26,6 @@ import type { Visibility } from "../privacy";
 import type { WorkspaceRole } from "../workspaceAuth";
 import type { OldCopyText } from "../oldCopies/hiding";
 import type { LinkRepairResult } from "../nodes/linkRepair";
-import type { AreaUseAnswer, ContextAppKept } from "./areaUse";
 import type { ContextPluginRow, ManagedInstalls, PluginInventory } from "./pluginValidators";
 
 /**
@@ -165,9 +164,6 @@ export type FileOperation =
   | { kind: "pluginInventory" }
   | { kind: "pluginManagedList" }
   | { kind: "contextPlugins" }
-  /** How much of Areas a workspace uses, in numbers (`areaUse.ts`, SUPA-553). */
-  | { kind: "areaUse"; keep?: "look" | "record" }
-  | { kind: "contextAppKeep"; appId: string; dryRun: boolean }
   | { kind: "contextPluginSet"; pluginId: string; enabled: boolean }
   | {
       kind: "pluginManagedInstall";
@@ -263,8 +259,6 @@ export type OperationResult =
     }
   | ({ kind: "pluginInventory" } & PluginInventory)
   | ({ kind: "pluginManagedInstalls" } & ManagedInstalls)
-  | AreaUseAnswer
-  | ContextAppKept
   | { kind: "contextPlugins"; plugins: ContextPluginRow[]; settingsError: string | null }
   | { kind: "pluginSettings"; json: string; etag: string | null }
   | { kind: "pluginManaged"; pluginId: string; version: string }
