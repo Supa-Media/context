@@ -121,6 +121,11 @@ async function settle() {
   await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
 }
 
+/** Settles until `is` holds, for what waits on more than one timer: on a busy runner two rounds were not always enough. */
+async function until(is: () => boolean) {
+  for (let round = 0; round < 50 && !is(); round += 1) await settle();
+}
+
 const named = (name: string) => calls.filter((call) => call.name === fn(name)).map((call) => call.args);
 
 beforeEach(() => {
@@ -308,7 +313,7 @@ describe("deleting the open note", () => {
     await openNote();
     act(() => browser.destroy(NOTE));
     await settle();
-    await settle();
+    await until(() => browser.editor.path === NOTE);
 
     expect(browser.editor.path).toBe(NOTE);
     expect(browser.notice).toBeNull();
