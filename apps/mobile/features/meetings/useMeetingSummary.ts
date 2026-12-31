@@ -4,6 +4,7 @@ import { useConsoleGrant } from "../agent/useConsoleGrant";
 import { recordings } from "./recordings";
 import { gatewayOriginFrom } from "./gateway";
 import {
+  askedAs,
   automaticSummaryDue,
   requestSummary,
   summaryKey,
@@ -101,14 +102,15 @@ export function useMeetingSummary(options: UseMeetingSummaryOptions): MeetingSum
     setOutcome({ key, message: summaryMessage(status) });
     rerender();
   };
+  const asking = key === null ? null : askedAs(key, text);
   const sendRef = useRef(send);
   sendRef.current = send;
 
   useEffect(() => {
-    if (!due || key === null) return;
-    automaticStarted.add(key);
+    if (!due || asking === null) return;
+    automaticStarted.add(asking);
     void sendRef.current({ force: false });
-  }, [due, key]);
+  }, [due, asking]);
 
   return {
     isMeeting,
