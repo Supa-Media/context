@@ -1,13 +1,10 @@
 /**
- * Copying every workspace into its workspace object, keeping the copy's rows
- * current, comparing the two, and the one switch that says where a
- * workspace's notes are read from (decided by the owner, 2026-11-01;
- * `docs/decisions/storage-and-credentials/workspace-objects.md`).
+ * Keep a workspace object current and choose where reads go.
+ * See docs/decisions/storage-and-credentials/workspace-objects.md (2026-11-01).
  *
- * - `setHome`: the switch. The object takes the home first, then the record
- *   (`workspaceObjectHomes`), which the binding carries to every store
- *   (`storage.getBindingForGateway`). `object` is refused unless the last
- *   parity check, within the hour, found nothing.
+ * - `setHome` reserves the current home against local pairing, switches the
+ *   object, then publishes the result through `storage.getBindingForGateway`.
+ *   Moving to `object` requires a clean parity check within the hour.
  * - `backfill`: run by the "Workspace objects backfill" workflow. Step `arm`
  *   puts every bucket workspace on `dual`, so each save from then on is
  *   mirrored (`apps/mcp/src/store/workspaceRouting.js`). Step `copy` then
