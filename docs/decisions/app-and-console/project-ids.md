@@ -70,9 +70,9 @@ If that order changes, restart without `after`. Existing IDs and sheets
 are preserved. A denied pass with no progress can be retried after a minute.
 The List rejects incomplete answers and responses over 3 MiB.
 
-**Two projects with one number** (SUPA-542, 2026-12-30). A save replaces a
-copied number, but not while Projects is off, and a copy made from the app's
-file menu is no save. Once a `project_ids` pass has numbered everything, it
+**Two projects with one number** (SUPA-542, 2026-12-30). A save and a
+copy each give a copied project its own number, but not while Projects is off.
+Copies made from the app's file menu before that rule kept theirs too. Once a `project_ids` pass has numbered everything, it
 looks at the numbers more than one note holds. If the number was given out
 before Projects was last turned off, and exactly one of those notes was there by
 then, that one is the project and keeps the number, and each newer note is a
