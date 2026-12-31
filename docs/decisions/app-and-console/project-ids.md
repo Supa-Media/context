@@ -55,6 +55,21 @@ If that order changes, restart without `after`. Existing IDs and sheets
 are preserved. A denied pass with no progress can be retried after a minute.
 The List rejects incomplete answers and responses over 3 MiB.
 
+**Two projects with one number** (SUPA-542, 2026-12-30). A save replaces a
+copied number, but not while Projects is off, and a copy made from the app's
+file menu is no save. Once a `project_ids` pass has numbered everything, it
+looks at the numbers more than one note holds, the trash and other hidden old
+copies left out. If the number
+was given out before Projects was last turned off, and exactly one of those
+notes was there by then, that one is the project and keeps the number, and each
+newer note is a copy and gets the next one. Otherwise neither changes and the
+answer names the notes: a number typed by hand into an old note makes the older
+of the two the wrong one, so age alone is not enough. Nothing is
+settled on a save, on opening the List, or by turning Projects on. The rule is
+`packages/projects/repeats.js`; the workspace object keeps when Projects was
+last turned off, and the last number given out by then
+(`workspaceStore/projectsOff.js`).
+
 **The shape only hands out ids.** Where a save or the backfill gives a note
 its number is the projects folder's shape
 ([folder-lists](../folder-lists.md#a-project-is-anything-with-a-status)): in a

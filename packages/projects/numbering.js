@@ -9,6 +9,7 @@
  */
 import { noteProperties } from "../sdk/properties.js";
 import { setNoteProperty } from "../sdk/setProperty.js";
+import { settleRepeat } from "./repeats.js";
 import { projectFieldsApply, withOwner } from "./rules/newProject.js";
 
 const ID_KEY = "id";
@@ -197,5 +198,49 @@ export function projectNumbering(shape) {
     return { result, at };
   }
 
-  return Object.freeze({ onWrite, afterSave, stamp, fill });
+  /**
+   * Numbers held by more than one note (`repeats`, `[{id, notes}]`): each copy that is certain to be one is given the
+   * next number, above `top`. Answers `renumbered` (`[{path, from, to}]`), `unsettled` (`[{id, notes}]`, left as they
+   * are for the owner) and `more`, whether the call ran out before the end.
+   */
+  async function settle({ repeats, off, top, maxWrites }, host) {
+    const done = { renumbered: [], unsettled: [], more: false };
+    const { budget } = host;
+    let attempts = 0;
+    for (const { id, notes } of repeats) {
+      const told = settleRepeat(shape.projectIdNumber(id), notes, off);
+      if (told === null) {
+        done.unsettled.push({ id, notes: notes.map(({ path }) => path) });
+        continue;
+      }
+      for (const path of told.copies) {
+        if (attempts++ >= maxWrites || !budget.read()) return { ...done, more: true };
+        try {
+          const current = await host.read(path);
+          // Changed since it was listed, or held in a note this can't rewrite: looked at again by the next pass.
+          const held = current === null || shape.sealed(current.text) ? null : shape.projectIdIn(current.text);
+          if (held === null || shape.projectIdNumber(held) !== shape.projectIdNumber(id)) continue;
+          if (!budget.consume(current.text) || !budget.read()) return { ...done, more: true };
+          const n = await host.next(top);
+          if (n === null || !budget.live()) return { ...done, more: true };
+          const to = shape.formatProjectId(host.label, n);
+          const text = withId(current.text, to);
+          if (text === null) {
+            // Front matter no line can safely be set in: the owner's to put right.
+            if (done.unsettled.at(-1)?.id !== id) done.unsettled.push({ id, notes: notes.map((note) => note.path) });
+            continue;
+          }
+          await host.replace(path, current.etag, text);
+          done.renumbered.push({ path, from: held, to });
+        } catch (error) {
+          if (limitReached(error)) return { ...done, more: true };
+          // Somebody is saving it right now: the next pass takes it.
+          done.more = true;
+        }
+      }
+    }
+    return done;
+  }
+
+  return Object.freeze({ onWrite, afterSave, stamp, fill, settle });
 }

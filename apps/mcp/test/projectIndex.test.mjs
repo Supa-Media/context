@@ -487,7 +487,10 @@ test("project previews count cold notes without writes, counter queries or a sec
     assert.deepEqual(result, preview);
   }
   assert.equal(statements.filter(q => q.includes("r.path LIKE '%.md'")).length, 3);
-  assert.ok(!statements.some(q => /props LIKE|ws_project_index|SELECT .* FROM ws_project_ids/.test(q)));
+  // When Projects was last turned off is looked up once by the preview and once by the pass; the list asks nothing.
+  const offAsked = q => /FROM ws_project_ids WHERE k IN \('off_at', 'off_last'\)/.test(q);
+  assert.equal(statements.filter(offAsked).length, 2);
+  assert.ok(!statements.some(q => !offAsked(q) && /props LIKE|ws_project_index|SELECT .* FROM ws_project_ids/.test(q)));
 });
 
 test("the backfill floor uses the index, including hidden old labels outside the folder, with a stale fallback", { skip }, async () => {

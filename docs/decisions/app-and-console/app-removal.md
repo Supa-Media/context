@@ -37,8 +37,8 @@ date the gateway, the console and the SDK itself all failed to build without
 - **Turning it back on repairs nothing by itself and loses nothing.** A project
   made while it was off is numbered on its next save or by `project_ids`. An ID
   typed while it was off stays as written, so a copied note can hold a second
-  project's ID until someone removes it in the editor (a tool's save puts it
-  back); `project_ids` counts those. The next new number passes over up to 32 in
+  project's ID until the owner runs `project_ids`, which gives the copy its own
+  where that is certain ([project-ids](./project-ids.md)). The next new number passes over up to 32 in
   a row that notes already hold, found in the ID index in the usual spellings
   (`ORBIT-2`, `orbit-2`, `Orbit-2`). Past that it gives none that time and
   carries on from there. The counter never goes down. The index can miss a
@@ -107,7 +107,7 @@ project's ID, its lifecycle's history and the index up to date.
 ## The whole life of an install is one test
 
 `apps/mcp/test/projectsInstallLife.test.mjs` uses an install, turns it off,
-creates, edits, moves and deletes projects, and turns it on again,
+creates, edits, copies, moves and deletes projects, and turns it on again,
 through the Worker. It starts from a workspace with no saved record and from
 every record in `scripts/sdk-app-releases.json`, so the oldest always skips the
 most versions. Every word, ID and permission that was there has to stand, each

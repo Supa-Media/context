@@ -28,6 +28,7 @@ import { PROJECT_SAVES, PROJECT_ZONE, isResting, ownerWords, parseDue, projectSt
 import { actingHolder, assigneeOf, holderOf, isFinished, isPutOff, lookAgainLater, ownedProjects, partIn } from "./ownedProjects.js";
 import { appsOff } from "./appsOff.js";
 import { roomNow } from "./projectRoom.js";
+import { projectsOff } from "./projectsOff.js";
 import { projectRowsCheck } from "./projectRowsCheck.js";
 import areaBots from "../../../../packages/shared/src/areaBots.cjs";
 
@@ -348,7 +349,10 @@ export function projectStallWatch(sql, { rows, objects, facts, bots, inbox, sees
     },
     drain,
     /** Projects was turned on or off here: nothing else may be due, so the alarm is set again from `wake`. */
-    switched: () => arm(),
+    switched() {
+      projectsOff(sql, { now }).switched(apps.isOn("projects"));
+      arm();
+    },
     /**
      * The unfinished projects `bot` (its mail name) owns or builds, in notes `sees` lets the reader open, for its
      * check-in (`ownedProjects.js`): `[{path, status, priority, role, due, step}]`.

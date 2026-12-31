@@ -23,7 +23,11 @@
  *  - `{ask: "projectIds", roots, label?, purpose?}` → `{projects: [{path, created, id}], last?, top?}`: every project the reader may
  *    see, oldest first, with the id its note holds (null when none), for the backfill (`projects/projectIds.js`); `top`
  *    is the highest number any own id names, anywhere and whoever may see it, so the backfill hands none out twice.
- *    A list or read-only preview needs no counter data. A backfill needs it only when it can number a project.
+ *    A pass also gets `repeats`, `[{id, notes: [{path, created}]}]`, every number more than one note holds wherever they
+ *    sit but the trash and other hidden old copies, and `off`, when Projects was last turned off here
+ *    (`projectsOff.js`): which of them keeps it is the app's to say (`packages/projects/repeats.js`). A number a note the reader may not see holds too comes with no
+ *    dates, or not at all when only one note is left to name. A preview looks in the projects folders alone.
+ *    A list needs no counter data, and a read-only preview only `off`. A backfill needs it only when it can number a project.
  *  - `{ask: "projectIdFind", n, label?}` → `{paths}`: the notes whose own id names `n`, wherever they sit.
  *  - `{ask: "projectList", label?, index?}` → `{projects: [{path, id, updatedAt}], index}`: every note the reader may see
  *    whose front matter holds an own id, wherever it sits: the Projects List's rows from outside its folder
@@ -51,7 +55,9 @@ import { lifecycleCandidatesOf } from "./projectSheets.js";
 import { notePropertiesOf } from "./noteProperties.js";
 import { frontNoteOf, isProjectId, placeIsProject, projectIdLabel, projectIdNumber, projectPlace, projectRoots, PROJECT_ID_KEY } from "../projects/projectPaths.js";
 
+import { projectsOff } from "./projectsOff.js";
 import { atomicCounters } from "./atomicCounters.js";
+import { underHiddenRoot } from "./treeOps.js";
 const MAX_ROOTS = 8;
 /** Labels kept as the workspace's own, at most; a label is the workspace's name, so there are only a few. */
 const MAX_LABELS = 32;
@@ -154,6 +160,23 @@ export function projectIdAsks({ sql, notes, parsed, stale, read, preview, work, 
   function created(path) {
     const row = all(sql.exec("SELECT created, at FROM ws_rows WHERE path = ? AND gone = 0 AND kind = 'file' ORDER BY id LIMIT 1", path))[0];
     return finite(row?.created) ?? finite(row?.at);
+  }
+
+  /** Every number more than one of `holders` (`[{path, id}]`, own ids alone) names, each with the notes that hold it. */
+  function repeatsOf(holders, sees) {
+    const byNumber = new Map();
+    for (const { path, id } of holders) {
+      const n = projectIdNumber(id);
+      if (n === null || underHiddenRoot(path)) continue;
+      const held = byNumber.get(n) ?? { id, paths: [], hidden: false };
+      if (sees(path)) held.paths.push(path);
+      else held.hidden = true;
+      byNumber.set(n, held);
+    }
+    const when = (path) => finite(all(sql.exec("SELECT created FROM ws_rows WHERE path = ? AND gone = 0 AND kind = 'file' ORDER BY id LIMIT 1", path))[0]?.created);
+    return [...byNumber.values()]
+      .filter(({ paths }) => paths.length > 1)
+      .map(({ id, paths, hidden }) => ({ id, notes: paths.map((path) => ({ path, created: hidden ? null : when(path) })) }));
   }
 
   /** The label an ask names, in capitals, or null when it names none or no label an id could carry. */
@@ -325,12 +348,22 @@ export function projectIdAsks({ sql, notes, parsed, stale, read, preview, work, 
         listed.push({ path, created: created(path), id });
       }
       listed.sort((a, b) => (a.created ?? Infinity) - (b.created ?? Infinity) || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
-      const result = { served: true, projects: listed };
-      if (dryRun || purpose === "list" || (purpose === "backfill" && !listed.some(row => row.id === null))) return result;
+      if (purpose === "list") return { served: true, projects: listed };
+      const off = projectsOff(sql).last();
+      // The workspace's labels are looked up only where a number is there twice, whoever's it is.
+      const numbers = found.map(({ id }) => projectIdNumber(id)).filter((n) => n !== null);
+      const twice = new Set(numbers).size < numbers.length;
+      const own = isOwn(twice ? ownLabels(label) : new Set());
+      const inFolders = twice ? repeatsOf(found.filter(({ id }) => own(id)), sees) : [];
+      const result = { served: true, projects: listed, ...(inFolders.length > 0 ? { repeats: inFolders } : {}), ...(off === null ? {} : { off }) };
+      // Nothing to number, and no sign of a repeat: the notes elsewhere are not looked at.
+      const settled = !listed.some(row => row.id === null) && inFolders.length === 0 && off === null;
+      if (dryRun || (purpose === "backfill" && settled)) return result;
       // Count hidden IDs and IDs outside the project folders too. Never send their paths.
-      const own = isOwn(ownLabels(label));
-      const top = (index?.holders() ?? idHolders(byPath)).reduce((high, { id }) => (own(id) ? Math.max(high, projectIdNumber(id) ?? 0) : high), 0);
-      return { ...result, last: last(), top };
+      const ours = twice ? own : isOwn(ownLabels(label));
+      const holders = (index?.holders() ?? idHolders(byPath)).filter(({ id }) => ours(id));
+      const top = holders.reduce((high, { id }) => Math.max(high, projectIdNumber(id) ?? 0), 0);
+      return { ...result, repeats: repeatsOf(holders, sees), last: last(), top };
     },
 
     projectIdFind({ n, label }, sees) {

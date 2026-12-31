@@ -11,7 +11,8 @@
  *  - **An app save** (`stampProjectIdAfterSave`, from `/files/write`): the same, written just behind the save as its
  *    own merge, so the editor's next save keeps it (as `notes/dateStamp.js` stamps dates).
  *  - **The backfill** (`fillProjectIdsPage`, `manage` action `project_ids`): every project with no id, oldest first,
- *    the archive included. It writes one `id:` line into each and nothing else, and logs its count.
+ *    the archive included. It writes one `id:` line into each and nothing else, and logs its count. Then a copy that
+ *    holds another project's number gets its own, where it is certain which is the copy (`packages/projects/repeats.js`).
  *
  * Which notes get an id is the Projects app's (`packages/projects/numbering.js`). This hands it the counter, the facts and
  * the reads and writes of one store. Nothing here decides who may write: every path runs after the save's own checks, or is the owner's.
@@ -170,7 +171,7 @@ export function stampProjectIdAfterSave(store, path, committed, before, access =
  * One pass of the backfill: every project the caller may see that holds no id, oldest first, given the next number.
  * `dryRun` counts and writes nothing. `{served: false}` where the workspace's notes are not in its object.
  *
- * @returns {Promise<{served: boolean, total: number, had: number, numbered: number, skipped: number, left: number, duplicates: number, first: string|null, last: string|null}>}
+ * @returns {Promise<{served: boolean, total: number, had: number, numbered: number, skipped: number, left: number, duplicates: number, first: string|null, last: string|null, renumbered?: Array<{path: string, from: string, to: string}>, unsettled?: Array<{id: string, notes: Array<string>}>, more?: boolean, wasOff?: boolean}>}
  */
 export async function fillProjectIdsPage(store, { dryRun = false, budgetMs = FILL_BUDGET_MS, now = Date.now, access = null, after } = {}) {
   const empty = { served: false, total: 0, had: 0, numbered: 0, skipped: 0, left: 0, duplicates: 0, first: null, last: null };
@@ -199,11 +200,20 @@ export async function fillProjectIdsPage(store, { dryRun = false, budgetMs = FIL
   const { projects, top } = answer;
   const { result: counts, at } = await numbering.fill({ projects, top, start: order.start, dryRun, maxWrites: PASS_WRITES }, host);
   const result = { served: true, ...counts };
-  if (dryRun) return result;
+  const repeats = Array.isArray(answer.repeats) ? answer.repeats : [];
+  if (dryRun) {
+    if (repeats.length > 0) result.unsettled = repeats.map(({ id, notes }) => ({ id, notes: notes.map(({ path }) => path) }));
+    if (answer.off) result.wasOff = true;
+    return result;
+  }
   if (at < projects.length) {
     if (at === order.start) return { ...result, error: "query_budget_exceeded" };
     result.after = order.cursor(at);
+  } else if (repeats.length > 0) {
+    // Once every project has a number: the copies holding another project's.
+    const left = PASS_WRITES - counts.numbered - counts.skipped;
+    Object.assign(result, await numbering.settle({ repeats, off: answer.off ?? null, top: Number.isSafeInteger(top) ? top : 0, maxWrites: left }, host));
   }
-  said(store, "project_ids_backfill", { total: result.total, had: result.had, numbered: result.numbered, skipped: result.skipped, left: result.left, duplicates: result.duplicates });
+  said(store, "project_ids_backfill", { total: result.total, had: result.had, numbered: result.numbered, skipped: result.skipped, left: result.left, duplicates: result.duplicates, ...(result.renumbered ? { renumbered: result.renumbered.length, unsettled: result.unsettled.length } : {}) });
   return result;
 }

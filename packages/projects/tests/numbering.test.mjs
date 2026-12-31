@@ -152,3 +152,27 @@ test("only the first front note a folder holds is numbered", async () => {
   const other = { facts: [{ path: PATH, properties: {} }] };
   assert.equal(await numbering.onWrite({ path: "projects/menu/README.md", content: NOTE, stored: null }, hostWith(other).host), NOTE);
 });
+
+test("each certain copy gets the next number once; what can't be told or written is named, and a full call says so", async () => {
+  const note = (path, created) => ({ path, created });
+  const repeats = [
+    { id: "SUPA-1", notes: [note("a", 1), note("a-copy", 9)] },
+    { id: "SUPA-2", notes: [note("b", 1), note("c", 2)] },
+    { id: "SUPA-3", notes: [note("d", 1), note("broken", 9), note("renamed", 9)] },
+  ];
+  const world = () => hostWith({
+    last: 3,
+    notes: { a: numbered("SUPA-1"), "a-copy": numbered("SUPA-1"), broken: `---\nid: SUPA-3\n...\n`, renamed: numbered("SUPA-8") },
+  });
+  const settle = (host, maxWrites = 32) => numbering.settle({ repeats, off: { at: 5, last: 3 }, top: 8, maxWrites }, host);
+  const { host, notes, calls } = world();
+  const done = await settle(host);
+  assert.deepEqual(done.renumbered, [{ path: "a-copy", from: "SUPA-1", to: "SUPA-9" }]);
+  assert.deepEqual(calls, [["replace", "a-copy", "v:a-copy"]]);
+  assert.equal(notes["a-copy"], numbered("SUPA-9"));
+  assert.deepEqual(done.unsettled[0], { id: "SUPA-2", notes: ["b", "c"] });
+  assert.equal(done.more, false);
+  const short = world();
+  assert.deepEqual(await settle(short.host, 0), { renumbered: [], unsettled: [], more: true });
+  assert.deepEqual(short.calls, []);
+});
