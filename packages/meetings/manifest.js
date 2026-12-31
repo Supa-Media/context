@@ -16,8 +16,7 @@ export const meetingsApp = defineApp({
   permissions: ["notes.read", "notes.write"],
   indexes: [
     // Every note whose properties say exactly `type: meeting`, in whichever folder. One from before that line was written is found by its
-    // folder and date (`src/directory.js`), and isn't here. `project` is one project's ID. Nothing writes it yet, and the
-    // gateway's own finish of a meeting has to learn to keep it first.
+    // folder and date (`src/directory.js`), and isn't here. `project` is one project's ID (`src/project.js`).
     {
       id: "notes", version: 1, scope: "workspace",
       where: { field: "type", op: "equals", value: "meeting" },

@@ -66,6 +66,7 @@ export interface MeetingsControllerShape {
   stopAndFold(config: ConfigureInput, activityMeetingId: string | null): Promise<void>;
   setNotes(meetingId: string, markdown: string): void;
   setTitle(meetingId: string, title: string): void;
+  setProject(meetingId: string, project: string | null): void;
   updateMeetingActivity(meetingId: string): void;
   consumeActivityControl(meetingId: string, suppliedToken: string): boolean;
   invalidateMeetingActivity(meetingId: string): void;

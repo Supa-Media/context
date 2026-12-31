@@ -2,6 +2,7 @@
 
 import { renderMeetingNote } from "../src/note.js";
 import { isMeetingNotePath, meetingNotePath, normalizeMeetingFolder } from "../src/paths.js";
+import { keepProject } from "../src/project.js";
 import { hasNothingCaptured } from "../src/session.js";
 import { LIMITS, MeetingRefusal, assertEventWithinLimits, assertSessionWithinLimits, completionReceipt, fold, invalid } from "./sessions.js";
 import { foldEnd } from "./ending.js";
@@ -369,9 +370,11 @@ async function releaseClaim(host, claim, error) {
 
 /** Render one session and hand it to the note writer Context owns. */
 function writeNoteFor(host, meeting) {
+  const markdown = renderMeetingNote(meeting);
   return host.publishNote({
     path: meeting.notePath,
-    markdown: renderMeetingNote(meeting),
+    markdown,
+    over: (previous) => keepProject(markdown, previous, meeting.project),
     segmentCount: meeting.transcript.length,
   });
 }

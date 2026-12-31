@@ -190,7 +190,7 @@ async function ownMeetingNote(store, path, sessionId) {
   return facts !== null && meetingIdOf(facts.get(path)) === sessionId;
 }
 
-export async function publishMeetingNote(store, scope, { path, markdown, segmentCount }) {
+export async function publishMeetingNote(store, scope, { path, markdown, segmentCount, over = () => markdown }) {
   const notePath = normalizePath(path);
   if (!notePath || !notePath.endsWith(".md")) {
     throw new MeetingRefusal(400, "invalid", "that is not a note path");
@@ -235,9 +235,9 @@ export async function publishMeetingNote(store, scope, { path, markdown, segment
   // A meeting note regenerated over one somebody encrypted stays encrypted. A
   // note we cannot open is left exactly as it is, and the refusal says so
   // rather than replacing an envelope with plaintext.
-  // Rebuilt from what is stored, so a write that landed since is read again, never merged into it.
+  // `over` is the note as Meetings writes it over the one there. Rebuilt from what is stored, so a write that landed since is read again, never merged into it.
   const put = await rewriteGeneratedNote(store, notePath, async (previousText) => {
-    const body = await generatedNoteFor(store, markdown, previousText);
+    const body = await generatedNoteFor(store, over(previousText), previousText);
     if (body !== null && visibility === "private") await persistExactVisibility(store, notePath, "private", rules);
     return body;
   });
