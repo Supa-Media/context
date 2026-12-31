@@ -11,6 +11,7 @@
  */
 
 import { readsByOtherRules } from "../live/readerNames.js";
+import { NOTE_RUN_CLIENT_ID } from "../../../../packages/shared/src/texContract/texClients.cjs";
 import { roomReading } from "../session.js";
 import { ROW_NAME_PATTERN } from "../privacy/rowAccess.js";
 import { holdsGrantedNames } from "../workspaceStore/personRows.js";
@@ -18,7 +19,9 @@ import { holdsGrantedNames } from "../workspaceStore/personRows.js";
 /** Whether `session` reads as the person it names, with everything shared with them. */
 export function readsAsPerson(session) {
   if (typeof session?.actorUserId !== "string" || session.actorUserId === "") return false;
-  if (typeof session.actorClientId !== "string" || !holdsGrantedNames(session.actorClientId)) return false;
+  if (typeof session.actorClientId !== "string") return false;
+  // A run in a note is the person's own app session, only signed as Tex (`tools/noteRunTurn.js`).
+  if (!holdsGrantedNames(session.actorClientId) && session.actorClientId !== NOTE_RUN_CLIENT_ID) return false;
   if ((session.room ?? null) !== null || session.askerOwn === true || typeof session.texChatId === "string") return false;
   if (session.setupRead === true || session.seatRun !== undefined) return false;
   return !readsByOtherRules(session);
@@ -38,6 +41,17 @@ export function takeHeldNames(session, names, whole = false, unsure = []) {
   }
 }
 
+/**
+ * `held` (`@name` each) with every row's name put right by the workspace's own answer about that person
+ * (`bindingRows.js` `peopleAnswer`): only the names it gives, and the brought ones it can't resolve for them. No
+ * answer, or one that can't say, gives none.
+ */
+export function takePersonNames(held, person) {
+  const unsure = new Set(person?.unsure ?? []);
+  for (const name of held) if (ROW_NAME_PATTERN.test(name.slice(1)) && !unsure.has(name)) held.delete(name);
+  for (const name of person?.names ?? []) if (typeof name === "string" && name.startsWith("@") && ROW_NAME_PATTERN.test(name.slice(1))) held.add(name);
+}
+
 /** The row of `session`'s own workspace that carries a group chat's people, or null where it reads as no room. */
 function roomRow(session) {
   if ((session?.room ?? null) === null || session.askerOwn === true) return null;
@@ -51,7 +65,7 @@ export function roomAsked(session) {
 }
 
 /**
- * Judge a group chat's session by its people as the workspace holds them now (`bindingRows.js` `roomAnswer`): each
+ * Judge a group chat's session by its people as the workspace holds them now (`bindingRows.js` `peopleAnswer`): each
  * keeps the names the rows can't know (a group's, a handle) and the ones they can't resolve for them, and every other
  * row's name is the rows' own answer. The control plane's copy of the rows says neither who was named since nor who was
  * taken off. False, and nothing opens, when somebody is no longer a member, or no longer an owner where the session

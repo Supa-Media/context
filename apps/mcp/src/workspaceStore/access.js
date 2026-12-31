@@ -77,6 +77,8 @@ export const ACCESS_OPS = Object.freeze({
   MEMBERS_REMOVE: "ws.members.remove",
   MEMBERS_LIST: "ws.members.list",
   MEMBER_GET: "ws.members.get",
+  /** `{userIds}` → `{people: [{userId, role, names?, unsure?}]}`: what the rows give each member (`bindingRows.js`). */
+  MEMBERS_NAMES: "ws.members.names",
   /** `{rows: InviteRow[]}` / `{ids, at}` / `{}` → `{rows}`. */
   INVITES_PUT: "ws.invites.put",
   INVITES_REMOVE: "ws.invites.remove",

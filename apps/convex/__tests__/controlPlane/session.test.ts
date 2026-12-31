@@ -189,7 +189,7 @@ describe("the gateway secret is never sufficient", () => {
 
 describe("/gateway/session", () => {
   test("resolves live relay grant metadata and preserves invalid batch slots", async () => {
-    const { t, aliceWs, grantA } = await twoConnectedTenants();
+    const { t, alice, aliceWs, grantA } = await twoConnectedTenants();
     const body = await bodyOf(
       await gatewayPost(t, "/gateway/sessions/by-grant", {
         expectedWorkspaceId: aliceWs,
@@ -205,6 +205,7 @@ describe("/gateway/session", () => {
         role: "owner",
         kind: "personal",
         grantedNames: ["alfa"], // an AI connection holds its person's names (2026-11-03): her handle
+        userId: alice,
       },
       null,
       null,
@@ -266,6 +267,7 @@ describe("/gateway/session", () => {
         role: "member",
         kind: "personal",
         grantedNames: ["alfa"],
+        userId: alice,
       },
     ]);
 
@@ -342,6 +344,7 @@ describe("/gateway/session", () => {
         scopes: ["context:read", "context:write"],
         role: "member",
         kind: "shared",
+        userId: alice,
       },
     ]);
     expect(JSON.stringify(body)).not.toContain(aliceWs);

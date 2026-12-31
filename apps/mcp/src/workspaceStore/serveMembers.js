@@ -13,6 +13,8 @@
  */
 
 import { GRANT_FACTS_PUT } from "./grantFacts.js";
+import { peopleAnswer } from "./bindingRows.js";
+import { waitForMarks } from "./marks.js";
 import { serveBotLogins } from "./botLogins.js";
 import { ACCESS_OPS, AccessRowRefused, ROW_KEYS, aliasList } from "./access.js";
 
@@ -142,6 +144,12 @@ export async function serveMembersCall(store, op, fields) {
     }
     case ACCESS_OPS.MEMBER_GET:
       return Response.json({ member: members.member(fields.userId) });
+    case ACCESS_OPS.MEMBERS_NAMES: {
+      // A narrowing the control plane took may not have landed (`marks.js`): nobody is told a name then.
+      const behind = await waitForMarks(store.marks ?? null);
+      const people = peopleAnswer(members, fields.userIds);
+      return Response.json({ people: behind ? people.map(({ userId, role }) => ({ userId, role })) : people });
+    }
     case ACCESS_OPS.MEMBERS_LIST:
       return Response.json(members.list("members", fields));
     case ACCESS_OPS.MEMBERS_SNAPSHOT:

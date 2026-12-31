@@ -144,7 +144,7 @@ export function workspaceStub(env, workspaceId) {
  *   what a request's store is built from, in one call; `open(userId, {setupRead: true})`, Tex's setup read: the member
  *   rules narrowed to the setup's folders (`setupRules.js`) and the binding, `setupRead: true` when it could answer;
  *   `open(userId, {room: [userIds]})`, a group chat's: also `room`, who each of its people is here and what the rows
- *   give them (`bindingRows.js` `roomAnswer`);
+ *   give them (`bindingRows.js` `peopleAnswer`);
  *   `binding.put({sealed, at, epoch})` → `{kept, epoch}`,
  *   `binding.clear()` → `{epoch}` (`workspaceStore/bindingRows.js`)
  */
@@ -485,6 +485,8 @@ function membershipClient(ask) {
     members: {
       ...table("members", "userIds"),
       get: async (userId) => await ask("ws.members.get", { userId }),
+      // `{people}`: who each is here now and the names the rows give them (`bindingRows.js` `peopleAnswer`).
+      names: async (userIds) => await ask("ws.members.names", { userIds }),
       setHome: async (home) => await ask("ws.access.home", { home }),
       flushReach: async () => await ask("ws.reach.flush"),
     },

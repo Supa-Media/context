@@ -124,11 +124,11 @@ export function memberRowGrants(sql, access, rows, facts = null, { now = Date.no
     },
 
     /**
-     * `held` for each of `members`, the people of a group chat, in one pass over the rows shared with anybody. An owner is
-     * given what the others are given outside a chat's home as well: they open those notes anyway, and the chat opens
+     * `held` for each of `members`, in one pass over the rows shared with anybody. With `room` they are the people of a
+     * group chat, and an owner is given what the others are given outside a chat's home as well: they open those notes anyway, and the chat opens
      * only what every person holds (`session.js` `roomReading`). `null` as `held`.
      */
-    heldByRoom(members) {
+    heldByEach(members, { room = false } = {}) {
       if (!decides()) return null;
       const people = members.map((member) => ({ owner: member.role === "owner", give: giver(member), names: new Set(), unsure: new Set() }));
       // Where a row stands is a lookup of its own, so only the rows that give one of these people something are asked.
@@ -143,7 +143,7 @@ export function memberRowGrants(sql, access, rows, facts = null, { now = Date.no
       for (const { row, grantees } of theirs) {
         const sealed = inChatHomes(at(row));
         for (const person of people) person.give.lay(row, grantees, sealed, person.names, person.unsure);
-        if (sealed) continue;
+        if (sealed || !room) continue;
         const others = [`@#${row.token}`, `@#${row.token}!edit`].filter((name) => people.some((person) => !person.owner && (person.names.has(name) || person.unsure.has(name))));
         for (const person of people) if (person.owner) for (const name of others) person.names.add(name);
       }

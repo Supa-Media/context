@@ -84,6 +84,30 @@ test("words typed live are passed on only from someone who may change the note",
   }
 }));
 
+test("typing reaches the people the workspace names on the note now, whatever the control plane's rows say", { skip }, withBucket(async () => {
+  const people = [...me("edit"), { kind: "user", id: "uBen", role: "view" }];
+  const w = await named("editor", people);
+  const { store } = w.object;
+  store.members.put("members", ["uBen", "uCy"].map((userId) => ({ userId, personalWorkspaceId: `p${userId}`, role: "editor", groups: [], groupIds: [], at: 2 })));
+  const { documentId } = (await live(w, { path: SECRET })).body;
+  const sender = { grantId: "gAlice", workspaceId: PWID, workspaceSlug: SLUG, path: SECRET, documentId, clientKey: await presenceClientKey("context_console") };
+  // Ben was named since the control plane's rows stopped; Cy was taken off since; Dot's row names no person; Pin reads as every account does.
+  const row = (grantId, userId, grantedNames = []) => ({ grantId, workspaceId: PWID, scopes: ["context:read", "context:write"], role: "editor", kind: "shared", grantedNames, ...(userId ? { userId } : {}) });
+  const sessions = [row("gBen", "uBen"), row("gCy", "uCy", [`#${SECRET_ID}`]), row("gDot", null, [`#${SECRET_ID}`]), row("gPin", "uPin", ["#reads-as-guest", `#${SECRET_ID}`])];
+  const bucket = globalThis.fetch;
+  globalThis.fetch = async (input, init) => (new URL(input instanceof Request ? input.url : input).pathname === "/gateway/sessions/by-grant" ? Response.json({ sessions }) : await bucket(input, init));
+  try {
+    const recipients = sessions.map(({ grantId }) => ({ id: grantId, grantId }));
+    const reached = async () => [...(await authorizeLiveRelay(w.env, { sender, accessToken: w.token, documentId, recipients })).recipients];
+    assert.deepEqual(await reached(), ["gBen", "gPin"]);
+    // While the rows can't say who is named, nobody is by a guess.
+    store.members.rowGrants.heldByEach = () => null;
+    assert.deepEqual(await reached(), ["gPin"]);
+  } finally {
+    globalThis.fetch = bucket;
+  }
+}));
+
 test("moving a note is no way round being held to view", () => {
   const rows = [{ token: "d-look", grantees: me("view") }, { token: "d-work", grantees: me("edit") }];
   const names = new Set(["@#d-look", "@#d-work", "@#d-work!edit"]);

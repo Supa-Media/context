@@ -22,6 +22,7 @@ import { grantFacts } from "../src/workspaceStore/grantFacts.js";
 import { mirrorOutbox } from "../src/workspaceStore/mirrorOutbox.js";
 import { workspaceHandles } from "../src/workspaceStore/handleCache.js";
 import { serveBindingCall } from "../src/workspaceStore/bindingRows.js";
+import { serveMembersCall } from "../src/workspaceStore/serveMembers.js";
 import { serveWrites } from "../src/workspaceStore/serveWrites.js";
 import { TREE_READER_HEADER, treeSockets } from "../src/workspaceStore/treeSockets.js";
 import { openedFromObject } from "../src/store/objectBinding.js";
@@ -195,7 +196,7 @@ test("a chat's home is judged where the row stands now, not where it was when it
   assert.equal(store.members.rowGrants.held(store.members.member("ben"))?.names.length, 1);
   store.rows.put([{ id: "row-plan", noteId: PLAN, path: "tex/groups/blue/plan.md", kind: "file", at: 9 }]);
   assert.deepEqual(store.members.rowGrants.held(store.members.member("ben"))?.names, []);
-  const room = store.members.rowGrants.heldByRoom([store.members.member("ada"), store.members.member("ben")]);
+  const room = store.members.rowGrants.heldByEach([store.members.member("ada"), store.members.member("ben")]);
   assert.deepEqual(room.map(({ names }) => names), [[`@#${PLAN}`], []]);
 });
 
@@ -227,7 +228,7 @@ test("no name is given while the rules held may not be the rows' own", () => {
 test("a session that doesn't read as its person is given no name", async () => {
   const { store, send } = object();
   await send("notes/plan.md", "file", [{ userId: "ada", role: "edit" }], [{ handle: "ada", grantee: { kind: "user", id: "ada" } }]);
-  assert.equal(readsAsPerson(session("ada", { actorClientId: "a-connected-ai" })), true);
+  for (const actorClientId of ["a-connected-ai", "context_note_run"]) assert.equal(readsAsPerson(session("ada", { actorClientId })), true);
   for (const more of [
     { room: { askerCanEdit: true } }, { askerOwn: true }, { texChatId: "chat_1" }, { seatRun: { seat: "pos-1" } },
     { actorClientId: "context_texts_group" }, { actorClientId: "context_routines" }, { actorClientId: undefined }, { setupRead: true },
@@ -294,6 +295,16 @@ test("a group chat opens a note once every person in it is named, and no longer 
   assert.equal(canSee("notes/plan.md", "team", [], new Map([["notes/plan.md", `@#${PLAN}`]]), stale.grantedGroups), true, "as it was brought");
   assert.deepEqual(await opens(store, stale, "notes/plan.md", PLAN), { view: false, edit: false });
   assert.deepEqual([...stale.grantedGroups], ["@crew"]);
+});
+
+test("asked about people who are no chat, the workspace gives each only what they are given", async () => {
+  const { store } = object({ plan: [user("ada")] });
+  const names = async (userIds) => (await (await serveMembersCall(store, "ws.members.names", { userIds })).json()).people;
+  assert.deepEqual(await names(["olu", "ada", "zoe"]), [{ userId: "olu", role: "owner", names: [], unsure: [] }, { userId: "ada", role: "member", names: [`@#${PLAN}`], unsure: [] }, { userId: "zoe", role: null }]);
+  store.marks = { behind: () => true };
+  assert.deepEqual(await names(["ada"]), [{ userId: "ada", role: "member" }], "a narrowing still on its way");
+  delete store.marks;
+  for (const asked of [undefined, [], ["ada", 1]]) await assert.rejects(names(asked));
 });
 
 test("an owner in a chat holds what the others are given, but never in a chat's home", async () => {
