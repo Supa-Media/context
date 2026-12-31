@@ -39,6 +39,7 @@ import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { EditorView } from "@codemirror/view";
 import { memoryStore } from "../features/offline/memory";
+import { scopedKeyFor } from "../features/offline/keys";
 import { createSharedDoc } from "../features/console/presence/sharedDoc";
 import { DurableCollaborationController, type CollaborationResponse } from "../features/console/collaboration/durable";
 import { KEEP_EARLY_TYPING_FLAG } from "../features/console/collaboration/earlyTyping";
@@ -63,7 +64,7 @@ function stateFor() {
   return { ...emptyEditor, status: "clean" as const, path: PATH, baseline: OPENED, draft: OPENED };
 }
 
-function mountWaiting(canEdit = true) {
+function mountWaiting(canEdit = true, collaborationStatus = "loading") {
   Object.defineProperty(document.documentElement, "clientWidth", { value: 1280, configurable: true });
   Object.defineProperty(document.documentElement, "clientHeight", { value: 900, configurable: true });
   window.dispatchEvent(new Event("resize"));
@@ -77,7 +78,7 @@ function mountWaiting(canEdit = true) {
   const changes: string[] = [];
   const presence = {
     collaboration: {
-      mode: "durable", ready: false, drafting: false, status: "loading", pending: 0,
+      mode: "durable", ready: false, drafting: false, status: collaborationStatus, pending: 0,
       etag: "c2.doc.1", documentId: "doc", text: OPENED, revision: "",
       onChange: (text: string) => changes.push(text), onVersionedChange: () => {},
       onUpdate: () => false, repair: () => {}, subscribeLiveUpdates: () => () => {}, receiveLiveUpdate: () => false,
@@ -127,6 +128,16 @@ describe("SUPA-392: keys typed while a link-opened note is connecting", () => {
     const view = typeInto(container, "hello");
     expect(view.state.doc.toString()).toBe(OPENED);
   });
+
+  for (const collaborationStatus of ["revoked", "unavailable"]) {
+    test(`a ${collaborationStatus} note stays read-only with the flag on`, () => {
+      mockFlags = [KEEP_EARLY_TYPING_FLAG];
+      const { container, changes } = mountWaiting(true, collaborationStatus);
+      const view = typeInto(container, "hello");
+      expect(view.state.doc.toString()).toBe(OPENED);
+      expect(changes).toEqual([]);
+    });
+  }
 });
 
 /** One server document, as the gateway keeps it: each answer is its state now. */
@@ -193,6 +204,138 @@ describe("SUPA-392: the durable controller takes early letters with draftWaitMs 
   });
 });
 
+describe("SUPA-392: a refusal throws away words typed before the note was authorized", () => {
+  const opened = "# Topic\n\n";
+  const key = scopedKeyFor("collaboration", "private", "workspace", "notes/a.md");
+
+  test("a 403 on the first read clears the early letters from the device and the shown text", async () => {
+    let refuseRead: (() => void) | null = null;
+    const store = memoryStore();
+    const texts: string[] = [];
+    const controller = new DurableCollaborationController({
+      workspaceId: "workspace",
+      path: "notes/a.md",
+      scope: "private",
+      initialText: opened,
+      base: () => ({ text: opened, etag: "c2.doc-1.r1" }),
+      draftWaitMs: 0,
+      dropEarlyDraftOnRevoked: true,
+      transport: {
+        mint: async () => "grant",
+        request: async () => await new Promise<CollaborationResponse>((_resolve, reject) => {
+          refuseRead = () => reject(new Error("403"));
+        }),
+      },
+      store,
+      onText: (text) => texts.push(text),
+      onState: () => {},
+    });
+    const started = controller.start();
+    for (let i = 0; i < 50 && refuseRead === null; i += 1) await Promise.resolve();
+    expect(refuseRead).not.toBeNull();
+    controller.changeForHook(`${opened}hello`);
+    expect(controller.state.text).toBe(`${opened}hello`);
+    for (let i = 0; i < 10 && (await store.get(key)) === null; i += 1) await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(JSON.parse((await store.get(key))!).recovery.desired).toBe(`${opened}hello`);
+    refuseRead!();
+    await started;
+    expect(controller.state.status).toBe("revoked");
+    expect(controller.state.recovery).toBeUndefined();
+    expect(controller.state.pending).toBe(0);
+    expect(controller.state.text).toBe(opened);
+    expect(texts.at(-1)).toBe(opened);
+    const kept = await store.get(key);
+    expect(kept).not.toContain("hello");
+    expect(JSON.parse(kept!).recovery).toBeUndefined();
+    controller.stop();
+  });
+
+  test("a 403 on the replacement after the read answers also clears it", async () => {
+    const server = earlyTypingServer(opened);
+    let releaseRead: (() => void) | null = null;
+    let refuseReplace: (() => void) | null = null;
+    const store = memoryStore();
+    const texts: string[] = [];
+    const controller = new DurableCollaborationController({
+      workspaceId: "workspace",
+      path: "notes/a.md",
+      scope: "private",
+      initialText: opened,
+      base: () => ({ text: opened, etag: "c2.doc-1.r1" }),
+      draftWaitMs: 0,
+      dropEarlyDraftOnRevoked: true,
+      transport: {
+        mint: async () => "grant",
+        request: async (_token, body) => {
+          const call = body as { replacement?: { expectedEtag: string; text: string; unseen?: boolean } };
+          if (call.replacement !== undefined) {
+            return await new Promise<CollaborationResponse>((_resolve, reject) => {
+              refuseReplace = () => reject(new Error("403"));
+            });
+          }
+          return await new Promise<CollaborationResponse>((resolve) => {
+            releaseRead = () => resolve(server.answer(opened, "c2.doc-1.r1"));
+          });
+        },
+      },
+      store,
+      onText: (text) => texts.push(text),
+      onState: () => {},
+    });
+    const started = controller.start();
+    for (let i = 0; i < 50 && releaseRead === null; i += 1) await Promise.resolve();
+    expect(releaseRead).not.toBeNull();
+    controller.changeForHook(`${opened}hello`);
+    releaseRead!();
+    for (let i = 0; i < 50 && refuseReplace === null; i += 1) await Promise.resolve();
+    expect(refuseReplace).not.toBeNull();
+    refuseReplace!();
+    await started;
+    expect(controller.state.status).toBe("revoked");
+    expect(controller.state.recovery).toBeUndefined();
+    expect(controller.state.text).toBe(opened);
+    expect(texts.at(-1)).toBe(opened);
+    const kept = await store.get(key);
+    expect(kept).not.toContain("hello");
+    expect(JSON.parse(kept!).recovery).toBeUndefined();
+    controller.stop();
+    server.server.destroy();
+  });
+
+  test("with the flag off, a 403 keeps the draft as it did before", async () => {
+    let refuseRead: (() => void) | null = null;
+    const store = memoryStore();
+    const controller = new DurableCollaborationController({
+      workspaceId: "workspace",
+      path: "notes/a.md",
+      scope: "private",
+      initialText: opened,
+      base: () => ({ text: opened, etag: "c2.doc-1.r1" }),
+      draftWaitMs: 0,
+      transport: {
+        mint: async () => "grant",
+        request: async () => await new Promise<CollaborationResponse>((_resolve, reject) => {
+          refuseRead = () => reject(new Error("403"));
+        }),
+      },
+      store,
+      onText: () => {},
+      onState: () => {},
+    });
+    const started = controller.start();
+    for (let i = 0; i < 50 && refuseRead === null; i += 1) await Promise.resolve();
+    expect(refuseRead).not.toBeNull();
+    controller.changeForHook(`${opened}hello`);
+    refuseRead!();
+    await started;
+    expect(controller.state.status).toBe("revoked");
+    expect(controller.state.recovery?.desired).toBe(`${opened}hello`);
+    expect(controller.state.text).toBe(`${opened}hello`);
+    expect(await store.get(key)).toContain("hello");
+    controller.stop();
+  });
+});
+
 describe("SUPA-392: the hook takes early letters at once when the flag is on", () => {
   const opened = "# Topic\n\n";
   const originalFetch = globalThis.fetch;
@@ -206,14 +349,15 @@ describe("SUPA-392: the hook takes early letters at once when the flag is on", (
       root = null;
     }
     globalThis.fetch = originalFetch;
+    try { window.localStorage.clear(); } catch { /* No storage in this environment. */ }
   });
 
-  async function open(flags: string[]) {
+  async function open(flags: string[], fetcher?: typeof fetch) {
     mockFlags = flags;
     texts = [];
     latest = undefined;
     // The shared document read does not answer yet: the connection window.
-    globalThis.fetch = (async () => await new Promise<Response>(() => {})) as typeof fetch;
+    globalThis.fetch = fetcher ?? (async () => await new Promise<Response>(() => {})) as typeof fetch;
     const host = document.body.appendChild(document.createElement("div"));
     root = createRoot(host);
     function Probe() {
@@ -247,5 +391,26 @@ describe("SUPA-392: the hook takes early letters at once when the flag is on", (
     await open([]);
     expect(latest?.drafting).toBe(false);
     expect(latest?.ready).toBe(false);
+  });
+
+  test("a 403 after early typing clears the draft state and the shown text", async () => {
+    let refuseRead: (() => void) | null = null;
+    const fetcher = (async () => await new Promise<Response>((resolve) => {
+      refuseRead = () => resolve({ ok: false, status: 403, json: async () => ({ error: "forbidden" }) } as Response);
+    })) as typeof fetch;
+    await open([KEEP_EARLY_TYPING_FLAG], fetcher);
+    expect(latest?.drafting).toBe(true);
+    act(() => latest!.onChange(`${opened}hello`));
+    expect(latest!.text).toBe(`${opened}hello`);
+    for (let i = 0; i < 50 && refuseRead === null; i += 1) await Promise.resolve();
+    expect(refuseRead).not.toBeNull();
+    await act(async () => {
+      refuseRead!();
+      for (let i = 0; i < 50 && latest?.status !== "revoked"; i += 1) await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(latest?.status).toBe("revoked");
+    expect(latest?.recovery).toBeUndefined();
+    expect(latest?.text).toBe(opened);
+    expect(texts.at(-1)).toBe(opened);
   });
 });

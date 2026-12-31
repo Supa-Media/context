@@ -92,6 +92,12 @@ export interface DurableControllerOptions {
   base?: () => { text: string; etag: string | null };
   /** How long the first read may take before typing is taken as a draft; `DRAFT_WAIT_MS`. */
   draftWaitMs?: number;
+  /**
+   * When the gateway refuses this person's right to edit the note (`401`/`403`), throw away a draft typed before the
+   * note was authorized instead of keeping it on the device and showing it as the note's text (`notes.keep-early-typing`,
+   * SUPA-392).
+   */
+  dropEarlyDraftOnRevoked?: boolean;
   legacyDraft?: { baseline: string; desired: string; baseEtag?: string | null };
   transport: CollaborationTransport;
   onText: (text: string) => void;

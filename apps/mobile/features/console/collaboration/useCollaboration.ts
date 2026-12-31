@@ -199,6 +199,7 @@ export function useCollaboration(options: UseCollaborationOptions): DurableColla
         : { text: "", etag: null },
       legacyDraft: options.legacyDraft?.(),
       ...(unshared.current === path || keepEarlyTyping ? { draftWaitMs: 0 } : {}),
+      ...(keepEarlyTyping ? { dropEarlyDraftOnRevoked: true } : {}),
       transport,
       online: () => !knownOffline(),
       canWrite: () => callbacks.current.editable,

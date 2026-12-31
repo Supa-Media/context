@@ -188,8 +188,13 @@ export function NoteEditor({
   // An offline draft takes typing before the shared document is here (`offlineDraft.ts`). With
   // `notes.keep-early-typing` on, a note whose shared document is still connecting takes typing at once too.
   const keepEarlyTyping = useFlagWhereConnected(KEEP_EARLY_TYPING_FLAG);
+  const collaborationStatus = presence?.collaboration?.status;
+  // A revoked or unavailable note takes no draft (`durable.ts` refuses it), so the flag must not offer typing there.
+  const earlyTypingRefused = collaborationStatus === "revoked" || collaborationStatus === "unavailable";
   const durableReady =
-    presence?.collaboration?.ready !== false || presence?.collaboration?.drafting === true || keepEarlyTyping;
+    presence?.collaboration?.ready !== false ||
+    presence?.collaboration?.drafting === true ||
+    (keepEarlyTyping && !earlyTypingRefused);
   const mayType =
     canEdit &&
     // No note is open (its read failed): words typed here belong to nothing and would be dropped.

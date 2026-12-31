@@ -68,6 +68,8 @@ export class DurableCollaborationController {
   private readonly unseen = new UnseenWords();
   /** Typed before this device's record was read, which then won over what the editor held: put in once ready. */
   private late: { from: string; text: string } | null = null;
+  /** The note's text once an early draft was thrown away on a refusal; see `dropEarlyDraft`. */
+  private refusedBase: string | null = null;
 
   constructor(options: DurableControllerOptions) {
     this.options = options;
@@ -378,8 +380,24 @@ export class DurableCollaborationController {
    * the note blank a moment after it opened.
    */
   private shownText(): string {
-    return this.record.recovery?.desired ??
+    return this.record.recovery?.desired ?? this.refusedBase ??
       (this.seeded ? this.doc.markdown() : this.options.base?.().text ?? this.options.initialText);
+  }
+
+  /**
+   * The server refused this person's right to edit the note (`401`/`403`): nothing typed before the note was
+   * authorized is kept on the device or shown as its text. Only when the caller asked for it (`notes.keep-early-typing`).
+   */
+  private async dropEarlyDraft(): Promise<void> {
+    if (this.options.dropEarlyDraftOnRevoked !== true || this.record.recovery === undefined) return;
+    this.statusState = "revoked";
+    const base = this.record.recovery.baseline;
+    this.record.recovery = undefined;
+    this.late = null;
+    this.refusedBase = base;
+    this.unseen.shows(base);
+    this.options.onText(base);
+    await this.persist();
   }
 
   /** Updates waiting for the bucket, an offline draft counted as one. */
@@ -601,8 +619,10 @@ export class DurableCollaborationController {
       // A draft kept for an earlier note at this path names that note's
       // document, and the gateway refuses it; see whether the note was replaced.
       if (error instanceof Error && error.message === "409" && (await this.adoptIfReplaced())) return;
-      if (isRevoked(error)) this.emit("revoked");
-      else if (isUnavailable(error)) this.emit("unavailable");
+      if (isRevoked(error)) {
+        await this.dropEarlyDraft();
+        this.emit("revoked");
+      } else if (isUnavailable(error)) this.emit("unavailable");
       else if (isRetryable(error) || this.refused) this.emit("offline");
       else this.emit("error");
     }
@@ -748,8 +768,10 @@ export class DurableCollaborationController {
       this.scheduleFlush();
     } catch (error) {
       this.armDraft(true);
-      if (isRevoked(error)) this.emit("revoked");
-      else if (isUnavailable(error)) this.emit("unavailable");
+      if (isRevoked(error)) {
+        await this.dropEarlyDraft();
+        this.emit("revoked");
+      } else if (isUnavailable(error)) this.emit("unavailable");
       else this.emit(this.record.pending.length > 0 || isRetryable(error) || this.refused ? "offline" : "error");
     }
   }
