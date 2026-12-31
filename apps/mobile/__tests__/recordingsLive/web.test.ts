@@ -87,7 +87,7 @@ describe("no consent, no microphone", () => {
     ["no answer yet", null, false],
     ["turned off", null, true],
     ["a yes to another version", CLOUD_TRANSCRIPTION_CONSENT_VERSION + 1, false],
-  ] as const)("%s: nobody is asked for a microphone or a tab", async (_, version, withdrawn) => {
+  ] as [string, number | null, boolean][])("%s: nobody is asked for a microphone or a tab", async (_, version, withdrawn) => {
     const { start, cloud, spool } = await open();
     setTranscriptionConsent(version, withdrawn);
     await expect(start()).rejects.toThrow(NO_TRANSCRIPTION_CONSENT);

@@ -101,7 +101,7 @@ describe.each(phones)("no consent, no microphone (%s)", (os) => {
     ["no answer yet", null, false],
     ["turned off", null, true],
     ["a yes to another version", CLOUD_TRANSCRIPTION_CONSENT_VERSION + 1, false],
-  ] as const)("%s: the phone is not even asked for its microphone", async (_, version, withdrawn) => {
+  ] as [string, number | null, boolean][])("%s: the phone is not even asked for its microphone", async (_, version, withdrawn) => {
     const { start, cloud, kept } = await open(os);
     setTranscriptionConsent(version, withdrawn);
     await expect(start()).rejects.toThrow(NO_TRANSCRIPTION_CONSENT);
