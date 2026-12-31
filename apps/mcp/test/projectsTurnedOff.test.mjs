@@ -5,6 +5,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import { workspaceClient } from "../src/workspaceStore/api.js";
+import { appsOff } from "../src/workspaceStore/appsOff.js";
 import { ENABLEMENT_KEY, readEnablement, setPluginEnabled } from "../src/plugins/enablement.js";
 
 let inWorld = null;
@@ -202,3 +203,72 @@ test("off and on again: notes, IDs, permissions, other switches and the count al
     await w.write({ path: "projects/bare/about.md", content: project("Bare, again"), expected_etag: bare });
     assert.equal(idIn(await w.read("projects/bare/about.md")), "ALICE-5");
   }));
+
+/** The switches as the object has them, and an `orient` eleven minutes on: the file is read behind one at most every ten minutes. */
+let ahead = 0;
+async function inToldLater(work) {
+  const real = Date.now;
+  // Never back: the gateway remembers when it last told this workspace's object.
+  Date.now = () => real() + ahead;
+  try {
+    await inSwitched({}, async (w) => {
+      const isOn = () => appsOff(w.store.sql).isOn("projects");
+      ahead += 11 * 60_000;
+      await work(w, {
+        isOn,
+        due: () => w.store.sql.exec("SELECT at FROM ws_due WHERE kind = 'stalls'").toArray()[0]?.at ?? null,
+        oriented: async () => {
+          ahead += 11 * 60_000;
+          assert.equal((await w.tool("orient", {})).isError, false);
+          await w.settled();
+          return isOn();
+        },
+      });
+    });
+  } finally {
+    Date.now = real;
+  }
+}
+
+test("the object learns the switch from whoever next reads it, one turned off before included, and a bad file tells it nothing", { skip }, () =>
+  inToldLater(async (w, { isOn, due, oriented }) => {
+    // Off in the file, and nobody told the object: a workspace turned off before the object kept this.
+    await w.turn(false);
+    assert.equal(isOn(), true);
+    assert.equal(await oriented(), false);
+    assert.equal(due(), null);
+    await w.raw("{ not json");
+    assert.equal(await oriented(), false);
+    await w.raw("");
+    assert.equal(await oriented(), true);
+    // The alarm is asked for again, though no project was saved and nothing else is due.
+    assert.notEqual(due(), null);
+  }));
+
+test("a switch that reached the object late or out of order is put right by the next read of the file, both ways", { skip }, () =>
+  inToldLater(async (w, { oriented }) => {
+    appsOff(w.store.sql).told(["projects"]);
+    assert.equal(await oriented(), true, "the file says on");
+    await w.turn(false);
+    appsOff(w.store.sql).told([]);
+    assert.equal(await oriented(), false, "the file says off");
+    // Asked again with nothing changed, nothing is written.
+    const rows = () => JSON.stringify(w.store.sql.exec("SELECT * FROM ws_app_switches").toArray());
+    const before = rows();
+    assert.equal(await oriented(), false);
+    assert.equal(rows(), before);
+  }));
+
+test("a tell that failed is tried at the next read, not ten minutes later", async () => {
+  const { tellOff } = await import("../src/apps/tellOff.js");
+  const asked = [];
+  let down = true;
+  const store = { actor: { workspaceId: "ws_told_again" }, objectFacts: async ({ off }) => { asked.push(off); if (down) throw new Error("not reached"); return { served: true }; } };
+  const off = [{ id: "context-app-projects", enabled: false }, { id: "context-forms", enabled: false }];
+  const tell = async () => { tellOff(store, off, 1_000); await new Promise((resolve) => setImmediate(resolve)); };
+  await tell();
+  down = false;
+  await tell();
+  await tell();
+  assert.deepEqual(asked, [["projects"], ["projects"]]);
+});

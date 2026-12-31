@@ -23,6 +23,7 @@ import { fileURLToPath } from "node:url";
 import { fullRun, onBotMachine } from "./bot-machine.mjs";
 import { CONVEX_TYPECHECK, needsConvexTypecheck } from "./precheck-convex.mjs";
 import { BOT_CAPS, BUNDLE_TESTS, CAPS, CONVEX_STRUCTURE_READS, CONVEX_STRUCTURE_TESTS, QUICK_CAPS, bundleSources, bundleTests, capsFor, changedFiles, convexNaming, convexStructureTests, gatewayGraph, listsFolders, mobileTestArgs, mobileTestFiles, rankAndCap, reachesGatewaySuite, scanTests, scansApp, selectGateway, skipsTypecheck } from "./precheck-tests.mjs";
+import { SDK_CHECK } from "./precheck.mjs";
 import { ownErrors } from "./quick-check.mjs";
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -351,7 +352,7 @@ test("capsFor: only a bot's machine runs fewer tests, and a reason for a full ru
 
 test("skipsTypecheck: only a bot's machine does, and only for a change that can't reach the app", () => {
   assert.equal(skipsTypecheck(["apps/mcp/src/mail/send.js"], { bot: true }), true);
-  for (const file of ["apps/mobile/app/index.tsx", "apps/convex/http.ts", "apps/mcp/src/forms.js", "packages/collaboration/src/index.js", "pnpm-lock.yaml"]) {
+  for (const file of ["apps/mobile/app/index.tsx", "apps/convex/http.ts", "apps/mcp/src/forms.js", "packages/collaboration/src/index.js", "packages/projects/rules/lifecycleEvidence.js", "pnpm-lock.yaml"]) {
     assert.equal(skipsTypecheck([file], { bot: true }), false, file);
   }
   assert.equal(skipsTypecheck(["apps/mcp/src/mail/send.js"], { bot: false }), false, "a person's precheck always typechecks");
@@ -513,7 +514,7 @@ test("a change nowhere near the gateway does not run it", () =>
 
 test("the real gateway suite is there, and what it is built from reaches it", () => {
   assert.ok(existsSync(join(REPO, "apps/mcp/test/test.mjs")));
-  for (const file of ["apps/mcp/src/privacy/engine.js", "packages/collaboration/src/index.js", "pnpm-lock.yaml"]) {
+  for (const file of ["apps/mcp/src/privacy/engine.js", "packages/collaboration/src/index.js", "packages/projects/rules/lifecycleEvidence.js", "pnpm-lock.yaml"]) {
     assert.deepEqual(reachesGatewaySuite(REPO, [file]), [file]);
   }
   assert.deepEqual(reachesGatewaySuite(REPO, ["docs/x.md", "apps/mobile/App.tsx"]), []);
@@ -535,6 +536,10 @@ test("pnpm check runs the Convex typecheck main runs, from main's saved result",
   assert.match(read("scripts/precheck.mjs"), /runShell\("convex", "node scripts\/precheck-convex\.mjs", env\)/);
   const key = /key: (convex-typecheck-.*)/.exec(ci)?.[1];
   assert.ok(key && mergeCheck.includes(`key: ${key}`), "merge-check.yml restores another key than ci.yml saves");
+});
+
+test("main runs the SDK checks pnpm check runs", () => {
+  assert.ok(readFileSync(join(REPO, ".github/workflows/ci.yml"), "utf8").includes(`run: ${SDK_CHECK}\n`), "ci.yml runs another command");
 });
 
 /** What the quick check runs, stopped `ms` from now. */

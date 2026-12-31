@@ -18,7 +18,7 @@ test("migration precedes lifecycle gates and the first refusal stops all further
   const checks = {
     migrate: text => text + " + comments",
     evidence: text => { seen.push(text); return "missing evidence"; },
-    decisions: () => assert.fail("decision check after refusal"),
+    seatStep: () => assert.fail("seat step check after refusal"),
     inbox: () => assert.fail("mail lookup after refusal"),
   };
   assert.deepEqual(await checkProjectSave(input, checks), { refusal: "missing evidence" });
@@ -27,17 +27,16 @@ test("migration precedes lifecycle gates and the first refusal stops all further
   assert.deepEqual(seen, ["new + comments"]);
 });
 
-test("project preparation preserves the submitted text separately from both numbering steps", async () => {
+test("project preparation preserves the submitted text separately from the numbered one", async () => {
   const prepared = await prepareProjectSave("original", {
     assignId: text => text + ":id",
-    stampOtherFields: text => text + ":pos",
     fillOwner: (asked, content) => {
       assert.equal(asked, "original");
-      assert.equal(content, "original:id:pos");
+      assert.equal(content, "original:id");
       return { newProject: true, content: content + ":owner" };
     },
   });
-  assert.deepEqual(prepared, { content: "original:id:pos:owner", startLifecycle: true });
+  assert.deepEqual(prepared, { content: "original:id:owner", startLifecycle: true });
 });
 
 test("the gateway binds lifecycle creation only after a successful save and delivers once", async () => {
@@ -55,7 +54,7 @@ test("the gateway binds lifecycle creation only after a successful save and deli
     content: "---\nid:\nowner: Alex\npriority: P1\nbuilder: Pat\n---\n# Project", access: { scope: "private" },
   });
   assert.match(prepared.content, /^id: DEMO-12$/m);
-  assert.deepEqual(phases, ["write_project_id", "write_position_number", "write_project_fields"]);
+  assert.deepEqual(phases, ["write_project_id", "write_project_fields", "write_position_number"]);
   const saved = { content: "committed without fields", tier: "private", sealed: true };
   const [one, two] = await Promise.all([prepared.afterCommit(saved), prepared.afterCommit(saved)]);
   assert.deepEqual(one, two);
@@ -80,8 +79,8 @@ test("existing notes, sheets and selected cells have no follow-up lifecycle writ
 
 test("only a whole app save stamps IDs. Planning watches changed text including collaboration", () => {
   for (const [mode, changed, expected] of [
-    ["whole", true, ["id", "position", "plan"]],
-    ["whole", false, ["id", "position"]],
+    ["whole", true, ["id", "plan"]],
+    ["whole", false, ["id"]],
     ["selected", true, ["plan"]],
     ["selected", false, []],
     ["collaboration", true, ["plan"]],
@@ -89,7 +88,6 @@ test("only a whole app save stamps IDs. Planning watches changed text including 
     const calls = [];
     afterProjectEdit({ mode, changed }, {
       stampId: () => calls.push("id"),
-      stampOtherFields: () => calls.push("position"),
       closePlanning: () => calls.push("plan"),
     });
     assert.deepEqual(calls, expected);

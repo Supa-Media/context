@@ -30,6 +30,7 @@ import { toolError, toolText } from "../tools/results.js";
 import { chaosSection } from "../chaos/orient.js";
 import { HOW_TO_WORK, inToolNames } from "./howToWork.js";
 import { disabledToolNames } from "../plugins/enablement.js";
+import { tellOffLater } from "../apps/tellOff.js";
 import { actionManual, actionNames, findAction, toolsManual } from "./manual.js";
 import { FETCH_ACTIONS, SEARCH_ACTIONS, findSearchFetchAction, rowManual } from "./searchFetchActions.js";
 import { connectedBlock, openOnce, surveyOf, surveyOtherContexts } from "./workspaces.js";
@@ -324,6 +325,8 @@ async function sinceAnswer(store, scope, rules, overrides, since) {
  * @param {object} options `about` (a string, see `aboutAnswer`), `since`, and the legacy `tools` flag
  */
 export async function toolOrient(store, scope, rules, overrides, options = {}) {
+  // Every bot orients in the workspaces it works in, so an app turned off there stops its timed work too.
+  tellOffLater(store, disabledToolNames);
   // One area, or every area one person or bot holds (the owner, 2026-11-25). Also
   // as `about: "area <path>"` and `about: "for @who"`, for an app that drops arguments it
   // was not told about when it connected.

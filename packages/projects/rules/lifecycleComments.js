@@ -1,5 +1,5 @@
-import { commentsColumnOf, parseSheet, serializeSheet } from "../sheets/csv.js";
-import comments from "../../../../packages/shared/src/cellComments.cjs";
+import { commentsColumnOf, parseSheet, serializeSheet } from "../../shared/src/sheetCsv.cjs";
+import comments from "../../shared/src/cellComments.cjs";
 
 const aliases = new Map([
   ["link", "evidence"], ["owner", "assignee"], ["seat", "assignee"],

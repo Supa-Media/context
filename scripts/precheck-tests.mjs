@@ -69,7 +69,8 @@ const GATEWAY_GUARD = "apps/mcp/test/gatewaySourceGuards.test.mjs";
  */
 const PROJECT_COSTS = "apps/mcp/test/projectCosts.workerd.test.mjs";
 const GATEWAY_ROWS = ["apps/mcp/test/requestRows.workerd.test.mjs", PROJECT_COSTS];
-/** Projects' own queries run in the app, not the object, so a change there reaches its costs by folder. */
+/** Projects' own queries run in the app, not the object, so a change there reaches its costs by folder, and the gateway's
+ * integration suite too. */
 const COSTS_FOLDERS = /^packages\/(?:projects|sdk)\/.*\.js$/;
 const WORKSPACE_OBJECT = "apps/mcp/src/workspaceStore.js";
 const MOBILE = "apps/mobile";
@@ -208,7 +209,8 @@ export function selectGateway({ root, changed, graph = gatewayGraph(root) }) {
  */
 export function reachesGatewaySuite(root, changed) {
   const watched = [...workspacePaths(["@context/mcp"], root), "package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", ".npmrc", "patches/**"];
-  return changed.filter((file) => watched.some((pattern) => matches(file, pattern)));
+  // The gateway imports an app's rules by path, so the workspace's dependencies don't name them.
+  return changed.filter((file) => COSTS_FOLDERS.test(file) || watched.some((pattern) => matches(file, pattern)));
 }
 
 /** Does any changed file fall under this suite's list in .github/change-filters.yml? */

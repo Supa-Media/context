@@ -1,17 +1,10 @@
-import { positionNumberForWrite } from "../organization/positionNumbering.js";
 import { checkProjectSave, prepareProjectSave } from "../../../../packages/projects/save.js";
 import { phase } from "../mcp/phase.js";
 import { recordLifecycleActivity } from "../workspaceStore/lifecycleActivity.js";
 import { noInboxProblem } from "./assigneeInbox.js";
-import { decisionRowsProblem } from "../asks/decisionSheet.js";
-import { keepLifecycleComments } from "./lifecycleMigration.js";
-import { lifecycleEvidenceProblem, newProjectFields, newProjectLines } from "./lifecycleOnCreate.js";
+import { keepLifecycleComments, lifecycleEvidenceProblem, newProjectFields, newProjectLines } from "./lifecycleOnCreate.js";
 import { projectIdForWrite } from "./projectIds.js";
 import { seatStepProblem } from "./seatSteps.js";
-
-/** What an ordinary save may not write in the sheets one action keeps, or null. The action itself says so in `options`. */
-const ownRowsProblem = (path, previous, next, { seatCheck, askLead }) =>
-  (seatCheck === true ? null : seatStepProblem(path, previous, next)) ?? (askLead === true ? null : decisionRowsProblem(path, previous, next));
 
 // Only trusted gateway code sees the writer and authorizes follow-up writes.
 // The app gets capabilities bound to the original note and principal.
@@ -19,7 +12,8 @@ export function checkSave(store, { path, previous, content, sheet, options }) {
   return checkProjectSave({ path, previous, content, sheet }, {
     migrate: next => keepLifecycleComments(previous, next),
     evidence: next => lifecycleEvidenceProblem(path, previous, next),
-    decisions: next => ownRowsProblem(path, previous, next, options),
+    // Only the `seat_check` action decides a seat's step, and it says so in `options`.
+    seatStep: next => options.seatCheck === true ? null : seatStepProblem(path, previous, next),
     inbox: next => noInboxProblem(store, path, previous, next, { sheet }),
   });
 }
@@ -29,7 +23,6 @@ export function checkSave(store, { path, previous, content, sheet, options }) {
 export async function prepareSave(store, { path, previous, content, as, mailbox, access, isOn }) {
   const prepared = await prepareProjectSave(content, {
     assignId: text => phase(store, "write_project_id", () => projectIdForWrite(store, path, text, previous, isOn)),
-    stampOtherFields: text => phase(store, "write_position_number", () => positionNumberForWrite(store, path, text, previous)),
     fillOwner: (asked, numbered) => phase(store, "write_project_fields", () =>
       newProjectFields(store, path, { before: previous, asked, content: numbered, as, mailbox })),
   });

@@ -2,6 +2,7 @@ import { editBindings } from "./bindings/edit.js";
 import { bundledApps } from "./catalog.js";
 import { bindStages } from "./server.js";
 import { boundedStore } from "./budget.js";
+import { hostStages } from "./hostStages.js";
 import { appSwitches } from "./switch.js";
 
 const stages = bindStages(bundledApps, ["appSaved", "toolSaved"], editBindings);
@@ -10,6 +11,7 @@ export function afterAppSave(store, session, save) {
   const scoped = boundedStore(store);
   const switchOf = appSwitches(store);
   for (const { manifest, run } of stages.appSaved) run(scoped, session, { ...save, isOn: switchOf(manifest) });
+  hostStages.appSaved(store, session, save);
 }
 
 export async function afterToolSave(store, session, call, callTool) {

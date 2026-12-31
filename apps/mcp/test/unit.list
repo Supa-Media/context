@@ -771,6 +771,7 @@ test/dependencyReplay.test.mjs
 test/routingMetrics.test.mjs
 test/routingReplay.test.mjs
 test/appFolders.test.mjs
+test/hostSaveStage.test.mjs
 test/appNotes.test.mjs
 test/approvalPolicy.test.mjs
 test/approvalQuorum.test.mjs
@@ -833,9 +834,7 @@ test/orientLatency.test.mjs
 test/checkInCard.test.mjs
 test/checkInCardNames.test.mjs
 test/askBlockers.test.mjs
-test/lifecycleEvidence.test.mjs
 test/lifecycleActivity.test.mjs
-test/lifecycleMigration.test.mjs
 test/lifecycleOwners.test.mjs
 test/lifecycleSweepCost.test.mjs
 test/lifecycleSheetsIndex.test.mjs
