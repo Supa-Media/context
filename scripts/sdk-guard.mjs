@@ -17,6 +17,8 @@ import capabilities from "../packages/shared/src/texContract/capabilities.cjs";
 import * as sdk from "../packages/sdk/index.js";
 import * as data from "../packages/sdk/data.js";
 import * as operations from "../packages/sdk/operations.js";
+import { brokenPromises } from "../packages/sdk/offers.js";
+import { LIST as offeredList } from "./sdk-offers.mjs";
 import { NOTE_READ_PATH } from "../apps/mcp/src/live/noteReadRoute.js";
 import { NOTE_READ_MANY_PATH } from "../apps/mcp/src/live/noteReadManyRoute.js";
 import { MAIL_NOTES_PATH } from "../apps/mcp/src/live/mailNotesRoute.js";
@@ -272,12 +274,22 @@ function checkClients(base) {
   }
 }
 
+/** What apps offered each other on `base` still has to be offered (`packages/sdk/offers.js`). */
+export function checkOffers(base, read = git, now = JSON.parse(readFileSync(offeredList, "utf8"))) {
+  if (!read("ls-tree", "--name-only", base, "--", offeredList).trim()) return;
+  const broken = brokenPromises(JSON.parse(read("show", base + ":" + offeredList)), now);
+  if (broken.length) throw Error(broken.join("\n"));
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const base = process.env.BASE_SHA;
   const previous = base && git("ls-tree", "--name-only", base, "--", baseline).trim()
     ? JSON.parse(git("show", base + ":" + baseline)) : legacy;
   const report = inspectSdk({ previous });
-  if (base) checkClients(base);
+  if (base) {
+    checkClients(base);
+    checkOffers(base);
+  }
   if (process.argv.includes("--json")) console.log(JSON.stringify(report, null, 2));
   else for (const [name, rows] of Object.entries(report)) {
     console.log(name + " (" + rows.length + ")");

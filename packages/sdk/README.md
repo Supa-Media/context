@@ -82,6 +82,36 @@ An app with a job in a folder answers a [contract](folder/app.d.ts) in three par
 
 The app reads the page's notes from `@context/sdk/folder` and takes the page's own rows and faces from `@context/sdk/folder/parts`. The host supplies both, as it does the controls. Keep code that only reads clear of `parts`, so reading a folder never loads a screen.
 
+### Show another app's things
+
+An app may show what another app keeps, and never needs it. If it is there it is drawn. If it isn't, nothing is.
+
+```tsx
+import { IfAction, IfFolder, IfRows } from "@context/sdk/together"
+
+<IfRows folder="projects" where={{ meeting: note.id }} select={["title", "status"]} limit={5}>
+  {(rows, more) => <Projects rows={rows} more={more} />}
+</IfRows>
+<IfAction id="projects.create" from={note} />
+```
+
+`IfFolder` and `IfRows` read notes, so they work while the other app is off. `folder` is the folder's job, so a renamed folder is still found. `IfAction` draws the other app's own button, and only while that app is on: the page chooses the place and says which note it is on, and the button brings its words, its form and what pressing it does. Each part takes `otherwise` for what to draw instead.
+
+A missing folder, no rows, no access, an app that is off, a failed read and a section that broke all look the same, so write no checks of your own. While rows are being read nothing is drawn. Only a fault reaches the host's `onFault`, and it never names what the reader may not see. A page's questions go out together, each is for one folder layer, and a change in that folder asks once more.
+
+**Offer something.** List it in the manifest, then run `node scripts/sdk-offers.mjs --write`, which updates [offered.json](offered.json). The parts accept only names on that list, so a wrong one doesn't compile.
+
+```js
+offers: [
+  { id: "projects.make", permission: "notes.write", was: ["projects.create"] },
+  { folder: "projects", columns: { title: "text", owners: "list" } },
+]
+```
+
+An offer is a promise, and the check compares the list with main. An action's public name is not its manifest action's `id`, so the app may rename its own. To rename the public one, keep the old name in `was`: it goes on working, and code that still says it stops compiling. A column can't be renamed or retyped, because people's notes hold it. Offer a new one beside it.
+
+**Use something.** List it under `uses: [{ id: "projects.create" }, { folder: "projects" }]`, and draw each of your pages in the package's `tests` with every host from `togetherCases` (`@context/sdk/togetherCases`): each used thing missing, all missing, and all there. The check fails when `uses` and the screens disagree, or when nothing draws them.
+
 ### Upgrade an installation
 
 `installationRecord(app, saved)` from `@context/sdk/installation.js` validates a saved record and returns the current record. A new install starts on the current schema. To add declared surfaces to an older installation, increment `schemaVersion` and declare the binding step. Projects uses this upgrade.

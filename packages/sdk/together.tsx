@@ -1,0 +1,209 @@
+/**
+ * How one app shows another's things, only if they are there: `IfFolder`, `IfRows` and `IfAction`.
+ *
+ * No app needs another. A folder nobody made, rows that don't match, an app that is off or was never built in, something
+ * the reader may not see, a read that failed and a section that broke all come out the same: nothing is drawn, or
+ * `otherwise`. Somebody without access can't tell it from there being nothing, and only a fault is logged.
+ *
+ * The host supplies what is behind them (`TogetherHost`). Every read and every action is the reader's own.
+ */
+import { Component, createContext, Suspense, useContext, useEffect, useState, type ComponentType, type ReactElement, type ReactNode } from "react";
+import offeredByApps from "./offered.json";
+import { appOf, currentName, type Offered } from "./offers.js";
+import type { NoteQueryInput, NoteRow, PropertyCondition } from "./data";
+import { createAsker, INVALID, questionKey, type Answer, type AskMany } from "./togetherAsk";
+
+/** The note a page is on. All that one app tells another. */
+export type FromNote = Readonly<{ path: string; noteId?: string }>;
+/** An app's own button: its words, its form and what pressing it does. */
+export type OfferedButton = ComponentType<{ from: FromNote }>;
+
+/** What went wrong, for the host's log. Never a path, a value or a note's words. */
+export type TogetherFault = Readonly<{ part: "folder" | "rows" | "action"; name: string; why: string }>;
+
+/** One person's reading of one workspace. Hand over a new one for another person, workspace or grant, and what was read is forgotten. */
+export type TogetherData = Readonly<{
+  /** One answer for each question, in order, read as the reader. No access is `refused`, which is never logged. */
+  ask: AskMany;
+  /** Hears which notes changed, or null for "anything may have", and returns how to stop. */
+  subscribe(listener: (paths: readonly string[] | null) => void): () => void;
+}>;
+
+export type TogetherHost = Readonly<{
+  data: TogetherData;
+  /** Where the folder with this job is now, or null: there is none, or the reader can't see it. */
+  folder(job: string): string | null;
+  /** Whether this app is on here. */
+  appOn(app: string): boolean;
+  /** Whether the reader may change notes here. */
+  canWrite: boolean;
+  /** Each offered action's button, by its name in `offered.json`, from the apps this build has. */
+  buttons: Readonly<Record<string, OfferedButton>>;
+  onFault(fault: TogetherFault): void;
+}>;
+
+const Host = createContext<TogetherHost | null>(null);
+/** Put around the console's pages by the host. Outside it everything counts as missing. */
+export const TogetherProvider = Host.Provider;
+
+const askers = new WeakMap<TogetherData, ReturnType<typeof createAsker>>();
+function askerOf(data: TogetherData) {
+  let ask = askers.get(data);
+  if (!ask) askers.set(data, (ask = createAsker((inputs) => data.ask(inputs))));
+  return ask;
+}
+
+/** Holds a break to its own section. `what` is what it draws: when that changes, it tries again. */
+class Section extends Component<{ what: unknown; otherwise: ReactNode; onBreak?: (error: unknown) => void; children: ReactNode }, { broken: boolean; what: unknown }> {
+  override state = { broken: false, what: this.props.what };
+  static getDerivedStateFromError() {
+    return { broken: true };
+  }
+  static getDerivedStateFromProps(props: { what: unknown }, state: { what: unknown }) {
+    return props.what === state.what ? null : { broken: false, what: props.what };
+  }
+  override componentDidCatch(error: unknown) {
+    this.props.onBreak?.(error);
+  }
+  override render() {
+    return this.state.broken ? this.props.otherwise : this.props.children;
+  }
+}
+
+/** A function a page hands over runs here, inside its section, so one that throws takes only the section. */
+const Draw = ({ draw }: { draw: () => ReactNode }) => <>{draw()}</>;
+
+function Shown({ part, name, what, otherwise, draw }: { part: TogetherFault["part"]; name: string; what: unknown; otherwise: ReactNode; draw: () => ReactNode }) {
+  const host = useContext(Host);
+  // The error's kind only: its message may hold a note's words.
+  const onBreak = (error: unknown) => host?.onFault({ part, name, why: error instanceof Error ? error.name : "broke" });
+  return (
+    <Section what={what} onBreak={onBreak} otherwise={<Section what={what} otherwise={null}>{otherwise}</Section>}>
+      <Suspense fallback={null}>
+        <Draw draw={draw} />
+      </Suspense>
+    </Section>
+  );
+}
+
+/** The rows one question finds: null while it is asked, and a page or an error after. */
+function useAnswer(host: TogetherHost | null, folder: string | null, key: string | null, onError: (why: string) => void): Answer | null {
+  const [held, setHeld] = useState<{ data: TogetherData; key: string; answer: Answer } | null>(null);
+  const data = host?.data;
+  useEffect(() => {
+    if (!data || folder === null || key === null) return undefined;
+    if (key === INVALID) {
+      onError("invalid_question");
+      return undefined;
+    }
+    let live = true;
+    let asking = false;
+    let again = false;
+    // One at a time: however often the folder changes meanwhile, it is asked once more after.
+    const read = async () => {
+      if (asking) {
+        again = true;
+        return;
+      }
+      asking = true;
+      do {
+        again = false;
+        const answer = await askerOf(data)(key);
+        if (!live) return;
+        setHeld({ data, key, answer });
+        // Nothing on the reader's device names what they may not see.
+        if ("error" in answer && answer.error !== "refused") onError(answer.error);
+      } while (again);
+      asking = false;
+    };
+    void read();
+    const stop = data.subscribe((paths) => {
+      if (paths === null || paths.some((path) => path.startsWith(`${folder}/`))) void read();
+    });
+    return () => {
+      live = false;
+      stop();
+    };
+    // `onError` only reports. A new one is no reason to ask again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data, folder, key]);
+  // Another workspace's rows, or another question's, are never drawn in this one's place.
+  return held && held.data === data && held.key === key ? held.answer : null;
+}
+
+/** A value in the type its app offers it in, or undefined where the note holds something else. */
+function valueAs(type: { list?: boolean } | undefined, value: string | string[] | undefined): string | readonly string[] | undefined {
+  if (!type || value === undefined) return undefined;
+  if (type.list) return typeof value === "string" ? [value] : value;
+  return typeof value === "string" ? value : undefined;
+}
+
+type FolderJob<List extends Offered> = keyof List["folders"] & string;
+type ActionName<List extends Offered> = keyof List["actions"] & string;
+type Columns<List extends Offered, Job extends FolderJob<List>> = List["folders"][Job]["columns"];
+type Column<List extends Offered, Job extends FolderJob<List>> = keyof Columns<List, Job> & string;
+type ValueOf<Type> = Type extends { list: boolean } ? readonly string[] : string;
+
+/** A row of another app's folder: only the columns asked for, each missing where the note has none. */
+export type OfferedRow<List extends Offered, Job extends FolderJob<List>, Name extends Column<List, Job>> = Readonly<{
+  noteId: string;
+  path: string;
+  properties: { readonly [Key in Name]?: ValueOf<Columns<List, Job>[Key]> };
+}>;
+
+/** The three parts for one list of offers. Apps import the ones made for `offered.json`, below. A test makes its own. */
+export function createParts<const List extends Offered>(offered: List) {
+  /** Something drawn only where the workspace has a folder with this job. Needs no app on. */
+  function IfFolder({ folder: job, children, otherwise = null }: {
+    folder: FolderJob<List>;
+    children: ReactNode | ((path: string) => ReactNode);
+    otherwise?: ReactNode;
+  }): ReactElement {
+    const path = useContext(Host)?.folder(job) ?? null;
+    if (path === null) return <>{otherwise}</>;
+    return <Shown part="folder" name={job} what={path} otherwise={otherwise} draw={() => (typeof children === "function" ? children(path) : children)} />;
+  }
+
+  /** The matching rows of that folder, drawn only when there are some. Needs no app on. */
+  function IfRows<Job extends FolderJob<List>, const Name extends Column<List, Job>>({ folder: job, where, sort, select, limit, children, otherwise = null }: {
+    folder: Job;
+    /** A value that is undefined, such as the ID of a note with none, matches nothing. */
+    where?: { readonly [Key in Column<List, Job>]?: PropertyCondition };
+    /** One column. */
+    sort?: { readonly [Key in Column<List, Job>]?: "asc" | "desc" };
+    select: readonly Name[];
+    limit: number;
+    /** `more` says the rows were cut at the limit. */
+    children: (rows: readonly OfferedRow<List, Job, Name>[], more: boolean) => ReactNode;
+    otherwise?: ReactNode;
+  }): ReactElement | null {
+    const host = useContext(Host);
+    const folder = host?.folder(job) ?? null;
+    const key = folder === null ? null
+      : questionKey({ folder, select, limit, ...(where ? { where } : {}), ...(sort ? { sort } : {}) } as NoteQueryInput);
+    const answer = useAnswer(host, folder, key, (why) => host?.onFault({ part: "rows", name: job, why }));
+    if (key && answer === null) return null;
+    if (answer === null || !("page" in answer) || answer.page.rows.length === 0) return <>{otherwise}</>;
+    const columns = offered.folders[job]?.columns ?? {};
+    const rowOf = ({ noteId, path, properties }: NoteRow) => ({
+      noteId, path,
+      properties: Object.fromEntries(select.map((name) => [name, valueAs(columns[name], properties[name])]).filter(([, value]) => value !== undefined)),
+    }) as OfferedRow<List, Job, Name>;
+    const { rows, nextCursor } = answer.page;
+    return <Shown part="rows" name={job} what={answer} otherwise={otherwise} draw={() => children(rows.map(rowOf), nextCursor !== null)} />;
+  }
+
+  /** Another app's button, drawn only where that app is on and the reader may use it. The page says where it goes and which note it is on. */
+  function IfAction({ id, from, otherwise = null }: { id: ActionName<List>; from: FromNote; otherwise?: ReactNode }): ReactElement {
+    const host = useContext(Host);
+    const name = currentName(offered, id);
+    const may = host && name !== undefined && host.appOn(appOf(name)) && (host.canWrite || offered.actions[name]!.permission === "notes.read");
+    const Button = may && Object.hasOwn(host.buttons, name) ? host.buttons[name] : undefined;
+    if (!Button) return <>{otherwise}</>;
+    return <Shown part="action" name={name!} what={from.path} otherwise={otherwise} draw={() => <Button from={from} />} />;
+  }
+
+  return { IfFolder, IfRows, IfAction };
+}
+
+export const { IfFolder, IfRows, IfAction } = createParts(offeredByApps);
