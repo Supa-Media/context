@@ -1,4 +1,3 @@
-import { approveHost } from "../shared/deviceSource";
 import { useCallback } from "react";
 import { Platform } from "react-native";
 import { getDesktopBridge } from "@context/desktop-bridge";
@@ -20,12 +19,11 @@ export function useLocalHosting() {
   const mint = useConsoleGrant();
   return useCallback(async (workspaceId: string) => {
     const host = localHost();
-    const origin = new URL(MCP_ENDPOINT);
-    if (!host || origin.protocol !== "https:") throw new Error("Open Context on your Mac.");
-    const approval = Array.from(globalThis.crypto.getRandomValues(new Uint8Array(32)),
-      byte => byte.toString(16).padStart(2, "0")).join("");
-    const { accessToken } = await mint({ workspaceId: workspaceId as Id<"workspaces"> });
-    await approveHost(MCP_ENDPOINT, workspaceId, approval, accessToken);
-    await host(workspaceId, approval);
+    if (!host) throw new Error("Open Context on your Mac.");
+    const { pairHost } = process.env.EXPO_PUBLIC_CODE_SPLIT === "1"
+      ? await import("../shared/deviceWorkspace")
+      : // eslint-disable-next-line @typescript-eslint/no-require-imports
+        require("../shared/pairHost") as typeof import("../shared/pairHost");
+    await pairHost(MCP_ENDPOINT, workspaceId, () => mint({ workspaceId: workspaceId as Id<"workspaces"> }), host);
   }, [mint]);
 }

@@ -8,9 +8,15 @@ import type { SettingsSectionKey } from "../sections";
 import { useCustomEmoji } from "../../emoji/context";
 import { INBOX_FOLDER } from "../../../meetings/destination";
 import { useWorkspaceIcons } from "../../useWorkspaceIcons";
-import { WorkspaceIconPicker } from "./WorkspaceIconPicker";
+import { lazyView } from "../../../app/lazyView";
 import { RowButton, RowDetail, SettingsGroup, SettingsRow } from "../rows/SettingsRow";
 import { WorkspaceMark } from "../../WorkspaceMark";
+
+const WorkspaceIconPicker: typeof import("./WorkspaceIconPicker").WorkspaceIconPicker =
+  process.env.EXPO_PUBLIC_CODE_SPLIT === "1"
+    ? lazyView(() => import("../../../workspace/WorkspacePictures").then((m) => m.WorkspaceIconPicker))
+    : // eslint-disable-next-line @typescript-eslint/no-require-imports
+      require("./WorkspaceIconPicker").WorkspaceIconPicker;
 
 /**
  * Settings › General: this workspace's picture, name and address, and the

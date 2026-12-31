@@ -9,12 +9,18 @@ import { FlowPage, type FlowBar } from "../flow/Flow";
 import { workspaceStepProgress, workspaceStepTitle, type WorkspaceFlowShape, type WorkspaceStepKey } from "./create";
 import { useCreateWorkspace, type CreateWorkspaceController } from "./useCreateWorkspace";
 import { WorkspaceDoneStep } from "./steps/WorkspaceDoneStep";
-import { WorkspaceImageStep } from "./steps/WorkspaceImageStep";
+import { lazyView } from "../app/lazyView";
 import { WorkspaceLayoutStep } from "./steps/WorkspaceLayoutStep";
 import { WorkspaceNameStep } from "./steps/WorkspaceNameStep";
 import { WorkspacePeopleStep } from "./steps/WorkspacePeopleStep";
 import { LocalWorkspaceStep } from "./steps/LocalWorkspaceStep";
 import { WorkspaceStorageStep } from "./steps/WorkspaceStorageStep";
+
+const WorkspaceImageStep: typeof import("./steps/WorkspaceImageStep").WorkspaceImageStep =
+  process.env.EXPO_PUBLIC_CODE_SPLIT === "1"
+    ? lazyView(() => import("./WorkspacePictures").then((m) => m.WorkspaceImageStep))
+    : // eslint-disable-next-line @typescript-eslint/no-require-imports
+      require("./steps/WorkspaceImageStep").WorkspaceImageStep;
 
 export function CreateWorkspaceScreen() {
   const router = useRouter();
