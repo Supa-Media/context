@@ -172,6 +172,12 @@ test("Show more draws the next fifty", async () => {
   expect([rows(), more()]).toEqual([120, null]);
 });
 
+/** The old tab gave the length of the last part alone; the page of all meetings, and now the tab, give the whole meeting's. */
+test("the tab gives a meeting picked back up its whole length", async () => {
+  const whole = over("finalizing", {}, { continues: { path: NOTE, meetingId: "mtg_2222222222222222222", offsetMs: 1_080_000, previousEndedAt: null, part: 2 } as never });
+  expect((await pressed({}, device([whole]), [])).box.textContent).toContain("36 min");
+});
+
 /** What the tab does when it is pressed, and what it is told by. */
 const tab = (more: object = {}) => () =>
   h(RebuiltTab, {
@@ -216,4 +222,18 @@ test("the meter moves with the louder of the voice and the call, and only while 
   const voiceOnly = device([record({ state: "recording" })], { callAudioWarning: "Only your voice is being recorded." });
   expect(await hears(voiceOnly, { you: 0, call: 1 })).toEqual(await hears(recording, { you: 0, call: 0 }));
   expect(new Set(await hears(device([record({ state: "paused" })]), { you: 1, call: 1 }))).toEqual(new Set(["2px"]));
+});
+
+test("one ended while it was paused goes on saying so while it is saved", async () => {
+  const { screen, old, rebuilt, inside, drawn } = PAIRS[2]!;
+  const held = [record({ state: "paused" })];
+  const state: State = { name: "", device: device(held), says: [] };
+  const pages: string[][] = [];
+  for (const [page, parts] of [[old, (box: HTMLElement) => inside(box, true)], [rebuilt, drawn]] as const) {
+    const { box } = await draw({ ...screen, draw: page }, state, "computer");
+    act(() => void meetings.set(device(held, { ending: ID })));
+    pages.push(lines(parts(box)));
+  }
+  expect(pages[1]).toEqual(pages[0]);
+  expect(pages[0]!.join()).toMatch(/Saving….*Resume recording/s);
 });

@@ -7,7 +7,7 @@ import { CutWords } from "./CutWords";
 import { clockWords } from "./logic/words";
 import { PauseButton } from "./PauseButton";
 import { SoundMeter, type HearSound } from "./SoundMeter";
-import { useNow } from "./useMeetingsApp";
+import { useHeld, useNow } from "./useMeetingsApp";
 
 export interface RecordingNowProps extends Omit<CallSoundProps, "testID"> {
   readonly meeting: MeetingView;
@@ -17,7 +17,7 @@ export interface RecordingNowProps extends Omit<CallSoundProps, "testID"> {
 
 export function RecordingNow({ meeting, hear, onOpen, ...call }: RecordingNowProps) {
   const styles = useThemedStyles(makeStyles);
-  const paused = meeting.phase === "paused";
+  const paused = useHeld(meeting);
   const ending = meeting.phase === "ending";
   return (
     <View style={styles.card} testID="aside-live-meeting">

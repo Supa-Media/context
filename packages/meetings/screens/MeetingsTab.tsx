@@ -15,7 +15,7 @@ import { meetingRows, RUNNING, type MeetingRow, type NotePlace } from "./logic/m
 import { lengthWords, shortWhen, startWords } from "./logic/words";
 import { RecordingNow } from "./RecordingNow";
 import type { HearSound } from "./SoundMeter";
-import { useMeetings, useNow } from "./useMeetingsApp";
+import { useHeld, useMeetings, useNow } from "./useMeetingsApp";
 
 /** The page of all meetings has the rest. */
 const PAST_SHOWN = 8;
@@ -54,6 +54,7 @@ export interface MeetingsTabProps {
 export function MeetingsTab({ app, notes, today, beside, resume, hear, browser, onMacApp, onNew, onJoin, onAll, onNote, onMeeting }: MeetingsTabProps) {
   const styles = useThemedStyles(makeStyles);
   const live = useMeetings(app.state, (state) => state.live());
+  const held = useHeld(live);
   const openLive = (meeting: MeetingView) => {
     // A later part is recorded into its meeting's note, so that is its page.
     if (meeting.continuing !== null && meeting.destination !== null && onNote !== null) onNote({ workspace: meeting.destination.workspace, path: meeting.continuing });
@@ -66,7 +67,7 @@ export function MeetingsTab({ app, notes, today, beside, resume, hear, browser, 
         {live !== null || onNew === null ? null : <Button label="New meeting" kind="quiet" size="sm" onPress={onNew} testID="meetings-new" />}
       </View>
       {live === null ? null : beside ? (
-        <Text variant="rowSub" style={styles.current} numberOfLines={2}>{live.title} · {live.phase === "paused" ? "Paused" : "Open"}</Text>
+        <Text variant="rowSub" style={styles.current} numberOfLines={2}>{live.title} · {held ? "Paused" : "Open"}</Text>
       ) : (
         <RecordingNow app={app} meeting={live} hear={hear} browser={browser} onMacApp={onMacApp} onOpen={() => openLive(live)} />
       )}
@@ -86,7 +87,7 @@ function Lists({ app, notes, today, running, resume, onJoin, onAll, onNote, onMe
   const coming = onJoin === null ? [] : stillToCome(today.meetings, now);
   // The clock is only asked whether a note's meeting has started, so time passing makes no new list.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const past = useMemo(() => meetingRows(over(meetings), notes ?? [], now), [meetings, notes]);
+  const past = useMemo(() => meetingRows(over(meetings), notes ?? [], now, true), [meetings, notes]);
   const troubles = [
     today.reconnect.length === 0 ? null : { id: "reconnect", words: `Reconnect ${today.reconnect.join(", ")} in Settings › Connected apps.` },
     today.unanswered.length === 0 ? null : { id: "unanswered", words: `Google didn't answer for ${today.unanswered.join(", ")} just now. Trying again.` },

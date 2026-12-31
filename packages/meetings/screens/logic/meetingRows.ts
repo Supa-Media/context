@@ -45,9 +45,10 @@ function leftOf(meeting: MeetingView): string {
 
 /**
  * Newest first: the notes the server knows, from any device, and this device's recordings, which know of one still being
- * written. A meeting in both is one row, with the note's people and to-dos.
+ * written. A meeting in both is one row, with the note's people and to-dos. `apart` keeps the note's own row for one whose
+ * later part has not reached it yet, so there is a way to each.
  */
-export function meetingRows(meetings: readonly MeetingView[], notes: readonly PastMeeting[], now: number): MeetingRow[] {
+export function meetingRows(meetings: readonly MeetingView[], notes: readonly PastMeeting[], now: number, apart = false): MeetingRow[] {
   const listed = new Map(newestMeetings(notes, now, MOST).map((note) => [keyOf(note.slug, note.path), note]));
   const rows: MeetingRow[] = [];
   const seen = new Set<string>();
@@ -60,7 +61,7 @@ export function meetingRows(meetings: readonly MeetingView[], notes: readonly Pa
     if (seen.has(meeting.meetingId)) continue;
     seen.add(meeting.meetingId);
     const workspace = meeting.destination?.workspace ?? null;
-    const path = meeting.notePath ?? meeting.continuing ?? "";
+    const path = meeting.notePath ?? (apart ? null : meeting.continuing) ?? "";
     const key = keyOf(workspace ?? "", path);
     const note = listed.get(key);
     listed.delete(key);
