@@ -38,6 +38,7 @@
 
 import { INDEX_ROWS } from "../../../../packages/sdk/workspaceIndex.js";
 import { noteMatches } from "./noteMatches.js";
+import { noteValues } from "./noteValues.js";
 import { ReadLimit } from "./readLimit.js";
 import { propsOf } from "../tree/props.js";
 import { isWorkspaceObjectKey } from "./api.js";
@@ -145,11 +146,13 @@ function declared(apps) {
  *   `unread` (`moveLinks.js`) keeps the notes looked at while no live row named them, whose facts are not read here.
  *   `objects` is the object's key store (`texStore/objects.js`); `read` is `facts.js`'s own: it reads a live note's text again and keeps its facts, which the index then copies.
  */
-export function noteIndex({ sql, objects, read, filters = [], unread = null, apps = [], work, now = Date.now }) {
+export function noteIndex({ sql, objects, read, filters = [], values = [], unread = null, apps = [], work, now = Date.now }) {
   const postings = noteMatches(sql, filters);
+  // The notes holding each value of a column an app offers as a filter.
+  const held = noteValues(sql, values);
   // The warm ID-only path keeps its existing allowance. Additional
   // selectors divide that allowance across the possible posting updates.
-  const drainKeys = Math.floor(DRAIN_KEYS / (1 + filters.length));
+  const drainKeys = Math.floor(DRAIN_KEYS / (1 + filters.length + values.length));
   const columnTypes = declared(apps);
   const names = columnTypes.map(([name]) => name);
   const idReader = apps.find((app) => app.idOf)?.idOf ?? null;
@@ -161,6 +164,7 @@ export function noteIndex({ sql, objects, read, filters = [], unread = null, app
   function schema() {
     if (ready) return;
     for (const statement of SCHEMA) sql.exec(statement);
+    held.schema();
     if (postings) postings.schema();
     else if (hasTable(sql, "ws_note_build")) {
       // The last property selector was removed. Reinstalling it must
@@ -250,6 +254,7 @@ export function noteIndex({ sql, objects, read, filters = [], unread = null, app
     const object = indexed(key) ? all(sql.exec("SELECT etag FROM objects WHERE key = ?", key))[0] : undefined;
     if (object === undefined) {
       postings?.update(key, null);
+      held.update(key, undefined);
       sql.exec("DELETE FROM ws_project_index WHERE key = ?", key);
       unread?.drop(key);
       return false;
@@ -283,6 +288,7 @@ export function noteIndex({ sql, objects, read, filters = [], unread = null, app
       id = idOf(json);
     }
     postings?.update(key, json);
+    held.update(key, json);
     sql.exec(KEEP, key, id, object.etag, ...names.map((name) => columns[name] ?? null));
     if (note === null) unread?.add(key);
     else unread?.drop(key);
@@ -453,6 +459,9 @@ export function noteIndex({ sql, objects, read, filters = [], unread = null, app
     return liveRows(all(sql.exec(MATCHED, selector)), true);
   }
 
+  /** Where the notes that may hold this value are, `[{path, noteId}]`, or null when the index can't say for certain. */
+  const valued = (field, value) => (values.length > 0 && settled(0) ? held.find(field, value, apply) : null);
+
   function liveRows(rows, withKeys) {
     const found = [];
     if (rows.length > INDEX_ROWS) throw new ReadLimit();
@@ -491,7 +500,8 @@ export function noteIndex({ sql, objects, read, filters = [], unread = null, app
     sql.exec("DELETE FROM ws_project_dirty");
     sql.exec("DELETE FROM ws_project_index_state");
     if (postings) sql.exec("UPDATE ws_note_build SET cursor = NULL WHERE id = 1");
+    held.forget();
   }
 
-  return { noted, notedAt, holders, heldIds, selected, settled, liveNote, apply, health, count, counted, forget, returned };
+  return { noted, notedAt, holders, heldIds, selected, valued, settled, liveNote, apply, health, count, counted, forget, returned };
 }

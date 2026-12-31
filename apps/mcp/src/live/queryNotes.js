@@ -1,27 +1,21 @@
-import { isNotePath } from "../../../../packages/shared/src/fileKinds.cjs";
 import { checkedQuery, fitsQuery } from "../../../../packages/sdk/queryNotes.js";
 import { normalizePath } from "../notes/paths.js";
 import { canSee, isPlumbing } from "../privacy/engine.js";
 import { loadPrivacyState } from "../privacy/state.js";
 import { objectReader } from "../store/objectLookup.js";
 import { queryExtension } from "../queryExtensions.js";
+import { indexCatalog } from "../apps/indexCatalog.js";
+import { isFolderRow } from "../workspaceStore/folderRow.js";
+import { valueAsked } from "../workspaceStore/matchedQuery.js";
 import { QUERY_NOTES, emptyQueryPage } from "../workspaceStore/noteQuery.js";
 
 const unavailable = { error: "note_query_unavailable" };
 const invalid = { error: "invalid_query" };
 
-/** A row is a direct Markdown file or the front of one child folder.
- * The queried folder's own about.md belongs to its parent. */
-function isRow(path, prefix) {
-  if (!path.startsWith(prefix) || !isNotePath(path) || isPlumbing(path)) return false;
-  const rest = path.slice(prefix.length);
-  return rest !== "about.md" && (!rest.includes("/") || rest.slice(rest.indexOf("/")) === "/about.md");
-}
-
 /** Both entry points authenticate before this call. Keep the two existing
  * checks of a folder read: the workspace's current rules and the session's
  * own clearance, before any row can influence a filter, order or cursor. */
-export async function runNoteQuery(store, scope, rawFolder, input, privacy, names) {
+export async function runNoteQuery(store, scope, rawFolder, input, privacy, names, columns = indexCatalog.values) {
   const folder = normalizePath(rawFolder);
   if (!folder || isPlumbing(folder) || folder.startsWith("@")) return invalid;
   let query;
@@ -38,16 +32,24 @@ export async function runNoteQuery(store, scope, rawFolder, input, privacy, name
     const access = privacy ?? await loadPrivacyState(store);
     if (access.error) return unavailable;
     const surface = privacy == null ? "app" : "mcp";
+    const extension = queryExtension(query);
+    const sees = path => names === undefined ? canSee(path, scope, access.rules, access.overrides)
+      : canSee(path, scope, access.rules, access.overrides, names);
+    if (valueAsked(columns, query)) {
+      // The object finds the rows by their value and judges each one before it
+      // counts. Anything but a whole page both sides agree on, and the folder is read as below.
+      const found = await client.facts({ ask: "queryNotes", matched: true, folder, query, ...judged, surface });
+      if (settledBehind(found)) return unavailable;
+      const rows = found?.served === true && found.matched === true ? found.page?.rows : null;
+      if (Array.isArray(rows) && rows.every(row => row.noteId && isFolderRow(row.path, folder + "/") && sees(row.path))) return found.page;
+    }
     const manifest = await client.rows.manifest({ folder, depth: 1, queryStamp: true, ...judged, surface, app: query.app });
     if (manifest?.error === "query_budget_exceeded") return { error: manifest.error };
     if (!manifest?.served || settledBehind(manifest) || !Array.isArray(manifest.entries)) return unavailable;
     if (manifest.cursor != null) return { error: "folder_too_large" };
-    const extension = queryExtension(query);
-    const sees = path => names === undefined ? canSee(path, scope, access.rules, access.overrides)
-      : canSee(path, scope, access.rules, access.overrides, names);
     const candidates = [];
     for (const { path, noteId } of manifest.entries) {
-      if (!isRow(path, folder + "/") || !sees(path)) continue;
+      if (!isFolderRow(path, folder + "/") || !sees(path)) continue;
       candidates.push({ path, noteId, ...extension?.candidate(path, sees) });
     }
     if (candidates.length > QUERY_NOTES) return { error: "folder_too_large" };
