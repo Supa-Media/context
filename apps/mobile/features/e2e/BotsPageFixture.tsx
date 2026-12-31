@@ -10,7 +10,7 @@ import type { ListNote } from "../console/files/listBlock/model";
 import type { FileEntry, FolderListing } from "../console/files/types";
 import { PageSlide } from "../design/components/PageSlide";
 import { useColors } from "../design/theme";
-import type { SeatIO, SeatState } from "../console/files/folderPage/areas/DelegateBar";
+import type { SeatIO, SeatState } from "../console/files/folderPage/organization/DelegateBar";
 import type { BotRunIO, NetworkSecret } from "../console/files/folderPage/areas/useBotRunIO";
 import type { RunComputer } from "../console/files/folderPage/areas/botComputers";
 import type { RunHealth, RunStatus } from "../console/files/folderPage/areas/runSetup";

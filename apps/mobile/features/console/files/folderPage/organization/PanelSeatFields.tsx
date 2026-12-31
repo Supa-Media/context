@@ -29,12 +29,12 @@ import { OwnerFace, type Face } from "../Glyphs";
 import type { ItemEntry } from "../model";
 import type { OwnedArea } from "@context/shared/src/areaBots.cjs";
 import { reachOf } from "@context/shared/src/botApps.cjs";
-import { AddBotForm, UploadLogo, botDetail, usePeopleList } from "./PanelBotFields";
-import { healthWordsTone, cardPresence, unreachable, useBotHealth, type CardPresence } from "./botHealth";
+import { AddBotForm, UploadLogo, botDetail, usePeopleList } from "../areas/PanelBotFields";
+import { healthWordsTone, cardPresence, unreachable, useBotHealth, type CardPresence } from "../areas/botHealth";
 import { StatusWords } from "../../../../design/components/StatusWords";
-import { KEY_WIDTH, Row } from "./panelFields";
+import { KEY_WIDTH, Row } from "../areas/panelFields";
 import { SeatPicker } from "./SeatPicker";
-import { MODES, actingLabel, assistantOf, fileKind, type Card, type Mode, type Seat, type SeatEdit } from "./seat";
+import { MODES, actingLabel, assistantOf, fileKind, type Card, type Mode, type Seat, type SeatEdit } from "../areas/seat";
 
 /** What the panel needs to edit an owner where it is drawn. */
 export interface PanelSeatTools {
