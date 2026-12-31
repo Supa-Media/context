@@ -1,5 +1,6 @@
 import { getDesktopBridge, offlineStoreOf } from "@context/desktop-bridge";
 import { filedStore, parseFiled } from "./filed";
+import { makeRoom } from "./makeRoom";
 import { memoryStore, type KeyValueStore } from "./memory";
 import { isKept, nativeCopy, type NativeCopy } from "./nativeCopy";
 
@@ -65,11 +66,54 @@ function canWrite(): boolean {
   try {
     // Property access included: a browser blocking site data throws here.
     const storage = window.localStorage;
-    storage.setItem(PROBE_KEY, "1");
+    write(storage, PROBE_KEY, "1");
     storage.removeItem(PROBE_KEY);
     return true;
   } catch {
     return false;
+  }
+}
+
+/** Looking reads the whole store, and a store is opened often: one with nothing to drop is not read again at once. */
+const LOOK_AGAIN_MS = 5_000;
+let noRoomUntil = 0;
+
+/**
+ * Write, and in a full browser make room and write again. Full of saved copies,
+ * it had no room for a meeting: Record took typed notes only, and a reload lost
+ * the meeting (2026-12-31).
+ */
+function write(storage: Storage, key: string, value: string): void {
+  try {
+    storage.setItem(key, value);
+  } catch (full) {
+    if (Date.now() < noRoomUntil) throw full;
+    const copy = openCopy(storage);
+    // Until the desktop app's own copy has been compared, it can hold newer words than the record here.
+    const gone = makeRoom(
+      storage,
+      key.length + value.length,
+      (each) => each !== key && (copy === null || copy.settled || !isKept(each)),
+      [[key, value], ...(copy?.heldBack ?? [])],
+    );
+    if (gone.size === 0) {
+      if (copy === null || copy.settled) noRoomUntil = Date.now() + LOOK_AGAIN_MS;
+      throw full;
+    }
+    try {
+      storage.setItem(key, value);
+    } catch (still) {
+      for (const [each, raw] of gone) {
+        try {
+          // Unless another tab has written it since: that one may hold typing.
+          if (storage.getItem(each) === null) storage.setItem(each, raw);
+        } catch {
+          // It is a copy, and the room is another tab's now.
+        }
+      }
+      throw still;
+    }
+    if (copy !== null) for (const each of gone.keys()) if (isKept(each)) copy.changed(each);
   }
 }
 
@@ -143,7 +187,7 @@ function deviceStore(): KeyValueStore {
       // Deliberately unguarded — see the file comment. A quota failure has to
       // reach the caller, because for the outbox it means "this is not written
       // down anywhere".
-      storage.setItem(key, value);
+      write(storage, key, value);
       changed(key);
       transient.delete(key);
       if (meetingKey(key)) await fallback?.remove(key);
