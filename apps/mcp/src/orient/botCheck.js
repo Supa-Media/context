@@ -29,7 +29,7 @@ import { boundAs } from "./boundAs.js";
 import { wordAsked } from "./judgeBotCard.js";
 import { orgCheckIn } from "./orgGuide.js";
 import { forPeopleLines, unansweredLines } from "./forPeople.js";
-import { handOverLine } from "../workspaceStore/projectHandoff.js";
+import { handOverLine } from "./heldWork.js";
 import { logBlock } from "./blockLog.js";
 
 /** A gap this long between check-ins starts a new working session, answered in full. */

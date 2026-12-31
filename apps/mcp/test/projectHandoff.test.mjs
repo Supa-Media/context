@@ -17,7 +17,8 @@ import { objectFirstBots } from "../src/store/objectBots.js";
 import { aboutSaved } from "../src/workspaceStore/projectSaved.js";
 import { botInbox } from "../src/workspaceStore/botInbox.js";
 import { MAX_OWNED, ownedProjects } from "../src/workspaceStore/ownedProjects.js";
-import { handOverLine, projectHandoffOn, refusedFor } from "../src/workspaceStore/projectHandoff.js";
+import { handOverLine } from "../src/orient/heldWork.js";
+import { projectHandoffOn, refusedFor } from "../src/workspaceStore/projectHandoff.js";
 import { serveBotCheck } from "../src/workspaceStore/serveBotCheck.js";
 import { LOOK_MS, workWake } from "../src/workspaceStore/workWake.js";
 

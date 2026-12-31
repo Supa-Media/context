@@ -12,7 +12,8 @@ import { aboutSaved } from "../src/workspaceStore/projectSaved.js";
 import { assigneeAnswer } from "../src/workspaceStore/assigneeRoutes.js";
 import { askOf } from "../src/workspaceStore/mailRows/asks.js";
 import { obligations } from "../src/workspaceStore/obligations.js";
-import { handOverLine, refusedFor } from "../src/workspaceStore/projectHandoff.js";
+import { handOverLine } from "../src/orient/heldWork.js";
+import { refusedFor } from "../src/workspaceStore/projectHandoff.js";
 import { projectHolders } from "../src/workspaceStore/projectHolders.js";
 import { AWAY_MS, LOOK_MS, projectLimits } from "../src/workspaceStore/projectLimits.js";
 

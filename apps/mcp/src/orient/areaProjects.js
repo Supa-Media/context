@@ -6,7 +6,7 @@
 
 import { FRONT_NOTES } from "../lists/grammar.js";
 import { resolveStatusList, statusGroupOf } from "../lists/statuses.js";
-import { areaKey } from "../areas/areaKey.js";
+import { areaKey } from "../lists/areaKey.js";
 import { factProps } from "../tree/facts.js";
 
 /** The order projects are listed in, and the words their groups are said in. */

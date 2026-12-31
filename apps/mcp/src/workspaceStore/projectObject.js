@@ -6,7 +6,6 @@
 import { assigneeRoutesWatch, assigneeRoutingOn } from "./assigneeRoutes.js";
 import { delegateOf } from "./commentReach.js";
 import { lifecycleAsksWatch } from "./lifecycleAsks.js";
-import { orgCoreOn } from "../organization/orgCore.js";
 import { seatsFromNotes } from "./orgChart.js";
 import { personNamed } from "./personNamed.js";
 import { texAssists } from "./principals.js";
@@ -23,10 +22,9 @@ import botFolders from "../../../../packages/shared/src/botFolders.cjs";
 /** The stall alerts read the list at most this often. */
 const STALLS_GAP_MS = 60_000;
 
-function start(store, { env, arm, bots, inbox, managed, cardOf, sees, tell }) {
+function start(store, { env, arm, bots, inbox, managed, cardOf, orgCore, sees, tell }) {
   const { sql, rows, objects, facts } = store;
   const areasRoot = store.areasRootNow;
-  const orgCore = () => orgCoreOn(env, rows.runnerWorkspace());
   const projectsRoot = () => facts.jobs({}, null, () => true)?.jobs?.projects ?? null;
   const assigneeRoutes = assigneeRoutesWatch(sql, {
     rows,

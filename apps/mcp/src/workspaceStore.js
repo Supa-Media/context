@@ -625,7 +625,7 @@ export class WorkspaceStore {
       // Never block workspace startup. The marker rolls back with the change.
       console.log(JSON.stringify({ event: "session_lines_cleanup_failed" }));
     }
-    apps.start(store, { env: this.env, arm: (kind) => this.armFor(kind), bots: () => routines.bots, inbox: () => routines.inbox, managed: unified, cardOf: runnerCards, sees, tell: (message) => void tellBot(message) });
+    apps.start(store, { env: this.env, arm: (kind) => this.armFor(kind), bots: () => routines.bots, inbox: () => routines.inbox, managed: unified, cardOf: runnerCards, orgCore: () => orgCoreOn(this.env, rows.runnerWorkspace()), sees, tell: (message) => void tellBot(message) });
     mailRows = workspaceMailRows(sql, this.env, { objects, rows, transact: store.transact });
     store.mailRows = mailRows;
     // A new message for a person, sent to their phones by their own object (SUPA-376); off without `CONTEXT_PHONE_ALERTS`.

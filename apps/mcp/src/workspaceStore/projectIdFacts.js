@@ -51,7 +51,7 @@
 import { ReadLimit } from "./readLimit.js";
 import { PROJECT_PAGE, PROJECT_BYTES, projectSize } from "../projects/limits.js";
 import { projectHealth, projectIndexMode, projectParity } from "./projectIndex.js";
-import { areaKey } from "../areas/areaKey.js";
+import { areaKey } from "../lists/areaKey.js";
 import { lifecycleCandidatesOf } from "./projectSheets.js";
 import { notePropertiesOf } from "./noteProperties.js";
 import { frontNoteOf, isProjectId, placeIsProject, projectIdLabel, projectIdNumber, projectPlace, projectRoots, PROJECT_ID_KEY } from "../projects/projectPaths.js";
