@@ -342,6 +342,26 @@ test("shadow: the gateway reads each handed-over sheet as stored, compares it, a
   assert.deepEqual(counted, [{ same: false, paths: ["areas/b.lifecycle.csv"] }]);
 });
 
+test("with no Projects in this build the List is handed back to its own folder, and a sheet is never counted as differing", async (t) => {
+  const { noteBindings } = await import("../src/apps/bindings/notes.js");
+  const { checkLifecycles } = await import("../src/live/indexHealth.js");
+  const { projects } = noteBindings;
+  t.after(() => { noteBindings.projects = projects; });
+  delete noteBindings.projects;
+  const asked = [];
+  // What an object with no such app answers a project's ask.
+  const client = { facts: async (ask) => (asked.push(ask.ask), { served: false }) };
+  const store = {
+    objectReading: { client, home: "object", behind: false, scope: "team", names: [], workspaceId: "w1" },
+    get: RULES_STORE(() => ({ etag: "x", text: async () => "id,step\na,A\n" })),
+  };
+  const request = new Request(`https://gateway.test${PROJECT_LIST_PATH}`, { method: "POST", body: "{}" });
+  const response = await handleProjectList(request, store, { scope: "team", scopes: ["context:read"], grantedGroups: new Set() });
+  assert.deepEqual([response.status, await response.json()], [409, { error: "not_object" }]);
+  await checkLifecycles(store, client, {}, [{ path: "areas/a.lifecycle.csv", etag: "x", text: "" }]);
+  assert.deepEqual(asked, ["projectList"]);
+});
+
 test("each List open the index took part in says how it answered and its parity counts, never a path", async () => {
   const { indexSaid } = await import("../src/live/projectListRoute.js");
   const lines = [];

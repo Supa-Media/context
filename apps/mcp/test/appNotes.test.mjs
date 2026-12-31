@@ -31,6 +31,7 @@ test("Projects answers for its ids, its one note, its sheet's columns and its he
   assert.equal(ask.copyProblem("# Plain"), null);
   assert.deepEqual(ask.sheetForRows(LIFECYCLE, sheet).columns.map((column) => column.name), ["id", "step", "state", "by", "at", "link"]);
   assert.equal(ask.sheetForRows("logs/weight.csv", sheet), sheet);
+  assert.equal(ask.indexedSheet("id,step,state,secret\nbrief,Brief,active,x\n"), "id,step,state\nbrief,Brief,active\n");
   const sections = await ask.healthSections(...asOwner);
   assert.equal(sections.length, 2);
   assert.match(sections[0], /projects\/x\/about\.md: no owner, builder/);
@@ -49,6 +50,7 @@ test("with no app here every tool carries on as for an ordinary note", async (t)
   assert.equal(await none.noteForId(store, "DEMO-1"), null);
   assert.equal(none.copyProblem("---\nid: DEMO-1\n---\n"), null);
   assert.equal(none.sheetForRows(LIFECYCLE, sheet), sheet);
+  assert.equal(none.indexedSheet("id,step\nbrief,Brief\n"), null);
   assert.deepEqual(await none.healthSections(...asOwner), []);
   assert.ok(queryExtension({ diagnose: true }));
   assert.equal(queryExtension({}), null);
