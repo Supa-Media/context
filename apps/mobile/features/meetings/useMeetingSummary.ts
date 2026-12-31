@@ -1,7 +1,7 @@
 import { useEffect, useReducer, useRef, useState } from "react";
 import { MAX_INSTRUCTION_CHARS, summaryState } from "@context/meetings/summary";
 import { useConsoleGrant } from "../agent/useConsoleGrant";
-import { cloudTranscriptionAllowed, onTranscriptionConsentChange } from "./capture";
+import { recordings } from "./recordings";
 import { gatewayOriginFrom } from "./gateway";
 import {
   automaticSummaryDue,
@@ -58,7 +58,7 @@ export function useMeetingSummary(options: UseMeetingSummaryOptions): MeetingSum
   const [, rerender] = useReducer((n: number) => n + 1, 0);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   // A yes that arrives after the note opened starts its summary then.
-  useEffect(() => onTranscriptionConsentChange(rerender), []);
+  useEffect(() => recordings.consent.onChange(rerender), []);
 
   const key = workspaceId !== null && path !== null ? summaryKey(workspaceId, path) : null;
   const pending = key !== null && flights.current.has(key);
@@ -72,7 +72,7 @@ export function useMeetingSummary(options: UseMeetingSummaryOptions): MeetingSum
       canEdit,
       pending,
       started: automaticStarted,
-      aiAllowed: cloudTranscriptionAllowed(),
+      aiAllowed: recordings.consent.allowed(),
     });
 
   // Read from the latest render: the effect below must not re-run when `send`

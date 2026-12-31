@@ -1,4 +1,4 @@
-import { releaseRecordingLease } from "../recordings";
+import { recordings } from "./recordings";
 import { errorWords } from "../console/files/browser/errorWords";
 import { currentTypingEpoch } from "../offline/epoch";
 import type { KeyValueStore } from "../offline/memory";
@@ -196,7 +196,7 @@ export async function forgetAllMeetings(store: KeyValueStore): Promise<void> {
       const parsed = parseMeetingKey(key);
       if (parsed) {
         if (await (store.getOrThrow ?? store.get)(key) !== null) failed = true;
-        else releaseRecordingLease(parsed.meetingId);
+        else recordings.tabs.release(parsed.meetingId);
       }
     } catch { failed = true; }
   }

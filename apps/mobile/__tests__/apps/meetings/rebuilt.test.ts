@@ -32,7 +32,7 @@ import { AllMeetings, MeetingPage as RebuiltPage, MeetingsTab as RebuiltTab, Nex
 import { MeetingsTab } from "../../../features/console/aside/MeetingsTab";
 import { MeetingRouteProvider } from "../../../features/console/meetingPage/MeetingRouteContext";
 import { noteHref } from "../../../features/console/nav";
-import { publishRecorderSplit } from "../../../features/meetings/capture";
+import { publishRecorderSplit } from "../../../features/recordings";
 import { publishRecorderLevel } from "../../../features/recordings/level";
 import { meetingsApp } from "../../../features/meetings/meetingsApp";
 import { meetingHref } from "../../../features/meetings/route";

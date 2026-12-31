@@ -237,8 +237,8 @@ describe("android", () => {
     await recorder.stop();
   });
 
-  test("the production capture surface has no platform selector", () => {
-    expect(capture.createRecorderFor).toBeInstanceOf(Function);
+  test("the older recorders are reached by nothing people use", () => {
+    expect(capture).not.toHaveProperty("createRecorderFor");
     expect(capture).not.toHaveProperty("createRecorder");
     expect(capture).not.toHaveProperty("audioRecorder");
   });

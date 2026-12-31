@@ -23,6 +23,8 @@ jest.mock("../features/recordings/appRecorder", () => ({ appRecorder: async () =
 const { recordingsFor } = require("../features/recordings/recordingsFor") as typeof import("../features/recordings/recordingsFor");
 const { memorySpool, setAudioSpool } = require("../features/recordings/spool") as typeof import("../features/recordings/spool");
 const { setTranscriber, setTranscriptionConsent } = require("../features/recordings/transcriber") as typeof import("../features/recordings/transcriber");
+const { askForCallAudioAgain, noteCallAudioShare, setCallAudioStorage, STOP_ASKING_AFTER } =
+  require("../features/recordings/callAudioMemory") as typeof import("../features/recordings/callAudioMemory");
 const { publishPreview } = require("../features/recordings/preview") as typeof import("../features/recordings/preview");
 const { publishRecorderLevel, publishRecorderSplit } = require("../features/recordings/level") as typeof import("../features/recordings/level");
 const { microphoneInUse } = require("../features/recordings/microphoneInUse") as typeof import("../features/recordings/microphoneInUse");
@@ -272,6 +274,22 @@ test("loudness tells the person from the call, and a phone's one number is the p
   off();
   publishRecorderLevel(0.9);
   expect(heard).toEqual([{ you: 0.4, call: null }, { you: 0.5, call: 0.2 }, null]);
+});
+
+test("the picker is explained until a share has worked, or the browser stopped being asked", () => {
+  const explain = () => meetings.callAudio.explainFirst();
+  const stored = new Map<string, string>();
+  setCallAudioStorage({
+    getItem: (key) => stored.get(key) ?? null, setItem: (key, value) => void stored.set(key, value), removeItem: (key) => void stored.delete(key),
+  });
+  expect(explain()).toBe(true);
+  for (let share = 0; share < STOP_ASKING_AFTER; share++) noteCallAudioShare(false);
+  expect(explain()).toBe(false);
+  askForCallAudioAgain();
+  expect(explain()).toBe(true);
+  noteCallAudioShare(true);
+  expect(explain()).toBe(false);
+  setCallAudioStorage(undefined);
 });
 
 test("dictation waits while the app has the microphone", () => {

@@ -83,7 +83,7 @@ const { setWithdrawalStore } =
   require("../features/recordings/transcriptionWithdrawal") as typeof import("../features/recordings/transcriptionWithdrawal");
 const { memoryStore } = require("../features/offline/memory") as typeof import("../features/offline/memory");
 const { cloudTranscriptionAllowed, setTranscriptionConsent, transcriptionWithdrawalConfirmed } =
-  require("../features/meetings/capture") as typeof import("../features/meetings/capture");
+  require("../features/recordings") as typeof import("../features/recordings");
 /* eslint-enable @typescript-eslint/no-require-imports */
 
 const V = CLOUD_TRANSCRIPTION_CONSENT_VERSION;

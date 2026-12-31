@@ -1,7 +1,7 @@
 import { StyleSheet, View } from "react-native";
 import { Text } from "../../design/components/Text";
 import { useThemedStyles, type Colors } from "../../design/theme";
-import { useSplitAudioLevel } from "../capture";
+import { recordings } from "../recordings";
 import { useMeetingsSnapshot } from "../useMeetings";
 import { Waveform } from "./Waveform";
 
@@ -35,7 +35,7 @@ export function LiveMeters({
 }) {
   const styles = useThemedStyles(makeStyles);
   const snapshot = useMeetingsSnapshot();
-  const level = useSplitAudioLevel(live);
+  const level = recordings.live.useLoudness(live);
   const room = snapshot.callAudioNote?.kind === "room";
   const callMissing =
     snapshot.callAudioWarning != null || snapshot.callAudioNote != null;

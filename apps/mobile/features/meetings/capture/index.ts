@@ -66,7 +66,6 @@
 
 // One production entry point for every device. Raw audio and transcriber
 // injection stay private to features/recordings. The controller receives only text.
-export { appRecorder as createRecorderFor } from "../../recordings/appRecorder";
 export { notesOnlyRecorder } from "../../recordings/notesOnly";
 export type { AppRecorder as MeetingRecorder, CaptureOptions, RecorderCapability, RecorderError, RecorderState } from "../../recordings/recorder";
 export { fakeRecorder, fakeSegment, type FakeRecorder } from "./fake";
@@ -81,5 +80,3 @@ export {
   type CallAudioMemory,
 } from "../../recordings/callAudioMemory";
 export { MAC_APP_URL, browserName, onMac, onPhoneOrTablet, type BrowserName } from "../../recordings/browser";
-// Context's own recording service, handed on to the controller. New code imports it directly.
-export * from "../../recordings";
