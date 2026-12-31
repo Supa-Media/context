@@ -1,8 +1,7 @@
 {
   "areas to bots": [
     "console/files/folderPage/areas/AreasChart.tsx takes console/files/folderPage/bots/botHealth.tsx",
-    "console/files/folderPage/areas/AreasView.tsx takes console/files/folderPage/bots/BotsPage.tsx",
-    "console/files/folderPage/areas/AreasView.tsx takes console/files/folderPage/bots/PanelBotHook.tsx",
+    "console/files/folderPage/areas/AreasView.tsx takes console/files/folderPage/bots/HookRows.tsx",
     "console/files/folderPage/areas/AreasView.tsx takes console/files/folderPage/bots/botHealth.tsx"
   ],
   "areas to organization": [
@@ -11,9 +10,6 @@
   ],
   "bots to areas": [
     "console/files/folderPage/bots/bots.ts takes console/files/folderPage/areas/seat.ts"
-  ],
-  "bots to organization": [
-    "console/files/folderPage/bots/BotsPage.tsx takes console/files/folderPage/organization/DelegateBar.tsx"
   ],
   "organization to areas": [
     "console/files/folderPage/organization/PanelSeatFields.tsx takes console/files/folderPage/areas/seat.ts",

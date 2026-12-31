@@ -29,6 +29,10 @@ Organization is to follow. Their screens and the bots' shared one folder,
 - **So are a folder's mail notes and the cards read beside the page**
   (`areaMail.ts`, `useAreaCards.ts`). A bot's mail is a `mail/` folder of its
   own, read the same way as an area's.
+- **The bots page is not the Areas page.** `areas/AreasView.tsx` drew both.
+  `bots/BotsFolder.tsx` draws the bots folder now, `useHolders.ts` reads the
+  cards and faces both need, and `AreasPage.tsx` gives the folder page the one
+  it asks for and hands Bots Organization's delegate bar.
 - **A page that draws two of them hands one to the other.** `botPanelOrg.tsx`
   is the pattern: Bots says what may be handed in, and Organization fills it.
 
