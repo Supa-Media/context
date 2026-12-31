@@ -31,7 +31,7 @@ const CALL = "x-tex-call";
 /**
  * The gateway's own calls, never the control plane's: `ws.open` answers a member's rules and the sealed binding,
  * and `ws.binding.put` keeps one (`bindingRows.js`). The control plane only ever clears it. `person.texting.open`
- * opens a text's session: the control plane writes the texting record, never a session (`personTexting.js`).
+ * opens a text's session by its phone; the control plane opens one only for the person themselves (`personTexting.js` `openFor`).
  */
 // Asking the person's own Mac (`macSockets.js`) is the gateway's, behind the check on the person's own session.
 // A bot's spend (`botSpend.js`) is counted by the gateway, from the run's own grant. What each project used names private

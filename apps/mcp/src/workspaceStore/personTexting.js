@@ -24,13 +24,20 @@ export const TEXTING_OPS = Object.freeze({
   GET: "person.texting.get",
   /** `{phoneHash, tokenHash, refreshHash, expiresAt, at}` → `{status: "linked", ...}` or `{status: "unlinked"}`. The gateway's own. */
   OPEN: "person.texting.open",
+  /**
+   * `{userId, phoneHash?, tokenHash, refreshHash, expiresAt, at}` → the same answers: a session for the person themselves. A
+   * text's names its phone, which must be one held here, so unlinking it ends the session; the rest name none (the app's own chat with Tex, a job's next part, a run answering their mail). The control plane's, which knows
+   * who asked. It writes this record and the app's own connections here already, so it can open nothing more this way.
+   */
+  OPEN_FOR: "person.texting.openFor",
 });
 
 const SCHEMA = [`CREATE TABLE IF NOT EXISTS texting_record (id INTEGER PRIMARY KEY CHECK (id = 1), record TEXT NOT NULL, at INTEGER NOT NULL)`];
 
 const MAX_PHONES = 10;
 const MAX_SCOPES = 20;
-const MAX_SETTINGS_BYTES = 4096;
+/** 1,500 characters of a person's own instructions, whichever they are: JSON writes some as six bytes (`apps/convex/functions/lib/texInstructions.ts`). */
+const MAX_SETTINGS_BYTES = 12_288;
 const MAX_IDENTITY_BYTES = 8192;
 
 const refuse = (why) => {
@@ -85,8 +92,9 @@ export function personTexting(sql, person) {
       checked.at,
     );
     // A phone taken away, or texting paused: every token a text opened is refused from this moment.
+    // Somebody who never linked one chats with Tex in the app: their record says so each time, and ends nothing.
     const dropped = held !== null && held.phoneHashes.some((hash) => !checked.phoneHashes.includes(hash));
-    const revoked = checked.paused || checked.phoneHashes.length === 0 || dropped ? revokeAll(checked.at) : 0;
+    const revoked = checked.paused || dropped ? revokeAll(checked.at) : 0;
     return { kept: true, revoked };
   }
 
@@ -94,15 +102,24 @@ export function personTexting(sql, person) {
    * The session for one text. Every miss is the same `{status: "unlinked"}`: no record, a phone this person never
    * linked, texting paused, a person not switched yet, or no personal workspace of their own in reach.
    */
-  function open({ phoneHash, tokenHash, refreshHash, expiresAt, at } = {}, now = Date.now()) {
+  function open({ phoneHash, ...ask } = {}, now = Date.now()) {
+    if (typeof phoneHash !== "string" || !TOKEN_HASH.test(phoneHash)) return { status: "unlinked" };
+    return openWhere((record) => record.phoneHashes.includes(phoneHash), ask, now);
+  }
+
+  /** The same session for the person this object is pinned to, by their account id: a miss for anybody else's, or for a phone named and not held. */
+  function openFor({ userId, phoneHash, ...ask } = {}, now = Date.now()) {
+    return openWhere((record) => typeof userId === "string" && userId === person.person() && (phoneHash === undefined || record.phoneHashes.includes(phoneHash)), ask, now);
+  }
+
+  function openWhere(isTheirs, { tokenHash, refreshHash, expiresAt, at }, now) {
     const miss = { status: "unlinked" };
-    if (typeof phoneHash !== "string" || !TOKEN_HASH.test(phoneHash)) return miss;
     if (typeof tokenHash !== "string" || !TOKEN_HASH.test(tokenHash)) refuse("a session keys on its token's sha256");
     if (typeof refreshHash !== "string" || !TOKEN_HASH.test(refreshHash) || refreshHash === tokenHash) refuse("a texting session carries a refresh hash nobody holds");
     if (!clock(expiresAt) || expiresAt <= now || expiresAt > now + TEXTING_TOKEN_MS + 60_000) refuse("a texting token lives fifteen minutes");
     if (person.home() !== ACCESS_HOMES.OBJECT || person.person() === null) return miss;
     const record = get();
-    if (record === null || record.paused || record.scopes.length === 0 || !record.phoneHashes.includes(phoneHash)) return miss;
+    if (record === null || record.paused || record.scopes.length === 0 || !isTheirs(record)) return miss;
     const own = person.live("reach").find((row) => row.workspaceId !== undefined && row.kind === "personal" && row.role === "owner" && !row.pinned);
     if (own === undefined) return miss;
     sweep(now);
@@ -129,5 +146,5 @@ export function personTexting(sql, person) {
     if (stale.length > 0) person.dropTexting(stale.map((row) => row.grantId));
   }
 
-  return { get, put, open, revokeAll };
+  return { get, put, open, openFor, revokeAll };
 }
