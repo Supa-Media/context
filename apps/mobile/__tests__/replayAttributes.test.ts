@@ -13,6 +13,7 @@ import type { ResolvedWebsitePage } from "@context/shared";
 
 import { act } from "react";
 import { createRoot } from "react-dom/client";
+import { forceParsing } from "@codemirror/language";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { listHost, type ListNote } from "../features/console/files/listBlock/model";
@@ -96,6 +97,8 @@ async function editor(...lines: string[]): Promise<EditorView> {
     }),
   });
   cleanups.push(() => view.destroy());
+  // The first parse stops after 20 ms and goes on half a second later: on a busy runner nothing was drawn yet.
+  forceParsing(view, view.state.doc.length, 5_000);
   await flush();
   return view;
 }
@@ -122,8 +125,6 @@ function site(css = ".ctx-site .headline { color: red; }"): HTMLElement {
 describe("the recorder keeps the page's shape and none of its words", () => {
   test("a list", async () => {
     const drawn = await editor("```list", "from: fictional-folder", "```");
-    // Its notes load after the editor is drawn, on a busy runner later than one flush.
-    for (let round = 0; round < 50 && !drawn.dom.querySelector("[data-path]"); round += 1) await flush();
     expect(drawn.dom.querySelector("[data-path]")?.getAttribute("data-path")).toMatch(MARKER);
     const events = await record();
     expect(withClass(events, "cm-lp-list-row")).toHaveLength(2);
