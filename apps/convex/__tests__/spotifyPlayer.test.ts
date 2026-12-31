@@ -29,6 +29,16 @@ test("nothing the author wrote on the frame survives", () => {
   expect(html).toMatch(/^<iframe [^<>]*><\/iframe>$/);
 });
 
+test("the player is as tall as the code says, within bounds, and only a plain number is a height", () => {
+  const at = (height: string) =>
+    spotifyPlayerLine(`<iframe src="https://open.spotify.com/embed/playlist/${ID}" height="${height}"></iframe>`)!.height;
+  expect(at("540")).toBe("540");
+  expect(at("1")).toBe("80");
+  expect(at("99999")).toBe("1000");
+  for (const height of ["", "100%", "50vh", "-540", "5e3", "540;position:fixed", "9".repeat(40)]) expect(at(height), height).toBe("352");
+  expect(sanitizeSiteHtml(`<iframe src="https://open.spotify.com/embed/playlist/${ID}" height="540"></iframe>`).html).toContain('height="540"');
+});
+
 test("any other frame is dropped with what is in it", () => {
   for (const src of [
     "https://evil.test/embed/playlist/" + ID,

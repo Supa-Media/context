@@ -1,5 +1,6 @@
 import { describe, expect, jest, test } from "@jest/globals";
 import {
+  askedAs,
   automaticSummaryDue,
   requestSummary,
   summaryKey,
@@ -216,6 +217,15 @@ describe("automaticSummaryDue", () => {
     expect(due({ text: meeting("_Couldn't write a summary this time. Use Redo summary to try again._") })).toBe(true);
   });
 
+  test("is due once for a meeting too short to summarize, and again when its late words come", () => {
+    const short = meeting(PLACEHOLDER, 5);
+    expect(due({ text: short })).toBe(true);
+    const started = new Set([askedAs(key, short)]);
+    expect(due({ text: short, started })).toBe(false);
+    expect(due({ text: short, aiAllowed: false })).toBe(false);
+    expect(due({ text: meeting("_There wasn't enough said to summarize this meeting._"), started })).toBe(true);
+  });
+
   test("is not due once the session has already asked for this note", () => {
     expect(due({ started: new Set([key]) })).toBe(false);
   });
@@ -239,10 +249,6 @@ describe("automaticSummaryDue", () => {
 
   test("is not due over a summary somebody wrote, by hand or by the model", () => {
     expect(due({ text: meeting("A short summary that a person wrote.") })).toBe(false);
-  });
-
-  test("is not due for a meeting with too little said to summarize", () => {
-    expect(due({ text: meeting(PLACEHOLDER, 5) })).toBe(false);
   });
 
   test("is not due for a note that is not a meeting", () => {

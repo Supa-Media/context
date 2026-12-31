@@ -638,7 +638,7 @@ async function runGuards(env) {
   return 0;
 }
 
-export const SDK_CHECK = "node --test scripts/sdk*.test.mjs packages/projects/tests/*.test.mjs && node scripts/sdk-guard.mjs";
+export const SDK_CHECK = "node --test scripts/sdk*.test.mjs packages/areas/tests/*.test.mjs packages/projects/tests/*.test.mjs && node scripts/sdk-guard.mjs";
 
 if (process.argv.includes("--self-test")) {
   try {

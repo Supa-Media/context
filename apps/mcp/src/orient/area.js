@@ -15,7 +15,9 @@
  */
 
 import areaBots from "../../../../packages/shared/src/areaBots.cjs";
+import areaLines from "../../../../packages/shared/src/areaLines.cjs";
 import areaRoutines from "../../../../packages/shared/src/areaRoutines.cjs";
+import { botOfSeat, isPerson, seatSays, statesSeat } from "../areas/rules.js";
 import { normalizePath } from "../notes/paths.js";
 import { factJobs, factProps } from "../tree/facts.js";
 import { toolError, toolText } from "../tools/results.js";
@@ -23,7 +25,7 @@ import { visibleEntries } from "./entries.js";
 import { relativeAge } from "./render.js";
 import { isVisibleTextFile } from "./survey.js";
 import { areaMailSummaries, areaThreadsSection, filedLines } from "./mailThreads.js";
-import { areaWorkSections, botOfSeat, botsState, capsFor, holderWorkLines, otherBotsSection } from "./areaWork.js";
+import { areaWorkSections, botsState, capsFor, holderWorkLines, otherBotsSection } from "./areaWork.js";
 import { areaContextSections } from "./areaContext.js";
 import { attachedProjects, projectLines } from "./areaProjects.js";
 import { actingWords, assistantsOf, assists, personCards } from "./assistants.js";
@@ -32,7 +34,8 @@ import { folderEntries, objectLists } from "../tree/level.js";
 
 const { botsHome } = areaRoutines;
 
-const { MODE_MEANINGS, knownModes, modeLines } = areaBots;
+const { MODE_MEANINGS, modeLines } = areaBots;
+const { text } = areaLines;
 
 /** Notes of an area listed by name, newest first; the rest are counted. */
 const AREA_NOTES_SHOWN = 25;
@@ -44,19 +47,6 @@ export const AREA_MAIL_FOLDER = "mail";
 /** `areaOrg.js`'s answers with no Organization here. Passed by name, never assumed: a call that forgot it would drop who sits for an owner. */
 export const WITHOUT_ORG = { folders: [], seatNames: async () => new Map(), authorityPreview: async () => null, guide: async () => "", texSeatLine: async () => "" };
 
-const SEAT_KEYS = ["owner", "delegate", "helper", "modes", "metrics", "metric", "approvals"];
-
-function text(value) {
-  if (typeof value === "string") return value.trim();
-  if (Array.isArray(value)) return String(value[0] ?? "").trim();
-  return "";
-}
-
-function list(value) {
-  const raw = Array.isArray(value) ? value : typeof value === "string" && value.trim() !== "" ? [value] : [];
-  return raw.map((item) => String(item).trim()).filter((item) => item !== "");
-}
-
 /** `pipeline-watch` → "Pipeline watch". */
 function titleOf(folder) {
   const name = folder.slice(folder.lastIndexOf("/") + 1);
@@ -64,32 +54,11 @@ function titleOf(folder) {
   return words === "" ? name : words.charAt(0).toUpperCase() + words.slice(1);
 }
 
-/**
- * The seat an `about.md` front matter says. `seats` (`personSeat.js` `seatNames`) is each person owner's delegate
- * seat, which wins over the area's own delegate line while the seat is on (SUPA-194).
- */
+/** The seat an `about.md` front matter says (`packages/areas/rules/gatewaySeat.js`), and who acts for its owner. */
 function seatOf(properties, seats = null, assistants = null) {
-  const props = properties ?? {};
-  const metricLine = text(props.metric);
-  const metrics = metricLine !== "" ? [text(props.target) ? `${metricLine} · target ${text(props.target)}` : metricLine] : list(props.metrics);
-  const owner = text(props.owner);
-  const seated = isPerson(owner) ? seats?.get(owner.toLowerCase()) || null : null;
-  const delegate = isPerson(owner) ? seated || text(props.delegate) || text(props.helper) || null : null;
-  return {
-    owner: owner || null,
-    // The one bot (or Tex) acting for a person owner here (the owner, 2026-11-25); a bot-owned area has none.
-    delegate,
-    // Whether that bot is the owner's executive assistant, rather than another bot acting for them in this area only.
-    assistant: seated !== null || assists(assistants, owner, delegate),
-    modes: knownModes(Array.isArray(props.modes) ? props.modes : list(props.modes).flatMap((line) => line.split(","))),
-    metric: metrics[0] ?? null,
-    approvals: list(props.approvals),
-  };
-}
-
-/** People are @handles; a bot or Tex is a name. */
-function isPerson(word) {
-  return typeof word === "string" && word.trim().startsWith("@");
+  const { seated, ...seat } = seatSays(properties, seats);
+  // Whether that bot is the owner's executive assistant, rather than another bot acting for them in this area only.
+  return { ...seat, assistant: seated || assists(assistants, seat.owner ?? "", seat.delegate) };
 }
 
 const same = (a, b) => String(a ?? "").trim().replace(/^@+/, "").toLowerCase() === String(b ?? "").trim().replace(/^@+/, "").toLowerCase();
@@ -293,7 +262,7 @@ export async function holderAnswer(store, scope, rules, overrides, rawHolder, { 
   const byBot = new Map();
   for (const path of abouts.sort()) {
     const properties = props.get(path)?.properties;
-    if (!properties || !SEAT_KEYS.some((key) => properties[key] !== undefined)) continue;
+    if (!properties || !statesSeat(properties)) continue;
     const seat = seatOf(properties, seats, assistants);
     const area = path.slice(0, -"/about.md".length);
     const bot = botOfSeat(properties);

@@ -1,13 +1,14 @@
 /**
  * Areas' half of `manage area` (`setArea.js`): an area's owner, delegate, modes, approvals and its one metric, the projects
  * attached to it and its pulse checks. All of it is front matter the app's area panel writes too
- * (`apps/mobile/features/console/files/folderPage/areas/seat.ts`).
+ * (`packages/areas/rules/seat.js`).
  *
  * What Organization says about who may act for an area's owner is handed in (`org`), so an area is set with or without it
  * (`docs/decisions/app-and-console/areas-apart.md`).
  */
 
 import areaBots from "../../../../../packages/shared/src/areaBots.cjs";
+import areaLines from "../../../../../packages/shared/src/areaLines.cjs";
 import botFolders from "../../../../../packages/shared/src/botFolders.cjs";
 import { factProps } from "../../tree/facts.js";
 import { isVisibleTextFile } from "../../orient/survey.js";
@@ -29,12 +30,8 @@ export const WITHOUT_ORG = { delegateRefusal: () => null, cutOverSeatOf: async (
 /** Nothing more is done: `refused` is the answer. */
 const refuse = (words) => ({ refused: toolError(words) });
 
-/** The app's metric line: no commas inside, a thousands comma dropped (`metricLines.ts` `metricLine`). */
-export function metricLine(name, target) {
-  const plain = String(name ?? "").trim().replace(/,/g, "");
-  const goal = String(target ?? "").trim().replace(/(\d),(?=\d{3}\b)/g, "$1").replace(/,/g, "");
-  return goal === "" ? plain : `${plain} · target ${goal}`;
-}
+/** The metric's line as the app writes it: no commas inside, a thousands comma dropped (`areaLines.cjs`). */
+export const metricLine = (name, target) => areaLines.metricLine({ name: String(name ?? ""), target: String(target ?? "") });
 
 const metricKey = (name) => String(name ?? "").trim().replace(/,/g, "").replace(/\s+/g, " ").toLowerCase();
 

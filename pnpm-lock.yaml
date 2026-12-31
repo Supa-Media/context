@@ -197,6 +197,9 @@ importers:
       '@codemirror/view':
         specifier: ^6
         version: 6.43.9
+      '@context/areas':
+        specifier: workspace:*
+        version: link:../../packages/areas
       '@context/communications':
         specifier: workspace:*
         version: link:../../packages/communications
@@ -656,6 +659,15 @@ importers:
       wrangler:
         specifier: ^4.124.0
         version: 4.173.1(@types/node@24.19.2)(vitest@4.1.12(@edge-runtime/vm@5.0.0)(@types/node@24.19.2)(jsdom@26.1.0)(vite@7.3.7(@types/node@24.19.2)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.51.2)(yaml@2.9.0)))
+
+  packages/areas:
+    dependencies:
+      '@context/sdk':
+        specifier: workspace:*
+        version: link:../sdk
+      '@context/shared':
+        specifier: workspace:*
+        version: link:../shared
 
   packages/bench:
     dependencies:

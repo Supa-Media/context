@@ -19,6 +19,7 @@ const files = readdirSync(SRC, { recursive: true }).map((name) => name.replaceAl
 
 /** Areas' files; the rest of what an area answers with is the tool's (`setArea.js`), the object's (`routinesWatch.js`) or orient's. */
 const AREAS = [
+  "areas/rules.js",
   "orient/area.js",
   "orient/areaContext.js",
   "orient/areaMetrics.js",

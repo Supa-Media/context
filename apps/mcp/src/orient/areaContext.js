@@ -9,7 +9,7 @@ import { lookUpBot } from "../tools/notes/botCards.js";
 import areaRoutines from "../../../../packages/shared/src/areaRoutines.cjs";
 import { factProps } from "../tree/facts.js";
 import { metricReading, readingLines } from "./areaMetrics.js";
-import { botOfSeat } from "./areaWork.js";
+import { botOfSeat, firstMetricLineOf } from "../areas/rules.js";
 import { actingWords, assists, readAssistants } from "./assistants.js";
 import { isVisibleTextFile } from "./survey.js";
 
@@ -21,11 +21,6 @@ const SUB_AREAS_WORKED = 8;
 export const HEAVY_LIFTING_DEFAULT = "Claude Code if the person has it, otherwise Codex";
 
 const word = (value) => (typeof value === "string" ? value.trim() : Array.isArray(value) ? String(value[0] ?? "").trim() : "");
-const metricLineOf = (properties) => {
-  const one = word(properties?.metric);
-  if (one !== "") return word(properties?.target) ? `${one} · target ${word(properties.target)}` : one;
-  return word(properties?.metrics) || null;
-};
 
 /** Sheets of recorded readings this connection can see: the area's own `metrics.csv`, and any Scorecard's `scores.csv`. */
 function readingSheets(entries, area, areasRoot) {
@@ -72,7 +67,7 @@ export async function areaContextSections(store, scope, rules, overrides, { entr
   const parts = [];
   const assistants = known ?? (await readAssistants(store, entries, areasRoot));
   const visible = new Set(entries.map(({ key }) => key));
-  const metricLine = metricLineOf(properties);
+  const metricLine = firstMetricLineOf(properties);
   const reading = metricLine === null ? null : await metricReading(store, scope, rules, overrides, entries, dataFolder, metricLine, now);
   const kept = readingSheets(entries, area, areasRoot);
   parts.push(
@@ -93,7 +88,7 @@ export async function areaContextSections(store, scope, rules, overrides, { entr
       const subOwner = word(sub.owner);
       const delegate = subOwner.startsWith("@") ? word(sub.delegate) || word(sub.helper) : "";
       lines.push(`- ${folder}/ — owner ${subOwner || `none (held through ${area}/)`}${delegate ? `, ${actingWords(assists(assistants, subOwner, delegate), delegate)}` : ""} · mail \`${folder}/mail/\` · orient { area: "${folder}" }`);
-      const line = metricLineOf(sub);
+      const line = firstMetricLineOf(sub);
       if (line === null) continue;
       if (worked >= SUB_AREAS_WORKED) {
         lines.push(`  - Metric: ${line}`);
