@@ -14,7 +14,7 @@ import { goToLevel, phoneBackLevels } from "../home/phoneBack";
 import type { HomeView } from "../home/homeView";
 import type { MapRoute } from "../map/live/route";
 import { SwitcherMenu } from "../SwitcherMenu";
-import { selectedContext, type ConsoleData } from "../types";
+import { isOwnWorkspace, selectedContext, type ConsoleData } from "../types";
 import { NEW_WORKSPACE_ROUTE } from "../../workspace/create";
 import { dataSourceOffered } from "../files/dataSource";
 import type { FileEntry } from "../files/types";
@@ -288,6 +288,7 @@ export function consoleExplorer({
         // The tree's agent squares and the foot's "N agents active".
         agents={data.agents}
         personal={selectedContext(data)?.kind === "personal"}
+        own={isOwnWorkspace(selectedContext(data))}
         dataSource={dataSourceOffered(selectedContext(data)?.kind, data.files.canEdit)}
         onStartBusiness={() => router.push(NEW_WORKSPACE_ROUTE)}
         /*

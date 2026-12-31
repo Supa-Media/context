@@ -180,6 +180,16 @@ events) and `folderRowNativeMenu.test.ts` (the half no DOM assertion reaches:
 that every row goes through the shared hook, carrying its own menu and its own
 drag verdicts).
 
+**A person's `tex/` folder is on the Tex page, not in the file list (2026-12-31).**
+Decided by Dev2 ("move the folder out"), with a person's Tex moving out of
+their workspace's object ([tex-durable-objects](../texting-assistant/tex-durable-objects.md)):
+it is Tex's store, not a folder of theirs. In a person's own workspace the sidebar
+and the phone's file list leave `tex/` out (`TEX_FOLDER`, `buildTreeRows`), and
+the Tex page's **Files** row opens the whole folder, so every kind of note in it
+is still one tap away. It is left out of a list, never hidden: search, links,
+`tex/...` addresses and Download as folders reach every note as before. A
+shared workspace's `tex/`, or somebody else's personal one's, stays where it is. Held by `texFolderAside.test.ts`.
+
 ### The sort control was a third instance, and it had nothing to point at
 
 Drag and the row menu were fixed by aiming the listing at modules the tree
@@ -309,4 +319,3 @@ visible to any test:
 
 The lesson is the one the fixture's header already carried and had not been
 applied to a new control: a green suite is not evidence about a screen.
-

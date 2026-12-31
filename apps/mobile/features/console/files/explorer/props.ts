@@ -24,6 +24,8 @@ export type ExplorerProps = {
   settingUp?: boolean;
   /** The selected context is a personal workspace. Asked by "Add a folder" (`AddFolderSheet`). */
   personal?: boolean;
+  /** It is the person's own (`isOwnWorkspace`): their Tex's folder is left to the Tex page (`BuildTreeOptions`). */
+  own?: boolean;
   /** The New menu offers "Data source…" in an owner or editor's workspace (`dataSourceOffered`, `dataSource.ts`). */
   dataSource?: boolean;
   /** Opens the new-workspace flow from the business question. See `ExplorerDialogs`. */

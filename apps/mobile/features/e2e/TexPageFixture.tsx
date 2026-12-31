@@ -49,6 +49,7 @@ export function TexPageFixture({ params }: { params: Record<string, string | str
         go={setPlace}
         computer={COMPUTER}
         openComputer={() => setPlace({ chat: place.chat, view: "computer", full: true })}
+        openFiles={() => {}}
         now={fixtureNow}
       />
     </Screen>
