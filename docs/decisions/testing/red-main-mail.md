@@ -16,7 +16,7 @@ A second red run on an already red main names the first one, so it sends nothing
 green run to find that first one, as far as GitHub lists runs (1,000). The reminder keeps the run it started with and
 asks only whether a full run has passed since, so later red, cancelled or timed-out runs don't stop it. Two runs can go
 at once, so the older of two red runs can end last; it is then the first one, and its narrower first mail goes out too. The reminder reads main's runs again before it goes,
-so it leaves out a merge an older run has cleared since, and is sent once.
+so it leaves out a merge an older run has cleared since, and only the first red run's job sends one.
 
 ## The rules, and what holds each
 
