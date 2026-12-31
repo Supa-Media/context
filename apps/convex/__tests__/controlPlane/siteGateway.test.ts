@@ -20,6 +20,7 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { api } from "../../_generated/api";
 import { addMember, createUser, gatewayPost } from "../fixtures.helpers";
+import { siteKey } from "../../functions/lib/websites/siteVisits";
 import { fixture, publish, writeNote } from "../website.helpers";
 import { bodyOf, registerClient, seedConnectedClient, token } from "./fixtures.helpers";
 
@@ -107,7 +108,7 @@ describe("/gateway/site", () => {
     expect(after!.publishedRevision).toBe(before!.publishedRevision);
   });
 
-  test("status says how often the site was opened, by its own name, and says nothing when nobody can tell", async () => {
+  test("status says how often the site was opened, under its own key, and says nothing when nobody can tell", async () => {
     const f = await siteFixture();
     expect((await site(f, EDITOR, { action: "status" }))!.visits).toBeNull();
 
@@ -126,7 +127,7 @@ describe("/gateway/site", () => {
       pages: [{ address: "/", week: 5, month: 12 }, { address: "/about", week: 0, month: 3 }],
     });
     expect(asked).toHaveLength(1);
-    expect(asked[0]).toContain("index1 = 'atlas'");
+    expect(asked[0]).toContain(`index1 = '${await siteKey(f.workspaceId)}'`);
     // Somebody who may not see the site asks nothing.
     expect(await site(f, MEMBER, { action: "status" })).toBeNull();
     expect(asked).toHaveLength(1);

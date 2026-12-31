@@ -84,7 +84,7 @@
   // (`src/messagesThreads.ts`). A self-hosted deploy without it drops this
   // line, and the view then says it has ended.
   "services": [{ "binding": "TEXTS", "service": "context-agent" }],
-  // One point per hosted page opened (`src/siteVisits.ts`): the site's name, the page's address and the host, never
+  // One point per hosted page opened (`src/siteVisits.ts`): the site, the page's address and the host, never
   // who. Leave it out when self-hosting: without it nothing is counted.
   "analytics_engine_datasets": [{ "binding": "SITE_VISITS", "dataset": "site_visits" }],
   "observability": {

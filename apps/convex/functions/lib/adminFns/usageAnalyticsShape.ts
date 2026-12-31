@@ -70,11 +70,14 @@ export type UsageAudienceSite = Infer<typeof audienceSite>;
 export type UsageFunnel = Infer<typeof funnel>;
 export type UsageOutcome = Infer<typeof outcome>;
 
+/** Hosted sites by visits, most first, counted by the router (`websites/siteVisits.ts`); `null` when nobody can say. */
+const hosted = v.optional(v.union(v.array(v.object({ site: v.string(), visits: v.number(), topPage: v.string() })), v.null()));
+
 export const usageAnalyticsValidator = v.union(
   /** No PostHog key on this deployment. */
-  v.object({ connected: v.literal(false) }),
+  v.object({ connected: v.literal(false), hosted }),
   /** PostHog could not be asked; the words are ours, never PostHog's body. */
-  v.object({ connected: v.literal(true), error: v.string() }),
+  v.object({ connected: v.literal(true), error: v.string(), hosted }),
   v.object({
     connected: v.literal(true),
     error: v.null(),
@@ -92,8 +95,7 @@ export const usageAnalyticsValidator = v.union(
     outcomes: v.optional(v.array(outcome)),
     /** `null` when PostHog could not count it; the rest of the page still stands. */
     audience: v.optional(v.union(audience, v.null())),
-    /** Hosted sites by visits, most first, counted by the router (`websites/siteVisits.ts`); `null` when nobody can say. */
-    hosted: v.optional(v.union(v.array(v.object({ site: v.string(), visits: v.number(), topPage: v.string() })), v.null())),
+    hosted,
   }),
 );
 

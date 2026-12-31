@@ -39,6 +39,6 @@ export const report = action({
       ),
       hostedSites(visitsEnv(), days),
     ]);
-    return figures.connected && figures.error === null ? { ...figures, hosted } : figures;
+    return { ...figures, hosted };
   },
 });

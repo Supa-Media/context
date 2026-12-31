@@ -365,9 +365,9 @@ export async function gatewaySiteHandler(
     return { action: "domain", ...domain, settingsUrl: facts === null ? null : siteAppLinks(facts.handle).settings };
   }
   if (args.action === "status") {
-    const status = await siteStatusFor(ctx, cleared.workspaceId);
-    // Asked after the clearance, and by the site's own name: nobody reads another site's visits.
-    return status === null ? null : { action: "status", ...status, visits: status.enabled ? await siteVisits(visitsEnv(), status.handle) : null };
+    // Asked after the clearance, and for this workspace alone.
+    const [status, visits] = await Promise.all([siteStatusFor(ctx, cleared.workspaceId), siteVisits(visitsEnv(), cleared.workspaceId)]);
+    return status === null ? null : { action: "status", ...status, visits: status.enabled ? visits : null };
   }
   if (args.action === "screenshot") {
     const target = await ctx.runMutation(internal.functions.websites.siteShotTarget, {

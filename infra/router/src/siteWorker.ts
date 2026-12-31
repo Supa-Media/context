@@ -194,9 +194,9 @@ async function finishedSitePage(request: Request, ask: SitePageAsk, env: Env, ct
   const convexOrigin = readOrigin(env.CONVEX_ORIGIN);
   if (convexOrigin === null) return null;
   // An address the app draws is known from the site's rows, so nothing waits for its page before the app is sent.
-  const { page, revision, designed, stands } = await askPublishedCleanSite(ask.handle, ask.routePath, convexOrigin, (await wantsCheck(ask)) ? "finished" : null);
+  const { page, revision, designed, stands, visit } = await askPublishedCleanSite(ask.handle, ask.routePath, convexOrigin, (await wantsCheck(ask)) ? "finished" : null);
   if (page !== "published") return null;
-  countVisit(env.SITE_VISITS, request, ask, "own");
+  countVisit(env.SITE_VISITS, request, visit, ask.handle, "own");
   if (!designed) return null;
   return await finishedPageResponse(request, ask, convexOrigin, ctx, { revision, stands }, "own");
 }

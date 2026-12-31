@@ -4,12 +4,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import worker from "./index";
 
 const CTX = { waitUntil: () => undefined, passThroughOnException: () => undefined } as never;
+const SITE = "0123456789abcdef0123456789abcdef";
 let page: "published" | "missing";
+let designed: boolean;
+let visit: unknown;
 let counted: unknown[];
 let env: Record<string, unknown>;
 
 beforeEach(() => {
   page = "published";
+  designed = false;
+  visit = { site: SITE, page: "/about" };
   counted = [];
   env = {
     EXPO_ORIGIN: "https://app.example.invalid",
@@ -19,7 +24,10 @@ beforeEach(() => {
   };
   vi.stubGlobal("fetch", vi.fn(async (input: Request | string) => {
     const { pathname } = new URL(typeof input === "string" ? input : input.url);
-    if (pathname === "/site/revision") return Response.json({ revision: "4:rel_1:scanned", page });
+    if (pathname === "/site/revision") return Response.json({ revision: "4:rel_1:scanned", page, designed, visit });
+    if (pathname === "/site/page") {
+      return Response.json({ revision: "4:rel_1:scanned", cacheable: true, address: { kind: "page", siteName: "Acme", routePath: "/about", audience: "public", title: "About", description: null, markdown: "Hello.", navigation: [], design: { frame: null, template: null, css: "h1{color:red}", fonts: [] } } });
+    }
     if (pathname === "/domain/resolve") return Response.json({ handle: "acme", homeSlug: "welcome" });
     return new Response("<html><head></head></html>", { headers: { "Content-Type": "text/html" } });
   }));
@@ -37,13 +45,26 @@ const open = (url: string, headers: Record<string, string> = {}, method = "GET")
 describe("a visit", () => {
   it("is counted by site and page on both hosts, with nothing about who made it", async () => {
     await open("https://context.lc/acme/about", { Cookie: "session=secret", "CF-Connecting-IP": "203.0.113.9", Referer: "https://elsewhere.example/" });
-    await open("https://docs.acme.com/about?utm=x");
-    await open("https://docs.acme.com/");
+    // However the address was typed, it is the page's one address that is counted.
+    await open("https://docs.acme.com/About?utm=x");
     expect(counted).toEqual([
-      { indexes: ["acme"], blobs: ["/about", "platform"], doubles: [1] },
-      { indexes: ["acme"], blobs: ["/about", "own"], doubles: [1] },
-      { indexes: ["acme"], blobs: ["/", "own"], doubles: [1] },
+      { indexes: [SITE], blobs: ["/about", "platform", "acme"], doubles: [1] },
+      { indexes: [SITE], blobs: ["/about", "own", "acme"], doubles: [1] },
     ]);
+  });
+
+  it("is counted once when the page is sent finished", async () => {
+    designed = true;
+    for (const url of ["https://context.lc/acme/about", "https://docs.acme.com/about"]) {
+      counted = [];
+      expect(await (await open(url)).text()).toContain("Hello.");
+      expect(counted).toHaveLength(1);
+    }
+  });
+
+  it("is not counted by name alone, when the control plane does not say whose it is", async () => {
+    for (visit of [undefined, null, { site: "acme", page: "/about" }, { site: SITE }]) await open("https://context.lc/acme/about");
+    expect(counted).toEqual([]);
   });
 
   it("is not a page fetched ahead, a script, a crawler or a HEAD", async () => {
@@ -52,6 +73,7 @@ describe("a visit", () => {
       await open(url, { Purpose: "prefetch" });
       await open(url, { "Sec-Fetch-Mode": "cors" });
       await open(url, { "User-Agent": "Mozilla/5.0 (compatible; Googlebot/2.1)" });
+      await open(url, { "User-Agent": PERSON["User-Agent"].replace("Chrome/", "HeadlessChrome/") });
       await open(url, {}, "HEAD");
     }
     expect(counted).toEqual([]);
