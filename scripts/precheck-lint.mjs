@@ -17,7 +17,7 @@ import { changedFiles, isDirectRun } from "./precheck-tests.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const APP = "apps/mobile/";
-const SETUP = ["apps/mobile/eslint.config.js", "apps/mobile/eslint.native-deps.js", "apps/mobile/native-deps.json", "apps/mobile/package.json", "scripts/app-screens.cjs"];
+const SETUP = ["apps/mobile/eslint.config.js", "apps/mobile/eslint.native-deps.js", "apps/mobile/native-deps.json", "apps/mobile/package.json", "pnpm-lock.yaml", "scripts/app-screens.cjs"];
 const { APP_SCREENS } = createRequire(import.meta.url)("./app-screens.cjs");
 
 /** What to lint for `changed`: "all", or the changed files the app's `lint` script would read. */

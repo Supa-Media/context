@@ -546,7 +546,7 @@ test("pnpm check lints the changed files main's lint reads, and all of them when
   const others = ["scripts/precheck.mjs", "docs/x.md", "apps/mcp/src/index.js", "apps/mobile/gone.ts", "apps/mobile/app.json"];
   assert.deepEqual(lintTargets(REPO, [own, screen, ...others]), [own, screen]);
   assert.deepEqual(lintTargets(REPO, others), []);
-  assert.equal(lintTargets(REPO, [own, app]), "all");
+  for (const setup of [app, "pnpm-lock.yaml"]) assert.equal(lintTargets(REPO, [own, setup]), "all", setup);
   const runs = lintRuns([own, screen]);
   assert.deepEqual(runs.map((run) => [run.cwd, run.args.at(-1)]), [["apps/mobile", "app/_layout.tsx"], [".", screen]]);
   assert.deepEqual(lintRuns([]), []);
