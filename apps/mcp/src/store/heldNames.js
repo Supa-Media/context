@@ -81,6 +81,20 @@ export function takeRoom(session, answer) {
   return true;
 }
 
+/**
+ * `from`'s names as its store's open left them, laid on `to`: another session of the same request for the same workspace,
+ * which takes the store already opened and so is never told them itself (`http/contextOpener.js`). Only where both read
+ * the same way.
+ */
+export function shareHeldNames(from, to) {
+  if (from === to || from.workspaceId !== to.workspaceId || from.actorUserId !== to.actorUserId) return;
+  const rooms = [roomRow(from), roomRow(to)];
+  if (rooms.every((row) => row !== null)) {
+    if (from.room.asker !== null && to.room.asker !== null) replace(to.room.asker.grantedGroups, from.room.asker.grantedGroups);
+  } else if (rooms.some((row) => row !== null) || !readsAsPerson(from) || !readsAsPerson(to)) return;
+  replace(to.grantedGroups, from.grantedGroups);
+}
+
 /** `set` made to hold what `next` does. */
 function replace(set, next) {
   set.clear();

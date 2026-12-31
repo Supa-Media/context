@@ -26,6 +26,7 @@
 import { actorFor, contextsFor, stampedActor } from "../context/identity.js";
 import { attachLinkCalls } from "./routing.js";
 import { sessionForContext } from "../session.js";
+import { shareHeldNames } from "../store/heldNames.js";
 import { HostedOnMac, hostedOnMac } from "./ownMac.js";
 import { attachChangeReporters } from "../controlPlane/changeReporters.js";
 import { searchBudgetFor } from "../search/budget.js";
@@ -45,19 +46,22 @@ const PEEK_BYTE_LIMIT = 256 * 1024;
  */
 export function onceEach(openStore) {
   const opened = new Map();
-  return (target) => {
+  const once = (target) => {
     const key = target?.workspaceId;
     if (typeof key !== "string" || key === "") return openStore(target);
     if (!opened.has(key)) {
       const opening = openStore(target);
-      opened.set(key, opening);
+      opened.set(key, { opening, target });
       // Also marks a prefetch nobody awaits as handled.
       opening.catch(() => {
-        if (opened.get(key) === opening) opened.delete(key);
+        if (opened.get(key)?.opening === opening) opened.delete(key);
       });
     }
-    return opened.get(key);
+    return opened.get(key).opening;
   };
+  // The session a workspace was opened with, which the open laid the rows' names on (`shareHeldNames`).
+  once.sessionOf = (target) => opened.get(target?.workspaceId)?.target ?? target;
+  return once;
 }
 
 /**
@@ -228,7 +232,12 @@ export function attachContextOpener(store, session, { env, controlPlane, origin,
     if (hostedOnMac(session, target.workspaceId)) throw new HostedOnMac(env, session, target);
     const key = target.workspaceId;
     if (!decorated.has(key)) {
-      const opening = openOnce(target).then((targetStore) => decorate(target, targetStore));
+      const opened = openOnce(target);
+      const openedWith = openOnce.sessionOf?.(target) ?? target;
+      const opening = opened.then((targetStore) => {
+        shareHeldNames(openedWith, target);
+        return decorate(target, targetStore);
+      });
       decorated.set(key, opening);
       opening.catch(() => {
         if (decorated.get(key) === opening) decorated.delete(key);

@@ -10,6 +10,8 @@ import { rulesEtag } from "./accessWrite.js";
 const ROW_NAME = /^@#([a-z0-9_-]{8,64})(!edit)?$/;
 /** Bound values one statement takes, under a Durable Object's limit of 100. */
 const PER_STATEMENT = 90;
+/** More rows than this are placed by one read of every path (`accessRows.js` `liveOf`), not one lookup each. */
+const PATHS_AT_ONCE = 100;
 /** The least time between two log lines of one object. */
 const LOG_EVERY_MS = 60 * 1000;
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
@@ -129,9 +131,17 @@ export function memberRowGrants(sql, access, rows, facts = null, { now = Date.no
     heldByRoom(members) {
       if (!decides()) return null;
       const people = members.map((member) => ({ owner: member.role === "owner", give: giver(member), names: new Set(), unsure: new Set() }));
+      // Where a row stands is a lookup of its own, so only the rows that give one of these people something are asked.
+      const theirs = [];
       for (const row of all(sql.exec("SELECT token, kind, path, grantees FROM ws_access INDEXED BY ws_access_granted WHERE grantees <> '[]'"))) {
         const grantees = JSON.parse(row.grantees);
-        const sealed = inChatHomes(access.standsAt(row));
+        const any = new Set();
+        for (const person of people) person.give.lay(row, grantees, false, any, any);
+        if (any.size > 0) theirs.push({ row, grantees });
+      }
+      const at = theirs.length > PATHS_AT_ONCE ? access.liveOf() : (row) => access.standsAt(row);
+      for (const { row, grantees } of theirs) {
+        const sealed = inChatHomes(at(row));
         for (const person of people) person.give.lay(row, grantees, sealed, person.names, person.unsure);
         if (sealed) continue;
         const others = [`@#${row.token}`, `@#${row.token}!edit`].filter((name) => people.some((person) => !person.owner && (person.names.has(name) || person.unsure.has(name))));
