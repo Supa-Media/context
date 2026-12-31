@@ -93,6 +93,16 @@ are `IfFolder`, `IfRows` and `IfAction` (`packages/sdk/together.tsx`).
   changing the check on purpose, once no app and no phone uses the name.
 - **One folder layer.** A folder that files its notes in folders of their own,
   as Meetings does by month, can't be offered this way.
+- **A page's questions are not joined on the server.** Measured 2026-12-31 over
+  172 made-up projects, in rows read, sent apart and in one request: four
+  questions on one folder 3,360 and 4,290, eight 8,784 and 8,546, four folders
+  1,263 and 1,680. Only the number of statements halves. Don't reopen it
+  without new numbers.
+- **A question costs its whole folder until an index answers it.** The same
+  day, one question with a filter and a limit of five read 1,608 rows, its
+  unchanged repeat 55, the repeat after a save anywhere in the workspace 1,606,
+  and after another question on that folder 1,087. No page uses `IfRows` before
+  its cost follows the matching rows and not the folder.
 
 Reversing it makes one app import another, and neither can be taken out.
 `sdkTogether.test.ts` draws two made-up apps with each thing missing and there;
