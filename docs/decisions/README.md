@@ -910,6 +910,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [The report-only policy is enforced against the browser specs before production](./testing/csp-candidate.md)
 - [Per-branch preview environments (2026-11-19)](./testing/preview-environments.md)
 - [A red main mails the bots that must act](./testing/red-main-mail.md)
+- [Main tests two groups of merges at once](./testing/main-two-lanes.md)
 
 ## [Vocabulary and the workspace model](./vocabulary-and-workspaces.md)
 - Vocabulary

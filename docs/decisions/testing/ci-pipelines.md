@@ -26,9 +26,10 @@ three before any guard reads them and compares them in its last step
 (`scripts/check-pr-unchanged.mjs`, 2026-12-25). Dropping either step, or putting
 anything slow after the last one, opens that gap again; its self-test fails.
 
-Everything else runs on main, in `full-checks.yml`. One run goes at a time, and
-merges that land meanwhile wait as one group and are tested once, on the
-newest. Production deploys only a commit that run passed on.
+Everything else runs on main, in `full-checks.yml`. Two runs go at a time at most
+([two lanes](./main-two-lanes.md)), and merges that land
+meanwhile wait as a group and are tested once, on the newest. Production deploys
+only a commit that run passed on.
 
 **Why.** Before this a pull request ran 45 to 62 jobs, 23 to 53 minutes of
 machine time, and took about 50 minutes from push to merge, most of it waiting
@@ -61,10 +62,11 @@ So main is sometimes red, and the answer is to undo the merge. The red run lists
 the merges since the last green one. Nothing deploys until main is green again.
 
 **Undoing it is one press** (Seyi, 2026-12-24). `revert-red-main.yml` runs after
-every failed full run on main (`scripts/revert-red-main.mjs`). The suspects are
+every full run on main that passed or failed, and acts on a red one
+(`scripts/revert-red-main.mjs`). The suspects are
 the merges from the last green run up to the first red one; merges that landed on
 an already red main are not what turned it red. When there is exactly one and no
-newer full run is still going, it opens that merge's revert as a draft pull
+full run is still going, it opens that merge's revert as a draft pull
 request from `revert-main-<sha>`, with "Reverts #N" on a line of its own. Marking
 it ready undoes the merge, through the same Merge check and auto-merge as any
 other change. With several suspects it opens nothing, and its run summary lists

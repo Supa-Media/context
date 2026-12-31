@@ -353,7 +353,7 @@ statement of what is blocking, not a request for permission. Longer form:
 **One check before a merge, every suite after it** (Dev2, 2026-12-24). A pull
 request waits only for `Merge check`, one job that runs `pnpm check` (`pnpm precheck` is the same command, kept as an alias).
 `full-checks.yml` runs everything else on main, one run for each group of
-merges. It is sometimes red: undo the merge that broke it, since nothing
+merges, two at a time. It is sometimes red: undo the merge that broke it, since nothing
 deploys until it is green. When one merge is to blame, `revert-red-main.yml`
 opens its revert as a draft; marking it ready undoes the merge. For a risky change, run it on the branch first:
 `gh workflow run full-checks.yml --ref <branch>`

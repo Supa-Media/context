@@ -5,9 +5,9 @@
 # is caught, before it reaches anyone: promote-production.yml deploys only a commit
 # this workflow passed on, and deploy-production.yml checks again.
 #
-# One run at a time. Merges that land while it runs wait as one group, and the
-# newest is tested for all of them, because it contains the others. So ten merges
-# are two runs, not ten.
+# At most two runs at a time on main, in two lanes. Merges that land while a lane is
+# busy wait in it as one group, and the newest is tested for all of them, because it
+# contains the others. So ten merges at once are four runs, not ten.
 #
 # By hand on a branch, it runs the full set before a merge, for a change that wants
 # it: `gh workflow run full-checks.yml --ref <branch>`. It never deploys a branch.
@@ -28,8 +28,11 @@ permissions:
   actions: read
   checks: read
 
+# One lane made a merge wait for the run before it: 4 of the 18 minutes from merge to live on 2026-12-31. The lane is the
+# run number, odd or even, because GitHub's expressions can't say which lane is free. Not one group per commit: a run
+# starts about 55 jobs, and a burst of merges would leave no machine for pull requests. A branch has one lane.
 concurrency:
-  group: full-checks-${{ github.ref }}
+  group: full-checks-${{ github.ref }}-${{ github.ref == 'refs/heads/main' && (endsWith(github.run_number, '1') || endsWith(github.run_number, '3') || endsWith(github.run_number, '5') || endsWith(github.run_number, '7') || endsWith(github.run_number, '9')) && 'odd' || 'even' }}
   cancel-in-progress: false
 
 jobs:
