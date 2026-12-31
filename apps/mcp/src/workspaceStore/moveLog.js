@@ -509,10 +509,17 @@ export function markVisDirty(sql, beforeSeq, afterSeq) {
 /** Refresh only the rows marked dirty with the member rules now held (never earlier moves), then forget them. */
 export function refreshDirtyVis(sql, apply = true) {
   if (!moveLogKept(sql)) return;
+  if (!apply) {
+    // A non-narrowing rules push does not belong to these pending moves: keep them, but taint them so a later
+    // narrowing push never stamps them with its rules version.
+    // full-scan-ok: pending dirty rows only, bounded by one snapshot's moves.
+    sql.exec("UPDATE ws_move_dirty SET tainted = 1");
+    return;
+  }
   const held = memberRules(sql);
-  if (held !== null && apply) {
+  if (held !== null) {
     // full-scan-ok: only rows waiting for their rules push, bounded by one snapshot's moves.
-    for (const dirty of all(sql.exec("SELECT seq FROM ws_move_dirty"))) {
+    for (const dirty of all(sql.exec("SELECT seq, tainted FROM ws_move_dirty"))) {
       const row = all(sql.exec("SELECT seq, dst, vis, rv, vis_map FROM ws_move_log WHERE seq = ?", Number(dirty.seq)))[0];
       if (row === undefined) continue;
       const next = destinationInfo(sql, row.dst, held);
@@ -539,8 +546,9 @@ export function refreshDirtyVis(sql, apply = true) {
         }
       }
       // A pending row takes this rules version only when no earlier non-narrowing rules push intervened.
-      if (Number(dirty.tainted) === 0) rv = next.rv;
-      if (changed || Number(dirty.tainted) === 0) sql.exec("UPDATE ws_move_log SET vis = ?, rv = ?, vis_map = ? WHERE seq = ?", vis, rv, map === null ? null : JSON.stringify(map), Number(row.seq));
+      const clean = Number(dirty.tainted) === 0;
+      if (clean) rv = next.rv;
+      if (changed || clean) sql.exec("UPDATE ws_move_log SET vis = ?, rv = ?, vis_map = ? WHERE seq = ?", vis, rv, map === null ? null : JSON.stringify(map), Number(row.seq));
     }
   }
   if (held !== null) sql.exec("DELETE FROM ws_move_dirty");

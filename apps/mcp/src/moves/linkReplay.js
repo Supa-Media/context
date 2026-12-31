@@ -305,9 +305,11 @@ export function settleNote({ place, note, text, replay, tip, live, reaches = (_p
     // rules at that version) leaves the link as it was, even if the target opens or moves later. The rules at the
     // target's own move or a later event before this note's move can supersede its move-time visibility.
     if (typeof replay.lastMove === "function" || typeof replay.moves === "function") {
-      const ownMoves = typeof replay.moves === "function"
+      const allOwn = typeof replay.moves === "function"
         ? replay.moves(place, state.since)
         : [replay.lastMove(place, state.since)].filter((own) => own !== null);
+      // A move into or out of the trash is a place change (rule 7), not a move that judges the target's visibility.
+      const ownMoves = allOwn.filter((own) => !under(own.from, TRASH) && !(typeof own.to === "string" && under(own.to, TRASH)));
       for (const own of ownMoves) {
         const ownRv = own.rv ?? (typeof ruleAt === "function" ? 0 : null);
         if (ownRv === null) continue;
@@ -315,18 +317,21 @@ export function settleNote({ place, note, text, replay, tip, live, reaches = (_p
         const early = meaningWithVis(replay, place, key, state, own.seq);
         let earlyVis = early.vis;
         let earlyRule = null;
+        let ruleChecked = false;
         if (typeof early.means === "string" && early.means !== "" && !under(early.means, TRASH) && typeof ruleAt === "function") {
           earlyRule = ruleAt(early.means, ownRv);
+          ruleChecked = true;
           if (earlyRule !== null && typeof earlyRule.vis === "string" && (early.rv === null || earlyRule.rv >= early.rv)) {
             earlyVis = earlyVis === null ? earlyRule.vis : narrowerVisibility(earlyVis, earlyRule.vis);
           }
         }
-        if (typeof ruleAt !== "function" && earlyVis !== null && carried.rv !== null && ownRv > carried.rv && rulesNoNewer) earlyVis = null;
+        const noHistory = typeof ruleAt !== "function" || (ruleChecked && earlyRule === null);
+        if (noHistory && earlyVis !== null && carried.rv !== null && ownRv > carried.rv && rulesNoNewer) earlyVis = null;
         if (earlyVis !== null && !reaches(means, earlyVis)) return { mark: true };
         if (own.seq === ownMoves[ownMoves.length - 1].seq) {
           if (earlyRule !== null && typeof earlyRule.vis === "string" && (carried.rv === null || earlyRule.rv >= carried.rv)) {
             vis = vis === null ? earlyRule.vis : narrowerVisibility(vis, earlyRule.vis);
-          } else if (typeof ruleAt !== "function" && vis !== null && carried.rv !== null && ownRv > carried.rv && rulesNoNewer) vis = null;
+          } else if (noHistory && vis !== null && carried.rv !== null && ownRv > carried.rv && rulesNoNewer) vis = null;
         }
       }
     }
