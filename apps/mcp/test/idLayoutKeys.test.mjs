@@ -314,6 +314,49 @@ test("an unconditional create whose name was taken writes the note that holds it
   assert.equal(cp.calls.filter(([name]) => name === "wrote").length, 1);
 });
 
+/** The workspace object already holds the row for HOLD_ID at HOLD_KEY; the control plane's lookup has not heard yet (mirror lag). */
+const HOLD_ID = "0192f1a2-3b4c-7d5e-8f60-000000000001";
+function laggingObject(store, holder) {
+  return async ({ key, text }) => {
+    const written = await store.put(key, text, { onlyIf: { absent: true } });
+    return { served: true, etag: written.etag, size: text.length, adopted: false, reason: "taken", ...(holder === undefined ? {} : { holder }) };
+  };
+}
+
+test("an update during mirror lag writes the note that holds the name: one row, the latest write (SUPA-484)", async () => {
+  const store = bucket();
+  await store.put(KEY, "FIRST");
+  store.createInObject = laggingObject(store, { noteId: HOLD_ID, key: KEY, etag: "e1" });
+  const cp = controlPlaneOver({});
+  const layered = withIdLayout(store, cp.hooks);
+  assert.ok(await layered.put("1-projects/new.md", "SECOND", { tier: "team" }));
+  assert.deepEqual([...store.objects.keys()], [KEY]);
+  assert.equal(store.objects.get(KEY).body, "SECOND");
+  assert.equal(cp.calls.filter(([name]) => name === "adopt").length, 0, "no second row is adopted in the lag");
+});
+
+test("an absent-only create during mirror lag gives up and leaves the holder's note as it was (SUPA-484)", async () => {
+  const store = bucket();
+  await store.put(KEY, "FIRST");
+  store.createInObject = laggingObject(store, { noteId: HOLD_ID, key: KEY, etag: "e1" });
+  const cp = controlPlaneOver({});
+  const layered = withIdLayout(store, cp.hooks);
+  assert.equal(await layered.put("1-projects/new.md", "SECOND", { tier: "team", onlyIf: { absent: true } }), null);
+  assert.deepEqual([...store.objects.keys()], [KEY]);
+  assert.equal(store.objects.get(KEY).body, "FIRST");
+});
+
+test("a taken name the object cannot name a row for is refused, never written over (SUPA-484)", async () => {
+  const store = bucket();
+  await store.put(KEY, "FIRST");
+  store.createInObject = laggingObject(store, undefined);
+  const cp = controlPlaneOver({});
+  const layered = withIdLayout(store, cp.hooks);
+  await assert.rejects(layered.put("1-projects/new.md", "SECOND", { tier: "team" }), NoteNameTaken);
+  assert.deepEqual([...store.objects.keys()], [KEY]);
+  assert.equal(store.objects.get(KEY).body, "FIRST");
+});
+
 test("a create whose row was refused outright removes its bytes and fails", async () => {
   const store = bucket();
   const layered = withIdLayout(store, controlPlaneOver({}, { adoptAnswer: { adopted: false, taken: null } }).hooks);

@@ -69,7 +69,18 @@ function wrote(ctx, body) {
 /** The answer for a new note the object leaves to the control plane: nothing was written, and the caller asks there. */
 const DEFER = Object.freeze({ answer: Object.freeze({ ok: false, code: "DEFER" }), change: null, narrows: false });
 /** DEFER with why, for the gateway's log (`workspace_object_adopt_deferred`): a short code, never a path. */
-const deferred = (reason) => ({ answer: { ok: false, code: "DEFER", reason }, change: null, narrows: false });
+const deferred = (reason, holder) => ({ answer: { ok: false, code: "DEFER", reason, ...(holder ? { holder } : {}) }, change: null, narrows: false });
+
+/**
+ * The row holding a name, for a `taken` answer: its note id, storage key and etag, so the gateway can write over it
+ * (SUPA-484). `null` when the holder is not a note this layer can write (a folder, or a row with no key or version).
+ */
+function holderOf(ctx, row) {
+  if (row.kind !== "file" || typeof row.storageKey !== "string" || row.storageKey === "" || typeof row.etag !== "string" || row.etag === "") return null;
+  const found = ctx.sql?.exec ? ctx.sql.exec("SELECT note_id FROM ws_rows WHERE id = ?", row.id).toArray()[0] : undefined;
+  if (typeof found?.note_id !== "string" || !isNoteId(found.note_id)) return null;
+  return { noteId: found.note_id, key: row.storageKey, etag: row.etag };
+}
 /** A path's visibility under the rules the object holds, read as `serve.js` `parsedRules` reads them for `canSee`. */
 function heldVisibility(held, path) {
   const overrides = new PrivacyOverrides();
@@ -124,7 +135,10 @@ function adopt(ctx, body) {
   // Convex reads that name as the folder doing the job now (`folderJobs.ts` `canonicalJobPath`), so it is its to place.
   if (parent !== "" && folder === null && typeof ctx.sql?.exec !== "function") return deferred("no_sql");
   if (parent !== "" && folder === null && reroutedByJob(ctx, path)) return deferred("job_folder");
-  if (ctx.lookupLive(path) !== null) return deferred("taken");
+  // SUPA-484: the name is held here. The answer carries the holder's row key, etag and note id, so a write that may
+  // overwrite (an unconditional one) lands on that one row instead of adopting a second (`idLayout.js` keyedCreate).
+  const holder = ctx.lookupLive(path);
+  if (holder !== null) return deferred("taken", holderOf(ctx, holder));
   if (ctx.rows.byNoteId(noteId) !== null) return deferred("note_id_held");
   const held = ctx.rows.rules("member");
   if (held === null) return deferred("no_rules");

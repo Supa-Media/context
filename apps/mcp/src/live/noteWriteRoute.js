@@ -279,6 +279,8 @@ async function create(store, session, rules, overrides, { path, text, expectedEt
   } catch (error) {
     if (error?.code === "MAIL_READ_ONLY") return refusedMemo(String(error.message));
     if (error?.name === "NoteCreateRaced") return conflict("exists", typeof error.currentEtag === "string" ? error.currentEtag : undefined);
+    // SUPA-484: a create whose name another note holds is refused, never written over. The app keeps the words and saves them under the next name.
+    if (error?.name === "NoteNameTaken") return conflict("exists", typeof error.currentEtag === "string" ? error.currentEtag : undefined);
     // The free plan's cap refuses before anything is put: the control plane's save says so in its own words.
     if (error?.name === "NoteCapReached") return notServed(store, "note_cap");
     throw error;

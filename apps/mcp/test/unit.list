@@ -181,6 +181,7 @@ test/archiveMirror.test.mjs
 test/archiveNoteMirror.test.mjs
 test/bulkFolderMoveVisibility.test.mjs
 test/idLayoutKeys.test.mjs
+test/createRaceSupa484.test.mjs
 test/keyedFolderMove.test.mjs
 test/keyedMoveAcross.test.mjs
 test/keyedNoteMove.test.mjs
