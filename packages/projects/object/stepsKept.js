@@ -11,7 +11,7 @@
 
 import { stepInteraction } from "./ownSteps.js";
 import { readHere } from "./sheetsRead.js";
-import { lastAsks } from "./stepsAnswered.js";
+import { lastAsks, lastRequests } from "./stepsAnswered.js";
 import { PROJECT_META } from "./lifecycleAskSchema.js";
 
 const LOOKED_AT = 10;
@@ -73,9 +73,12 @@ export function stepsKept({ db, rows, steps, carry, resting, rules, enabled, now
       })),
       ["topic", "expects"],
     );
+    // What a person is asked, as it is told while the rows can't: the same people and kinds of answer.
+    const byPerson = (list) => new Map(list.map((row) => [key(row.thread, row.person), row]));
+    const people = compared(byPerson(all(db.exec("SELECT thread, person, expects FROM ws_step_requests WHERE note_id = ?", noteId))), byPerson(lastRequests(db, noteId)), ["expects"]);
     const off = ({ missing, extra, columns }) => missing + extra + columns.length > 0;
-    const same = !off(asks) && !off(last) && !off(read) && since === 0 && !off(unknown) && !off(requests);
-    return { same, asks: next.size, ...(same ? {} : { ...(off(asks) ? { inbox: asks } : {}), ...(off(last) ? { last } : {}), ...(off(read) ? { read } : {}), ...(since > 0 ? { since } : {}), ...(off(unknown) ? { unknown } : {}), ...(off(requests) ? { requests } : {}) }) };
+    const same = !off(asks) && !off(last) && !off(read) && since === 0 && !off(unknown) && !off(requests) && !off(people);
+    return { same, asks: next.size, ...(same ? {} : { ...(off(asks) ? { inbox: asks } : {}), ...(off(last) ? { last } : {}), ...(off(read) ? { read } : {}), ...(since > 0 ? { since } : {}), ...(off(unknown) ? { unknown } : {}), ...(off(requests) ? { requests } : {}), ...(off(people) ? { people } : {}) }) };
   }
 
   const say = (noteId, found, more) => console.log(JSON.stringify({ event: "lifecycle_steps_check", noteId, ...found, ...more }));

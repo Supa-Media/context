@@ -49,7 +49,7 @@
 
 import { isNotePath } from "../../shared/src/fileKinds.cjs";
 import { askOf, stepRouting } from "./stepRouting.js";
-import { saidOf, stepsAnswered } from "./stepsAnswered.js";
+import { keepRequests, saidOf, stepsAnswered } from "./stepsAnswered.js";
 import { sheetsRead } from "./sheetsRead.js";
 import { stepsKept } from "./stepsKept.js";
 import { stepsNow } from "./stepsNow.js";
@@ -57,7 +57,7 @@ import areaBots from "../../shared/src/areaBots.cjs";
 import { plainName, sameName } from "../../shared/src/plainWords.cjs";
 import { currentSteps, isFailedVerification, isLifecycleSheetPath, LIFECYCLE_FILE, lifecycleSteps, namesIn, projectOfLifecycle, RELAY_THREAD, relayLine, unblockNote, waitsOn } from "../rules/lifecycleSteps.js";
 import { DEFAULT_PROJECT_ROOTS } from "../rules/projectPlace.js";
-import { keepOwnSteps, LIFECYCLE_THREAD, STEP_REQUESTS } from "./ownSteps.js";
+import { keepOwnSteps, LIFECYCLE_THREAD, STEP_REQUESTS, stepInteraction } from "./ownSteps.js";
 
 const { mailJoinName } = areaBots;
 
@@ -132,6 +132,7 @@ export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned 
     const steps = projectParked ? [] : fromIndex ?? routing.stepsOf(path, text.includes("assignee") && text.includes("depends_on"), (builder, position) => lifecycleSteps(text, builder, position));
     const { wanted, unknown, own } = routing.routed(project.path, steps);
     keepOwnSteps(db, { noteId, steps: own, at });
+    keepRequests(db, noteId, own.map(({ step, person, role }) => ({ thread: `${LIFECYCLE_THREAD}${step.id}`, person, topic: step.step.slice(0, 120), expects: stepInteraction(step, role, person).expects })));
     const queue = inbox();
     const where = { noteId, note: project.path };
     const kept = new Map(answered.last(noteId).map((each) => [`${each.step}\u0000${each.bot}`, each]));
@@ -256,6 +257,7 @@ export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned 
   // Beside these tables, the same answers from the sheet's rows in the row index, counted where they differ.
   const check = stepsKept({ db, rows, steps: sheets === null ? null : stepsHere, carry: (noteId) => {
     remember(noteId);
+    keepRequests(db, noteId, all(db.exec("SELECT thread, person, topic, expects FROM ws_step_requests WHERE note_id = ?", noteId)).map((each) => ({ ...each, topic: String(each.topic).split(" — ")[0].slice(0, 120) })));
     read.carry(noteId);
   }, resting: () => {
     const under = roots();

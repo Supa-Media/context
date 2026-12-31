@@ -122,6 +122,10 @@ test("a sheet the index left a row out of, or whose newest save it hasn't read, 
     await other.save(A, twice, "a2");
     return other;
   })());
+  // Kept by a gateway from before a line's words were: the table tells them until the next save or look.
+  w.change("UPDATE ws_last_asked SET said = json_array(json_extract(said, '$[0]'), json_extract(said, '$[1]'), json_extract(said, '$[2]')) WHERE thread LIKE 'lifecycle:%'");
+  assert.equal(told(w).lines[0].lifecycle.stepName, "Check, twice");
+  await w.save(A, twice, "a2");
   forget(w);
   const now = told(w);
   assert.equal(now.due[0], DUE);
@@ -130,7 +134,10 @@ test("a sheet the index left a row out of, or whose newest save it hasn't read, 
   const plain = (lines) => lines.map(({ lifecycle, ...line }) => ({ ...line, lifecycle: { ...lifecycle, doneWhen: null, unblock: null } }));
   assert.deepEqual(plain(now.lines), plain(tables.lines));
   assert.equal(now.lines[0].lifecycle.stepName, "Check, twice");
-  assert.deepEqual([now.unknown, now.requests], [[], [null, null]]);
+  assert.deepEqual(now.unknown, []);
+  // A person is asked for the same kind of answer, by the step's name.
+  assert.deepEqual(now.requests, tables.requests.map((each) => each && { ...each, request: each.request.split(" — ")[0] }));
+  assert.deepEqual(now.requests.map((each) => each?.request).sort(), ["Check, twice", "Look"]);
   await w.save(A, OWNERS, "a3");
   assert.deepEqual(w.lifecycleAsks.waiting("keeper"), ["keeper"]);
   w.store.rows.put([{ ...w.store.rows.byPath(A), id: "row-41", kind: "file", etag: "a4", at: Date.now() }]);
@@ -350,7 +357,7 @@ test("a sheet last saved before that was kept asks nobody anew at its next save,
   at += 3_600_000;
   await w.save(A, sheet.replace("Try it", "Try it twice"), "a2");
   assert.deepEqual(asked(), before);
-  assert.deepEqual(w.kept("ws_last_asked").map(({ since }) => since), [start, start]);
+  assert.deepEqual(w.kept("ws_last_asked").filter(({ thread }) => thread.startsWith("lifecycle:")).map(({ since }) => since), [start, start]);
 });
 
 test("with the switch off a save reads the table's last, whatever is kept beside it", async (t) => {
@@ -358,7 +365,7 @@ test("with the switch off a save reads the table's last, whatever is kept beside
   await w.save(A, OWNERS, "a1");
   w.change("UPDATE ws_last_asked SET since = 5");
   await w.save(A, OWNERS.replace("Try it", "Try it twice"), "a2");
-  assert.deepEqual(w.kept("ws_last_asked").map(({ since }) => since), [DONE, DONE]);
+  assert.deepEqual(w.kept("ws_last_asked").filter(({ thread }) => thread.startsWith("lifecycle:")).map(({ since }) => since), [DONE, DONE]);
 });
 
 test("a sweep knows which saves it has seen from the record, or from the table where the record has none", async (t) => {
@@ -424,7 +431,7 @@ test("a sheet a gateway older than the record saved, or let go of, is read again
   w.change(`UPDATE ws_lifecycle_files SET etag = 'a2' WHERE note_id = '${id}'`);
   w.change(`UPDATE ws_lifecycle_asks SET since = 7 WHERE note_id = '${id}'`);
   await w.save(A, OWNERS, "a3");
-  assert.deepEqual(w.kept("ws_last_asked").filter((row) => row.note_id === id).map(({ since }) => since), [7, 7]);
+  assert.deepEqual(w.kept("ws_last_asked").filter((row) => row.note_id === id && row.thread.startsWith("lifecycle:")).map(({ since }) => since), [7, 7]);
 });
 
 test("with the switch off a sweep reads the table's, whatever the record says", async (t) => {

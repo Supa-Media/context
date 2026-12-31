@@ -14,15 +14,25 @@ const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray(
 
 /**
  * What is kept of an ask besides who and since when (`workspaceStore/lastAsked.js`), and back: what the next save needs,
- * then what its line says while the sheet's rows can't. An ask kept before the second half was has a step's ID for its name.
+ * then what its line says while the sheet's rows can't. One kept before the second half was is `brief`, with a step's ID for its name.
  */
 export const saidOf = ({ state, roles, due, step_name: name, owner, via, step_assigned: assigned, expects }) => JSON.stringify([state, roles, due ?? null, name, owner, via, assigned, expects ?? null]);
 export const lastAsks = (db, noteId) =>
   db.lastAsked().of(noteId, LIFECYCLE_THREAD).map(({ thread, bot, since, said }) => {
     const step = thread.slice(LIFECYCLE_THREAD.length);
-    const [state, roles, due, name = step, owner = "", via = "", assigned = 0, expects = null] = JSON.parse(said);
-    return { step, bot, since, state, roles, due, step_name: name, owner, via, step_assigned: assigned, expects };
+    const kept = JSON.parse(said);
+    const [state, roles, due, name = step, owner = "", via = "", assigned = 0, expects = null] = kept;
+    return { step, bot, since, state, roles, due, step_name: name, owner, via, step_assigned: assigned, expects, brief: kept.length === 3 };
   });
+/** What each open step asks a person is kept beside those, under a key of its own: `{thread, person, topic, expects}`, `topic` the step's name. */
+const REQUESTS = "lifecycle-request:";
+export const lastRequests = (db, noteId) =>
+  db.lastAsked().of(noteId, REQUESTS).map(({ thread, bot, said }) => {
+    const [topic, expects] = JSON.parse(said);
+    return { thread: `${LIFECYCLE_THREAD}${thread.slice(REQUESTS.length)}`, person: bot, topic, expects };
+  });
+export const keepRequests = (db, noteId, requests) =>
+  db.lastAsked().keep(noteId, REQUESTS, requests.map(({ thread, person, topic, expects }) => ({ thread: `${REQUESTS}${thread.slice(LIFECYCLE_THREAD.length)}`, bot: person, since: 0, said: JSON.stringify([topic, expects]) })));
 
 /**
  * Without `steps`, the tables alone. `behind`: whether the table is newer than what is kept beside it, `read`: which save of a sheet was read (`sheetsRead.js`).
@@ -30,10 +40,12 @@ export const lastAsks = (db, noteId) =>
  */
 export function stepsAnswered({ db, rows, steps = null, on = () => false, behind = () => false, read = () => undefined }) {
   const kept = (noteId) => all(db.exec("SELECT * FROM ws_lifecycle_asks WHERE note_id = ? ORDER BY step, bot", noteId));
-  /** What the sheet `noteId` asked at its last save; the table's where that isn't kept yet, or is older. */
+  /** What the sheet `noteId` asked at its last save; the table's where that isn't kept yet, is brief, or is older. */
   const last = (noteId) => {
     const asks = on() && !behind(noteId) ? lastAsks(db, noteId) : [];
-    return asks.length > 0 ? asks : kept(noteId);
+    if (asks.length > 0 && !asks.some(({ brief }) => brief)) return asks;
+    const tabled = kept(noteId);
+    return tabled.length > 0 ? tabled : asks;
   };
   const of = (noteId) => {
     if (!on()) return kept(noteId);
@@ -96,8 +108,11 @@ export function stepsAnswered({ db, rows, steps = null, on = () => false, behind
       if (asks === null) return all(db.exec("SELECT step_name, owner FROM ws_lifecycle_asks WHERE path = ? ORDER BY since, step LIMIT 1", path))[0];
       return asks.sort((a, b) => (a.since ?? Number.MAX_VALUE) - (b.since ?? Number.MAX_VALUE))[0];
     },
-    /** What a person's ask kept under a step's thread says (`projectAsks.js`), or null: its sheet says nothing of it now, or can't. */
-    request: (row) => (on() ? steps.request(row.note_id, row.thread, row.owed_by) : lifecycleRequest(db, row)),
+    /** What a person's ask kept under a step's thread says (`projectAsks.js`), or null. Where the rows can't, its step's name and what kind of answer it asks. */
+    request(row) {
+      if (!on()) return lifecycleRequest(db, row);
+      return steps.request(row.note_id, row.thread, row.owed_by) ?? lastRequests(db, row.note_id).find((each) => each.thread === row.thread && each.person === row.owed_by) ?? lifecycleRequest(db, row);
+    },
     /** The names open steps wait on that reach no inbox, by sheet and step, at most 200. */
     unreached() {
       // full-scan-ok: one row a name that reaches no inbox, at most 200.
