@@ -2,7 +2,7 @@ import {
   DEFAULT_TITLE as UNTITLED_MEETING,
   normalizeTitle as normalizeMeetingTitle,
 } from "@context/meetings/session";
-import { MEETING_TRANSITIONS, WATCH_FLAG_LABEL_MAX } from "./protocol";
+import { MEETING_TRANSITIONS, WATCH_FLAG_LABEL_MAX, hasNothingCaptured, isLive } from "./protocol";
 import type { TranscribesAt } from "../recordings";
 import type {
   Attendee,
@@ -15,6 +15,8 @@ import type {
   TranscriptionEngine,
   TranscriptSegment,
 } from "./protocol";
+
+export { hasNothingCaptured, isLive };
 
 /**
  * The fold from a meeting's event log onto the session the screens render.
@@ -170,17 +172,6 @@ export function seedProjection(input: SeedInput): MeetingProjection {
 /** Whether `MEETING_TRANSITIONS` allows this move. The UI draws its controls from this. */
 export function can(from: MeetingState, to: MeetingState): boolean {
   return MEETING_TRANSITIONS[from].includes(to);
-}
-
-/**
- * Whether this session captured nothing a note could hold — no transcript,
- * no typed notes. The mirror of `hasNothingCaptured` in `session.js`, and the
- * rule `controller.end()` checks before ever asking the gateway to finalize:
- * if this device already knows a session is empty, there is no request worth
- * making and no note the far end could write anyway.
- */
-export function hasNothingCaptured(session: MeetingSession): boolean {
-  return session.transcript.length === 0 && session.notes.trim() === "";
 }
 
 /**
@@ -438,11 +429,6 @@ export function elapsedMs(projection: MeetingProjection, now: number): number {
   // time was wrong until it found a network) must not make the counter run
   // backwards in front of somebody. It costs the seconds it corrected by.
   return session.recordedMs + Math.max(0, open);
-}
-
-/** Whether this meeting is still capturing, for the persistent bar. */
-export function isLive(state: MeetingState): boolean {
-  return state === "recording" || state === "paused";
 }
 
 /* -------------------------------------------------------------------------- */

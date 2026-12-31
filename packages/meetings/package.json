@@ -8,6 +8,7 @@
   "exports": {
     ".": "./src/index.js",
     "./screens": "./screens/index.ts",
+    "./saving": "./saving/index.ts",
     "./contract": {
       "types": "./src/contract.d.ts"
     },
@@ -25,7 +26,8 @@
     "./tasks": "./src/tasks.js"
   },
   "dependencies": {
-    "@context/recordings": "workspace:*"
+    "@context/recordings": "workspace:*",
+    "@context/shared": "workspace:*"
   },
   "peerDependencies": {
     "react": "19.1.0",
