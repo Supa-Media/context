@@ -859,6 +859,7 @@ test/openRestart.workerd.test.mjs
 test/seatOnboarding.test.mjs
 test/callerNotes.test.mjs
 test/workspaceNotes.test.mjs
+test/sessionNotes.test.mjs
 test/openProject.test.mjs
 test/recordAnswer.test.mjs
 test/seatCheckInObject.test.mjs
