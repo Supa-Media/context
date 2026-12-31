@@ -112,19 +112,29 @@ test("a save and a parked project are told at once", async (t) => {
   assert.deepEqual([w.lifecycleAsks.nextDue(A), w.lifecycleAsks.unknown(), w.lifecycleAsks.waiting("aide")], [undefined, [], []]);
 });
 
-test("a sheet the index left a row out of, or whose newest save it hasn't read, is told from the tables", async (t) => {
+test("a sheet the index left a row out of, or whose newest save it hasn't read, is told as its last save asked, with the tables empty", async (t) => {
+  t.mock.method(Date, "now", () => Date.parse("2026-12-07T15:00:00Z"));
   const w = await both(t);
   const twice = `${OWNERS}qa,Again,verification,Keeper,,,,2026-12-20T15:00:00Z,,,\n`;
   await w.save(A, twice, "a2");
-  const now = told(w);
-  assert.deepEqual([now.due[0], now.unknown.map(({ name }) => name)], [DUE, ["Nobody Here"]]);
+  const tables = told(await (async () => {
+    const other = await both(t, { CONTEXT_LIFECYCLE_ROWS: "on" });
+    await other.save(A, twice, "a2");
+    return other;
+  })());
   forget(w);
-  assert.deepEqual([told(w).due[0], told(w).unknown], [null, []]);
-  // Saved, and not handed over yet: nobody is woken from the copy before.
-  assert.deepEqual(w.lifecycleAsks.waiting("keeper"), []);
+  const now = told(w);
+  assert.equal(now.due[0], DUE);
+  assert.deepEqual([now.waiting, now.pinned, now.open], [tables.waiting, tables.pinned, tables.open]);
+  // Its lines say the step, who and since when, and not what its sheet's words were.
+  const plain = (lines) => lines.map(({ lifecycle, ...line }) => ({ ...line, lifecycle: { ...lifecycle, doneWhen: null, unblock: null } }));
+  assert.deepEqual(plain(now.lines), plain(tables.lines));
+  assert.equal(now.lines[0].lifecycle.stepName, "Check, twice");
+  assert.deepEqual([now.unknown, now.requests], [[], [null, null]]);
   await w.save(A, OWNERS, "a3");
   assert.deepEqual(w.lifecycleAsks.waiting("keeper"), ["keeper"]);
   w.store.rows.put([{ ...w.store.rows.byPath(A), id: "row-41", kind: "file", etag: "a4", at: Date.now() }]);
+  // Saved, and not handed over yet: nobody is woken from the copy before.
   assert.deepEqual(w.lifecycleAsks.waiting("keeper"), []);
 });
 
@@ -141,12 +151,13 @@ test("a step whose owner's delegate changed stays with the one asked until its s
   const answer = async (env, delegate) => {
     const w = await both(t, env);
     const id = w.store.rows.byPath(A).noteId;
-    const now = () => ({ waiting: w.lifecycleAsks.waiting().sort(), pinned: ["aide", "keeper"].map((bot) => w.lifecycleAsks.pinnedIn(bot, id)), due: w.lifecycleAsks.nextDue(A)?.due, lines: told(w).lines.filter((line) => line.note === A) });
+    const now = () => ({ waiting: w.lifecycleAsks.waiting().sort(), pinned: ["aide", "keeper"].map((bot) => w.lifecycleAsks.pinnedIn(bot, id)), due: w.lifecycleAsks.nextDue(A)?.due, lines: told(w).lines.filter((line) => line.note === A), requests: told(w).requests, unknown: told(w).unknown });
     while (w.lifecycleAsks.stale().length > 0) assert.fail("nothing waits to be read");
     await w.put(12, "areas/people/nora.md", `---\nkind: person\nname: Nora Quill\n${delegate}---\n`);
     // Its project saved, so the sheet is read again.
     await w.put(15, "projects/a/about.md", "---\nstatus: in progress\nupdated: 2026-12-08\n---\n");
     await w.settle();
+    if (env.CONTEXT_LIFECYCLE_ROWS === undefined) forget(w);
     const before = now();
     const stale = w.lifecycleAsks.stale();
     await w.save(A, OWNERS, "a1");

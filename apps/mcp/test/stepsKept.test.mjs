@@ -90,10 +90,14 @@ test("the look keeps what a sheet asked for its next save, for one saved before 
   await w.save(A, OWNERS, "a1");
   const last = () => w.kept("ws_last_asked").map(({ thread, bot, since, said }) => [thread, bot, since, ...JSON.parse(said)]);
   const done = Date.parse("2026-12-06T15:00:00Z"), due = Date.parse("2026-12-08T15:00:00Z");
-  const asked = [["lifecycle:qa", "aide", done, "active", "owner", due], ["lifecycle:qa", "keeper", done, "active", "approve", due]];
+  const asked = [["lifecycle:qa", "aide", done, "active", "owner", due, "Check, twice", "Nora Quill", "Nora Quill", 0, "work"], ["lifecycle:qa", "keeper", done, "active", "approve", due, "Check, twice", "Nora Quill", "", 0, "approval"]];
   assert.deepEqual(last(), asked);
   w.change("DELETE FROM ws_last_asked");
   assert.deepEqual(await w.said("lifecycle_steps_check", w.some), [{ same: false, asks: 2, last: { missing: 2, extra: 0, columns: [] }, since: 2, on: "look" }]);
+  assert.deepEqual(last(), asked);
+  // Kept by a gateway from before a line's words were: the next save adds them, and keeps the start.
+  w.change("UPDATE ws_last_asked SET said = json_array(json_extract(said, '$[0]'), json_extract(said, '$[1]'), json_extract(said, '$[2]'))");
+  await w.save(A, OWNERS, "a1");
   assert.deepEqual(last(), asked);
   await w.save(A, OWNERS.replace("Keeper; Nobody Here,,active", "Keeper; Nobody Here,,done"), "a2");
   assert.deepEqual(last(), []);

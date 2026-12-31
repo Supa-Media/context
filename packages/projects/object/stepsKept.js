@@ -35,6 +35,8 @@ function compared(kept, found, columns) {
 }
 
 const ASK = ["step_name", "roles", "via", "due", "owner", "state", "done_when", "prompt", "step_assigned", "expects"];
+// What Context keeps of them for the app (`stepsAnswered.js` `saidOf`).
+const KEPT = ASK.filter((name) => name !== "done_when" && name !== "prompt");
 
 /**
  * `steps` reads a sheet from its rows (`stepsNow.js`), or is null where nothing keeps them. `carry` keeps what a sheet asked, and which save was read, outside these tables, for one not saved since they are kept there.
@@ -54,7 +56,7 @@ export function stepsKept({ db, rows, steps, carry, resting, rules, enabled, now
     const asks = compared(kept, next, ASK);
     const since = [...kept].filter(([id, row]) => next.has(id) && Number(row.since) !== next.get(id).since).length;
     // What the next save is told of this one, in place of the table.
-    const last = compared(kept, byAsk(lastAsks(db, noteId)), ["state", "roles", "due"]);
+    const last = compared(kept, byAsk(lastAsks(db, noteId)), KEPT);
     // And which save the next sweep is told was read.
     const one = (each) => new Map(each === undefined ? [] : [["", each]]);
     const read = compared(one(all(db.exec("SELECT etag, mode FROM ws_lifecycle_files WHERE note_id = ?", noteId))[0]), one(readHere(db, noteId)), ["etag", "mode"]);
@@ -80,7 +82,7 @@ export function stepsKept({ db, rows, steps, carry, resting, rules, enabled, now
 
   // The look over every sheet: where it stands, what it has counted, and when the next may start. Kept in the table, as an
   // object that restarts often would never get past the first few.
-  const LOOK = "steps_look_4"; // Named anew where what a look finds or mends changed, so the next starts at once.
+  const LOOK = "steps_look_5"; // Named anew where what a look finds or mends changed, so the next starts at once.
   const NEW = { after: "", notBefore: 0, sheets: 0, same: 0, unsure: 0 };
   let look = null;
   function lookNow() {

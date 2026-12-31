@@ -251,7 +251,7 @@ export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned 
       sweepDue = true;
     },
     parked: (path) => lifecycleProjectParked(propsAt, path), rules: modeNow, now });
-  const answered = stepsAnswered({ db, rows, steps: stepsHere, on, behind: read.behind });
+  const answered = stepsAnswered({ db, rows, steps: stepsHere, on, behind: read.behind, read: read.of });
 
   // Beside these tables, the same answers from the sheet's rows in the row index, counted where they differ.
   const check = stepsKept({ db, rows, steps: sheets === null ? null : stepsHere, carry: (noteId) => {
@@ -275,7 +275,7 @@ export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned 
     /** The soonest due open step of the sheet at a path, and the one that has waited longest. */
     nextDue: answered.nextDue,
     firstOpen: answered.firstOpen,
-    /** What a step asks a person, from its sheet's rows; null leaves it to `ownSteps.js` `lifecycleRequest`. */
+    /** What a step asks a person, or null. */
     request: answered.request,
     /** A note was saved that may be a whole project, `x.md`: its sheet, `x.lifecycle.csv`, is read for what it says now. */
     noteSaved(path) {
