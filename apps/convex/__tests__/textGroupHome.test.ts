@@ -167,39 +167,6 @@ describe("a chat's home", () => {
     expect([...(chat?.homeUsers ?? [])].sort()).toEqual([w.ada, adaApp, w.bo, w.cy].sort());
   });
 
-  test("homes made before are named again by the workflow, dry run first, without waiting for a text", async () => {
-    const w = await world();
-    await turn(w.t, BO, [ADA, BO, CY, LINE]);
-    const adaApp = await createUser(w.t, "ada-app@example.invalid");
-    await w.t.run(async (ctx) => ctx.db.patch(adaApp, { phone: ADA, phoneVerificationTime: Date.now() }));
-    const folder = `tex/groups/${(await chatRow(w.t))!.homeWords}`;
-    expect(await w.t.action(internal.functions.texChatHomePeople.nameAgain, { dryRun: true })).toEqual({ dryRun: true, homes: 1, widened: 1, added: 1, unstood: 0, refused: 0 });
-    expect((await homeRow(w, folder))?.people).toEqual(sorted([w.ada, w.bo, w.cy]));
-    expect(await w.t.action(internal.functions.texChatHomePeople.nameAgain, { dryRun: false })).toEqual({ dryRun: false, homes: 1, widened: 1, added: 1, unstood: 0, refused: 0 });
-    expect((await homeRow(w, folder))?.people).toEqual(sorted([w.ada, adaApp, w.bo, w.cy]));
-    expect(await w.t.action(internal.functions.texChatHomePeople.nameAgain, { dryRun: true })).toMatchObject({ widened: 0 });
-  });
-
-  test("a quiet chat's home missing folders gets them from the workflow, dry run first", async () => {
-    const w = await world();
-    await turn(w.t, BO, [ADA, BO, CY, LINE]);
-    const folder = `tex/groups/${(await chatRow(w.t))!.homeWords}`;
-    // As every home made before 2026-11-02's full set stands: skills and routines alone.
-    await w.t.run(async (ctx) => {
-      for (const inner of PERSON_TEX_FOLDERS.filter((name) => name !== "skills" && name !== "routines")) {
-        const row = await nodeAt(ctx.db, w.pinned, `${folder}/${inner}`);
-        if (row !== null) await ctx.db.delete(row._id);
-      }
-    });
-    expect(await w.t.action(internal.functions.texChatHomePeople.nameAgain, { dryRun: true })).toEqual({ dryRun: true, homes: 1, widened: 0, added: 0, unstood: 1, refused: 0 });
-    expect(await homeRow(w, `${folder}/dreams`)).toBeNull();
-    expect(await w.t.action(internal.functions.texChatHomePeople.nameAgain, { dryRun: false })).toMatchObject({ unstood: 1, refused: 0 });
-    for (const inner of PERSON_TEX_FOLDERS) expect((await homeRow(w, `${folder}/${inner}`))?.row.kind).toBe("folder");
-    // The home's people are unchanged, and a second pass finds nothing to do.
-    expect((await homeRow(w, folder))?.people).toEqual(sorted([w.ada, w.bo, w.cy]));
-    expect(await w.t.action(internal.functions.texChatHomePeople.nameAgain, { dryRun: true })).toMatchObject({ unstood: 0, widened: 0 });
-  });
-
   test("somebody who leaves the chat is taken off, and somebody added is named", async () => {
     const w = await world();
     await turn(w.t, ADA, [ADA, BO, CY, LINE]);
@@ -208,6 +175,27 @@ describe("a chat's home", () => {
     expect((await homeRow(w, folder))?.people).toEqual(sorted([w.ada, w.bo]));
     await turn(w.t, ADA, [ADA, BO, CY, LINE]);
     expect((await homeRow(w, folder))?.people).toEqual(sorted([w.ada, w.bo, w.cy]));
+  });
+
+  test("asked to run without a mark, a turn that takes somebody off the home undoes itself whole; one that takes nobody off runs", async () => {
+    const w = await world();
+    const people = [ADA, BO, CY, LINE];
+    await turn(w.t, ADA, people);
+    const folder = `tex/groups/${(await chatRow(w.t))!.homeWords}`;
+    const unmarked = async (participants: string[], n: string) =>
+      await w.t.mutation(internal.functions.textGroups.applyGroupTurn, {
+        line: LINE, groupKey: (await chatRow(w.t))!.groupKey, sender: ADA, participants, mint: true, unlessNarrows: true,
+        hashedAccessToken: `access_${n}`, hashedRefreshToken: `refresh_${n}`, expiresAt: Date.now() + 60_000,
+      });
+    const grants = async () => await w.t.run(async (ctx) => (await ctx.db.query("oauthGrants").collect()).map((grant) => [grant._id, grant.hashedAccessToken]));
+    expect(await unmarked(people, "same")).toMatchObject({ status: "ready", minted: true });
+    const before = { chat: await chatRow(w.t), grants: await grants() };
+    await expect(unmarked([ADA, BO, LINE], "fewer")).rejects.toThrow(/needs_mark/);
+    expect({ chat: await chatRow(w.t), grants: await grants() }).toEqual(before);
+    expect((await homeRow(w, folder))?.people).toEqual(sorted([w.ada, w.bo, w.cy]));
+    // Through the door the same turn runs again, marked, and he is off.
+    expect(await turn(w.t, ADA, [ADA, BO, LINE])).toMatchObject({ status: "ready", minted: true });
+    expect((await homeRow(w, folder))?.people).toEqual(sorted([w.ada, w.bo]));
   });
 
   test("a member of the pin named on a home holds its names in the reach row the person object keeps, as the app's session gives them", async () => {

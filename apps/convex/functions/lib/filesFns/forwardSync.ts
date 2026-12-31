@@ -1,6 +1,5 @@
 /**
  * The forward sync pass for one Google connection — Gmail, Chat and Calendar.
- * The retired historical Gmail backfill's refusal is `gmailBackfillRefusal.ts`.
  *
  * Moved verbatim out of `functions/files.ts`. Every function here runs inside
  * the credential barrier `runFileOperation`, against the store it built, and

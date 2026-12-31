@@ -393,7 +393,7 @@ export async function gatewayWorkspacesInviteHandler(ctx: ActionCtx, body: Recor
  * The person opens Connected apps signed in, presses Connect, and signs in to
  * Google; that third party's sign-in is the one step that needs a browser.
  *
- * Owner of a personal workspace only, as `startGmailConnect` requires.
+ * Owner of a personal workspace only, as `startGoogleConnect` requires.
  */
 /** The app's page for connecting a Gmail (`apps/mobile/app/(app)/add-gmail.tsx`). */
 export const ADD_GMAIL_ROUTE = "/add-gmail";

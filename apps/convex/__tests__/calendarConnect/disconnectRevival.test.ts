@@ -1,13 +1,9 @@
 import { describe, expect, test } from "vitest";
-import { api } from "../../_generated/api";
 import type { Id } from "../../_generated/dataModel";
-import { asUser, type TestConvex } from "../fixtures.helpers";
+import { type TestConvex } from "../fixtures.helpers";
 import {
-  REDIRECT,
   GMAIL_SCOPE,
   CALENDAR_SCOPE,
-  CALENDAR_REQUEST_SCOPE,
-  enableCalendarConnect,
   enableMailConnect,
   personalScenario,
   bindGmail,
@@ -42,25 +38,6 @@ describe("a disconnect is not undone by adding a different product", () => {
     );
     return row!._id;
   }
-
-  test("a Calendar connect on a DISCONNECTED account never re-requests the mail scope", async () => {
-    enableCalendarConnect();
-    enableMailConnect();
-    const { t, owner, workspaceId } = await personalScenario();
-    await disconnectedGmailRow(t, workspaceId, owner);
-
-    const result = await asUser(t, owner).action(api.functions.calendarConnect.startCalendarConnect, {
-      workspaceId,
-      redirectUri: REDIRECT,
-    });
-    const scopes = (new URL(result.authorizeUrl).searchParams.get("scope") ?? "").split(" ");
-    // Restricted scope, re-asked for on the strength of a revocation, is the
-    // exact thing disconnecting was supposed to end.
-    expect(scopes).not.toContain(GMAIL_SCOPE);
-    expect(scopes).toContain(CALENDAR_REQUEST_SCOPE);
-    const attempt = await t.run((ctx) => ctx.db.query("googleConnectAttempts").collect());
-    expect(attempt[0]?.products).toEqual(["calendar"]);
-  });
 
   test("...and binding Calendar onto it revives Calendar and nothing else", async () => {
     const { t, owner, workspaceId } = await personalScenario();

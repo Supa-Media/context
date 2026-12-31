@@ -1,8 +1,7 @@
 /**
  * "On for everyone": fast search reaches every workspace without its owner
  * asking (decided by the owner, 2026-10-08, "lets do fast search for all"),
- * and an owner's off sticks. The same walk search by meaning uses
- * (`meaningFns/rollout.ts`).
+ * and an owner's off sticks.
  *
  * The 15-minute sweep walks `storageBindings` a page at a time and turns it on
  * for each bound workspace with no `searchIndexes` row. A row of any kind is a

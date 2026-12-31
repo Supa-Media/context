@@ -50,6 +50,7 @@ const BUILDERS = [
   "internalAction",
   "httpAction",
   "internalMutationMirrored",
+  "internalMutationUnlessNarrows",
   "internalMutationWriteBehind",
   "internalMutationAfterTakeAway",
 ];

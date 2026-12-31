@@ -25,15 +25,15 @@ export const projectFacts = Object.freeze({
   ops: projectOps,
   sheetSaved: projectSheetKept,
   start(parts) {
-    const { sql, jobs } = parts;
+    const { db, jobs } = parts;
     const root = () => jobs().projects ?? "projects";
     // Each lifecycle sheet's steps at the version handed over, for the Projects List.
-    const sheets = projectSheets({ sql });
+    const sheets = projectSheets({ db });
     return {
-      index: projectIndex({ sql, sheets, root }),
+      index: projectIndex({ db, sheets, root }),
       sources: { sheets },
       serve(index) {
-        const table = projectRows({ sql, index, sheets, root });
+        const table = projectRows({ db, index, sheets, root });
         const asks = projectIdAsks({ ...parts, index, sheets, table, root });
         return {
           // `[name, id]` of each project folder a bot's run named (`runUse.js`), wherever it is kept now.

@@ -21,7 +21,6 @@ import { readerMirror } from "./readerRules";
 import { mirrorRules, type Rules } from "./log";
 import { followMovesForMembers } from "../placesFollow";
 import { markWebsiteMoved } from "../websites/routeChangeAt";
-import { freshenMeaningAfterActivity } from "../meaningFns/rows";
 import { refreshSnapshot, refreshSnapshotAfterMove } from "./accessBackfill";
 import { followFolderSettings } from "./settingsFollow";
 import { isPlumbing } from "../privacy";
@@ -320,7 +319,6 @@ async function followMove(
   // A move into Archive marks the twins on its way there (`archiveTwins.ts`), as `afterArchiveMove` does for a row
   // move: the object takes archiving now, and the marks are Convex's.
   if (!trash) await markArchiveTwins(ctx, ws, move.to);
-  await freshenMeaningAfterActivity(ctx, ws);
   // Only the rows the move touched can change the snapshot: those at or beneath its old and new names.
   await refreshSnapshotAfterMove(ctx, ws, [move.from, move.to]);
 }

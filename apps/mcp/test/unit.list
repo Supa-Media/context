@@ -71,7 +71,6 @@ test/logicalDelete.test.mjs
 test/logicalDeleteListing.test.mjs
 test/managedEncryption.test.mjs
 test/emailSendAs.test.mjs
-test/meaningCatchup.test.mjs
 test/meaningSearch.test.mjs
 test/meaningFromObjectGate.test.mjs
 test/searchWordsRevamp.test.mjs
@@ -462,7 +461,7 @@ test/projectsApp.test.mjs
 test/projectSaveHooks.test.mjs
 test/projectsInstallLife.test.mjs
 test/projectsTurnedOff.test.mjs
-test/keepAppOn.test.mjs
+test/clearAppOn.test.mjs
 test/planningClose.test.mjs
 test/positionNumbering.test.mjs
 test/objectPositionNext.test.mjs

@@ -470,9 +470,9 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
     if (answerOf !== null) {
       if (rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
       let judge = null;
-      return Response.json(answerOf(store, fields, (path) => (judge ??= judgeFor(rows, fields, store.members ?? null)).sees({ path })));
+      return Response.json(answerOf(store.apps, fields, (path) => (judge ??= judgeFor(rows, fields, store.members ?? null)).sees({ path })));
     }
-    if (op === "ws.form.saved" && rows.home() === HOMES.OBJECT) appFacts.sheetSaved(store, fields);
+    if (op === "ws.form.saved" && rows.home() === HOMES.OBJECT) appFacts.sheetSaved(store.apps, fields);
     // A sheet's save and a Tex session's mark, for form wakes (`formRows.js`): only on a workspace whose notes live here.
     if (op === "ws.form.saved" || op === "ws.form.own") {
       if (store.formRows === undefined || rows.home() !== HOMES.OBJECT) {

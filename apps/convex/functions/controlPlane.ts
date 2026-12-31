@@ -60,7 +60,6 @@ import {
   type BindingStatus,
   type GatewayEncryptionKey,
   type GatewayKeyRotation,
-  type GatewayMeaningIndex,
   type GatewaySearchIndex,
   type OpenedGatewayBinding,
 } from "./lib/controlPlane/bindingShapes";
@@ -326,7 +325,7 @@ export const openStorageBinding = internalAction({
       Each keeps its own failure rule, written beside it.
     */
     /*
-      THE SIBLINGS: the search projection, the meaning index, the rotation, the note cap and the managed-encryption
+      THE SIBLINGS: the search projection, the search by meaning switch, the rotation, the note cap and the managed-encryption
       mode, in one query (`bindingSiblings.ts`) rather than six function calls; each keeps its own failure, answered
       below as its own query's failure was.
     */
@@ -339,23 +338,21 @@ export const openStorageBinding = internalAction({
         in, opted out, is provisioning, failed to provision, and a deployment
         with no D1 token are one outcome, no `searchIndex` key ("Off is a
         working state, not a degraded one", `docs/decisions/search.md`).
-        Search by meaning's sibling rides the same credential on the same
-        terms; its own query failing costs only it. Any failure is swallowed
+        Any failure is swallowed
         and unreported: the binding is what a tool call waits on, the
         projection an accelerator behind it, and a caller holding the gateway
         secret must not tell "no index" from "an index we could not open".
       */
-      (async (): Promise<{ searchIndex?: GatewaySearchIndex; meaningIndex?: GatewayMeaningIndex; meaningOn?: true }> => {
+      (async (): Promise<{ searchIndex?: GatewaySearchIndex; meaningOn?: true }> => {
         try {
           const read = await siblingsRead;
           // A failed projection read fails the whole index answer, as its query's failure did; the meaning reads fail alone.
           if (read === null || !read.projection.ok) return {};
           const target = read.projection.value;
-          const meaning = read.meaningTarget.ok ? read.meaningTarget.value : null;
           // The owner's switch apart from the index's health, for the object's own meaning index. No credential.
           const on = read.meaningOn.ok ? read.meaningOn.value : false;
           const meaningOn = on ? { meaningOn: true as const } : {};
-          if (target === null && meaning === null) return meaningOn;
+          if (target === null) return meaningOn;
           // Both D1 secrets in one action and one read (`admin.readIntegrationSecrets`), not two of each.
           const [apiToken, accountId] = await ctx.runAction(internal.functions.admin.readIntegrationSecrets, {
             names: [D1_TOKEN_SECRET, D1_ACCOUNT_SECRET],
@@ -366,12 +363,7 @@ export const openStorageBinding = internalAction({
           if (typeof accountId !== "string" || accountId.length === 0) return meaningOn;
           return {
             ...meaningOn,
-            ...(target === null
-              ? {}
-              : { searchIndex: { databaseId: target.databaseId, accountId, apiToken, state: target.state } }),
-            ...(meaning === null
-              ? {}
-              : { meaningIndex: { indexName: meaning.indexName, accountId, apiToken, state: meaning.state } }),
+            searchIndex: { databaseId: target.databaseId, accountId, apiToken, state: target.state },
           };
         } catch {
           return {};
@@ -416,7 +408,7 @@ export const openStorageBinding = internalAction({
     if (credential === null) return null;
     if (!isUsable(credential.status as BindingStatus)) return null;
     if (!encryptionRead.ok) return null;
-    const { searchIndex, meaningIndex, meaningOn } = indexes;
+    const { searchIndex, meaningOn } = indexes;
     const encryptionKey = keyRead;
     const rotation = rotationRead;
     const noteCap = capRead;
@@ -445,7 +437,6 @@ export const openStorageBinding = internalAction({
         status: "active",
       },
       searchIndex,
-      meaningIndex,
       ...(meaningOn === true ? { meaningOn } : {}),
       encryptionKey,
       rotation,
@@ -508,26 +499,16 @@ export const openGatewayJob = internalAction({
     }
 
     let searchIndex: GatewaySearchIndex | undefined;
-    let meaningIndex: GatewayMeaningIndex | undefined;
     // The owner's switch apart from the index's health (`meaningSearch.meaningOnForWorkspace`). No credential.
     const meaningOn: boolean = await ctx
       .runQuery(internal.functions.meaningSearch.meaningOnForWorkspace, { workspaceId: claimed.workspaceId })
       .catch(() => false);
     try {
-      const [target, meaning]: [
-        { databaseId: string; state: "backfilling" | "ready" } | null,
-        { indexName: string; generation: string; state: "backfilling" | "ready" } | null,
-      ] = await Promise.all([
-        ctx.runQuery(internal.functions.fastSearch.projectionTargetForWorkspace, {
-          workspaceId: claimed.workspaceId,
-        }),
-        ctx
-          .runQuery(internal.functions.meaningSearch.writeTargetForWorkspace, {
-            workspaceId: claimed.workspaceId,
-          })
-          .catch(() => null),
-      ]);
-      if (target !== null || meaning !== null) {
+      const target: { databaseId: string; state: "backfilling" | "ready" } | null = await ctx.runQuery(
+        internal.functions.fastSearch.projectionTargetForWorkspace,
+        { workspaceId: claimed.workspaceId },
+      );
+      if (target !== null) {
         const apiToken: string | null = await ctx.runAction(internal.functions.admin.readIntegrationSecret, {
           name: D1_TOKEN_SECRET,
         });
@@ -540,17 +521,11 @@ export const openGatewayJob = internalAction({
           typeof accountId === "string" &&
           accountId.length > 0
         ) {
-          if (target !== null) {
-            searchIndex = { databaseId: target.databaseId, accountId, apiToken, state: target.state };
-          }
-          if (meaning !== null) {
-            meaningIndex = { indexName: meaning.indexName, accountId, apiToken, state: meaning.state };
-          }
+          searchIndex = { databaseId: target.databaseId, accountId, apiToken, state: target.state };
         }
       }
     } catch {
       searchIndex = undefined;
-      meaningIndex = undefined;
     }
 
     let encryptionKey: GatewayEncryptionKey | undefined;
@@ -611,7 +586,6 @@ export const openGatewayJob = internalAction({
         status: "active",
       },
       searchIndex,
-      meaningIndex,
       ...(meaningOn ? { meaningOn: true as const } : {}),
       encryptionKey,
       rotation,

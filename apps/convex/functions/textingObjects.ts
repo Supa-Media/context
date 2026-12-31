@@ -81,16 +81,6 @@ export const recordFor = internalQuery({
   },
 });
 
-/** Whether texting for this personal workspace is answered by its object, and when its record was last pushed. */
-export const textingHome = internalQuery({
-  args: { workspaceId: v.id("workspaces") },
-  returns: v.object({ object: v.boolean(), pushedAt: v.union(v.number(), v.null()) }),
-  handler: async (ctx, { workspaceId }) => {
-    const row = await homesRow(ctx, workspaceId);
-    return { object: row?.texting === "object", pushedAt: typeof row?.textingPushedAt === "number" ? row.textingPushedAt : null };
-  },
-});
-
 /** The record pushed: when, and (on the first push of a switched person) the switch turned on. */
 export const markPushed = internalMutation({
   args: { workspaceId: v.id("workspaces"), at: v.number(), switchOn: v.boolean() },
@@ -101,17 +91,6 @@ export const markPushed = internalMutation({
     // Only a person whose connections their object already decides (`personAccess: object`) is switched.
     const on = switchOn && row.personAccess === "object";
     await ctx.db.patch(row._id, { textingPushedAt: at, ...(on && row.texting !== "object" ? { texting: "object" as const, textingSince: at } : {}) });
-    return null;
-  },
-});
-
-/** Back to Convex for this person: `/agent-texts/session` stops naming the workspace, so every text asks here again. */
-export const switchOff = internalMutation({
-  args: { workspaceId: v.id("workspaces") },
-  returns: v.null(),
-  handler: async (ctx, { workspaceId }) => {
-    const row = await homesRow(ctx, workspaceId);
-    if (row !== null && row.texting !== undefined) await ctx.db.patch(row._id, { texting: "convex" as const });
     return null;
   },
 });

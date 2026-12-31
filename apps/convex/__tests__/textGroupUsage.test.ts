@@ -1,6 +1,5 @@
 import { describe, expect, test } from "vitest";
 import { api, internal } from "../_generated/api";
-import type { Id } from "../_generated/dataModel";
 import { addMember, asUser, createUser, createWorkspace, setupTest } from "./fixtures.helpers";
 import { hashToken } from "../functions/lib/crypto";
 
@@ -61,18 +60,6 @@ async function theChat(t: T) {
   return await t.run(async (ctx) => await ctx.db.query("textGroups").first());
 }
 
-/** One finished turn, reported as the gateway reports it: counts only. */
-async function finish(t: T, accessToken: string, inputTokens: number, outputTokens: number) {
-  return await t.mutation(internal.functions.builtinModel.recordBuiltinUsage, {
-    hashedAccessToken: await hashToken(accessToken),
-    expectedWorkspaceId: null,
-    inputTokens,
-    outputTokens,
-    failed: false,
-    ms: 1,
-  });
-}
-
 describe("the sponsor", () => {
   test("is the first tagger, set once, and a later tagger does not overwrite it", async () => {
     const t = setupTest();
@@ -101,53 +88,3 @@ describe("what a turn is charged to", () => {
   });
 });
 
-describe("per-person usage in a group chat", () => {
-  test("usage rows add up per person, and the percents sum to about 100", async () => {
-    const t = setupTest();
-    const { ada, bo } = await crew(t);
-    const adaTurn = await turn(t, ADA, [ADA, BO, CY, LINE]);
-    const boTurn = await turn(t, BO, [ADA, BO, CY, LINE]);
-    // Ada asks twice, Bo once and with a longer answer.
-    expect(await finish(t, adaTurn.accessToken as string, 1000, 200)).toBe(true);
-    expect(await finish(t, adaTurn.accessToken as string, 1000, 200)).toBe(true);
-    expect(await finish(t, boTurn.accessToken as string, 4000, 1000)).toBe(true);
-
-    const chat = await theChat(t);
-    const shares = await t.query(internal.functions.textGroupUsage.shares, { groupId: chat!._id as Id<"textGroups"> });
-    expect(shares.map((row) => row.who)).toEqual([`user:${bo.userId}`, `user:${ada.userId}`]);
-    const [boRow, adaRow] = shares;
-    expect(adaRow.turns).toBe(2);
-    expect(boRow.turns).toBe(1);
-    expect(adaRow.cost).toBeGreaterThan(0);
-    expect(boRow.cost).toBeGreaterThanOrEqual(adaRow.cost);
-    expect(boRow.percent + adaRow.percent).toBeCloseTo(100, 6);
-  });
-
-  test("a turn whose token a newer turn replaced still records its usage, against its tagger", async () => {
-    const t = setupTest();
-    const { ada } = await crew(t);
-    const report = await turn(t, ADA, [ADA, BO, CY, LINE]);
-    await turn(t, ADA, [ADA, BO, CY, LINE]);
-    expect(await finish(t, report.accessToken as string, 1000, 200)).toBe(true);
-    const chat = await theChat(t);
-    const shares = await t.query(internal.functions.textGroupUsage.shares, { groupId: chat!._id as Id<"textGroups"> });
-    expect(shares.map((row) => row.who)).toEqual([`user:${ada.userId}`]);
-  });
-
-  test("an unknown or dead grant records nothing", async () => {
-    const t = setupTest();
-    await crew(t);
-    const first = await turn(t, ADA, [ADA, BO, CY, LINE]);
-    // A second turn from the same tagger replaces the first token, which lives on only until its own expiry.
-    await turn(t, ADA, [ADA, BO, CY, LINE]);
-    await t.run(async (ctx) => {
-      for (const row of await ctx.db.query("textsEarlierTokens").collect()) await ctx.db.patch(row._id, { expiresAt: Date.now() - 1 });
-    });
-    expect(await finish(t, first.accessToken as string, 1000, 200)).toBe(false);
-    expect(await finish(t, "not-a-grant-anybody-minted", 1000, 200)).toBe(false);
-    const chat = await theChat(t);
-    expect(await t.query(internal.functions.textGroupUsage.shares, { groupId: chat!._id as Id<"textGroups"> })).toEqual([]);
-    const rows = await t.run(async (ctx) => await ctx.db.query("textGroupUsage").collect());
-    expect(rows).toEqual([]);
-  });
-});

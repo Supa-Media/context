@@ -31,6 +31,7 @@ import type { FolderListSource, ListNote, ListSource, PropertyValue } from "../l
 import { isProjectsFolder, rowsAreProjects } from "./model";
 import { isServerRefusal } from "../browser";
 import { cachedFolder, cachedFront, readFolder, readFronts, type FolderRead } from "./pageCache";
+import { isReadCancelled } from "../folderReadQueue";
 import type { TaskHost } from "./tasks/taskHost";
 import type { PeekEditing } from "./panel/peekEditing";
 import type { ProjectCommentsHost } from "./panel/ProjectComments";
@@ -215,13 +216,14 @@ export function useFolderNotes(host: FolderPageHost | undefined, folder: string,
     }
     if (source === undefined) return;
     let current = true;
+    const frontsAbort = new AbortController();
     /*
       The description under the title arrived a second after the page
       (owner, 2026-10-11): it waited on every note of the folder's parent,
       bodies and all, when it is one note read by name.
     */
     if (scope !== "" && source.loadFront !== undefined && !(rowsAreProjects(scope) && source.queryNotes)) {
-      void readFronts(source, [scope])
+      void readFronts(source, [scope], false, { priority: "page", signal: frontsAbort.signal })
         .then(() => {
           const notes = cachedFront(source, scope);
           if (current && notes !== undefined) setFront({ folder: scope, source, notes });
@@ -240,6 +242,7 @@ export function useFolderNotes(host: FolderPageHost | undefined, folder: string,
     let timer: ReturnType<typeof setTimeout> | undefined;
     let attempt = 0;
     let request = 0;
+    let readAbort: AbortController | undefined;
     let shown: FolderRead | undefined = cachedFolder(source, scope);
     // A complete list already drawn stays drawn; only a page with no complete list says it couldn't load.
     const giveUp = () => {
@@ -254,7 +257,10 @@ export function useFolderNotes(host: FolderPageHost | undefined, folder: string,
     const read = (fresh: boolean) => {
       clearTimeout(timer);
       const mine = ++request;
-      void readFolder(source, scope, fresh)
+      readAbort?.abort();
+      const controller = new AbortController();
+      readAbort = controller;
+      void readFolder(source, scope, fresh, { priority: "page", signal: controller.signal })
         .then((result) => {
           if (!current || mine !== request) return;
           if (!holdsAny(result, scope)) return again();
@@ -273,6 +279,7 @@ export function useFolderNotes(host: FolderPageHost | undefined, folder: string,
         })
         .catch((error: unknown) => {
           if (!current || mine !== request) return;
+          if (isReadCancelled(error)) return;
           if (isServerRefusal(error) || (error instanceof Error && error.message === "folder_query_refused")) {
             shown = undefined;
             setLoaded({ folder: scope, source, read: { notes: [], complete: false } });
@@ -291,6 +298,8 @@ export function useFolderNotes(host: FolderPageHost | undefined, folder: string,
       current = false;
       alive.current = false;
       clearTimeout(timer);
+      frontsAbort.abort();
+      readAbort?.abort();
       stop?.();
     };
   }, [source, scope, round, skipRead]);

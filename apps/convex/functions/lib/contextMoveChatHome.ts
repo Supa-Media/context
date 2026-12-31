@@ -17,19 +17,14 @@
  * opens nothing there and the tokens open exactly this home, which is also why arrivals land sealed.
  */
 
-import type { Doc, Id } from "../../_generated/dataModel";
-import type { MutationCtx, QueryCtx } from "../../_generated/server";
+import type { Id } from "../../_generated/dataModel";
+import type { QueryCtx } from "../../_generated/server";
 import { normalizeMovePath } from "./contextMoveAuthorize";
 import { pinnedContextWorkspace } from "./pinnedContext";
-import { subtreeOf } from "./nodes/rowMove";
-import { listedOf } from "./chatRoster";
-import { chatHomeOf, ensureChatHome } from "./textGroupHome";
+import { chatHomeOf } from "./textGroupHome";
 import { oldNoteMoveAccess } from "./chatOldNotes";
 
 export type MoveAccess = { scope: "private" | "team"; grantedNames: string[] };
-
-/** The words a refusal is counted under; fixed, so a public log never carries a path or a name. */
-export type ChatHomeRefusal = "NO_CHAT" | "NO_FOLDER" | "NOT_BOUND" | "NO_PIN" | "NO_ACTOR" | "NO_HOME";
 
 type MoveEnds = {
   sourceWorkspaceId: Id<"workspaces">;
@@ -65,56 +60,3 @@ export async function chatHomeMoveAccess(
   };
 }
 
-/** Who a chat's move is recorded under, and who is named on its home when the move has to make one. */
-function homeActor(chat: Doc<"textGroups">): Id<"users"> | null {
-  return chat.sponsorId ?? chat.boundBy ?? null;
-}
-
-/** Whether the chat's guest folder holds any live note, so there is something for a move to carry. */
-export async function guestFolderHoldsNotes(ctx: QueryCtx, chat: Doc<"textGroups">): Promise<boolean> {
-  if (chat.workspaceId === undefined || chat.guestFolder === undefined) return false;
-  const tree = await subtreeOf(ctx.db, chat.workspaceId, chat.guestFolder, 8);
-  return tree.root !== null && tree.below.some((entry) => entry.kind === "file");
-}
-
-/**
- * The row for a chat's move, making its home first if it has none. Answers the new row's id, or the fixed reason it
- * cannot be made. The caller looks for a row of this chat that is still moving, or failed, before asking for another.
- */
-export async function openChatHomeMove(
-  ctx: MutationCtx,
-  groupId: Id<"textGroups">,
-): Promise<{ moveId: Id<"contextMoves"> } | { refused: ChatHomeRefusal }> {
-  const chat = await ctx.db.get(groupId);
-  if (chat === null) return { refused: "NO_CHAT" };
-  if (chat.workspaceId === undefined) return { refused: "NOT_BOUND" };
-  if (chat.guestFolder === undefined) return { refused: "NO_FOLDER" };
-  const pinned = await pinnedContextWorkspace(ctx);
-  if (pinned === null || pinned._id === chat.workspaceId) return { refused: "NO_PIN" };
-  const actor = homeActor(chat);
-  if (actor === null) return { refused: "NO_ACTOR" };
-  // A home that is not there yet is made for the people the chat already names; its next tag names the rest. Its own
-  // names follow the chat's newest list already (`chatRoster.ts`); the others are asked of it here.
-  if ((await chatHomeOf(ctx, groupId)) === null) {
-    const people = [...new Set([...(chat.homeUsers ?? []), ...(await listedOf(ctx, chat, [actor, ...(chat.guestFolderUsers ?? [])]))])];
-    await ensureChatHome(ctx, chat, people, actor);
-  }
-  const home = await chatHomeOf(ctx, groupId);
-  if (home === null) return { refused: "NO_HOME" };
-  const now = Date.now();
-  const moveId = await ctx.db.insert("contextMoves", {
-    sourceWorkspaceId: chat.workspaceId,
-    destinationWorkspaceId: pinned._id,
-    actorUserId: actor,
-    from: normalizeMovePath(chat.guestFolder),
-    to: home.folder,
-    status: "moving",
-    movedObjects: 0,
-    movedBytes: 0,
-    skipped: [],
-    chatHome: { groupId },
-    createdAt: now,
-    updatedAt: now,
-  });
-  return { moveId };
-}

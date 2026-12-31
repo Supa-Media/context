@@ -41,7 +41,7 @@ person's Tex notes follow later, and that changes the 2026-11-02 decision above 
 - **The way in stays.** Every reader names an owner (`chat:<key>`). A store that was handed over passes each call on to the chat's object, so the app, search, Download as folders, the thread closer and a wipe need no change.
 - **Nothing is final until the copy is proved.** From `hand_out` the store holds writes back, still reads out its notes and ledger, and waits 30 seconds at most. The copy is compared entry by entry, and only `hand_done` switches; the held writes then land in the new home. A failed or late copy changes nothing and they land here. Each try has its own name, so a late end never settles a newer try. A store with a routine running, or a gateway that can't reach the chat's object, hands nothing over.
 - **The old copy stays**, read by nothing, until the chat's store is wiped or Dev2 says to delete it.
-- **Who may ask:** the chat's own grant, for that one chat, with write scope and a staff member's text, on production's binding. Whether a row may be read is still decided here, before any call.
+- **Who may ask:** the chat's own grant, for that one chat, with write scope, on production's binding. Tex's flag (`TEX_CHATS_IN_TEX`) says which chats move: staff's first, then every group (Dev2, 2026-12-30). Whether a row may be read is still decided here, before any call.
 
 What a simplification costs: with no time limit, a copy that stops half way leaves a chat that can't write. With no refusal of a late `hand_done`, two stores each take part of the history. With writes refused rather than held, a line said during the copy is lost: the ledger's writer drops what is refused. Tests: `apps/mcp/test/texStoreHand.test.mjs`.
 

@@ -149,10 +149,18 @@ export type NoteBody =
   | { readonly kind: "missing" }
   | { readonly kind: "none" };
 
+/** How one folder read is scheduled: the page being opened goes before read-ahead preloads. */
+export interface FolderReadOptions {
+  readonly priority?: "page" | "readAhead";
+  readonly epoch?: number;
+  readonly signal?: AbortSignal;
+}
+/** Whether a read was cancelled or superseded before it could answer; callers ignore it rather than clearing what they draw. */
+export function isReadCancelled(error: unknown): boolean;
 /** What the page already holds of a note, without a read. */
 export function cachedBody(source: FolderListSource | undefined, path: string): NoteBody | undefined;
 /** The note's words, from what is held unless `fresh`. */
-export function readAbout(source: FolderListSource, path: string, fresh?: boolean): Promise<NoteBody>;
+export function readAbout(source: FolderListSource, path: string, fresh?: boolean, options?: FolderReadOptions): Promise<NoteBody>;
 /** Counts what has been kept, so a reader can tell a note kept since a change from an older one. */
 export function bodyClock(): number;
 export function bodyKeptAt(source: FolderListSource | undefined, path: string): number;

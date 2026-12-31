@@ -26,9 +26,6 @@ import type { GoogleProduct } from "../googleOAuth";
 import { standardGrantCovers } from "./aiScopes";
 import { googleEnvFor, googleEnvForRow } from "./clients";
 
-/** Re-exported so a connect flow takes its request and its binding rule from one place. */
-export { standardScopesFor } from "./aiScopes";
-
 type Existing = { _id?: string; disconnectedAt?: number; consentPlan?: "split" } | null;
 
 /**

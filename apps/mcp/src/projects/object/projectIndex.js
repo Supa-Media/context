@@ -6,7 +6,6 @@
  */
 
 import { isProjectId, PROJECT_ID_KEY } from "../projectPaths.js";
-import { hasTable } from "../../workspaceStore/hasTable.js";
 import { COLUMN_TYPES, filledAt, projectColumns, stoodAt } from "./projectColumns.js";
 import { FRONT_NOTES, LIFECYCLE_FILE, lifecycleCandidatesOf } from "./projectSheets.js";
 import { PROJECT_SAVES } from "./projectSteps.js";
@@ -23,22 +22,22 @@ export function projectIndexMode(value) {
 /**
  * Projects' part of the index.
  *
- * @param {{sql: object, sheets: {own: (path: string) => {etag: string | null, text: string | null}}, root: () => string}} options
+ * @param {{db: object, sheets: {own: (path: string) => {etag: string | null, text: string | null}}, root: () => string}} options
  *   `sheets`: the lifecycle sheets as kept (`projectSheets.js`); `root`: the projects folder, under which an `about.md`
  *   is a project with or without an id.
  */
-export function projectIndex({ sql, sheets, root }) {
+export function projectIndex({ db, sheets, root }) {
   /** The soonest due open step the lifecycle watch keeps for the sheet at `path`, as a check-in reads it (`projectStalls.js`). */
   function openStep(path) {
-    if (!hasTable(sql, "ws_lifecycle_asks")) return null;
-    const row = all(sql.exec("SELECT due, step_name FROM ws_lifecycle_asks WHERE path = ? AND due IS NOT NULL ORDER BY due LIMIT 1", path))[0];
+    if (!db.has("ws_lifecycle_asks")) return null;
+    const row = all(db.exec("SELECT due, step_name FROM ws_lifecycle_asks WHERE path = ? AND due IS NOT NULL ORDER BY due LIMIT 1", path))[0];
     return row === undefined ? null : { due: Number(row.due), step: typeof row.step_name === "string" ? row.step_name : null };
   }
 
   return {
     columns: COLUMN_TYPES,
     // The last update a row's Timeline was read against counts the saves the stall watch saw.
-    setup: () => sql.exec(PROJECT_SAVES),
+    setup: () => db.exec(PROJECT_SAVES),
     idOf: (properties) => (isProjectId(properties[PROJECT_ID_KEY]) ? String(properties[PROJECT_ID_KEY]).trim() : null),
     holds: (path, id) => id !== null || (path.endsWith("/about.md") && path.startsWith(`${root()}/`)),
     /** The columns of the live project at `key`, from its facts and the text they were read from. */
@@ -48,7 +47,7 @@ export function projectIndex({ sql, sheets, root }) {
       if (said === null) return { filled: filledAt(facts.etag, false) };
       const properties = said.properties ?? {};
       const body = text();
-      const saved = all(sql.exec("SELECT at FROM ws_project_saves WHERE note_id = ?", NOTE_KEY.exec(key)?.[1] ?? ""))[0]?.at;
+      const saved = all(db.exec("SELECT at FROM ws_project_saves WHERE note_id = ?", NOTE_KEY.exec(key)?.[1] ?? ""))[0]?.at;
       const beside = lifecycleCandidatesOf(note.path)?.paths[0] ?? null;
       return {
         ...projectColumns({

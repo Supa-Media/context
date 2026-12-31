@@ -263,7 +263,9 @@ export function BrowsePane({
   const pendingFolder = folderPending && target !== null ? target.path : null;
   useEffect(() => {
     if (pendingFolder === null) return;
-    preloadFolderPage(folderLists, pendingFolder);
+    const controller = new AbortController();
+    preloadFolderPage(folderLists, pendingFolder, { priority: "page", signal: controller.signal });
+    return () => controller.abort();
   }, [pendingFolder, folderLists]);
   // A note takes the region at once; a folder page waits until it is ready to
   // swap in. See `useShownEntry`.
@@ -287,7 +289,10 @@ export function BrowsePane({
   const areasRoot = rootListing?.entries.some((each) => each.kind === "folder" && each.path === areasFolderNow()) ? areasFolderNow() : null;
   const sharedWorkspace = current !== null && current.kind !== "personal";
   useEffect(() => {
-    if (sharedWorkspace && areasRoot !== null) preloadAreas(folderLists, areasRoot);
+    if (!sharedWorkspace || areasRoot === null) return;
+    const controller = new AbortController();
+    preloadAreas(folderLists, areasRoot, { priority: "readAhead", signal: controller.signal });
+    return () => controller.abort();
   }, [sharedWorkspace, areasRoot, folderLists]);
   // Reading the workspace root is not an instruction to enumerate Projects.
   // The navigation preload above shares a single read with the selected page.
@@ -295,10 +300,13 @@ export function BrowsePane({
   const shownListing = files.listings[selected?.kind === "folder" ? selected.path : ""];
   useEffect(() => {
     if (!compact || shownListing === undefined) return;
+    const controller = new AbortController();
     preloadFronts(
       folderLists,
       shownListing.entries.filter((each) => each.kind === "folder").map((each) => each.path),
+      { priority: "readAhead", signal: controller.signal },
     );
+    return () => controller.abort();
   }, [compact, shownListing, folderLists]);
   /*
     The two bands the floating chrome occupies, spent as content padding at

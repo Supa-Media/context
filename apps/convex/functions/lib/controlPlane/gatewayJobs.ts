@@ -21,7 +21,6 @@ import type {
   GatewayBinding,
   GatewayEncryptionKey,
   GatewayKeyRotation,
-  GatewayMeaningIndex,
   GatewaySearchIndex,
 } from "./bindingShapes";
 
@@ -65,7 +64,6 @@ export interface OpenedGatewayJob {
   job: ClaimedGatewayJob;
   binding: GatewayBinding;
   searchIndex?: GatewaySearchIndex;
-  meaningIndex?: GatewayMeaningIndex;
   /** The owner's switch for search by meaning is on, whatever the index's health (`meaningSearch.meaningOnForWorkspace`). */
   meaningOn?: true;
   encryptionKey?: GatewayEncryptionKey;

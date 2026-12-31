@@ -38,7 +38,6 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import { asUser, captureError, errorCode, gatewayPost } from "./fixtures.helpers";
-import { indexBucket } from "./blendedSearch.helpers";
 import { READS_AS_GUEST_NAME } from "../functions/lib/pinnedReaders";
 import {
   BENCH,
@@ -122,31 +121,6 @@ describe("after the migration, a pin reader", () => {
     expect((areas?.entries ?? []).map((entry) => entry.name)).toEqual([]);
     const projects = await tess.query(api.functions.nodesListing.listFolder, { workspaceId: w.pinned, path: "1-projects" });
     expect((projects?.entries ?? []).map((entry) => entry.name)).toEqual([]);
-  });
-
-  test("search finds the guides and nothing under a team or private row", async () => {
-    const w = await pinnedWorld();
-    await migrate(w);
-    await indexBucket(w.t, w.pinned);
-    const { scope, grantedNames } = await clearanceOf(w, w.tess);
-    const found = await w.t.action(internal.functions.files.runFileOperation, {
-      workspaceId: w.pinned,
-      scope,
-      grantedNames,
-      operation: { kind: "search", query: WORD, refreshOnMiss: true },
-    });
-    const paths = found.kind === "searchResults" ? found.hits.map((hit) => hit.path).sort() : [];
-    expect(paths.length).toBeGreaterThan(0);
-    for (const path of paths) expect(OPEN_TO_ACCOUNTS).toContain(path);
-    // And the same index answers a member with the rest, so the empty answer above is the clearance, not the index.
-    const member = await clearanceOf(w, w.mel);
-    const theirs = await w.t.action(internal.functions.files.runFileOperation, {
-      workspaceId: w.pinned,
-      scope: member.scope,
-      grantedNames: member.grantedNames,
-      operation: { kind: "search", query: WORD, refreshOnMiss: true },
-    });
-    expect(theirs.kind === "searchResults" ? theirs.hits.map((hit) => hit.path) : []).toContain(BENCH);
   });
 
   test("an MCP session carries the guest mark for the pinned workspace, for an ordinary AI client too", async () => {

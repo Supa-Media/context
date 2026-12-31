@@ -44,7 +44,7 @@ test("a second app fits: position numbers run through the contract beside the ob
   await put(30, "organization/positions/helping/about.md", "---\nid: helping\npos: pos-7\n---\n");
   await put(31, "aRchive/organization/positions/gone/about.md", "---\nid: gone\npos: pos-9\n---\n");
   await put(32, "notes/organization/positions/not-one/about.md", "---\npos: pos-40\n---\n");
-  const organization = { id: "organization", asks: ["positionNext", "positionHeld"], budgeted: ["positionHeld"], start: (parts) => ({ serve: () => positionNumberAsks(parts) }) };
+  const organization = { id: "organization", asks: ["positionNext", "positionHeld"], budgeted: ["positionHeld"], start: (parts) => ({ serve: () => positionNumberAsks({ ...parts, sql: parts.db }) }) };
   const facts = workspaceFacts(store.sql, store.objects, { apps: objectFacts([organization]) });
   assert.deepEqual(facts.positionNext(), { served: true, n: 10 }, "above an archived one, and not above a note that only looks like one");
   assert.deepEqual(facts.positionHeld({ id: "pos-7", path: "elsewhere" }), { served: true, held: true });
@@ -79,7 +79,7 @@ test("a second app keeps its own columns in the index beside Projects, and the i
   await put(41, "projects/first/about.md", "---\nid: WS-1\nowner: Somebody\n---\n");
   const areas = {
     id: "areas", asks: ["areaLeads"],
-    start: ({ sql }) => ({
+    start: ({ db: sql }) => ({
       index: {
         columns: [["area_lead", "TEXT"]],
         holds: (path) => path.startsWith("areas/"),

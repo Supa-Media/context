@@ -1,0 +1,41 @@
+# Clears the "on" recorded for Projects on 2026-12-31 everywhere but in @supa, before Projects starts off (SUPA-542), and
+# counts how many workspaces use more of Projects than its folder. Counts only unless `clear` is ticked. A choice somebody
+# made is never changed, and running it again changes nothing.
+#
+# THIS REPOSITORY IS PUBLIC, AND SO IS EVERY WORKFLOW LOG: `scripts/clear-app-on.mjs` prints totals only. No Convex
+# function is added for it. Manual only, from main (the production environment's branch policy).
+name: Clear the recorded Projects switch
+
+on:
+  workflow_dispatch:
+    inputs:
+      clear:
+        description: "Clear it. Left off, nothing is written and the workspaces are only counted."
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: clear-app-on
+
+jobs:
+  clear:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: "pnpm"
+      - run: pnpm install --frozen-lockfile
+      - name: Count, or clear
+        working-directory: apps/convex
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
+          CLEAR: ${{ inputs.clear && '--clear' || '' }}
+        run: node ../../scripts/clear-app-on.mjs projects --except=supa $CLEAR
