@@ -30,6 +30,7 @@ import { requireWorkspaceAccess } from "./lib/workspaceAuth";
 import { reachesPinnedContext } from "./lib/pinnedContext";
 import { PINNED_CONTEXT_ROLE } from "@context/shared";
 import type { FormAction } from "./lib/formOps";
+import { fileAccessOf } from "./lib/filesFns/fileAccess";
 
 const answerValidator = v.object({ field: v.string(), value: v.string() });
 
@@ -143,7 +144,7 @@ async function runForm(
     can see the form's note at all: `resolveForm` refuses one they cannot,
     with the same "does not exist" every other read gives.
   */
-  const { scope, grantedNames } = await ctx.runQuery(internal.functions.files.authorizeFileAccess, {
+  const { scope, grantedNames } = await fileAccessOf(ctx, {
     actorUserId,
     workspaceId: args.workspaceId,
     minimum: "member",

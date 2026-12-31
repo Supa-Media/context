@@ -69,6 +69,9 @@ import {
 import { nodeAt as treeNodeAt } from "../functions/lib/nodes/paths";
 import { readNoteAs } from "./readNoteAs.helpers";
 import { listFolderAs } from "./listing.helpers";
+import { answerRowNamesFrom } from "./rowNames.helpers";
+
+vi.mock("../functions/lib/workspaceObjects/rowNames", async () => ({ rowNamesFromObject: (await import("./rowNames.helpers")).rowNamesFromRows }));
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -140,6 +143,7 @@ interface Fixture {
  */
 async function fixture(rule: { folder: string; name: string }): Promise<Fixture> {
   const t = setupTest();
+  answerRowNamesFrom(t);
   const owner = await createUser(t, "owner@example.invalid");
   const insider = await createUser(t, "insider@example.invalid");
   const outsider = await createUser(t, "outsider@example.invalid");

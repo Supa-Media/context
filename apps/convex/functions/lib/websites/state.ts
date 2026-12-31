@@ -30,6 +30,7 @@ import { callerId } from "../filesFns/access";
 import { ensureWebsitePublicationRule } from "./publication";
 import { visibleTreePaths } from "./treeFacts";
 import { getMembership, requireWorkspaceAccess, requireWorkspaceRole } from "../workspaceAuth";
+import { fileAccessOf } from "../filesFns/fileAccess";
 
 const STARTER_PATH = `${DEFAULT_WEBSITE_ROOT}/index.md`;
 
@@ -383,9 +384,7 @@ export async function enableWebsiteHandler(
     return { ...current, starter: "existing" };
   }
 
-  const access = await ctx.runQuery(
-    internal.functions.files.authorizeFileAccess,
-    {
+  const access = await fileAccessOf(ctx, {
       actorUserId,
       workspaceId: args.workspaceId,
       minimum: "owner",

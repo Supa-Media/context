@@ -48,6 +48,8 @@ import { deskFromObject } from "./lib/adminFns/texTriageFacts";
 import { folderJobsOf } from "./lib/nodes/folderJobs";
 import { pinnedContextWorkspace } from "./lib/pinnedContext";
 import { getMembership } from "./lib/workspaceAuth";
+import { rowNamesFromObject } from "./lib/workspaceObjects/rowNames";
+import { fileAccessOf } from "./lib/filesFns/fileAccess";
 
 /** Staff and a member of the pinned context, or why not. */
 async function deskOf(ctx: QueryCtx) {
@@ -69,9 +71,9 @@ async function deskOf(ctx: QueryCtx) {
  * query cannot `runQuery`, and this is the same body `authorizeFileAccess`
  * answers with, so the listing and the read beside it cannot disagree.
  */
-async function deskVisibility(ctx: QueryCtx, userId: Id<"users">, workspaceId: Id<"workspaces">): Promise<(path: string) => boolean> {
+async function deskVisibility(ctx: QueryCtx, userId: Id<"users">, workspaceId: Id<"workspaces">, held: readonly string[] = []): Promise<(path: string) => boolean> {
   const access = await resolveFileAccess(ctx, { actorUserId: userId, workspaceId, minimum: "member" });
-  const clearance = clearanceOf(access.scope, access.grantedNames);
+  const clearance = clearanceOf(access.scope, [...access.grantedNames, ...held]);
   const { judged } = await readerView(ctx, workspaceId, audienceOfNames(clearance.names));
   return (path: string) => canSee(path, access.scope, judged.rules, judged.overrides, clearance.names);
 }
@@ -87,18 +89,21 @@ export const triage = query({
   },
 });
 
-/** The notes on the desk this member may see, for `triageNow`: which notes, from the rows; what they say comes after. */
+/**
+ * The notes on the desk this member may see, for `triageNow`: which notes, from the rows; what they say comes after.
+ * `held` are the names the workspace's rows give them, which only its object knows.
+ */
 export const deskNotesFor = internalQuery({
-  args: {},
+  args: { held: v.optional(v.array(v.string())) },
   returns: v.union(
     v.object({ available: v.literal(false), reason: v.union(v.literal("no_pinned_context"), v.literal("not_a_member")) }),
-    v.object({ available: v.literal(true), workspaceId: v.id("workspaces"), notes: deskNotesValidator }),
+    v.object({ available: v.literal(true), userId: v.id("users"), workspaceId: v.id("workspaces"), notes: deskNotesValidator }),
   ),
-  handler: async (ctx) => {
+  handler: async (ctx, { held }) => {
     const desk = await deskOf(ctx);
     if (!desk.ok) return { available: false as const, reason: desk.reason };
-    const visible = await deskVisibility(ctx, desk.userId, desk.workspaceId);
-    return { available: true as const, workspaceId: desk.workspaceId, notes: await deskNotes(ctx.db, desk.workspaceId, desk.folders, visible) };
+    const visible = await deskVisibility(ctx, desk.userId, desk.workspaceId, held);
+    return { available: true as const, userId: desk.userId, workspaceId: desk.workspaceId, notes: await deskNotes(ctx.db, desk.workspaceId, desk.folders, visible) };
   },
 });
 
@@ -111,7 +116,11 @@ export const triageNow = action({
   args: {},
   returns: texTriageValidator,
   handler: async (ctx): Promise<TexTriage> => {
-    const found = await ctx.runQuery(internal.functions.texDashboard.deskNotesFor, {});
+    const first = await ctx.runQuery(internal.functions.texDashboard.deskNotesFor, {});
+    if (!first.available) return first;
+    // Every report is shared with the members by name (`bugNotes.ts`), and the object is who knows those names.
+    const held = await rowNamesFromObject(ctx, first.workspaceId, first.userId);
+    const found = held.length === 0 ? first : await ctx.runQuery(internal.functions.texDashboard.deskNotesFor, { held });
     if (!found.available) return found;
     return { available: true, slug: PINNED_CONTEXT_SLUG, ...(await deskFromObject(ctx, found.workspaceId, found.notes)) };
   },
@@ -141,7 +150,7 @@ interface Clearance {
 }
 
 async function clearance(ctx: ActionCtx, desk: Desk, minimum: "member" | "editor"): Promise<Clearance> {
-  return await ctx.runQuery(internal.functions.files.authorizeFileAccess, { actorUserId: desk.userId, workspaceId: desk.workspaceId, minimum });
+  return await fileAccessOf(ctx, { actorUserId: desk.userId, workspaceId: desk.workspaceId, minimum });
 }
 
 const mailValidator = v.object({ at: v.string(), from: v.string(), to: v.union(v.string(), v.null()), text: v.string() });

@@ -547,6 +547,10 @@ off closes the note without a reconnect.
   is the workspace's own answer (`ws.members.names`, `live/relayAuthorization.js`), so a person named since Dec 26 gets
   them and one taken off since doesn't. While the workspace can't say, they keep what they joined with, as every read does. Tex's run in a note
   reads another workspace by the same names as its person.
+- **Convex works no name out** (2026-12-31). `grantedNamesFor` answers groups and handles alone. An action that reads or
+  writes as a person asks the object (`lib/filesFns/fileAccess.ts`, `ws.members.names`), and one that can't be reached
+  gives none, so the person is refused rather than let in. The one reader of the old rows left is a member's save
+  through `files.writeNote` (`memberMayWrite`), which goes when the gateway takes those saves.
 - **Known limit:** An address named before its person joined opens for them as a member once the list is saved again.
 
 Tests: `apps/mcp/test/heldNames.test.mjs`, `namedNoteEdits.test.mjs`.

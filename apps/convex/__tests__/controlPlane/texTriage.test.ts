@@ -35,6 +35,8 @@ import { PINNED_CONTEXT_SLUG } from "@context/shared";
 
 vi.setConfig({ testTimeout: 30_000 });
 
+vi.mock("../../functions/lib/workspaceObjects/rowNames", async () => ({ rowNamesFromObject: (await import("../rowNames.helpers")).rowNamesFromRows }));
+
 /** What the pinned context's workspace object answers, where a test says its notes live there; `undefined`: as built. */
 const object = vi.hoisted(() => ({ rows: undefined as undefined | ((request: { ask: string; paths?: string[] }) => Promise<Record<string, unknown>>) }));
 vi.mock("../../functions/lib/nodes/objectFacts", async (importOriginal) => {
@@ -51,6 +53,7 @@ import { memoryS3, type MemoryS3 } from "../storeStub.helpers";
 import { addMember, asUser, createUser, createWorkspace, readIntoTree, seedStorageBinding, setupTest, type TestConvex } from "../fixtures.helpers";
 import { renderPrivacyManifestForFolders } from "../seededRules.helpers";
 import { setTier } from "../rowAccess.helpers";
+import { answerRowNamesFrom } from "../rowNames.helpers";
 
 const PINNED_BUCKET = "pinned-context";
 const BUG = "areas/tex-bugs/team/2026-10-24 1200 calendar made two events abc123.md";
@@ -79,6 +82,7 @@ afterEach(() => {
 
 async function world() {
   const t: TestConvex = setupTest();
+  answerRowNamesFrom(t);
   const staff = await createUser(t, "staff@example.invalid");
   const otherStaff = await createUser(t, "other-staff@example.invalid");
   const alice = await createUser(t, "alice@example.invalid");
@@ -137,7 +141,7 @@ describe("what the desk lists", () => {
     const { t, staff, otherStaff, pinned } = await world();
     // Staff, and on the context, but a member rather than an owner: the second lock passes and `canSee` still decides.
     await addMember(t, pinned, otherStaff, "member", staff);
-    const desk = await asUser(t, otherStaff).query(api.functions.texDashboard.triage, {});
+    const desk = await asUser(t, otherStaff).action(api.functions.texDashboard.triageNow, {});
     if (!desk.available) throw new Error(`desk unavailable: ${desk.reason}`);
     expect(desk.bugs.map((bug) => bug.path).sort()).toEqual([BUG, USER_BUG]);
     // Not its path, and not the heading the row carries either.

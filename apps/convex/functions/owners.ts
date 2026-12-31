@@ -55,6 +55,7 @@ import { withJev } from "./lib/jev/client";
 import { featureIsOn } from "./lib/jev/meter";
 import { planFor, statusOf } from "./lib/billing/plan";
 import { premiumFeaturesOn } from "./lib/premium";
+import { fileAccessOf } from "./lib/filesFns/fileAccess";
 
 /**
  * The most memberships one search reads. Far past any workspace this product
@@ -250,7 +251,7 @@ export const suggestOwner = action({
     const userId = await getAuthUserId(ctx);
     if (userId === null) return null;
     // Only somebody who could write the owner may ask, at their own clearance.
-    const { scope, grantedNames } = await ctx.runQuery(internal.functions.files.authorizeFileAccess, {
+    const { scope, grantedNames } = await fileAccessOf(ctx, {
       actorUserId: userId,
       workspaceId: args.workspaceId,
       minimum: "editor",

@@ -1,6 +1,6 @@
 /**
  * An address on a row's list, and every way an account comes to hold it or stops (`functions/lib/accessHandOff/record.ts`):
- * each workspace whose rows name the address is sent who it is now (`grantFacts`), and the person's reach is sent.
+ * each workspace whose rows name the address is sent who it is now (`grantFacts`), and nothing else is.
  *
  * Every step is the deployment's own function, never a row written by hand. Every value is fake.
  */
@@ -82,12 +82,12 @@ describe("an address on a list", () => {
     expect([await queued(shared), await queued(ada.personal)]).toEqual([[], []]);
     await addEmail(t, ada.userId, LISTED);
     expect(await fact()).toBe(ada.userId);
-    expect([await queued(shared), await queued(ada.personal), await queued(other)]).toEqual([["grantFacts"], ["reach"], []]);
+    expect([await queued(shared), await queued(ada.personal), await queued(other)]).toEqual([["grantFacts"], [], []]);
 
     await forget();
     await asUser(t, ada.userId).mutation(api.functions.signInEmails.removeEmail, { email: LISTED });
     expect(await fact()).toBeNull();
-    expect([await queued(shared), await queued(ada.personal)]).toEqual([["grantFacts"], ["reach"]]);
+    expect([await queued(shared), await queued(ada.personal)]).toEqual([["grantFacts"], []]);
   });
 
   test("confirmed by somebody whose own access is still Convex's", async () => {
@@ -108,7 +108,7 @@ describe("an address on a list", () => {
     await forget();
     expect(await t.mutation(internal.functions.emailRecovery.finishDue, {})).toEqual({ finished: 1 });
     expect(await fact()).toBe(ada.userId);
-    expect([await queued(shared), await queued(ada.personal)]).toEqual([["grantFacts"], ["reach"]]);
+    expect([await queued(shared), await queued(ada.personal)]).toEqual([["grantFacts"], []]);
   });
 
   test("moved with an account that is folded in", async () => {
@@ -120,10 +120,10 @@ describe("an address on a list", () => {
     await forget();
     await addEmail(t, ada.userId, LISTED);
     expect(await fact()).toBe(ada.userId);
-    expect([await queued(shared), await queued(ada.personal)]).toEqual([["grantFacts"], ["reach"]]);
+    expect([await queued(shared), await queued(ada.personal)]).toEqual([["grantFacts"], []]);
   });
 
-  test("held by two accounts is nobody's; when one gives it up, the other's reach is sent", async () => {
+  test("held by two accounts is nobody's; when one gives it up, it is the other's", async () => {
     vi.useFakeTimers();
     const { t, shared, person, forget, queued, fact } = await world();
     const ada = await person("ada@home.example", "addresses-ada");
@@ -133,7 +133,7 @@ describe("an address on a list", () => {
     await forget();
     await asUser(t, ada.userId).mutation(api.functions.signInEmails.removeEmail, { email: LISTED });
     expect(await fact()).toBe(ben.userId);
-    expect([await queued(shared), await queued(ada.personal), await queued(ben.personal)]).toEqual([["grantFacts"], ["reach"], ["reach"]]);
+    expect([await queued(shared), await queued(ada.personal), await queued(ben.personal)]).toEqual([["grantFacts"], [], []]);
   });
 
   test("confirmed by signing in with a mailed code", async () => {
@@ -149,7 +149,7 @@ describe("an address on a list", () => {
     const holder = await fact();
     expect(holder).not.toBeNull();
     expect(await queued(shared)).toEqual(["grantFacts"]);
-    expect([holder === ada.userId, await queued(ada.personal)]).toEqual([true, ["reach"]]);
+    expect([holder === ada.userId, await queued(ada.personal)]).toEqual([true, []]);
   });
 
   test("becomes an account's first through Google and a texted code", async () => {

@@ -91,10 +91,8 @@ export type Target =
   | { kind: "person"; userId: Id<"users">; table: ObjectTable }
   /** A `noteShares` recipient by handle or email: resolved to an account, if any, at flush. */
   | { kind: "recipient"; recipientKind: string; recipient: string; table: ObjectTable }
-  /** An address an account holds, or held: the workspaces whose rows name it, and the account's own reach. */
-  | { kind: "address"; userId: Id<"users">; email: string }
-  /** Everyone a grant on a row names by group, or as every member (`members`, `accounts`): resolved at flush. */
-  | { kind: "holders"; workspaceId: Id<"workspaces">; groupId: Id<"workspaceGroups"> | null; table: ObjectTable };
+  /** An address an account holds, or held: the workspaces whose rows name it. */
+  | { kind: "address"; email: string };
 
 const str = (value: unknown): string | null => (typeof value === "string" && value !== "" ? value : null);
 
@@ -132,29 +130,15 @@ export function targetsOf(write: AccessWrite): Target[] {
     case "signInEmails":
     case "users": {
       const email = str(doc.email);
-      const holder = table === "users" ? (write.id as Id<"users">) : userId;
-      return email === null || holder === null ? [] : [{ kind: "address", userId: holder, email }];
+      return email === null ? [] : [{ kind: "address", email }];
     }
     case "nodeAccess": {
-      // A grant on a row gives its holders a name (`grantedNamesFor`), which the person object keeps on their reach row
-      // (`rowNames`, 2026-11-02), so each holder's reach is sent again; a person named directly also sees it in Shared.
+      // A person named directly sees it in Shared with me. Who the row's groups and addresses are, for the
+      // workspace's object (`../accessObjects/grantFacts.ts`).
       const grantee = str(doc.granteeUserId) as Id<"users"> | null;
-      if (doc.granteeKind === "user") {
-        return grantee === null ? [] : [{ kind: "person", userId: grantee, table: "sharedToMe" }, { kind: "person", userId: grantee, table: "reach" }];
-      }
-      // Who the row's groups and addresses are, for the workspace's object (`../accessObjects/grantFacts.ts`).
-      const facts: Target[] = workspaceId === null ? [] : [{ kind: "workspace", workspaceId, table: "grantFacts" }];
-      if (doc.granteeKind === "email") {
-        const email = str(doc.granteeEmail);
-        return email === null ? [] : [...facts, { kind: "recipient", recipientKind: "email", recipient: email, table: "reach" }];
-      }
-      if (workspaceId === null) return [];
-      if (doc.granteeKind === "group") {
-        const groupId = str(doc.granteeGroupId) as Id<"workspaceGroups"> | null;
-        return groupId === null ? [] : [...facts, { kind: "holders", workspaceId, groupId, table: "reach" }];
-      }
-      if (doc.granteeKind === "members" || doc.granteeKind === "accounts") return [{ kind: "holders", workspaceId, groupId: null, table: "reach" }];
-      return [];
+      if (doc.granteeKind === "user") return grantee === null ? [] : [{ kind: "person", userId: grantee, table: "sharedToMe" }];
+      const outside = doc.granteeKind === "email" || doc.granteeKind === "group";
+      return outside && workspaceId !== null ? [{ kind: "workspace", workspaceId, table: "grantFacts" }] : [];
     }
   }
 }

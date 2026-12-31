@@ -13,6 +13,7 @@ import type { ActionCtx } from "../../../_generated/server";
 import { callerId } from "./access";
 import type { OperationResult } from "./operationTypes";
 import { requireBotsTotalOwner } from "./botsTotalGuard";
+import { fileAccessOf } from "./fileAccess";
 
 export async function createDirectoryHandler(
   ctx: ActionCtx,
@@ -22,7 +23,7 @@ export async function createDirectoryHandler(
   },
 ): Promise<Extract<OperationResult, { kind: "folderCreated" }>> {
   const actorUserId = await callerId(ctx);
-  const { scope, grantedNames } = await ctx.runQuery(internal.functions.files.authorizeFileAccess, {
+  const { scope, grantedNames } = await fileAccessOf(ctx, {
     actorUserId,
     workspaceId: args.workspaceId,
     minimum: "editor",
@@ -53,7 +54,7 @@ export async function removeNewFolderHandler(
   args: { workspaceId: Id<"workspaces">; path: string },
 ): Promise<Extract<OperationResult, { kind: "deleted" }>> {
   const actorUserId = await callerId(ctx);
-  const { role, scope, grantedNames } = await ctx.runQuery(internal.functions.files.authorizeFileAccess, {
+  const { role, scope, grantedNames } = await fileAccessOf(ctx, {
     actorUserId,
     workspaceId: args.workspaceId,
     minimum: "editor",

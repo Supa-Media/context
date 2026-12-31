@@ -8,11 +8,16 @@ import type { Id } from "../_generated/dataModel";
 import { callerId, resolveFileAccess } from "../functions/lib/filesFns/access";
 import type { FileOperation, OperationResult } from "../functions/lib/filesFns/operationTypes";
 import type { asUser } from "./fixtures.helpers";
+import { rowNamesHeld } from "./rowNames.helpers";
 
 type SignedIn = ReturnType<typeof asUser>;
 
 async function read(as: SignedIn, workspaceId: Id<"workspaces">, operation: FileOperation): Promise<OperationResult> {
-  const { scope, grantedNames } = await as.query(async (ctx) => await resolveFileAccess(ctx, { actorUserId: await callerId(ctx), workspaceId, minimum: "member" }));
+  const { scope, grantedNames } = await as.query(async (ctx) => {
+    const actorUserId = await callerId(ctx);
+    const access = await resolveFileAccess(ctx, { actorUserId, workspaceId, minimum: "member" });
+    return { ...access, grantedNames: [...access.grantedNames, ...(await rowNamesHeld(ctx, workspaceId, actorUserId))] };
+  });
   return (await as.action(internal.functions.files.runFileOperation, { workspaceId, scope, grantedNames, operation })) as OperationResult;
 }
 
