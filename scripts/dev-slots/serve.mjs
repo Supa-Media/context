@@ -253,6 +253,15 @@ export async function serve(dir,slot){
      return send(404,'Not available');
    }
  });
+ server.on('upgrade',async(req,socket,head)=>{
+   try{
+     if(req.headers.host!==host||(req.headers.origin&&req.headers.origin!=='http://'+host)){socket.destroy();return;}
+     const path=decodeURIComponent(new URL(req.url,'http://'+host).pathname);
+     if(path.startsWith('/@')||path.startsWith('/presence')||path.startsWith('/collaboration')||path.startsWith('/agent-activity')||path==='/mcp'||path.startsWith('/app/')){
+       await db.handleUpgrade(req,socket,head,path);
+     }else socket.destroy();
+   }catch{socket.destroy();}
+ });
  try{await new Promise((ok,fail)=>server.once('error',fail).listen(port,'127.0.0.1',ok));}
  catch(e){await db.close();throw e;}
  return {url:origin,report:db.report,close:async()=>{server.close();server.closeAllConnections();await db.close();}};

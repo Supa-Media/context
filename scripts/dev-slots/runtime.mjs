@@ -4,7 +4,9 @@ import {createRequire} from 'node:module';
 import {readFileSync,readdirSync} from 'node:fs';
 import {join} from 'node:path';
 const fromMcp=createRequire(join(process.cwd(),"apps/mcp/package.json"));
-const {Miniflare,convertV4MiniflareOptions}=createRequire(fromMcp.resolve("wrangler/package.json"))("miniflare");
+const fromWrangler=createRequire(fromMcp.resolve("wrangler/package.json"));
+const {Miniflare,convertV4MiniflareOptions,coupleWebSocket}=fromWrangler("miniflare");
+const {WebSocketServer}=fromWrangler("ws");
 
 const escapeXml=(s)=>String(s).replace(/[<>&'"]/g,(c)=>({"<":"&lt;",">":"&gt;","&":"&amp;","'":"&apos;",'"':"&quot;"}[c]));
 
@@ -74,6 +76,9 @@ function offlineControlPlane(){
       if(Array.isArray(body.forwarding))add(body.workspaceId,body.forwarding);
       return Response.json({ok:true});
     }
+    if(path==="/gateway/objects/behind"&&request.method==="POST"){
+      return Response.json({behind:false});
+    }
     if(path==="/gateway/rows/mirror"&&request.method==="POST"){
       const body=await request.json().catch(()=>({}));
       const changes=Array.isArray(body.changes)?body.changes:[];
@@ -109,15 +114,28 @@ export async function open(slot,build,state){
     workers:[{name:slot,modules,compatibilityDate:"2026-08-01",compatibilityFlags:["nodejs_compat"],
       outboundService:outbound,
       bindings:{SLOT:slot,CONTROL_PLANE_URL:"https://control.invalid",CONTROL_PLANE_SECRET:"d".repeat(40),GATEWAY_SECRET:"d".repeat(64),APP_ORIGIN:"http://127.0.0.1:"+(slot==="dev-1"?49101:49102)},
-      durableObjects:{WORKSPACE_STORE:{className:"WorkspaceStore",useSQLite:true}}
+      durableObjects:{WORKSPACE_STORE:{className:"WorkspaceStore",useSQLite:true},LIVE_TICKET:{className:"LiveTicket"}}
     }]
   }));
-  const dispatch=(path,init={})=>mf.dispatchFetch("http://dev.invalid"+(path.startsWith("/")?path:"/"+path),init);
+  const baseOrigin="http://127.0.0.1:"+(slot==="dev-1"?49101:49102);
+  const dispatch=(path,init={})=>mf.dispatchFetch(baseOrigin+(path.startsWith("/")?path:"/"+path),init);
+  const handleUpgrade=async(req,socket,head,path)=>{
+    try{
+      const headers={};
+      for(const [key,value] of Object.entries(req.headers))if(typeof value==="string")headers[key]=value;
+      const response=await mf.dispatchFetch(baseOrigin+path,{method:"GET",headers});
+      const pair=response?.webSocket;
+      if(response?.status!==101||!pair){socket.destroy();return;}
+      const chosen=response.headers.get("sec-websocket-protocol")||undefined;
+      const wss=new WebSocketServer({noServer:true,handleProtocols:(protocols)=>(chosen&&protocols.has(chosen)?chosen:[...protocols][0]??false)});
+      wss.handleUpgrade(req,socket,head,(ws)=>{void coupleWebSocket(ws,pair);});
+    }catch{socket.destroy();}
+  };
   const send=(path,method,body)=>dispatch(path,{method,body});
   try{
     const boot=await send("boot","POST");
     if(!boot.ok)throw Error((await boot.text()).slice(0,500));
     const report=await boot.json();
-    return {report,read:()=>send("notes","GET"),save:body=>send("notes","PUT",body),dispatch,recordForwarding:controlPlane.record,close:()=>mf.dispose()};
+    return {report,read:()=>send("notes","GET"),save:body=>send("notes","PUT",body),dispatch,handleUpgrade,recordForwarding:controlPlane.record,close:()=>mf.dispose()};
   }catch(e){await mf.dispose();throw e;}
 }

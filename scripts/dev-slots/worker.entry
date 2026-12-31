@@ -2,7 +2,7 @@
 // test tooling for a dev slot only: it seeds one synthetic workspace, mounts the
 // PR head's own WorkspaceStore and HTTP handlers offline in workerd, and keeps
 // the original three-note /boot and /notes routes for existing consumers.
-import gatewayWorker from "./apps/mcp/src/index.js";
+import gatewayWorker, { LiveTicket } from "./apps/mcp/src/index.js";
 import { WorkspaceStore } from "./apps/mcp/src/workspaceStore.js";
 import { workspaceClient, workspaceStub } from "./apps/mcp/src/workspaceStore/api.js";
 import { callTexStore } from "./apps/mcp/src/texStore/wire.js";
@@ -15,7 +15,7 @@ import { storeForSession } from "./apps/mcp/src/sessionStore.js";
 import { writeDayPart } from "./apps/mcp/src/communications/gmail/render.js";
 import { forwardPath } from "./apps/mcp/src/forwarding.js";
 
-export { WorkspaceStore };
+export { WorkspaceStore, LiveTicket };
 
 const BASE = [
   { id: "n0", noteId: "0199a000-0000-7000-8000-000000000001", path: "index.md", text: (slot) => "# " + slot + "\n\nDevelopment workspace. Use test data only." },
