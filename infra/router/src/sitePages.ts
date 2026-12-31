@@ -213,8 +213,19 @@ function markChecked(cache: Cache, ask: SitePageAsk, revision: string): Promise<
   return cache.put(pageKey(ask, revision, "checked"), mark).catch(() => undefined);
 }
 
+/**
+ * What names a copy: its own words, at its own address. Making the same page
+ * again gives the same name, so the pictures and HTML made from it still
+ * stand; anything taken out of it gives another, and they stop being served.
+ */
+async function copyName(ask: SitePageAsk, revision: string, memberParts: boolean, address: string): Promise<string> {
+  const text = JSON.stringify([pageKey(ask, revision).url, memberParts, address]);
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
 /** Whether this address was made or checked under `revision` in the last `CHECKED_SECONDS`. */
-export async function recentlyChecked(cache: Cache, ask: SitePageAsk, revision: string): Promise<boolean> {
+async function recentlyChecked(cache: Cache, ask: SitePageAsk, revision: string): Promise<boolean> {
   return (await cache.match(pageKey(ask, revision, "checked")).catch(() => undefined)) !== undefined;
 }
 
@@ -235,7 +246,7 @@ async function askSitePage(ask: SitePageAsk, convexOrigin: string, ctx: Executio
   const cache = cacheOrNull();
   const { address, kind, memberParts, revision } = page;
   if (cache !== null && page.cacheable && revision !== null) {
-    const copy = crypto.randomUUID();
+    const copy = await copyName(ask, revision, memberParts, address);
     const kept = new Response(address, {
       headers: {
         "Content-Type": "application/json",
@@ -279,7 +290,9 @@ export async function readSitePage(
       if (await stillStands(ask, convexOrigin, revision, answer.kind)) {
         await markChecked(cache, ask, revision);
         // What the page names besides itself (a list, a linked share, its look) is judged again behind this visit.
-        ctx.waitUntil(askSitePage(ask, convexOrigin, ctx).then(() => undefined, () => undefined));
+        // If that fails, this copy is not served again: the next visit waits for the whole answer.
+        const drop = () => cache.delete(pageKey(ask, revision)).then(() => undefined, () => undefined);
+        ctx.waitUntil(askSitePage(ask, convexOrigin, ctx).then((made) => (made === null ? drop() : undefined), drop));
         return answer;
       }
     }

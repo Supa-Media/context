@@ -22,7 +22,8 @@ import type { RouteDecision } from "./route";
 import { SITE_MISSING_HTML, isAppFile, siteRoute, websitePath, type SiteBinding } from "./site";
 import { withPageAhead } from "./pageAhead";
 import { isSitePictureRequest, sitePictureResponse } from "./sitePictures";
-import { isSitePageRequest, SITE_REVISION_PATH, sitePageResponse, siteRevision, siteRevisionResponse, type SitePageAsk } from "./sitePages";
+import { askPublishedCleanSite } from "./cleanUrls";
+import { isSitePageRequest, SITE_REVISION_PATH, sitePageResponse, siteRevisionResponse, type SitePageAsk } from "./sitePages";
 import { finishedPageResponse } from "./finishedPage";
 import { isPageFrameRequest, pageFrameResponse } from "./pageFrame";
 
@@ -190,7 +191,9 @@ function pageAsk(decision: RouteDecision, url: URL, binding: SiteBinding | null)
 
 async function finishedSitePage(request: Request, ask: SitePageAsk, convexOrigin: string | null, ctx: ExecutionContext): Promise<Response | null> {
   if (convexOrigin === null) return null;
-  const revision = await siteRevision(convexOrigin, ask.handle).catch(() => null);
+  // An address the app draws is known from the site's rows, so nothing waits for its page before the app is sent.
+  const { page, revision, designed } = await askPublishedCleanSite(ask.handle, ask.routePath, convexOrigin);
+  if (page !== "published" || !designed) return null;
   return await finishedPageResponse(request, ask, convexOrigin, ctx, revision, "own");
 }
 

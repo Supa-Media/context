@@ -317,7 +317,7 @@ async function respond(
 
       case "clean-site": {
         const origin = readOrigin(env.CONVEX_ORIGIN);
-        const { page, revision } = await checkPublishedCleanSite(decision.handle, decision.routePath, origin);
+        const { page, revision, designed } = await checkPublishedCleanSite(decision.handle, decision.routePath, origin);
         // Only a definite "no" is a 404; a check that could not be answered
         // serves the app, which decides for itself (`checkPublishedCleanSite`).
         // So does a path that may be a short link's name: `/@seyi/intake` is
@@ -327,7 +327,7 @@ async function respond(
           return notFoundResponse();
         }
         const ask = { handle: decision.handle, routePath: decision.routePath, legacySlug: shortLinkSlugIn(decision.routePath) };
-        const finished = page === "published" ? await finishedPageResponse(request, ask, origin, ctx, revision, "platform") : null;
+        const finished = page === "published" && designed ? await finishedPageResponse(request, ask, origin, ctx, revision, "platform") : null;
         if (finished !== null) return finished;
         const shell = await respond({ kind: "proxy", upstream: "expo", path: decision.path }, request, env, ctx);
         return withPageAhead(shell, ask);

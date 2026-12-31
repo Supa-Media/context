@@ -286,12 +286,14 @@ export type CleanSiteCheck = "published" | "missing" | "unknown";
 export interface CleanSiteStanding {
   page: CleanSiteCheck;
   revision: string | null;
+  /** The site's own design draws it, so it may be sent finished (`finishedPage.ts`). */
+  designed: boolean;
 }
 
-const UNKNOWN: CleanSiteStanding = { page: "unknown", revision: null };
+const UNKNOWN: CleanSiteStanding = { page: "unknown", revision: null, designed: false };
 
 /** One ask of the control plane; `unknown` when it could not answer (timeout, error, non-200). */
-async function askPublishedCleanSite(
+export async function askPublishedCleanSite(
   handle: string,
   routePath: string,
   convexOrigin: string,
@@ -304,9 +306,9 @@ async function askPublishedCleanSite(
       signal: AbortSignal.timeout(SITE_CHECK_TIMEOUT_MS),
     });
     if (!response.ok) return UNKNOWN;
-    const said = (await response.json()) as { page?: unknown; revision?: unknown } | null;
+    const said = (await response.json()) as { page?: unknown; revision?: unknown; designed?: unknown } | null;
     const revision = typeof said?.revision === "string" && said.revision.length <= 200 ? said.revision : null;
-    return said?.page === "published" || said?.page === "missing" ? { page: said.page, revision } : { ...UNKNOWN, revision };
+    return said?.page === "published" || said?.page === "missing" ? { page: said.page, revision, designed: said.designed === true } : { ...UNKNOWN, revision };
   } catch {
     return UNKNOWN;
   }
@@ -336,7 +338,7 @@ export async function checkPublishedCleanSite(
   routePath: string,
   convexOrigin: string | null,
 ): Promise<CleanSiteStanding> {
-  if (convexOrigin === null) return { page: "missing", revision: null };
+  if (convexOrigin === null) return { page: "missing", revision: null, designed: false };
   const first = await askPublishedCleanSite(handle, routePath, convexOrigin);
   if (first.page !== "unknown") return first;
   return await askPublishedCleanSite(handle, routePath, convexOrigin);

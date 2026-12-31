@@ -11,12 +11,13 @@
  * private note, a draft or a members-only page is never in an anonymous
  * answer, so it has no address here, whoever knows its name or its hash.
  *
- * A picture is kept under the site's revision like the page is
- * (`sitePages.ts`): a Publish or a restriction moves the revision, and the old
- * copy stops answering.
+ * A picture is kept under the name of the page's copy it came from
+ * (`sitePages.ts`), and found only through the copy the page has now: a page
+ * that loses a picture, by a Publish, a restriction or a deleted file, gets
+ * another copy, and the picture stops answering with the old one.
  */
 
-import { cacheOrNull, readSitePage, recentlyChecked, siteRevision, type SitePageAsk } from "./sitePages";
+import { cacheOrNull, readSitePage, siteRevision, type SitePageAsk } from "./sitePages";
 import type { SiteBinding } from "./site";
 import { shortLinkSlugIn } from "./cleanUrls";
 
@@ -28,7 +29,7 @@ const PICTURE_DATA = /data:image\/(png|jpeg|gif|webp);base64,([A-Za-z0-9+/]+=*)/
 const MIN_LINKED = 8_192;
 /** How long a browser may show its own copy. */
 const PICTURE_CACHE_SECONDS = 300;
-/** How long the edge keeps one, served only while its page was checked lately (`recentlyChecked`). */
+/** How long the edge keeps one, served only while its page still has it (`pictureKey`). */
 const PICTURE_KEPT_SECONDS = 86_400;
 
 export function isSitePictureRequest(url: URL): boolean {
@@ -108,10 +109,8 @@ function refusal(status: number): Response {
   return new Response(null, { status, headers: { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" } });
 }
 
-function pictureKey(ask: SitePageAsk, revision: string, hash: string): Request {
-  return new Request(
-    `https://site-picture.invalid/v1/${ask.handle}/${encodeURIComponent(revision)}/${encodeURIComponent(ask.routePath)}/${hash}`,
-  );
+function pictureKey(copy: string, hash: string): Request {
+  return new Request(`https://site-picture.invalid/v2/${copy}/${hash}`);
 }
 
 function picture(bytes: ArrayBuffer | ReadableStream | null, type: string): Response {
@@ -133,13 +132,13 @@ function bytesOf(base64: string): ArrayBuffer {
 }
 
 /** Keep a page's pictures at the edge, as their own addresses look for them. */
-export async function keepPictures(cache: Cache, ask: SitePageAsk, revision: string, pictures: PagePictures): Promise<void> {
+export async function keepPictures(cache: Cache, copy: string, pictures: PagePictures): Promise<void> {
   await Promise.all(
     [...pictures].map(([hash, { base64, type }]) => {
       const kept = new Response(bytesOf(base64), {
         headers: { "Content-Type": `image/${type}`, "Cache-Control": `public, max-age=${PICTURE_KEPT_SECONDS}` },
       });
-      return cache.put(pictureKey(ask, revision, hash), kept).catch(() => undefined);
+      return cache.put(pictureKey(copy, hash), kept).catch(() => undefined);
     }),
   );
 }
@@ -166,17 +165,17 @@ export async function sitePictureResponse(
   const cache = cacheOrNull();
   try {
     const revision = await siteRevision(convexOrigin, handle);
-    if (cache !== null && revision !== null && (await recentlyChecked(cache, ask, revision))) {
-      const hit = await cache.match(pictureKey(ask, revision, hash)).catch(() => undefined);
-      if (hit) return picture(hit.body, hit.headers.get("Content-Type") ?? "application/octet-stream");
-    }
     const page = await readSitePage(ask, convexOrigin, ctx, revision);
     if (page === null) return refusal(503);
+    if (cache !== null && page.copy !== null) {
+      const hit = await cache.match(pictureKey(page.copy, hash)).catch(() => undefined);
+      if (hit) return picture(hit.body, hit.headers.get("Content-Type") ?? "application/octet-stream");
+    }
     const address = JSON.parse(await page.read()) as Record<string, unknown>;
     const found = address.kind === "page" ? (await picturesIn(address)).get(hash) : undefined;
     if (found === undefined) return refusal(404);
-    if (cache !== null && page.keptUnder !== null) {
-      ctx.waitUntil(keepPictures(cache, ask, page.keptUnder, new Map([[hash, found]])));
+    if (cache !== null && page.copy !== null) {
+      ctx.waitUntil(keepPictures(cache, page.copy, new Map([[hash, found]])));
     }
     return picture(bytesOf(found.base64), `image/${found.type}`);
   } catch {

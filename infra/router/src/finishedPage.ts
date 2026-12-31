@@ -23,7 +23,8 @@
  * The page runs one small script of ours, allowed by its hash. It asks for the
  * site's revision while the page is on screen and loads the page again when it
  * moved, so a page taken back leaves an open tab too, and it has the pages
- * this one links to made ready. Nothing a site writes can run.
+ * this one links to made ready. On context.lc a second notes where the visitor
+ * first came from. Nothing a site writes can run.
  */
 
 import { cleanSitePath } from "@context/shared/src/cleanUrls.cjs";
@@ -37,6 +38,7 @@ import { designedPageHtml, sitePathOf } from "@context/shared/src/siteDesign/pag
 import { emojiFaviconHref, pageFavicon, pageIcon } from "@context/shared/src/siteDesign/pageIcons";
 import { SITE_SCOPE_CLASS } from "@context/shared/src/siteDesign/template";
 import type { ResolvedWebsitePage } from "@context/shared/src/websiteContract";
+import { FIRST_TOUCH_SCRIPT } from "./publicFirstTouch";
 import { cacheOrNull, readSitePage, SITE_REVISION_HEADER, SITE_REVISION_PATH, type SitePageAsk } from "./sitePages";
 import { keepPictures, linkedAddress } from "./sitePictures";
 
@@ -92,12 +94,15 @@ fetch(p,{method:"HEAD",cache:"no-store"}).catch(function(){}).then(step);
 });
 })();`;
 
-let scriptHash: Promise<string> | null = null;
-function scriptSource(): Promise<string> {
-  scriptHash ??= crypto.subtle
-    .digest("SHA-256", new TextEncoder().encode(PAGE_SCRIPT))
-    .then((digest) => `'sha256-${btoa(String.fromCharCode(...new Uint8Array(digest)))}'`);
-  return scriptHash;
+let scriptHashes: Promise<string[]> | null = null;
+function scriptSources(): Promise<string[]> {
+  scriptHashes ??= Promise.all(
+    [PAGE_SCRIPT, FIRST_TOUCH_SCRIPT].map(async (script) => {
+      const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(script));
+      return `'sha256-${btoa(String.fromCharCode(...new Uint8Array(digest)))}'`;
+    }),
+  );
+  return scriptHashes;
 }
 
 /** The address a page of this site has on this host. */
@@ -159,33 +164,40 @@ export function finishedHtml(view: Page, ask: SitePageAsk, revision: string, hos
     "@media (prefers-color-scheme:dark){html,body{background:#100F0E;color-scheme:dark}::selection{background:rgba(138,155,242,.32);color:#EDE8E0}}</style>",
     // `</` cannot stand in a stylesheet's text: the only thing it could do is end this element.
     `<style>${css.replace(/<\//g, "<\\/")}</style>`,
-    `</head><body><div class="${SITE_SCOPE_CLASS}">`,
+    // Where somebody who signs up later first came from, as every page of ours on this host notes it (`publicFirstTouch.ts`).
+    host === "platform" ? `<script data-cfasync="false">${FIRST_TOUCH_SCRIPT}</script>` : "",
+    // `email_off`: Cloudflare would otherwise swap each email address for a script this page does not allow.
+    `</head><body><!--email_off--><div class="${SITE_SCOPE_CLASS}">`,
     withSiteLinks(drawn, view.routePath, hrefOn(host, ask.handle)),
-    `</div><script>${PAGE_SCRIPT}</script></body></html>`,
+    `</div><!--/email_off--><script data-cfasync="false">${PAGE_SCRIPT}</script></body></html>`,
   ].join("");
 }
 
 async function documentOf(html: string, revision: string, host: SiteHost, head: boolean): Promise<Response> {
+  const policy = [
+    "default-src 'none'",
+    `script-src ${(await scriptSources()).join(" ")}`,
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    "font-src 'self' https://fonts.gstatic.com",
+    "img-src 'self' data:",
+    "connect-src 'self'",
+    "frame-src https://open.spotify.com",
+    "base-uri 'none'",
+    "form-action 'none'",
+    ...(host === "platform" ? ["frame-ancestors 'self'"] : []),
+  ].join("; ");
   return new Response(head ? null : html, {
     headers: {
       "Content-Type": "text/html; charset=utf-8",
-      // A browser's own copy would outlive a restriction, and nothing on the way may rewrite the page (its script runs by hash).
-      "Cache-Control": "no-store, no-transform",
+      // A browser's own copy would outlive a restriction.
+      "Cache-Control": "no-store",
       // The app's service worker holds one document, the app, to start offline with (`sw.js`). A cache may not hold
       // a response with this, so a page is never kept in the app's place, by a worker of any age.
       Vary: "*",
-      "Content-Security-Policy": [
-        "default-src 'none'",
-        `script-src ${await scriptSource()}`,
-        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-        "font-src 'self' https://fonts.gstatic.com",
-        "img-src 'self' data:",
-        "connect-src 'self'",
-        "frame-src https://open.spotify.com",
-        "base-uri 'none'",
-        "form-action 'none'",
-        ...(host === "platform" ? ["frame-ancestors 'self'"] : []),
-      ].join("; "),
+      "Content-Security-Policy": policy,
+      // The same again: the app's own would be added in its place and report every one of these pages (`securityHeaders.ts`).
+      "Content-Security-Policy-Report-Only": policy,
+      "X-Robots-Tag": "noindex, nofollow, noarchive, nosnippet",
       "Referrer-Policy": "no-referrer",
       "X-Content-Type-Options": "nosniff",
       [SITE_REVISION_HEADER]: encodeURIComponent(revision),
@@ -214,6 +226,8 @@ export async function finishedPageResponse(
   return done === null ? null : await documentOf(done.html, done.revision, host, request.method === "HEAD");
 }
 
+const keptText = (text: string) => new Response(text, { headers: { "Cache-Control": `public, max-age=${HTML_KEPT_SECONDS}` } });
+
 async function finish(
   ask: SitePageAsk,
   convexOrigin: string,
@@ -221,25 +235,29 @@ async function finish(
   revision: string,
   host: SiteHost,
 ): Promise<{ html: string; revision: string } | null> {
+  const cache = cacheOrNull();
+  const site = `${host}/${ask.handle}`;
+  // A page the app draws is known as one for the rest of this revision, so its later visits wait for nothing here.
+  const appDraws = (under: string) =>
+    new Request(`https://site-html.invalid/${HTML_FORMAT}-app/${site}/${encodeURIComponent(under)}/${encodeURIComponent(ask.routePath)}`);
+  const known = await cache?.match(appDraws(revision)).catch(() => undefined);
+  if (known) return null;
+  const leaveToApp = (under: string) => {
+    if (cache !== null) ctx.waitUntil(cache.put(appDraws(under), keptText("1")).catch(() => undefined));
+    return null;
+  };
   const page = await readSitePage(ask, convexOrigin, ctx, revision);
   if (page === null || page.kind !== "page" || page.keptUnder === null) return null;
-  if (host === "platform" && page.memberParts) return null;
   const { keptUnder } = page;
-  const cache = cacheOrNull();
+  if (host === "platform" && page.memberParts) return leaveToApp(keptUnder);
   const key = page.copy === null ? null : new Request(`https://site-html.invalid/${HTML_FORMAT}/${host}/${page.copy}`);
   const hit = key === null ? undefined : await cache?.match(key).catch(() => undefined);
-  if (hit) {
-    const html = await hit.text();
-    return html === "" ? null : { html, revision: keptUnder };
-  }
+  if (hit) return { html: await hit.text(), revision: keptUnder };
   const view = await linkedAddress(ask, await page.read(), (pictures) => {
-    if (cache !== null) ctx.waitUntil(keepPictures(cache, ask, keptUnder, pictures));
+    if (cache !== null && page.copy !== null) ctx.waitUntil(keepPictures(cache, page.copy, pictures));
   });
   const html = finishedHtml(view as unknown as Page, ask, keptUnder, host);
-  if (cache !== null && key !== null) {
-    // An empty copy says the app draws this one, so it is not worked out on every visit.
-    const kept = new Response(html ?? "", { headers: { "Cache-Control": `public, max-age=${HTML_KEPT_SECONDS}` } });
-    ctx.waitUntil(cache.put(key, kept).catch(() => undefined));
-  }
-  return html === null ? null : { html, revision: keptUnder };
+  if (html === null) return leaveToApp(keptUnder);
+  if (cache !== null && key !== null) ctx.waitUntil(cache.put(key, keptText(html)).catch(() => undefined));
+  return { html, revision: keptUnder };
 }

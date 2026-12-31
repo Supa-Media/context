@@ -43,7 +43,9 @@ export async function siteRevisionRouteHandler(ctx: ActionCtx, request: Request)
     ctx.runQuery(internal.functions.websites.websiteResolutionPlan, { handle, routePath, actorUserId: null }),
   ]);
   const page = plan.kind === "probe" || revision?.endsWith(":pending") ? "unknown" : plan.kind === "read" && plan.audience === "public" ? "published" : "missing";
-  return json({ revision, page });
+  // The site's own design would draw it, so the router can send it finished (`infra/router/src/finishedPage.ts`).
+  const designed = page === "published" && plan.kind === "read" && (plan.code === "html" || (plan.designNotes ?? []).some((note) => note.audience === "public"));
+  return json({ revision, page, ...(designed ? { designed } : {}) });
 }
 
 /**

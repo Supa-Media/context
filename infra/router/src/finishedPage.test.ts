@@ -9,6 +9,7 @@ import { createContext, runInContext } from "node:vm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import worker, { type Env } from "./index";
 import { PAGE_SCRIPT } from "./finishedPage";
+import { FIRST_TOUCH_SCRIPT } from "./publicFirstTouch";
 
 const ENV: Env = { EXPO_ORIGIN: "https://context.expo.app", CONVEX_ORIGIN: "https://convex.example", CLEAN_URLS: "on" };
 const CTX = { waitUntil: (promise: Promise<unknown>) => void promise, passThroughOnException: () => {} } as unknown as ExecutionContext;
@@ -30,6 +31,7 @@ const PAGE = {
 
 let revision: string;
 let standing: string;
+let designed: boolean;
 let answer: Record<string, unknown>;
 let checked: Record<string, unknown> | null;
 let asked: string[];
@@ -38,6 +40,7 @@ let stored: Map<string, Response>;
 beforeEach(() => {
   revision = "4:rel_1:scanned";
   standing = "published";
+  designed = true;
   answer = { cacheable: true, address: PAGE };
   checked = null;
   asked = [];
@@ -48,7 +51,7 @@ beforeEach(() => {
     const body = request.method === "POST" ? ((await request.json()) as { check?: boolean }) : {};
     asked.push(body.check === true ? `${pathname} check` : pathname);
     if (pathname === "/domain/resolve") return Response.json({ handle: "acme", homeSlug: null });
-    if (pathname === "/site/revision") return Response.json({ revision, page: standing });
+    if (pathname === "/site/revision") return Response.json({ revision, page: standing, ...(standing === "published" && designed ? { designed } : {}) });
     if (pathname === "/site/page" && body.check === true) return checked === null ? new Response("", { status: 500 }) : Response.json(checked);
     if (pathname === "/site/page") return Response.json({ revision, ...answer });
     return new Response(APP, { headers: { "Content-Type": "text/html" } });
@@ -122,22 +125,40 @@ describe("a public page with the site's own design", () => {
 
   it("may be held by no cache, the app's service worker included, and runs only our script", async () => {
     const response = await open(ABOUT);
-    expect(response.headers.get("Cache-Control")).toBe("no-store, no-transform");
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
     expect(response.headers.get("Vary")).toBe("*");
-    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(PAGE_SCRIPT));
-    const hash = `'sha256-${btoa(String.fromCharCode(...new Uint8Array(digest)))}'`;
+    expect(response.headers.get("X-Robots-Tag")).toContain("noindex");
+    const hash = (await Promise.all([PAGE_SCRIPT, FIRST_TOUCH_SCRIPT].map(async (script) => {
+      const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(script));
+      return `'sha256-${btoa(String.fromCharCode(...new Uint8Array(digest)))}'`;
+    }))).join(" ");
     const policy = response.headers.get("Content-Security-Policy")!;
     expect(policy).toContain("default-src 'none'");
     expect(policy).toContain(`script-src ${hash};`);
     expect(policy).toContain("frame-ancestors 'self'");
+    // Not the app's own, which would report every one of these pages.
+    expect(response.headers.get("Content-Security-Policy-Report-Only")).toBe(policy);
     const html = await response.text();
-    expect(html.match(/<script/g)).toHaveLength(1);
-    expect(html).toContain(`<script>${PAGE_SCRIPT}</script>`);
+    expect(html.match(/<script/g)).toHaveLength(2);
+    expect(html).toContain(`<script data-cfasync="false">${PAGE_SCRIPT}</script>`);
+    expect(html).toContain(`<script data-cfasync="false">${FIRST_TOUCH_SCRIPT}</script>`);
+    // A site's own host is nobody's way into Context, so nothing is noted there.
+    expect(await body(OWN)).not.toContain(FIRST_TOUCH_SCRIPT);
   });
 });
 
 describe("what the app still draws", () => {
   const app = async (url: string) => expect(await body(url)).toBe(APP);
+
+  it("a page no design draws, and an address with no public page, without waiting for the page", async () => {
+    designed = false;
+    await app(ABOUT);
+    await app(OWN);
+    designed = true;
+    standing = "missing";
+    await app(OWN);
+    expect(asked).not.toContain("/site/page");
+  });
 
   it("a page with the default look, a form, or parts its address chooses", async () => {
     answer = { cacheable: true, address: { ...PAGE, design: undefined } };
@@ -152,9 +173,11 @@ describe("what the app still draws", () => {
       await app(ABOUT);
       await app(OWN);
       // And that is remembered: the second visit does not work it out again.
+      // However long ago the page was last checked.
+      for (const key of [...stored.keys()]) if (key.includes("-checked/")) stored.delete(key);
       asked = [];
       await app(ABOUT);
-      expect(asked).not.toContain("/site/page");
+      expect(asked).toEqual(["/site/revision", "/acme/about"]);
     }
   });
 
@@ -222,6 +245,15 @@ describe("a page taken back", () => {
     expect((await open("https://context.lc/acme/about/us")).status).toBe(404);
   });
 
+  it("is not served a second time when only what it names changed and it could not be made again", async () => {
+    for (const key of [...stored.keys()]) if (key.includes("-checked/")) stored.delete(key);
+    checked = { revision, kind: "page" };
+    answer = { cacheable: true, address: { kind: "nonsense" } };
+    expect(await body(ABOUT)).toContain("We make things.");
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(await body(ABOUT)).toBe(APP);
+  });
+
   it("is gone within five minutes when no signal came: the live note is asked before the copy is served", async () => {
     for (const key of [...stored.keys()]) if (key.includes("-checked/")) stored.delete(key);
     checked = { revision, kind: "unavailable" };
@@ -236,7 +268,7 @@ it("nothing a site writes can close the stylesheet or run", async () => {
     template: '<script>alert(2)</script><p onclick="alert(3)">{ page.title }</p>{ content }',
   });
   const html = await body(ABOUT);
-  expect(html.match(/<script/gi)!.length).toBe(2);
+  expect(html.match(/<script/gi)!.length).toBe(3);
   expect(html).toContain("<\\/style><script>alert(1)<\\/script>");
   expect(html).not.toContain("alert(2)");
   expect(html).not.toContain("onclick");
