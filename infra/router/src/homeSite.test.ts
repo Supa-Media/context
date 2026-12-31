@@ -111,6 +111,10 @@ describe("the homepage's HTML", () => {
     expect(block).not.toContain("aria-hidden");
     expect(block).toContain("https://mcp.context.lc/mcp");
     expect(block).toContain("<code>orient</code>");
+    // Nobody can see these links, so Tab goes past every one of them.
+    const links = block.match(/<a [^>]*>/g) ?? [];
+    expect(links.length).toBeGreaterThan(10);
+    expect(links.filter((link) => !link.includes('tabindex="-1"'))).toEqual([]);
     expect(response.headers.get("ETag")).toBeNull();
     expect(response.headers.get("Cache-Control")).toBe("no-cache");
   });
