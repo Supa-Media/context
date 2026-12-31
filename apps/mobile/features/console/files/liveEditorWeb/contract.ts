@@ -251,6 +251,12 @@ export interface LiveEditorProps {
    */
   onScrollBy?: (delta: number) => void;
   /**
+   * Where this note's editor was scrolled to last time in this session (`pageReturnMemory.ts`, SUPA-527): read back
+   * when the editor mounts on the note and kept as it scrolls. Web only — the native half's scroller is the page
+   * scroller (`noteScroller`). Absent: nothing is kept or put back.
+   */
+  scrollMemory?: { read(): number; keep(y: number): void; release?(): void } | null;
+  /**
    * A link to another note was followed, and how.
    *
    * A click and a tap are `"foreground"` and go to the note; a ⌘-click and a

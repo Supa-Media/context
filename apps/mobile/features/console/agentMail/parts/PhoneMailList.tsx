@@ -1,6 +1,6 @@
 /** Mail as one of the phone's tabs: what waits on the reader, then their chats (the mocks approved on 2026-12-24 and 2026-12-27). Tex leads the chats, and leads what waits when it needs a yes. */
 
-import { useMemo, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, type ReactNode } from "react";
 import { FlatList, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFlagWhereConnected } from "../../../flags/useFlag";
@@ -83,6 +83,7 @@ export function PhoneMailList({
   onFind,
   onPin,
   quiet,
+  scroll = null,
 }: {
   list: Listed<ChatRow>;
   pins: readonly ChatRow[];
@@ -109,6 +110,8 @@ export function PhoneMailList({
   /** What holding a chat does to it. */
   onPin: (row: ChatRow, on: boolean, section?: string) => Promise<string | null>;
   quiet: QuietActs;
+  /** Where the list was scrolled to across a switch to Notes while the flag is on (SUPA-527); null off it. */
+  scroll?: { start: number; keep(y: number): void } | null;
 }) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
@@ -118,6 +121,31 @@ export function PhoneMailList({
   const fixesOn = useFlagWhereConnected("mobile.small-page-fixes");
   const read = fixesOn && mailRead(list, asks);
   const lines = useMemo(() => phoneMailLines({ asks: asks ?? [], waiting, tex, pins, rows: list.rows ?? [], read }), [asks, waiting, tex, pins, list.rows, read]);
+  // Back to where the list was scrolled to before the switch to Notes (SUPA-527); once it is put back, the next line
+  // of the list is no longer a first page.
+  const listRef = useRef<FlatList<Line>>(null);
+  // The handle can arrive after the first render and the rows after it: put the offset back when both are here,
+  // rather than lock it at zero on mount (SUPA-527).
+  const applied = useRef<{ start: number; keep(y: number): void } | null>(null);
+  const seek = useRef(0);
+  const restoring = useRef(false);
+  if (scroll !== applied.current) {
+    applied.current = scroll;
+    if (scroll !== null && scroll.start > 0) {
+      seek.current = scroll.start;
+      restoring.current = true;
+    } else {
+      restoring.current = false;
+    }
+  }
+  const loaded = lines.length > 0;
+  useEffect(() => {
+    const y = seek.current;
+    if (!loaded || y <= 0) return;
+    seek.current = 0;
+    restoring.current = false;
+    listRef.current?.scrollToOffset({ offset: y, animated: false });
+  }, [loaded, scroll]);
   const face = (parties: readonly MailParty[]) => <ChatFace parties={parties} size={FACE} ground={colors.ground} />;
 
   const { menuOf, foot } = useListActs({ pins, people, onPin, quiet, touch: true });
@@ -161,11 +189,18 @@ export function PhoneMailList({
   return (
     <View style={styles.root} testID="agent-mail-list">
       <FlatList
+        ref={listRef}
         data={ways === null ? lines : []}
         keyExtractor={(line) => line.key}
         renderItem={({ item }) => draw(item)}
         initialNumToRender={14}
         onEndReached={onMore}
+        scrollEventThrottle={64}
+        onScroll={(event) => {
+          // A scroll reported after the list unmounted (react-native-web's scroll-end timer) is not the reader's.
+          if (listRef.current === null) return;
+          if (!restoring.current) scroll?.keep(Math.max(0, event.nativeEvent.contentOffset.y));
+        }}
         contentContainerStyle={{ paddingTop: layout.phoneTopBar, paddingBottom: barRoomFor(insets.bottom) }}
         ListHeaderComponent={
           <PhoneTitle>Mail</PhoneTitle>

@@ -9,7 +9,7 @@ import { noteScrolled } from "../../phoneShell/noteLine";
  * `NoteEditor`'s render, at compact only; see the comment at the call site.
  */
 export function noteScroller(view: NoteView, flow: ReactNode) {
-  const { padding, scroller, styles, moving, settledAt, offset, pageView } = view;
+  const { padding, scroller, styles, moving, settledAt, offset, pageView, noteScroll, onNoteHeight, onNoteViewport } = view;
   /*
     The status bar's band is held back *outside* the scroller and our own
     chrome is paid inside it, which is the whole of `SurfacePadding` and
@@ -77,9 +77,11 @@ export function noteScroller(view: NoteView, flow: ReactNode) {
         */
         onScrollBeginDrag={() => {
           moving.current = true;
+          noteScroll?.release?.();
         }}
         onMomentumScrollBegin={() => {
           moving.current = true;
+          noteScroll?.release?.();
         }}
         onScrollEndDrag={() => {
           moving.current = false;
@@ -89,7 +91,21 @@ export function noteScroller(view: NoteView, flow: ReactNode) {
           moving.current = false;
           settledAt.current = Date.now();
         }}
+        /*
+          The ScrollView's own layout height, not the window height: the top safe-area band is paid by the wrapping
+          `ScreenViewport`, so this scroller is shorter than the window by `padding.viewport.top` and the largest
+          reachable offset is `contentHeight - layoutHeight`. The gate that restores a kept offset needs this number
+          to accept offsets in the bottom band.
+        */
+        onLayout={(event) => onNoteViewport?.(event.nativeEvent.layout.height)}
+        onContentSizeChange={(_width, height) => onNoteHeight?.(height)}
         onScroll={(event) => {
+          /*
+            A scroll reported after this scroller unmounted is not the reader's: on the web react-native-web's
+            scroll-end timer still calls `onScroll` with the detached node's offset (0), which would wipe the
+            offset kept for the return. The ref is null once the scroller is gone.
+          */
+          if (scroller.current === null) return;
           settledAt.current = Date.now();
           // Where `onScrollBy` adds its delta. Read defensively because the
           // web's forwarded scroll event carries a synthesised
@@ -100,6 +116,7 @@ export function noteScroller(view: NoteView, flow: ReactNode) {
             offset.current = y;
             view.onReadScroll?.(y);
             noteScrolled(y);
+            noteScroll?.keep(y);
           }
         }}
         scrollEventThrottle={16}
