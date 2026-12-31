@@ -17,10 +17,12 @@ import { findNotes } from "../src/tools/search.js";
 import { callTool } from "../src/tools/dispatch.js";
 import { fetchSearchQualityRoot, SearchQualityKeyObject } from "../src/search/qualityKeyObject.js";
 import { attachChangeReporters } from "../src/controlPlane/changeReporters.js";
+import { attachContextOpener, onceEach } from "../src/http/contextOpener.js";
 import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
 import { withServedTree } from "./servedTree.mjs";
 import { countSearchTiming } from "../src/observability/callCounts.js";
 import { deriveSearchQualityKey, searchMac, searchWhoOf } from "../src/search/quality.js";
+import { usagePersonKeyOf, USAGE_PERSON_INFO } from "../src/usage/person.js";
 
 function dataset() {
   const points = [];
@@ -180,6 +182,59 @@ test("a fan-out search writes one point per workspace, under each workspace's ow
   assert.equal(cp.calls.length, 0);
 });
 
+test("a context opened by name reports its search on the parent's surface and who", async () => {
+  for (const [surface, clientId, expectedSurface, expectedWho] of [
+    ["app", "context_console", "app", ""],
+    [undefined, "mcp_client_ai", "ai", "ai"],
+  ]) {
+    const ae = dataset();
+    const cp = fakeControlPlane();
+    const session = {
+      workspaceId: "ws_home",
+      workspaceSlug: "home",
+      workspaceKind: "personal",
+      role: "owner",
+      grantId: "grant_ai",
+      actorUserId: "user_1",
+      actorClientId: clientId,
+      grantScopes: ["context:read"],
+      workspaces: [{ workspaceId: "ws_ops", slug: "ops", kind: "shared", role: "member" }],
+    };
+    Object.defineProperty(session, "accessToken", { value: "fake-token" });
+    const parentStore = rowsOf(scannedStore(NOTES));
+    parentStore.actor = { workspaceId: "ws_home", grantId: "grant_ai", userId: "user_1", clientId };
+    if (surface !== undefined) parentStore.searchSurface = surface;
+    const targetStore = rowsOf(scannedStore({ "areas/renewal.md": "# Renewal\n\nThe renewal plan.\n" }));
+    const manifest = targetStore.treeManifest;
+    const facts = targetStore.treeFacts;
+    cp.readTreeManifest = async (_token, workspaceId, page, options) => {
+      assert.equal(workspaceId, "ws_ops");
+      return manifest(page, options);
+    };
+    cp.readTreeFacts = async (_token, workspaceId, request) => {
+      assert.equal(workspaceId, "ws_ops");
+      return facts(request);
+    };
+    attachContextOpener(parentStore, session, {
+      env: { CALL_COUNTS: ae },
+      controlPlane: cp,
+      origin: "https://example.test",
+      openOnce: onceEach(async () => targetStore),
+      pinnedName: "@context-lc",
+    });
+    const { store: opened } = await parentStore.openContext("@ops");
+    assert.equal(opened, targetStore);
+    const { rules, overrides } = rulesFor();
+    const found = await findNotes(opened, "private", rules, overrides, ASK, "");
+    assert.ok(found.hits.length >= 1);
+    assert.equal(ae.points.length, 1);
+    assert.deepEqual(ae.points[0].indexes, ["ws_ops"]);
+    assert.equal(ae.points[0].blobs[1], expectedSurface);
+    assert.equal(ae.points[0].blobs[3], expectedWho);
+    assert.equal(cp.calls.length, 0);
+  }
+});
+
 test("reading a note or fetching it writes no search telemetry point", async () => {
   const ae = dataset();
   const { store, controlPlane } = wired(rowsOf(scannedStore(NOTES)), "ws_home", { CALL_COUNTS: ae });
@@ -273,6 +328,30 @@ test("the key object makes one random root and keeps it, and refuses anything bu
   assert.notEqual(other, first, "a new object makes a new random root");
   const object = new SearchQualityKeyObject({ storage: { get: async () => undefined, put: async () => {} } });
   assert.equal((await object.fetch(new Request("https://x.invalid/", { method: "GET" }))).status, 405);
+});
+
+test("usagePersonKeyOf derives once per env, and a failed ask is asked again", async () => {
+  const ns = keyNamespace();
+  const env = { SEARCH_QUALITY_KEY: ns, GATEWAY_SECRET: "a-gateway-secret-convex-also-holds" };
+  const key = await usagePersonKeyOf(env);
+  assert.ok(key, "a key");
+  assert.equal(await usagePersonKeyOf(env), key, "derived once per env");
+  assert.equal(ns.asks, 1, "one ask for the env");
+  const root = ns.data.get("root");
+  const expected = await deriveSearchQualityKey(root, USAGE_PERSON_INFO);
+  const sign = async (k) => [...new Uint8Array(await crypto.subtle.sign("HMAC", k, new TextEncoder().encode("x")))].join(",");
+  assert.equal(await sign(key), await sign(expected), "derived under the usage person info");
+  const defaultInfo = await deriveSearchQualityKey(root);
+  assert.notEqual(await sign(key), await sign(defaultInfo), "not the search-quality key");
+  const fromSecret = await deriveSearchQualityKey(env.GATEWAY_SECRET, USAGE_PERSON_INFO);
+  assert.notEqual(await sign(key), await sign(fromSecret), "never from GATEWAY_SECRET");
+
+  const down = keyNamespace({ fail: true });
+  const downEnv = { SEARCH_QUALITY_KEY: down };
+  assert.equal(await usagePersonKeyOf(downEnv), null, "unreachable: no key");
+  assert.equal(await usagePersonKeyOf(downEnv), null);
+  assert.equal(down.asks, 2, "a failure is not remembered");
+  assert.equal(await usagePersonKeyOf({}), null, "no binding: no key");
 });
 
 test("the key is HKDF under the caller's info, and GATEWAY_SECRET is never a root", async () => {

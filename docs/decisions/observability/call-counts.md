@@ -25,7 +25,7 @@ gets one point per call, from `apps/mcp/src/observability/callCounts.js`:
 
 - **The gateway writes one `search` point for every search it answers** (SUPA-93, 2026-12-31), one per workspace
   searched: its index is the workspace id, `blob1` `search`, `blob2` the surface (`ai` or `app`), `blob3` which index
-  answered (`fast`, `index`, `scan`, `none`, `failed`), `blob4` `who` (`ai`, `tex`, or blank for the app), `blob5` the
+  answered (`fast`, `index`, `scan`), `blob4` `who` (`ai`, `tex`, or blank for the app), `blob5` the
   refresh outcome (`none`, `listed`, `rechecked`, `found`, `failed`, or blank), and doubles `[1, ms, found,
   touched, removed, pending, truncated, pages, objects]`. It never holds the query, a path, a title, a snippet or a
   searcher's id. This replaced the Worker's post of search timing and quality to Convex.

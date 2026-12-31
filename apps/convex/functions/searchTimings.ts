@@ -8,6 +8,12 @@
  * row here and the admin console's Search tab reads them
  * (`lib/adminFns/searchReport.ts`).
  *
+ * Since 2026-12-31 (SUPA-93) the current gateway posts neither
+ * `/gateway/search-timing` nor `/gateway/search-open`: its search timing is an
+ * Analytics Engine point (`observability/callCounts.js`) and it writes no rows
+ * here. The routes and mutations stay temporarily for older gateways and older
+ * app builds still in the wild.
+ *
  * Four surfaces, because "how long did search take" has more than one honest
  * answer:
  *
@@ -26,8 +32,8 @@
  *
  * PAIRING IS SHORT-LIVED. The app pairs its own search with its open by row id,
  * on the device (`features/console/files/searchOpenReport.ts`), so an app row
- * never holds an actor. A gateway search pairs with a later open or search by
- * an HMAC the gateway computed under a key Convex does not hold, and that
+ * never holds an actor. An older gateway's search pairs with a later open or
+ * search by an HMAC the gateway computed under a key Convex does not hold, and that
  * pairing data (`actor`, `hits`) lives only `SEARCH_PAIR_RETENTION_MS` past the
  * search: the sweep clears it, paging until nothing is left.
  *

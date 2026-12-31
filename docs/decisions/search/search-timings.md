@@ -25,7 +25,8 @@ between the two is the network and Convex's own scheduling. `ai` is an AI
 client's search timed in the gateway, where the clock only moves on I/O (see
 the header of `trace.js`), which for a search is nearly all of it. The admin
 console's Search tab shows `screen`, `app` (with `page`) and `ai` side by side
-and never adds them together, because one app search writes two rows.
+and never adds them together; an older app build writes both a `screen` row and
+an `app` or `page` row for one search.
 
 **A timing must never be how a search fails.** Every write is behind the
 answer and swallowed on failure: the control plane catches its own mutation,
@@ -47,15 +48,22 @@ covers the control plane's remaining rows.
 
 **The gateway's timing now goes to Analytics Engine (SUPA-93, 2026-12-31).**
 The gateway no longer posts to `/gateway/search-timing` or `/gateway/search-open`
-on Convex. Each search it answers writes one `search` point to the call counts'
-Analytics Engine dataset (`context_calls`; `observability/callCounts.js`): the
-workspace id, the surface, which index answered, who searched (`ai`, `tex` or
-blank for the app), the refresh outcome and its listing counts. No query, path,
-title, snippet, searcher MAC or hit MAC crosses, and the write is synchronous
-with no subrequest. The gateway trace line (`search/trace.js`) stays the
-detailed log. `searchTimings` still holds rows written by other surfaces and
-its `ai` view gets no new gateway rows; the Convex routes stay temporarily for
-older gateways during deploy until a follow-up removes them.
+on Convex. Each workspace a search it answers searches writes one `search` point
+to the call counts' Analytics Engine dataset (`context_calls`;
+`observability/callCounts.js`): the workspace id, the surface, which index
+answered, who searched (`ai`, `tex` or blank for the app), the refresh outcome
+and its listing counts. No query, path, title, snippet, searcher MAC or hit MAC
+crosses, and the write is synchronous with no subrequest. The gateway trace line
+(`search/trace.js`) stays the detailed log. `searchTimings` gets no new gateway
+rows: the `ai` view (surface `ai`) and the `app` view (surfaces `app` and
+`page`, including the gateway's `/app/search` rows) both stop receiving them.
+The remaining `screen` rows come from the device; at this head no in-repo app
+code writes `searchTimings` (`filesFns/search.ts` and the `reportScreen`,
+`reportOpen` and `reportAgain` mutations have no caller outside tests and
+`searchOpenReport.ts`), so every admin view drains as the 30-day retention
+sweeps run. Only older app builds still in the wild can add rows. The Convex
+routes stay temporarily for older gateways during deploy until a follow-up
+removes them.
 
 What reversing it costs: search speed goes back to being guessed at. The test
 that fails is `apps/convex/__tests__/searchTimings.test.ts`, and on the gateway
