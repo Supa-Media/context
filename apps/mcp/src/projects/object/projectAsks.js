@@ -5,7 +5,7 @@
  */
 
 import { lifecycleRequest, queuedStep } from "./ownSteps.js";
-import { shortWords } from "../../workspaceStore/shortWords.js";
+import { shortWords } from "../../../../../packages/shared/src/plainWords.cjs";
 
 /** The thread of a person's ask to accept a finished project, as `assignee` is the one of a project given to them. */
 export const FINISHED = "finished";

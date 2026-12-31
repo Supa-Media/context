@@ -36,8 +36,7 @@
 
 import { isFinished } from "../../lists/finishedStatus.js";
 import { foldStatus } from "../../lists/statuses.js";
-import { namesIn } from "../../workspaceStore/lineNames.js";
-import { shortWords } from "../../workspaceStore/shortWords.js";
+import { namesIn, shortWords } from "../../../../../packages/shared/src/plainWords.cjs";
 import { HELD_UNTIL } from "../../orient/heldWork.js";
 import { PROJECT_ZONE, isResting, nextStepAfter, parseDue, projectSteps } from "./projectSteps.js";
 

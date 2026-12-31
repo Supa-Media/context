@@ -14,8 +14,7 @@
  * Nothing waits on this but the asker's own look. What it keeps: note ids, names, the status word and the time.
  */
 
-import { shortWords } from "../../workspaceStore/shortWords.js";
-import { namesIn } from "../../workspaceStore/lineNames.js";
+import { namesIn, shortWords } from "../../../../../packages/shared/src/plainWords.cjs";
 import { isFinished } from "./ownedProjects.js";
 import { FINISHED, prepareFinishes } from "./projectAsks.js";
 import { botNamed, reachedPerson } from "./projectHandoff.js";

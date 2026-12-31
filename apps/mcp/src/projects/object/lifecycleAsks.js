@@ -50,28 +50,26 @@
 import areaBots from "../../../../../packages/shared/src/areaBots.cjs";
 import mailRoles from "../../../../../packages/shared/src/mailRoles.cjs";
 import botFolders from "../../../../../packages/shared/src/botFolders.cjs";
-import { parseCsvRecords } from "../../../../../packages/shared/src/sheetCsv.cjs";
-import { isCantLifecycleState, isHistoricalBrief, normalizeLifecycleState, splitLifecycleApprovers } from "../../../../../packages/shared/src/lifecycleCells.cjs";
-import { DEFAULT_PROJECT_ROOTS, projectPlace } from "../projectPaths.js";
-import { graphAsks, graphStep } from "../graphSteps.js";
+import { plainName, sameName, shortWords } from "../../../../../packages/shared/src/plainWords.cjs";
+import { closed, currentSteps, isFailedVerification, isLifecycleSheetPath, LIFECYCLE_FILE, lifecycleSteps, namesIn, projectOfLifecycle, responsibleOwner, unblockNote, waitsOn } from "../../../../../packages/projects/rules/lifecycleSteps.js";
+import { DEFAULT_PROJECT_ROOTS } from "../../../../../packages/projects/rules/projectPlace.js";
 import { positionHolderBot } from "../../workspaceStore/positionRoutines.js";
 import { isFinished, assigneeOf } from "./ownedProjects.js";
-import { runsSeatCheck, seatStepNote, seatStepPrompt } from "../seatSteps.js";
 import { propsOf } from "../../workspaceStore/commentReach.js";
-import { personNamed, plainName, sameName } from "../../workspaceStore/personNamed.js";
+import { personNamed } from "../../workspaceStore/personNamed.js";
 import { delegateOfPrincipal } from "../../workspaceStore/principals.js";
 import { keepOwnSteps, STEP_REQUESTS, stepInteraction } from "./ownSteps.js";
 import { parseDue } from "../../workspaceStore/dueWords.js";
 import { ASKS_BY_SHEET } from "./projectSteps.js";
 import { obligationId } from "../../workspaceStore/obligations.js";
-import { shortWords } from "../../workspaceStore/shortWords.js";
 import { relayLine, RELAY_THREAD } from "../../workspaceStore/darkRelay.js";
 
 const { mailJoinName } = areaBots;
 const { cardMailName } = botFolders;
 const { holderOfArea } = mailRoles;
 
-export const LIFECYCLE_FILE = "lifecycle.csv";
+// How a sheet reads, which the rest of this folder takes from here.
+export { currentSteps, isFailedVerification, LIFECYCLE_FILE, lifecycleSteps, plainName, projectOfLifecycle, unblockNote, waitsOn };
 /** The queue's thread key prefix for a step's row (`botInbox.js` exempts these from its age and size limits). */
 export const LIFECYCLE_THREAD = "lifecycle:";
 
@@ -85,182 +83,8 @@ export function lifecycleProjectParked(facts, path) {
 
 /** Sheets one sweep hands over at most. */
 export const STALE_PER_SWEEP = 10;
-/** Steps one sheet is read for at most. */
-const MAX_STEPS = 60;
 import { SCHEMA, addNoteColumns } from "./lifecycleAskSchema.js";
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
-const closed = (step) => step.state === "done" || step.state === "skipped" || step.state === "historical";
-export const isFailedVerification = (step) => step.type === "verification" && step.state === "failed";
-const responsibleOwner = (step) => isFailedVerification(step) && step.builder ? step.builder : step.owner;
-/** On hold on purpose (`parked`): asks nobody and holds the steps after it. */
-const parked = (step) => step.state === "parked";
-export { plainName };
-const namesIn = (cell) => String(cell ?? "").split(";").map((each) => each.trim()).filter((each) => each !== "");
-const headOf = (cells) => cells.map((cell) => String(cell).trim().toLowerCase().replace(/:[a-z]+$/, ""));
-const escape = (words) => words.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
-/**
- * The steps a lifecycle.csv holds, as the app reads them (`lifecycle.ts` `parseLifecycle`): `[{id, step, type, owner,
- * builder, approvers, fyi, selfReview, approved, state, due, at}]`, rows with no id or step left out.
- */
-export function lifecycleSteps(text, builder = "builder", position = slug => "position:" + slug) {
-  const { records } = parseCsvRecords(String(text ?? ""));
-  if (records.length === 0) return [];
-  const head = headOf(records[0].cells);
-  const col = (cells, name) => {
-    const at = head.indexOf(name);
-    return at < 0 ? "" : String(cells[at] ?? "").trim();
-  };
-  const graph = head.includes("assignee") && head.includes("depends_on");
-  const steps = [];
-  for (const { cells } of records.slice(1)) {
-    const id = col(cells, "id");
-    const step = col(cells, "step");
-    if (id === "" || step === "") continue;
-    const state = normalizeLifecycleState(col(cells, "state"));
-    const { approvers, fyi, selfReview } = splitLifecycleApprovers(col(cells, "approvers"), col(cells, "fyi"));
-    const link = col(cells, "link");
-    const listed = namesIn(col(cells, "approved"));
-    steps.push({
-      id,
-      step,
-      type: col(cells, "type").toLowerCase() === "verification" ? "verification" : "blocking",
-      owner: col(cells, "owner"),
-      builder: col(cells, "builder"),
-      approvers,
-      fyi,
-      selfReview,
-      link,
-      // An approval carries its time and thread after the name ("Urkel (9:08 PM ET, t_xjp3)"); an older copy says
-      // "X approved" in `link`.
-      approved: state === "historical" ? [] : approvers.filter((who) => listed.some((each) => sameName(each, who)) || new RegExp(`${escape(plainName(who))}\\s+approved`, "i").test(link)),
-      state,
-      ...(isCantLifecycleState(col(cells, "state")) ? { cant: true } : {}),
-      due: col(cells, "due"),
-      at: col(cells, "at"),
-      doneWhen: col(cells, "done when"),
-      prompt: seatStepPrompt(col(cells, "type")) ?? col(cells, "prompt"),
-      waitingOn: col(cells, "waiting_on"),
-      ...(graph ? graphStep(name => col(cells, name), builder, position) : {}),
-    });
-    if (steps.length >= MAX_STEPS) break;
-  }
-  return steps.map((step) => step.state === "historical" && !isHistoricalBrief(step, steps) ? { ...step, state: "waiting" } : step);
-}
-
-/**
- * A pinned step's unblock note (`describe`): `{waitsOn, action, doneWhen, blocked}`. What it waits on is the owner doing
- * the step, or for an approver their approval; the action comes from its `prompt`, with the sheet edit that clears it.
- */
-export function unblockNote({ step, stepName, owner, state, doneWhen, prompt }, roles = [], via = []) {
-  const ownerName = plainName(owner) || "its owner";
-  const blocked = state === "blocked";
-  const approver = !roles.includes("owner") && roles.includes("approve");
-  const who = via.length > 0 ? via.join(" and ") : null;
-  if (prompt?.startsWith("Resolve blocker: ") || prompt?.startsWith("Project step: ")) {
-    const action = blocked ? prompt : (state === "failed" ? "Fix the failed result. " : "") + prompt.slice(14) + " Record evidence and update state.";
-    return { waitsOn: ownerName + " for " + quotedStep(stepName), action, blocked: blocked || state === "failed", doneWhen: shortWords(doneWhen) };
-  }
-  if (roles.includes("owner") && runsSeatCheck(prompt)) return seatStepNote({ step, stepName: quotedStep(stepName), ownerName, state, doneWhen: shortWords(doneWhen) });
-  if (state === "failed" && roles.includes("owner")) {
-    return {
-      waitsOn: `${ownerName} to fix ${quotedStep(stepName)}`,
-      action: `fix what failed, rerun the check (the builder's own review subagent, on production or a preview), and record the result in the ${step} row with by, at and link`,
-      doneWhen: shortWords(doneWhen),
-      blocked: true,
-    };
-  }
-  if (roles.includes("cant")) {
-    const action = `read why in the ${step} row, then set its owner to whoever should do it, or change what it asks, and its state back to active`;
-    return { waitsOn: `you, as ${ownerName} can't do ${quotedStep(stepName)}`, action, doneWhen: shortWords(doneWhen), blocked: false };
-  }
-  if (roles.includes("waiting")) {
-    return {
-      waitsOn: `${who ?? "you"} for ${ownerName}'s step ${quotedStep(stepName)}`,
-      action: "do what it needs, then clear waiting_on in the sheet so the step returns to its owner",
-      doneWhen: shortWords(doneWhen),
-      blocked,
-    };
-  }
-  if (approver) {
-    return {
-      waitsOn: `${who ?? "your"}${who ? "'s" : ""} approval of ${quotedStep(stepName)}`,
-      action: who ? `get ${who}'s yes in their own words, then add their name to its approved column` : "approve it by adding your name to its approved column",
-      doneWhen: shortWords(doneWhen),
-      blocked,
-    };
-  }
-  const todo = shortWords(prompt);
-  const clear = `set ${step} to done in the sheet with by, at and the link`;
-  return {
-    waitsOn: `${ownerName} to ${blocked ? "unblock" : "do"} ${quotedStep(stepName)}`,
-    action: todo === "" ? clear : `${todo.replace(/[.\s]+$/, "")}; then ${clear}`,
-    doneWhen: shortWords(doneWhen),
-    blocked,
-  };
-}
-const quotedStep = (name) => `"${String(name ?? "")}"`;
-
-/**
- * The steps open now (`lifecycle.ts` `currentSteps`): the first not closed, and its verification neighbours. A parked
- * step holds everything after it: none when the first open step is parked, and a verification run stops at one.
- */
-export function currentSteps(steps) {
-  if (steps[0]?.assignee) return graphAsks(steps);
-  const first = steps.findIndex((step) => !closed(step));
-  if (first < 0 || parked(steps[first])) return [];
-  if (steps[first].type !== "verification") return [steps[first]];
-  const run = [];
-  for (const step of steps.slice(first)) {
-    if (step.type !== "verification" || parked(step)) break;
-    if (!closed(step)) run.push(step);
-  }
-  return run;
-}
-
-/**
- * Who an open step waits on: `[{name, role}]`, the owner, then each approver not yet approved. With `ownerOnlyWhenBlocked`
- * a `blocked` step waits on its owner alone: nobody approves work that is not moving (Urkel, t_3li1).
- */
-export function waitsOn(step, { ownerOnlyWhenBlocked = false } = {}) {
-  const out = [];
-  // A step may name several owners, separated by ";" as approvers are ("Steve Jobs (scope); Urkel (screens)").
-  for (const who of namesIn(responsibleOwner(step))) {
-    if (plainName(who) !== "") out.push({ name: plainName(who), role: "owner" });
-  }
-  if (isFailedVerification(step) || (ownerOnlyWhenBlocked && step.state === "blocked")) return out;
-  for (const who of step.approvers) {
-    if (step.approved.includes(who) || plainName(who) === "") continue;
-    out.push({ name: plainName(who), role: "approve" });
-  }
-  return out;
-}
-
-/**
- * The project a lifecycle sheet is for, `{project, path}`, or null: `<project folder>/lifecycle.csv` beside the folder's
- * front note, or `<name>.lifecycle.csv` beside a one-note project. A folder's shared `projects/lifecycle.csv` is a
- * template, never a project's, as are sheets under `archive/` or a `_` folder.
- */
-const isLifecycleSheetPath = (path) => path.endsWith(`/${LIFECYCLE_FILE}`) || path.endsWith(`.${LIFECYCLE_FILE}`);
-
-export function projectOfLifecycle(path, roots = DEFAULT_PROJECT_ROOTS) {
-  if (typeof path !== "string" || path.toLowerCase().startsWith("archive/")) return null;
-  const slash = path.lastIndexOf("/");
-  const folder = slash < 0 ? "" : path.slice(0, slash);
-  const name = path.slice(slash + 1);
-  if (name === LIFECYCLE_FILE) {
-    if (folder === "") return null;
-    const place = projectPlace(`${folder}/about.md`, roots);
-    return place !== null && place.kind !== "note" ? { project: folder.split("/").pop(), path } : null;
-  }
-  if (name.endsWith(`.${LIFECYCLE_FILE}`)) {
-    const note = `${path.slice(0, -(LIFECYCLE_FILE.length + 1))}.md`;
-    const place = projectPlace(note, roots);
-    return place !== null && place.kind === "note" ? { project: name.slice(0, -(LIFECYCLE_FILE.length + 1)), path } : null;
-  }
-  return null;
-}
-
 /**
  * `{saved, stale, describe, unknown}` over the object's SQL.
  *

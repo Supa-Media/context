@@ -5,7 +5,7 @@ right? thats the goal", then "maybe each step can be 'subagent approval step' an
 individual bots ... but if it fails the main agent can fix and rerun". A project used to stop at every step another bot
 had to approve, for as long as that bot was busy, paused or out of money.
 
-- **The step names a seat** (`apps/mcp/src/projects/seatSteps.js`). In a project's `lifecycle.csv` a row whose `type` is
+- **The step names a seat** (`packages/projects/rules/seatSteps.js`). In a project's `lifecycle.csv` a row whose `type` is
   `subagent approval` has a `seat` cell: the folder name of a position in `organization/positions/`. Its owner is the bot
   that has the project. Context no longer writes approvers of its own into a new project's sheet.
 - **One action runs it** (`packages/projects/seatCheck.js`, write action `seat_check`). `start` takes one exact
