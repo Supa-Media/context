@@ -60,3 +60,34 @@ export const botKey = modelAccount("key");
 export const botEnvironmentStatus = modelAccount("environment-status");
 export const botEnvironmentDisconnect = modelAccount("environment-disconnect");
 export const botEnvironmentOpenRouterShare = modelAccount("environment-openrouter-share");
+
+/**
+ * Mail topics put aside for the reader alone, on the app's `/files/mail` and in `manage mail_pins`. The app names them by
+ * their ids, up to 50 together; an agent names one by its note and its short id. Only `later` takes a time, in milliseconds.
+ */
+function mailAside(op) {
+  const timed = op === "later";
+  const until = (at) => {
+    if (timed ? !Number.isSafeInteger(at) : at !== undefined) throw new TypeError("Expected a time in milliseconds for later only");
+    return timed ? at : op === "archive" ? "reply" : null;
+  };
+  const request = ({ threads, until: at, shown }) => {
+    if (!Array.isArray(threads) || threads.length === 0 || !threads.every(named)) throw new TypeError("Expected the topics' ids");
+    return { later: { threads: [...threads], until: until(at), ...(shown === undefined ? {} : { shown: [...shown] }) } };
+  };
+  return {
+    id: "mail." + op, path: "/files/mail", action: op,
+    agent: { family: "manage", name: "mail_pins", tool: "mail_pins" },
+    request,
+    call: (send, input) => send(request(input)),
+    mcp: ({ note, thread, until: at }) => {
+      if (!named(note) || !named(thread)) throw new TypeError("Expected a note and a thread");
+      const when = until(at);
+      return { name: "manage", arguments: { action: "mail_pins", args: { op, note, thread, ...(timed ? { until: new Date(when).toISOString() } : {}) } } };
+    },
+  };
+}
+
+export const mailLater = mailAside("later");
+export const mailArchive = mailAside("archive");
+export const mailBringBack = mailAside("bring_back");

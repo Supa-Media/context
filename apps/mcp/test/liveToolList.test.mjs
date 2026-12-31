@@ -132,6 +132,8 @@ test("the full list stays compact", () => {
   // unlisted and refused to clients but defined so its arguments are checked: the list stood at 20,788.
   // SUPA-228 adds 314 characters for project_authority in preview. Keep the
   // existing budget for the default list and bound the opt-in addition.
+  // Raised to 23,200 on 2026-12-30 for mail_pins' later, archive and bring_back with their `until` (Dev2: any open topic
+  // can be put aside): the list stood at 23,122.
   const definitions = toolDefinitions();
   const baseline = liveToolListSection(definitions.filter((tool) => tool.name !== "project_authority")).length;
   // Raised to 21,000 on 2026-12-16 for write mail's `escalation` (who a bot may mail, policies/company/mail.md): the
@@ -162,7 +164,7 @@ test("the full list stays compact", () => {
   // Raised to 23,000 the same day for `ask_lead` (a stuck bot's question, for its lead or a stand-in): it stands at 22,948.
   // Raised to 23,100 the same day for `convert_pages` (SUPA-286: an owner turns the workspace's pages into notes): one
   // tool's line on top of main's 22,857.
-  assert.ok(baseline < 23_100, `the list is ${baseline}`);
+  assert.ok(baseline < 23_200, `the list is ${baseline}`);
   // Raised to 520 on 2026-12-16 for position reviews (SUPA-236: project_authority request, revise, and vote on rv- ids
   // with topic, revision, require, holds, reserved, under and key): the addition stood at 511.
   // Raised to 620 on 2026-12-16 for `simulate` (project_authority simulate: the organization simulator on the workspace's

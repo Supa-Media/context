@@ -24,3 +24,7 @@ export function keepFocus(...ids: readonly string[]): void {
   };
   setTimeout(look, 0);
 }
+
+/** The word picked in this `ViewSwitch`, by its `testID`; none where it is not drawn. */
+export const pickedIn = (testID: string): string[] =>
+  Platform.OS !== "web" ? [] : [...document.querySelectorAll<HTMLElement>(`[data-testid^="${testID}-"]`)].filter((each) => (each.getAttribute("aria-selected") ?? each.getAttribute("aria-checked")) === "true").flatMap((each) => each.dataset.testid ?? []);

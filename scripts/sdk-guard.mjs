@@ -16,6 +16,7 @@ import * as data from "../packages/sdk/data.js";
 import * as operations from "../packages/sdk/operations.js";
 import { NOTE_READ_PATH } from "../apps/mcp/src/live/noteReadRoute.js";
 import { NOTE_READ_MANY_PATH } from "../apps/mcp/src/live/noteReadManyRoute.js";
+import { MAIL_NOTES_PATH } from "../apps/mcp/src/live/mailNotesRoute.js";
 import { FOLDER_NOTES_PATH } from "../apps/mcp/src/live/folderNotesRoute.js";
 import { translateFetch } from "../apps/mcp/src/tools/v2/searchFetch.js";
 import { FETCH_ACTIONS } from "../apps/mcp/src/orient/searchFetchActions.js";
@@ -30,12 +31,13 @@ export const sdkBindings = [
   { ...queryNotes, client: ["apps/mobile/features/offline/gatewayFolderNotes.ts", "queryNotes", "call"] },
   ...["readNote", "readNotes"].map(symbol => ({ ...sdk[symbol], client: [consoleRoot + "files/gatewayNoteRead.ts", symbol, "call"] })),
   ...["botKey", "botEnvironmentStatus", "botEnvironmentDisconnect", "botEnvironmentOpenRouterShare", "botLoginsStatus", "botLoginsApprove", "botLoginsWithdraw", "botRestart"].map(symbol => ({ ...sdk[symbol], client: [botClient, symbol, "call"] })),
+  ...["mailLater", "mailArchive", "mailBringBack"].map(symbol => ({ ...sdk[symbol], client: [consoleRoot + "agentMail/live/liveApi.ts", symbol, "call"] })),
 ];
 // This existing human-only step predates the SDK. New handoffs need both
 // a client binding here and the documented workaround in the capability list.
 const existingHandoff = "route:/machines/app/answer";
 const tools = baseToolDefinitions();
-const routes = [NOTE_READ_PATH, NOTE_READ_MANY_PATH, FOLDER_NOTES_PATH, ...APP_ROUTES.keys(), ...MACHINE_APP_PATHS, ...FILE_OP_PATHS, ...TEX_PAGE_PATHS, ...TEX_COMPUTER_PATHS];
+const routes = [MAIL_NOTES_PATH, NOTE_READ_PATH, NOTE_READ_MANY_PATH, FOLDER_NOTES_PATH, ...APP_ROUTES.keys(), ...MACHINE_APP_PATHS, ...FILE_OP_PATHS, ...TEX_PAGE_PATHS, ...TEX_COMPUTER_PATHS];
 const human = new Map();
 for (const capability of capabilities.CAPABILITIES) {
   for (const item of capability.cant) {
@@ -152,7 +154,7 @@ export function inspectSdk({ entries = inventory(), previous = legacy, bindings 
       }
     } else if (ACTIONS[agent.family]?.[agent.name]?.tool !== agent.tool || !capabilities.coveredActions().has(family)) {
       throw Error("missing MCP mapping for " + id);
-    } else if (field ? typeof binding.apply !== "function" : typeof binding.call !== "function" || !APP_ROUTES.has(path)) {
+    } else if (field ? typeof binding.apply !== "function" : typeof binding.call !== "function" || !(APP_ROUTES.has(path) || path === MAIL_NOTES_PATH)) {
       throw Error("missing implementation for " + id);
     }
     if (claimed.has(operation)) throw Error("duplicate binding: " + operation);
