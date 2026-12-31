@@ -3,14 +3,13 @@ import { Linking } from "react-native";
 import { useRouter } from "expo-router";
 
 import { meetingScreens } from "../../console/plugins/bundledScreens";
-import { needsTranscriptionConsent, useTranscriptionConsentGate } from "../../recordings/useTranscriptionConsent";
-import { browserName, callAudioGivenUp, readCallAudioMemory } from "../capture";
 import { ownPersonalContext } from "../../console/identity";
 import { meetings } from "../controller";
 import { meetingsApp } from "../meetingsApp";
 import type { CalendarEvent } from "../protocol";
+import { recordings } from "../recordings";
 import { meetingHref } from "../route";
-import { openMacApp } from "../screensHost";
+import { computerBrowser, openMacApp } from "../screensHost";
 import type { MeetingFlow, MeetingFlowInput } from "../useMeetingFlow";
 import { useMeetingsAnswer } from "./useMeetingsAnswer";
 import { useRecordingComputer } from "./useRecordingComputer";
@@ -23,22 +22,18 @@ export function useMeetingFlow({ contexts, destination, onClaimName, onStarted, 
   const { StartMeeting } = meetingScreens();
   const router = useRouter();
   const { capture } = useMeetingsAnswer((state) => state.device());
-  const consent = useTranscriptionConsentGate({ capture, visitor });
+  const consent = recordings.consent.useConsent({ capability: capture, visitor });
   const [computer, approves] = useRecordingComputer(visitor || capture.transcribesAt === "device");
   // The answer is for the workspace the press was made in, and starts nothing in another.
   const ask = (run: () => void) => {
     const { workspaceId } = meetings.getSnapshot();
-    consent.gate(() => {
+    consent.ask(() => {
       if (meetings.getSnapshot().workspaceId === workspaceId) run();
     });
   };
   const keys = useRef<{ start: () => void; join: (meeting: CalendarEvent, alreadyOpened?: boolean) => void }>(null);
-  const browser = browserName();
   // After Not now nothing is recorded, so there is no call's sound to ask for.
-  const asksToShare = () => {
-    const memory = readCallAudioMemory();
-    return !needsTranscriptionConsent(capture) && capture.systemAudioNeedsPicker && !memory.worked && !callAudioGivenUp(memory);
-  };
+  const asksToShare = () => !recordings.consent.needed(capture) && capture.systemAudioNeedsPicker && recordings.callAudio.explainFirst();
   return {
     startMeetingFlow: useCallback(() => keys.current?.start(), []),
     joinMeetingFlow: useCallback((meeting, alreadyOpened) => keys.current?.join(meeting, alreadyOpened), []),
@@ -52,12 +47,12 @@ export function useMeetingFlow({ contexts, destination, onClaimName, onStarted, 
           computer={computer}
           consent={ask}
           asksToShare={asksToShare}
-          browser={browser === "This browser" ? null : browser}
+          browser={computerBrowser()?.name ?? null}
           onMacApp={openMacApp}
           onCall={(url: string) => void Linking.openURL(url).catch(() => {})}
           onShow={(id: string) => (onStarted === undefined ? router.push(meetingHref(id)) : onStarted(id))}
         />
-        {consent.sheet}
+        {consent.question}
         {approves}
       </>
     ),

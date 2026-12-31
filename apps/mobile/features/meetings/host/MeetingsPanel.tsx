@@ -1,4 +1,3 @@
-import { useEffect, useState } from "react";
 import { useConvex } from "convex/react";
 
 import type { GoogleConnection } from "../../console/google/GoogleConnectionsCard";
@@ -9,11 +8,10 @@ import { calendarsOf, useMeetingJoinChoices } from "../../console/settings/panel
 import { SettingsPage } from "../../console/settings/rows/SettingsRow";
 import { settingsSectionLabel } from "../../console/settings/sections";
 import { selectedContext, type ConsoleData } from "../../console/types";
-import { askForCallAudioAgain, browserName, callAudioGivenUp, onCallAudioMemory, readCallAudioMemory, STOP_ASKING_AFTER } from "../capture";
 import { ThisMachineCard } from "../components/ThisMachineCard";
 import { askBeforeKey, askBeforeMs } from "../joinPreferences";
 import { meetingsApp } from "../meetingsApp";
-import { openMacApp } from "../screensHost";
+import { openMacApp, useCallAudioGivenUp } from "../screensHost";
 
 /** How the calendars offer to join: which don't, and how long before a meeting the Mac app asks, which null never does. */
 interface Choices {
@@ -32,14 +30,7 @@ export function MeetingsPanel({ data }: { data: ConsoleData }) {
 function Panel({ data, joining }: { data: ConsoleData; joining: Joining | null }) {
   const { MeetingSettings } = meetingScreens();
   const kind = selectedContext(data)?.kind ?? "personal";
-  const [memory, setMemory] = useState(readCallAudioMemory);
-  useEffect(() => onCallAudioMemory(() => setMemory(readCallAudioMemory())), []);
-  const browser = browserName();
-  const callAudio = {
-    givenUp: callAudioGivenUp(memory) ? { browser: browser === "This browser" ? null : browser, meetings: STOP_ASKING_AFTER } : null,
-    onAskAgain: askForCallAudioAgain,
-    onMacApp: openMacApp,
-  };
+  const callAudio = { ...useCallAudioGivenUp(), onMacApp: openMacApp };
   return (
     <SettingsPage title={settingsSectionLabel("meetings")}>
       <MeetingSettings
