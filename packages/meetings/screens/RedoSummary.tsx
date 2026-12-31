@@ -16,26 +16,24 @@ const WIDTH = 300;
 export function RedoSummary({ writing, message, onRedo }: { writing: boolean; /** One short line about the last time it was asked for. */ message: string | null; onRedo: (instruction: string) => void }) {
   const styles = useThemedStyles(makeStyles);
   const place = useRef<View>(null);
+  /** Where the box opens from, while it is open. */
   const [from, setFrom] = useState<Anchor | null>(null);
-  const [open, setOpen] = useState(false);
   const [instruction, setInstruction] = useState("");
-  const ask = () => {
-    place.current?.measureInWindow((x, y, width, height) => setFrom({ x: x + width - WIDTH, y, width: WIDTH, height }));
-    setOpen(true);
-  };
+  const ask = () => place.current?.measureInWindow((x, y, width, height) => setFrom({ x: x + width - WIDTH, y, width: WIDTH, height }));
+  const close = () => setFrom(null);
   const redo = () => {
     onRedo(instruction);
     setInstruction("");
-    setOpen(false);
+    close();
   };
   return (
     <View style={styles.line}>
       <View ref={place}>
-        <Button kind="quiet" size="sm" label={writing ? "Writing summary…" : "Redo summary"} disabled={writing} hasPopup="dialog" expanded={open} onPress={ask} testID="browse-redo" />
+        <Button kind="quiet" size="sm" label={writing ? "Writing summary…" : "Redo summary"} disabled={writing} hasPopup="dialog" expanded={from !== null} onPress={ask} testID="browse-redo" />
       </View>
       {message === null ? null : <Text variant="treeMeta" style={styles.message} role="status">{message}</Text>}
-      {open ? (
-        <Popover name="Redo summary" anchor={from} width={WIDTH} onDismiss={() => setOpen(false)} testID="browse-redo-panel">
+      {from !== null ? (
+        <Popover name="Redo summary" anchor={from} width={WIDTH} onDismiss={close} testID="browse-redo-panel">
           <View style={styles.box}>
             <TextField label="What should change" labelHidden size="md" autoFocus value={instruction} onChangeText={setInstruction} onSubmitEditing={redo} placeholder="What should change? (optional)" maxLength={MAX_INSTRUCTION_CHARS} autoCorrect={false} testID="browse-redo-instruction" />
             <View style={styles.quick}>
@@ -43,7 +41,7 @@ export function RedoSummary({ writing, message, onRedo }: { writing: boolean; /*
             </View>
             <Text variant="treeMeta" style={styles.quiet}>Redoing replaces the summary, including any changes made to it.</Text>
             <View style={styles.answers}>
-              <Button kind="quiet" label="Cancel" onPress={() => setOpen(false)} testID="browse-redo-cancel" />
+              <Button kind="quiet" label="Cancel" onPress={close} testID="browse-redo-cancel" />
               <Button kind="primary" label="Redo summary" onPress={redo} testID="browse-redo-go" />
             </View>
           </View>

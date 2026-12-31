@@ -58,7 +58,8 @@ function Resume({ app, note, writing, onResume, onProblem }: Parameters<typeof R
     onResume();
     const started = await app.actions.resumeMeeting({ note });
     busy.current = false;
-    if (!started.ok && here.current) say.current("Couldn't start recording. Check that the microphone is allowed, and try again.");
+    // One discarded as it opened, or left behind by a sign-out, is nobody's microphone.
+    if (!started.ok && started.why !== "not-now" && started.why !== "not-ready" && here.current) say.current("Couldn't start recording. Check that the microphone is allowed, and try again.");
   };
   if (coming || (offered && writing)) return <Text style={styles.writing} testID="meeting-writing">Writing the summary…</Text>;
   return offered ? <TextLink label="Resume" accessibilityLabel="Resume recording this meeting" onPress={() => void resume()} testID="meeting-resume" /> : null;

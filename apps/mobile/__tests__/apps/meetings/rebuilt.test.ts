@@ -103,8 +103,8 @@ const PAIRS: readonly Pair[] = [
     screen: named("a meeting's note"),
     old: named("a meeting's note").draw,
     rebuilt: (wide) => h(RecorderOnNote, { app: meetingsApp, note: { workspace: "@harbor", path: NOTE }, wide, hear: hearSound, takesPlace: () => false }),
-    inside: (box) => [...box.firstElementChild!.lastElementChild!.children],
-    drawn: (box) => [...(box.firstElementChild?.children ?? [])],
+    inside: (box) => [box.firstElementChild!.lastElementChild!].filter((place) => place.childElementCount > 0),
+    drawn: (box) => [...box.children],
   },
 ];
 /** The bar without what the host puts at its left. */

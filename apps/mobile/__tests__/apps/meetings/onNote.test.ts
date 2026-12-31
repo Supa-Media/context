@@ -87,6 +87,12 @@ test("a refusal that comes after another note was opened is not said of that one
   expect(said.filter((words) => words !== null)).toEqual([]);
 });
 
+test.each(["not-now", "not-ready"])("one discarded or left as it opened says nothing of the microphone (%s)", async (why) => {
+  const said: (string | null)[] = [];
+  await open(resume({ app: answers(async () => ({ ok: false, why })), onProblem: (words: string | null) => void said.push(words) }), device(), ["meeting-resume"]);
+  expect(said).toEqual([null]);
+});
+
 const recorder = (takesPlace: () => boolean) => h(Fragment, null, resume(), h(RecorderOnNote, { app: meetingsApp, note, wide: true, hear: hearSound, takesPlace }));
 
 test("the recorder is over its own note and no other's", async () => {
@@ -104,18 +110,30 @@ test.each([[true, "meeting-pause"], [false, undefined]])("the keyboard that pres
   expect((document.activeElement as HTMLElement).dataset.testid).toBe(where);
 });
 
-test("Redo summary sends what was asked for, once", async () => {
+test("Redo summary opens under its button, and sends what was asked for, once", async () => {
   const asked: string[] = [];
   const redo = (more: object = {}) => h(RedoSummary, { writing: false, message: null, onRedo: (words: string) => void asked.push(words), ...more });
-  await open(redo(), device(), ["browse-redo"]);
+  const at = jest.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ left: 700, top: 40, x: 700, y: 40, width: 120, height: 30, right: 820, bottom: 70 } as DOMRect);
+  const press = async (id: string) => {
+    act(() => named(id)!.click());
+    // The button is measured a moment after it is asked about.
+    await act(async () => void jest.advanceTimersByTime(1));
+  };
+  await open(redo());
+  await press("browse-redo");
+  expect(named("browse-redo-panel")!.style).toMatchObject({ left: "520px", width: "300px" });
+  expect(Number.parseInt(named("browse-redo-panel")!.style.top, 10)).toBeGreaterThanOrEqual(70);
   act(() => [...document.body.querySelectorAll<HTMLElement>('[role="button"], button')].find((each) => each.textContent === "Shorter")!.click());
   expect((named("browse-redo-instruction") as HTMLInputElement).value).toBe("Make it shorter.");
-  act(() => named("browse-redo-go")!.click());
+  await press("browse-redo-go");
   expect(asked).toEqual(["Make it shorter."]);
   expect(named("browse-redo-panel")).toBeNull();
-  await open(redo(), device(), ["browse-redo", "browse-redo-cancel"]);
+  await press("browse-redo");
+  await press("browse-redo-cancel");
   expect([asked.length, named("browse-redo-panel")]).toEqual([1, null]);
-  await open(redo({ writing: true, message: "Couldn't write it." }), device(), ["browse-redo"]);
+  await open(redo({ writing: true, message: "Couldn't write it." }));
+  await press("browse-redo");
   expect(named("browse-redo-panel")).toBeNull();
   expect(document.body.textContent).toContain("Writing summary…Couldn't write it.");
+  at.mockRestore();
 });
