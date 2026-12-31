@@ -143,7 +143,7 @@ who to ask and what is not covered. No new concept: an area is the seat.
 would hide them from every agent that reads notes and from Download as
 folders. Enforcing modes would turn labels people try on into rules they fight.
 
-**Tests.** `apps/mobile/__tests__/areasSeat.test.ts`, `areasPage.test.ts`, `areasList.test.ts`, `areaVerdict.test.ts`.
+**Tests.** `apps/mobile/__tests__/apps/areas/areasSeat.test.ts`, `areasPage.test.ts`, `areasList.test.ts`, `areaVerdict.test.ts`.
 
 ## How to reach a holder is a card per workspace that everyone in it sees
 

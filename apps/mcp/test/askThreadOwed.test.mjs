@@ -6,7 +6,7 @@
 // every ask it owes → "stays owed after" fails; judge a handed-over ask by its state
 // row alone (`askStates.js`) → "clock anew" fails; drop `wholeNote` → "too large" and "behind the note"
 // fail; take the first line of that sender and time → "same millisecond" fails; drop `tidy` from the alarm
-// (`areaRoutines.js` `run`) → the alarm test fails.
+// (`routineClock.js` `run`) → the alarm test fails.
 import test from "node:test";
 import assert from "node:assert/strict";
 import mail from "../../../packages/shared/src/texShared/mail.cjs";

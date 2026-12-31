@@ -7,7 +7,7 @@
 import { ConvexError } from "convex/values";
 import { createFolderReadQueue, type FolderReadQueue } from "../features/console/files/folderReadQueue";
 import { cachedFront, folderPageReady, forgetPageCache, preloadFronts, readAbout, readFolder, readFronts } from "../features/console/files/folderPage/pageCache";
-import { preloadAreas } from "../features/console/files/folderPage/areas/preloadAreas";
+import { PRELOAD_AREAS } from "../features/console/files/folderPage/areaPreloadHere";
 import { preloadProjects } from "../features/console/files/folderPage/preloadProjects";
 import { folderListSource } from "../features/offline/folderListSource";
 import { frontNotesThroughGateway } from "../features/offline/gatewayFolderNotes";
@@ -248,7 +248,7 @@ export async function openTarget(fixture: Fixture, enabled: boolean, latencyMs: 
   // What the workspace listing starts as soon as it renders (BrowsePane): both surfaces preload Areas; only the compact
   // (mobile) surface preloads the shown listing's front notes. Each device is measured on its own profile.
   preloadProjects(source, "projects", { priority: "readAhead" });
-  preloadAreas(source, "organization/areas", { priority: "readAhead" });
+  PRELOAD_AREAS!(source, "organization/areas", { priority: "readAhead" });
   if (device === "mobile") preloadFronts(source, ["projects", "organization/areas", "bots"], { priority: "readAhead" });
   for (const folder of ["bots", "organization/areas/bots", "organization/areas/people"]) {
     void readFolder(source, folder, false, { priority: "readAhead" }).catch(() => {});

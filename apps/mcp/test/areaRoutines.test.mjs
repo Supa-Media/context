@@ -1,5 +1,5 @@
 // An area's routines, run by the workspace object, and its bot's weekly budget there
-// (`src/workspaceStore/areaRoutines.js`, `packages/shared/src/areaRoutines.cjs`; decided by the owner, 2026-11-25:
+// (`src/workspaceStore/routineClock.js`, `packages/shared/src/areaRoutines.cjs`; decided by the owner, 2026-11-25:
 // routines are the area's and Context runs them, and a bot's person caps how much of its week an area may spend).
 import test from "node:test";
 import assert from "node:assert/strict";

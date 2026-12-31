@@ -1,5 +1,5 @@
 /**
- * An area's routines and its bots' week, asked of the workspace object that keeps them (`workspaceStore/areaRoutines.js`),
+ * An area's routines and its bots' week, asked of the workspace object that keeps them (`workspaceStore/routineClock.js`),
  * for a session that reads that object (`objectReader`). `null` where it does not; `state()` answers `null` where the
  * object did not serve it, and a reader then says nothing about runs or budgets rather than guessing.
  */

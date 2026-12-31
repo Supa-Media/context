@@ -1,5 +1,5 @@
 /**
- * `manage area` `attach` and `detach` (`src/tools/notes/attachProjects.js`): which projects serve an area, as one
+ * `manage area` `attach` and `detach` (`src/areas/attachProjects.js`): which projects serve an area, as one
  * `area:` line in each project's front note, the line the app's area panel writes (the owner, 2026-11-25). The
  * promises: attach writes the area's folder into the project's own front note (making `about.md` only when it has
  * none) and touches nothing else; one project, one area, so attaching moves it; detach removes the line only when it

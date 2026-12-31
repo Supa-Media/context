@@ -234,6 +234,7 @@ describe("the action is staff only", () => {
     );
     expect(await withSession(t, staff).action(api.functions.usageAnalytics.report, { days: 7 })).toEqual({
       connected: false,
+      hosted: null,
     });
   });
 });

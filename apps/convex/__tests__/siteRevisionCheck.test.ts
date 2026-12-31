@@ -59,6 +59,15 @@ test("a members-only page and one that is not there are asked nothing, and answe
   expect(note.asked).not.toHaveBeenCalled();
 });
 
+test("a published page says what its visits are counted under, however its address was typed", async () => {
+  const f = await site();
+  const { visit } = await ask(f, { routePath: "/" });
+  expect(visit).toEqual({ site: expect.stringMatching(/^[0-9a-f]{32}$/), page: "/" });
+  expect((await ask(f, { routePath: "/INDEX" })).visit).toEqual(visit);
+  expect(JSON.stringify(visit)).not.toContain(f.workspaceId);
+  for (const routePath of ["/team", "/nowhere"]) expect(await ask(f, { routePath })).not.toHaveProperty("visit");
+});
+
 test("a no costs only the yes", async () => {
   const f = await site();
   note.asked.mockResolvedValueOnce(false);

@@ -14,7 +14,7 @@ import { act, createElement, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
 import { FieldButton } from "../features/design/components/FieldButton";
 import { TextField, type InputSize } from "../features/design/components/Input";
-import { PanelMail } from "../features/console/files/folderPage/areas/PanelMail";
+import { PanelMail } from "../features/e2e/areaPieces";
 import { DuePanel, TagPanel } from "../features/console/files/folderPage/tasks/QuickAddParts";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

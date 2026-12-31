@@ -15,7 +15,7 @@ import assert from "node:assert/strict";
 import { cardRead } from "./cardRead.mjs";
 import { test } from "node:test";
 
-import { metricLine } from "../src/tools/notes/areaSettings.js";
+import { metricLine } from "../src/areas/areaSettings.js";
 import { cardSlug } from "../src/tools/notes/botSettings.js";
 import { PrivacyOverrides } from "../src/privacy/engine.js";
 import { FINANCE, RULES, run, said, world } from "./setAreaWorld.mjs";
@@ -459,7 +459,7 @@ test("a webhook is kept under the speaker's own bot's mail name", async () => {
 });
 
 test("orient's roster lists both Muses, each with whose it is and its mail name, and its own folder for itself", async () => {
-  const { otherBotsSection } = await import("../src/orient/areaWork.js");
+  const { otherBotsSection } = await import("../src/orient/otherBots.js");
   const { store } = await world({
     "bots/nora/muse/about.md": NORA_MUSE,
     "bots/wren/muse/about.md": '---\nholder: Muse\nkind: agent\nbot: grok\nmail_name: muse-wren\n---\n',

@@ -87,14 +87,18 @@ date the gateway, the console and the SDK itself all failed to build without
   takes minutes, so a pull request gets the quick half: the import list in
   `sdkAppRemoval.test.mjs`, and `withoutApps.test.ts`, which draws both folders
   on the plain files.
+- **Areas is taken out the same way** (2026-12-31, `without-app.mjs areas`),
+  though it is not an app a workspace can turn off yet. Its screens are not in
+  its package, so its folders in the console go too, and the files that hand
+  them over become plain ones (`handedOver`).
 - **The gateway is built with it really gone too** (2026-12-31). The app's folder
   there, `apps/mcp/src/projects/`, is its adapter: it wires the package to the
   gateway and goes with it. So its files left the shrinking list, and what the
   folder takes from the gateway is a list of its own in `appFolders.test.mjs`,
   which only shrinks (51 files on this date). The adapter is not a second home:
   a rule Projects decides belongs in the package, and the ones still in the
-  folder move there. The script leaves each file in `apps/bindings/` as
-  `export * from "../noApps.js"`, and the same workflow bundles that gateway and
+  folder move there. The script leaves each file in `apps/bindings/` that registers the app as
+  `export * from "../noApps.js"` and the rest as they are, and the same workflow bundles that gateway and
   runs ordinary tests on it.
 - **One workspace's data goes through removal and back.**
   `apps/mcp/test/withoutProjects.test.mjs` uses Projects, puts a gateway without

@@ -12,7 +12,7 @@
 //
 // `SHOW=1` prints every number and the three heaviest statements of each step.
 //
-// Sabotage, confirmed: `areaAnswer` (`orient/area.js`) reading the front matter of 200 more notes fails "orient in an area
+// Sabotage, confirmed: `areaAnswer` (`areas/area.js`) reading the front matter of 200 more notes fails "orient in an area
 // inside another".
 import { test } from "node:test";
 import assert from "node:assert/strict";
