@@ -1,11 +1,12 @@
 /**
- * Asking an owner's own Mac for their own notes (`workspaceStore/ownMac.js`): one implementation behind the app's
+ * Asking the Mac a workspace is kept on (`workspaceStore/deviceRelay.js`): one implementation behind the app's
  * `/device-workspace/own` and the MCP tools (`tools/localWorkspace.js`).
  */
-import { SCOPE_PRIVATE, SCOPE_READ, SCOPE_WRITE } from "../session.js";
+import { grantedGroupsOf, SCOPE_PRIVATE, SCOPE_READ, SCOPE_WRITE } from "../session.js";
 import { workspaceStub } from "../workspaceStore/api.js";
 import { DEVICE_HEADER, DEVICE_PATH, validId } from "../workspaceStore/deviceRelay.js";
-import { changesNotes, MAC_ASLEEP, MAC_UNCERTAIN } from "../workspaceStore/ownMac.js";
+import { changesNotes, MAC_ASLEEP, MAC_OLD, MAC_UNCERTAIN } from "../workspaceStore/ownMac.js";
+import { readsAsMember } from "../store/objectLookup.js";
 import { MACHINE_RUN_CLIENT_ID } from "../tools/machineRun.js";
 import { StorageUnavailable } from "../store/factory.js";
 import { json } from "./responses.js";
@@ -28,28 +29,60 @@ export function hostedOnMac(session, workspaceId) {
   return row?.hosting === "local" ? row : null;
 }
 
-/**
- * Who may use their own Mac's connection, or null: the owner of a workspace hosted locally, on a connection of their
- * own that reads private notes. The Mac serves every note it holds, so a connection approved for team notes only, a
- * group chat, a bot's helper, a bounded run and anybody who is not an owner are all refused before the Mac is asked.
- */
-export function ownIdentity(session, workspaceId) {
+/** A person's own connection to a workspace they are in: never a group chat, a bot's helper or a bounded run. */
+function plainRow(session, workspaceId) {
   const row = hostedOnMac(session, workspaceId);
-  if (row === null || row.role !== "owner" || row.setupOnly || row.homeOnly || row.people || row.askerOwn) return null;
+  if (row === null || row.setupOnly || row.homeOnly || row.people || row.askerOwn) return null;
   if (session.room || session.texChatId || session.helper || session.seatRun || session.actorClientId === MACHINE_RUN_CLIENT_ID) return null;
-  const scopes = session.grantScopes ?? [];
-  const actor = session.actorUserId;
-  if (!scopes.includes(SCOPE_PRIVATE) || !validId(actor) || !validId(workspaceId)) return null;
-  const person = (session.workspaces ?? []).find((entry) => entry.kind === "personal" && entry.role === "owner")?.workspaceId;
-  return validId(person) ? { own: true, workspace: workspaceId, actor, person } : null;
+  return validId(session.actorUserId) && validId(workspaceId) ? row : null;
 }
 
-/** Runs one command on the owner's Mac. Answers `{result}`, or an error the relay named. */
-export async function askOwnMac(env, session, workspaceId, command) {
-  const identity = ownIdentity(session, workspaceId);
+/**
+ * Who may use their own Mac's connection, or null: the owner of a workspace hosted locally, on a connection of their
+ * own that reads private notes. That Mac serves them every note it holds.
+ */
+export function ownIdentity(session, workspaceId) {
+  const row = plainRow(session, workspaceId);
+  if (row?.role !== "owner" || !(session.grantScopes ?? []).includes(SCOPE_PRIVATE)) return null;
+  const person = (session.workspaces ?? []).find((entry) => entry.kind === "personal" && entry.role === "owner")?.workspaceId;
+  return validId(person) ? { own: true, workspace: workspaceId, actor: session.actorUserId, person } : null;
+}
+
+/** The app itself, or an AI app somebody connected. Tex and the bots have clients of their own and are not let in. */
+const isPersonsClient = (client) => client === "context_console" || client?.startsWith("mcp_") === true;
+
+/**
+ * Who somebody is to the Mac that holds a workspace they are in, or null: a member on a connection of their own. The
+ * workspace object settles what they may open from this and what it knows itself (`workspaceStore/macPeople.js`).
+ */
+export function readerOf(session, workspaceId) {
+  const row = plainRow(session, workspaceId);
+  if (row === null || !["owner", "editor", "member"].includes(row.role) || !isPersonsClient(session.actorClientId)) return null;
+  const names = grantedGroupsOf(row.grantedNames);
+  // Somebody only let in to what is shared with them is not in the workspace.
+  if (!readsAsMember(names)) return null;
   const scopes = session.grantScopes ?? [];
-  if (identity === null || !scopes.includes(SCOPE_READ) || (changesNotes(command) && !scopes.includes(SCOPE_WRITE))) return reply({ error: "forbidden" }, 403);
-  return await forward(env, identity, "own", { command });
+  return { role: row.role, private: row.role === "owner" && scopes.includes(SCOPE_PRIVATE), canWrite: scopes.includes(SCOPE_WRITE), names: [...names] };
+}
+
+/** What an owner asks the workspace itself rather than the Mac: who a place is open to, and sharing it. */
+const SHARING = { access: { scope: SCOPE_READ, fields: ({ ids }) => ({ ids }) }, share: { scope: SCOPE_WRITE, fields: ({ op: _op, ...change }) => change } };
+
+/** Runs one command on the Mac as the person who asked. Answers `{result}`, or an error the relay named. */
+export async function askOwnMac(env, session, workspaceId, command) {
+  const forbidden = () => reply({ error: "forbidden" }, 403);
+  const own = ownIdentity(session, workspaceId);
+  const reader = readerOf(session, workspaceId);
+  const scopes = session.grantScopes ?? [];
+  if ((own === null && reader === null) || !scopes.includes(SCOPE_READ)) return forbidden();
+  const sharing = Object.hasOwn(SHARING, command?.op ?? "") ? SHARING[command.op] : null;
+  if (sharing !== null) {
+    // From the app alone, where a person sees who it is they are letting in.
+    if (own === null || session.actorClientId !== "context_console" || !scopes.includes(sharing.scope)) return forbidden();
+    return await forward(env, own, command.op, { command: sharing.fields(command) });
+  }
+  if (changesNotes(command) && !scopes.includes(SCOPE_WRITE)) return forbidden();
+  return await forward(env, own ?? { workspace: workspaceId, actor: session.actorUserId }, "ask", { command, reader });
 }
 
 /**
@@ -62,28 +95,29 @@ export class HostedOnMac extends StorageUnavailable {
     this.name = "HostedOnMac";
     this.target = target;
     this.run = (command) => askOwnMac(env, session, target.workspaceId, command);
-    this.reachable = ownIdentity(session, target.workspaceId) !== null;
+    this.reachable = ownIdentity(session, target.workspaceId) !== null || readerOf(session, target.workspaceId) !== null;
   }
 }
 
 /** What a person may be told about a workspace on a Mac that this connection does not open. */
-export function onMacWords(name, role) {
-  return role === "owner"
-    ? `${name} is on your Mac, and this connection can't open it. Reconnect the app with access to your private notes.`
-    : `${name} is kept on its owner's Mac, so it can't be opened from here.`;
-}
+export const onMacWords = (name) => `${name} is kept on a Mac, and this connection can't open it.`;
 
-/** What to tell the owner when the Mac did not do it, in the words every door uses. */
-export function macWords(name, error, { mac = null, seen = true } = {}) {
+/** What to tell somebody when the Mac did not do it, in the words every door uses. */
+export function macWords(name, error, { mac = null, seen = true } = {}, role = "owner") {
+  const whose = role === "owner" ? "your Mac" : "its owner's Mac";
   if (error === MAC_ASLEEP) {
+    if (role !== "owner") return `${name} is on its owner's Mac, which is asleep or offline. It opens again when that Mac is on.`;
     return seen
       ? `${name} is on your Mac${mac ? ` (${mac})` : ""}, which is asleep or offline. Open the Mac to reach it.`
       : `${name} is on your Mac, which hasn't connected from your account yet. Open the newest Context app on that Mac to reach it from here.`;
   }
-  if (error === MAC_UNCERTAIN) return `${name} is on your Mac, and it stopped answering during this change. It may have been saved: read the note again before changing it.`;
-  if (error === "too_large") return "That is too large to send to your Mac from here. Open Context on the Mac instead.";
-  if (error === "busy") return "Your Mac is busy right now. Try again in a moment.";
-  return `Your Mac couldn't do that for ${name}. Open Context on the Mac and try again.`;
+  if (error === MAC_OLD) return `${name} is on ${whose}, and the Context app there is too old to open it for you. It works once that app is updated.`;
+  if (error === MAC_UNCERTAIN) return `${name} is on ${whose}, and it stopped answering during this change. It may have been saved: read the note again before changing it.`;
+  if (error === "too_large") return `That is too large to send to ${whose} from here.${role === "owner" ? " Open Context on the Mac instead." : ""}`;
+  if (error === "busy") return `${role === "owner" ? "Your Mac" : "The owner's Mac"} is busy right now. Try again in a moment.`;
+  return role === "owner"
+    ? `Your Mac couldn't do that for ${name}. Open Context on the Mac and try again.`
+    : `The owner's Mac couldn't do that for ${name}. Try again in a moment.`;
 }
 
 /** Why a connection whose own workspace has no store in the cloud was refused. */

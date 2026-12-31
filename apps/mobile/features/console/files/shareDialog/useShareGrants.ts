@@ -26,6 +26,8 @@ export interface ShareGrants {
   save: (write: GrantWrite, expectedVersion: number, expectedRow?: string) => Promise<string | null>;
   /** True while a write is on its way, so the list does not take a second press as a first. */
   saving: boolean;
+  /** The notes are on a Mac: people and groups of the workspace only, and no links, which the cloud would have to serve. */
+  onMac?: boolean;
 }
 
 /** A slow object may still answer after the bounded fallback opens. */

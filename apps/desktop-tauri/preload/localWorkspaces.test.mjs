@@ -37,7 +37,6 @@ test("the second window is gone, and the bridge has no way to open one", () => {
   assert.ok(Object.isFrozen(desktop));
   assert.equal(getDesktopBridge({ desktop }), desktop);
   assert.equal(desktop.openLocalWorkspaces, undefined);
-  assert.equal(desktop.deviceSharing, undefined);
 });
 
 test("hosting sends only the stable workspace id and approval to native code", async () => {

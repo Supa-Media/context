@@ -89,9 +89,11 @@ export function audiencePositions(options: {
   offersAllUsers: boolean;
   membersWritable: boolean;
   scope: NoteScope;
+  linkable?: boolean;
 }): NoteScope[] {
   const members = options.scope === "members" || (options.offersAllUsers && options.membersWritable);
-  return members ? ["private", "members", "team", "anyone"] : ["private", "team", "anyone"];
+  const positions: NoteScope[] = members ? ["private", "members", "team", "anyone"] : ["private", "team", "anyone"];
+  return options.linkable === false ? positions.filter((position) => position !== "anyone") : positions;
 }
 
 /**

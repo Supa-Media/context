@@ -31,7 +31,7 @@ export function changes(plan: HostingMovePlan): ReviewRow[] {
     return [
       { icon: "device", title: "On this Mac", value: "Opens and saves with no internet." },
       { icon: "phone", title: "Your other devices and AI apps", value: "Work while this Mac is awake and online." },
-      ...people("Can’t open it while it’s on this Mac. They get back in when you move it to the cloud."),
+      ...people("Keep opening and changing what’s shared with them, while this Mac is awake and online."),
       { icon: "cloud", title: "Cloud copy", value: "Stays as a read-only backup, with the history and sharing." },
     ];
   }

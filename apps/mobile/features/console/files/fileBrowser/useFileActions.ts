@@ -324,11 +324,11 @@ export type FileActionsValues = ReturnType<typeof useCloudFileActions>;
 /** The same actions, answered by the Mac app for a workspace hosted on this Mac (`device/deviceActions.ts`). */
 export function useFileActions(deps: FileActionsDeps): FileActionsValues {
   const cloud = useCloudFileActions(deps);
-  const { device } = deps.options;
+  const { device, isOwner } = deps.options;
   const { moved, workspaceId } = cloud;
   const local = useMemo(
-    () => (device === undefined || workspaceId === null ? null : deviceActions(workspaceId, device, moved)),
-    [device, moved, workspaceId],
+    () => (device === undefined || workspaceId === null ? null : deviceActions(workspaceId, device, moved, isOwner === true)),
+    [device, isOwner, moved, workspaceId],
   );
   // The live mocks of a note, read where the note is; the cloud's own reader stands aside above.
   useEffect(() => {

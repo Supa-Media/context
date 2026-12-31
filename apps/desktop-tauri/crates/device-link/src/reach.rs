@@ -1,12 +1,12 @@
-//! The owner's own notes from their other devices and connected AI apps, while
-//! this Mac is on.
+//! The notes kept here for their owner's other devices and AI apps, and for the
+//! people the workspace is shared with, while this Mac is on.
 //!
 //! Each workspace hosted on this Mac keeps one outbound connection to the
-//! gateway, dialled with this Mac's own grant. It answers one account: the one
-//! that dialled it. The gateway checks who is asking on every request, and
-//! this side runs each command through the same door as the main window
-//! ([`super::local_notes`]), so it reaches a workspace hosted for the signed-in
-//! account and nothing else on this Mac.
+//! gateway, dialled with this Mac's own grant. The gateway checks who is asking
+//! on every request and says which kind of asker it is: the owner's command runs
+//! through the same door as the main window ([`super::local_notes`]), anybody
+//! else's only by the settings that came with it ([`super::people_notes`]). Both
+//! reach a workspace hosted for the signed-in account and nothing else here.
 use super::{wire, TokenSource};
 use context_connection::{Credential, Owner};
 use context_engine::device::Device;
@@ -20,10 +20,18 @@ use std::{
 use tokio::{sync::Notify, task::JoinHandle, time::Instant};
 use uuid::Uuid;
 
-/// Runs one `{workspaceId, command}` on this Mac: `local_notes`, bound by the app.
-type Notes = Arc<dyn Fn(Value) -> Value + Send + Sync>;
-/// The workspaces hosted on this Mac for the signed-in account: [`hosted`].
-type Hosted = Arc<dyn Fn() -> Vec<String> + Send + Sync>;
+type Run = Arc<dyn Fn(Value) -> Value + Send + Sync>;
+/// Each runs one `{workspaceId, command}` on this Mac, bound by the app.
+#[derive(Clone)]
+pub struct Notes {
+    /// `local_notes`
+    pub own: Run,
+    /// `people_notes`
+    pub people: Run,
+}
+/// The workspaces hosted on this Mac for the signed-in account, each with the
+/// id of the copy here: [`hosted`].
+type Hosted = Arc<dyn Fn() -> Vec<(String, String)> + Send + Sync>;
 
 /// How often the list is looked at again when nothing said it changed.
 const LOOK: Duration = Duration::from_secs(60);
@@ -32,7 +40,7 @@ const REST: Duration = Duration::from_secs(300);
 
 /// Ids of the workspaces hosted here for whoever is signed in. A workspace that
 /// exists only on this Mac has no address in the cloud and is not among them.
-pub fn hosted(tokens: &dyn TokenSource, device: &Mutex<Device>) -> Vec<String> {
+pub fn hosted(tokens: &dyn TokenSource, device: &Mutex<Device>) -> Vec<(String, String)> {
     let Ok(mut device) = device.lock() else {
         return vec![];
     };
@@ -49,7 +57,10 @@ pub fn hosted(tokens: &dyn TokenSource, device: &Mutex<Device>) -> Vec<String> {
     spaces
         .iter()
         .filter(|space| space["slug"].is_string())
-        .filter_map(|space| Some(space["id"].as_str()?.to_owned()))
+        .filter_map(|space| {
+            let id = space["id"].as_str()?;
+            Some((id.to_owned(), device.reserve(id).ok()?))
+        })
         .collect()
 }
 
@@ -115,11 +126,11 @@ async fn keep(
             .unwrap_or_default();
         running.retain(|id, link| {
             Some(&link.owner) == owner.as_ref()
-                && ids.contains(id)
+                && ids.iter().any(|(here, _)| here == id)
                 && !(link.task.is_finished() && link.started.elapsed() > REST)
         });
         if let Some(owner) = owner {
-            for id in ids {
+            for (id, server) in ids {
                 running.entry(id.clone()).or_insert_with(|| {
                     let link = OwnLink {
                         owner: owner.clone(),
@@ -127,6 +138,7 @@ async fn keep(
                         workspace: id,
                         machine: Uuid::new_v4().to_string(),
                         share: Uuid::new_v4().to_string(),
+                        server,
                         computer: computer.clone(),
                         notes: notes.clone(),
                         status: Mutex::new("connecting"),
@@ -166,40 +178,43 @@ pub(super) struct OwnLink {
     pub(super) workspace: String,
     pub(super) machine: String,
     pub(super) share: String,
+    pub(super) server: String,
     pub(super) computer: String,
     pub(super) notes: Notes,
     pub(super) status: Mutex<&'static str>,
 }
 
-impl wire::Side for OwnLink {
-    fn owner(&self) -> &Owner {
-        &self.owner
-    }
-    fn tokens(&self) -> &dyn TokenSource {
-        self.tokens.as_ref()
-    }
-    fn status(&self) -> &Mutex<&'static str> {
-        &self.status
-    }
-    async fn dial(&self, dial: &Dialler, held: &Credential) -> Result<Socket, Failed> {
+impl OwnLink {
+    pub(super) async fn dial(&self, dial: &Dialler, held: &Credential) -> Result<Socket, Failed> {
         let route = OwnRoute {
             workspace: &self.workspace,
             machine: &self.machine,
             share: &self.share,
+            server: &self.server,
             computer: &self.computer,
         };
         dial.own_workspace(&held.base_url, &held.token, route).await
     }
-    fn agreed(&self, ready: &Value) -> bool {
+    /// The gateway opened the connection this Mac asked for.
+    pub(super) fn agreed(&self, ready: &Value) -> bool {
         ready["own"] == true && ready["share"] == self.share
     }
-    fn allowed(&self) -> bool {
+    pub(super) fn allowed(&self) -> bool {
         self.tokens.owner().as_ref() == Some(&self.owner)
     }
-    async fn answer(&self, text: &str) -> Option<String> {
+    pub(super) async fn answer(&self, text: &str) -> Option<String> {
         let ask: wire::Operation = serde_json::from_str(text).ok()?;
-        if ask.kind != "own"
-            || ask.workspace != self.workspace
+        let (run, command) = match (ask.kind.as_str(), ask.rules) {
+            ("own", None) => (&self.notes.own, ask.command),
+            // Somebody else's command never runs without what it is held to.
+            ("person", Some(rules)) => (
+                &self.notes.people,
+                json!({"rules":rules,"command":ask.command}),
+            ),
+            ("share", None) => (&self.notes.people, json!({"share":ask.command})),
+            _ => return None,
+        };
+        if ask.workspace != self.workspace
             || ask.machine != self.machine
             || ask.share != self.share
             || ask.id.len() > 128
@@ -207,10 +222,10 @@ impl wire::Side for OwnLink {
         {
             return None;
         }
-        let notes = self.notes.clone();
-        let payload = json!({"workspaceId":self.workspace,"command":ask.command});
+        let run = run.clone();
+        let payload = json!({"workspaceId":self.workspace,"command":command});
         // The engine blocks, and a large save must not hold up the heartbeat's thread.
-        let mut answer = tokio::task::spawn_blocking(move || notes(payload))
+        let mut answer = tokio::task::spawn_blocking(move || run(payload))
             .await
             .ok()?;
         let reply = if answer["ok"] == true {

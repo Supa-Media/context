@@ -36,15 +36,17 @@ interface DeviceNode {
   version: number;
   path: string;
   team?: boolean;
+  /** Said to everybody but the owner, who may change anything there. */
+  editable?: boolean;
 }
 
 /** Where Delete puts things: a folder of the same workspace, so a press never loses a note. */
 export const DEVICE_TRASH = "trash";
 
-/** Who reads it once the workspace is in the cloud: the Mac makes everything private. An older Mac app doesn't say. */
-const rightsOf = ({ team }: DeviceNode) => {
+/** Whether everybody in the workspace reads it: what is made on the Mac is private. An older Mac app doesn't say. */
+const rightsOf = ({ team, editable }: DeviceNode) => {
   const reach = team === true ? "team" : "private";
-  return { visibility: reach, inherited: reach, exception: false, readOnly: false } as const;
+  return { visibility: reach, inherited: reach, exception: false, readOnly: editable === false } as const;
 };
 
 /** How many notes are read at once: from another device the gateway holds sixteen waiting commands for a Mac, whoever asked. */
@@ -54,14 +56,19 @@ type Failure = { code: string; message: string; currentEtag?: string };
 const refusal = (failure: Failure) => new ConvexError({ ...failure });
 
 /** What the Mac said no with (`local_notes` in the Mac app), or the way to it, in the console's words. */
-function failureOf(status: number, said: { error?: string; mac?: string | null; seen?: boolean } = {}): Failure {
+function failureOf(status: number, said: { error?: string; mac?: string | null; seen?: boolean } = {}, owner = true): Failure {
+  const mac = owner ? "Your Mac" : "The owner's Mac";
   switch (said.error) {
     case "mac_asleep":
-      return { code: MAC_ASLEEP, message: macAsleepWords({ mac: said.mac ?? null, seen: said.seen !== false }) };
+      return { code: MAC_ASLEEP, message: macAsleepWords({ mac: said.mac ?? null, seen: said.seen !== false }, owner) };
+    case "mac_old":
+      return { code: "STORAGE_FAILED", message: "The Context app on the owner's Mac is too old to open this for you. It works once that app is updated." };
+    case "forbidden":
+      return { code: "FORBIDDEN", message: owner ? "This isn't yours to change from here." : "You can't change this. Ask the owner to let you edit it." };
     case "mac_uncertain":
-      return { code: "STORAGE_FAILED", message: "Your Mac stopped answering before it confirmed this. It may have been done: check before you try again." };
+      return { code: "STORAGE_FAILED", message: `${mac} stopped answering before it confirmed this. It may have been done: check before you try again.` };
     case "unreachable":
-      return { code: "STORAGE_FAILED", message: "Couldn't reach your Mac from here. Check your connection and try again." };
+      return { code: "STORAGE_FAILED", message: `Couldn't reach ${owner ? "your" : "the owner's"} Mac from here. Check your connection and try again.` };
   }
   switch (status) {
     case 409:
@@ -69,9 +76,9 @@ function failureOf(status: number, said: { error?: string; mac?: string | null; 
     case 404:
       return { code: "FILE_NOT_FOUND", message: "It isn't here any more. It may have been moved or renamed." };
     case 400:
-      return { code: "PATH_INVALID", message: "Your Mac couldn't save that. Check the name, and the properties at the top of the note." };
+      return { code: "PATH_INVALID", message: `${mac} couldn't save that. Check the name, and the properties at the top of the note.` };
     case 413:
-      return { code: "CONTENT_TOO_LARGE", message: "This note is too large to save on your Mac." };
+      return { code: "CONTENT_TOO_LARGE", message: `This note is too large to save on ${owner ? "your" : "the owner's"} Mac.` };
     case 401:
     case 403:
       // A failure and never a refusal, so what was typed is kept and tried again.
@@ -81,13 +88,14 @@ function failureOf(status: number, said: { error?: string; mac?: string | null; 
   }
 }
 
-export function deviceFiles(workspace: string, localNotes: LocalNotes) {
+/** `owner`: the person here owns the workspace. Everybody else is held to what is shared with them, by that Mac. */
+export function deviceFiles(workspace: string, localNotes: LocalNotes, owner = true) {
   async function ask<T>(command: Record<string, unknown>): Promise<T> {
     let failure = failureOf(503);
     try {
       const reply = await localNotes(workspace, command);
       if (reply.ok === true) return reply.value as T;
-      failure = failureOf(reply.status, reply);
+      failure = failureOf(reply.status, reply, owner);
     } catch {
       // The bridge itself refused: said as a Mac that did not answer.
     }
@@ -219,6 +227,32 @@ export function deviceFiles(workspace: string, localNotes: LocalNotes) {
     return moved(path, to, await relocate(path, to, expectedEtag));
   }
 
+  /**
+   * Into the trash, which is its owner's: whoever else deletes something no longer sees it. An owner whose Mac this
+   * isn't is somebody else to that Mac too.
+   */
+  async function trash(path: string, expectedEtag?: string) {
+    if (owner) {
+      try {
+        return await putAway(path, DEVICE_TRASH, expectedEtag);
+      } catch (error) {
+        if (codeOf(error) !== "FORBIDDEN") throw error;
+      }
+    }
+    const at = await resolve(path);
+    if (expectedEtag !== undefined && etagOf(at) !== expectedEtag) throw refusal({ ...failureOf(409), currentEtag: etagOf(at) });
+    await ask({ op: "trash", id: at.id, expected: at.version });
+    const to = joinPath(DEVICE_TRASH, baseName(path));
+    return { kind: "moved" as const, from: path, to, paths: [to] };
+  }
+
+  async function restore(from: string, to: string) {
+    if (!owner && (await find(from)) === undefined) {
+      throw refusal({ code: "FILE_NOT_FOUND", message: "It's in the trash on the owner's Mac. Ask them to bring it back." });
+    }
+    return moved(from, to, await relocate(from, to));
+  }
+
   const moved = (from: string, to: string, node: DeviceNode) =>
     ({ kind: "moved" as const, from, to, paths: [to], ...(node.kind === "note" ? { etag: etagOf(node) } : {}) });
 
@@ -285,7 +319,7 @@ export function deviceFiles(workspace: string, localNotes: LocalNotes) {
       await create(await folderId(parentPath(path), true), baseName(path), "folder");
       return { kind: "folderCreated" as const, path };
     },
-    undoNewFolder: async ({ path }: { path: string }) => void (await putAway(path, DEVICE_TRASH)),
+    undoNewFolder: async ({ path }: { path: string }) => void (await trash(path)),
     moveEntry: async ({ from, to, expectedEtag, followHeading }: { from: string; to: string; expectedEtag?: string; followHeading?: boolean }) => {
       let node = await relocate(from, to, expectedEtag);
       if (followHeading === true && node.kind === "note") {
@@ -303,8 +337,8 @@ export function deviceFiles(workspace: string, localNotes: LocalNotes) {
       return moved(path, to, await copy(path, to));
     },
     archiveEntry: async ({ path, expectedEtag }: { path: string; expectedEtag?: string }) => putAway(path, await archive(), expectedEtag),
-    trashEntry: ({ path, expectedEtag }: { path: string; expectedEtag?: string }) => putAway(path, DEVICE_TRASH, expectedEtag),
-    restoreTrashEntry: async ({ from, to }: { from: string; to: string }) => moved(from, to, await relocate(from, to)),
+    trashEntry: ({ path, expectedEtag }: { path: string; expectedEtag?: string }) => trash(path, expectedEtag),
+    restoreTrashEntry: ({ from, to }: { from: string; to: string }) => restore(from, to),
   };
 }
 

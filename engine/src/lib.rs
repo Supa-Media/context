@@ -4,7 +4,7 @@ pub mod files;
 mod index;
 pub mod keepsake;
 pub mod moves;
-mod shared;
+pub mod people;
 mod tree;
 use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use serde::{Deserialize, Serialize};
@@ -51,9 +51,13 @@ pub struct Node {
     pub kind: String,
     pub version: i64,
     pub private: bool,
-    /// Whether the team reads it once the workspace is in the cloud: nothing from here up to the top is private.
+    /// Whether everybody in the workspace reads it.
     #[serde(default)]
     pub team: bool,
+    /// Said to the owner alone: whether it is where it was let in (`people`). What isn't is closed to everybody else,
+    /// whoever the folder is shared with.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub placed: Option<bool>,
     pub path: String,
 }
 #[derive(Debug, Deserialize, Serialize)]
@@ -178,6 +182,7 @@ impl Engine {
         }
         tree::init(&tx)?;
         index::init(&tx)?;
+        people::init(&tx)?;
         tx.execute_batch(
             "CREATE TABLE IF NOT EXISTS revisions (
  id TEXT NOT NULL REFERENCES nodes(id) ON DELETE CASCADE,

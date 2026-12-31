@@ -35,7 +35,7 @@ export function useTaskHost(
   const writeNote = useWriteNote();
   const { moveEntry, trashEntry } = useEntryMoves(useAction(api.functions.files.moveEntry), useAction(api.functions.files.trashEntry));
   const createDirectory = useAction(api.functions.files.createDirectory);
-  const { canEdit, canShare, say, ensureListing, copyShareLink, openLinkPaths, mayMove } = files;
+  const { canEdit, canShare, say, ensureListing, copyShareLink, openLinkPaths, mayMove, macSharing } = files;
   const setProperties = source?.setProperties;
   const remember = source?.remember;
   return useMemo(() => {
@@ -78,7 +78,7 @@ export function useTaskHost(
         for (const folder of new Set(folders)) ensureListing(folder, true);
       },
       archive: (paths) => setDialog(paths.length === 1 ? { kind: "archive", path: paths[0]! } : { kind: "archiveMany", paths: [...paths] }),
-      ...(canShare
+      ...(canShare && macSharing === undefined
         ? {
             copyLink: (path: string) =>
               void copyShareLink(copyTargetFor(path, openLinkPaths)).then(({ message }) => {
@@ -87,5 +87,5 @@ export function useTaskHost(
           }
         : {}),
     };
-  }, [canEdit, canShare, workspaceId, writeNote, moveEntry, trashEntry, createDirectory, setProperties, remember, say, ensureListing, copyShareLink, openLinkPaths, mayMove, setDialog]);
+  }, [canEdit, canShare, macSharing, workspaceId, writeNote, moveEntry, trashEntry, createDirectory, setProperties, remember, say, ensureListing, copyShareLink, openLinkPaths, mayMove, setDialog]);
 }

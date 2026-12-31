@@ -12,7 +12,10 @@ const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
 /** What the last answer says of that Mac: `checking` until there is one, `unreachable` when the way there failed. */
 export type MacReach = "checking" | "awake" | "asleep" | "unreachable";
 
-/** `LocalNotes` for an owner who is not at their Mac, with whether that Mac answered last. */
+/** What changes something, so it is sent once. */
+const CHANGES = new Set(["create", "save", "move", "trash", "share", "file_keep"]);
+
+/** `LocalNotes` for whoever is not at the Mac that holds them, with whether that Mac answered last. */
 export type RelayedNotes = LocalNotes & {
   asleep: () => MacAsleep | undefined;
   reach: () => MacReach;
@@ -20,7 +23,7 @@ export type RelayedNotes = LocalNotes & {
 };
 
 /**
- * The owner's notes on their Mac, from another device: the same commands `localNotes` takes, posted to the gateway,
+ * Notes on a Mac, from another device or another person: the same commands `localNotes` takes, posted to the gateway,
  * which hands them to that Mac while it is on (`apps/mcp/src/http/ownMac.js`). Nothing is kept here.
  *
  * A change is posted once. Its answer can be lost after the Mac made it, so what to do next is the person's to say.
@@ -50,7 +53,7 @@ export function relayedNotes(
 
   async function ask(workspaceId: string, command: Record<string, unknown>): Promise<LocalNotesReply> {
     // A piece of a file may be sent twice: the Mac keeps it once.
-    const changes = ["create", "save", "move", "file_keep"].includes(String(command.op));
+    const changes = CHANGES.has(String(command.op));
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), WAIT_MS);
     let sent = false;
@@ -79,6 +82,11 @@ export function relayedNotes(
         return { ok: false, status: 503, error: "mac_asleep", ...now };
       }
       if (body.error === "mac_uncertain") return { ok: false, status: 504, error: "mac_uncertain" };
+      // The way there is fine: this person may not do that, or that Mac's app can't yet.
+      if (reply.status === 403 || body.error === "mac_old") {
+        heard("awake");
+        return { ok: false, status: reply.status, error: reply.status === 403 ? "forbidden" : "mac_old" };
+      }
       // What the Mac itself answered with means the same here as on that Mac. Anything else is about the way there.
       if ([400, 404, 409, 413].includes(reply.status)) {
         heard("awake");

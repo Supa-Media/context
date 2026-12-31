@@ -223,8 +223,7 @@ export function useContextSurfaces({
     // map that decides which notes they can see at all. Same rule as
     // `storageActions`, and the same reason — the control is absent rather than
     // present and refused.
-    // Sharing, visibility and moves to another workspace are the cloud's: none is offered for notes kept on a Mac.
-    isOwner: isOwner && device === undefined,
+    isOwner,
     /*
       Two read-only sentences, because there are two reasons and the advice
       differs. "Ask an owner for editor access" is right for a context somebody

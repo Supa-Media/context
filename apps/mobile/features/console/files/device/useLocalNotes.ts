@@ -9,9 +9,8 @@ import type { MacAsleep } from "./macAsleep";
 import { relayedNotes, type MacReach, type RelayedNotes } from "./relayedNotes";
 
 /**
- * The door to a workspace kept on a Mac, for its owner: the Mac app's own on the Mac that holds it, and the gateway's
- * way to that Mac everywhere else, another of the owner's Macs included. `undefined` for a workspace in the cloud and
- * for everybody but the owner.
+ * The door to a workspace kept on a Mac: the Mac app's own for its owner on the Mac that holds it, and the gateway's
+ * way to that Mac for everybody in the workspace everywhere else. `undefined` for a workspace in the cloud.
  */
 export function useLocalNotes(context: Pick<ConsoleContext, "id" | "hosting" | "role"> | null | undefined): LocalNotes | undefined {
   const mint = useConsoleGrant();
@@ -22,12 +21,12 @@ export function useLocalNotes(context: Pick<ConsoleContext, "id" | "hosting" | "
     if (inCloud && id !== undefined) forgetWhichMac(id);
   }, [id, inCloud]);
   const own = localNotesFor(context);
-  const owned = context?.hosting === "local" && context.role === "owner" ? context.id : null;
-  const relayed = useMemo(() => owned === null ? undefined : relayedNotes(
+  const onMac = context?.hosting === "local" ? context.id : null;
+  const relayed = useMemo(() => onMac === null ? undefined : relayedNotes(
     MCP_ENDPOINT,
-    async (refresh) => (await mint({ workspaceId: owned as Id<"workspaces"> }, refresh)).accessToken,
+    async (refresh) => (await mint({ workspaceId: onMac as Id<"workspaces"> }, refresh)).accessToken,
     globalThis.fetch,
-  ), [owned, mint]);
+  ), [onMac, mint]);
   const here = useMemo(() => own === undefined || relayed === undefined ? undefined : ownDoor(own, relayed), [own, relayed]);
   return here ?? relayed;
 }
@@ -35,6 +34,8 @@ export function useLocalNotes(context: Pick<ConsoleContext, "id" | "hosting" | "
 /** This Mac's own door, until it says it holds no such workspace: the same command then goes to the Mac that does. */
 function ownDoor(own: LocalNotes, relayed: LocalNotes): LocalNotes {
   return async (workspaceId, command) => {
+    // Who a place is open to is kept beside the workspace's members, not on this Mac.
+    if (command.op === "access" || command.op === "share") return await relayed(workspaceId, command);
     const reply = await own(workspaceId, command);
     const here = reply.ok || reply.error !== "not_here";
     if (here && !reply.ok) return reply;

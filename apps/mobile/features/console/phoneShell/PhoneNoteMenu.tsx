@@ -23,6 +23,8 @@ export interface NoteMenuFacts {
   outlined: boolean;
   writable: boolean;
   canShare: boolean;
+  /** False for a note on a Mac: a link would open nothing. */
+  linkable?: boolean;
   /** `null` where there is nowhere to pin to. */
   pinned: boolean | null;
   archived: boolean;
@@ -33,13 +35,13 @@ export interface NoteMenuFacts {
 const row = (id: Act, label: string, icon: IconName, more: Partial<MenuItem<Act>> = {}): MenuItem<Act> => ({ id, label, leading: <InkIcon name={icon} />, testID: `note-action-${id}`, ...more });
 
 /** What ••• offers over an open note on the phone: only what this person can do to this note. */
-export function noteMenuItems({ finds, outlined, writable, canShare, pinned, archived, summary = null }: NoteMenuFacts): MenuItem<Act>[] {
+export function noteMenuItems({ finds, outlined, writable, canShare, linkable = true, pinned, archived, summary = null }: NoteMenuFacts): MenuItem<Act>[] {
   const groups: MenuItem<Act>[][] = [
     [...(finds ? [row("find", "Find in note", "search")] : []), ...(outlined ? [row("outline", "Outline", "bulletList")] : []), ...(canShare ? [row("share", "Share", "share")] : [])],
     [
       ...(pinned === null ? [] : [row("pin", pinned ? "Unpin from Home" : "Pin to Home", "pin")]),
       ...(writable ? [row("moveTo", "Move to", "folder")] : []),
-      ...(canShare ? [row("copyLink", "Copy link", "link")] : []),
+      ...(canShare && linkable ? [row("copyLink", "Copy link", "link")] : []),
     ],
     summary === null ? [] : [row("redo", summary === "pending" ? "Writing the summary…" : "Redo summary", "redo", { disabled: summary === "pending" })],
     !writable ? [] : archived ? [row("restore", "Restore", "undo")] : [row("archive", "Move to archive", "archive")],
@@ -88,6 +90,7 @@ export function PhoneNoteMenu({
     outlined: headings.length > 0,
     writable: data.files.canEdit && !entry.readOnly,
     canShare: data.files.canShare && !entry.readOnly,
+    linkable: data.files.macSharing === undefined,
     pinned: places.togglePin === null ? null : places.pins.some((pin) => pin.path === entry.path),
     archived: restoreTargetFor(entry.path) !== null,
     summary: summary === null ? null : summary.pending ? "pending" : "ready",

@@ -52,7 +52,7 @@ async function openWith(door: unknown, livesIn?: "cloud" | "mac" | "elsewhere") 
   unmount?.();
   device = door;
   const root = createRoot(document.createElement("div"));
-  function Probe() { files = useFileBrowser({ workspaceId: "w1", tier: "private", canEdit: true, device, livesIn } as any); return null; }
+  function Probe() { files = useFileBrowser({ workspaceId: "w1", tier: "private", canEdit: true, isOwner: true, slug: "acme", device, livesIn } as any); return null; }
   act(() => root.render(createElement(Probe)));
   unmount = () => act(() => root.unmount());
   await tick(1000);
@@ -111,6 +111,24 @@ test("a folder and a note are made, and Delete puts the note in trash", async ()
   expect(root).toEqual(["area", "trash"]);
   const [area] = (await onMac("list")).filter((row: any) => row.name === "area");
   expect((await onMac("list", { parent: area.id })).map((row: any) => row.name)).toEqual(["idea.md"]);
+  expect(cloud).toEqual([]);
+});
+
+test("Share is offered and goes by id; no link is made and no path is told to the cloud", async () => {
+  const shared: any[] = [];
+  await openWith(async (workspace: string, command: any) => {
+    if (command.op === "access") return { ok: true, value: { at: null, base: "private", people: [], version: 0 } };
+    if (command.op !== "share") return await mac.localNotes(workspace, command);
+    shared.push(command);
+    return mac.share({ id: command.id, open: true, team: command.base === "team", kept: [] });
+  });
+  expect(files).toMatchObject({ canShare: true, canSetVisibility: true, moveDestinations: [], shares: undefined, updateStorageLayout: undefined });
+  await run(() => files.setVisibility("plan.md", "file", "team"));
+  const [row] = await onMac("list");
+  expect(shared).toEqual([{ op: "share", id: row.id, kind: "note", base: "team", people: [], expected: 0 }]);
+  expect(files.listings[""].entries[0]).toMatchObject({ name: "plan.md", visibility: "team" });
+  await act(async () => { expect(await files.copyShareLink({ kind: "team", path: "plan.md" })).toMatchObject({ ok: false }); });
+  await run(() => files.share("plan.md", "@somebody"));
   expect(cloud).toEqual([]);
 });
 

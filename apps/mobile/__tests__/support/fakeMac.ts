@@ -13,15 +13,24 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { LocalNotes, LocalNotesReply } from "@context/desktop-bridge";
 
+/** What one person may open, by id, as the workspace object sends it (`apps/mcp/src/workspaceStore/macPeople.js`). */
+export interface Rules { root?: [number, string]; set: Record<string, [number, string]> }
+
 type Command = { op?: string; path?: string; id?: string; expected?: number; parent?: string | null; name: string; kind: Row["kind"]; private?: boolean; markdown?: string; text?: string; folder?: string; hash?: string; size?: number; at?: number; data?: string; attachment?: string };
 /** One piece of a file, as the engine cuts them. */
 const PIECE = 512 * 1024;
-interface Row { id: string; parent: string | null; name: string; kind: "note" | "folder" | "file"; version: number; private: boolean; markdown: string; hash?: string }
+interface Row { id: string; parent: string | null; name: string; kind: "note" | "folder" | "file"; version: number; private: boolean; markdown: string; hash?: string; placed?: string | null }
 
 export interface FakeMac {
   localNotes: LocalNotes;
   /** Every command, with the workspace it named. */
   asked: { workspace: string; command: Record<string, unknown> }[];
+  /** Somebody else's command, held to their settings (`engine/src/people.rs`, which has the real rules and their tests). */
+  localNotesFor: (rules: Rules, command: Record<string, unknown>) => LocalNotesReply;
+  /** The owner's word on a place: everything in it is where it was let in, but for what has a setting of its own. */
+  share: (change: { id: string; open: boolean; team: boolean; kept: string[] }) => LocalNotesReply;
+  /** Takes in what a move brings: rows by their cloud ids, each where the cloud's rules know it. */
+  hold: (items: { id: string; path: string; kind: Row["kind"]; team: boolean; text?: string }[]) => void;
   /** Answers every next call with this status. */
   refuseWith: (status: number | null) => void;
 }
@@ -29,9 +38,13 @@ export interface FakeMac {
 export function fakeMac(): FakeMac {
   const asked: FakeMac["asked"] = [];
   let refusing: number | null = null;
-  const answer = process.env.CONTEXT_ENGINE === undefined ? inMemory() : realEngine(process.env.CONTEXT_ENGINE);
+  const memory = inMemory();
+  const answer = process.env.CONTEXT_ENGINE === undefined ? memory.answer : realEngine(process.env.CONTEXT_ENGINE);
   return {
     asked,
+    localNotesFor: memory.answerFor,
+    share: memory.share,
+    hold: memory.hold,
     refuseWith: (status) => { refusing = status; },
     localNotes: async (workspace, command) => {
       asked.push({ workspace, command: command as Record<string, unknown> });
@@ -64,10 +77,14 @@ function inMemory() {
   let next = 0;
   const no = (status: number): LocalNotesReply => ({ ok: false, status });
   const pathOf = (row: Row): string => (row.parent === null ? row.name : `${pathOf(rows.get(row.parent)!)}/${row.name}`);
-  const node = (row: Row) => ({ id: row.id, parent: row.parent, name: row.name, kind: row.kind, version: row.version, private: row.private, path: pathOf(row) });
+  const placed = (row: Row) => row.placed !== undefined && row.placed === row.parent;
+  const node = (row: Row) => ({
+    id: row.id, parent: row.parent, name: row.name, kind: row.kind, version: row.version, private: row.private, path: pathOf(row),
+    placed: placed(row), team: placed(row) && !row.private,
+  });
   const taken = (parent: string | null, name: string, except?: string) =>
     [...rows.values()].some((row) => row.parent === parent && row.name === name && row.id !== except);
-  return (command: Command): LocalNotesReply => {
+  const answer = (command: Command): LocalNotesReply => {
     const row = command.id === undefined ? undefined : rows.get(command.id);
     if (command.id !== undefined && row === undefined) return no(404);
     if (command.expected !== undefined && command.expected !== row!.version) return no(409);
@@ -141,4 +158,64 @@ function inMemory() {
         return no(400);
     }
   };
+
+  /** `placed` is the folder a row was let in under. Unset, it is its owner's alone. */
+  const reach = (rules: Rules, id: string): [number, string, string?] | null => {
+    const row = rows.get(id)!;
+    if (row.placed === undefined || row.placed !== row.parent) return null;
+    const held = rules.set[id];
+    if (held !== undefined) return held[0] > 0 ? [...held, id] : null;
+    if (row.parent !== null) return reach(rules, row.parent);
+    return rules.root ?? null;
+  };
+  const inside = (id: string): Row[] => [...rows.values()].filter((row) => row.parent === id).flatMap((row) => [row, ...inside(row.id)]);
+  const shown = (rules: Rules, id: string) => reach(rules, id) !== null || inside(id).some((row) => reach(rules, row.id) !== null);
+  const answerFor = (rules: Rules, raw: Record<string, unknown>): LocalNotesReply => {
+    const command = raw as Command;
+    const told = (value: ReturnType<typeof node>) => ({ ...value, placed: undefined, team: reach(rules, value.id)?.[1] === "team", editable: reach(rules, value.id)?.[0] === 2 });
+    const row = command.id === undefined ? undefined : rows.get(command.id);
+    if (command.id !== undefined && (row === undefined || !shown(rules, command.id))) return no(404);
+    const up = command.parent ?? null;
+    if (up !== null && (!rows.has(up) || !shown(rules, up))) return no(404);
+    if (command.op === "read" && row!.kind === "note" && reach(rules, row!.id) === null) return no(404);
+    if (["save", "move", "trash"].includes(command.op!) && reach(rules, row!.id)?.[0] !== 2) return no(403);
+    if (command.op === "create" || (command.op === "move" && up !== row!.parent)) {
+      const to = up === null ? null : reach(rules, up);
+      if (to?.[0] !== 2) return no(403);
+      const from = command.op === "move" ? reach(rules, row!.id) : null;
+      if (from !== null && from[2] !== row!.id && from[2] !== to[2] && !(from[1] === "team" && to[1] === "team")) return no(403);
+    }
+    if (command.op === "trash") {
+      if (command.expected !== row!.version) return no(409);
+      const trash = [...rows.values()].find((held) => held.parent === null && held.name === "trash")?.id
+        ?? (answer({ op: "create", name: "trash", kind: "folder", private: true }) as { value: { id: string } }).value.id;
+      return answer({ op: "move", id: row!.id, expected: row!.version, parent: trash, name: row!.name, kind: row!.kind });
+    }
+    const reply = answer(command);
+    if (!reply.ok) return reply;
+    const value = reply.value as ReturnType<typeof node> & { node?: ReturnType<typeof node> };
+    if (command.op === "create" || command.op === "move") rows.get(value.id)!.placed = up;
+    if (Array.isArray(value)) return { ok: true, value: value.filter(({ id }) => (command.op === "query" ? reach(rules, id) !== null : shown(rules, id))).map(told) };
+    if (command.op === "find") return { ok: true, value: value !== null && shown(rules, value.id) ? told(value) : null };
+    if (command.op === "read") return { ok: true, value: { ...value, node: told(value.node!) } };
+    return { ok: true, value: told(node(rows.get(command.id ?? value.id)!)) };
+  };
+  const share: FakeMac["share"] = ({ id, open, team, kept }) => {
+    if (!rows.has(id)) return no(404);
+    const place = (row: Row) => {
+      row.private = !team;
+      if (open) row.placed = row.parent;
+      for (const next of rows.values()) if (next.parent === row.id && !kept.includes(next.id)) place(next);
+    };
+    place(rows.get(id)!);
+    return { ok: true, value: { shared: true } };
+  };
+  const hold: FakeMac["hold"] = (items) => {
+    for (const { id, path, kind, team, text } of [...items].sort((a, b) => a.path.length - b.path.length)) {
+      const names = path.split("/");
+      const parent = [...rows.values()].find((row) => pathOf(row) === names.slice(0, -1).join("/"))?.id ?? null;
+      rows.set(id, { id, parent, name: names.at(-1)!, kind, version: 1, private: !team, markdown: text ?? "", placed: parent });
+    }
+  };
+  return { answer, answerFor, share, hold };
 }

@@ -59,6 +59,7 @@ export function NoteActionsSheet({
     entry,
     canEdit: files.canEdit,
     canShare: files.canShare,
+    linkable: files.macSharing === undefined,
     visitor: visitor !== undefined,
     reading,
     pageAsText: page ? asText : undefined,

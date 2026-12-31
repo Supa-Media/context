@@ -17,7 +17,7 @@ import { json } from "./responses.js";
 
 /** A step carries notes: a batch of a megabyte or so, or one note that is bigger. */
 export const MOVE_BODY = 32 * 1024 * 1024;
-const SERVER = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+export const SERVER = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const HEX64 = /^[a-f0-9]{64}$/;
 const DIGEST = /^[a-f0-9]{32}$/;
 /** What the Mac says it would bring, for the plan's limit. */
@@ -29,7 +29,7 @@ const reply = (value, status = 200) => json(value, status, { "Cache-Control": "n
 const refused = (code, message) => reply({ ok: false, code, ...(typeof message === "string" ? { message } : {}) }, code === "FORBIDDEN" ? 403 : code === "BAD_CALL" ? 400 : 409);
 
 /** The object keeps which Mac holds the notes by its digest, as the control plane does. */
-async function serverHash(serverId) {
+export async function serverHash(serverId) {
   const bytes = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(serverId)));
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
@@ -130,7 +130,7 @@ export async function handleHostingMove(env, session, controlPlane, workspaces, 
     return reply({ ok: true, name: switched.name, slug: switched.slug });
   }
   const bucket = files ? await openBucket(env, session, controlPlane, workspace, serverId) : null;
-  const whole = await step({ action: "matches", server, digest, known: body.known, ...(bucket === null ? {} : await look(bucket)) });
+  const whole = await step({ action: "matches", server, digest, known: body.known, folders: body.folders, closed: body.closed, ...(bucket === null ? {} : await look(bucket)) });
   if (whole.ok !== true) return say(whole);
   const switched = await ask("cloud", "cloud", { approval, serverId });
   if (switched?.ok !== true) return switched === null ? refused("FORBIDDEN") : refused("NOT_SWITCHED", switched.message);

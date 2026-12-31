@@ -55,6 +55,7 @@ impl<D: Door> Run<'_, D> {
                 total,
             )));
         }
+        let placed = self.leaving(|e| e.placed())?;
         let mut ops = vec![];
         let mut sent = vec![];
         let mut bytes = 0;
@@ -70,7 +71,12 @@ impl<D: Door> Run<'_, D> {
                 }
                 _ => None,
             };
-            ops.push(op.wire(text));
+            let mut wire = op.wire(text);
+            if let Some(id) = op.creates() {
+                // One the folder's own people may read is not closed on the way.
+                wire["placed"] = json!(local.get(id).is_some_and(|id| placed.contains(id)));
+            }
+            ops.push(wire);
             sent.push(op);
         }
         let new: Vec<&str> = sent.iter().filter_map(Op::creates).collect();
@@ -251,12 +257,25 @@ impl<D: Door> Run<'_, D> {
 
     pub(super) async fn give_back(&self, approval: &str, first: bool) -> Result<Value, Stop> {
         let server = self.server()?;
-        let (mac, _, known) = self.here()?;
+        let (mac, local, known) = self.here()?;
         let whole = digest(mac.iter().filter(|i| i.kind != "folder"), false);
+        // Who may read what, for the cloud's rules: its folders have ids of their own, and a note that is its owner's
+        // alone here must not open there with the folder it is in.
+        let placed = self.leaving(|e| e.placed())?;
+        let folders: HashMap<&str, &str> = mac
+            .iter()
+            .filter(|i| i.kind == "folder")
+            .map(|i| (i.id.as_str(), i.path.as_str()))
+            .collect();
+        let closed: Vec<&String> = local
+            .iter()
+            .filter(|(_, here)| !placed.contains(*here))
+            .map(|(there, _)| there)
+            .collect();
         let answer = self
             .ask(
                 "return",
-                json!({"serverId":server,"approval":approval,"digest":whole,"known":known,"files":true}),
+                json!({"serverId":server,"approval":approval,"digest":whole,"known":known,"folders":folders,"closed":closed,"files":true}),
             )
             .await;
         match answer {

@@ -276,7 +276,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [An agent reads part of a long note, and never saves that part as the whole note](./gateway-protocol/section-reads.md)
 - [A field left blank is not given](./gateway-protocol/blank-fields.md)
 - [What a bot's check-in costs](./gateway-protocol/check-in-reads-once.md); [a handover notice is told only once an answer shows it](./gateway-protocol/handover-told-after.md)
-- [A workspace on a Mac is reached through that Mac, by its owner alone](./gateway-protocol/local-workspace-reach.md)
+- [A workspace on a Mac is reached through that Mac, by its owner and by whoever it is shared with](./gateway-protocol/local-workspace-reach.md)
 
 ## [Markdown forms](./forms.md)
 

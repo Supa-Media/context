@@ -150,7 +150,7 @@ test("a browser on a Mac starts on the cloud form without a picker", () => {
 });
 
 test("the choice says when other devices reach a workspace on this Mac, before it is picked", async () => {
-  render({ shell, hostLocalWorkspace: mockOpen, deviceSharing: true });
+  render({ shell, hostLocalWorkspace: mockOpen });
   expect(container.textContent).toContain("Works offline. Other devices reach it while this Mac is awake.");
   await press("workspace-location-mac");
   expect(container.textContent).toContain(

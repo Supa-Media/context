@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
 import { DEVICE_HEADER } from "../src/workspaceStore/deviceRelay.js";
-import { ownIdentity } from "../src/http/ownMac.js";
+import { ownIdentity, readerOf } from "../src/http/ownMac.js";
 import { localWorld, NAME, PEOPLE } from "./localWorld.mjs";
 
 const LIST = { op: "list" };
@@ -28,14 +28,16 @@ test("the owner's own app reads, writes and searches through the Mac", async () 
   assert.deepEqual(await said(w.app(save)), { status: 409, body: { error: "conflict" } });
 });
 
-test("nobody but the account that dialled is answered by the Mac", async () => {
+test("the owner's whole Mac answers the owner's own connection alone", async () => {
   const w = await awake();
   await w.app(NOTE);
   const before = w.mac.asked.length;
-  for (const who of ["editor", "member", "stranger"]) assert.deepEqual(await said(w.app(LIST, who)), { status: 403, body: { error: "forbidden" } });
-  // Another owner of the same workspace has no Mac of their own here, and is not told the name of this one.
-  assert.deepEqual(await said(w.app(LIST, "partner")), asleep(null, false));
-  for (const grant of [{ scopes: ["context:read", "context:write"] }, { clientId: "mcp_third_party" }, { clientId: "context_tex_machine_run" }]) {
+  assert.deepEqual(await said(w.app(LIST, "stranger")), { status: 403, body: { error: "forbidden" } });
+  // Everybody else is held to what they may open, a team-only connection of the owner's own among them: nothing yet.
+  for (const [who, grant] of [["editor", {}], ["member", {}], ["partner", {}], ["owner", { scopes: ["context:read", "context:write"] }]]) {
+    assert.deepEqual(await said(w.app(LIST, who, { grant })), { status: 200, body: { result: [] } }, who);
+  }
+  for (const grant of [{ clientId: "mcp_third_party" }, { clientId: "context_tex_machine_run" }]) {
     assert.equal((await w.app(LIST, "owner", { grant })).status, 403, JSON.stringify(grant));
   }
   assert.equal((await w.app(NOTE, "owner", { grant: { scopes: ["context:read", "context:private"] } })).status, 403);
@@ -45,12 +47,18 @@ test("nobody but the account that dialled is answered by the Mac", async () => {
 test("a chat, a bot's helper and a bounded run never reach the owner's Mac, whatever scopes they hold", () => {
   const session = { actorUserId: "owner", grantScopes: ["context:read", "context:write", "context:private"], workspaces: PEOPLE.owner };
   assert.deepEqual(ownIdentity(session, "ws_local"), { own: true, workspace: "ws_local", actor: "owner", person: "ws_owner" });
+  const mine = { ...session, actorClientId: "context_console" };
+  assert.deepEqual(readerOf(mine, "ws_local"), { role: "owner", private: true, canWrite: true, names: [] });
+  // Tex, and every bot, has a client of its own.
+  for (const actorClientId of ["context_texts", "context_texts_group", "context_routines", undefined]) assert.equal(readerOf({ ...mine, actorClientId }, "ws_local"), null);
   for (const fact of [{ room: {} }, { texChatId: "a" }, { helper: {} }, { seatRun: {} }, { actorClientId: "context_tex_machine_run" }, { actorUserId: null }]) {
     assert.equal(ownIdentity({ ...session, ...fact }, "ws_local"), null, JSON.stringify(fact));
+    assert.equal(readerOf({ ...mine, ...fact }, "ws_local"), null, JSON.stringify(fact));
   }
-  for (const fact of [{ role: "editor" }, { hosting: undefined }, { people: [] }, { homeOnly: true }, { setupOnly: true }, { askerOwn: true }]) {
+  for (const fact of [{ hosting: undefined }, { people: [] }, { homeOnly: true }, { setupOnly: true }, { askerOwn: true }]) {
     const workspaces = PEOPLE.owner.map((row) => (row.hosting === "local" ? { ...row, ...fact } : row));
     assert.equal(ownIdentity({ ...session, workspaces }, "ws_local"), null, JSON.stringify(fact));
+    assert.equal(readerOf({ ...mine, workspaces }, "ws_local"), null, JSON.stringify(fact));
   }
 });
 
@@ -71,9 +79,10 @@ test("only the desktop app, for an owner, on a live grant, may be the Mac", asyn
     ["owner", { headers: { "x-workspace-id": "ws_cloud" } }],
   ]) assert.equal((await w.connect(who, extra)).status, 403, `${who} ${JSON.stringify(extra)}`);
   assert.equal(w.sockets().length, 0);
-  // A caller's own routing header is dropped on the way.
+  // A caller's own routing header is dropped on the way, and a Mac app that dials for one reader is told no.
   await w.connect("partner", { headers: { [DEVICE_HEADER]: JSON.stringify({ own: true, actor: "owner" }) } });
-  assert.deepEqual(await said(w.app(LIST)), asleep(null, false));
+  assert.equal(w.sockets()[0].data.actor, "partner");
+  assert.equal((await w.connect("owner", { headers: { "x-device-access": "read" } })).status, 403);
 });
 
 test("a revoked grant stops the next request and closes the Mac's socket", async () => {
@@ -165,5 +174,6 @@ test("the relay keeps the Mac's name and nothing that passed through it, and log
   await w.app(NOTE);
   await w.tool("fetch", { id: "secret.md" });
   assert.deepEqual([...w.objectNamed("workspace:ws_local").held], [["ownMac:owner", { name: NAME }]]);
+  assert.equal(w.objectNamed("workspace:ws_local").kept(), 0);
   assert.doesNotMatch(JSON.stringify(w.sockets().map((ws) => ws.data)) + lines.join("\n"), /hidden|secret/);
 });

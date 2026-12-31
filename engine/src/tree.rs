@@ -29,13 +29,14 @@ fn row_node(row: &Row<'_>) -> rusqlite::Result<Node> {
         version: row.get(4)?,
         private: row.get(5)?,
         team: !row.get::<_, bool>(5)?,
+        placed: None,
         path: String::new(),
     })
 }
 
 // UNION deduplicates IDs, so even corrupt cycles terminate. A valid chain
 // must reach a root. Reject missing ancestry rather than expose an orphan.
-pub(super) fn ancestors(db: &Connection, id: &str, role: Role) -> Result<Vec<Node>> {
+fn ancestors(db: &Connection, id: &str, role: Role) -> Result<Vec<Node>> {
     let mut stmt = db.prepare_cached(
         "WITH RECURSIVE chain(id,parent) AS (
             SELECT id,parent FROM nodes WHERE id=?1
@@ -65,19 +66,44 @@ pub(super) fn ancestors(db: &Connection, id: &str, role: Role) -> Result<Vec<Nod
 }
 
 pub fn get(db: &Connection, id: &str, role: Role) -> Result<Node> {
-    with_path(ancestors(db, id, role)?)
+    with_path(db, ancestors(db, id, role)?)
 }
 
-pub(super) fn with_path(mut chain: Vec<Node>) -> Result<Node> {
+/// Says of one inside a place the team reads (`above`) or doesn't whether it is where it was let in
+/// (`people::placed`), and so whether the team reads it: what its owner made or moved here is theirs alone, and one
+/// shared by itself is open wherever it is.
+fn who_reads(db: &Connection, node: &mut Node, above: bool) -> Result<()> {
+    let kept: bool = db
+        .prepare_cached("SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE name='placed')")?
+        .query_row([], |r| r.get(0))?;
+    let own: Option<bool> = if kept {
+        db.prepare_cached(
+            "SELECT p.own FROM placed p JOIN nodes n ON n.id=p.id AND n.parent IS p.parent
+             WHERE p.id=?1",
+        )?
+        .query_row([&node.id], |r| r.get(0))
+        .optional()?
+    } else {
+        None
+    };
+    node.placed = Some(own.is_some());
+    node.team = !node.private && own.is_some_and(|own| above || own);
+    Ok(())
+}
+
+fn with_path(db: &Connection, mut chain: Vec<Node>) -> Result<Node> {
     let path = chain
         .iter()
         .map(|n| n.name.as_str())
         .collect::<Vec<_>>()
         .join("/");
-    let team = chain.iter().all(|n| !n.private);
+    let mut team = true;
+    for node in &mut chain {
+        who_reads(db, node, team)?;
+        team = node.team;
+    }
     let mut node = chain.pop().ok_or(Error::NotFound)?;
     node.path = path;
-    node.team = team;
     Ok(node)
 }
 
@@ -121,7 +147,7 @@ pub fn list(db: &Connection, parent: Option<&str>, role: Role) -> Result<Vec<Nod
     for item in stmt.query_map(params![parent, role == Role::Owner], row_node)? {
         let mut node = item?;
         node.path = format!("{}{}", prefix, node.name);
-        node.team &= team;
+        who_reads(db, &mut node, team)?;
         entries.push(node);
     }
     Ok(entries)

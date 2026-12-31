@@ -103,7 +103,7 @@ export function awayWords({ owner, host, macApp, now }: {
     return { headline: "Open Context on your Mac", detail: "This workspace lives there. The latest Context for Mac brings its notes here while the Mac is awake." };
   }
   if (!owner) {
-    return { headline: "Kept on its owner’s Mac", detail: "Ask the owner to share it with you from that Mac, and to keep the Mac awake." };
+    return { headline: "Kept on its owner’s Mac", detail: "You can open what is shared with you while that Mac is awake." };
   }
   return { headline: "This workspace lives on your Mac", detail: "Open Context on that Mac to read and write its notes." };
 }

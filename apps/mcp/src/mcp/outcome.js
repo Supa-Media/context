@@ -23,7 +23,6 @@ import { v2ToolDefinitions } from "../tools/v2/schemas.js";
 
 /** Whether the tool a client called by `name` (either era's) changes anything. */
 function writes(name) {
-  if (name === "device_shares" || name === "device_read") return false;
   const v2 = v2ToolDefinitions().find((tool) => tool.name === name);
   return v2 ? v2.annotations?.readOnlyHint !== true : toolIsWriting(name);
 }

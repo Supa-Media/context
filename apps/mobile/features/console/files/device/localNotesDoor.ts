@@ -39,7 +39,7 @@ export function onWhichMac(listener: () => void): () => void {
 /**
  * How to open this workspace's notes on this Mac, or `undefined` for one that lives in the cloud, on another Mac, or
  * that this app cannot reach. Only its owner: the notes are all of them, private ones included, and everybody else is
- * served through the share the owner turned on.
+ * served what is shared with them, through the gateway (`relayedNotes.ts`).
  */
 export function localNotesFor(context: Pick<ConsoleContext, "id" | "hosting" | "role"> | null | undefined): LocalNotes | undefined {
   return context?.hosting === "local" && context.role === "owner" && holds.get(context.id) !== false ? door() : undefined;

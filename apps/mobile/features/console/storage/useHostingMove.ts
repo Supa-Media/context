@@ -34,7 +34,7 @@ export function useHostingMove(data: ConsoleData): HostingMove {
   const approve = useCallback(async (to: HostingPlace) => {
     if (id === null) throw new Error("No workspace");
     const { approveMove } = process.env.EXPO_PUBLIC_CODE_SPLIT === "1"
-      ? await import("../shared/deviceWorkspace")
+      ? await import("../shared/pairHost")
       : // eslint-disable-next-line @typescript-eslint/no-require-imports
         require("../shared/pairHost") as typeof import("../shared/pairHost");
     return await approveMove(MCP_ENDPOINT, id, to, () => mint({ workspaceId: id as Id<"workspaces"> }));

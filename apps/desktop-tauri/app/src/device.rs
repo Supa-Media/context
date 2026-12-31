@@ -1,7 +1,7 @@
 //! The workspaces kept on this Mac. They open in the main window, through its bridge. No HTTP server.
 use crate::{dialogs, shell::Shell, window};
 use context_connection::TokenSource;
-use context_device_link::{Moves, Reach};
+use context_device_link::{Moves, Notes, Reach};
 use context_engine::device::Device;
 use serde_json::{json, Value};
 use std::sync::{Arc, Mutex};
@@ -77,8 +77,8 @@ pub fn save_kept(shell: &Arc<Shell>) {
     });
 }
 
-/// The owner's other devices and connected apps reach the workspaces hosted
-/// here for as long as this app runs and the Mac is awake.
+/// The owner's other devices and AI apps, and the people a workspace is shared
+/// with, reach the ones hosted here for as long as this app runs and the Mac is awake.
 fn reach(shell: &Shell) -> Reach {
     let (tokens, app) = (shell.connection.clone(), shell.app.clone());
     let hosted = Arc::new(move || {
@@ -86,10 +86,16 @@ fn reach(shell: &Shell) -> Reach {
         context_device_link::hosted(tokens.as_ref(), device.inner())
     });
     let (tokens, app) = (shell.connection.clone(), shell.app.clone());
-    let notes = Arc::new(move |payload| {
+    let own = Arc::new(move |payload| {
         let device = app.state::<Mutex<Device>>();
         context_device_link::local_notes(tokens.as_ref(), device.inner(), payload)
     });
+    let (tokens, app) = (shell.connection.clone(), shell.app.clone());
+    let people = Arc::new(move |payload| {
+        let device = app.state::<Mutex<Device>>();
+        context_device_link::people_notes(tokens.as_ref(), device.inner(), payload)
+    });
+    let notes = Notes { own, people };
     let connection = shell.connection.clone();
     let computer = gethostname::gethostname().to_string_lossy().into_owned();
     // `install` runs before the app's own runtime is entered.

@@ -1,6 +1,9 @@
 //! One device account. The renderer sees opaque IDs, never disk paths.
 //! The native file picker is the only source of an import directory.
-use crate::{Command, Engine, Error, Result, Role};
+use crate::{
+    people::{Rules, Shared},
+    Command, Engine, Error, Result, Role,
+};
 use serde_json::{json, Value};
 use std::{
     collections::HashMap,
@@ -362,21 +365,6 @@ impl Device {
         }
         Ok(id)
     }
-    /// Existing shared workspaces can be offered only to their own members.
-    pub fn share_writer(&mut self, id: &str, audience: &str) -> Result<Arc<Mutex<Engine>>> {
-        if id != audience && self.data_path(id)? != self.root.join(id) {
-            return Err(Error::Forbidden);
-        }
-        self.writer(id)
-    }
-
-    /// Only native code can bind a share to a device database. The reader
-    /// gets a separate read-only connection, never a path or the owner's handle.
-    pub fn reader(&self, id: &str) -> Result<Engine> {
-        let path = self.data_path(id)?;
-        checked(&path)?;
-        Engine::open_read_only(path)
-    }
     /// Native callers and runner sessions share one queue for this workspace.
     /// Keep handles held by a session across local workspace switches.
     pub fn writer(&mut self, id: &str) -> Result<Arc<Mutex<Engine>>> {
@@ -404,6 +392,21 @@ impl Device {
             request["private"] = json!(true);
         }
         self.execute(id, request)
+    }
+
+    /// Somebody the workspace object let in, by the settings it sent. Never what the owner's own door does.
+    pub fn execute_for(&mut self, id: &str, rules: &Rules, request: Value) -> Result<Value> {
+        self.hosted_writer(id)?
+            .lock()
+            .map_err(|_| Error::Forbidden)?
+            .execute_for(rules, request)
+    }
+
+    pub fn share(&mut self, id: &str, shared: &Shared) -> Result<()> {
+        self.hosted_writer(id)?
+            .lock()
+            .map_err(|_| Error::Forbidden)?
+            .share(shared)
     }
 
     pub fn hosted_writer(&mut self, id: &str) -> Result<Arc<Mutex<Engine>>> {
@@ -511,14 +514,17 @@ mod hosting_tests {
                 .unwrap()
                 .execute(crate::Role::Owner, command)
                 .unwrap();
-            assert_eq!(made["team"], true, "{name}");
+            assert_eq!(made["team"], false, "{name}: not until it is let in");
             made
         };
         let plans = brought("folder", "plans", json!(null));
         let later = brought("folder", "later", json!(null));
         let old = brought("note", "old.md", plans["id"].clone());
+        writer.lock().unwrap().place_all().unwrap();
 
         let mut run = |command: Value| device.execute_hosted("ws_a", command).unwrap();
+        let read = run(json!({"op":"read","id":old["id"]}));
+        assert_eq!(read["node"]["team"], true);
         let mut make = |kind: &str, name: &str, parent: &Value| {
             run(json!({"op":"create","kind":kind,"name":name,"parent":parent,"private":false}))
         };
@@ -536,7 +542,7 @@ mod hosting_tests {
             )
         };
         let old = shift(&old, &later["id"]);
-        assert_eq!(old["team"], true, "open before and after");
+        assert_eq!(old["team"], false, "until it is shared where it is now");
         let old = shift(&old, &mine["id"]);
         assert_eq!(
             (&old["team"], &old["private"]),
@@ -596,8 +602,6 @@ mod hosting_tests {
         let mut device = open("a");
         assert_eq!(device.execute(id, read).unwrap()["markdown"], "offline");
         device.host(id, &server, "Renamed", "alpha").unwrap();
-        assert!(device.share_writer(id, "other").is_err());
-        assert!(device.share_writer(id, id).is_ok());
         let catalog = device.catalog().unwrap();
         assert_eq!(catalog["selected"], id);
         assert_eq!(catalog["spaces"].as_array().unwrap().len(), 2);

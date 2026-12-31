@@ -50,8 +50,8 @@ test("a change whose answer was lost is sent once and said to be unsure; a read 
   replies = [new Error("gone")];
   expect(await door()("w1", SAVE)).toMatchObject({ ok: false, error: "mac_uncertain" });
   expect(sent).toHaveLength(1);
-  replies = [new Error("gone"), { status: 403, body: { error: "forbidden" } }, { status: 502, body: { error: "mac_failed" } }];
-  for (let at = 0; at < 3; at += 1) expect(await door()("w1", { op: "list" })).toMatchObject({ ok: false, error: "unreachable" });
+  replies = [new Error("gone"), { status: 502, body: { error: "mac_failed" } }];
+  for (let at = 0; at < 2; at += 1) expect(await door()("w1", { op: "list" })).toMatchObject({ ok: false, error: "unreachable" });
 });
 
 test("a sleeping Mac has its own code and name, and waking it clears them", async () => {
@@ -88,13 +88,41 @@ function doorFor(context: object | null) {
   return found;
 }
 
-test("the Mac app's own door wins; elsewhere only the owner of a local workspace gets the relay", () => {
+test("the Mac app's own door wins for the owner; everybody else in the workspace gets the relay", () => {
   const local = { id: "w1", hosting: "local", role: "owner" };
   expect(doorFor(local)).toHaveProperty("asleep");
-  for (const other of [null, { ...local, role: "editor" }, { ...local, role: "member" }, { ...local, hosting: undefined }]) expect(doorFor(other)).toBeUndefined();
+  for (const role of ["editor", "member"]) expect(doorFor({ ...local, role })).toHaveProperty("asleep");
+  for (const other of [null, { ...local, hosting: undefined }]) expect(doorFor(other)).toBeUndefined();
   const localNotes = async () => ({ ok: true as const, value: [] });
   mockHost.desktop = { shell: { app: "context-desktop", platform: "macos" }, localNotes };
   expect(doorFor(local)).not.toHaveProperty("asleep");
+  // The Mac app's door hands over every note, so it is never a member's.
+  for (const role of ["editor", "member"]) expect(doorFor({ ...local, role })).toHaveProperty("asleep");
+});
+
+test("sharing goes past the Mac app's own door, to where who a place is open to is kept", async () => {
+  const localNotes = jest.fn(async () => ({ ok: true as const, value: [] }));
+  mockHost.desktop = { shell: { app: "context-desktop", platform: "macos" }, localNotes };
+  (globalThis as any).fetch = send;
+  const door = doorFor({ id: "w-share", hosting: "local", role: "owner" });
+  replies = [{ status: 200, body: { result: { version: 1 } } }];
+  expect(await door("w-share", { op: "share", id: "n1" })).toEqual({ ok: true, value: { version: 1 } });
+  expect(localNotes).not.toHaveBeenCalled();
+});
+
+test("a member told no hears it as no, and never as a Mac that can't be reached", async () => {
+  const notes = relayedNotes("https://gateway.test/mcp", async () => "t", send as any);
+  const files = deviceFiles("w1", notes, false);
+  replies = [{ status: 403, body: { error: "forbidden" } }];
+  const refused = await files.listFiles({ path: "" }).catch((error: unknown) => error);
+  expect(refused).toMatchObject({ data: { code: "FORBIDDEN", message: expect.stringMatching(/Ask the owner/) } });
+  // Somebody who was let go: what is on screen closes, as it does in the cloud.
+  expect(isServerRefusal(refused)).toBe(true);
+  expect(notes.reach()).toBe("awake");
+  replies = [{ status: 503, body: { error: "mac_old" } }];
+  await expect(files.listFiles({ path: "" })).rejects.toMatchObject({ data: { message: expect.stringMatching(/too old/) } });
+  replies = [{ status: 503, body: { error: "mac_asleep", mac: null, seen: true } }];
+  await expect(files.listFiles({ path: "" })).rejects.toMatchObject({ data: { message: expect.stringMatching(/its owner's Mac/) } });
 });
 
 test("another of the owner's Macs, whose app says it holds no such workspace, asks the Mac that does", async () => {

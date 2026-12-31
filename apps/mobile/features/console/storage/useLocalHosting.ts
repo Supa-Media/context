@@ -27,7 +27,7 @@ export function useLocalHosting() {
     const host = localHost();
     if (!host) throw new Error("Open Context on your Mac.");
     const { pairHost } = process.env.EXPO_PUBLIC_CODE_SPLIT === "1"
-      ? await import("../shared/deviceWorkspace")
+      ? await import("../shared/pairHost")
       : // eslint-disable-next-line @typescript-eslint/no-require-imports
         require("../shared/pairHost") as typeof import("../shared/pairHost");
     await pairHost(MCP_ENDPOINT, workspaceId, () => mint({ workspaceId: workspaceId as Id<"workspaces"> }), host);

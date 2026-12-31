@@ -16,6 +16,7 @@ import { opensAsDocument } from "../paths";
 import { noticeLine } from "../quietLines";
 import { localPathOf, opsOf } from "../../../offline/outbox";
 import { canSetVisibility } from "../../capabilities";
+import type { useMacSharing } from "./useMacSharing";
 import { describeOp } from "../pendingMarks";
 import type { FileBrowserOptions } from "./types";
 import type { FolderIconsValues } from "./useFolderIcons";
@@ -130,6 +131,7 @@ type FileBrowserValueDeps =
   >
   & Pick<BatchValues, "archiveMany" | "copyManyTo" | "destroyMany" | "moveMany" | "restoreMany">
   & Pick<VisibilityValues, "setVisibility" | "updateStorageLayout">
+  & ReturnType<typeof useMacSharing>
   & Pick<
     SharesValues,
     | "copyShareLink"
@@ -169,7 +171,7 @@ export function useFileBrowserValue(deps: FileBrowserValueDeps): FileBrowser {
     selectedPath, setClipboard, setCollaborationDraft, setCollaborationOwned,
     setCollaborationState, setDraft, focusTitle, setTitleCaret, titleEdit, titleFocus, setScope,
     setShareCollecting, setSharePreviewTitle,
-    setShareSlug, setVisibility, share, shareWithGroup, shares, said, stayingLine, storeImage, submitForm, toasts,
+    setShareSlug, setVisibility, macSharing, share, shareWithGroup, shares, said, stayingLine, storeImage, submitForm, toasts,
     toggleFolder, updateFormResponse, updateStorageLayout, useTheirs, voteForm, iconOf, setIcon, suggestIcon,
     addBuiltInFolder, folderJobs, setFolderJob, prefetch, prefetchShown, left, leaving, landed, trashed, restoreTrashed, restoringTrashed, keptOpen, moveFolder,
     placeFolder, setFolderSort, archiveOpens, checkingOpening, mayMove, openingNotice,
@@ -325,7 +327,7 @@ export function useFileBrowserValue(deps: FileBrowserValueDeps): FileBrowser {
       openLinkPaths,
       linkPaths,
       notePathsIndexed,
-      updateStorageLayout: options.isOwner === true ? updateStorageLayout : undefined,
+      updateStorageLayout: options.isOwner === true && options.device === undefined ? updateStorageLayout : undefined,
       // A control that cannot work is a control that is not drawn. All three
       // have to hold: the manifest is broken, this is the owner, and this
       // console can act.
@@ -338,6 +340,7 @@ export function useFileBrowserValue(deps: FileBrowserValueDeps): FileBrowser {
         isOwner: options.isOwner === true,
       }),
       canShare: mayShare,
+      macSharing,
       // A real console always has one. See `canDownload` in `browser.ts` for
       // why this is a capability rather than a permission.
       canDownload: true,
@@ -358,6 +361,7 @@ export function useFileBrowserValue(deps: FileBrowserValueDeps): FileBrowser {
     }),
     [
       options.device,
+      macSharing,
       macAsleep,
       macReach,
       titleEdit,

@@ -79,17 +79,19 @@ with the clock once the control plane has been asked (`src/workspaceStore/hostin
 | --- | --- | --- |
 | Folders and names | Kept, with their ids | A rename or move on the Mac is made there as one |
 | History | Stays in the cloud copy | Carries on: a changed note is saved as a new version. Versions made on the Mac stay on the Mac |
-| Members, groups, shares, links | Stay in the cloud, and open nothing meanwhile | In force again. Somebody removed meanwhile stays removed |
+| Members, groups, folder and note access | Stay in the cloud and stay in force: people open, search and, where they may, change it through the Mac while it is awake ([how](../gateway-protocol/local-workspace-reach.md)) | In force, with what the owner shared or closed meanwhile. Somebody removed meanwhile stays removed |
+| Links, and shares with people outside the workspace | Open nothing meanwhile | In force again |
 | A note the team cannot read | Private on the Mac | Its own rules again. One made private on the Mac, or put in a private folder there, is closed before anyone can open it |
-| A note made on the Mac, or moved there out of a private place | | Closed to the team, even in a folder the team reads, until its owner opens it |
+| A note made on the Mac, or moved there out of a private place | | Closed to everybody else, even in a folder they read, unless its owner shared it on the Mac |
 | A note deleted on the Mac | | Goes to the workspace's trash |
 | A note the Mac never had | | Left alone |
 | Pictures, PDFs, sheets, other files | Kept, with their ids and names, byte for byte | New and changed ones are sent. Access as for a note: a new one is closed to the team. A changed one replaces the cloud's, and its earlier bytes stay on the Mac |
 | A picture inside a note, no longer named by any | Kept | Kept: a move never deletes one |
 
-Who can read a note never grows in either direction. The owner is told that what they write on the Mac is private to
-them, so nothing done there opens a note: the engine makes every note and folder private, and keeps a note closed when a
-move would have opened it; the workspace object closes every note a return creates. Each note the engine answers with
+Who can read a note grows only when its owner shares it. Nothing else done on the Mac opens a note: the engine makes
+every note and folder private and keeps a note closed when a move would have opened it. On the way back the workspace
+object applies what was shared or closed meanwhile, and closes every note that is not where it was let in, before the
+switch. Each note the engine answers with
 says whether the team will read it (`team`), and the console and AI apps show that, never a guess.
 
 **What does not move**, each said in the review in words: a personal workspace; one with a file over 25 MB, a
@@ -104,9 +106,8 @@ workspace object.
   only, as in the cloud.
 - Pictures from other websites are not drawn in a workspace on a Mac: Context Cloud fetches them, and would learn what
   a note there names.
-
-- New storage opens no folder to the team, and a move never does either. A workspace born on a Mac arrives readable by
-  its owner alone, until the owner opens its folders in the cloud.
+- New storage opens no folder to the team, and a move never does either. A workspace born on a Mac arrives as it was
+  shared there, and otherwise readable by its owner alone.
 - Storage made for a workspace whose move is then cancelled stays, empty, and the next try uses it.
 - A workspace born on a Mac that is over the free plan's cap cannot move yet: the move offers no Premium, and storage
   bought for a workspace on a Mac is not made for it.

@@ -155,7 +155,7 @@ export function GrantRows({
     <>
       {/* The members grant is the General access line's Members position, never a row here. */}
       {peopleOf(list).map((entry) => row(entry, true))}
-      {parent === null || (list.base === null && list.grantees.length === 0) ? null : (
+      {parent === null || grants.onMac === true || (list.base === null && list.grantees.length === 0) ? null : (
         <TextLink
           label={`Go back to sharing like the folder, ${displayName(folderLabel(baseName(parent)))}`}
           disabled={grants.saving}
