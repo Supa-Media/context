@@ -338,6 +338,7 @@ export const operationValidator = v.union(
       path: v.string(),
       bytes: v.bytes(),
       contentType: v.string(),
+      picture: v.optional(v.literal(true)),
     })),
   }),
   v.object({ kind: v.literal("clearVault"), countOnly: v.boolean() }),

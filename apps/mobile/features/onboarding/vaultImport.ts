@@ -11,6 +11,8 @@ export interface PlannedVaultFile extends PickedVaultFile {
   /** Path inside the selected vault, which is also the bucket key. */
   path: string;
   contentType: string;
+  /** The name this picture is stored under, when a note names it (`vaultPictures.ts`); it lands there, not at `path`. */
+  leaf?: string;
 }
 
 export interface VaultPlan {
@@ -126,7 +128,7 @@ export function vaultFingerprint(plan: VaultPlan, strategy: VaultImportStrategy)
   const manifest = [
     strategy,
     ...plan.files
-      .map((file) => `${file.path}\u0000${file.size}\u0000${file.contentType}`)
+      .map((file) => `${file.path}\u0000${file.size}\u0000${file.contentType}${file.leaf === undefined ? "" : `\u0000${file.leaf}`}`)
       .sort((left, right) => left.localeCompare(right)),
   ].join("\u0001");
   // Two independent 32-bit passes keep this synchronous on every supported

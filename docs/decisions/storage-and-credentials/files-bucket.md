@@ -35,7 +35,11 @@ a sound is never re-encoded. The ways in today:
   (`infra/email-worker/src/ingest.ts`),
 - a picture pasted in the app, compressed on the device before it is sent,
   the way a workspace icon photo already is (the control plane runs no
-  encoder).
+  encoder),
+- a picture a note names in an imported folder, compressed and stored the
+  same way (`apps/mobile/features/onboarding/vaultPictures.ts`). The note is
+  pointed at the stored copy as it uploads (Dev2, 2026-12-30): kept as a file
+  and a path, no reader could draw it. A picture no note names stays a file.
 
 The encoder is Cloudflare's Images binding (`IMAGES`), a platform API, so the
 gateway takes no codec dependency. A deployment without it, a self-hoster who

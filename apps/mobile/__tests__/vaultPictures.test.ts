@@ -1,0 +1,87 @@
+import { webcrypto } from "node:crypto";
+import { beforeAll, describe, expect, test } from "@jest/globals";
+import { parseImageLine } from "../features/console/files/imageLine";
+import type { PictureEncoder } from "../features/console/files/fileBrowser/compressPastedPicture";
+import { planVaultFiles, vaultFingerprint, type PickedVaultFile, type VaultPlan } from "../features/onboarding/vaultImport";
+import { planVaultPictures } from "../features/onboarding/vaultPictures";
+
+beforeAll(() => {
+  if (globalThis.crypto?.subtle === undefined) Object.defineProperty(globalThis, "crypto", { value: webcrypto, configurable: true });
+});
+
+function picked(path: string, body: string): PickedVaultFile {
+  const bytes = new TextEncoder().encode(body);
+  return { path: `Export/${path}`, size: bytes.byteLength, type: "", read: async () => bytes.slice().buffer as ArrayBuffer };
+}
+
+/** Halves a picture and calls it WebP, as a canvas would. */
+const encoder: PictureEncoder = async ({ bytes }) => ({ bytes: bytes.slice(0, bytes.byteLength / 2), contentType: "image/webp" });
+
+const planned = (files: Record<string, string>): Promise<VaultPlan> =>
+  planVaultPictures(planVaultFiles(Object.entries(files).map(([path, body]) => picked(path, body))), encoder);
+const at = (plan: VaultPlan, path: string) => plan.files.find((file) => file.path === path)!;
+const words = async (plan: VaultPlan, path: string) => new TextDecoder().decode(await at(plan, path).read());
+
+describe("the pictures in an imported folder", () => {
+  test("a note's picture is stored compressed, and the note is pointed at it", async () => {
+    const plan = await planned({
+      "notes/Kitchen.md": "# Kitchen\n\n![The plan](../attachments/plan.png)\n",
+      "attachments/plan.png": "a picture of the plan",
+    });
+    const picture = at(plan, "attachments/plan.png");
+    expect(picture.leaf).toMatch(/^paste-[0-9a-f]{16}\.webp$/);
+    expect(picture.contentType).toBe("image/webp");
+    expect((await picture.read()).byteLength).toBe(picture.size);
+    const text = await words(plan, "notes/Kitchen.md");
+    expect(text).toBe(`# Kitchen\n\n![The plan](${picture.leaf})\n`);
+    expect(at(plan, "notes/Kitchen.md").size).toBe(new TextEncoder().encode(text).byteLength);
+    expect(plan.totalBytes).toBe(plan.files.reduce((sum, file) => sum + file.size, 0));
+    expect(parseImageLine(text.split("\n")[2]!)?.images[0]?.target).toBe(picture.leaf);
+  });
+
+  test.each([
+    ["brackets and a title", '![a](<../attachments/my plan.png> "Plan (old)")', "![a](LEAF)"],
+    ["an encoded name", "![a](../attachments/my%20plan.png)", "![a](LEAF)"],
+    ["a path from the top of the folder", "![a](attachments/my%20plan.png)", "![a](LEAF)"],
+    ["Obsidian's name alone, with a width", "![[my plan.png|320]]", "![[LEAF|320]]"],
+    ["a picture that is itself a link", "[![a](../attachments/my%20plan.png)](https://example.com)", "[![a](LEAF)](https://example.com)"],
+    ["a link, which keeps its words", "See [the plan](../attachments/my%20plan.png) first.", "See the plan ![[LEAF]] first."],
+    ["a wikilink with its own words", "See [[my plan.png|the plan]].", "See the plan ![[LEAF]]."],
+    ["two on a line", "![[my plan.png]] ![b](../attachments/my%20plan.png)", "![[LEAF]] ![b](LEAF)"],
+  ])("%s", async (_name, written, wanted) => {
+    const plan = await planned({ "notes/a.md": written, "attachments/my plan.png": "a picture" });
+    expect(await words(plan, "notes/a.md")).toBe(wanted.replaceAll("LEAF", at(plan, "attachments/my plan.png").leaf!));
+  });
+
+  test("a name a Mac split into two characters is still found", async () => {
+    const plan = await planned({ "notes/a.md": "![a](../attachments/caf\u00e9.png)", "attachments/cafe\u0301.png": "a picture" });
+    expect(await words(plan, "notes/a.md")).toContain("(paste-");
+  });
+
+  test("code, web pictures, other files and a name two pictures share stay as written", async () => {
+    const text = "`![[a.png]]`\n![b](https://example.com/a.png)\n[c](../attachments/c.pdf)\n![[two.png]]\n![gone](../attachments/gone.png)\n";
+    const plan = await planned({
+      "notes/n.md": text,
+      "attachments/a.png": "one",
+      "attachments/c.pdf": "pdf",
+      "x/two.png": "1",
+      "y/two.png": "2",
+    });
+    expect(await words(plan, "notes/n.md")).toBe(text);
+    expect(plan.files.some((file) => file.leaf !== undefined)).toBe(false);
+  });
+
+  test("a picture no note names stays a file, and nothing is dropped", async () => {
+    const plan = await planned({ "n.md": "![[a.png]]", "a.png": "first picture", "b.png": "second picture" });
+    expect(plan.files).toHaveLength(3);
+    expect(at(plan, "b.png").leaf).toBeUndefined();
+  });
+
+  test("a browser that compresses differently does not resume the other's import", async () => {
+    const source = planVaultFiles([picked("n.md", "![[a.png]]"), picked("a.png", "a picture")]);
+    const flipped: PictureEncoder = async ({ bytes }) => ({ bytes: new Uint8Array(bytes).reverse().slice(0, bytes.byteLength / 2).buffer as ArrayBuffer, contentType: "image/webp" });
+    const [one, again, other] = [await planVaultPictures(source, encoder), await planVaultPictures(source, encoder), await planVaultPictures(source, flipped)];
+    expect(vaultFingerprint(one, "merge")).toBe(vaultFingerprint(again, "merge"));
+    expect(vaultFingerprint(one, "merge")).not.toBe(vaultFingerprint(other, "merge"));
+  });
+});
