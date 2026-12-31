@@ -5,7 +5,7 @@ import { api } from "@context/convex/_generated/api";
 import { defaultContext } from "../console/nav";
 import { useReachability } from "../offline/reachability";
 import { openStore } from "../offline/store";
-import { createRecorderFor } from "./capture";
+import { recordings } from "./recordings";
 import { useWriteNote } from "../console/files/useWriteNote";
 import { useReadNote } from "../console/files/useReadNote";
 import { createConvexGateway, writeNoteWith } from "./convexGateway";
@@ -297,7 +297,7 @@ export function useMeetingsSetup(
     if (workspaceId === null) return;
     let cancelled = false;
     void (async () => {
-      const recorder = await createRecorderFor(workspaceId);
+      const recorder = await recordings.recorder(workspaceId);
       if (cancelled) return;
       await meetings.configure({
         workspaceId,

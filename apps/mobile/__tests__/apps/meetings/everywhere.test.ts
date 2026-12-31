@@ -13,7 +13,7 @@ jest.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({
 
 import { act, createElement as h, Fragment, useState, type ReactElement } from "react";
 import { NextMeetingCard, NotSavedNotice, RecordingPill } from "@context/meetings/screens";
-import { publishRecorderSplit } from "../../../features/meetings/capture";
+import { publishRecorderSplit } from "../../../features/recordings";
 import { meetings } from "../../../features/meetings/controller";
 import { meetingsApp } from "../../../features/meetings/meetingsApp";
 import { hearSound } from "../../../features/meetings/screensHost";

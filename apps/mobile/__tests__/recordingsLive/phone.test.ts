@@ -12,6 +12,9 @@ import {
  * `__tests__/meetingsCapture/` tests `capture/audio.ts`, which no app build reaches any more.
  */
 
+jest.mock("convex/react", () => ({}));
+// The question is drawn, and nothing is drawn here.
+jest.mock("../../features/recordings/useTranscriptionConsent", () => ({}));
 jest.mock("react-native", () => ({ AppState: { get currentState() { return mockPhone.onScreen ? "active" : "background"; } }, Platform: { get OS() { return mockPhone.os; } } }));
 jest.mock("expo-crypto", () => ({
   CryptoDigestAlgorithm: { SHA256: "sha256" }, digestStringAsync: async () => "a".repeat(64), randomUUID: () => "unused",
@@ -35,7 +38,7 @@ jest.mock("@context/sdk/recordingPlatform", () => jest.requireActual("@context/s
 jest.mock("../../features/recordings/spoolDevice", () => jest.requireActual("../../features/recordings/spoolDevice.ts"));
 
 /* eslint-disable @typescript-eslint/no-require-imports */
-const { createRecorderFor } = require("../../features/meetings/capture") as typeof import("../../features/meetings/capture");
+const { recordings } = require("../../features/meetings/recordings") as typeof import("../../features/meetings/recordings");
 const { fakeTranscriber, setTranscriber, setTranscriptionConsent } =
   require("../../features/recordings/transcriber") as typeof import("../../features/recordings/transcriber");
 const { audioSpool, setAudioSpool } = require("../../features/recordings/spool") as typeof import("../../features/recordings/spool");
@@ -68,7 +71,7 @@ async function open(os: "android" | "ios") {
     },
   });
   setTranscriptionConsent(CLOUD_TRANSCRIPTION_CONSENT_VERSION);
-  const recorder = await createRecorderFor("work");
+  const recorder = await recordings.recorder("work");
   const errors: RecorderError[] = [];
   const rows: TranscriptSegment[] = [];
   recorder.onError((error) => errors.push(error));
@@ -151,7 +154,7 @@ describe.each(phones)("no consent, no microphone (%s)", (os) => {
 test("an iPhone meeting started without consent never goes to the cloud after a later yes", async () => {
   const { cloud, kept } = await open("ios");
   mockPhone.speech = async () => { throw Error("model missing"); };
-  const withSpeech = await createRecorderFor("work");
+  const withSpeech = await recordings.recorder("work");
   setTranscriptionConsent(null);
   await withSpeech.start({ sessionId: MEETING, systemAudio: false, persistTranscript: async () => {} });
   setTranscriptionConsent(CLOUD_TRANSCRIPTION_CONSENT_VERSION);

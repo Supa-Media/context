@@ -1,4 +1,4 @@
-import { useAudioLevel } from "../capture";
+import { recordings } from "../recordings";
 import { Waveform } from "./Waveform";
 
 /**
@@ -28,7 +28,7 @@ export function LiveWaveform({
   size?: number;
   testID?: string;
 }) {
-  const level = useAudioLevel(live);
+  const level = recordings.live.useLevel(live);
   return (
     <Waveform
       tone={live ? tone : "muted"}

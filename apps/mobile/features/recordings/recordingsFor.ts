@@ -1,6 +1,7 @@
 import { createElement, useMemo, useRef, type ReactElement } from "react";
 import type { AppRecorder, AppRecordings, Loudness } from "@context/sdk/recordings";
 import { appRecorder } from "./appRecorder";
+import { callAudioGivenUp, readCallAudioMemory } from "./callAudioMemory";
 import { isRecordingId } from "./clip";
 import { onRecorderLevel, onRecorderSplit, useAudioLevel, useSplitAudioLevel } from "./level";
 import { canRecognizeOffline } from "./localSpeech";
@@ -92,6 +93,12 @@ export function recordingsFor(app: string): AppRecordings {
       onLoudness,
       usePreview: (recordingId) => useMeetingPreview(owns(recordingId) ? recordingId : ""),
       preview: { subscribe: previewWords.subscribe, words: (recordingId) => (owns(recordingId) ? previewWords.words(recordingId) : "") },
+    },
+    callAudio: {
+      explainFirst() {
+        const memory = readCallAudioMemory();
+        return !memory.worked && !callAudioGivenUp(memory);
+      },
     },
     tabs: {
       hold: (id) => { if (owns(id)) holdRecordingLease(id); },

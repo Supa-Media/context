@@ -15,7 +15,6 @@ const mockTold: Record<string, unknown>[] = [];
 const mockLive = { session: { id: "m1", title: "Pricing sync", state: "paused", transcript: [], attendees: [], recordedMs: 65_000 }, runningSince: null };
 jest.mock("@context/desktop-bridge", () => ({ getDesktopBridge: () => ({ meetingPanel: (state: Record<string, unknown>) => (mockTold.push(state), Promise.resolve(null)) }) }));
 jest.mock("../features/tex/chat/useAppChat", () => ({ useAppChat: () => ({ lines: [] }) }));
-jest.mock("../features/meetings/capture", () => ({ useMeetingPreview: () => "" }));
 jest.mock("../features/design/theme", () => ({ useTheme: () => ({ scheme: "dark" }) }));
 jest.mock("../features/meetings/controller", () => ({ meetings: { getSnapshot: () => ({ live: mockLive }) }, recordElapsedMs: () => 65_000 }));
 

@@ -4,7 +4,8 @@ import { useConvex } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import { memoryStore } from "../../offline/memory";
 import { CLOUD_TRANSCRIPTION_CONSENT_VERSION } from "@context/shared";
-import { createRecorderFor, setTranscriptionClient, setTranscriptionConsent } from "../../meetings/capture";
+import { recordings } from "../../meetings/recordings";
+import { setTranscriptionClient, setTranscriptionConsent } from "../../recordings";
 import { meetings } from "../../meetings/controller";
 import { HOME_MEETINGS_WORKSPACE, homeMeetingsGateway, newVisitorId } from "./homeMeetings";
 
@@ -59,7 +60,7 @@ export function useHomeMeetings(put: (path: string, text: string) => boolean): v
         }),
     });
     void (async () => {
-      const recorder = await createRecorderFor(HOME_MEETINGS_WORKSPACE, id);
+      const recorder = await recordings.recorder(HOME_MEETINGS_WORKSPACE, id);
       if (cancelled) return;
       await meetings.configure({
         workspaceId: HOME_MEETINGS_WORKSPACE,
