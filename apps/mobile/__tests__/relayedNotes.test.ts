@@ -225,3 +225,23 @@ test("many notes are read six at a time", async () => {
   expect(results.map((each: any) => each.note.text)).toEqual(paths);
   expect(most).toBe(6);
 });
+
+test("opening a note to type in is asked again while the way there is busy, and typing in it is not", async () => {
+  jest.useFakeTimers();
+  try {
+    const opened = { documentId: "doc-1", etag: "c2.doc-1.r1", text: "one", snapshot: "AAA=" };
+    replies = [{ status: 429, body: {} }, { status: 401, body: {} }, { status: 200, body: opened }];
+    const asked = door().together("w1", { path: "plan.md" }).catch((error: Error) => error.message);
+    await jest.advanceTimersByTimeAsync(1_000);
+    await asked;
+    expect(sent.map(({ init }) => init.headers.authorization)).toEqual(["Bearer first", "Bearer first", "Bearer second"]);
+    sent.length = 0;
+    replies = [{ status: 429, body: {} }];
+    const typed = door().together("w1", { path: "plan.md", documentId: "doc-1", update: "AAA=" }).catch((error: Error) => error.message);
+    await jest.advanceTimersByTimeAsync(10_000);
+    expect(await typed).toBe("429");
+    expect(sent).toHaveLength(1);
+  } finally {
+    jest.useRealTimers();
+  }
+});

@@ -33,6 +33,9 @@
  * answer would predate the typing on screen.
  */
 
+/** A list's read has nothing an open can use: the open asks for itself, at once (`retryRead.ts`). */
+export class NotReadAhead extends Error {}
+
 /** How long an early read stays usable, from when it was asked. */
 export const PREFETCH_FRESH_MS = 8_000;
 
@@ -120,7 +123,7 @@ export function splitBatch<T>(
   for (const path of paths) {
     const read = batch.then((answered) => {
       const note = answered.get(path);
-      if (note === undefined) throw new Error("Not read ahead");
+      if (note === undefined) throw new NotReadAhead("Not read ahead");
       return note;
     });
     // Nobody may ever take this read: its failure is handled here, not left unhandled.

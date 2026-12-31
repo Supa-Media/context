@@ -175,6 +175,13 @@ mod own {
         let save = json!({"op":"save","id":id,"expected":1,"markdown":"two"});
         assert_eq!(run(save.clone()).await["status"], 200);
         assert_eq!(run(save).await["status"], 409);
+        // Typed in with somebody else, as the gateway asks it (`apps/mcp/src/live/localTyping.js`).
+        let read = run(json!({"op":"together_read","path":"a.md"})).await;
+        assert_eq!(read["data"]["result"]["markdown"], "two");
+        let typed = json!({"op":"together_save","id":id,"expected":2,"from":0,"etag":"c2.doc.r1","document":"doc","record":"{}","markdown":"two three"});
+        assert_eq!(run(typed).await["status"], 200);
+        let read = run(json!({"op":"read","id":id})).await;
+        assert_eq!(read["data"]["result"]["together"], "c2.doc.r1");
         // Nothing outside the console's own list of commands.
         assert_eq!(run(json!({"op":"reindex"})).await["status"], 403);
     }

@@ -110,11 +110,21 @@ export function relayedNotes(
   const typing = collaborationTransport(new URL(endpoint).origin, (rejected) => token(rejected === undefined ? false : { rejected }), send);
   async function together(_workspaceId: string, asked: Parameters<typeof typing.request>[1]) {
     const access = await typing.mint();
-    try {
-      return await typing.request(access, asked);
-    } catch (error) {
-      if (!(error instanceof Error && error.message === "401")) throw error;
-      return await typing.request(await typing.mint(access), asked);
+    // Opening a note is asked again while the way there is busy: given up on, it would be typed in alone. Typing has retries of its own.
+    const waits = asked.update === undefined && asked.replacement === undefined ? BUSY_MS.slice(0, 2) : [];
+    let bearer = access;
+    let renewed = false;
+    for (;;) {
+      try {
+        return await typing.request(bearer, asked);
+      } catch (error) {
+        const said = (status: string) => error instanceof Error && error.message === status;
+        if (said("401") && !renewed) {
+          renewed = true;
+          bearer = await typing.mint(access);
+        } else if (said("429") && waits.length > 0) await pause(waits.shift()!);
+        else throw error;
+      }
     }
   }
 
