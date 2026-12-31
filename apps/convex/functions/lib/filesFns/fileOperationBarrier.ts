@@ -432,8 +432,7 @@ export async function runFileOperationHandler(
 
   // A read, through the pending moves and nothing after this (`fileOps/trashedReading.ts`).
   if (args.operation.kind === "readTrashed") {
-    const clearance = clearanceOf(args.scope, args.grantedNames ?? []);
-    return await readTrashedText(store, { ...args.operation, clearance }).catch((error) => rethrowUnreadable(toConvexError(error)));
+    return await readTrashedText(store, args.operation).catch((error) => rethrowUnreadable(toConvexError(error)));
   }
 
   // Old copies (`lib/oldCopies/hiding.ts`): the owner's export reading them back.

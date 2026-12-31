@@ -273,15 +273,15 @@ never automatic before; the 7 days elsewhere in this file are for old copies.
   "Erased for good on <day> unless you restore it." There is no Delete forever
   (the owner, 2026-10-14).
 - **Who may open the trash (2026-12-24).** The list, an open trashed note, its
-  text and Restore are judged by one answer (`rulesAsTrashed`,
-  `lib/trash/bin.ts`): the setting a row took to the trash, its own or that of a
+  text and Restore are judged by one answer, the workspace
+  object's (`rulesOfTrashed`, `workspaceStore/trashList.js`): the setting a row took to the trash, its own or that of a
   folder trashed with it. A row with neither is its owner's only. Restore puts a private
   setting on what it brings back with none of its own, in the same transaction
   (`workspaceStore/trashRules.js`). The cost: a teammate no longer
   finds such a note in the trash, nor undoes their own delete of it, and its
   owner opens a restored one by hand. Where the workspace's object answers it
   goes by more ([object-row-writes](./object-row-writes.md)).
-  `apps/convex/__tests__/trash/trashedAccess.test.ts`.
+  `apps/mcp/test/trashListRoute.test.mjs`.
 - **One stamp folder is one trash.** Each trash takes its own
   `.context/trash/<stamp>` folder, so its age is the stamp, and what was trashed
   comes from the object's own record of it (`trashMovers.js`), or from its rows

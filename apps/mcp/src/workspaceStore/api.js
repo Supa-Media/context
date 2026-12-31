@@ -211,6 +211,8 @@ export function workspaceClient(env, workspaceId, slug = null) {
     // The Trash page's list (`trashList.js`): each trashed thing this reader may see, judged as a listing is.
     trash: {
       list: async ({ scope, groups = [], audience = "member", userId = null, seatRun = false }) => await ask("ws.trash.list", { scope, groups, audience, ...(userId ? { userId } : {}), ...(seatRun === true ? { seatRun: true } : {}) }),
+      // Where the note once at `path` went (`trashedPlace`).
+      place: async (/** @type {{path: string, scope: string, groups?: string[], audience?: string, userId?: string | null}} */ { path, scope, groups = [], audience = "member", userId = null }) => await ask("ws.trash.list", { path, scope, groups, audience, ...(userId ? { userId } : {}) }),
       // The stamp folder the daily emptying erases next (`dueStampFolder`), for the control plane once its copy has stopped.
       due: async () => await ask("ws.trash.due", {}),
     },

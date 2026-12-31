@@ -77,11 +77,12 @@ export function dueStampFolder(sql, now) {
 }
 
 /**
- * The object's answer to `ws.trash.list` (the Trash page, judged by `judge()`) or `ws.trash.due` (the stamp folder the
- * daily emptying erases next, a name only), once `serve.js` has checked the home.
+ * The object's answer to `ws.trash.list` (the Trash page, or with `path` where that one note went, judged by `judge()`)
+ * or `ws.trash.due` (the stamp folder the daily emptying erases next, a name only), once `serve.js` checked the home.
  */
-export function trashAsk(op, sql, judge) {
-  return op === "ws.trash.due" ? { served: true, folder: dueStampFolder(sql, Date.now()) } : trashListPage(sql, judge());
+export function trashAsk(op, sql, judge, path = null) {
+  if (op === "ws.trash.due") return { served: true, folder: dueStampFolder(sql, Date.now()) };
+  return typeof path === "string" ? trashedPlace(sql, judge(), path) : trashListPage(sql, judge());
 }
 
 /** The live row at `path`, or null. */
@@ -112,8 +113,7 @@ export function trashedItemOf(folder, files) {
 }
 
 /**
- * The rules as they stood for what a stamp folder holds, before it was trashed (`rulesAsTrashed` in
- * `lib/trash/bin.ts`): each rule under the stamp folder is put back at its own name, over whatever holds that name
+ * The rules as they stood for what a stamp folder holds, before it was trashed: each rule under the stamp folder is put back at its own name, over whatever holds that name
  * now. Nothing under the folder means the rules come back as they are. `live` is `{rules, overrides}`.
  */
 export function rulesAsTrashed(live, folder) {
@@ -153,6 +153,39 @@ export function rulesOfTrashed(sql, live, folder, item) {
 }
 
 /**
+ * What was trashed into `stamp`, with who moved it: what the trash itself recorded, the note or folder that was moved,
+ * when it is still there. A trash with no record (one made before records, or by the control plane) is read from its files.
+ */
+function itemIn(sql, stamp, record, files) {
+  const held = typeof record?.trash === "string" && record.trash.startsWith(`${stamp.folder}/`) ? liveRowAt(sql, record.trash) : null;
+  return held !== null && (held.kind === "file" || held.kind === "folder")
+    ? { trash: held.path, path: held.path.slice(stamp.folder.length + 1), kind: held.kind }
+    : trashedItemOf(stamp.folder, files);
+}
+
+/**
+ * Where the note once at `path` went, for the caller `judge` describes: `{served: true, place}`, with `place` its newest
+ * trash `{trash, at, eraseAt, by, key}` (`key` is where its text is) or null. Null alike for a note never trashed, one
+ * live at that name now, and one this caller may not see: judged at its own name, by the rules the list judges by.
+ */
+export function trashedPlace(sql, judge, path) {
+  if (judge.clearance === null || judge.parsed === null) return { served: false };
+  const nowhere = { served: true, place: null };
+  if (liveRowAt(sql, path) !== null) return nowhere;
+  for (const stamp of stampFoldersOf(sql).reverse()) {
+    const trash = `${stamp.folder}/${path}`;
+    const row = all(sql.exec("SELECT storage_key FROM ws_rows WHERE gone = 0 AND kind = 'file' AND path = ? LIMIT 1", trash))[0];
+    if (row === undefined) continue;
+    const record = trashMovers(sql).get([stamp.folder]).get(stamp.folder);
+    const item = itemIn(sql, stamp, record, liveFilesUnder(sql, stamp.folder)) ?? { trash, path, kind: "file" };
+    const { as: rules } = rulesOfTrashed(sql, judge.parsed, stamp.folder, item);
+    if (!canSee(path, judge.clearance.scope, rules.rules, rules.overrides, judge.clearance.names)) return nowhere;
+    return { served: true, place: { trash, at: stamp.at, eraseAt: stamp.at + TRASH_KEEP_MS, by: record?.userId ?? null, key: row.storage_key ?? null } };
+  }
+  return nowhere;
+}
+
+/**
  * One page of the Trash list for the caller `judge` describes. Answers `{served: false}` where nothing may be judged
  * (no rules held, or no clearance); otherwise `{served: true, items, more}`, each item
  * `{trash, path, kind, at, eraseAt, by, notes}` with `by` the mover's user id or null. The caller's own check of
@@ -171,13 +204,7 @@ export function trashListPage(sql, judge) {
     }
     const files = liveFilesUnder(sql, stamp.folder);
     const record = movers.get(stamp.folder);
-    // What the trash itself recorded, as Convex reads its trail: the note or folder that was moved, when it is still
-    // there. A trash with no record (one made before records, or by the control plane) is read from its files.
-    const held = typeof record?.trash === "string" && record.trash.startsWith(`${stamp.folder}/`) ? liveRowAt(sql, record.trash) : null;
-    const item =
-      held !== null && (held.kind === "file" || held.kind === "folder")
-        ? { trash: held.path, path: held.path.slice(stamp.folder.length + 1), kind: held.kind }
-        : trashedItemOf(stamp.folder, files);
+    const item = itemIn(sql, stamp, record, files);
     if (item === null) continue;
     const { as: rules } = rulesOfTrashed(sql, judge.parsed, stamp.folder, item);
     const sees = (path) => canSee(path, judge.clearance.scope, rules.rules, rules.overrides, judge.clearance.names);

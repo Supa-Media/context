@@ -1,7 +1,7 @@
 /**
  * The daily emptying's two halves here (`functions/trash.ts`, `lib/trash/erase.ts`; decided by the owner, 2026-10-17):
  * who is handed on, and what the bucket half removes. What is due and its rows are the object's
- * (`objectEmptying.test.ts`; `apps/mcp/test/trashList.test.mjs`).
+ * (`objectEmptying.test.ts`; `apps/mcp/test/trashListRoute.test.mjs`).
  *
  * Sabotage, each confirmed to fail a case here:
  *  - drop the history erase and the trashed note's editing history stays in the bucket;

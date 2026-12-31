@@ -130,8 +130,8 @@ export type FileOperation =
   | { kind: "contextMoveImport"; objects: ContextMoveObject[]; root?: string }
   | { kind: "contextMoveDelete"; sources: Array<{ path: string; etag: string }> }
   | { kind: "contextMoveFinish"; from: string; survivors: string[] }
-  /** A trashed note's text, read-only, at the key its trail names (`fileOps/trashedReading.ts`); run by the barrier. */
-  | { kind: "readTrashed"; path: string; trash: string; key?: string }
+  /** A trashed note's text, read-only, at the key the workspace object names (`fileOps/trashedReading.ts`); run by the barrier. */
+  | { kind: "readTrashed"; path: string; trash: string; key: string }
   /** Hidden old copies' text for the owner's Download as folders (`lib/oldCopies/hiding.ts`); run by the barrier. */
   | { kind: "readOldCopies"; paths: string[] }
   /** A page of the Messages backup's log for the owner's Download as folders (`lib/messagesBackup/exportLog.ts`); run by the barrier. */

@@ -53,7 +53,9 @@ export async function handleTrashList(request, store, session) {
   if (body === null || Object.keys(body).length > 0) return json({ error: "invalid_request" }, 400);
 
   const reader = objectReader(store?.objectReading ?? {});
-  if (reader === null || reader.judged.audience !== "member" || typeof reader.client.trash?.list !== "function") return notServed();
+  if (reader === null || typeof reader.client.trash?.list !== "function") return notServed();
+  // The trash is the members' own: a guest is never shown one, so there is nothing to list for them.
+  if (reader.judged.audience !== "member") return json({ kind: "trashList", items: [], more: false, keepDays: TRASH_KEEP_DAYS });
   const { client, judged, settledBehind } = reader;
 
   const [privacy, answer] = await Promise.all([loadPrivacyState(store), client.trash.list({ ...judged }).catch(() => null)]);
