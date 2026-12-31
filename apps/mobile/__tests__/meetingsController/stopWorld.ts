@@ -32,12 +32,15 @@ export interface Stop {
 }
 export const NETWORK = /^(read|write) note|^transcribe/;
 
+const etagOf = (version: number) => `c2.note.r${version}`;
 const START = Date.parse("2026-09-05T18:00:00.000Z");
 const dead = new Promise<never>(() => {});
 
 export function world() {
   const device = new Map<string, string>();
   const notes = new Map<string, { text: string; version: number }>();
+  /** The saves each note has taken, by base and text: the server answers one sent again without taking it twice. */
+  const sends = new Set<string>();
   const spool = memorySpool();
   const recorded = new Set<number>();
   const heard = new Map<string, number>();
@@ -89,12 +92,15 @@ export function world() {
       readNote: ({ path }) =>
         step("read note", () => {
           const note = notes.get(path) ?? refuse("FILE_NOT_FOUND");
-          return { path, text: note.text, etag: `v${note.version}` };
+          return { path, text: note.text, etag: etagOf(note.version) };
         }),
       writeNote: ({ path, text, expectedEtag }) =>
         step("write note", () => {
           const note = notes.get(path);
-          if (note !== undefined && expectedEtag !== `v${note.version}`) refuse("CONFLICT");
+          const send = JSON.stringify([path, expectedEtag, text]);
+          if (note !== undefined && expectedEtag !== undefined && sends.has(send)) return { path };
+          if (note !== undefined && expectedEtag !== etagOf(note.version)) refuse("CONFLICT");
+          sends.add(send);
           notes.set(path, { text, version: (note?.version ?? 0) + 1 });
           return { path };
         }),

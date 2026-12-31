@@ -353,7 +353,9 @@ describe("a meeting saved as it records", () => {
     tab.recorder.emit(fakeSegment("a", 0, "opening"));
     await settle();
     await tab.controller.sync();
-    const record = tab.controller.getSnapshot().live!;
+    // A save of all three was sent and never answered: that is the only way a later one can be in the note.
+    const { settled: _answered, ...unanswered } = tab.controller.getSnapshot().live!.checkpoint!;
+    const record = { ...tab.controller.getSnapshot().live!, checkpoint: unanswered };
     const first = onlyNote(notes);
     const rows = [...record.session.transcript, fakeSegment("b", spacing, "private"), fakeSegment("c", spacing * 2, "last")];
     const edited = renderMeetingNote({ ...record.session, transcript: [rows[0]!, rows[2]!] });
