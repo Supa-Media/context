@@ -296,3 +296,35 @@ name. So does a note the projection does not hold yet, and a drawing. Keying
 the rows by note id instead would not save that read: the title still has to
 change on a rename. `apps/mcp/test/searchFollow.test.mjs` fails if a same-name move reads,
 if a tier move drops the chunks, or if a rename stops reprojecting.
+
+### Saving progress within one listing (SUPA-93)
+
+A catch-up used to download and upload its entire version map for every
+hundred notes, including several passes over the same listing. On stores
+that enforce conditional writes, up to four passes share the pending map
+for that listing. Each pass still rereads visibility rules. Commit at four
+writes and on return, including a time limit, an unavailable rule set or
+a model failure. A hard interruption can repeat up to four passes of
+derived work. The source notes are never buffered or changed here.
+
+A changed version or failed write prevents a ready answer. The next
+attempt opens a fresh map. Without conditional creation the first save
+is immediate. Without conditional updates every save remains immediate.
+The persisted format and search generation stay the same.
+
+A daily refresh can wait for an activity refresh already scheduled within
+five minutes. Leave its progress unchanged until it runs. After fifteen
+minutes overdue, recover it even if more activity arrived. A stalled build
+or failed index retains its own retry.
+
+Vector writes can finish in a different order from the map saves. After
+a conflict, keep the winning map and mark disagreements within that
+generation for another pass. This includes keys only one pass saw, so
+removals remain recoverable. A failed comparison retries against the new
+version up to three times. A later generation keeps its own map.
+
+After three consecutive conflicts the losing pass puts its map in a
+generation-specific retry folder under the same search prefix. Each new
+listing checks that prefix once on conditional stores. It processes at most
+three repairs and clears them only after comparison. Normal indexing adds
+one bounded storage request per listing. No note text goes into these files.

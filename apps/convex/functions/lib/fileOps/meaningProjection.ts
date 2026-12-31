@@ -25,6 +25,7 @@
  * and answers nothing about them: counts only.
  */
 
+import { meaningCheckpoint, recoverMeaningConflicts } from "./meaningCheckpoint";
 import { effectiveVisibility, isPlumbing } from "../privacy";
 import { createSearchBudget } from "../../../../mcp/src/search/maintain.js";
 import { meaningPass } from "../../../../mcp/src/search/meaning/catchup.js";
@@ -102,6 +103,7 @@ export async function projectMeaningIndex(
     truncated: boolean;
   };
   try {
+    await recoverMeaningConflicts(store, meaning.generation);
     listing = await listNoteObjects(store, budget, 0, (key: string) => key.endsWith(".md") && !isPlumbing(key));
   } catch {
     // The bucket could not be listed: nothing is decided from a census nobody
@@ -133,7 +135,8 @@ export async function projectMeaningIndex(
     sizes.set(key, entry.size ?? null);
   }
   const rules = options.rules ?? (async () => await loadPrivacyState(store));
-  const once = async (state: PrivacyState) => await meaningPass(store as unknown as Parameters<typeof meaningPass>[0], {
+  const checkpoint = meaningCheckpoint(store);
+  const once = async (state: PrivacyState) => await meaningPass(checkpoint.view as unknown as Parameters<typeof meaningPass>[0], {
     client: meaning.client,
     embed: meaning.embed,
     census,
@@ -161,6 +164,13 @@ export async function projectMeaningIndex(
     done.deleted += pass.deleted;
     stuck = pass.notesPending >= left;
     if (stuck) break;
+  }
+  // Even a time limit, unavailable rules or a failed model can leave
+  // completed batches. Do not acknowledge progress before the map lands.
+  try {
+    await checkpoint.flush();
+  } catch {
+    if (pass.failure === null) pass = { ...pass, ready: false, failure: "STORE_FAILED", failureCause: "store" };
   }
   return { ...pass, ...done, stuck, moved: done.embedded + done.repathed + done.deleted > 0 };
 }
