@@ -298,7 +298,7 @@ export function withIdLayout(store, { lookup, lookupRead, wrote, adopt, removed,
   /** Whether the tree's answer means "no note here": no live row at the path. */
   const noNote = ({ entry }) => entry === null || entry.state === "gone";
 
-  /** Report a keyed write. Tried twice; a report that still fails leaves the row a version behind, which the diagnosis repairs. */
+  /** Report a keyed write. Tried twice; a report that still fails leaves the row a version behind until the next save. */
   const report = async (record) => {
     for (let attempt = 0; attempt < 2; attempt += 1) {
       try {

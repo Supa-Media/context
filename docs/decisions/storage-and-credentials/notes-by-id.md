@@ -87,8 +87,8 @@ verification counts from the tree. The vault replacement's clear, which
 deleted the bucket by key, refuses in every workspace (it always did once
 every workspace was keyed) and needs rebuilding on rows before it can come
 back. Reintroducing the predicate as a branch fails, among others,
-`noteIds/keyedStorageMove.test.ts` ("a workspace whose copy row was never
-flipped") and `trash/emptying.test.ts`.
+`noteIds/keyedStorageMove.test.ts` ("a workspace whose rows have no
+keys yet") and `trash/emptying.test.ts`.
 
 **The migration** (owner, 2026-10-15). Every row gets its `noteId`. The
 mover copies each object to its id key, and the row records the version of the

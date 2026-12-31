@@ -30,9 +30,10 @@ export async function keyRows(t: TestConvex, workspaceId: Id<"workspaces">): Pro
   await t.run(async (ctx) => {
     const rows = await ctx.db.query("nodes").withIndex("by_workspace_path", (q) => q.eq("workspaceId", workspaceId)).collect();
     for (const row of rows) {
-      if (row.kind !== "file" || row.goneAt !== undefined || row.storageKey !== undefined || row.noteId === undefined) continue;
+      if (row.kind !== "file" || row.goneAt !== undefined || row.storageKey !== undefined) continue;
       const bytes = backend?.objects.get(row.path);
-      if (backend === null || bytes === undefined || row.etag === undefined) continue;
+      // Left without a key, the note would be unreadable and a test could pass for the wrong reason.
+      if (backend === null || bytes === undefined || row.etag === undefined || row.noteId === undefined) throw new Error(`cannot key ${row.path}: no id, version or bytes`);
       const storageKey = idKeyFor(row.noteId, row.path);
       const etag = `${bytes.etag}-key`;
       backend.objects.set(storageKey, { ...bytes, etag });

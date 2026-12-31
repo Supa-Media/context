@@ -77,10 +77,8 @@ export default defineConfig({
       { extends: true, test: { name: "shared", include: [TESTS], exclude: fresh, isolate: RECORDING } },
       { extends: true, test: { name: "fresh", include: fresh } },
     ],
-    // Every fixture workspace is keyed through the real copy pass and flip
-    // (`__tests__/fixtures.helpers.ts`, `keyWorkspace`), and a file's first
-    // test also pays for loading every function module: past 5s on a loaded
-    // runner without anything being wrong.
+    // A file's first test also pays for loading every function module: past 5s
+    // on a loaded runner without anything being wrong.
     testTimeout: 30_000,
     // On pushes to main CI records which files each test used, for the next
     // pull request to pick its tests from (testImpact.setup.ts).

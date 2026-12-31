@@ -28,9 +28,12 @@ import {
   EDITOR,
   MEMBER,
   NOTE_IDS,
-  OUTSIDER, PLAN,
+  OUTSIDER,
+  OWNER,
+  PLAN,
   SECRET,
   fixture,
+  patchRow,
   rowOf,
   seedCopies,
   type Fixture,
@@ -82,6 +85,17 @@ describe("POST /gateway/note-ids/lookup: notes and keyed", () => {
       state: "path",
     });
     expect(Object.keys(body.notes as object).sort()).toEqual([PLAN, SECRET].sort());
+  });
+
+  test("a new path's Tex home is named only to a reader who may see the path", async () => {
+    const f = await fixture();
+    // The private folder is this workspace's Tex folder, so a new note in it would be kept in the person's Tex object.
+    await patchRow(f.t, f.ws, SECRET.slice(0, SECRET.lastIndexOf("/")), { role: "tex" });
+    await f.t.run((ctx) => ctx.db.patch(f.ws, { kind: "personal" }));
+    const path = `${SECRET.slice(0, SECRET.lastIndexOf("/"))}/new.md`;
+    const homes = async (accessToken: string) => (await bodyOf(await post(f, LOOKUP, { accessToken, workspaceId: f.ws, paths: [path] }))).texHomes;
+    expect(await homes(OWNER)).toEqual({ [path]: `person:${f.ws}` });
+    expect(await homes(MEMBER)).toEqual({});
   });
 
   test("a grant of another workspace gets nothing", async () => {

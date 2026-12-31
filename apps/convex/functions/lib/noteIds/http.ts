@@ -226,7 +226,7 @@ export function noteIdList(value: unknown): string[] | null {
  * `POST /gateway/note-ids/resolve` `{ accessToken, workspaceId, noteIds }`:
  * answers `{ paths }`, which maps each id asked for to the path its live row
  * sits at now, or `null` where no live row of this workspace holds it or the
- * reader may not see that path (`canSee`, as `copies` filters). The reader's
+ * reader may not see that path (`canSee`). The reader's
  * workspace is the grant's own, as for lookup; an id held by another workspace
  * is `null` here.
  */

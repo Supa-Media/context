@@ -42,11 +42,11 @@ describe("rows left by the retired byte moves", () => {
     expect(row?.status).toBe("queued");
   });
 
-  test("a leftover carry ticket validates and is spent, never carried", async () => {
+  test.each(["carry", "id_copy", "id_check", "cleanup_list", "cleanup_delete"] as const)("a leftover %s ticket validates and is spent, never run", async (phase) => {
     const { t, aliceWs } = await twoConnectedTenants();
     const hashedTicket = await hashToken(TICKET);
     await t.run((ctx) =>
-      ctx.db.insert("moverTickets", { hashedTicket, workspaceId: aliceWs, phase: "carry", createdAt: Date.now(), expiresAt: Date.now() + 60_000 }),
+      ctx.db.insert("moverTickets", { hashedTicket, workspaceId: aliceWs, phase, createdAt: Date.now(), expiresAt: Date.now() + 60_000 }),
     );
     expect(await t.mutation(internal.functions.storageMover.claimPage, { hashedTicket, now: Date.now() })).toBeNull();
     expect(await t.run((ctx) => ctx.db.query("moverTickets").collect())).toHaveLength(0);

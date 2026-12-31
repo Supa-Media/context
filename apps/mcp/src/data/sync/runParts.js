@@ -206,7 +206,7 @@ export async function writeOver({ store, client, workspaceId, armedBy, path, key
   try {
     await client.write.wrote({ path, key, etag: String(written.etag ?? ""), size, at: now, keyed: true });
   } catch {
-    // The sheet has its new rows; its row's version catches up on the next save or the copy check.
+    // The sheet has its new rows; its row's version catches up on the next save.
   }
   store.actor = { workspaceId, userId: armedBy, clientId: DATA_SYNC_CLIENT_ID, client: "Data sync", name: null, grantId: null };
   try {
