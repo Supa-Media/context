@@ -185,14 +185,11 @@ product — off in every shipping build until sandboxing is solved, in the
 `EXPO_PUBLIC_*` shape `communications/flags.ts` already uses for a gate that
 waits on something other than engineering. `pluginsInUse` is the switch for one
 person: hiding a section takes its controls with it, and the controls here are
-the only place a context can turn a built-in off, read what a vault plugin was
-allowed to do, or remove one. A context that has a managed install, a built-in
-moved off its shipped default, or a vault plugin the scan found keeps the
-screen. A context with nothing but defaults never learns it existed.
+the only place a context can read what a vault plugin was
+allowed to do, or remove one. A context that has a managed install, a plugin it
+allowed to run or a vault plugin the scan found keeps the screen. A context with nothing but defaults never learns it existed.
 
-The three signals are asymmetric on purpose and each means *somebody chose
-this*. `enabled` alone is not one of them: all five built-ins ship on, so a
-check on it is true for every context alive and would hide the row from nobody.
+Each signal means *somebody chose this*.
 Every unfinished or failed read — `idle`, `loading`, `failed`, `withheld` —
 reads as "not in use", because the default of a deprecation is hidden and a
 bucket having a bad minute must not put a retired screen back in front of
@@ -201,11 +198,10 @@ everybody.
 **What a simplification costs.** Deleting the section instead is the rebuild,
 and the decisions in this file are what gets lost in it. Dropping `pluginsInUse`
 and hiding the row from everybody takes working controls away from people who
-are using them, which is the one thing this was not allowed to do. Reading
-`enabled` instead of `enabled !== defaultEnabled` hides nothing at all. Letting
+are using them, which is the one thing this was not allowed to do. Letting
 a failed read show the row puts it back for everyone, one outage at a time.
-Known and accepted: the five built-ins' off switches go with the section for
-anybody who has not already used one — the owner's call, not a side effect, and
-a home of their own for those switches is a separate change this does not block.
+The built-ins' switches went with the section until 2026-12-30, when they got
+a page of their own on everybody's list
+([the Apps page](../app-and-console/app-removal.md#the-apps-page-in-settings)).
 `pluginsExperiment.test.ts` holds all of it, `settingsOverlayRender.test.ts`
 holds the wire at the rendered list, and four sabotages confirm both.

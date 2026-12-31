@@ -131,3 +131,26 @@ number has to be held once, and the list and the alerts have to match the notes.
 
 Reversing the check lets a shared file import an app again, and nobody finds out until
 somebody tries to ship without it.
+
+## The Apps page in Settings
+
+Dev2, 2026-12-30: "a page in settings where we can enable/disable these apps",
+"not supporting obsidian apps". The switches were on the Plugins page, which
+most workspaces never show, so nobody could find the one for Projects.
+
+- **On everybody's list, in every workspace.** Every member can read it. Only an
+  owner gets switches (the server refuses anybody else); a member reads On or
+  Off.
+- **Two groups, because they do different things.** An app's switch takes away
+  its screens and automatic work for everyone. "What assistants can use" only
+  decides what connected assistants can read or do. Meetings is in the second
+  group until it is an app that can be turned off whole.
+- **Turning an app off asks first**, with the app's own `offMeans`: what stops
+  and what stays. Turning one on, and every assistants switch, acts at once.
+- **The page names no app.** Rows come from each app's presentation, so a new
+  app appears with no change here.
+- **A change that wasn't saved is said, and the switches stay.** They show what
+  the workspace has, never what was pressed.
+
+Obsidian plugins stay on the Plugins page, hidden as before. Held by
+`apps/mobile/__tests__/appsPanel.test.ts`.
