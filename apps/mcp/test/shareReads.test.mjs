@@ -192,6 +192,15 @@ test("ws.share.settings names every live row with a setting, and the sealed chat
   assert.deepEqual((await objectWith("bucket").call("ws.share.settings")).body, { served: false });
 });
 
+test("ws.share.settings gives no list while a change to it is still landing", { skip }, async () => {
+  const object = objectWith();
+  object.store.access.put(setOf([]));
+  object.store.marks = { behind: () => true };
+  assert.deepEqual((await object.call("ws.share.settings")).body, { served: false, behind: true });
+  object.store.marks = { behind: () => false };
+  assert.equal((await object.call("ws.share.settings")).body.served, true);
+});
+
 test("shareCall answers null for any other op, and refuses a bad path", { skip }, async () => {
   const object = objectWith();
   assert.equal(shareCall(object.store, "ws.access.state", {}), null);

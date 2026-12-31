@@ -228,6 +228,17 @@ export const INCOMPLETE_WALK_MS = 10 * 60_000;
 /** Change-log pages one catch-up will follow before committing what it has. */
 export const MAX_CHANGE_PAGES = 20;
 
+/** A whole walk. One whose first page never came is asked for again soon: nothing else lists the workspace. */
+async function walkWhole(
+  deps: Pick<MirrorSyncDeps, "manifest" | "mine" | "now" | "maxPages" | "onUnanswered">,
+  target: { workspaceId: string; tier: VisibilityTier },
+  known?: string,
+) {
+  const listing = await listContext(deps, target, known);
+  if (listing !== null && listing !== "aborted" && listing.pagesListed === 0) deps.onUnanswered?.(target.workspaceId);
+  return listing;
+}
+
 /**
  * What a context holds now: a catch-up where one can answer, else a walk.
  * The same answers as `listContext`.
@@ -236,7 +247,7 @@ export async function listForSync(
   deps: Pick<MirrorSyncDeps, "manifest" | "changes" | "mine" | "now" | "maxPages" | "store" | "keepsBody" | "onUnanswered" | "onlineOnly">,
   target: { workspaceId: string; tier: VisibilityTier },
 ): Promise<(ContextListing & { pagesListed: number }) | "aborted" | null> {
-  if (target.tier === "unknown" || deps.changes === undefined) return await listContext(deps, target);
+  if (target.tier === "unknown" || deps.changes === undefined) return await walkWhole(deps, target);
   const index = await readIndex(deps.store, target.tier, target.workspaceId).catch(() => null);
   const cursor = index?.changes;
   const age = cursor === undefined ? Infinity : deps.now() - cursor.walkedAt;
@@ -251,9 +262,9 @@ export async function listForSync(
       // a dropped download left. A walk that was interrupted kept no marker.
       (index.incomplete === "interrupted" && isObjectMarker(cursor.privacy)));
   // A walk taken while a cursor stands is for a new one, which a list put down unread would not bring.
-  if (!caughtUp) return await listContext(deps, target, cursor === undefined ? markToAsk(deps, target.workspaceId, index) : "");
+  if (!caughtUp) return await walkWhole(deps, target, cursor === undefined ? markToAsk(deps, target.workspaceId, index) : "");
   const delta = await listChanges(deps, target, cursor);
-  if (delta === "walk") return await listContext(deps, target, "");
+  if (delta === "walk") return await walkWhole(deps, target, "");
   // Nothing is written for an ask that failed, so the copy and its marker stand; a whole list would only add to a busy object.
   if (delta !== null && delta !== "aborted" && delta.pagesListed === 0 && isObjectMarker(cursor.privacy)) deps.onUnanswered?.(target.workspaceId);
   // A download that stopped marked the copy short, and what it was owed may have left since: looked at again, not skipped.

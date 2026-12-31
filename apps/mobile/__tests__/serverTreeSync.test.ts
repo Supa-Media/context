@@ -219,6 +219,44 @@ describe("a browser tab's tree", () => {
     }
   });
 
+  // Nothing else lists a workspace, so a walk the busy object did not answer is made again (SUPA-93).
+  test("a walk the gateway did not answer is asked again a minute later, and draws the tree", async () => {
+    let asked = 0;
+    let now = 1_000_000;
+    const spy = jest.spyOn(Date, "now").mockImplementation(() => now);
+    const actions = {
+      gatewayChanges: async () => { throw new Error("no marker was given"); },
+      gatewayTree: async (): Promise<ManifestPage | null> => {
+        asked += 1;
+        return asked === 1 ? null : { entries: [], folders: [{ path: "", visibility: "private" }], cursor: null, truncated: false, manifestUsable: true };
+      },
+      readNotes: async () => ({ results: [] }),
+    };
+    const contexts = [{ workspaceId: "wbusy", role: "owner" }];
+    function Harness() {
+      useMirrorSync({ contexts, actions });
+      return null;
+    }
+    jest.useFakeTimers({ doNotFake: ["nextTick", "queueMicrotask"] });
+    try {
+      const root = createRoot(document.createElement("div"));
+      await act(async () => root.render(createElement(Harness)));
+      await act(async () => events.requestMirrorRefresh("wbusy"));
+      await settle();
+      expect(serverTree("private", "wbusy", currentEpoch())).toBeNull();
+      now += 60_000;
+      await act(async () => {
+        jest.advanceTimersByTime(60_000);
+      });
+      await settle();
+      expect(serverTree("private", "wbusy", currentEpoch())).not.toBeNull();
+      await act(async () => root.unmount());
+    } finally {
+      jest.useRealTimers();
+      spy.mockRestore();
+    }
+  });
+
   // 2026-12-16: every open @supa tab re-walked the whole tree every ten seconds as bots wrote. Sabotage: drop
   // `{ background: true }`'s longer floor in `useMirrorSync.ts` → the second walk comes at ten seconds.
   test("the tree signal's walk is held to its own floor, and somebody asking wakes it at the usual one", async () => {

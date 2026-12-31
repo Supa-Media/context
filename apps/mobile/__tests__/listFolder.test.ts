@@ -43,17 +43,17 @@ describe("one folder", () => {
     const w = world([{ status: 200, body: listing("1-areas", [row("1-areas/a.md")], { carriedFrom: "areas" }) }]);
     expect((await w.list("areas")).path).toBe("1-areas");
     // Another folder's listing under no such word is not this folder's.
-    await expect(world([{ status: 200, body: listing("1-areas", [row("1-areas/a.md")]) }]).list("areas")).rejects.toMatchObject({ data: { code: "SYNCING" } });
+    await expect(world([{ status: 200, body: listing("1-areas", [row("1-areas/a.md")]) }]).list("areas")).rejects.toMatchObject({ data: { code: "STORAGE_UNSAFE" } });
   });
 
   test("no answer at all is a network error, so the device's copy may stand in", async () => {
     await expect(world([]).list("areas")).rejects.toThrow(TypeError);
   });
 
-  test("a refusal clears the folder; an answer the gateway could not finish is still catching up", async () => {
+  test("a refusal clears the folder; an answer the gateway could not finish is asked again", async () => {
     await expect(world([{ status: 403, body: {} }]).list("areas")).rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
     for (const answer of [{ status: 503, body: {} }, { status: 400, body: { error: "invalid_request" } }, { status: 200, body: listing("areas", [row("other/a.md")]) }]) {
-      await expect(world([answer]).list("areas")).rejects.toMatchObject({ data: { code: "SYNCING" } });
+      await expect(world([answer]).list("areas")).rejects.toMatchObject({ data: { code: "STORAGE_UNSAFE" } });
     }
   });
 

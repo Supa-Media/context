@@ -4,7 +4,7 @@
  */
 
 import { v } from "convex/values";
-import { internalQuery } from "../_generated/server";
+import { internalQuery, query } from "../_generated/server";
 import { clearanceOf } from "./lib/clearance";
 import { listingValidator } from "./lib/filesFns/validators";
 import { listFolderFromNodes, treeServesNow } from "./lib/nodes/listing";
@@ -33,3 +33,10 @@ export const listServed = internalQuery({
   },
 });
 
+
+/** What app tabs opened before 2026-12-31 still ask. `null` leaves their tree to its socket; delete in the next release. */
+export const listFolder = query({
+  args: { workspaceId: v.id("workspaces"), path: v.string() },
+  returns: v.null(),
+  handler: () => null,
+});

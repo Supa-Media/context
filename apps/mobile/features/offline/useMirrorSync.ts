@@ -500,18 +500,18 @@ export function useMirrorSync(options: {
             const changes = (marker: string) => actionsRef.current.gatewayChanges({ workspaceId, marker });
             const answer = await askTreeChanges({ scope, workspaceId, epoch, changes, mine, now: clock, onTree });
             if (answer !== "walk") return answer;
-            await walkServerTree({
+            const walked = await walkServerTree({
               manifest: (cursor) => deps.manifest(workspaceId, cursor),
               mine,
               now: clock,
               onTree,
               onBase: (base) => holdTreeBase(scope, workspaceId, epoch, base.walkedAt, base),
             });
-            return "walked";
+            return walked ? "walked" : "unanswered";
           };
           runRefresh(workspaceId, async () => {
             let floor = TREE_SIGNAL_FLOOR_MS;
-            // An ask the object did not answer is made again with the same marker a minute later, not at the next change.
+            // An ask or a walk the object did not answer is made again a minute later, not at the next change.
             while ((await refreshTab(floor)) === "unanswered") floor = UNANSWERED_RETRY_MS;
           });
           return;

@@ -359,7 +359,7 @@
     "functions/nodesAccessFirst.ts": ["callerOwns","setGrantees","setGranteesAsCaller"],
     "functions/nodesAccessObjects.ts": ["shareEntries","shareListFrame","shareListNow"],
     "functions/nodesGateway.ts": ["folderJobs","readClearance","taken"],
-    "functions/nodesListing.ts": ["listServed"],
+    "functions/nodesListing.ts": ["listFolder","listServed"],
     "functions/nodesMigration.ts": ["keepCurrent","report","setPaused"],
     "functions/nodesPrivacy.ts": ["accessSet","authority","isPinnedWorkspace","readerRules","scaffoldFolderDefaults"],
     "functions/nodesPurge.ts": ["purge","purgeSmallData"],

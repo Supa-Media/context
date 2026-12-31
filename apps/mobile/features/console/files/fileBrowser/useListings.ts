@@ -22,6 +22,7 @@ import { onMirrorListed, requestMirrorRefresh } from "../../../offline/mirrorEve
 import type { MirroredTree } from "../../../offline/mirror";
 import type { FolderListing } from "../types";
 import type { Listings } from "./types";
+import { couldNotFinish, retryUnfinishedRead } from "./retryRead";
 import { adoptMirroredTree, stampLiveFolders, wantsLiveListing } from "./liveListing";
 import { useLiveTree } from "./useLiveTree";
 import type { BrowserStateValues } from "./useBrowserState";
@@ -73,6 +74,14 @@ export function useListings(deps: ListingsDeps) {
   }>());
   const epoch = workspaceGenerationRef.current.epoch;
   const isCurrent = useCallback(() => workspaceGenerationRef.current.epoch === epoch, [epoch]);
+  /** One folder from the gateway, asked again for a few seconds while it is too busy to answer. */
+  const askListing = useCallback(
+    (path: string) => {
+      const ask = async () => await listFiles({ workspaceId: workspaceId!, path });
+      return retryUnfinishedRead({ first: ask(), again: ask, current: isCurrent });
+    },
+    [isCurrent, listFiles, workspaceId],
+  );
   useEffect(() => {
     const accepted = [...liveConfirmations.current];
     liveConfirmations.current.clear();
@@ -191,7 +200,7 @@ export function useListings(deps: ListingsDeps) {
             return;
           }
           try {
-            const page = await listFiles({ workspaceId, path: folder });
+            const page = await askListing(folder);
             if (!isCurrent()) return;
             offline.rememberListing(page);
             commit(folder, page, true);
@@ -212,6 +221,8 @@ export function useListings(deps: ListingsDeps) {
             // failure may fall back. And a listing already on screen — drawn
             // from the device's tree before anybody asked — goes with it, for
             // the same reason.
+            // Too busy to answer withholds nothing: what is drawn stays.
+            if (couldNotFinish(error)) throw error;
             if (isServerRefusal(error)) {
               commit(folder, null, true, true);
               throw error;
@@ -227,7 +238,7 @@ export function useListings(deps: ListingsDeps) {
       );
       return { servedFromCache, pages: fetched };
     },
-    [isCurrent, landPage, listFiles, nextListingStamp, workspaceId],
+    [askListing, isCurrent, landPage, nextListingStamp, workspaceId],
   );
 
   /**
@@ -401,7 +412,7 @@ export function useListings(deps: ListingsDeps) {
           takeRootListing(cached.value, started);
           return;
         }
-        const page = await listFiles({ workspaceId, path: "" });
+        const page = await askListing("");
         if (cancelled || !isCurrent()) return;
         offline.rememberListing(page);
         takeRootListing(page, started, true);
@@ -412,7 +423,8 @@ export function useListings(deps: ListingsDeps) {
         // server's own sentence instead of a root listing it just declined
         // to give them, and whatever the device's tree had already drawn is
         // taken down with it.
-        if (isServerRefusal(error)) {
+        // One the server was too busy to give is neither: what is drawn stays.
+        if (isServerRefusal(error) && !couldNotFinish(error)) {
           root.refused = true;
           // Root refusal removes the entire visible tree, so discard every
           // online overlay before clearing its underlying listings.
@@ -433,7 +445,7 @@ export function useListings(deps: ListingsDeps) {
     return () => {
       cancelled = true;
     };
-  }, [adoptTree, isCurrent, listFiles, nextListingStamp, takeRootListing, workspaceId]);
+  }, [adoptTree, askListing, isCurrent, nextListingStamp, takeRootListing, workspaceId]);
 
   /*
     Redraw from the device's tree whenever the mirror commits a new listing of

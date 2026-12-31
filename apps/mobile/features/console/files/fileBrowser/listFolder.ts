@@ -4,7 +4,8 @@
  *
  * - A refusal is `FORBIDDEN`, or the grant's own, and the folder is cleared.
  * - No answer at all is the network's `TypeError`: the device's copy may stand in.
- * - Anything the gateway could not finish is `SYNCING`: an incomplete or stale answer cannot authorize the device's copy.
+ * - Anything the gateway could not finish is `STORAGE_UNSAFE`, as for a note: it is asked again (`retryRead.ts`), what is
+ *   drawn stays, and the device's copy does not stand in for it.
  */
 
 import { readFolderListing } from "@context/sdk/noteDirectory";
@@ -14,7 +15,7 @@ import { treeUrl } from "../../../offline/gatewayTree";
 import { throughReach, type ReachDeps } from "../pinnedReach";
 import { noGateway } from "../useReadNote";
 
-const catchingUp = () => new ConvexError({ code: "SYNCING", message: "This folder is still catching up. Try again in a moment." });
+const unfinished = () => new ConvexError({ code: "STORAGE_UNSAFE", message: "This folder is still catching up. Try again in a moment." });
 
 export async function listFolder(options: {
   reach: ReachDeps;
@@ -40,9 +41,9 @@ export async function listFolder(options: {
       return reply;
     }).catch((error: unknown) => {
       if (error instanceof ConvexError || isNotMember(error)) throw error;
-      throw catchingUp();
+      throw unfinished();
     });
     if (page !== null) return page;
-    throw answered ? catchingUp() : new TypeError("Network request failed");
+    throw answered ? unfinished() : new TypeError("Network request failed");
   });
 }
