@@ -177,7 +177,7 @@ test("discovery and help do not suggest disabled actions", async () => {
 
 test("the write carrier and Projects agree on the note for each supported slug form", async () => {
   const { translateV2Params } = await import("../src/tools/v2/translate.js");
-  const { readOpenProject } = await import("../src/projects/actions/create.js");
+  const { readOpenProject } = await import("../src/projects/rules.js");
   for (const slug of ["build-cmd", "Build-Cmd.md", "projects/Build-Cmd/about.md", "build-cmd/overview.md",
     "projects/build-cmd/README.md", "build-cmd/index.md"]) {
     const args = { slug, title: "Build", priority: "P1", builder: "Wren" };

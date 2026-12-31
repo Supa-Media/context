@@ -1,4 +1,7 @@
-/** Pure Projects creation rules. The host supplies its front note names and writes the resulting note. */
+/** Pure Projects creation rules. `openProject.js` writes the resulting note. */
+import { FRONT_NOTES } from "../shared/src/frontNotes.cjs";
+import { isResting } from "./rules/projectTimeline.js";
+
 export const PRIORITIES = Object.freeze(["P0", "P1", "P2", "P3", "P4"]);
 export const DEFAULT_STATUS = "in progress";
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -16,7 +19,7 @@ export function frontMatterValue(value) {
 }
 
 /** The call's fields, checked: `{ fields }` or `{ error }`. */
-export function readOpenProject(args, frontNotes) {
+export function readOpenProject(args, frontNotes = FRONT_NOTES) {
   if (args === null || typeof args !== "object" || Array.isArray(args)) return { error: "open_project takes args { slug, title, priority, builder }." };
   const unknown = Object.keys(args).filter((key) => !FIELDS.includes(key) && !["context", "mailbox", "person_said"].includes(key));
   if (unknown.length) return { error: `open_project does not take ${unknown.join(", ")}: its args are ${FIELDS.join(", ")}.` };
@@ -59,16 +62,16 @@ export function readOpenProject(args, frontNotes) {
   };
 }
 
-/** The front note `open_project` writes. */
-export function projectAboutNote({ title, priority, builder, owner, area, status, goal, held }) {
+/** The front note `open_project` writes. `held`: whether its builder has an inbox, so it can hold the project. */
+export function projectAboutNote({ title, priority, builder, owner, area, status, goal, held = true }) {
   return [
     "---",
     `title: ${frontMatterValue(title)}`,
     `status: ${frontMatterValue(status)}`,
     `priority: ${priority}`,
     `builder: ${frontMatterValue(builder)}`,
-    // The host checks whether this project is active and its builder has an inbox.
-    ...(!held ? [] : [`assignee: ${frontMatterValue(builder)}`]),
+    // One put off is held by nobody until it is worked on.
+    ...(!held || isResting(status) ? [] : [`assignee: ${frontMatterValue(builder)}`]),
     ...(owner ? [`owner: ${frontMatterValue(owner)}`] : []),
     ...(area ? [`area: ${frontMatterValue(area)}`] : []),
     "---",
@@ -83,7 +86,7 @@ function noteSuffix(frontNotes) {
 }
 
 // The write carrier always targets projects/. Other roots belong to discovery.
-export function projectPaths(slug, frontNotes) {
+export function projectPaths(slug, frontNotes = FRONT_NOTES) {
   const folder = `projects/${slug}`;
   const path = `${folder}/${frontNotes[0]}`;
   const single = folder + noteSuffix(frontNotes);
