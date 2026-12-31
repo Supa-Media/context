@@ -23,6 +23,13 @@ gets one point per call, from `apps/mcp/src/observability/callCounts.js`:
   person's Tex). Its index is the object's own id, the same id Cloudflare's `durableObjectsInvocationsAdaptiveGroups`
   names.
 
+- **The gateway writes one `search` point for every search it answers** (SUPA-93, 2026-12-31), one per workspace
+  searched: its index is the workspace id, `blob1` `search`, `blob2` the surface (`ai` or `app`), `blob3` which index
+  answered (`fast`, `index`, `scan`, `none`, `failed`), `blob4` `who` (`ai`, `tex`, or blank for the app), `blob5` the
+  refresh outcome (`none`, `listed`, `rechecked`, `found`, `failed`, or blank), and doubles `[1, ms, found,
+  touched, removed, pending, truncated, pages, objects]`. It never holds the query, a path, a title, a snippet or a
+  searcher's id. This replaced the Worker's post of search timing and quality to Convex.
+
 - **The door writes one point for every control-plane call it lets through** (added 2026-11-06, after the first
   production minutes showed about 4,000 note reads a minute arriving from Convex through the door). Its fields are
   `blob1` `door`, `blob2` the op and `blob3` the caller's own label, sent as `x-door-caller`: `file:<operation>` for a
