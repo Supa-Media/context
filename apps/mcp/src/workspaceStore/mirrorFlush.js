@@ -4,28 +4,25 @@
  * what it took is dropped from the queue; what it did not take stays, and the flush reports `done: false` so the
  * caller retries later (the alarm, 30 s on). A throw keeps everything queued.
  *
- * A change skipped as `stopped` means the control plane keeps no copy of this workspace for now
- * (`files.tree-copy-stopped`, `functions/lib/nodes/treeCopyStop.ts`). For `COPY_STOPPED_MS` after that answer, changes
- * it would only skip are not sent: they are answered here the way it would answer them. One it still writes a record for
- * is sent as ever. After that time the next change is sent again, which is how a resumed copy is noticed; what was held
- * back until then stays out of the copy, like everything else skipped while it was stopped.
+ * The control plane keeps no copy of this workspace's rows
+ * (`docs/decisions/storage-and-credentials/object-row-writes.md`, "Convex keeps no copy"), so a change it writes no
+ * record for is not sent: it is answered here as `stopped`, the word the control plane gives every change.
  */
 
 const BATCH = 100;
 
-/** How long one `stopped` answer is believed. */
-export const COPY_STOPPED_MS = 60_000;
-/** The control plane's word for a change it does not copy (`treeCopyStop.ts` `TREE_COPY_STOPPED`). */
+/** The word for a change this object alone keeps (`gatewayRoutes/rowsMirror.ts` `COPY_STOPPED`). */
 const STOPPED = "stopped";
 
 /**
- * Whether the control plane writes something for this change with its copy stopped: the audit line of a removed
- * account's grants, and of a trash, restore, move or visibility change a person asked for, with what follows the last
- * (`objectAccessMirror.ts`, `objectRowsMirror.ts`).
+ * Whether the control plane writes something for this change (`functions/objectRowsMirror.ts`, `objectAccessMirror.ts`): the audit line of a removed
+ * account's grants, or of a visibility change a person asked for; and for every move, what outside this object names
+ * the old path (links, pins, folder settings, a website's routes), with its audit line when a person asked.
  */
 const keepsRecord = ({ op, record }) => {
   // Send unknown operations until the control plane confirms they have no other side effects.
-  if (op === "tree" || op === "access") return record?.audit !== undefined;
+  if (op === "tree") return record?.audit !== undefined || (record?.moves ?? []).length > 0;
+  if (op === "access") return record?.audit !== undefined;
   return !["wrote", "adopt", "accessPending", "narrowBases"].includes(op);
 };
 
@@ -44,9 +41,7 @@ function groupByWorkspace(items) {
 
 /** Sends one group; returns `null` when every change in it was taken or refused, else why it was not. */
 async function sendGroup(store, send, group, log, now) {
-  const enabled = store.skipStoppedMirror === true;
-  const stopped = enabled && store.mirror.copyStopped(group.workspaceId, now());
-  const sending = stopped ? group.items.filter((item) => keepsRecord(item.change)) : group.items;
+  const sending = group.items.filter((item) => keepsRecord(item.change));
   let answer = {};
   if (sending.length > 0) {
     try {
@@ -66,11 +61,9 @@ async function sendGroup(store, send, group, log, now) {
   for (const seq of held) taken.add(seq);
   const run = typeof store.transact === "function" ? store.transact : (work) => work();
   run(() => {
-    if (enabled && skipped.some((entry) => entry.reason === STOPPED)) store.mirror.noteCopyStopped(group.workspaceId, now() + COPY_STOPPED_MS);
-    else if (enabled && applied.length > 0) store.mirror.noteCopyKept(group.workspaceId);
     // The stopped-access log keeps restrictions across pushes. Only moves also need the short-lived path history.
-    const heldSet = new Set(held);
-    const moves = group.items.filter(({ seq, change }) => heldSet.has(seq) && change.op === "tree").map(({ seq }) => seq);
+    const own = new Set([...held, ...skipped.filter((entry) => entry.reason === STOPPED).map((entry) => entry.seq)]);
+    const moves = group.items.filter(({ seq, change }) => own.has(seq) && change.op === "tree").map(({ seq }) => seq);
     store.mirror.answered(group.items, applied, [...skipped, ...held.map((seq) => ({ seq, reason: STOPPED }))], now(), moves);
   });
   for (const entry of skipped) log("workspace_mirror_skipped", { seq: entry.seq, reason: entry.reason ?? null });

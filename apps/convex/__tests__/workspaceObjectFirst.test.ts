@@ -94,7 +94,8 @@ describe("narrowing writes tell the object first", () => {
     expect(await outbox(t, workspaceId)).toEqual([]);
     expect(await marks(t)).toEqual([]);
     expect(await lookup("plans/a.md", "team")).toMatchObject({ found: true });
-    expect(await asUser(t, owner).query(api.functions.nodesAccess.shareList, { workspaceId, path: "plans" })).toMatchObject({ base: "team" });
+    const row = await t.run(async (ctx) => await ctx.db.query("nodes").withIndex("by_workspace_path", (q) => q.eq("workspaceId", workspaceId).eq("path", "plans")).first());
+    expect(row?.access?.base).toBe("team");
   });
 
   test("someone who does not own the workspace opens nothing in its object", async () => {

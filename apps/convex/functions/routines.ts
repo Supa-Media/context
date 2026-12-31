@@ -99,9 +99,9 @@ export const commitRoutines = internalMutation({
 
 /** The pinned workspace's home routines, from the tree's rows, with the chat each answers into (`lib/routines/homes.ts`). */
 export const homeRoutineFiles = internalQuery({
-  args: { workspaceId: v.id("workspaces") },
+  args: { workspaceId: v.id("workspaces"), held: v.optional(v.array(v.string())) },
   returns: v.object({ files: v.array(v.object({ path: v.string(), chat: v.string() })), complete: v.boolean() }),
-  handler: async (ctx, { workspaceId }) => await homeRoutineFilesOf(ctx, workspaceId),
+  handler: async (ctx, { workspaceId, held }) => await homeRoutineFilesOf(ctx, workspaceId, held),
 });
 
 export const reconcileRoutines = internalAction({

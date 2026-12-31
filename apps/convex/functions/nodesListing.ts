@@ -51,9 +51,8 @@ export const listFolder = query({
 /**
  * The same listing for the file-operation barrier's `list` (shared folder
  * links, share cards, routines and plugins), which has already decided who is
- * asking and at what clearance. `null` while the tree does not serve, or once
- * Convex's copy has stopped for a workspace on its object (`copyStale`), and
- * the barrier answers `NOT_SERVED`.
+ * asking and at what clearance. `null` while the tree does not serve, or for a
+ * workspace on its object (`copyStale`), and the barrier answers `NOT_SERVED`.
  */
 export const listServed = internalQuery({
   args: {
@@ -65,8 +64,7 @@ export const listServed = internalQuery({
   returns: v.union(v.null(), listingValidator),
   handler: async (ctx, { workspaceId, path, scope, grantedNames }) => {
     if (!(await treeServesNow(ctx.db, workspaceId))) return null;
-    // The barrier asks here only when the object could not answer. Once the copy has stopped for a workspace on its
-    // object, these rows are the stale side, so it is refused as not served rather than listed (SUPA-93).
+    // A workspace on its object that could not answer is not served: nothing falls back to Convex (SUPA-93).
     if (await copyStale(ctx, workspaceId)) return null;
     const listing = await listFolderFromNodes(ctx, workspaceId, path, clearanceOf(scope, grantedNames ?? []));
     return { kind: "listing" as const, ...listing };

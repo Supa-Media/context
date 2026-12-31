@@ -1,66 +1,41 @@
 /**
  * Emptying the trash of a workspace whose notes live in its object (`lib/trash/objectErase.ts`), and the owner's
  * delete of its old copies (`oldCopiesObject.ts`): the control plane names the folder, the object removes its rows
- * (`ws.write.erase`), and this records what the bucket half still deletes. The rows themselves reach Convex through the
- * mirror, never from here (`docs/decisions/storage-and-credentials/background-tree-writers.md`). INTERNAL.
+ * (`ws.write.erase`), and this records what the bucket half still deletes
+ * (`docs/decisions/storage-and-credentials/background-tree-writers.md`). INTERNAL.
  *
- * The record starts with crash-recovery candidates from the mirror, kept apart from the object's erased keys, and is
- * held back from the bucket half (`objectPending`) until the erase is known to have happened: the object answered the
- * folder's last page (`append` with `done`), or a later pass finds the folder gone from the mirror (`settle`). So a run
- * that dies between the object's answer and its own record still leaves the keys to delete, and a run that dies before
- * the object erased anything deletes nothing a restore could still want.
- *
- * Off Convex (SUPA-93): once `files.tree-copy-stopped` has stopped Convex's copy of a workspace on its object
- * (`copyStale`), that copy is the stale side. What is due is then the object's word (`ws.trash.due`), the record starts
- * with no keys from the copy (a note restored since would still be under the folder there, and its bytes would go),
- * and `settle` no longer reads the copy to decide an erase finished. The object's own pages name every key it erased.
+ * The record is held back from the bucket half (`objectPending`) until the object answered the folder's last page
+ * (`append` with `done`), and holds only the keys the object's own pages named. So a run that dies before the object
+ * erased anything deletes nothing a restore could still want, and one that dies between the object's answer and its own
+ * record leaves those bytes in the bucket: a leak, never a loss.
  */
 
 import { v } from "convex/values";
-import type { Doc, Id } from "../_generated/dataModel";
-import { internalQuery, type DatabaseReader, type MutationCtx } from "../_generated/server";
+import type { Id } from "../_generated/dataModel";
+import type { DatabaseReader } from "../_generated/server";
 import { internalMutation } from "./lib/rowWatch/mutations";
 import { recordAudit } from "./lib/audit";
-import { nodeAt, rowsAfter } from "./lib/nodes/paths";
-import { GROUP_SCAN, stampFolders, TRASH_KEEP_DAYS } from "./lib/trash/bin";
-import { copyStale } from "./lib/nodes/treeCopyStop";
-
-/**
- * The oldest stamp folder past its date, as the mirror holds it, or `null` when none is due at `now`. Once Convex's
- * copy of the tree has stopped for the workspace (`copyStale`), it answers `{ stopped: true }` and names nothing: what
- * is due is then the object's to say (`ws.trash.due`).
- */
-export const dueFolder = internalQuery({
-  args: { workspaceId: v.id("workspaces"), now: v.number() },
-  returns: v.union(v.string(), v.null(), v.object({ stopped: v.literal(true) })),
-  handler: async (ctx, { workspaceId, now }) => {
-    if (await copyStale(ctx, workspaceId)) return { stopped: true as const };
-    return (await stampFolders(ctx.db, workspaceId)).find((stamp) => stamp.eraseAt <= now)?.folder ?? null;
-  },
-});
+import { TRASH_KEEP_DAYS } from "./lib/trash/bin";
 
 async function pendingFor(db: DatabaseReader, workspaceId: Id<"workspaces">, folder: string) {
   const rows = await db.query("trashErasures").withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId)).collect();
   return rows.find((row) => row.objectPending === true && !row.mirrorOnly && row.folder === folder) ?? null;
 }
 
-/** The record for erasing `folder` in the object, made once with the keys the mirror holds under it. */
+/** The record for erasing `folder` in the object, made once. */
 export const begin = internalMutation({
   args: { workspaceId: v.id("workspaces"), folder: v.string() },
   returns: v.id("trashErasures"),
   handler: async (ctx, { workspaceId, folder }) => {
     const held = await pendingFor(ctx.db, workspaceId, folder);
     if (held !== null) return held._id;
-    // Bounded: the object's answers add what a folder bigger than this holds. With the copy stopped, nothing is taken
-    // from it: the keys it holds under the folder may name a note restored since, and only the object's pages say.
-    const rows = (await copyStale(ctx, workspaceId)) ? [] : await rowsAfter(ctx.db, workspaceId, folder, undefined, GROUP_SCAN);
-    const keys = [...new Set(rows.flatMap((row) => (row.kind === "file" && row.storageKey !== undefined ? [row.storageKey] : [])))];
     return await ctx.db.insert("trashErasures", {
       workspaceId,
       folder,
       path: folder,
       keys: [],
-      mirrorKeys: keys,
+      // Set, so `append` can tell this record from an older one whose `keys` were guesses.
+      mirrorKeys: [],
       histories: [],
       claimedAt: Date.now(),
       attempts: 0,
@@ -69,23 +44,6 @@ export const begin = internalMutation({
   },
 });
 
-/** Keep uncertain keys separate from the confirmed batch, even if the bucket finishes first. */
-async function waitForMirror(ctx: MutationCtx, row: Doc<"trashErasures">, candidates: string[]) {
-  if (!candidates.length) return;
-  await ctx.db.insert("trashErasures", {
-    workspaceId: row.workspaceId,
-    folder: row.folder,
-    path: row.path,
-    keys: [],
-    mirrorKeys: candidates,
-    mirrorOnly: true,
-    histories: [],
-    claimedAt: row.claimedAt,
-    attempts: 0,
-    objectPending: true,
-  });
-}
-
 /** One erased page's keys, added to the record. On the folder's last page (`done`) the record goes to the bucket half. */
 export const append = internalMutation({
   args: { id: v.id("trashErasures"), keys: v.array(v.string()), done: v.boolean(), audit: v.boolean(), files: v.number() },
@@ -93,15 +51,9 @@ export const append = internalMutation({
   handler: async (ctx, { id, keys, done, audit, files }) => {
     const row = await ctx.db.get(id);
     if (row === null || !row.objectPending || row.mirrorOnly) return null;
-    // Legacy pending records mixed mirror candidates and receipts. Treat all their old keys as uncertain.
-    const confirmed = new Set(row.mirrorKeys === undefined ? keys : [...row.keys, ...keys]);
-    const candidates = (row.mirrorKeys ?? row.keys).filter((key) => !confirmed.has(key));
-    if (done) {
-      await ctx.db.patch(id, { keys: [...confirmed], mirrorKeys: undefined, objectPending: undefined });
-      await waitForMirror(ctx, row, candidates);
-    } else {
-      await ctx.db.patch(id, { keys: [...confirmed], mirrorKeys: candidates });
-    }
+    // An older pending record mixed keys guessed from Convex's rows with the object's own: only the object's are kept.
+    const confirmed = [...new Set(row.mirrorKeys === undefined ? keys : [...row.keys, ...keys])];
+    await ctx.db.patch(id, done ? { keys: confirmed, mirrorKeys: undefined, objectPending: undefined } : { keys: confirmed, mirrorKeys: [] });
     if (done && audit) {
       await recordAudit(ctx, {
         workspaceId: row.workspaceId,
@@ -111,52 +63,5 @@ export const append = internalMutation({
       });
     }
     return null;
-  },
-});
-
-/**
- * An interrupted erase needs proof that the whole folder went. After the object's final receipt, a stale folder
- * or a restored sibling cannot hold up independent keys. A key still on any row in the workspace stays protected.
- */
-export const settle = internalMutation({
-  args: { workspaceId: v.id("workspaces") },
-  returns: v.number(),
-  handler: async (ctx, { workspaceId }) => {
-    if (await copyStale(ctx, workspaceId)) return 0;
-    const rows = await ctx.db.query("trashErasures").withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId)).collect();
-    let settled = 0;
-    let budget = GROUP_SCAN;
-    for (const row of rows) {
-      if (!row.objectPending) continue;
-      if (!row.mirrorOnly) {
-        const held = await nodeAt(ctx.db, workspaceId, row.folder);
-        if (held !== null && held.goneAt === undefined) continue;
-        if ((await rowsAfter(ctx.db, workspaceId, row.folder, undefined, 1)).length > 0) continue;
-      }
-
-      const confirmed = new Set<string>(row.mirrorKeys === undefined ? [] : row.keys);
-      const candidates = row.mirrorKeys ?? row.keys;
-      const waiting = candidates.slice(budget);
-      for (const key of candidates.slice(0, budget)) {
-        budget -= 1;
-        const held = await ctx.db
-          .query("nodes")
-          .withIndex("by_workspace_storageKey", (q) => q.eq("workspaceId", workspaceId).eq("storageKey", key))
-          .first();
-        if (held === null) confirmed.add(key);
-        else waiting.push(key);
-      }
-      // Rotate deferred keys and records to the back when the read budget runs out.
-      if (confirmed.size > 0) {
-        await ctx.db.patch(row._id, { keys: [...confirmed], mirrorKeys: undefined, mirrorOnly: undefined, objectPending: undefined });
-        await waitForMirror(ctx, row, waiting);
-        settled += 1;
-      } else if (!row.mirrorOnly || budget === 0) {
-        await ctx.db.delete(row._id);
-        await waitForMirror(ctx, row, waiting);
-      }
-      if (budget === 0) break;
-    }
-    return settled;
   },
 });

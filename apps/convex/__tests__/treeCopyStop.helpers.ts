@@ -1,11 +1,6 @@
-/**
- * Puts a workspace where `copyStale` (`functions/lib/nodes/treeCopyStop.ts`) answers true, one half at a time: on its
- * object (`workspaceObjectHomes`), and Convex's copy of its tree stopped (`files.tree-copy-stopped` for everyone). A
- * test that sets only one half sees what the flag off, or a workspace not on its object, still does (SUPA-93).
- */
+/** Puts a workspace on its object, where Convex keeps no copy of its tree (`copyStale`, `functions/lib/nodes/treeCopyStop.ts`). */
 
 import type { Id } from "../_generated/dataModel";
-import { TREE_COPY_STOP_FLAG } from "../functions/lib/nodes/treeCopyStop";
 import type { TestConvex } from "./fixtures.helpers";
 
 export async function putOnObject(t: TestConvex, workspaceId: Id<"workspaces">): Promise<void> {
@@ -13,13 +8,6 @@ export async function putOnObject(t: TestConvex, workspaceId: Id<"workspaces">):
     const held = await ctx.db.query("workspaceObjectHomes").withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId)).unique();
     if (held === null) await ctx.db.insert("workspaceObjectHomes", { workspaceId, home: "object", since: 0 });
     else await ctx.db.patch(held._id, { home: "object" });
-  });
-}
-
-export async function stopTreeCopy(t: TestConvex): Promise<void> {
-  await t.run(async (ctx) => {
-    const by = (await ctx.db.query("users").first())!._id;
-    await ctx.db.insert("featureFlags", { flagId: TREE_COPY_STOP_FLAG, mode: "everyone", updatedAt: 1, updatedBy: by });
   });
 }
 
