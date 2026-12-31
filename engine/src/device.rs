@@ -385,6 +385,11 @@ impl Device {
     /// the console, so naming one is refused like an unknown id.
     pub fn execute_hosted(&mut self, id: &str, request: Value) -> Result<Value> {
         self.hosted_writer(id)?;
+        let mut request = request;
+        // Its owner is told that what they make here is private to them, so it is, whatever folder it is made in.
+        if request["op"] == "create" {
+            request["private"] = json!(true);
+        }
         self.execute(id, request)
     }
 
@@ -469,6 +474,67 @@ mod hosting_tests {
         }
         device.account(Some("b")).unwrap();
         assert!(device.execute_hosted("ws_a", list).is_err());
+    }
+
+    /// The console and AI apps tell the owner that notes here are private to them, so nothing done here opens one.
+    #[test]
+    fn nothing_made_or_moved_here_becomes_readable_by_the_team() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut device = Device::new(dir.path().into());
+        device.account(Some("a")).unwrap();
+        let server = device.reserve("ws_a").unwrap();
+        device.host("ws_a", &server, "Team", "team").unwrap();
+        // Two folders and a note the team read before the workspace came here.
+        let writer = device.hosted_writer("ws_a").unwrap();
+        let brought = |kind: &str, name: &str, parent: Value| {
+            let command =
+                json!({"op":"create","kind":kind,"name":name,"parent":parent,"private":false});
+            let command = serde_json::from_value(command).unwrap();
+            let made = writer
+                .lock()
+                .unwrap()
+                .execute(crate::Role::Owner, command)
+                .unwrap();
+            assert_eq!(made["team"], true, "{name}");
+            made
+        };
+        let plans = brought("folder", "plans", json!(null));
+        let later = brought("folder", "later", json!(null));
+        let old = brought("note", "old.md", plans["id"].clone());
+
+        let mut run = |command: Value| device.execute_hosted("ws_a", command).unwrap();
+        let mut make = |kind: &str, name: &str, parent: &Value| {
+            run(json!({"op":"create","kind":kind,"name":name,"parent":parent,"private":false}))
+        };
+        let inside = make("note", "new.md", &plans["id"]);
+        assert_eq!(
+            (&inside["team"], &inside["private"]),
+            (&json!(false), &json!(true))
+        );
+        let mine = make("folder", "mine", &json!(null));
+        let within = make("note", "within.md", &mine["id"]);
+        // One brought as open, kept only by the private folder it is put in, then taken out again.
+        let mut shift = |node: &Value, parent: &Value| {
+            run(
+                json!({"op":"move","id":node["id"],"expected":node["version"],"parent":parent,"name":node["name"]}),
+            )
+        };
+        let old = shift(&old, &later["id"]);
+        assert_eq!(old["team"], true, "open before and after");
+        let old = shift(&old, &mine["id"]);
+        assert_eq!(
+            (&old["team"], &old["private"]),
+            (&json!(false), &json!(false))
+        );
+        let old = shift(&old, &plans["id"]);
+        assert_eq!(old["team"], false);
+        assert_eq!(shift(&mine, &plans["id"])["team"], false);
+        let listed = run(json!({"op":"list","parent":plans["id"]}));
+        for node in listed.as_array().unwrap() {
+            assert_eq!(node["team"], false, "{}", node["name"]);
+        }
+        let read = run(json!({"op":"read","id":within["id"]}));
+        assert_eq!(read["node"]["team"], false, "by the folder above it");
     }
 
     #[test]

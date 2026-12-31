@@ -43,6 +43,10 @@ digest, approval and switch. If a job fails, the move says so, and only the owne
 **A failure leaves it where it was.** Before the switch the original is untouched and usable. The unfinished copy is
 kept so that a retry copies only what is missing; Cancel removes it.
 
+**A refused switch takes the approval with it.** When the same Mac is told no, the control plane clears the owner's
+approval in the same mutation, so an earlier call for the same switch that arrives late finds nothing to spend. Trying
+again asks for a new approval. A refusal to another Mac clears nothing.
+
 **A lost answer is asked again.** Each side writes down that it asked before it asks. Until the answer is heard, neither
 side takes a change: one that landed on the losing side would be lost. The Mac asks again when the owner opens the
 workspace, and the control plane gives the same Mac the same answer. The hold in the cloud ends with an answer, never
@@ -56,12 +60,16 @@ with the clock once the control plane has been asked (`src/workspaceStore/hostin
 | History | Stays in the cloud copy | Carries on: a changed note is saved as a new version. Versions made on the Mac stay on the Mac |
 | Members, groups, shares, links | Stay in the cloud, and open nothing meanwhile | In force again. Somebody removed meanwhile stays removed |
 | A note the team cannot read | Private on the Mac | Its own rules again. One made private on the Mac, or put in a private folder there, is closed before anyone can open it |
+| A note made on the Mac, or moved there out of a private place | | Closed to the team, even in a folder the team reads, until its owner opens it |
 | A note deleted on the Mac | | Goes to the workspace's trash |
 | A note the Mac never had | | Left alone |
 | Pictures, PDFs, sheets, other files | The move does not start | |
 
-Who can read a note never grows in either direction. The alternative for files, leaving them behind with a warning, was
-turned down: notes would point at pictures that are not there.
+Who can read a note never grows in either direction. The owner is told that what they write on the Mac is private to
+them, so nothing done there opens a note: the engine makes every note and folder private, and keeps a note closed when a
+move would have opened it; the workspace object closes every note a return creates. Each note the engine answers with
+says whether the team will read it (`team`), and the console and AI apps show that, never a guess. The alternative for
+files, leaving them behind with a warning, was turned down: notes would point at pictures that are not there.
 
 **What does not move**, each said in the review in words: a personal workspace; one with files, a published website or
 notes locked with a key; notes the owner cannot open; names the Mac's engine cannot keep; a workspace not yet on its

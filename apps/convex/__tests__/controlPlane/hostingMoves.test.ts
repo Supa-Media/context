@@ -87,10 +87,31 @@ test("an approval goes one way, once, for five minutes, and never pairs an empty
   expect(await toMac({ approval: "bb".repeat(32) })).toMatchObject({ ok: false });
   // The pairing of an empty workspace never takes one with notes, approved or not.
   expect(await ask({ hosting: "local", accessToken: ACCESS_A, serverId })).toMatchObject({ ok: false });
+  await approve("mac");
   const pending = (await row()).localApproval!;
   await t.run((ctx) => ctx.db.patch(workspaceId, { localApproval: { ...pending, expiresAt: 1 } }));
   expect(await toMac()).toMatchObject({ ok: false });
   expect((await row()).localServerHash).toBeUndefined();
+});
+
+test("a switch the Mac heard refused never lands late, either way", async () => {
+  const { approve, toMac, toCloud, row } = await setup();
+  const retry = { approval: "00".repeat(32) };
+  await approve("mac");
+  // The first call is still on its way when the Mac asks again and is told no.
+  expect(await toMac(retry)).toMatchObject({ ok: false, message: "Approve the move again in the app." });
+  expect(await toMac()).toMatchObject({ ok: false });
+  expect((await row()).localServerHash).toBeUndefined();
+
+  await approve("mac");
+  expect(await toMac()).toMatchObject(moved);
+  await approve("cloud");
+  // Another Mac's refusal is not this one's answer.
+  expect(await toCloud({ ...retry, serverId: otherMac })).toMatchObject({ ok: false });
+  expect((await row()).localApproval).toBeDefined();
+  expect(await toCloud(retry)).toMatchObject({ ok: false });
+  expect(await toCloud()).toMatchObject({ ok: false });
+  expect((await row()).localServerHash).toBeDefined();
 });
 
 test("only the primary owner can move it, each step from its own client", async () => {

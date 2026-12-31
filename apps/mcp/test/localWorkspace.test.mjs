@@ -40,6 +40,26 @@ test("orient, list, fetch and search answer as they do anywhere", async () => {
   assert.match((await w.tool("search", { query: "zebra" })).text, /\(no matches\)/);
 });
 
+test("a note the team will read in the cloud says so, and one the Mac says nothing about is private", async () => {
+  const w = await world();
+  assert.match((await w.fetch(PLAN)).text, /\nvisibility: private\n/);
+  const asked = [];
+  const { localNotes } = w.mac;
+  const open = (value) => (value && typeof value === "object" && "version" in value ? { ...value, team: true } : value);
+  w.mac.localNotes = async (id, command) => {
+    asked.push(command);
+    const reply = await localNotes(id, command);
+    if (!reply.ok) return reply;
+    const { value } = reply;
+    return { ...reply, value: Array.isArray(value) ? value.map(open) : value?.node ? { ...value, node: open(value.node) } : open(value) };
+  };
+  assert.match((await w.fetch(PLAN)).text, /\nvisibility: team\n/);
+  assert.match((await w.save({ path: PLAN, edits: [{ old: "spring", new: "autumn" }] })).text, /\nvisibility: team/);
+  assert.match((await w.move({ source: PLAN, destination: "projects/plan/later.md" })).text, /\nvisibility: team/);
+  await w.save({ path: "projects/plan/new.md", content: "new" });
+  assert.deepEqual(asked.filter((command) => command.op === "create").map((command) => command.private), [true]);
+});
+
 test("a write is conflict-safe: whole, by section, by edits and by property", async () => {
   const w = await world();
   const first = etagIn(await w.fetch(PLAN));

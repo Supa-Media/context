@@ -104,9 +104,9 @@ function rowsOn(run) {
     return parent;
   }
 
-  /** A row at the top starts private, as one made in the app does. */
+  /** Private wherever it is made, as the Mac makes it. */
   const create = (parent, name, kind, markdown) => ask({
-    op: "create", kind, name, private: parent === undefined,
+    op: "create", kind, name, private: true,
     ...(parent === undefined ? {} : { parent }), ...(kind === "note" ? { markdown } : {}),
   });
 
@@ -117,9 +117,12 @@ function rowsOn(run) {
   };
 }
 
+/** Who reads it once the workspace is in the cloud. An older Mac app doesn't say, and made everything private. */
+const reachOf = (node) => (node.team === true ? "team" : "private");
+
 /** One note as `read_note` answers it, `opened` beside it for the parts and etags cut from it. */
 function asRead({ node, markdown }) {
-  const result = toolText(`etag: ${etagOf(node)}\npath: ${node.path}\nvisibility: private\n\n${markdown}`);
+  const result = toolText(`etag: ${etagOf(node)}\npath: ${node.path}\nvisibility: ${reachOf(node)}\n\n${markdown}`);
   return Object.defineProperty(result, "opened", { value: { path: node.path, text: markdown, noteId: node.id }, enumerable: false });
 }
 
@@ -262,7 +265,7 @@ async function orient(mac, args, { workspace }) {
 }
 
 const conflict = (etag) => `conflict: note changed since you read it (current etag ${etag}); re-read and retry`;
-const written = (path, node) => toolText(`written: ${path} (etag ${etagOf(node)})\nvisibility: private`);
+const written = (path, node) => toolText(`written: ${path} (etag ${etagOf(node)})\nvisibility: ${reachOf(node)}`);
 
 async function createNote(mac, path, content) {
   const parent = await mac.folder(parentOf(path));
@@ -311,7 +314,7 @@ async function save(mac, path, node, markdown) {
     if (error instanceof MacSaidNo && error.code === "conflict") refuse("conflict: the note changed while this was being saved. Nothing was written; call it again.");
     throw error;
   });
-  return written(path, { id: node.id, version: saved.version });
+  return written(path, { ...node, version: saved.version });
 }
 
 const NOT_RELINKED = "\nLinks to it in other notes were not changed.";
@@ -341,7 +344,7 @@ async function moveOne(mac, args, kind) {
   const line = `${move.from}${end} → ${move.to}${end}`;
   if (args.dry_run === true) return toolText(`preflight ok: 1 moves\n- ${line}`);
   const node = await relocate(mac, move);
-  return toolText((kind === "folder" ? `moved folder: ${line}` : `moved: ${line} (etag ${etagOf(node)})\nvisibility: private`) + NOT_RELINKED);
+  return toolText((kind === "folder" ? `moved folder: ${line}` : `moved: ${line} (etag ${etagOf(node)})\nvisibility: ${reachOf(node)}`) + NOT_RELINKED);
 }
 
 /** Several moves: all of them checked before the first one, then one by one. */
@@ -373,8 +376,8 @@ async function archiveNote(mac, args) {
   let name = nameOf(from);
   for (let next = 2; taken.has(name); next += 1) name = `${stem} ${next}.md`;
   const move = await checkMove(mac, { source: from, destination: `${root}/${name}`, expected_source_etag: args.expected_etag }, "note");
-  await relocate(mac, move);
-  return toolText(`archived: ${from} → ${move.to}\nvisibility: private${NOT_RELINKED}`);
+  const node = await relocate(mac, move);
+  return toolText(`archived: ${from} → ${move.to}\nvisibility: ${reachOf(node)}${NOT_RELINKED}`);
 }
 
 const PLACE = ["person_said", "mailbox", "context"];

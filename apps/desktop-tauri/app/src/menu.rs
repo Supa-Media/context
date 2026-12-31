@@ -55,12 +55,12 @@ fn context(shell: &Shell) -> tauri::Result<Submenu<Wry>> {
     };
     let menu = SubmenuBuilder::new(app, "Context");
     #[cfg(target_os = "macos")]
-    let menu = if crate::device::has_unhosted(shell) {
-        // Made in a window this app no longer has, and the console can't open them.
+    let menu = if crate::device::keeps_any(shell) {
+        // The window opens only what the account's list names. This reaches the rest.
         menu.item(&item(
             app,
             "save-kept",
-            "Save Notes Kept Only on This Mac…",
+            "Save Notes Kept on This Mac…",
             None,
         )?)
         .separator()
@@ -122,7 +122,7 @@ fn windows(app: &AppHandle) -> tauri::Result<Submenu<Wry>> {
 fn chosen(shell: &Arc<Shell>, event: &MenuEvent) {
     match event.id().as_ref() {
         #[cfg(target_os = "macos")]
-        "save-kept" => crate::device::save_unhosted(shell),
+        "save-kept" => crate::device::save_kept(shell),
         "update" => shell.updates.check(shell),
         "quit" => shell.quit(),
         "reload" => window::reload(shell),

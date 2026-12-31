@@ -1,8 +1,11 @@
-//! Workspaces made on this device and never hosted for an account.
+//! Every note this device keeps, taken out as ordinary folders of Markdown.
 //!
-//! The window that opened them is gone (SUPA-544), and the console is never told
-//! of them. Their owner takes the notes out as ordinary folders of Markdown.
-//! Nothing here changes or removes a workspace.
+//! The console opens only what the account's own list names. A workspace never
+//! hosted for an account, one deleted in the cloud or handed to another owner,
+//! and the backup a move leaves are in no list, and their notes are still here
+//! (SUPA-544). So this asks no list: it copies what is kept for whoever is
+//! signed in, and what belongs to no account. It never touches or names another
+//! account's, and changes and removes nothing.
 use crate::{body, device, device::Device, tree, Engine, Error, Result, Role};
 use rusqlite::Connection;
 use std::{
@@ -70,40 +73,70 @@ fn copy(db: &Connection, dest: &Path) -> Result<usize> {
     Ok(notes)
 }
 
+fn entries(dir: &Path) -> Result<Vec<(String, PathBuf)>> {
+    device::directory(dir)?;
+    let mut found = vec![];
+    for item in fs::read_dir(dir)? {
+        let item = item?;
+        found.push((item.file_name().to_string_lossy().into_owned(), item.path()));
+    }
+    found.sort();
+    Ok(found)
+}
+
 impl Device {
-    fn unhosted(&self) -> Result<Vec<PathBuf>> {
+    /// Each workspace's folder, and what sets a backup apart from the live one.
+    fn kept(&self) -> Result<Vec<(PathBuf, String)>> {
         if !self.root.try_exists()? {
             return Ok(vec![]);
         }
-        device::directory(&self.root)?;
         let mut found = vec![];
-        for item in fs::read_dir(&self.root)? {
-            let item = item?;
-            if Uuid::parse_str(&item.file_name().to_string_lossy()).is_ok() {
-                found.push(item.path());
+        for (name, path) in entries(&self.root)? {
+            if Uuid::parse_str(&name).is_ok() {
+                found.push((path, String::new()));
             }
         }
-        found.sort();
+        let hosts = self.hosts.as_deref();
+        let Some(hosts) = hosts.filter(|h| h.try_exists().unwrap_or(false)) else {
+            return Ok(found);
+        };
+        for (_, workspace) in entries(hosts)? {
+            if !workspace.symlink_metadata()?.is_dir() {
+                continue;
+            }
+            for (name, path) in entries(&workspace)? {
+                if name == "data" {
+                    found.push((path, String::new()));
+                } else if let Some(n) = name.strip_prefix("backup-") {
+                    found.push((path, format!(" (backup {n})")));
+                }
+            }
+        }
         Ok(found)
     }
 
-    /// Whether this device keeps a workspace that no account hosts.
-    pub fn has_unhosted(&self) -> bool {
-        self.unhosted().is_ok_and(|found| !found.is_empty())
+    /// Whether there may be anything to copy, for some account or none. Asked
+    /// before anybody has signed in, so it says no more than that.
+    pub fn keeps_any(&self) -> bool {
+        entries(&self.root).is_ok_and(|found| {
+            found
+                .iter()
+                .any(|(name, _)| Uuid::parse_str(name).is_ok() || name.starts_with(".host-"))
+        })
     }
 
     /// Copies every such workspace into a new folder of `into`, as Markdown.
     /// One that can't be read is counted and does not stop the others.
-    pub fn copy_unhosted(&self, into: &Path) -> Result<Copied> {
+    pub fn copy_kept(&self, into: &Path) -> Result<Copied> {
         let mut copied = Copied::default();
-        let found = self.unhosted()?;
+        let found = self.kept()?;
         if found.is_empty() {
             return Err(Error::NotFound);
         }
         let (dest, ()) = fresh(into, "Context notes from this Mac", |path| {
             fs::create_dir(path)
         })?;
-        for path in found {
+        for (path, backup) in found {
             let one = || -> Result<usize> {
                 device::checked(&path)?;
                 let name = fs::read_to_string(path.join("name"))?;
@@ -113,7 +146,8 @@ impl Device {
                 } else {
                     "Workspace"
                 };
-                let (dir, ()) = fresh(&dest, name, |path| fs::create_dir(path))?;
+                let name = format!("{name}{backup}");
+                let (dir, ()) = fresh(&dest, &name, |path| fs::create_dir(path))?;
                 copy(&Engine::open_read_only(&path)?.db, &dir)
             };
             match one() {
@@ -138,17 +172,11 @@ mod tests {
     fn every_note_kept_only_here_comes_out_as_a_file_and_stays() {
         let (home, out) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
         let mut device = Device::new(home.path().join("workspaces"));
-        assert!(!device.has_unhosted());
-        assert!(device.copy_unhosted(out.path()).is_err());
-
-        device.account(Some("a")).unwrap();
-        let server = device.reserve("ws_a").unwrap();
-        device.host("ws_a", &server, "Team", "team").unwrap();
-        // The console opens this one, so it is not this way's to give.
-        assert!(!device.has_unhosted());
+        assert!(!device.keeps_any());
+        assert!(device.copy_kept(out.path()).is_err());
 
         let id = device.create("Field notes", None).unwrap();
-        assert!(device.has_unhosted());
+        assert!(device.keeps_any());
         let mut run = |command| device.execute(&id, command).unwrap();
         let area = run(json!({"op":"create","name":"area","kind":"folder"}));
         let note = run(
@@ -156,7 +184,7 @@ mod tests {
         );
         run(json!({"op":"save","id":note["id"],"expected":1,"markdown":"newest"}));
 
-        let copied = device.copy_unhosted(out.path()).unwrap();
+        let copied = device.copy_kept(out.path()).unwrap();
         assert_eq!(
             copied,
             Copied {
@@ -170,10 +198,56 @@ mod tests {
 
         // Again: beside the first copy, never over it, with the notes still here.
         fs::write(dest.join("Welcome.md"), "mine").unwrap();
-        device.copy_unhosted(out.path()).unwrap();
+        device.copy_kept(out.path()).unwrap();
         assert_eq!(text(dest.join("Welcome.md")), "mine");
         assert!(out.path().join("Context notes from this Mac 2").is_dir());
-        assert!(device.has_unhosted());
+        assert!(device.keeps_any());
+    }
+
+    #[test]
+    fn a_hosted_workspace_and_its_backup_come_out_whatever_the_cloud_says_and_never_for_someone_else(
+    ) {
+        let (home, out) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let mut device = Device::new(home.path().join("workspaces"));
+        device.account(Some("a")).unwrap();
+        let server = device.reserve("ws_a").unwrap();
+        let keep = |device: &mut Device, words: &str| {
+            device.host("ws_a", &server, "Team", "team").unwrap();
+            device
+                .execute_hosted(
+                    "ws_a",
+                    json!({"op":"create","name":"a.md","kind":"note","markdown":words}),
+                )
+                .unwrap();
+        };
+        keep(&mut device, "before");
+        device.still("ws_a", true).unwrap();
+        device.retire("ws_a").unwrap();
+        keep(&mut device, "after");
+        // Copied or not, a half made copy is not the workspace's notes.
+        device.reserve("ws_b").unwrap();
+        device.moving("ws_b").unwrap();
+        drop(device);
+
+        let mut device = Device::new(home.path().join("workspaces"));
+        assert!(device.keeps_any());
+        for other in [None, Some("b")] {
+            device.account(other).unwrap();
+            assert!(device.copy_kept(out.path()).is_err());
+        }
+        assert!(fs::read_dir(out.path()).unwrap().next().is_none());
+
+        device.account(Some("a")).unwrap();
+        assert_eq!(
+            device.copy_kept(out.path()).unwrap(),
+            Copied {
+                notes: 2,
+                unread: 0
+            }
+        );
+        let dest = out.path().join("Context notes from this Mac");
+        assert_eq!(text(dest.join("Team/a.md")), "after");
+        assert_eq!(text(dest.join("Team (backup 1)/a.md")), "before");
     }
 
     #[test]
@@ -183,7 +257,7 @@ mod tests {
         device.create("Good", None).unwrap();
         let bad = device.create("Bad", None).unwrap();
         fs::write(device.root.join(bad).join("workspace.sqlite"), "torn").unwrap();
-        let copied = device.copy_unhosted(out.path()).unwrap();
+        let copied = device.copy_kept(out.path()).unwrap();
         assert_eq!(
             copied,
             Copied {

@@ -11,9 +11,12 @@ main window asked the cloud for them and failed. Now the one file browser runs o
 signed-in account, and for nothing else on the Mac: not another account's, and not one that no account hosts. The
 console never gets a path or a credential.
 
-**Nobody loses notes the old window made.** It could make and import workspaces that no account hosts. The console can't
-open those, so while a Mac has one the app's Context menu offers **Save Notes Kept Only on This Mac…**: a copy of every
-note as Markdown, in a folder the person picks. The originals are never changed or removed.
+**Nobody loses notes the console can't open.** The old window could make and import workspaces that no account hosts. A
+workspace hosted here may also be gone from the cloud, or its owner may no longer be one, and each return leaves a
+`backup-<n>`. While a Mac has any of these, or any hosted workspace, the app's Context menu offers **Save Notes Kept on
+This Mac…**: a copy of every note as Markdown, in a folder the person picks. It covers workspaces no account hosts and
+those of the signed-in account, whatever the cloud says of them, and never another account's. The originals are never
+changed or removed.
 
 **Older Mac apps keep their window** until they update: `openLocalWorkspaces` stays optional in the bridge's contract,
 and Settings, Hosting offers it only where `localNotes` is missing.

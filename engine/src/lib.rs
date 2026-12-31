@@ -50,6 +50,9 @@ pub struct Node {
     pub kind: String,
     pub version: i64,
     pub private: bool,
+    /// Whether the team reads it once the workspace is in the cloud: nothing from here up to the top is private.
+    #[serde(default)]
+    pub team: bool,
     pub path: String,
 }
 #[derive(Debug, Deserialize, Serialize)]
@@ -227,7 +230,15 @@ impl Engine {
                 parent,
                 name,
                 expected,
-            } => json!(tree::relocate(db, &id, parent.as_deref(), &name, expected)?),
+            } => {
+                let before = tree::get(db, &id, Role::Owner)?;
+                let node = tree::relocate(db, &id, parent.as_deref(), &name, expected)?;
+                // Where it lands never opens something its owner had closed.
+                if node.team && !before.team {
+                    tree::close(db, &id)?;
+                }
+                json!(tree::get(db, &id, Role::Owner)?)
+            }
             Delete { id, expected } => {
                 tree::remove(db, &id, expected)?;
                 index::remove(db, &id)?;

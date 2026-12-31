@@ -186,6 +186,7 @@ export async function gatewayWorkspacesLayoutHandler(ctx: ActionCtx, body: Recor
           ...(typeof serverId === "string" && spends ? { serverHash: await hashToken(serverId) } : {}),
         },
       });
+      if (result && "refused" in result) return json({ layout: { ok: false, message: result.refused } });
       return json({ layout: result && "workspaceId" in result ? { ok: true, ...result } : null });
     } catch (error) {
       return json({ layout: refusal(error) });

@@ -20,9 +20,10 @@ finish, then back up that entire folder, including SQLite sidecars.
 Until December 2026 these notes opened only in a second window, **On this Mac** (SUPA-544). An older app still has it,
 and the console offers it there. Three things could be done only in that window:
 
-- **Workspaces made or imported there, which no account hosts.** The console can't open them. While a Mac has one, the
-  Context menu offers **Save Notes Kept Only on This Mac…**, which copies the newest text of every note into a folder of
-  the person's choosing, as Markdown (`engine/src/keepsake.rs`). It never changes or removes the original.
+- **Workspaces made or imported there, which no account hosts.** The console can't open them. The
+  Context menu offers **Save Notes Kept on This Mac…**, which copies the newest text of every note into a folder of the
+  person's choosing, as Markdown (`engine/src/keepsake.rs`). It also covers what the signed-in account hosts here, even
+  if the cloud no longer lists it, and the backups returns leave. It never changes or removes the original.
 - **Importing a `workspace.sqlite`.** Use the engine's own command line.
 - **Sharing chosen folders with one member, while the window was open.** Nothing in the app starts such a share now. The
   code for it stays in `crates/device-link` (`Shares`), with the gateway's side, for a console way in.

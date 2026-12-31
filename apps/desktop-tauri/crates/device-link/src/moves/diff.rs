@@ -27,7 +27,6 @@ pub enum Op {
     Create {
         id: String,
         path: String,
-        team: bool,
         size: u64,
     },
 }
@@ -79,8 +78,8 @@ impl Op {
             Op::Text { id, expected, .. } => {
                 json!({"op":"text","id":id,"expected":expected,"text":text})
             }
-            Op::Create { id, path, team, .. } => {
-                json!({"op":"create","id":id,"path":path,"team":team,"text":text})
+            Op::Create { id, path, .. } => {
+                json!({"op":"create","id":id,"path":path,"text":text})
             }
         }
     }
@@ -211,7 +210,6 @@ pub fn next(
             None => writes.push(Op::Create {
                 id: note.id.clone(),
                 path: note.path.clone(),
-                team: note.team,
                 size: note.size,
             }),
             Some(c) if c.etag.as_deref() != Some(&etag) => writes.push(Op::Text {

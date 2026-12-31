@@ -58,7 +58,7 @@ test("a workspace born on its Mac gets a place here, closed to all but that Mac,
   assert.equal((await m.step({ action: "hold", token: TOKEN })).code, "ALREADY_LOCAL");
   assert.equal((await m.apply([{ op: "folder", path: "x" }], { serverId: OTHER })).code, "ANOTHER_MAC");
   const text = "# Born here\n";
-  assert.deepEqual((await m.apply([{ op: "folder", path: "plans" }, { op: "create", id: NEW(1), path: "plans/a.md", text, team: true }])).results, [{ ok: true }, { ok: true }]);
+  assert.deepEqual((await m.apply([{ op: "folder", path: "plans" }, { op: "create", id: NEW(1), path: "plans/a.md", text }])).results, [{ ok: true }, { ok: true }]);
   await m.approve("cloud");
   const local = [{ id: NEW(1), path: "plans/a.md", kind: "note", etag: etag(text), team: true }];
   assert.equal((await m.back([{ ...local[0], etag: etag("other") }])).code, "CHANGED");
@@ -244,10 +244,10 @@ test("coming back: what changed on the Mac lands with its history, a deleted not
     { op: "move", id: id("projects/b.md"), path: "projects/renamed.md" },
     { op: "trash", id: id("projects/gone.md") },
     { op: "folder", path: "projects/new/deep" },
-    { op: "create", id: NEW(1), path: "projects/new/deep/n.md", text: "new\n", team: true },
+    { op: "create", id: NEW(1), path: "projects/new/deep/n.md", text: "new\n" },
     { op: "create", id: NEW(2), path: "projects/mine.md", text: "mine\n", team: false },
-    { op: "create", id: NEW(1), path: "projects/twice.md", text: "x", team: true },
-    { op: "create", id: NEW(3), path: ".context/trash/x.md", text: "x", team: true },
+    { op: "create", id: NEW(1), path: "projects/twice.md", text: "x" },
+    { op: "create", id: NEW(3), path: ".context/trash/x.md", text: "x" },
     { op: "move", id: NEW(77), path: "projects/x.md" }, { op: "erase", id: id("projects/a.md") }, null,
   ]);
   assert.deepEqual(results.map((result) => result.ok || result.code), [true, "CHANGED", true, true, true, true, true, "HELD", "BAD_CALL", "NOT_FOUND", "BAD_CALL", "BAD_CALL"]);
@@ -259,7 +259,7 @@ test("coming back: what changed on the Mac lands with its history, a deleted not
 
   const now = await m.listed();
   assert.equal(now.find((item) => item.path === "projects/mine.md").team, false, "closed on the Mac, closed here");
-  assert.equal(now.find((item) => item.path === "projects/new/deep/n.md").team, true);
+  assert.equal(now.find((item) => item.path === "projects/new/deep/n.md").team, false, "made on the Mac, closed even in a folder the team reads");
   const local = now;
   assert.equal((await m.back(local.map((item) => (item.path === "projects/a.md" ? { ...item, etag: etag("other") } : item)))).code, "CHANGED");
   assert.equal((await m.back(local)).code, "NOT_SWITCHED"); // Not approved.

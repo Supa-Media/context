@@ -272,8 +272,9 @@ async function applyOne(store, actor, workspaceId, op, writes) {
       if (made.served === true) store.objects.delete(key);
       return refuse(typeof made.reason === "string" ? made.reason.toUpperCase() : "REFUSED");
     }
-    // Closed on the Mac stays closed here: narrowed before anyone can open the workspace, or not kept at all.
-    if (op.team !== true && teamsEye(store)(op.path)) {
+    // Its owner was told a note made on the Mac is private to them: closed before anyone can open the workspace, or not
+    // kept at all. An open folder never opens it.
+    if (teamsEye(store)(op.path)) {
       const closed = run("ws.write.noteVisibility", { path: op.path, visibility: "private", actor: { userId: actor, role: "owner" } });
       if (closed.ok !== true) {
         run("ws.write.trash", { path: op.path });

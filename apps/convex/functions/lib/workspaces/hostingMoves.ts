@@ -53,7 +53,27 @@ function requireApproval(workspace: Doc<"workspaces">, userId: Id<"users">, requ
   }
 }
 
+/**
+ * A switch the Mac is told did not happen must never happen later: it starts taking changes again on that answer. So a
+ * refusal takes back the approval it was asked under, in the same transaction, and a first try still on its way here
+ * finds none. That is why it is answered rather than thrown, which would undo it.
+ */
 export async function moveHosting(
+  ctx: MutationCtx, workspaceId: Id<"workspaces">, userId: Id<"users">, client: string, request: MoveRequest,
+) {
+  try {
+    return await moveOrRefuse(ctx, workspaceId, userId, client, request);
+  } catch (error) {
+    if (!(error instanceof ConvexError) || (request.hosting !== "local" && request.hosting !== "cloud")) throw error;
+    const { workspace } = await requirePrimaryOwner(ctx, workspaceId, userId);
+    const theirs = request.hosting === "local" ? workspace.localServerHash === undefined : workspace.localServerHash === request.serverHash;
+    if (!theirs || workspace.localApproval?.move !== request.move) throw error;
+    await ctx.db.patch(workspaceId, { localApproval: undefined });
+    return { refused: (error.data as { message: string }).message };
+  }
+}
+
+async function moveOrRefuse(
   ctx: MutationCtx, workspaceId: Id<"workspaces">, userId: Id<"users">, client: string, request: MoveRequest,
 ) {
   const { hosting, move, serverHash } = request;

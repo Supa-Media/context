@@ -1,5 +1,6 @@
 //! The workspaces kept on this Mac. They open in the main window, through its bridge. No HTTP server.
 use crate::{dialogs, shell::Shell, window};
+use context_connection::TokenSource;
 use context_device_link::{Moves, Reach};
 use context_engine::device::Device;
 use serde_json::{json, Value};
@@ -22,14 +23,14 @@ fn kept(shell: &Shell) -> Device {
     Device::new(shell.data_dir.join("device-workspaces"))
 }
 
-/// Whether this Mac has a workspace that no account hosts, which the window can't open.
-/// Asked while the menu is made, so it reads the folder and waits for nothing.
-pub fn has_unhosted(shell: &Shell) -> bool {
-    kept(shell).has_unhosted()
+/// Whether this Mac may keep notes. Asked while the menu is made, so it reads one folder and waits for nothing.
+pub fn keeps_any(shell: &Shell) -> bool {
+    kept(shell).keeps_any()
 }
 
-/// The way to those notes: a copy of them all as Markdown, in a folder the person picks. The originals stay.
-pub fn save_unhosted(shell: &Arc<Shell>) {
+/// A copy of every note this Mac keeps for whoever is signed in, as Markdown, in a folder they pick. It asks the cloud
+/// nothing: a workspace deleted there, or given to someone else, still has its notes here. The originals stay.
+pub fn save_kept(shell: &Arc<Shell>) {
     let shell = shell.clone();
     tauri::async_runtime::spawn(async move {
         let picked = dialogs::on_main(&shell, |shell| {
@@ -45,21 +46,29 @@ pub fn save_unhosted(shell: &Arc<Shell>) {
         let Some(folder) = picked else { return };
         let held = shell.clone();
         let copied = tauri::async_runtime::spawn_blocking(move || {
-            kept(&held).copy_unhosted(folder.path()).ok()
+            let mut kept = kept(&held);
+            let owner = held.connection.owner();
+            let account = owner.as_ref().and_then(|owner| owner.local_partition());
+            kept.account(account).ok()?;
+            Some(kept.copy_kept(folder.path()))
         })
         .await
         .ok()
         .flatten();
         let words = match copied {
-            Some(copied) if copied.unread == 0 => dialogs::Words {
+            Some(Err(context_engine::Error::NotFound)) => dialogs::Words {
+                title: "No notes to save",
+                detail: "This Mac keeps no notes for this account.",
+            },
+            Some(Ok(copied)) if copied.unread == 0 => dialogs::Words {
                 title: "Your notes are saved",
                 detail: "They are in the folder “Context notes from this Mac”. The originals are still on this Mac.",
             },
-            Some(_) => dialogs::Words {
+            Some(Ok(_)) => dialogs::Words {
                 title: "Some notes couldn’t be saved",
                 detail: "What could be read is in the folder “Context notes from this Mac”. The originals are still on this Mac.",
             },
-            None => dialogs::Words {
+            _ => dialogs::Words {
                 title: "Couldn’t save your notes",
                 detail: "Choose another folder, or free some space, and try again. The originals are still on this Mac.",
             },

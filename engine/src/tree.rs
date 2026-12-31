@@ -28,6 +28,7 @@ fn row_node(row: &Row<'_>) -> rusqlite::Result<Node> {
         kind: row.get(3)?,
         version: row.get(4)?,
         private: row.get(5)?,
+        team: !row.get::<_, bool>(5)?,
         path: String::new(),
     })
 }
@@ -73,8 +74,10 @@ pub(super) fn with_path(mut chain: Vec<Node>) -> Result<Node> {
         .map(|n| n.name.as_str())
         .collect::<Vec<_>>()
         .join("/");
+    let team = chain.iter().all(|n| !n.private);
     let mut node = chain.pop().ok_or(Error::NotFound)?;
     node.path = path;
+    node.team = team;
     Ok(node)
 }
 
@@ -103,12 +106,12 @@ pub fn find(db: &Connection, path: &str, role: Role) -> Result<Option<Node>> {
 }
 
 pub fn list(db: &Connection, parent: Option<&str>, role: Role) -> Result<Vec<Node>> {
-    let prefix = if let Some(id) = parent {
+    let (prefix, team) = if let Some(id) = parent {
         let p = get(db, id, role)?;
         folder(&p)?;
-        format!("{}/", p.path)
+        (format!("{}/", p.path), p.team)
     } else {
-        String::new()
+        (String::new(), true)
     };
     let mut stmt = db.prepare_cached(
         "SELECT id,parent,name,kind,version,private FROM nodes
@@ -118,6 +121,7 @@ pub fn list(db: &Connection, parent: Option<&str>, role: Role) -> Result<Vec<Nod
     for item in stmt.query_map(params![parent, role == Role::Owner], row_node)? {
         let mut node = item?;
         node.path = format!("{}{}", prefix, node.name);
+        node.team &= team;
         entries.push(node);
     }
     Ok(entries)
@@ -203,6 +207,12 @@ pub fn relocate(
         return Err(Error::Conflict("stale version".into()));
     }
     get(db, id, Role::Owner)
+}
+
+/// Private from now on, wherever it is put.
+pub(super) fn close(db: &Connection, id: &str) -> Result<()> {
+    db.execute("UPDATE nodes SET private=1 WHERE id=?1", [id])?;
+    Ok(())
 }
 
 pub fn remove(db: &Connection, id: &str, expected: i64) -> Result<()> {

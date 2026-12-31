@@ -32,12 +32,17 @@ interface DeviceNode {
   kind: "note" | "folder";
   version: number;
   path: string;
+  team?: boolean;
 }
 
 /** Where Delete puts things: a folder of the same workspace, so a press never loses a note. */
 export const DEVICE_TRASH = "trash";
 
-const RIGHTS = { visibility: "private", inherited: "private", exception: false, readOnly: false } as const;
+/** Who reads it once the workspace is in the cloud: the Mac makes everything private. An older Mac app doesn't say. */
+const rightsOf = ({ team }: DeviceNode) => {
+  const reach = team === true ? "team" : "private";
+  return { visibility: reach, inherited: reach, exception: false, readOnly: false } as const;
+};
 
 type Failure = { code: string; message: string; currentEtag?: string };
 const refusal = (failure: Failure) => new ConvexError({ ...failure });
@@ -137,7 +142,7 @@ export function deviceFiles(workspace: string, localNotes: LocalNotes) {
 
   async function list(path: string): Promise<FolderListing> {
     const entries = (await children(await folderId(path))).map((node): FileEntry => ({
-      ...RIGHTS, kind: node.kind === "folder" ? "folder" : "file", name: node.name, path: joinPath(path, node.name),
+      ...rightsOf(node), kind: node.kind === "folder" ? "folder" : "file", name: node.name, path: joinPath(path, node.name),
     }));
     return { path, folderDefault: "private", entries, truncated: false, manifestUsable: true };
   }
@@ -146,7 +151,7 @@ export function deviceFiles(workspace: string, localNotes: LocalNotes) {
     const at = await resolve(path);
     if (at.kind !== "note") throw refusal(failureOf(404));
     const { node, markdown } = await ask<{ node: DeviceNode; markdown: string }>({ op: "read", id: at.id });
-    return { ...RIGHTS, path, noteId: node.id, text: markdown, etag: etagOf(node), rawEtag: etagOf(node) };
+    return { ...rightsOf(node), path, noteId: node.id, text: markdown, etag: etagOf(node), rawEtag: etagOf(node) };
   }
 
   /** A save over the version it was typed on, or a new note. Never over anything else. */
