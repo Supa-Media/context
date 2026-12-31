@@ -42,7 +42,7 @@ function Switches({ view, here }: { view: Ready; here: string }) {
   const unread = settingsErrorNote(view.settingsError);
   return (
     <>
-      {unread === null ? null : <FormError headline="These are showing their defaults" next={unread} />}
+      {unread === null ? null : <FormError headline="These settings couldn't be read" next={unread} />}
       {apps.length === 0 ? null : (
         <SettingsGroup title={`In ${here}`} aside={view.canManage ? contextCountLabel(apps.map(({ app }) => app)) : "Owners can change these"} testID="apps-installed">
           {apps.map((entry) => (
