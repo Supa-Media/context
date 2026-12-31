@@ -248,3 +248,111 @@ describe("what is in use is left alone", () => {
     expect(openInputs.size).toBe(0);
   });
 });
+
+describe("an Android phone, whose cache holds the only copy", () => {
+  const AUDIO = "file:///cache/Audio";
+  const left = () => [...mockDisk.keys()].filter((name) => name.startsWith(AUDIO));
+  beforeEach(() => {
+    resetPhone("android");
+    mockFolders.add(AUDIO);
+  });
+
+  test("a spoken message cut off by a crash goes at the next launch", async () => {
+    await phoneRecorder(() => false).start(() => {});
+    await jest.advanceTimersByTimeAsync(1_000);
+    crash();
+    expect(left()).toHaveLength(1);
+    await launch().restore();
+    expect(left()).toEqual([]);
+  });
+
+  test.each([
+    ["signing out", () => forgetSpooledAudio()],
+    ["turning transcription off", () => forgetSpooledAudio("cloud")],
+    ["discarding a meeting", () => forgetMeetingAudio(MEETING)],
+  ] as [string, () => Promise<unknown>][])("%s takes it too", async (_, forget) => {
+    await phoneRecorder(() => false).start(() => {});
+    await jest.advanceTimersByTimeAsync(1_000);
+    crash();
+    launch();
+    await forget();
+    expect(left()).toEqual([]);
+  });
+
+  test("a meeting cut off by a crash is there once, whatever stops its recovery", async () => {
+    await record(5_000);
+    crash();
+    expect(left()).toHaveLength(1);
+    const before = new Map(mockDisk), folders = [...mockFolders];
+    const watched = stopAfter(Infinity);
+    await launch().restore();
+    const steps = watched.count();
+    watched.end();
+    expect(steps).toBeGreaterThan(0);
+    for (let at = 0; at < steps; at++) {
+      mockDisk.clear();
+      for (const [name, body] of before) mockDisk.set(name, body);
+      for (const folder of folders) mockFolders.add(folder);
+      const stopped = stopAfter(at);
+      try { await launch().restore(); } catch { /* It stopped. */ } finally { stopped.end(); }
+      const next = launch();
+      await next.restore();
+      expect([at, next.list().map((clip) => clip.offsetMs)]).toEqual([at, [0, 4000]]);
+      expect([at, left()]).toEqual([at, []]);
+    }
+  });
+
+  test("another account's cut off meeting outlives a launch and a sign-out by this one", async () => {
+    await record(5_000);
+    crash();
+    setCurrentAccount("bob");
+    await launch().restore();
+    await forgetSpooledAudio();
+    expect(left()).toHaveLength(1);
+    setCurrentAccount("alice");
+    const next = launch();
+    await next.restore();
+    expect(next.list().map((clip) => clip.offsetMs)).toEqual([0, 4000]);
+  });
+
+  test("a clip another app's recording still needs is not cleared by Meetings'", async () => {
+    const id = "0123abcd-0123-0123-0123-0123456789ab", folder = "file:///documents/recordings-abc";
+    mockFolders.add(folder).add(`${folder}/rec_1`);
+    mockDisk.set(`${folder}/rec_1/0_0_1_${id}.pending`, new Uint8Array());
+    mockDisk.set(`${AUDIO}/recording-${id}.m4a`, Uint8Array.of(1));
+    await launch().restore();
+    await forgetSpooledAudio();
+    expect(left()).toHaveLength(1);
+  });
+
+  test("a meeting being recorded, or a message being said, is left alone", async () => {
+    const recorder = await record(2_000);
+    const spool = createDeviceSpool();
+    await spool.restore(new Set([MEETING]));
+    expect(left()).toHaveLength(1);
+    await recorder.stop();
+    expect(spool.list()).toHaveLength(1);
+
+    const spoken = phoneRecorder(() => false);
+    await spoken.start(() => {});
+    await jest.advanceTimersByTimeAsync(500);
+    await spool.restore();
+    expect(left()).toHaveLength(1);
+    expect((await spoken.finish())!.base64.length).toBeGreaterThan(100);
+    expect(left()).toEqual([]);
+  });
+
+  test("markers that cannot be read stop the clearing", async () => {
+    await record(5_000);
+    crash();
+    const spool = launch();
+    const list = mockDirectory.prototype.list;
+    const broken = jest.spyOn(mockDirectory.prototype, "list").mockImplementation(function (this: { uri: string }) {
+      if (this.uri.includes("/meeting-audio")) throw Error("Unavailable");
+      return list.call(this as never);
+    });
+    await spool.restore().catch(() => {});
+    broken.mockRestore();
+    expect(left()).toHaveLength(1);
+  });
+});
