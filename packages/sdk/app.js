@@ -117,7 +117,7 @@ export function defineApp(input) {
     return Object.freeze(index);
   });
   if (Object.hasOwn(app, "hooks")) {
-    const stages = ["checkSave", "prepareSave", "sheetSaved", "appSaved", "toolSaved"];
+    const stages = ["checkSave", "prepareSave", "sheetSaved", "appSaved", "toolSaved", "noteCopied"];
     app.hooks = list("hooks", app.hooks, stages.length, stage => {
       check(stages.includes(stage) && app.permissions.includes("notes.write"), "hook");
       return stage;

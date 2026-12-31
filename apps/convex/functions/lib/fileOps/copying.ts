@@ -24,6 +24,7 @@ import { keysUnder, isFolder } from "./walk";
 import { createAbsent, filesInTree } from "./treeChecks";
 import type { MoveResult } from "./moving";
 import { planCopyAccess } from "./copyAccess";
+import { COPY_BATCH, copiedTextsOf } from "./copiedTexts";
 import { copyPrivacy, copyTierWriter } from "./privacyRewrite";
 
 /**
@@ -108,6 +109,26 @@ export async function copyPath(
   }
 
   const copied: { from: string; to: string }[] = [];
+  // Notes read and not yet written. An app may give each copy an identity of its own, asked for a batch at a time.
+  const texts = copiedTextsOf(store);
+  const waiting: { source: string; destination: string; body: string }[] = [];
+  let held = 0;
+  const land = async () => {
+    const batch = waiting.splice(0);
+    held = 0;
+    const bodies = texts === null ? null : await texts(batch.map(({ destination, body }) => ({ path: destination, content: body })));
+    for (const [at, { source, destination, body }] of batch.entries()) {
+      try {
+        await createAbsent(store, destination, bodies?.[at] ?? body);
+      } catch (error) {
+        // A name the tree had not heard of yet: what was copied keeps the
+        // visibility its source had, so a private note is not left on a wider rule.
+        if (!onRows && copied.length > 0) await copyPrivacy(store, copied, null);
+        throw error;
+      }
+      copied.push({ from: source, to: destination });
+    }
+  };
   for (const pair of pairs) {
     const object = await store.get(pair.source);
     if (object === null) throw notFound();
@@ -125,16 +146,11 @@ export async function copyPath(
         throw new FileOpError("STORAGE_UNSAFE", "This note cannot be copied safely for collaborative editing.");
       }
     }
-    try {
-      await createAbsent(store, pair.destination, body);
-    } catch (error) {
-      // A name the tree had not heard of yet: what was copied keeps the
-      // visibility its source had, so a private note is not left on a wider rule.
-      if (!onRows && copied.length > 0) await copyPrivacy(store, copied, null);
-      throw error;
-    }
-    copied.push({ from: pair.source, to: pair.destination });
+    waiting.push({ ...pair, body });
+    held += body.length;
+    if (texts === null || waiting.length >= COPY_BATCH.notes || held >= COPY_BATCH.characters) await land();
   }
+  if (waiting.length > 0) await land();
 
   if (!onRows) {
     await copyPrivacy(

@@ -249,6 +249,8 @@ export const authorizeFileAccess = internalQuery({
     scope: v.union(v.literal("private"), v.literal("team")),
     /** Whether `files.copy-into-shared` is on for them; answered only when `copying`. */
     copiesIntoShared: v.optional(v.boolean()),
+    /** The workspace's own name; answered only when `copying`. */
+    workspaceSlug: v.optional(v.string()),
     /**
      * The `@name` rules this caller reaches, from live membership.
      *

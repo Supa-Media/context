@@ -76,6 +76,7 @@ import { toConvexError } from "./operationErrors";
 import { afterMaintenance } from "./maintenanceFollowUps";
 import { consoleTexRouting } from "../texStore";
 import { markedIfNarrowing } from "../rowWatch/objectFirst";
+import { attachCopiedTexts } from "./attachCopiedTexts";
 import { readerAudience } from "./readerAudience";
 import { withActorSaver } from "./actorSaver";
 
@@ -546,14 +547,13 @@ export async function runFileOperationHandler(
   */
   const treeChange = treeChangeOf(args.operation as FileOperation);
   const privacyBefore = treeChange?.narrows === true ? await loadPrivacyState(store).catch(() => null) : null;
-  // A move inside this context adds no note, so it runs in the cap's
-  // relocation window (`store/noteCap.js`). Copying, duplicating, restoring
-  // from the trash and a move in from another context all add one, and stay
-  // capped.
+  // A move inside this context adds no note, so it runs in the cap's relocation window (`store/noteCap.js`). Copying,
+  // duplicating, restoring from the trash and a move in from another context all add one, and stay capped.
   const listing = { store };
   attachQueueMove(ctx, args, listing.store, bucket, projection);
   attachTreeListing(ctx, args.workspaceId, listing.store);
   await attachArrivalAccess(ctx, args, listing.store);
+  attachCopiedTexts(ctx, args, listing.store, announcement.factsInObject);
   const followPlaces = attachPlacesFollower(ctx, args.workspaceId, listing.store);
   const sheetSaves = watchSheetSaves(listing.store as never, args.operation.kind); // reach the form wake (`../formWakeHandOver.ts`)
   // Where Tex's folder is before this runs: a move or trash may take it out of reach (see `routinePathsTouched`).

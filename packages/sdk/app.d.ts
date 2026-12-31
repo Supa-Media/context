@@ -34,7 +34,7 @@ export type AppManifest<View extends string = string> = Readonly<{
   migrations?: readonly AppMigration[];
   permissions: readonly AppPermission[];
   indexes: readonly (WorkspaceIndex | (IndexBase & { readonly scope?: never }))[];
-  hooks?: readonly ("checkSave" | "prepareSave" | "sheetSaved" | "appSaved" | "toolSaved")[];
+  hooks?: readonly ("checkSave" | "prepareSave" | "sheetSaved" | "appSaved" | "toolSaved" | "noteCopied")[];
   actions: readonly Readonly<{
     id: string;
     mcp: Readonly<{ tool: string; family?: "write" | "manage"; carrier?: "write_note"; tier?: "private" }>;

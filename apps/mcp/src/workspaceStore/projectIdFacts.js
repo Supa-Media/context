@@ -19,7 +19,8 @@
  * Four asks, through `ws.facts` like every facts ask (`serve.js` `answerFacts`):
  *  - `{ask: "projectIdNext", floor?, label?}` → `{n}`: the next number, never one handed out before, and above `floor`
  *    (the highest the caller saw in use, so ids written by hand or before the counter are never handed out again);
- *    `label` is kept as one of the workspace's own.
+ *    `label` is kept as one of the workspace's own. With `count` too, `ns` is that many, at most `NUMBERS_ASKED`, and
+ *    fewer where notes already hold too many of the numbers ahead: a folder copy's projects, in one ask.
  *  - `{ask: "projectIds", roots, label?, purpose?}` → `{projects: [{path, created, id}], last?, top?}`: every project the reader may
  *    see, oldest first, with the id its note holds (null when none), for the backfill (`projects/projectIds.js`); `top`
  *    is the highest number any own id names, anywhere and whoever may see it, so the backfill hands none out twice.
@@ -64,6 +65,8 @@ const MAX_LABELS = 32;
 const LABEL_KEY = "label:";
 /** Numbers in a row one ask passes over at most because a note already holds them. */
 const HELD_AHEAD = 32;
+/** Numbers one ask gives at most (`count`). */
+const NUMBERS_ASKED = 100;
 /** When a look at every project last found none without a number. */
 const NUMBERED_KEY = "numbered";
 const PATH_LENGTH = 4096;
@@ -321,7 +324,7 @@ export function projectIdAsks({ sql, notes, parsed, stale, read, preview, work, 
     /** One comparison of the table with the notes, counted in the index's health (`projectRowsCheck.js`). */
     projectTableParity: (same, detail) => (index === null ? undefined : projectParity(index, same, detail, "table")),
 
-    projectIdNext({ floor = 0, label }) {
+    projectIdNext({ floor = 0, label, count }) {
       const least = Number.isSafeInteger(floor) && floor > 0 ? floor : 0;
       const own = labelOf(label);
       const kept = all(sql.exec("SELECT count(*) AS c FROM ws_project_ids WHERE k LIKE 'label:%'"))[0]?.c ?? 0;
@@ -330,15 +333,18 @@ export function projectIdAsks({ sql, notes, parsed, stale, read, preview, work, 
       // is passed over. Past `HELD_AHEAD` in a row no number is given this time; the counter keeps the ground it covered.
       const first = Math.max(counters.current("last"), least) + 1;
       const labels = [...ownLabels(label)];
-      const ahead = Array.from({ length: HELD_AHEAD }, (_, i) => first + i);
+      const wanted = Number.isSafeInteger(count) && count > 0 ? Math.min(count, NUMBERS_ASKED) : 1;
+      const ahead = Array.from({ length: HELD_AHEAD + wanted - 1 }, (_, i) => first + i);
       const freeOf = (numbers) => {
         const held = index === null ? new Set() : index.heldIds(numbers.flatMap((n) => labels.map((name) => `${name}-${n}`)));
-        return numbers.find((n) => !labels.some((name) => held.has(`${name}-${n}`)));
+        return numbers.filter((n) => !labels.some((name) => held.has(`${name}-${n}`)));
       };
-      // The next number is nearly always free, so the rest are looked up only when it isn't.
-      const free = freeOf(ahead.slice(0, 1)) ?? freeOf(ahead.slice(1));
-      const n = counters.next("last", (free ?? ahead.at(-1)) - 1);
-      return { served: true, n: free === undefined ? null : n };
+      // The next numbers are nearly always free, so the rest are looked up only when one isn't.
+      let free = freeOf(ahead.slice(0, wanted));
+      if (free.length < wanted) free = [...free, ...freeOf(ahead.slice(wanted))].slice(0, wanted);
+      // Short of what was asked, the ground covered is every number looked at.
+      counters.next("last", (free.length === wanted ? free.at(-1) : ahead.at(-1)) - 1);
+      return { served: true, n: free[0] ?? null, ...(count === undefined ? {} : { ns: free }) };
     },
 
     projectIds({ roots, label, purpose }, sees) {

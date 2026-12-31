@@ -209,12 +209,16 @@ export async function resolveFileAccess(
   grantedNames: string[];
   actorName: string | null;
   copiesIntoShared?: boolean;
+  workspaceSlug?: string;
 }> {
   const { role, scope, admission } = await resolveFileRole(ctx, args);
+  // A copied project's new ID starts with the workspace's name (`attachCopiedTexts.ts`).
+  const slug = args.copying === true ? (await ctx.db.get(args.workspaceId))?.slug : undefined;
   return {
     role,
     scope,
     ...(args.copying === true ? { copiesIntoShared: await flagOnFor(ctx, args.actorUserId, COPY_INTO_SHARED_FLAG) } : {}),
+    ...(slug === undefined ? {} : { workspaceSlug: slug }),
     grantedNames: await namesFor(ctx, args, admission),
     /*
       Resolved only for a caller who can change something.
