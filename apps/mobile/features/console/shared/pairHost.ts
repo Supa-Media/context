@@ -13,5 +13,9 @@ export async function pairHost(
     byte => byte.toString(16).padStart(2, "0")).join("");
   const { accessToken } = await mint();
   await approveHost(endpoint, workspaceId, approval, accessToken);
-  await host(workspaceId, approval);
+  try {
+    await host(workspaceId, approval);
+  } catch {
+    throw Object.assign(new Error("Local window unavailable"), { macOpen: true });
+  }
 }

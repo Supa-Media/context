@@ -7,6 +7,7 @@ import { SettingsGroup, SettingsRow, RowButton } from "../settings/rows/Settings
 import { useManagedOffer } from "../../onboarding/useManagedOffer";
 import { ManagedConfirm } from "../../onboarding/steps/ManagedConfirm";
 import { canHostLocally, useLocalHosting } from "./useLocalHosting";
+import { useHostingConnection } from "./useHostingConnection";
 import { LocalHostingRow } from "./LocalHostingRow";
 
 type Props = { workspaceId: string; contextName: string; owner: boolean; local: boolean };
@@ -62,9 +63,11 @@ function ExistingChoice({ workspaceId, cloud, message }: {
   const host = useLocalHosting();
   const running = useRef(false);
   const local = choice === "mac";
+  const mac = useHostingConnection(local);
   async function choose() {
     if (running.current) return;
     if (!local) return cloud?.();
+    if (mac) return mac.connect?.();
     running.current = true;
     setBusy(true);
     fail(undefined);
@@ -72,15 +75,17 @@ function ExistingChoice({ workspaceId, cloud, message }: {
       await host(workspaceId);
     } catch (error) {
       const status = error instanceof Error && "hostingStatus" in error && error.hostingStatus;
-      fail(status === 409 ? "Only an empty workspace without a cloud plan or existing storage can move here." :
+      const native = error instanceof Error && "macOpen" in error;
+      fail(native ? "Context approved the workspace, but this Mac couldn’t open it. Check Workspaces on This Mac in the Context menu." :
+        status === 409 ? "Only an empty workspace without a cloud plan or existing storage can move here." :
         status === 403 ? "The primary owner must set up this Mac." :
-        "Couldn’t start Local Server. Check your connection and sign in to the same account on this Mac.");
+        "Couldn’t start Local Server. Context couldn’t confirm workspace approval. Try again.");
     } finally {
       running.current = false;
       setBusy(false);
     }
   }
   return <WorkspaceLocation embedded value={choice} onChange={select} onContinue={choose}
-    busy={busy} continueDisabled={!local && !cloud} message={local ? failure : message}
-    action={busy ? "Opening…" : local ? failure ? "Try again" : "Use this Mac" : "Continue"} />;
+    busy={busy} continueDisabled={local ? !!mac && !mac.connect : !cloud} message={local ? mac?.message ?? failure : message}
+    action={busy ? "Opening…" : mac?.label ?? (local ? failure ? "Try again" : "Use this Mac" : "Continue")} />;
 }
