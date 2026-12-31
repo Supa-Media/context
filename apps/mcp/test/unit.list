@@ -996,4 +996,5 @@ test/objectPeople.test.mjs
 test/objectAsks.test.mjs
 test/folderMail.test.mjs
 test/projectObject.test.mjs
+test/projectObjectPeople.test.mjs
 test/objectFactsContract.test.mjs

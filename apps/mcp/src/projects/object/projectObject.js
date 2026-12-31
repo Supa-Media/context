@@ -44,7 +44,6 @@ function start(host) {
     sees,
     tell,
     projectsRoot: () => projectsRoot() ?? (rows.byPath("projects")?.kind === "folder" ? "projects" : null),
-    areasRoot,
     ladderNow: () => (app.projectHandoff === true ? app.projectLadderNow?.() : null) ?? (() => []),
     seats: () => db.seats(),
     raisedNow: () => app.projectLimits?.raisedNow() ?? (() => null),

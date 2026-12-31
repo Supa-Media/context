@@ -5,7 +5,6 @@
  * path, and never stops the save.
  */
 
-
 function holderSaved(app, path, noteId, { written, hand = null }) {
   try {
     const change = app.projectHolders?.saved(path, noteId);

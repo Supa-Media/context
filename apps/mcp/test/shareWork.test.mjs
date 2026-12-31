@@ -207,14 +207,14 @@ test("the workspace's own list: added after the bot's own projects, with only fr
 
 test("the real object: its cards, projects and runner give the manager the row, and its own check-in shows it", async () => {
   const claims = [];
-  const states = { builder: () => ({ ok: true, ...running(4, claims) }), helper: () => ({ ok: true, ...idle }), lead: () => ({ ok: true, ...idle }) };
+  const states = { builder: () => ({ ok: true, ...running(4, claims) }), helper: () => ({ ok: true, ...idle }), lead: () => ({ ok: true, ...idle }), spent: () => ({ ok: true, ...idle, spentUsd: 1e6 }) };
   const env = { CONTEXT_SHARE_WORK: "on", CONTEXT_BOT_RUNNER: "on", CONTEXT_UNIFIED_INBOX: "on", BOT_RUNNER: { fetch: async (url, init) => Response.json(url.endsWith("/status") ? states[JSON.parse(init.body).bot]() : { ok: true }) } };
   const { store, put } = await objectOf("ws_fake", { env });
   store.rows.runnerWorkspace("fake");
   store.members.setMeta("identity", { kind: "personal", slug: "nora" });
   const bot = (name) => cardText({ holder: name, mail_name: name, bot: name, system: null, runs_on: "cloudflare", harness: "claude-code", helper_limit: 4 });
-  store.rows.put(["projects", "projects/a", "projects/b", "organization", "organization/positions", "organization/positions/helping", ...["builder", "helper", "lead"].flatMap((name) => [`bots/nora/${name}`])].map((path, i) => ({ id: `g-${i}`, path, kind: "folder", at: 1 })));
-  await Promise.all(["builder", "helper", "lead"].map((name, i) => put(10 + i, `bots/nora/${name}/about.md`, bot(name))));
+  store.rows.put(["projects", "projects/a", "projects/b", "organization", "organization/positions", "organization/positions/helping", ...["builder", "helper", "lead", "spent"].flatMap((name) => [`bots/nora/${name}`])].map((path, i) => ({ id: `g-${i}`, path, kind: "folder", at: 1 })));
+  await Promise.all(["builder", "helper", "lead", "spent"].map((name, i) => put(10 + i, `bots/nora/${name}/about.md`, bot(name))));
   await put(15, "organization/positions/helping/about.md", "---\nid: helping\nkind: bot\nholder: Helper\nactor: helper\n---\n");
   const text = (assignee) => `---\nstatus: in progress\nowner: Lead\nassignee: ${assignee}\npriority: P1\n---\n\n# Fake\n`;
   await put(20, about("a"), text("Builder"));
@@ -228,7 +228,7 @@ test("the real object: its cards, projects and runner give the manager the row, 
   const start = Date.now();
   let seen;
   for (let i = 0; i < 4; i += 1) seen = await store.apps.of("projects").app.shareWork.run(start + i * LOOK_MS);
-  assert.deepEqual(seen, { full: 1, waiting: 1, free: 2, told: 1 });
+  assert.deepEqual(seen, { full: 1, waiting: 1, free: 2, told: 1 }, "one past today's limit is not free");
   const shown = store.apps.of("projects").app.projectStalls.owned("lead", () => true, start + 3 * LOOK_MS).filter((row) => row.overloaded);
   assert.deepEqual(shown.map((row) => [row.path, row.overloaded, row.priority]), [[about("b"), "builder", "P1"]]);
   assert.deepEqual(shown[0].room.map((each) => [each.bot, each.room]), [["helper", 4]], "lead sits in no seat");
