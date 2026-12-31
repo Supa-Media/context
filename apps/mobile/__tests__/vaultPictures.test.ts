@@ -2,7 +2,7 @@ import { webcrypto } from "node:crypto";
 import { beforeAll, describe, expect, test } from "@jest/globals";
 import { parseImageLine } from "../features/console/files/imageLine";
 import type { PictureEncoder } from "../features/console/files/fileBrowser/compressPastedPicture";
-import { planVaultFiles, vaultFingerprint, type PickedVaultFile, type VaultPlan } from "../features/onboarding/vaultImport";
+import { planVaultFiles, vaultFingerprint, vaultPlanForStrategy, type PickedVaultFile, type VaultPlan } from "../features/onboarding/vaultImport";
 import { planVaultPictures } from "../features/onboarding/vaultPictures";
 
 beforeAll(() => {
@@ -19,7 +19,8 @@ const encoder: PictureEncoder = async ({ bytes }) => ({ bytes: bytes.slice(0, by
 
 const planned = (files: Record<string, string>): Promise<VaultPlan> =>
   planVaultPictures(planVaultFiles(Object.entries(files).map(([path, body]) => picked(path, body))), encoder);
-const at = (plan: VaultPlan, path: string) => plan.files.find((file) => file.path === path)!;
+const at = (plan: VaultPlan, path: string) => plan.files.find((file) => file.path === path && file.leaf !== undefined) ?? plan.files.find((file) => file.path === path)!;
+const keptAsFile = (plan: VaultPlan, path: string) => plan.files.some((file) => file.path === path && file.leaf === undefined);
 const words = async (plan: VaultPlan, path: string) => new TextDecoder().decode(await at(plan, path).read());
 
 describe("the pictures in an imported folder", () => {
@@ -47,10 +48,58 @@ describe("the pictures in an imported folder", () => {
     ["a picture that is itself a link", "[![a](../attachments/my%20plan.png)](https://example.com)", "[![a](LEAF)](https://example.com)"],
     ["a link, which keeps its words", "See [the plan](../attachments/my%20plan.png) first.", "See the plan ![[LEAF]] first."],
     ["a wikilink with its own words", "See [[my plan.png|the plan]].", "See the plan ![[LEAF]]."],
+    ["a link to the picture at full size", "[![a](../attachments/my%20plan.png)](../attachments/my%20plan.png)", "![a](LEAF)"],
+    ["raw spaces", "![a](../attachments/my plan.png)", "![a](LEAF)"],
+    ["a size after the target", "![a](../attachments/my%20plan.png =300x200)", "![a](LEAF)"],
+    ["the end of a path", "![[attachments/my plan.png]]", "![[LEAF]]"],
+    ["a table's escaped pipe", "| ![[my plan.png\\|100]] |", "| ![[LEAF\\|100]] |"],
+    ["a wikilink whose words hold a pipe", "[[my plan.png|Front | back]]", "Front | back ![[LEAF]]"],
+    ["another embed on the same line", "![x](gone) ![a](../attachments/my%20plan.png)", "![x](gone) ![a](LEAF)"],
     ["two on a line", "![[my plan.png]] ![b](../attachments/my%20plan.png)", "![[LEAF]] ![b](LEAF)"],
   ])("%s", async (_name, written, wanted) => {
     const plan = await planned({ "notes/a.md": written, "attachments/my plan.png": "a picture" });
     expect(await words(plan, "notes/a.md")).toBe(wanted.replaceAll("LEAF", at(plan, "attachments/my plan.png").leaf!));
+  });
+
+  test("a file name with parentheses", async () => {
+    const plan = await planned({ "a.md": "![a](image%20(1).png) and ![[image (1).png]]", "image (1).png": "a picture" });
+    const { leaf } = at(plan, "image (1).png");
+    expect(await words(plan, "a.md")).toBe(`![a](${leaf}) and ![[${leaf}]]`);
+    expect(keptAsFile(plan, "image (1).png")).toBe(false);
+  });
+
+  test.each([
+    ["front matter", { "n.md": '---\ncover: "[[a.png]]"\n---\n![[a.png]]' }, '---\ncover: "[[a.png]]"\n---\n![[LEAF]]'],
+    ["a property line", { "n.md": "cover:: [[a.png]]\n![[a.png]]" }, "cover:: [[a.png]]\n![[LEAF]]"],
+    ["HTML, encoded", { "n.md": '<img src="x/a%2Epng"> <img src="x/a.png"> ![[a.png]]' }, '<img src="x/a%2Epng"> <img src="x/a.png"> ![[LEAF]]'],
+    ["a drawing's file map", { "n.md": "![[a.png]]", "d.excalidraw.md": "9f8e7d: [[a.png]]" }, "![[LEAF]]"],
+    ["an Obsidian canvas", { "n.md": "![[a.png]]", "b.canvas": '{"file":"x/a.png"}' }, "![[LEAF]]"],
+  ])("%s keeps what it named: the picture is a file as well", async (_name, files, wanted) => {
+    const plan = await planned({ ...(files as Record<string, string>), "x/a.png": "a picture" });
+    expect(await words(plan, "n.md")).toBe(wanted.replaceAll("LEAF", at(plan, "x/a.png").leaf!));
+    expect(keptAsFile(plan, "x/a.png")).toBe(true);
+    if ("d.excalidraw.md" in files) expect(await words(plan, "d.excalidraw.md")).toBe("9f8e7d: [[a.png]]");
+  });
+
+  test("a note that is not UTF-8 uploads byte for byte", async () => {
+    const bytes = new Uint8Array([0x63, 0x61, 0x66, 0xe9, ...new TextEncoder().encode(" ![x](a.png)")]);
+    const note: PickedVaultFile = { path: "Export/n.md", size: bytes.byteLength, type: "", read: async () => bytes.slice().buffer };
+    const plan = await planVaultPictures(planVaultFiles([note, picked("a.png", "a picture"), picked("m.md", "![x](a.png)")]), encoder);
+    expect(new Uint8Array(await at(plan, "n.md").read())).toEqual(bytes);
+    expect(keptAsFile(plan, "a.png")).toBe(true);
+  });
+
+  test("pictures upload before the notes that name them, exactly as they were named", async () => {
+    let calls = 0;
+    const once: PictureEncoder = async (picture, options) => {
+      calls += 1;
+      if (calls > 1) throw new Error("no second pass");
+      return await encoder(picture, options);
+    };
+    const plan = vaultPlanForStrategy(await planVaultPictures(planVaultFiles([picked("A/n.md", "![[z.png]]"), picked("z/z.png", "a picture")]), once), "folder");
+    expect(plan.files.map((file) => file.path)).toEqual(["Imports/Export/z/z.png", "Imports/Export/A/n.md"]);
+    const sent = Buffer.from(await crypto.subtle.digest("SHA-256", await plan.files[0]!.read())).toString("hex");
+    expect(plan.files[0]!.leaf).toBe(`paste-${sent.slice(0, 16)}.webp`);
   });
 
   test("a name a Mac split into two characters is still found", async () => {

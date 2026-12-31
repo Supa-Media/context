@@ -112,10 +112,13 @@ export function vaultPlanForStrategy(plan: VaultPlan, strategy: VaultImportStrat
     ...plan,
     // A browser may enumerate the same directory in a different order after a
     // reload. Stable ordering is what makes completed batch 12 mean the same
-    // files when that local vault is selected again.
+    // files when that local vault is selected again. Pictures go first: a note
+    // that lands is never waiting for a picture an interruption left behind.
     files: plan.files
       .map((file) => strategy === "folder" ? { ...file, path: `${prefix}/${file.path}` } : file)
-      .sort((left, right) => left.path < right.path ? -1 : left.path > right.path ? 1 : 0),
+      .sort((left, right) =>
+        Number(left.leaf === undefined) - Number(right.leaf === undefined) ||
+        (left.path < right.path ? -1 : left.path > right.path ? 1 : 0)),
   };
 }
 

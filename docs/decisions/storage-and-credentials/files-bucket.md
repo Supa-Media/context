@@ -39,7 +39,8 @@ a sound is never re-encoded. The ways in today:
 - a picture a note names in an imported folder, compressed and stored the
   same way (`apps/mobile/features/onboarding/vaultPictures.ts`). The note is
   pointed at the stored copy as it uploads (Dev2, 2026-12-30): kept as a file
-  and a path, no reader could draw it. A picture no note names stays a file.
+  and a path, no reader could draw it. A picture stays a file as well when no note draws it, or when
+  something the import does not rewrite still names it.
 
 The encoder is Cloudflare's Images binding (`IMAGES`), a platform API, so the
 gateway takes no codec dependency. A deployment without it, a self-hoster who
@@ -56,7 +57,8 @@ A picture is still named from the bytes that arrived, so the same picture sent
 twice is one object and an upload link's sha256 still finds it; the extension
 is the stored copy's (`upload-<hash>.webp`). A picture already in a bucket
 keeps its name and its bytes: notes point at those names, and nothing here
-rewrites a note.
+rewrites a note already in Context. The app's own pictures (pasted, or in an
+imported folder) are named from the bytes as stored.
 
 **Simplifying it** by naming the stored copy from its own bytes breaks the
 upload link (the agent asks by the hash of the file it has), and re-encoding

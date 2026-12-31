@@ -9,10 +9,12 @@
  * first, and the note is pointed at it before it uploads. Every reader of a
  * note's pictures (the app, shared links, AI tools, the download) then has it.
  *
- * A picture no note names stays a file in its folder, so nothing is dropped.
+ * A picture stays a file in its folder too when no note draws it, or when
+ * anything in the folder still names it in a form not rewritten here (front
+ * matter, HTML, an Obsidian canvas), so no reference is left pointing at nothing.
  */
 
-import { dirOf, normalizeSegments, parseLinks, safeDecode, splitAnchor } from "@context/shared/src/links";
+import { codeRanges, dirOf, normalizeSegments, safeDecode, splitAnchor } from "@context/shared/src/links";
 import { PASTE_IMAGE_EXTENSIONS, pasteImageLeafOf } from "@context/shared/src/pasteImage";
 import {
   compressPastedPicture,
@@ -45,21 +47,23 @@ export function pictureIndex(files: readonly PlannedVaultFile[]): PictureIndex {
 
 /**
  * The picture in the folder that `target` names from `notePath`, or `null`.
- * Beside the note first, then from the top of the folder, then by its name
- * alone, which is how Obsidian writes one. A name two pictures share is a
+ * Beside the note first, then from the top of the folder, then by the end of
+ * its path, which is how Obsidian writes one. A name two pictures share is a
  * guess, and is left as it was written.
  */
 function pictureAt(target: string, notePath: string, pictures: PictureIndex): string | null {
   const { file } = splitAnchor(target.trim());
   for (const written of new Set([file, safeDecode(file)])) {
-    if (written === "") continue;
     const parts = written.split("/");
     for (const base of [dirOf(notePath), ""]) {
       const path = pictures.paths.get(composed(normalizeSegments([...base.split("/"), ...parts])?.join("/") ?? ""));
       if (path !== undefined) return path;
     }
-    const named = parts.length === 1 ? pictures.byName.get(composed(written).toLowerCase()) : undefined;
-    if (named?.length === 1) return named[0]!;
+    const ending = `/${composed(written).toLowerCase()}`;
+    const named = (pictures.byName.get(basename(ending)) ?? []).filter((path) =>
+      `/${composed(path).toLowerCase()}`.endsWith(ending),
+    );
+    if (named.length === 1) return named[0]!;
   }
   return null;
 }
@@ -72,42 +76,72 @@ interface PictureMention {
   write: (leaf: string) => string;
 }
 
-/** Every place `text` names a picture in the folder, outside code. */
+const EXTENSION = String.raw`\.(?:png|jpe?g|gif|webp|hei[cf])`;
+/** `(target "title")`. Looser than a link elsewhere: a file name may hold spaces and parentheses, as `plan (1).png` does. */
+const TARGET = String.raw`\(\s*<?([^\n]*?${EXTENSION})>?(?:\s+(?:"[^\n]*?"|'[^\n]*?'|\([^)\n]*\)|=\d*x\d*))?\s*\)`;
+const WIKI = String.raw`\[\[([^\]|\n]+?)(\\?\|[^\]\n]*)?\]\]`;
+const INLINE = String.raw`\[([^[\]\n]*)\]${TARGET}`;
+
+/** Every place `text` names a picture in the folder in a form this can point at its stored copy. */
 export function pictureMentions(text: string, notePath: string, pictures: PictureIndex): PictureMention[] {
-  if (pictures.paths.size === 0) return [];
+  // A drawing's file map is data in the shape of links.
+  if (pictures.paths.size === 0 || /\.excalidraw\.md$/i.test(notePath)) return [];
   const found: PictureMention[] = [];
-  let past = 0;
-  for (const link of parseLinks(text)) {
-    const path = pictureAt(link.target, notePath, pictures);
-    if (path === null) continue;
-    const wiki = link.kind === "wiki";
-    // `<`, a title and `>` go too: the editor's embed is a bare target.
-    const open = wiki ? link.start - 2 : text.lastIndexOf("](", link.start) + 1;
-    const close = wiki ? text.indexOf("]]", link.end) + 2 : closingParen(text, link.end);
-    const labelFrom = wiki ? open : text.lastIndexOf("[", open - 1);
-    if (labelFrom < past) continue;
-    past = close;
-    // Read off the text: in `[![a](b)](c)` the link's label starts at the outer bracket, and its picture is an embed.
-    if (link.embed || (!wiki && text[labelFrom - 1] === "!")) {
-      found.push(
-        wiki
-          ? { path, from: link.start, to: link.end, write: (leaf) => leaf }
-          : { path, from: open, to: close, write: (leaf) => `(${leaf})` },
-      );
+  const front = /^\uFEFF?---\r?\n[\s\S]*?\n---[ \t]*(?:\r?\n|$)/.exec(text)?.[0].length ?? 0;
+  const code = codeRanges(text);
+  const pattern = new RegExp(`(!?)(?:${WIKI}|${INLINE})`, "gi");
+  const around = new RegExp(String.raw`\]${TARGET}`, "iy");
+  pattern.lastIndex = front;
+  for (let match = pattern.exec(text); match !== null; match = pattern.exec(text)) {
+    const [whole, bang, wiki, alias, label, inline] = match;
+    const from = match.index;
+    const target = wiki ?? inline ?? "";
+    const path =
+      text[from - 1] === "\\" || code.some(([start, end]) => from >= start && from < end)
+        ? null
+        : pictureAt(target, notePath, pictures);
+    if (path === null) {
+      // The loose target may have run over the start of another one.
+      pattern.lastIndex = from + bang!.length + 1;
       continue;
     }
-    // A link to a picture had a file to open. Its words stay, and the picture is drawn with them.
-    const label = wiki ? text.slice(link.start, close - 2).split("|").at(-1)! : text.slice(labelFrom + 1, open - 1);
-    found.push({ path, from: labelFrom, to: close, write: (leaf) => `${label} ![[${leaf}]]`.trimStart() });
+    const to = from + whole.length;
+    if (bang === "!") {
+      const write = (leaf: string) => (wiki === undefined ? `![${label}](${leaf})` : `![[${leaf}${alias ?? ""}]]`);
+      // `[![small](a.png)](a.png)` opened the picture at full size. The picture itself is drawn, so the link goes.
+      around.lastIndex = to;
+      const outer = text[from - 1] === "[" ? around.exec(text) : null;
+      const full = outer === null ? null : pictureAt(outer[1]!, notePath, pictures);
+      if (full !== null) {
+        found.push({ path: full, from: from - 1, to: around.lastIndex, write });
+        pattern.lastIndex = around.lastIndex;
+      } else {
+        found.push({ path, from, to, write });
+      }
+      continue;
+    }
+    // A link in a sentence keeps its words, with the picture drawn after them. A table and a `key:: value` line are data.
+    const start = text.lastIndexOf("\n", from) + 1;
+    const line = text.slice(start, text.indexOf("\n", from) === -1 ? undefined : text.indexOf("\n", from));
+    if (/^\s*\|/.test(line) || line.includes("::")) continue;
+    const words = wiki === undefined ? label! : (alias?.replace(/^\\?\|/, "") ?? wiki);
+    found.push({ path, from, to, write: (leaf) => `${words} ![[${leaf}]]`.trimStart() });
   }
   return found;
 }
 
-/** Just past the `)` of the inline link whose target ends at `from`: a `>` and a title may come first. */
-function closingParen(text: string, from: number): number {
-  const tail = />?\s*(?:"[^"\n]*"|'[^'\n]*')?\)/y;
-  tail.lastIndex = from;
-  return tail.exec(text) === null ? from : tail.lastIndex;
+/** The pictures in `wanted` (by composed, lower-case name) that `text` still mentions in any form. */
+function stillNamed(text: string, wanted: ReadonlyMap<string, readonly string[]>): string[] {
+  const found: string[] = [];
+  for (const match of text.matchAll(new RegExp(EXTENSION, "gi"))) {
+    const end = match.index + match[0].length;
+    const before = text.slice(Math.max(0, end - 300), end);
+    for (const written of new Set([before, safeDecode(before.slice(before.search(/[^\s"'(<[]*$/)))])) {
+      const name = composed(written).toLowerCase();
+      for (let at = 0; at < name.length; at += 1) found.push(...(wanted.get(name.slice(at)) ?? []));
+    }
+  }
+  return found;
 }
 
 /** `text` with every picture it names pointed at its stored copy. */
@@ -132,65 +166,75 @@ async function sha256Hex(bytes: ArrayBuffer): Promise<string> {
   return Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
+/** A note's words, or `null` where the bytes are not UTF-8: writing those back would change them. */
+async function wordsOf(file: PlannedVaultFile): Promise<string | null> {
+  try {
+    return new TextDecoder("utf-8", { ignoreBOM: true, fatal: true }).decode(await file.read());
+  } catch {
+    return null;
+  }
+}
+
 /**
  * `plan` with its notes' pictures ready to store, and the notes pointed at them.
  *
- * Everything is read once here, one file at a time, and again when it uploads:
- * only names and sizes are kept, so a large folder is never held in memory.
- * The leaves are part of the plan's fingerprint, so a browser that compresses
- * a picture differently starts a new import and never resumes into one whose
- * notes name pictures it did not store.
+ * A picture is compressed once, and those exact bytes are kept (in a `Blob`,
+ * which a browser can put on disk) and sent: a second pass could answer with
+ * others, and the note would name a picture that was never stored. The leaves
+ * are part of the plan's fingerprint, and `vaultPlanForStrategy` sends
+ * pictures before notes, so an import resumed by a browser that compresses
+ * differently never leaves a note without its picture either.
  */
 export async function planVaultPictures(plan: VaultPlan, encoder?: PictureEncoder): Promise<VaultPlan> {
   const pictures = pictureIndex(plan.files);
   if (pictures.paths.size === 0) return plan;
 
-  const read = async (file: PlannedVaultFile): Promise<string> =>
-    new TextDecoder("utf-8", { ignoreBOM: true }).decode(await file.read());
-  const wanted = new Set<string>();
+  const drawn = new Set<string>();
   const naming = new Set<string>();
   for (const file of plan.files) {
     if (!isNote(file)) continue;
-    for (const mention of pictureMentions(await read(file), file.path, pictures)) {
-      wanted.add(mention.path);
+    const text = await wordsOf(file);
+    for (const mention of text === null ? [] : pictureMentions(text, file.path, pictures)) {
+      drawn.add(mention.path);
       naming.add(file.path);
     }
   }
-  if (wanted.size === 0) return plan;
 
   const leaves = new Map<string, string>();
   const stored = new Map<string, PlannedVaultFile>();
+  const wanted = new Map<string, string[]>();
   for (const file of plan.files) {
-    if (!wanted.has(file.path) || file.size === 0) continue;
-    const compressed = async (): Promise<PictureForEncoding> =>
-      await compressPastedPicture({ bytes: await file.read(), contentType: file.contentType }, encoder);
-    const picture = await compressed();
+    if (!drawn.has(file.path) || file.size === 0) continue;
+    const picture = await compressPastedPicture({ bytes: await file.read(), contentType: file.contentType }, encoder);
     const leaf = pasteImageLeafOf(await sha256Hex(picture.bytes), picture.contentType);
     if (leaf === null) continue;
+    const kept = new Blob([picture.bytes]);
     leaves.set(file.path, leaf);
-    stored.set(file.path, {
-      ...file,
-      leaf,
-      contentType: picture.contentType,
-      size: picture.bytes.byteLength,
-      read: async () => (await compressed()).bytes,
-    });
+    stored.set(file.path, { ...file, leaf, contentType: picture.contentType, size: kept.size, read: () => kept.arrayBuffer() });
+    const name = composed(basename(file.path)).toLowerCase();
+    wanted.set(name, [...(wanted.get(name) ?? []), file.path]);
   }
+  if (stored.size === 0) return plan;
 
-  const files: PlannedVaultFile[] = [];
+  const alsoFiles = new Set<string>();
+  const others: PlannedVaultFile[] = [];
   for (const file of plan.files) {
-    const picture = stored.get(file.path);
-    if (picture !== undefined || !naming.has(file.path)) {
-      files.push(picture ?? file);
-      continue;
+    if (stored.has(file.path)) continue;
+    let sent = file;
+    if (naming.has(file.path)) {
+      const pointed = async (): Promise<ArrayBuffer> => {
+        const text = (await wordsOf(file)) ?? "";
+        const words = pointAtStored(text, pictureMentions(text, file.path, pictures), leaves);
+        return new TextEncoder().encode(words).buffer as ArrayBuffer;
+      };
+      const size = (await pointed()).byteLength;
+      if (size <= MAX_VAULT_FILE_BYTES) sent = { ...file, size, read: pointed };
     }
-    const pointed = async (): Promise<ArrayBuffer> => {
-      const text = await read(file);
-      const bytes = new TextEncoder().encode(pointAtStored(text, pictureMentions(text, file.path, pictures), leaves));
-      return bytes.buffer as ArrayBuffer;
-    };
-    const size = (await pointed()).byteLength;
-    files.push(size > MAX_VAULT_FILE_BYTES ? file : { ...file, size, read: pointed });
+    others.push(sent);
+    if (isNote(file) || /\.(?:canvas|html?|csv|json)$/i.test(file.path)) {
+      for (const path of stillNamed(new TextDecoder().decode(await sent.read()), wanted)) alsoFiles.add(path);
+    }
   }
+  const files = plan.files.filter((file) => alsoFiles.has(file.path)).concat([...stored.values()], others);
   return { ...plan, files, totalBytes: files.reduce((total, file) => total + file.size, 0) };
 }
