@@ -35,12 +35,12 @@ export const macName = (host: MacHost | undefined, owner: boolean): string => ho
 
 /**
  * Where a workspace lives, in a few words: under its name at the phone's foot, and said by its icon in the account menu.
- * `here`: this window reads it from the Mac it is on.
+ * `here`: this window reads it from the computer it is on. "Computer", never "Mac": it could be a Linux one (Dev2, 2026-12-31).
  */
 export function placeLine(context: Pick<ConsoleContext, "hosting" | "role">, here: boolean, host?: MacHost): string {
   if (context.hosting !== "local") return "Context Cloud";
-  if (here) return "On this Mac";
-  const where = `On ${macName(host, context.role === "owner")}`;
+  if (here) return "On this computer";
+  const where = `On ${host?.name ?? (context.role === "owner" ? "your computer" : "its owner’s computer")}`;
   return host?.state !== "awake" && host?.state !== "asleep" ? where : `${where}, ${host.state}`;
 }
 

@@ -60,7 +60,7 @@ Press a row to open its side panel; close it from the panel. On Mobile the windo
 
 The menu under your picture, top left. **Picked: the trimmed menu with a blue highlight.** One sheet that opens from the picture you tapped (on a phone too), no boxes inside it, regular weight words.
 
-- **Top:** your workspaces (your own once, marked "yours"), Shared with me, New workspace. Once one of them lives on a Mac, each row ends in a small cloud or laptop saying where it lives, never a second line of words (Dev2, 2026-12-31). Rows are 28 tall on a computer and 44 on a phone.
+- **Top:** your workspaces (your own once, marked "yours"), Shared with me, New workspace. Once one of them lives on a computer, each row ends in a small cloud or laptop saying where it lives, never a second line of words (Dev2, 2026-12-31). Rows are 28 tall on a computer and 44 on a phone.
 - **A thin line, then quieter rows:** Settings, Invite friends (3 left), Send feedback, Sign out. Sign out is not red.
 - **Where you are:** the current workspace has a highlighter swipe behind its name instead of a checkmark, in the pick's wash (`pickWash`): yellow in light, #2E45BF blue in dark, the same as a chosen row in Settings (Sayo, 2026-12-23, replacing the #C3CDFA light blue). It swipes on when you switch, in the highlight's own slow time (section 6).
 - **Moved out:** Tex (already in the right rail), Meetings and Trash. Steve's call (Dec 9): Meetings goes in the right rail, and Trash is the last row of the file list.
