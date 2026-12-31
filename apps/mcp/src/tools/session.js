@@ -24,7 +24,6 @@ import { recordSheetRead } from "../data/sync/sheetReads.js";
 import { callTool } from "./dispatch.js";
 import { afterToolSave } from "../apps/editHooks.js";
 import { appSwitches } from "../apps/switch.js";
-import { reportOpenedNote } from "../search/quality.js";
 import { inWordsOf, translateV2Params } from "./v2/translate.js";
 import { SAVE_MANY_TOOL, saveMany } from "./v2/saveMany.js";
 import { FOLDER_BATCH_TOOL, fansOut, moveItems } from "./v2/moveItems.js";
@@ -841,13 +840,6 @@ async function routeToolCall(params, store, session, routed, options = {}) {
   recordRead(session.egress?.ledger, { name: params?.name, args, result, writing: toolIsWriting(params?.name) });
   noteAgentActivity(targetStore, params?.name, args, result);
   await afterToolSave(targetStore, target, { name: params?.name, args, result, options, switchOf }, callToolForSession);
-  // A note read in another context is an open of a search hit in two places (`search/quality.js`): `callTool`
-  // reports it against that context by its plain path, for a search asked there with `context`, and this reports it
-  // against the caller's own by `@name/path`, the key a search across every context gives it. `context` was taken
-  // off `args` above, so the address is rebuilt from the context the call was routed to.
-  if (target.workspaceId !== session.workspaceId && typeof target.workspaceSlug === "string") {
-    reportOpenedNote(params?.name, { ...args, context: `@${target.workspaceSlug}` }, store, result);
-  }
   // When the caller joined a note's mail, the news rides on every answer.
   result = await withMailFooter(result, args, params?.name, { store, session, targetStore, target });
   // A bot on a shared or unbound connection that named no mailbox is told how to show as itself (`live/identityHint.js`).

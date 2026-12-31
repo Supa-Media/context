@@ -260,15 +260,27 @@ export const asksThroughSdk = (path, isApp = name => existsSync("packages/" + na
   return name === undefined || name.startsWith("app-") || (isApp(name) && !rest.startsWith("tests/"));
 };
 
+/** Where each moved file came from, by its new path, out of `git diff --name-status -z -M`. A copy leaves the first in place, so it isn't a move. */
+export function movedFrom(status) {
+  const fields = status.split("\0"), moved = new Map();
+  for (let i = 0; i < fields.length - 1; i += /^[RC]/.test(fields[i]) ? 3 : 2) {
+    if (fields[i].startsWith("R")) moved.set(fields[i + 2], fields[i + 1]);
+  }
+  return moved;
+}
+
 const git = (...args) => execFileSync("git", args, { encoding: "utf8", maxBuffer: 16 * 1024 * 1024 });
-function checkClients(base) {
+export function checkClients(base) {
   const paths = ["apps/mobile/features", "apps/mobile/app", "apps/desktop/src", "packages"];
   const changed = git("diff", "--no-renames", "--name-only", "--diff-filter=AM", "-z", base, "--", ...paths);
+  const moved = movedFrom(git("diff", "--name-status", "-M", "-z", base, "--", ...paths));
   const existing = new Set(git("ls-tree", "-r", "-z", "--name-only", base, "--", ...paths).split("\0"));
   for (const path of changed.split("\0")) {
     if (!/\.[cm]?[jt]sx?$/.test(path) || /\/(?:__tests__|e2e|test|fixtures)\/|\.(test|spec)\./.test(path)) continue;
     if (!asksThroughSdk(path)) continue;
-    const before = existing.has(path) ? git("show", base + ":" + path) : "";
+    // A moved file is held to what it asked before the move: the same calls pass, a new one does not.
+    const was = existing.has(path) ? path : moved.get(path);
+    const before = was ? git("show", base + ":" + was) : "";
     const added = additions(directCalls(path, before), directCalls(path, readFileSync(path, "utf8")));
     if (added.length) throw Error(path + ": new direct call (" + added[0].split("(")[0] + "). Use a registered SDK action and host transport.");
   }

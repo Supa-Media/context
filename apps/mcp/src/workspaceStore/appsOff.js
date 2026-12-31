@@ -21,20 +21,20 @@ export function appsOff(sql, { now = Date.now, offAtFirst = startsOff } = {}) {
     onSince: (app) => { const kept = row(app); return kept && Number(kept.is_off) !== 1 ? Number(kept.at) : 0; },
     /**
      * `off` names every app that is off, and `on` every app that is on; a teller from before `on` leaves it out, and any
-     * other app this knows is on. Whether anything changed, or null for lists that are none.
+     * other app this knows is on. The apps whose switch changed, or null for lists that are none.
      */
     told(off, on) {
       if (!named(off) || (on !== undefined && (!named(on) || on.some((app) => off.includes(app))))) return null;
       // full-scan-ok: one row for each app this was told about.
       const known = new Map(all(sql.exec("SELECT app, is_off FROM ws_app_switches")).map((each) => [each.app, Number(each.is_off) === 1]));
       const keep = (app, isOff, at) => sql.exec("INSERT INTO ws_app_switches (app, is_off, at) VALUES (?, ?, ?) ON CONFLICT(app) DO UPDATE SET is_off = excluded.is_off, at = excluded.at", app, isOff ? 1 : 0, at);
-      let changed = false;
+      const changed = [];
       const say = (app, isOff) => {
         if (known.get(app) === isOff) return;
         const wasOff = known.get(app) ?? offAtFirst(app);
         // An app that was on all along was never turned on, so nothing it owes is passed over.
         keep(app, isOff, isOff !== wasOff ? now() : 0);
-        changed ||= isOff !== wasOff;
+        if (isOff !== wasOff) changed.push(app);
       };
       for (const app of new Set(off)) say(app, true);
       for (const app of new Set(on ?? [...known.keys()].filter((each) => !off.includes(each)))) say(app, false);
@@ -46,6 +46,10 @@ export function appsOff(sql, { now = Date.now, offAtFirst = startsOff } = {}) {
 /** `ws.facts` `{ask: "appsOff", off, on}`: the switches as whoever read the file found them, and timed work asked again when one changed. */
 export function tellAppsOff(store, { off, on }) {
   const changed = appsOff(store.sql).told(off, on);
-  if (changed) store.apps?.switched();
+  if (changed?.length) {
+    // First: an app back on finds its rows waiting to be read again.
+    store.sheets?.switched(changed);
+    store.apps?.switched();
+  }
   return { served: changed !== null };
 }

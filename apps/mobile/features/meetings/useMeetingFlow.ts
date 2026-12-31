@@ -20,7 +20,7 @@ import { joinStartInput } from "./join";
 import type { CalendarEvent } from "./protocol";
 import { meetingHref } from "./route";
 import { UNTITLED_MEETING } from "./session";
-import { needsTranscriptionConsent, useTranscriptionConsentGate } from "./useTranscriptionConsent";
+import { needsTranscriptionConsent, useTranscriptionConsentGate } from "../recordings/useTranscriptionConsent";
 
 /**
  * The one way into a recording from outside this feature.

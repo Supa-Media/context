@@ -10,7 +10,7 @@ import { isProjectId } from "./projectId.js";
  * ## What a project is
  *
  * Anything with a project id (`id: SUPA-12`), and nothing else (Dev,
- * 2026-12-07, part 4 of SUPA-182; `projects/projectPaths.js` `isProjectId`).
+ * 2026-12-07, part 4 of SUPA-182; `lists/projectId.js` `isProjectId`).
  * There is no project type:
  *
  * - **A note** directly in the listed folder is a project when its own

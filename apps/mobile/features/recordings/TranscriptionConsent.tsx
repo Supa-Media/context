@@ -1,10 +1,10 @@
 import { Linking, ScrollView, StyleSheet } from "react-native";
 import { PRIVACY_POLICY_URL, TRANSCRIPTION_CONSENT_COPY } from "@context/shared";
-import { Button } from "../../design/components/Button";
-import { Dialog, DialogActions } from "../../design/components/Dialog";
-import { Text } from "../../design/components/Text";
-import { TextLink } from "../../design/components/TextLink";
-import { useThemedStyles, type Colors } from "../../design/theme";
+import { Button } from "../design/components/Button";
+import { Dialog, DialogActions } from "../design/components/Dialog";
+import { Text } from "../design/components/Text";
+import { TextLink } from "../design/components/TextLink";
+import { useThemedStyles, type Colors } from "../design/theme";
 
 /**
  * "Use AI for meeting notes?", asked before any recording audio or meeting

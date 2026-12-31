@@ -56,8 +56,8 @@ export const searchRefreshWorkValidator = v.object({
 
 /**
  * Who searched, for the search quality log: set on the one quality row per
- * search (the app's `screen` row, an AI client's or Tex's gateway row). Rows
- * without it are timing-only and never counted as quality.
+ * search (the app's `screen` row, or a legacy AI client's or Tex gateway row).
+ * Rows without it are timing-only and never counted as quality.
  */
 export const searchWhoValidator = v.union(v.literal("app"), v.literal("ai"), v.literal("tex"));
 
@@ -66,6 +66,10 @@ export const searchWhoValidator = v.union(v.literal("app"), v.literal("ai"), v.l
  * speed can be watched rather than guessed at (asked for by the owner,
  * 2026-10-07: "make sure that we are able to track the average search
  * latency").
+ *
+ * Since 2026-12-31 (SUPA-93) the current gateway writes no rows here: its
+ * search timing goes to Analytics Engine (`observability/callCounts.js`).
+ * The table stays for legacy rows and the temporary routes.
  *
  * METADATA ONLY. Never the query, a path, a title, a snippet or a count of
  * what the workspace holds: a search is the clearest record there is of what

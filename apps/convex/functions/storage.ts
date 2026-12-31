@@ -649,7 +649,7 @@ export const reverifyStorage = mutation({
   handler: bindingActions.reverifyStorageHandler,
 });
 
-/** Re-probe a binding that predates a capability field, so the field reaches it. See `./lib/storage/bindingActions.ts`. */
+/** Manual backfill for a binding that predates a capability field; unscheduled since 2026-12-31. See `./lib/storage/bindingActions.ts`. */
 export const sweepUnprobedCapabilities = internalMutation({
   args: {},
   returns: v.object({ queued: v.number() }),

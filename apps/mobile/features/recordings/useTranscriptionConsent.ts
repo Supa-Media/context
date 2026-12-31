@@ -2,16 +2,16 @@ import { createElement, useCallback, useEffect, useRef, useState, useSyncExterna
 import { useConvex, useQuery } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import { CLOUD_TRANSCRIPTION_CONSENT_VERSION } from "@context/shared";
+import { forgetSpooledAudio } from "./spoolDrain";
 import {
-  cloudTranscriptionAllowed,
   allowTranscriptionHere,
-  forgetSpooledAudio,
+  cloudTranscriptionAllowed,
   onTranscriptionConsentChange,
   setTranscriptionConsent,
   transcriptionWithdrawalConfirmed,
   withdrawTranscriptionHere,
-  type RecorderCapability,
-} from "./capture";
+  type TranscribesAt,
+} from "./transcriber";
 import {
   clearWithdrawal,
   consentAccount,
@@ -21,7 +21,7 @@ import {
   setConsentAccount,
   type KeptWithdrawal,
 } from "./transcriptionWithdrawal";
-import { TranscriptionConsent } from "./components/TranscriptionConsent";
+import { TranscriptionConsent } from "./TranscriptionConsent";
 
 /**
  * Cloud transcription consent on this device
@@ -116,8 +116,11 @@ export function useCloudTranscriptionAllowed(): boolean {
   return useSyncExternalStore(onTranscriptionConsentChange, cloudTranscriptionAllowed, cloudTranscriptionAllowed);
 }
 
+/** What this device could record, and where it would be typed. */
+type RecordsFrom = { audio: boolean; transcribesAt: TranscribesAt };
+
 /** Whether starting with this recorder would send audio to the cloud without a yes. */
-export function needsTranscriptionConsent(capture: Pick<RecorderCapability, "audio" | "transcribesAt">): boolean {
+export function needsTranscriptionConsent(capture: RecordsFrom): boolean {
   return capture.audio && capture.transcribesAt === "cloud" && !cloudTranscriptionAllowed();
 }
 
@@ -134,7 +137,7 @@ export const CONSENT_NOT_SAVED = "That did not save, so nothing was recorded. Ch
  * microphone and the meeting is typed notes only.
  */
 export function useTranscriptionConsentGate(options: {
-  capture: Pick<RecorderCapability, "audio" | "transcribesAt">;
+  capture: RecordsFrom;
   visitor?: boolean;
   /** The signed-in account, when the caller has it; otherwise the one the layout last saw. */
   account?: string;

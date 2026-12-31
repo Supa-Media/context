@@ -1,18 +1,19 @@
 /**
- * The root the search quality key is derived from (`search/quality.js`), kept in a Durable Object of its own so
+ * The root the gateway's HMAC keys are derived from (`search/quality.js`), kept in a Durable Object of its own so
  * that only this gateway ever holds it.
  *
- * Every identifier the search quality log carries is an HMAC under a key the control plane must not be able to
- * compute: a plain hash of a grant id or a path is reversible by anyone who can read the log. The gateway's only
- * secret, `GATEWAY_SECRET`, is the bearer the control plane checks on every call, so Convex holds it too and a key
- * derived from it is a key Convex can derive. This object makes 32 random bytes the first time it is asked and keeps
- * them; a Durable Object answers only to Workers in its own account, so the control plane never reaches it, and no
- * person adds a secret anywhere.
+ * The Context usage source's person ids (`usage/person.js`) are HMACs under a key derived from this root (info
+ * `context-usage-person-v1`); the control plane never reaches it, so the rows it keeps name no account. The root was
+ * first made for the search-quality log, which SUPA-93 moved off Convex on 2026-12-31: the gateway's search timing
+ * now goes to Analytics Engine without any searcher identifier. The gateway's only secret, `GATEWAY_SECRET`, is the
+ * bearer the control plane checks on every call, so Convex holds it too and a key derived from it is a key Convex can
+ * derive. This object makes 32 random bytes the first time it is asked and keeps them; a Durable Object answers only
+ * to Workers in its own account, so the control plane never reaches it, and no person adds a secret anywhere.
  *
- * One object, one key. Losing or deleting it rotates the key, which costs nothing: a search and its open are only
- * paired for 15 minutes, so the next pair is made under the new key.
+ * One object, one key. Losing or deleting it rotates the key, so every usage person id changes from then on; the
+ * binding and object names stay as they are for that reason.
  *
- * Self-hosting on the free tier: leave the `SEARCH_QUALITY_KEY` binding out, and the search log carries timing only.
+ * Self-hosting on the free tier: leave the `SEARCH_QUALITY_KEY` binding out, and no usage person id is marked.
  */
 
 import { objectByName } from "../objectPlace.js";

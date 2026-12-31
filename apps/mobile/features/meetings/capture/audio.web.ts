@@ -1,5 +1,5 @@
 import { scheduleSpeechPreload, browserCanRecord, WEB_MIME_CANDIDATES } from "@context/recordings/browser";
-import { browserSpeechSupported } from "./audioWeb/browserSpeech";
+import { browserSpeechSupported } from "../../recordings/browserSpeech";
 import { capabilitiesFrom, getDesktopBridge, type DesktopBridge } from "@context/desktop-bridge";
 import { desktopRecorder } from "./desktop";
 import type { MeetingRecorder } from "./index";

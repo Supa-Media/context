@@ -3,7 +3,7 @@
  */
 
 import { CLOUD_TRANSCRIPTION_CONSENT_VERSION } from "@context/shared";
-import { setTranscriptionConsent } from "../features/meetings/capture/transcriber";
+import { setTranscriptionConsent } from "../features/recordings/transcriber";
 import { fakeDesktopBridge } from "@context/desktop-bridge/fake";
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
 import { act, createElement, type ReactElement } from "react";

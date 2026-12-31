@@ -1,5 +1,5 @@
 import { accountJoined, currentAccount } from "./account";
-import { moveSpooledAudio } from "../meetings/capture";
+import { moveSpooledAudio } from "../recordings";
 import { deviceOf, filedKey, parseFiled } from "./filed";
 import { currentEpoch } from "./epoch";
 import { movePendingPictures } from "./devicePictures";

@@ -21,14 +21,18 @@
  *
  *  1. a legacy row is found and re-probed, and the fields arrive;
  *  2. a row that already carries every field is not re-probed — the sweep
- *     terminates instead of re-listing somebody's bucket hourly forever;
+ *     terminates instead of re-listing somebody's bucket on every run;
  *  3. a row that is not `connected` is left to its owner;
  *  4. the batch is bounded, and the filter runs before the bound, so a
- *     deployment whose first rows are already repaired still reaches the rest.
+ *     deployment whose first rows are already repaired still reaches the rest;
+ *  5. the hourly scan is retired — the mutation is a manual backfill, and
+ *     nothing in `crons.ts` or any function schedules it again.
  *
  * Every value here is obviously fake. This repository is public.
  */
 
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { join, relative } from "node:path";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
@@ -234,8 +238,8 @@ describe("the sweep terminates", () => {
 
   /**
    * An `error` or `unverified` row has an owner already being told to act, and
-   * re-probing a credential the provider has revoked on an hourly clock is
-   * noise against somebody else's endpoint.
+   * re-probing a credential the provider has revoked on a clock is noise
+   * against somebody else's endpoint.
    */
   test("a binding that is not connected is left to its owner", async () => {
     const { t, owner, owners, workspaceIds } = await deployment(2);
@@ -361,5 +365,68 @@ describe("the repaired capabilities reach the gateway", () => {
       binding: { capabilities?: Record<string, boolean> } | null;
     };
     expect(body.binding?.capabilities).toEqual(PROBED_CAPABILITIES);
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+
+const CONVEX_ROOT = join(__dirname, "..");
+
+function sourceFiles(dir: string): string[] {
+  return readdirSync(dir).flatMap((name) => {
+    const path = join(dir, name);
+    if (name === "_generated" || name === "node_modules" || name === "__tests__") return [];
+    if (statSync(path).isDirectory()) return sourceFiles(path);
+    return name.endsWith(".ts") ? [path] : [];
+  });
+}
+
+/** The source of each `runAfter(...)` / `runAt(...)` call, with nested parentheses kept. */
+function scheduledCalls(source: string): string[] {
+  const calls: string[] = [];
+  for (const match of source.matchAll(/\b(?:runAfter|runAt)\s*\(/g)) {
+    const start = (match.index ?? 0) + match[0].length - 1;
+    let depth = 0;
+    let end = source.length;
+    for (let i = start; i < source.length; i += 1) {
+      if (source[i] === "(") depth += 1;
+      else if (source[i] === ")") {
+        depth -= 1;
+        if (depth === 0) {
+          end = i + 1;
+          break;
+        }
+      }
+    }
+    calls.push(source.slice(start, end));
+  }
+  return calls;
+}
+
+describe("the hourly capability scan is retired", () => {
+  /**
+   * Sabotage record (2026-12-31): putting the `re-probe unprobed storage
+   * capabilities` cron back in `crons.ts` fails the first check; adding a
+   * `runAfter`/`runAt` schedule of `sweepUnprobedCapabilities` (directly or
+   * through an assigned alias) to any Convex module fails the second.
+   */
+  test("crons.ts no longer schedules the sweep", () => {
+    const crons = readFileSync(join(CONVEX_ROOT, "crons.ts"), "utf8");
+    expect(crons).not.toMatch(/internal\.functions\.storage\.sweepUnprobedCapabilities/);
+    expect(crons).not.toMatch(/crons\.\w+\(\s*["'`]re-probe unprobed storage capabilities/);
+  });
+
+  test("nothing schedules the sweep automatically", () => {
+    const schedulers = sourceFiles(CONVEX_ROOT)
+      .filter((path) => {
+        const source = readFileSync(path, "utf8");
+        return (
+          scheduledCalls(source).some((call) => call.includes("sweepUnprobedCapabilities")) ||
+          /\b(?:const|let|var)\s+(?:\w+|\{[^}]*\})\s*=[^;\n]*sweepUnprobedCapabilities/.test(source) ||
+          /\b(?:const|let|var)\s*\{[^}]*sweepUnprobedCapabilities/.test(source)
+        );
+      })
+      .map((path) => relative(CONVEX_ROOT, path));
+    expect(schedulers).toEqual([]);
   });
 });

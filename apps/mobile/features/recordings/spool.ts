@@ -1,5 +1,5 @@
 import { createChunkClaims } from "@context/recordings";
-import { currentAccount, homeOf } from "../../offline/account";
+import { currentAccount, homeOf } from "../offline/account";
 import { deviceSpool } from "./spoolDevice";
 import {
   byMeetingThenIndex,
@@ -65,7 +65,7 @@ export {
  * The device implementation (`spoolDevice.ts`) is `expo-file-system` and exists
  * only in a native bundle. Browsers use IndexedDB (`spoolDevice.web.ts`). The
  * seam below is the same arrangement as `setTranscriber`: tests install a spool
- * by this file's own path, and `meetingsCaptureWiring.test.ts` keeps it off the
+ * by this file's own path, and `recordingsHost.test.ts` keeps it off the
  * barrel.
  */
 

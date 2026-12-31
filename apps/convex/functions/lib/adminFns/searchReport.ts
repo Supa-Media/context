@@ -6,13 +6,20 @@
  * the average search latency"). Staff only: `functions/admin.ts` calls
  * `requireAdmin` before this.
  *
- * Three views of the same searches, never added together, because one search
- * in the app writes two rows (the device's and the control plane's):
+ * Three views of the same searches, never added together, because an older app
+ * build writes two rows for one search (the device's and the control plane's):
  *
  *  - `screen`: what a person waited in the app.
  *  - `app`: the app's searches measured in the control plane, the palette
  *    and the search page together.
  *  - `ai`: AI clients, measured in the gateway.
+ *
+ * Since 2026-12-31 (SUPA-93) the gateway writes search timing to Analytics
+ * Engine (`context_calls`) and posts neither `/gateway/search-timing` nor
+ * `/gateway/search-open`, so the `ai` view and the gateway's `app` rows read
+ * only legacy rows and drain as the 30-day retention sweeps run. No current
+ * app code writes `searchTimings`; only legacy clients or older gateways that
+ * still reach the kept Convex functions can add rows.
  *
  * "Average" is the mean, "typical" the median and "slowest 1 in 20" the 95th
  * percentile, by nearest rank. Each read is capped at `MAX_ROWS_READ`, newest

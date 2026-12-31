@@ -1,5 +1,5 @@
 // A project's step checked by a fresh subagent for the seat it names (`packages/projects/seatCheck.js`,
-// `src/projects/seatSteps.js`; docs/decisions/app-and-console/seat-checks.md).
+// `packages/projects/rules/seatSteps.js`; docs/decisions/app-and-console/seat-checks.md).
 //
 // Sabotage: each of these, tried, fails the test named after it.
 //  1. `seatStepProblem` not called in `write.js` → "an ordinary save can't mark".
@@ -13,7 +13,7 @@ import { test } from "node:test";
 
 import mail from "../../../packages/shared/src/mail.cjs";
 import mailThreads from "../../../packages/shared/src/texShared/mailThreads.cjs";
-import { readRun, seatStepProblem, writeRun } from "../src/projects/seatSteps.js";
+import { readRun, seatStepProblem, writeRun } from "../src/projects/actions/seatCheck.js";
 import { parseSheet } from "../src/sheets/csv.js";
 import { lifecycleCopy } from "../src/projects/lifecycleOnCreate.js";
 import { callTool } from "../src/tools/dispatch.js";

@@ -472,7 +472,16 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
       let judge = null;
       return Response.json(answerOf(store.apps, fields, (path) => (judge ??= judgeFor(rows, fields, store.members ?? null)).sees({ path })));
     }
-    if (op === "ws.form.saved" && rows.home() === HOMES.OBJECT) appFacts.sheetSaved(store.apps, fields);
+    // A CSV file saved locked: none of its text comes, and the rows kept of it go (`sheetIndex.js`).
+    if (op === "ws.sheet.locked") {
+      if (rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
+      return Response.json({ served: true, ...store.sheets?.saved({ path: fields.path, etag: fields.etag, sealed: true }) });
+    }
+    if (op === "ws.form.saved" && rows.home() === HOMES.OBJECT) {
+      // An app's own file, its rows kept first so an app told of the save can ask for them (`sheetIndex.js`).
+      store.sheets?.saved(fields);
+      appFacts.sheetSaved(store.apps, fields);
+    }
     // A sheet's save and a Tex session's mark, for form wakes (`formRows.js`): only on a workspace whose notes live here.
     if (op === "ws.form.saved" || op === "ws.form.own") {
       if (store.formRows === undefined || rows.home() !== HOMES.OBJECT) {

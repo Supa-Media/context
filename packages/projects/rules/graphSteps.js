@@ -1,4 +1,4 @@
-import graph from "../../../../packages/shared/src/lifecycleGraph.cjs";
+import graph from "../../shared/src/lifecycleGraph.cjs";
 import { seatStepPrompt, SEAT_STEP, reviewEvidence } from "./seatSteps.js";
 
 export const { lifecycleGraph } = graph;

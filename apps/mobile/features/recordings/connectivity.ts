@@ -3,7 +3,7 @@
  *
  * Pushed in from above rather than read here, because the one source of truth
  * for reachability is `features/offline/reachability.ts`'s hook — NetInfo on a
- * phone — and only React can hold a hook. `useMeetingsSetup` mirrors it in.
+ * phone — and only React can hold a hook. `useRecordingsHost` mirrors it in.
  *
  * ## Why the recorder asks at all
  *

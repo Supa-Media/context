@@ -14,7 +14,7 @@ import { EmptyState } from "../design/components/EmptyState";
 import { FocusRing } from "../design/components/FocusRing";
 import { Icon } from "../design/components/Icon";
 import { TextField } from "../design/components/Input";
-import { ListGroup, ListRow, ROW_FACE, RowFact } from "../design/components/ListRow";
+import { GroupHeading, ListGroup, ListRow, ROW_FACE, RowFact } from "../design/components/ListRow";
 import { Loading } from "../design/components/Loading";
 import { Menu } from "../design/components/Menu";
 import { PageTitle } from "../design/components/PageTitle";
@@ -45,6 +45,7 @@ export {
   EmptyState,
   FocusRing,
   fonts,
+  GroupHeading,
   Icon,
   layout,
   ListGroup,

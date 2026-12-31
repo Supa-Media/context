@@ -6,9 +6,9 @@
  */
 
 import { scheduleSearch } from "../searchRefresh.js";
-import { sendTiming } from "../usage/searchBatch.js";
 import { syncRoutineAlarms } from "../texStore/routineAlarm.js";
-import { actorSeedOf, searchActorHash, searchHitHash, searchQualityKeyOf, searchTimingFields } from "../search/quality.js";
+import { countSearchTiming } from "../observability/callCounts.js";
+import { searchWhoOf } from "../search/quality.js";
 
 /**
  * The two reporters every write's `recordChange` reaches for, bound to the
@@ -23,11 +23,7 @@ import { actorSeedOf, searchActorHash, searchHitHash, searchQualityKeyOf, search
  * on a host that cannot keep it alive — the line is in the customer's bucket
  * either way.
  */
-export function attachChangeReporters(store, workspaceId, controlPlane, { readLedger, env, searchEnv, searchKey } = {}) {
-  // The search quality key (`search/quality.js`): from the Worker's env (`searchEnv` for a store `openContext`
-  // built, which is given no `env`) unless a test hands one in. Asked for only when a search or an open is reported, so a request that
-  // searches nothing never reaches the key's object.
-  const qualityKey = () => searchKey ?? searchQualityKeyOf(searchEnv ?? env);
+export function attachChangeReporters(store, workspaceId, controlPlane, { readLedger, env, searchEnv } = {}) {
   attachSmallData(store, workspaceId, controlPlane, readLedger);
   store.reportTreeChange = (audiences) =>
     controlPlane.reportTreeChange(workspaceId, audiences).catch(() => {});
@@ -42,43 +38,18 @@ export function attachChangeReporters(store, workspaceId, controlPlane, { readLe
   // A person's own Tex routines run on their Tex store's alarm, set from the file (`texStore/routineAlarm.js`).
   // Given the Worker's env only where the session's own workspace is the one written (never a cross-context store).
   if (env !== undefined) store.syncRoutineAlarms = (paths) => syncRoutineAlarms(env, workspaceId, store, paths);
-  // How long a search took and which index answered (`search/visibleNotes.js`), and on the counted row its
-  // quality (`search/quality.js`), for the admin console's search log. Behind the answer, like the rest. The
-  // hashes are taken here, inside the deferred work, so a host that cannot defer computes and sends nothing.
+  // How long a search took and which index answered (`search/visibleNotes.js`), written to Analytics Engine
+  // (`observability/callCounts.js`) instead of posting to Convex (SUPA-93, 2026-12-31). Synchronous, no fetch and no
+  // subrequest; the point carries no query, path, title, snippet or searcher id. `searchEnv` is the Worker's env for a
+  // store `openContext` built, which is given no `env`.
+  const searchTelemetryEnv = searchEnv ?? env;
   store.reportSearchTiming = (timing) => {
-    // Checked before the request is built: `reportUsage`'s rule, a fetch
-    // nothing keeps alive is a subrequest spent on nothing.
-    if (typeof store.defer !== "function") return;
-    try {
-      store.defer(
-        qualityKey()
-          .then((key) => searchTimingFields(workspaceId, timing, key))
-          .then((fields) => sendTiming(searchEnv ?? env, controlPlane, fields))
-          .catch(() => {}),
-      );
-    } catch {
-      // A host whose `waitUntil` refuses the work simply does not report.
-    }
-  };
-  // A search hit's note was opened (`search/quality.js` `reportOpenedNote`): the searcher's actor, and the hit's
-  // MAC of the address the note was read by. Behind the read, like the timing above. No key, no report.
-  store.reportSearchOpen = (address) => {
-    const seed = actorSeedOf(store.actor);
-    if (typeof store.defer !== "function" || !seed) return;
-    try {
-      store.defer(
-        qualityKey()
-          .then((key) =>
-            key === null
-              ? null
-              : Promise.all([searchActorHash(key, seed), searchHitHash(key, address)])
-                  .then(([actor, hit]) => controlPlane.reportSearchOpen({ workspaceId, actor, hit })),
-          )
-          .catch(() => {}),
-      );
-    } catch {
-      // A host whose `waitUntil` refuses the work simply does not report.
-    }
+    countSearchTiming(searchTelemetryEnv, {
+      workspaceId,
+      ...timing,
+      surface: store.searchSurface === "app" ? "app" : "ai",
+      ...(store.searchSurface === "app" ? {} : { who: searchWhoOf(store.actor) }),
+    });
   };
   store.reportActivity = (teamVisible) => {
     const send = scheduleSearch(store, workspaceId)

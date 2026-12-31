@@ -8,7 +8,7 @@
  */
 import { afterEach, beforeEach, describe, expect, test } from "@jest/globals";
 import { fakeSegment } from "../features/meetings/capture/fake";
-import { setAudioSpool } from "../features/meetings/capture/spool";
+import { setAudioSpool } from "../features/recordings/spool";
 import { MeetingGatewayError } from "../features/meetings/gateway";
 import { meetingsAppOver } from "../features/meetings/meetingsApp";
 import type { MeetingPhase } from "../features/meetings/protocol";

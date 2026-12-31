@@ -5,10 +5,10 @@ import { afterEach, beforeEach, expect, test } from "@jest/globals";
 import { fakeDesktopBridge } from "@context/desktop-bridge/fake";
 import { createRecordings } from "@context/sdk/recordings";
 import { createRecorderFor } from "../../features/meetings/capture";
-import { setTranscriptionConsent } from "../../features/meetings/capture/transcriber";
+import { setTranscriptionConsent } from "../../features/recordings/transcriber";
 import { setCurrentAccount } from "../../features/offline/account";
-import { memorySpool, setAudioSpool } from "../../features/meetings/capture/spool";
-import { drainSpooledAudio, spooledAudioCounts } from "../../features/meetings/capture/spoolDrain";
+import { memorySpool, setAudioSpool } from "../../features/recordings/spool";
+import { drainSpooledAudio, spooledAudioCounts } from "../../features/recordings/spoolDrain";
 import { installSharing, FakeStream, FakeTrack, advance, harness, resetWebBrowser, teardownWebBrowser, webState } from "./fixtures";
 
 const id = "mtg_aaaaaaaaaaaaaaaaaaaa";

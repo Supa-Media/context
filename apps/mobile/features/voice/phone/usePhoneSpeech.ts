@@ -3,8 +3,8 @@
 import { createElement, useContext, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import { AccessibilityInfo, AppState } from "react-native";
 import { DICTATION_CONSENT_COPY } from "@context/shared";
-import { CONSENT_NOT_SAVED } from "../../meetings/useTranscriptionConsent";
-import { TranscriptionConsent } from "../../meetings/components/TranscriptionConsent";
+import { CONSENT_NOT_SAVED } from "../../recordings/useTranscriptionConsent";
+import { TranscriptionConsent } from "../../recordings/TranscriptionConsent";
 import type { DictationEngine } from "../engine";
 import { createDictation } from "@context/sdk/dictation";
 import { meetings } from "../../meetings/controller";

@@ -6,7 +6,7 @@
  */
 
 import projectMail from "../../../../packages/shared/src/projectMail.cjs";
-import { namesIn } from "../workspaceStore/lineNames.js";
+import { namesIn } from "../../../../packages/shared/src/plainWords.cjs";
 import { projectIdNumber } from "./projectPaths.js";
 
 /** The first name in a project's `owner:` that is a bot with a card here, or null. */

@@ -165,8 +165,10 @@ export interface VerificationOutcome {
    * Whether the bucket enforced both preconditions of a same-store copy.
    *
    * Absent means the probe never got that far, never absent-means-false: the
-   * row's field is optional for the same reason and `sweepUnprobedCapabilities`
-   * is what fills it in for a binding older than the field.
+   * row's field is optional only for a binding older than the field.
+   * `recordVerification` writes all four capabilities from every probe; the
+   * unscheduled `sweepUnprobedCapabilities` mutation remains for a manual
+   * backfill of older rows.
    */
   serverSideCopy?: boolean;
   scaffolded: boolean;

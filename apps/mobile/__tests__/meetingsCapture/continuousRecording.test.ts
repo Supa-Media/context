@@ -1,11 +1,11 @@
-import { memorySpool, setAudioSpool } from "../../features/meetings/capture/spool";
-import { drainSpooledAudio } from "../../features/meetings/capture/spoolDrain";
-import * as appleSpeech from "../../features/meetings/capture/appleSpeech";
-import { setCaptureOffline } from "../../features/meetings/capture/connectivity";
-import { setTranscriptionConsent } from "../../features/meetings/capture/transcriber";
+import { memorySpool, setAudioSpool } from "../../features/recordings/spool";
+import { drainSpooledAudio } from "../../features/recordings/spoolDrain";
+import * as appleSpeech from "../../features/recordings/appleSpeech";
+import { setCaptureOffline } from "../../features/recordings/connectivity";
+import { setTranscriptionConsent } from "../../features/recordings/transcriber";
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
 import { MAX_INFLIGHT_CHUNKS, SEGMENT_MS } from "@context/recordings/chunks";
-import type { FakeTranscriber } from "../../features/meetings/capture/transcriber";
+import type { FakeTranscriber } from "../../features/recordings/transcriber";
 import {
   advance,
   captureState,

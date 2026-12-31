@@ -1,13 +1,13 @@
-import { currentAccount, homeOf } from "../../offline/account";
-import { currentTypingEpoch } from "../../offline/epoch";
-import { isMeetingId } from "../protocol";
+import { currentAccount, homeOf } from "../offline/account";
+import { currentTypingEpoch } from "../offline/epoch";
+import { isRecordingId } from "./clip";
 import { linkWav } from "./appleSpeech";
 import { createExpoSpool } from "@context/recordings/expo/spool";
 import type { AudioSpool } from "@context/recordings/spoolShared";
 
 export function createDeviceSpool() {
   return createExpoSpool({
-    currentAccount, currentTypingEpoch, homeOf, isMeetingId, linkWav, root: "meeting-audio",
+    currentAccount, currentTypingEpoch, homeOf, isMeetingId: isRecordingId, linkWav, root: "meeting-audio",
   });
 }
 
