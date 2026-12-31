@@ -97,6 +97,8 @@ export const textLinkTables = {
     suggested: v.optional(v.string()),
     /** Where their first text said they found Tex (SUPA-326), from the fixed list: the new account's `ref`. */
     source: v.optional(v.union(...TEXTED_SOURCES.map((source) => v.literal(source)))),
+    /** Which site's text carried them here (`tex` for tex.lc's prefilled text, SUPA-523); the first valid site stands. */
+    site: v.optional(v.union(v.literal("context"), v.literal("tex"))),
     /** Over SMS: the handle picked, waiting on the code Tex texted the number. */
     pending: v.optional(v.string()),
     /** That code's keyed hash (`lib/oneTimeCodes.ts`, purpose `text-setup`), never the code. */

@@ -282,9 +282,21 @@ export const USAGE_SHEETS = Object.freeze({
 export const SIGNUP_CHANNELS = new Set(["ai", "search", "social", "invite", "invitation", "referral", "guest_pass", "direct", "other", "tex", "agent"]);
 /** The sites a sign-up can name, as `SIGNUP_SITES` in `packages/shared/src/signupChannel.ts` says them. */
 export const SIGNUP_SITES = new Set(["context", "tex"]);
+/**
+ * The landing paths a stored touch can name, as `LANDING_SEGMENTS` in `packages/shared/src/signupChannel.ts` says
+ * them plus `/` and `/other` (a test holds the two lists equal). Anything else an export carries is not written.
+ */
+export const LANDING_PATHS = new Set([
+  "/", "/other", "/a", "/b", "/c", "/tex", "/text", "/texts", "/invite", "/s", "/note", "/authorize", "/connect",
+  "/signin", "/waitlist", "/download", "/privacy", "/terms", "/support", "/preview", "/data", "/guides", "/compare", "/writing",
+]);
 
-/** A stored first-touch field: short plain text, no control characters; a referrer must be an http(s) origin. */
-function touchField(raw, { origin = false } = {}) {
+/**
+ * A stored first-touch field, re-validated on export: short plain text, no control characters; a referrer must
+ * be an http(s) origin, `source` and `medium` must be a label token (`REF_TOKEN`), and `path` must be one of
+ * `LANDING_PATHS`. Anything else is blank and never clears a held cell.
+ */
+function touchField(raw, { origin = false, label = false, path = false } = {}) {
   if (typeof raw !== "string" || raw.length === 0 || raw.length > 100 || /[\u0000-\u001f\u007f]/.test(raw)) return "";
   if (origin) {
     try {
@@ -294,6 +306,8 @@ function touchField(raw, { origin = false } = {}) {
       return "";
     }
   }
+  if (label && !REF_TOKEN.test(raw)) return "";
+  if (path && !LANDING_PATHS.has(raw)) return "";
   return raw;
 }
 /** The ways a bug report comes in, as the control plane's receipts say them. */
@@ -475,9 +489,9 @@ export async function usageRows(exported, { key, held, now, staff = new Set() })
     const site = typeof made.site === "string" && SIGNUP_SITES.has(made.site) ? made.site : typeof old?.site === "string" && SIGNUP_SITES.has(old.site) ? old.site : "";
     const touch = made.touch !== null && typeof made.touch === "object" && !Array.isArray(made.touch) ? made.touch : {};
     const referrer = touchField(touch.referrer, { origin: true }) || touchField(old?.referrer, { origin: true });
-    const utmSource = touchField(touch.source) || touchField(old?.utm_source);
-    const utmMedium = touchField(touch.medium) || touchField(old?.utm_medium);
-    const path = touchField(touch.path) || touchField(old?.path);
+    const utmSource = touchField(touch.source, { label: true }) || touchField(old?.utm_source, { label: true });
+    const utmMedium = touchField(touch.medium, { label: true }) || touchField(old?.utm_medium, { label: true });
+    const path = touchField(touch.path, { path: true }) || touchField(old?.path, { path: true });
     signups.push({ person, day, channel, day1_active: activeThen || flag(old?.day1_active) === "1" ? "1" : "0", ref, site, referrer, utm_source: utmSource, utm_medium: utmMedium, path, ...firstDayCells(firstDays.get(person), old, now), staff: staff.has(person) ? "1" : "0" });
   }
   // Every other sign-up the sheet holds keeps its row. Only somebody on today's staff list is marked: an account that is

@@ -27,7 +27,7 @@ import { arm, dataNamespace, dataObject, guestRules, NOW, noteId, RULES, roleOf,
 import { R2Store } from "../src/store/r2.js";
 import { parseSheet } from "../src/sheets/csv.js";
 import { readFileSync } from "node:fs";
-import { ONBOARDING_CAPABILITIES, REF_TOKEN, SIGNUP_CHANNELS, SIGNUP_SITES, usageReadsSince, usageRows, usageWorkspaceOf, USAGE_SHEETS } from "../src/data/sync/runUsage.js";
+import { LANDING_PATHS, ONBOARDING_CAPABILITIES, REF_TOKEN, SIGNUP_CHANNELS, SIGNUP_SITES, usageReadsSince, usageRows, usageWorkspaceOf, USAGE_SHEETS } from "../src/data/sync/runUsage.js";
 import { usagePersonId } from "../src/usage/person.js";
 import { writeSignupTotal } from "../src/data/sync/signupTotal.js";
 import { deriveSearchQualityKey, searchMac } from "../src/search/quality.js";
@@ -523,6 +523,9 @@ test("the gateway's channel list is the shared classifier's", () => {
   const sites = /export const SIGNUP_SITES = \[([^\]]*)\]/.exec(shared)?.[1];
   assert.ok(sites, "SIGNUP_SITES is still a literal list");
   assert.deepEqual([...SIGNUP_SITES], [...sites.matchAll(/"([a-z_]+)"/g)].map((m) => m[1]));
+  const segments = /export const LANDING_SEGMENTS = \[([\s\S]*?)\] as const/.exec(shared)?.[1];
+  assert.ok(segments, "LANDING_SEGMENTS is still a literal list");
+  assert.deepEqual([...LANDING_PATHS].sort(), ["/", "/other", ...[...segments.matchAll(/"([a-z]+)"/g)].map((m) => `/${m[1]}`)].sort());
 });
 
 test("a sign-up's ref token: context.lc?ref=x-contextdotlc with no referrer is kept as its own column, beside the coarse channel", async () => {
@@ -569,7 +572,7 @@ test("a sign-up's site and first web touch: the export fills them, held values s
       signups: [
         { at, userId: "uSite", channel: "tex", site: "tex", touch: { referrer: "https://www.google.com", source: "google", medium: "organic", path: "/a" } },
         { at, userId: "uHeld", channel: "tex" },
-        { at, userId: "uBad", channel: "tex", site: "https://evil.example", touch: { referrer: "https://evil.example/path?q=secret", source: "x".repeat(200), path: "/ok" } },
+        { at, userId: "uBad", channel: "tex", site: "https://evil.example", touch: { referrer: "https://evil.example/path?q=secret", source: "free text with spaces", medium: "x".repeat(65), path: "/ok" } },
       ],
     },
     { key: KEY, held: { activity: new Map(), signups: held }, now: NOW },
@@ -580,8 +583,10 @@ test("a sign-up's site and first web touch: the export fills them, held values s
   const kept = byPerson.get(await usagePersonId(KEY, "uHeld"));
   assert.deepEqual([kept.site, kept.referrer, kept.utm_source, kept.utm_medium, kept.path], ["context", "https://t.co", "x", "social", "/"]);
   const bad = byPerson.get(await usagePersonId(KEY, "uBad"));
-  assert.deepEqual([bad.site, bad.referrer, bad.utm_source, bad.path], ["", "", "", "/ok"]);
+  assert.deepEqual([bad.site, bad.referrer, bad.utm_source, bad.utm_medium, bad.path], ["", "", "", "", ""]);
   assert.equal(JSON.stringify(rows.signups).includes("evil"), false);
+  // A bad export value never clears a held cell: the bad row had no held cell, and the held one keeps its values.
+  assert.deepEqual([kept.site, kept.referrer, kept.utm_source, kept.utm_medium, kept.path], ["context", "https://t.co", "x", "social", "/"]);
   assert.ok(USAGE_SHEETS.signups.columns.some((column) => column.name === "site"));
 });
 

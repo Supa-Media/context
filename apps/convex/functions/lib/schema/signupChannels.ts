@@ -12,11 +12,12 @@ import { firstTouchValidator, signupSiteValidator } from "../waitlistCampaign";
  * within the hour after from the first touch its browser sent
  * (`signupChannels.ts`). One row per account, rewritten only from
  * `direct` to the person's own answer when no referrer was seen, and when they
- * change or take back that answer. Only the
- * channel and the `ref` token: the rest of the touch it was read from is not
- * kept here. An account made before
- * this shipped has none, and its row in `@supa` `data/usage/sign-ups.csv`
- * stays `unknown`. Deleted with the account.
+ * change or take back that answer. Beside the channel it keeps the cleaned
+ * first web touch, the `ref` token and the site (`context` or `tex`) the
+ * sign-up or sign-in came from (SUPA-523, Sayo's yes 2026-12-31), which
+ * `@supa` `data/usage/sign-ups.csv` reads. An account made before this
+ * shipped has none, and its row in `sign-ups.csv` stays `unknown`. Deleted
+ * with the account.
  */
 export const signupChannelTables = {
   signupChannels: defineTable({
@@ -39,28 +40,18 @@ export const signupChannelTables = {
     ref: v.optional(v.string()),
     /**
      * Which site the account signed up or signed in from: `context` for context.lc, `tex` for tex.lc.
-     * Kept beside the channel for `@supa` `data/usage/sign-ups.csv`.
+     * Client-asserted and validated to these two values (`isSignupSite`); never used for admission,
+     * authentication, referrals, rewards or rate limits. Kept beside the channel for `@supa`
+     * `data/usage/sign-ups.csv`.
      */
     site: v.optional(signupSiteValidator),
     /**
      * The cleaned first web touch the channel was read from (referrer origin, utm source and medium,
-     * ref and landing path), kept beside the channel so a sign-up by texting Tex does not lose a web
-     * visit. Absent when no web touch was seen.
+     * ref and landing path; `storedTouchOf`), kept beside the channel so a sign-up by texting Tex does
+     * not lose a web visit. Absent when no web touch was seen.
      */
     touch: v.optional(firstTouchValidator),
   })
     .index("by_user", ["userId"])
     .index("by_at", ["at"]),
-
-  /**
-   * A phone's first web touch, kept from `phoneSignIn.start` until its new account is made
-   * (`signupChannels.ts`). One row per phone; first touch wins; read and deleted when the
-   * account is created. Never an account id or a message.
-   */
-  phoneSignupOrigins: defineTable({
-    phone: v.string(),
-    site: v.optional(signupSiteValidator),
-    touch: v.optional(firstTouchValidator),
-    at: v.number(),
-  }).index("by_phone", ["phone"]),
 };

@@ -4,7 +4,7 @@ import { privacyContent, supportContent, termsContent } from "../features/legal/
 
 describe("the privacy policy describes connected AI assistants", () => {
   test("names their access, workspace boundary, third-party terms, and training", () => {
-    expect(privacyContent.updated).toBe("December 26, 2026");
+    expect(privacyContent.updated).toBe("December 31, 2026");
     expect(privacyContent.intro).toContain(
       "what an AI assistant you connect can see and do",
     );
@@ -92,7 +92,7 @@ describe("the privacy policy says how long diagnostics are kept", () => {
   // The account's row goes with it (`personalRows.ts`); `data/usage/sign-ups.csv` keeps its copy 400 days (`runUsage.js` in `apps/mcp`).
   test("says the sign-up word and ref label go with the account, and the coded copy lasts 400 days", () => {
     expect(text).toContain(
-      "The word and any ref label your account keeps about how you found us are deleted from your account when you delete it. A copy in our sign-up statistics, under a coded ID rather than your account ID, is kept for up to 400 days after you signed up, even if you delete your account.",
+      "The word, any ref label, the sign-up site and the first web touch your account keeps about how you found us are deleted from your account when you delete it. A copy in our sign-up statistics, under a coded ID rather than your account ID, including the sign-up site, the referrer's address only, utm_source, utm_medium and the landing segment, is kept for up to 400 days after you signed up, even if you delete your account.",
     );
     expect(text).not.toContain("The one word your account keeps");
   });
@@ -271,7 +271,8 @@ describe("the policy describes Google data as the code uses it", () => {
     const diagnostics = privacyContent.sections.find((section) => section.title === "Diagnostics and feedback")!.body.join(" ");
     expect(diagnostics).toContain("its address only, never the page");
     expect(diagnostics).toContain("utm_source, utm_medium and ref");
-    expect(diagnostics).toContain("and your account keeps one word from it, such as search, social or invite, and the link's ref label if it had one.");
+    expect(diagnostics).toContain("and your account keeps one word from it, such as search, social or invite, the link's ref label if it had one, which site (context.lc or tex.lc) the sign-up or sign-in happened on, and the cleaned first web touch (the referring page's address only, the utm_source and utm_medium labels, the landing page's first segment and the ref label), kept until you delete your account.");
+    expect(diagnostics).toContain("your first web touch and the site may be kept on your waitlist entry for up to 24 hours, and are cleared when your account is made");
     expect(diagnostics).not.toContain("just one word");
     expect(diagnostics).toContain("your waitlist entry keeps the whole record, with the ad campaign labels on the link and the landing page you saw");
   });
@@ -284,7 +285,7 @@ describe("the policy describes Google data as the code uses it", () => {
   });
 
   test("both pages carry the date of their last change", () => {
-    expect(privacyContent.updated).toBe("December 26, 2026");
+    expect(privacyContent.updated).toBe("December 31, 2026");
     expect(termsContent.updated).toBe("November 29, 2026");
   });
 });

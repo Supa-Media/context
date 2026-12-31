@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
-import { FROM_APP_WINDOW_MS, HEARD_WINDOW_MS, SIGNUP_CHANNEL_SPLIT_ENV, signupChannelSplitOn } from "../functions/signupChannels";
+import { FROM_APP_WINDOW_MS, HEARD_WINDOW_MS, PENDING_PHONE_ORIGIN_TTL_MS, SIGNUP_CHANNEL_SPLIT_ENV, signupChannelSplitOn } from "../functions/signupChannels";
 import type { UsageExport } from "../functions/usagePeople";
 import { asUser, createUser, createWorkspace, setupTest } from "./fixtures.helpers";
 
@@ -211,21 +211,117 @@ describe("a sign-up's ref token", () => {
     expect(rows.map((r) => [r.channel, r.site, r.touch])).toEqual([["other", "tex", { source: "newsletter", path: "/" }]]);
   });
 
-  test("an admitted phone's web touch and site from phone sign-in survive texting Tex to create the account", async () => {
+  test("an admitted phone's web touch and site from phone sign-in are kept on its admitted waitlist row and survive texting Tex to create the account", async () => {
     const t = setupTest();
     const since = Date.now() - 1000;
     const phone = "+14155551235";
-    await t.run((ctx) => ctx.db.insert("waitlist", { phone, status: "admitted", joinedAt: Date.now(), source: "login" }));
+    const waitlistId = await t.run((ctx) => ctx.db.insert("waitlist", { phone, status: "admitted", joinedAt: Date.now(), source: "login" }));
     await t.mutation(internal.functions.phoneSignIn.reserveSend, { phone, touch: { referrer: "https://www.google.com", path: "/" }, site: "tex" });
-    expect(await t.run((ctx) => ctx.db.query("phoneSignupOrigins").withIndex("by_phone", (q) => q.eq("phone", phone)).first())).toMatchObject({ site: "tex", touch: { referrer: "https://www.google.com", path: "/" } });
+    const pendingRow = await t.run((ctx) => ctx.db.get(waitlistId));
+    expect(pendingRow?.pendingSite).toBe("tex");
+    expect(pendingRow?.pendingTouch).toEqual({ referrer: "https://www.google.com", path: "/" });
+    expect(pendingRow?.pendingAt).toBeTypeOf("number");
+    // The scheduled 24-hour clear was queued for this row.
+    const jobs = await t.run((ctx) => ctx.db.system.query("_scheduled_functions").collect());
+    expect(jobs.some((job) => job.name.includes("clearPendingPhoneOrigin"))).toBe(true);
     const texter = await t.run((ctx) => ctx.db.insert("users", { phone, phoneVerificationTime: Date.now(), createdAt: Date.now() }));
     await t.mutation(internal.functions.signupChannels.atCreation, { userId: texter, via: "tex" });
     const rows = await channelsOf(t, texter);
     expect(rows.map((r) => [r.channel, r.site, r.touch])).toEqual([["search", "tex", { referrer: "https://www.google.com", path: "/" }]]);
-    expect(await t.run((ctx) => ctx.db.query("phoneSignupOrigins").collect())).toEqual([]);
+    // Cleared from the waitlist row when the account is made, even though the row stays.
+    const after = await t.run((ctx) => ctx.db.get(waitlistId));
+    expect(after?.pendingTouch).toBeUndefined();
+    expect(after?.pendingSite).toBeUndefined();
+    expect(after?.pendingAt).toBeUndefined();
     const exported: UsageExport = await t.query(internal.functions.usagePeople.exportRows, { since });
     const row = exported.signups.find((r) => r.userId === texter);
     expect([row?.channel, row?.site, row?.touch]).toEqual(["search", "tex", { referrer: "https://www.google.com", path: "/" }]);
+  });
+
+  test("first touch wins on the pending waitlist fields, and a phone with an account never gets pending fields", async () => {
+    const t = setupTest();
+    const phone = "+14155551236";
+    const waitlistId = await t.run((ctx) => ctx.db.insert("waitlist", { phone, status: "admitted", joinedAt: Date.now(), source: "login" }));
+    await t.mutation(internal.functions.phoneSignIn.reserveSend, { phone, touch: { referrer: "https://www.google.com", path: "/" }, site: "tex" });
+    const first = await t.run((ctx) => ctx.db.get(waitlistId));
+    await t.mutation(internal.functions.phoneSignIn.reserveSend, { phone, touch: { referrer: "https://t.co", path: "/x" }, site: "context" });
+    const second = await t.run((ctx) => ctx.db.get(waitlistId));
+    expect(second?.pendingTouch).toEqual(first?.pendingTouch);
+    expect(second?.pendingSite).toBe("tex");
+    expect(second?.pendingAt).toBe(first?.pendingAt);
+    // A phone an account already holds writes no pending fields, even on an admitted waitlist row.
+    const heldPhone = "+14155551237";
+    const heldWaitlist = await t.run((ctx) => ctx.db.insert("waitlist", { phone: heldPhone, status: "admitted", joinedAt: Date.now(), source: "login" }));
+    await t.run((ctx) => ctx.db.insert("users", { phone: heldPhone, phoneVerificationTime: Date.now(), createdAt: Date.now() }));
+    await t.mutation(internal.functions.phoneSignIn.reserveSend, { phone: heldPhone, touch: { referrer: "https://www.google.com", path: "/" }, site: "tex" });
+    const heldRow = await t.run((ctx) => ctx.db.get(heldWaitlist));
+    expect(heldRow?.pendingTouch).toBeUndefined();
+    expect(heldRow?.pendingSite).toBeUndefined();
+    expect(heldRow?.pendingAt).toBeUndefined();
+  });
+
+  test("a pending touch is deleted after 24 hours, by its scheduled clear or lazily on expiry, and never used", async () => {
+    const t = setupTest();
+    const phone = "+14155551238";
+    const waitlistId = await t.run((ctx) => ctx.db.insert("waitlist", { phone, status: "admitted", joinedAt: Date.now(), source: "login" }));
+    await t.mutation(internal.functions.phoneSignIn.reserveSend, { phone, touch: { referrer: "https://www.google.com", path: "/" }, site: "tex" });
+    const row = await t.run((ctx) => ctx.db.get(waitlistId));
+    // The scheduled clear with a stale `at` leaves the newer pending write alone; with its own `at` it deletes both fields.
+    await t.mutation(internal.functions.phoneSignIn.clearPendingPhoneOrigin, { waitlistId, at: (row?.pendingAt ?? 0) - 1 });
+    expect((await t.run((ctx) => ctx.db.get(waitlistId)))?.pendingTouch).toBeDefined();
+    await t.mutation(internal.functions.phoneSignIn.clearPendingPhoneOrigin, { waitlistId, at: row!.pendingAt! });
+    const cleared = await t.run((ctx) => ctx.db.get(waitlistId));
+    expect(cleared?.pendingTouch).toBeUndefined();
+    expect(cleared?.pendingSite).toBeUndefined();
+    expect(cleared?.pendingAt).toBeUndefined();
+    // An expired pending write is ignored and cleared when the account is made.
+    const phone2 = "+14155551239";
+    const expiredAt = Date.now() - PENDING_PHONE_ORIGIN_TTL_MS - 1;
+    const waitlist2 = await t.run((ctx) =>
+      ctx.db.insert("waitlist", { phone: phone2, status: "admitted", joinedAt: Date.now(), source: "login", pendingTouch: { referrer: "https://www.google.com", path: "/" }, pendingSite: "tex", pendingAt: expiredAt }),
+    );
+    const texter = await t.run((ctx) => ctx.db.insert("users", { phone: phone2, phoneVerificationTime: Date.now(), createdAt: Date.now() }));
+    await t.mutation(internal.functions.signupChannels.atCreation, { userId: texter, via: "tex" });
+    const rows = await channelsOf(t, texter);
+    expect(rows.map((r) => [r.channel, r.site, r.touch])).toEqual([["tex", undefined, undefined]]);
+    expect((await t.run((ctx) => ctx.db.get(waitlist2)))?.pendingTouch).toBeUndefined();
+  });
+
+  test("pending fields are cleared when the account is made even when its channel row already exists", async () => {
+    const t = setupTest();
+    const phone = "+14155551240";
+    const userId = await t.run((ctx) => ctx.db.insert("users", { phone, phoneVerificationTime: Date.now(), createdAt: Date.now() }));
+    await t.run((ctx) => ctx.db.insert("signupChannels", { userId, channel: "tex", at: Date.now(), site: "tex", touch: { path: "/" } }));
+    await t.mutation(internal.functions.signupChannels.fromApp, { touch: { path: "/" }, site: "tex" });
+    const held = await channelsOf(t, userId);
+    expect(held.map((r) => [r.channel, r.site, r.touch])).toEqual([["tex", "tex", { path: "/" }]]);
+    const secondPhone = "+14155551241";
+    const secondUser = await t.run((ctx) => ctx.db.insert("users", { phone: secondPhone, phoneVerificationTime: Date.now(), createdAt: Date.now() }));
+    await t.run((ctx) => ctx.db.insert("signupChannels", { userId: secondUser, channel: "tex", at: Date.now(), site: "tex", touch: { path: "/" } }));
+    const waitlistId = await t.run((ctx) =>
+      ctx.db.insert("waitlist", { phone: secondPhone, status: "admitted", joinedAt: Date.now(), source: "login", pendingTouch: { referrer: "https://www.google.com" }, pendingSite: "tex", pendingAt: Date.now() }),
+    );
+    await t.mutation(internal.functions.signupChannels.atCreation, { userId: secondUser, via: "tex" });
+    const row = await t.run((ctx) => ctx.db.get(waitlistId));
+    expect(row?.pendingTouch).toBeUndefined();
+    expect(row?.pendingSite).toBeUndefined();
+    expect(row?.pendingAt).toBeUndefined();
+    // The held channel row's own touch and site stay as they were.
+    expect((await channelsOf(t, secondUser)).map((r) => [r.site, r.touch])).toEqual([["tex", { path: "/" }]]);
+  });
+
+  test("the stored touch is cleaned for storage: ref only as a token, source and medium as bounded labels, old rows kept", async () => {
+    const t = setupTest();
+    const userId = await createUser(t, "cleantouch@example.invalid");
+    await asUser(t, userId).mutation(api.functions.signupChannels.fromApp, {
+      touch: { referrer: "javascript:alert(1)", source: "free text with spaces", medium: "Email-News", ref: "https://evil.example/x?y=1", path: "/invite" },
+      site: "context",
+    });
+    const rows = await channelsOf(t, userId);
+    expect(rows.map((r) => r.touch)).toEqual([{ medium: "email-news", path: "/invite" }]);
+    const bad = await createUser(t, "cleantouch2@example.invalid");
+    await asUser(t, bad).mutation(api.functions.signupChannels.fromApp, { touch: { source: "ref=abc", medium: "x".repeat(65), ref: "ok-ref_1", path: "/invite" }, site: "tex" });
+    expect((await channelsOf(t, bad)).map((r) => r.touch)).toEqual([{ ref: "ok-ref_1", path: "/invite" }]);
   });
 
   test("a channel written at creation is given the page's token once, and the channel is not changed", async () => {

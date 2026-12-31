@@ -9,7 +9,7 @@
  * from that number would be told anyway.
  */
 
-import { isTextedSource } from "@context/shared";
+import { isSignupSite, isTextedSource } from "@context/shared";
 import { internal } from "../../../_generated/api";
 import type { ActionCtx } from "../../../_generated/server";
 import { hashToken } from "../crypto";
@@ -143,7 +143,9 @@ export async function agentTextsInviteHandler(
  * and only then texted back.
  *
  * `source` is where their text said they found Tex (`TEXTED_SOURCES`, SUPA-326), for counting. Anything not on the
- * list is dropped and never refused, so it can't slow or stop a sign-up.
+ * list is dropped and never refused, so it can't slow or stop a sign-up. `site` is which site's prefilled text
+ * brought them here (`context` or `tex`, SUPA-523); it is validated to those two fixed values and an unknown
+ * value is dropped the same way, never refused, and never used for admission or any response.
  */
 export async function agentTextsSetupHandler(
   ctx: ActionCtx,
@@ -169,6 +171,7 @@ export async function agentTextsSetupHandler(
       ...(said === undefined ? {} : { said }),
       ...(sms === true ? { sms } : {}),
       ...(isTextedSource(body.source) ? { source: body.source } : {}),
+      ...(isSignupSite(body.site) ? { site: body.site } : {}),
       ...(code === undefined ? {} : { newCodeHash: await hashOneTimeCode("text-setup", `${phone}:${code}`) }),
     });
   } catch (error) {

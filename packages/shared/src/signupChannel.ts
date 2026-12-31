@@ -141,6 +141,35 @@ export function firstTouchOf(raw: unknown): FirstTouch | undefined {
 }
 
 /**
+ * A label in a stored touch (`utm_source` or `utm_medium`): lower-case letters, digits, `.`, `_` and `-`,
+ * at most 64, starting with a letter or digit. Anything else (free text, a URL, a crafted value) is dropped.
+ */
+export const TOUCH_LABEL = /^[a-z0-9][a-z0-9._-]{0,63}$/;
+
+/**
+ * A touch cleaned for storage beside an account (`signupChannels`) or in the pending admitted-phone fields on
+ * the waitlist row: the same fields as `firstTouchOf`, but `source` and `medium` must be a `TOUCH_LABEL` and
+ * `ref` must pass `refTokenOf`, so free text from a crafted link never lands in a stored row. Absent fields
+ * are omitted; the result may be empty when nothing survived.
+ */
+export function storedTouchOf(raw: unknown): FirstTouch | undefined {
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const fields = raw as Record<string, unknown>;
+  const base = firstTouchOf(fields);
+  if (base === undefined) return undefined;
+  const out: FirstTouch = {};
+  if (base.referrer !== undefined) out.referrer = base.referrer;
+  const source = typeof fields.source === "string" ? fields.source.trim().toLowerCase() : "";
+  if (TOUCH_LABEL.test(source)) out.source = source;
+  const medium = typeof fields.medium === "string" ? fields.medium.trim().toLowerCase() : "";
+  if (TOUCH_LABEL.test(medium)) out.medium = medium;
+  const ref = refTokenOf(fields.ref);
+  if (ref !== undefined) out.ref = ref;
+  if (base.path !== undefined) out.path = base.path;
+  return out;
+}
+
+/**
  * The touch a page load makes: `href` is `location.href`, `referrer` is
  * `document.referrer`. A referrer from one of `ownHosts` (moving between our
  * own pages) is no referrer.

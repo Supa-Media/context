@@ -78,6 +78,8 @@ export {
   isSignupSite,
   signupChannelOf,
   signupSiteOf,
+  storedTouchOf,
+  TOUCH_LABEL,
   isTextedSource,
   refTokenOf,
   TEXTED_SOURCES,

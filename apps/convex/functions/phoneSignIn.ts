@@ -1,4 +1,4 @@
-import type { TextedSource } from "@context/shared";
+import { storedTouchOf, type FirstTouch, type SignupSite, type TextedSource } from "@context/shared";
 import { ConvexError, v } from "convex/values";
 import { isFictionalPhone } from "./lib/testAccounts";
 import { action, type ActionCtx } from "../_generated/server";
@@ -14,7 +14,7 @@ import { scheduleSignupAlert } from "./signupAlerts";
 import { scheduleXConversion } from "./xConversions";
 import { scheduleMetaConversion } from "./metaConversions";
 import { WAITLIST_JOINS_PER_HOUR } from "./waitlist";
-import { scheduleSignupChannel } from "./signupChannels";
+import { PENDING_PHONE_ORIGIN_TTL_MS, scheduleSignupChannel } from "./signupChannels";
 import { adCampaignValidator, firstTouchValidator, signUpOrigin } from "./lib/waitlistCampaign";
 import { waitlistConversionId } from "./lib/xConversion";
 import { phoneSignInPaused } from "./lib/emailProof";
@@ -121,23 +121,59 @@ async function joinWaitlist(
   return { status: "joined", conversionId: waitlistConversionId(id), receipt };
 }
 
-/** Keep an admitted phone's first web touch until the account it signs up to is made. First touch wins. */
+/**
+ * Keep an admitted phone's first web touch and site until the account it signs up to is made, as optional
+ * pending fields on its existing admitted waitlist row (`by_phone`). First touch wins. Never creates a row,
+ * never writes for a phone that already holds an account (`reserveSend` calls this only when `holder === null`),
+ * and never reads the fields for admission, code sending or any response. A scheduled `clearPendingPhoneOrigin`
+ * deletes them 24 hours after they were written; an expired write seen here is cleared and ignored.
+ */
 async function rememberPhoneOrigin(ctx: MutationCtx, phone: string, origin: { touch?: unknown; site?: unknown }): Promise<void> {
-  const { touch, site } = signUpOrigin(origin);
+  const cleaned = signUpOrigin(origin);
+  const cleanedTouch = cleaned.touch === undefined ? undefined : storedTouchOf(cleaned.touch);
+  const touch: FirstTouch | undefined = cleanedTouch !== undefined && Object.keys(cleanedTouch).length > 0 ? cleanedTouch : undefined;
+  const site: SignupSite | undefined = cleaned.site;
   if (touch === undefined && site === undefined) return;
-  const existing = await ctx.db
-    .query("phoneSignupOrigins")
+  const row = await ctx.db
+    .query("waitlist")
     .withIndex("by_phone", (q) => q.eq("phone", phone))
     .first();
-  if (existing === null) {
-    await ctx.db.insert("phoneSignupOrigins", { phone, at: Date.now(), ...(touch === undefined ? {} : { touch }), ...(site === undefined ? {} : { site }) });
+  if (row === null || row.status !== "admitted") return;
+  const now = Date.now();
+  const expired = row.pendingAt !== undefined && row.pendingAt + PENDING_PHONE_ORIGIN_TTL_MS <= now;
+  const hasLivePending = !expired && (row.pendingTouch !== undefined || row.pendingSite !== undefined);
+  // First touch wins: the row's join touch/site or a live pending write is kept, never rewritten.
+  if (row.touch !== undefined || row.site !== undefined || hasLivePending) {
+    if (expired && (row.pendingTouch !== undefined || row.pendingSite !== undefined || row.pendingAt !== undefined)) {
+      await ctx.db.patch(row._id, { pendingTouch: undefined, pendingSite: undefined, pendingAt: undefined });
+    }
     return;
   }
-  const patch: { touch?: typeof touch; site?: typeof site } = {};
-  if (existing.touch === undefined && touch !== undefined) patch.touch = touch;
-  if (existing.site === undefined && site !== undefined) patch.site = site;
-  if (patch.touch !== undefined || patch.site !== undefined) await ctx.db.patch(existing._id, patch);
+  await ctx.db.patch(row._id, {
+    ...(touch === undefined ? {} : { pendingTouch: touch }),
+    ...(site === undefined ? {} : { pendingSite: site }),
+    pendingAt: now,
+  });
+  await ctx.scheduler.runAfter(PENDING_PHONE_ORIGIN_TTL_MS, internal.functions.phoneSignIn.clearPendingPhoneOrigin, {
+    waitlistId: row._id,
+    at: now,
+  });
 }
+
+/**
+ * Scheduled 24 hours after an admitted phone's pending touch and site were written: clears them if the row
+ * still holds that same pending write. Never creates or deletes a waitlist row.
+ */
+export const clearPendingPhoneOrigin = internalMutation({
+  args: { waitlistId: v.id("waitlist"), at: v.number() },
+  returns: v.null(),
+  handler: async (ctx, { waitlistId, at }) => {
+    const row = await ctx.db.get(waitlistId);
+    if (row === null || row.pendingAt !== at) return null;
+    await ctx.db.patch(waitlistId, { pendingTouch: undefined, pendingSite: undefined, pendingAt: undefined });
+    return null;
+  },
+});
 
 /**
  * Whether `phone` may be texted a sign-in code, spending one send when it
@@ -205,7 +241,7 @@ export const signInUser = internalMutation({
 export async function newPhoneAccount(
   ctx: MutationCtx,
   phone: string,
-  { adConversions = true, signup = {} }: { adConversions?: boolean; signup?: { via?: "tex"; source?: TextedSource; invited?: boolean; invitedAs?: "guest_pass" } } = {},
+  { adConversions = true, signup = {} }: { adConversions?: boolean; signup?: { via?: "tex"; source?: TextedSource; site?: SignupSite; invited?: boolean; invitedAs?: "guest_pass" } } = {},
 ): Promise<Id<"users">> {
   const now = Date.now();
   const userId = await ctx.db.insert("users", { phone, phoneVerificationTime: now, isActive: true, createdAt: now });

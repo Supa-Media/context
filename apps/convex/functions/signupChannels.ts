@@ -28,7 +28,7 @@
  */
 
 import { v } from "convex/values";
-import { isSignupSite, normalizeEmail, refTokenOf, signupChannelOf, TEXTED_SOURCES, type FirstTouch, type InvitedAs, type SignupFacts, type SignupSite, type TextedSource } from "@context/shared";
+import { isSignupSite, normalizeEmail, refTokenOf, signupChannelOf, storedTouchOf, TEXTED_SOURCES, type FirstTouch, type InvitedAs, type SignupFacts, type SignupSite, type TextedSource } from "@context/shared";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
@@ -91,23 +91,43 @@ async function waitlistOrigin(ctx: MutationCtx, user: { email?: string; phone?: 
   };
 }
 
-/** The pending web touch from `phoneSignIn.start` for an admitted phone, if one is waiting. */
-async function phoneOrigin(
+/** How long an admitted phone's pending web touch and site are kept on its waitlist row (`phoneSignIn.start`). */
+export const PENDING_PHONE_ORIGIN_TTL_MS = 24 * 60 * 60 * 1000;
+
+/** Clear the pending admitted-phone fields on one waitlist row, leaving the row's join touch and site alone. */
+async function clearPendingFields(ctx: MutationCtx, rowId: Id<"waitlist">): Promise<void> {
+  await ctx.db.patch(rowId, { pendingTouch: undefined, pendingSite: undefined, pendingAt: undefined });
+}
+
+/**
+ * The pending web touch and site from `phoneSignIn.start` for an admitted phone, if one is waiting on its
+ * existing admitted waitlist row (`by_phone`). Expired ones are ignored and cleared here; they are also
+ * deleted by the scheduled `clearPendingPhoneOrigin` 24 hours after they were written.
+ */
+async function pendingPhoneOrigin(
   ctx: MutationCtx,
   user: { phone?: string },
-): Promise<{ touch?: FirstTouch; site?: SignupSite; rowId?: Id<"phoneSignupOrigins"> }> {
+  now: number,
+): Promise<{ touch?: FirstTouch; site?: SignupSite; rowId?: Id<"waitlist"> }> {
   if (typeof user.phone !== "string" || user.phone.length === 0) return {};
   const row = await ctx.db
-    .query("phoneSignupOrigins")
+    .query("waitlist")
     .withIndex("by_phone", (q) => q.eq("phone", user.phone!))
     .first();
-  if (row === null) return {};
+  if (row === null || row.status !== "admitted") return {};
+  const hasPending = row.pendingAt !== undefined || row.pendingTouch !== undefined || row.pendingSite !== undefined;
+  if (!hasPending) return {};
+  if (row.pendingAt === undefined || row.pendingAt + PENDING_PHONE_ORIGIN_TTL_MS <= now) {
+    await clearPendingFields(ctx, row._id);
+    return {};
+  }
   return {
-    ...(row.touch === undefined ? {} : { touch: row.touch as FirstTouch }),
-    ...(row.site === undefined ? {} : { site: row.site as SignupSite }),
+    ...(row.pendingTouch === undefined ? {} : { touch: row.pendingTouch as FirstTouch }),
+    ...(row.pendingSite === undefined ? {} : { site: row.pendingSite as SignupSite }),
     rowId: row._id,
   };
 }
+
 
 /**
  * Write the account's channel unless it has one. `touch` is the page's; the
@@ -125,14 +145,18 @@ export async function recordSignupChannel(
     .first();
   const user = await ctx.db.get(userId);
   if (user === null) return;
+  const now = Date.now();
   const waitlist = await waitlistOrigin(ctx, user);
-  const pending = await phoneOrigin(ctx, user);
+  const pending = await pendingPhoneOrigin(ctx, user, now);
   const first = waitlist.touch ?? pending.touch ?? touch;
   const chosenSite = waitlist.site ?? pending.site ?? site;
-  const storedTouch = first !== undefined && Object.keys(first).length > 0 ? first : undefined;
+  // Clean the touch for storage: ref only as a token, source and medium as bounded labels (`storedTouchOf`).
+  const cleanedTouch = first === undefined ? undefined : storedTouchOf(first);
+  const storedTouch = cleanedTouch !== undefined && Object.keys(cleanedTouch).length > 0 ? cleanedTouch : undefined;
   const ref = refTokenOf(first?.ref) ?? source;
-  if (pending.rowId !== undefined) await ctx.db.delete(pending.rowId);
-  if (held !== null && held.ref !== undefined && held.touch !== undefined && held.site !== undefined) return;
+  // The pending fields belong only to account creation: clear them whether the channel row is new or held.
+  if (pending.rowId !== undefined) await clearPendingFields(ctx, pending.rowId);
+  if (held !== null && held.ref !== undefined && (held.touch !== undefined || storedTouch === undefined) && (held.site !== undefined || chosenSite === undefined)) return;
   if (held !== null) {
     // The channel is written once; a token, touch or site it was written without is added, once.
     const patch: { ref?: string; touch?: FirstTouch; site?: SignupSite } = {};
@@ -142,7 +166,6 @@ export async function recordSignupChannel(
     if (Object.keys(patch).length > 0) await ctx.db.patch(held._id, patch);
     return;
   }
-  const now = Date.now();
   // The caller's word (a guest pass) wins; else what was waiting for the address.
   const found = invitedAs ?? (await wasInvited(ctx, user, now));
   const split = signupChannelSplitOn();
@@ -188,12 +211,14 @@ const invitedAsValidator = v.optional(v.union(v.literal("invitation"), v.literal
 
 /** The channel the server can give an account the moment it is made. Scheduled, so nothing in it fails a sign-in. */
 export const atCreation = internalMutation({
-  args: { userId: v.id("users"), via: viaValidator, source: v.optional(textedSourceValidator), invited: v.optional(v.boolean()), invitedAs: invitedAsValidator },
+  args: { userId: v.id("users"), via: viaValidator, source: v.optional(textedSourceValidator), site: v.optional(v.string()), invited: v.optional(v.boolean()), invitedAs: invitedAsValidator },
   returns: v.null(),
-  handler: async (ctx, { userId, via, source, invited, invitedAs }) => {
+  handler: async (ctx, { userId, via, source, site, invited, invitedAs }) => {
+    const cleanSite = isSignupSite(site) ? site : undefined;
     await recordSignupChannel(ctx, userId, {
       ...(via === undefined ? {} : { via }),
       ...(source === undefined ? {} : { source }),
+      ...(cleanSite === undefined ? {} : { site: cleanSite }),
       ...(invited === undefined ? {} : { invited }),
       ...(invitedAs === undefined ? {} : { invitedAs }),
     });
@@ -205,7 +230,7 @@ export const atCreation = internalMutation({
 export async function scheduleSignupChannel(
   ctx: MutationCtx,
   userId: Id<"users">,
-  facts: { via?: "tex" | "agent"; source?: TextedSource; invited?: boolean; invitedAs?: InvitedAs } = {},
+  facts: { via?: "tex" | "agent"; source?: TextedSource; site?: SignupSite; invited?: boolean; invitedAs?: InvitedAs } = {},
 ): Promise<void> {
   await ctx.scheduler.runAfter(0, internal.functions.signupChannels.atCreation, { userId, ...facts });
 }

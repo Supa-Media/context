@@ -13,7 +13,8 @@ import { firstTouchFromLocation, firstTouchOf, signupSiteOf, type FirstTouch, ty
  * Sent only with a sign-up: on joining the waitlist (`waitlist.enter`,
  * `phoneSignIn.start`) and once after signing in (`signupChannels.fromApp`,
  * which counts it only for an account made in the last hour). The server
- * cleans it again and keeps only the channel it names.
+ * cleans it again and keeps the channel it names, the cleaned touch and the
+ * site (`context` or `tex`) the page is on.
  */
 
 const KEY = "context.firstTouch";
