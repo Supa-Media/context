@@ -4,16 +4,17 @@ import { projectsRebuilt, projectsViews } from "../../../plugins/bundledScreens"
 import { eitherPage } from "./eitherPage";
 
 const { List, Places, PlacesHead } = projectsViews;
-const { Health, Links } = projectsViews.panel;
+const { Health, Steps, Links } = projectsViews.panel;
 
 export const folderApp: FolderAppViews = {
   ...projectsViews,
   List: eitherPage(List, projectsRebuilt.List),
   Places: eitherPage(Places, projectsRebuilt.Places),
   PlacesHead: eitherPage(PlacesHead, projectsRebuilt.PlacesHead),
+  board: { ...projectsViews.board, CardSteps: eitherPage(projectsViews.board.CardSteps, projectsRebuilt.board.CardSteps) },
   panel: {
-    ...projectsViews.panel,
     Health: eitherPage(Health, projectsRebuilt.panel.Health),
+    Steps: eitherPage(Steps, projectsRebuilt.panel.Steps),
     Links: eitherPage(Links, projectsRebuilt.panel.Links),
   },
 };

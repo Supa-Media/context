@@ -1,14 +1,17 @@
 /** The rebuilt pages. The host draws each in place of its old one in `projectsViews` for whoever has the switch on. */
 import { useMemo } from "react";
 import type { AppPage, AppPlaces, FolderAppViews } from "@context/sdk/folder";
+import type { CardLifecycle } from "./logic/cardLifecycle";
 import { reposOf } from "./logic/prState";
 import { useProjectsPage } from "./logic/useProjectsPage";
 import type { ProjectFocus } from "./logic/useProjectFocus";
 import { PanelHealth } from "./PanelHealth";
 import { PanelLinks } from "./PanelLinks";
+import { PanelSteps } from "./PanelSteps";
 import { PlaceHead } from "./PlaceHead";
 import { PlacesPage } from "./PlacesPage";
 import { ProjectList, type ProjectListProps } from "./ProjectList";
+import { CardSteps } from "./StepTrack";
 
 interface ProjectsPage extends AppPage {
   readonly sheet: ProjectListProps["sheet"];
@@ -34,8 +37,9 @@ function List({ workspaceId, folder, settings, ...props }: ListProps) {
   return <ProjectList {...props} by={look.by} filter={look.filter} onState={choose} repos={repos} />;
 }
 
-// The page and place types are this app's own: the host only hands them back.
-export const projectsRebuilt: Pick<FolderAppViews, Page> & { panel: Pick<FolderAppViews["panel"], "Health" | "Links"> } = {
+// The page, place and card types are this app's own: the host only hands them back.
+export const projectsRebuilt: Pick<FolderAppViews, Page | "panel"> & { board: Pick<FolderAppViews["board"], "CardSteps"> } = {
   ...pages,
-  panel: { Health: PanelHealth, Links: PanelLinks },
+  board: { CardSteps: ({ card }) => <CardSteps lifecycle={card as CardLifecycle | null} /> },
+  panel: { Health: PanelHealth, Steps: PanelSteps, Links: PanelLinks },
 };
