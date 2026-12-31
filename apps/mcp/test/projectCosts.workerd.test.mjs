@@ -57,6 +57,8 @@ const STEPS = {
   "finish one without evidence": { read: 80, written: 0, says: /^nothing was written/ },
   // Beside a project's, to tell what Projects adds. Most of the first is a check that no name in the folder is taken.
   "a new ordinary note": { read: 8_500, written: 160, says: /^written/ },
+  // Into a folder that is there: only its own names are looked at, never the 170 projects beside it.
+  "another note in a project": { read: 560, written: 160, says: /^written/ },
   "edit an ordinary note": { read: 470, written: 80, says: /^written/ },
   "the index, built again": { read: 17_500, written: 5_500, says: /^192 projects/ },
   // Three projects past their next dated step: their owner's bot is told of each.
@@ -237,6 +239,7 @@ async function calls(real) {
     "finish a lifecycle step": fresh("projects/p4/lifecycle.csv", (etag) => save("projects/p4/lifecycle.csv", sheet("done", "active"), etag)),
     "finish one without evidence": fresh("projects/p7/lifecycle.csv", (etag) => save("projects/p7/lifecycle.csv", sheet("done", "active").replaceAll("https://example.com/run/", ""), etag)),
     "a new ordinary note": { before: () => save("notes/first.md", note("state: open")), run: () => save("notes/new.md", note("state: open")) },
+    "another note in a project": { before: () => save("projects/p8/first.md", note("state: open")), run: () => save("projects/p8/second.md", note("state: open")) },
     "edit an ordinary note": fresh(PLAIN, (etag) => save(PLAIN, note("state: closed"), etag)),
     // What "forget" in projectIndex.js does, as an upgrade that starts the index over would.
     "the index, built again": { before: async () => { for (const table of ["ws_project_index", "ws_project_dirty", "ws_project_index_state"]) await inside("/test/sql", "DELETE FROM " + table); }, run: index },
