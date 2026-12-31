@@ -166,7 +166,7 @@ export function attachLinkCalls(store, session, controlPlane, env) {
     writable: false,
     configurable: true,
   });
-  // A bot's webhook (`tools/notes/setArea.js`): saved sealed, tested or listed by the control plane, cleared as this person.
+  // A bot's webhook (`tools/notes/botSettings.js`): saved sealed, tested or listed by the control plane, cleared as this person.
   Object.defineProperty(store, "botHooks", {
     value: (request) => controlPlane.botHook(session.accessToken, session.workspaceId, request),
     enumerable: false,

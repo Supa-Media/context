@@ -111,7 +111,7 @@ import { toolEvaluateLists } from "./evaluateLists.js";
 import { toolConnectApp, toolSlackApi } from "./connectors.js";
 import { toolAppChange, toolAppRead } from "./apps.js";
 import { servedListingStore, TreeUnavailable } from "../tree/served.js";
-import { ORIENT_NARROW_LISTING_FLAG } from "../orient/area.js";
+import { ORIENT_NARROW_LISTING_FLAG } from "../orient/entries.js";
 import { ORIENT_BATCHED_READS_FLAG } from "./notes/personSeat.js";
 import { CHECK_SWEEP_BEHIND_FLAG } from "../orient/checkSweep.js";
 import { flagOn } from "../flags.js";

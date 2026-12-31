@@ -105,7 +105,7 @@ import { docAsksWatch, retireTranscriptLines } from "./workspaceStore/docAsks.js
 import { commentPings } from "./workspaceStore/commentPings.js";
 import { delegateOf, handleSees, noteOwners, propsOf, userOfHandle } from "./workspaceStore/commentReach.js";
 import { commentRoles, commentRolesOn } from "./workspaceStore/commentRoles.js";
-import { areaRoutinesWatch } from "./workspaceStore/areaRoutines.js";
+import { areaRoutinesWatch } from "./workspaceStore/routinesWatch.js";
 import { serverWatchHere } from "./workspaceStore/serverWatch.js";
 import { boardWatch } from "./workspaceStore/boardWatch.js";
 import { workspaceDecisionLedger } from "./workspaceStore/decisionLedger.js";
@@ -214,7 +214,7 @@ export class WorkspaceStore {
     let docAsks = null;
     // And whatever the apps registered here do with a save, a move or the alarm (`apps/objectApps.js`).
     const apps = objectApps(this.objectApps);
-    // And an area's routines and its bot's budget, kept here (`workspaceStore/areaRoutines.js`).
+    // And an area's routines and its bot's budget, kept here (`workspaceStore/routinesWatch.js`).
     let routines = null;
     // And rows landing in a form's answer sheet, for the owner's Tex (`workspaceStore/formRows.js`).
     let formRows = null;

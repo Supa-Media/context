@@ -2,7 +2,7 @@
 // that the org chart seats bots, and nothing hardcodes one): a note under the seat's folder goes to whoever holds it.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { areaRoutinesWatch } from "../src/workspaceStore/areaRoutines.js";
+import { areaRoutinesWatch } from "../src/workspaceStore/routinesWatch.js";
 import { botMailWatch } from "../src/workspaceStore/botMail.js";
 import mail from "../../../packages/shared/src/mail.cjs";
 import { isPositionFolder, positionHolderBot, positionRoutineOf } from "../src/workspaceStore/positionRoutines.js";

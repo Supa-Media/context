@@ -45,6 +45,19 @@ Organization is to follow. Their screens and the bots' shared one folder,
 - **Opening a note and changing its front matter is nobody's**
   (`tools/notes/noteChange.js`). Both `manage area` and a bot's own settings
   are written that way, and Bots took it from Areas' tool.
+- **`manage area` is one tool over two halves.** `tools/notes/setArea.js` only
+  hands the call on: `areaSettings.js` writes what an area keeps,
+  `botSettings.js` a bot's card and webhook. The tool's name, order and answers
+  are as they were.
+- **So is the object's routines watch.** `workspaceStore/routinesWatch.js`
+  joins Areas' clock (`areaRoutines.js`) to Bots' inbox, asks and use of the
+  week (`botWork.js`), because one alarm and one answer serve both.
+- **Areas is handed what the org chart knows.** `orient/areaOrg.js`,
+  `setArea.js` and `routinesWatch.js` name Organization for it: who sits for an
+  owner, a bot's place in the chart, positions' routines. With none handed in,
+  an area still names its owner, runs its routines and answers.
+  `areaOwners.test.mjs` fails when an Areas file imports Organization or a Bots
+  file imports Areas, and runs Areas with no Organization.
 - **Moving code between owners must not cost a request more.**
   `areaCosts.workerd.test.mjs` counts the rows each Areas request reads and
   writes, and `pnpm check` runs it for a change to any of them.

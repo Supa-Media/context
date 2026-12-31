@@ -13,7 +13,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import mail from "../../../packages/shared/src/mail.cjs";
-import { areaRoutinesWatch } from "../src/workspaceStore/areaRoutines.js";
+import { areaRoutinesWatch } from "../src/workspaceStore/routinesWatch.js";
 import { botMailWatch } from "../src/workspaceStore/botMail.js";
 import { botCheckAnswer } from "../src/orient/botCheck.js";
 import { noCard } from "./cardRead.mjs";

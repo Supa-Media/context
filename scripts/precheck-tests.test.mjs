@@ -288,7 +288,8 @@ test("selectGateway resolves the real repository's imports (setArea reaches its 
   const { tests, total } = selectGateway({ root: REPO, changed: ["apps/mcp/src/tools/notes/setArea.js"] });
   const found = tests.find((test) => test.file === "apps/mcp/test/setArea.test.mjs");
   assert.ok(found, `setArea.test.mjs not reached; reached ${tests.length} of ${total}`);
-  assert.equal(found.distance, 1);
+  // Through the workspace its suites share (`setAreaWorld.mjs`).
+  assert.equal(found.distance, 2);
   assert.ok(total > 100, `unit.list should name hundreds of files, got ${total}`);
   assert.ok(Date.now() - started < 20_000, "the real graph should build in well under 20 s");
 });

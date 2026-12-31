@@ -1,7 +1,7 @@
 /**
  * The characters and colours a bot with no picture of its own can be (Seyi, 2026-12-22), by the names an agent or a
  * person picks them by. A bot's card may say which: `character: plus sky`, or either word alone; what the card leaves
- * out comes from the bot's name. `manage area` writes the line (`apps/mcp/src/tools/notes/setArea.js`) and the app draws
+ * out comes from the bot's name. `manage area` writes the line (`apps/mcp/src/tools/notes/botSettings.js`) and the app draws
  * it (`apps/mobile/features/console/faces/botCharacter.ts`), so both read it here.
  *
  * Both lists are in the drawings' own order (`botCharacterShapes.ts`, `BOT_INKS`): add at the end, never reorder.

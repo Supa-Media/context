@@ -6,11 +6,19 @@
 
 import areaRoutines from "../../../../packages/shared/src/areaRoutines.cjs";
 import { factProps } from "../tree/facts.js";
-import { personCardHandle } from "../tools/notes/personSeat.js";
 
 const { isAssistant } = areaRoutines;
 
 const word = (value) => (typeof value === "string" ? value.trim() : "");
+
+/** The handle whose person card `path` is (`areas/people/seyi.md` → `@seyi`), or null for any other note. */
+export function personCardHandle(root, path) {
+  const prefix = `${String(root ?? "").replace(/\/+$/, "")}/people/`;
+  if (typeof path !== "string" || !path.toLowerCase().startsWith(prefix.toLowerCase())) return null;
+  const rest = path.slice(prefix.length);
+  const match = /^([a-z0-9][a-z0-9._-]{0,63})\.md$/i.exec(rest);
+  return match === null ? null : `@${match[1].toLowerCase()}`;
+}
 
 /** The person cards (`<areas>/people/<handle>.md`) among `entries`. */
 export function personCards(entries, areasRoot) {

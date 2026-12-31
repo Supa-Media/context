@@ -15,6 +15,7 @@ import folderRoles from "../../../../packages/shared/src/folderRoles.cjs";
 import { factJobs, factProps } from "../tree/facts.js";
 import { canSee } from "../privacy/engine.js";
 import { areaAnswer } from "./area.js";
+import { AREA_ORG } from "./areaOrg.js";
 import { botOfSeat } from "./areaWork.js";
 
 const { areaRoutineOf, areaRoutineWhen, mailOnlyText } = areaRoutines;
@@ -51,7 +52,7 @@ export async function routineBrief(store, scope, rules, overrides, path, noteTex
     const areasRoot = jobs?.jobs?.areas ?? areasRootFrom(path, jobs?.jobs?.tex);
     const routine = areaRoutineOf(path, areasRoot);
     if (routine === null) return "";
-    const area = await areaAnswer(store, scope, rules, overrides, routine.area);
+    const area = await areaAnswer(store, scope, rules, overrides, routine.area, { org: AREA_ORG });
     if (area.isError) return "";
     const routineProps = (await factProps(store, [path]))?.get(path)?.props?.properties ?? {};
     // The seat only when this connection may read it: a routine it can see under an about.md it can't names no bot.
