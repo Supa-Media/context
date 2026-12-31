@@ -31,11 +31,10 @@ import { identityOfPerson } from "./lib/texIdentity/identity";
 import { accessHomeOf } from "./lib/accessObjects/home";
 import { consoleWorkspaceClient } from "./lib/workspaceObjects/door";
 import { GATEWAY_SECRET_ENV_VAR } from "./lib/gatewayAuth";
-import { TEXTS_SCOPES, isPhoneNumber, keepTextsGrant, personalWorkspaceOf } from "./textLinks";
+import { TEXTS_SCOPES, isPhoneNumber, keepTextsGrant } from "./textLinks";
+import { REFRESH_MS } from "./lib/textingRefresh";
 import { textingPhoneHash } from "../../mcp/src/texts/textingPhone.js";
 
-/** A record older than this is pushed again behind the next text. */
-export const REFRESH_MS = 10 * 60 * 1000;
 const MAX_PHONES = 10;
 
 const plainRecord = v.object({
@@ -104,15 +103,20 @@ export async function objectRecord(secret: string, record: { phones: string[]; p
 type TextingObject = { access: { texting: { put: (record: unknown) => Promise<{ kept?: boolean; revoked?: number; error?: string }> } } };
 export type OpenTexting = (ctx: ActionCtx, workspaceId: Id<"workspaces">) => TextingObject | null;
 
+const PUSH_TIMEOUT_MS = 8_000;
+/** A push nobody waits for is tried until it lands: past the fifteen minutes a token it may have to end can live. */
+const PUSH_AGAIN_MS = [2_000, 10_000, 30_000, 60_000, 120_000, 240_000, 480_000];
+
 /** Push the record; `switchOn` turns texting on for a switched person once it landed. */
-export async function pushRecord(ctx: ActionCtx, workspaceId: Id<"workspaces">, switchOn: boolean, open: OpenTexting = (c, id) => consoleWorkspaceClient(c, id) as unknown as TextingObject | null): Promise<"pushed" | "skipped"> {
+export async function pushRecord(ctx: ActionCtx, workspaceId: Id<"workspaces">, switchOn: boolean, open: OpenTexting = (c, id) => consoleWorkspaceClient(c, id, { caller: "texting", timeoutMs: PUSH_TIMEOUT_MS }) as unknown as TextingObject | null): Promise<"pushed" | "skipped"> {
   const secret = process.env[GATEWAY_SECRET_ENV_VAR];
   if (!secret) return "skipped";
+  // Before the read: a push that read the record just before a pause must never land over the pause's own.
+  const at = Date.now();
   const record = await ctx.runQuery(internal.functions.textingObjects.recordFor, { workspaceId });
   if (record === null) return "skipped";
   const client = open(ctx, workspaceId);
   if (client === null) return "skipped";
-  const at = Date.now();
   const answer = await client.access.texting.put(await objectRecord(secret, record, at));
   if (answer?.kept !== true && answer?.kept !== false) throw new Error("the person object did not take the texting record");
   await ctx.runMutation(internal.functions.textingObjects.markPushed, { workspaceId, at, switchOn });
@@ -120,9 +124,19 @@ export async function pushRecord(ctx: ActionCtx, workspaceId: Id<"workspaces">, 
 }
 
 export const push = internalAction({
-  args: { workspaceId: v.id("workspaces"), switchOn: v.optional(v.boolean()) },
+  /** `attempt`: scheduled behind a change, so one that fails is tried again. Without it the caller hears of the failure. */
+  args: { workspaceId: v.id("workspaces"), switchOn: v.optional(v.boolean()), attempt: v.optional(v.number()) },
   returns: v.union(v.literal("pushed"), v.literal("skipped")),
-  handler: async (ctx, { workspaceId, switchOn }) => await pushRecord(ctx, workspaceId, switchOn === true),
+  handler: async (ctx, { workspaceId, switchOn, attempt }): Promise<"pushed" | "skipped"> => {
+    try {
+      return await pushRecord(ctx, workspaceId, switchOn === true);
+    } catch (error) {
+      const wait = attempt === undefined ? undefined : PUSH_AGAIN_MS[attempt];
+      if (wait === undefined) throw error;
+      await ctx.scheduler.runAfter(wait, internal.functions.textingObjects.push, { workspaceId, ...(switchOn === undefined ? {} : { switchOn }), attempt: attempt! + 1 });
+      return "skipped";
+    }
+  },
 });
 
 /** Every personal workspace whose person's access is in their object, a page at a time. */
@@ -171,35 +185,9 @@ export const keepOpened = internalMutation({
     if (row?.texting !== "object" || (await accessHomeOf(ctx.db, args.personalWorkspaceId, "person")) !== "object") return "unlinked";
     const status = await keepTextsGrant(ctx, args);
     if (status === "linked" && !(typeof row.textingPushedAt === "number" && Date.now() - row.textingPushedAt < REFRESH_MS)) {
-      await ctx.scheduler.runAfter(0, internal.functions.textingObjects.push, { workspaceId: args.personalWorkspaceId });
+      await ctx.scheduler.runAfter(0, internal.functions.textingObjects.push, { workspaceId: args.personalWorkspaceId, attempt: 0 });
     }
     return status;
-  },
-});
-
-/**
- * `/agent-texts/session` answered the old way for a linked phone: the personal workspace to name when its texting is
- * answered by its object, so the Worker sends it next time. A switched person reaching this means the object missed
- * (a first text, a new phone, a stale record), so its record is pushed again.
- */
-export const sessionHint = internalMutation({
-  args: { phone: v.string() },
-  returns: v.union(v.id("workspaces"), v.null()),
-  handler: async (ctx, { phone }) => {
-    if (!isPhoneNumber(phone)) return null;
-    const link = await ctx.db
-      .query("phoneLinks")
-      .withIndex("by_phone", (q) => q.eq("phone", phone))
-      .first();
-    if (link === null) return null;
-    const workspaceId = await personalWorkspaceOf(ctx, link.userId);
-    if (workspaceId === null) return null;
-    const row = await homesRow(ctx, workspaceId);
-    if (row?.texting !== "object") return null;
-    if (!(typeof row.textingPushedAt === "number" && Date.now() - row.textingPushedAt < 60_000)) {
-      await ctx.scheduler.runAfter(0, internal.functions.textingObjects.push, { workspaceId });
-    }
-    return workspaceId;
   },
 });
 

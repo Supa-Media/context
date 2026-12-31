@@ -5,7 +5,7 @@
  *
  * `askTexMail` (`noteMail.ts`) keeps a run waiting when a line reaches a person's own Tex's mailbox. The person's Tex
  * store wakes the texting Worker, which claims the owner's waiting runs here: each gets a texting session for the
- * mailbox's own person, minted exactly as their next text would mint it (`keepTextsGrantForUser`, so the same checks:
+ * mailbox's own person, opened by their object as their next text would be (`keepTextsGrantForUser`, so the same checks:
  * linked, not paused, a member who may operate), and the Worker hands it to the gateway's `/tex/mail-run`. The mail is
  * then sent from the same texting grant that joined the mailbox, so Tex answers as the "tex" it already is there.
  *
@@ -18,17 +18,23 @@
 
 import { v } from "convex/values";
 import { internalMutation } from "./lib/rowWatch/mutations";
-import { keepTextsGrantForUser, TEXTS_GRANT_TTL_MS } from "./textLinks";
+import { keepTextsGrantForUser } from "./textLinks";
 import { mintSeatRunToken } from "./lib/controlPlane/seatRunGrants";
 
 /** The most runs one claim hands out. */
 export const MAX_CLAIMED_TEX_MAIL_RUNS = 3;
 
+/** A claimed run's `token` when it runs under the person's own session. */
+export const OWN_SESSION = -1;
+
 export const claimTexMailRuns = internalMutation({
   args: {
     ownerWorkspaceId: v.string(),
     runIds: v.array(v.string()),
+    /** One for each seat run. */
     tokens: v.array(v.object({ hashedAccessToken: v.string(), hashedRefreshToken: v.string() })),
+    /** The person's own session, already open in their object (`lib/accessHandOff/textsMint.ts` `textsAhead`), for every other run. */
+    own: v.optional(v.object({ hashedAccessToken: v.string(), hashedRefreshToken: v.string(), expiresAt: v.number() })),
   },
   returns: v.array(
     v.object({ token: v.number(), runId: v.string(), workspaceId: v.id("workspaces"), path: v.string(), mailboxId: v.string() }),
@@ -42,6 +48,7 @@ export const claimTexMailRuns = internalMutation({
       .withIndex("by_owner_status", (q) => q.eq("ownerWorkspaceId", owner).eq("status", "due"))
       .take(room);
     const out: Array<{ token: number; runId: string; workspaceId: typeof due[number]["workspaceId"]; path: string; mailboxId: string }> = [];
+    let linked: "linked" | "unlinked" | null = null;
     for (const run of due) {
       const index = out.length;
       const token = args.tokens[index]!;
@@ -55,15 +62,10 @@ export const claimTexMailRuns = internalMutation({
         }
         continue;
       }
-      const linked = await keepTextsGrantForUser(ctx, run.userId, {
-        hashedAccessToken: token.hashedAccessToken,
-        hashedRefreshToken: token.hashedRefreshToken,
-        expiresAt: Date.now() + TEXTS_GRANT_TTL_MS,
-        personalWorkspaceId: owner,
-        via: "mail",
-      });
+      if (args.own === undefined) continue;
+      linked ??= await keepTextsGrantForUser(ctx, run.userId, { ...args.own, personalWorkspaceId: owner, via: "mail" });
       if (linked !== "linked") continue;
-      out.push({ token: index, runId: args.runIds[index]!, workspaceId: run.workspaceId, path: run.path, mailboxId: run.mailboxId });
+      out.push({ token: OWN_SESSION, runId: args.runIds[index]!, workspaceId: run.workspaceId, path: run.path, mailboxId: run.mailboxId });
     }
     return out;
   },

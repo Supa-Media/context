@@ -17,7 +17,8 @@ import { refreshTexting } from "./textingRefresh";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { consumeRateLimit } from "./rateLimit";
-import { applyInstructionsChange, type InstructionsChange, type SpeaksUp, type TexUpdates } from "./texInstructions";
+import { v } from "convex/values";
+import { applyInstructionsChange, texUpdatesValidator, type InstructionsChange, type SpeaksUp, type TexUpdates } from "./texInstructions";
 
 /** Generous for someone trying every option, small for a client stuck in a loop. */
 export const TEX_STYLE_WRITES_PER_HOUR = 120;
@@ -103,6 +104,9 @@ export async function personRow(ctx: { db: QueryCtx["db"] }, userId: Id<"users">
 }
 
 /** Only what is set: an empty object is no instructions and normal updates. */
+/** What `settingsOf` answers. */
+export const textSettingsValidator = v.object({ instructions: v.optional(v.string()), updates: v.optional(texUpdatesValidator) });
+
 export function settingsOf(kept: { instructions?: string; updates?: TexUpdates }): Settings {
   return { ...(kept.instructions ? { instructions: kept.instructions } : {}), ...(kept.updates ? { updates: kept.updates } : {}) };
 }
