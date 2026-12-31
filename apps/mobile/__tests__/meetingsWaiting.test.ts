@@ -34,6 +34,8 @@ const place = (one: MeetingRecord) => {
 describe("saving keeps running", () => {
   test.each([
     ["while a meeting records", record({ state: "recording" })],
+    ["while a meeting records, though a save of it was refused", record({ state: "recording" }, refused("forbidden"))],
+    ["while late words are owed, whatever was typed after the end", record({ state: "complete", ...note, notes: "one more thing" })],
     ["while it is paused, though everything so far was sent", record({ state: "paused" }, sent)],
     ["while the note is being finished", record({ state: "finalizing" })],
     ["when the server took the ending and hasn't named the note", record({ state: "finalizing" }, sent)],
@@ -50,6 +52,7 @@ describe("saving may stop, and the meeting is named for the person", () => {
     ["one that ran out of tries", record({ state: "finalizing" }, refused("RETRIES_EXHAUSTED"))],
     ["one that failed", record({ state: "failed" })],
     ["words the finished note was left without", record({ state: "complete", ...note }, { ...sent, leftOver: ["s1"] })],
+    ["late words that were refused, with notes typed after the end", record({ state: "complete", ...note, notes: "one more thing" }, refused("forbidden"))],
     ["late words that were refused", record({ state: "complete", ...note }, refused("forbidden"))],
   ])("%s can be tried again", (_name, one) => expect(place(one)).toBe("stuck"));
 

@@ -32,10 +32,11 @@ function placeOf(record: MeetingRecord): keyof MeetingsWaiting | null {
   if (record.discarding || isLive(session.state)) return "working";
   if (meetingNeedsAttention(record)) return "stuck";
   if (session.state === "complete") {
-    if (record.leftOver !== undefined || notesOnlyOnDevice(record)) return "onlyHere";
+    if (record.leftOver !== undefined) return "onlyHere";
     const held = new Set(acked.segmentIds);
-    if (session.transcript.every(({ id }) => held.has(id))) return null;
-    return record.rejection === undefined ? "working" : "stuck";
+    // Words still to be sent come before notes that can't be: those are named once the words are in.
+    if (session.transcript.some(({ id }) => !held.has(id))) return record.rejection === undefined ? "working" : "stuck";
+    return notesOnlyOnDevice(record) ? "onlyHere" : null;
   }
   if (session.state === "empty") return null;
   // Refused with nothing to try again: only a meeting that captured nothing is, and it holds nothing to lose.

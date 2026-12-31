@@ -182,7 +182,7 @@ const NOTHING_CAPTURED = "NOTHING_CAPTURED";
  */
 export function rejectionNotice(rejection: { code: string; message: string }): string {
   if (rejection.code === ERRORS.forbidden) {
-    return "This computer can't save to your workspace any more. Connect it again in Settings.";
+    return "This device can't save to your workspace any more. Connect it again in Settings.";
   }
   if (rejection.code === ERRORS.conflict) {
     return "Something else changed this meeting while it was being written. Try again.";
