@@ -146,6 +146,9 @@ An app never holds the object or its database. `start` gets what
   helpers already bound: asks and their log, seats, numbers nobody is given
   twice, whether an app is on. Those write tables every app shares, and
   remember by the handle they were given.
+- **What it may set off:** a message to a bot or a bot started now, a row in a
+  bot's queue (`inbox`), and its own timed jobs (`arm`). It also gets the
+  Worker's settings (`env`), whole.
 - What `start` returns is handed back to the app's jobs and calls, so an app
   keeps nothing on the object.
 
