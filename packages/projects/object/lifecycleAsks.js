@@ -47,6 +47,7 @@
  * when it is set to anything else. A parked step is not closed: it does not count toward done.
  */
 
+import { isNotePath } from "../../shared/src/fileKinds.cjs";
 import { askOf, stepRouting } from "./stepRouting.js";
 import { saidOf, stepsAnswered } from "./stepsAnswered.js";
 import { sheetsRead } from "./sheetsRead.js";
@@ -278,7 +279,7 @@ export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned 
     request: answered.request,
     /** A note was saved that may be a whole project, `x.md`: its sheet, `x.lifecycle.csv`, is read for what it says now. */
     noteSaved(path) {
-      const noteId = on() && path.endsWith(".md") ? rows.byPath?.(`${path.slice(0, -"md".length)}${LIFECYCLE_FILE}`)?.noteId : null;
+      const noteId = on() && isNotePath(path) ? rows.byPath?.(`${path.slice(0, -"md".length)}${LIFECYCLE_FILE}`)?.noteId : null;
       if (!noteId) return;
       stepsHere.changed(noteId);
       taken.add(noteId);
