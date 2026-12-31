@@ -22,15 +22,15 @@
  * What it keeps: paths, times and mail names. Never a note's words.
  */
 
-import botFolders from "../../../../packages/shared/src/botFolders.cjs";
-import { deadLetterOwnerOf, delegateOfPrincipal, principalOf } from "./principals.js";
+import botFolders from "../../../../../packages/shared/src/botFolders.cjs";
+import { deadLetterOwnerOf, delegateOfPrincipal, principalOf } from "../../workspaceStore/principals.js";
 import { PROJECT_SAVES, PROJECT_ZONE, isResting, ownerWords, parseDue, projectSteps, stalledStep } from "./projectSteps.js";
 import { actingHolder, assigneeOf, holderOf, isFinished, isPutOff, lookAgainLater, ownedProjects, partIn } from "./ownedProjects.js";
-import { appsOff } from "./appsOff.js";
+import { appsOff } from "../../workspaceStore/appsOff.js";
 import { roomNow } from "./projectRoom.js";
 import { projectsOff } from "./projectsOff.js";
 import { projectRowsCheck } from "./projectRowsCheck.js";
-import areaBots from "../../../../packages/shared/src/areaBots.cjs";
+import areaBots from "../../../../../packages/shared/src/areaBots.cjs";
 
 const { cardMailName } = botFolders;
 const { mailJoinName } = areaBots;

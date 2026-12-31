@@ -34,14 +34,13 @@
  *     due field, since a timeline or lifecycle deadline may belong to another step.
  */
 
-import { isFinished } from "../lists/finishedStatus.js";
-import { foldStatus } from "../lists/statuses.js";
-import { namesIn } from "./lineNames.js";
-import { shortWords } from "./shortWords.js";
+import { isFinished } from "../../lists/finishedStatus.js";
+import { foldStatus } from "../../lists/statuses.js";
+import { namesIn } from "../../workspaceStore/lineNames.js";
+import { shortWords } from "../../workspaceStore/shortWords.js";
+import { HELD_UNTIL } from "../../orient/heldWork.js";
 import { PROJECT_ZONE, isResting, nextStepAfter, parseDue, projectSteps } from "./projectSteps.js";
 
-/** What a project somebody else holds waits for: its end, or its coming back from a person who answered or a manager. */
-export const HELD_UNTIL = "the assignee finishes it or gives it back";
 /** Projects one check-in lists at most. */
 export const MAX_OWNED = 40;
 

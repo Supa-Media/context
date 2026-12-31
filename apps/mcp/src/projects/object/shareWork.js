@@ -21,10 +21,10 @@
  * handoffs and the hourly look. What it keeps: note paths, bot names, priorities and times. Never a word of a note.
  */
 
-import botRunner from "../../../../packages/shared/src/botRunner.cjs";
-import { propsOf } from "./commentReach.js";
+import botRunner from "../../../../../packages/shared/src/botRunner.cjs";
+import { propsOf } from "../../workspaceStore/commentReach.js";
 import { LIMIT_MS } from "./projectLimits.js";
-import { movable, notFree, runnerStatus, workTasksNow, workWakeOn } from "./workWake.js";
+import { movable, notFree, runnerStatus, workTasksNow, workWakeOn } from "../../workspaceStore/workWake.js";
 
 const { runSettings } = botRunner;
 

@@ -11,7 +11,7 @@ import { test } from "node:test";
 
 import { appAsks } from "../src/apps/bindings/asks.js";
 import { objectAsks } from "../src/apps/objectAsks.js";
-import { projectAsks } from "../src/workspaceStore/projectAsks.js";
+import { projectAsks } from "../src/projects/object/projectAsks.js";
 
 const meetings = { id: "meetings", threads: { rsvp: { says: ({ props }) => ({ request: `Come to ${props().title}?`, expects: "response" }) }, "minutes:": { kept: true } } };
 const KEYS = ["assignee", "finished", "lifecycle:brief", "minutes:1", "lifecycle", "assignee:x", "cabc", "role", null];

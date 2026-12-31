@@ -1,9 +1,9 @@
 import { checkProjectSave, prepareProjectSave } from "../../../../packages/projects/save.js";
 import { phase } from "../mcp/phase.js";
-import { recordLifecycleActivity } from "../workspaceStore/lifecycleActivity.js";
+import { recordLifecycleActivity } from "./object/lifecycleActivity.js";
 import { inboxRules } from "../../../../packages/projects/rules/inbox.js";
-import { projectOfLifecycle } from "../workspaceStore/lifecycleAsks.js";
-import { assigneeOf, isFinished } from "../workspaceStore/ownedProjects.js";
+import { projectOfLifecycle } from "./object/lifecycleAsks.js";
+import { assigneeOf, isFinished } from "./object/ownedProjects.js";
 import { unreachedNames } from "./assigneeInbox.js";
 import { keepLifecycleComments, lifecycleEvidenceProblem, newProjectFields, newProjectLines } from "./lifecycleOnCreate.js";
 import { projectIdForWrite } from "./projectIds.js";

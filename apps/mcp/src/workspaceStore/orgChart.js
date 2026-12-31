@@ -24,6 +24,9 @@ import { botCardsSaved } from "./botCards.js";
 import { areasFromTables, orgSeats, orgStale, prepareOrgTables } from "./orgTables.js";
 import { orgRowsCheck } from "./orgRowsCheck.js";
 
+/** One of the seats, by its id or a name it had. */
+export { positionByIdOrAlias } from "../organization/positionIds.js";
+
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 const POSITIONS_ROOT = "organization/positions/";
 /** Paths one facts ask names (`facts.js` `PROPS_ASK_PATHS`). */

@@ -5,8 +5,8 @@
  * nobody marked and answers with the live notes; this file says what a project is and what its row holds.
  */
 
-import { isProjectId, PROJECT_ID_KEY } from "../projects/projectPaths.js";
-import { hasTable } from "./hasTable.js";
+import { isProjectId, PROJECT_ID_KEY } from "../projectPaths.js";
+import { hasTable } from "../../workspaceStore/hasTable.js";
 import { COLUMN_TYPES, filledAt, projectColumns, stoodAt } from "./projectColumns.js";
 import { FRONT_NOTES, LIFECYCLE_FILE, lifecycleCandidatesOf } from "./projectSheets.js";
 import { PROJECT_SAVES } from "./projectSteps.js";

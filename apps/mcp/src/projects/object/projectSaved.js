@@ -5,7 +5,7 @@
  * path, and never stops the save.
  */
 
-import { propsOf } from "./commentReach.js";
+import { propsOf } from "../../workspaceStore/commentReach.js";
 
 function holderSaved(store, path, noteId, { written, hand = null }) {
   try {

@@ -1,5 +1,5 @@
 /**
- * A check-in's lifecycle sweep (`workspaceStore/lifecycleAsks.js`). The workspace object keeps lifecycle steps in the
+ * A check-in's lifecycle sweep (`projects/object/lifecycleAsks.js`). The workspace object keeps lifecycle steps in the
  * bots' inboxes, but a sheet's bytes live in the files bucket, which it cannot read: every sheet save hands its text
  * over (`ws.form.saved`), and this hands over the rest. Before a bot's check-in reads its queue, the object names the
  * lifecycle sheets this connection may open whose newest save it has not read (never read, as at launch, or a
@@ -25,7 +25,7 @@ export const CHECK_SWEEP_BEHIND_FLAG = "mcp.check-sweep-behind";
 
 /**
  * A sheet's text as stored, with the etag it was read at (the project index keeps its steps only at that version,
- * `workspaceStore/projectSheets.js`), or `null` where it cannot be read now (it is left for the next sweep).
+ * `projects/object/projectSheets.js`), or `null` where it cannot be read now (it is left for the next sweep).
  */
 async function sheetText(store, path) {
   // Timed as `phase:sweep_sheet_read`, so a trace names this read apart from the other `ws.collab.read` callers (SUPA-322).
