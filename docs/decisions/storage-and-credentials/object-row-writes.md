@@ -533,7 +533,8 @@ off closes the note without a reconnect.
 - **An address that belongs to a member is saved as the member**, so the grant is known without another lookup. The control
   plane says so to an owner only, and only for members, so it never tells whether a stranger has an account.
 - **Being named decides who edits.** On a note held to named people, the app's saves and live typing ask for the `!edit`
-  name, not the role: an editor named to view can't change it, and a member named to edit can (`privacy/noteEdit.js`).
+  name, not the role: an editor named to view can't change it, and a member named to edit can (`privacy/noteEdit.js`). A save
+  through Convex asks the same (`lib/fileOps/mayChange.ts`).
   Putting it in the trash asks the same, in the object. The app itself still offers an editor only to owners and editors.
 - **The object's answer replaces the copied names.** A member's session drops any row name it brought once the object can
   say which it holds, so a change from edit to view, or being taken off, counts at once. An owner's are only added to.

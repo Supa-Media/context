@@ -70,7 +70,7 @@ test("the control plane and a person's own object list the same workspaces, fiel
   const rows = listed(fromConvex);
   expect(rows).toHaveLength(4);
   const names = rows.find((row) => row.workspaceId === team)?.grantedNames;
-  expect(names).toEqual(expect.arrayContaining(["alice-before", "crew", "#abcdefgh12345678!edit"]));
+  expect(names).toEqual(expect.arrayContaining(["alice-before", "crew"]));
   expect(listed(fromObject)).toEqual(rows);
 
   // A field nobody here has would be equal by being absent from both.

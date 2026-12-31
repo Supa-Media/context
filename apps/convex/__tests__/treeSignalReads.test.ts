@@ -238,11 +238,12 @@ describe("treeSignal answers as before", () => {
       await compare(w.t, w.ws, people, `newest ${newest}`);
     }
 
-    // The cases are the ones claimed: the owner reads `private`, the names reach their holders, refusals are null.
+    // The cases are the ones claimed: the owner reads `private`, a group's and a handle's names reach their holders,
+    // refusals are null. A row's own names are its object's to give, so Bob is told what the team is.
     await stamp(w.t, w.ws, { private: 9_000, team: 9_001, [`@${LEADS}`]: 9_002, [`@${CAROL}`]: 9_003, [w.planToken]: 9_004, [READS_AS_GUEST]: 9_005 });
     const last = await compare(w.t, w.ws, people, "distinct");
     expect(last).toEqual({
-      owner: 9_000, editor: 9_001, alice: 9_002, bob: 9_004, carol: 9_003, nina: 9_001, dan: null, stranger: null, nobody: null,
+      owner: 9_000, editor: 9_001, alice: 9_002, bob: 9_001, carol: 9_003, nina: 9_001, dan: null, stranger: null, nobody: null,
     });
     // A context that does not exist answers null, for the owner of another one as for anybody.
     for (const userId of [w.owner, w.alice, null]) {

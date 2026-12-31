@@ -21,6 +21,7 @@ import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { hashToken } from "../functions/lib/crypto";
 import { setAccessRow, type GranteeInput } from "../functions/lib/nodes/setAccess";
+import { rowNamesHeld } from "./rowNames.helpers";
 import { memoryS3, type MemoryS3 } from "./storeStub.helpers";
 import {
   addMember,
@@ -147,11 +148,14 @@ export async function migrate(w: PinnedWorld, pageSize?: number): Promise<void> 
 
 /** What `authorizeFileAccess` hands every console read for this person in the pinned workspace. */
 export async function clearanceOf(w: PinnedWorld, userId: Id<"users">) {
-  return await w.t.query(internal.functions.files.authorizeFileAccess, {
+  const access = await w.t.query(internal.functions.files.authorizeFileAccess, {
     actorUserId: userId,
     workspaceId: w.pinned,
     minimum: "member",
   });
+  // With what the rows give a member, as `fileAccessOf` adds it.
+  const held = await w.t.run(async (ctx) => await rowNamesHeld(ctx as never, w.pinned, userId));
+  return { ...access, grantedNames: [...access.grantedNames, ...held] };
 }
 
 /** Which of the world's notes a clearance reaches, through the bucket's own read path. */
