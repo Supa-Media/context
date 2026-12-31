@@ -26,7 +26,7 @@ function world(props) {
   const now = () => w.clock;
   const isBot = (name) => BOTS.includes(name);
   const facts = { props: () => ({ props: [{ path: PATH, props: JSON.stringify({ properties: w.props }) }] }) };
-  const holders = projectHolders(appDb(sql), { facts, projectsRoot: () => "projects", nameOf: (name) => (isBot(name) ? name : null), now });
+  const holders = projectHolders(appDb(sql), { props: () => w.props, projectsRoot: () => "projects", nameOf: (name) => (isBot(name) ? name : null), now });
   const soon = (bot) => w.soon.push(bot);
   const limits = projectLimits(appDb(sql), {
     held: () => (w.props.status === "finished" ? [] : [{ noteId: "n1", path: PATH, holder: w.props.assignee }]),
@@ -37,7 +37,7 @@ function world(props) {
     pathOf: () => PATH, askerOf: (owner) => (isBot(owner) ? owner : owner ? `@${owner}` : null),
     accountOf: (handle) => (handle === "@nora" ? "acct-nora" : null), soon, now,
   });
-  const store = { facts, soon, projectHandoff: true, projectHolders: holders, projectLimits: limits, projectFinished: finished, rows: { byNoteId: () => ({ path: PATH }) }, lifecycleAsks: { treeChanged() {} } };
+  const store = { props: () => w.props, soon, projectHandoff: true, projectHolders: holders, projectLimits: limits, projectFinished: finished, rows: { byNoteId: () => ({ path: PATH }) }, lifecycleAsks: { treeChanged() {} } };
   const save = (change, by) => {
     w.clock += 1000;
     Object.assign(w.props, change);

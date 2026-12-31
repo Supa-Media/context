@@ -14,8 +14,6 @@
 
 import areaBots from "../../../../../packages/shared/src/areaBots.cjs";
 import { DEFAULT_PROJECT_ROOTS, projectPlace } from "../projectPaths.js";
-import { propsOf } from "../../workspaceStore/commentReach.js";
-import { obligationId } from "../../workspaceStore/obligations.js";
 import { assigneeOf, isFinished } from "../../../../../packages/projects/rules/ownedProjects.js";
 
 const { mailJoinName } = areaBots;
@@ -25,18 +23,17 @@ const SCHEMA = ["CREATE TABLE IF NOT EXISTS ws_project_holders (note_id TEXT PRI
 const PASSED_BY = "ALTER TABLE ws_project_holders ADD COLUMN passed_by TEXT";
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 
-/** The obligation id of `holder` holding the project whose `about.md` is `noteId`. */
-export const holderObligation = (noteId, holder) => obligationId("project_assignee", noteId, "assignee", holder);
-
 /**
- * `{since(noteId), holder(noteId), passedBy(noteId), saved(path, noteId)}` over the object's SQL. `facts` gives a note's front matter, `projectsRoot()` the workspace's
+ * `{since(noteId), holder(noteId), passedBy(noteId), saved(path, noteId)}` over the object's SQL. `props(path)` gives a note's front matter, `projectsRoot()` the workspace's
  * own projects folder, and `nameOf(name)` the mail name a holder's name reaches (a bot's), else its folded name.
  *
  * @param {any} db
- * @param {{facts: any, projectsRoot?: () => string | null, nameOf?: (name: string) => string | null, now?: () => number}} deps
+ * @param {{props: (path: string) => any, projectsRoot?: () => string | null, nameOf?: (name: string) => string | null, now?: () => number}} deps
  */
-export function projectHolders(db, { facts, projectsRoot = () => null, nameOf = () => null, now = Date.now }) {
+export function projectHolders(db, { props: propsAt, projectsRoot = () => null, nameOf = () => null, now = Date.now }) {
   let ready = false;
+  /** The id of `holder` holding the project whose `about.md` is `noteId`. */
+  const holderObligation = (noteId, holder) => db.askId("project_assignee", noteId, "assignee", holder);
   const log = db.askLog({ now });
   const roots = () => {
     const root = projectsRoot();
@@ -74,7 +71,7 @@ export function projectHolders(db, { facts, projectsRoot = () => null, nameOf = 
       const place = projectPlace(path, roots());
       if (place?.kind !== "folder" || !path.toLowerCase().endsWith("/about.md")) return null;
       prepare();
-      const props = propsOf(facts, path);
+      const props = propsAt(path);
       if (props === null) return null;
       const at = now();
       const finished = isFinished(props.status);

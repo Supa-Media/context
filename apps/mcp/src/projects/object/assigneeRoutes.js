@@ -17,13 +17,13 @@
  * What it keeps: per note, the assignee name, the assistant and the time. Never the words of the note.
  */
 
-import { areaOfMailNote } from "../../workspaceStore/botMail.js";
-import { ROLE_MAIL_DUE_MS } from "../../workspaceStore/obligations.js";
 import { assigneeOf } from "../../../../../packages/projects/rules/ownedProjects.js";
 
 const PROJECT_NOTE = /^(?:.+\/)?projects\/.+\/about\.md$/;
 const NOTE_KEY = /^notes\/([A-Za-z0-9-]{1,128})\.md$/;
 const THREAD = "assignee";
+/** How long a person's assistant has to answer for them, as mail to a role has. */
+const ANSWER_MS = 24 * 60 * 60 * 1000;
 const POWER = "assignee";
 const SCHEMA = ["CREATE TABLE IF NOT EXISTS ws_assignee_routes (note_id TEXT PRIMARY KEY, assignee TEXT NOT NULL, bot TEXT NOT NULL, at INTEGER NOT NULL)"];
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
@@ -64,10 +64,10 @@ export function assigneeLine(text) {
 
 /**
  * @param {any} db
- * @param {{rows: any, noteText: (noteId: string) => string | null, inbox: () => any, isBot: (name: string) => boolean, delegateOf: (handle: string) => string | null, personOf?: (name: string) => string | null,
+ * @param {{rows: any, noteText: (noteId: string) => string | null, isMail: (path: string) => boolean, inbox: () => any, isBot: (name: string) => boolean, delegateOf: (handle: string) => string | null, personOf?: (name: string) => string | null,
  *   enabled?: () => boolean, orgCore?: () => boolean, defer?: (work: () => void) => void, now?: () => number}} deps
  */
-export function assigneeRoutesWatch(db, { rows, noteText, inbox, isBot, delegateOf, personOf = () => null, enabled = () => true, orgCore = () => false, defer = (work) => queueMicrotask(work), now = Date.now }) {
+export function assigneeRoutesWatch(db, { rows, noteText, isMail, inbox, isBot, delegateOf, personOf = () => null, enabled = () => true, orgCore = () => false, defer = (work) => queueMicrotask(work), now = Date.now }) {
   for (const statement of SCHEMA) db.exec(statement);
   const owed = db.asks();
   const pending = new Map();
@@ -81,7 +81,7 @@ export function assigneeRoutesWatch(db, { rows, noteText, inbox, isBot, delegate
       return;
     }
     born.delete(noteId);
-    if (!PROJECT_NOTE.test(row.path) || areaOfMailNote(row.path) !== null) return;
+    if (!PROJECT_NOTE.test(row.path) || isMail(row.path)) return;
     const text = noteText(noteId);
     if (text === null) return;
     const at = now();
@@ -105,7 +105,7 @@ export function assigneeRoutesWatch(db, { rows, noteText, inbox, isBot, delegate
     if (bot === null || quiet || !enabled()) return;
     // Direct recipients and people assisted by Tex have no dedicated bot queue.
     if (bot === "tex") return void owed.open({ source: "comment", noteId, thread: THREAD, owedBy: `@${handle}`, at });
-    const due = at + ROLE_MAIL_DUE_MS;
+    const due = at + ANSWER_MS;
     if (orgCore()) owed.open({ source: "comment", noteId, thread: THREAD, position: null, owedBy: `@${handle}`, handledBy: bot, power: POWER, via: "assistant", at, due });
     inbox()?.add?.({ bot, noteId, note: row.path, kind: "doc", at, ask: true, addressed: "one", threadKey: THREAD, due });
   }

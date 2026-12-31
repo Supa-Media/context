@@ -6,6 +6,7 @@
 // the first test; `lifecycleAsks.js` without `INDEXED BY ws_rows_sheets` walks the live files and fails the second.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { objectPeople } from "../src/apps/objectPeople.js";
 import { appDb } from "../src/apps/objectDb.js";
 import { lifecycleAsksWatch } from "../src/projects/object/lifecycleAsks.js";
 import { projectSheets } from "../src/projects/object/projectSheets.js";
@@ -31,7 +32,7 @@ function world() {
   const asked = [];
   const seen = { exec: (query, ...binds) => (asked.push(query), sql.exec(query, ...binds)) };
   const facts = { props: () => ({ props: [] }) };
-  const asks = lifecycleAsksWatch(appDb(seen), { rows, facts, inbox: () => null, bots: () => null, areasRoot: () => "areas", projectsRoot: () => "projects" });
+  const asks = lifecycleAsksWatch(appDb(seen), { rows, ...objectPeople({ facts, rows }), inbox: () => null, bots: () => null, areasRoot: () => "areas", projectsRoot: () => "projects" });
   return { sql, asked, asks, sheets: projectSheets({ db: appDb(seen) }) };
 }
 const every = (sql, more) => sql.exec(`SELECT path FROM ws_rows WHERE gone = 0 AND kind = 'file' AND (path LIKE '%/lifecycle.csv' OR path LIKE '%.lifecycle.csv'${more}) ORDER BY path`).toArray().map(({ path }) => path);

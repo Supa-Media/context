@@ -14,8 +14,8 @@ import { hasTable } from "../workspaceStore/hasTable.js";
 import { handlesKept } from "../workspaceStore/mailRows/sameChat.js";
 import { fourMessagesHere } from "../workspaceStore/mailRows/switch.js";
 import { obligationLog } from "../workspaceStore/obligationLog.js";
-import { obligations } from "../workspaceStore/obligations.js";
-import { seatActorAt, seatsFromNotes } from "../workspaceStore/orgChart.js";
+import { obligationId, obligations } from "../workspaceStore/obligations.js";
+import { positionByIdOrAlias, seatActorAt, seatsFromNotes } from "../workspaceStore/orgChart.js";
 
 const made = new WeakMap();
 
@@ -29,6 +29,8 @@ export function appDb(sql) {
     has: (table) => hasTable(sql, table),
     /** What people and bots are asked, and its log (`workspaceStore/obligations.js`, `obligationLog.js`). */
     asks: () => obligations(sql),
+    /** The id one ask of `owedBy` has there, before or after it is open. */
+    askId: obligationId,
     askLog: (options) => obligationLog(sql, options),
     /** An ask nobody took, told to the manager above (`workspaceStore/darkRelay.js`). */
     relay: (options) => darkRelay(sql, options),
@@ -40,8 +42,9 @@ export function appDb(sql) {
     /** Numbers nobody is given twice, and an app's own marks beside them (`workspaceStore/atomicCounters.js`). */
     counters: () => atomicCounters(sql),
     ...counterMarks(sql),
-    /** The org chart's seats, and who holds the one a note describes. */
+    /** The org chart's seats, the one of `seats` an id or an older name says, and who holds the one a note describes. */
     seats: () => seatsFromNotes(sql),
+    seatNamed: positionByIdOrAlias,
     seatActor: (note) => seatActorAt(sql, note),
     /** The people here by handle, and whether the four kinds of message are on. */
     people: () => handlesKept(sql),
