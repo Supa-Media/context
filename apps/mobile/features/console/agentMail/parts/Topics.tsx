@@ -20,8 +20,9 @@ import { useSteady } from "../data/useSteady";
 import { AskLine } from "./AskRow";
 import { Loading } from "../../../design/components/Loading";
 import { DidNotLoad, Head, listInset } from "./Bits";
-import { WhenBox } from "./LaterMenu";
+import { REMIND, WhenBox } from "./LaterMenu";
 import { PICKED_KEYS } from "./AskFoot";
+import { focusFromKeyboard } from "../../../design/focusModality";
 import { keepFocus } from "./keepFocus";
 import { useMailLook } from "./look";
 import { MailRow } from "./MailRow";
@@ -123,6 +124,8 @@ export function TopicRows({
   /** The topics a time is being picked for, and whether they are the picked ones. */
   const [when, setWhen] = useState<{ threads: readonly string[]; bar: boolean } | null>(null);
   const put = (which: readonly string[], until: number | null) => {
+    // Its row stays, while the box or the bar this was pressed in goes.
+    if (focusFromKeyboard()) keepFocus(`agent-mail-later-${which[0]}`, `agent-mail-topic-${which[0]}`);
     setWhen(null);
     onAside(which, until);
   };
@@ -142,9 +145,13 @@ export function TopicRows({
     onPut: (until: number | null) => put(which, until),
     onWhen: () => setWhen({ threads: which, bar }),
   });
+  const notNow = ({ threads: [first], bar }: NonNullable<typeof when>) => {
+    keepFocus(...(bar ? ["agent-mail-topics-later"] : [`agent-mail-later-${first}`]), `agent-mail-topic-${first}`);
+    setWhen(null);
+  };
   const whenBox = (which: readonly string[]) => (
     <View style={styles.when}>
-      <WhenBox lead={false} back={which.length === 1 ? backAt(which[0]!) : null} clock={clock} onPick={(until) => put(which, until)} onNotNow={() => setWhen(null)} />
+      <WhenBox lead={false} go={REMIND} back={which.length === 1 ? backAt(which[0]!) : null} clock={clock} onPick={(until) => put(which, until)} onNotNow={() => notNow(when!)} />
     </View>
   );
   const unread = async (which: readonly string[]) => {

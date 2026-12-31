@@ -25,8 +25,11 @@ export function TimeField({ value, min, label, onChange, onEscape, onSubmit }: {
       onFocus={() => setFocused(true)}
       onBlur={() => setFocused(false)}
       onKeyDown={(event) => {
-        if (event.key === "Escape") onEscape();
-        else if (event.key === "Enter") onSubmit();
+        if (event.key === "Escape") {
+          // It closes this box alone: the page's own Escape leaves one that was handled (`data/useEscape.ts`).
+          event.preventDefault();
+          onEscape();
+        } else if (event.key === "Enter") onSubmit();
       }}
       data-testid="agent-mail-ask-when"
       style={{

@@ -15,7 +15,8 @@ import { usePhoneShell } from "../../phoneShell/PhoneShellContext";
 import { CapsuleKey } from "../../phoneShell/PhoneKeys";
 import { useMailLook } from "./look";
 import { HandOver, type HandedOver } from "./HandOver";
-import { laterItems, untilOf, WhenBox, type LaterItem } from "./LaterMenu";
+import { keepFocus } from "./keepFocus";
+import { laterItems, REMIND, untilOf, WhenBox, type LaterItem } from "./LaterMenu";
 
 type Item = "hand" | "later" | "archive" | "unread" | "mute" | LaterItem;
 
@@ -46,6 +47,10 @@ export function TopicMenu({ topic, api, me, inIt, yours, later, archived, onArch
   const [menu, setMenu] = useState<Anchor | null>(null);
   const [hand, setHand] = useState<Anchor | null>(null);
   const [when, setWhen] = useState<Anchor | null>(null);
+  const shutWhen = () => {
+    keepFocus("agent-mail-topic-more");
+    setWhen(null);
+  };
   const items = (): MenuItem<Item>[] => [
     ...(onHand === null ? [] : [{ id: "hand" as const, label: "Hand to someone", leading: <Icon name="share" size={16} />, testID: "agent-mail-topic-hand" }]),
     ...(later === null ? [] : [{ id: "later" as const, label: "Remind me later", leading: <Icon name="clock" size={16} />, items: laterItems(later.back !== null, later.now()), testID: "agent-mail-topic-later" }]),
@@ -76,9 +81,9 @@ export function TopicMenu({ topic, api, me, inIt, yours, later, archived, onArch
       )}
       {hand === null || onHand === null ? null : <HandOver api={api} me={me} inIt={inIt} yours={yours} anchor={hand} onHand={onHand} onLate={onLate} onDismiss={() => setHand(null)} />}
       {when === null || later === null ? null : (
-        <Popover name="Remind me later" anchor={{ x: when.x, y: when.y, bottom: when.y + (when.height ?? 0), button: { x: when.x, y: when.y, width: when.width ?? 0, height: when.height ?? 0 } }} width={300} maxHeight={320} onDismiss={() => setWhen(null)} testID="agent-mail-topic-when">
+        <Popover name="Remind me later" anchor={{ x: when.x, y: when.y, bottom: when.y + (when.height ?? 0), button: { x: when.x, y: when.y, width: when.width ?? 0, height: when.height ?? 0 } }} width={300} maxHeight={320} onDismiss={shutWhen} testID="agent-mail-topic-when">
           <View style={{ padding: space.x3, gap: space.x2 }}>
-            <WhenBox back={later.back} clock={later.now} onPick={(until) => (setWhen(null), later.onPut(until))} onNotNow={() => setWhen(null)} />
+            <WhenBox back={later.back} go={REMIND} clock={later.now} onPick={(until) => (shutWhen(), later.onPut(until))} onNotNow={shutWhen} />
           </View>
         </Popover>
       )}

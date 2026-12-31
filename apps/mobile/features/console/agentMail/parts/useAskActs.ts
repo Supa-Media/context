@@ -263,6 +263,8 @@ export function useAskActs(store: MailStore, asks: HeldAsks, me: string, now: ()
       const move = (which: ReadonlyMap<string, Aside>, back?: () => void, undoing = false) => {
         // One that stays in its list keeps the keyboard, and one an undo returned has it.
         if (gone.length > 0 && focusFromKeyboard()) onward(undoing ? gone[0]! : nextTo(store, gone, chat, chat), setNext);
+        // The Undo it was pressed on goes, and the row did not move.
+        else if (undoing && focusFromKeyboard()) onward(threads[0]!, setNext);
         const line = { words: asideWords([...which.values()], gone.length > 0, now()), back, chat };
         setSaid(line);
         const how = which.get(threads[0]!);
@@ -273,7 +275,7 @@ export function useAskActs(store: MailStore, asks: HeldAsks, me: string, now: ()
           setNotDone((had) => [...had, `${which.size === 1 ? `“${topic}” ${one}` : `${which.size} topics ${many}`}${because(problem, NOT_ASIDE)}`]);
         });
       };
-      move(new Map(threads.map((thread) => [thread, to])), to === null ? undefined : () => move(was, undefined, true));
+      move(new Map(threads.map((thread) => [thread, to])), [...was.values()].every((each) => each === to) ? undefined : () => move(was, undefined, true));
     },
     markDone: (threads, chat, from, how = "done") => {
       const rows = orderThreads(store.get().threads[chat]?.open.rows ?? []);

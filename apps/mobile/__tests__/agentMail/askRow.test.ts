@@ -610,6 +610,8 @@ describe("Later", () => {
     await press(`agent-mail-later-${one.thread}`);
     const item = find("menu-item-later:tomorrow")!;
     await act(async () => void item.dispatchEvent(new MouseEvent("pointerover", { bubbles: true })));
+    // By a pointer: after a key, the row's keys stay for the keyboard (`aside.test.ts`).
+    await act(async () => void document.dispatchEvent(new Event("pointerdown")));
     await press("menu-item-later:tomorrow");
     // The menu went from under the pointer, so the row's keys go too.
     expect(getComputedStyle(find(`agent-mail-later-${one.thread}`)!.parentElement!).opacity).toBe("0");

@@ -17,7 +17,8 @@
  *  8. `tell` in `asides.ts` calling at once → "an undo is told";
  *  9. `going` kept until after the last read in `put` → "a message that lands";
  * 10. `backIn` left out of the deadline in `store.ts` → "a chat that was not opened";
- * 11. `kept` left out of `over` in `asides.ts` → "between an archive and its undo".
+ * 11. `kept` left out of `over` in `asides.ts` → "between an archive and its undo";
+ * 12. `keepFocus` left out of `notNow` or `put` in `Topics.tsx`, or `shutWhen` in `TopicMenu.tsx`, or `preventDefault` in `TimeField.web.tsx` → "never left nowhere".
  */
 
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
@@ -129,7 +130,10 @@ describe("on the page", () => {
     await press(`agent-mail-back-${THEIRS.thread}`);
     expect(row(THEIRS.thread)).toBeNull();
     expect([count("open"), count("done")]).toEqual([open, done]);
-    expect(said()).toBe("Back in Open.");
+    expect(said()).toBe("Back in Open.Undo");
+    await press("agent-mail-ask-undo");
+    expect(row(THEIRS.thread)!.textContent).toContain("Archived");
+    expect(said()).toBe("Archived.");
   });
   test("an archived ask of the reader's still waits in Needs you, and a message brings its topic back", async () => {
     const mail = await show();
@@ -151,7 +155,66 @@ describe("on the page", () => {
     await press(`agent-mail-later-${THEIRS.thread}`);
     await press("menu-item-later:back");
     expect(row(THEIRS.thread)!.textContent).not.toContain("Comes back");
-    expect(said()).toBe("Reminder removed.");
+    expect(said()).toBe("Reminder removed.Undo");
+  });
+  describe("the keyboard is never left nowhere", () => {
+    const on = () => (document.activeElement as HTMLElement | null)?.dataset.testid ?? null;
+    /** A key, then the press it makes, and time for what it closed to hand the focus on. */
+    async function enter(id: string) {
+      await act(async () => {
+        find(id)!.focus();
+        find(id)!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      });
+      await press(id);
+      await pause(120);
+    }
+    const escape = async () => {
+      await act(async () => void document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })));
+      await pause(120);
+    };
+    const theirs = [`agent-mail-later-${THEIRS.thread}`, `agent-mail-topic-${THEIRS.thread}`];
+    test("a row's time box, closed or used, and an undone reminder leave it on the row", async () => {
+      await show();
+      await enter(`agent-mail-later-${THEIRS.thread}`);
+      await enter("menu-item-custom");
+      expect(find("agent-mail-ask-later")!.textContent).toBe("Set reminder");
+      await act(async () => find("agent-mail-ask-when")!.focus());
+      await escape();
+      expect(find("agent-mail-ask-when")).toBeNull();
+      expect(theirs).toContain(on());
+      await enter(`agent-mail-later-${THEIRS.thread}`);
+      await enter("menu-item-custom");
+      await enter("agent-mail-ask-later");
+      expect(row(THEIRS.thread)!.textContent).toContain("Comes back");
+      expect(theirs).toContain(on());
+      await enter("agent-mail-ask-undo");
+      expect(theirs).toContain(on());
+    });
+    test("the bar's: Escape closes the box and keeps what is picked, and a time leaves it on a row", async () => {
+      await show();
+      for (const { thread } of [THEIRS, MINE]) await press(`agent-mail-pick-${thread}`);
+      await enter("agent-mail-topics-later");
+      await enter("menu-item-custom");
+      await act(async () => find("agent-mail-ask-when")!.focus());
+      await escape();
+      expect(find("agent-mail-ask-when")).toBeNull();
+      expect(on()).toBe("agent-mail-topics-later");
+      await enter("agent-mail-topics-later");
+      await enter("menu-item-later:tomorrow");
+      expect(find("agent-mail-topics-later")).toBeNull();
+      expect([THEIRS, MINE].flatMap(({ thread }) => [`agent-mail-later-${thread}`, `agent-mail-topic-${thread}`])).toContain(on());
+    });
+    test("the open topic's: Escape leaves it on its menu's key", async () => {
+      await show();
+      await press(`agent-mail-topic-${THEIRS.thread}`);
+      await enter("agent-mail-topic-more");
+      await enter("agent-mail-topic-later");
+      await enter("menu-item-custom");
+      await act(async () => find("agent-mail-ask-when")!.focus());
+      await escape();
+      expect(find("agent-mail-topic-when")).toBeNull();
+      expect(on()).toBe("agent-mail-topic-more");
+    });
   });
   test("the bar archives every picked one, and Undo puts each back as it was", async () => {
     await show();
