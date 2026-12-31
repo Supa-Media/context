@@ -100,7 +100,6 @@ test/privacy/notePeople.test.mjs
 test/privacy/notePeopleStub.test.mjs
 test/privacy/rowsWrites.test.mjs
 test/privacy/setAccessBody.test.mjs
-test/queuedFolderMove.test.mjs
 test/readFailure.test.mjs
 test/remember.test.mjs
 test/setArea.test.mjs
@@ -287,6 +286,7 @@ test/writesTellTree.test.mjs
 test/moveIntoLists.test.mjs
 test/moveAsksFirst.test.mjs
 test/moveWrites.test.mjs
+test/moveDecisions.test.mjs
 test/objectMove.test.mjs
 test/objectMoveBatch.test.mjs
 test/moveManyWrites.test.mjs

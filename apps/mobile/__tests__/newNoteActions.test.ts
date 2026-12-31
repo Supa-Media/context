@@ -58,7 +58,7 @@ let seen: unknown[] = [];
 let seenMoves: unknown[] = [];
 let root: ReturnType<typeof createRoot>;
 const Probe = () => {
-  moves = useEntryMoves(useAction(api.functions.files.moveEntry), useAction(api.functions.files.trashEntry));
+  moves = useEntryMoves();
   readImage = useReadNoteImage(useAction(api.functions.files.readNoteImage));
   seen.push(readImage);
   seenMoves.push(moves.moveEntry);
@@ -105,15 +105,11 @@ describe("moves and deletes from a project, the org chart and the AI notes", () 
     expect(mockConvex).toEqual([]);
   });
 
-  test("are Convex's where the object hands them over, with the same words", async () => {
+  test("are never Convex's: one the object did not make is said not to have worked", async () => {
     reply = json(409, { error: "not_object" });
-    mockAnswers = () => ({ kind: "moved", from: FROM, to: TO, paths: [TO] });
-    await moves.moveEntry({ workspaceId: WS, from: FROM, to: TO });
-    await moves.trashEntry({ workspaceId: WS, path: FROM });
-    expect(mockConvex).toEqual([
-      { name: "functions/files:moveEntry", args: { workspaceId: WS, from: FROM, to: TO } },
-      { name: "functions/files:trashEntry", args: { workspaceId: WS, path: FROM } },
-    ]);
+    await expect(moves.moveEntry({ workspaceId: WS, from: FROM, to: TO })).rejects.toMatchObject({ data: { code: "UNKNOWN" } });
+    await expect(moves.trashEntry({ workspaceId: WS, path: FROM })).rejects.toMatchObject({ data: { code: "UNKNOWN" } });
+    expect(mockConvex).toEqual([]);
   });
 
   test("never say a note is not there when nobody could ask the object", async () => {
@@ -184,10 +180,10 @@ describe("a picture in a note", () => {
 });
 
 test("no other screen uses bare the Convex actions a new note is missing from", () => {
-  const asked = /(?:useAction|\.action)\(\s*api\.functions\.files\.(?:moveEntry|trashEntry|archiveEntry|restoreTrashEntry|copyEntry|duplicateEntry|readNoteImage)\b/;
-  const wrapped = /\b(?:useEntryMoves|useReadNoteImage)\([\s\S]*?\);/g;
-  // Each of these asks the object first itself.
-  const allowed = ["features/console/files/fileBrowser/useFileActions.ts", "features/console/trash/TrashPage.tsx"];
+  const asked = /(?:useAction|\.action)\(\s*api\.functions\.files\.(?:copyEntry|duplicateEntry|readNoteImage)\b/;
+  const wrapped = /\buseReadNoteImage\([\s\S]*?\);/g;
+  // It asks the object first.
+  const allowed = ["features/console/files/fileBrowser/useFileActions.ts"];
   const found = readdirSync(join(__dirname, "../features"), { recursive: true, encoding: "utf8" })
     .filter((file) => /\.tsx?$/.test(file) && !file.startsWith("e2e/"))
     .map((file) => `features/${file.replaceAll("\\", "/")}`)

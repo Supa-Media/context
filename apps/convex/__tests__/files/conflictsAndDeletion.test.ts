@@ -8,13 +8,8 @@ import {
   captureError,
   errorCode,
 } from "../fixtures.helpers";
-import {
-  SECRET_BODY_MARKER,
-  Fixture,
-  fixture,
-  share,
-} from "./fixtures.helpers";
-import { bodyAtPath, etagAtPath, noteBodies } from "./keyedNotes.helpers";
+import { SECRET_BODY_MARKER, Fixture, fixture, share } from "./fixtures.helpers";
+import { bodyAtPath, noteBodies } from "./keyedNotes.helpers";
 import { readNoteAs } from "../readNoteAs.helpers";
 import { listFolderAs } from "../listing.helpers";
 
@@ -99,73 +94,6 @@ describe("a stale save is a conflict, never a silent overwrite", () => {
     expect(body).toContain("Agent edit");
   });
 
-  /*
-    The offline queue's rename, move and delete: each sent with the version it
-    was asked about, through the same actions an online press uses.
-    `offlineFileOps.test.ts` has the rules; this is that they reach the client.
-  */
-  test("a queued rename or delete of a note that changed is a conflict with the current etag", async () => {
-    const f = await fixture();
-    const as = asUser(f.t, f.owner);
-    const read = await readNoteAs(as, {
-      workspaceId: f.workspaceId,
-      path: "1-projects/shared.md",
-    });
-    await as.action(api.functions.files.writeNote, {
-      workspaceId: f.workspaceId,
-      path: read.path,
-      text: "# Theirs\n",
-      expectedEtag: read.etag,
-    });
-
-    for (const attempt of [
-      () => as.action(api.functions.files.moveEntry, {
-        workspaceId: f.workspaceId,
-        from: read.path,
-        to: "1-projects/renamed.md",
-        expectedEtag: read.etag,
-      }),
-      () => as.action(api.functions.files.trashEntry, {
-        workspaceId: f.workspaceId,
-        path: read.path,
-        expectedEtag: read.etag,
-      }),
-      () => as.action(api.functions.files.archiveEntry, {
-        workspaceId: f.workspaceId,
-        path: read.path,
-        expectedEtag: read.etag,
-      }),
-    ]) {
-      const error = await captureError(attempt);
-      expect(errorCode(error)).toBe("CONFLICT");
-      expect((error as { data: { currentEtag?: string } }).data.currentEtag).toBe(
-        await etagAtPath(f, "1-projects/shared.md"),
-      );
-    }
-    expect(await bodyAtPath(f, "1-projects/shared.md")).toBe("# Theirs\n");
-    expect(await bodyAtPath(f, "1-projects/renamed.md")).toBeNull();
-  });
-
-  test("a queued rename at the version it was asked about lands, and says the note's new etag", async () => {
-    const f = await fixture();
-    const as = asUser(f.t, f.owner);
-    const read = await readNoteAs(as, {
-      workspaceId: f.workspaceId,
-      path: "1-projects/shared.md",
-    });
-    const moved = await as.action(api.functions.files.moveEntry, {
-      workspaceId: f.workspaceId,
-      from: read.path,
-      to: "1-projects/renamed.md",
-      expectedEtag: read.etag,
-    });
-    const renamed = await readNoteAs(as, {
-      workspaceId: f.workspaceId,
-      path: "1-projects/renamed.md",
-    });
-    expect(moved.etag).toBe(renamed.etag);
-  });
-
   test("a backend that ignores If-Match still reports it, and the write says how it was checked", async () => {
     const f = await fixture({ ignoreIfMatch: true, conditionalWrite: false });
     const as = asUser(f.t, f.owner);
@@ -198,23 +126,6 @@ describe("a stale save is a conflict, never a silent overwrite", () => {
 /*                            deleting and archiving                          */
 /* -------------------------------------------------------------------------- */
 
-describe("permanent deletion is explicit", () => {
-  test("archiving is recoverable — the note is still in the bucket", async () => {
-    const f = await fixture();
-    const archived = await asUser(f.t, f.owner).action(api.functions.files.archiveEntry, {
-      workspaceId: f.workspaceId,
-      path: "2-areas/private-note.md",
-    });
-    expect(await bodyAtPath(f, archived.to)).toContain(SECRET_BODY_MARKER);
-
-    await asUser(f.t, f.owner).action(api.functions.files.moveEntry, {
-      workspaceId: f.workspaceId,
-      from: archived.to,
-      to: "2-areas/private-note.md",
-    });
-    expect(await bodyAtPath(f, "2-areas/private-note.md")).toContain(SECRET_BODY_MARKER);
-  });
-});
 
 /* -------------------------------------------------------------------------- */
 /*                    note content never stays in the control plane           */
@@ -273,19 +184,10 @@ describe("note content never lands in the control plane", () => {
       workspaceId: f.workspaceId,
       path: "1-projects/sensitive.md",
     });
-    await as.action(api.functions.files.moveEntry, {
-      workspaceId: f.workspaceId,
-      from: "1-projects/sensitive.md",
-      to: "1-projects/moved-sensitive.md",
-    });
     await as.action(api.functions.files.setNoteVisibility, {
       workspaceId: f.workspaceId,
-      path: "1-projects/moved-sensitive.md",
+      path: "1-projects/sensitive.md",
       visibility: "team",
-    });
-    await as.action(api.functions.files.archiveEntry, {
-      workspaceId: f.workspaceId,
-      path: "1-projects/moved-sensitive.md",
     });
     await listFolderAs(as, {
       workspaceId: f.workspaceId,
@@ -329,11 +231,6 @@ describe("note content never lands in the control plane", () => {
       workspaceId: f.workspaceId,
       path: "1-projects/a.md",
     });
-    // A keyed workspace takes nothing permanently: a removal is a trash, audited as an archive.
-    await as.action(api.functions.files.trashEntry, {
-      workspaceId: f.workspaceId,
-      path: "1-projects/a copy.md",
-    });
 
     const events = await asUser(f.t, f.owner).query(api.functions.audit.listEvents, {
       workspaceId: f.workspaceId,
@@ -341,7 +238,6 @@ describe("note content never lands in the control plane", () => {
     const actions = events.map((event) => event.action);
     expect(actions).toContain("file.create");
     expect(actions).toContain("file.duplicate");
-    expect(actions).toContain("file.archive");
     for (const event of events.filter((e) => e.action.startsWith("file."))) {
       expect(event.actorUserId).toBe(f.editor);
     }

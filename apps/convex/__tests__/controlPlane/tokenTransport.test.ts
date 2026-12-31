@@ -14,7 +14,6 @@
 import { describe, expect, test } from "vitest";
 import { internal } from "../../_generated/api";
 import type { Id } from "../../_generated/dataModel";
-import { CONSOLE_CLIENT_ID } from "../../functions/agentGrant";
 import { hashToken } from "../../functions/lib/crypto";
 import { createUser, createWorkspace, gatewayPost, seedGrant, setupTest } from "../fixtures.helpers";
 

@@ -33,6 +33,7 @@
 import { sharedToMeOf } from "../functions/lib/accessObjects/expected";
 import { liveNodeAt } from "../functions/lib/nodes/paths";
 import { afterEach, describe, expect, test, vi } from "vitest";
+import { objectMoved } from "./rowEdits.helpers";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { PRIVACY_KEY } from "../functions/lib/privacy";
@@ -142,11 +143,7 @@ function read(f: Fixture, who: Id<"users">, token: string, path?: string) {
 }
 
 function move(f: Fixture, from: string, to: string) {
-  return asUser(f.t, f.owner).action(api.functions.files.moveEntry, {
-    workspaceId: f.workspaceId,
-    from,
-    to,
-  });
+  return objectMoved(f.t, f.workspaceId, f.owner, from, to);
 }
 
 /* -------------------------------------------------------------------------- */

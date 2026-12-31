@@ -26,8 +26,8 @@ export function namesWebsite(path: string): boolean {
 
 /**
  * The folder doing the website's job in this workspace now: the live folder
- * row whose job is `website` (written before its first move,
- * `claimJobBeforeMove`), unless a root folder really called `website` exists,
+ * row whose job is `website` (written with its first move,
+ * `apps/mcp/src/workspaceStore/treeOps.js`), unless a root folder really called `website` exists,
  * which keeps that name, as `jobPath` has it. Two indexed reads at most.
  * Unfiltered: callers judge who may see it.
  */

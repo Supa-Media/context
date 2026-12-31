@@ -21,7 +21,6 @@ one of three kinds:
 | `nodeFacts.record` | Wrote a fill pass's links and front matter | The control plane keeps no facts for such a workspace ([facts-in-objects](./facts-in-objects.md)); a pass in flight when the home switched wrote them back |
 | `noteIds.keepCurrent` and the id check chain | Compared the bucket's keys with the rows and cleared `idCopy` | The bucket is a backup written behind; comparing it to Convex's rows proves nothing, and its patches would reach the object |
 | `noteIds.repairSharedIds` | Re-id'd rows that shared a note id | The object's ids are the record; a Convex re-id would rename a note under the object |
-| `folderNumbers.run`, `folderNumbersNudge.nudge` | The one-time rename of numbered built-in folders, and the nudge for its stopped moves | A rename there is an object transaction (the file operations workstream); this one-off stays a bucket-era tool, and reports such a workspace as `left` |
 | `nodesPurge.resetForStorage`, `noteIdsCopy.carryMoved`, `textGroupGuests.ensureChatFolderGrant` | Deleted: nothing called them | |
 
 The id copy pass, its backfill and its flip (`noteIdsCopy.run`, `backfill`, `flip`) have no production starter
@@ -38,13 +37,8 @@ notes-by-id cleanup rather than gated here.
   keeps the bucket half's record (`lib/trash/objectErase.ts`). With no client for the object the pass removes
   nothing.
 - **Old copies**: the owner's delete (`oldCopies.deleteCopies`) moved the same way (`oldCopiesObject.ts`, erasing
-  `.context/old-copies` page by page), and an `erasePage` chain begun before the switch hands over to it. Hiding moved too
-  (2026-11-03): where the notes live in the object, the hiding pass asks the object to move each copy into
-  `.context/old-copies/` (`ws.write.move` with `trash: true`, `lib/oldCopies/hideInObject.ts`) instead of running
-  `oldCopies.hideRows`; the tree mirror moves Convex's copy and follows the moved files, and no history needs
-  carrying (heads are filed by note id). A copy already gone or a hidden name taken is passed over; an object that
-  throws, is busy or defers stops the page for the next pass; with no client the pass hides nothing. Tests:
-  `__tests__/oldCopies/oldCopiesObjectHide.test.ts`.
+  `.context/old-copies` page by page), and an `erasePage` chain begun before the switch hands over to it.
+  Hiding the copies finished and was deleted on 2026-12-31.
 
 **The bucket half's record is written before the object erases** (`trashObject.begin`), with every key the mirror
 holds under the folder, and held back from the bucket half (`trashErasures.objectPending`) until the erase is known
@@ -92,6 +86,6 @@ pending record mixes the two kinds of key, so treat its keys as candidates. A na
 Letting a retired job run on an object-home workspace puts Convex's bucket-era view back over the object's newer
 rows: a parent check renames or moves a note, a fact fill brings back a copy the control plane is not to keep, an id
 check marks a note as missing from a bucket nobody reads. Tests: `__tests__/nodes/factsDrop.test.ts`, `__tests__/noteIds/objectHomeChecks.test.ts`,
-`__tests__/nodes/folderNumbers.test.ts`, each with an object-home workspace left as it was beside a bucket one that
+each with an object-home workspace left as it was beside a bucket one that
 is still repaired. `__tests__/workspaceObjectBackgroundMarks.test.ts` keeps the fact fill's case (it now writes
 nothing there) and adds the facts drop, which clears an encrypted note's `sealed` without counting as a narrowing.

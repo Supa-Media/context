@@ -71,7 +71,7 @@ export { writeFile, removeNoteEncryption } from "./fileOps/writing";
 export type { WriteResult } from "./fileOps/writing";
 export { renderNewFolderAbout, createFolder, duplicateName } from "./fileOps/folders";
 export { removeNewFolder } from "./fileOps/newFolder";
-export { movePath } from "./fileOps/moving";
+export { moveInObject, trashInObject } from "./fileOps/moving";
 export type { MoveResult } from "./fileOps/moving";
 export {
   CONTEXT_MOVE_BATCH_OBJECTS,
@@ -96,15 +96,6 @@ export {
 export type { ContextMoveImport } from "./fileOps/contextMoveImport";
 export type { ReferenceRewrite } from "./fileOps/references";
 export { copyPath, duplicatePath } from "./fileOps/copying";
-export { archivePath } from "./fileOps/archiving";
-export {
-  trashPath,
-  restoreTrashedPath,
-  DELETE_CONFIRMATION,
-  deletePath,
-  trashKeyedRows,
-} from "./fileOps/deleting";
-export type { DeleteResult } from "./fileOps/deleting";
 export {
   MAX_STORED_IMAGE_BYTES,
   IMAGE_PREFIX,

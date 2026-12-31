@@ -12,14 +12,7 @@ import {
   RATE_LIMIT_PERIOD_SECONDS,
   RATE_LIMIT_REQUESTS,
 } from "../../../../infra/transcribe-worker/src/rateLimit";
-import {
-  asUser,
-  captureError,
-  createUser,
-  errorCode,
-  setupTest,
-  type TestConvex,
-} from "../fixtures.helpers";
+import { asUser, captureError, errorCode, setupTest, type TestConvex } from "../fixtures.helpers";
 import {
   WORKER_SECRET,
   AUDIO,

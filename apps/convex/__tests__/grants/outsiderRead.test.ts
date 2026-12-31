@@ -17,9 +17,6 @@
  */
 
 import { afterEach, describe, expect, test, vi } from "vitest";
-
-// Each test builds a whole workspace with a bucket and a copied tree, which takes longer than the default five seconds.
-vi.setConfig({ testTimeout: 30_000 });
 import { api } from "../../_generated/api";
 import type { QueryCtx } from "../../_generated/server";
 import { outsiderGrantsFor } from "../../functions/lib/grants/outsider";
@@ -44,9 +41,7 @@ import {
   revokeAll,
   SALARIES,
   SALARIES_MARKER,
-  SECRET,
-  SECRET_MARKER,
-  setListFor,
+  SECRET, setListFor,
   trashNote,
   unverifiedUser,
   world,
@@ -54,6 +49,9 @@ import {
 } from "./outsider.helpers";
 import { nodeAt as treeNodeAt } from "../../functions/lib/nodes/paths";
 import { listFolderAs } from "../listing.helpers";
+
+// Each test builds a whole workspace with a bucket and a copied tree, which takes longer than the default five seconds.
+vi.setConfig({ testTimeout: 30_000 });
 
 afterEach(() => {
   vi.unstubAllGlobals();

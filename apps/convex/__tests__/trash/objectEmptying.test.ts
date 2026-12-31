@@ -12,20 +12,18 @@
  * expects the object to be called.
  */
 
+import { trashRows } from "../rowEdits.helpers";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { internal } from "../../_generated/api";
-import { executeOperation } from "../../functions/lib/filesFns/executeOperation";
-import { attachQueueMove } from "../../functions/lib/nodes/moveBarrier";
 import { nodePaths } from "../../functions/lib/nodes/paths";
 import { stampFolderOf, stampTimeOf } from "../../functions/lib/trash/bin";
 import { eraseWorkspaceTrash } from "../../functions/lib/trash/erase";
 import { keysOf, eraseInObject, type ObjectEraser } from "../../functions/lib/trash/objectErase";
-import { OWNER, type Fixture } from "../nodes/moveFixture.helpers";
-import { bigFolder, keyedFixture, rowOf } from "../nodes/keyedFixture.helpers";
+import { type Fixture } from "../nodes/moveFixture.helpers";
+import { keyedFixture, rowOf } from "../nodes/keyedFixture.helpers";
 import { putOnObject } from "../treeCopyStop.helpers";
 
 const DAY = 24 * 60 * 60 * 1000;
-type Moved = { kind: "moved"; from: string; to: string };
 type FileOut = { noteId: string | null; storageKey: string | null };
 
 afterEach(() => {
@@ -34,20 +32,18 @@ afterEach(() => {
 
 /** Trash `path` as the console does, at `now`, with the trail the console writes (copied from `emptying.test.ts`). */
 async function trash(f: Fixture, path: string, now = Date.now()): Promise<string> {
-  const args = { workspaceId: f.ws, scope: OWNER.scope, operation: { kind: "trash" } };
-  attachQueueMove(f.ctx, args, f.store, f.store);
-  const moved = (await executeOperation(f.store, OWNER, { kind: "trash", path }, now)) as Moved;
+  const to = await trashRows(f.t, f.ws, path, now);
   await f.t.run(async (ctx) => {
     await ctx.db.insert("auditEvents", {
       workspaceId: f.ws,
       actorUserId: f.ownerId,
       action: "file.archive",
-      paths: [path, moved.to],
+      paths: [path, to],
       at: now + 50,
       details: { files: 1, recoverable: true, trash: true },
     });
   });
-  return moved.to;
+  return to;
 }
 
 async function setHome(f: Fixture, home: "object" | "bucket" = "object") {

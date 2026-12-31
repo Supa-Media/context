@@ -1,7 +1,7 @@
 import type { Id } from "../../../_generated/dataModel";
 import type { MutationCtx } from "../../../_generated/server";
 import { bindingIsManaged } from "../managedEncryptionFns/state";
-import { insertFolder } from "../nodes/rowMove";
+import { insertFolder } from "../nodes/standFolders";
 
 /** Whether this layout is the one that makes a personal workspace's meetings folder, asked once. The trusted binding
  * is the one created for a new empty tree and newly created bucket. `keep`: still owed until the folder is there. */

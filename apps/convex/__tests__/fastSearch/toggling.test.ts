@@ -1,21 +1,9 @@
 import { describe, expect, test } from "vitest";
 import { api, internal } from "../../_generated/api";
 import { storageMoved } from "../../functions/storage";
-import {
-  asUser,
-  errorCode,
-  setupTest,
-  type TestConvex,
-} from "../fixtures.helpers";
-import {
-  fastSearchActive,
-  fastSearchOptedIn,
-} from "../../functions/lib/fastSearch";
-import {
-  context,
-  bindingRow,
-  workspaceDoc,
-} from "./fixtures.helpers";
+import { asUser, setupTest, type TestConvex } from "../fixtures.helpers";
+import { fastSearchActive, fastSearchOptedIn } from "../../functions/lib/fastSearch";
+import { context, bindingRow, workspaceDoc } from "./fixtures.helpers";
 
 describe("turning it on", () => {
   test("writes one row, opted in, and reports preparing", async () => {

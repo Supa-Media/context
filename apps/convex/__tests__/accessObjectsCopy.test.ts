@@ -13,7 +13,7 @@
  * epoch (the objects refuse it: every scope of the first real copy failed).
  */
 
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, test } from "vitest";
 import { convexTest } from "convex-test";
 import schema from "../schema";
 import { modules } from "../test.setup";

@@ -11,69 +11,17 @@
  */
 
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { api, internal } from "../_generated/api";
-import type { Id } from "../_generated/dataModel";
-import { PRIVACY_KEY } from "../functions/lib/privacy";
-import { encryptSecret, requireKeyset } from "../functions/lib/crypto";
-import { memoryS3, type MemoryS3 } from "./storeStub.helpers";
+import { api } from "../_generated/api";
 import { keyAtPath } from "./files/keyedNotes.helpers";
-import { asUser, copyTree, drainScheduled, FAKE_STORAGE, TEST_GATEWAY_SECRET } from "./fixtures.helpers";
-import { renderPrivacyManifest } from "./seededRules.helpers";
+import { asUser, drainScheduled } from "./fixtures.helpers";
 import { workspaceFacts } from "../../mcp/src/workspaceStore/facts.js";
-import { drain, moveOnto, world } from "./workspaceObjectWorld.helpers";
+import { objectHomeWorkspace } from "./objectHomeWorkspace.helpers";
+import { drain } from "./workspaceObjectWorld.helpers";
 
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
 });
-
-const GATEWAY = "https://gateway.example.invalid";
-
-/** A bound, keyed workspace on the memory bucket, with the object world's door beside it, its notes in its object. */
-async function objectHomeWorkspace() {
-  const w = await world();
-  const door = globalThis.fetch;
-  const backend: MemoryS3 = memoryS3(FAKE_STORAGE.bucket);
-  backend.seed(PRIVACY_KEY, renderPrivacyManifest("para"));
-  backend.seed("1-projects/plan.md", "# Plan\n");
-  const encryptedSecretAccessKey = await encryptSecret(FAKE_STORAGE.secretAccessKey, requireKeyset(), { workspaceId: w.workspaceId });
-  await w.t.run((ctx) =>
-    ctx.db.insert("storageBindings", {
-      workspaceId: w.workspaceId,
-      provider: FAKE_STORAGE.provider,
-      endpoint: FAKE_STORAGE.endpoint,
-      region: FAKE_STORAGE.region,
-      bucket: FAKE_STORAGE.bucket,
-      accessKeyId: FAKE_STORAGE.accessKeyId,
-      encryptedSecretAccessKey,
-      capabilities: { conditionalWrite: true, conditionalCreate: true, conditionalDelete: true },
-      status: "connected" as const,
-      lastVerifiedAt: Date.now(),
-      boundBy: w.owner,
-      createdAt: Date.now(),
-      updatedAt: Date.now(),
-    }),
-  );
-  // The tree is copied and keyed against the bucket alone, as it was before the workspace moved.
-  vi.unstubAllEnvs();
-  vi.stubGlobal("fetch", backend.fetchImpl);
-  await copyTree(w.t, w.workspaceId);
-  vi.stubEnv("STORAGE_MOVER_ORIGIN", GATEWAY);
-  vi.stubEnv("GATEWAY_SECRET", TEST_GATEWAY_SECRET);
-  vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = typeof input === "string" ? input : input instanceof URL ? String(input) : input.url;
-    return url.startsWith(GATEWAY) ? door(url, init as RequestInit) : backend.fetchImpl(input as never, init);
-  });
-  await moveOnto(w);
-  const bucket = { t: w.t, workspaceId: w.workspaceId as Id<"workspaces">, backend };
-  /** The text the workspace's object holds at a key, or `null`. */
-  const inObject = (key: string): string | null => {
-    const held = w.stores.get(`workspace:${w.workspaceId}`);
-    const found = held?.objects.get(key) as { body?: Uint8Array } | null | undefined;
-    return found?.body === undefined ? null : new TextDecoder().decode(found.body);
-  };
-  return { ...w, backend, bucket, inObject };
-}
 
 test("turning an app off or on is told to the workspace's object, which can't read the switch", { timeout: 60_000 }, async () => {
   const f = await objectHomeWorkspace();
