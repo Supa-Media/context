@@ -74,12 +74,15 @@ async function use(name, notes, runs = [], home = HOMES.OBJECT) {
   return await ws.facts(ASK);
 }
 
-test("areas, owners, goals and sent routines are counted, and no name or word is answered", { skip }, async () => {
+test("areas, owners, goals and due routines are counted, and no name or word is answered", { skip }, async () => {
   const answer = await use("ws_used", {
     "areas/about.md": note("owner: '@ada'\nmetric: Everything"),
     "areas/ops/about.md": note("owner: '@ada'\nmetric: Hush rate · target 3"),
-    "areas/ops/deep/about.md": note("target: 4"),
+    "areas/ops/deep/about.md": note("metrics:\n  - Quiet days"),
     "areas/ops/deep/plan.md": note("owner: '@ada'"),
+    "areas/ops/files/about.md": note("target: 4"),
+    "areas/off/about.md": note("area: false\nowner: '@ada'"),
+    "areas/mail/about.md": note("owner: '@ada'"),
     "areas/plain/about.md": "# Hush\n",
     "areas/blank/about.md": note("owner:\nmetrics: []"),
     "areas/bots/ada/orbit/about.md": note("owner: '@ada'"),
@@ -89,14 +92,15 @@ test("areas, owners, goals and sent routines are counted, and no name or word is
     ["areas/ops/routines/daily/a.md", Date.now() - DAY, "sent"],
     ["areas/ops/routines/daily/old.md", Date.now() - 31 * DAY, "sent"],
     ["areas/ops/routines/daily/held.md", Date.now() - DAY, "held"],
+    ["areas/ops/routines/daily/nobody.md", Date.now() - DAY, "no_bot"],
     ["areas/ops/routines/daily/new.md", null, null],
     ["organization/positions/cto/routines/daily/b.md", Date.now() - DAY, "sent"],
   ]);
-  assert.deepEqual(answer, { served: true, folder: true, areas: 4, owned: 1, measured: 2, routines: 4, sent: 1, unread: 0 });
+  assert.deepEqual(answer, { served: true, folder: true, areas: 4, owned: 1, measured: 2, routines: 5, due: 2, unread: 0 });
 });
 
 test("a workspace with no Areas folder, and one that never kept a routine", { skip }, async () => {
-  const zero = { served: true, areas: 0, owned: 0, measured: 0, routines: 0, sent: 0, unread: 0 };
+  const zero = { served: true, areas: 0, owned: 0, measured: 0, routines: 0, due: 0, unread: 0 };
   assert.deepEqual(await use("ws_none", null), { ...zero, folder: false });
   assert.deepEqual(await use("ws_empty", { "areas/about.md": "# Areas\n" }), { ...zero, folder: true });
 });

@@ -1,5 +1,5 @@
-# Counts, across every workspace, how many have an Areas folder, areas with an owner or a goal, and a routine sent to a
-# bot in the last 30 days, so it can be decided which workspaces keep the Areas app on (SUPA-553).
+# Counts, across every workspace, how many have an Areas folder, areas with an owner or a goal, and a routine that came due
+# for a bot in the last 30 days, so it can be decided which workspaces keep the Areas app on (SUPA-553).
 #
 # THIS REPOSITORY IS PUBLIC, AND SO IS EVERY WORKFLOW LOG: `scripts/area-use-census.mjs` prints totals only. Read-only: no
 # note, setting or row is changed. Manual only, from main (the production environment's branch policy).

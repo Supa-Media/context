@@ -65,7 +65,7 @@ test("the count of Areas' use is asked of the object, and an object that can't s
   const held = f.stores.get(`workspace:${f.workspaceId}`)!;
   held.rows.setHome("object");
   Object.assign(held, { facts: workspaceFacts(held.sql, held.objects) });
-  expect(await ask()).toMatchObject({ kind: "areaUse", use: { areas: 0, owned: 0, measured: 0, routines: 0, sent: 0, unread: 0 } });
+  expect(await ask()).toMatchObject({ kind: "areaUse", use: { areas: 0, owned: 0, measured: 0, routines: 0, due: 0, unread: 0 } });
   held.rows.setHome("dual");
   expect(await ask()).toEqual({ kind: "areaUse", use: null });
 });

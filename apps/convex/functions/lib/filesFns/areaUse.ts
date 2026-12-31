@@ -8,9 +8,9 @@ import type { Id } from "../../../_generated/dataModel";
 import type { ActionCtx } from "../../../_generated/server";
 import { consoleWorkspaceClient } from "../workspaceObjects/door";
 
-const COUNTS = ["areas", "owned", "measured", "routines", "sent", "unread"] as const;
+const COUNTS = ["areas", "owned", "measured", "routines", "due", "unread"] as const;
 
-const areaUse = v.object({ folder: v.boolean(), areas: v.number(), owned: v.number(), measured: v.number(), routines: v.number(), sent: v.number(), unread: v.number() });
+const areaUse = v.object({ folder: v.boolean(), areas: v.number(), owned: v.number(), measured: v.number(), routines: v.number(), due: v.number(), unread: v.number() });
 export type AreaUse = Infer<typeof areaUse>;
 
 export const areaUseValidator = v.object({ kind: v.literal("areaUse"), use: v.union(areaUse, v.null()) });
