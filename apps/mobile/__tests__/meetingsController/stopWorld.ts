@@ -1,10 +1,10 @@
 import { ConvexError } from "convex/values";
 import { CLOUD_TRANSCRIPTION_CONSENT_VERSION } from "@context/shared";
-import { setCaptureOffline } from "../../features/meetings/capture/connectivity";
+import { setCaptureOffline } from "../../features/recordings/connectivity";
 import { fakeRecorder, fakeSegment } from "../../features/meetings/capture/fake";
-import { memorySpool, setAudioSpool } from "../../features/meetings/capture/spool";
-import { resetSpoolDrain } from "../../features/meetings/capture/spoolDrain";
-import { fakeTranscriber, setTranscriber, setTranscriptionConsent } from "../../features/meetings/capture/transcriber";
+import { memorySpool, setAudioSpool } from "../../features/recordings/spool";
+import { resetSpoolDrain } from "../../features/recordings/spoolDrain";
+import { fakeTranscriber, setTranscriber, setTranscriptionConsent } from "../../features/recordings/transcriber";
 import { MeetingsController } from "../../features/meetings/controller";
 import { createConvexGateway } from "../../features/meetings/convexGateway";
 import { FINALIZE_TIMEOUT_MS } from "../../features/meetings/recovery";
