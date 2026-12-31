@@ -148,6 +148,7 @@ jobs:
           EXPO_PUBLIC_APP_BUILD="$GITHUB_SHA" \
           EXPO_PUBLIC_CLEAN_URLS="$CLEAN_URLS_MODE" \
           EXPO_PUBLIC_CODE_SPLIT="$CODE_SPLIT_MODE" \
+          EXPO_PUBLIC_RECOVER_SIGN_IN_NOTE="true" \
           APP_ENV=preview \
           pnpm exec expo export --platform web --clear
           # The build names it for the HTML block, so the page's frame rule has to as well.

@@ -242,6 +242,7 @@ export interface BrowserLocation {
 export function attemptedHrefFrom(
   browser: BrowserLocation | null | undefined,
   routerHref: string,
+  recoverLostConsolePath = false,
 ): string {
   const pathname = browser?.pathname;
   // A rooted pathname is the whole test for "there is a real URL here".
@@ -257,9 +258,27 @@ export function attemptedHrefFrom(
   // `/login?next=/` and signed them in back onto the homepage (the owner's
   // report of 2026-09-27). The router's path is right even where its query is
   // not, so a document that names a different path is stale, not truer.
-  if (!samePath(pathname, routerHref)) return routerHref;
+  // The exception is a session that ends on a note (SUPA-443): the router then
+  // rebuilds `/?slug=…`, which is no page anybody was on.
+  const lost = recoverLostConsolePath && isLostConsoleRoute(pathname, routerHref);
+  if (!lost && !samePath(pathname, routerHref)) return routerHref;
   const search = typeof browser?.search === "string" ? browser.search : "";
   return `${pathname}${search}`;
+}
+
+/**
+ * Whether the router put a console page's `[slug]` on `/` as a query, for the
+ * same workspace the address bar is in. The home page takes no `slug`, so no
+ * click inside the app looks like this.
+ */
+function isLostConsoleRoute(pathname: string, routerHref: string): boolean {
+  const [path, query = ""] = routerHref.split("#")[0]!.split("?");
+  const slug = new URLSearchParams(query).get("slug");
+  if (path !== "/" || !slug) return false;
+  const [, area, workspace = ""] = pathname.split("/");
+  // Clean addresses drop the `@`, and either side may carry it encoded.
+  const bare = (name: string) => name.replace(/^(@|%40)/i, "");
+  return area === "console" && bare(workspace) === bare(slug);
 }
 
 /** Whether two hrefs name the same path, ignoring query, hash, encoding and a trailing slash. */

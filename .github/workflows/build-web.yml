@@ -36,6 +36,8 @@ jobs:
       # folder and note views, Settings, the map, Share, Meetings and admin load
       # as their own chunks. To roll back, delete this line (or set it to "0").
       EXPO_PUBLIC_CODE_SPLIT: "1"
+      # SUPA-443: keep the note through sign-in when a session ends. Off unless the variable is "true".
+      EXPO_PUBLIC_RECOVER_SIGN_IN_NOTE: ${{ vars.RECOVER_SIGN_IN_NOTE }}
       # Library code in its own __vendor.js with stable module ids, so a deploy
       # that changes only app code leaves that file's name alone and phones keep
       # their copy (instant pages, SUPA-272, B). To roll back, set the repository
