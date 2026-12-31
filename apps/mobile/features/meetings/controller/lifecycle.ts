@@ -419,6 +419,7 @@ export class LifecycleMixin {
     ) {
       return null;
     }
+    if (input.destination !== null && this.config?.onAComputer?.(input.destination.contextSlug)) return null;
     return this.start({
       title: input.title,
       destination: input.destination ?? undefined,

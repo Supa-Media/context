@@ -163,6 +163,8 @@ export interface ConfigureInput {
   selfName?: () => string | null;
   /** Resolve one-tap, widget and calendar starts once, before capture. */
   defaultDestination?: () => MeetingDestination | null;
+  /** Whether a workspace is kept on somebody's computer, where no meeting is written yet: Resume there records nothing. */
+  onAComputer?: (contextSlug: string) => boolean;
   now?: () => number;
   randomBytes?: RandomBytes;
   /** Trailing debounce before a record is written down. */
