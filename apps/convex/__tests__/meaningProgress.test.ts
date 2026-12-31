@@ -57,7 +57,8 @@ describe("one listing serves a run of passes", () => {
     expect((await again()).embedded).toBe(2);
   });
 
-  test("a late vector write cannot hide behind the newer run's map", async () => {
+  test.each([0, 3])("a late vector write is recovered even after %i further conflicts", async clashes => {
+    const expectRepair = clashes === 3;
     const store = memoryStore({ conditional: true });
     store.seed("note.md", "# Before");
     let value = 0;
@@ -77,13 +78,21 @@ describe("one listing serves a run of passes", () => {
       client, generation: "g1", embed: async texts => {
         store.seed("note.md", "# After");
         await runNew();
+        const put = store.put.bind(store);
+        vi.spyOn(store, "put").mockImplementation(async (key, bytes, options) => {
+          if (key === MEANING_STATE_KEY && options?.onlyIf?.etagMatches && clashes-- > 0) return null;
+          return put(key, bytes, options);
+        });
         return texts.map(() => new Array(DIMENSIONS).fill(1));
       },
     });
     expect(value).toBe(1);
     expect(delayed.failure).toBe("STORE_FAILED");
+    const repairs = () => Object.keys(store.snapshot()).filter(key => key.startsWith(MEANING_STATE_KEY + ".retry/"));
+    expect(repairs()).toHaveLength(expectRepair ? 1 : 0);
     expect((await runNew()).ready).toBe(true);
     expect(value).toBe(2);
+    expect(repairs()).toHaveLength(0);
   });
 
   test("a concurrent replacement wins over this run's progress", async () => {

@@ -25,7 +25,7 @@
  * and answers nothing about them: counts only.
  */
 
-import { meaningCheckpoint } from "./meaningCheckpoint";
+import { meaningCheckpoint, recoverMeaningConflicts } from "./meaningCheckpoint";
 import { effectiveVisibility, isPlumbing } from "../privacy";
 import { createSearchBudget } from "../../../../mcp/src/search/maintain.js";
 import { meaningPass } from "../../../../mcp/src/search/meaning/catchup.js";
@@ -103,6 +103,7 @@ export async function projectMeaningIndex(
     truncated: boolean;
   };
   try {
+    await recoverMeaningConflicts(store, meaning.generation);
     listing = await listNoteObjects(store, budget, 0, (key: string) => key.endsWith(".md") && !isPlumbing(key));
   } catch {
     // The bucket could not be listed: nothing is decided from a census nobody
