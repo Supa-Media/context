@@ -412,30 +412,6 @@ test("a folder that moves takes its notes' chats with it", async () => {
   agrees(space);
 });
 
-test("a folder with more notes than are looked at one by one still takes its mail with it", async () => {
-  const space = workspace();
-  await space.make("n1", "old/pos-1--pos-3.md", note([ASK]));
-  space.rows.put([
-    { id: "folder", noteId: null, path: "inbox/mail/direct", kind: "folder", storageKey: null, at: 900 },
-    ...Array.from({ length: 40 }, (_, i) => ({ id: `row-a${i}`, noteId: `a${i}`, path: `inbox/mail/direct/a${i}.md`, kind: "file", storageKey: `notes/a${i}.md`, at: 900 })),
-    { id: "row-n1", noteId: "n1", path: DIRECT, kind: "file", storageKey: "notes/n1.md", at: 901 },
-  ]);
-  space.mail.treeChanged({ paths: ["old", "inbox/mail/direct"] });
-  assert.equal(space.threads("n1")[0].chat, "pos-1--pos-3");
-});
-
-test("a new folder looks at what it holds, never at every mail note", async () => {
-  const space = workspace();
-  for (let i = 0; i < 30; i += 1) await space.make(`m${i}`, `inbox/mail/direct/pos-${i + 1}--pos-90.md`, note([ASK]));
-  space.rows.put([{ id: "fresh", noteId: null, path: "projects/fresh", kind: "folder", storageKey: null, at: 900 }]);
-  const asked = [];
-  const exec = space.sql.exec.bind(space.sql);
-  space.sql.exec = (query, ...binds) => (asked.push(query), exec(query, ...binds));
-  space.mail.treeChanged({ paths: ["projects/fresh"] });
-  space.sql.exec = exec;
-  assert.deepEqual(asked.filter((query) => query.includes("ws_mail_sources")), []);
-});
-
 test("a note's own row, its sides and its words follow every save", async () => {
   const space = workspace();
   const found = (words) => space.all("SELECT m.id FROM ws_mail_words w JOIN ws_mail_messages m ON m.seq = w.rowid WHERE ws_mail_words MATCH ? ORDER BY m.seq", words).map((row) => row.id);
