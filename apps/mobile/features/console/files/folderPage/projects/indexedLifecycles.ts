@@ -14,7 +14,7 @@
  */
 
 import { baseName, FRONT_NOTES, parentPath, type FolderListSource, type IndexedLifecycle, type ListNote, type NoteBody } from "@context/sdk/folder";
-import { lifecyclePathOf } from "./lifecycle";
+import { lifecyclePathOf } from "./lifecyclePaths";
 
 export interface IndexedNearest {
   readonly path: string;
