@@ -53,7 +53,8 @@ const wait = setInterval(() => {
   });
   const read = async (...groups) => readOf((await run(readCommand(groups))).stdout, groups);
   const assign = (group, task) => run(assignCommand(group), { stdin: JSON.stringify(task) });
-  const began = () => (existsSync(join(b.base, "began")) ? readFileSync(join(b.base, "began"), "utf8").trim().split("\n").map((line) => JSON.parse(line)) : []);
+  // Whole lines only: the stand-in makes the file a moment before it writes to it.
+  const began = () => (existsSync(join(b.base, "began")) ? readFileSync(join(b.base, "began"), "utf8").split("\n").slice(0, -1).map((line) => JSON.parse(line)) : []);
   const pids = (name) => readFileSync(join(b.base, "pids-" + name), "utf8").trim().split("\n").map(Number);
   const start = async () => assert.equal((await run(poolCommand("claude-code"))).code, 0);
   await start();
