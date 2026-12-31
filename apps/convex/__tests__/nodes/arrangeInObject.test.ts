@@ -3,8 +3,7 @@
  * (`functions/lib/nodes/arrangeInObject.ts`), through the gateway's real door to a real workspace object. Written to
  * Convex's rows, an order never reached a note made since the copy stopped: it has no row there.
  *
- * SABOTAGE (temporary local edits, reverted): make `arrange` always run `inRows` alone and the first three cases
- * fail; swallow the object's failure and "an object that does not answer" fails.
+ * SABOTAGE (temporary local edits, reverted): swallow the object's failure and "an object that does not answer" fails.
  */
 
 import { workspaceFacts } from "../../../mcp/src/workspaceStore/facts.js";
@@ -12,7 +11,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "../../_generated/api";
 import { withSession } from "../session.helpers";
 import { putOnObject } from "../treeCopyStop.helpers";
-import { setHome, world } from "../workspaceObjectWorld.helpers";
+import { world } from "../workspaceObjectWorld.helpers";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -61,6 +60,41 @@ describe("a workspace on its object", { timeout: 60_000 }, () => {
     await expect(jobs()).rejects.toThrow();
     await expect(assign("Kings")).rejects.toThrow();
     expect(store.rows.get(["in"])[0]?.role).toBe("projects");
+  });
+
+  test("only an owner gives a job, and a member never learns where a private folder doing one is", async () => {
+    const w = await stoppedWorld();
+    const store = w.stores.get(`workspace:${w.workspaceId}`)!;
+    Object.assign(store, { facts: workspaceFacts(store.sql, store.objects) });
+    store.rows.putRules({ etag: "r2", accessVersion: 2, folders: [{ prefix: "Kings", visibility: "team" }, { prefix: "Kings/inner", visibility: "private" }], notes: [] });
+    await w.me.action(api.functions.builtInFolders.setJob, { workspaceId: w.workspaceId, job: "projects", path: "Kings/inner" });
+    const id = await w.t.run(async (ctx) => {
+      const userId = await ctx.db.insert("users", { email: "member@example.test", emailVerificationTime: 1 } as never);
+      await ctx.db.insert("workspaceMembers", { workspaceId: w.workspaceId, userId, role: "member", joinedAt: 1 });
+      return userId;
+    });
+    const member = withSession(w.t, id);
+    await expect(member.action(api.functions.builtInFolders.setJob, { workspaceId: w.workspaceId, job: "projects", path: "Kings" })).rejects.toThrow();
+    const seen = await member.action(api.functions.builtInFolders.jobs, { workspaceId: w.workspaceId });
+    expect(seen.jobs.find((job) => job.job === "projects")?.path).toBeNull();
+    expect(seen.jobs.every((job) => !job.canChange && !job.canRemove)).toBe(true);
+    expect([seen.guesses, seen.folders]).toEqual([[], []]);
+    expect(JSON.stringify(seen)).not.toContain("inner");
+  });
+
+  test("a folder's icon is shown by the object's rules, whatever Convex's rows say", async () => {
+    const w = await stoppedWorld();
+    const { rows } = w.stores.get(`workspace:${w.workspaceId}`)!;
+    for (const [path, icon] of [["Kings", "👑"], ["Kings/inner", "🤫"]]) await w.t.mutation(internal.functions.smallData.setIcon, { workspaceId: w.workspaceId, path: path!, icon: icon! });
+    rows.putRules({ etag: "r2", accessVersion: 2, folders: [{ prefix: "Kings", visibility: "team" }, { prefix: "Kings/inner", visibility: "private" }], notes: [] });
+    const id = await w.t.run(async (ctx) => {
+      const userId = await ctx.db.insert("users", { email: "member@example.test", emailVerificationTime: 1 } as never);
+      await ctx.db.insert("workspaceMembers", { workspaceId: w.workspaceId, userId, role: "member", joinedAt: 1 });
+      return userId;
+    });
+    const shown = async (who: typeof w.me) => (await who.action(api.functions.folderIcons.list, { workspaceId: w.workspaceId })).map((row) => row.path).sort();
+    expect(await shown(withSession(w.t, id))).toEqual(["Kings"]);
+    expect(await shown(w.me)).toEqual(["Kings", "Kings/inner"]);
   });
 
   test("a drag orders notes Convex never had a row for, and Sort is kept on the folder", async () => {
@@ -114,16 +148,8 @@ describe("the tree's copy is kept", { timeout: 60_000 }, () => {
     await w.t.run(async (ctx) => {
       for (const flag of await ctx.db.query("featureFlags").collect()) await ctx.db.delete(flag._id);
     });
-    expect(await w.t.query(internal.functions.jobPaths.carry, { workspaceId: w.workspaceId, paths: [] })).toEqual({ stopped: true });
     // Convex has no row for this folder, so only the object can hold the choice; that is not the person's error.
     await w.me.action(api.functions.folderSort.set, { workspaceId: w.workspaceId, folder: "Kings", sort: "name-asc" });
     expect(w.held("d").sort).toBe("name-asc");
-  });
-
-  test("a workspace not on its object writes Convex's rows and never asks the object", async () => {
-    const w = await stoppedWorld();
-    await setHome(w.t, w.workspaceId, "bucket");
-    await w.me.action(api.functions.folderOrder.set, { workspaceId: w.workspaceId, parent: "Kings", folders: ["Kings/2.md"] });
-    expect(w.ops()).not.toContain("ws.write.arrange");
   });
 });

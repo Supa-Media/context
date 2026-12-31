@@ -160,7 +160,7 @@ async function judgedNote<Answer>(
     const [inObject, bound, root, authority, answer] = await Promise.all([
       onObject(ctx, workspaceId),
       ctx.runQuery(internal.functions.nodes.bound, { workspaceId }),
-      objectCarry(ctx, workspaceId, [DEFAULT_WEBSITE_ROOT], client),
+      objectCarry(ctx, workspaceId, [DEFAULT_WEBSITE_ROOT], async () => async (request) => (await client.factRows(request)) as Record<string, unknown>),
       storePrivacyAuthority(ctx, workspaceId),
       ask(client),
     ]);

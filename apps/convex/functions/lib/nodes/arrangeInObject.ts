@@ -1,11 +1,9 @@
 /**
  * How a folder's rows are drawn (their dragged order, its Sort setting), written in the workspace's object
- * (`ws.write.arrange`, `apps/mcp/src/workspaceStore/arrangeWrites.js`), for a workspace whose notes live there.
- * The object judges the caller by its own rules, so nothing here is filtered by Convex's, and Convex's rows are written
- * only for a workspace not on its object yet.
+ * (`ws.write.arrange`, `apps/mcp/src/workspaceStore/arrangeWrites.js`). The object judges the caller by its own
+ * rules, so nothing is filtered here.
  */
 
-import { internal } from "../../../_generated/api";
 import type { Id } from "../../../_generated/dataModel";
 import type { ActionCtx } from "../../../_generated/server";
 import { FileOpError } from "../fileOps/errors";
@@ -18,21 +16,8 @@ type Arrangement = { folder: string; order?: string[]; sort?: string | null; ins
 
 const NOT_KEPT = "That could not be saved just now. Try again.";
 
-/**
- * Arranges `folder` where its rows are kept: the object, or Convex (`inRows`). Answers whether Convex's were written.
- * Throws when the object holds the tree and did not take it.
- */
-export async function arrange(ctx: ActionCtx, workspaceId: Id<"workspaces">, reader: Reader, arrangement: Arrangement, inRows: () => Promise<void>): Promise<boolean> {
-  const record = await ctx.runQuery(internal.functions.workspaceObjectsRows.recordFor, { workspaceId });
-  if (record?.home !== "object") {
-    await inRows();
-    return true;
-  }
-  await arrangeInObject(ctx, workspaceId, reader, arrangement);
-  return false;
-}
-
-async function arrangeInObject(ctx: ActionCtx, workspaceId: Id<"workspaces">, reader: Reader, arrangement: Arrangement): Promise<void> {
+/** Arranges `folder` in the workspace's object. Throws when the object did not take it. */
+export async function arrange(ctx: ActionCtx, workspaceId: Id<"workspaces">, reader: Reader, arrangement: Arrangement): Promise<void> {
   // The top level's own setting is the workspace's: with nothing inside to clear, no row changes.
   if (arrangement.order === undefined && arrangement.sort === undefined && arrangement.inside !== true) return;
   let answer: Answer | null = null;

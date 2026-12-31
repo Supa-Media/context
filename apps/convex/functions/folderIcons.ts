@@ -5,7 +5,7 @@
  * and read from there: no bucket is opened to list or set one. Each change is
  * written to the workspace's own `.context/folder-icons.json` afterwards
  * (`lib/smallData/sync.ts`), so the export keeps them. Who sees which is
- * decided over the tree's rules mirror (`lib/fileOps/folderIcons.ts`). Any
+ * decided by the workspace object's rules (`lib/fileOps/folderIcons.ts`). Any
  * member reads the icons of the folders they can see; changing one changes
  * what everybody's folder list looks like, so it takes an editor, the same
  * role renaming the folder takes.
@@ -30,7 +30,9 @@ import { nearestByMeaning, startFill } from "./lib/emojiMeaningLookup";
 import { withJev } from "./lib/jev/client";
 import { clearanceOf } from "./lib/clearance";
 import type { PrivacyState } from "./lib/fileOps/privacyState";
-import type { Visibility } from "./lib/privacy";
+import { mirrorRules } from "./lib/nodes/log";
+import { mirrorOfHeld } from "./lib/nodes/objectTreeStore";
+import { storePrivacyAuthority } from "./lib/nodes/storeAuthority";
 import { checkFolderIcon, visibleFolderIcons } from "./lib/fileOps/folderIcons";
 import { toConvexError } from "./lib/filesFns/operationErrors";
 import { NO_BUCKET, servedNodesStore } from "./lib/nodes/manifestStore";
@@ -50,16 +52,11 @@ async function clearanceFor(ctx: ActionCtx, workspaceId: Id<"workspaces">, minim
   return clearanceOf(scope, grantedNames ?? []);
 }
 
-/** The rules icons are judged by: the ones readers judge by (`lib/nodes/readerRules.ts`), in the shape `loadPrivacyState` gave. */
+/** The rules icons are judged by: the ones the barrier hands a store (`lib/nodes/storeAuthority.ts`), the object's. */
 async function judgedState(ctx: ActionCtx, workspaceId: Id<"workspaces">, audience: Audience): Promise<PrivacyState> {
-  const held = await ctx.runQuery(internal.functions.nodesPrivacy.readerRules, { workspaceId, audience });
-  return {
-    rules: held.rules.map((rule) => ({ prefix: rule.prefix, vis: rule.vis as Visibility })),
-    overrides: new Map(held.overrides.map((note): [string, Visibility] => [note.path, note.vis as Visibility])),
-    text: null,
-    etag: null,
-    invalid: false,
-  };
+  const { rules: held } = await storePrivacyAuthority(ctx, workspaceId, audience);
+  const { rules, overrides } = await mirrorRules(mirrorOfHeld(held));
+  return { rules: [...rules], overrides: new Map(overrides), text: null, etag: null, invalid: false };
 }
 
 /** The icons this clearance may see, over the tree's rules; none while the tree does not serve. */

@@ -33,7 +33,7 @@
   "apps/mcp/src/links.js": 4,
   "apps/mcp/src/lists/projects.js": 2,
   "apps/mcp/src/lists/select.js": 2,
-  "apps/mcp/src/live/collaborationRoute.js": 2,
+  "apps/mcp/src/live/collaborationRoute.js": 1,
   "apps/mcp/src/live/fileCopy.js": 1,
   "apps/mcp/src/live/folderNotesRoute.js": 1,
   "apps/mcp/src/live/noteReadRoute.js": 1,

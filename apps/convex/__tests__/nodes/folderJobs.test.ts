@@ -110,19 +110,14 @@ describe("folder jobs on rows", () => {
 
   test("an order set on rows decides the drawing order", async () => {
     const f = await keyedFixture();
-    const written = await f.t.mutation(internal.functions.folderOrder.write, {
-      workspaceId: f.ws,
-      parent: "",
-      folders: ["3-resources", "1-projects"],
+    await f.t.run(async (ctx) => {
+      const rows = await ctx.db.query("nodes").withIndex("by_workspace_path", (q) => q.eq("workspaceId", f.ws)).collect();
+      const at = { "3-resources": 0, "1-projects": 10 } as Record<string, number>;
+      for (const row of rows) if (row.parentId === undefined && row.name in at) await ctx.db.patch(row._id, { order: at[row.name] });
     });
-    expect(written).toBe(2);
     const listing = await listFolderAs(f.owner, { workspaceId: f.ws, path: "" });
     const names = listing!.entries.filter((entry: { kind: string }) => entry.kind === "folder").map((entry: { name: string }) => entry.name);
     expect(names).toEqual(["3-resources", "1-projects"]);
-    // A folder that is not directly under the parent is not ordered there.
-    expect(
-      await f.t.mutation(internal.functions.folderOrder.write, { workspaceId: f.ws, parent: "", folders: ["1-projects/launch"] }),
-    ).toBe(0);
   });
 
   test("settings that name a folder follow it when it moves", async () => {
