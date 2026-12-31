@@ -12,6 +12,8 @@ import { AppFrameFixture } from "./AppFrameFixture";
 import { ConsoleSidebarNavFixture } from "./ConsoleSidebarNavFixture";
 import { NotePageFixture } from "./NotePageFixture";
 import { PhoneShellFixture } from "./PhoneShellFixture";
+import { PageReturnMemoryFixture } from "./PageReturnMemoryFixture";
+import { fixtureFlags } from "./fixtureFlags";
 import { AiLibraryFixture } from "./AiLibraryFixture";
 import { FeaturesFixture } from "./FeaturesFixture";
 import { DomainFixture } from "./DomainFixture";
@@ -133,6 +135,12 @@ export interface FixtureParams {
   checkout?: string | string[];
   /** `screen=app-frame-visual`: how many tabs are open, for a full strip. */
   fixes?: string | string[];
+  /** Extra fixture-only flags for the `myFlags` stub, comma-separated (`app.page-return-memory`); see `fixtureFlags.ts`. */
+  flags?: string | string[];
+  /** `screen=page-return-memory`: cold timing trials (default 12). */
+  trials?: string | string[];
+  /** `screen=page-return-memory`: warm Notes→Mail→Notes return cycles per trial (default 2). */
+  cycles?: string | string[];
   tabs?: string | string[];
   /** `screen=app-frame-visual` with an `at` from `quietLineStates.ts`: `1` has no note open. */
   empty?: string | string[];
@@ -354,6 +362,19 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
   if (first(params.screen) === "console-sidebar-nav") return <ConsoleSidebarNavFixture />;
   if (first(params.screen) === "note-page") return <NotePageFixture />;
   if (first(params.screen) === "phone-shell") return <PhoneShellFixture />;
+  // SUPA-527 route A: fixture-only Notes↔Mail switching surface with the return timing harness. Synthetic fixture
+  // evidence only (made-up personas and notes, simulated phone viewport); never a live-auth or production run.
+  if (first(params.screen) === "page-return-memory") {
+    const trials = Number(first(params.trials));
+    const cycles = Number(first(params.cycles));
+    return (
+      <PageReturnMemoryFixture
+        flags={first(params.flags)}
+        trials={Number.isFinite(trials) && trials > 0 ? trials : undefined}
+        cycles={Number.isFinite(cycles) && cycles >= 0 ? cycles : undefined}
+      />
+    );
+  }
   // The same frame with real contents, for looking at. See its own header for
   // why it is a separate screen rather than a flag on the one above.
   if (first(params.screen) === "app-frame-visual") {
@@ -397,8 +418,10 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
         }}
       />
     );
-    if (first(params.fixes) !== "on") return visual;
-    const client = { watchQuery: () => ({ localQueryResult: () => ["mobile.small-page-fixes"], onUpdate: () => () => {} }) } as unknown as ConvexReactClient;
+    const fixes = first(params.fixes);
+    const flags = first(params.flags);
+    if (fixes !== "on" && flags === undefined) return visual;
+    const client = { watchQuery: () => ({ localQueryResult: () => fixtureFlags({ fixes, flags }), onUpdate: () => () => {} }) } as unknown as ConvexReactClient;
     return <ConvexProvider client={client}>{visual}</ConvexProvider>;
   }
 
