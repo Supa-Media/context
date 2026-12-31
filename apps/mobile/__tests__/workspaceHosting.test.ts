@@ -88,11 +88,11 @@ test("a failed cloud availability check still lets the owner choose Local Server
   expect(mockCloud).not.toHaveBeenCalled();
 });
 
-test.each([
+test.each<[number, string]>([
   [403, "The primary owner must set up this Mac."],
   [409, "Only an empty workspace"],
   [500, "Couldn’t start Local Server"],
-] as const)("hosting failure %i shows only safe copy", async (status, copy) => {
+])("hosting failure %i shows only safe copy", async (status, copy) => {
   globalThis.fetch = async () => ({ ok: false, status, statusText: "private detail" }) as Response;
   render();
   await act(async () => container.querySelector<HTMLElement>('[data-testid="workspace-location-mac"]')!.click());
