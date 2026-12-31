@@ -95,6 +95,10 @@ function syncMessage(state: Pick<DurableCollaboration, "status" | "recovery" | "
 export function useCollaboration(options: UseCollaborationOptions): DurableCollaboration | undefined {
   const mint = useConsoleGrant();
   const keepEarlyTyping = useFlagWhereConnected(KEEP_EARLY_TYPING_FLAG);
+  // Read only when a controller is built: a flag answer or flip later is applied to the live controller in place, so
+  // the note is never torn down and rebuilt under somebody's typing.
+  const keepEarlyTypingRef = useRef(keepEarlyTyping);
+  keepEarlyTypingRef.current = keepEarlyTyping;
   const controller = useRef<DurableCollaborationController | null>(null);
   const callbacks = useRef(options);
   callbacks.current = options;
@@ -187,6 +191,7 @@ export function useCollaboration(options: UseCollaborationOptions): DurableColla
       return grant.accessToken;
     });
     let next: DurableCollaborationController;
+    const earlyTyping = keepEarlyTypingRef.current;
     next = new DurableCollaborationController({
       workspaceId,
       path,
@@ -198,8 +203,8 @@ export function useCollaboration(options: UseCollaborationOptions): DurableColla
         ? { text: callbacks.current.initialText(), etag: callbacks.current.initialEtag?.() ?? null }
         : { text: "", etag: null },
       legacyDraft: options.legacyDraft?.(),
-      ...(unshared.current === path || keepEarlyTyping ? { draftWaitMs: 0 } : {}),
-      ...(keepEarlyTyping ? { dropEarlyDraftOnRevoked: true } : {}),
+      ...(unshared.current === path || earlyTyping ? { draftWaitMs: 0 } : {}),
+      ...(earlyTyping ? { dropEarlyDraftOnRevoked: true } : {}),
       transport,
       online: () => !knownOffline(),
       canWrite: () => callbacks.current.editable,
@@ -273,7 +278,13 @@ export function useCollaboration(options: UseCollaborationOptions): DurableColla
     };
     // The note identity is the resource. Text and callbacks are read through refs.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active, options.endpoint, keepEarlyTyping, mint, documentGeneration, options.scope, options.workspaceId, restarts]);
+  }, [active, options.endpoint, mint, documentGeneration, options.scope, options.workspaceId, restarts]);
+
+  // A flag that answers or flips after this note opened changes only what the live controller takes; it is never
+  // rebuilt for it (`keepEarlyTyping` is deliberately not a dependency of the controller effect above).
+  useEffect(() => {
+    if (keepEarlyTyping) controller.current?.enableEarlyTyping();
+  }, [keepEarlyTyping]);
 
   /*
     The rename itself: held while it is on its way, so nothing is sent to a

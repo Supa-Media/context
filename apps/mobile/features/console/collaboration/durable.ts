@@ -70,6 +70,8 @@ export class DurableCollaborationController {
   private late: { from: string; text: string } | null = null;
   /** The note's text once an early draft was thrown away on a refusal; see `dropEarlyDraft`. */
   private refusedBase: string | null = null;
+  /** Whether early typing has been enabled for this controller, on construction or when the flag answered. */
+  private earlyTyping = false;
 
   constructor(options: DurableControllerOptions) {
     this.options = options;
@@ -88,6 +90,20 @@ export class DurableCollaborationController {
       this.unseen.shows(legacy.desired);
     }
     if (legacy !== undefined || (options.draftWaitMs === 0 && this.mayDraft())) this.draftable = true;
+    this.earlyTyping = options.dropEarlyDraftOnRevoked === true;
+  }
+
+  /**
+   * `notes.keep-early-typing` turned on after this controller was built: take typing now instead of waiting out the
+   * first-read window. Applied in place, so a flag answer or flip never rebuilds the controller or drops queued typing.
+   */
+  enableEarlyTyping(): void {
+    if (this.stopped || this.earlyTyping) return;
+    this.earlyTyping = true;
+    this.options = { ...this.options, dropEarlyDraftOnRevoked: true };
+    const before = this.drafting();
+    this.armDraft(true);
+    if (!before && this.drafting()) this.emit(this.statusState);
   }
 
   get state(): DurableCollaboration {
@@ -422,7 +438,7 @@ export class DurableCollaborationController {
   }
 
   private drafting(): boolean {
-    return this.draftable && !this.readyState && !this.stopped &&
+    return this.draftable && this.mayDraft() && !this.readyState && !this.stopped &&
       this.statusState !== "revoked" && this.statusState !== "unavailable";
   }
 

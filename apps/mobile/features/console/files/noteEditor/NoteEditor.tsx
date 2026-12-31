@@ -41,8 +41,6 @@ import { parentPath } from "../paths";
 import { onAddPropertyAsked } from "./chips/addPropertyAsk";
 import { inboxFolderNow } from "../../home/homeView";
 import { noteReaderHandoff } from "../noteReaderHandoff";
-import { useFlagWhereConnected } from "../../../flags/useFlag";
-import { KEEP_EARLY_TYPING_FLAG } from "../../collaboration/earlyTyping";
 
 /** Under a new note's "Title" in the Inbox (board 3 of `meeting-2026-10-17/phone-inbox/`). */
 export const INBOX_TITLE_HINT = "Your agent will file it";
@@ -185,16 +183,8 @@ export function NoteEditor({
     editor cannot read it, let alone write it — which makes this the affordance
     and not the guard. A pencil that leads to a refusal is worse than no pencil.
   */
-  // An offline draft takes typing before the shared document is here (`offlineDraft.ts`). With
-  // `notes.keep-early-typing` on, a note whose shared document is still connecting takes typing at once too.
-  const keepEarlyTyping = useFlagWhereConnected(KEEP_EARLY_TYPING_FLAG);
-  const collaborationStatus = presence?.collaboration?.status;
-  // A revoked or unavailable note takes no draft (`durable.ts` refuses it), so the flag must not offer typing there.
-  const earlyTypingRefused = collaborationStatus === "revoked" || collaborationStatus === "unavailable";
-  const durableReady =
-    presence?.collaboration?.ready !== false ||
-    presence?.collaboration?.drafting === true ||
-    (keepEarlyTyping && !earlyTypingRefused);
+  // An offline draft takes typing before the shared document is here (`offlineDraft.ts`).
+  const durableReady = presence?.collaboration?.ready !== false || presence?.collaboration?.drafting === true;
   const mayType =
     canEdit &&
     // No note is open (its read failed): words typed here belong to nothing and would be dropped.
