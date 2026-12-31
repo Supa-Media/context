@@ -11,7 +11,8 @@
  *
  * A push that fails leaves its entries; the lease is let go and the drain is tried again (`RETRY_MS`), and the
  * minute sweep picks up any object whose entries wait longer than that. While Convex decides (`dual`), a late push
- * lets nobody in: the object's copy is not read for a decision until the switch, which needs a clean parity check.
+ * lets nobody in: the object's copy is not read for a decision until the switch, which finds nothing waiting here
+ * (`accessObjects.ts` `accessOntoObject`, which holds this lease while it copies).
  */
 
 import { RETRY_MS as ROW_RETRY_MS } from "./lib/rowWatch/drain";

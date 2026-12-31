@@ -87,41 +87,6 @@ export const platformTables = {
     .index("by_group", ["groupId"])
     .index("by_flag_group", ["flagId", "groupId"]),
 
-
-  /**
-   * Tex's old Sendblue number (`functions/texOldLine.ts`): one row, staff set it in the console's Lines page. `redirect`
-   * makes the old line answer each chat once with the new number instead of a turn. A missing row is `off`.
-   */
-  texOldLine: defineTable({
-    mode: v.union(v.literal("off"), v.literal("redirect")),
-    number: v.optional(v.string()),
-    archiveOn: v.optional(v.string()),
-    updatedAt: v.number(),
-    updatedBy: v.id("users"),
-  }),
-
-  /**
-   * One chat staff moved to Tex's new number (`functions/texChatMoves.ts`, Dev2's Photon switch, 2026-11-15), one row per
-   * person (by phone) or group chat (by `groupKey`). Staff ask; the texting Worker takes the ask, sends the one text and
-   * reports back; a person's row turns `moved` when they first text the new line.
-   */
-  texChatMoves: defineTable({
-    kind: v.union(v.literal("person"), v.literal("group")),
-    /** A person's phone (E.164), or a group's `groupKey`. */
-    key: v.string(),
-    status: v.union(v.literal("asked"), v.literal("sending"), v.literal("told"), v.literal("moved"), v.literal("failed")),
-    /** A fixed code for the last outcome (`no_chat`, `send_failed`…), never words. */
-    detail: v.optional(v.string()),
-    askedAt: v.number(),
-    askedBy: v.id("users"),
-    claimedAt: v.optional(v.number()),
-    toldAt: v.optional(v.number()),
-    movedAt: v.optional(v.number()),
-    updatedAt: v.number(),
-  })
-    .index("by_chat", ["kind", "key"])
-    .index("by_status", ["status"]),
-
   renderAssets: defineTable({
     kind: v.literal("resvgWasm"),
     storageId: v.id("_storage"),
@@ -183,15 +148,13 @@ export const platformTables = {
    * Whether a context's search is served from a database Supa Media owns, and
    * which one.
    *
-   * ## On for everyone, and an owner's off sticks
+   * ## An owner's switch, and no automatic enrollment
    *
-   * Decided by the owner on 2026-10-08 ("lets do fast search for all"),
-   * reversing the opt-in this table was first built around. The 15-minute
-   * sweep adds a row for every workspace with storage and none yet
-   * (`fastSearchFns/rollout.ts`). The owner's off deletes the database and
-   * keeps the row at `off`, so the rollout never turns it back on. A switch
-   * labelled off that leaves the derived copy in place is the switch not
-   * working.
+   * The 15-minute sweep stopped enrolling every storage-bound workspace and
+   * stopped turning an owner's `off` back on (retired 2026-12-31 under
+   * SUPA-93). The owner's off deletes the database and keeps the row at
+   * `off`, so nothing turns it back on. A switch labelled off that leaves the
+   * derived copy in place is the switch not working.
    *
    * ## What this is not
    *
@@ -225,15 +188,15 @@ export const platformTables = {
      */
     optedIn: v.boolean(),
     /**
-     * Who turned it on, and when. Absent when Context turned it on for
-     * everyone (decided by the owner, 2026-10-08).
+     * Who turned it on, and when. Absent on rows Context enrolled automatically
+     * before auto-enrollment was retired (2026-12-31).
      */
     optedInBy: v.optional(v.id("users")),
     optedInAt: v.number(),
     /**
      * The owner switched it off. Kept through the release, so the row ends at
-     * `off` rather than being deleted, and "on for everyone" never turns it
-     * back on; only the owner can.
+     * `off` rather than being deleted, and no background sweep turns it back
+     * on; only the owner can.
      */
     optedOut: v.optional(v.boolean()),
     /**
@@ -327,9 +290,13 @@ export const platformTables = {
     .index("by_status_pruned", ["status", "prunedAt"]),
 
   /**
-   * Where "on for everyone" has walked to in `storageBindings`: one row, the
-   * page cursor of the 15-minute sweep, as `meaningRollout` is for search by
-   * meaning. Holds no workspace id and no path.
+   * RETIRED 2026-12-31 (SUPA-93): the cursor of the old "on for everyone" walk
+   * (`fastSearchFns/rollout.ts`, removed). Nothing reads or writes it.
+   *
+   * Kept defined because Convex refuses a deploy whose schema drops a table
+   * that still has rows, and the 15-minute walk inserted its single row on
+   * every deployment it ran on. A follow-up deletes that row and then this
+   * table, its `scope.json` entry and its indexes.
    */
   fastSearchRollout: defineTable({
     cursor: v.union(v.string(), v.null()),

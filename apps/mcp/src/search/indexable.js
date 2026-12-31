@@ -9,7 +9,7 @@
  * One function for the gateway (`visibleNotes.js`) and the console
  * (`apps/convex/functions/lib/fileOps/search.ts`) alike, so a pass from either
  * side builds the same index and an app search and an AI search cannot come
- * to disagree about what a note is (`apps/convex/__tests__/searchParity.test.ts`).
+ * to disagree about what a note is.
  */
 
 import { isPlumbing } from "../privacy/engine.js";

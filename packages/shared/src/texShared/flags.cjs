@@ -121,23 +121,6 @@ const FLAGS = Object.freeze({
     expires: "2027-01-06",
     defaultOn: true,
   },
-  "files.tree-copy-stopped": {
-    guarded: true,
-    label: "Tree copy stopped",
-    description: "Convex stops copying a workspace's tree and access rows from its workspace object (audit lines are still written). Only for a workspace whose every member has the flag.",
-    added: "2026-12-09",
-    expires: "2027-01-20",
-  },
-  "files.privacy-from-object": {
-    guarded: true,
-    label: "Privacy judged from the workspace object",
-    description: "When the gateway opens a workspace on its object and already holds the reader's access rules from that object, Convex no longer renders the same rules from its own copy. Only for a workspace whose every member has the flag, or everyone.",
-    added: "2026-12-23",
-    expires: "2026-12-30",
-    // Kept until staff can read its console setting (2026-12-24, SUPA-369); then launched or removed.
-    longLived: true,
-    staff: true,
-  },
   "tex.invite-confirm": {
     label: "Tex asks about workspace invites",
     description: "When someone who texts Tex is invited to a workspace, Context tells Tex (an id and a zone, nothing else), and Tex texts them once to ask whether they want to join.",
@@ -323,6 +306,12 @@ const FLAGS = Object.freeze({
     added: "2026-12-28",
     expires: "2027-01-04",
     defaultOn: false,
+  },
+  "app.folder-read-queue": {
+    label: "Bound folder reads on open",
+    description: "A folder open shares one bounded queue: identical reads in flight are joined, the page being opened goes before read-ahead preloads, and a cancelled open drops its queued reads. Off: every read starts at once, as before (SUPA-528).",
+    added: "2026-12-30",
+    expires: "2027-01-06",
   },
 
 });

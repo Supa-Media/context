@@ -297,11 +297,12 @@ export function treeOps(sql, { mintId = objectRowId, keepsFolder = () => false }
         claim(row.id, ["path"], at);
       }
       // One row for the whole move, read by whatever follows a link through it (`moveLog.js`).
-      logMove(sql, { from, to, at: now });
+      const logSeq = logMove(sql, { from, to, at: now });
       const removed = retireEmptied(parentOf(from), now);
       return {
         ok: true,
         kind: root.kind,
+        logSeq,
         count: rows.length,
         files: files.map((row) => ({ from: row.path, to: `${to}${row.path.slice(from.length)}` })),
         ...(root.kind === "file" && root.etag !== null ? { etag: root.etag } : {}),

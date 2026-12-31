@@ -1,21 +1,19 @@
 /**
  * Whether a context's search is served from a database we own.
  *
- * ## On for everyone, and the owner can turn it off
+ * ## No longer enrolled automatically, and the owner keeps the switch
  *
- * Decided by the owner on 2026-10-08 ("lets do fast search for all"), after
- * the bucket's own index measured 7 seconds on average and 75 at worst:
- * every workspace with storage gets a fast index, on the free plan and
- * Premium, without asking. It reverses the opt-in and the Premium gate this
- * module was first built around, the same way search by meaning was decided
- * on 2026-10-07 (`docs/decisions/search/meaning-search.md`).
+ * The owner decided on 2026-10-08 ("lets do fast search for all"), after the
+ * bucket's own index measured 7 seconds on average and 75 at worst, that
+ * every workspace with storage gets a fast index without asking. That
+ * auto-enrollment was retired on 2026-12-31 under SUPA-93: new workspaces
+ * are not enrolled by a background sweep, and an owner's `off` stays off.
+ * Existing rows keep their behavior, and the owner can still switch it on.
  *
  * What it adds is a **derived copy of that context's note text, including
  * private notes, in a database Supa Media owns.** That is why the owner keeps
  * a switch, and why off still means the copy is deleted: not "stops reading
- * it". The rollout (`fastSearchFns/rollout.ts`) adds a row for every bound
- * workspace without one; the owner's off keeps the row at `off`, so the
- * rollout never undoes it.
+ * it". The owner's off keeps the row at `off`, so nothing turns it back on.
  *
  * Owner-only, still: an editor may write every note in a context; that is not
  * the same authority as deciding where a copy of them all is kept.

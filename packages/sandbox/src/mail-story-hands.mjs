@@ -5,6 +5,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import { gatewayLister, gatewayNoteReader } from "../../../scripts/gateway-read-note.mjs";
 import { sessionOf } from "./mail-shape-seed.mjs";
 
 export const wait = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -43,6 +44,9 @@ export async function persona(file, slug) {
   const all = await client.query(ref("functions/workspaces:listMyWorkspaces"), {});
   const workspace = all.find((each) => each.slug === slug);
   if (workspace === undefined) throw new Error(`That persona is not in ${slug}.`);
+  // Read as the app reads, through the preview's own gateway beside its router.
+  const gateway = session.origin.replace("//context-router-", "//context-mcp-");
+  const readNote = gatewayNoteReader(gateway);
   const files = (name, args) => client.action(ref(`functions/files:${name}`), { workspaceId: workspace.workspaceId, ...args });
   return {
     state,
@@ -54,8 +58,8 @@ export async function persona(file, slug) {
     /** Says yes to an AI client's request, for this workspace or their own personal one. */
     approve: (requestId, personal = false) =>
       client.action(ref("functions/authorizations:approveAuthorization"), { requestId, workspaceId: personal ? all.find((each) => each.kind === "personal" && each.role === "owner").workspaceId : workspace.workspaceId }),
-    root: async () => (await files("listFiles", { path: "" })).entries,
-    read: (path) => files("readNote", { path }),
+    root: async () => gatewayLister(gateway).folder(client, { workspaceId: workspace.workspaceId, path: "" }),
+    read: (path) => readNote(client, { workspaceId: workspace.workspaceId, path }),
     write: (path, text, expectedEtag) => files("writeNote", { path, text, ...(expectedEtag === undefined ? {} : { expectedEtag }) }),
     move: (from, to) => files("moveEntry", { from, to }),
     /** Holds a note back from the team and lets one person read it. */

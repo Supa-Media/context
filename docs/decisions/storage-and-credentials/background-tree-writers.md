@@ -63,10 +63,7 @@ pending record mixes the two kinds of key, so treat its keys as candidates. A na
   access workstream, 2026-11-03). Tex's chat-home writes, the legacy guest folders (`syncFolderPeople` through
   `clearGuests`) and `pinnedAccounts.page` all write access from
   inside a mutation, which cannot call the object. They still converge: the row outbox pushes the access set, and the
-  object takes it once its version is above what it minted. Where an object write raced it, the access mirror finds
-  `baseVersion` unequal to the held version, lifts Convex one above and pushes again, and the object takes Convex's
-  set, the background change included. The delta mirror never brings back a grant either side took away
-  (`__tests__/objectAccessMirror.test.ts`). None of them is on a request a person waits on, so the 0.1 s bar does not
+  object takes it once its version is above what it minted. None of them is on a request a person waits on, so the 0.1 s bar does not
   reach them. A queued hand-off to `ws.write.access` (`lib/accessHandOff`, falling back to Convex on `NOT_READY` and
   `NO_ROW`, passing `FORBIDDEN`, `CONFLICT` and `NOT_FOUND` through) is built only if one of them comes to sit on such
   a request. Making a chat home also stands folders, which needs the file operations' folder op before it could move.
@@ -81,8 +78,8 @@ pending record mixes the two kinds of key, so treat its keys as candidates. A na
 - `accessMirror.apply`: applies the object's member, invite and connection changes, and is `internalMutationMirrored`
   (no row outbox entry) since 2026-11-03. Where the notes live in the object, a member removal no longer deletes that
   person's grants in Convex: it schedules `accessMirrorGrants.drop`, which asks the object to drop them
-  (`ws.write.dropGrantee`, with the remover as the actor, so the audit names who acted), and the object's change comes back through
-  the access mirror (`objectAccessMirror.dropGrantee`, the same `removeUserGrantsIn` and audit row). Every answer but
+  (`ws.write.dropGrantee`, with the remover as the actor, so the audit names who acted), and the object's change comes back for
+  its audit row alone (`objectAccessMirror.dropGrantee`). Every answer but
   an `ok` that dropped some (`NOT_READY`, a refusal, none held there, an object out of reach, no client) takes them out in Convex with a watched
   write, so the row push carries it: a grant left behind would still reach someone the owner removed. An object that answers
   `NOT_READY` queues its own drop too, and one that gave neither `ok` nor `NOT_READY` is asked again, for about a day and a half. Each try is booked with a look back at it (`lib/grants/takeGrantsOut.ts`). Between the
@@ -94,8 +91,7 @@ pending record mixes the two kinds of key, so treat its keys as candidates. A na
 
 Letting a retired job run on an object-home workspace puts Convex's bucket-era view back over the object's newer
 rows: a parent check renames or moves a note, a fact fill brings back a copy the control plane is not to keep, an id
-check marks a note as missing from a bucket nobody reads. Tests: `__tests__/nodes/treeParents.test.ts`,
-`__tests__/nodes/factsDrop.test.ts`, `__tests__/noteIds/objectHomeChecks.test.ts`,
-`__tests__/nodes/folderNumbers.test.ts`, `__tests__/nodes/folderNumbersNudge.test.ts`, each with an object-home workspace left as it was beside a bucket one that
+check marks a note as missing from a bucket nobody reads. Tests: `__tests__/nodes/factsDrop.test.ts`, `__tests__/noteIds/objectHomeChecks.test.ts`,
+`__tests__/nodes/folderNumbers.test.ts`, each with an object-home workspace left as it was beside a bucket one that
 is still repaired. `__tests__/workspaceObjectBackgroundMarks.test.ts` keeps the fact fill's case (it now writes
 nothing there) and adds the facts drop, which clears an encrypted note's `sealed` without counting as a narrowing.

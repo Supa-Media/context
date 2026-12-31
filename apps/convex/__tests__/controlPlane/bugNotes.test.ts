@@ -131,7 +131,7 @@ async function world() {
 
 /** The pinned workspace's move to "team means members" (`functions/pinnedAccounts.ts`), run to its end. */
 async function movePinned(t: TestConvex) {
-  await t.mutation(internal.functions.pinnedAccounts.start, {});
+  await t.mutation(internal.functions.pinnedAccounts.page, { phase: "accounts", after: null });
   await drainScheduled(t);
 }
 
@@ -160,9 +160,9 @@ async function notesIn(t: TestConvex, workspaceId: Id<"workspaces">): Promise<st
   const result = await t.action(internal.functions.files.runFileOperation, {
     workspaceId,
     scope: "private",
-    operation: { kind: "notePaths" },
+    operation: { kind: "manifest" },
   });
-  return result.kind === "notePaths" ? (result.paths ?? []) : [];
+  return result.kind === "manifest" ? result.entries.map((entry) => entry.path) : [];
 }
 
 async function readNote(t: TestConvex, workspaceId: Id<"workspaces">, path: string): Promise<string> {

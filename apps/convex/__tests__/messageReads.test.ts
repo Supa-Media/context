@@ -129,13 +129,6 @@ describe("in-app message answers", () => {
     expect(await allRows(t)).toHaveLength(1000);
   });
 
-  test("an older client asking about the early-beta notice hears a newer client's answer", async () => {
-    const t = setupTest();
-    const nora = await createUser(t, "nora@example.invalid");
-    await asUser(t, nora).mutation(mark, { message: "beta-notice" });
-    expect(await asUser(t, nora).query(api.functions.telemetry.betaNoticeSeen, {})).toBe(true);
-  });
-
   test("a workspace answer needs the caller to be in that workspace", async () => {
     const t = setupTest();
     const nora = await createUser(t, "nora@example.invalid");
@@ -178,15 +171,6 @@ describe("in-app message answers", () => {
     const rows = await allRows(t);
     expect(rows).toHaveLength(1);
     expect(rows[0]!.seenAt).toBeGreaterThan(first!.seenAt - 1000);
-  });
-
-  test("an early-beta answer kept before this still counts", async () => {
-    const t = setupTest();
-    const nora = await createUser(t, "nora@example.invalid");
-    await asUser(t, nora).mutation(api.functions.telemetry.markBetaNoticeSeen, {});
-    expect(await asUser(t, nora).query(reads, {})).toEqual([
-      { message: "beta-notice", workspaceId: null, variant: null, seenAt: expect.any(Number) },
-    ]);
   });
 
   test("answers go with the account", async () => {

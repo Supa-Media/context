@@ -9,7 +9,7 @@ import type { SpeechPort } from "./speech";
 type About = { about: "dictation" };
 type Chunk = About & { audioBase64: string; mimeType: string; chunkId: string; offsetMs: number; durationMs: number };
 
-// Named by path, as `meetings/capture/transcriber.ts` names it, and for its reasons.
+// Named by path, as `recordings/transcriber.ts` names it, and for its reasons.
 const ANSWER = makeFunctionReference<"query", Record<string, never>, DictationAnswer | null>("functions/transcriptionConsent:myTranscriptionConsent");
 const TO_TEXT = makeFunctionReference<"action", Chunk, { segments: { text: string }[] }>("functions/meetings/transcribe:transcribeChunk");
 

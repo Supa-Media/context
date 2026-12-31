@@ -68,6 +68,7 @@ jest.mock("convex/react", () => {
 });
 
 /* eslint-disable @typescript-eslint/no-require-imports */
+require("./gatewayActions");
 const { useFileBrowser } =
   require("../features/console/files/useFileBrowser") as typeof import("../features/console/files/useFileBrowser");
 const { memoryMirrorStore } =

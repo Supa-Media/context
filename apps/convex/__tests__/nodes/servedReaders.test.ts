@@ -20,8 +20,6 @@
 import { describe, expect, test, vi } from "vitest";
 import { clearanceOf, type Clearance } from "../../functions/lib/clearance";
 import { type FileStore, listFolder } from "../../functions/lib/fileOps";
-import { listFolderPaths } from "../../functions/lib/fileOps/contextMoveExport";
-import { notePathIndex } from "../../functions/lib/fileOps/search";
 import { workspaceGraph } from "../../functions/lib/fileOps/graph";
 import { attachLinkTable, convexLinkRows, type LinkTable } from "../../functions/lib/nodes/linkTable";
 import { folderNotesFromNodes, type PropSource } from "../../functions/lib/filesFns/folderNotes";
@@ -182,40 +180,6 @@ describe("one folder, and the folder picker", () => {
     }
   });
 
-  test("the picker's folders from the rows are the bucket's, reading the rows once", async () => {
-    const bucket = await workspace();
-    const rows = await rowsOf(bucket);
-    let reads = 0;
-    const counted: NodePage = async (after, limit) => {
-      reads += 1;
-      return await pages(rows, 1_000)(after, limit);
-    };
-    const served = nodesPagedStore(bucket, counted, await privacyMirrorOf(bucket));
-    for (const clearance of CLEARANCES) {
-      expect(await listFolderPaths(served, { clearance })).toEqual(await listFolderPaths(bucket, { clearance }));
-    }
-    // Three clearances, each a picker over every folder, from one read of the rows.
-    expect(reads).toBe(1);
-  });
-});
-
-describe("link completion", () => {
-  test("from the rows, exact now, and filtered by the caller's clearance", async () => {
-    const bucket = await workspace();
-    // No search index at all: the docmap could not answer.
-    const served = await servedOf(bucket);
-    const owner = await notePathIndex(served, OWNER);
-    expect(owner?.paths).toContain("1-projects/pay.md");
-    expect(owner?.paths).not.toContain("3-resources/picture.png");
-    expect(owner?.paths.some((path) => path.includes("/.hidden/"))).toBe(false);
-    const team = await notePathIndex(served, TEAM);
-    expect(team?.paths).toContain("1-projects/alpha/overview.md");
-    expect(team?.paths).not.toContain("1-projects/pay.md");
-    expect(team?.paths).not.toContain("1-projects/private/plan.md");
-    expect(team?.paths).not.toContain("3-resources/r05.md");
-    // The bucket store still reads the index, which this bucket has none of.
-    expect(await notePathIndex(bucket, OWNER)).toBeNull();
-  });
 });
 
 /** Every page of a List read from the rows, as the app pages it. */

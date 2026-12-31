@@ -74,10 +74,12 @@ export async function homeRoutineChat(db: DatabaseReader, row: Pick<Doc<"routine
 /**
  * Every home routine file in the pinned workspace, with the chat each answers into, from the tree's rows: a note
  * directly inside `routines/<how-often>/` of a home whose chat is known. `complete` is false when a cap cut it short.
+ * `held`: the files under the homes as the workspace's object holds them, where it is the one that knows.
  */
 export async function homeRoutineFiles(
   ctx: QueryCtx,
   workspaceId: Id<"workspaces">,
+  held?: readonly string[],
 ): Promise<{ files: { path: string; chat: string }[]; complete: boolean }> {
   if (!(await sealsChatHomes(ctx, workspaceId))) return { files: [], complete: true };
   const db = ctx.db;
@@ -91,9 +93,10 @@ export async function homeRoutineFiles(
     const chatId = chatRoutineId(chat.groupKey);
     if (chatId === null || chat.homeWords === undefined) continue;
     const folder = `${CHAT_HOMES_FOLDER}/${chat.homeWords}/routines`;
-    const found = (await rowsBelow(db, workspaceId, folder))
-      .filter((row) => row.goneAt === undefined && row.kind !== "folder" && homeScheduleFromNote(row.path, "", chatId) !== null)
-      .map((row) => row.path);
+    const inHome =
+      held?.filter((path) => path.startsWith(`${folder}/`)) ??
+      (await rowsBelow(db, workspaceId, folder)).filter((row) => row.goneAt === undefined && row.kind !== "folder").map((row) => row.path);
+    const found = inHome.filter((path) => homeScheduleFromNote(path, "", chatId) !== null);
     if (found.length > MAX_HOME_ROUTINES) complete = false;
     for (const path of found.slice(0, MAX_HOME_ROUTINES)) files.push({ path, chat: chatId });
   }

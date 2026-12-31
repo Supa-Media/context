@@ -16,7 +16,8 @@ import { internal } from "../../../_generated/api";
 import type { Id } from "../../../_generated/dataModel";
 import type { ActionCtx } from "../../../_generated/server";
 import { objectDoor } from "./objectDoor";
-import { MARK_TTL_MS, markToken } from "./markRules";
+import { ConvexError } from "convex/values";
+import { MARK_TTL_MS, markToken, NEEDS_MARK } from "./markRules";
 import { objectSettled, type SettleOptions } from "./drain";
 
 /** The door's own options, and how long the write waits for the object afterwards (`./drain.ts` `GATEWAY_SETTLE`). */
@@ -106,4 +107,21 @@ export async function markedIfNarrowing<T>(
 ): Promise<T> {
   if (!NARROWING_OPERATIONS.has(args.operation.kind)) return await run();
   return await objectFirst(ctx, args.workspaceId, run);
+}
+
+/**
+ * A write that hardly ever narrows, told to the objects first only when it does. `write(true)` is the mutation asked to
+ * undo itself if it narrows (`./mutations.ts` `internalMutationUnlessNarrows`); then, and only then, it runs again as
+ * `write(false)` with a mark open in each of `marked`. Nothing narrows without its mark: the first try committed nothing.
+ * What it saves is the mark's two calls to the object and the wait for everything else on its way there, which every
+ * group text paid for a turn that changed nothing (2026-12-31).
+ */
+export async function markedOnlyIfNarrowing<T>(ctx: ActionCtx, marked: readonly Id<"workspaces">[], write: (unlessNarrows: boolean) => Promise<T>, options: Options = {}): Promise<T> {
+  if (marked.length === 0) return await write(false);
+  try {
+    return await write(true);
+  } catch (error) {
+    if (!(error instanceof ConvexError) || (error.data as { code?: unknown } | null)?.code !== NEEDS_MARK) throw error;
+  }
+  return await marked.reduceRight<() => Promise<T>>((inner, workspaceId) => () => objectFirst(ctx, workspaceId, inner, options), () => write(false))();
 }

@@ -8,6 +8,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 
 import { errorWords } from "../features/console/files/browser/errorWords";
+import { appScreens } from "./appScreens";
 
 const OURS = "That didn’t work. Try again.";
 
@@ -53,7 +54,7 @@ test("no screen outside the staff pages prints a thrown error's own message", ()
     }
   };
   walk(root);
-  walk(join(__dirname, "../../../packages/projects/screens"));
+  appScreens.forEach(walk);
   // The staff pages; logs; and the two sandboxes, whose text goes to the plugin runtime and the editor's host.
   const allowed = /features\/(admin|e2e)\/|browser\/errorWords\.ts$|webview\/entry\.ts$|plugins\/useRuntime\.ts$/;
   const found = files.filter((path) => {

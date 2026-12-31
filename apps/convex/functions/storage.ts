@@ -74,7 +74,7 @@ import * as rekeyWorkspace from "./lib/storage/rekeyWorkspaceSecrets";
 import * as rekeyConnectors from "./lib/storage/rekeyConnectorSecrets";
 import * as rekeyPlatform from "./lib/storage/rekeyPlatformSecrets";
 import { keepKeyedTreeForStorage } from "./nodesPurge";
-import { keyIfBornEmpty } from "./lib/noteIds/born";
+import { bornOnObject, keyIfBornEmpty } from "./lib/noteIds/born";
 import * as bindingView from "./lib/storage/bindingView";
 import * as validators from "./lib/storage/validators";
 import * as bindingActions from "./lib/storage/bindingActions";
@@ -411,6 +411,10 @@ export const applyBinding = internalMutation({
       // A first binding starts keyed, never on path keys: a managed bucket is new and empty, and files
       // already in a bucket the person brings are not picked up (nothing written outside the app is).
       const empty = await keyIfBornEmpty(ctx, args.workspaceId);
+      // Its notes live in its workspace object from the start (`workspaceObjectsMove.ts`), never here or in the bucket.
+      if (await bornOnObject(ctx, args.workspaceId, now)) {
+        await ctx.scheduler.runAfter(0, internal.functions.workspaceObjectsMove.advance, { workspaceId: args.workspaceId });
+      }
       const ws = await ctx.db.get(args.workspaceId);
       if (ws?.meetingsSetupPending) {
         await ctx.db.patch(args.workspaceId, {
@@ -649,7 +653,7 @@ export const reverifyStorage = mutation({
   handler: bindingActions.reverifyStorageHandler,
 });
 
-/** Re-probe a binding that predates a capability field, so the field reaches it. See `./lib/storage/bindingActions.ts`. */
+/** Manual backfill for a binding that predates a capability field; unscheduled since 2026-12-31. See `./lib/storage/bindingActions.ts`. */
 export const sweepUnprobedCapabilities = internalMutation({
   args: {},
   returns: v.object({ queued: v.number() }),

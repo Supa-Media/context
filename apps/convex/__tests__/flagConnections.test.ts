@@ -352,7 +352,7 @@ describe("what an allowed connection can do", () => {
   test("the real flags that change who can reach something are guarded", async () => {
     const { FLAGS } = await vi.importActual<typeof import("@context/shared/src/flags.cjs")>("@context/shared/src/flags.cjs");
     // A flag launched or removed since is no longer listed, and that is fine; take its id out here too.
-    for (const id of ["tex.group-rule-a", "files.tree-copy-stopped", "files.privacy-from-object", "files.share-cards-in-objects", "shares.shared-with-me-in-objects", "notes.app-visibility-in-objects", "mail.in-notes", "app.browser-copy", "tex.mail-arrived"]) {
+    for (const id of ["tex.group-rule-a", "files.share-cards-in-objects", "shares.shared-with-me-in-objects", "notes.app-visibility-in-objects", "mail.in-notes", "app.browser-copy", "tex.mail-arrived"]) {
       if (FLAGS[id] !== undefined) expect(FLAGS[id]!.guarded, id).toBe(true);
     }
   });
@@ -368,7 +368,7 @@ describe("what an allowed connection can do", () => {
       "mcp.mail-footer-markdown", "mcp.review-sheet-once", "mcp.review-candidates-only",
       "mcp.authority-markdown-reads", "mcp.fetch-one-hop", "mcp.check-sweep-behind", "mcp.orient-batched-reads",
       "mcp.orient-narrow-listing", "mcp.waiting-prefetch",
-      "app.instant-pages", "app.quiet-note-bar",
+      "app.instant-pages", "app.quiet-note-bar", "app.folder-read-queue",
       "mobile.small-page-fixes", "projects.rebuilt-pages",
       "files.offline-single-send",
       "notes.linked-create",

@@ -1,11 +1,11 @@
-import { noteProperties } from "../lists/properties.js";
+import { noteProperties } from "../../../../packages/sdk/properties.js";
 import { hasScope, SCOPE_READ, SCOPE_WRITE } from "../session.js";
 import { sandboxGateOf } from "../labSandbox/policy.js";
 import { callToolForSession } from "../tools/session.js";
 import { readNoteForGateway } from "../tools/dispatch.js";
 import { readMarkdownForGateway } from "../notes/markdownRead.js";
 import { currentSteps, isFailedVerification, lifecycleSteps, plainName } from "./object/lifecycleAsks.js";
-import { decisionPatch, decisionRow } from "./decisionPatch.js";
+import { decisionPatch, decisionRow } from "../../../../packages/projects/rules/decisionPatch.js";
 import { projectRootsOf } from "./projectIds.js";
 
 const SLUG = /^[a-z0-9][a-z0-9-]*$/;
@@ -116,7 +116,13 @@ function decisionCells(csv, step) {
   };
 }
 
-/** Project a verified approval into the exact lifecycle revision opened by the proposal. */
+/**
+ * Project a verified approval into the exact lifecycle revision opened by the proposal.
+ *
+ * Kept apart from `approvals/recordAnswer.js` on purpose, though both write one row of a lifecycle: this one posts no
+ * mail, refuses rather than trying again over another version, and keeps the sheet's own spelling byte for byte.
+ * One step for both would weaken those (docs/decisions/app-and-console/seat-checks.md).
+ */
 export async function decisionWriteback({ store, session, proposal, evidence, id }) {
   requireScope(store, session, SCOPE_WRITE);
   if (proposal.workspace !== session.workspaceId || typeof evidence !== "string" || !RECEIPT.test(evidence)) {

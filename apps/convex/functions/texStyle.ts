@@ -5,8 +5,7 @@
  * instructions reach a shared chat.
  *
  * The app's two functions name no user: the caller is the only key, as
- * `appearance.ts`. The Worker's sets come through `lib/gatewayRoutes/texStyle.ts`
- * behind the agent Worker's secret, keyed by the phone that texted.
+ * `appearance.ts`. By text they change through Tex's own commands (`texCommands.ts`).
  */
 
 import { accountForPhone } from "./lib/identities";
@@ -14,10 +13,9 @@ import { v } from "convex/values";
 import { getAuthUserId, requireAuthId } from "./lib/signedIn";
 import type { Id } from "../_generated/dataModel";
 import { internalQuery, query, type QueryCtx } from "../_generated/server";
-import { internalMutation, mutation } from "./lib/rowWatch/mutations";
-import { hashToken } from "./lib/crypto";
+import { mutation } from "./lib/rowWatch/mutations";
 import { instructionsChangeValidator, QUICK_PICKS, texUpdatesValidator } from "./lib/texInstructions";
-import { personRow, setChatSettings, setPersonSettings, settingsOf } from "./lib/texChatRules";
+import { personRow, setPersonSettings, settingsOf } from "./lib/texChatRules";
 import { isPhoneNumber } from "./textLinks";
 
 const settingsValidator = v.object({ instructions: v.optional(v.string()), updates: v.optional(texUpdatesValidator) });
@@ -69,28 +67,3 @@ async function settingsForUser(ctx: QueryCtx, userId: Id<"users"> | null) {
   return userId === null ? {} : settingsOf((await personRow(ctx, userId)) ?? {});
 }
 
-/** "Tex, settings" in a 1:1 chat: the linked person's settings changed. Their settings now, or null unlinked. */
-export const setTextsStyle = internalMutation({
-  args: { phone: v.string(), ...askValidator },
-  returns: v.union(savedValidator, v.null()),
-  handler: async (ctx, { phone, ...ask }) => {
-    const userId = await linkedUser(ctx, phone);
-    if (userId === null) return null;
-    return await setPersonSettings(ctx, userId, ask);
-  },
-});
-
-/** "Tex, settings" in a group: the chat's settings changed, with who set them, as `setGroupEngagement`. */
-export const setGroupTexStyle = internalMutation({
-  args: { groupKey: v.string(), setBy: v.string(), ...askValidator },
-  returns: v.union(savedValidator, v.null()),
-  handler: async (ctx, { groupKey, setBy: given, ...ask }) => {
-    const chat = await ctx.db
-      .query("textGroups")
-      .withIndex("by_key", (q) => q.eq("groupKey", groupKey))
-      .unique();
-    if (chat === null) return null;
-    const setBy = isPhoneNumber(given) ? await hashToken(`${groupKey}:${given}`) : given;
-    return await setChatSettings(ctx, chat, ask, setBy);
-  },
-});

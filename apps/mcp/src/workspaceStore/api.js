@@ -108,7 +108,6 @@ export function workspaceStub(env, workspaceId) {
  * - `rows.snapshot({epoch, rows, last, mode})`: a whole copy in pages; `replace` swaps on the last page, `merge` upserts
  * - `rows.names({paths, canWrite})` → `{served, files, folders, behind?}`: a writer's "is that name taken?", unfiltered,
  *   only for a call the gateway attests is a writer's (`workspaceStore/namesTaken.js`)
- * - `rows.mirrorInventory({rows,access})` → aggregate differences for a stopped copy, or `{served:false}`. Never a switch check.
  * - `rows.digest()` → `{rows, sha256}` over the live rows in id order (fields: id, noteId, path, kind, storageKey, etag, size, collaborates, uploaded, role, order, archiveOf)
  * Every `ws.*` call names its workspace; the object pins the first it sees and refuses any other.
  * - `facts({ask, ..., scope, groups, audience})`: a note facts ask (`props`, `links`, `neighbors`) answered from the
@@ -185,26 +184,25 @@ export function workspaceClient(env, workspaceId, slug = null) {
     read: async ({ ids, scope, groups = [], audience = "member", userId = null, seatRun = false, chatNames = null }) => await ask("ws.read", { ids, scope, groups, audience, ...(userId ? { userId } : {}), ...(seatRun === true ? { seatRun: true } : {}), ...(Array.isArray(chatNames) ? { chatNames } : {}) }),
     visible: async ({ ids, scope, groups = [], audience = "member", userId = null, seatRun = false }) => (await ask("ws.visible", { ids, scope, groups, audience, ...(userId ? { userId } : {}), ...(seatRun === true ? { seatRun: true } : {}) })).visible,
     rows: {
-      put: async (rows) => await ask("ws.rows.put", { rows }),
-      remove: async (ids, at) => await ask("ws.rows.remove", { ids, at }),
+      put: async (rows, rulesVersion) => await ask("ws.rows.put", { rows, ...(Number.isFinite(rulesVersion) ? { rulesVersion } : {}) }),
+      remove: async (ids, at, rulesVersion) => await ask("ws.rows.remove", { ids, at, ...(Number.isFinite(rulesVersion) ? { rulesVersion } : {}) }),
       get: async (ids) => await ask("ws.rows.get", { ids }),
       lookup: async ({ paths, scope, groups = [], audience = "member", userId = null, seatRun = false, chatNames = null, withBody = false, withSheets = false, metrics = false, workspaceKind = null, chatHome = null, setupRead = false }) => await ask("ws.rows.lookup", { paths, scope, groups, audience, ...(setupRead === true ? { setupRead: true } : {}), ...(userId ? { userId } : {}), ...(seatRun === true ? { seatRun: true } : {}), ...(Array.isArray(chatNames) ? { chatNames } : {}), ...(withBody === true ? { withBody: true } : {}), ...(withSheets === true ? { withSheets: true } : {}), ...(metrics === true ? { metrics: true } : {}), ...(workspaceKind === "personal" || workspaceKind === "shared" ? { workspaceKind } : {}), ...(chatHome && typeof chatHome === "object" ? { chatHome: { folder: chatHome.folder, chat: chatHome.chat } } : {}) }),
       resolve: async ({ noteIds, scope, groups = [], audience = "member", userId = null, seatRun = false, chatNames = null }) => await ask("ws.rows.resolve", { noteIds, scope, groups, audience, ...(userId ? { userId } : {}), ...(seatRun === true ? { seatRun: true } : {}), ...(Array.isArray(chatNames) ? { chatNames } : {}) }),
       list: async ({ after = null, limit = 1000 } = {}) => await ask("ws.rows.list", { after, limit }),
-      mirrorInventory: async (copy) => await ask("ws.rows.mirrorInventory", { copy }),
       listing: async (/** @type {{path: string, scope: string, groups?: string[], audience?: string}} */ options) =>
         await ask("ws.rows.listing", { path: options.path, scope: options.scope, groups: options.groups ?? [], audience: options.audience ?? "member" }),
-      level: async (/** @type {{prefix: string, after?: string | null, limit?: number}} */ options) =>
-        await ask("ws.rows.level", { prefix: options.prefix, after: options.after ?? null, limit: options.limit ?? 1000 }),
-      files: async (/** @type {{after?: string | null, limit?: number, root?: string | null, audience?: string, rulesOnly?: boolean, compact?: boolean}} */ options = {}) =>
-        await ask("ws.rows.files", { after: options.after ?? null, limit: options.limit ?? 1000, root: options.root ?? null, audience: options.audience ?? "member", ...(options.rulesOnly ? { rulesOnly: true } : {}), ...(options.compact ? { compact: true } : {}) }),
+      level: async (/** @type {{prefix: string, after?: string | null, limit?: number, writing?: boolean}} */ options) =>
+        await ask("ws.rows.level", { prefix: options.prefix, after: options.after ?? null, limit: options.limit ?? 1000, ...(options.writing ? { writing: true } : {}) }),
+      files: async (/** @type {{after?: string | null, limit?: number, root?: string | null, audience?: string, rulesOnly?: boolean, compact?: boolean, writing?: boolean}} */ options = {}) =>
+        await ask("ws.rows.files", { after: options.after ?? null, limit: options.limit ?? 1000, root: options.root ?? null, audience: options.audience ?? "member", ...(options.rulesOnly ? { rulesOnly: true } : {}), ...(options.compact ? { compact: true } : {}), ...(options.writing ? { writing: true } : {}) }),
       manifest: async ({ folder = "", queryStamp = false, surface, app, cursor = null, depth = null, only = null, scope, groups = [], audience = "member", userId = null, seatRun = false, chatNames = null }) =>
         await ask("ws.rows.manifest", { folder, ...(queryStamp ? { queryStamp, surface, app } : {}), ...(cursor ? { cursor } : {}), ...(Number.isInteger(depth) ? { depth } : {}), ...(typeof only === "string" ? { only } : {}), scope, groups, audience, ...(userId ? { userId } : {}), ...(seatRun === true ? { seatRun: true } : {}), ...(Array.isArray(chatNames) ? { chatNames } : {}) }),
       tree: async ({ folder = null, cursor = null, since = null, mark = false, setupRead = false, scope, groups = [], audience = "member", userId = null, seatRun = false, chatNames = null }) =>
         await ask("ws.rows.tree", { ...(typeof folder === "string" ? { folder } : {}), ...(cursor ? { cursor } : {}), ...(since && !setupRead ? { since } : {}), ...(mark === true && !setupRead ? { mark: true } : {}), scope, groups, audience, ...(userId ? { userId } : {}), ...(seatRun === true ? { seatRun: true } : {}), ...(Array.isArray(chatNames) ? { chatNames } : {}) }),
       children: async ({ folders, scope, groups = [], audience = "member", userId = null, seatRun = false, chatNames = null }) =>
         await ask("ws.rows.children", { folders, scope, groups, audience, ...(userId ? { userId } : {}), ...(seatRun === true ? { seatRun: true } : {}), ...(Array.isArray(chatNames) ? { chatNames } : {}) }),
-      snapshot: async ({ epoch, rows, last = false, mode = "replace", expectedHome = /** @type {string | undefined} */ (undefined) }) => await ask("ws.rows.snapshot", { epoch, rows, last, mode, expectedHome }),
+      snapshot: async ({ epoch, rows, last = false, mode = "replace", expectedHome = /** @type {string | undefined} */ (undefined), rulesVersion = /** @type {number | undefined} */ (undefined) }) => await ask("ws.rows.snapshot", { epoch, rows, last, mode, expectedHome, ...(Number.isFinite(rulesVersion) ? { rulesVersion } : {}) }),
       digest: async () => await ask("ws.rows.digest"),
       names: async ({ paths, canWrite }) => await ask("ws.rows.names", { paths, canWrite: canWrite === true }),
     },
@@ -240,7 +238,7 @@ export function workspaceClient(env, workspaceId, slug = null) {
     // The red-main mail (`redMain/door.js`): each position's bot's mailbox, null for a person's or an empty one.
     redMain: { boxes: async ({ positions }) => await ask("ws.redmain.boxes", { positions }) },
     // Lifecycle steps in the bots' inboxes (`lifecycleAsks.js`): the sheets whose saves the object has not read, and
-    // one handed over (`orient/lifecycleSweep.js`), and the names with no inbox, each at a reader's clearance.
+    // one handed over (`projects/lifecycleSweep.js`), and the names with no inbox, each at a reader's clearance.
     lifecycle: {
       stale: async ({ scope, groups = [], audience = "member", userId = null, seatRun = false }) => await ask("ws.lifecycle.stale", { scope, groups, audience, ...(userId ? { userId } : {}), ...(seatRun === true ? { seatRun: true } : {}) }),
       saved: async ({ path, text, etag = null, sealed = false, scope, groups = [], audience = "member", userId = null, seatRun = false }) => await ask("ws.lifecycle.saved", { path, text, ...(typeof etag === "string" ? { etag } : {}), ...(sealed === true ? { sealed: true } : {}), scope, groups, audience, ...(userId ? { userId } : {}), ...(seatRun === true ? { seatRun: true } : {}) }),
@@ -249,6 +247,10 @@ export function workspaceClient(env, workspaceId, slug = null) {
     },
     // A sheet's save handed over for form wakes, and a Tex session's mark on one (`formRows.js`, `forms/wakeFeed.js`).
     form: {
+      /** The same sheet saved locked: its rows are forgotten, and none of its text is sent. */
+      locked: async ({ path, etag = null }) => await ask("ws.sheet.locked", { path, etag }),
+      /** The files apps declared with rows left out (`sheetIndex.js` `flagged`), at a reader's clearance. */
+      flagged: async ({ scope, groups = [], audience = "member", userId = null, seatRun = false }) => await ask("ws.sheet.flagged", { scope, groups, audience, ...(userId ? { userId } : {}), ...(seatRun === true ? { seatRun: true } : {}) }),
       saved: async ({ path, etag = null, text, own = false, workspaceKind = null }) => await ask("ws.form.saved", { path, etag, text, own: own === true, ...(workspaceKind ? { workspaceKind } : {}) }),
       own: async ({ path, etag }) => await ask("ws.form.own", { path, etag }),
     },
@@ -261,6 +263,7 @@ export function workspaceClient(env, workspaceId, slug = null) {
     shares: {
       entry: async ({ noteId, kind }) => await ask("ws.share.entry", { noteId, kind }),
       list: async ({ path }) => await ask("ws.share.list", { path }),
+      settings: async () => await ask("ws.share.settings"),
       opening: async ({ action, items, owner }) => await ask("ws.share.opening", { action, items, owner }),
     },
     // Share links with only their token's hash (`shareTokens.js`): the copy Convex sends, a revoke, and an open.

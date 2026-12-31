@@ -252,8 +252,7 @@ fn what_only_podman_may_delete_is_deleted_by_podman() {
     mode(&shut, 0o500);
     let podman = d.path().join("podman");
     let does = "[ \"$1 $2 $3 $4\" = 'unshare rm -rf --' ] || exit 1\nchmod u+w \"$(dirname \"$5\")\" && rm -rf -- \"$5\"";
-    std::fs::write(&podman, format!("#!/bin/sh\n{does}\n")).unwrap();
-    mode(&podman, 0o755);
+    crate::test_programs::write_program(&podman, &format!("#!/bin/sh\n{does}\n"), 0o755);
     STAND_IN.with(|s| *s.borrow_mut() = Some(podman));
     assert!(delete(&folder));
     STAND_IN.with(|s| *s.borrow_mut() = None);
@@ -277,8 +276,7 @@ fn a_conversation_outlives_a_home_that_can_not_be_deleted() {
     // The run's folder itself is shut, so `chmod` on what is in it opens nothing: `home` stays whatever is tried.
     // A stand-in for podman says it deleted it, and did not.
     let podman = d.path().join("podman");
-    std::fs::write(&podman, "#!/bin/sh\nexit 0\n").unwrap();
-    mode(&podman, 0o755);
+    crate::test_programs::write_program(&podman, "#!/bin/sh\nexit 0\n", 0o755);
     STAND_IN.with(|s| *s.borrow_mut() = Some(podman));
     delete(&folder.join("tmp"));
     std::fs::create_dir(folder.join("kept")).unwrap();
@@ -375,9 +373,7 @@ async fn nothing_is_deleted_while_an_old_box_may_still_be_there() {
         ("none is left", Some("exit 0"), false),
     ] {
         if let Some(does) = does {
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::write(&podman, format!("#!/bin/sh\n{does}\n")).unwrap();
-            std::fs::set_permissions(&podman, std::fs::Permissions::from_mode(0o755)).unwrap();
+            crate::test_programs::write_program(&podman, &format!("#!/bin/sh\n{does}\n"), 0o755);
         }
         sweep(&state, true).await;
         assert_eq!(code.exists(), stays, "{what}");

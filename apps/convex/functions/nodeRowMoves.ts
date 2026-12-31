@@ -25,7 +25,7 @@ import { clearanceOf } from "./lib/clearance";
 import { canSee } from "./lib/privacy";
 import { privacyEtagOf, rulesForReaders } from "./lib/nodes/readerRules";
 import { chatHomesMoveRefused, holdsChatFolder, inChatHomes } from "./lib/nodes/sealedChats";
-import { refreshSnapshotAfterMove } from "./lib/nodes/accessBackfill";
+import { refreshSnapshot } from "./lib/nodes/accessBackfill";
 import { ROW_MOVE_LEASE_MS, ROW_MOVE_SETTLE_MS, drawnMoves, moveRowPage, overlapsRowMove, rowMoveOf } from "./lib/nodes/rowMoveChunks";
 import { internal } from "../_generated/api";
 import { folderJobsOf } from "./lib/nodes/folderJobs";
@@ -272,7 +272,7 @@ export const rowMoveBatch = internalMutation({
     }
     // One snapshot refresh for the whole batch: a full row scan only when a moved path carries access, else one
     // version bump (the scan per move was the largest read a batch of moves made).
-    await refreshSnapshotAfterMove(ctx, workspaceId, moves.flatMap((move) => [move.from, move.to]));
+    await refreshSnapshot(ctx, workspaceId);
     if (batch !== undefined) {
       const record = await ctx.db.get(batch.id);
       if (record !== null && record.batch !== undefined) {

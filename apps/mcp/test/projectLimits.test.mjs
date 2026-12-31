@@ -14,11 +14,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { durableSqlite } from "./durableSqlite.mjs";
+import { appDb } from "../src/apps/objectDb.js";
 import { aboutRowsChanged, aboutSaved } from "../src/projects/object/projectSaved.js";
 import { shortWords } from "../src/workspaceStore/shortWords.js";
-import { holderOf, isPutOff, ownedProjects } from "../src/projects/object/ownedProjects.js";
+import { AWAY_MS, BOUNCES, BOUNCE_MS, holderOf, isPutOff, LIMIT_MS, ownedProjects, raisedAsk } from "../src/projects/rules.js";
 import { projectHolders } from "../src/projects/object/projectHolders.js";
-import { AWAY_MS, BOUNCES, BOUNCE_MS, LIMIT_MS, projectLimits, raisedAsk } from "../src/projects/object/projectLimits.js";
+import { projectLimits } from "../src/projects/object/projectLimits.js";
 import { REST_MS, workWake } from "../src/workspaceStore/workWake.js";
 
 const T0 = Date.parse("2026-12-25T18:00:00Z");
@@ -40,8 +41,8 @@ function world({ assignee = "worker", status = "in progress" } = {}) {
   const now = () => w.clock;
   const isBot = (name) => BOTS.includes(name);
   const rows = { byNoteId: () => ({ noteId: "n1", path: PATH, at: w.at }), byPath: () => ({ noteId: "n1" }) };
-  const holders = projectHolders(sql, { facts: { props: () => ({ props: [{ props: JSON.stringify({ properties: w.props }) }] }) }, projectsRoot: () => "projects", now });
-  const limits = projectLimits(sql, {
+  const holders = projectHolders(appDb(sql), { facts: { props: () => ({ props: [{ props: JSON.stringify({ properties: w.props }) }] }) }, projectsRoot: () => "projects", now });
+  const limits = projectLimits(appDb(sql), {
     held() {
       const found = isPutOff(w.props.status) ? null : holderOf(w.props, PATH, { isKnown: isBot, ladder: () => w.ladder });
       return found === null ? [] : [{ noteId: "n1", path: PATH, holder: found.name, triage: found.triage, waiting: w.props.status === "backlog" }];
@@ -49,7 +50,7 @@ function world({ assignee = "worker", status = "in progress" } = {}) {
     passedAt: holders.since, savedAt: () => w.at, touchedAt: () => w.touched, isBot, lastCheck: (bot) => w.checks[bot] ?? null,
     ladder: () => w.ladder, soon: (bot) => w.soon.push(bot), enabled: () => w.on, now,
   });
-  const store = { projectHandoff: true, projectHolders: holders, projectLimits: limits, rows, lifecycleAsks: { treeChanged() {} } };
+  const store = { projectHandoff: true, soon() {}, facts: { props: () => ({ props: [{ path: PATH, props: JSON.stringify({ properties: w.props }) }] }) }, projectHolders: holders, projectLimits: limits, rows, lifecycleAsks: { treeChanged() {} } };
   return Object.assign(w, {
     sql, limits, store,
     /** The note saved: its bytes, then its row. */

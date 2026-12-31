@@ -1,15 +1,28 @@
 /**
  * What Projects answers when one of the gateway's own tools asks about a note (`apps/notes.js`): the note a project's id
- * names, why a project's note is never copied, the columns a lifecycle needs before its rows change, and its sections of
- * orient's health.
+ * names, why a project's note is never copied, the columns a lifecycle needs before its rows change, a lifecycle as the
+ * index keeps it, and its sections of orient's health.
  */
 import { canSee } from "../privacy/engine.js";
 import { noInboxWords } from "./object/lifecycleAsks.js";
+import { readDeclared } from "../../../../packages/sdk/sheets.js";
+import { lifecycleSheet } from "../../../../packages/projects/lifecycleSheet.js";
+import { drawnRows, drawnSheet } from "./object/projectSheets.js";
 import { projectsMissingFields, withLifecycleColumns } from "./lifecycleOnCreate.js";
+import { sweepLifecycles } from "./lifecycleSweep.js";
 import { projectPathForId, projectRootsOf } from "./projectIds.js";
 import { projectIdIn } from "./projectPaths.js";
 
 export { projectPathForId as noteForId, withLifecycleColumns as sheetForRows };
+
+/** A lifecycle as either copy of it tells the List (`object/projectSheets.js`): its own, or the row index's, of a sheet it leaves no row out of. */
+export function indexedSheet(text) {
+  const { rows, bad, missing, whole } = readDeclared(lifecycleSheet, text);
+  return [drawnSheet(text), ...(whole && bad.length + missing.length === 0 ? [drawnRows(rows)] : [])];
+}
+
+/** A bot's steps are in its queue when it reads it. */
+export const beforeCheckIn = (store) => sweepLifecycles(store);
 
 /** The copy would hold the id too, and a project has one note. */
 export const copyProblem = (text) => (projectIdIn(text) === null ? null : "it is a project's own note, and its copy would hold the same id");

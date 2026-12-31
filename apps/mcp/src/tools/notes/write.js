@@ -351,7 +351,7 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
     return { existing: opened, storedBody: opened ? await opened.text() : null };
   });
   const checked = await checkNoteSave(store, {
-    path, content, sheet, options,
+    path, content, sheet, options, switchOf: options.switchOf, sealed: storedBody !== null && isEncryptedNote(storedBody),
     previous: storedBody !== null && !isEncryptedNote(storedBody) ? storedBody : null,
   });
   if (checked.refusal) return toolError(checked.refusal);
@@ -436,6 +436,8 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
   // Only the person may move their own delegate seat (`personSeat.js`, SUPA-194).
   const seatRefused = await seatChangeRefusal(store, path, content, storedBody);
   if (seatRefused) return toolError(seatRefused);
+  // Every refusal is above, and nothing is written yet: a caller may ask only for that (`approvals/recordAnswer.js`).
+  if (options.checkOnly) return existing && expectedEtag && existing.etag !== expectedEtag ? toolError("conflict: note changed since you read it") : toolText("checked");
   if (attached.images.length) await storeNoteImages(store, attached.images);
   const collaborationEligibleExisting = Boolean(
     existing && collaborationSupported(store) && collaborationEligible(path, storedBody),
@@ -620,9 +622,10 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
   // A bot's login is named as its bot (`live/activityBot.js`), worked out behind the response; the console is a person.
   const byConsole = isConsoleActor(store.actor);
   const caretActor = (byConsole ? presenceActor(store.actor) : writerActor(store, { path, mailbox: args?.mailbox ?? null, as: options.as ?? null })).catch(() => null);
-  if (sheet) await afterSheetSave([writer, scope, rules, overrides], toolWriteNote, {
-    path, previous: storedBody, next: body, visibility: savedVisibility, actor: caretActor,
+  const kept = !sheet || await afterSheetSave([writer, scope, rules, overrides], toolWriteNote, {
+    path, previous: storedBody, next: body, visibility: savedVisibility, actor: caretActor, eventId: options.eventId,
   });
+  options.onSheetSaved?.(kept !== false);
   if (collaborationResult) {
     await announceCommittedToPresence(store, path, collaborationResult, byConsole ? null : caretActor);
   } else {

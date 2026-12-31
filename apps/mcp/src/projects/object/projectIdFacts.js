@@ -51,13 +51,11 @@
 import { ReadLimit } from "../../workspaceStore/readLimit.js";
 import { PROJECT_PAGE, PROJECT_BYTES, projectSize } from "../limits.js";
 import { projectHealth, projectIndexMode, projectParity } from "./projectIndex.js";
-import { areaKey } from "../../lists/areaKey.js";
+import { areaKey } from "../../../../../packages/shared/src/plainWords.cjs";
 import { lifecycleCandidatesOf } from "./projectSheets.js";
-import { notePropertiesOf } from "../../workspaceStore/noteProperties.js";
 import { frontNoteOf, isProjectId, placeIsProject, projectIdLabel, projectIdNumber, projectPlace, projectRoots, PROJECT_ID_KEY } from "../projectPaths.js";
 
 import { projectsOff } from "./projectsOff.js";
-import { atomicCounters } from "../../workspaceStore/atomicCounters.js";
 import { underHiddenRoot } from "../../workspaceStore/treeOps.js";
 const MAX_ROOTS = 8;
 /** Labels kept as the workspace's own, at most; a label is the workspace's name, so there are only a few. */
@@ -85,14 +83,12 @@ function rootsOf(value) {
 }
 
 /**
- * @param {{sql: object, notes: Function, parsed: Function, stale: Function, read: Function, preview: Function}} facts
+ * @param {{db: object, notes: Function, parsed: Function, stale: Function, read: Function, propertiesOf: Function}} facts
  *   `facts.js`'s own helpers over the same object; `index` its project index (`projectIndex.js`), `sheets` the
  *   index's lifecycle part (`projectSheets.js`), `table` its rows with their columns (`projectRows.js`); `root` the projects folder.
  */
-export function projectIdAsks({ sql, notes, parsed, stale, read, preview, work, index = null, sheets = null, table = null, root = () => "projects", now = Date.now }) {
-  const counters = atomicCounters(sql);
-
-  const propertiesOf = notePropertiesOf({ sql, stale, parsed, read, preview });
+export function projectIdAsks({ db, notes, parsed, stale, read, propertiesOf, work, index = null, sheets = null, table = null, root = () => "projects", now = Date.now }) {
+  const counters = db.counters();
 
   // Discovery and its fallback run synchronously. Reuse the same live
   // notes, including the facts that read(note) repaired in this request.
@@ -140,7 +136,7 @@ export function projectIdAsks({ sql, notes, parsed, stale, read, preview, work, 
     // current notes. Bound each allocation even for maximum-sized props.
     const keys = [...byKey.keys()];
     for (let at = 0; at < keys.length; at += 64) {
-      const rows = sql.exec(`SELECT f.key, f.props FROM json_each(?) k CROSS JOIN ws_facts f
+      const rows = db.exec(`SELECT f.key, f.props FROM json_each(?) k CROSS JOIN ws_facts f
         ON f.key = k.value WHERE f.props LIKE '%"${PROJECT_ID_KEY}":%'`, JSON.stringify(keys.slice(at, at + 64)));
       for (const row of all(rows)) {
         const note = byKey.get(row.key);
@@ -161,7 +157,7 @@ export function projectIdAsks({ sql, notes, parsed, stale, read, preview, work, 
   }
 
   function created(path) {
-    const row = all(sql.exec("SELECT created, at FROM ws_rows WHERE path = ? AND gone = 0 AND kind = 'file' ORDER BY id LIMIT 1", path))[0];
+    const row = all(db.exec("SELECT created, at FROM ws_rows WHERE path = ? AND gone = 0 AND kind = 'file' ORDER BY id LIMIT 1", path))[0];
     return finite(row?.created) ?? finite(row?.at);
   }
 
@@ -179,7 +175,7 @@ export function projectIdAsks({ sql, notes, parsed, stale, read, preview, work, 
       }
       byNumber.set(n, held);
     }
-    const when = (path) => finite(all(sql.exec("SELECT created FROM ws_rows WHERE path = ? AND gone = 0 AND kind = 'file' ORDER BY id LIMIT 1", path))[0]?.created);
+    const when = (path) => finite(all(db.exec("SELECT created FROM ws_rows WHERE path = ? AND gone = 0 AND kind = 'file' ORDER BY id LIMIT 1", path))[0]?.created);
     return [...byNumber.values()]
       .filter(({ paths }) => paths.length > 1)
       .map(({ id, paths, hidden }) => ({ id, notes: paths.map((path) => ({ path, created: hidden ? null : when(path) })) }));
@@ -190,7 +186,7 @@ export function projectIdAsks({ sql, notes, parsed, stale, read, preview, work, 
 
   /** This workspace's own labels: every one its counter handed numbers out under, and `asked`. */
   function ownLabels(asked) {
-    const own = new Set(all(sql.exec("SELECT k FROM ws_project_ids WHERE k LIKE 'label:%'")).map((row) => String(row.k).slice(LABEL_KEY.length)));
+    const own = new Set(db.marksUnder(LABEL_KEY).map((key) => key.slice(LABEL_KEY.length)));
     const now = labelOf(asked);
     if (now !== null) own.add(now);
     return own;
@@ -199,7 +195,7 @@ export function projectIdAsks({ sql, notes, parsed, stale, read, preview, work, 
   /** Whether `id` is one of the workspace's own. */
   const isOwn = (own) => (id) => own.has(projectIdLabel(id));
 
-  const numbered = () => finite(all(sql.exec("SELECT v FROM ws_project_ids WHERE k = ?", NUMBERED_KEY))[0]?.v);
+  const numbered = () => finite(db.marks([NUMBERED_KEY]).get(NUMBERED_KEY));
 
   const last = () => counters.current("last");
 
@@ -214,10 +210,11 @@ export function projectIdAsks({ sql, notes, parsed, stale, read, preview, work, 
     let untold = 0;
     let bytes = PROJECT_BYTES;
     let lookups = 10_000;
+    const read = new Map();
     const out = projects.map((project) => {
       if (/^archive\//i.test(project.path)) return project;
       if ((lookups -= project.path.split("/").length + 1) < 0) throw new ReadLimit();
-      const lifecycle = sheets.lifecycleOf(project.path, sees);
+      const lifecycle = sheets.lifecycleOf(project.path, sees, read);
       if (lifecycle === null) {
         untold += 1;
         return project;
@@ -327,8 +324,8 @@ export function projectIdAsks({ sql, notes, parsed, stale, read, preview, work, 
     projectIdNext({ floor = 0, label, count }) {
       const least = Number.isSafeInteger(floor) && floor > 0 ? floor : 0;
       const own = labelOf(label);
-      const kept = all(sql.exec("SELECT count(*) AS c FROM ws_project_ids WHERE k LIKE 'label:%'"))[0]?.c ?? 0;
-      if (own !== null && kept < MAX_LABELS) sql.exec("INSERT OR IGNORE INTO ws_project_ids (k, v) VALUES (?, 1)", LABEL_KEY + own);
+      const kept = db.marksUnder(LABEL_KEY).length;
+      if (own !== null && kept < MAX_LABELS) db.markOnce(LABEL_KEY + own);
       // A note can hold a number never handed out here: typed by hand while Projects was off. Such a number is taken, so it
       // is passed over. Past `HELD_AHEAD` in a row no number is given this time; the counter keeps the ground it covered.
       const first = Math.max(counters.current("last"), least) + 1;
@@ -354,7 +351,7 @@ export function projectIdAsks({ sql, notes, parsed, stale, read, preview, work, 
       const found = projects(byPath, rootsOf(roots), dryRun);
       // Judged over every project, whoever asks: the time alone is kept, and `projectList` says it.
       if (!dryRun && purpose !== "list" && found.every(({ id }) => id !== null)) {
-        sql.exec("INSERT INTO ws_project_ids (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v", NUMBERED_KEY, now());
+        db.mark(NUMBERED_KEY, now());
       }
       for (const { path, id } of found) {
         if (!sees(path)) continue;
@@ -362,7 +359,7 @@ export function projectIdAsks({ sql, notes, parsed, stale, read, preview, work, 
       }
       listed.sort((a, b) => (a.created ?? Infinity) - (b.created ?? Infinity) || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
       if (purpose === "list") return { served: true, projects: listed };
-      const off = projectsOff(sql).last();
+      const off = projectsOff(db).last();
       // The workspace's labels are looked up only where a number is there twice, whoever's it is.
       const numbers = found.map(({ id }) => projectIdNumber(id)).filter((n) => n !== null);
       const twice = new Set(numbers).size < numbers.length;
@@ -387,23 +384,6 @@ export function projectIdAsks({ sql, notes, parsed, stale, read, preview, work, 
         .filter(({ path, id }) => sees(path) && own(id) && projectIdNumber(id) === n)
         .map(({ path }) => path);
       return { served: true, paths };
-    },
-
-    /**
-     * Whether Projects is in use here (`appUsed`, `apps/objectFacts.js`): a number was ever handed out, or a project sits in
-     * a projects folder, an archived one included. A note whose properties can't be told is taken for one. An id typed by
-     * hand elsewhere, where no number was ever handed out, is not looked for.
-     */
-    used() {
-      if (last() > 0) return true;
-      const roots = rootsOf([root()]);
-      for (const [path, note] of liveNotes()) {
-        const place = projectPlace(path, roots);
-        if (place === null) continue;
-        const properties = place.kind === "folder" ? {} : propertiesOf(note, true);
-        if (properties === null || placeIsProject(place, properties)) return true;
-      }
-      return false;
     },
 
     // Object keys are private to the synchronous projection below.

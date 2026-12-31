@@ -259,11 +259,4 @@ describe("opening one folder", () => {
     }
     expect(named("listFiles")).toEqual([]);
   });
-
-  test("only a legacy workspace or older gateway hands back the listing", async () => {
-    actions[fn("listFiles")] = async () => page;
-    fetchReplies = [{ status: 409, body: { error: "not_object" } }, { status: 400, body: { error: "invalid_request" } }];
-    for (let i = 0; i < 2; i++) expect(await values!.listFiles(args)).toEqual(page);
-    expect(named("listFiles")).toEqual([args, args]);
-  });
 });

@@ -1,9 +1,8 @@
 import type { MeetingRecord } from "../record";
 import { discardLocalQueue } from "./localQueue";
 import { currentTypingEpoch } from "../../offline/epoch";
-import { forgetMeetingAudio } from "../capture";
 import { forgetMeeting, saveMeeting } from "../local";
-import { releaseRecordingLease } from "../recordingLease";
+import { recordings } from "../recordings";
 import { applyMeetingEvent, isLive } from "../session";
 import type { MeetingsControllerShape } from "./shape";
 
@@ -42,19 +41,19 @@ export async function discardRecording(owner: MeetingsControllerShape, id: strin
       live: live ? null : owner.snapshot.live });
     const [result] = await Promise.all([writing, stopping]);
     if (!current()) {
-      if (result && (!store.durable || result.persisted)) releaseRecordingLease(id);
+      if (result && (!store.durable || result.persisted)) recordings.tabs.release(id);
       return;
     }
     if (!result || (store.durable && !result.persisted)) {
       owner.set({ ...owner.snapshot, captureError: "Could not save the discard request. Try again before closing." });
       return;
     }
-    releaseRecordingLease(id);
+    recordings.tabs.release(id);
     owner.activityControlTokens.delete(id);
     if (record.localQueue) await discardLocalQueue(record.localQueue);
     if (!current()) return;
     if (config.visitor) await config.recorder.forgetVisitorAudio?.(id);
-    else await forgetMeetingAudio(id);
+    else await recordings.unsent.forget(id, "the person confirmed the discard");
     if (!current()) return;
     await forgetMeeting(store, config.workspaceId, id);
     owner.pendingRemoval.delete(id);

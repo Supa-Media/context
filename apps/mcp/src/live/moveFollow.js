@@ -3,8 +3,8 @@
  * AI client's move keeps beside its rows (`afterObjectMoves`), and, for a rename that asks, the note's first heading
  * becoming its new name (`docs/decisions/app-and-console/one-name.md`).
  *
- * The heading was the control plane's step (`followHeading.ts`), so every rename went there. Once its copy of the tree
- * stopped (`files.tree-copy-stopped`), it had never heard of a note made since, and naming a new note was refused as
+ * The heading was the control plane's step (`followHeading.ts`), so every rename went there. Since it keeps no
+ * copy of the tree, it had never heard of a note made since, and naming a new note was refused as
  * "That file does not exist." (Dev2, 2026-12-30).
  *
  * The move has landed before anything here runs, so nothing here may fail it.

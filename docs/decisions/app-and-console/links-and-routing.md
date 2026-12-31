@@ -588,10 +588,7 @@ files. The workspace object applies access rules and the gateway checks
 every name again. No note contents, folder records or editing details are
 sent to the phone. Deploy the gateway before the app.
 
-Only an explicit first-page `legacy_tree` response permits the previous
-`files.notePaths` action. That response requires a bucket or dual home
-with no pending permission change. These homes still need their authoritative
-tree moved to Cloudflare. Listing the raw bucket can miss moved notes.
+There is no second list: `files.notePaths` is deleted (2026-12-31).
 An unknown home, failed read, access refusal, conflicting rules or incomplete
 page interrupts the lookup. A failed lookup cannot authorize making a new
 note or exporting a partial list.

@@ -60,7 +60,7 @@ export const WAYS = Object.freeze({
 export async function shownBy(root) {
   const from = (path) => import(pathToFileURL(join(root, "apps/mcp/src", path)).href);
   // A checkout from before 2026-12-31 has it among the workspace object's own files.
-  const owned = ["projects/object/ownedProjects.js", "workspaceStore/ownedProjects.js"].find((path) => existsSync(join(root, "apps/mcp/src", path)));
+  const owned = ["projects/rules.js", "projects/object/ownedProjects.js", "workspaceStore/ownedProjects.js"].find((path) => existsSync(join(root, "apps/mcp/src", path)));
   const [{ ownedProjects }, { workTasks, withTaskBlock }, { movable }] = await Promise.all([owned, "orient/workList.js", "workspaceStore/workWake.js"].map(from));
   const now = Date.UTC(2027, 0, 12, 15);
   const path = "projects/p1/about.md";

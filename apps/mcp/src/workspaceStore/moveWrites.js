@@ -7,7 +7,7 @@
  * a top-level folder, whose name can give it a job; a
  * name that twins another but for case) answers `DEFER`, and so does a workspace whose access set the object may not
  * yet decide by (`NOT_READY` from the narrowing). The caller then sends the move to the control plane as before. A
- * move into Archive is taken: the mirror marks its twins in Convex (`mirrorTree.ts`).
+ * move into Archive is taken.
  *
  * `trash: true` is the one hidden move a caller may ask for by name: hiding a note among the old copies
  * (`.context/old-copies/...`). The trash itself is `ws.write.trash`. A hidden move changes nobody's access, so it is
@@ -29,6 +29,7 @@ import { judgingSet, keepRules, WAIT_FOR_MIRROR } from "./accessWrite.js";
 import { narrowForMoves, pinCarriedAccess } from "./accessMove.js";
 import { auditOf, judgeOf, refused, treeChange } from "./treeWrites.js";
 import { OLD_COPIES_ROOT, treeOps } from "./treeOps.js";
+import { updateMoveVis } from "./moveLog.js";
 import { WriteBatchStopped, WriteOpRefused } from "./writeRefusal.js";
 import { folderJobsAnswer } from "./jobsAnswer.js";
 import { folderVisibleAtScope } from "./listing.js";
@@ -626,6 +627,7 @@ function moveTo(ctx, body, to, judge, ops, trash, archived) {
   // read as team). A trash keeps its rules at its old name for Restore.
   const rerendered = !trash && judgingSet(ctx) !== null;
   if (rerendered) keepRules(ctx, ctx.access.set().version);
+  if (!trash && result.logSeq > 0) updateMoveVis(ctx.sql, result.logSeq);
   const { moved, folders, removed, count, etag, files } = result;
   // With whole-folder moves the caller sees and counts only the rows it could see before the move, as if the hidden
   // ones were not there; the hidden rows themselves travel unchanged with their access records.

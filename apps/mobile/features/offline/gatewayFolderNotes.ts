@@ -14,7 +14,7 @@
  */
 
 import { readFolderIndex } from "../console/plugins/bundledApps";
-import { queryNotes, type NoteQueryInput } from "@context/sdk/operations";
+import { queryNotes, type NoteQueryInput, type OfferQueryInput } from "@context/sdk/operations";
 import { FRONT_NOTES } from "../../../mcp/src/lists/grammar.js";
 import { readNoteThroughGateway } from "../console/files/gatewayNoteRead";
 import type { IndexedLifecycle, ListNote, ListSource } from "../console/files/listBlock/model";
@@ -22,6 +22,7 @@ import { tableListNotes, type FolderNotesPage } from "./serverLists";
 import { isSheetPath } from "@context/shared/src/fileKinds.cjs";
 
 import { folderNotesUrl, postWithGrant } from "./folderTransport";
+import { ReadCancelled, type FolderReadOptions, type FolderReadQueue } from "../console/files/folderReadQueue";
 export { folderNotesUrl, postWithGrant, GATEWAY_FOLDER_NOTES_TIMEOUT_MS } from "./folderTransport";
 
 /** Reject malformed index metadata without discarding the ordinary list row. */
@@ -98,6 +99,7 @@ export async function folderPageThroughGateway(options: {
   indexed?: boolean;
   fetchImpl?: typeof fetch;
   timeoutMs?: number;
+  signal?: AbortSignal;
 }): Promise<GatewayFolderPage> {
   const level = options.depth !== undefined;
   const body = JSON.stringify({
@@ -118,7 +120,14 @@ export async function folderPageThroughGateway(options: {
       throw error;
     }
   };
-  const answer = await postWithGrant({ url: options.url, token, body, ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}), ...(options.timeoutMs ? { timeoutMs: options.timeoutMs } : {}) });
+  const answer = await postWithGrant({
+    url: options.url,
+    token,
+    body,
+    ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}),
+    ...(options.timeoutMs ? { timeoutMs: options.timeoutMs } : {}),
+    ...(options.signal === undefined ? {} : { signal: options.signal }),
+  });
   if (ungranted || answer?.status === 409) return { handedBack: true };
   const page = answer?.status === 200 ? folderNotesAnswer(answer.body) : null;
   return page === null ? null : { page };
@@ -140,12 +149,14 @@ export async function projectNotesThroughGateway(options: {
   mcpEndpoint: string;
   token: (refresh: false | { rejected: string }) => Promise<string>;
   fetchImpl?: typeof fetch;
+  signal?: AbortSignal;
 }): Promise<ListNote[] | null> {
   const folderUrl = folderNotesUrl(options.mcpEndpoint);
   if (folderUrl === null) return null;
   const notes = await readFolderIndex((path, request) =>
     postWithGrant({ url: new URL(path, folderUrl).href, token: options.token, retainDenial: true,
-      body: JSON.stringify(request), ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}) }));
+      body: JSON.stringify(request), ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}),
+      ...(options.signal === undefined ? {} : { signal: options.signal }) }));
   if (!notes) return null;
   const page = folderNotesAnswer({ kind: "folderNotes", available: true, notes, cursor: null, missing: [] });
   if (page === null) throw new Error("index_unavailable");
@@ -170,24 +181,41 @@ export async function frontNotesThroughGateway(options: {
   token: (refresh: false | { rejected: string }) => Promise<string>;
   folders: readonly string[];
   fetchImpl?: typeof fetch;
+  /** Shared queue: each parent's page is one job, so two callers asking the same parent share one call. */
+  queue?: FolderReadQueue;
+  priority?: FolderReadOptions["priority"];
+  epoch?: number;
+  signal?: AbortSignal;
 }): Promise<ListNote[] | null> {
   const wanted = new Set(options.folders);
   // The workspace root's own front notes are in the root's listing, as each top-level folder's are.
   const parents = [...new Set(options.folders.map((folder) => (folder === "" ? "" : parentOf(folder))))];
   const isFront = (path: string) => wanted.has(parentOf(path)) && FRONT_NOTES.includes(path.slice(path.lastIndexOf("/") + 1));
+  const readOptions: FolderReadOptions | undefined = options.queue === undefined ? undefined : {
+    ...(options.priority === undefined ? {} : { priority: options.priority }),
+    ...(options.epoch === undefined ? {} : { epoch: options.epoch }),
+    ...(options.signal === undefined ? {} : { signal: options.signal }),
+  };
   const pages = await Promise.all(
     parents.map(async (parent) => {
-      const answer = await folderPageThroughGateway({
-        url: options.url,
-        token: options.token,
-        folder: parent,
-        subfolders: false,
-        cursor: undefined,
-        depth: 1,
-        fronts: true,
-        words: true,
-        fetchImpl: options.fetchImpl,
-      });
+      const load = (signal?: AbortSignal) =>
+        folderPageThroughGateway({
+          url: options.url,
+          token: options.token,
+          folder: parent,
+          subfolders: false,
+          cursor: undefined,
+          depth: 1,
+          fronts: true,
+          words: true,
+          fetchImpl: options.fetchImpl,
+          ...(signal === undefined ? {} : { signal }),
+        });
+      const answer =
+        options.queue === undefined
+          ? await load(options.signal)
+          : await options.queue.run(`front-parent:${parent}`, readOptions, (signal) => load(signal));
+      if (options.signal?.aborted === true) throw new ReadCancelled();
       // A gateway that failed is not asked again through the control plane, which reaches the same object.
       if (answer === null) throw new Error("front_notes_unavailable");
       const page = "page" in answer ? answer.page : null;
@@ -215,6 +243,7 @@ export async function aboutNotesThroughGateway(options: {
   token: (refresh: false | { rejected: string }) => Promise<string>;
   folder: string;
   fetchImpl?: typeof fetch;
+  signal?: AbortSignal;
 }): Promise<ListSource | null> {
   let handedBack = false;
   const token = async (refresh: false | { rejected: string }) => {
@@ -227,7 +256,9 @@ export async function aboutNotesThroughGateway(options: {
   };
   const folderNotes = async (folder: string, subfolders: boolean, cursor: string | undefined): Promise<FolderNotesPage> => {
     const body = JSON.stringify({ folder, subfolders, abouts: true, ...(cursor === undefined ? {} : { cursor }) });
-    const answer = await postWithGrant({ url: options.url, token, body, ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}) });
+    const answer = await postWithGrant({ url: options.url, token, body, ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}),
+      ...(options.signal === undefined ? {} : { signal: options.signal }) });
+    if (options.signal?.aborted === true) throw new ReadCancelled();
     if (answer?.status === 409 || answer?.status === 400) handedBack = true;
     const page = answer?.status === 200 ? folderNotesAnswer(answer.body) : null;
     if (page === null) throw new Error("about_notes_unavailable");
@@ -255,12 +286,14 @@ export async function peekNoteThroughGateway(options: {
   token: (refresh: false | { rejected: string }) => Promise<string>;
   path: string;
   fetchImpl?: typeof fetch;
+  signal?: AbortSignal;
 }): Promise<{ text: string; encrypted: boolean } | null> {
   // A note, or a sheet: the gateway serves a sheet to a peek alone (the Projects panel's pull requests, SUPA-182).
   if (!options.path.endsWith(".md") && !isSheetPath(options.path)) return null;
   try {
-    const note = await readNoteThroughGateway({ url: options.url, token: options.token, path: options.path, peek: true, ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}) });
-    return note === null ? null : { text: note.text, encrypted: note.encrypted };
+    const note = await readNoteThroughGateway({ url: options.url, token: options.token, path: options.path, peek: true,
+      ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}), ...(options.signal === undefined ? {} : { signal: options.signal }) });
+    return { text: note.text, encrypted: note.encrypted };
   } catch {
     return null;
   }
@@ -268,15 +301,19 @@ export async function peekNoteThroughGateway(options: {
 
 /** A structured query never falls back to a partial or unfiltered folder listing. */
 export function queryNotesThroughGateway(
-  options: Pick<Parameters<typeof postWithGrant>[0], "token" | "fetchImpl" | "timeoutMs"> & { mcpEndpoint: string },
-  input: NoteQueryInput,
+  options: Pick<Parameters<typeof postWithGrant>[0], "token" | "fetchImpl" | "timeoutMs" | "signal"> & { mcpEndpoint: string },
+  input: NoteQueryInput | OfferQueryInput,
 ) {
   return queryNotes.call(async (path, body) => {
+    const stopped = () => options.signal?.aborted === true;
+    if (stopped()) throw new ReadCancelled();
     const url = new URL(path, options.mcpEndpoint);
     if (!["http:", "https:"].includes(url.protocol)) throw new Error("Invalid gateway endpoint");
     const result = await postWithGrant({ ...options, retainDenial: true, url: url.href, body: JSON.stringify(body) });
+    if (stopped()) throw new ReadCancelled();
     if (result?.status === 401 || result?.status === 403) throw new Error("folder_query_refused");
-    if (result?.status !== 200) throw new Error((result?.body as { error?: string })?.error ?? "note_query_unavailable");
+    if (result === null) throw new Error("note_query_unreached");
+    if (result.status !== 200) throw new Error((result.body as { error?: string })?.error ?? "note_query_unavailable");
     return result.body;
   }, input);
 }

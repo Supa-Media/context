@@ -18,10 +18,9 @@
  */
 
 import areaBots from "../../../../../packages/shared/src/areaBots.cjs";
-import { cardsIn } from "../../workspaceStore/asks/looks.js";
-import { handleReader, propsOf } from "../../workspaceStore/commentReach.js";
-import { positionByIdOrAlias, seatsFromNotes } from "../../workspaceStore/orgChart.js";
-import { namesIn } from "../../workspaceStore/lineNames.js";
+import { propsOf } from "../../workspaceStore/commentReach.js";
+import { positionByIdOrAlias } from "../../workspaceStore/orgChart.js";
+import { namesIn } from "../../../../../packages/shared/src/plainWords.cjs";
 import { deadLetterOwnerOf, delegateOfPrincipal, principalOf } from "../../workspaceStore/principals.js";
 import { botNamed } from "./projectHandoff.js";
 
@@ -104,23 +103,23 @@ export function projectLadder({ seats, areasRoot, areaProps, botOf, assistantOf,
 }
 
 /** The workspace object's own: `projectLadderNow()` reads the chart and answers for a list, `projectLadder(props, path)` for one project. */
-export function projectLadderHere(store) {
+export function projectLadderHere(app) {
   const now = () => {
-    const cards = cardsIn(store);
+    const cards = app.cards();
     // One reader a person for the whole list: making one reads their grants and groups, too much to do for every project.
     const readers = new Map();
     const people = new Map();
     const readerOf = (bot) => {
-      if (!people.has(bot)) people.set(bot, principalOf(store.areaRoutines?.bots, bot));
+      if (!people.has(bot)) people.set(bot, principalOf(app.bots(), bot));
       const person = people.get(bot);
-      if (!readers.has(person)) readers.set(person, person === null || !store.commentPings ? () => true : handleReader(store, store.commentPings, person));
+      if (!readers.has(person)) readers.set(person, person === null ? () => true : app.readerFor(person));
       return readers.get(person);
     };
     return projectLadder({
-      seats: seatsFromNotes(store.sql),
-      areasRoot: store.areasRootNow?.() ?? null,
-      areaProps: (folder) => propsOf(store.facts, `${folder}/about.md`),
-      botOf: (name) => botNamed(name, { bots: store.areaRoutines?.bots }),
+      seats: app.db.seats(),
+      areasRoot: app.areasRoot(),
+      areaProps: (folder) => propsOf(app.facts, `${folder}/about.md`),
+      botOf: (name) => botNamed(name, { bots: app.bots() }),
       assistantOf: (handle) => (cards === null ? null : delegateOfPrincipal(cards, handle)),
       standInOf: (handle) => (cards === null ? null : deadLetterOwnerOf(cards, handle)),
       // Only a plain no counts: where this object can't tell, the project goes up rather than nowhere.

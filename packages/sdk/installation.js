@@ -38,7 +38,7 @@ function migrateIndexes(indexes, steps) {
 }
 
 export function installationRecord(app, saved) {
-  const indexes = Object.fromEntries(app.indexes.map(index => [index.id, index.version]));
+  const indexes = Object.fromEntries([...app.indexes, ...(app.sheets ?? [])].map(index => [index.id, index.version]));
   const bindings = Object.fromEntries((app.ui?.surfaces ?? []).map(surface => [surface.id, surface.view]));
   const current = { version: app.version, schemaVersion: app.schemaVersion, indexes,
     ...(Object.keys(bindings).length ? { bindings } : {}) };

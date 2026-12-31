@@ -1,5 +1,5 @@
-// A project's step checked by a fresh subagent for the seat it names (`src/tools/notes/seatCheck.js`,
-// `src/projects/seatSteps.js`; docs/decisions/app-and-console/seat-checks.md).
+// A project's step checked by a fresh subagent for the seat it names (`packages/projects/seatCheck.js`,
+// `packages/projects/rules/seatSteps.js`; docs/decisions/app-and-console/seat-checks.md).
 //
 // Sabotage: each of these, tried, fails the test named after it.
 //  1. `seatStepProblem` not called in `write.js` → "an ordinary save can't mark".
@@ -13,101 +13,25 @@ import { test } from "node:test";
 
 import mail from "../../../packages/shared/src/mail.cjs";
 import mailThreads from "../../../packages/shared/src/texShared/mailThreads.cjs";
-import { PrivacyOverrides } from "../src/privacy/engine.js";
-import { readRun, seatStepProblem, writeRun } from "../src/projects/seatSteps.js";
+import { readRun, seatStepProblem, writeRun } from "../src/projects/rules.js";
 import { parseSheet } from "../src/sheets/csv.js";
 import { lifecycleCopy } from "../src/projects/lifecycleOnCreate.js";
-import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
 import { callTool } from "../src/tools/dispatch.js";
-import { readSeatCheck, toolSeatCheck } from "../src/tools/notes/seatCheck.js";
+import { boundedStore, readOnly } from "../src/apps/budget.js";
+import { seatCheckHost } from "../src/projects/actions/seatCheck.js";
 import { toolWriteSheetRows } from "../src/tools/notes/sheetRows.js";
 import { toolWriteNote } from "../src/tools/notes/write.js";
 import { translateV2Params } from "../src/tools/v2/translate.js";
 import { currentSteps, lifecycleSteps, unblockNote } from "../src/projects/object/lifecycleAsks.js";
-import { withServedTree } from "./servedTree.mjs";
+import { HEAD, MAIL_PATH, plan, SHEET, SHEET_PATH, started, ticketIn, VERSION, world } from "./seatCheckWorld.mjs";
 
-const HEAD = "id:text,step:text,type:text,seat:text,owner:text,done when:text,check:text,state:text,by:text,at:text,link:text";
-const SHEET = [
-  HEAD,
-  "code,Build it,blocking,,Wren,built,,active,Wren,,https://github.com/example-org/example-repo/pull/12",
-  "code-check,Code approved,subagent approval,cto,Wren,looks fine to me,,waiting,,,",
-  "qa,Tested,subagent approval,nobody-here,Wren,works,,waiting,,,",
-  "",
-].join("\n");
-const TEMPLATE = [
-  "id:text,step:text,type:text,seat:text,owner:text,done when:text,check:text",
-  "code-check,Code approved,subagent approval,cto,project builder,no serious finding,Read the code guide",
-  "",
-].join("\n");
-const FOLDERS = ["projects", "organization"].map((prefix) => ({ prefix, visibility: "team" }));
-const RULES = FOLDERS.map(({ prefix, visibility }) => ({ prefix, vis: visibility }));
-const VERSION = "https://github.com/example-org/example-repo/pull/12 at 1a2b3c4d";
-const SHEET_PATH = "projects/gate/lifecycle.csv";
-const MAIL_PATH = "projects/gate/mail.md";
-
-function world() {
-  const objects = new Map();
-  const failing = new Map();
-  const pinned = [];
-  let etag = 0;
-  const base = {
-    actor: { workspaceId: "ws_one", workspaceSlug: "supa", name: "@wren", role: "editor" },
-    capabilities: { conditionalWrite: true, conditionalCreate: true, conditionalDelete: true },
-    async get(key) {
-      const object = objects.get(key);
-      return object ? { etag: object.etag, text: async () => object.text, arrayBuffer: async () => new TextEncoder().encode(object.text).buffer } : null;
-    },
-    async put(key, value, options = {}) {
-      const current = objects.get(key);
-      if ((failing.get(key) ?? 0) > 0) {
-        failing.set(key, failing.get(key) - 1);
-        return null;
-      }
-      if (options.onlyIf?.absent && current) return null;
-      if (options.onlyIf?.etagMatches !== undefined && current?.etag !== options.onlyIf.etagMatches) return null;
-      const next = { etag: `e${(etag += 1)}`, text: typeof value === "string" ? value : new TextDecoder().decode(value) };
-      objects.set(key, next);
-      return { etag: next.etag };
-    },
-    async delete(key) {
-      objects.delete(key);
-    },
-    async list({ prefix = "" } = {}) {
-      return { objects: [...objects.keys()].filter((key) => key.startsWith(prefix)).map((key) => ({ key, size: objects.get(key).text.length, uploaded: new Date(0), etag: objects.get(key).etag })), truncated: false };
-    },
-  };
-  const store = withPrivacyAuthority(withServedTree(base), { rules: { etag: "rows-v1", accessVersion: 1, folders: FOLDERS, notes: [] }, setAccess: async (...asked) => (pinned.push(JSON.stringify(asked)), { ok: true, version: 2 }) });
-  const put = (key, text) => objects.set(key, { etag: `e${(etag += 1)}`, text });
-  put("projects/lifecycle.csv", TEMPLATE);
-  put(SHEET_PATH, SHEET);
-  put("projects/gate/about.md", "---\ntitle: Gate\nstatus: in progress\n---\n# Gate\n");
-  put("organization/positions/cto/about.md", "---\ntitle: CTO\n---\n# CTO\n");
-  const overrides = new PrivacyOverrides();
-  const access = [store, "team", RULES, overrides];
-  let clock = Date.parse("2026-12-28T15:00:00.000Z");
-  const now = () => new Date((clock += 60_000)).toISOString();
-  return {
-    objects,
-    failing,
-    pinned,
-    access,
-    pin: (path, tier) => overrides.set(path, tier),
-    put,
-    check: async (args) => {
-      const result = await toolSeatCheck(...access, { seat_check: { project: "gate", step: "code-check", ...args } }, {}, now);
-      return { text: result.content.map((part) => part.text).join("\n"), isError: result.isError === true };
-    },
-    row: (id = "code-check") => parseSheet(objects.get(SHEET_PATH).text).rows.find((each) => each.id === id),
-    lines: () => mail.parseMail(objects.get(MAIL_PATH)?.text ?? "").events.filter((event) => event.kind === "mail"),
-  };
+/** A project whose saves are counted. */
+function counted() {
+  const w = world();
+  let made = 0;
+  w.faults.next = () => void (made += 1);
+  return { w, puts: () => made };
 }
-
-const ticketIn = (said) => /"ticket":"([0-9a-f]+)"/.exec(said.text)[1];
-const started = async (w, version = VERSION) => {
-  const said = await w.check({ op: "start", version });
-  assert.equal(said.isError, false, said.text);
-  return ticketIn(said);
-};
 
 test("start names the seat, not a bot, and keeps only the ticket's hash", async () => {
   const w = world();
@@ -361,24 +285,31 @@ test("a check that can't be made says why", async () => {
   w.put("projects/gate/lifecycle.csv", `${SHEET}code-check,Twice,subagent approval,cto,Wren,ok,,waiting,,,\n`);
   assert.match((await w.check({ op: "start", version: VERSION })).text, /more than one step code-check/);
   assert.match((await w.check({ op: "start", version: VERSION, project: "inbox/gate" })).text, /no project folder/);
-  for (const [args, why] of [
-    [{ op: "start", project: "gate", step: "x", version: "v".repeat(501) }, /over 500/],
-    [{ op: "verdict", project: "gate", step: "x", ticket: "t", result: "pass", reasons: "r".repeat(3001) }, /over 3000/],
-    [{ op: "start", project: "gate", step: "x", version: "a.md", ticket: "t" }, /does not take ticket/],
-    [{ op: "judge", project: "gate", step: "x" }, /needs op/],
-    [{ op: "start", project: "gate", step: "x" }, /needs version/],
-    [{ op: "start", project: "gate", step: "x", version: VERSION.split(" ")[0] }, /without its commit/],
-    [{ op: "start", project: "../gate", step: "x", version: "a.md" }, /project is its folder/],
-    [{ op: "verdict", project: "gate", step: "x", ticket: "t", result: "maybe", reasons: "r" }, /"pass" or "fail"/],
-    [{ op: "verdict", project: "gate", step: "x", ticket: "t", result: "pass" }, /needs reasons/],
-  ]) assert.match(readSeatCheck(args).error, why);
+});
+
+test("starting a check is held to an app call's limits, and what plans a verdict can't save", async () => {
+  const { w, puts } = counted();
+  w.put(SHEET_PATH, plan);
+  assert.equal((await w.check({ op: "start", version: VERSION })).isError, false);
+  assert.equal(puts(), 6);
+  // Everybody else saving at once: a ninth write is refused, and it is the derived activity.md's, so the check stands.
+  const busy = counted();
+  busy.w.put(SHEET_PATH, plan);
+  for (const path of ["projects/gate/activity.csv", "activity.md"]) busy.w.failing.set(path, 2);
+  assert.equal((await busy.w.check({ op: "start", version: VERSION })).isError, false);
+  assert.deepEqual([busy.puts(), busy.w.row().state], [8, "active"]);
+
+  const [store, scope, rules, overrides] = world().access;
+  const host = seatCheckHost({ store, scope, rules, overrides, args: { seat_check: { op: "verdict" } }, recordAnswer: (ask, planned) => planned(null, [boundedStore(boundedStore(store), readOnly), scope, rules, overrides]) });
+  const current = await host.readSheet(SHEET_PATH);
+  const saved = host.record({}, (_, look) => look.save({ path: SHEET_PATH, content: `${current.text}x,Another step,,,,,,,,,\n`, etag: current.etag }));
+  await assert.rejects(saved, { code: "WRITE_BUDGET_EXCEEDED" });
 });
 
 test("someone who can't open the project can't check it", async () => {
   const w = world();
-  const [store, , , overrides] = w.access;
-  const result = await toolSeatCheck(store, "team", [{ prefix: "projects", vis: "private" }], overrides, { seat_check: { op: "start", project: "gate", step: "code-check", version: VERSION } });
-  assert.match(result.content[0].text, /^not found/);
+  w.access[2] = [{ prefix: "projects", vis: "private" }];
+  assert.match((await w.check({ op: "start", version: VERSION })).text, /^not found/);
 });
 
 test("the run cell reads back as written, and write's action carries it to write_note", () => {
@@ -405,14 +336,6 @@ test("a new project's copy keeps no check of the template's", () => {
   const copy = lifecycleCopy("id,step,type,seat,check_run\ncode-check,Code approved,subagent approval,cto,fails 2\n");
   assert.equal(parseSheet(copy).rows[0].check_run, "");
 });
-
-const plan = [
-  "id,step,type,assignee,estimate_min:number,state,depends_on,blocked_by,done_when,instructions,evidence",
-  "mix,Mix,work,builder,30,done,,,clear,,projects/gate/mix.md",
-  "venue,Venue,decision,@wren,5,pending,,Budget pending,signed,,",
-  "code-check,Listen,review,subagent:cto,10,pending,mix,,no clipping,test headphones,",
-  'show,Perform,work,position:producer,60,pending,"venue,code-check",,finished,,',
-].join("\n");
 
 test("graph steps queue independently and preserve the eleven columns on creation", () => {
   const copy = parseSheet(lifecycleCopy(plan, { builder: "Wren" }));

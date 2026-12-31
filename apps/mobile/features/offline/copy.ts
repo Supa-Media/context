@@ -182,7 +182,7 @@ export function signOutWarning(
   counts: OutboxCounts,
   /**
    * Meetings with audio kept on this phone that has not been transcribed yet
-   * (`meetings/capture/spool.ts`). Sign-out wipes the spool with everything
+   * (`recordings/spool.ts`). Sign-out wipes the spool with everything
    * else, and a meeting's audio is the one thing on the device that cannot be
    * typed again — it was the reason the spool exists at all. Optional so a
    * caller that has no spool to ask (a test of the notes half) reads as zero.

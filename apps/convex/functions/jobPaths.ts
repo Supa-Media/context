@@ -3,11 +3,9 @@
  * that job (`lib/nodes/folderJobs.ts`, `canonicalJobPath`). Asked by the
  * credential barrier's job lens (`lib/filesFns/jobLens.ts`).
  *
- * Off Convex (SUPA-93): this reads Convex's copy of the tree. Once that copy
- * has stopped for a workspace on its object (`copyStale`), it answers
- * `{ stopped: true }` and carries nothing: a folder renamed in the object since
- * would be missed, and a job's folder made there since would not be seen. The
- * lens then asks the object (`ws.facts.rows`, ask `jobs`).
+ * A workspace on its object keeps its folders there, so this answers
+ * `{ stopped: true }` and carries nothing (`copyStale`); the lens then asks the
+ * object (`ws.facts.rows`, ask `jobs`).
  */
 
 import { v } from "convex/values";

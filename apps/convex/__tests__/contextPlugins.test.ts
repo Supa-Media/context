@@ -41,6 +41,7 @@ import {
   setupTest,
 } from "./fixtures.helpers";
 import { renderPrivacyManifest } from "./seededRules.helpers";
+import { readNoteAs } from "./readNoteAs.helpers";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -142,13 +143,17 @@ function storedSettings(f: Fixture): string | undefined {
 }
 
 describe("listing the built-ins", () => {
-  test("an owner sees every plugin, on, before anything has been decided", async () => {
+  test("an owner sees every plugin at its default before anything has been decided: Projects off, the rest on", async () => {
     const f = await fixture();
     const result = await asUser(f.t, f.owner).action(api.functions.contextPlugins.listPlugins, {
       workspaceId: f.workspaceId,
     });
     expect(result.plugins).toHaveLength(CONTEXT_PLUGINS.length);
-    expect(result.plugins.every((plugin) => plugin.enabled)).toBe(true);
+    expect(result.plugins.filter((plugin) => !plugin.enabled).map(({ id, defaultEnabled }) => [id, defaultEnabled])).toEqual([
+      ["context-app-projects", false],
+      // Its tools have no start of their own: they are off only because the app is.
+      ["context-projects", true],
+    ]);
     expect(result.settingsError).toBeNull();
     expect(result.canManage).toBe(true);
     // Reading is a read. A context that has never touched this feature must not
@@ -380,7 +385,7 @@ describe("a switched-off plugin is off on every door, not only the gateway's", (
       pluginId: "context-images",
       enabled: false,
     });
-    const note = await asUser(f.t, f.owner).action(api.functions.files.readNote, {
+    const note = await readNoteAs(asUser(f.t, f.owner), {
       workspaceId: f.workspaceId,
       path: "index.md",
     });

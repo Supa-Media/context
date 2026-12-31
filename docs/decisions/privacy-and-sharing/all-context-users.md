@@ -121,11 +121,10 @@ read it, as they did that morning.
   `apps/mcp/test/pinnedTeamWords.test.mjs`.
 
 **Checking it on a live deployment** (2026-12-02, after a brand-new account was seen listing `@context-lc`). The
-`Pin reach census` workflow (`functions/pinReachCensus.ts`) judges every live note in the pinned workspace the way
-`authorizeFileAccess` clears a pin reader and prints counts only: whether the switch is on, how many notes a pin
+`Pin reach census` workflow (removed 2026-12-31 with its test) judged every live note in the pinned workspace the way
+`authorizeFileAccess` cleared a pin reader and printed counts only: whether the switch is on, how many notes a pin
 reader sees by top-level folder, and how many of them sit under `areas/tex-reviews`, `areas/tex-bugs`, `inbox`, `tex`
-or `archive`, which must be 0. The job fails when the switch is off or any of those is open. Held by
-`apps/convex/__tests__/pinReachCensus.test.ts`, which checks the census against the read path itself.
+or `archive`, which had to be 0. What holds the rule is the read path's own tests (`apps/convex/__tests__/pinnedReaders.test.ts`).
 
 ### Superseded: in the pinned workspace, `team` is shown as "All Context users" (decided by the owner, 2026-10-19, morning)
 

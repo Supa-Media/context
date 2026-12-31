@@ -47,9 +47,9 @@ import {
  */
 
 const mockForget = jest.fn(() => ({ left: 0 }));
-jest.mock("../features/meetings/capture/spoolDrain", () => {
+jest.mock("../features/recordings/spoolDrain", () => {
   /* eslint-disable-next-line @typescript-eslint/no-require-imports */
-  const actual = jest.requireActual("../features/meetings/capture/spoolDrain") as Record<string, unknown>;
+  const actual = jest.requireActual("../features/recordings/spoolDrain") as Record<string, unknown>;
   return { ...actual, forgetSpooledAudio: () => mockForget() };
 });
 
@@ -78,12 +78,12 @@ jest.mock("convex/react", () => {
 const { CloudTranscriptionSettings } =
   require("../features/console/settings/panels/CloudTranscriptionSettings") as typeof import("../features/console/settings/panels/CloudTranscriptionSettings");
 const { useTranscriptionConsentSync, useTranscriptionConsentGate } =
-  require("../features/meetings/useTranscriptionConsent") as typeof import("../features/meetings/useTranscriptionConsent");
+  require("../features/recordings/useTranscriptionConsent") as typeof import("../features/recordings/useTranscriptionConsent");
 const { setWithdrawalStore } =
-  require("../features/meetings/transcriptionWithdrawal") as typeof import("../features/meetings/transcriptionWithdrawal");
+  require("../features/recordings/transcriptionWithdrawal") as typeof import("../features/recordings/transcriptionWithdrawal");
 const { memoryStore } = require("../features/offline/memory") as typeof import("../features/offline/memory");
 const { cloudTranscriptionAllowed, setTranscriptionConsent, transcriptionWithdrawalConfirmed } =
-  require("../features/meetings/capture") as typeof import("../features/meetings/capture");
+  require("../features/recordings") as typeof import("../features/recordings");
 /* eslint-enable @typescript-eslint/no-require-imports */
 
 const V = CLOUD_TRANSCRIPTION_CONSENT_VERSION;

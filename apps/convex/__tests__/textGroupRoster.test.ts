@@ -17,7 +17,6 @@
  *   `unknown` always empty                                         -> "a private id may be anybody" fails
  *   `known` always false                                           -> "a private id both lists hold" fails
  *   `keepPhones` deleting rows for a chat with a list              -> "a private id may be anybody" fails
- *   `openChatHomeMove` not asking the list                         -> "a home made by a move" fails
  *   `keepPhones` taking an entry that is no number                -> "a guest listed by a private id" fails
  *   `narrowTo` leaving the older folder and group                 -> "an older folder and its group" fails
  *   `findFolder` answering only the path the chat keeps           -> "a folder that was moved" fails
@@ -38,7 +37,6 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
-import { openChatHomeMove } from "../functions/lib/contextMoveChatHome";
 import { nodeAt } from "../functions/lib/nodes/paths";
 import { setAccessRow } from "../functions/lib/nodes/setAccess";
 import { nameOutsider } from "../functions/lib/textGroupGuestSync";
@@ -784,23 +782,6 @@ describe("the home's notes", () => {
     expect(refusalOf(await captureError(read))).toBe(stranger);
     expect(refusalOf(await captureError(save))).toBe(stranger);
     expect(await may(w.ada)).toBe(true);
-  });
-});
-
-describe("a home made by a move", () => {
-  test("names whom the newest list holds, its sponsor included", async () => {
-    const w = await world();
-    const made = async () =>
-      await w.t.run(async (ctx) => {
-        const own = (await ctx.db.query("workspaces").withIndex("by_slug", (q) => q.eq("slug", "ada")).unique())!._id;
-        // A chat from before homes: a guest folder, and no home yet.
-        await ctx.db.patch(w.chatId, { homeWords: undefined, homeUsers: undefined, workspaceId: own, guestFolder: "chats/old", guestFolderUsers: [w.bo, w.cy], sponsorId: w.ada });
-        expect(await openChatHomeMove(ctx, w.chatId)).toHaveProperty("moveId");
-        return [...((await ctx.db.get(w.chatId))?.homeUsers ?? [])].sort();
-      });
-    expect(await made()).toEqual(ids(w.ada, w.bo, w.cy));
-    await list(w, [CY, LINE], w.t0);
-    expect(await made()).toEqual([w.cy]);
   });
 });
 

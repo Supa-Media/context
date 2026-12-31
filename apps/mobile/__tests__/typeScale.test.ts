@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { describe, expect, test } from "@jest/globals";
 
 import { pointerType, touchType, typeFor } from "../features/design/tokens";
+import { appScreensHere } from "./appScreens";
 
 /**
  * The type scale's contract.
@@ -106,7 +107,7 @@ describe("typeFor", () => {
  * its artifact's own type, left the app for tex.lc/lab (2026-11-29).
  * ------------------------------------------------------------------ */
 describe("the tree draws its type from the scale", () => {
-  const ROOTS = ["features", "app", "../../packages/projects/screens"];
+  const ROOTS = ["features", "app", ...appScreensHere];
 
   function sources(dir: string): string[] {
     const entries = readdirSync(dir, { withFileTypes: true });

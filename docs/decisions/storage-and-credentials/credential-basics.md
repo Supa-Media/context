@@ -85,8 +85,7 @@ to prevent:
 - **A data key only where the object says there is one.** The control plane
   answers "no key" and "a key that would not open" alike, so a copy is kept
   and served only when it carries a key exactly where the object records the
-  workspace as `keyed` (`functions/workspaceObjectEncryption.ts` records it
-  from the key rows). The data key went in on 2026-11-02, under the owner's
+  workspace as `keyed` (the copy and the first key tell it so). The data key went in on 2026-11-02, under the owner's
   "keys in the box": 35 of 38 object workspaces in production hold one, and
   without it almost no request took this path.
 - **Never stale past a change.** Every write to the tables a binding is made of
@@ -294,6 +293,9 @@ container pulls in every statement of its module that names it, because what
 it holds is decided by whoever writes to it.
 
 ### The setup credential is not a stored credential
+
+> Provisioning into a customer's own Cloudflare account was removed on 2026-12-31, its table and its cron with it. The
+> rule stays for anything that ever needs an account-level credential.
 
 Provisioning a bucket in a customer's Cloudflare account needs a credential that
 can create buckets and mint further credentials — categorically worse than the

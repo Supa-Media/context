@@ -24,6 +24,8 @@
 
 import { etagHex } from "../../../../packages/shared/src/texContract/objectEtag.cjs";
 import { queryFolderFacts } from "./noteQuery.js";
+import { matchedQuery } from "./matchedQuery.js";
+import { offerQuery } from "./offerQuery.js";
 import { linkRowsOf } from "../tree/links.js";
 import { bareNameOf } from "../tree/links.js";
 import { isRelativeKey, linkCounts } from "../moves/linkReplay.js";
@@ -39,6 +41,8 @@ import { dateFactAsks } from "./dateFacts.js";
 import { INDEX_BYTES } from "../../../../packages/sdk/workspaceIndex.js";
 import { indexCatalog } from "../apps/indexCatalog.js";
 import { appFacts } from "../apps/bindings/facts.js";
+import { appDb } from "../apps/objectDb.js";
+import { notePropertiesOf } from "./noteProperties.js";
 import { readBudget, sizeOf } from "./readBudget.js";
 import { ReadLimit } from "./readLimit.js";
 import { positionNumberAsks } from "./positionNumbers.js";
@@ -305,17 +309,20 @@ export function workspaceFacts(sql, objects, { followsMoves = false, catalog = i
   const jobsFor = (folderSees) => heldFolderJobs(sql, folderSees);
 
   // What each app answers here and keeps in the index (`apps/objectFacts.js`).
-  const started = apps.start({ sql, notes, parsed, stale, read, preview, work, jobs: () => jobsFor(() => true).jobs });
+  const started = apps.start({ db: appDb(sql), notes, parsed, stale, read, propertiesOf: notePropertiesOf({ sql, stale, parsed, read, preview }), work, jobs: () => jobsFor(() => true).jobs });
   // Which notes hold an id, and each app's columns, kept as they change (`noteIndex.js`, SUPA-310, SUPA-474).
   const unread = unreadNotes(sql);
-  const index = noteIndex({ sql, objects, read, unread, apps: started.indexes, work, filters: catalog.filters });
-  const { served, lists } = started.serve(index);
+  const index = noteIndex({ sql, objects, read, unread, apps: started.indexes, work, filters: catalog.filters, values: catalog.values });
+  const { served, lists, answersOf } = started.serve(index);
   const linksOfMove = moveLinks({ sql, index, unread, read, sweep: SWEEP_KEYS });
 
+  const folderQuery = (anywhere = false) => queryFolderFacts({ anywhere, sql, key: KEY, read, stale, parsed, sources: started.sources, uncached, repairLimit: 2 * LINK_ROWS });
+
   return work.guard({
-    queryNotes: queryFolderFacts({ sql, key: KEY, read, stale, parsed, sources: started.sources,
-      uncached, repairLimit: 2 * LINK_ROWS,
-    }),
+    queryNotes: folderQuery(),
+    // Its own reading of facts: the one above keeps a single folder's order, which a short list would push out.
+    queryMatched: matchedQuery({ index, columns: catalog.values ?? [], queryNotes: folderQuery() }),
+    queryOffer: offerQuery({ index, catalog, queryNotes: folderQuery(true) }),
     /** Called inside the body transaction, never from the private Tex store. */
     bodySaved(key, saved) {
       if (!key.startsWith("notes/") || !isWorkspaceObjectKey(key)) return;
@@ -330,6 +337,8 @@ export function workspaceFacts(sql, objects, { followsMoves = false, catalog = i
     // `dates` and `dateGaps`: what a note's date properties are filled from (`dateFacts.js`).
     ...dateFactAsks({ sql, key: KEY, notes, current, catchUp, parsed, stale, read }),
     ...served,
+    // The names of what each app answers above, which is all of this an app is handed (`apps/objectHost.js`).
+    answersOf,
     // `workspaceIndex`: an app's declared list over the whole workspace (`workspaceIndex.js`).
     workspaceIndex: readWorkspaceIndex({ sql, catalog, index, lists, stale, parsed, read }),
     // `positionNext`, `positionHeld`: the org chart's permanent position numbers (`positionNumbers.js`).

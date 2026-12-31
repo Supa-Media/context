@@ -35,12 +35,11 @@ import { privacyEtagFrom, readerMirror } from "./readerRules";
 import { newNoteId } from "./noteIds";
 import { followMovesForMembers } from "../placesFollow";
 import { markWebsiteMoved } from "../websites/routeChangeAt";
-import { freshenMeaningAfterActivity } from "../meaningFns/rows";
 import { folderChain, nameOf } from "./table";
 import { type Rules, audiencesNow, mirrorRules } from "./log";
 import { underHiddenRoot } from "../fileOps/store";
 import { isPlumbing } from "../privacy";
-import { refreshSnapshotAfterMove } from "./accessBackfill";
+import { refreshSnapshot } from "./accessBackfill";
 import { MAIN_ROLES, type MainRole, jobOfName } from "@context/shared/src/folderRoles.cjs";
 import { claimJobBeforeMove, jobOfRow, roleForNewFolder } from "./folderJobs";
 import { followFolderSettings } from "./settingsFollow";
@@ -279,10 +278,9 @@ export async function applyRowMove(
   await markWebsiteMoved(ctx, ws, { from, to });
   // Settings that name a folder (meetings, email, Google) follow it, as pins do.
   if (!trash) await followFolderSettings(ctx, ws, from, to);
-  await freshenMeaningAfterActivity(ctx, ws);
   // The rows moved and the rules moved with them, so the access rows follow. A tombstone a rule named at the
   // destination (`nodes.access`) was replaced above; the row now holding its name takes the rule's access here.
-  if (args.skipAccessRefresh !== true) await refreshSnapshotAfterMove(ctx, ws, [from, to]);
+  if (args.skipAccessRefresh !== true) await refreshSnapshot(ctx, ws);
 
   return {
     ok: true,

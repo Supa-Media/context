@@ -6,12 +6,10 @@
  * the registrations (names, args, returns) stay there.
  */
 
-import { convexMeaningRebuild } from "../meaningFns/background";
 import type { MutationCtx, QueryCtx } from "../../../_generated/server";
 import type { Id } from "../../../_generated/dataModel";
 import { requireWorkspaceAccess } from "../workspaceAuth";
 import { callerId } from "./access";
-import { freshenMeaningAfterActivity } from "../meaningFns/rows";
 import { activityRowOf, stampsOf } from "../workspaces/activityStamps";
 
 /**
@@ -48,16 +46,6 @@ export async function markWorkspaceActivityHandler(
   if (patch.activityAt === undefined && patch.activityTeamAt === undefined) return null;
   if (row === null) await ctx.db.insert("workspaceActivity", { workspaceId: args.workspaceId, ...patch });
   else await ctx.db.patch(row._id, patch);
-  if (!convexMeaningRebuild()) return null;
-  // A gateway on the live search route already armed SearchStore. Only
-  // retire this pass where the tree copy is known stale. The console, a
-  // rollback, and workspaces still mirroring keep the ordinary refresh.
-  if (args.searchScheduled === true) {
-    const home = await ctx.db.query("workspaceObjectHomes")
-      .withIndex("by_workspace", q => q.eq("workspaceId", args.workspaceId)).first();
-    if (home?.home === "object" && home.treeCopyStoppedAt !== undefined) return null;
-  }
-  await freshenMeaningAfterActivity(ctx, args.workspaceId);
   return null;
 }
 

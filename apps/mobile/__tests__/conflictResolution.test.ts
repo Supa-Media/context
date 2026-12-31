@@ -8,9 +8,9 @@ import { createRoot } from "react-dom/client";
 import { ConvexError } from "convex/values";
 import type { FileBrowser } from "../features/console/files/browser";
 import type { FolderListing, OpenNote } from "../features/console/files/types";
+import "./gatewayActions";
 import { checkedAgainst, offerMerge } from "../features/offline/resolution";
 import { MERGE_MARKERS } from "../features/offline/merge";
-
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 /**

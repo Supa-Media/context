@@ -48,7 +48,11 @@ Now something does.
 8. **No reader learns where a private note went.** The repair judges it when it picks the link, and the object judges it
    again, by the rules it holds, at the save. So a note the control plane restores from the trash, which comes back
    private ([notes-by-id](./notes-by-id.md)), is not followed from a team note, whichever of the two moves, until its
-   owner opens it. Opened only after such a move, those links stay as they are (rule 1).
+   owner opens it. Opened only after such a move, those links stay as they are (rule 1). The visibility a target had
+   when the linking note moved is kept from the move log (and per suffix for notes carried in a moved folder), with
+   member-rule visibility changes recorded by rules version (`ws_rule_vis`): a target private at that move is never
+   followed by that link later, even after it opens or moves again, while a rule change before the move is judged as
+   it stood then.
 
 ## Limits
 
@@ -57,7 +61,7 @@ Now something does.
 - A workspace whose notes are not served from its object keeps the older repair. So does one whose gateway does not know
   the call yet, as in the minutes between the two halves of a deploy, and a move made before its log began. Any other
   failed answer is tried again.
-- A note encrypted when it moved and decrypted later has its links counted as written at the decryption.
+- A note encrypted when it moved and decrypted later has its links left alone, not counted as written at the decryption.
 - A link broken before this is not repaired. The notes already in the archive are a separate step, with its own approval.
 - Link texts and paths stay in the object. The control plane stores none, and both log counts only.
 

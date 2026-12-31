@@ -19,7 +19,8 @@
 import { seedTreeRows } from "./fixtures.helpers";
 import { describe, expect, test } from "vitest";
 import { convexTest } from "convex-test";
-import { api, internal } from "../_generated/api";
+import { api,
+} from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import schema from "../schema";
@@ -28,6 +29,7 @@ import { grantedNamesFor } from "../functions/lib/grantedNames";
 import { setAccessRow } from "../functions/lib/nodes/setAccess";
 import { asUser, addMember, createWorkspace } from "./fixtures.helpers";
 import { nodeAt as treeNodeAt } from "../functions/lib/nodes/paths";
+import { listFolderAs } from "./listing.helpers";
 
 const makeTest = () => convexTest(schema, modules);
 type T = ReturnType<typeof makeTest>;
@@ -96,7 +98,7 @@ async function noteTokenOf(w: World, workspace = w.ws): Promise<string> {
 
 /** The entries a member sees in the team folder that holds the note. */
 async function folderNamesFor(w: World, who: Id<"users">, workspace = w.ws): Promise<string[]> {
-  const listing = await asUser(w.t, who).query(api.functions.nodesListing.listFolder, { workspaceId: workspace, path: "1-projects" });
+  const listing = await listFolderAs(asUser(w.t, who), { workspaceId: workspace, path: "1-projects" });
   return (listing?.entries ?? []).map((entry) => entry.path.slice(entry.path.lastIndexOf("/") + 1)).sort();
 }
 

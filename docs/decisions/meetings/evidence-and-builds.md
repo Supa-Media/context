@@ -478,7 +478,7 @@ already in the note is a part whose write landed and whose answer was lost, and
 `continuesMeetingNote` answers that without writing again.
 
 **Read, splice, write back with the etag that was read.** The phone's writer
-(`convexGateway.continueInto`) reads the note through `files.readNote`, which
+(`convexGateway.continueInto`) reads the note through the app's one note read (`useReadNote`), which
 follows the forwarding ledger, so a note that was moved is still found. It
 writes through `files.writeNote` with `expectedEtag`, which merges through the
 collaboration engine from that exact base. Somebody typing into the note

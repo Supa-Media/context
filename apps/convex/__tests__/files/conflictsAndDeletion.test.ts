@@ -1,6 +1,5 @@
 import { describe, expect, test, vi } from "vitest";
 import { api } from "../../_generated/api";
-import { DELETE_CONFIRMATION } from "../../functions/lib/fileOps";
 import { PRIVACY_KEY } from "../../functions/lib/privacy";
 import {
   FAKE_STORAGE,
@@ -16,6 +15,8 @@ import {
   share,
 } from "./fixtures.helpers";
 import { bodyAtPath, etagAtPath, noteBodies } from "./keyedNotes.helpers";
+import { readNoteAs } from "../readNoteAs.helpers";
+import { listFolderAs } from "../listing.helpers";
 
 /* -------------------------------------------------------------------------- */
 /*                                  conflicts                                 */
@@ -75,7 +76,7 @@ describe("a stale save is a conflict, never a silent overwrite", () => {
   test("a retained base merges an unseen save instead of clobbering it", async () => {
     const f = await fixture();
     const as = asUser(f.t, f.owner);
-    const first = await as.action(api.functions.files.readNote, {
+    const first = await readNoteAs(as, {
       workspaceId: f.workspaceId,
       path: "1-projects/shared.md",
     });
@@ -106,7 +107,7 @@ describe("a stale save is a conflict, never a silent overwrite", () => {
   test("a queued rename or delete of a note that changed is a conflict with the current etag", async () => {
     const f = await fixture();
     const as = asUser(f.t, f.owner);
-    const read = await as.action(api.functions.files.readNote, {
+    const read = await readNoteAs(as, {
       workspaceId: f.workspaceId,
       path: "1-projects/shared.md",
     });
@@ -148,7 +149,7 @@ describe("a stale save is a conflict, never a silent overwrite", () => {
   test("a queued rename at the version it was asked about lands, and says the note's new etag", async () => {
     const f = await fixture();
     const as = asUser(f.t, f.owner);
-    const read = await as.action(api.functions.files.readNote, {
+    const read = await readNoteAs(as, {
       workspaceId: f.workspaceId,
       path: "1-projects/shared.md",
     });
@@ -158,7 +159,7 @@ describe("a stale save is a conflict, never a silent overwrite", () => {
       to: "1-projects/renamed.md",
       expectedEtag: read.etag,
     });
-    const renamed = await as.action(api.functions.files.readNote, {
+    const renamed = await readNoteAs(as, {
       workspaceId: f.workspaceId,
       path: "1-projects/renamed.md",
     });
@@ -168,7 +169,7 @@ describe("a stale save is a conflict, never a silent overwrite", () => {
   test("a backend that ignores If-Match still reports it, and the write says how it was checked", async () => {
     const f = await fixture({ ignoreIfMatch: true, conditionalWrite: false });
     const as = asUser(f.t, f.owner);
-    const first = await as.action(api.functions.files.readNote, {
+    const first = await readNoteAs(as, {
       workspaceId: f.workspaceId,
       path: "1-projects/shared.md",
     });
@@ -198,37 +199,6 @@ describe("a stale save is a conflict, never a silent overwrite", () => {
 /* -------------------------------------------------------------------------- */
 
 describe("permanent deletion is explicit", () => {
-  test("the wrong confirmation changes nothing", async () => {
-    const f = await fixture();
-    const error = await captureError(() =>
-      asUser(f.t, f.owner).action(api.functions.files.deleteEntry, {
-        workspaceId: f.workspaceId,
-        path: "1-projects/shared.md",
-        confirmation: "yes",
-      }),
-    );
-    expect(errorCode(error)).toBe("CONFIRMATION_REQUIRED");
-    expect(await bodyAtPath(f, "1-projects/shared.md")).toBe("# Shared\n");
-  });
-
-  /*
-    A keyed note's row and its key are retired only by emptying the trash
-    (`lib/fileOps/deleting.ts`), so a permanent delete is refused here, before
-    anything is read or removed. The erasure itself is `trash/emptying.test.ts`.
-  */
-  test("a permanent delete is refused in a keyed workspace, and keeps the note", async () => {
-    const f = await fixture();
-    const error = await captureError(() =>
-      asUser(f.t, f.owner).action(api.functions.files.deleteEntry, {
-        workspaceId: f.workspaceId,
-        path: "2-areas/private-note.md",
-        confirmation: DELETE_CONFIRMATION,
-      }),
-    );
-    expect(errorCode(error)).toBe("KEYED_WORKSPACE");
-    expect(await bodyAtPath(f, "2-areas/private-note.md")).toContain(SECRET_BODY_MARKER);
-  });
-
   test("archiving is recoverable — the note is still in the bucket", async () => {
     const f = await fixture();
     const archived = await asUser(f.t, f.owner).action(api.functions.files.archiveEntry, {
@@ -286,7 +256,7 @@ describe("note content never lands in the control plane", () => {
       path: "1-projects/sensitive.md",
       text: body,
     });
-    const read = await as.action(api.functions.files.readNote, {
+    const read = await readNoteAs(as, {
       workspaceId: f.workspaceId,
       path: "1-projects/sensitive.md",
     });
@@ -317,7 +287,7 @@ describe("note content never lands in the control plane", () => {
       workspaceId: f.workspaceId,
       path: "1-projects/moved-sensitive.md",
     });
-    await as.action(api.functions.files.listFiles, {
+    await listFolderAs(as, {
       workspaceId: f.workspaceId,
       path: "1-projects",
     });
@@ -429,7 +399,7 @@ describe("note content never lands in the control plane", () => {
    */
   test("no bucket credential reaches the caller", async () => {
     const f = await fixture();
-    const listing = await asUser(f.t, f.owner).action(api.functions.files.listFiles, {
+    const listing = await listFolderAs(asUser(f.t, f.owner), {
       workspaceId: f.workspaceId,
       path: "",
     });
@@ -437,7 +407,7 @@ describe("note content never lands in the control plane", () => {
     expect(JSON.stringify(listing)).not.toContain(FAKE_STORAGE.accessKeyId);
 
     const failure = await captureError(() =>
-      asUser(f.t, f.owner).action(api.functions.files.readNote, {
+      readNoteAs(asUser(f.t, f.owner), {
         workspaceId: f.workspaceId,
         path: "does-not-exist.md",
       }),

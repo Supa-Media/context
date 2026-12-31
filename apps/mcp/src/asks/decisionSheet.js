@@ -5,7 +5,7 @@
  * one, and what an ordinary save may not do to it.
  *
  * The guard keeps a bot from writing its own answer by hand or by habit. It is not a security boundary: see
- * `projects/seatSteps.js`, which guards a seat's check the same way for the same reason.
+ * `packages/projects/rules/seatSteps.js`, which guards a seat's check the same way for the same reason.
  */
 import { cellText } from "../sheets/cells.js";
 import { parseSheet } from "../sheets/csv.js";

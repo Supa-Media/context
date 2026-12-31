@@ -6,8 +6,8 @@
  * adds a grantee to the pushed set: for an add missing from the push, `lay` sets `skipped` and records `leftOut` for
  * row-name resolution only (`rowNames.js`); it can only narrow a role or giver/time. A change made here that would show
  * a row to more people than the push does is left out, and a fresh push is asked for, which has the control plane's own
- * answer. A change answered `stopped` means the control plane declined to copy the object's own change while
- * `files.tree-copy-stopped` is on, not that it denied the grant: access rows live in the workspace object.
+ * answer. A change answered `stopped` means the control plane keeps no copy of the object's own
+ * change, not that it denied the grant: access rows live in the workspace object.
  *
  * - The changes laid over are those still queued for the control plane and those it took lately (`mirrorOutbox.js`
  *   `unseen`), by the last word on each row. It is judged by what it does to who sees the row, not by its name: a return

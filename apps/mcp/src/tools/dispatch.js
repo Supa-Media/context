@@ -58,7 +58,6 @@ import { readWithNamedAlike } from "./notes/namedAlike.js";
 import { toolReadNotePart, wantsPart } from "./notes/readPart.js";
 import { toolWriteNotePart, withoutBlankPart, writesPart } from "./notes/writePart.js";
 import { toolAskLead } from "./notes/askLead.js";
-import { toolSeatCheck } from "./notes/seatCheck.js";
 import { toolListNoteVersions, toolReadNoteVersion, toolRestoreNoteVersion } from "./notes/versions.js";
 import { capBatch, capWhole } from "./notes/readCapped.js";
 import { toolExistenceMasked } from "./registry.js";
@@ -114,11 +113,10 @@ import { toolAppChange, toolAppRead } from "./apps.js";
 import { servedListingStore, TreeUnavailable } from "../tree/served.js";
 import { ORIENT_NARROW_LISTING_FLAG } from "../orient/area.js";
 import { ORIENT_BATCHED_READS_FLAG } from "./notes/personSeat.js";
-import { CHECK_SWEEP_BEHIND_FLAG } from "../orient/lifecycleSweep.js";
+import { CHECK_SWEEP_BEHIND_FLAG } from "../orient/checkSweep.js";
 import { flagOn } from "../flags.js";
 import { WorkspaceBusy } from "../store/objectLookup.js";
 import { withOriginalsTold } from "../notes/originalsTold.js";
-import { reportOpenedNote } from "../search/quality.js";
 import { firstPersonQuery } from "../search/fuse.js";
 import { countAiRead } from "../search/opens.js";
 import { countAiMailRead } from "../mail/reads.js";
@@ -154,7 +152,7 @@ function pathsNamed(value, found = []) {
 
 /**
  * One orient call's store with its reads batched (`ORIENT_BATCHED_READS_FLAG`): marked `orientBatchedReads` for the
- * callers that batch (`personSeat.js`, `botCards.js`, `orient/lifecycleSweep.js`), and which folder does each job
+ * callers that batch (`personSeat.js`, `botCards.js`, `projects/lifecycleSweep.js`), and which folder does each job
  * (`treeFacts({ask: "jobs"})`) asked once, where every area owner's seat and every bot card lookup asked it again
  * (21 times in one overview of ten person-owned areas, `test/orientBatchedReads.test.mjs`). A failed answer is not
  * remembered. The view lives for this call only.
@@ -196,12 +194,10 @@ export async function callTool(name, args, store, scope, options = {}) {
     // One orient call's reads, batched and read once (`ORIENT_BATCHED_READS_FLAG`): marked on a view of its own, so
     // what it remembers lives only as long as this call.
     let oriented = name === "orient" && flagOn(options.session, ORIENT_BATCHED_READS_FLAG) ? batchedReadsView(view) : view;
-    // A check-in waits only briefly for its lifecycle sweep; the rest finishes behind the answer (`orient/lifecycleSweep.js`).
+    // A check-in waits only briefly for its lifecycle sweep; the rest finishes behind the answer (`projects/lifecycleSweep.js`).
     if (oriented !== view && flagOn(options.session, CHECK_SWEEP_BEHIND_FLAG)) oriented.sweepBehind = true;
     // And where the original of a converted page did not follow its note, that is said with it (`notes/originalsTold.js`).
     const result = await withOriginalsTold(name, await runTool(name, args, oriented, scope, options), store);
-    // A note's content handed back is an open of the search hit that named it, if one did (`search/quality.js`).
-    reportOpenedNote(name, args, store, result);
     // And one AI read of the note, counted apart from people's opens for search to rank by (`search/opens.js`).
     countAiRead(name, args, store, result);
     // And, for a note with mail, this client's read receipt (`mail/reads.js`).
@@ -329,8 +325,6 @@ async function runTool(name, args, store, scope, options = {}) {
       if (args.comment !== undefined) return toolCommentNote(store, scope, rules, overrides, args);
       if (args.mail !== undefined) return toolMailNote(store, scope, rules, overrides, args, options.session);
       if (app) return runAppTool(app, { store, scope, rules, overrides, args, options });
-      // A project's step checked by a fresh subagent for the seat it names (`notes/seatCheck.js`).
-      if (args.seat_check !== undefined) return toolSeatCheck(store, scope, rules, overrides, args, options.noteWrite);
       // A stuck bot's question, for its lead or a stand-in (`notes/askLead.js`).
       if (args.ask_lead !== undefined) return toolAskLead(store, scope, rules, overrides, args, options.noteWrite);
       // One of the note's recent versions put back, as a new save (`notes/versions.js`).

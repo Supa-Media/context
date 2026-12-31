@@ -21,7 +21,7 @@ folder is one when its front note holds it. Lookup, the Projects List and the
 gateway's `/files/projects` read only that. A project that loses its `status:`
 still counts, and the List says "No status" on it so its owner fixes it;
 moving it to the archive is what takes it off the active List. Code:
-`isProjectId` in `apps/mcp/src/projects/projectPaths.js`, and
+`isProjectId` in `packages/shared/src/workspaceIds.cjs`, and
 `packages/projects/screens/logic/projectIds.ts`. Which note gets a
 number, and the pass over older projects, are the Projects app's:
 `packages/projects/numbering.js`. The counter, the reads and the writes are the

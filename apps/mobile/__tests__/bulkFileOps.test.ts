@@ -41,6 +41,7 @@ jest.mock("convex/react", () => {
   return { useAction: record, useMutation: record, useQuery: () => undefined, useQueries: () => ({}), useConvex: () => ({ query: async () => null }) };
 });
 
+import "./gatewayActions";
 import { useFileBrowser } from "../features/console/files/useFileBrowser";
 
 const A = "1-projects/a.md";

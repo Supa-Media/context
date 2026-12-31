@@ -17,7 +17,7 @@ import type { ActionCtx } from "../../../_generated/server";
 import { MAX_ROSTER, type Gone } from "../chatRoster";
 import { badRequest, json, stringField } from "../gatewayAuth";
 import { GATEWAY_SETTLE } from "../rowWatch/drain";
-import { objectFirst } from "../rowWatch/objectFirst";
+import { markedOnlyIfNarrowing } from "../rowWatch/objectFirst";
 import { groupKeyOf, type GroupAnswer } from "../../textGroups";
 
 const MAX_GROUP_ID = 200;
@@ -55,8 +55,8 @@ export async function agentTextsRosterHandler(ctx: ActionCtx, body: Record<strin
     return json({ status: "workspaces", ids: await ctx.runQuery(internal.functions.textGroupsMarked.turnWorkspaces, { groupKey: form.workspacesOf }) });
   }
   if (form.chats === true) {
-    const answer = await ctx.runQuery(internal.functions.texChatHomeCensus.census, { keys: true });
-    return json({ status: "chats", keys: answer.keys ?? [] });
+    const answer = await ctx.runQuery(internal.functions.texChatHomeCensus.census, {});
+    return json({ status: "chats", keys: answer.keys });
   }
   const line = stringField(body, "line");
   const groupId = stringField(body, "groupId");
@@ -66,7 +66,7 @@ export async function agentTextsRosterHandler(ctx: ActionCtx, body: Record<strin
   const list = form.gone === undefined ? readListed(form) : null;
   if ((gone === null && list === null) || (gone !== null && look)) return badRequest();
   const groupKey = await groupKeyOf(line, groupId);
-  const apply = async (): Promise<GroupAnswer> =>
+  const apply = async (unlessNarrows = false): Promise<GroupAnswer> =>
     await ctx.runMutation(internal.functions.textGroups.applyGroupTurn, {
       line,
       groupKey,
@@ -76,11 +76,11 @@ export async function agentTextsRosterHandler(ctx: ActionCtx, body: Record<strin
       hashedAccessToken: "",
       hashedRefreshToken: "",
       expiresAt: 0,
+      ...(unlessNarrows ? { unlessNarrows: true } : {}),
       roster: gone !== null ? { gone } : { ...list!, ...(look ? { look } : {}) },
     });
   if (look) return json(await apply());
   // It may take people off a home: the object hears it first, as with a turn (`textGroupsMarked.ts`).
   const marked = await ctx.runQuery(internal.functions.textGroupsMarked.turnWorkspaces, { groupKey });
-  const run = marked.reduceRight<() => Promise<GroupAnswer>>((inner, workspaceId) => () => objectFirst(ctx, workspaceId, inner, { settle: GATEWAY_SETTLE }), apply);
-  return json(await run());
+  return json(await markedOnlyIfNarrowing(ctx, marked, apply, { settle: GATEWAY_SETTLE }));
 }

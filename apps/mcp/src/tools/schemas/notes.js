@@ -8,7 +8,6 @@ import { propertyEdit } from "../../../../../packages/sdk/propertyEdit.js";
  */
 
 import { ASK_LEAD } from "./askLead.js";
-import { SEAT_CHECK } from "./seatCheck.js";
 
 export function noteWriteToolDefinitions() {
   return [
@@ -345,7 +344,6 @@ export function noteWriteToolDefinitions() {
             additionalProperties: false,
           },
           ...nestedFields("write_note"),
-          seat_check: SEAT_CHECK,
           ask_lead: ASK_LEAD,
           comment: {
             type: "object",

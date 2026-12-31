@@ -6,7 +6,7 @@ import { attachTreeListing } from "../../functions/lib/nodes/treeNames";
 import { NOTE_ID, keyedFixture, liveAt, rowOf } from "./keyedFixture.helpers";
 import { OWNER, TEAM, start, type Fixture } from "./moveFixture.helpers";
 import { nodeAt as treeNodeAt } from "../../functions/lib/nodes/paths";
-import { clearScheduled, putOnObject, stopTreeCopy } from "../treeCopyStop.helpers";
+import { clearScheduled, putOnObject } from "../treeCopyStop.helpers";
 
 // Archive keeps the workspace's shape (owner, 2026-10-18; `lib/nodes/archiveTwins.ts`,
 // `archiveMirror.cjs`): each built-in folder has a marked twin in Archive that follows its
@@ -205,11 +205,10 @@ describe("the hourly tidy finds the workspaces that still have date folders", ()
       (await f.t.run(async (ctx) => await ctx.db.system.query("_scheduled_functions").collect())).filter(
         (job) => job.name.includes("archiveTidy:tidyWorkspace") && job.state.kind === "pending",
       ).length;
-    await putOnObject(f.t, f.ws);
     await f.t.mutation(internal.functions.archiveTidy.catchUp, {});
     expect(await pending()).toBe(1);
     await clearScheduled(f.t);
-    await stopTreeCopy(f.t);
+    await putOnObject(f.t, f.ws);
     await f.t.mutation(internal.functions.archiveTidy.catchUp, {});
     expect(await pending()).toBe(0);
   });

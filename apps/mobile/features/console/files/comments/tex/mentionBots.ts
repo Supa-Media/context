@@ -17,6 +17,7 @@ import { botShownName, cardMailName } from "@context/shared/src/botFolders.cjs";
 import { isNotePath, withoutTextExtension } from "@context/shared/src/fileKinds.cjs";
 import type { FolderListSource, ListNote } from "../../listBlock/model";
 import { cachedFolder, readFolder } from "../../folderPage/pageCache";
+import { isReadCancelled } from "../../folderReadQueue";
 import { botCardsIn, botsFolder, cardSlug, legacyBotsFolder, peopleFolder } from "../../folderPage/areas/seat";
 import { areasFolderNow } from "../../jobIcons/jobFoldersNow";
 import type { Mentionable } from "./contract";
@@ -93,7 +94,10 @@ export function useMentionCast(source: FolderListSource | undefined): Cast {
     }
     let live = true;
     setCast(castOf(root, cachedNotes(source, root)));
-    void Promise.all(foldersOf(root).map((folder) => readFolder(source, folder).then((read) => read.notes).catch(() => [] as readonly ListNote[])))
+    void Promise.all(foldersOf(root).map((folder) => readFolder(source, folder).then((read) => read.notes, (error: unknown) => {
+      if (isReadCancelled(error)) throw error;
+      return [] as readonly ListNote[];
+    })))
       .then((reads) => {
         if (live) setCast(castOf(root, reads.flat()));
       })

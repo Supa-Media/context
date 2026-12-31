@@ -16,6 +16,7 @@ import { memoryS3 } from "../storeStub.helpers";
 import { FAKE_STORAGE, asUser, copyTree, createUser, createWorkspace, setupTest, type TestConvex } from "../fixtures.helpers";
 import { LINKS_BEHIND_MIN } from "../../functions/lib/fileOps/graph";
 import { fixture, share } from "./fixtures.helpers";
+import { readNoteAs } from "../readNoteAs.helpers";
 
 /**
  * The bucket's notes are copied into the Convex tree, and their links are read
@@ -41,7 +42,7 @@ describe("files.workspaceGraph", { timeout: 60_000 }, () => {
     // A private note that links into the shared folder, and a shared note that
     // links back out to it.
     const owner = asUser(f.t, f.owner);
-    const privateRead = await owner.action(api.functions.files.readNote, {
+    const privateRead = await readNoteAs(owner, {
       workspaceId: f.workspaceId,
       path: "2-areas/private-note.md",
     });
@@ -51,7 +52,7 @@ describe("files.workspaceGraph", { timeout: 60_000 }, () => {
       text: "# Private\n\nSee [[../1-projects/shared]].\n",
       expectedEtag: privateRead.etag,
     });
-    const sharedRead = await owner.action(api.functions.files.readNote, {
+    const sharedRead = await readNoteAs(owner, {
       workspaceId: f.workspaceId,
       path: "1-projects/shared.md",
     });

@@ -58,13 +58,19 @@ jest.mock("../features/agent/useConsoleGrant", () => ({
   useConsoleGrant: () => async () => { throw new Error("No fixture gateway session"); },
 }));
 
+let mockShareListAnswer: unknown = { version: 1, kind: "file", base: null, tier: "team", from: null, domains: [], grantees: [] };
+let mockShareListArgs: unknown[] = [];
+
 jest.mock("convex/react", () => ({ // useConvex feeds an owner picker, which nothing here opens
   useQueries: () => ({}), useConvex: () => ({ query: async () => undefined }), useMutation: () => async () => ({ ok: true }),
   // Link controls are available once the owner's access list has loaded.
-  useQuery: (ref: never, args: unknown) => args !== "skip" &&
-    jest.requireActual<typeof import("convex/server")>("convex/server").getFunctionName(ref).endsWith(":shareList")
-    ? { version: 1, kind: "file", base: null, tier: "team", from: null, domains: [], grantees: [] }
-    : undefined,
+  useQuery: (ref: never, args: unknown) => {
+    if (args !== "skip" && jest.requireActual<typeof import("convex/server")>("convex/server").getFunctionName(ref).endsWith(":shareList")) {
+      mockShareListArgs.push(args);
+      return mockShareListAnswer;
+    }
+    return undefined;
+  },
   useAction: () => async () => Promise.reject(new Error("not used in this test")),
 }));
 
@@ -924,5 +930,34 @@ describe("a URL that names a note does not say 'choose a note' first", () => {
     );
     expect(container.textContent ?? "").not.toContain("Choose a note");
     expect(container.textContent ?? "").not.toBe("");
+  });
+});
+
+describe("the demo console does not wait for a live access list", () => {
+  afterEach(() => {
+    mockShareListAnswer = { version: 1, kind: "file", base: null, tier: "team", from: null, domains: [], grantees: [] };
+    mockShareListArgs = [];
+  });
+
+  test("with no answer from Convex, the demo still draws its share dialog", () => {
+    /*
+      The WebKit suite's encryption cases open Share on the fixture console,
+      whose workspace ids are literals ("ada") while the app still mounts a
+      Convex client. Asking that client for a grant list left the dialog on
+      "Checking who has access" forever and cost the optional full browser run
+      six minutes of timeouts (2026-12-30). A demo console has nothing live to
+      ask, so it must never make that query and must draw the dialog at once.
+    */
+    mockShareListAnswer = undefined;
+    mockShareListArgs = [];
+    const data = dataWith({ contextId: "ada" });
+    (data as ConsoleData & { demo?: boolean; selectedContextId?: string }).demo = true;
+    (data as ConsoleData & { selectedContextId?: string }).selectedContextId = "ada";
+    mount(createElement(BrowsePane, { data }));
+    press("browse-share");
+    expect(shareDialogFor("plan.md")).not.toBeNull();
+    expect(document.body.textContent ?? "").not.toContain("Checking who has access");
+    expect(document.body.querySelector('[data-testid="share-more"]')).not.toBeNull();
+    expect(mockShareListArgs).toEqual([]);
   });
 });

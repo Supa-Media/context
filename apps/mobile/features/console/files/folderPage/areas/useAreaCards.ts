@@ -18,6 +18,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { FolderListSource, ListNote } from "../../listBlock/model";
 import { cachedFolder, readFolder } from "../pageCache";
+import { isReadCancelled } from "../../folderReadQueue";
 import { botsFolder, isBotCardPath, legacyBotsFolder, peopleFolder } from "./seat";
 
 const NONE: readonly ListNote[] = [];
@@ -41,7 +42,10 @@ export function useAreaCards(source: FolderListSource | undefined, root: string,
   useEffect(() => {
     if (source === undefined) return;
     let current = true;
-    void Promise.all(key.split("\n").map((each) => readFolder(source, each).catch(() => null)))
+    void Promise.all(key.split("\n").map((each) => readFolder(source, each).catch((error: unknown) => {
+      if (isReadCancelled(error)) throw error;
+      return null;
+    })))
       .then((found) => {
         if (current) setRead({ source, key, notes: cardsIn(found.flatMap((each) => each?.notes ?? NONE), root) });
       })

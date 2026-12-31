@@ -44,21 +44,27 @@ const PLACE_TABLES = ["placePins", "placeOpens", "placeRecents"] as const;
 const ROWS_PER_MOVE = 2_000;
 
 /** The people with a place at `from` or under it. */
-async function peopleWithPlacesAt(ctx: MutationCtx, workspaceId: Id<"workspaces">, from: string): Promise<Set<Id<"users">>> {
+async function peopleWithPlacesAt(ctx: MutationCtx, workspaceId: Id<"workspaces">, from: string, most = ROWS_PER_MOVE): Promise<Set<Id<"users">>> {
   const people = new Set<Id<"users">>();
   for (const table of PLACE_TABLES) {
     const exact = await ctx.db
       .query(table)
       .withIndex("by_workspace_path", (q) => q.eq("workspaceId", workspaceId).eq("path", from))
-      .take(ROWS_PER_MOVE);
+      .take(most);
     // `/` sorts just before `0`, so this range is exactly the keys inside `from/`.
     const inside = await ctx.db
       .query(table)
       .withIndex("by_workspace_path", (q) => q.eq("workspaceId", workspaceId).gte("path", `${from}/`).lt("path", `${from}0`))
-      .take(ROWS_PER_MOVE);
+      .take(most);
     for (const row of [...exact, ...inside]) people.add(row.userId);
   }
   return people;
+}
+
+/** Whether anybody has a place where one of `moves` left from. */
+export async function anyPlaceMoved(ctx: MutationCtx, workspaceId: Id<"workspaces">, moves: readonly PlaceMove[]): Promise<boolean> {
+  for (const { from } of moves) if ((await peopleWithPlacesAt(ctx, workspaceId, from, 1)).size > 0) return true;
+  return false;
 }
 
 /** What `userId` may see under `rules`, or `null` for anyone no longer a member. */
@@ -67,39 +73,54 @@ async function sightOf(
   workspaceId: Id<"workspaces">,
   userId: Id<"users">,
   rules: { rules: PrivacyRule[]; overrides: Map<string, Visibility> },
+  byGrant: boolean,
 ): Promise<((path: string) => boolean) | null> {
   const membership = await ctx.db
     .query("workspaceMembers")
     .withIndex("by_workspace_user", (q) => q.eq("workspaceId", workspaceId).eq("userId", userId))
     .unique();
   if (membership === null) return null;
-  const clearance = clearanceOf(scopeForRole(membership.role), await grantedNamesFor(ctx, workspaceId, userId));
+  const clearance = clearanceOf(scopeForRole(membership.role), byGrant ? await grantedNamesFor(ctx, workspaceId, userId) : []);
   return (path) => canSee(path, clearance.scope, rules.rules, rules.overrides, clearance.names);
+}
+
+/** Where `path` is after `moves`, in order. */
+export function placeAfter(path: string, moves: readonly PlaceMove[]): string {
+  let at = path;
+  for (const { from, to } of moves) if (at === from || at.startsWith(`${from}/`)) at = to + at.slice(from.length);
+  return at;
 }
 
 /**
  * Carry every member's places from each move's old name to its new one, for
  * the members who may see the new one. Moves apply in order, so a chain lands
- * at its end.
+ * at its end, and that end is the name judged: the rules are the ones after
+ * the last move, and say nothing true of a name in between. `byGrant` false
+ * lets nobody past a rule by a grant Convex's rows hold; `gone` names ends
+ * where nothing stands.
  */
 export async function followMovesForMembers(
   ctx: MutationCtx,
   workspaceId: Id<"workspaces">,
   moves: readonly PlaceMove[],
   rules: FollowRules | null,
+  { byGrant = true, gone = [] }: { byGrant?: boolean; gone?: readonly string[] } = {},
 ): Promise<void> {
   if (rules === null || rules.invalid) return;
   const parsed = {
     rules: rules.folders.map((rule) => ({ prefix: rule.prefix, vis: rule.visibility as Visibility })),
     overrides: new Map(rules.notes.map((note) => [note.path, note.visibility as Visibility])),
   };
-  for (const move of moves) {
+  for (const [at, move] of moves.entries()) {
     if (move.from === move.to || move.from === "" || move.to === "") continue;
     for (const userId of await peopleWithPlacesAt(ctx, workspaceId, move.from)) {
-      const sees = await sightOf(ctx, workspaceId, userId, parsed);
+      const sees = await sightOf(ctx, workspaceId, userId, parsed, byGrant);
       if (sees === null) continue;
       // Each place by its own new name: a note held back inside a folder that moved stays put.
-      await retargetPlaces(ctx, userId, workspaceId, move.from, move.to, sees);
+      await retargetPlaces(ctx, userId, workspaceId, move.from, move.to, (path) => {
+        const end = placeAfter(path, moves.slice(at + 1));
+        return sees(end) && !gone.some((name) => end === name || end.startsWith(`${name}/`));
+      });
     }
   }
 }

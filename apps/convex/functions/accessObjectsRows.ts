@@ -19,6 +19,7 @@ import { v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import { internalQuery, type DatabaseReader, type QueryCtx } from "../_generated/server";
 import { internalMutation } from "./lib/rowWatch/mutations";
+import { scopeOf } from "./lib/accessHandOff/flush";
 import { personHome } from "./lib/accessHandOff/heldGrants";
 import { CONVEX_ONLY_CLIENTS } from "./lib/accessHandOff/record";
 import { accessHomeOf } from "./lib/accessObjects/home";
@@ -26,12 +27,6 @@ import { accessHomeOf } from "./lib/accessObjects/home";
 export const accessValidator = v.union(v.literal("convex"), v.literal("dual"), v.literal("object"));
 export const scopeValidator = v.union(v.literal("workspace"), v.literal("person"));
 export type AccessHome = "convex" | "dual" | "object";
-
-/** Workspaces per page of a run. */
-const WORKSPACES_PER_PAGE = 25;
-
-const tableParityValidator = v.object({ table: v.string(), convex: v.number(), object: v.number(), match: v.boolean() });
-export const accessParityValidator = v.object({ at: v.number(), tables: v.array(tableParityValidator) });
 
 async function recordOf(db: DatabaseReader, workspaceId: Id<"workspaces">): Promise<Doc<"workspaceObjectHomes"> | null> {
   return await db
@@ -51,30 +46,6 @@ export const accessOf = internalQuery({
   args: { workspaceId: v.id("workspaces"), scope: scopeValidator },
   returns: accessValidator,
   handler: async (ctx, { workspaceId, scope }) => await accessHomeOf(ctx.db, workspaceId, scope),
-});
-
-/** One scope's switch, last copy and last parity check for `workspaceId`; no record is `convex`. */
-export const accessRecordFor = internalQuery({
-  args: { workspaceId: v.id("workspaces"), scope: scopeValidator },
-  returns: v.object({ home: accessValidator, backfilledAt: v.optional(v.number()), parity: v.optional(accessParityValidator) }),
-  handler: async (ctx, { workspaceId, scope }) => {
-    const record = await recordOf(ctx.db, workspaceId);
-    const fields = FIELDS[scope];
-    const home = (record?.[fields.home] ?? "convex") as AccessHome;
-    const backfilledAt = record?.[fields.backfilledAt];
-    const parity = record?.[fields.parity];
-    return { home, ...(backfilledAt === undefined ? {} : { backfilledAt }), ...(parity === undefined ? {} : { parity }) };
-  },
-});
-
-/** One page of every workspace, in id order. */
-export const workspacesPage = internalQuery({
-  args: { cursor: v.optional(v.union(v.string(), v.null())) },
-  returns: v.object({ ids: v.array(v.id("workspaces")), cursor: v.string(), done: v.boolean() }),
-  handler: async (ctx, { cursor }) => {
-    const page = await ctx.db.query("workspaces").paginate({ cursor: cursor ?? null, numItems: WORKSPACES_PER_PAGE });
-    return { ids: page.page.map((workspace) => workspace._id), cursor: page.continueCursor, done: page.isDone };
-  },
 });
 
 /** Re-read the disputed copies under the same ownership rule as objectHolding.
@@ -155,45 +126,30 @@ export const workspaceFacts = internalQuery({
   },
 });
 
-/** Sets one scope's switch. Only `accessObjects.setAccess` calls it, after the object took the same switch. */
+/**
+ * Sets one scope's switch, and whether it did. To `object`, `copied` names the outbox entries the copy was read after:
+ * with any other entry waiting for the scope, or without the push's lease, the copy may be behind and nothing is set.
+ */
 export const recordAccess = internalMutation({
-  args: { workspaceId: v.id("workspaces"), scope: scopeValidator, home: accessValidator, now: v.number() },
-  returns: v.null(),
-  handler: async (ctx, { workspaceId, scope, home, now }) => {
+  args: { workspaceId: v.id("workspaces"), scope: scopeValidator, home: accessValidator, now: v.number(), copied: v.optional(v.array(v.id("accessObjectOutbox"))) },
+  returns: v.boolean(),
+  handler: async (ctx, { workspaceId, scope, home, now, copied }) => {
+    if (copied !== undefined) {
+      const lease = await ctx.db
+        .query("accessObjectPushLeases")
+        .withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId))
+        .unique();
+      if (lease === null || lease.until <= now) return false;
+      const known = new Set<string>(copied);
+      for await (const entry of ctx.db.query("accessObjectOutbox").withIndex("by_workspace_at", (q) => q.eq("workspaceId", workspaceId))) {
+        if (known.has(entry._id)) continue;
+        if (entry.tables.some((table) => scopeOf(table) === scope) || (scope === "workspace" && entry.adds !== undefined)) return false;
+      }
+    }
     const fields = FIELDS[scope];
     const record = await recordOf(ctx.db, workspaceId);
     if (record === null) await ctx.db.insert("workspaceObjectHomes", { workspaceId, home: "bucket", since: now, [fields.home]: home, [fields.since]: now });
     else if ((record[fields.home] ?? "convex") !== home) await ctx.db.patch(record._id, { [fields.home]: home, [fields.since]: now });
-    return null;
-  },
-});
-
-/** When one scope's tables were last copied whole. */
-export const recordAccessCopy = internalMutation({
-  args: { workspaceId: v.id("workspaces"), scope: scopeValidator, at: v.number() },
-  returns: v.null(),
-  handler: async (ctx, { workspaceId, scope, at }) => {
-    const record = await recordOf(ctx.db, workspaceId);
-    if (record !== null) await ctx.db.patch(record._id, { [FIELDS[scope].backfilledAt]: at });
-    return null;
-  },
-});
-
-/** One scope's last parity check. */
-export const recordAccessParity = internalMutation({
-  args: { workspaceId: v.id("workspaces"), scope: scopeValidator, parity: accessParityValidator, refreshShared: v.optional(v.boolean()) },
-  returns: v.null(),
-  handler: async (ctx, { workspaceId, scope, parity, refreshShared }) => {
-    const record = await recordOf(ctx.db, workspaceId);
-    if (record === null) return null;
-    await ctx.db.patch(record._id, { [FIELDS[scope].parity]: parity });
-    // Only the derived list can be rebuilt. Never copy over the person's
-    // connections. The normal serialized push reads the latest source rows.
-    if (refreshShared && scope === "person" && record.personAccess === "object" &&
-        parity.tables.some((row) => row.table === "sharedToMe" && !row.match)) {
-      await ctx.db.insert("accessObjectOutbox", { workspaceId, tables: ["sharedToMe"], at: Date.now() });
-      await ctx.scheduler.runAfter(0, internal.functions.accessObjectPush.drain, { workspaceId });
-    }
-    return null;
+    return true;
   },
 });

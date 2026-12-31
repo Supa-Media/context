@@ -1,11 +1,10 @@
 /** The person a written name is: how a lifecycle step's owner (`lifecycleAsks.js`) and a project's `assignee:` (`assigneeRoutes.js`) read "Ada", "@ada" and "Ada (design)" alike. */
 
 import { isNotePath, withoutTextExtension } from "../../../../packages/shared/src/fileKinds.cjs";
+import { plainName, sameName } from "../../../../packages/shared/src/plainWords.cjs";
 import { propsOf } from "./commentReach.js";
 
-/** A name as written, without a trailing "(…)", a leading "@" or doubled spaces. */
-export const plainName = (words) => String(words ?? "").trim().replace(/\s*\([^)]*\)\s*$/, "").replace(/^@+/, "").replace(/\s+/g, " ").trim();
-export const sameName = (a, b) => plainName(a) !== "" && plainName(a).toLowerCase() === plainName(b).toLowerCase();
+export { plainName, sameName };
 
 /** The person `name` is, as `@handle`: a person card by handle, or one whose `name:` or `aka:` says it. Null for anybody else. */
 export function personNamed({ facts, rows, areasRoot }, name) {

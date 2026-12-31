@@ -330,16 +330,18 @@ function forwardOnce(entries, path, after) {
  * Any failure — no object, unreadable object, a store that is down — is an
  * empty ledger. A read that threw would turn "we could not look up a
  * forwarding address" into "this share is broken", and the caller's own
- * not-found is the better answer.
+ * not-found is the better answer. `strict` throws instead, for the app's read,
+ * which has an answer for "ask again" and drops its copy of a missing note.
  */
-export async function readForwarding(store) {
+export async function readForwarding(store, { strict = false } = {}) {
   const held = heldLedger(store);
   try {
     if (held !== null) return servedForwarding(await held.read());
     const object = await store.get(FORWARDING_PATH);
     if (object === null) return emptyState();
     return parseForwarding(await object.text());
-  } catch {
+  } catch (error) {
+    if (strict) throw error;
     return emptyState();
   }
 }

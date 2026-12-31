@@ -15,9 +15,8 @@
 import areaBots from "../../../../../packages/shared/src/areaBots.cjs";
 import { DEFAULT_PROJECT_ROOTS, projectPlace } from "../projectPaths.js";
 import { propsOf } from "../../workspaceStore/commentReach.js";
-import { obligationLog } from "../../workspaceStore/obligationLog.js";
 import { obligationId } from "../../workspaceStore/obligations.js";
-import { assigneeOf, isFinished } from "./ownedProjects.js";
+import { assigneeOf, isFinished } from "../../../../../packages/projects/rules/ownedProjects.js";
 
 const { mailJoinName } = areaBots;
 
@@ -33,12 +32,12 @@ export const holderObligation = (noteId, holder) => obligationId("project_assign
  * `{since(noteId), holder(noteId), passedBy(noteId), saved(path, noteId)}` over the object's SQL. `facts` gives a note's front matter, `projectsRoot()` the workspace's
  * own projects folder, and `nameOf(name)` the mail name a holder's name reaches (a bot's), else its folded name.
  *
- * @param {any} sql
+ * @param {any} db
  * @param {{facts: any, projectsRoot?: () => string | null, nameOf?: (name: string) => string | null, now?: () => number}} deps
  */
-export function projectHolders(sql, { facts, projectsRoot = () => null, nameOf = () => null, now = Date.now }) {
+export function projectHolders(db, { facts, projectsRoot = () => null, nameOf = () => null, now = Date.now }) {
   let ready = false;
-  const log = obligationLog(sql, { now });
+  const log = db.askLog({ now });
   const roots = () => {
     const root = projectsRoot();
     return typeof root === "string" && root !== "" ? [...new Set([root, ...DEFAULT_PROJECT_ROOTS])] : DEFAULT_PROJECT_ROOTS;
@@ -49,25 +48,25 @@ export function projectHolders(sql, { facts, projectsRoot = () => null, nameOf =
   };
   function prepare() {
     if (ready) return;
-    for (const statement of SCHEMA) sql.exec(statement);
-    if (!all(sql.exec("SELECT name FROM pragma_table_info('ws_project_holders')")).some((column) => column.name === "passed_by")) sql.exec(PASSED_BY);
+    for (const statement of SCHEMA) db.exec(statement);
+    if (!all(db.exec("SELECT name FROM pragma_table_info('ws_project_holders')")).some((column) => column.name === "passed_by")) db.exec(PASSED_BY);
     ready = true;
   }
   return {
     /** When the project's present named holder got it, or 0 when none was seen getting it. */
     since(noteId) {
       prepare();
-      return Number(all(sql.exec("SELECT at FROM ws_project_holders WHERE note_id = ?", noteId))[0]?.at ?? 0);
+      return Number(all(db.exec("SELECT at FROM ws_project_holders WHERE note_id = ?", noteId))[0]?.at ?? 0);
     },
     /** The holder the project's `assignee:` line names, or null. */
     holder(noteId) {
       prepare();
-      return all(sql.exec("SELECT holder FROM ws_project_holders WHERE note_id = ?", noteId))[0]?.holder ?? null;
+      return all(db.exec("SELECT holder FROM ws_project_holders WHERE note_id = ?", noteId))[0]?.holder ?? null;
     },
     /** The last bot that held the project before the one that has it, or null. */
     passedBy(noteId) {
       prepare();
-      return all(sql.exec("SELECT passed_by FROM ws_project_holders WHERE note_id = ?", noteId))[0]?.passed_by ?? null;
+      return all(db.exec("SELECT passed_by FROM ws_project_holders WHERE note_id = ?", noteId))[0]?.passed_by ?? null;
     },
     /** A project's `about.md` was saved: log its holder's change, if any. Returns what was logged, for tests. */
     saved(path, noteId) {
@@ -81,7 +80,7 @@ export function projectHolders(sql, { facts, projectsRoot = () => null, nameOf =
       const finished = isFinished(props.status);
       const named = assigneeOf(props);
       const next = named === null || finished ? null : holderName(named) || null;
-      const before = all(sql.exec("SELECT holder, passed_by FROM ws_project_holders WHERE note_id = ?", noteId))[0];
+      const before = all(db.exec("SELECT holder, passed_by FROM ws_project_holders WHERE note_id = ?", noteId))[0];
       const kept = before?.holder ?? null;
       if (kept === next) return null;
       if (kept !== null) {
@@ -90,10 +89,10 @@ export function projectHolders(sql, { facts, projectsRoot = () => null, nameOf =
         else log.cleared({ id, at, by: "about", outcome: "withdrawn" });
       }
       if (next === null) {
-        sql.exec("DELETE FROM ws_project_holders WHERE note_id = ?", noteId);
+        db.exec("DELETE FROM ws_project_holders WHERE note_id = ?", noteId);
         return { from: kept, to: null, finished };
       }
-      sql.exec("INSERT INTO ws_project_holders (note_id, holder, path, at, passed_by) VALUES (?, ?, ?, ?, ?) ON CONFLICT(note_id) DO UPDATE SET holder = excluded.holder, path = excluded.path, at = excluded.at, passed_by = excluded.passed_by", noteId, next, path, at, kept !== null && nameOf(kept) ? kept : before?.passed_by ?? null);
+      db.exec("INSERT INTO ws_project_holders (note_id, holder, path, at, passed_by) VALUES (?, ?, ?, ?, ?) ON CONFLICT(note_id) DO UPDATE SET holder = excluded.holder, path = excluded.path, at = excluded.at, passed_by = excluded.passed_by", noteId, next, path, at, kept !== null && nameOf(kept) ? kept : before?.passed_by ?? null);
       log.opened({ id: holderObligation(noteId, next), kind: "project_assignee", bot: next, noteId, path, at, by: "about" });
       return { from: kept, to: next, finished };
     },

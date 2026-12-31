@@ -93,15 +93,12 @@ export function pendingMovesLookup(ctx: ActionCtx, workspaceId: Id<"workspaces">
   return lookup;
 }
 
-/** Start the overlay with a read or projection. Searches served entirely
- * by the index can skip it. Writes resolve their own moves. */
+/** Start the overlay with a read or projection. Writes resolve their own moves. */
 export function movesForOperation(ctx: ActionCtx, args: { workspaceId: Id<"workspaces">; operation: { kind: string }; actorUserId?: string }) {
   const { kind } = args.operation;
   const lookup = () => pendingMovesLookup(ctx, args.workspaceId);
-  const movesLookup = kind === "pruneIndex" || kind === "projectIndex" || (args.actorUserId && (kind === "read" || kind === "readMany"))
-    ? lookup() : Promise.resolve([]);
-  const readMoves = kind === "projectMeaning" || kind === "search" ? lookup : movesLookup;
-  return { movesLookup, readMoves };
+  const reads = args.actorUserId && (kind === "read" || kind === "readMany");
+  return kind === "pruneIndex" || kind === "projectIndex" || reads ? lookup() : Promise.resolve([]);
 }
 
 export async function runMoveOperation(

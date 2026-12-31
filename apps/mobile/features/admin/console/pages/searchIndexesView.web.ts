@@ -147,10 +147,7 @@ export function indexesHtml(
       ],
       S.f.idx,
       "idxf",
-    ) +
-    (failed && !loading
-      ? `<button class="ghost" data-act="restartall">Restart ${failed} failed</button>`
-      : "");
+    );
   return `<div class="tools">${tabs}</div>${kpis}${panel("s-idx", "Indexes", meta, body, acts)}`;
 }
 
@@ -161,8 +158,8 @@ export function indexProps(row: WorkspaceIndexes): string {
     key: IndexKey;
     name: string;
     cell: IndexCell;
-    i: number;
-    btn: string;
+    i?: number;
+    btn?: string;
   }> = [
     {
       key: "files",
@@ -182,8 +179,6 @@ export function indexProps(row: WorkspaceIndexes): string {
       key: "meaning",
       name: "Search by meaning",
       cell: row.meaning,
-      i: 3,
-      btn: "Restart meaning",
     },
   ];
   const parts = items.map(({ key, name, cell, i, btn }) => {
@@ -198,6 +193,7 @@ export function indexProps(row: WorkspaceIndexes): string {
     const files = figure ? `Facts for ${figure}` : state === "Ready" ? "Facts for every note" : "";
     const sub = problem ?? ((key === "files" ? files : figure) || (state === "Ready" ? "Up to date" : ""));
     const canAct =
+      btn !== undefined &&
       !row.archived &&
       state !== "Ready" &&
       cell.health !== "none" &&

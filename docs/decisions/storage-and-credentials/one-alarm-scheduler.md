@@ -34,7 +34,7 @@ the rescan back on every write burst. Tests: `apps/mcp/test/dueTimes.test.mjs` (
 
 ## The lifecycle sweep is flagged, not scheduled (Dev2, 2026-12-16)
 
-The check-in's lifecycle sweep (`orient/lifecycleSweep.js`) is housekeeping like the index builds, but it cannot be a
+The check-in's lifecycle sweep (`projects/lifecycleSweep.js`) is housekeeping like the index builds, but it cannot be a
 `ws_due` kind: a lifecycle sheet lives in the files bucket, which the workspace object cannot read, so only the gateway
 can hand a sheet over. Instead the object keeps a flag (`lifecycleAsks.js` `stale`): set when a sheet's row or a
 project's `about.md` changes, when the routing flags change, and when the object starts; cleared by a sweep that finds

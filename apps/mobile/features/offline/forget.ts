@@ -13,7 +13,7 @@ import { forgetSetupProgress, forgetSetupProgressFor } from "../agentSetup/useSe
 import { setupKeys, setupKeysForWorkspace } from "../agentSetup/progress";
 import { forgetPlace, placeKeys } from "../console/lastPlace";
 import { forgetAllMeetings } from "../meetings/local";
-import { forgetSpooledAudio } from "../meetings/capture";
+import { forgetSpooledAudio } from "../recordings";
 import { meetingKeys } from "../meetings/keys";
 import type { OutboxCounts } from "./outbox";
 import { openMailStore } from "./mailStore";
@@ -298,7 +298,7 @@ async function clearSavedCopies(): Promise<ForgetResult> {
 async function clearEverything(): Promise<ForgetResult> {
   /*
     The meeting audio kept on this device to be transcribed later
-    (`meetings/capture/spool.ts`), first. It is not in the key store — it is
+    (`recordings/spool.ts`), first. It is not in the key store — it is
     files, in the app's documents directory — which is exactly why it is named
     here rather than assumed: a clear that walked the store and reported
     `cleared` would say nothing about minutes of somebody's meeting still on the

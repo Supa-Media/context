@@ -15,6 +15,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { WorkspaceStore } from "../src/workspaceStore.js";
+import { projectsOnHere } from "./helpers/projectsOn.mjs";
 import { durableSqlite } from "./durableSqlite.mjs";
 
 const NOW = Date.UTC(2026, 11, 26, 15);
@@ -46,6 +47,7 @@ async function world() {
   };
   const store = new WorkspaceStore(state, { CONTEXT_ORG_CORE: "on", CONTEXT_POSITION_NUMBERS: "on", CONTEXT_PROJECT_INDEX: "serve" }).ready();
   store.rows.pinWorkspace("ws_table");
+  projectsOnHere(store.sql);
   store.rows.setHome("object");
   store.rows.setEncryption("none");
   store.rows.markBackfilled(1);
@@ -92,7 +94,7 @@ async function world() {
     const projects = new Set([...ids].filter(([path]) => path.startsWith("projects/")).map(([, id]) => `notes/${id}.md`));
     return opened.filter((key) => projects.has(key)).length;
   };
-  return { store, stalls: store.projectStalls, save, fromNotes, openedBy, ids };
+  return { store, stalls: store.apps.of("projects").app.projectStalls, save, fromNotes, openedBy, ids };
 }
 const everyone = () => true;
 
@@ -164,7 +166,7 @@ test("only what the reader may open", async () => {
   w.store.rows.put([{ id: "row-sheet", path: sheet, noteId: "0199a000-0000-7000-8000-00000000ffff", etag: "s1", uploaded: 1, size: 9, kind: "file", at: NOW }]);
   const text = "id,step,type,owner,approvers,state,due,approved,waiting_on\nb,Secret step,blocking,forge,,active,2026-12-26 11:00 AM ET,,\n";
   w.store.facts.projectSheetSaved({ path: sheet, etag: "s1", text });
-  w.store.lifecycleAsks.saved({ path: sheet, text });
+  w.store.apps.of("projects").app.lifecycleAsks.saved({ path: sheet, text });
   const stepFor = (sees) => w.stalls.owned("forge", sees, NOW).find((each) => each.path === "projects/acting/about.md").step;
   assert.equal(stepFor(everyone), "Secret step");
   assert.equal(stepFor((path) => path !== sheet), null);

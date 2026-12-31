@@ -20,12 +20,11 @@ to do with projects.
   chart, the inbox and position reviews carry on.
 - **The gateway's own tools never name an app.** Reading a note by its id,
   mail to a project, orient's health, converting a page and changing a sheet's
-  rows ask `apps/notes.js`, which asks each app in `apps/bindings/notes.js`. A
+  rows ask `apps/notes.js`, as does a bot's check-in for what an app hands the
+  object first (`beforeCheckIn`), which asks each app in `apps/bindings/notes.js`. A
   folder query asks `apps/bindings/query.js`. With no app there, an id is not
   found and the rest treat the note as any other. An app answers with words
   and paths, never access: the tool still opens the note under its own checks.
-  `tools/notes/seatCheck.js` still imports Projects, because checking a step is
-  Projects' own tool and moves there with its other actions.
 - **A read only an app's screens need is declared, not routed.** The app's
   manifest names it (`agent` in place of `mcp`) with the tool call that gives
   an agent the same answer, and `POST /files/app-action` serves every such
@@ -63,8 +62,11 @@ What mail, bots and asks also use is in a file of its own, not in a Projects
 one: how an `area:` line is compared (`lists/areaKey`), due times (`dueWords`), short lines (`shortWords`), names in a line
 (`lineNames`), an ask's read allowance (`readLimit`), and whether a status word
 says finished (`lists/finishedStatus`). `appFolders.test.mjs` fails when a file of the
-object's reads one of Projects', or one of them comes back here. Three routes in
-`live/` that serve the Projects List still read `projects/object/` themselves.
+object's reads one of Projects', or one of them comes back here. Only
+`apps/bindings/` reaches into `projects/` at all. The routes in `live/` that
+serve the Projects List ask the object by name. With no Projects here it serves
+no such ask, so the List answers `not_object` and a folder page reads each
+sheet itself.
 
 ## How an app does work inside the workspace object
 
@@ -141,5 +143,106 @@ is `projectIndex.js`.
 - `workspaceIndex` is the object's own ask. A declared index that lists by id
   or includes something more needs an app to offer it (`lists`); with none
   offering it, the answer is `unknown_index`.
+
+## How an app's action reads and saves notes
+
+Outside the object an app's action gets `notesAs(...)` (`apps/callerNotes.js`):
+notes as the person or bot who asked may use them. It is a handful of calls,
+`read`, `stored`, `save`, `taken`, `sees` and `seenAlike`, and each runs the
+gateway's own read or save. So access, the etag, the audit line and every save
+rule hold without the app knowing them.
+
+- **No session, scope, store or key reaches the app.** The binding makes
+  `notesAs`, and what is special about an action's saves (`own`) is the
+  binding's to say. Passing the gateway's functions through one by one would
+  have kept every app tied to their arguments.
+- A note the caller can't open and one that isn't there both read as `null`,
+  so an app can't tell somebody that a hidden note exists. `taken` is the one
+  call that counts hidden notes, because two notes can't share a name; its
+  answer is for refusing a name, checked against `sees` before it is said.
+- `conflict` is a flag. An app that wants to try again must not read the
+  sentence written for people.
+- A drawing is named as one, with no text, so nothing an app saves can write
+  over it. `stored` does the same for a sealed note. `read` opens one the
+  caller may open, as `read_note` does, and says `sealed`, so an app doesn't
+  copy it into a plain note.
+
+`callerNotes.test.mjs` holds each of these. Reversing it means every app
+imports the gateway's read and save files again.
+
+## What an app is handed in the object
+
+An app never holds the object or its database. `start` gets what
+`apps/objectHost.js` and `apps/objectDb.js` make for it:
+
+- **Readers:** a note's text, places, front matter and the folder jobs, the
+  bots and people here, a reader for one person, and a bot's work list. None
+  of them writes a note, moves one or says who can open it.
+- **The database:** `exec` for the app's own statements, and the object's
+  helpers already bound: asks and their log, seats, numbers nobody is given
+  twice, whether an app is on. Those write tables every app shares, and
+  remember by the handle they were given.
+- **What it may set off:** a message to a bot or a bot started now, a row in a
+  bot's queue (`inbox`), and its own timed jobs (`arm`). It also gets the
+  Worker's settings (`env`), whole.
+- What `start` returns is handed back to the app's jobs and calls, so an app
+  keeps nothing on the object.
+
+`appFolders.test.mjs` fails when Projects' part names the object or its
+database, or imports a function of the object's that isn't on a list that only
+shrinks. A statement of the app's own can still name any table.
+
+**This stops mistakes in reviewed, bundled apps. It is no wall against hostile
+code.** An app from outside would need one, such as an isolate and a store of
+its own.
+
+It costs one function call a statement and no row
+(`projectCosts.workerd.test.mjs`).
+
+## What Projects keeps in the database
+
+Sixteen tables, each written by Projects alone. Where a table can be rebuilt,
+the notes and `lifecycle.csv` hold what it says.
+
+**Copies of notes and sheets.** Rebuilt by reading them again, which a check-in's
+sweep does for each sheet `ws_lifecycle_files` no longer has:
+
+| Table | Holds | Lost if it were emptied |
+|---|---|---|
+| `ws_project_sheets` | Each sheet as the List draws it | Nothing |
+| `ws_lifecycle_files` | Which version of a sheet was read | Nothing |
+| `ws_lifecycle_unknown` | Names a step waits on that reach nobody | Nothing |
+| `ws_step_requests` | What a step asks a person | Nothing |
+| `ws_project_saves` | When a project's page was last saved | Nothing after its next save; its tree row has a time too |
+| `ws_lifecycle_asks` | Which bot each open step waits on | Since when, where the sheet has no time |
+| `ws_assignee_routes` | The person and assistant last told of a project | That the current one was told: a rebuilt row tells nobody |
+| `ws_project_holders` | Who holds a project | When they got it, and which bot passed it to them |
+
+**Facts about a project that no note says:**
+
+| Table | Holds | In the note today |
+|---|---|---|
+| `ws_project_finishes` | Who finished it and who has yet to accept | The status, owner and acceptance, not who finished it |
+| `ws_project_cant` | Who said they can't do it | The words (`cant:`), not who said them |
+| `ws_project_raised` | Which manager it went up to, why and when | Nothing |
+
+**Bookkeeping.** Can't be rebuilt from any note:
+
+| Table | Holds | Lost if it were emptied |
+|---|---|---|
+| `ws_project_stalls` | Alerts sent, for 30 days | The same alerts go out again |
+| `ws_project_meta` | When the stall watch began and next looks | A step already late by then never alerts |
+| `ws_project_passes` | A day's handovers between two bots | A bounce is noticed later |
+| `ws_share_bots` | Which bots were busy at the last look | How long each has been idle, so none is offered work for half an hour |
+| `ws_share_waits` | Projects waiting on a busy bot | How long they had waited |
+
+Two limits on moving these into notes. A save of a project's page ends its time
+with a manager and counts as an update, so writing `ws_project_raised` or an
+alert there would undo it. And three of the copies say who was told last, which
+is how one change tells somebody once.
+
+The number counter, `ws_project_ids`, is the object's and not in the sixteen.
+Notes hold the numbers in use, not one whose note was deleted, so a rebuilt
+counter could give a number out twice.
 
 Reversing this means taking an app out needs edits in the object itself.

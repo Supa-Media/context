@@ -99,8 +99,8 @@ jest.mock("convex/react", () => ({
     throw new Error("not used in this test");
   },
 }));
-// The app's note read (`useReadNote`) is Convex's `files.readNote` with the reads flag off: answered by this test's own
-// `useAction` for it.
+// The app's note read (`useReadNote`) goes to the gateway: here it is answered by this test's own `useAction`, under the
+// name `files.readNote`.
 jest.mock("../features/console/files/useReadNote", () => ({
   useReadNote: () =>
     (jest.requireMock("convex/react") as { useAction: (ref: unknown) => unknown }).useAction(
@@ -119,7 +119,7 @@ const cache = require("../features/offline/cache") as typeof import("../features
 const { emptyOutbox, enqueue } =
   require("../features/offline/outbox") as typeof import("../features/offline/outbox");
 const { memorySpool, setAudioSpool } =
-  require("../features/meetings/capture/spool") as typeof import("../features/meetings/capture/spool");
+  require("../features/recordings/spool") as typeof import("../features/recordings/spool");
 
 type OutboxCounts = import("../features/offline/outbox").OutboxCounts;
 type OpenNote = import("../features/console/files/types").OpenNote;

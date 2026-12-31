@@ -300,6 +300,12 @@ describe("a marker from the workspace's object", () => {
     expect(await readIndex(store, "private", W)).toEqual(before);
   });
 
+  test("a whole list whose first page never came says to ask again", async () => {
+    const again: string[] = [];
+    await syncContext(walking({ manifest: async () => { throw new Error("busy"); }, onUnanswered: (workspaceId) => again.push(workspaceId) }), target);
+    expect(again).toEqual([W]);
+  });
+
   test("moves on only once the notes it named are here", async () => {
     await syncContext(walking(), target);
     // The console's own refresh reads no bodies.

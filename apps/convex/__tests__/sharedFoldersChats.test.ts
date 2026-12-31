@@ -1,6 +1,6 @@
 /**
  * COPY AND DUPLICATE IN A GROUP CHAT'S FOLDER, whose notes are kept in the chat's own object: the gateway's Tex door is
- * in front of real object storage, as in `chatNotesMove.test.ts`, so the copy is really written there. Every value is
+ * in front of real object storage, so the copy is really written there. Every value is
  * fake.
  */
 import { createRequire } from "node:module";
@@ -14,6 +14,7 @@ import { serveTexStore } from "../../mcp/src/texStore/wire.js";
 import { ensureChatHome } from "../functions/lib/textGroupHome";
 import { addMember, asUser, createUser, drainScheduled, errorCode, gatewayPost, TEST_GATEWAY_SECRET } from "./fixtures.helpers";
 import { GUIDE, migrate, pinnedWorld, SECRET } from "./pinnedReaders.helpers";
+import { readNoteAs } from "./readNoteAs.helpers";
 
 const { DatabaseSync } = createRequire(import.meta.url)("node:sqlite") as typeof import("node:sqlite");
 const GATEWAY = "https://gateway.example.invalid";
@@ -91,7 +92,7 @@ async function chatWorld() {
     return answer;
   };
   const read = async (who: Id<"users">, path: string) =>
-    await as(who).action(api.functions.files.readNote, { workspaceId: w.pinned, path }).then((note) => note.text, (error) => errorCode(error) ?? String(error));
+    await readNoteAs(as(who), { workspaceId: w.pinned, path }).then((note) => note.text, (error) => errorCode(error) ?? String(error));
   return { ...w, bo, cy, home, other, as, copy, read };
 }
 

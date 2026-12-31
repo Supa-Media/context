@@ -51,7 +51,7 @@ bot only saw its projects when someone mailed it about them, so owned work could
   in a list or in brackets ("co-owner Bug Basher"), and whose status is not a Done word (`lists/statuses.js`), so a
   paused or backlog project still shows.
 - **Next due**: the soonest of its `due:` line, its next dated timeline step after its last update
-  (`projectSteps.js`, as the stall alert reads it) and its soonest due open lifecycle step (`lifecycle.csv`).
+  (`projectTimeline.js`, as the stall alert reads it) and its soonest due open lifecycle step (`lifecycle.csv`).
 - **Privacy**: only notes the reader may open; paths, statuses, priorities, a step's name and times, never a body.
 
 What a "simplification" would cost: owned work goes quiet again whenever the mail does. `test/projectStalls.test.mjs`

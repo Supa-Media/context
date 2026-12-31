@@ -1,4 +1,4 @@
-import { speechHost } from "./appleSpeech";
+import { speechHost } from "../../recordings/appleSpeech";
 import type { AudioRecorder } from "expo-audio";
 import type { TranscriptSegment } from "../protocol";
 import type { MeetingRecorder, RecorderError, RecorderState } from "./index";
@@ -7,7 +7,7 @@ import { CHUNK_FAILED } from "./phoneAudio/messages";
 import { sweepLeftovers } from "@context/recordings/expo/recordingFiles";
 import type { RecorderInternals } from "./phoneAudio/internals";
 import { createSender } from "./phoneAudio/sender";
-import { audioSpool } from "./spool";
+import { audioSpool } from "../../recordings/spool";
 import { createDevice } from "@context/recordings/expo/device";
 import { createChunks } from "./phoneAudio/chunks";
 import { createRotation } from "./phoneAudio/rotation";

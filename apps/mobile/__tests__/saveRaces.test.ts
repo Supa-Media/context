@@ -7,6 +7,7 @@ import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { ConvexError } from "convex/values";
 import type { FileBrowser } from "../features/console/files/browser";
+import "./gatewayActions";
 import { AUTOSAVE_IDLE_MS } from "../features/console/files/autosave";
 import { SAVE_TIMEOUT_MS } from "../features/console/files/editor";
 import { PERSIST_DEBOUNCE_MS } from "../features/offline/offlineNotes/contract";

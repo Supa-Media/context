@@ -3,11 +3,11 @@
 import { createElement, useContext, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import { AccessibilityInfo, AppState } from "react-native";
 import { DICTATION_CONSENT_COPY } from "@context/shared";
-import { CONSENT_NOT_SAVED } from "../../meetings/useTranscriptionConsent";
-import { TranscriptionConsent } from "../../meetings/components/TranscriptionConsent";
+import { CONSENT_NOT_SAVED } from "../../recordings/useTranscriptionConsent";
+import { TranscriptionConsent } from "../../recordings/TranscriptionConsent";
 import type { DictationEngine } from "../engine";
 import { createDictation } from "@context/sdk/dictation";
-import { meetings } from "../../meetings/controller";
+import { microphoneInUse } from "../../recordings";
 import type { PhoneNotice, PhoneNow } from "./speech";
 import { SpeechContext } from "./speechPort";
 import { untilTurnedOff } from "./turnedOff";
@@ -32,7 +32,7 @@ export function usePhoneSpeech(): PhoneSpeech | null {
   const port = useContext(SpeechContext);
   const [{ now, notice }, setStands] = useState<{ now: PhoneNow | null; notice: PhoneNotice | null }>({ now: null, notice: null });
   const engine = useMemo(() => createDictation({
-    busy: () => meetings.getSnapshot().live !== null,
+    busy: microphoneInUse,
     toText: port?.toText,
     onRevoke: untilTurnedOff,
     status: (now, notice) => setStands({ now, notice: notice ?? null }),

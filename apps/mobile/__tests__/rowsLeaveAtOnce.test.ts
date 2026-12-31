@@ -48,6 +48,7 @@ jest.mock("convex/react", () => {
 const mockGrant = async () => ({ accessToken: "tok", expiresAt: Date.now() + 600_000, scopes: [] });
 jest.mock("../features/agent/useConsoleGrant", () => ({ useConsoleGrant: () => mockGrant }));
 
+import "./gatewayActions";
 import { useFileBrowser } from "../features/console/files/useFileBrowser";
 
 const WORKSPACE = "w1";

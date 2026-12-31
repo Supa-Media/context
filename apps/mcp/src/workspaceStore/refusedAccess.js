@@ -1,7 +1,7 @@
 /**
  * What the access changes the control plane answered `stopped` to said, kept in the workspace object and laid over each
- * later push as the object's own changes are (`pushBehind.js`). `stopped` means the control plane declined to copy the
- * object's own change while `files.tree-copy-stopped` is on, not that it denied the grant: access rows live in the
+ * later push as the object's own changes are (`pushBehind.js`). `stopped` means the control plane keeps no copy of the
+ * object's own change, not that it denied the grant: access rows live in the
  * workspace object. `lay()` never adds a grantee to the pushed set: for an add missing from the push it sets `skipped`
  * and records `leftOut` for row-name resolution only, and it can only narrow a role or giver/time.
  *

@@ -130,8 +130,6 @@ export interface Wanted {
   granteeGroupId?: Id<"workspaceGroups">;
   granteeEmail?: string;
   role: Role;
-  /** Who gave it and when, where the caller knows (the object's mirror). Otherwise `writeRowAccess` decides. */
-  given?: { by?: Id<"users">; at: number };
 }
 
 /**
@@ -143,7 +141,7 @@ export interface Wanted {
  * setting that publishes a note to anyone who signs up, which non-negotiable #5 rules out, so it resolves to
  * nothing there and the whole write is refused (`docs/decisions/privacy-and-sharing/all-context-users.md`).
  */
-export async function wantedOf(ctx: MutationCtx, workspaceId: Id<"workspaces">, grantees: GranteeInput[]): Promise<Wanted[] | null> {
+async function wantedOf(ctx: MutationCtx, workspaceId: Id<"workspaces">, grantees: GranteeInput[]): Promise<Wanted[] | null> {
   const out: Wanted[] = [];
   const seen = new Set<string>();
   for (const grantee of grantees) {
@@ -335,8 +333,8 @@ export function listDiffers(grants: readonly Doc<"nodeAccess">[], wanted: readon
   return before !== after;
 }
 
-/** One row's access write, decided by the caller (`setAccessRow`, or the object's mirror in `objectAccessMirror.ts`). */
-export interface RowAccessWrite {
+/** One row's access write, decided by `setAccessRow`. */
+interface RowAccessWrite {
   workspaceId: Id<"workspaces">;
   path: string;
   row: Doc<"nodes">;
@@ -359,7 +357,7 @@ export interface RowAccessWrite {
  * list changed, and the readers' side effects. A grant the change leaves as it was keeps who gave it and when; a new
  * one, or one at another role, takes this actor and the time now. Returns the `nodeAccessState.version` `refreshSnapshot` wrote.
  */
-export async function writeRowAccess(ctx: MutationCtx, write: RowAccessWrite): Promise<number> {
+async function writeRowAccess(ctx: MutationCtx, write: RowAccessWrite): Promise<number> {
   const { workspaceId, path, row, state, base, replaces, wanted, actorUserId, actorClientId } = write;
   const held = write.grants.filter((grant) => grant.source !== "share");
   // A row stands at the path now: an access still waiting for it is answered by the row's own base from here on.
@@ -380,7 +378,7 @@ export async function writeRowAccess(ctx: MutationCtx, write: RowAccessWrite): P
   const before = new Map<string, { by?: Id<"users">; at: number }>();
   for (const grant of held) if (!before.has(keyOf(grant))) before.set(keyOf(grant), { by: grant.grantedBy, at: grant.at });
   for (const grant of wanted) {
-    const given = grant.given ?? before.get(keyOf({ ...grant, granteeKind: grant.kind })) ?? { by: actorUserId, at: now };
+    const given = before.get(keyOf({ ...grant, granteeKind: grant.kind })) ?? { by: actorUserId, at: now };
     await ctx.db.insert("nodeAccess", {
       workspaceId,
       nodeId: row._id,

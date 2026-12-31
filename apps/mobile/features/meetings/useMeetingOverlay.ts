@@ -3,7 +3,7 @@ import { getDesktopBridge } from "@context/desktop-bridge";
 import { useEffect, useRef } from "react";
 import { useTheme } from "../design/theme";
 import { useAppChat } from "../tex/chat/useAppChat";
-import { useMeetingPreview } from "./capture";
+import { recordings } from "./recordings";
 import { meetings, recordElapsedMs, type MeetingsSnapshot } from "./controller";
 import { clock } from "./format";
 import { meetingQuestion, overlayAction } from "./overlay";
@@ -14,7 +14,7 @@ export function useMeetingOverlay(workspaceId: string | null, endpoint: string, 
   const panel = (getDesktopBridge() as { meetingPanel?: MacPanel } | null)?.meetingPanel;
   const enabled = !!panel && !!workspaceId && snapshot.status === "ready";
   const id = snapshot.live?.session.id ?? "";
-  const preview = useMeetingPreview(enabled ? id : "");
+  const preview = recordings.live.usePreview(enabled ? id : "");
   const dark = useTheme().scheme === "dark";
   const chat = useAppChat({ workspaceId, endpoint, floating: true, enabled: enabled && !!id });
   const now = useRef({ chat, preview, start, join, dark });

@@ -30,6 +30,7 @@ import { asUser, copyTree } from "./fixtures.helpers";
 import { fixture, type Fixture } from "./website.helpers";
 import { nodeAt as treeNodeAt } from "../functions/lib/nodes/paths";
 import { parentRows } from "./nodes/treeRows.helpers";
+import { listFolderAs } from "./listing.helpers";
 
 // Each test keys a workspace and runs its tree to the end, which takes longer than the default five seconds.
 vi.setConfig({ testTimeout: 30_000 });
@@ -125,9 +126,9 @@ describe("a website nested in another folder", () => {
   test("its own listing says it is the website, for a page opened before its parent has listed", async () => {
     const f = await nested();
     const owner = asUser(f.t, f.owner);
-    const own = await owner.query(api.functions.nodesListing.listFolder, { workspaceId: f.workspaceId, path: ROOT });
+    const own = await listFolderAs(owner, { workspaceId: f.workspaceId, path: ROOT });
     expect(own?.role).toBe("website");
-    const parent = await owner.query(api.functions.nodesListing.listFolder, { workspaceId: f.workspaceId, path: "Work" });
+    const parent = await listFolderAs(owner, { workspaceId: f.workspaceId, path: "Work" });
     expect(parent?.role).toBeUndefined();
   }, 30_000);
 

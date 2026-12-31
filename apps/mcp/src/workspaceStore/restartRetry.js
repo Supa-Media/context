@@ -54,7 +54,6 @@ export const READ_OPS = Object.freeze(
     "ws.state",
     "ws.rows.get",
     "ws.rows.list",
-    "ws.rows.mirrorInventory",
     "ws.rows.listing",
     "ws.rows.lookup",
     "ws.rows.level",
@@ -81,6 +80,7 @@ export const READ_OPS = Object.freeze(
     "ws.trash.due",
     "ws.share.list",
     "ws.share.opening",
+    "ws.share.settings",
     // `open` may write the bot's row, the same one however often it is asked (`botStores.js`).
     "ws.botstore.open",
     "ws.botstore.list",

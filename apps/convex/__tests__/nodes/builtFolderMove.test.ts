@@ -2,10 +2,9 @@
  * A folder move on built paths is one row change, whatever the folder holds (`lib/nodes/builtMove.ts`;
  * `paths-on-read.md`, "A folder move is one row change"). A folder of more than `ROW_MOVE_MAX` rows is not
  * read at all: its root takes its new parent and name, the caller judges what is beneath it from the rules,
- * its links follow in the background a page at a time, and devices walk.
+ * its links follow in the background a page at a time.
  *
  * Sabotage, each run as a temporary local edit and reverted, and each failing here:
- *  - drop `countFolderMove`: the feed count does not move ("touches no row beneath it");
  *  - drop `queueFolderLinks`: no link entry ("its links follow");
  *  - answer no hidden settings from `hidesBeneath`: a member moves a folder holding a private one;
  *  - answer no from `unkeyedBeneath`: a file still read at its path moves without its bytes.
@@ -49,13 +48,6 @@ async function rowsBeneath(f: Fixture): Promise<Doc<"nodes">[]> {
   );
 }
 
-async function feedHead(f: Fixture): Promise<number> {
-  return await f.t.run(async (ctx) => {
-    const tree = await ctx.db.query("nodeTrees").withIndex("by_workspace", (q) => q.eq("workspaceId", f.ws)).unique();
-    return tree?.folderMoves ?? 0;
-  });
-}
-
 async function linkEntries(f: Fixture): Promise<Doc<"linkRepairs">[]> {
   return await f.t.run(async (ctx) => await ctx.db.query("linkRepairs").withIndex("by_workspace", (q) => q.eq("workspaceId", f.ws)).collect());
 }
@@ -78,7 +70,6 @@ describe("a folder too big to list moves as one row", { timeout: 120_000 }, () =
     expect(note?._id).toBe(before.find((row) => row.name === "n7.md")?._id);
     // Nothing is logged per file: devices walk instead.
     expect((await logOf(f)).slice(logBefore.length).filter((entry) => entry.path.includes("/big/"))).toEqual([]);
-    expect(await feedHead(f)).toBe(1);
   });
 
   test("its links follow a page at a time, to wherever the folder is now", async () => {

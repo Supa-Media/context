@@ -440,7 +440,8 @@ export function withIdLayout(store, { lookup, lookupRead, wrote, adopt, removed,
       expected === undefined ? options : { ...options, onlyIf: { ...options.onlyIf, etagMatches: expected } };
     const result = await store.put(entry.key, body, keyOptions);
     if (!written(result)) return result;
-    const size = sizeOf(body);
+    // Report the landed size after a beforePut rewrite, else the logical note size (R2 may return a sealed size).
+    const size = result.replaced === true && typeof result.size === "number" ? result.size : sizeOf(body);
     await report({ path, key: entry.key, etag: result.etag, ...(size === undefined ? {} : { size }), at: now(), keyed: true });
     return Object.assign(result, { noteId: entry.noteId });
   };
@@ -495,7 +496,7 @@ export function withIdLayout(store, { lookup, lookupRead, wrote, adopt, removed,
     // The key is a fresh id, so a refusal here means somebody else's object is already at it.
     if (result === null) throw new NoteCreateRaced(await etagAtKey(key));
     if (!written(result)) return result;
-    const size = sizeOf(body);
+    const size = result.replaced === true && typeof result.size === "number" ? result.size : sizeOf(body);
     let answer;
     try {
       answer = await adopt({ path, noteId, key, etag: result.etag, ...(size === undefined ? {} : { size }), at: now(), ...tier });

@@ -13,16 +13,9 @@
  *   crashed before the status update lands on the same row again, never a second line.
  * - **Off switch** `LIFECYCLE_DARK_RELAY = "off"`; on for everyone otherwise (read in `workspaceStore.js`).
  *
- * The line names the thread and the dark bot only, never the ask's words. Its one sentence is `relayLine`, put on the
- * manager's check-in by `lifecycleAsks.describe`.
+ * The line names the thread and the dark bot only, never the ask's words. The app whose ask it is gives the line's
+ * `thread`, and says its one sentence on the manager's check-in.
  */
-
-/** The one sentence a manager reads: the dark bot, the step, and the original ask thread (`lifecycle:<step>`). */
-export function relayLine({ bot, step, stepName = "", project = "", thread, note }) {
-  const name = stepName !== "" ? `"${stepName}" (${step})` : step;
-  const of = project !== "" ? ` of ${project}` : "";
-  return `${bot} has not checked in for over 2 hours and its ask ${thread} on step ${name}${of} in ${note} is still waiting, so please see it is picked up.`;
-}
 
 import areaBots from "../../../../packages/shared/src/areaBots.cjs";
 
@@ -32,7 +25,6 @@ const { mailJoinName } = areaBots;
 export const DARK_AFTER_MS = 2 * 60 * 60 * 1000;
 /** Sends tried before a relay is marked failed. */
 export const MAX_ATTEMPTS = 5;
-export const RELAY_THREAD = "lifecycle-relay:";
 
 const SCHEMA = [
   "CREATE TABLE IF NOT EXISTS ws_ask_relays (note_id TEXT NOT NULL, step TEXT NOT NULL, bot TEXT NOT NULL, thread TEXT NOT NULL, status TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, relayed_at INTEGER, relayed_to TEXT, PRIMARY KEY (note_id, step, bot))",
@@ -52,10 +44,10 @@ export function managerOf(bot, { seats, managerBot }) {
 
 /**
  * @param {any} sql
- * @param {{seats: () => any[], lastCheck: (bot: string) => number | null, managerBot: (seat: any) => string | null,
- *   inbox: () => any, enabled?: () => boolean, now?: () => number}} deps
+ * @param {{thread: string, seats: () => any[], lastCheck: (bot: string) => number | null, managerBot: (seat: any) => string | null,
+ *   inbox: () => any, enabled?: () => boolean, now?: () => number}} deps `thread`: what this app's relay lines' threads start with
  */
-export function darkRelay(sql, { seats, lastCheck, managerBot, inbox, enabled = () => true, now = Date.now }) {
+export function darkRelay(sql, { thread: ours, seats, lastCheck, managerBot, inbox, enabled = () => true, now = Date.now }) {
   for (const statement of SCHEMA) sql.exec(statement);
 
   return {
@@ -78,7 +70,7 @@ export function darkRelay(sql, { seats, lastCheck, managerBot, inbox, enabled = 
       try {
         const queue = inbox();
         if (queue === null || queue === undefined || typeof queue.add !== "function") throw new Error("no inbox");
-        const key = `${RELAY_THREAD}${step}:${bot}`;
+        const key = `${ours}${step}:${bot}`;
         // A line signed with its addressee's own name arrives as that bot's own message and dead-letters (rule 5).
         const sender = from === manager || from === null ? "context" : from;
         queue.add({ bot: manager, noteId, note, kind: "doc", from: sender, at, ask: true, addressed: "one", thread: key, threadKey: key });

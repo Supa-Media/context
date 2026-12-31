@@ -19,6 +19,7 @@
  * empty one.
  */
 
+import { runOfferQuery } from "./offerQuery.js";
 import { runNoteQuery } from "./queryNotes.js";
 import { canSee, isPlumbing } from "../privacy/engine.js";
 import { json } from "../http/responses.js";
@@ -27,8 +28,7 @@ import { normalizePath } from "../notes/paths.js";
 import { loadPrivacyState } from "../privacy/state.js";
 import { objectReader } from "../store/objectLookup.js";
 import { PROPS_ASK_PATHS } from "../workspaceStore/facts.js";
-import { projectIdPrefix } from "../projects/projectPaths.js";
-import { projectIndexMode } from "../projects/object/projectIndex.js";
+import { workspaceIdPrefix } from "../lists/projectId.js";
 import { ONLY_ABOUTS, depthOf, withinDepth } from "../workspaceStore/manifest.js";
 import { isEncryptedNote } from "../encryption/format.js";
 import { FRONT_NOTES } from "../lists/grammar.js";
@@ -170,9 +170,11 @@ export async function handleFolderNotes(request, store, session, indexSwitch = u
   if (!hasScope(session, SCOPE_READ)) return json({ error: "forbidden" }, 403);
   const body = await readBody(request);
   if (body && Object.hasOwn(body, "query")) {
-    if (Object.keys(body).some(key => key !== "folder" && key !== "query")) return json({ error: "invalid_query" }, 400);
-    const page = await runNoteQuery(store, session.scope, body.folder, body.query, null, session.grantedGroups);
-    const status = { query_budget_exceeded: 429, aggregate_overflow: 422, too_many_links: 422, invalid_query: 400, folder_too_large: 422, sort_too_large: 422, select_fewer_properties: 422, stale_cursor: 409, incomplete_properties: 422 };
+    // A folder's notes, or those an app's offered index holds wherever they are.
+    const from = Object.hasOwn(body, "offer") ? "offer" : "folder";
+    if (Object.keys(body).some(key => key !== from && key !== "query")) return json({ error: "invalid_query" }, 400);
+    const page = from === "offer" ? await runOfferQuery(store, session, body.offer, body.query) : await runNoteQuery(store, session.scope, body.folder, body.query, null, session.grantedGroups);
+    const status = { unknown_offer: 404, app_disabled: 403, query_budget_exceeded: 429, aggregate_overflow: 422, too_many_links: 422, invalid_query: 400, folder_too_large: 422, sort_too_large: 422, select_fewer_properties: 422, stale_cursor: 409, incomplete_properties: 422 };
     return json(page, page.error ? status[page.error] ?? 503 : 200);
   }
   if (body === null || Object.keys(body).some((key) => !FIELDS.has(key))) return json({ error: "invalid_request" }, 400);
@@ -276,7 +278,7 @@ export async function handleFolderNotes(request, store, session, indexSwitch = u
         );
   const [sheets, texts] = await Promise.all([
     (async () => {
-      const held = indexed && sheetEntries.length > 0 ? await heldSheets(reader, sheetEntries, { folder, label: projectIdPrefix(store?.actor?.workspaceSlug ?? session?.workspaceSlug), index: projectIndexMode(indexSwitch) }) : NONE_HELD;
+      const held = indexed && sheetEntries.length > 0 ? await heldSheets(reader, sheetEntries, { folder, label: workspaceIdPrefix(store?.actor?.workspaceSlug ?? session?.workspaceSlug), index: indexSwitch }) : NONE_HELD;
       const read = await lifecycleSheets(store, sheetEntries.filter((entry) => !held.has(entry.path)));
       return [...read, ...[...held].map(([path, etag]) => ({ path, indexed: true, etag }))];
     })(),

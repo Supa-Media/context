@@ -1,5 +1,5 @@
 import { errorWords } from "../console/files/browser/errorWords";
-import { MeetingGatewayError, MeetingHeldByDevice, type MeetingsGateway } from "./gateway";
+import { MeetingGatewayError, MeetingHeldByDevice, type LeavingWords, type MeetingsGateway } from "./gateway";
 import {
   ackStep,
   classifySyncFailure,
@@ -51,6 +51,12 @@ export interface DrainDeps {
   maySend?(id: string): boolean;
   gateway: MeetingsGateway;
   now: () => number;
+  /** Write a meeting's live save down on the device before it is sent. See `MeetingCheckpoint.trying`. */
+  keepCheckpoint?: (meetingId: string, checkpoint: MeetingCheckpoint | null) => Promise<void>;
+  /** Name on the device the words a finished note is about to be left without. `false`: the meeting is gone. */
+  keepLeftOver?: (meetingId: string, segmentIds: readonly string[]) => Promise<boolean>;
+  /** What the device's own copy names now, which another tab may have written. */
+  storedLeftOver?: (meetingId: string) => Promise<readonly string[] | undefined>;
   /**
    * Called with the events a step's answer produced, so the controller folds
    * them through `applyMeetingEvent` like any other event. A drain that wrote
@@ -100,8 +106,7 @@ export async function drainMeetings(
       continue;
     }
 
-    const writer = record.typedOnly || record.session.transcription === "on-device" ? deps.gateway.typedWriter : undefined;
-    const { record: after, outcome } = await sendOne(record, writer ? { ...deps, gateway: writer } : deps);
+    const { record: after, outcome } = await sendOne(record, { ...deps, gateway: writerFor(deps.gateway, record) });
     out.push(after);
 
     if (outcome === "synced") {
@@ -136,7 +141,8 @@ async function sendOne(
   for (const step of pendingSteps(record)) {
     if (record.discarding || deps.maySend?.(record.session.id) === false) return { record: current, outcome: "held" };
     try {
-      const { events, folderRejected, checkpoint } = await run(current, step, deps);
+      const { events, folderRejected, checkpoint, kept, leftOver } = await run(current, step, deps);
+      if (kept !== undefined) current = { ...current, checkpoint: kept ?? undefined };
       // On the direct writer putSegments is local. Never acknowledge a failed
       // note write, even if no more speech arrives to trigger another batch.
       if (checkpoint === null) return { record: { ...current }, outcome: "held" };
@@ -150,6 +156,10 @@ async function sendOne(
         this device's knowledge of a call it made.
       */
       if (folderRejected) current = { ...current, folderRejected: true };
+      if (step.kind === "finalize") current = { ...current, leftOver: undefined, reopened: undefined };
+      if (leftOver) {
+        current = { ...current, leftOver: [...leftOver] };
+      }
       if (events.length > 0) deps.onEvents?.(current.session.id, events);
     } catch (error) {
       /*
@@ -200,7 +210,7 @@ async function run(
   record: MeetingRecord,
   step: SyncStep,
   deps: DrainDeps,
-): Promise<{ events: MeetingEvent[]; folderRejected?: boolean; checkpoint?: MeetingCheckpoint | null }> {
+): Promise<{ events: MeetingEvent[]; folderRejected?: boolean; checkpoint?: MeetingCheckpoint | null; kept?: MeetingCheckpoint | null; leftOver?: readonly string[] }> {
   const id = record.session.id;
   const to = record.destination;
   if (step.kind === "session") {
@@ -209,14 +219,21 @@ async function run(
   }
   if (step.kind === "segments") {
     await deps.gateway.putSegments(to, id, step.segments);
-    return { events: [], checkpoint: await saveAsYouGo(record, deps) };
+    let kept: MeetingCheckpoint | null | undefined;
+    const checkpoint = await saveAsYouGo(record, deps, async (next) => {
+      kept = next;
+      await deps.keepCheckpoint?.(id, next);
+    });
+    return { events: [], checkpoint, kept };
   }
   if (step.kind === "notes") {
     await deps.gateway.putNotes(to, id, step.markdown);
     return { events: [] };
   }
 
-  const ack = await deps.gateway.finalize(to, record.session, record.continues ?? null, record.checkpoint ?? null);
+  const leaving: LeavingWords = { before: record.leftOver, existing: record.reopened === true, stored: async () => deps.storedLeftOver?.(id),
+    keep: async (ids) => (await deps.keepLeftOver?.(id, ids)) ?? true };
+  const ack = await deps.gateway.finalize(to, record.session, record.continues ?? null, record.checkpoint ?? null, leaving);
   /*
     `IngestAck.folderRejected` says the folder this meeting named is not where
     the note is — refused as a key, or already claimed by an earlier finalize.
@@ -251,19 +268,33 @@ async function run(
     */
     return { events: [], folderRejected };
   }
-  return { events: [{ type: "written", notePath: ack.notePath }], folderRejected };
+  return { events: [{ type: "written", notePath: ack.notePath }], folderRejected, kept: answered(record.checkpoint), leftOver: leaving.left };
+}
+
+/** Who writes this meeting's note: on the Mac, one with no cloud transcript is written by the app itself. */
+export function writerFor(gateway: MeetingsGateway, record: MeetingRecord): MeetingsGateway {
+  return (record.typedOnly || record.session.transcription === "on-device" ? gateway.typedWriter : undefined) ?? gateway;
+}
+
+/** The finished note answers for every save before it, so the device lets go of the copy it held to ask with. */
+function answered(checkpoint: MeetingCheckpoint | undefined): MeetingCheckpoint | undefined {
+  if (checkpoint?.trying === undefined) return undefined;
+  const { trying: _done, ...rest } = checkpoint;
+  return rest;
 }
 
 /** The controller already coalesces new words. Keep failed batches pending
  * without counting an outage as a permanent rejection of the meeting. */
-async function saveAsYouGo(record: MeetingRecord, deps: DrainDeps): Promise<MeetingCheckpoint | null | undefined> {
+async function saveAsYouGo(
+  record: MeetingRecord, deps: DrainDeps, keep: (checkpoint: MeetingCheckpoint | null) => Promise<void>,
+): Promise<MeetingCheckpoint | null | undefined> {
   const { session } = record;
   if (deps.maySend?.(session.id) === false) return null;
   if (deps.gateway.checkpoint === undefined || record.continues !== undefined) return undefined;
   if (session.state !== "recording" && session.state !== "paused") return undefined;
   try {
     const saved = await deps.gateway.checkpoint(record.destination, session, record.checkpoint ?? null,
-      () => deps.maySend?.(session.id) !== false);
+      () => deps.maySend?.(session.id) !== false, keep);
     return saved === null ? null : { ...saved, at: deps.now() };
   } catch {
     console.warn(`meeting_checkpoint_failed meeting=${session.id}`);

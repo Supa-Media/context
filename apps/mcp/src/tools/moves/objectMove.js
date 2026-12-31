@@ -15,7 +15,7 @@
  *
  * What the control plane's row move did beside the rows is done here: each moved note's open editor is told where it
  * went, the change is recorded, and, behind the answer, the forwarding ledger and the folder icons follow. The links
- * follow in Convex when the mirror takes the move (`lib/nodes/mirrorTree.ts`).
+ * follow in Convex when it is told of the move (`functions/objectRowsMirror.ts` `tree`).
  */
 
 import { withoutOwnFolder } from "../../privacy/engine.js";

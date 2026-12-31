@@ -7,27 +7,16 @@
  * the index's wire is `lib/vectorize.ts`; what goes into it is decided in the
  * gateway (`apps/mcp/src/search/meaning/`).
  *
- * On for everyone (the owner's call, 2026-10-07): the sweep turns it on for
- * every workspace with storage (`lib/meaningFns/rollout.ts`), and the owner's
- * switch (`status`, `set`) is the only public surface; their off sticks.
+ * On for everyone (the owner's call, 2026-10-07). The workspace object answers
+ * it; what is here is the owner's switch and the teardown of the old
+ * per-workspace index. The switch (`status`, `set`) is the only public surface; their off sticks.
  */
 
-import { convexMeaningRebuild } from "./lib/meaningFns/background";
 import { v } from "convex/values";
 import { internalQuery, query } from "../_generated/server";
 import { internalMutation, mutation } from "./lib/rowWatch/mutations";
-import { indexingPrioritiesValidator } from "./lib/indexingPriorities";
-import { rolloutMeaningStep } from "./lib/meaningFns/rollout";
 import { meaningStatusHandler, setMeaningSearchHandler } from "./lib/meaningFns/settings";
-import {
-  disableMeaningHandler,
-  enableMeaningHandler,
-  forgetMeaningIndexHandler,
-  meaningRowFor,
-  recordMeaningProgressHandler,
-  recordMeaningProvisionHandler,
-  sweepMeaningHandler,
-} from "./lib/meaningFns/rows";
+import { disableMeaningHandler, forgetMeaningIndexHandler, meaningRowFor } from "./lib/meaningFns/rows";
 
 /** The row, for the provisioner. Internal: it names an index. */
 export const indexForWorkspace = internalQuery({
@@ -36,34 +25,6 @@ export const indexForWorkspace = internalQuery({
     const row = await meaningRowFor(ctx, args.workspaceId);
     if (row === null) return null;
     return { enabled: row.enabled, status: row.status, indexName: row.indexName };
-  },
-});
-
-/**
- * Where the gateway writes this workspace's passages, or `null`.
- *
- * Only an index that is on, named, and past provisioning takes writes:
- * `backfilling` does, so a save during the catch-up pass is not lost to it.
- * `workspaceId` comes off the grant in `controlPlane.ts`, never the caller, for
- * `fastSearch.projectionTargetForWorkspace`'s reason.
- */
-export const writeTargetForWorkspace = internalQuery({
-  args: { workspaceId: v.id("workspaces") },
-  returns: v.union(
-    v.null(),
-    v.object({
-      indexName: v.string(),
-      // When the index was turned on, for the catch-up pass: a new index after
-      // an off and an on is empty, and its map in the bucket must not say otherwise.
-      generation: v.string(),
-      state: v.union(v.literal("backfilling"), v.literal("ready")),
-    }),
-  ),
-  handler: async (ctx, args) => {
-    const row = await meaningRowFor(ctx, args.workspaceId);
-    if (!convexMeaningRebuild() || row === null || !row.enabled || row.indexName === undefined) return null;
-    if (row.status !== "backfilling" && row.status !== "ready") return null;
-    return { indexName: row.indexName, generation: String(row.enabledAt), state: row.status };
   },
 });
 
@@ -83,12 +44,6 @@ export const meaningOnForWorkspace = internalQuery({
     if (row === null || !row.enabled || row.optedOut === true) return false;
     return row.status !== "releasing" && row.status !== "off";
   },
-});
-
-export const enable = internalMutation({
-  args: { workspaceId: v.id("workspaces"), by: v.optional(v.id("users")) },
-  returns: v.object({ scheduled: v.boolean() }),
-  handler: (ctx, args) => enableMeaningHandler(ctx, args),
 });
 
 const meaningStatusValidator = v.object({
@@ -129,28 +84,6 @@ export const disable = internalMutation({
   handler: (ctx, args) => disableMeaningHandler(ctx, args),
 });
 
-export const recordProvisionResult = internalMutation({
-  args: {
-    workspaceId: v.id("workspaces"),
-    status: v.union(
-      v.literal("provisioning"),
-      v.literal("backfilling"),
-      v.literal("ready"),
-      v.literal("failed"),
-    ),
-    indexName: v.optional(v.string()),
-    errorCode: v.optional(v.string()),
-    errorCause: v.optional(v.string()),
-    error: v.optional(v.string()),
-    notesIndexed: v.optional(v.number()),
-  },
-  returns: v.null(),
-  handler: async (ctx, args) => {
-    await recordMeaningProvisionHandler(ctx, args);
-    return null;
-  },
-});
-
 export const forgetIndex = internalMutation({
   args: { workspaceId: v.id("workspaces") },
   returns: v.null(),
@@ -160,27 +93,3 @@ export const forgetIndex = internalMutation({
   },
 });
 
-export const recordProgress = internalMutation({
-  args: {
-    workspaceId: v.id("workspaces"),
-    notesIndexed: v.number(),
-    notesPending: v.number(),
-    priorities: v.optional(indexingPrioritiesValidator),
-    ready: v.boolean(),
-  },
-  returns: v.null(),
-  handler: async (ctx, args) => {
-    await recordMeaningProgressHandler(ctx, args);
-    return null;
-  },
-});
-
-export const sweep = internalMutation({
-  args: {},
-  returns: v.object({ started: v.number() }),
-  handler: async (ctx) => {
-    if (!convexMeaningRebuild()) return { started: 0 };
-    const { started } = await sweepMeaningHandler(ctx);
-    return { started: started + (await rolloutMeaningStep(ctx)) };
-  },
-});

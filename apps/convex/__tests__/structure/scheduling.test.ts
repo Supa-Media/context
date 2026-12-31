@@ -171,7 +171,7 @@ export const queue = mutation({
       path: "functions/storageCalling.ts",
       exports: storage!.exports,
       source: storage!.source
-        .replace(/ctx\.scheduler\.runAfter\(\s*0,/, "ctx.runAction(")
+        .replace(/ctx\.scheduler\.runAfter\(\s*0,(?=\s*internal\.functions\.provisioning\.)/, "ctx.runAction(")
         // Re-point the clone's internal references at itself, so the public
         // `bindStorage` reaches the clone's `applyBinding` and not the real
         // one, which still merely schedules.

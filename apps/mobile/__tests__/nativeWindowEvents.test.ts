@@ -32,6 +32,7 @@ jest.mock("../features/agent/useConsoleGrant", () => ({
 
 import { onReturnToApp } from "../features/app/returnToApp";
 import { useNoteRoom } from "../features/console/presence/useNoteRoom";
+import { appScreens } from "./appScreens";
 // The socket's one-use ticket (`POST /presence/ticket`) is the gateway's; here it is the token, marked.
 jest.mock("@context/shared/src/liveTicket.cjs", () => ({
   ...jest.requireActual<Record<string, unknown>>("@context/shared/src/liveTicket.cjs"),
@@ -257,7 +258,7 @@ function sourceFiles(dir: string): string[] {
 
 test("code a phone runs never calls window listener methods without checking they exist", () => {
   const appRoot = join(__dirname, "..");
-  const offenders = [join(appRoot, "features"), join(appRoot, "app"), join(appRoot, "../../packages/projects/screens")]
+  const offenders = [join(appRoot, "features"), join(appRoot, "app"), ...appScreens]
     .flatMap(sourceFiles)
     .map((path) => relative(appRoot, path))
     .filter((path) => /\bwindow\.(add|remove)EventListener\(/.test(readFileSync(join(appRoot, path), "utf8")))

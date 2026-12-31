@@ -18,7 +18,7 @@
 
 import { sandboxGateOf } from "../labSandbox/policy.js";
 import { DATE_QUIET_MS } from "../notes/dateStamp.js";
-import { normalizePath } from "../notes/paths.js";
+import { normalizePath } from "../../../../packages/shared/src/texContract/notePath.cjs";
 import { readNoteForGateway } from "../tools/dispatch.js";
 import { currentSteps, LIFECYCLE_FILE, lifecycleSteps, plainName, projectOfLifecycle } from "./object/lifecycleAsks.js";
 import { closePlanning, planningFactsReady, samePlanningFacts } from "./lifecycleOnCreate.js";

@@ -80,17 +80,10 @@ import {
 } from "./lib/activity";
 import {
   activityEntryValidator,
-  deletedValidator,
-  fileValidator,
   folderCreatedValidator,
-  folderPathsValidator,
-  listingValidator,
-  manifestValidator,
   movedValidator,
-  notesValidator,
   storageMigrationResultValidator,
   vaultImportJobStatusValidator,
-  vaultImportResultValidator,
   visibilityResultValidator,
   visibilityValidator,
   builtInGrantArgs,
@@ -100,20 +93,12 @@ import {
   pluginInventoryValidator,
   pluginManagedInstallsValidator,
 } from "./lib/filesFns/pluginValidators";
-import {
-  blendedResultsValidator,
-  notePathsValidator,
-  workspaceGraphValidator,
-  searchResultsValidator,
-} from "./lib/filesFns/searchValidators";
+import { workspaceGraphValidator } from "./lib/filesFns/searchValidators";
 import { operationResultValidator, operationValidator } from "./lib/filesFns/operationValidators";
 import {
   type OperationResult,
 } from "./lib/filesFns/operationTypes";
 import { resolveFileAccess, resolveFileRole } from "./lib/filesFns/access";
-import {
-  type BlendedAnswer,
-} from "./lib/filesFns/searchDeadline";
 import {
   type VaultImportJobStatus,
 } from "./lib/filesFns/vaultImportPlan";
@@ -134,7 +119,6 @@ import {
   archiveEntryHandler,
   copyEntryHandler,
   createDirectoryHandler,
-  deleteEntryHandler,
   duplicateEntryHandler,
   moveEntryHandler,
   restoreTrashEntryHandler,
@@ -155,10 +139,6 @@ import {
 } from "./lib/filesFns/images";
 import {
   listActivityHandler,
-  listFilesHandler,
-  readNoteHandler,
-  readNotesHandler,
-  syncManifestHandler,
 } from "./lib/filesFns/noteReads";
 import {
   listManagedPluginsHandler,
@@ -168,22 +148,12 @@ import {
   removeNoteEncryptionHandler,
   writeNoteHandler,
 } from "./lib/filesFns/noteWrites";
-import {
-  clearVaultImportBatchHandler,
-  importVaultBatchHandler,
-  importVaultJobBatchHandler,
-} from "./lib/filesFns/vaultImportBatches";
+import { clearVaultImportBatchHandler, importVaultJobBatchHandler } from "./lib/filesFns/vaultImportBatches";
 import {
   runStorageLayoutMigrationHandler,
   updateStorageLayoutHandler,
 } from "./lib/filesFns/storageLayout";
-import {
-  folderPathsHandler,
-  notePathsHandler,
-  workspaceGraphHandler,
-  searchContextHandler,
-  searchContextsHandler,
-} from "./lib/filesFns/search";
+import { workspaceGraphHandler } from "./lib/filesFns/search";
 import {
   runFileOperationHandler,
 } from "./lib/filesFns/fileOperationBarrier";
@@ -213,10 +183,8 @@ export { DELETE_CONFIRMATION };
  *
  * **The `minimum` is what makes this safe, and it is worth being explicit about
  * why.** Every caller states the least role its operation needs, and the ones
- * that ask for `member` are exactly the reads: `listFiles`, `readNote`,
- * `syncManifest`, `readNotes`, `searchContext`, `folderPaths`, `notePaths`,
- * `workspaceGraph`,
- * and the per-context leg of `searchContexts`.
+ * that ask for `member` are exactly the reads: `listFiles`,
+ * `syncManifest`, `notePaths` and `workspaceGraph`.
  * Everything that changes a byte asks for `editor` or `owner` and therefore
  * goes to `requireWorkspaceRole`, which knows nothing about the pin and throws
  * `WORKSPACE_NOT_FOUND` for somebody with no row — so a pinned reader is
@@ -228,11 +196,7 @@ export { DELETE_CONFIRMATION };
  *
  * **What this does not open.** `requireWorkspaceAccess` itself is untouched, so
  * the member list, audit, billing, the storage binding, grants, shares, groups
- * and invitations all still refuse a pinned reader. Blended search is untouched
- * too: `searchContexts` only ever authorizes contexts `searchableContextsFor`
- * already returned, and that is driven off real memberships, so the pinned
- * context is not swept into everybody's cross-context search — which would have
- * pointed every account's search at one bucket.
+ * and invitations all still refuse a pinned reader.
  */
 export const authorizeFileAccess = internalQuery({
   args: {
@@ -365,13 +329,6 @@ export const runStorageLayoutMigration = internalAction({
 /*                              the public surface                            */
 /* -------------------------------------------------------------------------- */
 
-/** One folder's contents. Any member may read. */
-export const listFiles = action({
-  args: { workspaceId: v.id("workspaces"), path: v.string() },
-  returns: listingValidator,
-  handler: async (ctx, args): Promise<Extract<OperationResult, { kind: "listing" }>> => await listFilesHandler(ctx, args),
-});
-
 /** See `listObsidianPluginsHandler` in `lib/filesFns/pluginReads.ts`. */
 export const listObsidianPlugins = action({
   args: { workspaceId: v.id("workspaces") },
@@ -386,77 +343,12 @@ export const listManagedPlugins = action({
   handler: async (ctx, args): Promise<Extract<OperationResult, { kind: "pluginManagedInstalls" }>> => await listManagedPluginsHandler(ctx, args),
 });
 
-/** One note's markdown. Any member may read what their scope can see. */
-export const readNote = action({
-  args: { workspaceId: v.id("workspaces"), path: v.string() },
-  returns: fileValidator,
-  handler: async (ctx, args): Promise<Extract<OperationResult, { kind: "file" }>> => await readNoteHandler(ctx, args),
-});
-
-/** See `syncManifestHandler` in `lib/filesFns/noteReads.ts`. */
-export const syncManifest = action({
-  args: { workspaceId: v.id("workspaces"), cursor: v.optional(v.string()), folder: v.optional(v.string()), source: v.optional(v.literal("tree")) },
-  returns: manifestValidator,
-  handler: async (ctx, args): Promise<Extract<OperationResult, { kind: "manifest" }>> => await syncManifestHandler(ctx, args),
-});
-
-/** See `readNotesHandler` in `lib/filesFns/noteReads.ts`. */
-export const readNotes = action({
-  args: { workspaceId: v.id("workspaces"), paths: v.array(v.string()), plain: v.optional(v.boolean()) },
-  returns: notesValidator,
-  handler: async (ctx, args): Promise<Extract<OperationResult, { kind: "notes" }>> => await readNotesHandler(ctx, args),
-});
-
-/** See `searchContextHandler` in `lib/filesFns/search.ts`. */
-export const searchContext = action({
-  args: {
-    workspaceId: v.id("workspaces"),
-    query: v.string(),
-    prefix: v.optional(v.string()),
-  },
-  returns: searchResultsValidator,
-  handler: async (ctx, args): Promise<Extract<OperationResult, { kind: "searchResults" }>> => await searchContextHandler(ctx, args),
-});
-
-/** See `folderPathsHandler` in `lib/filesFns/search.ts`. */
-export const folderPaths = action({
-  args: { workspaceId: v.id("workspaces") },
-  returns: folderPathsValidator,
-  handler: async (ctx, args): Promise<Extract<OperationResult, { kind: "folderPaths" }>> => await folderPathsHandler(ctx, args),
-});
-
-/** See `notePathsHandler` in `lib/filesFns/search.ts`. */
-export const notePaths = action({
-  args: { workspaceId: v.id("workspaces"), withSheets: v.optional(v.boolean()) },
-  returns: notePathsValidator,
-  handler: async (ctx, args): Promise<Extract<OperationResult, { kind: "notePaths" }>> => await notePathsHandler(ctx, args),
-});
-
 /** See `workspaceGraphHandler` in `lib/filesFns/search.ts`. */
 export const workspaceGraph = action({
   args: { workspaceId: v.id("workspaces"), compact: v.optional(v.boolean()) },
   returns: workspaceGraphValidator,
   handler: async (ctx, args): Promise<Extract<OperationResult, { kind: "workspaceGraph" }>> =>
     await workspaceGraphHandler(ctx, args),
-});
-
-/** See `searchContextsHandler` in `lib/filesFns/search.ts`. */
-export const searchContexts = action({
-  args: {
-    query: v.string(),
-    /**
-     * The scope, as workspace ids. Absent or empty means every context this
-     * caller can search. An id this caller may not search is **dropped**, identically to
-     * one that never existed — see `resolveScope`.
-     */
-    contexts: v.optional(v.array(v.id("workspaces"))),
-    /** A cursor from a previous page of this same query, or nothing. */
-    cursor: v.optional(v.string()),
-    /** The words or the meaning alone; absent is both. See `searchContextsHandler`. */
-    half: v.optional(v.union(v.literal("words"), v.literal("meaning"))),
-  },
-  returns: blendedResultsValidator,
-  handler: async (ctx, args): Promise<BlendedAnswer> => await searchContextsHandler(ctx, args),
 });
 
 /** See `writeNoteHandler` in `lib/filesFns/noteWrites.ts`. */
@@ -622,16 +514,6 @@ export const importVaultJobBatch = action({
   handler: async (ctx, args): Promise<VaultImportJobStatus> => await importVaultJobBatchHandler(ctx, args),
 });
 
-/** See `importVaultBatchHandler` in `lib/filesFns/vaultImportBatches.ts`. */
-export const importVaultBatch = action({
-  args: {
-    workspaceId: v.id("workspaces"),
-    files: v.array(v.object({ path: v.string(), bytes: v.bytes(), contentType: v.string() })),
-  },
-  returns: vaultImportResultValidator,
-  handler: async (ctx, args): Promise<Extract<OperationResult, { kind: "vaultImported" }>> => await importVaultBatchHandler(ctx, args),
-});
-
 /** See `removeNoteEncryptionHandler` in `lib/filesFns/noteWrites.ts`. */
 export const removeNoteEncryption = action({
   args: {
@@ -717,17 +599,6 @@ export const restoreTrashEntry = action({
   args: { workspaceId: v.id("workspaces"), from: v.string(), to: v.string() },
   returns: movedValidator,
   handler: async (ctx, args): Promise<Extract<OperationResult, { kind: "moved" }>> => await settledAfter(ctx, args.workspaceId, await restoreTrashEntryHandler(ctx, args)),
-});
-
-/** See `deleteEntryHandler` in `lib/filesFns/entries.ts`. */
-export const deleteEntry = action({
-  args: {
-    workspaceId: v.id("workspaces"),
-    path: v.string(),
-    confirmation: v.string(),
-  },
-  returns: deletedValidator,
-  handler: async (ctx, args): Promise<Extract<OperationResult, { kind: "deleted" }>> => await settledAfter(ctx, args.workspaceId, await deleteEntryHandler(ctx, args)),
 });
 
 /** See `setNoteVisibilityHandler` in `lib/filesFns/visibility.ts`. */

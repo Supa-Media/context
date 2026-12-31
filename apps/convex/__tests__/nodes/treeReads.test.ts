@@ -30,7 +30,6 @@
  */
 
 import { describe, expect, test } from "vitest";
-import { getFunctionName } from "convex/server";
 import { internal } from "../../_generated/api";
 import type { Id } from "../../_generated/dataModel";
 import { clearanceOf } from "../../functions/lib/clearance";
@@ -92,8 +91,6 @@ async function notCopied(t: Tester) {
 const READS: Record<string, unknown>[] = [
   { kind: "list", path: "1-projects" },
   { kind: "manifest", source: "tree" },
-  { kind: "notePaths" },
-  { kind: "folderPaths" },
   { kind: "workspaceGraph" },
   { kind: "visiblePaths", paths: ["1-projects/pay.md", "1-projects/plan.md"] },
   { kind: "folderNotes", folder: "1-projects", subfolders: true },
@@ -106,40 +103,6 @@ function named(answer: unknown): string {
 }
 
 describe("reads the tree answers with no bucket at all", () => {
-  test("every read answers for the owner, with the workspace's names", async () => {
-    const { t, ws } = await fixture();
-    for (const operation of READS) {
-      const answer = (await operate(t, ws, "private", operation)) as { kind: string };
-      expect(answer.kind, operation.kind as string).not.toBe(undefined);
-    }
-    const manifest = (await operate(t, ws, "private", { kind: "manifest", source: "tree" })) as {
-      source: string;
-      entries: { path: string }[];
-      since?: number;
-    };
-    expect(manifest.source).toBe("nodes");
-    expect(manifest.entries.map((entry) => entry.path)).toContain("1-projects/pay.md");
-    expect(typeof manifest.since).toBe("number");
-    const notes = (await operate(t, ws, "private", { kind: "notePaths" })) as { paths: string[] };
-    expect(notes.paths).toEqual(expect.arrayContaining(["1-projects/pay.md", "2-areas/health.md", "index.md"]));
-    const folders = (await operate(t, ws, "private", { kind: "folderPaths" })) as { folders: string[] };
-    expect(folders.folders).toEqual(["1-projects", "1-projects/private", "2-areas"]);
-    const graph = (await operate(t, ws, "private", { kind: "workspaceGraph" })) as { nodes: { path: string }[]; edges: number[][]; behind: boolean };
-    expect(graph.nodes.map((node) => node.path)).toContain("1-projects/pay.md");
-    expect(graph.edges.length).toBeGreaterThan(0);
-    expect(graph.behind).toBe(false);
-    const list = (await operate(t, ws, "private", { kind: "folderNotes", folder: "1-projects", subfolders: false })) as {
-      available: boolean;
-      notes: { path: string; props: string }[];
-      missing: string[];
-    };
-    expect(list.available).toBe(true);
-    expect(list.notes.map((note) => note.path).sort()).toEqual(["1-projects/other.md", "1-projects/pay.md", "1-projects/plan.md"]);
-    expect(list.missing).toEqual([]);
-    const chaos = (await operate(t, ws, "private", { kind: "chaosScore" })) as { available: boolean };
-    expect(chaos.available).toBe(true);
-  });
-
   test("a team member never gets a private name from any of them", async () => {
     const { t, ws } = await fixture();
     for (const operation of READS) {

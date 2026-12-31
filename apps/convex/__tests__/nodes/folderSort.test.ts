@@ -3,6 +3,7 @@ import { api, internal } from "../../_generated/api";
 import type { Id } from "../../_generated/dataModel";
 import { keyedFixture, rowOf } from "./keyedFixture.helpers";
 import { withSession } from "../session.helpers";
+import { listFolderAs } from "../listing.helpers";
 
 // A folder's Sort setting and notes in custom order (owner, 2026-11-04;
 // `docs/decisions/app-and-console/folder-sort.md`).
@@ -10,7 +11,7 @@ import { withSession } from "../session.helpers";
 type Entry = { kind: string; name: string; path: string; order?: number; createdAt?: number; sort?: string };
 
 async function listing(f: Awaited<ReturnType<typeof keyedFixture>>, path: string, who = f.owner) {
-  const answer = await who.query(api.functions.nodesListing.listFolder, { workspaceId: f.ws, path });
+  const answer = await listFolderAs(who, { workspaceId: f.ws, path });
   expect(answer).not.toBeNull();
   return answer as { sort?: string; entries: Entry[] };
 }

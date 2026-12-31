@@ -198,7 +198,7 @@ export const TexStore = TexStoreDurableObject;
 export const BotStore = BotStoreDurableObject;
 // Tex's live objects (each chat's `TexChat`, each job's `TexJob`) are Tex's Worker's (Supa-Media/tex): this gateway
 // reaches them by `script_name` where Tex runs beside it, and exports none of them, so it imports no Tex code for them.
-/** The search quality log's key root (`search/qualityKeyObject.js`), reached only from this Worker. */
+/** The gateway's HMAC key root (`search/qualityKeyObject.js`), reached only from this Worker (usage person ids). */
 export const SearchQualityKey = SearchQualityKeyObject;
 /** Which AI Gateway payer's credit is spent (`models/creditRest.js`), one object for the whole gateway. */
 export const CreditRest = CreditRestObject;
