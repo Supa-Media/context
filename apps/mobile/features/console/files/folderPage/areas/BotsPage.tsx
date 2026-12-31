@@ -22,7 +22,7 @@ import type { PropertyChanges } from "../useFolderPage";
 import { giveFocusBack } from "../../../../design/components/menuPress";
 import { useFocusBack } from "../tasks/usePanelBox";
 import { OwnerFace, type Face } from "../Glyphs";
-import { DelegateBar, type SeatIO } from "./DelegateBar";
+import { DelegateBar, type SeatIO } from "../organization/DelegateBar";
 import { botsOf, conversationsOf, mailOfBot, withHooks, type Bot, type Conversation } from "./bots";
 import { botsFolder } from "./seat";
 import { AnyBotPanel } from "./LiveBotPanel";
