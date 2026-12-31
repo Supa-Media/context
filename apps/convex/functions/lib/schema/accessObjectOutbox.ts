@@ -50,14 +50,16 @@ export const accessObjectOutboxTables = {
      * a co-owner, `lib/workspaces/coOwners.ts`), put in the object first and written to Convex behind it.
      * `signout`: `authSessionId` was signed out, and the app's own tokens it minted go (`accessHandOff/signedOut.ts`).
      * `connection`: `actorId` removed `userId`'s connection `grantId` in the app (`accessHandOff/connection.ts`).
+     * `chat`: what the group chat `chatId` reads changed; its running turns' connections are worked out again and put (`accessHandOff/chatConnection.ts`). It is no deletion either.
      */
-    kind: v.union(v.literal("account"), v.literal("workspace"), v.literal("leave"), v.literal("fold"), v.literal("ungroup"), v.literal("rename"), v.literal("role"), v.literal("signout"), v.literal("connection")),
+    kind: v.union(v.literal("account"), v.literal("workspace"), v.literal("leave"), v.literal("fold"), v.literal("ungroup"), v.literal("rename"), v.literal("role"), v.literal("signout"), v.literal("connection"), v.literal("chat")),
     /** `role`: the role `userId` gets, and who changed it. `connection`: `actorId` alone, who removed it. */
     role: v.optional(v.union(v.literal("owner"), v.literal("editor"), v.literal("member"))),
     actorId: v.optional(v.id("users")),
     authSessionId: v.optional(v.id("authSessions")),
     grantId: v.optional(v.id("oauthGrants")),
     userId: v.optional(v.id("users")),
+    chatId: v.optional(v.id("textGroups")),
     /** `ungroup`: `userIds` leave `groupId` in `workspaceId`, or the whole group goes (`accessHandOff/ungroup.ts`). */
     groupId: v.optional(v.id("workspaceGroups")),
     userIds: v.optional(v.array(v.id("users"))),

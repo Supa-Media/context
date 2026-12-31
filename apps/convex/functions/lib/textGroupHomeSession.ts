@@ -17,6 +17,8 @@ import type { MutationCtx } from "../../_generated/server";
 import { SCOPE_READ, SCOPE_WRITE } from "./consentScopes";
 import { recordAudit } from "./audit";
 import { ensureGroupClient } from "./textGroupClient";
+import { heldBy, type ChatKey, type KeptChat } from "./accessHandOff/chatConnection";
+import { keptChat } from "./accessHandOff/chatRows";
 import { keepEarlierToken } from "./controlPlane/earlierTokens";
 import { chatHomeOf } from "./textGroupHome";
 import { homeBinder } from "./textGroupHomeOnly";
@@ -28,32 +30,33 @@ const TEXTS_GROUP_CLIENT_NAME = "Tex (group chats)";
 
 export interface HomeSessionArgs {
   groupKey: string;
-  hashedAccessToken: string;
+  key: ChatKey;
   hashedRefreshToken: string;
   expiresAt: number;
 }
 
 /** `ready` when the grant was written; `none` for every way the chat has no home sign-in (unknown, muted, no home, no sponsor who may text). */
-export async function openHomeSession(ctx: MutationCtx, args: HomeSessionArgs): Promise<"ready" | "none"> {
+export async function openHomeSession(ctx: MutationCtx, args: HomeSessionArgs): Promise<{ status: "ready"; kept?: KeptChat } | { status: "none" }> {
   const chat: Doc<"textGroups"> | null = await ctx.db
     .query("textGroups")
     .withIndex("by_key", (q) => q.eq("groupKey", args.groupKey))
     .unique();
-  if (chat === null || chat.sponsorId === undefined) return "none";
+  if (chat === null || chat.sponsorId === undefined) return { status: "none" };
   // Not muted, a home in the pin, and the sponsor may still text (`homeBinder`), who must be the chat's own sponsor.
   const sponsor: Id<"users"> | null = await homeBinder(ctx, chat);
-  if (sponsor === null || sponsor !== chat.sponsorId) return "none";
+  if (sponsor === null || sponsor !== chat.sponsorId) return { status: "none" };
   const pinned = await pinnedContextWorkspace(ctx);
   const home = await chatHomeOf(ctx, chat._id);
-  if (pinned === null || home === null || home.workspaceId !== pinned._id) return "none";
+  if (pinned === null || home === null || home.workspaceId !== pinned._id) return { status: "none" };
   const meterWorkspaceId = await personalWorkspaceOf(ctx, sponsor);
-  if (meterWorkspaceId === null) return "none";
+  if (meterWorkspaceId === null) return { status: "none" };
   await ensureGroupClient(ctx, TEXTS_GROUP_CLIENT_ID, TEXTS_GROUP_CLIENT_NAME);
+  await heldBy(ctx, args.key, sponsor);
   const token = {
     // The judge's verdict is kept in the chat's ledger, a write; the home's row is what an editor may change.
     scopes: [SCOPE_READ, SCOPE_WRITE],
     texGroup: { groupId: chat._id, coViewerIds: [] as Id<"users">[], meterWorkspaceId, homeOnly: true as const, reachFor: "home" as const, reach: [] as Id<"workspaces">[], reachPeople: [] as Id<"users">[], reachGuests: [] as string[] },
-    hashedAccessToken: args.hashedAccessToken,
+    hashedAccessToken: args.key.hashedAccessToken,
     hashedRefreshToken: args.hashedRefreshToken,
     accessTokenExpiresAt: args.expiresAt,
   };
@@ -78,5 +81,6 @@ export async function openHomeSession(ctx: MutationCtx, args: HomeSessionArgs): 
     paths: [home.folder],
     details: { scopes: token.scopes.join(" "), homeOnly: true, reachFor: "home" },
   });
-  return "ready";
+  const kept = await keptChat(ctx, args.key, args.expiresAt);
+  return { status: "ready", ...(kept === undefined ? {} : { kept }) };
 }

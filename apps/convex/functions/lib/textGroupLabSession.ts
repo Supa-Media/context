@@ -21,6 +21,8 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { SCOPE_READ, SCOPE_WRITE } from "./consentScopes";
+import { heldBy, type ChatKey, type KeptChat } from "./accessHandOff/chatConnection";
+import { keptChat } from "./accessHandOff/chatRows";
 import { recordAudit } from "./audit";
 import { phoneSignInPaused } from "./emailProof";
 import { ensureGroupClient } from "./textGroupClient";
@@ -46,6 +48,7 @@ export type LabGroupAnswer =
       timeZone: string;
       handle: string;
       people: { handle: string; name?: string }[];
+      kept?: KeptChat;
     } & ReturnType<typeof engagementOf>);
 
 /** The developer's newest linked number, as their own texts come from it, or null. */
@@ -60,7 +63,7 @@ async function ownPhone(ctx: MutationCtx, userId: Id<"users">): Promise<string |
  */
 export async function labGroupSession(
   ctx: MutationCtx,
-  input: { developer: Id<"users">; groupKey: string; hashedAccessToken: string; hashedRefreshToken: string; expiresAt: number },
+  input: { developer: Id<"users">; groupKey: string; key: ChatKey; hashedRefreshToken: string; expiresAt: number },
 ): Promise<LabGroupAnswer> {
   if (!GROUP_KEY.test(input.groupKey)) return { status: "refused" };
   const chat = await ctx.db.query("textGroups").withIndex("by_key", (q) => q.eq("groupKey", input.groupKey)).unique();
@@ -74,6 +77,7 @@ export async function labGroupSession(
   if (meterWorkspace === null || (await chatHomeOf(ctx, chat._id)) === null) return { status: "refused" };
 
   await ensureGroupClient(ctx, TEXTS_GROUP_CLIENT_ID, TEXTS_GROUP_CLIENT_NAME);
+  await heldBy(ctx, input.key, input.developer);
   const texGroup = {
     groupId: chat._id,
     coViewerIds: [] as Id<"users">[],
@@ -86,7 +90,7 @@ export async function labGroupSession(
     taggerId: input.developer,
     lab: true as const,
   };
-  const token = { scopes: [SCOPE_READ, SCOPE_WRITE], texGroup, hashedRefreshToken: input.hashedRefreshToken, hashedAccessToken: input.hashedAccessToken, accessTokenExpiresAt: input.expiresAt };
+  const token = { scopes: [SCOPE_READ, SCOPE_WRITE], texGroup, hashedRefreshToken: input.hashedRefreshToken, hashedAccessToken: input.key.hashedAccessToken, accessTokenExpiresAt: input.expiresAt };
   // One lab grant per developer per chat, its token replaced each text (an earlier one runs out on its own).
   const grants = await ctx.db.query("oauthGrants").withIndex("by_workspace_user", (q) => q.eq("workspaceId", pinned._id).eq("userId", input.developer)).collect();
   const kept = grants.find((g) => g.clientId === TEXTS_GROUP_CLIENT_ID && g.status === "active" && g.texGroup?.lab === true && g.texGroup.groupId === chat._id);
@@ -100,7 +104,8 @@ export async function labGroupSession(
     paths: [],
     details: { homeOnly: true, reachFor: "asker", lab: true },
   });
-  return { status: "ok", slug: pinned.slug, timeZone: effectiveTimeZone(undefined, await accountTimeZone(ctx, input.developer)), handle: await handleOf(ctx, input.developer), people: await peopleOf(ctx, chat), ...engagementOf(chat) };
+  const minted = await keptChat(ctx, input.key, input.expiresAt);
+  return { ...(minted === undefined ? {} : { kept: minted }), status: "ok", slug: pinned.slug, timeZone: effectiveTimeZone(undefined, await accountTimeZone(ctx, input.developer)), handle: await handleOf(ctx, input.developer), people: await peopleOf(ctx, chat), ...engagementOf(chat) };
 }
 
 /** The chat's people with an account, by handle and name: never a number. */
