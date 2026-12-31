@@ -1,7 +1,7 @@
 /**
  * The row index beside today's own reading of a lifecycle (SUPA-542, step 3 of the CSV design): each time a sheet is
- * handed over, the steps in its text are held against the rows the index answers with. Projects still answers from its
- * own tables. Everything those keep is worked out from these cells, so equal cells give equal answers.
+ * handed over, the steps in its text are held against the rows the index answers with. Projects reads one or the other
+ * (`projectSheets.js`, `CONTEXT_LIFECYCLE_ROWS`). Everything those keep is worked out from these cells, so equal cells give equal answers.
  *
  * Counted by what differs, never by what a cell says: the log names a note's ID, columns and numbers.
  */
