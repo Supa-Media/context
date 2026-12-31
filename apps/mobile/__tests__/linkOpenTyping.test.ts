@@ -61,6 +61,7 @@ import { DurableCollaborationController, type CollaborationResponse } from "../f
 import { KEEP_EARLY_TYPING_FLAG } from "../features/console/collaboration/earlyTyping";
 import { useCollaboration, type UseCollaborationOptions } from "../features/console/collaboration/useCollaboration";
 import type { DurableCollaboration } from "../features/console/collaboration/durable";
+import { saveChip } from "../features/console/files/status";
 
 const { NoteEditor } = require("../features/console/files/NoteEditor") as typeof import("../features/console/files/NoteEditor");
 const { emptyEditor } = require("../features/console/files/editor") as typeof import("../features/console/files/editor");
@@ -211,8 +212,8 @@ describe("SUPA-392: the real editor and controller while a note connects", () =>
     expect(view.state.doc.toString()).toBe(OPENED);
   });
 
-  for (const [status, label] of [[403, "revoked"], [404, "unavailable"]] as const) {
-    test(`a ${label} note stays read-only with the flag on and keeps no keys`, async () => {
+  for (const [status, label] of [[401, "revoked"], [403, "revoked"], [404, "unavailable"]] as const) {
+    test(`a ${status} (${label}) initial read stays read-only with the flag on and keeps no keys`, async () => {
       mockFlags = [KEEP_EARLY_TYPING_FLAG];
       globalThis.fetch = (async () => ({ ok: false, status, json: async () => ({ error: label }) } as Response)) as typeof fetch;
       const { container } = await mountReal();
@@ -224,6 +225,49 @@ describe("SUPA-392: the real editor and controller while a note connects", () =>
       expect(editorTexts).toEqual([]);
     });
   }
+
+  test("never connects: the early draft says Not saved and shows the durability line at pointer width", async () => {
+    mockFlags = [KEEP_EARLY_TYPING_FLAG];
+    globalThis.fetch = (async () => { throw new TypeError("Failed to fetch"); }) as typeof fetch;
+    const { container } = await mountReal();
+    await until(() => latestCollab?.drafting === true);
+    typeIn(container, "hello");
+    await until(() => latestCollab?.unsynced === "offline", 2500);
+    expect(latestCollab?.status).toBe("offline");
+    expect(container.textContent).toContain("Saved on this device; waiting for a connection.");
+    const editor = { ...stateFor(), status: "dirty" as const, draft: `${OPENED}hello`, unsynced: "offline" as const };
+    expect(saveChip({ editor, now: 0 })).toMatchObject({
+      text: "Not saved",
+      tone: "crit",
+      detail: "Saved on this device; waiting for a connection.",
+    });
+  });
+
+  test("a storage failure while typing early says Not saved and shows the failure at pointer width", async () => {
+    mockFlags = [KEEP_EARLY_TYPING_FLAG];
+    globalThis.fetch = hang;
+    const { container } = await mountReal();
+    await until(() => latestCollab?.drafting === true);
+    const original = Storage.prototype.setItem;
+    const spy = jest.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key: string, value: string) {
+      if (String(key).includes("collaboration")) throw new Error("QuotaExceededError");
+      return original.call(this, key, value);
+    });
+    try {
+      typeIn(container, "hello");
+      await until(() => latestCollab?.unsynced === "unstored");
+      expect(latestCollab?.status).toBe("error");
+      expect(container.textContent).toContain("Saved in memory; local storage or sync failed, so keep this note open until it recovers.");
+      const editor = { ...stateFor(), status: "dirty" as const, draft: `${OPENED}hello`, unsynced: "unstored" as const };
+      expect(saveChip({ editor, now: 0 })).toMatchObject({
+        text: "Not saved",
+        tone: "crit",
+        detail: "Saved in memory; local storage or sync failed, so keep this note open until it recovers.",
+      });
+    } finally {
+      spy.mockRestore();
+    }
+  });
 });
 
 /** One server document, as the gateway keeps it: each answer is its state now. */

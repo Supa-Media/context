@@ -142,10 +142,11 @@ export interface EditorState {
   /** The draft is words this device's sync record holds (`collaboration/record.ts`), put back when the note opened. */
   keptInSync?: true;
   /**
-   * The draft is kept on this device and not on its way: sync is turning requests away (`refused`), or this person
-   * can no longer write the note (`revoked`). The save mark says so, never "Saving soon" or "Saved".
+   * The draft is kept on this device and not on its way: sync is turning requests away (`refused`), this person
+   * can no longer write the note (`revoked`), an early-typing draft waits offline (`offline`), or the device could
+   * not store it (`unstored`). The save mark says so, never "Saving soon" or "Saved".
    */
-  unsynced?: "refused" | "revoked";
+  unsynced?: "refused" | "revoked" | "offline" | "unstored";
   /** How the last successful save checked for conflicts. */
   conflictCheck?: ConflictCheck;
   /**
@@ -264,7 +265,7 @@ export type EditorAction =
       etag: string | null;
       status: "offline" | "storing" | "local" | "syncing" | "saved" | "error" | "unavailable" | "revoked";
     pending: number;
-    unsynced?: "refused" | "revoked";
+    unsynced?: "refused" | "revoked" | "offline" | "unstored";
     recovery?: { baseline: string; desired: string; baseEtag?: string | null };
     legacyAdopted?: { path: string; text: string; baseEtag: string };
     }

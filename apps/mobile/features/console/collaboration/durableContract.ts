@@ -23,10 +23,11 @@ export type DurableStatus =
 
 /**
  * Why words kept on this device are not on their way: sync is turning requests
- * away (`refused`) and they go once it is back, or this person can no longer
- * write the note (`revoked`) and they do not go.
+ * away (`refused`) and they go once it is back, this person can no longer
+ * write the note (`revoked`) and they do not go, an early-typing draft is
+ * waiting offline (`offline`), or the device could not store it (`unstored`).
  */
-export type Unsynced = "refused" | "revoked";
+export type Unsynced = "refused" | "revoked" | "offline" | "unstored";
 
 export interface DurableCollaboration {
   mode: "durable";

@@ -208,9 +208,20 @@ export function saveChip(facts: SaveFacts): StatusSegment | null {
     why, and this may not say "Saved" or "Saving soon" beside it.
   */
   if (editor.unsynced !== undefined && (editor.status === "clean" || editor.status === "dirty" || editor.status === "saved")) {
-    return editor.unsynced === "refused"
-      ? { id: "save", text: "Queued", tone: "warn", detail: "Sync isn't available right now. Your words are saved on this device." }
-      : { id: "save", text: "Not saved", tone: "crit", detail: "You can no longer change this note. Your words are kept on this device." };
+    if (editor.unsynced === "refused") {
+      return { id: "save", text: "Queued", tone: "warn", detail: "Sync isn't available right now. Your words are saved on this device." };
+    }
+    if (editor.unsynced === "offline" || editor.unsynced === "unstored") {
+      return {
+        id: "save",
+        text: "Not saved",
+        tone: "crit",
+        detail: editor.unsynced === "unstored"
+          ? "Saved in memory; local storage or sync failed, so keep this note open until it recovers."
+          : "Saved on this device; waiting for a connection.",
+      };
+    }
+    return { id: "save", text: "Not saved", tone: "crit", detail: "You can no longer change this note. Your words are kept on this device." };
   }
 
   switch (editor.status) {

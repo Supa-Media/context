@@ -425,6 +425,12 @@ export class DurableCollaborationController {
   private unsynced(): { unsynced?: Unsynced } {
     if (this.record.recovery === undefined && this.record.pending.length === 0) return {};
     if (this.statusState === "revoked" || this.options.canWrite?.() === false) return { unsynced: "revoked" };
+    if (this.earlyTyping && !this.readyState && this.record.recovery !== undefined) {
+      // An early-typing draft that could not be stored, or is waiting offline, says "Not saved" rather than
+      // "Saving soon": nothing has reached the bucket and, for `unstored`, the device does not hold it either.
+      if (this.persistFailed || this.statusState === "error") return { unsynced: "unstored" };
+      if (!(this.refused && this.options.online?.() !== false) && this.statusState === "offline") return { unsynced: "offline" };
+    }
     return this.refused && !this.persistFailed && this.options.online?.() !== false ? { unsynced: "refused" } : {};
   }
 
