@@ -2,9 +2,9 @@
  * The Usage page's sections on visits (Dev, 2026-12-22): when people visit, where they come from, and who they are.
  * The figures are `visitsData.ts`; the approved mockup's copy and classes are kept as they are.
  */
-import type { UsageAudience } from "@context/convex/functions/lib/adminFns/usageAnalyticsShape";
+import type { UsageAnalytics, UsageAudience } from "@context/convex/functions/lib/adminFns/usageAnalyticsShape";
 import { graph } from "../graph";
-import { esc, panel, seg } from "../kit";
+import { esc, panel, seg, waitBox } from "../kit";
 import { S, WIN } from "../state";
 import { audienceSite, recordedSince, sourceRows, visitTimes, VISIT_SITES, type VisitTimes } from "./visitsData";
 
@@ -74,4 +74,23 @@ export function visitSections(audience: UsageAudience | null | undefined, waitin
     panel("u-who", "Who’s visiting", "", bodies[2]) +
     `</div>`
   );
+}
+
+/** As many as the control plane sends (`websites/siteVisits.ts`). */
+const TOP_SITES = 25;
+
+/** Hosted sites by visits, counted as the router sends each page (`infra/router/src/siteVisits.ts`). */
+export function hostedSection(analytics: Pick<UsageAnalytics, "hosted"> | undefined): string {
+  const hosted = analytics?.hosted;
+  const body =
+    analytics === undefined
+      ? waitBox()
+      : !hosted
+        ? empty("Visits to hosted sites could not be counted.")
+        : hosted.length === 0
+          ? empty(`No visits to hosted sites in these ${WIN[S.d]}.`)
+          : `<div class="tbl"><table><tr><th>Site</th><th class="r">Visits</th><th class="hp">Most opened page</th></tr>${hosted
+              .map((row) => `<tr><td class="wrap" style="overflow-wrap:anywhere">@${esc(row.site)}<div class="sub ponly">Most opened: ${esc(row.topPage)}</div></td><td class="r">${row.visits.toLocaleString("en-US")}</td><td class="wrap hp" style="overflow-wrap:anywhere">${esc(row.topPage)}</td></tr>`)
+              .join("")}</table></div><p class="foot">${hosted.length < TOP_SITES ? "" : `The ${TOP_SITES} most visited. `}Each page opened counts once. Some bots are included. Counted since Dec 31, 2026.</p>`;
+  return panel("u-sites", "Hosted sites", "", body);
 }
