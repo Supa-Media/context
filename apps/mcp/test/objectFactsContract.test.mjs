@@ -40,9 +40,11 @@ test("a second app fits: position numbers run through the contract beside the ob
   const { store, put } = await objectOf("ws_fake");
   store.rows.put(["organization", "organization/positions", "organization/positions/helping"].map((path, i) => ({ id: `g-${i}`, path, kind: "folder", at: 1 })));
   await put(30, "organization/positions/helping/about.md", "---\nid: helping\npos: pos-7\n---\n");
+  await put(31, "Archive/organization/positions/gone/about.md", "---\nid: gone\npos: pos-9\n---\n");
+  await put(32, "notes/organization/positions/not-one/about.md", "---\npos: pos-40\n---\n");
   const organization = { id: "organization", asks: ["positionNext", "positionHeld"], budgeted: ["positionHeld"], start: (parts) => positionNumberAsks(parts) };
   const facts = workspaceFacts(store.sql, store.objects, { apps: objectFacts([organization]) });
-  assert.deepEqual(facts.positionNext(), { served: true, n: 8 });
+  assert.deepEqual(facts.positionNext(), { served: true, n: 10 }, "above an archived one, and not above a note that only looks like one");
   assert.deepEqual(facts.positionHeld({ id: "pos-7", path: "elsewhere" }), { served: true, held: true });
   assert.equal(facts.projectList, undefined, "and Projects, left out, answers nothing");
   assert.equal(facts.props({ paths: ["organization/positions/helping/about.md"] }, () => true).props.length, 1, "the object's own asks still answer");

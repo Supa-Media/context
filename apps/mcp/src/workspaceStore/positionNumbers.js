@@ -5,9 +5,14 @@
  */
 
 import { positionNumber } from "../organization/positionIds.js";
-import { positionSlugOf } from "../organization/positionPaths.js";
+import { POSITIONS_ROOT, positionSlugOf } from "../organization/positionPaths.js";
 import { atomicCounters } from "./atomicCounters.js";
 import { notePropertiesOf } from "./noteProperties.js";
+
+// Only the notes under these, by the index on the path: never every note. `archive` is read in any of its usual cases.
+const ROOTS = ["", "archive/", "Archive/", "ARCHIVE/"].map((at) => `${at}${POSITIONS_ROOT}`);
+const UNDER = `AND (${ROOTS.map(() => "(r.path > ? AND r.path < ?)").join(" OR ")})`;
+const RANGES = ROOTS.flatMap((root) => [`${root}/`, `${root}0`]);
 
 /** @param {{sql: object, notes: Function, stale: Function, parsed: Function, read: Function}} facts `facts.js`'s own helpers. */
 export function positionNumberAsks({ sql, notes, stale, parsed, read }) {
@@ -16,7 +21,7 @@ export function positionNumberAsks({ sql, notes, stale, parsed, read }) {
 
   /** Every position note, live or archived (a retired position keeps its number), with the `pos-N` it holds. */
   function* held() {
-    for (const [path, note] of notes()) {
+    for (const [path, note] of notes(UNDER, ...RANGES)) {
       if (!positionSlugOf(path.replace(/^archive\//i, ""))) continue;
       const id = positionNumber(propertiesOf(note)?.pos);
       if (id !== null) yield [path, id];
