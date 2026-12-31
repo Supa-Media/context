@@ -8,6 +8,7 @@ const mockHost = jest.fn(async (_workspaceId: string, _approval: string) => {});
 const mockMint = jest.fn(async (_input: unknown) => ({ accessToken: "console-only" }));
 const mockCloud = jest.fn();
 let mockMac = true;
+let mockUnavailable = false;
 jest.mock("@context/desktop-bridge", () => ({
   ...jest.requireActual<typeof import("@context/desktop-bridge")>("@context/desktop-bridge"),
   getDesktopBridge: () => mockMac ? {
@@ -18,7 +19,7 @@ jest.mock("../features/agent/useConsoleGrant", () => ({ useConsoleGrant: () => m
 jest.mock("../features/console/placeholderData", () => ({ MCP_ENDPOINT: "https://example.org/mcp" }));
 jest.mock("convex/react", () => ({ useConvex: () => ({}) }));
 jest.mock("../features/onboarding/useManagedOffer", () => ({
-  useManagedOffer: () => ({ status: {}, ours: { onChoose: mockCloud } }),
+  useManagedOffer: () => mockUnavailable ? { status: null, answered: true } : ({ status: {}, ours: { onChoose: mockCloud } }),
 }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -36,6 +37,7 @@ afterEach(() => {
   container.remove();
   globalThis.fetch = saved;
   mockMac = true;
+  mockUnavailable = false;
   jest.clearAllMocks();
 });
 
@@ -74,4 +76,14 @@ test.each([[false, true], [true, false]])("owner %s and Mac %s cannot pair alone
   expect(render(owner)).toBeNull();
   expect(container.querySelector('[data-testid="workspace-location-mac"]')).toBeNull();
   expect(mockMint).not.toHaveBeenCalled();
+});
+
+test("a failed cloud availability check still lets the owner choose Local Server", async () => {
+  mockUnavailable = true;
+  render();
+  expect(container.textContent).toContain("Couldn’t check Context Cloud");
+  await act(async () => container.querySelector<HTMLElement>('[data-testid="workspace-location-mac"]')!.click());
+  expect(container.textContent).toContain("Use this Mac");
+  expect(container.textContent).toContain("this Mac must be on, awake");
+  expect(mockCloud).not.toHaveBeenCalled();
 });

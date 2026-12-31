@@ -29,7 +29,7 @@ const css = `
 .ws-location-foot aside { flex:1 1 18rem; font-size:${t.lede}px; line-height:1.45 }
 `;
 
-export function WorkspaceLocation({ value, onChange, onContinue, onLeave, embedded, busy, action, message }: LocationProps) {
+export function WorkspaceLocation({ value, onChange, onContinue, onLeave, embedded, busy, continueDisabled, action, message }: LocationProps) {
   const local = value === "mac";
   const c = useColors();
   const ink = useMemo(locationInk, []);
@@ -45,7 +45,8 @@ export function WorkspaceLocation({ value, onChange, onContinue, onLeave, embedd
           options={places}
           value={value}
           testID="workspace-location"
-          onChange={busy ? () => {} : onChange}
+          disabled={busy}
+          onChange={onChange}
           illustration={(id, selected, filterId) => {
             const canvas = selected ? homeColors.blue : c.noteSheet;
             return (
@@ -78,7 +79,7 @@ export function WorkspaceLocation({ value, onChange, onContinue, onLeave, embedd
             kind="primary"
             size="lg"
             label={action ?? "Continue"}
-            disabled={busy}
+            disabled={busy || continueDisabled}
             onPress={onContinue}
             testID="workspace-location-continue"
           />

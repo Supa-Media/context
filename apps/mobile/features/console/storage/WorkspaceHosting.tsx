@@ -36,7 +36,7 @@ function Cloud({ workspaceId, contextName, chooseHost }: Pick<Props, "workspaceI
     return <ManagedConfirm status={offer.status} contextName={contextName} state={offer.session}
       failure={offer.failure} onToggle={offer.toggle} onContinue={offer.proceed} onBack={offer.back} />;
   }
-  const pending = offer.startingFree || offer.mode === "settling" || offer.mode === "opening" ||
+  const pending = offer.startingFree || offer.mode === "settling" || offer.session === "opening" ||
     offer.status?.managedProvisioning === "running";
   const start = offer.ours?.onChoose ?? (offer.selling && !offer.paid && offer.available ? offer.choose : undefined);
   const failure = offer.provisionFailure;
@@ -81,6 +81,6 @@ function ExistingChoice({ workspaceId, cloud, message }: {
     }
   }
   return <WorkspaceLocation embedded value={choice} onChange={select} onContinue={choose}
-    busy={busy || (!local && !cloud)} message={local ? failure : message}
+    busy={busy} continueDisabled={!local && !cloud} message={local ? failure : message}
     action={busy ? "Opening…" : local ? failure ? "Try again" : "Use this Mac" : "Continue"} />;
 }
