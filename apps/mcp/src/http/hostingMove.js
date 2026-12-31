@@ -12,6 +12,7 @@
  */
 import { workspaceStub } from "../workspaceStore/api.js";
 import { hostingMoveRequest } from "../workspaceStore/hostingMove.js";
+import { lookIn, openBucket, readFile, sameBucket, sweep, takeFile } from "./movingFiles.js";
 import { json } from "./responses.js";
 
 /** A step carries notes: a batch of a megabyte or so, or one note that is bigger. */
@@ -21,7 +22,8 @@ const HEX64 = /^[a-f0-9]{64}$/;
 const DIGEST = /^[a-f0-9]{32}$/;
 /** What the Mac says it would bring, for the plan's limit. */
 const count = (notes) => (Number.isSafeInteger(notes) && notes >= 0 ? { notes } : {});
-const PASSED = new Set(["list", "read", "hold"]);
+const NO_STORAGE = "Its files in Context Cloud can't be opened right now. Try again in a few minutes.";
+const PASSED = new Set(["read", "hold"]);
 
 const reply = (value, status = 200) => json(value, status, { "Cache-Control": "no-store" });
 const refused = (code, message) => reply({ ok: false, code, ...(typeof message === "string" ? { message } : {}) }, code === "FORBIDDEN" ? 403 : code === "BAD_CALL" ? 400 : 409);
@@ -55,17 +57,28 @@ export async function handleHostingMove(env, session, controlPlane, workspaces, 
   const say = (answer) => (answer.ok === true ? reply(answer) : refused(answer.code, answer.message));
   const { action } = body;
 
+  /** The files beside the notes, looked at afresh for each step that counts them. A newer Mac says it keeps `files`. */
+  const files = body.files === true;
+  const look = async (bucket) => ({ files, bucket: await lookIn(bucket) });
+
   if (PASSED.has(action)) return say(await step({ ...body, action }));
+  if (action === "list" || action === "file") {
+    const bucket = files || action === "file" ? await openBucket(env, session, controlPlane, workspace) : null;
+    if (bucket === null) return action === "file" || files ? refused("NO_STORAGE", NO_STORAGE) : say(await step({ action, after: body.after }));
+    return say(action === "file" ? await readFile(bucket, step, body) : await step({ action, after: body.after, ...(await look(bucket)) }));
+  }
   if (action === "survey") {
     if (body.to !== "mac" && body.to !== "cloud") return refused("BAD_CALL");
-    const found = await step({ action });
+    // Only a move to the Mac counts what is here: coming back, the Mac says what it holds.
+    const bucket = body.to === "mac" ? await openBucket(env, session, controlPlane, workspace) : null;
+    const found = await step({ action, ...(bucket === null ? {} : await look(bucket)) });
     if (found.ok !== true && found.code !== "NOT_READY") return say(found);
     const allowed = await ask("check", body.to, count(body.notes));
     if (allowed === null) return refused("FORBIDDEN");
     // Coming back, what cannot be kept on a Mac is no bar: it never left.
     if (body.to === "cloud" && found.ok !== true) return reply({ ok: true, notes: 0, files: 0, bytes: 0, people: allowed.people ?? 0, ...(allowed.ok === true ? {} : { blocked: allowed.message }) });
     const { blocked, ...counts } = found.ok === true ? found : { ok: true, notes: 0, files: 0, bytes: 0, people: 0, blocked: "This workspace is still being set up in Context Cloud. Try again in an hour." };
-    const why = allowed.ok !== true ? allowed.message : body.to === "mac" ? blocked : undefined;
+    const why = allowed.ok !== true ? allowed.message : body.to !== "mac" ? undefined : bucket === null ? NO_STORAGE : blocked;
     return reply({ ...counts, ...(typeof why === "string" ? { blocked: why } : {}) });
   }
   if (action === "release") {
@@ -87,12 +100,25 @@ export async function handleHostingMove(env, session, controlPlane, workspaces, 
     const held = await step({ action: "adopt", server });
     return held.ok === true || held.code !== "NOT_READY" ? say({ ...held, ...(held.ok ? { ready: true } : {}) }) : reply({ ok: true, ready: false });
   }
+  if (action === "send") {
+    const bucket = await openBucket(env, session, controlPlane, workspace, body.serverId);
+    return bucket === null ? refused("NO_STORAGE", NO_STORAGE) : say(await takeFile(bucket, step, server, body));
+  }
   if (action === "apply") return say(await step({ action, server, ops: body.ops }));
   if ((action !== "commit" && action !== "return") || typeof body.approval !== "string" || !HEX64.test(body.approval) || !DIGEST.test(body.digest ?? "")) return refused("BAD_CALL");
   const { approval, serverId, digest } = body;
   if (action === "commit") {
-    const ready = await step({ action: "prepare", token: body.token, digest, server });
+    const bucket = await openBucket(env, session, controlPlane, workspace, serverId);
+    const seen = bucket === null ? null : await look(bucket);
+    const ready = await step({ action: "prepare", token: body.token, digest, server, ...seen });
     if (ready.ok !== true) return say(ready);
+    // Asked again after a lost answer, the control plane may have switched already: nothing is let go on that road.
+    // The first time, a picture that landed while the copies were compared is in neither digest, because it is put in
+    // the bucket without asking the object. So the bucket is looked at once more now that nobody can write.
+    if (ready.again !== true && (seen === null || !sameBucket(seen.bucket, await lookIn(bucket)))) {
+      await step({ action: "release", token: body.token, refused: "now" });
+      return seen === null ? refused("NO_STORAGE", NO_STORAGE) : refused("CHANGED");
+    }
     // An answer that never comes leaves the object still: asked again, the control plane says the same thing twice.
     const switched = await ask("local", "mac", { approval, serverId });
     if (switched?.ok !== true) {
@@ -102,10 +128,12 @@ export async function handleHostingMove(env, session, controlPlane, workspaces, 
     await step({ action: "settle", place: "mac", server });
     return reply({ ok: true, name: switched.name, slug: switched.slug });
   }
-  const whole = await step({ action: "matches", server, digest, known: body.known });
+  const bucket = files ? await openBucket(env, session, controlPlane, workspace, serverId) : null;
+  const whole = await step({ action: "matches", server, digest, known: body.known, ...(bucket === null ? {} : await look(bucket)) });
   if (whole.ok !== true) return say(whole);
   const switched = await ask("cloud", "cloud", { approval, serverId });
   if (switched?.ok !== true) return switched === null ? refused("FORBIDDEN") : refused("NOT_SWITCHED", switched.message);
   await step({ action: "settle", place: "cloud", server });
+  if (bucket !== null) await sweep(bucket).catch(() => {});
   return reply({ ok: true, name: switched.name, slug: switched.slug });
 }

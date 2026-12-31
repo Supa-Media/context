@@ -7,7 +7,7 @@ import { MANAGED_R2_ACCOUNT_ID_ENV_VAR } from "../../functions/lib/managedStorag
 import { api, internal } from "../../_generated/api";
 import { hashToken } from "../../functions/lib/crypto";
 import { addMember, asUser, createWorkspace, gatewayPost, seedStorageBinding } from "../fixtures.helpers";
-import { ACCESS_A, ACCESS_B, bodyOf, twoConnectedTenants } from "./fixtures.helpers";
+import { ACCESS_A, ACCESS_B, bodyOf, registerClient, seedConnectedClient, token, twoConnectedTenants } from "./fixtures.helpers";
 
 const approval = "ad".repeat(32);
 const serverId = "a393b270-2015-41b4-86a8-28d8ced6ca54";
@@ -280,4 +280,30 @@ test("bad shapes are refused before anything is read", async () => {
     { hosting: "local", move: "cloud", serverId }, { hosting: "cloud", move: "mac", serverId }, { hosting: "cloud", serverId },
     { hosting: "check" }, { hosting: "local", move: "elsewhere", serverId }, { hosting: "cloud", move: "cloud", serverId: "no" },
   ]) expect(await ask({ accessToken: ACCESS_A, ...body })).toBeNull();
+});
+
+test("while a Mac holds the notes only that Mac opens the storage behind them, and only its owner on the desktop app", async () => {
+  const { t, alice, bob, aliceWs, workspaceId, approve, toMac, opens } = await setup();
+  await addMember(t, workspaceId, bob, "editor");
+  await registerClient(t, "mcp_mac", { clientName: "Context on Test Mac", redirectUris: ["http://127.0.0.1/context-hook/callback"], softwareId: "lc.context.desktop", scope: "context:write context:private" });
+  const shell = async (userId: typeof alice, label: string) => {
+    const accessToken = token(label);
+    await seedConnectedClient(t, { workspaceId: userId === alice ? aliceWs : workspaceId, userId, clientId: "mcp_mac", accessToken, scopes: ["context:read", "context:write", "context:private"] });
+    return accessToken;
+  };
+  const [mine, theirs] = [await shell(alice, "mac_owner"), await shell(bob, "mac_editor")];
+  const binding = async (accessToken: string, movingBackFrom?: string) =>
+    (await bodyOf(await gatewayPost(t, "/gateway/binding", { accessToken, expectedWorkspaceId: workspaceId, ...(movingBackFrom ? { movingBackFrom } : {}) }))).binding;
+  // In the cloud nobody asks as a Mac, and asking is no way round anything.
+  expect(await binding(mine)).toMatchObject({ bucket: "cloud" });
+  expect(await binding(theirs, serverId)).toBeNull();
+  await approve("mac");
+  await toMac();
+  expect(await binding(mine)).toBeNull();
+  expect(await binding(mine, otherMac)).toBeNull();
+  expect(await binding(theirs, serverId)).toBeNull();
+  // The owner's other clients cannot, even one that knew which Mac it is.
+  expect(await binding(ACCESS_A, serverId)).toBeNull();
+  expect(await opens()).toBe(false);
+  expect(await binding(mine, serverId)).toMatchObject({ bucket: "cloud", workspaceId });
 });

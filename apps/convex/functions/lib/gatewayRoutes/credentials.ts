@@ -74,6 +74,8 @@ export async function gatewayBindingHandler(
       completeEncryptionRotation,
       // Tex reading its own setup in the pin (`lib/texSetupRead.ts`); absent on every other request.
       ...(body?.setupRead === true ? { setupRead: true } : {}),
+      // The Mac that holds the workspace, moving its files back (`hosting-moves.md`); absent on every other request.
+      ...(typeof body?.movingBackFrom === "string" ? { heldBy: await hashToken(body.movingBackFrom) } : {}),
     }),
     // The id-copy switch (`functions/noteIds.ts`): `"ids"` only while reads use the id keys, absent otherwise.
     // Not caught: a switch the gateway cannot read must not be guessed at.

@@ -9,7 +9,7 @@
  *   out here while the control plane had said yes would let the backup take edits the Mac never sees;
  * - `mac`: the notes here are a backup copy. Only the Mac that holds them may bring it up to date, to move back.
  *
- * Nothing here deletes a note. One deleted on the Mac goes to this workspace's trash when it moves back.
+ * Files that are not notes are in `hostingFiles.js`. Nothing here deletes a note or a file. One deleted on the Mac goes to this workspace's trash when it moves back.
  */
 
 import { eligible, readDocument, replaceText } from "@context/collaboration";
@@ -24,6 +24,7 @@ import { HOMES } from "./api.js";
 import { parsedRules } from "./parsedRules.js";
 import { recordVersion, serveInObject } from "./collabReplace.js";
 import { serveCreateNote } from "./createNote.js";
+import { ATTACHMENTS, attachmentItems, bucketOf, fileFiled, fileKey, FILES, fileSlot, LARGEST_FILE, SEALED_EXTRA } from "./hostingFiles.js";
 import { all } from "./hostingMark.js";
 import { judgeFor } from "./serve.js";
 import { runWriteOp } from "./serveWrites.js";
@@ -43,6 +44,8 @@ const NOTE_KEY = /^notes\/([A-Za-z0-9-]{1,128})\.md$/;
 /** The names the Mac's engine keeps: no control characters or backslashes, no spaces at either end. */
 const PLAIN_NAME = /^(?!\s)[^\p{Cc}\\]*[^\s\p{Cc}\\]$/u;
 
+const plainName = (name) => PLAIN_NAME.test(name);
+
 const refuse = (code, extra = {}) => ({ ok: false, code, ...extra });
 
 const ownersEye = (store, actor) => judgeFor(store.rows, { scope: "private", groups: [], userId: actor }, store.members);
@@ -55,14 +58,19 @@ function teamsEye(store) {
   return (path) => canSee(path, "team", rules, overrides, new Set());
 }
 
-/** What a move carries: every live folder and note, with its id kept, its text's version, and whether the team reads it. */
-function inventory(store, actor) {
+/**
+ * What a move carries: every live folder, note and file, with its id kept, its version, and whether the team reads it.
+ * Files are carried only by a step that says what the `bucket` holds and that its Mac can keep them.
+ */
+function inventory(store, actor, body = {}) {
+  const bucket = bucketOf(body);
+  const carries = body.files === true && bucket !== null;
   const owner = ownersEye(store, actor);
   const team = teamsEye(store);
   const items = [];
   const ids = new Set();
   const paths = new Set();
-  const odd = { files: [], hidden: 0, names: [], missing: [], twice: [] };
+  const odd = { files: [], hidden: 0, names: [], missing: [], twice: [], large: [] };
   let bytes = 0;
   // full-scan-ok: a move carries every folder and note, and only its owner's Mac asks, a few times a move.
   for (const row of all(store.sql.exec("SELECT id, note_id, path, kind, storage_key FROM ws_rows WHERE gone = 0 ORDER BY path"))) {
@@ -72,7 +80,8 @@ function inventory(store, actor) {
       odd.hidden += 1;
       continue;
     }
-    if (row.kind === "file" && !NOTE_KEY.test(row.storage_key ?? "")) {
+    const isNote = NOTE_KEY.test(row.storage_key ?? "");
+    if (row.kind === "file" && !isNote && !(carries && row.storage_key?.startsWith(FILES))) {
       odd.files.push(path);
       continue;
     }
@@ -80,20 +89,32 @@ function inventory(store, actor) {
     if (ids.has(id) || paths.has(path)) odd.twice.push(path);
     ids.add(id);
     paths.add(path);
-    if (path.split("/").some((name) => !PLAIN_NAME.test(name))) odd.names.push(path);
+    if (!path.split("/").every(plainName)) odd.names.push(path);
     if (row.kind === "folder") {
       items.push({ id, path, kind: "folder", team: team(`${path}/x.md`) });
       continue;
     }
-    const head = store.objects.head(row.storage_key);
+    const head = isNote ? store.objects.head(row.storage_key) : (bucket.files.get(row.storage_key) ?? null);
     if (head === null) {
       odd.missing.push(path);
       continue;
     }
+    if (!isNote && head.size > LARGEST_FILE + SEALED_EXTRA) odd.large.push(path);
     bytes += head.size;
-    items.push({ id, path, kind: "note", etag: head.etag, size: head.size, team: team(path) });
+    items.push({ id, path, kind: isNote ? "note" : "file", etag: head.etag, size: head.size, team: team(path) });
   }
-  return { items, odd, bytes };
+  if (bucket !== null) {
+    const kept = attachmentItems(bucket);
+    // A Mac that cannot keep them is told how many there are, never left to find a note without its picture.
+    if (!carries) odd.files.push(...bucket.attachments.map(([name]) => name));
+    else {
+      odd.names.push(...kept.odd.names);
+      odd.large.push(...kept.odd.large);
+      for (const item of kept.items) bytes += item.size;
+      items.push(...kept.items);
+    }
+  }
+  return { items, odd, bytes, carries };
 }
 
 /**
@@ -121,38 +142,43 @@ function lockedNotes(store) {
 const counted = (n, one, many) => (n === 1 ? `1 ${one}` : `${n.toLocaleString("en-US")} ${many}`);
 
 /** Why these notes cannot all be carried, in words for the owner, or null. */
-function blockedBy(store, odd) {
+function blockedBy(store, odd, carries) {
   const locked = lockedNotes(store);
+  if (odd.files.length > 0 && carries) return `${counted(odd.files.length, "file is", "files are")} kept somewhere a Mac can't copy from, so the workspace can't move whole.`;
   if (odd.files.length > 0) {
     const n = odd.files.length;
     return `This Mac can't keep pictures, PDFs, sheets or other files yet, and this workspace has ${n.toLocaleString("en-US")}. It can move once ${n === 1 ? "it is" : "they are"} somewhere else.`;
   }
   if (locked.length > 0) return `${counted(locked.length, "note is", "notes are")} locked with a key. Unlock ${locked.length === 1 ? "it" : "them"} first.`;
   if (odd.hidden > 0) return `${counted(odd.hidden, "note here is", "notes here are")} not yours to open, so the workspace can't move whole.`;
-  if (odd.missing.length > 0) return `${counted(odd.missing.length, "note", "notes")} could not be read in Context Cloud, so the workspace can't move whole.`;
+  if (odd.large.length > 0) return `${counted(odd.large.length, "file is", "files are")} over ${LARGEST_FILE / 1024 / 1024} MB, the most a Mac keeps. Make ${odd.large.length === 1 ? "it" : "them"} smaller first: ${odd.large[0]}`;
+  if (odd.missing.length > 0) return `${counted(odd.missing.length, carries ? "note or file" : "note", carries ? "notes or files" : "notes")} could not be read in Context Cloud, so the workspace can't move whole.`;
   if (odd.names.length > 0) return `${counted(odd.names.length, "name has", "names have")} characters or spaces this Mac can't keep. Rename ${odd.names.length === 1 ? "it" : "them"} first: ${odd.names[0]}`;
   if (odd.twice.length > 0) return `Two notes share one place, so a copy could lose one: ${odd.twice[0]}`;
   return null;
 }
 
-function survey(store, actor) {
-  const { items, odd, bytes } = inventory(store, actor);
+function survey(store, actor, body) {
+  const { items, odd, bytes, carries } = inventory(store, actor, body);
   const people = store.members.list("members", { limit: 200 }).rows.filter((row) => row.userId !== actor).length;
-  const blocked = blockedBy(store, odd);
+  const blocked = blockedBy(store, odd, carries);
   return {
     ok: true,
     place: store.hosting.get()?.place ?? "cloud",
     notes: items.filter((item) => item.kind === "note").length,
-    files: odd.files.length,
+    files: odd.files.length + items.filter((item) => item.kind === "file" || item.kind === "attachment").length,
     bytes,
     people,
     ...(blocked === null ? {} : { blocked }),
   };
 }
 
-function list(store, actor, { after = null }) {
-  const { items } = inventory(store, actor);
-  const from = typeof after === "string" ? items.findIndex((item) => item.path > after) : 0;
+function list(store, actor, body) {
+  const { items } = inventory(store, actor, body);
+  const { after = null } = body;
+  // The files inside notes come last, in an order of their own, and no other path starts where theirs do.
+  const last = (path) => path.startsWith(ATTACHMENTS);
+  const from = typeof after === "string" ? items.findIndex(({ path }) => (last(path) === last(after) ? path > after : last(path))) : 0;
   const page = from < 0 ? [] : items.slice(from, from + PAGE);
   return { ok: true, items: page, total: items.length, ...(from >= 0 && from + PAGE < items.length ? { after: page.at(-1).path } : {}) };
 }
@@ -207,13 +233,14 @@ function release(store, { token, refused = null }) {
 }
 
 /** The last look before the control plane is asked: held by this Mac still, and both copies the same to the letter. */
-function prepare(store, actor, { token, digest, server }) {
+function prepare(store, actor, body) {
+  const { token, digest, server } = body;
   const { hosting } = store;
   const mark = hosting.get();
-  if (mark?.place === "mac" || mark?.place === "switching") return mark.server === server ? { ok: true } : refuse("BUSY");
+  if (mark?.place === "mac" || mark?.place === "switching") return mark.server === server ? { ok: true, again: true } : refuse("BUSY");
   if (mark === null || mark.token !== token || !hosting.closed()) return refuse("HOLD_LOST");
-  const { items, odd } = inventory(store, actor);
-  if (blockedBy(store, odd) !== null) return refuse("CHANGED");
+  const { items, odd, carries } = inventory(store, actor, body);
+  if (blockedBy(store, odd, carries) !== null) return refuse("CHANGED");
   if (digestOf(items) !== digest) return refuse("CHANGED");
   // A kept binding would open the backup for whoever asks next. Cleared first, and none is taken until this is settled.
   hosting.set({ place: "switching", token, server, until: hosting.now() + SWITCH_MS });
@@ -342,14 +369,15 @@ async function apply(store, actor, workspaceId, { server, ops }) {
 }
 
 /** Whether the copy here is what the Mac holds: asked before the control plane is, so the switch is of one whole copy. */
-function matches(store, actor, { server, digest, known }) {
+function matches(store, actor, body) {
+  const { server, digest, known } = body;
   const mark = store.hosting.get();
   if (mark === null) return { ok: true };
   if (mark.place !== "mac" || mark.server !== server || !Array.isArray(known)) return refuse("ANOTHER_MAC");
   // What the Mac never held (filed here meanwhile by the control plane) is nobody's loss and is left alone.
   const ids = new Set(known);
-  const { items } = inventory(store, actor);
-  return digestOf(items.filter((item) => item.kind === "note" && ids.has(item.id)), { access: false }) === digest ? { ok: true } : refuse("CHANGED");
+  const { items } = inventory(store, actor, body);
+  return digestOf(items.filter((item) => item.kind !== "folder" && ids.has(item.id)), { access: false }) === digest ? { ok: true } : refuse("CHANGED");
 }
 
 export const MOVE_PATH = "/hosting-move";
@@ -375,9 +403,12 @@ export async function serveHostingMove(store, { workspace, actor }, body) {
   if (store.members.member(actor)?.role !== "owner") return refuse("FORBIDDEN");
   if (store.members.getMeta("identity")?.kind !== "shared") return refuse("FORBIDDEN");
   switch (body?.action) {
-    case "survey": return survey(store, actor);
+    case "survey": return survey(store, actor, body);
     case "list": return list(store, actor, body);
     case "read": return read(store, actor, body);
+    case "fileKey": return fileKey(store, ownersEye(store, actor), body);
+    case "fileSlot": return fileSlot(store, body, plainName);
+    case "fileFiled": return await fileFiled(store, actor, workspace, body, { teamReads: () => teamsEye(store), plainName });
     case "hold": return hold(store, body);
     case "release": return release(store, body);
     case "prepare": return prepare(store, actor, body);
