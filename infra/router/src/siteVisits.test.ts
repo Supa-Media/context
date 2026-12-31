@@ -6,14 +6,12 @@ import worker from "./index";
 const CTX = { waitUntil: () => undefined, passThroughOnException: () => undefined } as never;
 const SITE = "0123456789abcdef0123456789abcdef";
 let page: "published" | "missing";
-let designed: boolean;
 let visit: unknown;
 let counted: unknown[];
 let env: Record<string, unknown>;
 
 beforeEach(() => {
   page = "published";
-  designed = false;
   visit = { site: SITE, page: "/about" };
   counted = [];
   env = {
@@ -24,7 +22,7 @@ beforeEach(() => {
   };
   vi.stubGlobal("fetch", vi.fn(async (input: Request | string) => {
     const { pathname } = new URL(typeof input === "string" ? input : input.url);
-    if (pathname === "/site/revision") return Response.json({ revision: "4:rel_1:scanned", page, designed, visit });
+    if (pathname === "/site/revision") return Response.json({ revision: "4:rel_1:scanned", page, visit });
     if (pathname === "/site/page") {
       return Response.json({ revision: "4:rel_1:scanned", cacheable: true, address: { kind: "page", siteName: "Acme", routePath: "/about", audience: "public", title: "About", description: null, markdown: "Hello.", navigation: [], design: { frame: null, template: null, css: "h1{color:red}", fonts: [] } } });
     }
@@ -54,7 +52,6 @@ describe("a visit", () => {
   });
 
   it("is counted once when the page is sent finished", async () => {
-    designed = true;
     for (const url of ["https://context.lc/acme/about", "https://docs.acme.com/about"]) {
       counted = [];
       expect(await (await open(url)).text()).toContain("Hello.");

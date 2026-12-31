@@ -3,10 +3,11 @@
  *
  * A site's document used to be the app: about 2 MB of code that had to load
  * and run before it asked for the page's words, so a visitor read nothing for
- * seconds. A page that anyone may open and that has the site's own design
- * needs none of it. Its answer already holds everything it is drawn from, so
- * it is drawn here, with the function the app draws it with
- * (`packages/shared/src/siteDesign/pageHtml.ts`), and kept beside the answer.
+ * seconds. A page that anyone may open needs none of it. Its answer already
+ * holds everything it is drawn from, so it is drawn here and kept beside the
+ * answer: with the function the app draws it with for a site with its own
+ * design (`packages/shared/src/siteDesign/pageHtml.ts`), and as the app draws
+ * it for one with the default look (`siteDesign/defaultPage.ts`).
  *
  * Nothing here decides who may read what. The words come from `readSitePage`:
  * asked of the site's revision on every visit, checked against the live note,
@@ -17,8 +18,8 @@
  * What still opens in the app (`null` here): members-only pages, which need a
  * sign-in; on context.lc, a site with any members-only part, since a signed-in
  * member may be shown more; pages with a Context form or parts chosen by the
- * address (`siteForms.ts`, `siteParams.ts`); old short links; pages with the
- * default look; and any answer that may not be kept, or did not come in time.
+ * address (`siteForms.ts`, `siteParams.ts`); old short links; and any
+ * answer that may not be kept, or did not come in time.
  *
  * The page runs one small script of ours, allowed by its hash. It asks for the
  * site's revision while the page is on screen and loads the page again when it
@@ -32,6 +33,7 @@ import { emojiPictures } from "@context/shared/src/notePage/emojiPictures";
 import { publishedImages } from "@context/shared/src/notePage/publishedImages";
 import { SITE_BASE_CSS } from "@context/shared/src/siteDesign/baseCss";
 import { googleFontsUrl } from "@context/shared/src/siteDesign/css";
+import { DEFAULT_LOOK_CSS, DEFAULT_LOOK_SCRIPT, defaultPageHtml } from "@context/shared/src/siteDesign/defaultPage";
 import { decodeEntities, escapeHtml } from "@context/shared/src/siteDesign/entities";
 import { SITE_FORM_ATTRIBUTE } from "@context/shared/src/siteDesign/html";
 import { designedPageHtml, sitePathOf } from "@context/shared/src/siteDesign/pageHtml";
@@ -48,7 +50,7 @@ type Page = Extract<ResolvedWebsitePage, { kind: "page" }>;
 const FINISH_LIMIT_MS = 6_000;
 const HTML_KEPT_SECONDS = 86_400;
 /** Part of the key: raise it when the document below changes, or a page drawn before a deploy stays as it was. */
-const HTML_FORMAT = "v1";
+const HTML_FORMAT = "v2";
 /** Parts of a page the app's code works: a form that sends, and what the address's query picks. */
 const NEEDS_APP = [SITE_FORM_ATTRIBUTE, "data-context-if", "data-context-param"].map((name) => new RegExp(`<[^>]*\\s${name}=`));
 /** The app's own faces, which a site's CSS may name because the app has always had them loaded. */
@@ -94,10 +96,13 @@ fetch(p,{method:"HEAD",cache:"no-store"}).catch(function(){}).then(step);
 });
 })();`;
 
+/** Light or Dark, where the person chose one: the app's own script, for the look that follows it (`apps/mobile/public/index.html`). */
+export const APPEARANCE_SCRIPT = `try{var c=JSON.parse(localStorage.getItem("context.appearance.v1")||"null");c=c&&c.appearance;if(c==="light"||c==="dark")document.documentElement.setAttribute("data-appearance",c)}catch(e){}`;
+
 let scriptHashes: Promise<string[]> | null = null;
 function scriptSources(): Promise<string[]> {
   scriptHashes ??= Promise.all(
-    [PAGE_SCRIPT, FIRST_TOUCH_SCRIPT].map(async (script) => {
+    [PAGE_SCRIPT, FIRST_TOUCH_SCRIPT, APPEARANCE_SCRIPT, DEFAULT_LOOK_SCRIPT].map(async (script) => {
       const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(script));
       return `'sha256-${btoa(String.fromCharCode(...new Uint8Array(digest)))}'`;
     }),
@@ -142,11 +147,12 @@ function icons(view: Page, handle: string, host: SiteHost): string {
 /** The page as one document, or `null` when it is one the app has to draw. */
 export function finishedHtml(view: Page, ask: SitePageAsk, revision: string, host: SiteHost): string | null {
   const design = view.design;
-  if (view.audience !== "public" || design === undefined) return null;
-  const drawn = designedPageHtml(view, design, { emoji: emojiPictures(view.emoji), images: publishedImages(view.images) });
-  if (NEEDS_APP.some((attribute) => attribute.test(drawn))) return null;
-  const css = design.base === false ? design.css : `${SITE_BASE_CSS}\n${design.css}`;
-  const fonts = design.fonts.flatMap((raw) => googleFontsUrl(raw) ?? []);
+  if (view.audience !== "public") return null;
+  const pictures = { emoji: emojiPictures(view.emoji), images: publishedImages(view.images) };
+  const drawn = design === undefined ? defaultPageHtml(view, ask.handle, pictures) : designedPageHtml(view, design, pictures);
+  if (design !== undefined && NEEDS_APP.some((attribute) => attribute.test(drawn))) return null;
+  const css = design === undefined ? DEFAULT_LOOK_CSS : design.base === false ? design.css : `${SITE_BASE_CSS}\n${design.css}`;
+  const fonts = (design?.fonts ?? []).flatMap((raw) => googleFontsUrl(raw) ?? []);
   const faces = APP_FACES.filter(([named]) => named.test(css) || named.test(drawn)).map(([, href]) => href);
   const title = view.routePath === "/" ? view.siteName : `${view.title} \u00b7 ${view.siteName}`;
   return [
@@ -164,12 +170,14 @@ export function finishedHtml(view: Page, ask: SitePageAsk, revision: string, hos
     "@media (prefers-color-scheme:dark){html,body{background:#100F0E;color-scheme:dark}::selection{background:rgba(138,155,242,.32);color:#EDE8E0}}</style>",
     // `</` cannot stand in a stylesheet's text: the only thing it could do is end this element.
     `<style>${css.replace(/<\//g, "<\\/")}</style>`,
+    design === undefined && host === "platform" ? `<script data-cfasync="false">${APPEARANCE_SCRIPT}</script>` : "",
     // Where somebody who signs up later first came from, as every page of ours on this host notes it (`publicFirstTouch.ts`).
     host === "platform" ? `<script data-cfasync="false">${FIRST_TOUCH_SCRIPT}</script>` : "",
     // `email_off`: Cloudflare would otherwise swap each email address for a script this page does not allow.
-    `</head><body><!--email_off--><div class="${SITE_SCOPE_CLASS}">`,
+    `</head><body><!--email_off-->${design === undefined ? "" : `<div class="${SITE_SCOPE_CLASS}">`}`,
     withSiteLinks(drawn, view.routePath, hrefOn(host, ask.handle)),
-    `</div><!--/email_off--><script data-cfasync="false">${PAGE_SCRIPT}</script></body></html>`,
+    design === undefined ? `<!--/email_off--><script data-cfasync="false">${DEFAULT_LOOK_SCRIPT}</script>` : "</div><!--/email_off-->",
+    `<script data-cfasync="false">${PAGE_SCRIPT}</script></body></html>`,
   ].join("");
 }
 
