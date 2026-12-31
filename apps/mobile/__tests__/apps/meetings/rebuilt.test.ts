@@ -28,7 +28,7 @@ jest.mock("expo-router", () => ({
 
 import { act, createElement as h, type ReactElement } from "react";
 import { fakeDesktopBridge } from "@context/desktop-bridge/fake";
-import { AllMeetings, MeetingPage as RebuiltPage, MeetingsTab as RebuiltTab, PhoneMeetings } from "@context/meetings/screens";
+import { AllMeetings, MeetingPage as RebuiltPage, MeetingsTab as RebuiltTab, PhoneMeetings, RecorderOnNote } from "@context/meetings/screens";
 import { MeetingsTab } from "../../../features/console/aside/MeetingsTab";
 import { MeetingRouteProvider } from "../../../features/console/meetingPage/MeetingRouteContext";
 import { noteHref } from "../../../features/console/nav";
@@ -98,11 +98,21 @@ const PAIRS: readonly Pair[] = [
     inside: (box) => barless([...box.firstElementChild!.children]),
     drawn: (box) => barless([...box.children]),
   },
+  {
+    // The recorder alone: the note under it is the host's, and the way to carry it on is asked of in `onNote.test.ts`.
+    screen: named("a meeting's note"),
+    old: named("a meeting's note").draw,
+    rebuilt: (wide) => h(RecorderOnNote, { app: meetingsApp, note: { workspace: "@harbor", path: NOTE }, wide, hear: hearSound, takesPlace: () => false }),
+    inside: (box) => [box.firstElementChild!.lastElementChild!].filter((place) => place.childElementCount > 0),
+    drawn: (box) => [...box.children],
+  },
 ];
 /** The bar without what the host puts at its left. */
 function barless([bar, ...rest]: Element[]): Element[] {
   const own = bar!.cloneNode(true) as Element;
   own.firstElementChild!.remove();
+  // A saved meeting that says what its note has not got leads to the note as well, which the old page did not (`page.test.ts`).
+  for (const each of rest) each.querySelector('[data-testid="meeting-rejection"] + [data-testid="meeting-edit-note"]')?.remove();
   return [own, ...rest];
 }
 function page(wide: boolean, id: string, more: object = {}): ReactElement {
@@ -149,7 +159,7 @@ for (const { screen, old, rebuilt, inside, drawn } of PAIRS) {
       const before = await draw({ ...screen, draw: old }, state, width);
       const was = inside(before.box, wide);
       const [html, places] = [lines(was), opened(was)];
-      const press = state.press?.filter((id) => id !== "meetings-record");
+      const press = state.press?.filter((id) => id !== "meetings-record" && id !== "offer");
       const after = await draw({ ...screen, draw: rebuilt }, { ...state, press }, width);
       const now = drawn(after.box);
       expect(lines(now)).toEqual(html);

@@ -299,6 +299,24 @@ export function Menu<Id extends string = string>(props: {
 
 // ---- Over the page, and notices on it ----
 
+/** A small box under the thing pressed, for what is more than a list of acts: a search, a short form. `Menu` is for acts. */
+export function Popover(props: {
+  /** What a screen reader calls it. */
+  name: string;
+  /** What was pressed, in the window. `null` puts it near the top as a card. */
+  anchor: Anchor | null;
+  width: number;
+  maxHeight?: number;
+  /** Escape, or a press outside it. */
+  onDismiss: () => void;
+  /** Stays in sight while the rest scrolls: a search field. */
+  head?: ReactNode;
+  /** Stays in sight under what scrolls: the button that does it. */
+  foot?: ReactNode;
+  children: ReactNode;
+  testID?: string;
+}): ReactElement;
+
 /** A question or a form over the page: one card in the middle, on a phone and a computer. Its buttons go in `DialogActions`. */
 export function Dialog(props: {
   title: string;

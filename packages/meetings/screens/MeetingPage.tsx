@@ -66,7 +66,7 @@ function Page(page: MeetingPageProps) {
   const goTo = useRef(page.onNote);
   goTo.current = page.onNote;
   const workspace = meeting?.destination?.workspace;
-  const written = meeting?.phase === "saved" && meeting.looseEnds.length === 0 && workspace !== undefined ? meeting.notePath : null;
+  const written = meeting?.phase === "saved" && meeting.outcome === null && meeting.looseEnds.length === 0 && workspace !== undefined ? meeting.notePath : null;
   useEffect(() => {
     if (written !== null && workspace !== undefined) goTo.current({ workspace, path: written });
   }, [written, workspace]);
