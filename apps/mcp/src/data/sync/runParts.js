@@ -82,8 +82,9 @@ export async function sheetRowAt(client, reader, path, remedy) {
     return { result: failed(`Context couldn't reach this workspace just now; ${LATER}.`) };
   }
   if (!row || row.found !== true || row.kind !== "file" || typeof row.key !== "string" || !FILE_KEY.test(row.key)) {
-    // `missing` lets a caller skip a sheet that may not exist yet; `result` is what every other caller returns.
-    return { missing: true, result: failed(`Nothing was written: the sheet ${path} is missing. ${remedy}`) };
+    // `missing` lets a caller skip a sheet that may not exist yet; `malformed` says a row is there but is not a valid
+    // keyed file row (so it is not simply absent); `result` is what every other caller returns.
+    return { missing: true, malformed: Boolean(row && row.found === true), result: failed(`Nothing was written: the sheet ${path} is missing. ${remedy}`) };
   }
   return { row };
 }
