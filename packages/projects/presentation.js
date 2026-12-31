@@ -5,7 +5,7 @@ import { projectActions } from "../shared/src/texContract/appActions.cjs";
 export const projectsPresentation = {
   id: "projects",
   name: "Projects",
-  version: "0.2.0",
+  version: "0.3.0",
   actions: projectActions,
   ui: {
     startsOff: true,

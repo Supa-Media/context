@@ -9,6 +9,7 @@ import { cardsIn } from "../workspaceStore/asks/looks.js";
 import { handleReader } from "../workspaceStore/commentReach.js";
 import { runnerStatus, workTasksNow } from "../workspaceStore/workWake.js";
 import { appDb } from "./objectDb.js";
+import { sheetCatalog } from "./sheetCatalog.js";
 
 /** `(noteId) => text | null` over the object's bodies. */
 export const noteTextIn = (objects) => (noteId) => {
@@ -34,6 +35,10 @@ export function appHost(id, store, given) {
     /** The rows of a CSV file this app declared, across every folder, and the files with rows left out (`sheetIndex.js`). */
     sheetRows: (sheet, asked, sees) => store.sheets.rows(id, sheet, asked, sees),
     sheetFlags: (sheet, sees) => store.sheets.flagged(id, sheet, sees),
+    sheetColumns: (sheet) => sheetCatalog.all.find((each) => each.key === `${id}/${sheet}`)?.sheet.columns.map((column) => column.name) ?? [],
+    // Until a check-in asks for every app's files itself, an app with a sweep of its own passes them on.
+    sheetsBehind: (sees) => store.sheets.stale(sees),
+    sheetRead: (file) => store.sheets.saved(file),
     areasRoot: () => store.areasRootNow?.() ?? null,
     /** Where a person's card names their assistant, or null where that can't be said. */
     cards: () => cardsIn(store),
