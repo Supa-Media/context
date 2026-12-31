@@ -25,10 +25,10 @@ const byStep = (a, b) => (a.step < b.step ? -1 : a.step > b.step ? 1 : a.bot < b
  * `rules()` names the rules a sheet is read under now, `roots()` the projects folders, `parked(path)` whether its project is on hold.
  *
  * `asked(noteId)` is who has its steps in their queue, but for ones handed over; `moved(noteId)` is told where that is no longer who they reach.
- * @param {{rows: any, sheets: ((noteIds: string[]) => Map<string, {etag: string, rows: any[]}>) | null, routing: any, inbox: () => any,
+ * @param {{db: any, rows: any, sheets: ((noteIds: string[]) => Map<string, {etag: string, rows: any[]}>) | null, routing: any,
  *   files: () => {note_id: string, path: string}[], asked: (noteId: string) => {bot: string, thread_key: string}[], moved: (noteId: string) => void, roots: () => string[], parked: (path: string) => boolean, rules: () => string, now: () => number}} deps
  */
-export function stepsNow({ rows, sheets, routing, inbox, files, asked, moved, roots, parked, rules, now }) {
+export function stepsNow({ db, rows, sheets, routing, files, asked, moved, roots, parked, rules, now }) {
   /** `{asks, unknown, own}` of the sheet at `path` from its rows, or null where they can't answer for its newest save. `rests`: it asks nobody. */
   function read(noteId, path, rests, found = sheets([noteId])) {
     const kept = found.get(noteId);
@@ -40,10 +40,11 @@ export function stepsNow({ rows, sheets, routing, inbox, files, asked, moved, ro
     return { unknown: unknown.slice(0, UNREACHED), own, asks: [...wanted.values()].map(askOf) };
   }
 
-  /** The same asks, each with when its step began waiting, which the asks themselves keep (`botInbox.js` `waits`). */
-  function begun(noteId, path, asks) {
+  /** The same asks, each with when its step began waiting, which its last save kept (`workspaceStore/lastAsked.js`). */
+  function begun(noteId, asks) {
     if (asks.length === 0) return [];
-    const starts = inbox()?.waitedSince?.({ noteId, note: path }) ?? new Map();
+    const starts = new Map();
+    for (const { thread, since } of db.lastAsked().of(noteId, LIFECYCLE_THREAD)) starts.set(thread, Math.min(starts.get(thread) ?? since, since));
     return asks.map((ask) => ({ ...ask, since: starts.get(`${LIFECYCLE_THREAD}${ask.step}`) ?? null }));
   }
 
@@ -95,7 +96,7 @@ export function stepsNow({ rows, sheets, routing, inbox, files, asked, moved, ro
     /** The asks of the sheet `noteId`, as the table's rows by step and bot, or null where its rows can't answer. */
     asks(noteId) {
       const kept = said(noteId);
-      return kept === null ? null : begun(noteId, kept.path, kept.asks);
+      return kept === null ? null : begun(noteId, kept.asks);
     },
     /**
      * What the open step kept under `thread` asks `person`, `{topic, expects}`, or null where its rows can't

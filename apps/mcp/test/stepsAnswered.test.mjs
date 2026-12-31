@@ -5,9 +5,10 @@
  *
  * Sabotage, confirmed, each caught here: answer from the tables with the switch on, or from the rows with it off; keep
  * what a sheet said past its save, its project being parked, a move, new rules or a renamed projects folder; tell of a
- * sheet whose rows can't answer as if it asked nobody; leave a step to nobody, or its sheet unread, when its
- * owner's delegate changed; read one again for a step handed over; lose a name with its folder; take the first step for the soonest due or the longest waiting; leave a project's
- * row, or what Needs you tells, on the tables.
+ * sheet whose rows can't answer as if it asked nobody; leave a step to nobody, or its sheet unread, when its owner's
+ * delegate changed; read one again for a step handed over; lose a name with its folder; take the first step for the
+ * soonest due or the longest waiting; leave a project's row, what Needs you tells, or who the last save asked, on the
+ * tables, or never read the tables for the last; forget when an ask was due, or its start.
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -180,7 +181,7 @@ test("a name with no inbox is still told after a folder above its sheet moves", 
 test("of several open steps, the soonest due and the longest waiting", async (t) => {
   const w = await both(t);
   await w.save(B, "id,step,type,assignee,depends_on,state,instructions,done_when,evidence,due\na,Later,manual,Aide,,pending,,,,2026-12-20T15:00:00Z\nb,Sooner,manual,Aide,,pending,,,,2026-12-10T15:00:00Z\n", "b2");
-  w.change("UPDATE ws_bot_asks SET since = 5 WHERE thread_key = 'lifecycle:b'");
+  w.change("UPDATE ws_last_asked SET since = 5 WHERE thread = 'lifecycle:b'");
   forget(w);
   assert.deepEqual([w.lifecycleAsks.nextDue(B).step_name, w.lifecycleAsks.firstOpen(B).step_name], ["Sooner", "Sooner"]);
 });
@@ -193,14 +194,82 @@ test("a project's row takes its next step from the rows", async (t) => {
   assert.equal(w.kept("ws_project_index").find((row) => row.next_step === "Check, twice")?.step_due, DUE);
 });
 
+test("each save knows what the one before asked as the tables tell it, whatever became of the ask since", async (t) => {
+  let at = Date.parse("2026-12-07T15:00:00Z");
+  t.mock.method(Date, "now", () => at);
+  const line = (id, state, more = {}) => [id, `Do ${id}`, "manual", more.assignee ?? "Aide", more.after ?? "", state, "", "", more.waiting ?? "", more.due ?? ""].join(",");
+  const sheet = (...lines) => `id,step,type,assignee,depends_on,state,instructions,evidence,waiting_on,due\n${lines.join("\n")}\n`;
+  const saves = [
+    sheet(line("a", "pending"), line("b", "pending", { after: "a" }), line("c", "blocked")),
+    // Taken up; unblocked; due now.
+    sheet(line("a", "active"), line("b", "pending", { after: "a" }), line("c", "pending", { due: "2026-12-10T15:00:00Z" })),
+    // The same again: nobody is asked anew.
+    sheet(line("a", "active"), line("b", "pending", { after: "a" }), line("c", "pending", { due: "2026-12-10T15:00:00Z" })),
+    // On to another, and waiting on another.
+    sheet(line("a", "active", { assignee: "Keeper" }), line("b", "pending", { after: "a" }), line("c", "active", { waiting: "Keeper" })),
+    // Handed over in the bots' queue, with no save of the sheet.
+    "UPDATE ws_bot_asks SET handed_from = bot, bot = 'other' WHERE thread_key = 'lifecycle:c'",
+    sheet(line("a", "failed", { assignee: "Keeper" }), line("b", "pending", { after: "a" }), line("c", "active")),
+    // The same again, while it is with the other.
+    sheet(line("a", "failed", { assignee: "Keeper" }), line("b", "pending", { after: "a" }), line("c", "active")),
+    // Handed to the very bot the sheet then names.
+    "UPDATE ws_bot_asks SET handed_from = bot, bot = 'keeper' WHERE thread_key = 'lifecycle:c' AND bot = 'other'",
+    sheet(line("a", "pending", { assignee: "Keeper" }), line("b", "pending", { after: "a" }), line("c", "active", { assignee: "Keeper" })),
+    sheet(line("a", "done", { assignee: "Keeper" }), line("b", "pending", { after: "a" }), line("c", "active", { assignee: "Keeper" })),
+    // The queue's row is gone, the sheet's ask is not.
+    "DELETE FROM ws_bot_asks WHERE thread_key = 'lifecycle:b'",
+    sheet(line("a", "done", { assignee: "Keeper" }), line("b", "active", { after: "a" }), line("c", "active", { assignee: "Keeper" })),
+    // Nobody with an inbox, then the first again; and one asked again, from its start again.
+    sheet(line("a", "done", { assignee: "Keeper" }), line("b", "active", { after: "a", assignee: "Nobody Here" }), line("c", "active", { assignee: "Keeper" })),
+    sheet(line("a", "pending", { assignee: "Keeper" }), line("b", "active", { after: "a" }), line("c", "done")),
+    sheet(line("a", "done"), line("b", "done"), line("c", "done")),
+  ];
+  const story = async (rows) => {
+    at = Date.parse("2026-12-07T15:00:00Z");
+    const w = await world(t, { ...STEPS, ...(rows ? {} : { CONTEXT_LIFECYCLE_ROWS: "on" }) });
+    const seen = [];
+    for (const [n, text] of saves.entries()) {
+      at += 3_600_000;
+      if (rows) forget(w);
+if (text.startsWith("id,")) await w.save(B, text, `b${n}`);
+      else w.change(text);
+      seen.push({
+        queue: w.kept("ws_bot_asks").filter((row) => row.kind === "doc").map(({ bot, thread_key: thread, at: asked, due, handed_from: from }) => ({ bot, thread, asked, due, from })),
+        log: w.kept("ws_obligation_events").map(({ event, bot, to_bot: to, outcome, at: when }) => ({ event, bot, to, outcome, when })),
+      });
+    }
+    return seen;
+  };
+  const [fromTables, fromRows] = [await story(false), await story(true)];
+  for (const [n, seen] of fromRows.entries()) assert.deepEqual(seen, fromTables[n], `after save ${n + 1}`);
+  assert.deepEqual(fromRows.at(-1).queue, []);
+  assert.deepEqual([...new Set(fromRows.at(-1).log.map(({ event }) => event))].sort(), ["fulfilled", "opened", "reassigned"]);
+});
+
+test("a sheet last saved before that was kept asks nobody anew at its next save, and its steps keep their start", async (t) => {
+  let at = Date.parse("2026-12-07T15:00:00Z");
+  t.mock.method(Date, "now", () => at);
+  const w = await world(t, STEPS);
+  const sheet = OWNERS.replace("2026-12-06T15:00:00Z", "");
+  await w.save(A, sheet, "a1");
+  const asked = () => w.kept("ws_bot_asks").map(({ bot, thread_key: thread, at: when }) => [bot, thread, when]);
+  const [before, start] = [asked(), at];
+  w.change("DELETE FROM ws_last_asked");
+  at += 3_600_000;
+  await w.save(A, sheet.replace("Try it", "Try it twice"), "a2");
+  assert.deepEqual(asked(), before);
+  assert.deepEqual(w.kept("ws_last_asked").map(({ since }) => since), [start, start]);
+});
+
 test("what a sheet said is dropped when it moves, the rules change or the projects folder does, and by nothing else", () => {
   const at = { path: "projects/a/lifecycle.csv", roots: ["projects"], rules: "one" };
   let read = 0;
   const steps = stepsNow({
+    db: { lastAsked: () => ({ of: () => [] }) },
     rows: { byNoteId: () => ({ path: at.path, etag: "e" }), byPath: () => ({ etag: "e" }) },
     sheets: () => new Map([["n", { etag: "e", rows: [{ id: "a", line: 2, values: {} }] }]]),
     routing: { stepsOf: () => [{ id: "a", step: "Do it" }], routed: (_path, list) => (read += 1, { wanted: new Map(), own: [], unknown: list.map((step) => ({ step, name: "Nobody" })) }) },
-    inbox: () => null, asked: () => [], files: () => [{ note_id: "n", path: at.path }], roots: () => at.roots, parked: () => false, rules: () => at.rules, now: () => 1,
+    asked: () => [], files: () => [{ note_id: "n", path: at.path }], roots: () => at.roots, parked: () => false, rules: () => at.rules, now: () => 1,
   });
   const names = () => steps.unreached(() => []).map(({ path, project }) => `${path} ${project}`);
   assert.deepEqual([names(), names(), read], [["projects/a/lifecycle.csv a"], ["projects/a/lifecycle.csv a"], 1]);

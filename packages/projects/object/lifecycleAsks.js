@@ -48,7 +48,7 @@
  */
 
 import { askOf, stepRouting } from "./stepRouting.js";
-import { stepsAnswered } from "./stepsAnswered.js";
+import { saidOf, stepsAnswered } from "./stepsAnswered.js";
 import { stepsKept } from "./stepsKept.js";
 import { stepsNow } from "./stepsNow.js";
 import areaBots from "../../shared/src/areaBots.cjs";
@@ -127,7 +127,7 @@ export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned 
     keepOwnSteps(db, { noteId, steps: own, at });
     const queue = inbox();
     const where = { noteId, note: project.path };
-    const kept = new Map(all(db.exec("SELECT * FROM ws_lifecycle_asks WHERE note_id = ?", noteId)).map((each) => [`${each.step}\u0000${each.bot}`, each]));
+    const kept = new Map(answered.last(noteId).map((each) => [`${each.step}\u0000${each.bot}`, each]));
     // The open step survives a recipient change. A closed step leaves no row
     // here, so a later episode cannot inherit a previous episode's age.
     const opened = new Map();
@@ -167,6 +167,7 @@ export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned 
       }
     }
     let added = 0;
+    const asks = [];
     for (const [key, each] of wanted) {
       const held = kept.get(key);
       const ask = askOf(each);
@@ -191,6 +192,7 @@ export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned 
       relay?.relay({ noteId, note: project.path, step: each.step.id, stepName: each.step.step, bot: each.bot, thread, from: senderOf(each.step, project.path, each.bot) });
       const since = opened.get(each.step.id) ?? sinceOf(steps, each.step, at);
       if (held === undefined) log.opened({ id: stepId(each.step.id, each.bot), kind: "lifecycle", bot: each.bot, noteId, path: project.path, at });
+      asks.push({ ...ask, since });
       db.exec(
         "INSERT INTO ws_lifecycle_asks (note_id, step, bot, path, project, step_name, roles, via, due, since, owner, state, done_when, prompt, step_assigned, expects) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(note_id, step, bot) DO UPDATE SET path = excluded.path, project = excluded.project, step_name = excluded.step_name, roles = excluded.roles, via = excluded.via, due = excluded.due, since = excluded.since, owner = excluded.owner, state = excluded.state, done_when = excluded.done_when, prompt = excluded.prompt, step_assigned = excluded.step_assigned, expects = excluded.expects",
         noteId,
@@ -210,7 +212,7 @@ export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned 
       at,
       retired ? "project-archived" : projectParked ? "project-parked" : modeNow(),
     );
-    carry(noteId, project.path);
+    remember(noteId, asks);
     behind.delete(noteId);
     stepsHere.changed(noteId);
     check.kept(noteId, project.path, projectParked);
@@ -226,17 +228,16 @@ export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned 
     return true;
   }
 
-  /** When each open step began waiting, said on the asks themselves, which keep it without these tables. */
-  function carry(noteId, path) {
-    const starts = new Map(all(db.exec("SELECT step, since FROM ws_lifecycle_asks WHERE note_id = ?", noteId)).map(({ step, since }) => [`${LIFECYCLE_THREAD}${step}`, Number(since)]));
-    inbox()?.waits?.({ noteId, note: path }, starts);
+  /** What a save asked, `asks` or as the table has it, kept for the next one (`stepsAnswered.js` `last`). */
+  function remember(noteId, asks = all(db.exec("SELECT * FROM ws_lifecycle_asks WHERE note_id = ?", noteId))) {
+    db.lastAsked().keep(noteId, LIFECYCLE_THREAD, asks.map((ask) => ({ thread: `${LIFECYCLE_THREAD}${ask.step}`, bot: ask.bot, since: Number(ask.since), said: saidOf(ask) })));
   }
 
   // Every lifecycle sheet, archived ones too.
   const files = () => all(db.exec("SELECT path, note_id, etag FROM ws_rows INDEXED BY ws_rows_sheets WHERE gone = 0 AND kind = 'file' AND lower(substr(path, -13)) = 'lifecycle.csv' AND (path LIKE '%/lifecycle.csv' OR path LIKE '%.lifecycle.csv') ORDER BY path LIMIT 2000"));
   // Sheets whose steps reach others than were asked (a person's delegate changed): handed over again by the next sweep.
   const behind = new Set();
-  const stepsHere = stepsNow({ rows, sheets, routing, inbox, files, roots,
+  const stepsHere = stepsNow({ db, rows, sheets, routing, files, roots,
     asked: (noteId) => all(db.exec("SELECT bot, thread_key FROM ws_bot_asks WHERE note_key = ? AND kind = 'doc' AND thread_key LIKE 'lifecycle:%' AND handed_from IS NULL", noteId)),
     moved: (noteId) => {
       behind.add(noteId);
@@ -246,7 +247,7 @@ export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned 
   const answered = stepsAnswered({ db, rows, steps: stepsHere, on: () => sheets !== null && enabled() && fromRows() === true });
 
   // Beside these tables, the same answers from the sheet's rows in the row index, counted where they differ.
-  const check = stepsKept({ db, rows, steps: sheets === null ? null : stepsHere, carry, resting: () => {
+  const check = stepsKept({ db, rows, steps: sheets === null ? null : stepsHere, carry: remember, resting: () => {
     const under = roots();
     return (path) => projectOfLifecycle(path, under) === null || lifecycleProjectParked(propsAt, path);
   }, rules: modeNow, enabled, now });
