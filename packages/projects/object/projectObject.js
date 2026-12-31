@@ -78,9 +78,9 @@ function start(host) {
     dark: { seats: () => db.seats(), lastCheck: (bot) => inbox()?.lastCheck?.(bot) ?? null, enabled: () => env?.LIFECYCLE_DARK_RELAY !== "off" },
   });
   // `CONTEXT_LIFECYCLE_ROWS = "on"` reads each sheet's steps from its rows in the row index (off by default), and
-  // `"steps"` also what waits, on whom and until when (`stepsAnswered.js`). Both are
+  // `"steps"` also what waits, on whom and until when (`stepsAnswered.js`), and nothing from its own copy of a sheet. Both are
   // kept at every save, so turning it on or off changes only which is read (`projectSheets.js`).
-  facts.projectSheetRows?.(["on", "steps"].includes(env?.CONTEXT_LIFECYCLE_ROWS) ? (noteIds, withRows) => host.sheetsWhole("lifecycle", noteIds, withRows) : null);
+  facts.projectSheetRows?.(["on", "steps"].includes(env?.CONTEXT_LIFECYCLE_ROWS) ? (noteIds, withRows) => host.sheetsWhole("lifecycle", noteIds, withRows) : null, env?.CONTEXT_LIFECYCLE_ROWS === "steps");
   facts.projectStepsFrom?.(app.lifecycleAsks.nextDue);
   app.projectHandoff = projectHandoffOn(env);
   app.projectHolders = projectHolders(db, {
