@@ -22,6 +22,11 @@ import { json, readJsonBody, stringField } from "../gatewayAuth";
 import { resolveWebsiteAddressAs } from "../websites/addresses";
 import { base64 } from "../websites/images";
 import { siteIconHandler } from "../websites/siteIcon";
+import { siteKey } from "../websites/siteVisits";
+import { noteStillPublishes } from "../websites/treeFacts";
+
+/** Under the router's limit for this ask (`SITE_NOTE_CHECK_TIMEOUT_MS`), so a slow note costs `stands` and never the rest of the answer. */
+const STANDS_LIMIT_MS = 2_000;
 
 /**
  * With a `routePath`, also whether the site has that page for anyone to open
@@ -31,6 +36,10 @@ import { siteIconHandler } from "../websites/siteIcon";
  * page of a site no scan has reached, or with a restriction pending: its rows
  * still hold the page being restricted. It says nothing about the live note, which
  * `/site/page` still checks before any word of it is served.
+ *
+ * With `check: true` as well, `stands: true` when the live note was asked too and still publishes the page. The router
+ * asks it for a page it holds and has not checked for a few minutes; `check: "finished"` asks only for a page that is `designed`. Absent is no answer, never a no: the router then
+ * asks `/site/page` to check, the long way, which also notes a restriction nobody reported.
  */
 export async function siteRevisionRouteHandler(ctx: ActionCtx, request: Request): Promise<Response> {
   const body = await readJsonBody(request);
@@ -45,7 +54,11 @@ export async function siteRevisionRouteHandler(ctx: ActionCtx, request: Request)
   const page = plan.kind === "probe" || revision?.endsWith(":pending") ? "unknown" : plan.kind === "read" && plan.audience === "public" ? "published" : "missing";
   // The site's own design would draw it, so the router can send it finished (`infra/router/src/finishedPage.ts`).
   const designed = page === "published" && plan.kind === "read" && (plan.code === "html" || (plan.designNotes ?? []).some((note) => note.audience === "public"));
-  return json({ revision, page, ...(designed ? { designed } : {}) });
+  const stands =
+    (body?.check === true || (body?.check === "finished" && designed)) && page === "published" && plan.kind === "read" && (await noteStillPublishes(ctx, plan.workspaceId, plan.objectKey, STANDS_LIMIT_MS));
+  // What the router counts a visit under (`infra/router/src/siteVisits.ts`): the page's one address, however it was typed.
+  const visit = page === "published" && plan.kind === "read" ? { site: await siteKey(plan.workspaceId), page: plan.routePath } : null;
+  return json({ revision, page, ...(designed ? { designed } : {}), ...(stands ? { stands } : {}), ...(visit === null ? {} : { visit }) });
 }
 
 /**

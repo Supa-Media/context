@@ -46,6 +46,14 @@ Organization is to follow. Their screens and the bots' shared one folder,
   with. Both may be null. A bot then holds no area and the chart draws
   positions alone, which `withoutAreas.test.ts` checks with `areas/` refusing
   to load.
+- **The console builds with Areas deleted.** Six hand-over files are all that
+  import `areas/`: `areasHere.ts`, `areaChartHere.ts`, `areaChoicesHere.ts` (the
+  areas a project can serve), `areaPreloadHere.ts` (reading the folder ahead), `AreasPage.tsx` and,
+  for fixtures, `e2e/areaPieces.ts`. `scripts/without-app.mjs areas` puts a
+  plain version in each one's place, and the Areas folder is then its ordinary
+  files. `sdkAppRemoval.test.mjs` fails when another file imports `areas/`.
+  Which area a project names is Context's (`projectAreas.ts`), because a project
+  says so with or without the app.
 - **What an area's note says is Context's to name** (`folderPage/areaSeat.ts`),
   and so are a metric's line, its target and its drawing (`files/data/`:
   `metricLines.ts`, `targets.ts`, `verdict.ts`, `headline.ts`, `Trend.tsx`).
@@ -57,21 +65,52 @@ Organization is to follow. Their screens and the bots' shared one folder,
   (`tools/notes/noteChange.js`). Both `manage area` and a bot's own settings
   are written that way, and Bots took it from Areas' tool.
 - **`manage area` is one tool over two halves.** `tools/notes/setArea.js` only
-  hands the call on: `areaSettings.js` writes what an area keeps,
+  hands the call on: `areas/areaSettings.js` writes what an area keeps,
   `botSettings.js` a bot's card and webhook. The tool's name, order and answers
   are as they were.
-- **So is the object's routines watch.** `workspaceStore/routinesWatch.js`
-  joins Areas' clock (`areaRoutines.js`) to Bots' inbox, asks and use of the
-  week (`botWork.js`), because one alarm and one answer serve both.
-- **Areas is handed what the org chart knows.** `orient/areaOrg.js`,
-  `setArea.js` and `routinesWatch.js` name Organization for it: who sits for an
-  owner, a bot's place in the chart, positions' routines. With none handed in,
+- **Areas' code is in one folder, `apps/mcp/src/areas/`,** and only
+  `apps/bindings/` imports it. A build without Areas swaps those files for
+  empty ones and still bundles (`scripts/sdkAppRemoval.test.mjs`).
+- **A tool Context keeps asks for an app's part by name** (`apps/parts.js`):
+  `orient`, `manage area` and a routine's opening call Areas that way. With no
+  Areas, `orient` says nobody holds an area and still names the other bots and
+  a bot's place in the chart (`orient/withoutAreas.js`), and `manage area` says
+  Areas is not here. The part gets what the tool was given and no more, so who
+  may read is decided where it always was.
+- **The clock that sends routines is Context's** (`workspaceStore/routineClock.js`).
+  Positions have routines too, and one alarm serves both, so an app says only
+  which notes are its routines and who is told (`apps/bindings/routines.js`,
+  `areas/routineSource.js`). Its table keeps its name, `ws_area_routines`.
+  `workspaceStore/routinesWatch.js` joins the clock to Bots' inbox, asks and
+  use of the week (`botWork.js`).
+- **Areas is handed what the org chart knows.** `orient/areaOrg.js` and
+  `setArea.js` name Organization for it: who sits for an owner, a bot's place
+  in the chart. With none handed in,
   an area still names its owner, runs its routines and answers.
-  `areaOwners.test.mjs` fails when an Areas file imports Organization or a Bots
-  file imports Areas, and runs Areas with no Organization.
+  `areaOwners.test.mjs` fails when an Areas file imports Organization, or any
+  file but a binding imports Areas, and runs each with the other gone.
 - **Moving code between owners must not cost a request more.**
   `areaCosts.workerd.test.mjs` counts the rows each Areas request reads and
   writes, and `pnpm check` runs it for a change to any of them.
+
+## The Areas package
+
+- **`packages/areas/rules` says what an area is**, for the app and the gateway
+  alike: `seat.js` which folders are areas and what each one's `about.md` says,
+  `files.js` the words for its files, `gatewaySeat.js` what bots are told of
+  one note. The console takes them through `folderPage/areas/seat.ts` alone and
+  the gateway through `apps/mcp/src/areas/rules.js` alone.
+- **The two sides read three cases differently, and that is kept.** They are a
+  delegate on an area no person owns, `area: false` beside a seat's lines, and a
+  folder that says nothing. The second stays because such a folder's routines
+  still run, so the bot that owns it has to be told it does. A target after a
+  comma, and a `metric:` and `target:` line that both name one, read alike
+  since 2026-12-31.
+  `packages/areas/tests/bothReadings.test.mjs` reads 41 made-up notes with both
+  and holds each side's answer, so a change to one is a choice somebody makes.
+- **How a metric's line is written is Context's**
+  (`packages/shared/src/areaLines.cjs`), because the Data page and the org
+  chart read it with no Areas app here.
 
 Reversing it puts three owners back in one folder, and taking one out breaks
 the other two.

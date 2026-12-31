@@ -144,17 +144,17 @@ export function canonicalJson(value) {
 /**
  * A table's digest: `{count, sha}`, `sha` the sha256 (lowercase hex) of the canonical JSON of its live rows sorted by
  * key, each row as its `check*Row` returns it without `at` and `lastUsedAt` (when, not what), and `scopes` and `groups`
- * sorted. Both sides compute it with this function, so the parity check compares like with like.
+ * sorted. A reach row kept from before 2026-12-31 may still have `rowNames`, which count for
+ * nothing. Both sides compute it with this function, so the parity check compares like with like.
  */
 export async function accessDigest(table, rows) {
   const keyOf = ROW_KEYS[table];
   if (keyOf === undefined) throw new TypeError("not an access table");
   const sorted = [...rows]
-    .map(({ at, lastUsedAt, signIn, signInEnds, ...row }) => ({
+    .map(({ at, lastUsedAt, signIn, signInEnds, rowNames, ...row }) => ({
       ...row,
       ...(Array.isArray(row.scopes) ? { scopes: [...row.scopes].sort() } : {}),
       ...(Array.isArray(row.groups) ? { groups: [...row.groups].sort() } : {}),
-      ...(Array.isArray(row.rowNames) ? { rowNames: [...row.rowNames].sort() } : {}),
     })).sort((a, b) => (keyOf(a) < keyOf(b) ? -1 : keyOf(a) > keyOf(b) ? 1 : 0));
   const bytes = new TextEncoder().encode(canonicalJson(sorted));
   const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
@@ -233,25 +233,19 @@ const refuse = (message) => {
 };
 
 /** The most row names one reach row holds: one person named on this many notes in one workspace is far past any real one. */
-export const MAX_ROW_NAMES = 1000;
-/** A row grant's name as the control plane sends it, without its `@` (`privacy/rowAccess.js` `ROW_NAME_PATTERN`). */
-const ROW_NAME = /^#[a-z0-9_-]{8,64}(?:!edit)?$/;
 /** The most former names one workspace keeps: a username changes twice in a lifetime (`apps/convex/functions/lib/usernameChange.ts`). */
 export const MAX_ALIASES = 8;
 const ALIAS = /^[a-z0-9][a-z0-9-]{0,63}$/;
 /** A workspace's former names, as `names` holds them: lower-case, without `@`. */
 export const aliasList = (value) => Array.isArray(value) && value.length <= MAX_ALIASES && value.every((name) => typeof name === "string" && ALIAS.test(name.toLowerCase()));
-const rowNames = (value) => Array.isArray(value) && value.length <= MAX_ROW_NAMES && value.every((name) => typeof name === "string" && ROW_NAME.test(name));
 
 /**
  * One workspace the person is in: `{workspaceId, slug, kind, role, groups[], pinned?, at}`. `groups` are the names of
  * the groups the person is in there, without `@`, as the workspace object's members row holds them; the person's own
  * handle is added when a session is built (it is the slug of their personal workspace's row).
  * `pinned` marks the workspace every account reaches (`@context-lc`); its `groups` are the pin reader's names.
- * `rowNames` are the names the person holds there by a grant on a row (`#<noteId>`, and `#<noteId>!edit` for edit),
- * as the control plane's `grantedNamesFor` gives them: what opens a note or folder shared with them by name, and a
- * Tex group chat's sealed home (2026-11-02: without them the app's connection opened none of a person's chat homes).
- * The app's own client and every AI connection are given them, as its groups (`personRows.js` `sessionFor`). Left out when there are none.
+ * The names a person holds there by a grant on a row (`#<noteId>`) are that workspace's to say, at every open
+ * (`store/heldNames.js`), so none are kept here: `rowNames` on a row from before 2026-12-31 are dropped.
  * `aliases` are the workspace's former names, still its own (a changed username, `MAX_ALIASES` at most), which a
  * call may address it by (`session.js` `sessionForContext`). Left out when there are none.
  * `hosting: "local"` says its notes are on its owner's Mac, so a call is answered there (`http/ownMac.js`). Left out for
@@ -264,12 +258,10 @@ export function checkReachRow(row) {
   if (row.kind !== "personal" && row.kind !== "shared") refuse("a workspace is personal or shared");
   if (!ROLES.includes(row.role)) refuse("not a role");
   if (!names(row.groups ?? [])) refuse("not a list of names");
-  if (!rowNames(row.rowNames ?? [])) refuse("not a list of row names");
   if (!aliasList(row.aliases ?? [])) refuse("not a list of former names");
   if (row.hosting !== undefined && row.hosting !== "local") refuse("a workspace is on a Mac or says nothing");
   if (row.pinned !== undefined && typeof row.pinned !== "boolean") refuse("pinned is true or false");
   if (!clock(row.at)) refuse("a row needs its writer's clock");
-  const held = [...new Set(row.rowNames ?? [])];
   const aliases = [...new Set((row.aliases ?? []).map((name) => name.toLowerCase()))];
   return {
     workspaceId: row.workspaceId,
@@ -277,7 +269,6 @@ export function checkReachRow(row) {
     kind: row.kind,
     role: row.role,
     groups: [...(row.groups ?? [])],
-    ...(held.length > 0 ? { rowNames: held } : {}),
     ...(aliases.length > 0 ? { aliases } : {}),
     ...(row.hosting === "local" ? { hosting: "local" } : {}),
     pinned: row.pinned === true,
@@ -335,9 +326,9 @@ export const sharedKey = (row) => `${row.fromWorkspaceId}:${row.noteId !== undef
  * One AI client's grant: `{grantId, clientId, clientName, workspaceId, scopes[], tokenHash, refreshHash,
  * previousRefreshHash?, expiresAt, status, lastUsedAt, createdAt?, machine?, at}`. `tokenHash` is null for a grant with no access token yet
  * (it resolves nothing until a refresh); `expiresAt` is 0 when none was recorded. `previousRefreshHash` is the refresh token the last
- * rotation spent: presented again, it revokes the grant. Texting clients (`context_texts`, `context_texts_group`) are
- * never copied here: a 1:1 texting connection is kept only by the object's own `person.texting.open`
- * (`personTexting.js`), which checks the phone itself. `workspaceId` is the workspace the person connected it at, the session's default. Hashes
+ * rotation spent: presented again, it revokes the grant. A 1:1 texting connection (`context_texts`)
+ * is never copied here: it is kept only by the object's own `person.texting.open` (`personTexting.js`), which checks the
+ * phone itself. A group chat's (`context_texts_group`) also carries its chat (`chatConnection.js`). `workspaceId` is the workspace the person connected it at, the session's default. Hashes
  * only, never a token. `clientName` is display text the client asserted and decides nothing. `createdAt` (when the
  * grant was made) and `machine` (the Context desktop app on the person's computer, as the control plane's
  * `isDesktopShellClient` decided when it copied the row; null when not known) are carried as the control plane gave

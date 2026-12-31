@@ -1,7 +1,7 @@
 /**
  * Bots' half of the workspace object's routines watch (`routinesWatch.js`): the bots' cards, what waits for each and its
  * state, hand-overs, kudos and critiques, and how much of its week each bot said it used. The clock and the routines are
- * Areas' (`areaRoutines.js`); this half works with no routine and no area here
+ * Areas' (`routineClock.js`); this half works with no routine and no area here
  * (`docs/decisions/app-and-console/areas-apart.md`).
  *
  * What it keeps: names, paths, times and percentages. Never a message's words.

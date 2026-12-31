@@ -1,8 +1,8 @@
 /**
  * A bot sent an area's routine reads everything the run needs with the note, worked out at its own clearance (Nora,
  * 2026-11-26, the area routines backlog): the metric's value now and its readings, the seat, sub-areas, the area
- * above, the budget and where heavy lifting goes (`src/orient/areaContext.js`, `areaMetrics.js`, `routineBrief.js`).
- * Pulse checks write an area's routines from templates (`src/tools/notes/areaPulse.js`), and one routine can run at
+ * above, the budget and where heavy lifting goes (`src/areas/areaContext.js`, `areaMetrics.js`, `routineBrief.js`).
+ * Pulse checks write an area's routines from templates (`src/areas/areaPulse.js`), and one routine can run at
  * several times a day (`packages/shared/src/areaRoutines.cjs` `routineTimes`, decided by the owner, 2026-11-27).
  *
  * ## Sabotage record
@@ -18,7 +18,7 @@ import { test } from "node:test";
 
 import { callTool } from "../src/tools/dispatch.js";
 import { toolOrient } from "../src/orient/tool.js";
-import { metricOfLine } from "../src/orient/areaMetrics.js";
+import areaLines from "../../../packages/shared/src/areaLines.cjs";
 import { toolSetArea } from "../src/tools/notes/setArea.js";
 import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
 import { PrivacyOverrides } from "../src/privacy/engine.js";
@@ -77,6 +77,16 @@ test("orient area works the metric out now, for the area and each sub-area, with
   assert.match(out, /## The metric now\n- Metric: Monthly cost · target under \$600\n  - Now \(this month\): \$150\.50\n  - Defined in data\/metrics\/monthly-cost\.md: Sum of usd in costs\/charges, each month/);
   assert.match(out, /Recorded readings: `areas\/finance\/metrics\.csv`/);
   assert.match(out, /- areas\/finance\/payroll\/ — owner @nora, Finance acting for them · mail `areas\/finance\/payroll\/mail\/`[^\n]*\n  - Metric: Payroll cost · target under \$5000\n    - Now \(this month\): \$4,?000\.00/);
+});
+
+test("a target after a comma is a target, and a target: line wins over one in metric:, as the app reads them", async () => {
+  const at = async (lines) => {
+    const { store } = await world({ ...NOTES, "areas/finance/about.md": `---\nowner: Finance\n${lines}\n---\n# Finance\n` });
+    return said(await toolOrient(store, "private", RULES, new PrivacyOverrides(), { area: "areas/finance" }));
+  };
+  for (const lines of ["metrics:\n  - Monthly cost, target under $600", "metric: Monthly cost, target under $600", "metric: Monthly cost · target under $900\ntarget: under $600"]) {
+    assert.match(await at(lines), /- Metric: Monthly cost · target under \$600\n  - Now \(this month\): \$150\.50/, lines);
+  }
 });
 
 test("a sheet this connection can't read makes the value hidden, never a number or a reason", async () => {
@@ -205,9 +215,9 @@ test("one routine runs at several times a day, in order, and says each; a time i
 });
 
 test("a proposed target keeps the metric's name, so its note is still found, and says it is proposed", () => {
-  assert.deepEqual(metricOfLine("Weekly engagements · proposed target 200"), { name: "Weekly engagements", target: "200", proposed: true });
-  assert.deepEqual(metricOfLine("Monthly cost · target under $600"), { name: "Monthly cost", target: "under $600" });
-  assert.deepEqual(metricOfLine("Payroll run on time"), { name: "Payroll run on time", target: null });
+  assert.deepEqual(areaLines.parseMetric("Weekly engagements · proposed target 200"), { name: "Weekly engagements", target: "200", proposed: true });
+  assert.deepEqual(areaLines.parseMetric("Monthly cost · target under $600"), { name: "Monthly cost", target: "under $600" });
+  assert.deepEqual(areaLines.parseMetric("Payroll run on time"), { name: "Payroll run on time", target: null });
 });
 
 test("a metric note's on: places rows by that date column, as the app reads it", async () => {

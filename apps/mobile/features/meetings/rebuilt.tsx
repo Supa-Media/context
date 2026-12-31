@@ -1,5 +1,5 @@
 /**
- * One page of Meetings, drawn by its rebuilt version for whoever has the switch and by today's for everybody else. Both
+ * One page of Meetings, drawn by its rebuilt version, and by today's where the switch is turned off. Both
  * read the one recorder, and only one of them is ever drawn, so a recording never has two pages working it.
  * Today's versions and the switch go once everybody has the rebuilt ones (SUPA-543).
  */
@@ -7,7 +7,7 @@
 import { useState, type ReactNode } from "react";
 import { Keyboard, Platform, TextInput } from "react-native";
 
-import { useFlagOnceKnown, useFlagOrDefaultWhereConnected } from "../flags/useFlag";
+import { useFlagOrDefaultWhereConnected } from "../flags/useFlag";
 
 export const REBUILT_MEETINGS_FLAG = "meetings.rebuilt-pages";
 
@@ -16,9 +16,7 @@ export const rebuiltMeetings: { forced: boolean | null } = { forced: null };
 
 export function useRebuiltMeetings(): boolean {
   const on = useFlagOrDefaultWhereConnected(REBUILT_MEETINGS_FLAG);
-  // Read as it is first drawn where the answer is already here, so a page opened later never starts as today's.
-  const known = useFlagOnceKnown(REBUILT_MEETINGS_FLAG) === true;
-  return rebuiltMeetings.forced ?? (known || on);
+  return rebuiltMeetings.forced ?? on;
 }
 
 export type Page<P> = (props: P) => ReactNode;

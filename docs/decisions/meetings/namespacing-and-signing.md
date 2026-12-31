@@ -219,7 +219,9 @@ of its own. The objection above still holds and is why a date alone is never
 enough: a note is a meeting when its front matter says `type: meeting` (read
 from the Convex tree's props, never by opening the note), or when it is a
 dated note inside a folder named for meetings. The scan is bounded
-(`MEETING_SCAN_NOTES`). Tests: `apps/mcp/test/meetingsAnywhere.test.mjs` and
+(`MEETING_SCAN_NOTES`); past it, notes whose path names meetings come first, with
+a third of the places kept for other dated notes, the newest first in each (2026-12-31: taken in path order, an archive hid every meeting
+since October in a large workspace). Tests: `apps/mcp/test/meetingsAnywhere.test.mjs` and
 the filed-meeting checks in `apps/mcp/test/meetings/folder.test.mjs`. The
 paragraph below is the decision this replaced.
 

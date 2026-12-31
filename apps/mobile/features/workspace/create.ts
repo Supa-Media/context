@@ -78,7 +78,7 @@ export function workspaceStepTitle(key: WorkspaceStepKey, displayName = "Your wo
     case "name":
       return shape?.storage === "local" ? "New local workspace" : "New shared workspace";
     case "storage":
-      return shape?.storage === "local" ? "Set up this Mac" : "Set up Context Cloud";
+      return shape?.storage === "local" ? "Set up this computer" : "Set up Context Cloud";
     case "layout":
       return "What is it for?";
     case "image":

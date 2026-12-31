@@ -1,15 +1,16 @@
 /**
- * The routines watch the workspace object keeps: Areas' clock (`areaRoutines.js`) and Bots' work (`botWork.js`), made
- * together and answered as one, because one alarm and one answer serve both. Neither imports the other, nor Organization:
- * this file hands each what it needs of the rest (`docs/decisions/app-and-console/areas-apart.md`).
+ * The routines watch the workspace object keeps: the clock (`routineClock.js`) and Bots' work (`botWork.js`), made
+ * together and answered as one, because one alarm and one answer serve both. The clock imports neither Bots, nor
+ * Organization, nor the apps whose routines it sends: this file hands it what it needs of each (`docs/decisions/app-and-console/areas-apart.md`).
  */
 
 import areaRoutines from "../../../../packages/shared/src/areaRoutines.cjs";
-import { areaRoutinesOf } from "./areaRoutines.js";
+import { routineSources } from "../apps/bindings/routines.js";
 import { botWork } from "./botWork.js";
 import { cutOverOf } from "./cutOver.js";
 import { seatActorAt } from "./orgChart.js";
-import { POSITIONS_ROOT, isPositionFolder, positionHolderBot, positionRoutineOf } from "./positionRoutines.js";
+import { positionRoutineSource } from "./positionRoutines.js";
+import { routineClock } from "./routineClock.js";
 
 const { DEFAULT_ROUTINE_ZONE, weekOf } = areaRoutines;
 
@@ -32,14 +33,9 @@ export function areaRoutinesWatch(sql, { rows, objects, facts, tell, managed, si
     return knownRoot;
   };
   const cutOver = (handle, bots) => cutOverOf(sql, orgCore(), handle, bots, now());
-  const positions = {
-    root: POSITIONS_ROOT,
-    routineOf: positionRoutineOf,
-    isSeat: isPositionFolder,
-    holderOf: (props, folder) => positionHolderBot(props, () => seatActorAt(sql, `${folder}/about.md`)),
-  };
   const work = botWork(sql, { rows, objects, facts, tell, managed, signal, waiting, areasRoot, seats, orgCore, cutOver, arm, now });
-  const areas = areaRoutinesOf(sql, { rows, objects, facts, tell, work, positions, areasRoot, arm, defer, now });
+  const sources = [positionRoutineSource({ actorAt: (path) => seatActorAt(sql, path), work }), ...routineSources.map((source) => source({ areasRoot, work }))];
+  const clock = routineClock(sql, { rows, objects, facts, tell, work, sources, arm, defer, now });
 
   return {
     bots: work.bots,
@@ -48,40 +44,40 @@ export function areaRoutinesWatch(sql, { rows, objects, facts, tell, managed, si
     inbox: work.inbox,
     handover: work.handover,
     /** A folder's mail note was saved (`botMail.js`): each bot's use counted, and the routines it answered marked. */
-    recordMail: (noteId, area, bot, routine = null) => work.recordMail(noteId, area, bot, routine, areas.answered),
-    noted: areas.noted,
+    recordMail: (noteId, area, bot, routine = null) => work.recordMail(noteId, area, bot, routine, clock.answered),
+    noted: clock.noted,
     /** A move, a rename or a trash in the tree under the Areas folder (`paths: null` is anywhere): the next alarm rebuilds the list. */
     treeChanged(change) {
       knownRoot = undefined;
       work.bots.forget();
-      areas.treeChanged(change);
+      clock.treeChanged(change);
     },
     /** When the alarm should next run for the routines or the bots' asks, or null when nothing is waiting. */
     wake() {
-      if (areas.stale()) return now();
-      const [asks, routine] = [work.wakeAt(), areas.wake()];
+      if (clock.stale()) return now();
+      const [asks, routine] = [work.wakeAt(), clock.wake()];
       return asks === null || routine === null ? (asks ?? routine) : Math.min(routine, asks);
     },
     /** The alarm's turn: the bots' asks, which never hold a routine back, then every routine due, each sent once. */
     run() {
       const at = now();
       work.runAsks(at);
-      return areas.run(at);
+      return clock.run(at);
     },
-    runNow: areas.runNow,
-    happened: areas.happened,
-    budget: areas.budget,
-    spent: areas.spent,
+    runNow: clock.runNow,
+    happened: clock.happened,
+    budget: clock.budget,
+    spent: clock.spent,
     /** The folder doing the Areas job, or null (`mailRoute.js` reads which areas a bot holds under it). */
     areasRoot,
-    areaOfRoutine: areas.areaOfRoutine,
+    areaOfRoutine: clock.areaOfRoutine,
     /**
      * What a reader is shown: each routine and each bot's week, judged path by path with `sees`. Paths, times,
      * outcomes and percentages only.
      */
     state(sees = () => true, at = now(), asked = {}) {
       const week = weekOf(at, DEFAULT_ROUTINE_ZONE);
-      return { week, routines: areas.state(sees, at), usage: work.usage(week, sees), ...work.state(sees, at, asked) };
+      return { week, routines: clock.state(sees, at), usage: work.usage(week, sees), ...work.state(sees, at, asked) };
     },
   };
 }

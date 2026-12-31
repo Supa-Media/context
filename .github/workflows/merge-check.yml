@@ -1,15 +1,17 @@
 # The one check a pull request waits for (Dev2, 2026-12-24;
 # docs/decisions/testing/ci-pipelines.md, "One check before a merge").
 #
-# One job on one machine runs `pnpm check`, the command everyone runs before a
-# push: every guard in fast-guards.yml (leaked secrets, public values, who may see
-# what a workflow holds), the app typecheck, the architecture check, and the
-# gateway, mobile and Convex tests the change reaches, up to precheck's caps.
+# It is `pnpm check`, the command everyone runs before a push, in parts, a machine
+# each (scripts/precheck-parts.mjs): the other guards, the typechecks with lint and
+# the architecture check, and the gateway, mobile and Convex tests the change
+# reaches, up to precheck's caps, run beside the job that reads the description.
 #
-# "Merge check" is the only name main's branch protection requires. The job has no
-# `if:` and no `needs:`, so it can't be skipped: GitHub counts a skipped required
-# check as a pass. What precheck leaves out runs on main in full-checks.yml, and a
-# failure there stops the production deploy.
+# That job, "Merge check", is the only name main's branch protection requires. It
+# has no `if:` and no `needs:`: GitHub counts a skipped required check as a pass, and
+# a job that needs others has no check at all until they end, so an older green one
+# would stand meanwhile. It asks GitHub how the parts ended instead. What precheck
+# leaves out runs on main in full-checks.yml, and a failure there stops the
+# production deploy.
 #
 # `edited`, `labeled` and `unlabeled` start it again: the guards read the title,
 # the description and labels (a trivial or hotfix label lets the project-link
@@ -18,7 +20,8 @@
 # `cancel-in-progress` drops the run for the old words or labels. GitHub takes up to
 # 18 seconds to do that, so the first and last steps also compare the live title,
 # description and labels, and a run that finishes in that time fails
-# (scripts/check-pr-unchanged.mjs).
+# (scripts/check-pr-unchanged.mjs). The code didn't change, so a code part that
+# passed on this commit in the last hours says so and stops (merge-check-parts.mjs).
 name: Merge check
 
 on:
@@ -45,7 +48,7 @@ jobs:
   merge-check:
     name: Merge check
     runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       # The trial merge and its parents. The first parent is main as this change
       # would land on it, which is what precheck compares against.
@@ -62,10 +65,9 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: node scripts/check-pr-unchanged.mjs --note "$RUNNER_TEMP/pr-note.json"
 
-      # Then, before dependencies are installed: a pull request
-      # with a label starting with `hold` fails here. The labels are read live
-      # from the API; on merge_group, for the pull request the group was built
-      # for and every one ahead of it (scripts/check-hold-label.mjs).
+      # A pull request with a label starting with `hold` fails here. The labels are
+      # read live from the API; on merge_group, for the pull request the group was
+      # built for and every one ahead of it (scripts/check-hold-label.mjs).
       - name: No hold label is on the pull request
         env:
           GH_TOKEN: ${{ github.token }}
@@ -78,38 +80,14 @@ jobs:
       - name: Name the commit this change lands on
         run: git update-ref refs/remotes/origin/main "$(git rev-parse HEAD^1)"
 
-      - uses: pnpm/action-setup@v4
-
       - uses: actions/setup-node@v5
         with:
           node-version: 22
-          cache: pnpm
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      # Saved by `The app typechecks` in ci.yml on main. tsc checks content hashes,
-      # so an old copy can't let a wrong file pass.
-      - name: Restore the app typecheck
-        uses: actions/cache/restore@v4
-        with:
-          path: apps/mobile/.tsbuildinfo
-          key: app-typecheck-${{ hashFiles('pnpm-lock.yaml', 'apps/mobile/tsconfig.json') }}-${{ github.sha }}
-          restore-keys: |
-            app-typecheck-${{ hashFiles('pnpm-lock.yaml', 'apps/mobile/tsconfig.json') }}-
-
-      # The same for `The Convex deploy typecheck passes`.
-      - name: Restore the Convex typecheck
-        uses: actions/cache/restore@v4
-        with:
-          path: apps/convex/.tsbuildinfo
-          key: convex-typecheck-${{ hashFiles('pnpm-lock.yaml', 'apps/convex/tsconfig.json') }}-${{ github.sha }}
-          restore-keys: |
-            convex-typecheck-${{ hashFiles('pnpm-lock.yaml', 'apps/convex/tsconfig.json') }}-
+          package-manager-cache: false
 
       # The names below are the ones fast-guards.yml's steps read.
       # `node scripts/precheck.mjs --self-test` fails when one is missing.
-      - name: pnpm check
+      - name: The guards that read them
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
@@ -117,7 +95,12 @@ jobs:
           HEAD_REF: ${{ github.head_ref }}
           MERGE_GROUP_REF: ${{ github.event.merge_group.head_ref }}
           EVENT_BODY: ${{ github.event.pull_request.body }}
-        run: pnpm check
+        run: node scripts/precheck.mjs --only words
+
+      - name: Every other part passed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/merge-check-parts.mjs wait
 
       # Last, so nothing slow comes after it: a result about words or labels that have
       # since changed must not let auto-merge through. What is left is the time GitHub then takes to
@@ -128,3 +111,100 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: node scripts/check-pr-unchanged.mjs --compare "$RUNNER_TEMP/pr-note.json"
+
+  # Each part starts and reports by itself; the job above reads how it ended, by this name.
+  code:
+    name: ${{ matrix.part }}
+    runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 20
+    strategy:
+      # One part's failure leaves the others to finish: a fix to the words uses their pass again.
+      fail-fast: false
+      matrix:
+        part: [guards, types, gateway, mobile, convex]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+
+      # A pass this pull request's own earlier run left for this very commit.
+      - name: Find an earlier pass
+        if: github.event_name == 'pull_request'
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/merge-check-pass.json
+          key: merge-check-pass-${{ matrix.part }}-${{ github.event.pull_request.head.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            merge-check-pass-${{ matrix.part }}-${{ github.event.pull_request.head.sha }}-
+
+      - name: Did this part pass on this commit already?
+        id: earlier
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+        run: node scripts/merge-check-parts.mjs reuse "$RUNNER_TEMP/merge-check-pass.json"
+
+      - name: Name the commit this change lands on
+        run: git update-ref refs/remotes/origin/main "$(git rev-parse HEAD^1)"
+
+      - uses: pnpm/action-setup@v4
+        if: steps.earlier.outputs.reuse != 'true' && matrix.part != 'guards'
+
+      - uses: actions/setup-node@v5
+        if: steps.earlier.outputs.reuse != 'true' && matrix.part != 'guards'
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        if: steps.earlier.outputs.reuse != 'true' && matrix.part != 'guards'
+        run: pnpm install --frozen-lockfile
+
+      # Saved by `The app typechecks` in ci.yml on main. tsc checks content hashes,
+      # so an old copy can't let a wrong file pass.
+      - name: Restore the app typecheck
+        if: steps.earlier.outputs.reuse != 'true' && matrix.part == 'types'
+        uses: actions/cache/restore@v4
+        with:
+          path: apps/mobile/.tsbuildinfo
+          key: app-typecheck-${{ hashFiles('pnpm-lock.yaml', 'apps/mobile/tsconfig.json') }}-${{ github.sha }}
+          restore-keys: |
+            app-typecheck-${{ hashFiles('pnpm-lock.yaml', 'apps/mobile/tsconfig.json') }}-
+
+      # The same for `The Convex deploy typecheck passes`.
+      - name: Restore the Convex typecheck
+        if: steps.earlier.outputs.reuse != 'true' && matrix.part == 'types'
+        uses: actions/cache/restore@v4
+        with:
+          path: apps/convex/.tsbuildinfo
+          key: convex-typecheck-${{ hashFiles('pnpm-lock.yaml', 'apps/convex/tsconfig.json') }}-${{ github.sha }}
+          restore-keys: |
+            convex-typecheck-${{ hashFiles('pnpm-lock.yaml', 'apps/convex/tsconfig.json') }}-
+
+      - name: This part of pnpm check
+        if: steps.earlier.outputs.reuse != 'true'
+        env:
+          PART: ${{ matrix.part }}
+        run: node scripts/precheck.mjs --only "$PART"
+
+      - name: Note the pass
+        if: steps.earlier.outputs.reuse != 'true' && github.event_name == 'pull_request'
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+        run: node scripts/merge-check-parts.mjs passed "$RUNNER_TEMP/merge-check-pass.json"
+
+      # A saved key never changes, so each run has its own; the newest is the one found.
+      - name: Keep the pass
+        if: steps.earlier.outputs.reuse != 'true' && github.event_name == 'pull_request'
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/merge-check-pass.json
+          key: merge-check-pass-${{ matrix.part }}-${{ github.event.pull_request.head.sha }}-${{ github.run_id }}-${{ github.run_attempt }}

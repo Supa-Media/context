@@ -19,6 +19,7 @@ import { canSee } from "../privacy";
 import { renderAccessMarkdown, type ExportAccessLine } from "../nodes/exportAccess";
 import { consoleWorkspaceClient } from "../workspaceObjects/door";
 import { callerId } from "./access";
+import { fileAccessOf } from "./fileAccess";
 
 export const exportAccessValidator = v.object({ access: v.string() });
 
@@ -35,7 +36,7 @@ export async function exportAccessHandler(
   args: { workspaceId: Id<"workspaces">; folder: string },
 ): Promise<ExportAccessAnswer> {
   const actorUserId = await callerId(ctx);
-  const { role, scope, grantedNames } = await ctx.runQuery(internal.functions.files.authorizeFileAccess, {
+  const { role, scope, grantedNames } = await fileAccessOf(ctx, {
     actorUserId,
     workspaceId: args.workspaceId,
     minimum: "member",

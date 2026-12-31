@@ -10,6 +10,7 @@ import type { Id } from "../../../_generated/dataModel";
 import type { ActionCtx } from "../../../_generated/server";
 import { callerId } from "./access";
 import type { OperationResult } from "./operationTypes";
+import { fileAccessOf } from "./fileAccess";
 
 /**
  * The console map's graph of one workspace: every note this member's scope may
@@ -29,7 +30,7 @@ export async function workspaceGraphHandler(
   },
 ): Promise<Extract<OperationResult, { kind: "workspaceGraph" }>> {
   const actorUserId = await callerId(ctx);
-  const { scope, grantedNames } = await ctx.runQuery(internal.functions.files.authorizeFileAccess, {
+  const { scope, grantedNames } = await fileAccessOf(ctx, {
     actorUserId,
     workspaceId: args.workspaceId,
     minimum: "member",

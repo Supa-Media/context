@@ -33,7 +33,7 @@ test("a long list comes in parts, and the keyboard goes on to the first new note
   expect(document.activeElement).toBe(find("phone-note-row")[50]);
 });
 
-test("a Mac that did not answer is said, with a way to ask again", () => {
+test("a computer that did not answer is said, with a way to ask again", () => {
   const retry = jest.fn();
   const find = home({ retry }, false);
   expect(find("phone-notes-empty")).toHaveLength(0);

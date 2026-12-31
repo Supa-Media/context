@@ -2,10 +2,10 @@ import { Platform } from "react-native";
 import { getDesktopBridge, type LocalNotes } from "@context/desktop-bridge";
 import type { ConsoleContext } from "../../types";
 
-/** The Mac app's door to its local notes: absent in a browser, on a phone, and in a Mac app from before it had one. */
+/** The desktop app's door to its local notes, on a Mac or Linux: absent in a browser, on a phone, and in an app from before it had one. */
 function door(): LocalNotes | undefined {
   const bridge = Platform.OS === "web" ? getDesktopBridge() : null;
-  if (bridge?.shell?.app !== "context-desktop" || bridge.shell.platform !== "macos") return undefined;
+  if (bridge?.shell?.app !== "context-desktop") return undefined;
   return typeof bridge.localNotes === "function" ? bridge.localNotes : undefined;
 }
 

@@ -5,6 +5,7 @@ import test from "node:test";
 import { moving } from "./hostingMove.helpers.mjs";
 import { workspaceId } from "./moveLinks.helpers.mjs";
 import { localWorld } from "./localWorld.mjs";
+import { serveWrites } from "../src/workspaceStore/serveWrites.js";
 
 const said = async (response) => {
   const { status } = await response;
@@ -33,9 +34,10 @@ function helped(w) {
 }
 
 /** One that moved: a real object whose rules say who read what, and the Mac that has its notes. */
-async function moved() {
+async function moved(before = async () => {}) {
   const m = await moving({ "projects/a.md": "# A\n", "projects/plans/b.md": "# B\n", "hr/pay.md": "secret\n" });
   await m.w.client.members.put(["partner", "member"].map((userId) => ({ userId, personalWorkspaceId: `ws_${userId}`, role: userId === "member" ? "member" : "owner", groups: [], at: 1 })), { workspace: { slug: "team", kind: "shared" } });
+  await before(m);
   const items = await m.toMac();
   const w = localWorld({ store: m.w.raw, sql: m.w.raw.sql, workspaceId });
   w.mac.hold(items.map((item) => ({ ...item, text: `words of ${item.path}` })));
@@ -43,7 +45,7 @@ async function moved() {
   return helped({ ...w, m, id: Object.fromEntries(items.map(({ path, id }) => [path, id])) });
 }
 
-test("nothing made on a Mac is anybody else's until its owner shares it, by id and never by name", async () => {
+test("nothing made on a computer is anybody else's until its owner shares it, by id and never by name", async () => {
   const w = await born();
   for (const who of ["editor", "member", "partner"]) assert.deepEqual(await w.sees(who), [], who);
   assert.equal((await w.share(w.ids.shared, "team")).status, 200);
@@ -134,7 +136,7 @@ test("asleep: nothing new is opened, closing still works, and a member is told n
   assert.deepEqual(await w.sees("member"), []);
 });
 
-test("an older Mac app, and two Macs that both say they have it, serve nobody but their owner", async () => {
+test("an older Mac app, and two computers that both say they have it, serve nobody but their owner", async () => {
   const older = localWorld();
   await older.connect("owner", { headers: { "x-device-server": "" } });
   assert.deepEqual(await said(older.app({ op: "list" }, "member")), { status: 503, error: "mac_old" });
@@ -146,7 +148,7 @@ test("an older Mac app, and two Macs that both say they have it, serve nobody bu
   assert.equal((await w.app({ op: "list" })).status, 200);
 });
 
-test("what was changed while the Mac was answering is not answered by the older settings", async () => {
+test("what was changed while the computer was answering is not answered by the older settings", async () => {
   const w = await born();
   await w.share(w.ids.shared, "team");
   const { people } = w.objectNamed("workspace:ws_local").relay;
@@ -175,7 +177,18 @@ test("after a move everybody keeps exactly what the cloud let them see", async (
   assert.equal((await w.share(w.id["hr/pay.md"], "team", [], "member")).status, 403);
 });
 
-test("removed while the Mac is answering, and a Mac that isn't the one it moved to", async () => {
+test("a member named on a note before the move keeps it, though their session brings no name", async () => {
+  const w = await moved(async ({ w: { raw } }) => {
+    const shared = await serveWrites(raw, "ws.write.sharing", { workspaceId, workspaceKind: "shared", path: "hr/pay.md", kind: "file", base: "private", grantees: [{ userId: "member", role: "view" }], resolved: [{ handle: "member", grantee: { kind: "user", id: "member" } }], actor: { role: "owner", userId: "owner", clientId: "context_console" } }, Date.now());
+    assert.equal((await shared.json()).ok, true);
+  });
+  assert.deepEqual(w.people.member.at(-1).grantedNames ?? [], []);
+  assert.deepEqual(await w.sees("member"), ["hr/pay.md", "projects/a.md", "projects/plans/b.md"]);
+  assert.equal((await w.app({ op: "save", id: w.id["hr/pay.md"], expected: 1, markdown: "x" }, "member")).status, 403);
+  assert.deepEqual(await w.sees("editor"), ["projects/a.md", "projects/plans/b.md"]);
+});
+
+test("removed while the computer is answering, and a computer that isn't the one it moved to", async () => {
   const w = await moved();
   let gone = null;
   w.config.onCommand = () => { gone ??= w.m.w.raw.members.remove("members", ["member"], Date.now() + 1); };
@@ -185,7 +198,7 @@ test("removed while the Mac is answering, and a Mac that isn't the one it moved 
   assert.equal((await w.app({ op: "list" }, "editor")).status, 503);
 });
 
-test("back in the cloud, its rules say what the owner shared and closed on the Mac", async () => {
+test("back in the cloud, its rules say what the owner shared and closed on the computer", async () => {
   const w = await moved();
   const { m } = w;
   assert.equal((await w.share(w.id.hr, "team")).status, 200);
@@ -215,7 +228,7 @@ test("a group the cloud's own list keeps by id alone can stay on it, and no othe
   assert.deepEqual(raw.macPeople.kept().map(({ id, people }) => [id, people.map((held) => held.id)]), [[plans, ["g1"]]]);
 });
 
-test("back in the cloud, what was shared and then moved out of reach on the Mac stays closed", async () => {
+test("back in the cloud, what was shared and then moved out of reach on the computer stays closed", async () => {
   const w = await moved();
   const { m } = w;
   // Shared by itself, then moved: the Mac says neither is where it was let in.

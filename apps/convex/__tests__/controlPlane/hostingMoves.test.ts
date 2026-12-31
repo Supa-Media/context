@@ -39,7 +39,7 @@ async function setup() {
 }
 const moved = { ok: true, name: "Example", slug: "move-example" };
 
-test("a workspace with notes moves to the Mac on one approval, its cloud copy closed and whole", async () => {
+test("a workspace with notes moves to the computer on one approval, its cloud copy closed and whole", async () => {
   const { t, workspaceId, ask, approve, toMac, row, opens } = await setup();
   expect(await ask({ hosting: "check", move: "mac", accessToken: ACCESS_A })).toMatchObject(moved);
   expect(await approve("mac")).toMatchObject(moved);
@@ -87,7 +87,7 @@ test("every sign-in is told where it lives, on each switch: the people's own obj
   expect(await told()).toEqual({ sent: 1, object: { rows: [], workspace: { slug: "move-example", kind: "shared" } }, row: undefined });
 });
 
-test("it comes back only from the Mac that holds it", async () => {
+test("it comes back only from the computer that holds it", async () => {
   const { t, approve, toMac, toCloud, row, opens } = await setup();
   await approve("mac");
   await toMac();
@@ -123,7 +123,7 @@ test("an approval goes one way, once, for five minutes, and never pairs an empty
   expect((await row()).localServerHash).toBeUndefined();
 });
 
-test("a switch the Mac heard refused never lands late, either way", async () => {
+test("a switch the computer heard refused never lands late, either way", async () => {
   const { approve, toMac, toCloud, row } = await setup();
   const retry = { approval: "00".repeat(32) };
   await approve("mac");
@@ -180,7 +180,7 @@ test.each(["home", "backfill", "website"] as const)("says why a workspace cannot
   }
 });
 
-describe("a workspace born on its Mac", () => {
+describe("a workspace born on its computer", () => {
   /** On the Mac, with nothing in Context Cloud but its name. `made` plays the jobs that make its storage, step by step. */
   async function born() {
     const at = await setup();
@@ -255,11 +255,11 @@ describe("a workspace born on its Mac", () => {
     expect(plan).toMatchObject({ freeManaged: true, status: "none" }); // Nothing was bought.
   });
 
-  test("a failure while it is made is said, leaves it on the Mac, and begins again only when the person does", async () => {
+  test("a failure while it is made is said, leaves it on the computer, and begins again only when the person does", async () => {
     const { room, jobs, plan, bind, status, home, opens, row } = await born();
     await room({ start: true });
     await plan({ managedProvisioning: "failed" });
-    expect(await room()).toMatchObject({ ok: false, message: expect.stringMatching(/stays on your Mac/) });
+    expect(await room()).toMatchObject({ ok: false, message: expect.stringMatching(/stays on your computer/) });
     expect(await jobs("provisionManagedStorage")).toBe(1);
     expect(await room({ start: true })).toMatchObject({ ready: false });
     expect(await jobs("provisionManagedStorage")).toBe(2);
@@ -334,10 +334,10 @@ test("bad shapes are refused before anything is read", async () => {
   ]) expect(await ask({ accessToken: ACCESS_A, ...body })).toBeNull();
 });
 
-test("while a Mac holds the notes only that Mac opens the storage behind them, and only its owner on the desktop app", async () => {
+test("while a computer holds the notes only that computer opens the storage behind them, and only its owner on the desktop app", async () => {
   const { t, alice, bob, aliceWs, workspaceId, approve, toMac, opens } = await setup();
   await addMember(t, workspaceId, bob, "editor");
-  await registerClient(t, "mcp_mac", { clientName: "Context on Test Mac", redirectUris: ["http://127.0.0.1/context-hook/callback"], softwareId: "lc.context.desktop", scope: "context:write context:private" });
+  await registerClient(t, "mcp_mac", { clientName: "Context on Test computer", redirectUris: ["http://127.0.0.1/context-hook/callback"], softwareId: "lc.context.desktop", scope: "context:write context:private" });
   const shell = async (userId: typeof alice, label: string) => {
     const accessToken = token(label);
     await seedConnectedClient(t, { workspaceId: userId === alice ? aliceWs : workspaceId, userId, clientId: "mcp_mac", accessToken, scopes: ["context:read", "context:write", "context:private"] });

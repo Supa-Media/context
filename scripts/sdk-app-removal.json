@@ -1,4 +1,5 @@
 {
+  "areas": [],
   "meetings": [
     "apps/convex/__tests__/meetingTranscribe/budgetAndPrivacy.test.ts",
     "apps/convex/functions/lib/fileOps/writing.ts",

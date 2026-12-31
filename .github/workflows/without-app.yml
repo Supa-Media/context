@@ -29,7 +29,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        app: [projects]
+        app: [areas, projects]
     steps:
       - uses: actions/checkout@v5
 
@@ -97,7 +97,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        app: [projects]
+        app: [areas, projects]
     steps:
       - uses: actions/checkout@v5
 
@@ -124,4 +124,4 @@ jobs:
         working-directory: apps/mcp/test
         run: >-
           node --test folderNotesRoute.test.mjs noteReadRoute.test.mjs moveWrites.test.mjs mailThreads.test.mjs appSearch.test.mjs
-          orientArea.test.mjs orientLatency.test.mjs checkInTimes.test.mjs botTeamRead.test.mjs objectAccessWrite.test.mjs
+          ${{ matrix.app != 'areas' && 'orientArea.test.mjs' || '' }} orientLatency.test.mjs checkInTimes.test.mjs botTeamRead.test.mjs objectAccessWrite.test.mjs

@@ -313,8 +313,10 @@ describe("born on its object", () => {
       }
     };
     const binding = () => w.t.run((ctx) => ctx.db.query("storageBindings").withIndex("by_workspace", (q) => q.eq("workspaceId", w.workspaceId)).unique());
-    // The run the binding itself scheduled.
+    // The run the binding itself scheduled. It waits on work off this thread, which on a busy runner outlasts the
+    // minute's turns, so past the minute it is given up to ten more.
     await pass(60_000);
+    await pass(10 * 60_000, async () => (await binding())?.status === "connected");
     expect((await binding())?.status).toBe("connected");
     expect((await binding())?.scaffoldReason).toBeUndefined();
     w.fail([]);

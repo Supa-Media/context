@@ -22,6 +22,7 @@ import {
   buildSummaryRequest,
   isStillRecording,
   needsAutomaticSummary,
+  needsTooShortLine,
   readSummaryOutput,
   renderSummary,
   replaceSummary,
@@ -103,7 +104,7 @@ export async function summarizeMeeting(request, { notes, begin, now }) {
   if (state === "not_meeting") return "skipped";
   if (!request.force && !needsAutomaticSummary(meeting.text)) {
     // A short meeting gets its one line once, without a model call.
-    if (state === "placeholder" && !isStillRecording(meeting.text) && transcriptWords(meeting.text) < MIN_TRANSCRIPT_WORDS) {
+    if (needsTooShortLine(meeting.text)) {
       const done = await writeSummary(notes, meeting, SUMMARY_TOO_SHORT, { force: false });
       return done === "written" ? "too_short" : done;
     }
@@ -118,7 +119,7 @@ export async function summarizeMeeting(request, { notes, begin, now }) {
   if (run.refused) {
     // Only a section with nothing of value in it learns about the wait; a
     // Redo over a real summary leaves that summary where it is.
-    if (run.refused === "waiting" && (state === "placeholder" || state === "failed")) {
+    if (run.refused === "waiting" && state !== "written" && state !== "waiting") {
       await writeSummary(notes, meeting, waitingSummary({ paying: run.paying === true }), { force: false });
     }
     return run.refused;
@@ -142,7 +143,7 @@ export async function summarizeMeeting(request, { notes, begin, now }) {
   if (!output) {
     await run.done({ failed: true });
     // A Redo that failed keeps what was there; an empty section says it failed.
-    if (state !== "written" && state !== "too_short") {
+    if (state !== "written") {
       await writeSummary(notes, meeting, SUMMARY_FAILED, { force: false });
     }
     return "failed";

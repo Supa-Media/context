@@ -29,6 +29,7 @@ test/texLedger.test.mjs
 test/texSessionCheck.test.mjs
 test/texState.test.mjs
 test/texStateSession.test.mjs
+test/chatConnection.test.mjs
 test/chatLedgerShared.test.mjs
 test/texModel.test.mjs
 test/texModelTryIt.test.mjs
@@ -410,7 +411,9 @@ test/fileCopyFolder.test.mjs
 test/sharingOp.test.mjs
 test/grantNews.test.mjs
 test/heldNames.test.mjs
+test/namedFormAnswers.test.mjs
 test/namedNoteEdits.test.mjs
 test/stepsKept.test.mjs
 test/areaCosts.workerd.test.mjs
 test/areaOwners.test.mjs
+test/appParts.test.mjs

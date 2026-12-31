@@ -36,12 +36,13 @@ import { toConvexError } from "./lib/filesFns/operationErrors";
 import { NO_BUCKET, servedNodesStore } from "./lib/nodes/manifestStore";
 import { servedStoreOrNotServed } from "./lib/nodes/treeGate";
 import { attachTreeListing } from "./lib/nodes/treeNames";
+import { fileAccessOf } from "./lib/filesFns/fileAccess";
 
 type Icons = Array<{ path: string; icon: string }>;
 
 async function clearanceFor(ctx: ActionCtx, workspaceId: Id<"workspaces">, minimum: "member" | "editor") {
   const actorUserId = await callerId(ctx);
-  const { scope, grantedNames } = await ctx.runQuery(internal.functions.files.authorizeFileAccess, {
+  const { scope, grantedNames } = await fileAccessOf(ctx, {
     actorUserId,
     workspaceId,
     minimum,

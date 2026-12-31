@@ -17,7 +17,7 @@ async function awake() {
   return world;
 }
 
-test("the owner's own app reads, writes and searches through the Mac", async () => {
+test("the owner's own app reads, writes and searches through the computer", async () => {
   const w = await awake();
   const made = (await said(w.app(NOTE))).body.result;
   assert.equal((await said(w.app({ op: "read", id: made.id }))).body.result.markdown, "the hidden words");
@@ -28,7 +28,7 @@ test("the owner's own app reads, writes and searches through the Mac", async () 
   assert.deepEqual(await said(w.app(save)), { status: 409, body: { error: "conflict" } });
 });
 
-test("the owner's whole Mac answers the owner's own connection alone", async () => {
+test("the owner's whole computer answers the owner's own connection alone", async () => {
   const w = await awake();
   await w.app(NOTE);
   const before = w.mac.asked.length;
@@ -44,7 +44,7 @@ test("the owner's whole Mac answers the owner's own connection alone", async () 
   assert.equal(w.mac.asked.length, before);
 });
 
-test("a chat, a bot's helper and a bounded run never reach the owner's Mac, whatever scopes they hold", () => {
+test("a chat, a bot's helper and a bounded run never reach the owner's computer, whatever scopes they hold", () => {
   const session = { actorUserId: "owner", actorClientId: "context_console", grantScopes: ["context:read", "context:write", "context:private"], workspaces: PEOPLE.owner };
   assert.deepEqual(ownIdentity(session, "ws_local"), { own: true, workspace: "ws_local", actor: "owner", person: "ws_owner" });
   const mine = session;
@@ -65,7 +65,7 @@ test("a chat, a bot's helper and a bounded run never reach the owner's Mac, what
   }
 });
 
-test("a workspace that is not on a Mac, and one not reached, are the same refusal", async () => {
+test("a workspace that is not on a computer, and one not reached, are the same refusal", async () => {
   const w = await awake();
   for (const workspaceId of ["ws_cloud", "ws_owner", "ws_elsewhere"]) {
     assert.deepEqual(await said(w.app(LIST, "owner", { workspaceId })), { status: 403, body: { error: "forbidden" } });
@@ -73,7 +73,7 @@ test("a workspace that is not on a Mac, and one not reached, are the same refusa
   assert.equal((await w.app(LIST, "owner", { workspaceId: "../x" })).status, 400);
 });
 
-test("only the desktop app, for an owner, on a live grant, may be the Mac", async () => {
+test("only the desktop app, for an owner, on a live grant, may be the computer", async () => {
   const w = localWorld();
   for (const [who, extra] of [
     ["member", {}], ["editor", {}], ["stranger", {}],
@@ -90,7 +90,7 @@ test("only the desktop app, for an owner, on a live grant, may be the Mac", asyn
   assert.equal((await w.connect("owner", { headers: { "x-device-access": "read" } })).status, 403);
 });
 
-test("a revoked grant stops the next request and closes the Mac's socket", async () => {
+test("a revoked grant stops the next request and closes the computer's socket", async () => {
   const w = await awake();
   w.config.live.clear();
   assert.deepEqual(await said(w.app(LIST)), asleep(NAME, true));
@@ -135,7 +135,7 @@ test("a file crosses in pieces, each inside one command, and only for the owner 
   }
 });
 
-test("commands that could destroy a note or say more than they mean are refused before the Mac", async () => {
+test("commands that could destroy a note or say more than they mean are refused before the computer", async () => {
   const w = await awake();
   for (const command of [
     { op: "delete", id: "a", expected: 1 }, { op: "reindex" }, { op: "restore", id: "a", expected: 1, revision: 1 }, null, "list", [],
@@ -146,7 +146,7 @@ test("commands that could destroy a note or say more than they mean are refused 
   assert.equal(w.mac.asked.length, 0);
 });
 
-test("a Mac that went to sleep is named at once, and nothing waits for it", async () => {
+test("a computer that went to sleep is named at once, and nothing waits for it", async () => {
   const w = await awake();
   w.config.time += 61_000;
   assert.deepEqual(await said(w.app(LIST)), asleep(NAME, true));
@@ -156,7 +156,7 @@ test("a Mac that went to sleep is named at once, and nothing waits for it", asyn
   assert.equal((await w.app(LIST)).status, 200);
 });
 
-test("a Mac that goes away mid-read is asleep; mid-change it says the change may have landed", async () => {
+test("a computer that goes away mid-read is asleep; mid-change it says the change may have landed", async () => {
   for (const [command, expected] of [[LIST, asleep(NAME, true)], [NOTE, { status: 504, body: { error: "mac_uncertain" } }]]) {
     const w = await awake();
     w.config.silent = true;
@@ -170,7 +170,7 @@ test("a Mac that goes away mid-read is asleep; mid-change it says the change may
   assert.deepEqual(await said(closed.app(NOTE)), { status: 504, body: { error: "mac_uncertain" } });
 });
 
-test("a newer Mac takes over, and one account's Mac never displaces another's", async () => {
+test("a newer computer takes over, and one account's computer never displaces another's", async () => {
   const w = await awake();
   await w.connect("partner", { headers: { "x-device-name": "Other" } });
   assert.equal(w.sockets()[0].readyState, 1);
@@ -179,7 +179,7 @@ test("a newer Mac takes over, and one account's Mac never displaces another's", 
   assert.equal((await w.app(LIST)).status, 200);
 });
 
-test("the relay keeps the Mac's name and nothing that passed through it, and logs nothing", async (t) => {
+test("the relay keeps the computer's name and nothing that passed through it, and logs nothing", async (t) => {
   const lines = [];
   for (const level of ["log", "info", "warn", "error"]) t.mock.method(console, level, (...words) => lines.push(words.join(" ")));
   const w = await awake();

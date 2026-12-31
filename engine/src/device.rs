@@ -352,7 +352,7 @@ impl Device {
             }
             let mut engine = Engine::open(&staging)?;
             if source.is_none() {
-                engine.execute(Role::Owner,Command::Create{kind:"note".into(),name:"Welcome.md".into(),parent:None,private:true,markdown:Some("# Welcome\n\nThis workspace is stored on this Mac. Back it up before removing the app’s data.".into())})?;
+                engine.execute(Role::Owner,Command::Create{kind:"note".into(),name:"Welcome.md".into(),parent:None,private:true,markdown:Some("# Welcome\n\nThis workspace is stored on this computer. Back it up before removing the app’s data.".into())})?;
             }
             drop(engine);
             fs::write(staging.join("name"), name)?;

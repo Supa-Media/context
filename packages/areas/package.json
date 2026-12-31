@@ -1,0 +1,14 @@
+{
+  "name": "@context/areas",
+  "version": "0.1.0",
+  "private": true,
+  "description": "What a workspace's areas are: who holds each one, its metric and its rules",
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/*.test.mjs"
+  },
+  "dependencies": {
+    "@context/sdk": "workspace:*",
+    "@context/shared": "workspace:*"
+  }
+}

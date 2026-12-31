@@ -45,6 +45,7 @@ import { normalizePath } from "./lib/fileOps";
 import { isSheetPath } from "@context/shared/src/fileKinds.cjs";
 import { callerId, resolveFileRole } from "./lib/filesFns/access";
 import { tryConsumeRateLimit } from "./lib/rateLimit";
+import { fileAccessOf } from "./lib/filesFns/fileAccess";
 
 const MAX_NAME = 60;
 const MAX_PER_SHEET = 20;
@@ -100,7 +101,7 @@ export const create = action({
     const userId = await callerId(ctx);
     const name = sourceName(args.name);
     const path = sheetPath(args.path);
-    const access = await ctx.runQuery(internal.functions.files.authorizeFileAccess, {
+    const access = await fileAccessOf(ctx, {
       actorUserId: userId,
       workspaceId: args.workspaceId,
       minimum: "editor",
@@ -245,7 +246,7 @@ export const appendThroughSource = internalAction({
 
     let access: { scope: "private" | "team"; grantedNames: string[]; actorName: string | null };
     try {
-      access = await ctx.runQuery(internal.functions.files.authorizeFileAccess, {
+      access = await fileAccessOf(ctx, {
         actorUserId: source.createdBy,
         workspaceId: source.workspaceId,
         minimum: "editor",

@@ -54,14 +54,15 @@ fn context(shell: &Shell) -> tauri::Result<Submenu<Wry>> {
         ..Default::default()
     };
     let menu = SubmenuBuilder::new(app, "Context");
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     let menu = if crate::device::keeps_any(shell) {
         // The window opens only what the account's list names. This reaches the rest.
         menu.item(&item(
             app,
             "save-kept",
-            "Save Notes Kept on This Mac…",
-            None,
+            "Save Notes Kept on This Computer…",
+            // On Linux this menu is hidden: its shortcut works there, and the tray has it too.
+            cfg!(target_os = "linux").then_some("CmdOrCtrl+Shift+S"),
         )?)
         .separator()
     } else {
@@ -121,7 +122,7 @@ fn windows(app: &AppHandle) -> tauri::Result<Submenu<Wry>> {
 
 fn chosen(shell: &Arc<Shell>, event: &MenuEvent) {
     match event.id().as_ref() {
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
         "save-kept" => crate::device::save_kept(shell),
         "update" => shell.updates.check(shell),
         "quit" => shell.quit(),

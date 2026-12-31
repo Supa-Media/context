@@ -12,7 +12,7 @@ import { locationInk } from "./workspaceInk";
 
 const places = [
   { id: "cloud", name: "Context Cloud", detail: "Open it from any device, any time." },
-  { id: "mac", name: "This Mac", detail: "Works offline. Other devices reach it while this Mac is awake." },
+  { id: "mac", name: "This computer", detail: "Works offline. Other devices reach it while it’s awake." },
 ] as const;
 
 const question = "Where should it live?";
@@ -78,7 +78,7 @@ export function WorkspaceLocation({ value, onChange, onContinue, onLeave, embedd
           <Button
             kind="primary"
             size="lg"
-            label={action ?? (local ? "Start on this Mac" : "Start in the cloud")}
+            label={action ?? (local ? "Start on this computer" : "Start in the cloud")}
             disabled={busy || continueDisabled}
             onPress={onContinue}
             testID="workspace-location-continue"

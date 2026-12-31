@@ -25,6 +25,8 @@ import { createHash } from "node:crypto";
 import { readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
+import { jobBlock } from "./lib/workflow-jobs.mjs";
+
 const hash = (text) => createHash("sha256").update(text).digest("hex");
 
 /** What a run's result is about, as three hashes: the words themselves are never written or printed. */
@@ -110,7 +112,7 @@ function selfTest() {
   };
   const ok = "The title, description and labels are the ones this run read.";
   const workflow = readFileSync(new URL("../.github/workflows/merge-check.yml", import.meta.url), "utf8");
-  const steps = workflow.slice(workflow.indexOf("\n    steps:\n")).split(/\n(?= {6}- )/).slice(1);
+  const steps = `${jobBlock(workflow, "merge-check")}\n`.replace(/\n+(?: *#.*\n)*$/, "").split(/\n(?= {6}- )/).slice(1);
   const at = (words) => steps.findIndex((text) => text.includes(words));
   const cases = [
     ["nothing changed", ends(pull) === ok],
@@ -128,7 +130,7 @@ function selfTest() {
     ["a merge group passes", step("--compare", "f", { EVENT_NAME: "merge_group" }).startsWith("A merge group")],
     ["an empty note fails", throws(() => step("--compare", "f", env, { run: () => JSON.stringify(pull), read: () => "{}" }))],
     ["no number fails", throws(() => step("--note", "f", { ...env, PR_NUMBER: "" }, { run: () => JSON.stringify(pull), write: () => {} }))],
-    ["merge-check.yml notes before any guard reads", at("--note") !== -1 && at("--note") < at("run: node scripts/check-hold-label.mjs") && at("--note") < at("run: pnpm check")],
+    ["merge-check.yml notes before any guard reads", at("--note") !== -1 && at("--note") < at("run: node scripts/check-hold-label.mjs") && at("--note") < at("--only words")],
     ["merge-check.yml compares in its last step, always there", at("--compare") === steps.length - 1 && !/\n {8}if:|continue-on-error/.test(steps.at(-1))],
   ];
   for (const [name, good] of cases) console.log(`${good ? "ok" : "not ok"} - ${name}`);

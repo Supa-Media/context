@@ -119,22 +119,12 @@ describe("which object a write lands in", () => {
     expect(targetsOf({ id: "x", op: "insert", table: "oauthGrants", doc: { userId: "u", clientId: "claude" } })).toEqual([{ kind: "person", userId: "u", table: "connections" }]);
     expect(targetsOf({ id: "x", op: "insert", table: "oauthGrants", doc: { userId: "u", clientId: "claude", texGroup: {} } })).toEqual([]);
     expect(targetsOf({ id: "x", op: "insert", table: "oauthGrants", doc: { userId: "u", clientId: "context_texts" } })).toEqual([]);
-    // A grant on a row gives its holders a name the person object keeps on their reach row (`rowNames`).
-    expect(targetsOf({ id: "x", op: "insert", table: "nodeAccess", doc: { granteeKind: "members", workspaceId: "w" } })).toEqual([
-      { kind: "holders", workspaceId: "w", groupId: null, table: "reach" },
-    ]);
-    expect(targetsOf({ id: "x", op: "insert", table: "nodeAccess", doc: { granteeKind: "user", granteeUserId: "u", workspaceId: "w" } })).toEqual([
-      { kind: "person", userId: "u", table: "sharedToMe" },
-      { kind: "person", userId: "u", table: "reach" },
-    ]);
-    expect(targetsOf({ id: "x", op: "insert", table: "nodeAccess", doc: { granteeKind: "group", granteeGroupId: "g", workspaceId: "w" } })).toEqual([
-      { kind: "workspace", workspaceId: "w", table: "grantFacts" },
-      { kind: "holders", workspaceId: "w", groupId: "g", table: "reach" },
-    ]);
-    expect(targetsOf({ id: "x", op: "insert", table: "nodeAccess", doc: { granteeKind: "email", granteeEmail: "a@example.invalid", workspaceId: "w" } })).toEqual([
-      { kind: "workspace", workspaceId: "w", table: "grantFacts" },
-      { kind: "recipient", recipientKind: "email", recipient: "a@example.invalid", table: "reach" },
-    ]);
+    // Who holds a grant on a row is the workspace object's to say, so no holder's reach is sent for one.
+    const grant = (doc: Record<string, unknown>) => targetsOf({ id: "x", op: "insert", table: "nodeAccess", doc: { ...doc, workspaceId: "w" } });
+    expect(grant({ granteeKind: "members" })).toEqual([]);
+    expect(grant({ granteeKind: "user", granteeUserId: "u" })).toEqual([{ kind: "person", userId: "u", table: "sharedToMe" }]);
+    expect(grant({ granteeKind: "group", granteeGroupId: "g" })).toEqual([{ kind: "workspace", workspaceId: "w", table: "grantFacts" }]);
+    expect(grant({ granteeKind: "email", granteeEmail: "a@example.invalid" })).toEqual([{ kind: "workspace", workspaceId: "w", table: "grantFacts" }]);
     const group = (op: "insert" | "before" | "after") => targetsOf({ id: "g", op, table: "workspaceGroups", doc: { workspaceId: "w" } }).map((target) => "table" in target && target.table);
     expect([group("insert"), group("before"), group("after")]).toEqual([["members"], ["members", "grantFacts"], ["members", "grantFacts"]]);
   });

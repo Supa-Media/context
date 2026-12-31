@@ -9,8 +9,8 @@ export interface MacAsleep {
 }
 
 export function macAsleepWords({ mac, seen }: MacAsleep, owner = true): string {
-  if (!owner) return "This workspace is on its owner's Mac, which is asleep or offline. It opens again when that Mac is on.";
+  if (!owner) return "This workspace is on its owner's computer, which is asleep or offline. It opens again when that computer is on.";
   return seen
-    ? `This workspace is on your Mac${mac === null ? "" : ` (${mac})`}, which is asleep or offline. Open the Mac to reach it.`
-    : "This workspace is on your Mac, which hasn't connected yet. Open the newest Context app on that Mac.";
+    ? `This workspace is on your computer${mac === null ? "" : ` (${mac})`}, which is asleep or offline. Open the computer to reach it.`
+    : "This workspace is on your computer, which hasn't connected yet. Open the newest Context app on that computer.";
 }

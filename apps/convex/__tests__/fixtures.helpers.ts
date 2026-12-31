@@ -260,20 +260,21 @@ export async function bindFakeStorage(
  * A job queued for later than `LATER_MS` from now is left alone: on real
  * timers no drain could reach it, and the one that motivated this (the tree's
  * parity re-check, half a minute after a write in flight made the first check
- * differ) is a staff alarm no test is about.
+ * differ) is a staff alarm no test is about. Nor is a job whose name has `except` in it, for a caller that runs those
+ * itself.
  */
 const LATER_MS = 10_000;
 // Rounds a drain may take: keyed workspaces chain more passes than path-keyed ones did (a write's
 // fact fill, a scan's next page), so a slow runner needs more than the 50 a bound used to allow.
 const DRAIN_ROUNDS = 500;
-export async function drainScheduled(t: TestConvex): Promise<void> {
+export async function drainScheduled(t: TestConvex, { except = null }: { except?: string | null } = {}): Promise<void> {
   for (let attempt = 0; attempt < DRAIN_ROUNDS; attempt += 1) {
     const jobs = await t.run((ctx) =>
       ctx.db.system.query("_scheduled_functions").collect(),
     );
     const outstanding = jobs.filter(
       (job) =>
-        (job.state.kind === "pending" && job.scheduledTime <= Date.now() + LATER_MS) ||
+        (job.state.kind === "pending" && job.scheduledTime <= Date.now() + LATER_MS && (except === null || !job.name.includes(except))) ||
         job.state.kind === "inProgress",
     );
     if (outstanding.length === 0) return;

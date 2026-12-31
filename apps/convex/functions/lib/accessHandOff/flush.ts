@@ -23,7 +23,7 @@ import { personalWorkspaceOf } from "../faces/people";
 import { resolveAddressedUser } from "../identities";
 import { accessHomeOf, type AccessScope } from "../accessObjects/home";
 import { workspacesNamingAddress } from "../accessObjects/grantFacts";
-import { accountsForEmail, confirmedEmailsOf } from "../signInEmails";
+import { confirmedEmailsOf } from "../signInEmails";
 import { AUTHORITY_TABLES, targetsOf, type AccessWrite, type ObjectTable } from "./record";
 
 export const WORKSPACE_SWITCHED = "workspace_switched";
@@ -44,19 +44,6 @@ async function personObject(
 /** The most holders one grant's change sends reach to: a workspace's members, or one group's. */
 export const HOLDERS_CAP = 500;
 
-/**
- * Who holds a name a grant gives by group or as every member: the group's members, or the workspace's. Past
- * `HOLDERS_CAP` the rest are said in the log, by count alone, and caught up by the next copy.
- */
-async function holdersOf(ctx: MutationCtx, workspaceId: Id<"workspaces">, groupId: Id<"workspaceGroups"> | null): Promise<Id<"users">[]> {
-  const rows =
-    groupId === null
-      ? await ctx.db.query("workspaceMembers").withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId)).take(HOLDERS_CAP + 1)
-      : await ctx.db.query("workspaceGroupMembers").withIndex("by_group", (q) => q.eq("groupId", groupId)).take(HOLDERS_CAP + 1);
-  if (rows.length > HOLDERS_CAP) console.log(JSON.stringify({ event: "access_reach_holders_capped", cap: HOLDERS_CAP }));
-  return rows.slice(0, HOLDERS_CAP).map((row) => row.userId);
-}
-
 /** The objects a mutation's writes changed, each with the tables that changed in it. */
 export async function objectsChanged(
   ctx: MutationCtx,
@@ -64,8 +51,6 @@ export async function objectsChanged(
 ): Promise<Map<Id<"workspaces">, Set<ObjectTable>>> {
   const changed = new Map<Id<"workspaces">, Set<ObjectTable>>();
   const persons = new Map<string, Id<"workspaces"> | null>();
-  // Read once a mutation, however many of its writes name the same members or group.
-  const holders = new Map<string, Id<"users">[]>();
   const add = (workspaceId: Id<"workspaces"> | null, table: ObjectTable) => {
     if (workspaceId === null) return;
     let tables = changed.get(workspaceId);
@@ -77,16 +62,7 @@ export async function objectsChanged(
       if (target.kind === "workspace") add(target.workspaceId, target.table);
       else if (target.kind === "person") add(await personObject(ctx, target.userId, persons), target.table);
       else if (target.kind === "address") {
-        const naming = await workspacesNamingAddress(ctx, target.email);
-        for (const workspaceId of naming) add(workspaceId, "grantFacts");
-        // An address two accounts hold is nobody's, so a write to one can change what it gives the other.
-        const holders = naming.length === 0 ? [] : new Set([target.userId, ...(await accountsForEmail(ctx, target.email))]);
-        for (const userId of holders) add(await personObject(ctx, userId, persons), "reach");
-      } else if (target.kind === "holders") {
-        const key = target.groupId ?? target.workspaceId;
-        let held = holders.get(key);
-        if (held === undefined) holders.set(key, (held = await holdersOf(ctx, target.workspaceId, target.groupId)));
-        for (const userId of held) add(await personObject(ctx, userId, persons), target.table);
+        for (const workspaceId of await workspacesNamingAddress(ctx, target.email)) add(workspaceId, "grantFacts");
       } else if (target.recipientKind === "name" || target.recipientKind === "email") {
         const userId = await resolveAddressedUser(ctx, { kind: target.recipientKind, value: target.recipient });
         if (userId !== null) add(await personObject(ctx, userId, persons), target.table);
@@ -99,7 +75,7 @@ export async function objectsChanged(
 /**
  * The outbox entries for `writes`, or a refusal, in the caller's transaction. `writeBehind` is a write made after the
  * object already took the change (the gateway's mirror, the copy); it is never refused and never pushed back to that
- * object. A write behind still sends `nodeAccess` holders their reach.
+ * object. A write behind still sends what a `nodeAccess` row changes in the copy tables.
  */
 export async function flushAccessWrites(
   ctx: MutationCtx,

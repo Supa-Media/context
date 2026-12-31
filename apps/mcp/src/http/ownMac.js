@@ -93,7 +93,7 @@ export async function askOwnMac(env, session, workspaceId, command) {
  */
 export class HostedOnMac extends StorageUnavailable {
   constructor(env, session, target) {
-    super("hosted on a Mac");
+    super("hosted on a computer");
     this.name = "HostedOnMac";
     this.target = target;
     this.run = (command) => askOwnMac(env, session, target.workspaceId, command);
@@ -102,29 +102,29 @@ export class HostedOnMac extends StorageUnavailable {
 }
 
 /** What a person may be told about a workspace on a Mac that this connection does not open. */
-export const onMacWords = (name) => `${name} is kept on a Mac, and this connection can't open it.`;
+export const onMacWords = (name) => `${name} is kept on a computer, and this connection can't open it.`;
 
 /** What to tell somebody when the Mac did not do it, in the words every door uses. */
 export function macWords(name, error, { mac = null, seen = true } = {}, role = "owner") {
-  const whose = role === "owner" ? "your Mac" : "its owner's Mac";
+  const whose = role === "owner" ? "your computer" : "its owner's computer";
   if (error === MAC_ASLEEP) {
-    if (role !== "owner") return `${name} is on its owner's Mac, which is asleep or offline. It opens again when that Mac is on.`;
+    if (role !== "owner") return `${name} is on its owner's computer, which is asleep or offline. It opens again when that computer is on.`;
     return seen
-      ? `${name} is on your Mac${mac ? ` (${mac})` : ""}, which is asleep or offline. Open the Mac to reach it.`
-      : `${name} is on your Mac, which hasn't connected from your account yet. Open the newest Context app on that Mac to reach it from here.`;
+      ? `${name} is on your computer${mac ? ` (${mac})` : ""}, which is asleep or offline. Open the computer to reach it.`
+      : `${name} is on your computer, which hasn't connected from your account yet. Open the newest Context app on that computer to reach it from here.`;
   }
   if (error === MAC_OLD) return `${name} is on ${whose}, and the Context app there is too old to open it for you. It works once that app is updated.`;
   if (error === MAC_UNCERTAIN) return `${name} is on ${whose}, and it stopped answering during this change. It may have been saved: read the note again before changing it.`;
-  if (error === "too_large") return `That is too large to send to ${whose} from here.${role === "owner" ? " Open Context on the Mac instead." : ""}`;
-  if (error === "busy") return `${role === "owner" ? "Your Mac" : "The owner's Mac"} is busy right now. Try again in a moment.`;
+  if (error === "too_large") return `That is too large to send to ${whose} from here.${role === "owner" ? " Open Context on the computer instead." : ""}`;
+  if (error === "busy") return `${role === "owner" ? "Your computer" : "The owner's computer"} is busy right now. Try again in a moment.`;
   return role === "owner"
-    ? `Your Mac couldn't do that for ${name}. Open Context on the Mac and try again.`
-    : `The owner's Mac couldn't do that for ${name}. Try again in a moment.`;
+    ? `Your computer couldn't do that for ${name}. Open Context on the computer and try again.`
+    : `The owner's computer couldn't do that for ${name}. Try again in a moment.`;
 }
 
 /** Why a connection whose own workspace has no store in the cloud was refused. */
 export function noStorageWords(session) {
   return hostedOnMac(session, session?.workspaceId)
-    ? `This workspace is kept on a Mac, not in Context's cloud. Connect to your own workspace and name this one as context: "@${session.workspaceSlug}".`
+    ? `This workspace is kept on a computer, not in Context's cloud. Connect to your own workspace and name this one as context: "@${session.workspaceSlug}".`
     : "This context has no reachable storage. Reconnect it from the dashboard.";
 }

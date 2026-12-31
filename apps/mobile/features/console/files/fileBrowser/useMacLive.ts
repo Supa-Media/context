@@ -27,7 +27,8 @@ import type { ListingsValues } from "./useListings";
 import { liveFolders } from "./useLiveTree";
 import type { OfflineQueueValues } from "./useOfflineQueue";
 
-/** Several changes in a row are one look, and windows that heard the same signal don't all ask at once. */
+/** The first change after a quiet moment is read at once. The ones close behind it are gathered into one look, and windows that heard them don't all ask at once. */
+export const QUIET_MS = 1_000;
 export const GATHER_MS = 300;
 export const SPREAD_MS = 400;
 /** How often to look with no signal to go by, and behind one, for what the Mac was changed by without the app. */
@@ -79,6 +80,7 @@ export function useMacLive(deps: MacLiveDeps): void {
     let timer: ReturnType<typeof setTimeout> | null = null;
     let wanted: "note" | "tree" | null = null;
     let running = false;
+    let looked = -Infinity;
     const current = () => live && latest.current.workspaceGenerationRef.current.epoch === epoch;
 
     // The open note last said to have left its name, so one that is gone is said to be once.
@@ -153,6 +155,7 @@ export function useMacLive(deps: MacLiveDeps): void {
         if (kind === "tree" && current()) await readFolders();
       } finally {
         running = false;
+        looked = Date.now();
         if (live && wanted !== null) timer ??= setTimeout(() => void run(), wait());
       }
     };
@@ -160,7 +163,7 @@ export function useMacLive(deps: MacLiveDeps): void {
       // Out of sight nothing is asked: coming back is a look of its own.
       if (!live || !visible.current) return;
       wanted = kind === "tree" || wanted === "tree" ? "tree" : "note";
-      if (!running) timer ??= setTimeout(() => void run(), wait());
+      if (!running) timer ??= setTimeout(() => void run(), Date.now() - looked > QUIET_MS ? 0 : wait());
     };
     return () => {
       live = false;

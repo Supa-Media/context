@@ -27,6 +27,7 @@ import { FileOpError } from "./lib/fileOps/errors";
 import { canSee, type Visibility } from "./lib/privacy";
 import { arrange } from "./lib/nodes/arrangeInObject";
 import { nodeAt } from "./lib/nodes/paths";
+import { fileAccessOf } from "./lib/filesFns/fileAccess";
 
 /** Rows one call may order: past any real level, a bound on the writes. */
 export const FOLDER_ORDER_MAX = 500;
@@ -90,7 +91,7 @@ export const set = action({
         throw new FileOpError("PATH_INVALID", "Each row must sit directly in the folder being ordered, once.");
       }
       const actorUserId = await callerId(ctx);
-      const { scope, grantedNames } = await ctx.runQuery(internal.functions.files.authorizeFileAccess, {
+      const { scope, grantedNames } = await fileAccessOf(ctx, {
         actorUserId,
         workspaceId: args.workspaceId,
         minimum: "editor",

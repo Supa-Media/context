@@ -22,7 +22,7 @@ import { CommentCardFixture } from "./CommentCardFixture";
 import { MailFrameFixture, MailPageFixture } from "./MailPageFixture";
 import { OrgAppFixture } from "./OrgAppFixture";
 import { OrgPageFixture } from "./OrgPageFixture";
-import { AreaMailFixture } from "./AreaMailFixture";
+import { AreaMailFixture } from "./areaPieces";
 import { BotsPageFixture } from "./BotsPageFixture";
 import { OfficeFixture } from "./OfficeFixture";
 import { BotPickerFixture } from "./BotPickerFixture";

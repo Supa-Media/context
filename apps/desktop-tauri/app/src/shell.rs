@@ -214,7 +214,7 @@ impl Shell {
 
     /// The grant changed: tell the page, the menu bar and the queue.
     pub fn connection_moved(self: &Arc<Self>) {
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
         crate::device::account_changed(self);
         let view = self.services().connection.view();
         self.emit(BridgeEvent::Connection(view));

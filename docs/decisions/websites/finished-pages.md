@@ -16,6 +16,15 @@ of text. The router now sends the page itself (`infra/router/src/finishedPage.ts
   before, and at once when the site's revision moves. A linked note, list or picture narrowed with no signal can be
   shown on one more visit; that visit makes the copy again, and a copy that could not be made again is not served
   twice. The one exception is as before: while the site's look cannot be read, the copy made under the same revision stays. HTML and pictures are kept under the copy's own name (a hash of it), so they go when it changes.
+- **The check is one round trip.** Asked through the ordinary read it took 1.4 to 3.4 s, on every visit after a quiet
+  five minutes. The router now asks for it with the revision, and `/site/revision` says `stands` when the note's tree row,
+  rules and front matter flags, all from the workspace's object, still publish the page. It is only ever a yes: anything
+  else, a slow answer included, is asked again through `/site/page`, which also records a restriction nobody reported.
+  A document asks it only on a site with a design of its own, so a page with the default look waits for nothing.
+- **The page's note is read in one call too.** The ordinary read asks about eight things in turn, about 2 s of a first
+  visit after a Publish. `siteNoteNow` asks the workspace's object for the words, the rules and the site's folder at once,
+  and the page is judged from those words by the same code. When it says nothing, the ordinary read answers. The call
+  writes nothing: a save cut off halfway is left for the ordinary read, which finishes it and backs it up.
 - **An open page takes itself down.** One small script, allowed by its hash, asks for the site's revision every 30
   seconds while the page is looked at, when its tab is shown and when Back restores it, and loads the page again when it
   moved. No other script runs.
@@ -26,7 +35,8 @@ of text. The router now sends the page itself (`infra/router/src/finishedPage.ts
 - **A page the app draws waits for nothing new.** `/site/revision` says from the site's rows whether its own design draws
   the page. A page that turns out to have a form is remembered as the app's for that revision.
 - **When in doubt, the app.** A page that isn't ready in six seconds, or can't be drawn, gets the app as before.
-- **Visits to these pages no longer reach the app's analytics.** Where somebody first came from is still noted on
+- **Visits to these pages no longer reach the app's analytics.** The router counts them, per site and page
+  ([site-visits](../observability/site-visits.md)). Where somebody first came from is still noted on
   context.lc, by the script the guides use.
 
 The first visit to a page after Publish, in each Cloudflare location, still waits for `/site/page`. An open page has the

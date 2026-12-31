@@ -10,6 +10,7 @@ import { internal } from "../_generated/api";
 import { action } from "../_generated/server";
 import { toConvexError } from "./lib/adminFns/errors";
 import { usageAnalytics } from "./lib/adminFns/usageAnalytics";
+import { hostedSites, visitsEnv } from "./lib/websites/siteVisits";
 import { usageAnalyticsValidator, type UsageAnalytics } from "./lib/adminFns/usageAnalyticsShape";
 
 /** The console offers 7, 30 and 90; anything else is held to that range. */
@@ -27,12 +28,17 @@ export const report = action({
     } catch (error) {
       throw toConvexError(error);
     }
-    return await usageAnalytics(
-      {
-        POSTHOG_PERSONAL_API_KEY: process.env.POSTHOG_PERSONAL_API_KEY,
-        POSTHOG_PROJECT_ID: process.env.POSTHOG_PROJECT_ID,
-      },
-      clampUsageDays(args.days),
-    );
+    const days = clampUsageDays(args.days);
+    const [figures, hosted] = await Promise.all([
+      usageAnalytics(
+        {
+          POSTHOG_PERSONAL_API_KEY: process.env.POSTHOG_PERSONAL_API_KEY,
+          POSTHOG_PROJECT_ID: process.env.POSTHOG_PROJECT_ID,
+        },
+        days,
+      ),
+      hostedSites(visitsEnv(), days),
+    ]);
+    return { ...figures, hosted };
   },
 });

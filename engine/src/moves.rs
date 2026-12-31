@@ -320,7 +320,7 @@ impl Device {
     /// workspace itself.
     pub fn moving(&self, id: &str) -> Result<Engine> {
         if self.reservation(id)?.join("data").try_exists()? {
-            return Err(Error::Conflict("already on this Mac".into()));
+            return Err(Error::Conflict("already on this computer".into()));
         }
         let path = self.arriving(id)?;
         crate::device::ensure_folder(&path)?;

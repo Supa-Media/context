@@ -21,6 +21,9 @@ import { addMember, asUser, captureError, createWorkspace, errorCode } from "../
 import { fixture, share, type Fixture } from "./fixtures.helpers";
 import { rowsAuthority } from "./memberEditRows.helpers";
 import { readNoteAs } from "../readNoteAs.helpers";
+import { answerRowNamesFrom } from "../rowNames.helpers";
+
+vi.mock("../../functions/lib/workspaceObjects/rowNames", async () => ({ rowNamesFromObject: (await import("../rowNames.helpers")).rowNamesFromRows }));
 
 // A fixture copies its bucket into the tree and every test writes through the real actions.
 vi.setConfig({ testTimeout: 60_000 });
@@ -30,6 +33,7 @@ const FOLDER = "1-projects";
 
 /** Rows mode is the source the grants are read from; the fixture starts in the file source. */
 async function rowsMode(f: Fixture): Promise<void> {
+  answerRowNamesFrom(f.t);
   await rowsAuthority(f.t, f.workspaceId);
 }
 

@@ -38,6 +38,7 @@
  * In a bot's box on the shared server it runs scripts/quick-check.mjs instead, unless `--full` is given.
  *
  *   pnpm check              (`pnpm precheck` is an alias)
+ *   node scripts/precheck.mjs --only <part>    one part of it, as merge-check.yml's jobs run it (scripts/precheck-parts.mjs)
  *   node scripts/precheck.mjs --self-test
  */
 import { execFileSync, spawn, spawnSync } from "node:child_process";
@@ -47,8 +48,10 @@ import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { changedFiles, skipsTypecheck } from "./precheck-tests.mjs";
 import { architectureCommand, assertArchitectureException, newLockfileOnly } from "./precheck-architecture.mjs";
+import { TYPECHECK_HEAP, assertCiDrift } from "./precheck-ci.mjs";
 import { assertChainedBaseFetchRefused } from "./precheck-fetch.mjs";
 import { assertCheckScriptsDrift, assertMergeCheckDrift } from "./precheck-merge-check.mjs";
+import { CODE_PARTS, envFor, guardsOf, partOf, runGuards as guardsAtOnce } from "./precheck-parts.mjs";
 import testWorkers from "./test-workers.cjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
@@ -63,7 +66,6 @@ const MERGE_CHECK = join(ROOT, ".github/workflows/merge-check.yml");
  * from `ci.yml`; this string is the same command from the repository root.
  */
 export const TYPECHECK = "pnpm --dir apps/mobile typecheck";
-export const TYPECHECK_HEAP = "--max-old-space-size=6144";
 /**
  * Whether the tests wait for the typecheck: a typecheck without its build info peaks at 4.4 GiB and the tests at about
  * 2 GiB beside it, which a machine under 10 GiB can't hold (a bot's box has 8; its threads were stopped, 2026-12-24).
@@ -168,56 +170,6 @@ export function isDirectRun(moduleUrl, argvPath) {
   }
 }
 
-function jobSource(yaml, name) {
-  const lines = yaml.split("\n");
-  const start = lines.findIndex((line) => line === `  ${name}:`);
-  if (start === -1) return null;
-  let end = lines.length;
-  for (let i = start + 1; i < lines.length; i++) {
-    if (/^  [A-Za-z0-9_-]+:$/.test(lines[i])) {
-      end = i;
-      break;
-    }
-  }
-  return lines.slice(start, end).join("\n");
-}
-
-function stepBlocks(job) {
-  const lines = job.split("\n");
-  const steps = [];
-  let current = null;
-  for (const line of lines) {
-    if (/^ {6}- /.test(line)) {
-      if (current) steps.push(current.join("\n"));
-      current = [line];
-    } else if (current) current.push(line);
-  }
-  if (current) steps.push(current.join("\n"));
-  return steps;
-}
-
-/**
- * `mobile-typecheck` still runs `pnpm typecheck` in `apps/mobile` with a 6 GB
- * heap, and the `ci` job still passes `architecture-check: true` to
- * supa-framework. The architecture command's argv is not in this repository.
- */
-export function assertCi(yaml) {
-  const job = jobSource(yaml, "mobile-typecheck");
-  if (!job) throw new Error("ci.yml has no mobile-typecheck job");
-  const step = stepBlocks(job).find((block) => {
-    const lines = block.split("\n").map((line) => line.trim());
-    return lines.includes("working-directory: apps/mobile") && lines.includes(`NODE_OPTIONS: ${TYPECHECK_HEAP}`) && lines.includes("run: pnpm typecheck");
-  });
-  if (!step) {
-    throw new Error("mobile-typecheck no longer runs pnpm typecheck in apps/mobile with --max-old-space-size=6144");
-  }
-  const ci = jobSource(yaml, "ci");
-  if (!ci || !ci.includes("uses: Supa-Media/supa-framework/.github/workflows/ci.yml@main")) {
-    throw new Error("ci.yml no longer calls Supa-Media/supa-framework/.github/workflows/ci.yml");
-  }
-  if (!/^ {6}architecture-check: true\s*$/m.test(ci)) throw new Error("ci.yml no longer sets architecture-check: true");
-}
-
 const REQUIRED = [
   "scripts/pr-follows.mjs",
   "scripts/public-privacy.test.mjs",
@@ -314,8 +266,8 @@ function selfTest() {
   assertChainedBaseFetchRefused(assertGuards, scriptsToRun);
   assertDirectInvocation();
   assertArchitectureException();
-  assertCiDrift();
-  assertMergeCheckDrift(readFileSync(MERGE_CHECK, "utf8"), readFileSync(GUARDS, "utf8"));
+  assertCiDrift(readFileSync(CI, "utf8"));
+  assertMergeCheckDrift(readFileSync(MERGE_CHECK, "utf8"), readFileSync(GUARDS, "utf8"), CODE_PARTS);
   assertCheckScriptsDrift(readFileSync(join(ROOT, "package.json"), "utf8"));
   if (outputLine("guards 1/2", "::error::no") !== "::error::no\n" || outputLine("tests", "a ::error:: b") !== "[tests] a ::error:: b\n") {
     throw new Error("a workflow command lost its place at the start of the line");
@@ -517,67 +469,6 @@ function assertDirectInvocation() {
   }
 }
 
-function assertCiDrift() {
-  const drifted = [
-    "jobs:",
-    "  mobile-typecheck:",
-    "    steps:",
-    "      - name: Typecheck the app",
-    "        working-directory: apps/web",
-    "        env:",
-    "          NODE_OPTIONS: --max-old-space-size=4096",
-    "        run: pnpm typecheck:watch",
-    "  ci:",
-    "    uses: Supa-Media/supa-framework/.github/workflows/ci.yml@main",
-    "    with:",
-    "      architecture-check: false",
-  ].join("\n");
-  let caught = false;
-  try {
-    assertCi(drifted);
-  } catch (error) {
-    caught = error instanceof Error && /mobile-typecheck|architecture-check/.test(error.message);
-  }
-  if (!caught) throw new Error("a drifted mobile-typecheck passed");
-  const architectureOff = [
-    "jobs:",
-    "  mobile-typecheck:",
-    "    steps:",
-    "      - name: Typecheck the app",
-    "        working-directory: apps/mobile",
-    "        env:",
-    "          NODE_OPTIONS: --max-old-space-size=6144",
-    "        run: pnpm typecheck",
-    "  ci:",
-    "    uses: Supa-Media/supa-framework/.github/workflows/ci.yml@main",
-    "    with:",
-    "      architecture-check: false",
-  ].join("\n");
-  caught = false;
-  try {
-    assertCi(architectureOff);
-  } catch (error) {
-    caught = error instanceof Error && /architecture-check/.test(error.message);
-  }
-  if (!caught) throw new Error("ci.yml with architecture-check turned off passed");
-  const sound = [
-    "jobs:",
-    "  mobile-typecheck:",
-    "    steps:",
-    "      - name: Typecheck the app",
-    "        working-directory: apps/mobile",
-    "        env:",
-    "          NODE_OPTIONS: --max-old-space-size=6144",
-    "        run: pnpm typecheck",
-    "  ci:",
-    "    uses: Supa-Media/supa-framework/.github/workflows/ci.yml@main",
-    "    with:",
-    "      architecture-check: true",
-  ].join("\n");
-  assertCi(sound);
-  assertCi(readFileSync(CI, "utf8"));
-}
-
 export function baseRef() {
   for (const ref of ["origin/main", "main"]) {
     try {
@@ -629,8 +520,11 @@ export function runShell(name, command, env) {
   });
 }
 
-async function runGuards(env) {
-  const scripts = scriptsToRun(readFileSync(GUARDS, "utf8"));
+async function runGuards(env, part) {
+  const workflow = readFileSync(GUARDS, "utf8");
+  const scripts = guardsOf(part, scriptsToRun(workflow), workflow);
+  // Alone on its machine, a part runs several at once and names every failure. Beside the typecheck and the tests, one at a time.
+  if (part !== undefined) return guardsAtOnce(scripts, env, runShell);
   for (let i = 0; i < scripts.length; i++) {
     const code = await runShell(`guards ${i + 1}/${scripts.length}`, scripts[i], env);
     if (code !== 0) return code;
@@ -638,7 +532,7 @@ async function runGuards(env) {
   return 0;
 }
 
-export const SDK_CHECK = "node --test scripts/sdk*.test.mjs packages/projects/tests/*.test.mjs && node scripts/sdk-guard.mjs";
+export const SDK_CHECK = "node --test scripts/sdk*.test.mjs packages/areas/tests/*.test.mjs packages/projects/tests/*.test.mjs && node scripts/sdk-guard.mjs";
 
 if (process.argv.includes("--self-test")) {
   try {
@@ -647,11 +541,13 @@ if (process.argv.includes("--self-test")) {
     console.error(error instanceof Error ? error.message : error);
     process.exit(1);
   }
-} else if (isDirectRun(import.meta.url, process.argv[1]) && testWorkers.boxedTestWorkers() !== undefined && !process.argv.includes("--full")) {
+} else if (isDirectRun(import.meta.url, process.argv[1]) && testWorkers.boxedTestWorkers() !== undefined && !process.argv.includes("--full") && !process.argv.includes("--only")) {
   // A bot's box on the shared server runs the one-minute check; GitHub runs this whole one on the pull request.
   console.log("precheck: a shared server, so this is the one-minute check (scripts/quick-check.mjs). `pnpm check --full` runs all of it here.");
   process.exitCode = spawnSync(process.execPath, [join(ROOT, "scripts/quick-check.mjs")], { cwd: ROOT, stdio: "inherit" }).status ?? 1;
 } else if (isDirectRun(import.meta.url, process.argv[1])) {
+  const part = partOf(process.argv);
+  const on = (...parts) => part === undefined || parts.includes(part);
   const ref = baseRef();
   if (!ref) {
     console.error("precheck: no origin/main or main to diff against.");
@@ -659,14 +555,9 @@ if (process.argv.includes("--self-test")) {
   }
   const base = execFileSync("git", ["merge-base", "HEAD", ref], { cwd: ROOT, encoding: "utf8" }).trim();
   const runnerTemp = process.env.RUNNER_TEMP || tmpdir();
-  const env = {
-    ...process.env,
-    BASE_SHA: base,
-    TEX_PR_BODY: description(),
-    RUNNER_TEMP: runnerTemp,
-  };
+  const env = envFor(part, { ...process.env, BASE_SHA: base, TEX_PR_BODY: on("words") ? description() : "", RUNNER_TEMP: runnerTemp });
   const installed = existsSync(join(ROOT, "node_modules/.bin/supa-architecture-check")) && existsSync(join(ROOT, "apps/mobile/node_modules"));
-  if (!installed) {
+  if (!installed && !["words", "guards"].includes(part)) {
     console.error("precheck: run pnpm install first (the typecheck and the architecture check need it).");
     process.exit(1);
   }
@@ -674,20 +565,21 @@ if (process.argv.includes("--self-test")) {
   const stamp = (name) => (code) => ({ name, code, ms: Date.now() - started });
   // The tests group runs the gateway, mobile and Convex test files this branch reaches (scripts/precheck-tests.mjs).
   // It starts beside the others, and its suites run one after another inside it.
-  const skipTypes = skipsTypecheck(changedFiles(ROOT, base));
-  if (skipTypes) console.log("precheck: no changed file reaches the app, so this bot machine skips the app typecheck. The merge check runs it.");
+  const skipTypes = !on("types") || skipsTypecheck(changedFiles(ROOT, base));
+  if (skipTypes && on("types")) console.log("precheck: no changed file reaches the app, so this bot machine skips the app typecheck. The merge check runs it.");
   const typed = skipTypes ? Promise.resolve(null) : runShell("typecheck", TYPECHECK, { ...env, NODE_OPTIONS: TYPECHECK_HEAP }).then(stamp("app typecheck"));
   if (testsWait() && !skipTypes) console.log("precheck: this machine is short on memory, so the tests start after the typecheck.");
-  const [sdk, guards, lint, typecheck, convex, architecture, tests] = await Promise.all([
-    runShell("sdk", SDK_CHECK, env).then(stamp("SDK parity")),
-    runGuards(env).then(stamp("fast guards")),
-    runShell("lint", "node scripts/precheck-lint.mjs", env).then(stamp("lint")),
+  const suite = part === undefined ? "" : ` --suite ${part}`;
+  const work = [
+    on("types") && runShell("sdk", SDK_CHECK, env).then(stamp("SDK parity")),
+    on("words", "guards") && runGuards(env, part).then(stamp("fast guards")),
+    on("types") && runShell("lint", "node scripts/precheck-lint.mjs", env).then(stamp("lint")),
     typed,
-    typed.then(() => runShell("convex", "node scripts/precheck-convex.mjs", env)).then(stamp("Convex typecheck")),
-    runShell("architecture", architectureCommand(ref, newLockfileOnly(ROOT, base)), env).then(stamp("architecture check")),
-    (testsWait() ? typed : Promise.resolve()).then(() => runShell("tests", "node scripts/precheck-tests.mjs", env)).then(stamp("reached tests")),
-  ]);
-  const groups = [sdk, guards, lint, typecheck, convex, architecture, tests].filter(Boolean);
+    on("types") && typed.then(() => runShell("convex", "node scripts/precheck-convex.mjs", env)).then(stamp("Convex typecheck")),
+    on("types") && runShell("architecture", architectureCommand(ref, newLockfileOnly(ROOT, base)), env).then(stamp("architecture check")),
+    on("gateway", "mobile", "convex") && (testsWait() ? typed : Promise.resolve()).then(() => runShell("tests", `node scripts/precheck-tests.mjs${suite}`, env)).then(stamp("reached tests")),
+  ];
+  const groups = (await Promise.all(work)).filter(Boolean);
   for (const group of groups) {
     console.log(`precheck: ${group.name} ${group.code === 0 ? "passed" : "failed"} in ${(group.ms / 1000).toFixed(1)}s`);
   }

@@ -25,7 +25,7 @@ import { forgetMirrorLists } from "./mirrorLists";
 import { forgetPageCache } from "../console/files/folderPage/pageCache";
 import { forgetNoteLedes } from "../console/home/noteLedes";
 import { forgetOrgDrafts } from "../console/orgApp/draft";
-import { forgetReadings } from "../console/files/folderPage/areas/keptReadings";
+import { forgetAreaReadings } from "../console/files/folderPage/areasHere";
 import { forgetTexPages } from "../tex/page/texPageMemory";
 import { forgetPageReturn, forgetPageReturnExcept, forgetPageReturnOf } from "../console/pageReturnMemory";
 import { forgetPageScrolls } from "../console/panes/browsePane/pageScroll";
@@ -275,7 +275,7 @@ function forgetInMemory(): void {
   forgetNoteLedes();
   forgetTexPages();
   forgetOrgDrafts();
-  forgetReadings();
+  forgetAreaReadings?.();
   // What Notes and Mail remember of where somebody was: drafts, last Mail place, scroll offsets (SUPA-527).
   forgetPageReturn();
   forgetPageScrolls();
@@ -445,7 +445,7 @@ async function clearContext(workspaceId: string): Promise<ForgetResult> {
     forgetNoteLedes();
     forgetTexPages();
     forgetOrgDrafts(workspaceId);
-    forgetReadings(workspaceId);
+    forgetAreaReadings?.(workspaceId);
     forgetServerTree(workspaceId);
     forgetSavedMailOf(workspaceId);
     // And what Notes and Mail remembered of this workspace before it was left (SUPA-527).

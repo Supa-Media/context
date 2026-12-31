@@ -7,9 +7,11 @@
 // Without this Windows opens a black console window behind the app.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+mod awake;
 mod calendar;
 mod connect;
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 mod device;
 mod dialogs;
 mod flags;
@@ -122,7 +124,7 @@ fn main() -> ExitCode {
         ])
         .setup(move |app| {
             let shell = Shell::start(app.handle(), flags, moved)?;
-            #[cfg(target_os = "macos")]
+            #[cfg(any(target_os = "macos", target_os = "linux"))]
             device::install(&shell);
             only.listen(shell);
             Ok(())

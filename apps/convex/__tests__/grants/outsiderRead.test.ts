@@ -280,9 +280,6 @@ describe("a member is not an outsider", () => {
 
     const grants = await w.t.run((ctx) => outsiderGrantsFor(ctx as unknown as QueryCtx, w.bob));
     expect(grants).toEqual([]);
-    // The member keeps the grant through grantedNamesFor, which is unchanged.
-    const names = await w.t.run((ctx) => grantedNamesFor(ctx as unknown as QueryCtx, w.ws, w.bob));
-    expect(names).toContain(`#${await noteIdOf(w, PLAN)}`);
     await expectRefused(readByNoteId(w, w.bob, await noteIdOf(w, PLAN)));
   });
 });

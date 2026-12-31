@@ -34,9 +34,16 @@ const REFUSED =
   "only this workspace's owners and editors can see a website's status or publish it, from a connection that can write. Ask an owner or editor to do it.";
 
 /** One width's measurements, as lines an agent can act on. */
-function describeShot(shot) {
+function describeShot(shot, section) {
   const m = shot.measurements;
-  const lines = [`${shot.size} (${shot.width}px wide, ${shot.height}px shown${shot.truncated ? ", cut short" : ""}):`];
+  const lines = [`${shot.size} (${shot.width}px wide, ${shot.height}px shown${section === undefined ? "" : `, from "${section}" down`}${shot.truncated ? ", cut short" : ""}):`];
+  // A picture that stops above what was changed was read as the change being there (2026-12-31).
+  if (shot.truncated) {
+    lines.push(
+      `- this picture stops before the end of the page${shot.below > 0 ? ` (${shot.below}px are below it)` : ""}. If what you changed is not in it, you have not seen it: ` +
+        "take another screenshot with section set to that part's heading before you say how it looks",
+    );
+  }
   lines.push(
     m.overflowX > 0
       ? `- sideways scroll: content is ${m.overflowX}px wider than the screen${m.wide.length ? ` (widest: ${m.wide.map((w) => `${w.element} +${w.by}px`).join(", ")})` : ""}`
@@ -55,12 +62,12 @@ function describeShot(shot) {
   return lines.join("\n");
 }
 
-async function photograph(store, target, sizes) {
+async function photograph(store, target, sizes, section) {
   if (target.url === null) return toolError(target.message ?? REFUSED);
-  const result = await store.shootSite({ url: target.url, sizes });
+  const result = await store.shootSite({ url: target.url, sizes, ...(section === undefined ? {} : { section }) });
   if (result.error) return toolError(`no screenshot: ${result.error}. Try again, or run a site check, which needs no browser`);
   const header = `${target.url} (published revision ${target.revision ?? "?"}), as a signed-out visitor sees it:`;
-  const text = [header, ...result.shots.map(describeShot), ...result.failures.map((f) => `${f.size}: failed: ${f.reason}`)];
+  const text = [header, ...result.shots.map((shot) => describeShot(shot, section)), ...result.failures.map((f) => `${f.size}: failed: ${f.reason}`)];
   return {
     content: [
       { type: "text", text: text.join("\n\n") },
@@ -78,7 +85,7 @@ export async function toolSiteAction(store, args, access = null) {
   const request = args.site;
   if (!request || typeof request !== "object" || !ACTIONS.has(request.action)) {
     return toolError(
-      'site must be { action: "status" }, { action: "check", inspect? }, { action: "publish", draft? }, { action: "screenshot", page?, sizes? }, { action: "history", revision?, inspect? } or { action: "domain", hostname? }',
+      'site must be { action: "status" }, { action: "check", inspect? }, { action: "publish", draft? }, { action: "screenshot", page?, sizes?, section? }, { action: "history", revision?, inspect? } or { action: "domain", hostname? }',
     );
   }
   if (args.content !== undefined || args.comment !== undefined || args.images !== undefined) {
@@ -118,6 +125,12 @@ export async function toolSiteAction(store, args, access = null) {
       !request.sizes.every((size) => SIZES.includes(size)))
   ) {
     return toolError('sizes goes with action "screenshot" and lists phone, tablet and/or desktop; pass those names, or leave sizes out');
+  }
+  if (
+    request.section !== undefined &&
+    (request.action !== "screenshot" || typeof request.section !== "string" || request.section.trim() === "" || request.section.length > 200)
+  ) {
+    return toolError('section goes with action "screenshot" and is a heading on the page, e.g. "Photos", to start the picture there; pass one, or leave section out');
   }
   if (
     request.hostname !== undefined &&
@@ -169,7 +182,7 @@ export async function toolSiteAction(store, args, access = null) {
     throw error;
   }
   if (answer === null) return toolError(REFUSED);
-  if (request.action === "screenshot") return await photograph(store, answer, request.sizes ?? SIZES);
+  if (request.action === "screenshot") return await photograph(store, answer, request.sizes ?? SIZES, request.section?.trim());
   if (request.action === "check") return describeCheck(answer);
   if (request.action === "history") return describeHistory(answer);
   if (request.action === "domain") return describeDomain(answer);
@@ -205,6 +218,11 @@ function describeStatus(site) {
   if (problems.length > 0) {
     lines.push(`problems that stop Publish (${problems.length}):`);
     for (const entry of problems) lines.push(`- ${entry.path}: ${entry.problems.join(" ")}`);
+  }
+  if (site.visits) {
+    const { week, month, pages } = site.visits;
+    const top = pages.slice(0, 5).map((entry) => `${entry.address} ${entry.month}`).join(", ");
+    lines.push(`visits (page openings, some bots included, counted since Dec 31, 2026): ${week} in the last 7 days, ${month} in the last 30${top ? `; most opened in 30 days: ${top}` : ""}.`);
   }
   lines.push(`pages: ${live.length} published when you publish, ${drafts.length} drafts.`);
   lines.push(...describeSiteMap(site.pages));

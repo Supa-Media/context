@@ -172,8 +172,8 @@ jobs:
           node scripts/mcp-entry-check.mjs --self-test
           node scripts/mcp-entry-check.mjs
 
-      - name: The Projects app keeps its own rules
-        run: node --test packages/projects/tests/*.test.mjs
+      - name: The Areas and Projects apps keep their own rules
+        run: node --test packages/areas/tests/*.test.mjs packages/projects/tests/*.test.mjs
 
       # The mirror of the check above: the gateway imports none of the desktop
       # bridge, and the control plane imports plenty of the gateway — so its
@@ -488,7 +488,7 @@ jobs:
       # the other leans on it (docs/decisions/app-and-console/app-removal.md).
       - name: The SDK checks pass
         if: ${{ !cancelled() }}
-        run: node --test scripts/sdk*.test.mjs packages/projects/tests/*.test.mjs && node scripts/sdk-guard.mjs
+        run: node --test scripts/sdk*.test.mjs packages/areas/tests/*.test.mjs packages/projects/tests/*.test.mjs && node scripts/sdk-guard.mjs
 
   # The Convex deploy's own `tsc` reads gateway JSDoc through fileOps.ts; the package
   # `tsc` does not, so a stranded `@param` block once passed PR CI and broke staging.

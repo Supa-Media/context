@@ -28,6 +28,7 @@ import { scanWebsiteRoutes } from "./routes";
 import { siteCheckFor, type SiteCheck } from "./siteCheck";
 import { siteHistoryFor, type SiteHistory } from "./siteHistory";
 import { agentDomainValidator, type AgentDomain } from "./agentDomain";
+import { siteVisits, visitsEnv, type SiteVisits } from "./siteVisits";
 import { turnSiteOnForForm, type SiteOnAnswer } from "./agentSiteOn";
 
 type Snapshot = Awaited<ReturnType<typeof scanWebsiteRoutes>>;
@@ -309,7 +310,7 @@ export async function siteStatusFor(
 
 export type GatewaySiteAnswer =
   | null
-  | (SiteStatus & { action: "status" })
+  | (SiteStatus & { action: "status"; visits: SiteVisits | null })
   | (SiteCheck & { action: "check" })
   | (SiteHistory & { action: "history" })
   | (AgentDomain & { action: "domain"; settingsUrl: string | null })
@@ -364,8 +365,9 @@ export async function gatewaySiteHandler(
     return { action: "domain", ...domain, settingsUrl: facts === null ? null : siteAppLinks(facts.handle).settings };
   }
   if (args.action === "status") {
-    const status = await siteStatusFor(ctx, cleared.workspaceId);
-    return status === null ? null : { action: "status", ...status };
+    // Asked after the clearance, and for this workspace alone.
+    const [status, visits] = await Promise.all([siteStatusFor(ctx, cleared.workspaceId), siteVisits(visitsEnv(), cleared.workspaceId)]);
+    return status === null ? null : { action: "status", ...status, visits: status.enabled ? visits : null };
   }
   if (args.action === "screenshot") {
     const target = await ctx.runMutation(internal.functions.websites.siteShotTarget, {
@@ -529,6 +531,11 @@ export const gatewaySiteValidator = v.union(
       }),
     ),
     removed: v.array(v.object({ path: v.string(), address: nullableString })),
+    /** `null` when nobody can say, which is not the same as nobody came. */
+    visits: v.union(
+      v.null(),
+      v.object({ week: v.number(), month: v.number(), pages: v.array(v.object({ address: v.string(), week: v.number(), month: v.number() })) }),
+    ),
   }),
   v.object({
     action: v.literal("publish"),

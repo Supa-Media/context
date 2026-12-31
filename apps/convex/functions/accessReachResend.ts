@@ -1,9 +1,8 @@
 /**
- * Send every person's `reach` to their object again (2026-11-02): each reach row now carries `rowNames`, the names a
- * grant on a row gives (`lib/accessObjects/expected.ts` `rowNamesOf`). A person whose access is decided in their
- * object is never copied into by the backfill (`accessObjects.ts` skips `object`), and reach is sent only when one of
- * its sources changes, so rows copied before the change hold no names until this runs. It queues the same outbox entry
- * a change would (`lib/accessHandOff/flush.ts`), so the push reads reach as Convex holds it then and writes it whole.
+ * Send every person's `reach` to their object again. A person whose access is decided in their object is never copied
+ * into by the backfill (`accessObjects.ts` skips `object`), and reach is sent only when one of its sources changes, so
+ * rows copied before a field was added hold it only once this runs. It queues the same outbox entry a change would
+ * (`lib/accessHandOff/flush.ts`), so the push reads reach as Convex holds it then and writes it whole.
  * One on its owner's Mac tells its object so too, since the reach rows that object writes carry it (2026-12-31).
  * With `members`, only the members in a group are sent again (2026-12-31): each member row now carries `groupIds`, and
  * where members are decided in the object a row is sent only when the person joins something. Until then a row without

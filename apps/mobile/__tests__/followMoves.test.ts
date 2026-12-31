@@ -103,7 +103,7 @@ describe("following the open note", () => {
     h.unmount();
   });
 
-  test("on a Mac, words not saved yet stay put when the note was changed as well as moved, and go along when it wasn't", async () => {
+  test("on a computer, words not saved yet stay put when the note was changed as well as moved, and go along when it wasn't", async () => {
     const h = harness(async () => ({ path: "b/note.md", text: "theirs" }));
     h.options.device = () => {};
     h.rerender();

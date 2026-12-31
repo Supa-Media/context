@@ -12,7 +12,7 @@ import { internal } from "../../../_generated/api";
 import type { Id } from "../../../_generated/dataModel";
 import type { ActionCtx } from "../../../_generated/server";
 import type { Clearance } from "../clearance";
-import { publishedNotes, visibleSiteNotes } from "./siteNotes";
+import { publishedNoteNow, publishedNotes, visibleSiteNotes } from "./siteNotes";
 
 type ReadNote = {
   path: string;
@@ -82,6 +82,17 @@ export async function treeRows(
     }
   }
   return rows;
+}
+
+/**
+ * Whether the live note still publishes to anyone: it is there, the publication clearance sees it, it is not encrypted,
+ * and no `draft` or `audience` line holds it back. `false` also when nobody can say, or not within `limitMs`: a visitor
+ * waits on this.
+ */
+export async function noteStillPublishes(ctx: ActionCtx, workspaceId: Id<"workspaces">, path: string, limitMs: number): Promise<boolean> {
+  const row = await publishedNoteNow(ctx, workspaceId, path, limitMs);
+  const facts = row === null || row.sealed ? null : factsOf(row.props);
+  return facts !== null && !facts.site.draft && !facts.site.restricts;
 }
 
 /**

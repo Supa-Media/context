@@ -55,7 +55,7 @@ pub fn report(shell: &Arc<Shell>) {
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
         let page = ask_the_page(&shell).await;
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
         if load && std::env::var_os("CONTEXT_SMOKE_DEVICE").is_some() && !device_check(&shell) {
             end(1, "the packaged device workspace failed its write check");
         }
@@ -163,8 +163,8 @@ fn judge(shell: &Arc<Shell>, load: bool, page: &Value) {
     );
 }
 
-/// The signed app can make, write and read a workspace on this Mac. In a fresh, synthetic profile only.
-#[cfg(target_os = "macos")]
+/// The signed app can make, write and read a workspace on this computer. In a fresh, synthetic profile only.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 fn device_check(shell: &Shell) -> bool {
     use serde_json::json;
     let root = shell.data_dir.join("device-workspaces");

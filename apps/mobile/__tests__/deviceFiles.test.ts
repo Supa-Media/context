@@ -26,7 +26,7 @@ const codeOf = async (run: Promise<unknown>) => {
 const names = async (path: string) => (await files.listFiles({ path })).entries.map((entry) => entry.name).sort();
 const put = (path: string, text: string) => files.writeNote({ path, text });
 
-describe("notes on this Mac", () => {
+describe("notes on this computer", () => {
   test("a note is made in folders that did not exist, listed, read and saved again", async () => {
     const made = await put("projects/site/plan.md", "# Plan\n");
     expect(await names("")).toEqual(["projects"]);
@@ -120,7 +120,7 @@ describe("notes on this Mac", () => {
     expect((await files.notePathsAction({ withSheets: true })).paths.sort()).toEqual(["a.md", "b.csv"]);
   });
 
-  test("a Mac that can't answer is a failure to try again, never a refusal of the words", async () => {
+  test("a computer that can't answer is a failure to try again, never a refusal of the words", async () => {
     mac.refuseWith(403);
     expect(await codeOf(put("a.md", "words"))).toBe("STORAGE_FAILED");
     const dead = deviceFiles("w1", async () => { throw new Error("gone"); });
@@ -128,7 +128,7 @@ describe("notes on this Mac", () => {
   });
 });
 
-test("what the Mac can't do yet says so, and asks nobody", async () => {
+test("what the computer can't do yet says so, and asks nobody", async () => {
   const actions = deviceActions("w1", mac.localNotes, () => undefined);
   await expect(actions.submitFormAction({} as never)).rejects.toMatchObject({ data: { message: NOT_ON_THIS_MAC } });
   expect(mac.asked).toEqual([]);

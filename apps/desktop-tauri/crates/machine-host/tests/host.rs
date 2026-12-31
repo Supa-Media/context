@@ -47,6 +47,8 @@ impl Drop for Hold {
     }
 }
 
+impl context_machine_host::Hold for Hold {}
+
 impl Computer for Fake {
     fn name(&self) -> String {
         "Ada's MacBook Pro".into()
@@ -54,7 +56,7 @@ impl Computer for Fake {
     fn on_mains(&self) -> bool {
         self.on_mains.load(SeqCst)
     }
-    fn hold_awake(&self) -> Option<Box<dyn Send>> {
+    fn hold_awake(&self) -> Option<Box<dyn context_machine_host::Hold>> {
         self.holds.fetch_add(1, SeqCst);
         Some(Box::new(Hold(self.holds.clone())))
     }

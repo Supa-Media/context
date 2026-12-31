@@ -19,7 +19,7 @@ jest.mock("../features/console/files/fileBrowser/objectTree", () => ({
 import { macHead } from "@context/shared/src/treeFrames.cjs";
 import { editorReducer, emptyEditor, type EditorState } from "../features/console/files/editor";
 import { holdOpenNote, timesReplaced } from "../features/console/files/openEdits";
-import { GATHER_MS, LOOK_BEHIND_MS, LOOK_MS, useMacLive } from "../features/console/files/fileBrowser/useMacLive";
+import { GATHER_MS, LOOK_BEHIND_MS, LOOK_MS, QUIET_MS, SPREAD_MS, useMacLive } from "../features/console/files/fileBrowser/useMacLive";
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 // jsdom has none; only the gateway makes a signal.
 Object.defineProperty(globalThis.crypto, "randomUUID", { value: () => `${Math.random().toString(16).slice(2, 10).padEnd(8, "0")}-0000-4000-8000-000000000000`, configurable: true });
@@ -79,6 +79,20 @@ test("a signal brings the open note's new words, and a list only when the list c
   // Said before the list lands without it, so its tab is held when the tab strip looks.
   expect(w.gone).toEqual([["a.md"]]);
   expect(w.order.slice(-2)).toEqual(["gone", "landed"]);
+});
+
+test("the first change after a quiet moment is read at once, and those close behind it in one look", async () => {
+  const w = open();
+  await pass(GATHER_MS + QUIET_MS);
+  w.readNote.mockClear();
+  await signal("note");
+  await pass(0);
+  expect(w.readNote).toHaveBeenCalledTimes(1);
+  for (let i = 0; i < 5; i += 1) await signal("note");
+  await pass(0);
+  expect(w.readNote).toHaveBeenCalledTimes(1);
+  await pass(GATHER_MS + SPREAD_MS);
+  expect(w.readNote).toHaveBeenCalledTimes(2);
 });
 
 test("words being typed are never replaced, whether typed before the look or during it", async () => {
@@ -166,7 +180,7 @@ test("an answer older than a save made meanwhile is dropped", async () => {
   expect(w.editor.current).toMatchObject({ draft: "three", etag: "n-3" });
 });
 
-test("a Mac that is asleep changes nothing on screen; a folder that is gone goes", async () => {
+test("a computer that is asleep changes nothing on screen; a folder that is gone goes", async () => {
   const w = open();
   await pass(GATHER_MS);
   w.readNote.mockRejectedValue(new ConvexError({ code: "MAC_ASLEEP", message: "asleep" }));

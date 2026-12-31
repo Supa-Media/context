@@ -280,7 +280,7 @@ test("a world person holds a check-in's and a routine's grant, each answered as 
     assert.equal(answer.body.result.structuredContent.session.actorClientId, clientId);
     assert.equal(answer.body.result.structuredContent.session.workspaceId, `${worldPrefix(WORLD)}maya`);
   }
-  // A group chat's grant stays the control plane's, which a world does not have.
+  // A group chat's grant is minted by the control plane, which a world does not have.
   const group = plan();
   group.people[0] = { ...group.people[0], grants: [{ clientId: "context_texts_group" }] };
   assert.equal((await d.door(group)).status, 400);
@@ -290,7 +290,7 @@ test("a person object holds the grant of one of Tex's scheduled turns, answers i
   const people = personRows(durableSqlite().sql);
   people.pin("u_p");
   people.setHome("object");
-  people.put("reach", [{ workspaceId: "ws_p", slug: "pat", kind: "personal", role: "owner", groups: [], rowNames: ["#0190aaaa-0000-7000-8000-00000000000a"], at: 1 }]);
+  people.put("reach", [{ workspaceId: "ws_p", slug: "pat", kind: "personal", role: "owner", groups: [], at: 1 }]);
   const row = (clientId, hash) => ({ grantId: `g_${clientId}`, clientId, clientName: clientId, workspaceId: "ws_p", scopes: ["context:read"], tokenHash: hash.repeat(64), refreshHash: "f".repeat(64), expiresAt: Date.now() + 60_000, status: "active", at: 1 });
   ["context_heartbeat", "context_routines", "context_dreams", "context_housekeeping"].forEach((clientId, at) => {
     const hash = "abcd"[at];
@@ -303,7 +303,8 @@ test("a person object holds the grant of one of Tex's scheduled turns, answers i
     assert.deepEqual(people.ended([`g_${clientId}`], Date.now() + 120_000).ended, [`g_${clientId}`]);
     assert.equal(sessionFor(people, hash.repeat(64), Date.now() + 120_000), null);
   });
-  for (const clientId of ["context_texts", "context_texts_group"]) assert.throws(() => people.put("connections", [row(clientId, "e")]), /stays with the control plane/, clientId);
+  assert.throws(() => people.put("connections", [row("context_texts", "e")]), /stays with the control plane/);
+  assert.throws(() => people.put("connections", [row("context_texts_group", "e")]), /keyed by its token/);
 });
 
 test("a note Tex writes in its own store (a reminder under tex/routines/) is in changes, beside the person's notes", async () => {

@@ -396,7 +396,9 @@ fn a_copy_kept_for_the_owner_has_the_files_too_and_says_when_one_is_damaged() {
     }
     let copied = device.copy_kept(out.path()).unwrap();
     assert_eq!((copied.notes, copied.files, copied.unread), (1, 2, 0));
-    let dest = out.path().join("Context notes from this Mac/Field notes");
+    let dest = out
+        .path()
+        .join("Context notes from this computer/Field notes");
     assert_eq!(fs::read(dest.join("a.pdf")).unwrap(), b"%PDF");
     assert_eq!(
         fs::read(dest.join("Attachments").join(PASTED)).unwrap(),

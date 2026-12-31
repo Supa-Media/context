@@ -65,7 +65,7 @@ function Progress({ handle, state, move, onKeepWriting }: { handle: string; stat
       <SettingsGroup title="Progress">
         {moveSteps(state).map(({ key, ...step }) => <SettingsRow key={key} {...step} testID={`hosting-step-${key}`} />)}
       </SettingsGroup>
-      <RowNote>{`${handle} stays ${state.to === "mac" ? "in the cloud" : "on this Mac"} until every note is checked.`}</RowNote>
+      <RowNote>{`${handle} stays ${state.to === "mac" ? "in the cloud" : "on this computer"} until every note is checked.`}</RowNote>
       <HostingFoot>
         {onKeepWriting === undefined ? null : <FlowButton kind="primary" label="Keep writing" onPress={onKeepWriting} testID="hosting-keep-writing" />}
         {switching ? null : <WayOut label={state.stopping ? "Stopping…" : "Cancel move"} disabled={state.stopping === true} onPress={move.cancel} testID="hosting-move-cancel" />}
@@ -76,7 +76,7 @@ function Progress({ handle, state, move, onKeepWriting }: { handle: string; stat
 
 function Stopped({ handle, state, move }: { handle: string; state: Failed; move: HostingMove }) {
   const { shown, more } = failedItems(state.items);
-  const stays = state.to === "mac" ? "in the cloud" : "on this Mac";
+  const stays = state.to === "mac" ? "in the cloud" : "on this computer";
   return (
     <SettingsPage title={state.unsure ? "The switch isn’t confirmed" : "The move stopped"} back={{ to: "Hosting", onPress: move.close }}>
       <SettingsGroup title="What happened" testID="hosting-stopped">

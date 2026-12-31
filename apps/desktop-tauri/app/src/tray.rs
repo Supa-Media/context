@@ -21,6 +21,8 @@ struct Choices {
     watching: bool,
     connected: bool,
     update_ready: bool,
+    /// Linux only, where the application menu that has this is hidden.
+    keeps_notes: bool,
 }
 
 pub struct Drawn {
@@ -122,6 +124,10 @@ fn choices(shell: &Shell) -> Choices {
         watching: services.capture.tray().detection_enabled,
         connected: services.connection.view().state == ConnectionState::Connected,
         update_ready: shell.updates.ready(),
+        #[cfg(target_os = "linux")]
+        keeps_notes: crate::device::keeps_any(shell),
+        #[cfg(not(target_os = "linux"))]
+        keeps_notes: false,
     }
 }
 
@@ -167,6 +173,9 @@ fn menu(shell: &Shell, choices: &Choices) -> tauri::Result<Menu<Wry>> {
         } else {
             item("tray-connect", "Connect this machine...")?
         });
+    if choices.keeps_notes {
+        menu = menu.item(&item("save-kept", "Save notes kept on this computer…")?);
+    }
     if choices.update_ready {
         menu = menu
             .separator()

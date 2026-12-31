@@ -34,6 +34,21 @@ import { engineStore, notHeldHere } from "./collabReplace.js";
 const NOTE_KEY = /^notes\/[A-Za-z0-9-]{1,128}\.md$/;
 const NOTE_ID = /^[A-Za-z0-9-]{1,128}$/;
 
+/**
+ * With `peek: true` the read writes nothing: a pending save or an unstamped head answers `{served: false, reason:
+ * "unfinished"}` before a byte is written. For a caller with no store to hand `writes` on to (a hosted page's read in
+ * the control plane, `websites/siteNotes.ts`), whose long way finishes the save and backs it up.
+ */
+function refuseWrites(engine) {
+  let refused = false;
+  engine.store.put = engine.store.delete = async () => {
+    // The engine answers its own error for a write that failed, so the refusal is remembered here.
+    refused = true;
+    throw new Error("this read writes nothing");
+  };
+  return () => refused;
+}
+
 /** The live row at `path` with its note id and key, from the object's own rows. */
 function liveNoteAt(sql, path) {
   const cursor = sql.exec("SELECT note_id, storage_key FROM ws_rows WHERE path = ? AND gone = 0 ORDER BY id LIMIT 1", path);
@@ -94,9 +109,11 @@ export async function serveCollabRead(store, fields) {
   }
 
   const engine = engineStore(objects, { path, key, noteId, markdown: { ...markdown, body: stored.body ?? new Uint8Array(0) } });
+  const refused = fields.peek === true ? refuseWrites(engine) : () => false;
   const handedBack = () => ({ writes: engine.writes, deletes: engine.deletes });
   try {
     const document = fields.start === true ? await readDocument(engine.store, path) : await readDocumentIfStarted(engine.store, path);
+    if (refused()) return timed({ served: false, reason: "unfinished" });
     // A read that finished a pending save wrote the Markdown: the answer carries what is there now.
     const current = engine.writes.some((write) => write.key === key) ? markdownOf(objects.get(key)) : markdown;
     if (current === null) return timed({ served: false, reason: "not_held", ...handedBack() });
@@ -105,6 +122,7 @@ export async function serveCollabRead(store, fields) {
     const collaboration = document === null ? null : fields.whole === true ? document : { documentId: document.documentId, etag: document.etag, text: document.text };
     return timed({ served: true, markdown: current, collaboration, noteId, ...handedBack() });
   } catch (error) {
+    if (refused()) return timed({ served: false, reason: "unfinished" });
     if (notHeldHere(error)) return timed({ served: false, reason: "not_held", ...handedBack() });
     if (error instanceof CollaborationError) return timed({ served: true, error: { code: error.code, message: error.message }, ...handedBack() });
     throw error;

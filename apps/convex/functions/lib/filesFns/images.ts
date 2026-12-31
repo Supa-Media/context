@@ -22,6 +22,7 @@ import type { ActionCtx } from "../../../_generated/server";
 import { pasteImageLeaf, workspaceIconLeaf } from "../fileOps";
 import { callerId } from "./access";
 import type { OperationResult } from "./operationTypes";
+import { fileAccessOf } from "./fileAccess";
 
 /** Sixteen hex characters of SHA-256, which is what names the object. */
 async function contentHash(bytes: ArrayBuffer): Promise<string> {
@@ -60,9 +61,7 @@ export async function storeNoteImageHandler(
   },
 ): Promise<{ leaf: string }> {
   const actorUserId = await callerId(ctx);
-  const { scope, grantedNames } = await ctx.runQuery(
-    internal.functions.files.authorizeFileAccess,
-    { actorUserId, workspaceId: args.workspaceId, minimum: "editor" },
+  const { scope, grantedNames } = await fileAccessOf(ctx, { actorUserId, workspaceId: args.workspaceId, minimum: "editor" },
   );
   let leaf: string;
   let contentType = args.contentType;
@@ -124,9 +123,7 @@ export async function readRemoteImageHandler(
   },
 ): Promise<{ bytes: ArrayBuffer; contentType: string }> {
   const actorUserId = await callerId(ctx);
-  const { scope, grantedNames } = await ctx.runQuery(
-    internal.functions.files.authorizeFileAccess,
-    { actorUserId, workspaceId: args.workspaceId, minimum: "member" },
+  const { scope, grantedNames } = await fileAccessOf(ctx, { actorUserId, workspaceId: args.workspaceId, minimum: "member" },
   );
   const note = (await ctx.runAction(internal.functions.files.runFileOperation, {
     workspaceId: args.workspaceId,
@@ -182,9 +179,7 @@ export async function readNoteImageHandler(
   },
 ): Promise<{ bytes: ArrayBuffer; contentType: string }> {
   const actorUserId = await callerId(ctx);
-  const { scope, grantedNames } = await ctx.runQuery(
-    internal.functions.files.authorizeFileAccess,
-    { actorUserId, workspaceId: args.workspaceId, minimum: "member" },
+  const { scope, grantedNames } = await fileAccessOf(ctx, { actorUserId, workspaceId: args.workspaceId, minimum: "member" },
   );
   const note = (await ctx.runAction(internal.functions.files.runFileOperation, {
     workspaceId: args.workspaceId,
@@ -257,9 +252,7 @@ export async function setWorkspaceIconPhotoHandler(
   },
 ): Promise<{ leaf: string }> {
   const actorUserId = await callerId(ctx);
-  const { scope, grantedNames } = await ctx.runQuery(
-    internal.functions.files.authorizeFileAccess,
-    { actorUserId, workspaceId: args.workspaceId, minimum: "owner" },
+  const { scope, grantedNames } = await fileAccessOf(ctx, { actorUserId, workspaceId: args.workspaceId, minimum: "owner" },
   );
   /*
     The type is checked before the hash is taken rather than left to
@@ -334,9 +327,7 @@ export async function workspaceIconPhotoHandler(
   },
 ): Promise<{ bytes: ArrayBuffer; contentType: string }> {
   const actorUserId = await callerId(ctx);
-  const { scope, grantedNames } = await ctx.runQuery(
-    internal.functions.files.authorizeFileAccess,
-    { actorUserId, workspaceId: args.workspaceId, minimum: "member" },
+  const { scope, grantedNames } = await fileAccessOf(ctx, { actorUserId, workspaceId: args.workspaceId, minimum: "member" },
   );
   const leaf = await ctx.runQuery(internal.functions.workspaces.workspaceIconLeaf, {
     workspaceId: args.workspaceId,

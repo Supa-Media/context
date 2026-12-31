@@ -80,7 +80,13 @@ pub fn linux_on_mains(root: &std::path::Path) -> bool {
                     return true;
                 }
             }
-            "Battery" => has_battery = true,
+            // A wireless mouse has a battery of its own, and says it is a device's.
+            "Battery" => {
+                has_battery |= std::fs::read_to_string(entry.path().join("scope"))
+                    .unwrap_or_default()
+                    .trim()
+                    != "Device"
+            }
             _ => {}
         }
     }
@@ -106,6 +112,12 @@ mod tests {
         assert!(
             linux_on_mains(d.path()),
             "no battery: a VM counts as plugged in"
+        );
+        supply(d.path(), "hidpp_battery_0", "Battery", None);
+        std::fs::write(d.path().join("hidpp_battery_0/scope"), "Device").unwrap();
+        assert!(
+            linux_on_mains(d.path()),
+            "a mouse's battery is not the computer's"
         );
         supply(d.path(), "BAT0", "Battery", None);
         supply(d.path(), "AC", "Mains", Some("0"));

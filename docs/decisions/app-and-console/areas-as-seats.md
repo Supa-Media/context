@@ -18,7 +18,7 @@ who to ask and what is not covered. No new concept: an area is the seat.
   (one line each, `Name, target <what good looks like>`) and `approvals`
   (one rule a line). Every line is a plain property a person, Tex or any agent
   edits as text; nothing new is stored anywhere else
-  (`apps/mobile/features/console/files/folderPage/areas/seat.ts`).
+  (`packages/areas/rules/seat.js`).
 - **Which folders are areas.** Every folder directly in the Areas folder (by
   job, `inAreasNow`) unless its `about.md` says `area: false`, and any deeper
   folder whose `about.md` has a seat line or `area: true`. Everything else is a
@@ -143,7 +143,7 @@ who to ask and what is not covered. No new concept: an area is the seat.
 would hide them from every agent that reads notes and from Download as
 folders. Enforcing modes would turn labels people try on into rules they fight.
 
-**Tests.** `apps/mobile/__tests__/areasSeat.test.ts`, `areasPage.test.ts`, `areasList.test.ts`, `areaVerdict.test.ts`.
+**Tests.** `apps/mobile/__tests__/apps/areas/areasSeat.test.ts`, `areasPage.test.ts`, `areasList.test.ts`, `areaVerdict.test.ts`.
 
 ## How to reach a holder is a card per workspace that everyone in it sees
 

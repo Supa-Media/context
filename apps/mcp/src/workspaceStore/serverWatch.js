@@ -13,7 +13,7 @@
  *   (`data/sync/runServer.js`), which the uptime metric reads.
  * - **Who is told.** Two looks in a row must agree, so a reconnection tells nobody. Then the routines that wait for it
  *   (`routines/when-server-down/`, `when-server-back/`) go to whoever holds their seats, once for each stop
- *   (`areaRoutines.js` `happened`). No bot or person is named here.
+ *   (`routineClock.js` `happened`). No bot or person is named here.
  *
  * What it keeps: computer ids, days, minutes and times.
  */

@@ -9,8 +9,10 @@ a layout, it is the player: playlist, album, song, artist, episode or show.
 
 **Nothing of that code is passed through.** `spotifyPlayer`
 (`packages/shared/src/siteDesign/spotify.ts`) reads the kind, the 22-character
-id, the dark theme and one of Spotify's own heights, and the frame is written
-again from those. Every attribute is ours, tracking parameters are dropped, and
+id, the dark theme and the height, and the frame is written again from those.
+The height is a whole number of pixels, held between 80 and 1000 (Dev2,
+2026-12-31: a setlist shows every song, where Spotify's usual 352 shows three);
+anything else is 352. Every attribute is ours, tracking parameters are dropped, and
 the sandbox leaves out `allow-top-navigation`, so the player opens Spotify in a
 tab of its own and cannot take the visitor's page away. Site pages are drawn
 where people are signed in, so any other frame is still dropped with

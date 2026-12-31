@@ -77,7 +77,7 @@ test("a file bigger than one piece is read in pieces, and one that changed meanw
 test("an older Mac app is told how many files there are, pictures in notes too, and cannot go ahead", async () => {
   const m = await withFiles();
   const plan = await m.step({ action: "survey", to: "mac" });
-  assert.equal(plan.blocked, "This Mac can't keep pictures, PDFs, sheets or other files yet, and this workspace has 4. It can move once they are somewhere else.");
+  assert.equal(plan.blocked, "This computer can't keep pictures, PDFs, sheets or other files yet, and this workspace has 4. It can move once they are somewhere else.");
   const items = await m.listed();
   assert.ok(items.every((item) => item.kind === "note" || item.kind === "folder"));
   await m.step({ action: "hold", token: TOKEN });
@@ -89,7 +89,7 @@ test("an older Mac app is told how many files there are, pictures in notes too, 
 test("a file that is missing, too big or oddly named stops the move with its reason", async () => {
   for (const [spoil, words] of [
     [(m) => m.bucket.kept.delete(m.pic.key), /1 note or file could not be read/],
-    [(m) => m.file("huge.mov", Buffer.alloc(25 * 1024 * 1024 + 5000)), /1 file is over 25 MB, the most a Mac keeps.*huge\.mov/],
+    [(m) => m.file("huge.mov", Buffer.alloc(25 * 1024 * 1024 + 5000)), /1 file is over 25 MB, the most a computer keeps.*huge\.mov/],
     [(m) => m.picture("odd name.png", PNG), /1 name has characters or spaces/],
     [(m) => (m.plane.noStorage = true), /can't be opened right now/],
   ]) {
@@ -142,7 +142,7 @@ test("a file or a picture that lands after the copy stops the switch, and the cl
   assert.equal(m.plane.local, null);
 });
 
-test("coming back: files made, changed, moved and deleted on the Mac land as the notes do", async () => {
+test("coming back: files made, changed, moved and deleted on the computer land as the notes do", async () => {
   const m = await withFiles();
   const items = await toMac(m);
   const sent = (extra, bytes, at = 0, part = bytes) => m.step({ action: "send", serverId: SERVER, hash: sha256(bytes), size: bytes.length, at, data: part.toString("base64"), ...extra });
@@ -167,7 +167,7 @@ test("coming back: files made, changed, moved and deleted on the Mac land as the
   // Made on the Mac under a folder the team opens: still its owner's alone, as a note is.
   const again = await m.listed(files);
   assert.equal(again.find((item) => item.id === NEW(1)).team, false);
-  assert.equal(again.find((item) => item.id === NEW(2)).team, true, "whoever reads the folder read it on the Mac");
+  assert.equal(again.find((item) => item.id === NEW(2)).team, true, "whoever reads the folder read it on the computer");
   assert.equal(again.find((item) => item.id === m.sheet.id).team, true);
   assert.equal([...m.bucket.kept.keys()].some((key) => key.startsWith(".context/moves/")), false);
 });
@@ -220,7 +220,7 @@ test("a big file sent in pieces carries on where it stopped, and one that comes 
   assert.equal(m.pathOf(NEW(3)), "film.mov");
 });
 
-test("only the Mac that holds the notes sends files, and only while it does", async () => {
+test("only the computer that holds the notes sends files, and only while it does", async () => {
   const m = await withFiles();
   const send = (extra = {}) => m.step({ action: "send", serverId: SERVER, id: m.pic.id, hash: sha256(SHEET), size: SHEET.length, at: 0, data: SHEET.toString("base64"), ...extra });
   assert.equal((await send()).code, "ANOTHER_MAC"); // In the cloud, nobody's.
@@ -242,15 +242,15 @@ test("the digest covers files as it covers notes", () => {
 });
 
 for (const sealed of [false, true]) {
-  test(`what the Mac brings back is in the bucket's copy too${sealed ? ", sealed" : ""}, and a bucket that fails stops nothing`, async () => {
+  test(`what the computer brings back is in the bucket's copy too${sealed ? ", sealed" : ""}, and a bucket that fails stops nothing`, async () => {
     const m = await withFiles({ sealed });
     const items = await toMac(m);
     const note = items.find((item) => item.path === "projects/a.md");
     const copy = async (id) => { const kept = await (await m.cloudStore()).get(`notes/${id}.md`); return kept && Buffer.from(await kept.arrayBuffer()).toString(); };
-    const ops = [{ op: "text", id: note.id, expected: note.etag, text: "# Written on the Mac\n" }, { op: "create", id: NEW(7), path: "projects/made.md", text: "made\n" }];
+    const ops = [{ op: "text", id: note.id, expected: note.etag, text: "# Written on the computer\n" }, { op: "create", id: NEW(7), path: "projects/made.md", text: "made\n" }];
     const answer = await m.apply(ops);
     assert.deepEqual(answer, { status: 200, ok: true, results: [{ ok: true }, { ok: true }] });
-    assert.equal(await copy(note.id), "# Written on the Mac\n");
+    assert.equal(await copy(note.id), "# Written on the computer\n");
     assert.equal(await copy(NEW(7)), "made\n");
     m.plane.noStorage = true;
     assert.deepEqual((await m.apply([{ op: "create", id: NEW(8), path: "projects/later.md", text: "x" }])).results, [{ ok: true }]);

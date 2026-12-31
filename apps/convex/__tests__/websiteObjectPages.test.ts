@@ -9,10 +9,14 @@
  */
 
 import { afterEach, describe, expect, test, vi } from "vitest";
+import { internal } from "../_generated/api";
 import type { ActionCtx } from "../_generated/server";
 import { scanWebsiteRoutes } from "../functions/lib/websites/routes";
-import { formSiteStartFor, publishedNotes, visibleSiteNotes } from "../functions/lib/websites/siteNotes";
+import { formSiteStartFor, publishedNotes, siteNoteNow, visibleSiteNotes } from "../functions/lib/websites/siteNotes";
+import { noteStillPublishes } from "../functions/lib/websites/treeFacts";
 import { PUBLICATION_CLEARANCE } from "../functions/lib/websites/publication";
+import { readDocument, replaceText } from "@context/collaboration";
+import { engineStore } from "../../mcp/src/workspaceStore/collabReplace.js";
 import { objectHomeWorkspace, holdsAll } from "./objectHomeWorkspace.helpers";
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -115,6 +119,120 @@ describe("a site over notes that live in the workspace's object", () => {
     expect(await publishedNotes(w.ctx, w.workspaceId, ["website/briefings.md"])).toBeNull();
     expect(await visibleSiteNotes(w.ctx, w.workspaceId, ["website/briefings.md"], { scope: "team", names: new Set() })).toBeNull();
     await expect(scanWebsiteRoutes(w.ctx, w.workspaceId, PUBLICATION_CLEARANCE)).rejects.toThrow();
+  });
+
+  // The quick answer the router serves a kept page on: a yes must be true, anything else is asked the long way.
+  test("a page still publishes only while its live note does", async () => {
+    const w = await site();
+    const stands = (path = "website/briefings.md") => noteStillPublishes(w.ctx, w.workspaceId, path, 10_000);
+    await w.make("website/briefings.md", NEW);
+    expect(await stands()).toBe(true);
+    expect(await stands("website/none.md")).toBe(false);
+    expect(await stands("1-projects/plan.md")).toBe(false);
+
+    w.rules([{ path: "website/briefings.md", visibility: "private" }]);
+    expect(await stands()).toBe(false);
+    w.rules([{ path: "website/briefings.md", visibility: "group:leads" }]);
+    expect(await stands()).toBe(false);
+    w.rules();
+    expect(await stands()).toBe(true);
+
+    for (const [at, line] of ["draft: true", "audience: members", "audience:"].entries()) {
+      await w.make(`website/held-${at}.md`, NEW.replace("nav: 2", line));
+      expect(await stands(`website/held-${at}.md`)).toBe(false);
+    }
+  });
+
+  test("a page's new words are judged, not the ones its facts were first read from", async () => {
+    const w = await site();
+    await w.make("website/briefings.md", NEW);
+    expect(await noteStillPublishes(w.ctx, w.workspaceId, "website/briefings.md", 10_000)).toBe(true);
+    const key = "notes/01905000-0000-7000-8000-000000000001.md";
+    await w.held.objects.put(key, NEW.replace("nav: 2", "draft: true"));
+    expect(await noteStillPublishes(w.ctx, w.workspaceId, "website/briefings.md", 10_000)).toBe(false);
+  });
+
+  test("a moved site, a slow object and one that does not answer are no yes", async () => {
+    const w = await site();
+    await w.make("website/briefings.md", NEW);
+    expect(await noteStillPublishes(w.ctx, w.workspaceId, "website/briefings.md", 0)).toBe(false);
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    w.onCall(async (op) => {
+      if (op === "ws.facts.rows") throw new Error("the object is away");
+    });
+    expect(await noteStillPublishes(w.ctx, w.workspaceId, "website/briefings.md", 10_000)).toBe(false);
+    w.onCall(async () => undefined);
+    expect(await noteStillPublishes(w.ctx, w.workspaceId, "website/briefings.md", 10_000)).toBe(true);
+    // Convex still says the notes are elsewhere, whatever the object answers.
+    const homed = async (home: "dual" | "object") =>
+      await w.t.run(async (ctx) => {
+        const row = await ctx.db.query("workspaceObjectHomes").withIndex("by_workspace", (q) => q.eq("workspaceId", w.workspaceId)).unique();
+        await ctx.db.patch(row!._id, { home });
+      });
+    await homed("dual");
+    expect(await noteStillPublishes(w.ctx, w.workspaceId, "website/briefings.md", 10_000)).toBe(false);
+    await homed("object");
+    // The site moved, and an ordinary folder took its old name: a note there is not the page.
+    w.held.rows.put([{ id: "site-folder", path: "Work/site", kind: "folder", at: Date.now() + 1, role: "website" }] as never);
+    await w.make("website/briefings.md", NEW);
+    expect(await noteStillPublishes(w.ctx, w.workspaceId, "website/briefings.md", 10_000)).toBe(false);
+  });
+
+  // The words of a page, in one call: what the ordinary read says at the same clearance, or nothing.
+  test("a page's note read in one call is the note the ordinary read gives", async () => {
+    const w = await site();
+    await w.make("website/briefings.md", NEW);
+    const long = async () =>
+      (await w.ctx.runAction(internal.functions.files.runFileOperation, {
+        workspaceId: w.workspaceId,
+        ...PUBLICATION_CLEARANCE,
+        operation: { kind: "read", path: "website/briefings.md", forward: "never" },
+      })) as { text: string; etag: string; encrypted: boolean };
+    const [row] = (await publishedNotes(w.ctx, w.workspaceId, ["website/briefings.md"]))!;
+    const now = async (published = row!.etag!) => await siteNoteNow(w.ctx, w.workspaceId, "website/briefings.md", published);
+    expect(await now()).toEqual({ kind: "file", text: NEW, etag: row!.etag, encrypted: false });
+    // The ordinary read starts the note's editing history: the same words, and still the version Publish recorded.
+    const before = await long();
+    expect(before.text).toBe(NEW);
+    expect(await now()).toMatchObject({ text: NEW, etag: row!.etag });
+    expect(await now(before.etag)).toMatchObject({ text: NEW, etag: before.etag });
+    expect((await now("another version"))!.etag).not.toBe("another version");
+
+    w.rules([{ path: "website/briefings.md", visibility: "private" }]);
+    expect(await now()).toBeNull();
+    w.rules();
+    expect(await now()).not.toBeNull();
+    expect(await siteNoteNow(w.ctx, w.workspaceId, "website/none.md", "x")).toBeNull();
+    expect(await siteNoteNow(w.ctx, w.workspaceId, "1-projects/plan.md", "x")).toBeNull();
+  });
+
+  test("a page's note is not read in one call past a save cut off halfway, nor once storage is disconnected", async () => {
+    const w = await site();
+    await w.make("website/briefings.md", NEW);
+    const noteId = "01905000-0000-7000-8000-000000000001";
+    const key = `notes/${noteId}.md`;
+    const now = async () => await siteNoteNow(w.ctx, w.workspaceId, "website/briefings.md", "x");
+    // The save reaches the note's history and dies before the note: only the ordinary read may finish it, and back it up.
+    const objects = w.held.objects as unknown as { put: (...args: unknown[]) => Promise<unknown>; get: (key: string) => { etag: string } };
+    const cut = Object.create(objects, {
+      put: { value: async (at: string, ...rest: unknown[]) => (at === key ? Promise.reject(new Error("cut off")) : await objects.put(at, ...rest)) },
+    });
+    const { store } = engineStore(cut, { path: "website/briefings.md", key, noteId }) as unknown as { store: never };
+    const base = await readDocument(store, "website/briefings.md");
+    expect(await now()).toMatchObject({ text: NEW });
+    await expect(replaceText(store, "website/briefings.md", { text: NEW.replace("nav: 2", "draft: true"), expectedEtag: base.etag })).rejects.toThrow();
+    const before = objects.get(key).etag;
+    expect(await now()).toBeNull();
+    expect(objects.get(key).etag).toBe(before);
+
+    await w.make("website/other.md", NEW);
+    const other = async () => await siteNoteNow(w.ctx, w.workspaceId, "website/other.md", "x");
+    expect(await other()).not.toBeNull();
+    await w.t.run(async (ctx) => {
+      const row = await ctx.db.query("storageBindings").withIndex("by_workspace", (q) => q.eq("workspaceId", w.workspaceId)).first();
+      await ctx.db.delete(row!._id);
+    });
+    expect(await other()).toBeNull();
   });
 
   test("turning a site on for a form counts the notes beside it by the object", async () => {

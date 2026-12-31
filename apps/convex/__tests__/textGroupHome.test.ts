@@ -8,10 +8,7 @@ import { nodeAt } from "../functions/lib/nodes/paths";
 import { setAccessRow } from "../functions/lib/nodes/setAccess";
 import { ensureChatHome, HOME_FOLDERS } from "../functions/lib/textGroupHome";
 import { PERSON_ONLY_TEX_PARTS, TEX_PARTS } from "@context/shared/src/folderJobInfo.cjs";
-import { grantedNamesFor } from "../functions/lib/grantedNames";
-import { checkReachRow } from "../../mcp/src/workspaceStore/access.js";
 import { renderedRules } from "../functions/nodesPrivacy";
-import { registerClient, seedConnectedClient, token } from "./controlPlane/fixtures.helpers";
 
 /**
  * A GROUP CHAT'S HOME: MADE FOR ITS PEOPLE, AND THE ONE PLACE ITS TURN MAY CHANGE IN THE PIN (decided by the owner,
@@ -196,47 +193,6 @@ describe("a chat's home", () => {
     // Through the door the same turn runs again, marked, and he is off.
     expect(await turn(w.t, ADA, [ADA, BO, LINE])).toMatchObject({ status: "ready", minted: true });
     expect((await homeRow(w, folder))?.people).toEqual(sorted([w.ada, w.bo]));
-  });
-
-  test("a member of the pin named on a home holds its names in the reach row the person object keeps, as the app's session gives them", async () => {
-    const w = await world();
-    // Ada is also a member of the pin, as the people who run it are: her session there is her membership's.
-    await addMember(w.t, w.pinned, w.ada, "member", w.staff);
-    await turn(w.t, ADA, [ADA, BO, CY, LINE]);
-    const folder = `tex/groups/${(await chatRow(w.t))!.homeWords}`;
-    const noteId = (await homeRow(w, folder))!.row.noteId;
-    // What the control plane's own session gives the app's client in the pin (`grantedNamesFor`).
-    const convexNames = await w.t.run(async (ctx) => await grantedNamesFor(ctx, w.pinned, w.ada));
-    expect(convexNames).toEqual(expect.arrayContaining([`#${noteId}`, `#${noteId}!edit`]));
-    // The person object's copy of the same (2026-11-02: it had only the groups, so the app opened no home).
-    const person = await w.t.query(internal.functions.accessObjectsExpected.person, { userId: w.ada, now: 1 });
-    const pinRow = (person.reach.rows as { workspaceId: string; rowNames?: string[] }[]).find((row) => row.workspaceId === String(w.pinned));
-    expect(pinRow?.rowNames).toEqual(convexNames.filter((name) => name.startsWith("#")).sort());
-    expect(() => checkReachRow(pinRow)).not.toThrow();
-    // Bo is not a member of the pin: his reach of it is the pin reader's, and carries no names of his.
-    const bo = await w.t.query(internal.functions.accessObjectsExpected.person, { userId: w.bo, now: 1 });
-    const boPin = (bo.reach.rows as { workspaceId: string; rowNames?: string[]; pinned?: boolean }[]).find((row) => row.workspaceId === String(w.pinned));
-    expect(boPin?.pinned).toBe(true);
-    expect(boPin?.rowNames).toBeUndefined();
-  });
-
-  test("a member's AI connection holds a home's names, as the app does; Context's own background clients do not", async () => {
-    // Dev, 2026-11-03: "i'm a member though, so shouldn't you have access?" Only the app's client held them.
-    const w = await world();
-    await addMember(w.t, w.pinned, w.ada, "member", w.staff);
-    await turn(w.t, ADA, [ADA, BO, CY, LINE]);
-    const folder = `tex/groups/${(await chatRow(w.t))!.homeWords}`;
-    const noteId = (await homeRow(w, folder))!.row.noteId;
-    const own = await w.t.run(async (ctx) => (await ctx.db.query("workspaces").collect()).find((row) => row.slug === "ada")!._id);
-    await registerClient(w.t, "mcp_ada_claude");
-    const claude = token("ada_claude");
-    await seedConnectedClient(w.t, { workspaceId: own, userId: w.ada, clientId: "mcp_ada_claude", accessToken: claude });
-    const pin = (await resolves(w.t, claude))?.workspaces.find((entry) => entry.workspaceId === String(w.pinned));
-    expect(pin?.grantedNames).toEqual(expect.arrayContaining([`#${noteId}`, `#${noteId}!edit`]));
-    const cards = token("ada_cards");
-    await seedConnectedClient(w.t, { workspaceId: own, userId: w.ada, clientId: "context_cards", accessToken: cards });
-    const background = (await resolves(w.t, cards))?.workspaces.find((entry) => entry.workspaceId === String(w.pinned));
-    expect(background?.grantedNames).toBeUndefined();
   });
 
   test("no home where there is no pin", async () => {

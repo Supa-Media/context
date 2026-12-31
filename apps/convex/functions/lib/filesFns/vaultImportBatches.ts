@@ -20,6 +20,7 @@ import {
   vaultImportJobStatus,
   type VaultImportJobStatus,
 } from "./vaultImportPlan";
+import { fileAccessOf } from "./fileAccess";
 
 export async function clearVaultImportBatchHandler(
   ctx: ActionCtx,
@@ -30,7 +31,7 @@ export async function clearVaultImportBatchHandler(
   },
 ): Promise<VaultImportJobStatus> {
   const actorUserId = await callerId(ctx);
-  const { scope, grantedNames } = await ctx.runQuery(internal.functions.files.authorizeFileAccess, {
+  const { scope, grantedNames } = await fileAccessOf(ctx, {
     actorUserId,
     workspaceId: args.workspaceId,
     minimum: "owner",
@@ -106,7 +107,7 @@ export async function importVaultJobBatchHandler(
     throw new ConvexError({ code: "IMPORT_BATCH_INVALID", message: "That upload batch is too large." });
   }
   const actorUserId = await callerId(ctx);
-  const { scope, grantedNames } = await ctx.runQuery(internal.functions.files.authorizeFileAccess, {
+  const { scope, grantedNames } = await fileAccessOf(ctx, {
     actorUserId,
     workspaceId: args.workspaceId,
     minimum: "owner",

@@ -42,13 +42,16 @@ function durableSql() {
 function namespace() {
   const objects = new Map();
   const calls = [];
+  const sqls = new Map();
   const self = {
     calls,
+    sqlOf: (name) => sqls.get(name),
     names: () => [...objects.keys()],
     idFromName: (name) => ({ name }),
     get(id) {
       if (!objects.has(id.name)) {
         const sql = durableSql();
+        sqls.set(id.name, sql);
         const store = {
           objects: texObjects(sql),
           rows: workspaceRows(sql),
@@ -312,46 +315,16 @@ test("the app's own client and every AI connection carry the names the person an
   assert.deepEqual(cardsSession.workspaces.find((entry) => entry.slug === "context-lc").grantedNames, ["#pin-reader"]);
 });
 
-test("the app's own client and every AI connection hold the names its grants on rows give it; Context's own background clients do not", { skip }, async () => {
-  // 2026-11-02: the person object's session gave the app only its groups, so a Tex chat's sealed home, named to the
-  // person by a grant on its row, opened to nobody once access moved into the objects.
-  const env = { WORKSPACE_STORE: namespace() };
-  const rowNames = ["#home1234abcd", "#home1234abcd!edit"];
-  const app = await person(env, { pwid: "pR", userId: "uR", grantId: "gR", secret: SECRET("r"), clientId: "context_console", shared: ["wsR"] });
-  const reach = await app.client.reach.list({});
-  const rows = (reach.rows ?? reach).map((row) => (row.workspaceId === "wsR" ? { ...row, rowNames, at: 2 } : row));
-  await app.client.reach.put(rows);
-  const session = await app.client.session(await sha256Hex(app.token));
-  assert.deepEqual(session.workspaces.find((entry) => entry.workspaceId === "wsR").grantedNames, ["leads", ...rowNames, "ur"]);
-  const resolved = await resolveSession(app.token, "team-wsr", createControlPlane({ ...env, CONTROL_PLANE_URL: "https://control.invalid", CONTROL_PLANE_SECRET: "x".repeat(40) }, {
-    fetchImpl: async () => {
-      throw new Error("the control plane was asked");
-    },
-  }));
-  for (const name of rowNames) assert.ok(resolved.grantedGroups.has(`@${name}`), name);
-
-  // Dev, 2026-11-03: a member's Claude saw each sealed Tex chat home as empty, and every note shared to them by name.
-  const claude = await person(env, { pwid: "pS", userId: "uS", grantId: "gS", secret: SECRET("s"), shared: ["wsS"] });
-  const claudeRows = ((await claude.client.reach.list({})).rows ?? []).map((row) => (row.workspaceId === "wsS" ? { ...row, rowNames, at: 2 } : row));
-  await claude.client.reach.put(claudeRows);
-  const claudeSession = await claude.client.session(await sha256Hex(claude.token));
-  assert.deepEqual(claudeSession.workspaces.find((entry) => entry.workspaceId === "wsS").grantedNames, ["leads", ...rowNames, "us"]);
-
-  const other = await person(env, { pwid: "pT", userId: "uT", grantId: "gT", secret: SECRET("t"), clientId: "context_cards", shared: ["wsT"] });
-  const otherRows = ((await other.client.reach.list({})).rows ?? []).map((row) => (row.workspaceId === "wsT" ? { ...row, rowNames, at: 2 } : row));
-  await other.client.reach.put(otherRows);
-  const otherSession = await other.client.session(await sha256Hex(other.token));
-  assert.deepEqual(otherSession.workspaces.find((entry) => entry.workspaceId === "wsT").grantedNames ?? [], []);
-});
-
-test("a reach row's row names are row names, and no more than the cap", { skip }, async () => {
-  const { checkReachRow, MAX_ROW_NAMES } = await import("../src/workspaceStore/access.js");
+test("a reach row kept or sent with row names brings none of them: a workspace says who is named there", { skip }, async () => {
+  const { checkReachRow } = await import("../src/workspaceStore/access.js");
   const base = { workspaceId: "ws1", slug: "team", kind: "shared", role: "member", groups: [], at: 1 };
-  assert.deepEqual(checkReachRow({ ...base, rowNames: ["#abcdefgh", "#abcdefgh!edit"] }).rowNames, ["#abcdefgh", "#abcdefgh!edit"]);
-  assert.equal("rowNames" in checkReachRow(base), false);
-  assert.throws(() => checkReachRow({ ...base, rowNames: ["leads"] }));
-  assert.throws(() => checkReachRow({ ...base, rowNames: ["#abcdefgh!owner"] }));
-  assert.throws(() => checkReachRow({ ...base, rowNames: Array.from({ length: MAX_ROW_NAMES + 1 }, (_, i) => `#row${String(i).padStart(8, "0")}`) }));
+  assert.deepEqual(checkReachRow({ ...base, rowNames: ["#abcdefgh", "#abcdefgh!edit"] }), checkReachRow(base));
+  // One stored before they were dropped, as it lies in the table.
+  const env = { WORKSPACE_STORE: namespace() };
+  const { client, token } = await person(env, { pwid: "pN", userId: "uN", grantId: "gN", secret: SECRET("n"), clientId: "context_console", shared: ["wsN"] });
+  env.WORKSPACE_STORE.sqlOf("workspace:pN").exec("UPDATE access_rows SET row = json_set(row, '$.rowNames', json('[\"#abcdefgh\"]')) WHERE tbl = 'reach'");
+  const session = await client.session(await sha256Hex(token));
+  assert.deepEqual(session.workspaces.find((entry) => entry.workspaceId === "wsN").grantedNames, ["leads", "un"]);
 });
 
 test("while dual, the object holds the copy and answers no session", { skip }, async () => {

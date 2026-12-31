@@ -88,7 +88,6 @@
   "apps/mobile/features/console/files/bulkActions.ts": 1,
   "apps/mobile/features/console/files/fileBrowser/useNoteCreate.ts": 1,
   "apps/mobile/features/console/files/FileTree.tsx": 1,
-  "apps/mobile/features/console/files/folderPage/areas/seat.ts": 2,
   "apps/mobile/features/console/files/folderPage/panel/panelModel.ts": 1,
   "apps/mobile/features/console/files/folderPage/panel/TaskPanel.tsx": 6,
   "apps/mobile/features/console/files/folderPage/tasks/pendingNotes.ts": 1,

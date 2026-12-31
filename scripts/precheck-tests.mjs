@@ -40,7 +40,7 @@
  * CI, which runs every selected test and the rest of its suite, still catches
  * such a change.
  *
- *   node scripts/precheck-tests.mjs [--root <dir>] [--base <sha>] [--dry-run] [--quick-until <time>]
+ *   node scripts/precheck-tests.mjs [--root <dir>] [--base <sha>] [--dry-run] [--quick-until <time>] [--suite gateway|mobile|convex]
  *
  * `--quick-until` is for the quick check (scripts/quick-check.mjs): fewer tests, no whole suite, and what is still
  * running at that time (milliseconds, as Date.now() gives) is stopped and left to GitHub.
@@ -513,7 +513,7 @@ function runInherit(command, args, cwd) {
  * saying what it reached and ran, and returns 1 when a suite that ran failed or
  * could not select its tests, else 0.
  */
-export async function main({ root = ROOT, base, dryRun = false, quickUntil, log = (line) => console.log(line) } = {}) {
+export async function main({ root = ROOT, base, dryRun = false, quickUntil, suite: only, log = (line) => console.log(line) } = {}) {
   const quick = quickUntil !== undefined;
   const caps = quick ? QUICK_CAPS : capsFor();
   const start = quick ? (command, args, cwd) => runUntil(command, args, cwd, quickUntil) : runInherit;
@@ -593,7 +593,8 @@ export async function main({ root = ROOT, base, dryRun = false, quickUntil, log 
     return code === 0;
   };
 
-  for (const suite of suites) {
+  // One part of the merge check runs one of them. The gateway's part is both of its suites.
+  for (const suite of suites.filter(({ name }) => only === undefined || name.split(" ")[0] === only)) {
     if (quick && suite.whole) continue;
     if (quick && Date.now() >= quickUntil) {
       log(`precheck tests: ${suite.name} — not started, out of time. GitHub runs it`);
@@ -648,6 +649,10 @@ function parseArgs(argv) {
     else if (arg === "--quick-until") {
       options.quickUntil = Number(argv[++i]);
       if (!Number.isFinite(options.quickUntil)) throw new Error("--quick-until takes a time in milliseconds");
+    }
+    else if (arg === "--suite") {
+      options.suite = argv[++i];
+      if (!["gateway", "mobile", "convex"].includes(options.suite)) throw new Error("--suite takes gateway, mobile or convex");
     }
     else if (arg === "--root" || arg === "--base") {
       const value = argv[++i];
