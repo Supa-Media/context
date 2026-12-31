@@ -1,8 +1,8 @@
 /**
- * A microphone that would not open: refused, dismissed, missing, or held by something else.
+ * The phone's permission was refused, or the browser gave no microphone (refused, dismissed, missing or in use).
  *
- * Every driver throws this one error, so an app can say what to do about it in its own words. A browser's own error
- * and a phone's bare permission answer are neither the same nor a sentence for a person.
+ * Both drivers throw this one error, so an app can say what to do about it in its own words. A phone that has the
+ * permission and still cannot open its recorder throws what the phone said, and the Mac app reports through its shell.
  */
 const REFUSED = "MicrophoneRefusedError";
 

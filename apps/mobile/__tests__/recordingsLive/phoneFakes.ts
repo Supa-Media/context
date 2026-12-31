@@ -13,7 +13,7 @@ export const mockPhone = {
   granted: true,
   /** Which permission calls were made, in order. */
   asked: [] as string[],
-  /** `prepareToRecordAsync` refuses, as while a call holds the microphone. */
+  /** `prepareToRecordAsync` refuses. */
   busy: false,
   /** `null` is a phone with no speech recognition of its own; a function answers for one clip. */
   speech: null as (() => Promise<string>) | null,
@@ -80,8 +80,12 @@ export class MockMicrophone {
   }
   async stop() { this.flush(); this.open = false; }
   release() { this.released = true; }
-  /** A call, or another app, takes the microphone away. */
-  taken() {
+  /**
+   * The recorder fails while it is running, which is the only loss `expo-audio` reports.
+   *
+   * An iPhone call is not this: the module pauses its recorder and tells nobody, and these fakes do not cover it.
+   */
+  fails() {
     this.flush();
     this.open = false;
     for (const listener of [...this.listeners]) listener({ hasError: true });

@@ -201,12 +201,12 @@ describe.each(phones)("the microphone (%s)", (os) => {
     expect(recorder.state).toBe("stopped");
   });
 
-  test("taken by a call, says capture will be back, comes back, and later words keep their own time", async () => {
+  test("a recorder that fails says capture will be back, comes back, and later words keep their own time", async () => {
     const { recorder, start, errors, rows } = await open(os);
     await start();
     await advance(5_000);
     mockPhone.busy = true;
-    mockPhone.devices.at(-1)!.taken();
+    mockPhone.devices.at(-1)!.fails();
     await advance(10_000);
     expect(openMicrophones()).toBe(0);
     expect(errors.map((error) => error.recoverable)).toEqual([true]);
@@ -224,12 +224,12 @@ describe.each(phones)("the microphone (%s)", (os) => {
     expect(rows.at(-1)!.endMs).toBeLessThanOrEqual(22_100);
   });
 
-  test("switched off for good during a call, says the rest is typed", async () => {
+  test("a recorder that fails with the permission gone says the rest is typed", async () => {
     const { recorder, start, errors } = await open(os);
     await start();
     await advance(5_000);
     mockPhone.granted = false;
-    mockPhone.devices.at(-1)!.taken();
+    mockPhone.devices.at(-1)!.fails();
     await advance(5_000);
     expect(errors.at(-1)).toMatchObject({ recoverable: false, message: expect.stringMatching(/rest of this meeting is typed/) });
     expect(openMicrophones()).toBe(0);
