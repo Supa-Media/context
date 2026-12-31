@@ -1,5 +1,5 @@
 import { useState, useRef } from "react";
-import { WorkspaceLocation } from "../../workspace/WorkspaceLocation";
+import { WorkspaceLocation } from "../../workspace/WorkspaceLocationEntry";
 import type { WorkspaceLocationId } from "../../workspace/locationProps";
 import { useConvex } from "convex/react";
 import type { Id } from "@context/convex/_generated/dataModel";

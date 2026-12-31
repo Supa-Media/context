@@ -4,7 +4,7 @@ import { backOrConsole } from "../app/backOr";
 import { browseHref, settingsHref } from "../console/nav";
 import type { WorkspaceLocationId } from "./locationProps";
 import { canHostLocally } from "../console/storage/useLocalHosting";
-import { WorkspaceLocation } from "./WorkspaceLocation";
+import { WorkspaceLocation } from "./WorkspaceLocationEntry";
 import { FlowPage, type FlowBar } from "../flow/Flow";
 import { workspaceStepProgress, workspaceStepTitle, type WorkspaceFlowShape, type WorkspaceStepKey } from "./create";
 import { useCreateWorkspace, type CreateWorkspaceController } from "./useCreateWorkspace";
