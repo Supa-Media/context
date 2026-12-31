@@ -13,7 +13,7 @@
 
 /** How far a meeting has got. One word, so no screen has to combine a state with what else is going on. */
 export type MeetingPhase =
-  /** Made, and the recorder has not answered yet. */
+  /** Made, and not recording yet. A meeting whose microphone is still being asked for already says `recording`. */
   | "starting"
   | "recording"
   | "paused"

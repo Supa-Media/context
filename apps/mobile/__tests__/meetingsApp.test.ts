@@ -2,7 +2,9 @@
  * What Meetings' screens read and press (`packages/meetings/src/contract.d.ts`), over today's controller.
  *
  * Sabotage, confirmed: `steady` handing back every new answer, `current` rebuilding each view, `live` dropped from
- * `open`, `starting` never kept, `continues` dropped from `setTitle`, `discarding` dropped from `phaseOf`.
+ * `open`, `starting` never kept, `continues` dropped from `setTitle`, `discarding` dropped from `phaseOf`, a press
+ * joined after its meeting was over, the account not compared, `lines` keyed on the list alone, the word check dropped
+ * from `phaseOf`, `discards` not asked.
  */
 import { afterEach, beforeEach, describe, expect, test } from "@jest/globals";
 import { fakeSegment } from "../features/meetings/capture/fake";
@@ -133,6 +135,32 @@ describe("what a screen reads", () => {
     expect(await going).toEqual({ ok: true });
     expect(app.state.meeting(id)).toBeNull();
   });
+
+  test("a line sent twice does not redraw the transcript, and a new one does", async () => {
+    const app = await opened();
+    const id = await started(app);
+    app.recorder.emit(fakeSegment("s1", 0, "hello"));
+    const before = app.state.transcript(id);
+    app.recorder.emit(fakeSegment("s1", 0, "hello"));
+    expect(app.state.transcript(id)).toBe(before);
+    app.recorder.emit(fakeSegment("s2", 5_000, "again"));
+    expect(app.state.transcript(id).map(({ text }) => text)).toEqual(["hello", "again"]);
+  });
+
+  test("a refusal from before anybody spoke does not call a meeting with words empty", async () => {
+    const app = await opened();
+    const id = await started(app);
+    app.recorder.emit(fakeSegment("s1", 0, "hello"));
+    const record = app.controller.snapshot.records[0]!;
+    const refused = (transcript: typeof record.session.transcript) => ({
+      ...record, session: { ...record.session, state: "finalizing" as const, transcript },
+      rejection: { kind: "rejected" as const, code: "NOTHING_CAPTURED", message: "Nothing was captured.", noticedAt: 0 },
+    });
+    app.controller.set({ ...app.controller.snapshot, live: null, records: [refused(record.session.transcript)] });
+    expect(app.state.meeting(id)?.phase).toBe("failed");
+    app.controller.set({ ...app.controller.snapshot, records: [refused([])] });
+    expect(app.state.meeting(id)?.phase).toBe("empty");
+  });
 });
 
 describe("what a press answers", () => {
@@ -230,5 +258,53 @@ describe("what a press answers", () => {
     await app.actions.end();
     expect(app.state.canResume({ id })).toBe(false);
     expect(await app.actions.resumeMeeting({ id })).toEqual({ ok: false, why: "not-now" });
+  });
+
+  /** A recorder whose permission prompt stays open until the test answers it. */
+  function prompted(recorder: ReturnType<typeof fakeRecorder>) {
+    const begin = recorder.start.bind(recorder);
+    const waiting: (() => void)[] = [];
+    recorder.start = async (options) => {
+      await new Promise<void>((resolve) => waiting.push(resolve));
+      return begin(options);
+    };
+    return () => waiting.splice(0).forEach((answer) => answer());
+  }
+
+  test("a meeting ended while its microphone was still being asked for does not answer the next press", async () => {
+    for (const leave of ["end", "discard"] as const) {
+      const app = await opened();
+      const answer = prompted(app.recorder);
+      const first = app.actions.start({ title: "one" });
+      const { id } = app.state.live()!;
+      await (leave === "end" ? app.actions.end() : app.actions.discard(id));
+      expect(app.state.live()).toBeNull();
+      const second = app.actions.start({ title: "two" });
+      await settle();
+      answer();
+      const next = await second;
+      expect(next.ok && app.state.meeting(next.id)?.title).toBe("two");
+      expect(app.state.live()?.title).toBe("two");
+      expect(await first).toEqual(leave === "end" ? { ok: true, id } : { ok: false, why: "not-now" });
+    }
+  });
+
+  test("signing out while the microphone was being asked for is not a started meeting", async () => {
+    const app = await opened();
+    const answer = prompted(app.recorder);
+    const first = app.actions.start();
+    app.controller.reset();
+    answer();
+    expect(await first).toEqual({ ok: false, why: "not-ready" });
+  });
+
+  test("a second Discard while the first is letting go is not a failure", async () => {
+    const app = await opened();
+    const id = await started(app);
+    const stop = app.recorder.holdStop();
+    const first = app.actions.discard(id);
+    expect(await app.actions.discard(id)).toEqual({ ok: false, why: "not-now" });
+    stop();
+    expect(await first).toEqual({ ok: true });
   });
 });

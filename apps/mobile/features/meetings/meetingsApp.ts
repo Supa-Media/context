@@ -9,7 +9,7 @@ import type {
 } from "./protocol";
 import type { MeetingRecord } from "./record";
 import { continuationFromNote, continuationFromRecord, destinationForNote, mayResume, meetingIdOf, recordedSoFarMs } from "./resume";
-import { isLive, UNTITLED_MEETING } from "./session";
+import { hasNothingCaptured, isLive, UNTITLED_MEETING } from "./session";
 
 /**
  * The contract Meetings' screens are written against (`packages/meetings/src/contract.d.ts`), over today's controller.
@@ -29,7 +29,10 @@ export function phaseOf(record: MeetingRecord, snapshot: MeetingsSnapshot): Meet
   if (state === "empty" || state === "failed") return state;
   if (snapshot.ending === id) return "ending";
   if (state !== "finalizing") return state;
-  if (record.rejection !== undefined) return meetingLanding(record)?.kind === "nothing-captured" ? "empty" : "failed";
+  if (record.rejection !== undefined) {
+    // The refusal can be older than the words: it was given before anybody spoke, and it stays on the record.
+    return hasNothingCaptured(record.session) && meetingLanding(record)?.kind === "nothing-captured" ? "empty" : "failed";
+  }
   return snapshot.transcribing === id || record.localQueue !== undefined || (snapshot.audio[id]?.waiting ?? 0) > 0 ? "transcribing" : "saving";
 }
 
@@ -90,7 +93,7 @@ function stateOver(controller: MeetingsController): MeetingsState {
   const unsaved = steady<readonly MeetingView[]>();
   const device = steady<DeviceView>();
   const notices = steady<LiveNotices>();
-  const lines = new WeakMap<readonly TranscriptSegment[], readonly TranscriptLine[]>();
+  const lines = new Map<string, { said: readonly TranscriptSegment[]; made: readonly TranscriptLine[] }>();
   let note: { path: string; markdown: string; found: ReturnType<typeof continuationFromNote> } | null = null;
 
   /** Work the views out once for each snapshot, keeping every one that still says the same. */
@@ -105,6 +108,7 @@ function stateOver(controller: MeetingsController): MeetingsState {
       next.set(view.id, before !== undefined && same(before, view) ? before : view);
     }
     views = next;
+    for (const id of lines.keys()) if (!next.has(id)) lines.delete(id);
     read = snapshot;
     return snapshot;
   };
@@ -153,12 +157,15 @@ function stateOver(controller: MeetingsController): MeetingsState {
     meeting,
     unsaved: () => unsaved(current().records.map((each) => views.get(each.session.id)!).filter((each) => each.needsNotice)),
     transcript: (id) => {
+      current();
       const said = recordOf(id)?.session.transcript;
       if (said === undefined || said.length === 0) return NO_LINES;
-      const known = lines.get(said);
-      if (known !== undefined) return known;
-      const made = said.map(({ id: line, startMs, endMs, speaker, text }) => ({ id: line, startMs, endMs, speaker, text }));
-      lines.set(said, made);
+      const known = lines.get(id);
+      if (known?.said === said) return known.made;
+      const next = said.map(({ id: line, startMs, endMs, speaker, text }) => ({ id: line, startMs, endMs, speaker, text }));
+      // A chunk sent again is a new list that says the same.
+      const made = known !== undefined && same(known.made, next) ? known.made : next;
+      lines.set(id, { said, made });
       return made;
     },
     notes: (id) => recordOf(id)?.session.notes ?? "",
@@ -196,19 +203,29 @@ const OK = { ok: true } as const;
 const no = (why: Refusal, id?: string) => ({ ok: false, why, ...(id === undefined ? {} : { id }) }) as const;
 
 function actionsOver(controller: MeetingsController): MeetingsActions {
-  let starting: Promise<Started> | null = null;
+  let starting: { press: Promise<Started>; generation: number; opened: boolean } | null = null;
 
-  /** One press, one meeting: a second press while the first is being answered gets the first one's answer. */
+  /**
+   * One press, one meeting: a second press while the first is being answered gets the first one's answer. Not once
+   * that meeting has been shown and is over (ended while the microphone was still being asked for), and not after the
+   * account or workspace changed: then it is a press of its own.
+   */
   const open = (begin: () => Promise<string | null>): Promise<Started> => {
     const { live, status } = controller.getSnapshot();
     if (live !== null) return Promise.resolve(no("already-recording", live.session.id));
     if (status !== "ready") return Promise.resolve(no("not-ready"));
-    if (starting !== null) return starting;
     const generation = controller.held;
+    if (starting !== null && starting.generation === generation && !starting.opened) return starting.press;
+    const mine = { press: Promise.resolve<Started>(no("not-ready")), generation, opened: false };
+    const off = controller.subscribe(() => {
+      if (controller.getSnapshot().live !== null) mine.opened = true;
+    });
     const press = (async (): Promise<Started> => {
       try {
         const id = await begin();
-        return id === null ? no("not-now") : { ok: true, id };
+        if (controller.held !== generation) return no("not-ready");
+        // Discarded before the recorder answered: there is no such meeting to show.
+        return id === null || find(id) === undefined ? no("not-now") : { ok: true, id };
       } catch (error) {
         if (controller.held !== generation) return no("not-ready");
         const now = controller.getSnapshot().live;
@@ -216,9 +233,11 @@ function actionsOver(controller: MeetingsController): MeetingsActions {
         return no(error instanceof Error && error.message === RECORDING_ELSEWHERE ? "recording-elsewhere" : "failed");
       }
     })();
-    starting = press;
+    mine.press = press;
+    starting = mine;
     void press.then(() => {
-      if (starting === press) starting = null;
+      off();
+      if (starting === mine) starting = null;
     });
     return press;
   };
@@ -291,6 +310,7 @@ function actionsOver(controller: MeetingsController): MeetingsActions {
     },
     discard: async (id) => {
       if (find(id) === undefined) return no("no-meeting");
+      if (controller.discards.has(id)) return no("not-now");
       const generation = controller.held;
       try {
         await controller.discard(id);
