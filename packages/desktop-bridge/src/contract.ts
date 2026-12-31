@@ -508,6 +508,14 @@ export type LocalNotesReply =
   | { ok: false; status: number; error?: "mac_asleep" | "mac_uncertain" | "unreachable"; mac?: string | null; seen?: boolean };
 export type LocalNotes = (workspaceId: string, command: Record<string, unknown>) => Promise<LocalNotesReply>;
 
+/** `message` is for the person as it stands; `items` are the paths of the notes that would not go. */
+export type MoveWorkspaceReply = { ok: true; value: unknown } | { ok: false; status: number; message?: string; items?: string[] };
+export type MoveWorkspaceRequest =
+  | { action: "plan"; to: "mac" | "cloud" }
+  | { action: "step"; to: "mac" | "cloud"; approval?: string }
+  | { action: "cancel" | "status" };
+export type MoveWorkspace = (workspaceId: string, request: MoveWorkspaceRequest) => Promise<MoveWorkspaceReply>;
+
 /**
  * THE BRIDGE.
  *
@@ -544,6 +552,12 @@ export interface DesktopBridge {
    * workspace and no other: never a device-only workspace, a path, or a credential. Absent on older Mac apps.
    */
   localNotes?: LocalNotes;
+  /**
+   * Moves a workspace between Context Cloud and this Mac, one bounded step a call: nothing runs between two. The app
+   * copies and compares under its own credential; the page passes only the owner's approval of the switch. Absent on
+   * older Mac apps.
+   */
+  moveWorkspace?: MoveWorkspace;
   /** Open or focus the Mac workspace window. */
   openLocalWorkspaces?(): Promise<void>;
   /** Bind an existing workspace using the signed-in owner's short-lived approval. */

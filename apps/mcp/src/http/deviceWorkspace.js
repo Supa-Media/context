@@ -19,6 +19,7 @@ import { macNameOf, OWN_COMMAND_BYTES } from "../workspaceStore/ownMac.js";
 import { askOwnMac, forward, ownIdentity } from "./ownMac.js";
 import { resolvePresentedSession } from "./presentedToken.js";
 import { json } from "./responses.js";
+import { approveMove, handleHostingMove, MOVE_BODY } from "./hostingMove.js";
 
 const approve = "/device-workspace/approve";
 const host = "/device-workspace/host";
@@ -28,8 +29,9 @@ const list = "/device-workspace/list";
 const read = "/device-workspace/read";
 const write = "/device-workspace/write";
 const own = "/device-workspace/own";
+const move = "/device-workspace/move";
 const mcp = "/mcp/device";
-export const DEVICE_PATHS = new Set([approve, host, socket, audience, list, read, write, own, mcp]);
+export const DEVICE_PATHS = new Set([approve, host, move, socket, audience, list, read, write, own, mcp]);
 
 const reply = (value, status = 200) => json(value, status, { "Cache-Control": "no-store" });
 const forbidden = () => reply({ error: "forbidden" }, 403);
@@ -40,7 +42,7 @@ function membershipClock(value) {
   return Number.isSafeInteger(stamp) && stamp >= 0 && String(stamp) === value ? stamp : null;
 }
 
-async function readBody(request, limit = 68 * 1024) {
+export async function readBody(request, limit = 68 * 1024) {
   const stream = request.body?.getReader();
   if (!stream) return null;
   const decoder = new TextDecoder("utf-8", { fatal: true });
@@ -96,7 +98,7 @@ export async function handleDeviceWorkspace(request, env, { path, slug, origin }
   if (session.room || session.texChatId || session.helper || session.seatRun || !validId(actor)) return forbidden();
   // Dynamic desktop registrations have no fixed client id. Never trust the
   // self-declared application name. Reserved bot/job grants cannot host.
-  if (hosting || path === host) {
+  if (hosting || path === host || path === move) {
     // Hosting is the Mac app's capability, not a scope any owner-approved AI
     // client may borrow. `clientDesktopShell` is the control plane's verdict
     // on the registered client behind this grant: the desktop shell's software
@@ -119,6 +121,7 @@ export async function handleDeviceWorkspace(request, env, { path, slug, origin }
     return await forward(env, identity, operation, { share: body.shareId, command: body.command });
   };
   try {
+    if (path === move) return await handleHostingMove(env, session, controlPlane, workspaces, await readBody(request, MOVE_BODY));
     if (path === approve || path === host) {
       const body = await readBody(request);
       if (!validId(body?.workspaceId) || typeof body.approval !== "string" || !/^[a-f0-9]{64}$/.test(body.approval)) return invalid();
@@ -126,6 +129,10 @@ export async function handleDeviceWorkspace(request, env, { path, slug, origin }
       if (!row || row.role !== "owner" || !scopes.includes(SCOPE_WRITE)) return forbidden();
       if (path === host && (typeof body.serverId !== "string" ||
         !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(body.serverId))) return invalid();
+      if (path === approve && body.move !== undefined) {
+        const answer = await approveMove(session, controlPlane, row.workspaceId, body);
+        return answer === null ? forbidden() : answer.ok ? reply({ workspaceId: row.workspaceId }) : reply({ error: "move_refused", message: answer.message }, 409);
+      }
       // Also check the workspace object. The control plane serializes the
       // final claim against cloud provisioning and verifies both principals.
       const check = await forward(env, { workspace: row.workspaceId, actor }, "unbound");

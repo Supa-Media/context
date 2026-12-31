@@ -5,10 +5,16 @@ import { CONSOLE_CLIENT_ID } from "../../agentGrant";
 import { recordAudit } from "../audit";
 import { resolveLiveGrant } from "../controlPlane/liveGrants";
 import { refreshSnapshot } from "../nodes/accessBackfill";
+import { moveHosting } from "./hostingMoves";
 import { requirePrimaryOwner } from "./primaryOwner";
 
+/**
+ * `move` is the way a workspace that already holds notes goes (`hostingMoves.ts`). Without it this is the pairing of
+ * an empty workspace, which never takes one with notes.
+ */
 export const hostingRequest = v.object({
-  hosting: v.union(v.literal("approve"), v.literal("local")),
+  hosting: v.union(v.literal("approve"), v.literal("local"), v.literal("cloud"), v.literal("check")),
+  move: v.optional(v.union(v.literal("mac"), v.literal("cloud"))),
   tokenHash: v.string(),
   approvalHash: v.string(),
   serverHash: v.optional(v.string()),
@@ -44,6 +50,8 @@ export async function chooseLocalHosting(
   const live = await resolveLiveGrant(ctx, request.tokenHash);
   if (!live || live.grant.userId !== userId || !live.grant.scopes.includes("context:write")) return null;
   const client = live.grant.clientId;
+  if (request.move !== undefined) return await moveHosting(ctx, workspaceId, userId, client, { ...request, move: request.move });
+  if (request.hosting === "cloud" || request.hosting === "check") return null;
   if (request.hosting === "approve" ? client !== CONSOLE_CLIENT_ID : !client.startsWith("mcp_")) return null;
   const { workspace } = await requirePrimaryOwner(ctx, workspaceId, userId);
   if (workspace.kind !== "shared") {
@@ -63,7 +71,7 @@ export async function chooseLocalHosting(
     return result;
   }
   const approval = workspace.localApproval;
-  if (!request.serverHash || !approval || approval.userId !== userId ||
+  if (!request.serverHash || !approval || approval.move !== undefined || approval.userId !== userId ||
       approval.expiresAt <= now || approval.digest !== request.approvalHash) {
     throw new ConvexError({ code: "APPROVAL_REQUIRED", message: "Approve local hosting again in the app." });
   }

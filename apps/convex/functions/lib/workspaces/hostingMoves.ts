@@ -1,0 +1,114 @@
+import { ConvexError } from "convex/values";
+import type { Doc, Id } from "../../../_generated/dataModel";
+import type { MutationCtx } from "../../../_generated/server";
+import { internal } from "../../../_generated/api";
+import { CONSOLE_CLIENT_ID } from "../../agentGrant";
+import { recordAudit } from "../audit";
+import { refreshSnapshot } from "../nodes/accessBackfill";
+import { requirePrimaryOwner } from "./primaryOwner";
+
+/**
+ * The control plane's part in moving a workspace that holds notes between Context Cloud and its owner's Mac
+ * (`docs/decisions/storage-and-credentials/hosting-moves.md`).
+ *
+ * One field is the switch: `localServerHash`. While it is set, `getBindingRow` answers no binding, so the cloud copy
+ * is a backup nobody opens. The gateway holds the workspace object still and has compared both copies before it asks
+ * for either switch. Nothing here deletes anything.
+ */
+export type MoveRequest = {
+  hosting: "approve" | "local" | "cloud" | "check";
+  move: "mac" | "cloud";
+  approvalHash: string;
+  serverHash?: string;
+};
+
+const refuse = (code: string, message: string) => new ConvexError({ code, message });
+const APPROVAL_MS = 5 * 60_000;
+
+/** Why a workspace in the cloud cannot go to a Mac, in words for its owner; nothing when it can. */
+async function requireMovable(ctx: MutationCtx, workspaceId: Id<"workspaces">) {
+  const home = await ctx.db.query("workspaceObjectHomes").withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId)).unique();
+  if (home?.home !== "object" || home.backfilledAt === undefined) {
+    throw refuse("NOT_READY", "This workspace is still being set up in Context Cloud. Try again in an hour.");
+  }
+  const website = await ctx.db.query("websiteStates").withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId)).first();
+  if (website?.state === "enabled") {
+    throw refuse("WEBSITE_ON", "This workspace has a website, which only Context Cloud can serve. Turn the website off first.");
+  }
+}
+
+/** A workspace that has always been on its Mac has no cloud copy to catch up. */
+async function requireCloudCopy(ctx: MutationCtx, workspaceId: Id<"workspaces">) {
+  const home = await ctx.db.query("workspaceObjectHomes").withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId)).unique();
+  if (home?.home !== "object" || home.backfilledAt === undefined) {
+    throw refuse("NO_CLOUD_COPY", "This workspace has only ever been on your Mac, so it has no storage in Context Cloud to move into yet.");
+  }
+}
+
+function requireApproval(workspace: Doc<"workspaces">, userId: Id<"users">, request: MoveRequest) {
+  const approval = workspace.localApproval;
+  if (!request.serverHash || !approval || approval.move !== request.move || approval.userId !== userId ||
+      approval.expiresAt <= Date.now() || approval.digest !== request.approvalHash) {
+    throw refuse("APPROVAL_REQUIRED", "Approve the move again in the app.");
+  }
+}
+
+export async function moveHosting(
+  ctx: MutationCtx, workspaceId: Id<"workspaces">, userId: Id<"users">, client: string, request: MoveRequest,
+) {
+  const { hosting, move, serverHash } = request;
+  // The console approves; only the Mac's own client checks and switches. Each switch goes one way.
+  if (hosting === "approve" ? client !== CONSOLE_CLIENT_ID : !client.startsWith("mcp_")) return null;
+  if ((hosting === "local" && move !== "mac") || (hosting === "cloud" && move !== "cloud")) return null;
+  const { workspace } = await requirePrimaryOwner(ctx, workspaceId, userId);
+  if (workspace.kind !== "shared") throw refuse("SHARED_ONLY", "Your own workspace stays in Context Cloud. Only shared workspaces can move to a Mac.");
+  const result = { workspaceId, name: workspace.displayName.replace(/\p{Cc}/gu, " ").trim() || workspace.slug, slug: workspace.slug };
+
+  // A repeat of a switch that landed (its reply was lost) is answered as it was. Any other Mac is refused.
+  if (hosting === "local" && workspace.localServerHash !== undefined) {
+    if (serverHash === workspace.localServerHash) return result;
+    throw refuse("ALREADY_LOCAL", "This workspace is already on another Mac.");
+  }
+  if (hosting === "cloud" && workspace.localServerHash === undefined) {
+    if (serverHash !== undefined && serverHash === workspace.localReturnedFrom) return result;
+    throw refuse("NOT_LOCAL", "This workspace is already in Context Cloud.");
+  }
+
+  if (move === "mac") {
+    if (workspace.localServerHash !== undefined) throw refuse("ALREADY_LOCAL", "This workspace is already on a Mac.");
+    await requireMovable(ctx, workspaceId);
+  } else {
+    if (workspace.localServerHash === undefined) throw refuse("NOT_LOCAL", "This workspace is already in Context Cloud.");
+    await requireCloudCopy(ctx, workspaceId);
+  }
+  if (hosting === "check") return result;
+
+  const now = Date.now();
+  if (hosting === "approve") {
+    await ctx.db.patch(workspaceId, { localApproval: { userId, digest: request.approvalHash, expiresAt: now + APPROVAL_MS, move } });
+    return result;
+  }
+
+  requireApproval(workspace, userId, request);
+  if (hosting === "local") {
+    await ctx.db.patch(workspaceId, {
+      localApproval: undefined, localServerHash: serverHash, localSince: now, localReturnedFrom: undefined, updatedAt: now,
+    });
+  } else {
+    if (serverHash !== workspace.localServerHash) throw refuse("ANOTHER_MAC", "This workspace is on another Mac.");
+    await ctx.db.patch(workspaceId, {
+      localApproval: undefined, localServerHash: undefined, localSince: undefined, localReturnedFrom: serverHash, updatedAt: now,
+    });
+    // What the Mac sent went into the workspace object alone while no binding opened: its bucket copy catches up now.
+    await ctx.scheduler.runAfter(60_000, internal.functions.workspaceObjectsRepair.repairRecent, {
+      only: workspace.slug, since: workspace.localSince ?? workspace.createdAt, apply: true,
+    });
+  }
+  // The workspace's access version is part of every cached grant fingerprint.
+  await refreshSnapshot(ctx, workspaceId);
+  await recordAudit(ctx, {
+    workspaceId, actorUserId: userId, actorClientId: client,
+    action: hosting === "local" ? "workspace.moved_to_mac" : "workspace.moved_to_cloud",
+  });
+  return result;
+}

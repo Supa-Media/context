@@ -123,18 +123,21 @@ pub fn list(db: &Connection, parent: Option<&str>, role: Role) -> Result<Vec<Nod
     Ok(entries)
 }
 
+pub(super) fn plain_name(name: &str) -> bool {
+    !matches!(name, "" | "." | "..")
+        && name.trim() == name
+        && !name
+            .chars()
+            .any(|c| c.is_control() || c == '/' || c == '\\')
+}
+
 fn check_destination(
     db: &Connection,
     parent: Option<&str>,
     name: &str,
     moving: Option<&str>,
 ) -> Result<()> {
-    if matches!(name, "" | "." | "..")
-        || name.trim() != name
-        || name
-            .chars()
-            .any(|c| c.is_control() || c == '/' || c == '\\')
-    {
+    if !plain_name(name) {
         return Err(Error::Invalid("invalid node name".into()));
     }
     if let Some(id) = parent {

@@ -48,6 +48,9 @@ export async function getBindingRowHandler(
     .withIndex("by_workspace", (q) => q.eq("workspaceId", args.workspaceId))
     .unique();
   if (binding === null) return null;
+  // Hosted on a Mac: what is here is a backup copy, so nothing opens it as the live workspace and no background job
+  // changes or empties it (`docs/decisions/storage-and-credentials/hosting-moves.md`).
+  if ((await ctx.db.get(args.workspaceId))?.localServerHash !== undefined) return null;
   return {
     provider: binding.provider,
     endpoint: binding.endpoint,
