@@ -32,7 +32,7 @@ import { meetingHref } from "../../../features/meetings/route";
 import { meetings } from "../../../features/meetings/controller";
 import { MeetingsTable } from "../../../features/meetings/table/MeetingsTable";
 import { close, draw, server } from "./draw";
-import { CLOUD, device, filed, FROM, NOW, over, record } from "./madeUp";
+import { CLOUD, device, filed, FROM, listed, NOW, over, planned, record } from "./madeUp";
 import { SCREENS, type Screen, type State } from "./states";
 
 const nothing = () => {};
@@ -123,4 +123,25 @@ test("the rows of the old pages lead somewhere, so the comparison is of somethin
   const { screen, old, inside } = PAIRS[0]!;
   const some = screen.states.find((state) => state.name === "some, filed")!;
   expect(opened(inside((await draw({ ...screen, draw: old }, some, "computer")).box, true))).toHaveLength(2);
+});
+
+/** The two pages print alike whether or not a press does anything, so what these do is asked for by name. */
+test("a meeting coming up is joined from its button, its row and the rest of today's", async () => {
+  const joined: string[] = [];
+  const today = ["a", "b", "c", "d"].map((id, at) => planned(id, `Meeting ${id}`, 10 + at));
+  const page = () => h(PhoneMeetings, { app: meetingsApp, notes: [], today, onJoin: ({ id }) => void joined.push(id), problem: null, ...go });
+  await draw({ ...PAIRS[1]!.screen, draw: page }, { name: "", device: device(), says: [], press: ["scheduled-join-a", "scheduled-b", "meetings-today-more", "scheduled-d"] }, "phone");
+  expect(joined).toEqual(["a", "b", "d"]);
+});
+
+test("Show more draws the next fifty", async () => {
+  const notes = Array.from({ length: 120 }, (_, at) => listed(`Meeting ${at}`, at + 1));
+  const page = () => h(AllMeetings, { app: meetingsApp, notes, wide: true, ...go });
+  const { box } = await draw({ ...PAIRS[0]!.screen, draw: page }, { name: "", device: device(), says: [] }, "computer");
+  const rows = () => box.querySelectorAll('[data-testid="meetings-row"]').length;
+  const more = () => box.querySelector<HTMLElement>('[data-testid="meetings-more"]');
+  expect(rows()).toBe(50);
+  act(() => more()!.click());
+  act(() => more()!.click());
+  expect([rows(), more()]).toEqual([120, null]);
 });

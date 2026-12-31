@@ -25,18 +25,21 @@
     "./tasks": "./src/tasks.js"
   },
   "dependencies": {
-    "@context/recordings": "workspace:*",
-    "@context/sdk": "workspace:*"
+    "@context/recordings": "workspace:*"
   },
   "peerDependencies": {
     "react": "19.1.0",
-    "react-native": "0.81.5"
+    "react-native": "0.81.5",
+    "@context/sdk": "workspace:*"
   },
   "peerDependenciesMeta": {
     "react": {
       "optional": true
     },
     "react-native": {
+      "optional": true
+    },
+    "@context/sdk": {
       "optional": true
     }
   },
