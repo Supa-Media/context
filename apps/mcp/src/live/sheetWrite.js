@@ -5,7 +5,8 @@
  * It keeps `files.writeNote`'s rules for a sheet (`apps/convex/functions/lib/fileOps/writing.ts`): a sheet is never
  * merged, so a save lands only over the exact version it was typed against. No version is a create, and a conflict if
  * anything is there; a version for a sheet that is gone is a conflict with no current version. Nothing is asked of the
- * sheet's words: what a person typed is kept, a ragged row included, as it was before.
+ * sheet's words: what a person typed is kept, a ragged row included, as it was before. Only a file an app declared is
+ * checked, against that app's columns (`apps/sheetCheck.js`), and what the save itself made wrong is refused in words.
  *
  * What the control plane still settles is handed back with `notServed`: a locked sheet, one over its size limit, a
  * folder whose access is a group, a name twinned by case, and text that reads as a mail memo's.
@@ -14,6 +15,7 @@
  * it is moved, trashed or made private, and the control plane's save never put one in.
  */
 import memoMail from "../../../../packages/shared/src/memoMail.cjs";
+import { checkDeclaredSheet } from "../apps/sheetCheck.js";
 import { isEncryptedNote } from "../encryption/format.js";
 import { formWatchedStore } from "../forms/wakeFeed.js";
 import { recordChange } from "../activity/record.js";
@@ -27,8 +29,8 @@ const { memoAsked } = memoMail;
 /** The control plane's own limit for one file (`fileOps/store.ts` `MAX_NOTE_BYTES`), whose words a larger one gets. */
 const MAX_SHEET_BYTES = 2_000_000;
 
-/** @param {{conflict: Function, notServed: Function, written: Function}} answers the route's own */
-export async function writeSheet(store, session, rules, overrides, { path, text, expectedEtag }, { conflict, notServed, written }) {
+/** @param {{conflict: Function, notServed: Function, written: Function, refusedSheet: Function}} answers the route's own */
+export async function writeSheet(store, session, rules, overrides, { path, text, expectedEtag }, { conflict, notServed, written, refusedSheet }, check = checkDeclaredSheet) {
   if (byteSize(text) > MAX_SHEET_BYTES) return notServed(store, "too_large");
   if (isEncryptedNote(text)) return notServed(store, "envelope");
   if (store.capabilities?.conditionalWrite !== true || store.capabilities?.conditionalCreate !== true) return notServed(store, "unconditional");
@@ -48,6 +50,9 @@ export async function writeSheet(store, session, rules, overrides, { path, text,
     if (session.scope !== "private" && inherited !== "team") return notServed(store, "hidden");
     if (await nameTwinRefusal(store, session.scope, rules, overrides, path).catch(() => "unknown")) return notServed(store, "name_twin");
   }
+
+  const checked = await check(store, { path, previous: before, content: text, typing: true });
+  if (checked.refusal) return refusedSheet(checked.refusal);
 
   // The workspace object cannot read a sheet, so its text is handed over once it has landed, as an agent's save is.
   const watched = formWatchedStore(store, { env: store.env, session, tool: "write_note" });

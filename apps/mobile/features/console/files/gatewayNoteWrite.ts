@@ -170,6 +170,11 @@ export async function writeNoteThroughGateway(options: {
   if (answer.status === 422 && fields.code === "MOCK_TOO_LARGE" && typeof fields.message === "string") {
     throw new ConvexError({ code: "MOCK_TOO_LARGE", message: fields.message });
   }
+  // A value an app's own CSV file can't hold (`sheetWrite.js`): the reason is the person's to read, and sending it again
+  // changes nothing.
+  if (answer.status === 422 && fields.code === "SHEET_VALUE" && typeof fields.message === "string") {
+    throw new ConvexError({ code: "SHEET_VALUE", message: fields.message });
+  }
   // The gateway's word that the save is not its to make, or a refusal of the address or client before anything was
   // read: the control plane decides, and words it, as it always has.
   if ([400, 401, 403, 404, 405, 409, 413].includes(answer.status)) return null;

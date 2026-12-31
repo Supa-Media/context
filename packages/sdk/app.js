@@ -22,6 +22,38 @@ function workspaceDeclaration(index) {
   });
 }
 
+// The types a sheet's own columns have (`shared/src/texShared/sheetCsv.cjs`), less the one that holds comments.
+const sheetTypes = ["text", "number", "usd", "date", "person", "select", "multiselect", "checkbox", "link"];
+const cellValue = value => label(value) && value === value.toLowerCase() && !value.includes("(");
+
+// A CSV file the app uses: its name, its row ID column, and the columns the app owns. `sheets.js` reads one.
+function sheetDeclaration(app, item) {
+  const sheet = record(item, ["id", "version", "file", "key", "columns"]);
+  check(identifier(sheet.id) && versionNumber(sheet.version) && app.permissions.includes("notes.read"), "sheet");
+  check(typeof sheet.file === "string" && /^[a-z][a-z0-9-]{0,59}\.csv$/.test(sheet.file), "sheet file");
+  sheet.columns = list("sheet columns", sheet.columns, 40, entry => {
+    const column = record(entry, ["name", "type", ...["required", "removable", "values", "reasons", "lookup"].filter(key => entry != null && Object.hasOwn(entry, key))]);
+    // One spelling a column, as `sheets.js` compares them: never a space or a dash.
+    check(typeof column.name === "string" && /^[a-z][a-z0-9_]{0,63}$/.test(column.name) && !Object.hasOwn(Object.prototype, column.name), "sheet column");
+    check(sheetTypes.includes(column.type), "sheet column type");
+    for (const key of ["required", "removable", "reasons", "lookup"]) check(!Object.hasOwn(column, key) || column[key] === true, "sheet column " + key);
+    if (Object.hasOwn(column, "values")) {
+      column.values = list("sheet values", column.values, 40, value => {
+        check(cellValue(value), "sheet value");
+        return value;
+      });
+      check(column.values.length > 0 && (column.type === "text" || column.type === "select"), "sheet values");
+    }
+    check(!column.reasons || column.values, "sheet column reasons");
+    check(!column.removable || !column.required, "sheet column removable");
+    return Object.freeze(column);
+  }, column => column.name);
+  const key = sheet.columns.find(column => column.name === sheet.key);
+  check(key?.type === "text" && key.required === true && !key.values && !key.lookup, "sheet key");
+  check(sheet.columns.filter(column => column.lookup).length <= 4, "sheet lookups");
+  return Object.freeze(sheet);
+}
+
 const versionOrNone = n => n === null || versionNumber(n);
 
 // `from: null` adds an index and `to: null` retires one.
@@ -61,7 +93,7 @@ function migrationSteps(app) {
       reached.set(id, to);
     }
   }
-  for (const [id, to] of reached) check((app.indexes.find(index => index.id === id)?.version ?? null) === to, "migration index");
+  for (const [id, to] of reached) check(([...app.indexes, ...(app.sheets ?? [])].find(index => index.id === id)?.version ?? null) === to, "migration index");
   return steps;
 }
 
@@ -81,7 +113,7 @@ function appOnlyAction(item) {
 /** Validate and snapshot an app's declarations. Only the host can grant access. */
 export function defineApp(input) {
   const app = record(input, ["id", "name", "version", "schemaVersion", "permissions", "indexes", "actions", "views",
-    ...["hooks", "ui", "migrations", "offers", "uses"].filter(key => input != null && Object.hasOwn(input, key))]);
+    ...["hooks", "ui", "migrations", "sheets", "offers", "uses"].filter(key => input != null && Object.hasOwn(input, key))]);
   check(isAppId(app.id), "id");
   check(label(app.name), "name");
   check(typeof app.version === "string" && /^(0|[1-9]\d{0,8})(\.(0|[1-9]\d{0,8})){2}$/.test(app.version), "version");
@@ -103,6 +135,12 @@ export function defineApp(input) {
     if (scoped) workspaceDeclaration(index);
     return Object.freeze(index);
   });
+  if (Object.hasOwn(app, "sheets")) {
+    app.sheets = list("sheets", app.sheets, 8, item => sheetDeclaration(app, item));
+    check(new Set(app.sheets.map(sheet => sheet.file)).size === app.sheets.length, "sheet file");
+    // Kept, upgraded and retired as an index is, so the two share one list of IDs and versions.
+    check(app.indexes.length + app.sheets.length <= 32 && !app.sheets.some(({ id }) => app.indexes.some(index => index.id === id)), "sheets");
+  }
   if (Object.hasOwn(app, "hooks")) {
     const stages = ["checkSave", "prepareSave", "sheetSaved", "appSaved", "toolSaved", "noteCopied"];
     app.hooks = list("hooks", app.hooks, stages.length, stage => {

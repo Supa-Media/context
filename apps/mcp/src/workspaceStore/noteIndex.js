@@ -176,12 +176,27 @@ export function noteIndex({ sql, objects, read, filters = [], unread = null, app
     // Rows written while no app reads ids hold none, at etags that look current. Once one is back, all are read again.
     if (idReader === null) {
       if (state("ids") !== "none") setState("ids", "none");
-    } else if (state("ids") === "none") clear();
+    } else if (state("ids") === "none") {
+      clear();
+      setState("asks", "none");
+    }
     ready = true;
   }
 
   const state = (k) => all(sql.exec("SELECT v FROM ws_project_index_state WHERE k = ?", k))[0]?.v ?? null;
   const setState = (k, v) => sql.exec("INSERT INTO ws_project_index_state (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v", k, String(v));
+
+  // In a build with no app here. Marked as the object wakes, since a bot's queue may lose an app's rows with no note saved.
+  if (idReader === null && hasTable(sql, "ws_project_index_state")) {
+    for (const k of ["ids", "asks"]) if (state(k) !== "none") setState(k, "none");
+  }
+  /** Whether a build without the app ran since this was last asked: what it kept in others' lists may be gone. True once. */
+  function returned() {
+    schema();
+    if (state("asks") !== "none") return false;
+    sql.exec("DELETE FROM ws_project_index_state WHERE k = 'asks'");
+    return true;
+  }
 
   /** A key whose text changed (or went): read again at the next list read. Never throws into a write. */
   function noted(key) {
@@ -478,5 +493,5 @@ export function noteIndex({ sql, objects, read, filters = [], unread = null, app
     if (postings) sql.exec("UPDATE ws_note_build SET cursor = NULL WHERE id = 1");
   }
 
-  return { noted, notedAt, holders, heldIds, selected, settled, liveNote, apply, health, count, counted, forget };
+  return { noted, notedAt, holders, heldIds, selected, settled, liveNote, apply, health, count, counted, forget, returned };
 }

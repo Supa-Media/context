@@ -20,7 +20,8 @@ to do with projects.
   chart, the inbox and position reviews carry on.
 - **The gateway's own tools never name an app.** Reading a note by its id,
   mail to a project, orient's health, converting a page and changing a sheet's
-  rows ask `apps/notes.js`, which asks each app in `apps/bindings/notes.js`. A
+  rows ask `apps/notes.js`, as does a bot's check-in for what an app hands the
+  object first (`beforeCheckIn`), which asks each app in `apps/bindings/notes.js`. A
   folder query asks `apps/bindings/query.js`. With no app there, an id is not
   found and the rest treat the note as any other. An app answers with words
   and paths, never access: the tool still opens the note under its own checks.

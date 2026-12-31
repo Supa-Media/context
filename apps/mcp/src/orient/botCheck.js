@@ -23,7 +23,7 @@ import { easternLabel } from "../workspaceStore/askDue.js";
 import { threadsMovedLines } from "./mailThreads.js";
 import { taskItem, workList, workTasks } from "./workList.js";
 import { settleComment } from "./settleComment.js";
-import { sweepLifecycles } from "./lifecycleSweep.js";
+import { beforeCheckIn } from "../apps/notes.js";
 import { phase, phaseTook } from "../mcp/phase.js";
 import { boundAs } from "./boundAs.js";
 import { wordAsked } from "./judgeBotCard.js";
@@ -351,7 +351,7 @@ export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(
   }
   if (boundMail !== null) store.sweepProjectDecisions?.(boundMail);
   // Lifecycle sheets the object has not read yet are handed over first, so their steps are in this answer.
-  await phase(store, "check_sweep", () => sweepLifecycles(store));
+  await phase(store, "check_sweep", () => beforeCheckIn(store));
   let answer = null;
   try {
     // A first check-in, or one after a long gap, is answered in full at once and never held (`serveBotCheck.js`).
