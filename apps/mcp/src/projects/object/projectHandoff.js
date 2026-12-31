@@ -17,11 +17,11 @@
  * `docs/decisions/app-and-console/project-handoff.md`.
  */
 
-import areaBots from "../../../../packages/shared/src/areaBots.cjs";
-import botFolders from "../../../../packages/shared/src/botFolders.cjs";
-import { seatsFromNotes } from "./orgChart.js";
-import { namesIn } from "./lineNames.js";
-import { personNamed } from "./personNamed.js";
+import areaBots from "../../../../../packages/shared/src/areaBots.cjs";
+import botFolders from "../../../../../packages/shared/src/botFolders.cjs";
+import { seatsFromNotes } from "../../workspaceStore/orgChart.js";
+import { namesIn } from "../../workspaceStore/lineNames.js";
+import { personNamed } from "../../workspaceStore/personNamed.js";
 
 const { mailJoinName } = areaBots;
 const { cardMailName } = botFolders;

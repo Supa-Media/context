@@ -1,5 +1,5 @@
 // A finished project waits for whoever asked for it, and "can't" goes back to whoever passed it on (SUPA-493,
-// `src/workspaceStore/projectFinished.js`, `projectLimits.js`, `lifecycleAsks.js`). Fake values only.
+// `src/projects/object/projectFinished.js`, `projectLimits.js`, `lifecycleAsks.js`). Fake values only.
 //
 // Sabotage: `asker === change.from` dropped → "its own owner" fails; the `row.accepted` compare dropped → "an accepted
 // line from before" fails; `why !== "cant"` dropped from `above` → "before anyone above them" fails; `kept.holder !==
@@ -8,12 +8,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { durableSqlite } from "./durableSqlite.mjs";
-import { aboutSaved } from "../src/workspaceStore/projectSaved.js";
+import { aboutSaved } from "../src/projects/object/projectSaved.js";
 import { askOf } from "../src/workspaceStore/mailRows/asks.js";
-import { lifecycleSteps } from "../src/workspaceStore/lifecycleAsks.js";
-import { projectFinished } from "../src/workspaceStore/projectFinished.js";
-import { projectHolders } from "../src/workspaceStore/projectHolders.js";
-import { LOOK_MS, projectLimits } from "../src/workspaceStore/projectLimits.js";
+import { lifecycleSteps } from "../src/projects/object/lifecycleAsks.js";
+import { projectFinished } from "../src/projects/object/projectFinished.js";
+import { projectHolders } from "../src/projects/object/projectHolders.js";
+import { LOOK_MS, projectLimits } from "../src/projects/object/projectLimits.js";
 
 const T0 = Date.parse("2026-12-27T14:00:00Z");
 const PATH = "projects/p/about.md";

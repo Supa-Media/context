@@ -7,7 +7,7 @@
  * Pure: the stall watch (`projectStalls.js`) hands it a note's text and the time of its last update.
  */
 
-import { WORKSPACE_ZONE as PROJECT_ZONE, parseDue } from "./dueWords.js";
+import { WORKSPACE_ZONE as PROJECT_ZONE, parseDue } from "../../workspaceStore/dueWords.js";
 
 /** When each project's page was last saved here (`projectStalls.js` writes it; its row in `projectIndex.js` reads it). */
 export const PROJECT_SAVES = "CREATE TABLE IF NOT EXISTS ws_project_saves (note_id TEXT PRIMARY KEY, at INTEGER NOT NULL)";

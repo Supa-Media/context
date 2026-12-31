@@ -1,4 +1,4 @@
-// The project index behind the Projects List (src/workspaceStore/projectIndex.js; SUPA-310, the brief at
+// The project index behind the Projects List (src/projects/object/projectIndex.js; SUPA-310, the brief at
 // projects/project-metadata-index/brief.md in @supa). Each case compares the indexed answer (`index: "serve"`) with the
 // old one (`index: "off"`, every note row read), so parity is what is pinned, not a copy of the expected list.
 //
@@ -30,7 +30,7 @@ import { serveWorkspaceStore } from "../src/workspaceStore/serve.js";
 import { workspaceClient, HOMES } from "../src/workspaceStore/api.js";
 import { isNotePath } from "../../../packages/shared/src/fileKinds.cjs";
 import { APPLY_BUDGET, MAX_TRIES } from "../src/workspaceStore/noteIndex.js";
-import { projectIndexMode } from "../src/workspaceStore/projectIndex.js";
+import { projectIndexMode } from "../src/projects/object/projectIndex.js";
 
 let DatabaseSync = null;
 try {

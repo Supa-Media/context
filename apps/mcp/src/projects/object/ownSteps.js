@@ -1,9 +1,9 @@
 /** The sheet owns completion. A person's inbox and their delegate's queue share the step reference. */
-import { interactionOf } from "../../../../packages/sdk/interactions.js";
-import { obligations, obligationId } from "./obligations.js";
-import { hasTable } from "./hasTable.js";
-import { parseDue } from "./dueWords.js";
-import { runsSeatCheck } from "../projects/seatSteps.js";
+import { interactionOf } from "../../../../../packages/sdk/interactions.js";
+import { obligations, obligationId } from "../../workspaceStore/obligations.js";
+import { hasTable } from "../../workspaceStore/hasTable.js";
+import { parseDue } from "../../workspaceStore/dueWords.js";
+import { runsSeatCheck } from "../seatSteps.js";
 
 const THREAD = "lifecycle:";
 const all = (cursor) => cursor.toArray();

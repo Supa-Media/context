@@ -1,7 +1,7 @@
 // A step ask to a seat dark over 2 hours is relayed once to its manager (`src/workspaceStore/darkRelay.js`, SUPA-301).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { lifecycleAsksWatch } from "../src/workspaceStore/lifecycleAsks.js";
+import { lifecycleAsksWatch } from "../src/projects/object/lifecycleAsks.js";
 import { SHEETS_INDEX } from "../src/workspaceStore/rows.js";
 import { botInbox } from "../src/workspaceStore/botInbox.js";
 import { DARK_AFTER_MS, MAX_ATTEMPTS } from "../src/workspaceStore/darkRelay.js";

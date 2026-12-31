@@ -31,9 +31,9 @@
  * app's own read is judged as any read is.
  */
 
-import { reviewEvidence } from "../../../../packages/shared/src/lifecycleGraph.cjs";
-import { parseCsvRecords } from "../../../../packages/shared/src/sheetCsv.cjs";
-import { isEncryptedNote } from "../encryption/format.js";
+import { reviewEvidence } from "../../../../../packages/shared/src/lifecycleGraph.cjs";
+import { parseCsvRecords } from "../../../../../packages/shared/src/sheetCsv.cjs";
+import { isEncryptedNote } from "../../encryption/format.js";
 
 export const LIFECYCLE_FILE = "lifecycle.csv";
 /** The notes that speak for their folder (`lists/grammar.js` `FRONT_NOTES`, which the app's List reads too). */

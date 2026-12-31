@@ -1,5 +1,5 @@
 /**
- * The questions about projects a workspace object answers (`../apps/objectFacts.js`): their names, which of them share
+ * The questions about projects a workspace object answers (`../../apps/objectFacts.js`): their names, which of them share
  * one read allowance, and what each is charged as.
  */
 

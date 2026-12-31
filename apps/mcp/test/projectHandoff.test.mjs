@@ -1,5 +1,5 @@
 // A project being worked on is always in one bot's inbox, and waiting on another bot passes it on
-// (`src/workspaceStore/projectHandoff.js`, `ownedProjects.js` `actingHolder`, SUPA-473). Made-up bots and projects.
+// (`src/projects/object/projectHandoff.js`, `ownedProjects.js` `actingHolder`, SUPA-473). Made-up bots and projects.
 //
 // Sabotage, confirmed (applied, run, named case failing, reverted):
 //  1. `actingHolder` made to return null → "a project nobody was named for" fails; `isResting` dropped → the same.
@@ -14,11 +14,11 @@ import { seedSeats } from "./orgSeats.mjs";
 import { durableSqlite } from "./durableSqlite.mjs";
 import { botCheckAnswer } from "../src/orient/botCheck.js";
 import { objectFirstBots } from "../src/store/objectBots.js";
-import { aboutSaved } from "../src/workspaceStore/projectSaved.js";
+import { aboutSaved } from "../src/projects/object/projectSaved.js";
 import { botInbox } from "../src/workspaceStore/botInbox.js";
-import { MAX_OWNED, ownedProjects } from "../src/workspaceStore/ownedProjects.js";
+import { MAX_OWNED, ownedProjects } from "../src/projects/object/ownedProjects.js";
 import { handOverLine } from "../src/orient/heldWork.js";
-import { projectHandoffOn, refusedFor } from "../src/workspaceStore/projectHandoff.js";
+import { projectHandoffOn, refusedFor } from "../src/projects/object/projectHandoff.js";
 import { serveBotCheck } from "../src/workspaceStore/serveBotCheck.js";
 import { LOOK_MS, workWake } from "../src/workspaceStore/workWake.js";
 

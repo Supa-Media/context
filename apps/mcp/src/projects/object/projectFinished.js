@@ -14,12 +14,12 @@
  * Nothing waits on this but the asker's own look. What it keeps: note ids, names, the status word and the time.
  */
 
-import { handlesKept } from "./mailRows/sameChat.js";
-import { fourMessagesHere } from "./mailRows/switch.js";
-import { shortWords } from "./shortWords.js";
-import { obligations } from "./obligations.js";
-import { seatsFromNotes } from "./orgChart.js";
-import { namesIn } from "./lineNames.js";
+import { handlesKept } from "../../workspaceStore/mailRows/sameChat.js";
+import { fourMessagesHere } from "../../workspaceStore/mailRows/switch.js";
+import { shortWords } from "../../workspaceStore/shortWords.js";
+import { obligations } from "../../workspaceStore/obligations.js";
+import { seatsFromNotes } from "../../workspaceStore/orgChart.js";
+import { namesIn } from "../../workspaceStore/lineNames.js";
 import { isFinished } from "./ownedProjects.js";
 import { FINISHED, prepareFinishes } from "./projectAsks.js";
 import { botNamed, reachedPerson } from "./projectHandoff.js";

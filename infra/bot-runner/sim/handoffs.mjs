@@ -58,7 +58,7 @@ export const WAYS = Object.freeze({
  */
 export async function shownBy(root) {
   const from = (path) => import(pathToFileURL(join(root, "apps/mcp/src", path)).href);
-  const [{ ownedProjects }, { workTasks, withTaskBlock }, { movable }] = await Promise.all(["workspaceStore/ownedProjects.js", "orient/workList.js", "workspaceStore/workWake.js"].map(from));
+  const [{ ownedProjects }, { workTasks, withTaskBlock }, { movable }] = await Promise.all(["projects/object/ownedProjects.js", "orient/workList.js", "workspaceStore/workWake.js"].map(from));
   const now = Date.UTC(2027, 0, 12, 15);
   const path = "projects/p1/about.md";
   const listed = async (bot, assignee, blocked = false) => {
