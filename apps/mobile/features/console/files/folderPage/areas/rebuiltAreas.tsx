@@ -1,6 +1,6 @@
 /**
  * The list and the chart as the Areas app draws them (`packages/areas/screens`), handed what this page knows. For now
- * they stand beside today's, behind `areas.rebuilt-pages`, which is on for staff only (SUPA-553).
+ * they stand beside today's, behind `areas.rebuilt-pages`, which is off for everyone (SUPA-553).
  */
 import type { ComponentType } from "react";
 import { AreasChart, AreasList, type AreaMetric, type AreasPageProps as DrawnProps, type MenuFrom } from "@context/areas/screens";
