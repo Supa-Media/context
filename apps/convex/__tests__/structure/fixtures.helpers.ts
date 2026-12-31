@@ -136,11 +136,10 @@ export const DECRYPT_IMPORTERS: ReadonlySet<string> = new Set([
   // bodies moved here, and `storage.ts` no longer imports the decrypt. Moved,
   // not added: the set did not grow, and this module registers nothing.
   "functions/lib/storage/credentialOpening.ts",
-  "functions/cloudflare.ts",
   // THE FOURTH, AND THE ONLY ONE THAT OPENS NOBODY'S CREDENTIAL BUT OURS.
   //
   // Every importer above holds something belonging to a *customer* — their
-  // bucket key, their Cloudflare account, their half-finished connect
+  // bucket key, their half-finished connect
   // handshake — and the rules around them exist to keep one tenant's secret
   // away from another tenant and from every client. `appSecrets` is the other
   // direction: the platform's own integration credentials, the Cloudflare
@@ -237,32 +236,6 @@ export const DECRYPT_IMPORTERS: ReadonlySet<string> = new Set([
   // serves every move, not only managed storage, and that file is at its size
   // limit. See `functions/lib/moveCatchUp.ts`.
   "functions/moveCatchUp.ts",
-  // THE SEVENTH, THE SAME SHAPE AGAIN — ATTACHING A PRODUCT, NOT A SECOND
-  // OAUTH-CONNECT MODULE FOR A SECOND PROVIDER.
-  //
-  // `chatProduct.ts` decrypts a PKCE verifier for its own connect round trip
-  // (`exchangeAndBindChat`) — the same reason `googleConnect.ts` has one.
-  // It is a sibling file rather than functions added to `googleConnect.ts`
-  // itself for the same reason that file gives for not folding a third flow in:
-  // two independent connect flows (Gmail's and Chat's) patching one shared
-  // row is a real design, not a reason to interleave their code.
-  "functions/chatProduct.ts",
-  // THE SEVENTH, AND A PRODUCT ON THE SAME ROW RATHER THAN A NEW PROVIDER.
-  //
-  // `calendarConnect.ts` opens the same *kind* of thing `googleConnect.ts`
-  // does — a PKCE verifier parked for a Google consent round trip — but for
-  // a second product's own connect flow, not folded into `googleConnect.ts`
-  // itself. It could not call that module's decrypt path directly because
-  // that path lives inside `exchangeAndBind`'s own internalAction, private
-  // to Gmail's binding shape (backfill days, folders, attachment mode) that
-  // a Calendar-only connect carries none of; sharing the helpers that do not
-  // touch a credential (`requireGoogleClientId`, `requireActor`, …) is what
-  // `googleConnect.ts` exports them for, and this is what still needs its
-  // own verifier-opening step. Reused, not re-derived: `mintGoogleAccessToken`
-  // and `revokeGoogleGrant` in `googleConnect.ts` already serve every
-  // product on the grant, so this module adds exactly one new decrypt site,
-  // not three.
-  "functions/calendarConnect.ts",
   // A CONNECTED APP'S TOKEN (the owner, 2026-10-21: the official Slack
   // connector; `docs/decisions/connectors.md`). Not a Google grant and not a
   // bucket key, so neither of those modules' decrypt paths fits: the token is

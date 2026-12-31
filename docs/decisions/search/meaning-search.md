@@ -1,5 +1,9 @@
 # Search — by meaning
 
+> A workspace object keeps its own meaning index ([object-meaning-index](./object-meaning-index.md)). The control plane's
+> catch-up pass, its rollout walk and the gateway's `catchup.js`, with their tests, were removed on 2026-12-31. What they
+> did is described below as history; the old Vectorize indexes can still be released.
+
 ### Search by meaning is on for every workspace, free and Premium, and an owner can turn it off
 
 Decided by the owner on 2026-10-07: "yes build it, and for free plan too", then,

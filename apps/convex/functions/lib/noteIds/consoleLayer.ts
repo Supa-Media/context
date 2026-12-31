@@ -51,11 +51,9 @@ function objectRead(route: ReadRoute | undefined, ordinary: Lookup, guarded: Loo
   if (!route) return ordinary;
   const { args, routing, readiness, moves } = route;
   const { kind } = args.operation;
-  const indexing = (kind === "projectIndex" || kind === "projectMeaning") && args.scope === "private" &&
+  const indexing = kind === "projectIndex" && args.scope === "private" &&
     args.actorUserId === undefined && !args.grantedNames?.length;
-  // A search that may rebuild a shared index on a miss cannot use a caller's filtered view.
-  const viewing = args.actorUserId && (kind === "read" || kind === "readMany" ||
-    (kind === "search" && args.operation.refreshOnMiss === false));
+  const viewing = args.actorUserId && (kind === "read" || kind === "readMany");
   if (!indexing && !viewing) return ordinary;
   const { lookupRows, indexKeys } = routing;
   if (routing.home !== "object" || !lookupRows || (indexing && !indexKeys) || readiness.notesHome !== "object" ||

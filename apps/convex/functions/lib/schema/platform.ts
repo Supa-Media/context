@@ -328,8 +328,7 @@ export const platformTables = {
 
   /**
    * Where "on for everyone" has walked to in `storageBindings`: one row, the
-   * page cursor of the 15-minute sweep, as `meaningRollout` is for search by
-   * meaning. Holds no workspace id and no path.
+   * page cursor of the 15-minute sweep. Holds no workspace id and no path.
    */
   fastSearchRollout: defineTable({
     cursor: v.union(v.string(), v.null()),

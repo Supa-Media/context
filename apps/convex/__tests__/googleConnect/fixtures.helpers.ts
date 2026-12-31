@@ -87,7 +87,7 @@ export async function seedConnectedStorage(
   );
 }
 
-/** An attempt row, parked as `startGmailConnect` would park it. */
+/** An attempt row, parked as `startGoogleConnect` would park it. */
 /**
  * The secret a real starting browser keeps, and hands back at completion.
  */
@@ -99,6 +99,7 @@ export async function parkedAttempt(
   startedBy: Id<"users">,
   overrides: Record<string, unknown> = {},
 ) {
+  enableMailConnect();
   const state = "google-state-token-0123456789";
   const keyset = requireKeyset();
   const now = Date.now();
@@ -106,6 +107,7 @@ export async function parkedAttempt(
     ctx.db.insert("googleConnectAttempts", {
       workspaceId,
       startedBy,
+      flow: "google",
       hashedState: await hashToken(state),
       hashedCompletion: await hashToken(COMPLETION),
       encryptedVerifier: await encryptSecret("verifier-abc", keyset, {

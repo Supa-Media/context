@@ -1,4 +1,4 @@
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, test } from "vitest";
 import { api, internal } from "../../_generated/api";
 import {
   asUser,
@@ -9,16 +9,7 @@ import {
   setupTest,
 } from "../fixtures.helpers";
 import { encryptSecret, hashToken, requireKeyset } from "../../functions/lib/crypto";
-import {
-  APP,
-  REDIRECT,
-  enableMailConnect,
-  personalScenario,
-  sharedScenario,
-  COMPLETION,
-  parkedAttempt,
-  gmailBindingArgs,
-} from "./fixtures.helpers";
+import { personalScenario, COMPLETION, parkedAttempt, gmailBindingArgs } from "./fixtures.helpers";
 
 describe("who may answer a callback", () => {
   /**
@@ -30,7 +21,7 @@ describe("who may answer a callback", () => {
   test("the workspace and the actor come from the attempt, never from the caller", async () => {
     const { t, owner, workspaceId } = await personalScenario();
     const state = await parkedAttempt(t, workspaceId, owner);
-    const consumed = await t.mutation(internal.functions.googleConnect.consumeAttemptAndExchange, {
+    const consumed = await t.mutation(internal.functions.googleConnect.consumeGoogleAttemptAndExchange, {
       hashedState: await hashToken(state),
       hashedCompletion: await hashToken(COMPLETION),
       code: "code-1",
@@ -44,7 +35,7 @@ describe("who may answer a callback", () => {
     const state = await parkedAttempt(t, workspaceId, owner);
     const hashedState = await hashToken(state);
 
-    await t.mutation(internal.functions.googleConnect.consumeAttemptAndExchange, {
+    await t.mutation(internal.functions.googleConnect.consumeGoogleAttemptAndExchange, {
       hashedState,
       hashedCompletion: await hashToken(COMPLETION),
       code: "code-1",
@@ -52,7 +43,7 @@ describe("who may answer a callback", () => {
     const remaining = await t.run((ctx) => ctx.db.query("googleConnectAttempts").collect());
     expect(remaining).toHaveLength(0);
 
-    const replay = await t.mutation(internal.functions.googleConnect.consumeAttemptAndExchange, {
+    const replay = await t.mutation(internal.functions.googleConnect.consumeGoogleAttemptAndExchange, {
       hashedState,
       hashedCompletion: await hashToken(COMPLETION),
       code: "code-1",
@@ -64,7 +55,7 @@ describe("who may answer a callback", () => {
   test("an expired attempt is refused", async () => {
     const { t, owner, workspaceId } = await personalScenario();
     const state = await parkedAttempt(t, workspaceId, owner, { expiresAt: Date.now() - 1 });
-    const consumed = await t.mutation(internal.functions.googleConnect.consumeAttemptAndExchange, {
+    const consumed = await t.mutation(internal.functions.googleConnect.consumeGoogleAttemptAndExchange, {
       hashedState: await hashToken(state),
       hashedCompletion: await hashToken(COMPLETION),
       code: "code-1",
@@ -77,7 +68,7 @@ describe("who may answer a callback", () => {
     const answers: unknown[] = [];
 
     answers.push(
-      await t.mutation(internal.functions.googleConnect.consumeAttemptAndExchange, {
+      await t.mutation(internal.functions.googleConnect.consumeGoogleAttemptAndExchange, {
         hashedState: await hashToken("never-issued-at-all"),
         hashedCompletion: await hashToken(COMPLETION),
         code: "c",
@@ -85,13 +76,13 @@ describe("who may answer a callback", () => {
     );
     const spent = await parkedAttempt(t, workspaceId, owner);
     const spentHash = await hashToken(spent);
-    await t.mutation(internal.functions.googleConnect.consumeAttemptAndExchange, {
+    await t.mutation(internal.functions.googleConnect.consumeGoogleAttemptAndExchange, {
       hashedState: spentHash,
       hashedCompletion: await hashToken(COMPLETION),
       code: "c",
     });
     answers.push(
-      await t.mutation(internal.functions.googleConnect.consumeAttemptAndExchange, {
+      await t.mutation(internal.functions.googleConnect.consumeGoogleAttemptAndExchange, {
         hashedState: spentHash,
         hashedCompletion: await hashToken(COMPLETION),
         code: "c",
@@ -99,7 +90,7 @@ describe("who may answer a callback", () => {
     );
     const expired = await parkedAttempt(t, workspaceId, owner, { expiresAt: Date.now() - 1 });
     answers.push(
-      await t.mutation(internal.functions.googleConnect.consumeAttemptAndExchange, {
+      await t.mutation(internal.functions.googleConnect.consumeGoogleAttemptAndExchange, {
         hashedState: await hashToken(expired),
         hashedCompletion: await hashToken(COMPLETION),
         code: "c",
@@ -239,28 +230,6 @@ describe("disconnect: revoke the WHOLE grant at Google, delete the token, keep t
     expect((await t.run((ctx) => ctx.db.get(alicesConnectionId)))!.disconnectedAt).toBeUndefined();
   });
 
-  /**
-   * And the same pair of ids against `startGmailConnect`, the other route that
-   * accepts a `workspaceId` from the caller: a Google account cannot be
-   * attached to somebody else's context by naming it.
-   */
-  test("a caller cannot start a connect against a workspace they are not the owner of", async () => {
-    const { t, workspaceId: aliceWorkspace } = await connected();
-    const bobOwner = await createUser(t, "bob-owner@example.invalid");
-    await createWorkspace(t, bobOwner, "bob-ctx");
-
-    enableMailConnect();
-    vi.stubEnv("APP_ORIGIN", APP);
-    const error = await captureError(() =>
-      asUser(t, bobOwner).action(api.functions.googleConnect.startGmailConnect, {
-        workspaceId: aliceWorkspace,
-        redirectUri: REDIRECT,
-      }),
-    );
-    expect(errorCode(error)).toBe("NOT_PERSONAL_OWNER");
-    expect(await t.run((ctx) => ctx.db.query("googleConnectAttempts").collect())).toHaveLength(0);
-  });
-
   test("disconnecting clears the token and marks the connection disconnected, keeping the row", async () => {
     const { t, owner, workspaceId, connectionId } = await connected();
     await asUser(t, owner).mutation(api.functions.googleConnect.disconnectGoogleConnection, {
@@ -387,7 +356,7 @@ describe("the browser that started a Google connect is the one that may finish i
     const { t, owner, workspaceId } = await personalScenario();
     const state = await parkedAttempt(t, workspaceId, owner);
 
-    const consumed = await t.mutation(internal.functions.googleConnect.consumeAttemptAndExchange, {
+    const consumed = await t.mutation(internal.functions.googleConnect.consumeGoogleAttemptAndExchange, {
       hashedState: await hashToken(state),
       hashedCompletion: await hashToken("a-guess"),
       code: "code-1",
@@ -399,7 +368,7 @@ describe("the browser that started a Google connect is the one that may finish i
     const { t, owner, workspaceId } = await personalScenario();
     const state = await parkedAttempt(t, workspaceId, owner);
 
-    const consumed = await t.mutation(internal.functions.googleConnect.consumeAttemptAndExchange, {
+    const consumed = await t.mutation(internal.functions.googleConnect.consumeGoogleAttemptAndExchange, {
       hashedState: await hashToken(state),
       hashedCompletion: await hashToken(COMPLETION),
       code: "code-1",
@@ -411,7 +380,7 @@ describe("the browser that started a Google connect is the one that may finish i
     const { t, owner, workspaceId } = await personalScenario();
     const state = await parkedAttempt(t, workspaceId, owner, { hashedCompletion: undefined });
 
-    const consumed = await t.mutation(internal.functions.googleConnect.consumeAttemptAndExchange, {
+    const consumed = await t.mutation(internal.functions.googleConnect.consumeGoogleAttemptAndExchange, {
       hashedState: await hashToken(state),
       hashedCompletion: await hashToken("anything"),
       code: "code-1",
@@ -423,7 +392,7 @@ describe("the browser that started a Google connect is the one that may finish i
     const { t, owner, workspaceId } = await personalScenario();
     const state = await parkedAttempt(t, workspaceId, owner);
 
-    await t.mutation(internal.functions.googleConnect.consumeAttemptAndExchange, {
+    await t.mutation(internal.functions.googleConnect.consumeGoogleAttemptAndExchange, {
       hashedState: await hashToken(state),
       hashedCompletion: await hashToken("a-guess"),
       code: "code-1",

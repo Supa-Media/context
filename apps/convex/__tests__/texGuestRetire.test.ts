@@ -6,9 +6,8 @@
  * folder, the notes its members wrote in it included, goes into the chat's home in the pinned workspace by the ordinary
  * cross-context move, marked as the chat's own. What must hold:
  *
- *  - a dry run writes nothing, and a real run moves the folder, sealed, into the chat's object, readable by the chat's
+ *  - a marked move carries the folder, sealed, into the chat's object, readable by the chat's
  *    people and by nobody who runs the pin;
- *  - running it twice is safe;
  *  - the marker moves one chat's folder into that chat's home and nothing else: not another chat's folder, not another
  *    path, not into another home, not into a workspace that is not the pin, not from another workspace;
  *  - a person's own `startContextMove` still cannot move into a home, and nothing outside the system can set the marker.
@@ -23,13 +22,12 @@
  *  2. `chatHomeMoveAccess` without the `to` check              -> "another chat's home" fails.
  *  3. `chatHomeMoveAccess` without the pinned-workspace check  -> "a workspace that is not the pin" fails.
  *  4. `chatHomeMoveAccess` without the source-workspace check  -> "another workspace's folder" fails.
- *  5. `chatsOfHomes` answering nothing (no ticket for the chat) -> "a real run moves the folder" fails.
+ *  5. `chatsOfHomes` answering nothing (no ticket for the chat) -> "moves the folder" fails.
  *  6. `reopenMove` without the marker refusal                  -> "a person cannot resume" fails.
- *  7. `retireChat` writing on a dry run                        -> "a dry run writes nothing" fails.
- *  8. `finishChat` skipped                                     -> "a real run moves the folder" fails (guest fields stay).
- *  9. `chatHomePaths` naming no path for a read                -> "a person named on the home opens a note" fails
+ *  7. `finishChat` skipped                                     -> "moves the folder" fails (guest fields stay).
+ *  8. `chatHomePaths` naming no path for a read                -> "a person named on the home opens a note" fails
  *     (STORAGE_FAILED: the store refuses the chat's key).
- * 10. `chatHomePaths` dropping its `write` arm                 -> "a save under a chat's home" fails for the person
+ *  9. `chatHomePaths` dropping its `write` arm                 -> "a save under a chat's home" fails for the person
  *     named on it (STORAGE_FAILED), while both refusals stand: access is decided before the store is reached.
  */
 
@@ -193,7 +191,6 @@ async function world(): Promise<World> {
 const guestFieldsOf = (chat: Doc<"textGroups"> | null) =>
   (["guestGroupId", "guestFolder", "guestToken", "guestFolderGranted", "guestFolderUsers"] as const).filter((field) => chat?.[field] !== undefined);
 
-const run = (w: World, dryRun: boolean) => w.t.action(internal.functions.texGuestRetire.run, { dryRun });
 const chatRow = (w: World, id: Id<"textGroups">) => w.t.run((ctx) => ctx.db.get(id));
 const movesOf = (w: World) => w.t.run((ctx) => ctx.db.query("contextMoves").collect());
 
@@ -234,27 +231,17 @@ async function homeFor(w: World, chatId: Id<"textGroups">, people: Id<"users">[]
   return folder;
 }
 
-describe("a dry run", () => {
-  test("writes nothing, and counts what a real run would do", async () => {
-    const w = await world();
-    const before = { a: await chatRow(w, w.chatA), moves: await movesOf(w) };
-    const answer = await run(w, true);
-    expect(answer).toMatchObject({ chats: 2, wouldMove: 2, started: 0, moving: 0, done: 0, refused: {}, finished: true });
-    await drainScheduled(w.t);
-    expect(await movesOf(w)).toEqual(before.moves);
-    expect(await chatRow(w, w.chatA)).toEqual(before.a);
-    expect((await chatRow(w, w.chatA))?.homeWords).toBeUndefined();
-    expect(await liveFilesUnder(w.t, w.acme, FOLDER_A)).toHaveLength(3);
-    expect(await liveFilesUnder(w.t, w.pinned, "tex/groups/")).toEqual([]);
-    expect([...w.objects.keys()]).toEqual([]);
-  });
-});
+/** Both chats' folders into homes of their own, by the move the marker allows. */
+async function moveBoth(w: World) {
+  for (const [chat, from] of [[w.chatA, FOLDER_A], [w.chatB, FOLDER_B]] as const) {
+    await markedMove(w, { chat, from, to: await homeFor(w, chat, [w.ada]) });
+  }
+}
 
-describe("a real run", () => {
+describe("a marked move", () => {
   test("moves the folder into the chat's home, sealed, into the chat's own object, and clears the chat's guest mode", async () => {
     const w = await world();
-    expect(await run(w, false)).toMatchObject({ chats: 2, started: 2, refused: {}, finished: true });
-    await drainScheduled(w.t);
+    await moveBoth(w);
 
     const chat = (await chatRow(w, w.chatA))!;
     // Chat A's own folder, whole: three notes, and the sub-folder's.
@@ -283,8 +270,7 @@ describe("a real run", () => {
 
   test("the people named on the home read what moved, and nobody who runs the pin does", async () => {
     const w = await world();
-    await run(w, false);
-    await drainScheduled(w.t);
+    await moveBoth(w);
     const words = (await chatRow(w, w.chatA))!.homeWords!;
     const paths = ["flights.md", "hotels.md", "sub/notes.md"].map((name) => `tex/groups/${words}/${name}`);
     // The binder is named on the home when the move has to make it.
@@ -301,8 +287,7 @@ describe("a real run", () => {
 
   test("a person named on the home opens a note kept in the chat's object, and one who is not cannot", async () => {
     const w = await world();
-    await run(w, false);
-    await drainScheduled(w.t);
+    await moveBoth(w);
     const words = (await chatRow(w, w.chatA))!.homeWords!;
     const path = `tex/groups/${words}/flights.md`;
     // A member of the pin is named on the home, as the chat's people are when they text: the app reads as a member.
@@ -324,8 +309,7 @@ describe("a real run", () => {
 
   test("a save under a chat's home reaches the chat's object for a person named on it, and is refused for anybody else", async () => {
     const w = await world();
-    await run(w, false);
-    await drainScheduled(w.t);
+    await moveBoth(w);
     const words = (await chatRow(w, w.chatA))!.homeWords!;
     await w.t.run(async (ctx) => {
       const chat = (await ctx.db.get(w.chatA))!;
@@ -349,8 +333,7 @@ describe("a real run", () => {
 
   test("an arrival's row is sealed under the home, never opened to the pin's team", async () => {
     const w = await world();
-    await run(w, false);
-    await drainScheduled(w.t);
+    await moveBoth(w);
     const words = (await chatRow(w, w.chatA))!.homeWords!;
     const row = await liveFileAt(w.t, w.pinned, `tex/groups/${words}/flights.md`);
     expect(row).not.toBeNull();
@@ -358,46 +341,6 @@ describe("a real run", () => {
     expect(grants.filter((grant) => grant.granteeKind !== "user")).toEqual([]);
   });
 
-  test("running it again is safe: a chat with a move under way is left to it, and a finished one is not found", async () => {
-    const w = await world();
-    expect(await run(w, false)).toMatchObject({ started: 2 });
-    // Before the moves ran: the same chats are moving, and no second move is opened for them.
-    expect(await run(w, false)).toMatchObject({ chats: 2, started: 0, moving: 2 });
-    expect(await movesOf(w)).toHaveLength(2);
-    await drainScheduled(w.t);
-    expect(await run(w, false)).toMatchObject({ chats: 0, started: 0, moving: 0, done: 0, wouldMove: 0 });
-    expect(await movesOf(w)).toHaveLength(2);
-    expect(keptFor(w, KEY_A)).toHaveLength(3);
-    expect(await liveFilesUnder(w.t, w.pinned, "tex/groups/")).toHaveLength(4);
-  });
-
-  test("a chat whose folder holds nothing is cleared at once, with no move and no home", async () => {
-    const w = await world();
-    await w.t.run(async (ctx) => {
-      await ctx.db.patch(w.chatB, { guestFolder: "tex/chats/nothing-here-at-all" });
-    });
-    expect(await run(w, false)).toMatchObject({ chats: 2, started: 1, done: 1 });
-    expect(guestFieldsOf(await chatRow(w, w.chatB))).toEqual([]);
-    expect((await chatRow(w, w.chatB))?.homeWords).toBeUndefined();
-    expect(await movesOf(w)).toHaveLength(1);
-  });
-
-  test("a move that failed is started again where it stopped, on the same row", async () => {
-    const w = await world();
-    await run(w, false);
-    const [first] = await movesOf(w);
-    await w.t.run(async (ctx) => {
-      for (const row of await ctx.db.query("contextMoves").collect()) await ctx.db.patch(row._id, { status: "failed", error: "stopped" });
-    });
-    expect(await run(w, true)).toMatchObject({ chats: 2, wouldMove: 2 });
-    expect(await run(w, false)).toMatchObject({ chats: 2, started: 2 });
-    await drainScheduled(w.t);
-    const rows = await movesOf(w);
-    expect(rows).toHaveLength(2);
-    expect(rows.find((row) => row._id === first._id)?.status).toBe("complete");
-    expect(await liveFilesUnder(w.t, w.pinned, "tex/groups/")).toHaveLength(4);
-    expect(guestFieldsOf(await chatRow(w, w.chatA))).toEqual([]);
-  });
 });
 
 describe("the marker moves one chat's folder into that chat's home, and nothing else", () => {

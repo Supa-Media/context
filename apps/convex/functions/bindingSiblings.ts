@@ -9,7 +9,6 @@
  * keeps its own failure, answered exactly as its sibling query's failure was (`failed`), so a billing lookup still
  * never costs somebody their notes and a failed managed-encryption read is still no binding.
  */
-import { convexMeaningRebuild } from "./lib/meaningFns/background";
 import { v, type Validator } from "convex/values";
 import { internalQuery } from "../_generated/server";
 import type { Id } from "../_generated/dataModel";
@@ -37,18 +36,6 @@ export async function bindingSiblingsFor(ctx: QueryCtx, workspaceId: Id<"workspa
   const meaningRow = await attempt(() => meaningRowFor(ctx, workspaceId));
   return {
     projection: await attempt(() => projectionTargetForWorkspaceHandler(ctx, { workspaceId })),
-    // As `meaningSearch.writeTargetForWorkspace`.
-    meaningTarget: meaningRow.ok
-      ? {
-          ok: true as const,
-          value: (() => {
-            const row = meaningRow.value;
-            if (!convexMeaningRebuild() || row === null || !row.enabled || row.indexName === undefined) return null;
-            if (row.status !== "backfilling" && row.status !== "ready") return null;
-            return { indexName: row.indexName, state: row.status as "backfilling" | "ready" };
-          })(),
-        }
-      : { ok: false as const },
     // As `meaningSearch.meaningOnForWorkspace`.
     meaningOn: meaningRow.ok
       ? {
@@ -78,7 +65,6 @@ export const forWorkspace = internalQuery({
   args: { workspaceId: v.id("workspaces") },
   returns: v.object({
     projection: readOf(v.union(v.null(), v.object({ databaseId: v.string(), state: v.union(v.literal("backfilling"), v.literal("ready")) }))),
-    meaningTarget: readOf(v.union(v.null(), v.object({ indexName: v.string(), state: v.union(v.literal("backfilling"), v.literal("ready")) }))),
     meaningOn: readOf(v.boolean()),
     rotation: readOf(v.union(v.null(), v.object({ fromGeneration: v.string(), toGeneration: v.string() }))),
     noteCap: readOf(v.union(v.number(), v.null())),

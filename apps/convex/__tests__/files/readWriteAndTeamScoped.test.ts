@@ -1,6 +1,5 @@
 import { describe, expect, test } from "vitest";
 import { api } from "../../_generated/api";
-import { DELETE_CONFIRMATION } from "../../functions/lib/fileOps";
 import {
   asUser,
   captureError,
@@ -108,12 +107,6 @@ describe("read access and write access are different grants", { timeout: 60_000 
     const as = asUser(f.t, f.reader);
     const before = noteBodies(f.backend);
     for (const call of [
-      () =>
-        as.action(api.functions.files.deleteEntry, {
-          workspaceId: f.workspaceId,
-          path: "1-projects/shared.md",
-          confirmation: DELETE_CONFIRMATION,
-        }),
       () =>
         as.action(api.functions.files.moveEntry, {
           workspaceId: f.workspaceId,

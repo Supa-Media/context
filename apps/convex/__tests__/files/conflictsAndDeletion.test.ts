@@ -1,6 +1,5 @@
 import { describe, expect, test, vi } from "vitest";
 import { api } from "../../_generated/api";
-import { DELETE_CONFIRMATION } from "../../functions/lib/fileOps";
 import { PRIVACY_KEY } from "../../functions/lib/privacy";
 import {
   FAKE_STORAGE,
@@ -198,37 +197,6 @@ describe("a stale save is a conflict, never a silent overwrite", () => {
 /* -------------------------------------------------------------------------- */
 
 describe("permanent deletion is explicit", () => {
-  test("the wrong confirmation changes nothing", async () => {
-    const f = await fixture();
-    const error = await captureError(() =>
-      asUser(f.t, f.owner).action(api.functions.files.deleteEntry, {
-        workspaceId: f.workspaceId,
-        path: "1-projects/shared.md",
-        confirmation: "yes",
-      }),
-    );
-    expect(errorCode(error)).toBe("CONFIRMATION_REQUIRED");
-    expect(await bodyAtPath(f, "1-projects/shared.md")).toBe("# Shared\n");
-  });
-
-  /*
-    A keyed note's row and its key are retired only by emptying the trash
-    (`lib/fileOps/deleting.ts`), so a permanent delete is refused here, before
-    anything is read or removed. The erasure itself is `trash/emptying.test.ts`.
-  */
-  test("a permanent delete is refused in a keyed workspace, and keeps the note", async () => {
-    const f = await fixture();
-    const error = await captureError(() =>
-      asUser(f.t, f.owner).action(api.functions.files.deleteEntry, {
-        workspaceId: f.workspaceId,
-        path: "2-areas/private-note.md",
-        confirmation: DELETE_CONFIRMATION,
-      }),
-    );
-    expect(errorCode(error)).toBe("KEYED_WORKSPACE");
-    expect(await bodyAtPath(f, "2-areas/private-note.md")).toContain(SECRET_BODY_MARKER);
-  });
-
   test("archiving is recoverable — the note is still in the bucket", async () => {
     const f = await fixture();
     const archived = await asUser(f.t, f.owner).action(api.functions.files.archiveEntry, {

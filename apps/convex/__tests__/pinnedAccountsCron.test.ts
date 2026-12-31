@@ -50,7 +50,7 @@ async function migrationRow(w: PinnedWorld) {
   return await w.t.run(async (ctx) => await ctx.db.query("nodeMigration").first());
 }
 
-const tick = (w: PinnedWorld) => w.t.mutation(internal.functions.pinnedAccounts.startIfDueNow, {});
+const tick = (w: PinnedWorld) => w.t.run((ctx) => startIfDue(ctx as unknown as MutationCtx));
 
 describe("the cron starts the move", () => {
   test("starts exactly one pass, and none beside it while it is in flight", async () => {

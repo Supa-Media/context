@@ -1,23 +1,16 @@
 /**
- * "On for everyone", and the owner's switch.
+ * The owner's switch for search by meaning, and what a storage disconnect or a
+ * deleted workspace leaves behind. The gateway's own index answers searches;
+ * these rows hold the owner's choice and the name of an old Vectorize index
+ * until it is deleted.
  *
- * The owner decided on 2026-10-07 that search by meaning reaches every
- * workspace without anybody asking, and that the owner can switch it off.
- * What is asserted is that both halves hold together: the rollout reaches
- * every workspace with storage, proves the credential on one before it
- * spends it on all, never turns back on what an owner turned off, and a
- * storage disconnect or a deleted workspace leaves the right thing behind.
- *
- * Sabotage record (temporary local edits, reverted):
- *   `auto` not checked in `enableMeaningHandler`           → "an owner's off is never turned back on…" fails
- *   `forgetMeaningIndexHandler` deleting an opted-out row   → "off deletes the index and keeps the row…" fails
- *   the probe limit removed (whole pages before proof)      → "before any index is serving, one workspace at a time" fails
- *   the storage release forgetting `optedOut`               → "a storage disconnect keeps an owner's off" fails
- *   `set` checking `editor` instead of `owner`              → "only the owner can switch it" fails
+ * Sabotage:
+ *   `forgetMeaningIndexHandler` deleting an opted-out row: "off deletes the index and keeps the row" fails
+ *   the storage release forgetting `optedOut`: "a storage disconnect keeps an owner's off" fails
+ *   `set` checking `editor` instead of `owner`: "only the owner can switch it" fails
  */
 
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import * as archived from "../functions/lib/archivedWorkspaces";
+import { afterEach, describe, expect, test } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import {
@@ -32,10 +25,6 @@ import {
 
 const deployments: TestConvex[] = [];
 
-// Exercise explicit legacy rebuilds independently of the production default.
-beforeEach(() => { vi.stubEnv("CONVEX_VECTORIZE_REBUILD", "on"); });
-afterEach(() => { vi.unstubAllEnvs(); });
-
 afterEach(async () => {
   for (const t of deployments.splice(0)) {
     await t.run(async (ctx) => {
@@ -44,7 +33,6 @@ afterEach(async () => {
       }
     });
   }
-  delete process.env.MEANING_SEARCH_ROLLOUT;
 });
 
 function deployment() {
@@ -90,84 +78,11 @@ async function seedRow(
   });
 }
 
-const sweep = (t: TestConvex) => t.mutation(internal.functions.meaningSearch.sweep, {});
 const forget = (t: TestConvex, workspaceId: Id<"workspaces">) =>
   t.mutation(internal.functions.meaningSearch.forgetIndex, { workspaceId });
 
-test("a current search index skips background account lookups", async () => {
-  const t = deployment();
-  const { workspaceId } = await workspace(t, "already-indexed");
-  await seedRow(t, workspaceId, {});
-  const accounts = vi.spyOn(archived, "workspaceArchived");
-  try {
-    expect(await sweep(t)).toEqual({ started: 0 });
-    expect(accounts).not.toHaveBeenCalled();
-  } finally {
-    accounts.mockRestore();
-  }
-});
-
-describe("the rollout", () => {
-  test("before any index is serving, one workspace at a time", async () => {
-    const t = deployment();
-    const a = await workspace(t, "probe-a");
-    const b = await workspace(t, "probe-b");
-
-    expect((await sweep(t)).started).toBe(1);
-    const turnedOn = [await row(t, a.workspaceId), await row(t, b.workspaceId)].filter((r) => r !== null);
-    expect(turnedOn).toHaveLength(1);
-    expect(turnedOn[0]?.status).toBe("provisioning");
-    expect(turnedOn[0]?.enabledBy).toBeUndefined();
-
-    // The first is still being set up: nothing more until it proves the credential.
-    expect((await sweep(t)).started).toBe(0);
-    // A first index that failed holds the rollout too, rather than failing everyone.
-    await t.run(async (ctx) => {
-      await ctx.db.patch(turnedOn[0]!._id, { status: "failed", errorCode: "UNAUTHORIZED", updatedAt: Date.now() });
-    });
-    expect((await sweep(t)).started).toBe(0);
-  });
-
-  test("once an index is serving, every workspace with storage is turned on, and only those", async () => {
-    const t = deployment();
-    const proven = await workspace(t, "proven");
-    await seedRow(t, proven.workspaceId, { status: "ready" });
-    const bound = await workspace(t, "bound");
-    const unbound = await workspace(t, "unbound", false);
-
-    await sweep(t);
-    expect((await row(t, bound.workspaceId))?.status).toBe("provisioning");
-    expect(await row(t, unbound.workspaceId)).toBeNull();
-    // The serving one is left exactly as it was.
-    expect((await row(t, proven.workspaceId))?.status).toBe("ready");
-  });
-
-  test("an owner's off is never turned back on by the rollout", async () => {
-    const t = deployment();
-    const proven = await workspace(t, "proven-2");
-    await seedRow(t, proven.workspaceId, { status: "ready" });
-    const declined = await workspace(t, "declined");
-    await asUser(t, declined.owner).mutation(api.functions.meaningSearch.set, {
-      workspaceId: declined.workspaceId,
-      on: false,
-    });
-    expect((await row(t, declined.workspaceId))?.status).toBe("off");
-
-    for (let lap = 0; lap < 3; lap += 1) await sweep(t);
-    expect((await row(t, declined.workspaceId))?.status).toBe("off");
-    expect((await row(t, declined.workspaceId))?.enabled).toBe(false);
-  });
-
-  test("the brake stops it", async () => {
-    const t = deployment();
-    await workspace(t, "braked");
-    process.env.MEANING_SEARCH_ROLLOUT = "disabled";
-    expect((await sweep(t)).started).toBe(0);
-  });
-});
-
 describe("the owner's switch", () => {
-  test("off deletes the index and keeps the row, so it stays off; on builds it again", async () => {
+  test("off deletes the index and keeps the row, so it stays off; on is remembered", async () => {
     const t = deployment();
     const { owner, workspaceId } = await workspace(t, "switch");
     await seedRow(t, workspaceId, { status: "ready", notesIndexed: 12 });
@@ -184,7 +99,7 @@ describe("the owner's switch", () => {
     expect(kept?.notesIndexed).toBeUndefined();
 
     const on = await asUser(t, owner).mutation(api.functions.meaningSearch.set, { workspaceId, on: true });
-    expect(on.state).toBe("preparing");
+    expect(on.state).toBe("on");
     const back = await row(t, workspaceId);
     expect(back?.enabled).toBe(true);
     expect(back?.optedOut).toBeUndefined();
@@ -207,17 +122,17 @@ describe("the owner's switch", () => {
     expect(seen).toEqual({ state: "on", canChange: false, notesIndexed: undefined, notesPending: undefined });
   });
 
-  test("a workspace the rollout has not reached reads as on, waiting", async () => {
+  test("a workspace with no row reads as off", async () => {
     const t = deployment();
     const { owner, workspaceId } = await workspace(t, "not-yet");
     const seen = await asUser(t, owner).query(api.functions.meaningSearch.status, { workspaceId });
-    expect(seen.state).toBe("waiting");
+    expect(seen.state).toBe("off");
     expect(seen.canChange).toBe(true);
   });
 });
 
 describe("what storage and deletion leave behind", () => {
-  test("a storage disconnect releases the index and lets the rollout come back", async () => {
+  test("a storage disconnect releases the index ", async () => {
     const t = deployment();
     const { workspaceId } = await workspace(t, "unplugged");
     await seedRow(t, workspaceId, { status: "ready" });

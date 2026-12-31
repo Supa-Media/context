@@ -109,9 +109,7 @@ export interface FastSearchStatus {
  *  - `"fast"` — a projection the control plane calls `ready` answers from a
  *    database, in a round trip.
  *  - `"slow"` — the R2 shard index in the customer's own bucket answers, in
- *    several. Bounded by `SOURCE_DEADLINE_MS` in `files.searchContexts` like
- *    every other source, so a slow context costs its own row and never the
- *    page.
+ *    several.
  *
  * `fastSearch` carries *why* a slow one is slow, in the settings card's own
  * vocabulary (`FastSearchState`), and `owner` says whether this viewer is the
@@ -134,19 +132,3 @@ export interface SearchableContext {
   owner: boolean;
 }
 
-export const searchableContextValidator = v.object({
-  workspaceId: v.id("workspaces"),
-  slug: v.string(),
-  displayName: v.string(),
-  kind: v.string(),
-  role: v.string(),
-  search: v.union(v.literal("fast"), v.literal("slow")),
-  fastSearch: v.union(
-    v.literal("off"),
-    v.literal("preparing"),
-    v.literal("on"),
-    v.literal("failed"),
-    v.literal("unavailable"),
-  ),
-  owner: v.boolean(),
-});
