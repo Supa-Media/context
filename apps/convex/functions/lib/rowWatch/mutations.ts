@@ -14,6 +14,8 @@ import {
 } from "../../../_generated/server";
 import { internal } from "../../../_generated/api";
 import type { Id } from "../../../_generated/dataModel";
+import { ConvexError } from "convex/values";
+import { NEEDS_MARK } from "./markRules";
 import { watchDb, type WorkspaceChange } from "./watch";
 import { flushAccessWrites } from "../accessHandOff/flush";
 
@@ -102,7 +104,7 @@ function definedAt(): string {
  * `mirror`: the write is a copy of a change the workspace object already took, so no outbox entry or push follows
  * (`internalMutationMirrored`).
  */
-type WatchOptions = { writeBehind: WriteBehind; mirror?: boolean };
+type WatchOptions = { writeBehind: WriteBehind; mirror?: boolean; refusable?: boolean };
 
 function watched<T>(definition: T, options: WatchOptions = { writeBehind: false }): T {
   const source = definedAt();
@@ -113,6 +115,10 @@ function watched<T>(definition: T, options: WatchOptions = { writeBehind: false 
     handler: async (ctx: MutationCtx, args: never) => {
       const watch = watchDb(ctx.db);
       const result = await handler({ ...ctx, db: watch.db }, args);
+      // Asked to run without a mark: a write that may narrow undoes the whole mutation, and the caller runs it marked.
+      if (options.refusable === true && (args as { unlessNarrows?: boolean }).unlessNarrows === true && [...watch.changes.values()].some((change) => change.narrows)) {
+        throw new ConvexError({ code: NEEDS_MARK });
+      }
       if (options.mirror !== true) await flushRowChanges(ctx, watch.changes, source);
       await flushAccessWrites(ctx, watch.accessWrites, options);
       return result;
@@ -126,6 +132,14 @@ export const mutation = ((definition: unknown) => convexMutation(watched(definit
 /** Convex's `internalMutation`, with its row writes told to the workspace's object. */
 export const internalMutation = ((definition: unknown) =>
   convexInternalMutation(watched(definition) as never)) as typeof convexInternalMutation;
+
+/**
+ * An `internalMutation` that takes `unlessNarrows: true`: run so, it commits nothing and throws `NEEDS_MARK` when any
+ * row it wrote may narrow what somebody sees (`./objectFirst.ts` `markedOnlyIfNarrowing`). Decided on the writes it
+ * made, in its own transaction, so no writer has to know beforehand and nothing can change in between.
+ */
+export const internalMutationUnlessNarrows = ((definition: unknown) =>
+  convexInternalMutation(watched(definition, { writeBehind: false, refusable: true }) as never)) as typeof convexInternalMutation;
 
 /**
  * An `internalMutation` that writes Convex's access tables behind an object that already took the change (the
