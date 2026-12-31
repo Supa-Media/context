@@ -24,6 +24,11 @@ export function noteQuestions(bindings) {
     },
     /** A parsed sheet, with the columns its app needs before its rows change. */
     sheetForRows: (path, sheet) => answering("sheetForRows").reduce((next, app) => app.sheetForRows(path, next), sheet),
+    /** A sheet's text as its app keeps it in the index, or null when no app here keeps any. */
+    indexedSheet(text) {
+      const [app] = answering("indexedSheet");
+      return app === undefined ? null : app.indexedSheet(text);
+    },
     /** Each app's sections of the health answer. One that can't be read is left out. */
     async healthSections(store, scope, rules, overrides) {
       const sections = [];
@@ -35,4 +40,4 @@ export function noteQuestions(bindings) {
   };
 }
 
-export const { noteForId, copyProblem, sheetForRows, healthSections } = noteQuestions(noteBindings);
+export const { noteForId, copyProblem, sheetForRows, indexedSheet, healthSections } = noteQuestions(noteBindings);
