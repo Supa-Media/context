@@ -61,6 +61,45 @@ describe("the pictures in an imported folder", () => {
     expect(await words(plan, "notes/a.md")).toBe(wanted.replaceAll("LEAF", at(plan, "attachments/my plan.png").leaf!));
   });
 
+  test.each([
+    ["![a](a.png#center) middle words ![b](b.png)", "![a](A) middle words ![b](B)"],
+    ["- [a](a.png#x), see [notes](n.md) and [b](b.png)", "- a ![[A]], see [notes](n.md) and b ![[B]]"],
+    ["[a](a.png#x) and (see b.png)", "a ![[A]] and (see b.png)"],
+    ["[d](n.md) keep me ![b](./x/../b.png)", "[d](n.md) keep me ![b](B)"],
+    ["[d](n.md) keep me (x/../b.png)", "[d](n.md) keep me (x/../b.png)"],
+    ['![x](a.png "one" two) kept words ("three")', '![x](a.png "one" two) kept words ("three")'],
+    ["x | [b](b.png)", "x | [b](b.png)"],
+  ])("words between links are never swallowed: %s", async (written, wanted) => {
+    const plan = await planned({ "n.md": written, "all.md": "![[a.png]]![[b.png]]", "a.png": "first picture", "b.png": "second picture" });
+    const want = wanted.replaceAll(/\bA\b/g, at(plan, "a.png").leaf!).replaceAll(/\bB\b/g, at(plan, "b.png").leaf!);
+    expect(await words(plan, "n.md")).toBe(want);
+  });
+
+  test("a note that can no longer be read stops the import, and is never sent empty", async () => {
+    const note = picked("n.md", "precious words ![x](a.png)");
+    let gone = false;
+    const plan = await planVaultPictures(planVaultFiles([{ ...note, read: async () => {
+      if (gone) throw new Error("NotReadableError");
+      return await note.read();
+    } }, picked("a.png", "a picture")]), encoder);
+    gone = true;
+    await expect(at(plan, "n.md").read()).rejects.toThrow("NotReadableError");
+  });
+
+  test("a file name as the picture's own words does not keep a second copy", async () => {
+    const plan = await planned({ "n.md": "![a.png](a.png)", "a.png": "a picture" });
+    expect(keptAsFile(plan, "a.png")).toBe(false);
+  });
+
+  test("many pictures with one name, and long lines, do not freeze the page", async () => {
+    const files: Record<string, string> = { "brackets.md": `${"[".repeat(100_000)}\n${"[[a.png|".repeat(10_000)}` };
+    for (let index = 0; index < 1_000; index += 1) files[`p${index}/image.png`] = `picture ${index}`;
+    for (let index = 0; index < 50; index += 1) files[`n${index}.md`] = "![x](image.png)\n".repeat(200);
+    const started = Date.now();
+    await planned(files);
+    expect(Date.now() - started).toBeLessThan(3_000);
+  });
+
   test("a file name with parentheses", async () => {
     const plan = await planned({ "a.md": "![a](image%20(1).png) and ![[image (1).png]]", "image (1).png": "a picture" });
     const { leaf } = at(plan, "image (1).png");
@@ -72,12 +111,13 @@ describe("the pictures in an imported folder", () => {
     ["front matter", { "n.md": '---\ncover: "[[a.png]]"\n---\n![[a.png]]' }, '---\ncover: "[[a.png]]"\n---\n![[LEAF]]'],
     ["a property line", { "n.md": "cover:: [[a.png]]\n![[a.png]]" }, "cover:: [[a.png]]\n![[LEAF]]"],
     ["HTML, encoded", { "n.md": '<img src="x/a%2Epng"> <img src="x/a.png"> ![[a.png]]' }, '<img src="x/a%2Epng"> <img src="x/a.png"> ![[LEAF]]'],
+    ["HTML, encoded with parentheses", { "n.md": '<img src="x/a%20(1).png"> ![[a (1).png]]' }, '<img src="x/a%20(1).png"> ![[LEAF]]', "x/a (1).png"],
     ["a drawing's file map", { "n.md": "![[a.png]]", "d.excalidraw.md": "9f8e7d: [[a.png]]" }, "![[LEAF]]"],
     ["an Obsidian canvas", { "n.md": "![[a.png]]", "b.canvas": '{"file":"x/a.png"}' }, "![[LEAF]]"],
-  ])("%s keeps what it named: the picture is a file as well", async (_name, files, wanted) => {
-    const plan = await planned({ ...(files as Record<string, string>), "x/a.png": "a picture" });
-    expect(await words(plan, "n.md")).toBe(wanted.replaceAll("LEAF", at(plan, "x/a.png").leaf!));
-    expect(keptAsFile(plan, "x/a.png")).toBe(true);
+  ])("%s keeps what it named: the picture is a file as well", async (_name, files, wanted, path = "x/a.png") => {
+    const plan = await planned({ ...(files as Record<string, string>), [path]: "a picture" });
+    expect(await words(plan, "n.md")).toBe(wanted.replaceAll("LEAF", at(plan, path).leaf!));
+    expect(keptAsFile(plan, path)).toBe(true);
     if ("d.excalidraw.md" in files) expect(await words(plan, "d.excalidraw.md")).toBe("9f8e7d: [[a.png]]");
   });
 

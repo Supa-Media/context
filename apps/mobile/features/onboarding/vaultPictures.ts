@@ -31,15 +31,18 @@ const composed = (value: string): string => value.normalize("NFC");
 /** The pictures a folder holds, by path and by name. */
 export interface PictureIndex {
   paths: ReadonlyMap<string, string>;
-  byName: ReadonlyMap<string, readonly string[]>;
+  /** By composed, lower-case name: each path, and the same path composed and in lower case behind a `/`. */
+  byName: ReadonlyMap<string, readonly { path: string; ending: string }[]>;
 }
 
 export function pictureIndex(files: readonly PlannedVaultFile[]): PictureIndex {
   const paths = files.filter((file) => PASTE_IMAGE_EXTENSIONS.has(file.contentType)).map((file) => file.path);
-  const byName = new Map<string, string[]>();
+  const byName = new Map<string, { path: string; ending: string }[]>();
   for (const path of paths) {
-    const name = composed(basename(path)).toLowerCase();
-    byName.set(name, [...(byName.get(name) ?? []), path]);
+    const ending = `/${composed(path).toLowerCase()}`;
+    const same = byName.get(basename(ending));
+    if (same === undefined) byName.set(basename(ending), [{ path, ending }]);
+    else same.push({ path, ending });
   }
   return { paths: new Map(paths.map((path) => [composed(path), path])), byName };
 }
@@ -59,10 +62,13 @@ function pictureAt(target: string, notePath: string, pictures: PictureIndex): st
       if (path !== undefined) return path;
     }
     const ending = `/${composed(written).toLowerCase()}`;
-    const named = (pictures.byName.get(basename(ending)) ?? []).filter((path) =>
-      `/${composed(path).toLowerCase()}`.endsWith(ending),
-    );
-    if (named.length === 1) return named[0]!;
+    let only: string | null = null;
+    for (const named of pictures.byName.get(basename(ending)) ?? []) {
+      if (!named.ending.endsWith(ending)) continue;
+      if (only !== null) return null;
+      only = named.path;
+    }
+    if (only !== null) return only;
   }
   return null;
 }
@@ -76,10 +82,24 @@ interface PictureMention {
 }
 
 const EXTENSION = String.raw`\.(?:png|jpe?g|gif|webp|hei[cf])`;
-/** `(target "title")`. Looser than a link elsewhere: a file name may hold spaces and parentheses, as `plan (1).png` does. */
-const TARGET = String.raw`\(\s*<?([^\n]*?${EXTENSION})>?(?:\s+(?:"[^\n]*?"|'[^\n]*?'|\([^)\n]*\)|=\d*x\d*))?\s*\)`;
-const WIKI = String.raw`\[\[([^\]|\n]+?)(\\?\|[^\]\n]*)?\]\]`;
+/**
+ * `(target "title")`. Looser than a link elsewhere: a file name may hold spaces and parentheses, as `plan (1).png`
+ * does. `insideOneLink` then refuses a target that ran past its own link into the words after it.
+ */
+const TITLE = String.raw`(?:"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|\([^()\n]*\)|=\d*x\d*)`;
+const TARGET = String.raw`\(\s*<?([^\n#]{0,400}?${EXTENSION})(?:#[^\s)>]*)?>?(?:\s+${TITLE})?\s*\)`;
+const WIKI = String.raw`\[\[([^[\]|\n]+?)(\\?\|[^[\]\n]*)?\]\]`;
 const INLINE = String.raw`\[([^[\]\n]*)\]${TARGET}`;
+
+function insideOneLink(target: string): boolean {
+  let depth = 0;
+  for (const character of target) {
+    if (character === "(") depth += 1;
+    if (character === ")") depth -= 1;
+    if (depth < 0) return false;
+  }
+  return depth === 0 && !target.includes("](");
+}
 
 /** Every place `text` names a picture in the folder in a form this can point at its stored copy. */
 export function pictureMentions(text: string, notePath: string, pictures: PictureIndex): PictureMention[] {
@@ -96,7 +116,8 @@ export function pictureMentions(text: string, notePath: string, pictures: Pictur
     const from = match.index;
     const target = wiki ?? inline ?? "";
     const path =
-      text[from - 1] === "\\" || code.some(([start, end]) => from >= start && from < end)
+      text[from - 1] === "\\" ||
+      !insideOneLink(target) || code.some(([start, end]) => from >= start && from < end)
         ? null
         : pictureAt(target, notePath, pictures);
     if (path === null) {
@@ -110,7 +131,7 @@ export function pictureMentions(text: string, notePath: string, pictures: Pictur
       // `[![small](a.png)](a.png)` opened the picture at full size. The picture itself is drawn, so the link goes.
       around.lastIndex = to;
       const outer = text[from - 1] === "[" ? around.exec(text) : null;
-      const full = outer === null ? null : pictureAt(outer[1]!, notePath, pictures);
+      const full = outer === null || !insideOneLink(outer[1]!) ? null : pictureAt(outer[1]!, notePath, pictures);
       if (full !== null) {
         found.push({ path: full, from: from - 1, to: around.lastIndex, write });
         pattern.lastIndex = around.lastIndex;
@@ -121,13 +142,17 @@ export function pictureMentions(text: string, notePath: string, pictures: Pictur
     }
     // A link in a sentence keeps its words, with the picture drawn after them. A table and a `key:: value` line are data.
     const start = text.lastIndexOf("\n", from) + 1;
-    const line = text.slice(start, text.indexOf("\n", from) === -1 ? undefined : text.indexOf("\n", from));
-    if (/^\s*\|/.test(line) || line.includes("::")) continue;
+    const end = text.indexOf("\n", to);
+    const line = text.slice(start, from) + text.slice(to, end === -1 ? undefined : end);
+    if (/\||::/.test(line)) continue;
     const words = wiki === undefined ? label! : (alias?.replace(/^\\?\|/, "") ?? wiki);
     found.push({ path, from, to, write: (leaf) => `${words} ![[${leaf}]]`.trimStart() });
   }
   return found;
 }
+
+/** `text` with every whole escape decoded; a window may start in the middle of one. */
+const decoded = (text: string): string => text.replace(/(?:%[0-9a-f]{2})+/gi, safeDecode);
 
 /** The pictures in `wanted` (by composed, lower-case name) that `text` still mentions in any form. */
 function stillNamed(text: string, wanted: ReadonlyMap<string, readonly string[]>): string[] {
@@ -135,7 +160,7 @@ function stillNamed(text: string, wanted: ReadonlyMap<string, readonly string[]>
   for (const match of text.matchAll(new RegExp(EXTENSION, "gi"))) {
     const end = match.index + match[0].length;
     const before = text.slice(Math.max(0, end - 300), end);
-    for (const written of new Set([before, safeDecode(before.slice(before.search(/[^\s"'(<[]*$/)))])) {
+    for (const written of new Set([before, decoded(before)])) {
       const name = composed(written).toLowerCase();
       for (let at = 0; at < name.length; at += 1) found.push(...(wanted.get(name.slice(at)) ?? []));
     }
@@ -166,9 +191,9 @@ async function sha256Hex(bytes: ArrayBuffer): Promise<string> {
 }
 
 /** A note's words, or `null` where the bytes are not UTF-8: writing those back would change them. */
-async function wordsOf(file: PlannedVaultFile): Promise<string | null> {
+function wordsIn(bytes: ArrayBuffer): string | null {
   try {
-    return new TextDecoder("utf-8", { ignoreBOM: true, fatal: true }).decode(await file.read());
+    return new TextDecoder("utf-8", { ignoreBOM: true, fatal: true }).decode(bytes);
   } catch {
     return null;
   }
@@ -192,7 +217,7 @@ export async function planVaultPictures(plan: VaultPlan, encoder?: PictureEncode
   const naming = new Set<string>();
   for (const file of plan.files) {
     if (!isNote(file)) continue;
-    const text = await wordsOf(file);
+    const text = wordsIn(await file.read());
     for (const mention of text === null ? [] : pictureMentions(text, file.path, pictures)) {
       drawn.add(mention.path);
       naming.add(file.path);
@@ -220,18 +245,26 @@ export async function planVaultPictures(plan: VaultPlan, encoder?: PictureEncode
   for (const file of plan.files) {
     if (stored.has(file.path)) continue;
     let sent = file;
+    let left: string | null = null;
     if (naming.has(file.path)) {
-      const pointed = async (): Promise<ArrayBuffer> => {
-        const text = (await wordsOf(file)) ?? "";
-        const words = pointAtStored(text, pictureMentions(text, file.path, pictures), leaves);
-        return new TextEncoder().encode(words).buffer as ArrayBuffer;
+      // A file that changed or went since it was picked fails to read, and the import pauses. Never an empty note.
+      const pointed = async (put?: () => string): Promise<string> => {
+        const text = wordsIn(await file.read());
+        if (text === null) throw new Error("That note changed while it was being imported.");
+        const mentions = pictureMentions(text, file.path, pictures);
+        return pointAtStored(text, put ? mentions.map((mention) => ({ ...mention, write: put })) : mentions, leaves);
       };
-      const size = (await pointed()).byteLength;
-      if (size <= MAX_VAULT_FILE_BYTES) sent = { ...file, size, read: pointed };
+      const encoded = async () => new TextEncoder().encode(await pointed()).buffer as ArrayBuffer;
+      const size = (await encoded()).byteLength;
+      if (size <= MAX_VAULT_FILE_BYTES) {
+        sent = { ...file, size, read: encoded };
+        left = await pointed(() => "");
+      }
     }
     others.push(sent);
     if (isNote(file) || /\.(?:canvas|html?|csv|json)$/i.test(file.path)) {
-      for (const path of stillNamed(new TextDecoder().decode(await sent.read()), wanted)) alsoFiles.add(path);
+      left ??= new TextDecoder().decode(await file.read());
+      for (const path of stillNamed(left, wanted)) alsoFiles.add(path);
     }
   }
   const files = plan.files.filter((file) => alsoFiles.has(file.path)).concat([...stored.values()], others);
