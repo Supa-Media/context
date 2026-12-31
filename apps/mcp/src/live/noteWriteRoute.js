@@ -52,10 +52,11 @@ import { projectWrittenNoteAfterResponse } from "../search/writeProjection.js";
 import { frontMatterChanged } from "../activity/changes.js";
 import { recordChange } from "../activity/record.js";
 import { stampAfterQuiet } from "../notes/dateStamp.js";
+import { writeSheet } from "./sheetWrite.js";
 import { afterAppSave } from "../apps/editHooks.js";
 import { callToolForSession } from "../tools/session.js";
 import { memoGate, memoWho } from "../mail/memo.js";
-import { isNotePath } from "../../../../packages/shared/src/fileKinds.cjs";
+import { isNotePath, isSheetPath } from "../../../../packages/shared/src/fileKinds.cjs";
 import { touchesBotsTotal } from "../tools/botsTotalGuard.js";
 import { inlineMockRefusal } from "../../../../packages/shared/src/htmlMocks.cjs";
 
@@ -169,8 +170,9 @@ export async function handleNoteWrite(request, store, session) {
   if (memory?.refusal) return refusedPosition(memory.refusal);
   if (memory) text = memory.sign(text);
   if (asked.onlyCurrent && text !== asked.text) return conflict("changed");
-  // Markdown only: pictures, sheets and the old access file stay with the control plane's save.
-  if (!path.endsWith(".md") || path.toLowerCase() === PRIVACY_KEY) return notServed(store, "not_markdown");
+  // Markdown and sheets: pictures and the old access file stay with the control plane's save.
+  const sheet = isSheetPath(path) && !asked.onlyCurrent && asked.pressedAt === undefined;
+  if ((!sheet && !path.endsWith(".md")) || path.toLowerCase() === PRIVACY_KEY) return notServed(store, "not_markdown");
   // Tex's notes live in Tex's store, and a chat's home is sealed: both are the control plane's to route for now.
   if (/^tex\//i.test(path) || inChatHome(store, path)) return notServed(store, "tex");
   if (isEncryptedNote(text)) return notServed(store, "envelope");
@@ -183,6 +185,8 @@ export async function handleNoteWrite(request, store, session) {
   const { rules, overrides } = privacy;
   // Judged on the path alone, before anything about the note is looked up: held back and missing answer alike.
   if (!canSee(path, session.scope, rules, overrides, session.grantedGroups)) return notServed(store, "hidden");
+
+  if (sheet) return await writeSheet(store, session, rules, overrides, { path, text, expectedEtag }, { conflict, notServed, written });
 
   // Before anything about the name is looked up: a repeat is answered alike whatever became of the note.
   if (asked.pressedAt !== undefined) return await createLinked(store, session, rules, overrides, { path, text, sentPath: asked.sentPath, pressedAt: asked.pressedAt });
