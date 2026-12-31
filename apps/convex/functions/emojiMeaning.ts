@@ -33,19 +33,6 @@ const FILL_PARALLEL = 4;
 /** Rows of an old build deleted per mutation. */
 const DROP_BATCH = 200;
 
-/** `"ready"`, `"filling"`, or `null` for a build nobody has started. */
-export const setState = internalQuery({
-  args: { set: v.string() },
-  returns: v.union(v.literal("ready"), v.literal("filling"), v.null()),
-  handler: async (ctx, args) => {
-    const row = await ctx.db
-      .query("emojiMeaningSets")
-      .withIndex("by_set", (q) => q.eq("set", args.set))
-      .unique();
-    return row?.state ?? null;
-  },
-});
-
 /**
  * Everything a suggestion needs to know before it asks a model, in one read:
  * the caller is an editor here (throws otherwise, as `authorizeFileAccess`

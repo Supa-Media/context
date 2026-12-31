@@ -11,7 +11,6 @@ import { v } from "convex/values";
 import {
   encryptionKeyValidator,
   keyRotationValidator,
-  meaningIndexValidator,
   s3BindingValidator,
   searchIndexValidator,
 } from "./bindingShapes";
@@ -62,7 +61,6 @@ export const openStorageBindingReturns = v.union(
   v.object({
     binding: s3BindingValidator,
     searchIndex: v.optional(searchIndexValidator),
-    meaningIndex: v.optional(meaningIndexValidator),
     meaningOn: v.optional(v.literal(true)),
     encryptionKey: v.optional(encryptionKeyValidator),
     rotation: v.optional(keyRotationValidator),
@@ -94,7 +92,6 @@ export const openGatewayJobReturns = v.union(
     }),
     binding: s3BindingValidator,
     searchIndex: v.optional(searchIndexValidator),
-    meaningIndex: v.optional(meaningIndexValidator),
     meaningOn: v.optional(v.literal(true)),
     encryptionKey: v.optional(encryptionKeyValidator),
     rotation: v.optional(keyRotationValidator),

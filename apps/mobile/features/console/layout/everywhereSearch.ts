@@ -4,9 +4,9 @@
  * Dev2 asked (2026-10-09) for ⌘K to search every workspace by default, to put
  * names, words and meaning in one ranked list, to say why each note matched,
  * and to show how long the search took. The search itself is the search page's
- * (`files.searchContexts`, through `useBlendedSearch`), so ⌘K and the page
- * answer alike and both answer like an AI client's `search_notes`
- * (`apps/convex/__tests__/searchParity.test.ts`). What is left for ⌘K is this
+ * (through `useBlendedSearch`), so ⌘K and the page
+ * answer alike and both answer like an AI client's `search_notes`.
+ * What is left for ⌘K is this
  * file: turning the page's rows into palette rows, and the arithmetic behind
  * the timing pill. Narrowing by typing (`in:`) is `searchFilters.ts`.
  *

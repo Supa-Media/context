@@ -2,7 +2,7 @@
  * Reading and seeding the ingestion settings of a **personal** context, and the
  * one definition of which context may receive mail at all.
  *
- * The in-transaction half of `functions/ingestion.ts`, kept separate for the
+ * Kept separate for the
  * same reason `lib/audit.ts` is: `functions/workspaces.ts` has to seed the row
  * inside the transaction that creates the workspace, and a mutation cannot call
  * another mutation. Everything here takes a ctx and does one small thing.
@@ -93,8 +93,8 @@ const MAX_MEMBERS_SCANNED = 8;
  * guess and was reversed deliberately (2026-08): sharing a personal context
  * is a headline flow, and it must not cost the capture address. The risk the
  * old rule guarded — unauthenticated mail landing where several people read —
- * is governed where it belongs instead: the settings stay owner-only in
- * `functions/ingestion.ts`, captures land in the owner's target folder under
+ * is governed where it belongs instead: no member can change the
+ * settings, captures land in the owner's target folder under
  * the context's own privacy manifest, and everything from outside still
  * passes through one accountable owner's hands.
  *
