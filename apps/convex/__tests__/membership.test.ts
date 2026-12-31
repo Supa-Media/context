@@ -388,7 +388,7 @@ describe("removing a member cuts off their already-issued grants", () => {
 
     const before = await t.query(
       internal.functions.controlPlane.resolveGrantByAccessToken,
-      { hashedAccessToken: "b".repeat(64) },
+      { hashedAccessToken: "b".repeat(64), places: [workspaceId] },
     );
     expect(before).toMatchObject({ workspaceId, role: "editor" });
 
@@ -401,6 +401,7 @@ describe("removing a member cuts off their already-issued grants", () => {
     expect(
       await t.query(internal.functions.controlPlane.resolveGrantByAccessToken, {
         hashedAccessToken: "b".repeat(64),
+        places: [workspaceId],
       }),
     ).toBeNull();
   });

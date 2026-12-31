@@ -92,6 +92,7 @@ async function clear(
   const tokenHash = await hashToken(accessToken);
   const session = await ctx.runQuery(internal.functions.controlPlane.resolveGrantByAccessToken, {
     hashedAccessToken: tokenHash,
+    places: [expected],
   });
   if (session === null) return null;
   const entry = session.workspaces.find((workspace) => workspace.workspaceId === expected);

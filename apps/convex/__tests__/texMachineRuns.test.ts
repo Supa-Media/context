@@ -92,9 +92,7 @@ async function mintedToken(t: TestConvex, machineId: Id<"texMachines">, body: Pa
 
 /** What `/gateway/session` sees for a presented token: the session the gateway would use, or null. */
 async function sessionFor(t: TestConvex, accessToken: string) {
-  return await t.query(internal.functions.controlPlane.resolveGrantByAccessToken, {
-    hashedAccessToken: await hashToken(accessToken),
-  });
+  return (await t.query(internal.functions.controlPlane.resolveGatewaySession, { hashedAccessToken: await hashToken(accessToken) })).session;
 }
 
 describe("minting and resolving a run grant", () => {

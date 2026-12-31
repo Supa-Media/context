@@ -30,6 +30,7 @@ export async function gatewayTexReviewHandler(ctx: ActionCtx, body: Record<strin
   if (accessToken === null) return json({ review: null });
   const session = await ctx.runQuery(internal.functions.controlPlane.resolveGrantByAccessToken, {
     hashedAccessToken: await hashToken(accessToken),
+    places: [],
   });
   if (session === null) return json({ review: null });
   // The facts Tex's Worker decides a review on, and the notes it files (the Tex/Context split, 2026-11-30).

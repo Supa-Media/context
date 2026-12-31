@@ -173,7 +173,7 @@ export const gatewayConsent = internalQuery({
   },
   returns: v.boolean(),
   handler: async (ctx, args) => {
-    const session = await resolveGrantByAccessTokenHandler(ctx, { hashedAccessToken: args.hashedAccessToken });
+    const session = await resolveGrantByAccessTokenHandler(ctx, { hashedAccessToken: args.hashedAccessToken, places: [args.expectedWorkspaceId] });
     if (session === null) return false;
     if (!session.workspaces.some((entry) => entry.workspaceId === args.expectedWorkspaceId)) return false;
     return await hasCurrentTranscriptionConsent(ctx, session.actorUserId as Id<"users">);

@@ -87,6 +87,7 @@ async function writableWith(
 ): Promise<Id<"workspaces"> | null> {
   const session = await ctx.runQuery(internal.functions.controlPlane.resolveGrantByAccessToken, {
     hashedAccessToken: await hashToken(accessToken),
+    places: [expected],
   });
   if (session === null || !session.scopes.includes(SCOPE_WRITE)) return null;
   const entry = session.workspaces.find((workspace) => workspace.workspaceId === expected);

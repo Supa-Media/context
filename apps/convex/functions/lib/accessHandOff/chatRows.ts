@@ -6,7 +6,7 @@
 import type { Doc, Id } from "../../../_generated/dataModel";
 import type { QueryCtx } from "../../../_generated/server";
 import { TEXTS_GROUP_CLIENT_ID } from "../../../../mcp/src/workspaceStore/chatConnection.js";
-import { resolveGrantByAccessTokenHandler } from "../controlPlane/session";
+import { resolveChatGrant } from "../controlPlane/session";
 import { labChatHomeFor, stagingChatHomeFor } from "../stagingChat";
 import { getMembership } from "../workspaceAuth";
 import { chatGrants, type ChatKey, type KeptChat } from "./chatConnection";
@@ -24,7 +24,7 @@ export async function keptChat(ctx: QueryCtx, key: ChatKey, expiresAt: number): 
 
 /** A chat's token as its object keeps it: the session it resolves to now, or null when it resolves to none. */
 export async function chatRow(ctx: QueryCtx, tokenHash: string, expiresAt: number): Promise<Row | null> {
-  const session = await resolveGrantByAccessTokenHandler(ctx, { hashedAccessToken: tokenHash });
+  const session = await resolveChatGrant(ctx, tokenHash);
   const grant = session === null ? null : await ctx.db.get(session.grantId);
   if (session === null || session.texChatId === undefined || grant?.texGroup === undefined || session.clientId !== TEXTS_GROUP_CLIENT_ID) return null;
   const chat = grant.texGroup;

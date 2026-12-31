@@ -14,10 +14,10 @@ import type { Infer, ObjectType } from "convex/values";
 import type { QueryCtx } from "../../../_generated/server";
 import type { Id } from "../../../_generated/dataModel";
 import { TOKEN_HASH_PATTERN } from "../crypto";
-import { loadGrantWorkspaces, type GrantRemember } from "./grantCache";
 import {
   addressable,
   contextsForGrant,
+  placesForGrant,
   holdsGrantedNames,
   resolveLiveGrant,
   resolveRunGrant,
@@ -96,9 +96,7 @@ export async function resolveLivePresenceGrantsHandler(
       const live = await validateLiveGrantRecord(ctx, grant);
       if (live === null) return null;
 
-      const target = addressable(await contextsForGrant(ctx, live)).find(
-        (row) => row.workspaceId === targetWorkspaceId,
-      );
+      const target = addressable(await placesForGrant(ctx, live, [targetWorkspaceId]))[0];
       if (target === undefined) return null;
 
       return {
@@ -121,15 +119,13 @@ export async function resolveLivePresenceGrantsHandler(
 export const resolveGrantByAccessTokenArgs = { hashedAccessToken: v.string() };
 
 /**
- * The registered `resolveGrantByAccessToken`'s arguments: the token, and optionally the one row its caller keeps.
- * `namesOnlyFor` (`null` for the grant's own workspace) reads `grantedNames` for that row only and builds the list
- * fresh instead of through the saved list (`liveGrants.ts` `ContextsOptions`). The rows, the live checks and that
- * row's names are what a call without it answers; every other row comes back without `grantedNames`, so only a
- * caller that keeps the selected row and nothing else may pass it (`openStorageBinding`).
+ * The registered `resolveGrantByAccessToken`'s arguments: the token, and the workspaces its caller asks about, `null`
+ * for the grant's own. The session's `workspaces` holds a row for each one the grant reaches and for no other
+ * (`liveGrants.ts` `placesForGrant`); a caller after only who the token is names none.
  */
 export const resolveGrantForCallerArgs = {
   hashedAccessToken: v.string(),
-  namesOnlyFor: v.optional(v.union(v.null(), v.string())),
+  places: v.array(v.union(v.null(), v.string())),
 };
 
 export const resolveGrantByAccessTokenReturns = v.union(
@@ -287,12 +283,12 @@ export async function resolveGatewaySessionHandler(
   ctx: QueryCtx,
   args: ObjectType<typeof resolveGrantByAccessTokenArgs>,
 ) {
-  const resolved = await resolveGrant(ctx, args);
-  if (resolved.session === null) return { session: null, touchDue: false, remember: null };
-  const grant = await ctx.db.get(resolved.session.grantId);
+  const session = await resolveGrant(ctx, args, contextsForGrant);
+  if (session === null) return { session: null, touchDue: false };
+  const grant = await ctx.db.get(session.grantId);
   const lastUsedAt = grant?.lastUsedAt;
   const touchDue = lastUsedAt === undefined || Date.now() - lastUsedAt >= TOUCH_GRANT_EVERY_MS;
-  return { session: resolved.session, touchDue, remember: resolved.remember };
+  return { session, touchDue };
 }
 
 /** The session a token resolves to, as `/gateway/session` answers it. */
@@ -300,10 +296,9 @@ type ResolvedSession = NonNullable<Infer<typeof resolveGrantByAccessTokenReturns
 
 async function resolveGrant(
   ctx: QueryCtx,
-  args: ObjectType<typeof resolveGrantForCallerArgs>,
-  // Whether the caller saves a missed list (`/gateway/session` does); without it a miss skips building what to save.
-  remember = true,
-): Promise<{ session: ResolvedSession | null; remember: GrantRemember | null }> {
+  args: ObjectType<typeof resolveGrantByAccessTokenArgs>,
+  placesOf: (ctx: QueryCtx, live: LiveGrant) => ReturnType<typeof contextsForGrant>,
+): Promise<ResolvedSession | null> {
   const live: (LiveGrant & { run?: RunGrantInfo; helper?: HelperInfo }) | null =
     (await resolveLiveGrant(ctx, args.hashedAccessToken)) ??
     (await resolveRunGrant(ctx, args.hashedAccessToken)) ??
@@ -311,7 +306,7 @@ async function resolveGrant(
   if (live === null) {
     // A seat run's bounded token (SUPA-254): one shared workspace at the team tier, never the person's whole reach.
     const seat = await resolveSeatRunGrant(ctx, args.hashedAccessToken);
-    return { session: seat === null ? null : await seatRunSession(ctx, seat), remember: null as GrantRemember | null };
+    return seat === null ? null : await seatRunSession(ctx, seat);
   }
   // A run grant reads as its own client, and as the parent grant for everything else: who it acts as, what it reaches.
   const client = live.run
@@ -323,49 +318,37 @@ async function resolveGrant(
   const chatId = await texChatIdOf(ctx, live);
   const ownTag = ownTagOf(live, chatId, args.hashedAccessToken);
   const taggerStaff = ownTag.texTaggerId !== undefined && (await userIsStaff(ctx, ownTag.texTaggerId));
-  // One row kept: build the list fresh, reading names for that row only. The saved list is skipped, since it is
-  // saved only by `/gateway/session`, which a session the person's object answers never reaches (2026-11-28).
-  const loaded =
-    args.namesOnlyFor === undefined
-      ? await loadGrantWorkspaces(ctx, args.hashedAccessToken, live, remember)
-      : {
-          remember: null,
-          workspaces: await contextsForGrant(ctx, live, { namesOnlyFor: args.namesOnlyFor ?? live.grant.workspaceId }),
-        };
   return {
-    remember: loaded.remember,
-    session: {
-      grantId: live.grant._id,
-      clientId: live.run ? TEX_MACHINE_RUN_CLIENT_ID : live.grant.clientId,
-      // A helper is named as its bot's sub-agent wherever its client's name is shown ("Claude via Grok Bot").
-      clientName: live.run ? "Tex on your computer" : live.helper ? `${live.helper.name} via ${live.helper.botName}` : (client?.clientName ?? null),
-      // Device hosting is the desktop shell's own capability: its registered
-      // client and a grant that is not a run or a bot's helper.
-      ...(!live.run && !live.helper && client !== null && isDesktopShellClient(client)
-        ? { clientDesktopShell: true as const }
-        : {}),
-      actorUserId: live.grant.userId,
-      scopes: live.grant.scopes,
-      expiresAt: live.run ? live.run.expiresAt : live.helper ? live.helper.expiresAt : (live.grant.accessTokenExpiresAt as number),
-      toolsListedAt: live.grant.toolsListedAt ?? live.grant.createdAt,
-      ...(chatId === null ? {} : { texChatId: chatId }),
-      ...ownTag,
-      ...(taggerStaff ? { texTaggerStaff: true as const } : {}),
-      ...(live.helper ? { helper: (({ expiresAt, ...rest }) => rest)(live.helper) } : {}),
-      // A run's token acts as Tex on a computer, never as a bot its parent grant bound.
-      workspaceId: live.grant.workspaceId,
-      slug: live.workspace.slug,
-      role: live.role,
-      kind: live.workspace.kind,
-      workspaces: loaded.workspaces,
-    },
+    grantId: live.grant._id,
+    clientId: live.run ? TEX_MACHINE_RUN_CLIENT_ID : live.grant.clientId,
+    // A helper is named as its bot's sub-agent wherever its client's name is shown ("Claude via Grok Bot").
+    clientName: live.run ? "Tex on your computer" : live.helper ? `${live.helper.name} via ${live.helper.botName}` : (client?.clientName ?? null),
+    // Device hosting is the desktop shell's own capability: its registered
+    // client and a grant that is not a run or a bot's helper.
+    ...(!live.run && !live.helper && client !== null && isDesktopShellClient(client)
+      ? { clientDesktopShell: true as const }
+      : {}),
+    actorUserId: live.grant.userId,
+    scopes: live.grant.scopes,
+    expiresAt: live.run ? live.run.expiresAt : live.helper ? live.helper.expiresAt : (live.grant.accessTokenExpiresAt as number),
+    toolsListedAt: live.grant.toolsListedAt ?? live.grant.createdAt,
+    ...(chatId === null ? {} : { texChatId: chatId }),
+    ...ownTag,
+    ...(taggerStaff ? { texTaggerStaff: true as const } : {}),
+    ...(live.helper ? { helper: (({ expiresAt, ...rest }) => rest)(live.helper) } : {}),
+    // A run's token acts as Tex on a computer, never as a bot its parent grant bound.
+    workspaceId: live.grant.workspaceId,
+    slug: live.workspace.slug,
+    role: live.role,
+    kind: live.workspace.kind,
+    workspaces: await placesOf(ctx, live),
   };
 }
 
 /**
  * A seat run's session (`seatRunGrants.ts`): the person and their texting client, as Tex in mail signs, reaching only
- * the asking thread's shared workspace, read as an editor or a member there, with read and write at most. Nothing here
- * is saved to the grant cache, so every call reads membership afresh.
+ * the asking thread's shared workspace, read as an editor or a member there, with read and write at most. Every call reads
+ * membership afresh.
  */
 async function seatRunSession(ctx: QueryCtx, live: SeatRunGrant): Promise<ResolvedSession> {
   const client = await ctx.db
@@ -393,7 +376,12 @@ export async function resolveGrantByAccessTokenHandler(
   ctx: QueryCtx,
   args: ObjectType<typeof resolveGrantForCallerArgs>,
 ) {
-  return (await resolveGrant(ctx, args, false)).session;
+  return await resolveGrant(ctx, args, async (_, live) => await placesForGrant(ctx, live, args.places.map((place) => place ?? live.grant.workspaceId)));
+}
+
+/** A group chat's session with every workspace its grant reaches, for the copy its object keeps (`accessHandOff/chatRows.ts`). */
+export async function resolveChatGrant(ctx: QueryCtx, hashedAccessToken: string) {
+  return await resolveGrant(ctx, { hashedAccessToken }, contextsForGrant);
 }
 
 export function gatewayOwnerClearance(
@@ -452,7 +440,7 @@ export async function ownerClearanceForGatewayHandler(
     {
       scopes: live.grant.scopes,
       workspaceId: live.grant.workspaceId,
-      workspaces: await contextsForGrant(ctx, live),
+      workspaces: await placesForGrant(ctx, live, [args.expectedWorkspaceId]),
     },
     args.expectedWorkspaceId,
   );
@@ -507,7 +495,7 @@ export async function editorClearanceForGatewayHandler(
   const live = await resolveLiveGrant(ctx, args.hashedAccessToken);
   if (live === null) return null;
   const workspaceId = gatewayEditorClearance(
-    { scopes: live.grant.scopes, workspaces: await contextsForGrant(ctx, live) },
+    { scopes: live.grant.scopes, workspaces: await placesForGrant(ctx, live, [args.expectedWorkspaceId]) },
     args.expectedWorkspaceId,
   );
   if (workspaceId === null) return null;

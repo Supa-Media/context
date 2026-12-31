@@ -12,7 +12,7 @@
 import { v } from "convex/values";
 import { internalQuery } from "../_generated/server";
 import type { Id } from "../_generated/dataModel";
-import { resolveLiveGrant, contextsForGrant, texChatIdOf } from "./lib/controlPlane/liveGrants";
+import { resolveLiveGrant, placesForGrant, texChatIdOf } from "./lib/controlPlane/liveGrants";
 import { gatewayEditorClearance, ownTagOf } from "./lib/controlPlane/session";
 import { getMembership } from "./lib/workspaceAuth";
 import { chatLabel, chatPeopleFor, requestChatOf, requestChatValidator } from "./lib/vaultChat";
@@ -40,7 +40,7 @@ export const textActor = internalQuery({
   handler: async (ctx, args) => {
     const live = await resolveLiveGrant(ctx, args.hashedAccessToken);
     if (live === null) return null;
-    const workspaceId = gatewayEditorClearance({ scopes: live.grant.scopes, workspaces: await contextsForGrant(ctx, live) }, args.expectedWorkspaceId);
+    const workspaceId = gatewayEditorClearance({ scopes: live.grant.scopes, workspaces: await placesForGrant(ctx, live, [args.expectedWorkspaceId]) }, args.expectedWorkspaceId);
     if (workspaceId === null) return null;
     const workspace = await ctx.db.get(workspaceId);
     if (workspace === null) return null;

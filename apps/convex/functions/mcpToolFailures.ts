@@ -73,7 +73,7 @@ export const recordToolFailures = internalMutation({
   },
   returns: v.number(),
   handler: async (ctx, args) => {
-    const session = await resolveGrantByAccessTokenHandler(ctx, { hashedAccessToken: args.hashedAccessToken });
+    const session = await resolveGrantByAccessTokenHandler(ctx, { hashedAccessToken: args.hashedAccessToken, places: [] });
     if (session === null) return 0;
     if (args.expectedWorkspaceId !== null && args.expectedWorkspaceId !== session.workspaceId) return 0;
     if (!(TOOL_FAILURE_KINDS as readonly string[]).includes(args.kind)) return 0;

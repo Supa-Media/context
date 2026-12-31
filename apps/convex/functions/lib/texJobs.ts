@@ -16,7 +16,6 @@ import type { MutationCtx } from "../../_generated/server";
 import { phoneSignInPaused } from "./emailProof";
 import { getMembership } from "./workspaceAuth";
 import { removalsOf } from "./accessHandOff/connection";
-import { forgetGrantResolveCache } from "./controlPlane/grantCacheRows";
 
 /** A token pair minted by the calling action: hashes only, never the plaintext. */
 export type MintedToken = { hashedAccessToken: string; hashedRefreshToken: string };
@@ -89,7 +88,6 @@ export async function applyTexJobGrant(
     });
     return { grantId, fresh: true };
   }
-  await forgetGrantResolveCache(ctx, { hashedAccessToken: reusable.hashedAccessToken });
   await ctx.db.patch(reusable._id, fields);
   return { grantId: reusable._id, fresh: false };
 }
@@ -112,7 +110,6 @@ export async function endTexJobGrant(
     if (grant.clientId !== args.clientId || grant.status !== "active") continue;
     if (args.hashedAccessToken !== undefined && grant.hashedAccessToken !== args.hashedAccessToken) continue;
     if ((grant.accessTokenExpiresAt ?? 0) > args.now) {
-      await forgetGrantResolveCache(ctx, { hashedAccessToken: grant.hashedAccessToken });
       await ctx.db.patch(grant._id, { accessTokenExpiresAt: args.now });
       ended.push({ grantId: grant._id, tokenHash: grant.hashedAccessToken ?? "" });
     }

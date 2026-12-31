@@ -123,10 +123,7 @@ describe("an MCP session covers the pinned context", () => {
       token: "a",
     });
 
-    const session = await t.query(
-      internal.functions.controlPlane.resolveGrantByAccessToken,
-      { hashedAccessToken: hashed("a") },
-    );
+    const { session } = await t.query(internal.functions.controlPlane.resolveGatewaySession, { hashedAccessToken: hashed("a") });
 
     const covered = session!.workspaces.find((w) => w.slug === PINNED_CONTEXT_SLUG);
     expect(covered).toMatchObject({
@@ -152,10 +149,7 @@ describe("an MCP session covers the pinned context", () => {
       token: "a",
     });
 
-    const session = await t.query(
-      internal.functions.controlPlane.resolveGrantByAccessToken,
-      { hashedAccessToken: hashed("a") },
-    );
+    const { session } = await t.query(internal.functions.controlPlane.resolveGatewaySession, { hashedAccessToken: hashed("a") });
 
     // The gateway reads `[0]`'s own row as the session default and refuses a
     // default that is not in the covered set, so a pin that displaced it would
@@ -173,7 +167,7 @@ describe("an MCP session covers the pinned context", () => {
       token: "a",
     });
 
-    await t.query(internal.functions.controlPlane.resolveGrantByAccessToken, {
+    await t.query(internal.functions.controlPlane.resolveGatewaySession, {
       hashedAccessToken: hashed("a"),
     });
 
@@ -199,10 +193,7 @@ describe("an MCP session covers the pinned context", () => {
     });
     await addMember(t, pinnedId, userId, "editor");
 
-    const session = await t.query(
-      internal.functions.controlPlane.resolveGrantByAccessToken,
-      { hashedAccessToken: hashed("a") },
-    );
+    const { session } = await t.query(internal.functions.controlPlane.resolveGatewaySession, { hashedAccessToken: hashed("a") });
 
     const rows = session!.workspaces.filter((w) => w.slug === PINNED_CONTEXT_SLUG);
     // Two rows would make `sessionForContext`'s `.find()` answer with whichever
@@ -224,10 +215,7 @@ describe("an MCP session covers the pinned context", () => {
       token: "a",
     });
 
-    const session = await t.query(
-      internal.functions.controlPlane.resolveGrantByAccessToken,
-      { hashedAccessToken: hashed("a") },
-    );
+    const { session } = await t.query(internal.functions.controlPlane.resolveGatewaySession, { hashedAccessToken: hashed("a") });
     expect(session!.workspaces.map((w) => w.slug).sort()).toEqual(
       [PINNED_CONTEXT_SLUG, "tess"].sort(),
     );
@@ -599,10 +587,7 @@ describe("a deployment that has no such workspace", () => {
       token: "a",
     });
 
-    const session = await t.query(
-      internal.functions.controlPlane.resolveGrantByAccessToken,
-      { hashedAccessToken: hashed("a") },
-    );
+    const { session } = await t.query(internal.functions.controlPlane.resolveGatewaySession, { hashedAccessToken: hashed("a") });
     expect(session!.workspaces).toHaveLength(1);
     expect(session!.workspaces[0]!.workspaceId).toBe(workspaceId);
   });
@@ -691,10 +676,7 @@ describe("the slug selects the pinned context; it does not make one", () => {
       token: "a",
     });
 
-    const session = await t.query(
-      internal.functions.controlPlane.resolveGrantByAccessToken,
-      { hashedAccessToken: hashed("a") },
-    );
+    const { session } = await t.query(internal.functions.controlPlane.resolveGatewaySession, { hashedAccessToken: hashed("a") });
     expect(session!.workspaces).toHaveLength(1);
     expect(session!.workspaces[0]!.slug).toBe("tess");
   });

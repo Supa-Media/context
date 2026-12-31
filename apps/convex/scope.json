@@ -256,7 +256,7 @@
     "functions/contentReports.ts": ["listReports","recordContentReport","reportFacts","sendReportMail","setReportHandled"],
     "functions/contextMoves.ts": ["advanceContextMove","dismissContextMove","listContextMoves","openMove","readMove","recordMoveProgress","reopenMove","resumeContextMove","startContextMove"],
     "functions/contextPlugins.ts": ["listPlugins","membershipFor","recordSwitch","setPluginEnabled"],
-    "functions/controlPlane.ts": ["claimGatewayJob","consumeAuthorizationCode","createGatewayJob","editorClearanceForGateway","openGatewayJob","openStorageBinding","ownerClearanceForGateway","pruneGrantResolveCache","rememberGrantResolve","reportGatewayJob","resolveGatewaySession","resolveGrantByAccessToken","resolveLivePresenceGrants","revokeGrantByToken","rotateGrant","startAuthorization","sweepImageUploads"],
+    "functions/controlPlane.ts": ["claimGatewayJob","consumeAuthorizationCode","createGatewayJob","editorClearanceForGateway","openGatewayJob","openStorageBinding","ownerClearanceForGateway","pruneGrantResolveCache","reportGatewayJob","resolveGatewaySession","resolveGrantByAccessToken","resolveLivePresenceGrants","revokeGrantByToken","rotateGrant","startAuthorization","sweepImageUploads"],
     "functions/credentialKeyCensus.ts": ["run"],
     "functions/customDomains.ts": ["admitLookup","checkNow","connect","emailSteps","finishRemoval","forAgent","liveMailFacts","recordCheck","recordOneClick","recordRegistration","recordSurvey","remove","resolveHost","rowForProvider","setHomepage","settings","stepsMailFacts","sweep"],
     "functions/customDomainsLookup.ts": ["lookup"],

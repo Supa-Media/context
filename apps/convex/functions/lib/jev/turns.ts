@@ -24,7 +24,7 @@ export async function resolveTurn(
   hashedAccessToken: string,
   expectedWorkspaceId: string | null,
 ): Promise<{ clientId: string; workspaceId: Id<"workspaces"> } | null> {
-  const session = await resolveGrantByAccessTokenHandler(ctx, { hashedAccessToken });
+  const session = await resolveGrantByAccessTokenHandler(ctx, { hashedAccessToken, places: [] });
   if (session === null) return null;
   const wanted = expectedWorkspaceId ?? session.workspaceId;
   if (wanted !== session.workspaceId) return null;

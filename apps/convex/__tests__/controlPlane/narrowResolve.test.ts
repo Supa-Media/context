@@ -1,16 +1,12 @@
 /**
- * `resolveGrantByAccessToken` with `namesOnlyFor` (`lib/controlPlane/liveGrants.ts` `ContextsOptions`): the binding
- * route keeps one row of the session, so only that row's `grantedNames` are read. Each row's names read that
- * workspace's whole access snapshot, and the pin's are read for every client, so reading them for rows that are
- * thrown away was most of what `/gateway/binding` read (2026-11-28, the Convex Usage page's 10.79 GB).
+ * `resolveGrantByAccessToken` answers for the places its caller names and for no others
+ * (`lib/controlPlane/liveGrants.ts` `placesForGrant`): each row is the one `/gateway/session` lists, names included.
+ * That holds for every kind of grant in `withoutNames.test.ts`; here it is the registered query's own.
  *
- * The claims: the same rows in the same order with the same roles and kinds, the selected row exactly as a full
- * resolve gives it (a pin reader's guest names included), no names on any other row, a value outside the set adds
- * nothing, and a revoked, expired or no-longer-member grant is refused exactly as before.
+ * The claims: only the rows asked for come back, exactly as listed; `null` is the grant's own; a workspace the grant
+ * does not reach has no row; and a revoked, expired or no-longer-member grant is refused whatever is asked.
  *
- * Sabotage: make `namesFor` in `contextsForGrant` answer `false` for every row and "the selected row" fails (and
- * `pinnedReaders.test.ts` "the binding hands the gateway a guest's rules"). Make it answer `true` for every row and
- * "no other row carries names" fails (both checked 2026-11-28).
+ * Sabotage (checked 2026-12-31): skip the membership read in `onePlace` and "a workspace outside the set" fails.
  */
 
 import { afterEach, expect, test, vi } from "vitest";
@@ -26,64 +22,37 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-type Row = { workspaceId: string; grantedNames?: string[] };
-const withoutNames = (rows: Row[]) => rows.map(({ grantedNames: _names, ...rest }) => rest);
-
 for (const [who, accessToken] of [
   ["a real member of the pin", MEL_TOKEN],
   ["a pin reader", TESS_TOKEN],
 ] as const) {
-  test(`${who}: the same rows, the selected row exactly, and no other row carries names`, async () => {
+  test(`${who}: each place asked for, exactly as the session lists it`, async () => {
     const w = await pinnedWorld();
     await migrate(w);
     const hashedAccessToken = await hashToken(accessToken);
-    const resolve = (namesOnlyFor?: string | null) =>
-      w.t.query(internal.functions.controlPlane.resolveGrantByAccessToken, {
-        hashedAccessToken,
-        ...(namesOnlyFor === undefined ? {} : { namesOnlyFor }),
-      });
-    const full = await resolve();
-    expect(full).not.toBeNull();
-    expect(full!.workspaces.length).toBeGreaterThan(1);
-    // The pin's row holds names for both people, or this test proves nothing about skipping them.
-    expect(full!.workspaces.find((row) => row.workspaceId === w.pinned)?.grantedNames?.length).toBeGreaterThan(0);
-
-    for (const target of [...full!.workspaces.map((row) => row.workspaceId as string), null]) {
-      const narrowed = await resolve(target);
-      expect(narrowed).not.toBeNull();
-      const { workspaces: fullRows, ...fullRest } = full!;
-      const { workspaces: narrowRows, ...narrowRest } = narrowed!;
-      expect(narrowRest).toEqual(fullRest);
-      expect(withoutNames(narrowRows)).toEqual(withoutNames(fullRows));
-      const selected = target ?? full!.workspaceId;
-      expect(narrowRows.find((row) => row.workspaceId === selected)).toEqual(
-        fullRows.find((row) => row.workspaceId === selected),
-      );
-      for (const row of narrowRows) {
-        if (row.workspaceId !== selected) expect(row.grantedNames, `${row.slug} for ${String(target)}`).toBeUndefined();
-      }
-    }
+    const full = (await w.t.query(internal.functions.controlPlane.resolveGatewaySession, { hashedAccessToken })).session!;
+    const resolve = async (places: (string | null)[]) => await w.t.query(internal.functions.controlPlane.resolveGrantByAccessToken, { hashedAccessToken, places });
+    expect(full.workspaces.length).toBeGreaterThan(1);
+    expect(full.workspaces.find((row) => row.workspaceId === w.pinned)?.grantedNames?.length).toBeGreaterThan(0);
+    for (const row of full.workspaces) expect(await resolve([row.workspaceId])).toEqual({ ...full, workspaces: [row] });
+    expect((await resolve([null]))!.workspaces).toEqual(full.workspaces.filter((row) => row.workspaceId === full.workspaceId));
+    expect((await resolve([]))!.workspaces).toEqual([]);
+    expect((await resolve(full.workspaces.map((row) => row.workspaceId)))!.workspaces).toEqual(full.workspaces);
   });
 }
 
-test("a workspace outside the set adds nothing", async () => {
+test("ATTACK: a workspace outside the set has no row", async () => {
   const { t, bobWs } = await twoConnectedTenants();
-  const hashedAccessToken = await hashToken(ACCESS_A);
-  const full = await t.query(internal.functions.controlPlane.resolveGrantByAccessToken, { hashedAccessToken });
-  const narrowed = await t.query(internal.functions.controlPlane.resolveGrantByAccessToken, {
-    hashedAccessToken,
-    namesOnlyFor: bobWs,
-  });
-  expect(narrowed).not.toBeNull();
-  expect(narrowed!.workspaces.some((row) => row.workspaceId === bobWs)).toBe(false);
-  expect(withoutNames(narrowed!.workspaces)).toEqual(withoutNames(full!.workspaces));
+  const answer = await t.query(internal.functions.controlPlane.resolveGrantByAccessToken, { hashedAccessToken: await hashToken(ACCESS_A), places: [bobWs, "not-an-id"] });
+  expect(answer).not.toBeNull();
+  expect(answer!.workspaces).toEqual([]);
 });
 
-test("a revoked, expired or no-longer-member grant is refused with namesOnlyFor", async () => {
-  const resolveFor = async (t: Awaited<ReturnType<typeof twoConnectedTenants>>["t"], namesOnlyFor: string | null) =>
+test("a revoked, expired or no-longer-member grant is refused", async () => {
+  const resolveFor = async (t: Awaited<ReturnType<typeof twoConnectedTenants>>["t"], place: string | null) =>
     await t.query(internal.functions.controlPlane.resolveGrantByAccessToken, {
       hashedAccessToken: await hashToken(ACCESS_A),
-      namesOnlyFor,
+      places: [place],
     });
 
   const revoked = await twoConnectedTenants();

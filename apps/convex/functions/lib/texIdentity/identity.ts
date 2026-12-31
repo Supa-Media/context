@@ -42,7 +42,7 @@ export async function texterIdentityHandler(
   ctx: QueryCtx,
   args: { hashedAccessToken: string; expectedWorkspaceId: string },
 ): Promise<TexterIdentity | null> {
-  const session = await resolveGrantByAccessTokenHandler(ctx, { hashedAccessToken: args.hashedAccessToken });
+  const session = await resolveGrantByAccessTokenHandler(ctx, { hashedAccessToken: args.hashedAccessToken, places: [args.expectedWorkspaceId] });
   if (session === null || !IDENTITY_CLIENTS.has(session.clientId)) return null;
   const userId = session.actorUserId as Id<"users">;
   const home = await personalWorkspaceOf(ctx, userId);

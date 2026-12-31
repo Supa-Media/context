@@ -44,6 +44,7 @@ export async function gatewayMoveAcrossHandler(ctx: ActionCtx, body: Record<stri
 
   const session = await ctx.runQuery(internal.functions.controlPlane.resolveGrantByAccessToken, {
     hashedAccessToken: await hashToken(accessToken),
+    places: [sourceId, destinationId],
   });
   if (session === null) return json({ move: null });
   const scopes = new Set(session.scopes);
