@@ -489,7 +489,7 @@ jobs:
       # the other leans on it (docs/decisions/app-and-console/app-removal.md).
       - name: The SDK checks pass
         if: ${{ !cancelled() }}
-        run: node --test scripts/sdk*.test.mjs && node scripts/sdk-guard.mjs
+        run: node --test scripts/sdk*.test.mjs packages/projects/tests/*.test.mjs && node scripts/sdk-guard.mjs
 
   # The Convex deploy's own `tsc` reads gateway JSDoc through fileOps.ts; the package
   # `tsc` does not, so a stranded `@param` block once passed PR CI and broke staging.
