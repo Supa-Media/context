@@ -110,7 +110,7 @@ export function projectNumbering(shape) {
   /**
    * What each of `notes` (`[{path, content}]`, a copy's own path and its source's text) is stored with. A copy is another
    * project: where Projects `isOn`, one that brings a project's id gets a number of its own, all asked for at once. Where
-   * no number comes, the copy keeps no id rather than the original's, and its next save numbers it.
+   * no number comes, the copy keeps no id rather than the original's; in a projects folder its next save numbers it.
    */
   async function onCopy(notes, host) {
     const contents = notes.map(({ content }) => content);

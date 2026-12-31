@@ -44,7 +44,9 @@ project kept the original's ID. Now each app is asked what a copy holds before
 it is written (`apps/mcp/src/apps/copyHooks.js`), by the gateway for one note and
 by the control plane for a folder. Every copied project gets the next number,
 sub-projects included; a sub-project's parent is its folder, so nothing else
-is repointed. A folder asks for its numbers a batch at a time (100 notes), in
+is repointed. Which copies count is a save's own rule: any ID in a projects
+folder, and elsewhere one under the workspace's name now. So a project under
+the name before a rename, copied to an ordinary folder, still keeps its ID. A folder asks for its numbers a batch at a time (100 notes), in
 one call to the object. The original is never written. Where no number comes,
 the copy lands with no ID, never with the original's. With Projects off a copy
 is exactly its source, as before, and so it is in a workspace whose notes are

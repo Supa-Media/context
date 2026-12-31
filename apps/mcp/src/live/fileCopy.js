@@ -14,7 +14,7 @@
  *
  * What travels is the control plane's rule: a note that was private only because of its folder stays private when its
  * copy lands in a team folder, and otherwise the copy takes its new folder's tier. The text is the note's current text,
- * its shared-editing document where it has one, as `copyPath` reads it.
+ * its shared-editing document where it has one, as `copyPath` reads it, after each app has seen it (`apps/copyHooks.js`).
  *
  * Answers `{ok: true, from, to}`, `{ok: false, code}` with `not_found`, `taken`, `invalid_path`, `forbidden`, or
  * `defer`.
