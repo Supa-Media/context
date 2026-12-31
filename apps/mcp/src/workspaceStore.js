@@ -37,6 +37,8 @@ import { workspaceMachines } from "./workspaceStore/machines.js";
 import { noteSavers, watchMovedCards } from "./workspaceStore/noteSavers.js";
 import { machineSockets } from "./workspaceStore/machineSockets.js";
 import { DEVICE_PATH, deviceRelay } from "./workspaceStore/deviceRelay.js";
+import { workspaceHosting } from "./workspaceStore/hostingMark.js";
+import { answerHostingMove, MOVE_PATH } from "./workspaceStore/hostingMove.js";
 import { MAC_OBJECT_PATH, macSockets } from "./workspaceStore/macSockets.js";
 import { workspaceMarks } from "./workspaceStore/marks.js";
 import { workspaceOpens } from "./workspaceStore/opens.js";
@@ -229,7 +231,9 @@ export class WorkspaceStore {
     let moves = null;
     // Who saved each note, for the bots one approval covers (`workspaceStore/noteSavers.js`).
     const savers = noteSavers(sql, Date.now, (key) => objects.head(key)?.etag ?? null);
+    const hosting = workspaceHosting(sql);
     const objects = texObjects(sql, {
+      guard: hosting.guard,
       project: (key, saved) => store.facts.bodySaved(key, saved),
       together: allOrNone(this.state.storage),
       beforePut: (key, bytes, old) => moves?.beforePut(key, bytes, old) ?? undefined,
@@ -293,6 +297,8 @@ export class WorkspaceStore {
     const log = (event, fields) => console.log(JSON.stringify({ event, ...fields }));
     let decisions;
     const store = {
+      // Whether the notes here are the live ones, or its owner's Mac holds them (`workspaceStore/hostingMove.js`).
+      hosting,
       sdkBudget: workspaceBudget(this.meter, this.env, this.state),
       grepConcurrencyEnabled: this.env?.CONTEXT_GREP_CONCURRENCY !== "off",
       grepBounded: this.env?.CONTEXT_GREP_BOUNDED !== "off",
@@ -517,6 +523,7 @@ export class WorkspaceStore {
       facts: store.facts,
       tell: tellBot,
       managed: unified,
+      waiting: (bot) => apps.waiting(bot),
       signal: orTex((message) => {
         const sent = viaRunner(this.env, rows.workspaceId(), message, runnerCards, rows.runnerWorkspace(), store.botComputers ?? null);
         if (sent) this.state.waitUntil?.(sent);
@@ -684,7 +691,8 @@ export class WorkspaceStore {
     });
     this.store.machineSockets = this.machines;
     this.store.serverWatch = serverWatchHere(this.store);
-    this.devices = deviceRelay(this.state, this.store, (people) => createControlPlane(this.env).profilesFor(people));
+    this.devices = deviceRelay(this.state, this.store);
+    this.store.macPeople = this.devices.people;
     this.store.macSockets = this.macs = macSockets(this.state, sql);
     // Load the gate when a computer run starts. It reads the card as the bot’s person.
     const computerGate = () => import("./botRunner/machineRunGate.js");
@@ -757,6 +765,7 @@ export class WorkspaceStore {
     // The red-main mail's object is the same (`redMainIndex.js`).
     if (isTokenIndexCall(opOf(request)) || isRedMainCall(opOf(request))) return await serveWorkspaceStore({ sql: this.sql() }, request);
     const store = this.ready();
+    if (new URL(request.url).pathname === MOVE_PATH) return await answerHostingMove(store, request);
     if (new URL(request.url).pathname === DEVICE_PATH) return await this.devices.fetch(request);
     // A computer bot's status, stop and wake, for the app's route (`botRunner/machineRun.js` `serve`).
     if (opOf(request) === BOT_COMPUTER_OP) {

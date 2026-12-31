@@ -1,3 +1,4 @@
+import { MAC_ASLEEP } from "../console/files/device/macAsleep";
 import { rememberTried, sameNote } from "./lostSend";
 import { folderOpWaits, isFolderOp } from "./outboxPaths";
 import {
@@ -103,6 +104,8 @@ const TRANSIENT_CODES: ReadonlySet<string> = new Set([
   "NOT_AUTHENTICATED",
   // The person spent the hour's console grant mints (100/hour). Nothing was sent; retry later.
   "RATE_LIMITED",
+  // The Mac that keeps the workspace is asleep or offline.
+  MAC_ASLEEP,
   // Somebody else is mid-CAS on privacy.md. Genuinely a "try again".
   "PRIVACY_MANIFEST_BUSY",
 ]);

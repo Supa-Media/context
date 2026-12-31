@@ -1,5 +1,5 @@
 /**
- * Projects as the workspace object runs it (`src/projects/object/projectObject.js`): each thing it registers reaches the
+ * Projects as the workspace object runs it (`packages/projects/object/projectObject.js`): each thing it registers reaches the
  * real watch behind it, asked through the object's own check-in, close, save, move and alarm. Fake values only.
  *
  * Sabotage: take any one hook out of `start`, or `gap` or `onMove` off the stalls job → the assertion naming it fails.
@@ -8,6 +8,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { bootstrapDocs } from "../src/workspaceStore/bootstrapDocs.js";
 import { projectsOnHere } from "./helpers/projectsOn.mjs";
 import { cardText, objectOf } from "./texBotsWorld.mjs";
 
@@ -17,10 +18,10 @@ const DAY = 86_400_000;
 const about = (lines = "") => `---\nstatus: in progress\nowner: Ledger\nassignee: Ledger\n---\n\n## Timeline\n\`\`\`csv\nstep,owner,due\n${lines}\n\`\`\`\n`;
 
 /** An object where Ledger holds project `a`, a pinned lifecycle step in it is Ledger's, and Helper is another bot. */
-async function world(t) {
+async function world(t, { env = {}, lines = {} } = {}) {
   t.mock.method(console, "log", () => {});
   t.mock.method(globalThis, "fetch", async () => Response.json({ ok: true }));
-  const w = await objectOf("ws_fake", { lines: { system: null }, env: { CONTEXT_LIFECYCLE_PINNED: "on" } });
+  const w = await objectOf("ws_fake", { lines: { system: null, ...lines }, env: { CONTEXT_LIFECYCLE_PINNED: "on", ...env } });
   projectsOnHere(w.store.sql);
   w.store.rows.put(["bots/nora/helper", "projects", "projects/a", "projects/b"].map((path, i) => ({ id: `g-${i}`, path, kind: "folder", at: 1 })));
   w.store.members.setMeta("identity", { kind: "personal", slug: "nora" });
@@ -39,7 +40,7 @@ test("a check-in and a close reach Projects: its row, its step, the one holder, 
   assert.deepEqual(check.projects.map((row) => row.path), [ABOUT], "work");
   const [step] = check.items.filter((item) => item.note === SHEET);
   assert.deepEqual([step.lifecycle.step, step.lifecycle.pinned], ["brief", true], "describe");
-  assert.deepEqual([step.assignee, step.holds], ["Ledger", true], "holder");
+  assert.deepEqual([step.assignee, step.holds], ["Ledger", true], "mark");
   assert.equal(check.handTo, "helper", "refused");
   const closed = await call("ws.bots.close", { bot: "ledger", path: SHEET, scope: "private", where: "here", reason: "done" });
   assert.deepEqual(closed.pinned.map((each) => each.step), ["brief"], "pinned");
@@ -77,4 +78,17 @@ test("a save, a move, a late step and a bot that left its project reach Projects
   const left = t.mock.method(store.apps.of("projects").app.projectLimits, "left");
   store.apps.atRest("ledger", [ABOUT]);
   assert.deepEqual(left.mock.calls.map((each) => each.arguments), [["ledger", [ABOUT]]], "atRest");
+});
+
+test("a bot only a lifecycle step waits on gets the first wake of a new inbox, kept while the step is its own", async (t) => {
+  const { store, call } = await world(t, { env: { CONTEXT_BOT_RUNNER: "on", CONTEXT_UNIFIED_INBOX: "on" }, lines: { runs_on: "cloudflare", harness: null } });
+  assert.deepEqual([store.apps.waiting(), store.apps.waiting("ledger"), store.apps.waiting("helper")], [["ledger"], ["ledger"], []], "waiting");
+  store.rows.runnerWorkspace("nora");
+  store.sql.exec("DELETE FROM ws_ask_retry");
+  const kept = () => store.sql.exec("SELECT bot FROM ws_ask_retry").toArray().map(({ bot }) => bot);
+  assert.equal(bootstrapDocs(store), 1);
+  store.areaRoutines.inbox.states.run();
+  assert.deepEqual(kept(), ["ledger"], "asked again before it is sent, the step is still its own");
+  await call("ws.lifecycle.saved", { path: SHEET, text: "id,step,type,owner,approvers,due,state,by,at,link,approved\nbrief,Write the brief,blocking,Ledger,,,done,,,,\n", scope: "private" });
+  assert.deepEqual(store.apps.waiting(), []);
 });

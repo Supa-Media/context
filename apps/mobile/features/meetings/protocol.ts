@@ -137,6 +137,7 @@ export {
   reopenFinalize,
   resendable,
   retrySync,
+  standingRefusal,
   seedProjection,
   seedSession,
   settledAs,

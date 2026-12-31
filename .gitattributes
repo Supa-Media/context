@@ -2,4 +2,5 @@
 # instead of stopping parallel branches on a conflict (git merge only;
 # GitHub's own merge does not read this).
 apps/mcp/test/unit.list merge=union
+apps/mcp/test/unit.earlier.list merge=union
 docs/decisions/README.md merge=union

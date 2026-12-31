@@ -41,13 +41,15 @@ const calls: { name: string; args: unknown }[] = [];
 const ADD = "functions/builtInFolders:add";
 
 let api: BuiltInFoldersValues;
+/** What the Mac answers for a workspace hosted on it. */
+const here = { createDirectory: jest.fn(async () => undefined), listFiles: jest.fn(async () => ({ entries: [{ path: "inbox" }] })) };
 
-function mount(options: { workspaceId: string | null; canEdit: boolean }, refresh: (folders: readonly string[]) => Promise<unknown>) {
+function mount(options: { workspaceId: string | null; canEdit: boolean; device?: unknown }, refresh: (folders: readonly string[]) => Promise<unknown>) {
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container, { onUncaughtError: () => {}, onCaughtError: () => {} });
   function Probe() {
-    api = useBuiltInFolders({ options: options as unknown as FileBrowserOptions, refresh: refresh as never });
+    api = useBuiltInFolders({ options: options as unknown as FileBrowserOptions, refresh: refresh as never, createDirectory: here.createDirectory as never, listFiles: here.listFiles as never });
     return null;
   }
   act(() => root.render(createElement(Probe)));
@@ -111,5 +113,14 @@ describe("files.addBuiltInFolder", () => {
     unmount();
     expect(calls).toEqual([]);
     expect(failure).toBeInstanceOf(Error);
+  });
+
+  test("a workspace on this Mac gets the folder from the Mac, under the next free number", async () => {
+    here.listFiles.mockResolvedValueOnce({ entries: [{ path: "1-projects" }] } as never);
+    const unmount = mount({ workspaceId: "w1", canEdit: true, device: jest.fn() }, async () => {});
+    await act(async () => { await api.addBuiltInFolder("clients"); });
+    unmount();
+    expect(calls).toEqual([]);
+    expect(here.createDirectory).toHaveBeenCalledTimes(1);
   });
 });

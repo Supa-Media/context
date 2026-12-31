@@ -290,7 +290,7 @@ export async function handleFolderNotes(request, store, session, indexSwitch = u
 
 const NONE_HELD = new Map();
 
-/** The sheets the project index already tells this reader of, each path with its save's etag (`projects/object/projectIdFacts.js` `projectSheetsHeld`); none where it cannot say. */
+/** The sheets the project index already tells this reader of, each path with its save's etag (`packages/projects/object/projectIdFacts.js` `projectSheetsHeld`); none where it cannot say. */
 async function heldSheets({ client, judged, settledBehind }, entries, asking) {
   const asked = entries.map((entry) => entry.path);
   const answer = await client.facts({ ask: "projectSheetsHeld", paths: asked, ...asking, ...judged }).catch(() => null);

@@ -85,6 +85,7 @@ test("the background index asks for exact identities only on a fully copied obje
   assert.equal(answer.served, true);
   assert.equal(answer.rows[0].key, KEY);
   assert.equal(answer.rows[0].noteId, NOTE_ID);
+  assert.equal(answer.rows[0].uploaded, store.rows.byPath("plans/a.md").uploaded, "when it last changed, for a website's list");
   assert.deepEqual(answer.rows[1], { path: "gone.md", found: false });
   assert.equal(JSON.stringify(answer).includes("the plan"), false);
   store.rows.setHome("dual");

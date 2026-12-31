@@ -1,5 +1,5 @@
 // A project being worked on is always in one bot's inbox, and waiting on another bot passes it on
-// (`src/projects/object/projectHandoff.js`, `ownedProjects.js` `actingHolder`, SUPA-473). Made-up bots and projects.
+// (`packages/projects/object/projectHandoff.js`, `ownedProjects.js` `actingHolder`, SUPA-473). Made-up bots and projects.
 //
 // Sabotage, confirmed (applied, run, named case failing, reverted):
 //  1. `actingHolder` made to return null → "a project nobody was named for" fails; `isResting` dropped → the same.
@@ -14,13 +14,13 @@ import { seedSeats } from "./orgSeats.mjs";
 import { durableSqlite } from "./durableSqlite.mjs";
 import { botCheckAnswer } from "../src/orient/botCheck.js";
 import { objectFirstBots } from "../src/store/objectBots.js";
-import { aboutSaved } from "../src/projects/object/projectSaved.js";
+import { aboutSaved } from "../src/projects/objectRules.js";
 import { botInbox } from "../src/workspaceStore/botInbox.js";
 import { MAX_OWNED, ownedProjects } from "../src/projects/rules.js";
 import { handOverLine } from "../src/orient/heldWork.js";
 import { objectPeople } from "../src/apps/objectPeople.js";
 import { appDb } from "../src/apps/objectDb.js";
-import { projectHandoffOn, refusedFor } from "../src/projects/object/projectHandoff.js";
+import { projectHandoffOn, refusedFor } from "../src/projects/objectRules.js";
 import { serveBotCheck } from "../src/workspaceStore/serveBotCheck.js";
 import { LOOK_MS, workWake } from "../src/workspaceStore/workWake.js";
 
@@ -61,7 +61,7 @@ function held({ on = true, props = { status: "in progress", builder: "Worker" },
   const { sql } = durableSqlite();
   seedSeats(sql, [{ id: "pos-4", name: "QA lead", title: "QA lead", kind: "bot", actor: "Checker" }]);
   const inbox = botInbox(sql, { now: () => T0 });
-  const object = { sql, rows: null, projectHandoff: on, areaRoutines: { inbox, bots: { cardOf, cardOfMail: cardOf } }, apps: { describe: (_bot, items) => items, holder: () => null, refused: (bot, on) => refusedFor({ db: appDb(sql), projectHandoff: object.projectHandoff, bots: () => ({ cardOf, cardOfMail: cardOf }), areasRoot: () => null, ...objectPeople({ facts: null }) }, bot, on), work: (bot) => owned({ "projects/p/about.md": props }, bot) } };
+  const object = { sql, rows: null, projectHandoff: on, areaRoutines: { inbox, bots: { cardOf, cardOfMail: cardOf } }, apps: { describe: (_bot, items) => items, mark() {}, refused: (bot, on) => refusedFor({ db: appDb(sql), projectHandoff: object.projectHandoff, bots: () => ({ cardOf, cardOfMail: cardOf }), areasRoot: () => null, ...objectPeople({ facts: null }) }, bot, on), work: (bot) => owned({ "projects/p/about.md": props }, bot) } };
   const client = { botsState() {}, botsCheck: (fields) => serveBotCheck(object, fields, () => true, { now: () => T0 }) };
   const objectBots = objectFirstBots({ client, home: "object", workspaceId: "ws_fake", scope: "team", names: [] });
   const store = { treeFacts: noCard, objectBots, actor };

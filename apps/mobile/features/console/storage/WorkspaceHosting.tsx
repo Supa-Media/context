@@ -8,25 +8,21 @@ import { useManagedOffer } from "../../onboarding/useManagedOffer";
 import { ManagedConfirm } from "../../onboarding/steps/ManagedConfirm";
 import { canHostLocally, useLocalHosting } from "./useLocalHosting";
 import { useHostingConnection } from "./useHostingConnection";
-import { LocalHostingRow } from "./LocalHostingRow";
 
-type Props = { workspaceId: string; contextName: string; owner: boolean; local: boolean };
+type Props = { workspaceId: string; contextName: string; owner: boolean };
 
-export function WorkspaceHosting({ workspaceId, contextName, owner, local }: Props) {
+/** Where a workspace with nowhere to keep notes will live. One that already lives somewhere is `hosting/HostingSection`. */
+export function WorkspaceHosting({ workspaceId, contextName, owner }: Props) {
   const client = useConvex();
   if (!owner || !client) {
-    return <SettingsGroup><SettingsRow icon="drive" title={local ? "Local Server" : "Hosting"}
-      value={local ? "Ask the owner to share notes from the host Mac." : "Only the owner can choose hosting."} wrap /></SettingsGroup>;
+    return <SettingsGroup><SettingsRow icon="drive" title="Nowhere to keep notes yet"
+      value="Ask its owner to choose where it lives." wrap /></SettingsGroup>;
   }
-  const mac = canHostLocally();
-  if (mac && !local) return <Cloud workspaceId={workspaceId} contextName={contextName} chooseHost />;
+  if (canHostLocally()) return <Cloud workspaceId={workspaceId} contextName={contextName} chooseHost />;
   return (
-    <SettingsGroup>
-      {!local && <Cloud workspaceId={workspaceId} contextName={contextName} />}
-      {mac ? <LocalHostingRow workspaceId={workspaceId} local={local} /> : (
-        <SettingsRow icon="device" title="Local Server" wrap
-          value={local ? "Open this workspace on its host Mac." : "To host here, open this workspace in the latest Context for Mac."} />
-      )}
+    <SettingsGroup title={`Where ${contextName} will live`}>
+      <Cloud workspaceId={workspaceId} contextName={contextName} />
+      <SettingsRow icon="device" title="A Mac" wrap value="To keep it on a Mac, open this page in Context for Mac." />
     </SettingsGroup>
   );
 }
@@ -49,7 +45,7 @@ function Cloud({ workspaceId, contextName, chooseHost }: Pick<Props, "workspaceI
     return <ExistingChoice workspaceId={workspaceId} cloud={choose} message={message} />;
   }
   return <SettingsRow icon="drive" title="Context Cloud" wrap
-    value={message ?? "Hosted by Context. Available even when your Mac is offline."}
+    value={message ?? "Open it from any device, any time."}
     control={choose ? <RowButton label={failure || offer.failure ? "Try again" : "Choose"}
       accessibilityLabel="Choose Context Cloud" onPress={choose} /> : undefined} />;
 }
@@ -77,9 +73,9 @@ function ExistingChoice({ workspaceId, cloud, message }: {
       const status = error instanceof Error && "hostingStatus" in error && error.hostingStatus;
       const native = error instanceof Error && "macPairing" in error;
       fail(native ? "This Mac couldn’t finish setup. Keep Context in front and try again. If it fails, reconnect this Mac with the owner’s account." :
-        status === 409 ? "Only an empty workspace without a cloud plan or existing storage can move here." :
+        status === 409 ? "Only an empty workspace without a cloud plan or existing storage can start here." :
         status === 403 ? "The primary owner must set up this Mac." :
-        "Couldn’t start Local Server. Context couldn’t confirm workspace approval. Try again.");
+        "Couldn’t set this Mac up. Context couldn’t confirm it’s yours. Try again.");
     } finally {
       running.current = false;
       setBusy(false);
@@ -87,5 +83,5 @@ function ExistingChoice({ workspaceId, cloud, message }: {
   }
   return <WorkspaceLocation embedded value={choice} onChange={select} onContinue={choose}
     busy={busy} continueDisabled={local ? !!mac && !mac.connect : !cloud} message={local ? mac?.message ?? failure : message}
-    action={busy ? "Opening…" : mac?.label ?? (local ? failure ? "Try again" : "Use this Mac" : "Continue")} />;
+    action={busy ? "Opening…" : mac?.label ?? (local ? failure ? "Try again" : "Start on this Mac" : "Start in the cloud")} />;
 }

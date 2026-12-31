@@ -218,8 +218,9 @@ export const openStorageBinding = internalAction({
   handler: async (ctx, args): Promise<OpenedGatewayBinding | null> => {
     const session: {
       clientId: string;
+      clientDesktopShell?: boolean;
       workspaceId: Id<"workspaces">;
-      workspaces: Array<{ workspaceId: Id<"workspaces">; grantedNames?: string[] }>;
+      workspaces: Array<{ workspaceId: Id<"workspaces">; role: string; grantedNames?: string[] }>;
     } | null = await ctx.runQuery(
       internal.functions.controlPlane.resolveGrantByAccessToken,
       // Only the row selected below is kept, so only its names are read (`ContextsOptions`, `liveGrants.ts`); the
@@ -245,6 +246,7 @@ export const openStorageBinding = internalAction({
         : session.workspaces.find((w) => w.workspaceId === args.expectedWorkspaceId);
     if (covered === undefined) return null;
     const workspaceId = covered.workspaceId;
+    if (args.heldBy !== undefined && !(covered.role === "owner" && session.clientDesktopShell === true)) return null;
     // Tex reading its setup (`lib/texSetupRead.ts`): a Tex client's token, and the pin, or nothing at all.
     const setupRead = args.setupRead === true;
     if (setupRead && !(TEX_SETUP_CLIENTS.has(session.clientId) && (await ctx.runQuery(internal.functions.nodesPrivacy.isPinnedWorkspace, { workspaceId })))) {
@@ -258,7 +260,7 @@ export const openStorageBinding = internalAction({
       secret and one valid token. The operator sees it in the deployment's own
       logs.
     */
-    const credentialRead = ctx.runAction(internal.functions.storage.getBindingForGateway, { workspaceId }).then(
+    const credentialRead = ctx.runAction(internal.functions.storage.getBindingForGateway, { workspaceId, ...(args.heldBy !== undefined ? { heldBy: args.heldBy } : {}) }).then(
       (value) => ({ ok: true as const, value }),
       () => ({ ok: false as const }),
     );

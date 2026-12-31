@@ -48,21 +48,26 @@ type ReadRoute = {
  * judges each path. A miss is final, including a private note and a revoked share.
  * The private projection, and a move to another workspace (its export judges each path itself, and its import asks
  * whether a name is free whoever may see it), use a separate workspace-wide metadata call, never the viewer lookup.
+ * So does a read nobody signed in asked for (a website's scan, a share, a routine): the rules the store holds judge it
+ * afterwards. Asked of the old rows, a note made since they stopped was missing, and a new page never reached its site.
  * Writes and other service operations use the original lookup to place creates and chat homes. */
 const VIEWS = new Set(["read", "readMany", "pluginRename", "pluginDelete", "removeNewFolder"]);
+const SERVICE_READS = new Set(["read", "readMany"]);
 const MOVING_ACROSS = new Set(["contextMoveExport", "contextMoveImport", "contextMoveDelete"]);
 
 function objectRead(route: ReadRoute | undefined, ordinary: Lookup, guarded: Lookup): Lookup {
   if (!route) return ordinary;
   const { args, routing, readiness } = route;
   const { kind } = args.operation;
-  const indexing = MOVING_ACROSS.has(kind) ||
+  // The rules a service read is judged by wait out a push themselves (`storeAuthority.ts`), so one waiting refuses nothing here.
+  const service = kind === "writeWebsiteRelease" || (SERVICE_READS.has(kind) && args.actorUserId === undefined);
+  const indexing = MOVING_ACROSS.has(kind) || service ||
     (kind === "projectIndex" && args.scope === "private" && args.actorUserId === undefined && !args.grantedNames?.length);
   const viewing = args.actorUserId && VIEWS.has(kind);
   if (!indexing && !viewing) return ordinary;
   const { lookupRows, indexKeys } = routing;
   if (routing.home !== "object" || !lookupRows || (indexing && !indexKeys) || readiness.notesHome !== "object" ||
-      readiness.notesBehind || readiness.notesBackfilledAt === undefined) return guarded;
+      (readiness.notesBehind && !service) || readiness.notesBackfilledAt === undefined) return guarded;
   const groups = [...clearanceOf(args.scope, args.grantedNames).names];
   if (groups.includes(READS_AS_CHAT)) return guarded;
   const audience = audienceOfNames(groups);

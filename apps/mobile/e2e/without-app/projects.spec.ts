@@ -30,7 +30,7 @@ function watch(page: Page): string[] {
 
 async function openFolder(page: Page, query: string) {
   await page.addInitScript((files) => Object.assign(globalThis, { __PROJECTS_MOCK__: { files } }), FILES);
-  await page.goto(`/e2e-fixture?screen=projects&redesign=1&rebuilt=1&lifecycle=1&${query}`);
+  await page.goto(`/e2e-fixture?screen=projects&redesign=1&lifecycle=1&${query}`);
   await page.getByTestId("folder-row").first().waitFor();
 }
 

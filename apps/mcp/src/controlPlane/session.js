@@ -130,7 +130,7 @@ export function createSessionMethods({ post, required, env = null, sessionObject
      * @param {{setupRead?: boolean}} [options] Tex reading its setup in the pin (`session.js` `sessionForSetup`)
      * @returns {Promise<{binding: object|null, searchIndex: object|null, encryptionKey: object|null, rotation: object|null}>}
      */
-    async getStorageBinding(accessToken, expectedWorkspaceId, rotationRequest, { setupRead = false, privacyFromObject = false } = {}) {
+    async getStorageBinding(accessToken, expectedWorkspaceId, rotationRequest, { setupRead = false, privacyFromObject = false, movingBackFrom = null } = {}) {
       const parsed = await post("/gateway/binding", {
         accessToken,
         expectedWorkspaceId,
@@ -139,6 +139,8 @@ export function createSessionMethods({ post, required, env = null, sessionObject
         // This request already holds the reader's rules from the workspace object (`store/objectBinding.js`): the
         // control plane may skip rendering them and answer `privacyFrom: "object"` (SUPA-93).
         ...(privacyFromObject === true ? { privacyFromObject: true } : {}),
+        // The Mac that holds this workspace, bringing its files back (`http/movingFiles.js`): nobody else may ask.
+        ...(typeof movingBackFrom === "string" ? { movingBackFrom } : {}),
         ...(rotationRequest?.start === true ? { startEncryptionRotation: true } : {}),
         ...(typeof rotationRequest?.complete === "string"
           ? { completeEncryptionRotation: rotationRequest.complete }

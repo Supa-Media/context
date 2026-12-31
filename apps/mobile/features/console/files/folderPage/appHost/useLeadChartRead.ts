@@ -8,7 +8,7 @@ import { useOptionalConsoleData } from "../../../ConsoleDataContext";
 import { MCP_ENDPOINT } from "../../../placeholderData";
 import { requestAuthority } from "../../../settings/organization/projectAuthority";
 import { readSeatData } from "../../../settings/organization/useSeatSettings";
-import { selectedContext } from "../../../types";
+import { cloudContext } from "../../../cloudId";
 import { areasFolderNow } from "../../jobIcons/jobFoldersNow";
 
 export type LeadChartRead = () => Promise<LeadChart>;
@@ -17,7 +17,7 @@ export type LeadChartRead = () => Promise<LeadChart>;
 export function useLeadChartRead(workspaceId: string | null | undefined, visitor: boolean): LeadChartRead | undefined {
   const data = useOptionalConsoleData();
   const mint = useConsoleGrant();
-  const current = data === null ? null : selectedContext(data);
+  const current = data === null ? null : cloudContext(data);
   const slug = current === null || visitor || data?.demo === true || current.id !== workspaceId || current.kind === "personal" ? null : current.slug;
   const read = useCallback<LeadChartRead>(async () => {
     const id = workspaceId as Id<"workspaces">;

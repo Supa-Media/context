@@ -12,7 +12,7 @@ context-connection.workspace = true
 context-mac-link.workspace = true
 context-settings.workspace = true
 context-engine = { path = "../../../../engine" }
-workspace-host = { path = "../../../machine-runner/workspace-host" }
+base64.workspace = true
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 reqwest.workspace = true
 serde.workspace = true

@@ -13,7 +13,7 @@ import type { Id } from "@context/convex/_generated/dataModel";
 import { useConsoleGrant } from "../../../../agent/useConsoleGrant";
 import { useOptionalConsoleData } from "../../../ConsoleDataContext";
 import { MCP_ENDPOINT } from "../../../placeholderData";
-import { selectedContext } from "../../../types";
+import { cloudContext } from "../../../cloudId";
 import { postDataSync } from "../../data/dataSync";
 import { readRoutineState, type RoutineStateNow } from "./areaRoutines";
 
@@ -69,7 +69,7 @@ export async function runAreaRoutine(options: { url: string; workspaceId: string
  */
 export function useAreaRoutineState(asking: boolean, again: string): { state: RoutineStateNow; run?: (path: string) => Promise<string | null> } {
   const data = useOptionalConsoleData();
-  const current = data === null ? null : selectedContext(data);
+  const current = data === null ? null : cloudContext(data);
   const mint = useConsoleGrant();
   const url = current === null || data?.demo === true ? null : areaRoutinesUrl(MCP_ENDPOINT, current.slug);
   const workspaceId = current?.id ?? null;

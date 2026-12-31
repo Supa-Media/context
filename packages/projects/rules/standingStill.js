@@ -1,6 +1,6 @@
 /**
  * How long a project may stand still before it goes up its ladder, and what whoever it reaches is asked
- * (`apps/mcp/src/projects/object/projectLimits.js` keeps count, `projectFinished.js` keeps what waits to be accepted).
+ * (`packages/projects/object/projectLimits.js` keeps count, `projectFinished.js` keeps what waits to be accepted).
  */
 import { shortWords } from "../../shared/src/plainWords.cjs";
 

@@ -31,9 +31,7 @@ export function SharedPane({
   onList,
   onBack,
   onGo,
-  onComputers,
 }: {
-  onComputers?: () => void;
   /** The open share's token, from the address; `null` when none is open. */
   note: string | null;
   /** The open grant, from the address; `null` when none is open. */
@@ -92,7 +90,6 @@ export function SharedPane({
       }}
       onBack={onBack}
       onRetry={onRetry}
-      onComputers={onComputers}
     />
   );
 }
@@ -107,9 +104,7 @@ export function SharedList({
   onOpen,
   onBack,
   onRetry,
-  onComputers,
 }: {
-  onComputers?: () => void;
   /** `undefined` while the list has not arrived. */
   items: readonly SharedItem[] | undefined;
   seenAt: number | null | undefined;
@@ -130,15 +125,10 @@ export function SharedList({
       {/* A pointer has the sidebar to leave by. */}
       {phone ? <FlowTop back={{ label: "Notes", onPress: onBack, testID: "shared-back" }} /> : null}
       <FlowBody title="Shared with me">
-        {onComputers ? (
-          <ListGroup>
-            <ListRow title="Notes from computers" icon="laptop" sub="Read while the host is online" onPress={onComputers} testID="shared-computers" />
-          </ListGroup>
-        ) : null}
         {onRetry !== undefined ? (
           <EmptyState icon="people" headline="Shared notes didn’t load" detail="Your own notes are fine." action={{ label: "Try again", onPress: onRetry, testID: "shared-retry" }} testID="shared-failed" />
         ) : null}
-        {items?.length === 0 && !onComputers ? <EmptyState icon="people" headline="Nothing shared with you yet" detail={`Notes shared with ${me ?? "you"} show up here, from any workspace.`} testID="shared-empty" /> : null}
+        {items?.length === 0 ? <EmptyState icon="people" headline="Nothing shared with you yet" detail={`Notes shared with ${me ?? "you"} show up here, from any workspace.`} testID="shared-empty" /> : null}
         {groups.map((group) => (
           <ListGroup key={group.heading} title={group.heading}>
             {group.items.map((item) => (

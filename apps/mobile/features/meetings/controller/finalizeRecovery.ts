@@ -19,7 +19,7 @@ import { meetingKey } from "../keys";
 import { forgetMeeting } from "../local";
 import { MeetingGatewayError } from "../gateway";
 import { MEETING_WRITE_SENTENCES } from "../writeRefusals";
-import { isSynced, markSyncRejected, reopenFinalize, parseRecord, retrySync, type MeetingRecord } from "../record";
+import { isSynced, markSyncRejected, reopenFinalize, parseRecord, retrySync, standingRefusal, type MeetingRecord } from "../record";
 import { checkFinalizeTimeout } from "../recovery";
 import { acceptsTranscript, hasNothingCaptured, isLive } from "../session";
 import { drainMeetings, writerFor } from "../sync";
@@ -517,9 +517,8 @@ export class FinalizeRecoveryMixin {
           {
             ...current,
             acked: drained.acked,
-            attempts: drained.attempts,
-            rejection: drained.rejection,
-            lastError: drained.lastError,
+            // Judged against the meeting as it is now: words may have come in while the send was out.
+            ...standingRefusal({ ...drained, session: current.session }),
             // Sync bookkeeping like the four above it: the gateway's answer
             // about the request this drain just made, not about the session.
             ...(drained.folderRejected === true ? { folderRejected: true as const } : {}),

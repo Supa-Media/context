@@ -1,7 +1,10 @@
 //! Local, single-workspace Context engine. All transports use Command.
 pub mod device;
+pub mod files;
 mod index;
-mod shared;
+pub mod keepsake;
+pub mod moves;
+pub mod people;
 mod tree;
 use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use serde::{Deserialize, Serialize};
@@ -48,6 +51,13 @@ pub struct Node {
     pub kind: String,
     pub version: i64,
     pub private: bool,
+    /// Whether everybody in the workspace reads it.
+    #[serde(default)]
+    pub team: bool,
+    /// Said to the owner alone: whether it is where it was let in (`people`). What isn't is closed to everybody else,
+    /// whoever the folder is shared with.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub placed: Option<bool>,
     pub path: String,
 }
 #[derive(Debug, Deserialize, Serialize)]
@@ -63,6 +73,10 @@ pub enum Command {
     },
     List {
         parent: Option<String>,
+    },
+    /// The row at a path, or null: one question however deep it is.
+    Find {
+        path: String,
     },
     Read {
         id: String,
@@ -102,21 +116,55 @@ pub enum Command {
         folder: Option<String>,
     },
     Reindex,
+    /// One piece of a file in the tree, or of an attachment a note names, from `at` on.
+    FileRead {
+        id: Option<String>,
+        attachment: Option<String>,
+        #[serde(default)]
+        at: u64,
+    },
+    /// One piece of a file on its way in, called by the hash of the whole. Answers how much of it is here.
+    FilePiece {
+        hash: String,
+        size: u64,
+        at: u64,
+        data: String,
+    },
+    /// A whole file that arrived, put where it belongs: a new place, over the version it was opened at, or beside
+    /// the notes as an attachment.
+    FileKeep {
+        hash: String,
+        size: u64,
+        parent: Option<String>,
+        name: Option<String>,
+        id: Option<String>,
+        expected: Option<i64>,
+        attachment: Option<String>,
+    },
 }
 pub struct Engine {
     db: Connection,
+    /// On its way back to the cloud: readable, and changed by nobody.
+    still: bool,
+    blobs: files::Blobs,
 }
 impl Engine {
     /// Export must never initialize an empty workspace on a mistyped path.
     pub fn open_read_only(path: impl AsRef<Path>) -> Result<Self> {
+        let blobs = files::Blobs::of(path.as_ref());
         let db = Connection::open_with_flags(
             path.as_ref().join("workspace.sqlite"),
             rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
         )?;
-        if db.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? != 1 {
+        let schema: i64 = db.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+        if !matches!(schema, 1 | 2) {
             return Err(Error::Invalid("unsupported schema version".into()));
         }
-        Ok(Self { db })
+        Ok(Self {
+            db,
+            still: false,
+            blobs,
+        })
     }
 
     pub fn open(path: impl AsRef<Path>) -> Result<Self> {
@@ -129,27 +177,75 @@ impl Engine {
         )?;
         let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let schema: i64 = tx.query_row("PRAGMA user_version", [], |r| r.get(0))?;
-        if !matches!(schema, 0 | 1) {
+        if !matches!(schema, 0..=2) {
             return Err(Error::Invalid("unsupported schema version".into()));
         }
         tree::init(&tx)?;
         index::init(&tx)?;
+        people::init(&tx)?;
         tx.execute_batch(
             "CREATE TABLE IF NOT EXISTS revisions (
  id TEXT NOT NULL REFERENCES nodes(id) ON DELETE CASCADE,
  version INTEGER NOT NULL, markdown TEXT NOT NULL,
- PRIMARY KEY(id,version)) WITHOUT ROWID;
- PRAGMA user_version=1;",
+ PRIMARY KEY(id,version)) WITHOUT ROWID;",
         )?;
+        if schema < 2 {
+            files::init(&tx)?;
+            tx.execute_batch("PRAGMA user_version=2;")?;
+        }
         tx.commit()?;
-        Ok(Self { db })
+        Ok(Self {
+            db,
+            still: false,
+            blobs: files::Blobs::of(path),
+        })
     }
 
     pub fn execute(&mut self, role: Role, command: Command) -> Result<Value> {
         use Command::*;
-        let read = matches!(command, List { .. } | Read { .. } | Query { .. });
+        let read = matches!(
+            command,
+            List { .. } | Find { .. } | Read { .. } | Query { .. } | FileRead { .. }
+        );
         if role == Role::Guest && !read {
             return Err(Error::Forbidden);
+        }
+        if self.still && !(read || matches!(command, History { .. })) {
+            return Err(Error::Conflict("this workspace is moving".into()));
+        }
+        // The bytes are beside the database, so these are not one transaction with it: the row is written last.
+        match command {
+            FileRead { id, attachment, at } => {
+                return self.file_read(role, id.as_deref(), attachment.as_deref(), at)
+            }
+            FilePiece {
+                hash,
+                size,
+                at,
+                data,
+            } => return self.file_piece(&hash, size, at, &data),
+            FileKeep {
+                hash,
+                size,
+                parent,
+                name,
+                id,
+                expected,
+                attachment,
+            } => {
+                let into = match (name, id, expected, attachment) {
+                    (Some(name), None, None, None) => files::Into::New { parent, name },
+                    (None, Some(id), Some(expected), None) if parent.is_none() => {
+                        files::Into::Over { id, expected }
+                    }
+                    (None, None, None, Some(name)) if parent.is_none() => {
+                        files::Into::Attachment(name)
+                    }
+                    _ => return Err(Error::Invalid("say where one file goes".into())),
+                };
+                return self.file_keep(&hash, size, into);
+            }
+            _ => {}
         }
         let tx = self.db.transaction_with_behavior(if read {
             TransactionBehavior::Deferred
@@ -181,6 +277,7 @@ impl Engine {
                 json!(n)
             }
             List { parent } => json!(tree::list(db, parent.as_deref(), role)?),
+            Find { path } => json!(tree::find(db, &path, role)?),
             Read { id } => {
                 let n = tree::get(db, &id, role)?;
                 let markdown = if n.kind == "note" {
@@ -212,7 +309,15 @@ impl Engine {
                 parent,
                 name,
                 expected,
-            } => json!(tree::relocate(db, &id, parent.as_deref(), &name, expected)?),
+            } => {
+                let before = tree::get(db, &id, Role::Owner)?;
+                let node = tree::relocate(db, &id, parent.as_deref(), &name, expected)?;
+                // Where it lands never opens something its owner had closed.
+                if node.team && !before.team {
+                    tree::close(db, &id)?;
+                }
+                json!(tree::get(db, &id, Role::Owner)?)
+            }
             Delete { id, expected } => {
                 tree::remove(db, &id, expected)?;
                 index::remove(db, &id)?;
@@ -265,6 +370,8 @@ impl Engine {
                 }
                 json!({"indexed":count})
             }
+            // Answered before a transaction is open (`execute`), and through no other door.
+            FileRead { .. } | FilePiece { .. } | FileKeep { .. } => return Err(Error::Forbidden),
         };
         Ok(result)
     }

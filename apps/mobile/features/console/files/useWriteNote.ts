@@ -14,7 +14,9 @@
  */
 
 import { useCallback, useRef } from "react";
+import { ConvexError } from "convex/values";
 import { useAction, useConvex } from "convex/react";
+import { NOT_ON_THIS_MAC } from "./device/deviceWords";
 import { isSheetPath } from "@context/shared/src/fileKinds.cjs";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
@@ -31,8 +33,8 @@ type WriteNoteAction = ReturnType<typeof useAction<typeof api.functions.files.wr
  */
 export function gatewayFirstWriter(deps: {
   action: WriteNoteAction;
-  /** The slug of the save's own workspace (`saveRouteReader`); none sends the save to the control plane, and a read that fails rejects. */
-  route: (workspaceId: string) => Promise<{ slug: string | null }>;
+  /** The slug of the save's own workspace (`saveRouteReader`); none sends the save to the control plane, and a read that fails rejects. `local` names a workspace hosted on a Mac. */
+  route: (workspaceId: string) => Promise<{ slug: string | null; local?: boolean }>;
   token: (workspaceId: string, refresh: false | { rejected: string }) => Promise<string>;
   endpoint?: string;
   fetchImpl?: typeof fetch;
@@ -45,6 +47,8 @@ export function gatewayFirstWriter(deps: {
     */
     const askGateway = (args.path.toLowerCase().endsWith(".md") || isSheetPath(args.path)) && (typeof globalThis.fetch === "function" || deps.fetchImpl !== undefined);
     const route = askGateway ? await deps.route(args.workspaceId) : null;
+    // Notes hosted on a Mac are saved there, by the browser that opened them. Their words are never sent here instead.
+    if (route?.local === true) throw new ConvexError({ code: "NOT_AVAILABLE", message: NOT_ON_THIS_MAC });
     const url = route != null ? noteWriteUrl(deps.endpoint ?? MCP_ENDPOINT, route.slug) : null;
     if (url !== null) {
       const written = await writeNoteThroughGateway({
@@ -75,15 +79,15 @@ export const SAVE_ROUTE_TTL_MS = 60_000;
  * lookup), never from the capped full workspace list: an account in more than 100 workspaces still addresses the one
  * it is saving in.
  */
-export function saveRouteReader(read: (workspaceId: string) => Promise<{ slug: string | null }>, now = () => Date.now()) {
-  const held = new Map<string, { at: number; slug: string | null }>();
+export function saveRouteReader(read: (workspaceId: string) => Promise<{ slug: string | null; local?: boolean }>, now = () => Date.now()) {
+  const held = new Map<string, { at: number; slug: string | null; local?: boolean }>();
   const pending = new Map<string, Promise<void>>();
   const refresh = (workspaceId: string) => {
     let one = pending.get(workspaceId);
     if (one === undefined) {
       one = read(workspaceId)
         .then((answer) => {
-          held.set(workspaceId, { at: now(), slug: answer.slug });
+          held.set(workspaceId, { at: now(), slug: answer.slug, ...(answer.local === true ? { local: true } : {}) });
         })
         .finally(() => {
           pending.delete(workspaceId);
@@ -92,10 +96,11 @@ export function saveRouteReader(read: (workspaceId: string) => Promise<{ slug: s
     }
     return one;
   };
-  return async (workspaceId: string): Promise<{ slug: string | null }> => {
+  return async (workspaceId: string): Promise<{ slug: string | null; local?: boolean }> => {
     const cached = held.get(workspaceId);
     if (cached === undefined || now() - cached.at > SAVE_ROUTE_TTL_MS) await refresh(workspaceId);
-    return { slug: held.get(workspaceId)?.slug ?? null };
+    const entry = held.get(workspaceId);
+    return { slug: entry?.slug ?? null, ...(entry?.local === true ? { local: true } : {}) };
   };
 }
 
@@ -113,10 +118,13 @@ export function useWriteNote(): WriteNoteAction {
       const workspaces = await convex.query(api.functions.workspaces.listMyWorkspaces, {
         workspaceId: workspaceId as Id<"workspaces">,
       });
-      const slug = Array.isArray(workspaces)
-        ? workspaces.find((workspace) => workspace.workspaceId === workspaceId)?.slug
+      const workspace = Array.isArray(workspaces)
+        ? workspaces.find((each) => each.workspaceId === workspaceId)
         : undefined;
-      return { slug: typeof slug === "string" ? slug : null };
+      return {
+        slug: typeof workspace?.slug === "string" ? workspace.slug : null,
+        ...(workspace?.hosting === "local" ? { local: true } : {}),
+      };
     });
     writer.current = gatewayFirstWriter({
       action: (async (args: Parameters<WriteNoteAction>[0]) => {

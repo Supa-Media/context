@@ -1,4 +1,4 @@
-// The project index behind the Projects List (src/projects/object/projectIndex.js; SUPA-310, the brief at
+// The project index behind the Projects List (packages/projects/object/projectIndex.js; SUPA-310, the brief at
 // projects/project-metadata-index/brief.md in @supa). Each case compares the indexed answer (`index: "serve"`) with the
 // old one (`index: "off"`, every note row read), so parity is what is pinned, not a copy of the expected list.
 //
@@ -31,7 +31,7 @@ import { serveWorkspaceStore } from "../src/workspaceStore/serve.js";
 import { workspaceClient, HOMES } from "../src/workspaceStore/api.js";
 import { isNotePath } from "../../../packages/shared/src/fileKinds.cjs";
 import { APPLY_BUDGET, DRAIN_KEYS, MAX_TRIES } from "../src/workspaceStore/noteIndex.js";
-import { projectIndexMode } from "../src/projects/object/projectIndex.js";
+import { projectIndexMode } from "../src/projects/objectRules.js";
 
 let DatabaseSync = null;
 try {
@@ -50,7 +50,7 @@ function durableSql() {
         return { toArray: () => [] };
       }
       const statement = db.prepare(query);
-      if (/^\s*SELECT/i.test(query)) {
+      if (/^\s*(SELECT|EXPLAIN)/i.test(query)) {
         const rows = statement.all(...binds);
         return { toArray: () => rows };
       }
@@ -546,9 +546,58 @@ test("the backfill floor uses the index, including hidden old labels outside the
   statements.length = 0;
   const fallback = await ask();
   assert.equal(fallback.top, 70);
-  assert.equal(statements.filter(q => q.includes("r.path LIKE '%.md'")).length, 1, "fallback reuses the live note snapshot");
+  assert.equal(statements.filter(q => q.includes("r.path LIKE '%.md'")).length, 2, "the projects folders, then every note for the numbers elsewhere");
   assert.deepEqual(fallback.projects, result.projects);
   assert.ok(statements.some(q => q.includes("props LIKE")));
+});
+
+test("a workspace with more notes than one ask reads still lists and numbers its projects", { skip }, async () => {
+  const { sql, facts, ws } = await seeded();
+  await same(ws);
+  sql.exec("UPDATE ws_rows SET path = 'Archive/Projects/menu/about.md' WHERE path = 'projects/menu/about.md'");
+  sql.exec("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 20001) INSERT INTO ws_rows (id, kind, path, at, gone) SELECT 'm' || i, 'file', 'inbox/mail/m' || i || '.md', i, 0 FROM n");
+  const statements = traceSql(sql);
+  const projects = ["projects/quick.md", "projects/kitchen/about.md", "projects/kitchen/oven/about.md", "Archive/Projects/menu/about.md", "projects/secret/about.md"];
+  for (const purpose of ["preview", "list", "backfill"]) {
+    const answer = facts.projectIds({ purpose, label: "SUPA" }, () => true);
+    assert.deepEqual(answer.projects?.map(({ path }) => path), projects, purpose);
+    if (purpose === "backfill") assert.equal(answer.top, 12);
+  }
+  const walks = statements.filter(q => q.includes("r.path LIKE '%.md'"));
+  assert.equal(walks.length, 3);
+  for (const walk of walks) {
+    const plan = sql.exec(`EXPLAIN QUERY PLAN ${walk}`, "projects/", "projects0", "archive/projects/", "archive/projects0", ...Array((walk.match(/\?/g) ?? []).length - 4).fill("")).toArray().map(({ detail }) => detail);
+    assert.ok(plan.some(line => /ws_rows_path_folded/.test(line)) && !plan.some(line => /^SCAN r\b/.test(line)), plan.join("; "));
+  }
+  // A projects folder whose name SQLite can't fold is looked for among every note, which here are too many.
+  assert.equal(facts.projectIds({ purpose: "preview", roots: ["Projés"] }, () => true).error, "project_list_too_large");
+  sql.exec("DELETE FROM ws_rows WHERE path LIKE 'inbox/mail/%'");
+  sql.exec("UPDATE ws_rows SET path = 'PROJÉS/menu/about.md' WHERE path = 'Archive/Projects/menu/about.md'");
+  const found = facts.projectIds({ purpose: "preview", roots: ["Projés"] }, () => true);
+  assert.ok(found.projects?.some(({ path }) => path === "PROJÉS/menu/about.md"), JSON.stringify(found));
+});
+
+test("a projects folder with more notes than one ask reads is still refused", { skip }, async () => {
+  const { sql, facts } = await seeded();
+  sql.exec("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 20001) INSERT INTO ws_rows (id, kind, path, at, gone) SELECT 'm' || i, 'file', 'projects/kitchen/mail/m' || i || '.md', i, 0 FROM n");
+  assert.equal(facts.projectIds({ purpose: "preview" }, () => true).error, "project_list_too_large");
+});
+
+test("a pass that goes on to every note is charged for them once, whatever the projects folder is called", { skip }, async () => {
+  for (const root of ["projects", "Projés", "Work"]) {
+    const { sql, facts } = await seeded();
+    sql.exec("UPDATE ws_rows SET path = ? || substr(path, 9) WHERE path LIKE 'projects/%'", root);
+    sql.exec("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 11000) INSERT INTO ws_rows (id, kind, path, at, gone) SELECT 'm' || i, 'file', ? || '/kitchen/mail/m' || i || '.md', i, 0 FROM n", root);
+    facts.projectIds({ purpose: "backfill", label: "SUPA", roots: [root] }, () => true);
+    // The index can't answer, so the numbers in use are looked for in every note.
+    sql.exec("INSERT INTO ws_project_dirty (key, tries) VALUES ('notes/gone.md', 10)");
+    const statements = traceSql(sql);
+    const answer = facts.projectIds({ purpose: "backfill", label: "SUPA", roots: [root] }, () => true);
+    assert.equal(answer.error, undefined, root);
+    assert.equal(answer.top, 12, root);
+    assert.ok(answer.projects.some(({ path }) => path === `${root}/kitchen/about.md`), root);
+    assert.ok(statements.some(q => q.includes("props LIKE")), root);
+  }
 });
 
 test("a hidden project overflow stops before per-note reads or numbering", { skip }, () => {

@@ -121,7 +121,8 @@ export const applyLayout = internalMutation({
   },
   returns: v.union(
     v.null(),
-    v.object({ workspaceId: v.id("workspaces"), name: v.string(), slug: v.string() }),
+    v.object({ workspaceId: v.id("workspaces"), name: v.string(), slug: v.string(), people: v.optional(v.number()), ready: v.optional(v.boolean()) }),
+    v.object({ refused: v.string() }),
     v.object({ queued: v.boolean(), template: v.string(), folders: v.array(v.string()) }),
   ),
   handler: async (ctx, { actorUserId, workspaceId, template, folders }) =>

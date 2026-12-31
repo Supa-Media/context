@@ -1,10 +1,10 @@
-// Lifecycle asks, part 2: waiting_on, bootstrap, stale and close rules, and the sender of a step ask (`src/projects/object/lifecycleAsks.js`).
+// Lifecycle asks, part 2: waiting_on, bootstrap, stale and close rules, and the sender of a step ask (`packages/projects/object/lifecycleAsks.js`).
 // Split from lifecycleAsks.test.mjs to stay under the 700-line review threshold. Same fake values and helpers.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { objectPeople } from "../src/apps/objectPeople.js";
 import { appDb } from "../src/apps/objectDb.js";
-import { currentSteps, waitsOn, lifecycleAsksWatch, unblockNote, lifecycleSteps, noInboxWords, projectOfLifecycle } from "../src/projects/object/lifecycleAsks.js";
+import { currentSteps, waitsOn, lifecycleAsksWatch, unblockNote, lifecycleSteps, noInboxWords, projectOfLifecycle } from "../src/projects/objectRules.js";
 import { shortWords } from "../src/workspaceStore/shortWords.js";
 import { SHEETS_INDEX } from "../src/workspaceStore/rows.js";
 import { botInbox, BOT_INBOX_KEPT_MS, MAX_PER_BOT } from "../src/workspaceStore/botInbox.js";
@@ -66,7 +66,7 @@ function world({ runner = {}, pinned = false, waitingOn = false, holderOf } = {}
     props: ({ paths }) => ({ props: paths.filter((path) => properties.has(path)).map((path) => ({ path, sealed: false, props: JSON.stringify({ properties: properties.get(path) }) })) }),
   };
   const now = () => clock;
-  const states = askStates(sql, { ...runner, bots: () => bots, facts, areasRoot: () => "areas", rows, now });
+  const states = askStates(sql, { ...runner, waiting: (bot) => watch.waiting(bot), bots: () => bots, facts, areasRoot: () => "areas", rows, now });
   const inbox = withAskStates(botInbox(sql, { rows, now }), states, sql, { rows, now });
   const flag = { pinned, waitingOn };
   const watch = lifecycleAsksWatch(appDb(sql), { rows, ...objectPeople({ facts, rows, bots: () => bots, areasRoot: () => "areas" }), inbox: () => inbox, bots: () => bots, areasRoot: () => "areas", pinned: () => flag.pinned, waitingOn: () => flag.waitingOn, ...(holderOf ? { holderOf } : {}), now });
@@ -79,7 +79,8 @@ function world({ runner = {}, pinned = false, waitingOn = false, holderOf } = {}
     files.set(path, text);
     return watch.saved({ path, text });
   };
-  return { sql, transact, inbox, watch, save, files, rows, flag, properties, tick: (ms) => (clock += ms) };
+  const apps = { waiting: () => watch.waiting() };
+  return { sql, transact, inbox, watch, apps, save, files, rows, flag, properties, tick: (ms) => (clock += ms) };
 }
 
 const sheet = (...lines) => [HEAD, ...lines].join("\n") + "\n";
@@ -275,7 +276,7 @@ test("an enabled workspace bootstraps live documents once per managed bot withou
     managed: (name) => enabled && name !== "urkel",
     signal: async (message) => (calls.push(message), { ok: true }),
   };
-  const { sql, transact, save, inbox } = world({ runner });
+  const { sql, transact, save, inbox, apps } = world({ runner });
   sql.exec("CREATE TABLE ws_area_meta (k TEXT PRIMARY KEY, v TEXT)");
   sql.exec("CREATE TABLE ws_doc_asks (note_id TEXT, bot TEXT, key TEXT)");
   save(sheet("code,Build,blocking,Workhorse,Urkel,,active,,,,"));
@@ -292,7 +293,7 @@ test("an enabled workspace bootstraps live documents once per managed bot withou
     inbox.add({ bot, kind: "doc", noteId: "doc", note: "open.md", threadKey });
   }
   const { bootstrapDocs } = await import("../src/workspaceStore/bootstrapDocs.js");
-  const store = { sql, transact, areaRoutines: { inbox } };
+  const store = { sql, transact, areaRoutines: { inbox }, apps };
   enabled = true;
   assert.equal(bootstrapDocs(store, NOW), 3);
   assert.equal(bootstrapDocs(store, NOW), 0);
@@ -314,7 +315,7 @@ test("a managed step becoming active after bootstrap wakes once even if owner an
     managed: (bot) => enabled && bot === "workhorse",
     signal: async (message) => (calls.push(message), { ok: true }),
   };
-  const { sql, transact, save, inbox, tick } = world({ runner });
+  const { sql, transact, save, inbox, tick, apps } = world({ runner });
   sql.exec("CREATE TABLE ws_area_meta (k TEXT PRIMARY KEY, v TEXT)");
   sql.exec("CREATE TABLE ws_doc_asks (note_id TEXT, bot TEXT, key TEXT)");
   const step = (state) => sheet(`code,Build,blocking,Workhorse; Urkel,,,${state},,,,`);
@@ -322,7 +323,7 @@ test("a managed step becoming active after bootstrap wakes once even if owner an
   for (const bot of ["workhorse", "urkel"]) inbox.read(bot, { noteId: "n-1", note: SHEET }, NOW);
   enabled = true;
   const { bootstrapDocs } = await import("../src/workspaceStore/bootstrapDocs.js");
-  assert.equal(bootstrapDocs({ sql, transact, areaRoutines: { inbox } }, NOW), 0);
+  assert.equal(bootstrapDocs({ sql, transact, areaRoutines: { inbox }, apps }, NOW), 0);
   tick(100);
   save(step("active"));
   inbox.states.run();
@@ -342,14 +343,14 @@ test("bootstrap includes the blocker named by waiting_on and rechecks it before 
     managed: () => enabled,
     signal: async (message) => (calls.push(message), { ok: true }),
   };
-  const { sql, transact, save, inbox } = world({ runner, waitingOn: true });
+  const { sql, transact, save, inbox, apps } = world({ runner, waitingOn: true });
   sql.exec("CREATE TABLE ws_area_meta (k TEXT PRIMARY KEY, v TEXT)");
   sql.exec("CREATE TABLE ws_doc_asks (note_id TEXT, bot TEXT, key TEXT)");
   save(wsheet(LIVE("Ada").replace("active", "blocked")));
   save(wsheet(LIVE("Kim").replace("active", "waiting")), "projects/other/lifecycle.csv");
   enabled = true;
   const { bootstrapDocs } = await import("../src/workspaceStore/bootstrapDocs.js");
-  assert.equal(bootstrapDocs({ sql, transact, areaRoutines: { inbox } }, NOW), 2);
+  assert.equal(bootstrapDocs({ sql, transact, areaRoutines: { inbox }, apps }, NOW), 2);
   save(wsheet(LIVE("Kim").replace("active", "done")), "projects/other/lifecycle.csv");
   inbox.states.run();
   await new Promise(resolve => setImmediate(resolve));
@@ -361,7 +362,7 @@ test("retiring indexed runner quotes prevents bootstrap and outstanding retries 
   const { bootstrapDocs } = await import("../src/workspaceStore/bootstrapDocs.js");
   const calls = [];
   const runner = { managed: () => true, signal: async (message) => (calls.push(message.bot), { ok: true }) };
-  const { sql, transact, save, inbox } = world({ runner });
+  const { sql, transact, save, inbox, apps } = world({ runner });
   sql.exec("CREATE TABLE ws_area_meta (k TEXT PRIMARY KEY, v TEXT)");
   sql.exec("CREATE TABLE ws_doc_asks (note_id TEXT, bot TEXT, key TEXT)");
   save(sheet("code,Build,blocking,Workhorse,,,active,,,,"));
@@ -372,7 +373,7 @@ test("retiring indexed runner quotes prevents bootstrap and outstanding retries 
     inbox.add({ bot, kind: "doc", note: path, noteId: "s", threadKey });
   }
   const objects = { get: () => ({ body: new TextEncoder().encode("---\nkind: bot-session\n---\n") }) };
-  const store = { sql, transact, areaRoutines: { inbox }, objects };
+  const store = { sql, transact, areaRoutines: { inbox }, objects, apps };
   retireTranscriptLines(store);
   retireTranscriptLines(store);
   assert.deepEqual(inbox.check("alpha"), []);

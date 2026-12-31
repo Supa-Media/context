@@ -45,6 +45,7 @@ import {
   StorageUnavailable,
   storeForSession,
 } from "../session.js";
+import { noStorageWords } from "./ownMac.js";
 import { corsResponse, json, RETRY_AFTER } from "./responses.js";
 import { createControlPlane } from "../controlPlane.js";
 import { enforceOrigin, isTransportPath } from "../origin.js";
@@ -233,7 +234,7 @@ export async function route(request, env, ctx) {
       // `/.well-known/oauth-protected-resource/@seyi/mcp` before the root form,
       // so the slug can arrive in the prefix or in the suffix. Either way it
       // describes the same resource.
-      const resourcePath = ["/mcp/device", "/mcp/chatgpt/v2", "/mcp/chatgpt"].find(
+      const resourcePath = ["/mcp/chatgpt/v2", "/mcp/chatgpt"].find(
         (resource) => path === "/.well-known/oauth-protected-resource" + resource
       ) ?? null;
       return protectedResourceMetadata(origin, slug || wellKnown.slug, resourcePath);
@@ -487,8 +488,7 @@ export async function route(request, env, ctx) {
         return json(
           {
             error: "storage_unavailable",
-            error_description:
-              "This context has no reachable storage. Reconnect it from the dashboard.",
+            error_description: noStorageWords(session),
           },
           503,
           RETRY_AFTER,

@@ -8,6 +8,7 @@ import { useColors, useThemedStyles, type Colors } from "../../design/theme";
 import type { FileBrowser } from "../files/browser";
 import { useChatHomeTitles, withChatHomeTitles } from "../files/chatHomeTitles";
 import { relabelled } from "../files/linkedTitle";
+import { macOutOfReach } from "../storage/macHost";
 import { buildTreeRows, type TreeRow } from "../files/tree";
 import { foldersToReveal, treeRowTap } from "../files/phoneTree";
 import { SwitcherMenu } from "../SwitcherMenu";
@@ -48,7 +49,8 @@ export function PhoneFiles({
   }, [open, files]);
 
   const titles = useChatHomeTitles();
-  const rows = useMemo(() => withChatHomeTitles(relabelled(buildTreeRows({ listings, expanded, selectedPath }), titleEdit), titles), [listings, expanded, selectedPath, titleEdit, titles]);
+  const unread = macOutOfReach(files);
+  const rows = useMemo(() => withChatHomeTitles(relabelled(buildTreeRows({ listings, expanded, selectedPath, unread }), titleEdit), titles), [listings, expanded, selectedPath, unread, titleEdit, titles]);
   const press = (row: TreeRow) => {
     const tap = treeRowTap(row);
     if (tap === "toggle") files.toggleFolder(row.path);

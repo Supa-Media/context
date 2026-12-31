@@ -1,11 +1,11 @@
-// What a check-in's lifecycle sweep reads (`src/projects/object/lifecycleAsks.js` `stale`): nothing until a sheet, an
+// What a check-in's lifecycle sweep reads (`packages/projects/object/lifecycleAsks.js` `stale`): nothing until a sheet, an
 // about.md or the routing rules change, and the projects root once a sweep (2026-12-16, @supa: about 110k rows a sweep,
 // named by the `stmt` meter). Fake values only.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { objectPeople } from "../src/apps/objectPeople.js";
 import { appDb } from "../src/apps/objectDb.js";
-import { lifecycleAsksWatch } from "../src/projects/object/lifecycleAsks.js";
+import { lifecycleAsksWatch } from "../src/projects/objectRules.js";
 import { SHEETS_INDEX } from "../src/workspaceStore/rows.js";
 import { botInbox } from "../src/workspaceStore/botInbox.js";
 

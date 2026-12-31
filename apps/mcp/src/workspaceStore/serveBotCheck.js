@@ -80,10 +80,10 @@ function answerNow(store, fields, sees, { now, judge, bot, name, cursors, after,
   const blocked = block === null || handTo !== null ? null : inbox.block(bot, { workKey: block.workKey ?? null, task: block.task, version: block.version, on: block.on, until: Number(block.until) }, now()) === true;
   const blocks = fields.work === true ? inbox.taskBlocks?.(bot, now()) ?? [] : [];
   const queued = inbox.check(bot, sees, undefined, fields.work === true);
-  // A lifecycle step's row says its project, step, role and since when (`lifecycleAsks.js`).
+  // An app says more of its own items, such as which step of what work one is (`apps/objectApps.js` `describe`, `mark`).
   let items = [...botCommentItems(store, bot, sees), ...(store.apps?.describe(bot, queued) ?? queued)];
-  // A step of a project with one holder (`assignee:`) is this bot's to act on only while it holds the project.
-  if (fields.work === true) markHolders(store, name, items, sees);
+  // Work with one holder is this bot's to act on only while it holds it.
+  if (fields.work === true) store.apps?.mark(name, items, sees);
   // This bot's asks that were handed on to another bot, told once (`botHandover.js` `noticesFor`).
   const handovers = store.areaRoutines.handover?.noticesFor(bot, sees, { keep: fields.keepNotices === true }) ?? [];
   const cursor = cursors.cursor(name);
@@ -138,36 +138,4 @@ function answerNow(store, fields, sees, { now, judge, bot, name, cursors, after,
   // Whose an item is, by account, was for the line above only.
   items = items.map(({ owedBy, ...item }) => item);
   return { served: true, previousAt, ...(forPeople.length > 0 ? { forPeople } : {}), ...(unanswered === null ? {} : { unanswered }), ...(finished.length > 0 ? { finished } : {}), ...(fulfillment ? { fulfillment } : {}), ...(blocked !== null ? { blocked } : {}), ...(handTo !== null ? { handTo } : {}), ...(blocks.length > 0 ? { taskBlocks: blocks } : {}), items: fields.work === true ? markUrgent(store.sql, name, items, now()) : items, cursor, ...(projects.length > 0 ? { projects } : {}), ...(missed ? { missed } : {}), ...(held > 0 ? { held } : {}), ...(handovers.length > 0 ? { handovers } : {}), ...(holding.length > 0 ? { asksHeld: holding } : {}), ...(sent.length > 0 ? { sent } : {}) };
-}
-
-/** Marks each lifecycle step with its project's one holder, when the project names one (`ownedProjects.js`). */
-export function markHolders(store, name, items, sees = () => false) {
-  const holder = store.apps?.holder;
-  // Executing a step can require seeing only the sheet. Inherit priority solely from a visible front note.
-  const priorities = new Map();
-  for (const item of items) {
-    if (!item?.lifecycle || typeof item.note !== "string") continue;
-    const front = item.note.replace(/([/.])lifecycle\.csv$/, (_, sep) => sep === "/" ? "/about.md" : ".md");
-    if (front !== item.note && !priorities.has(front)) {
-      priorities.set(front, null);
-      try {
-        if (sees(front) === true) {
-          const row = store.facts?.props?.({ paths: [front] }, sees)?.props?.[0];
-          const value = row?.path === front && !row.sealed && JSON.parse(row.props)?.properties?.priority;
-          if (typeof value === "string" && /^p[0-4]$/i.test(value.trim())) priorities.set(front, value.trim().toUpperCase());
-        }
-      } catch {
-        // Missing metadata must never hide the task.
-      }
-    }
-    if (priorities.get(front)) item.lifecycle.priority = priorities.get(front);
-    // A graph step can have its own executor. The project itself stays with the builder.
-    if (item.lifecycle.stepAssigned || typeof holder !== "function") continue;
-    try {
-      const found = holder(name, item.note);
-      if (found !== null) Object.assign(item, { assignee: found.assignee, holds: found.holds });
-    } catch {
-      // A holder that can't be read leaves the step as it was.
-    }
-  }
 }

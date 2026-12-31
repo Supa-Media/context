@@ -149,7 +149,15 @@ async function erasures(t: TestConvex) {
 
 /** Run every due job to the end, backoffs included. */
 async function finishAll(t: TestConvex) {
-  await t.finishAllScheduledFunctions(vi.runAllTimers, 500);
+  // A running job gets 10,000 turns, however short they are. The first one in a file waits on work off this thread for
+  // some 4,000 of them, and for more than all on a busy runner: past the first thousand, a turn lasts a millisecond.
+  const still = new Int32Array(new SharedArrayBuffer(4));
+  let turns = 0;
+  const advance = () => {
+    vi.runAllTimers();
+    if ((turns += 1) > 1_000) Atomics.wait(still, 0, 0, 1);
+  };
+  await t.finishAllScheduledFunctions(advance, 500);
 }
 
 /** Run exactly the jobs due now. */

@@ -44,10 +44,10 @@ const STEPS = {
   "the index after a save": { read: 5_500, written: 10, says: /^174 projects/ },
   "open the same project again": { read: 100, written: 0, says: /^already exists/ },
   "open one with a bad field": { read: 50, written: 0, says: /must be one of: P0/ },
-  "count what has no number": { read: 20_000, written: 0, says: /300 would be numbered/ },
+  "count what has no number": { read: 6_500, written: 0, says: /300 would be numbered/ },
   // The app's own limit for one call stops it part way: 18 of the 32 it takes up.
   // Held close: looking up all 32 numbers ahead for each one given is about 3,400 rows more, and goes over.
-  "number one pass": { read: 30_000, written: 2_050, says: /^Numbered 18 projects/ },
+  "number one pass": { read: 19_500, written: 2_050, says: /^Numbered 18 projects/ },
   "find a project by number": { read: 4_500, written: 150, says: /title: P2/ },
   "read a project": { read: 80, written: 10, says: /title: P3/ },
   "edit a project": { read: 630, written: 90, says: /^written/ },

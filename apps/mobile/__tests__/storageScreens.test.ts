@@ -25,6 +25,9 @@ jest.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
 
+// Moving to a Mac asks for a grant, which is made by a signed-in console.
+jest.mock("../features/agent/useConsoleGrant", () => ({ useConsoleGrant: () => async () => ({ accessToken: "console-only" }) }));
+
 import { StorageChoice } from "../features/console/storage/StorageChoice";
 import { SettingsPane } from "../features/console/panes/SettingsPane";
 import type { ConsoleData, ConsoleStorage } from "../features/console/types";

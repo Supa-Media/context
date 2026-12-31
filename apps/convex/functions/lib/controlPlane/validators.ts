@@ -37,6 +37,11 @@ export const openStorageBindingArgs = {
    * pin, and the rules come back narrowed to the setup's folders. Anything else asked this way is no binding.
    */
   setupRead: v.optional(v.boolean()),
+  /**
+   * The digest of the Mac asking for the storage of a workspace it holds, to bring its files up to date before they
+   * move back. For the workspace's owner on the desktop app alone; for anyone else, or another Mac, no binding.
+   */
+  heldBy: v.optional(v.string()),
 };
 
 /**

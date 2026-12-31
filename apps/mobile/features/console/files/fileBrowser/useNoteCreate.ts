@@ -31,7 +31,7 @@ import { isUntitled, untitledName, type UntitledKind } from "../untitled";
 import { holdNewNote } from "./newNoteLocks";
 import type { OpenNote } from "../types";
 import { claimedMessage, collision } from "./copy";
-import type { Listings, FileBrowserOptions } from "./types";
+import { cloudWorkspace, type Listings, type FileBrowserOptions } from "./types";
 import type { BrowserStateValues } from "./useBrowserState";
 import type { FileActionsValues } from "./useFileActions";
 import type { ListingsValues } from "./useListings";
@@ -218,7 +218,7 @@ export function useNoteCreate(deps: NoteCreateDeps) {
               const result = await writeNote({ workspaceId: workspaceId!, path: at, text, ...(pressedAt === undefined ? {} : { pressedAt }) });
               if (pressedAt !== undefined) offlineRef.current.releaseLinked(pressedAt, { etag: result.etag });
               const accepted = pending.commit();
-              announceDid(workspaceId ?? null, { kind: "create", path: at });
+              announceDid(cloudWorkspace(options), { kind: "create", path: at });
               const visibility = listingsRef.current[folder]?.folderDefault ?? "private";
               // `opened` asks whether they are still there: a rename landing meanwhile moves `openRun` and nobody.
               const stayed = opened !== undefined || openRun.current === navigation;
@@ -351,7 +351,7 @@ export function useNoteCreate(deps: NoteCreateDeps) {
           },
           landed: () => {
             release();
-            announceDid(workspaceId ?? null, { kind: "create", path });
+            announceDid(cloudWorkspace(options), { kind: "create", path });
             requestMirrorRefresh(workspaceId, { own: true });
           },
           retarget: () => {

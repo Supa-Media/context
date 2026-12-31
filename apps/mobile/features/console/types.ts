@@ -1,4 +1,5 @@
 import type { LeftBehind } from "./storage/handoff/leftBehind";
+import type { MacHost, MacHosting } from "./storage/macHost";
 import type { MirrorStatus } from "../offline/mirrorStatus";
 import type { ManagedEncryptionView } from "./storage/encryptionView";
 import type { MeetingDestination } from "../meetings/destination";
@@ -483,6 +484,10 @@ export interface ConsoleData {
    * in the demo, the homepage visitor and every fixture.
    */
   referrals?: true;
+  /** The Mac the selected workspace lives on, where this window isn't that Mac. Absent for one in the cloud, and before anybody has asked. */
+  macHost?: MacHost;
+  /** What its owner decides about a workspace on this Mac: absent anywhere else. */
+  macHosting?: MacHosting;
   graph: MapGraph;
   stats: ConsoleStat[];
   clients: ConsoleClient[];

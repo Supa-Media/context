@@ -88,18 +88,9 @@ export async function toolWriteNotePart(store, scope, rules, overrides, args, op
   if (args.properties !== undefined && store.capabilities?.conditionalWrite !== true) {
     return toolError("this storage does not support conditional writes. Open the note to edit it.");
   }
-  const built = args.properties !== undefined
-    ? propertyEdit.apply(before, args.properties.map(({ key, value }) => [key, value]))
-    : args.edits !== undefined ? applyEdits(before, args) : addsToBody(args) ? insertIntoBody(before, args) : replaceSection(before, args, current);
+  const built = partEdit(before, args, current);
   if (built.error) return toolError(built.error);
-  if (built.text === before && args.properties !== undefined) {
-    return { ...toolText("nothing would change: the properties already match."), structuredContent: { unchanged: true } };
-  }
-  if (built.text === before) return toolError("nothing would change: the note already says that. Nothing was written; read it again before you change it.");
-  const commentsBefore = (before.match(COMMENT_ANCHOR) ?? []).length;
-  if ((built.text.match(COMMENT_ANCHOR) ?? []).length < commentsBefore) {
-    return toolError("refused: this would take out a comment's anchor (<!--c:…-->) and leave its thread hanging. Nothing was written; keep the markers, or resolve the comment first.");
-  }
+  if (built.unchanged) return { ...toolText(built.unchanged), structuredContent: { unchanged: true } };
   const { section, insert, edits, properties, expected_etag: _read, expected_part_hash: _hash, ...rest } = args;
   const save = properties === undefined ? options : { ...options, selectedPath: args.path };
   const written = await toolWriteNote(store, scope, rules, overrides, { ...rest, content: built.text, expected_etag: current }, save);
@@ -111,12 +102,30 @@ export async function toolWriteNotePart(store, scope, rules, overrides, args, op
   return written;
 }
 
+/**
+ * The whole new text a part write makes of the note as it stands, from words alone: `{ text }`, `{ error }`, or
+ * `{ unchanged }` for properties that already match. Both the gateway's own notes and a Mac's are changed by it.
+ */
+export function partEdit(before, args, current) {
+  const built = args.properties !== undefined
+    ? propertyEdit.apply(before, args.properties.map(({ key, value }) => [key, value]))
+    : args.edits !== undefined ? applyEdits(before, args) : addsToBody(args) ? insertIntoBody(before, args) : replaceSection(before, args, current);
+  if (built.error) return built;
+  if (built.text === before && args.properties !== undefined) return { unchanged: "nothing would change: the properties already match." };
+  if (built.text === before) return { error: "nothing would change: the note already says that. Nothing was written; read it again before you change it." };
+  const commentsBefore = (before.match(COMMENT_ANCHOR) ?? []).length;
+  if ((built.text.match(COMMENT_ANCHOR) ?? []).length < commentsBefore) {
+    return { error: "refused: this would take out a comment's anchor (<!--c:…-->) and leave its thread hanging. Nothing was written; keep the markers, or resolve the comment first." };
+  }
+  return { text: built.text };
+}
+
 /** `insert: "append"` or `"prepend"` with no section and no edits: added to the note's body (`writeBody.js`). */
-function addsToBody(args) {
+export function addsToBody(args) {
   return args.section === undefined && args.edits === undefined && (args.insert === "append" || args.insert === "prepend");
 }
 
-function checkShape(args) {
+export function checkShape(args) {
   if (args.properties !== undefined) {
     if (Object.keys(args).some((key) => !["properties", "path", "expected_etag", "context", "mailbox"].includes(key))) {
       return "properties takes only a note path and its expected_etag. Leave out content and other edits.";

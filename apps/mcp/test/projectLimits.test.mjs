@@ -1,4 +1,4 @@
-// A project nobody moves goes up its ladder until its note is saved (`src/projects/object/projectLimits.js`,
+// A project nobody moves goes up its ladder until its note is saved (`packages/projects/object/projectLimits.js`,
 // SUPA-473). Made-up bots and projects.
 //
 // Sabotage, confirmed (applied, run, named case failing, reverted):
@@ -15,11 +15,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { durableSqlite } from "./durableSqlite.mjs";
 import { appDb } from "../src/apps/objectDb.js";
-import { aboutRowsChanged, aboutSaved } from "../src/projects/object/projectSaved.js";
+import { aboutRowsChanged, aboutSaved } from "../src/projects/objectRules.js";
 import { shortWords } from "../src/workspaceStore/shortWords.js";
 import { AWAY_MS, BOUNCES, BOUNCE_MS, holderOf, isPutOff, LIMIT_MS, ownedProjects, raisedAsk } from "../src/projects/rules.js";
-import { projectHolders } from "../src/projects/object/projectHolders.js";
-import { projectLimits } from "../src/projects/object/projectLimits.js";
+import { projectHolders } from "../src/projects/objectRules.js";
+import { projectLimits } from "../src/projects/objectRules.js";
 import { REST_MS, workWake } from "../src/workspaceStore/workWake.js";
 
 const T0 = Date.parse("2026-12-25T18:00:00Z");

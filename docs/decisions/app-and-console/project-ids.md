@@ -62,7 +62,12 @@ read budget. In a workspace that predates numbering, the List may be empty
 until the owner runs `manage` action `project_ids` with full access.
 Existing IDs still display. New projects still receive an ID on save.
 
-A workspace pass admits up to 2,000 candidates including hidden projects.
+A workspace pass admits up to 2,000 candidates including hidden projects. It
+reads the projects folders alone, through the index on the folded path, so how
+many other notes a workspace holds doesn't matter: read whole, a workspace of
+22,000 notes and about 500 projects was refused as too large (2026-12-31). A
+projects folder named with a letter SQLite can't fold is still looked for among
+every note, up to 20,000. Fails in `projectIndex.test.mjs`.
 The gateway stops starting work after 20 seconds and limits each pass to
 100 checks, 32 numbering or lifecycle attempts, 256 maintenance reads and
 4 MiB of text. Numbering can also copy a lifecycle alongside each new ID.
@@ -92,7 +97,7 @@ Projects was off, beside a copy older than that, looks like the copy. Nothing is
 settled on a save, on opening the List, or by turning Projects on. The rule is
 `packages/projects/repeats.js`; the workspace object keeps when Projects was
 last turned off, and the last number given out by then
-(`projects/object/projectsOff.js`).
+(`packages/projects/object/projectsOff.js`).
 
 **The shape only hands out ids.** Where a save or the backfill gives a note
 its number is the projects folder's shape
@@ -107,7 +112,7 @@ membership: a projects-folder note without an id is not on the List until it
 gets one.
 
 **Who hands out numbers: the workspace object.** Its counter is a row in the
-object's own SQLite (`projects/object/projectIdFacts.js`, the `projectIdNext`
+object's own SQLite (`packages/projects/object/projectIdFacts.js`, the `projectIdNext`
 facts ask), raised and read in two statements with no await between them, so
 two agents creating projects at once never share a number: a Durable Object
 runs one request's synchronous code to its end. A counter kept anywhere a read

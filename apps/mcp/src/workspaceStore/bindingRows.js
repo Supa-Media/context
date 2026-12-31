@@ -144,6 +144,8 @@ export function serveBindingCall(store, op, fields, accessHomeObject, { behind =
     }
     case BINDING_OPS.PUT:
       if (binding === null) throw new BindingRowRefused("this object keeps no binding");
+      // One read before the notes moved to a Mac would open the backup copy as if it were live (`hostingMark.js`).
+      if (store.hosting?.takesBinding() === false) return Response.json({ kept: false, epoch: binding.get().epoch });
       return Response.json(binding.put({ sealed: fields.sealed, at: fields.at, epoch: fields.epoch }));
     case BINDING_OPS.CLEAR:
       return Response.json(binding === null ? { epoch: 0 } : binding.clear());
