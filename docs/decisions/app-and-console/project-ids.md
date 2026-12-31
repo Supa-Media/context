@@ -42,8 +42,8 @@ List and the tex contract share.
 **A copy is another project** (SUPA-542, 2026-12-30). The app's Copy and
 Duplicate put the source's text under a new name without a save, so a copied
 project kept the original's ID. Now each app is asked what a copy holds before
-it is written (`apps/mcp/src/apps/copyHooks.js`), by the gateway for one note and
-by the control plane for a folder. Every copied project gets the next number,
+it is written (`apps/mcp/src/apps/copyHooks.js`), by the gateway, for one note and
+for a folder. Every copied project gets the next number,
 sub-projects included; a sub-project's parent is its folder, so nothing else
 is repointed. Which copies count is a save's own rule: any ID in a projects
 folder, and elsewhere one under the workspace's name now. So a project under
@@ -52,8 +52,7 @@ one call to the object. The original is never written. A project with no ID yet
 gives a copy with none, numbered like any other later. Where no number comes,
 the copy lands with no ID, never with the original's. With Projects off a copy
 is exactly its source, as before, and so it is in a workspace whose notes are
-not in its object. Pinned by `apps/mcp/test/fileCopy.test.mjs` and
-`apps/convex/__tests__/consoleObjectWrites.test.ts`.
+not in its object. Pinned by `apps/mcp/test/fileCopy.test.mjs`.
 
 **Numbering is explicit.** Opening the List reads the numbered projects a
 reader can see. Neither the owner nor a member starts a backfill on open,

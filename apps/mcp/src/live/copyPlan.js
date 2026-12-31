@@ -44,28 +44,31 @@ function copiedFolders({ from, to, folder, pairs }, { rules }) {
  * Decides the whole copy: `{folders, files, tierOf}`, the copied folders and files to make private before anything is
  * written, outermost folder first, and the tier each copy is written for; or `{refused, message}`.
  *
- * @param {{from: string, to: string, folder: boolean, pairs: {source: string, destination: string}[], scope: string, groups: Set<string>, readOnlyAt: (path: string) => boolean}} copying
+ * @param {{from: string, to: string, folder: boolean, into: boolean, pairs: {source: string, destination: string}[], scope: string, groups: Set<string>, readOnlyAt: (path: string) => boolean}} copying
  */
 export function planCopy(copying, state) {
   if (!mayAdd(copying, state)) return { refused: "forbidden" };
   const { rules, overrides } = state;
   const owner = copying.scope === "private";
-  const fromChat = sealedCovers(copying.from, rules);
   const held = copying.pairs.map(({ source, destination }) => ({
     destination,
+    // Asked of each: a chat's folder can sit inside the one copied.
+    fromChat: sealedCovers(source, rules),
     was: effectiveVisibility(source, rules, overrides),
     there: effectiveVisibility(destination, rules, overrides),
   }));
-  const staysPrivate = (was, there) => was !== "team" && there === "team";
-  if (held.some(({ was, there }) => (fromChat && was !== there) || (!owner && staysPrivate(was, there)))) {
-    return { refused: "copy_not_allowed", message: fromChat ? CHAT_COPY_NOT_ALLOWED : COPY_NOT_ALLOWED };
-  }
+  // Where nothing is at the copy's name yet, a setting there only waits: left by a copy that stopped part way, it runs
+  // out an hour later. What such a one closes is closed again here, or the copy would open when it does.
+  const lasting = copying.into ? rules : rules.filter(({ prefix }) => prefix !== copying.to && !prefix.startsWith(`${copying.to}/`));
+  const opens = (was, path, there) => was !== "team" && (there === "team" || visibilityOf(path, lasting) === "team");
+  if (held.some(({ fromChat, was, there }) => fromChat && was !== there)) return { refused: "copy_not_allowed", message: CHAT_COPY_NOT_ALLOWED };
+  if (!owner && held.some(({ destination, was, there }) => opens(was, destination, there))) return { refused: "copy_not_allowed", message: COPY_NOT_ALLOWED };
   const folders = [];
   const under = (path) => folders.some((folder) => path.startsWith(`${folder}/`));
   for (const { destination, was } of copiedFolders(copying, state)) {
-    if (!under(destination) && staysPrivate(was, visibilityOf(destination, rules))) folders.push(destination);
+    if (!under(destination) && opens(was, destination, visibilityOf(destination, rules))) folders.push(destination);
   }
-  const files = held.filter(({ destination, was, there }) => !under(destination) && staysPrivate(was, there)).map(({ destination }) => destination);
+  const files = held.filter(({ destination, was, there }) => !under(destination) && opens(was, destination, there)).map(({ destination }) => destination);
   const closed = new Set(files);
   const there = new Map(held.map((note) => [note.destination, note.there]));
   return { folders, files, tierOf: (path) => (closed.has(path) || under(path) || there.get(path) === "private" ? "private" : "team") };

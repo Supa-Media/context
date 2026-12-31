@@ -5,7 +5,8 @@
 // is not needed.
 //
 // Sabotage, confirmed to fail here: `ws.write.adopt` without `takePending` for the folders it makes, `copyPlan.js`
-// closing no folder, and `land` closing no file.
+// closing no folder, `land` closing no file, a file put without its type, and a setting left waiting relied on (`lasting`
+// in the plan and `late` in `adopt`, both gone).
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 
@@ -105,4 +106,49 @@ test("a copy into a folder in the way, or of what is not there, makes nothing", 
   assert.equal((await post(w, "/files/copy", { from: "projects/set/in", to: "projects/set" })).status, 409);
   assert.equal((await post(w, "/files/copy", { from: "projects/none", to: "projects/some" })).status, 404);
   assert.deepEqual(w.object.store.sql.exec("SELECT path FROM ws_rows WHERE gone = 0").toArray(), rows);
+});
+
+test("a picture and a PDF are stored as what they are, never as Markdown", { skip }, async () => {
+  const w = await world({ "projects/a.png": "PNG", "projects/b.pdf": "PDF" }, []);
+  const outside = globalThis.fetch;
+  const puts = [];
+  globalThis.fetch = async (input, init) => {
+    const request = new Request(input, init);
+    if (request.method === "PUT") {
+      puts.push([new URL(request.url).pathname.split(".").at(-1), request.headers.get("content-type")]);
+      return new Response("", { status: 200, headers: { etag: '"e"' } });
+    }
+    // The original's bytes, as the bucket holds them.
+    const type = request.url.includes(".png") ? "image/png" : request.url.includes(".pdf") ? "application/pdf" : null;
+    return type === null ? new Response("", { status: 404 }) : new Response("bytes", { headers: { etag: '"o"', "content-type": type } });
+  };
+  try {
+    for (const path of ["projects/a.png", "projects/b.pdf"]) assert.equal((await post(w, "/files/duplicate", { path })).status, 200, path);
+  } finally {
+    globalThis.fetch = outside;
+  }
+  assert.deepEqual(puts.filter(([end]) => end === "png" || end === "pdf"), [["png", "image/png"], ["pdf", "application/octet-stream"]]);
+});
+
+test("a private copy that stopped before its text landed is private when it is made again, however much later", { skip }, async () => {
+  for (const [from, to, note] of [
+    ["projects/set/held.md", "projects/held 2.md", "projects/held 2.md"],
+    ["projects/set/in", "projects/in 2", "projects/in 2/deep.md"],
+  ]) {
+    const w = await world();
+    const { rows } = w.object.store;
+    const { byNoteId } = rows;
+    rows.byNoteId = () => { throw new Error("the object stopped"); };
+    assert.equal((await post(w, "/files/copy", { from, to })).status, 503);
+    rows.byNoteId = byNoteId;
+    assert.equal(w.object.store.access.set().pending.length, 1, "closed, and still waiting for what never landed");
+    assert.equal(liveAt(w, note), null);
+    // An hour and more goes by: the setting has run out, and the rules last rendered still show it.
+    const { access } = w.object.store;
+    const set = access.set();
+    access.amend({ rows: set.rows, pending: set.pending.map((entry) => ({ ...entry, at: entry.at - 61 * 60 * 1000 })) });
+    assert.equal((await post(w, "/files/copy", { from, to })).status, 200);
+    const rules = later(w);
+    assert.ok([...rules.folders.map(({ prefix }) => prefix), ...rules.notes.map(({ path }) => path)].includes(to), `${to} keeps a setting of its own`);
+  }
 });

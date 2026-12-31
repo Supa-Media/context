@@ -368,6 +368,11 @@ describe("copies and duplicates through the gateway", () => {
     expect((await refusalOf(objectCopy(target(), { from: "big", to: "big 2" }))).data.code).toBe("FOLDER_TOO_LARGE");
   });
 
+  test("a copy refused at the plan's note cap says so, and never to try again", async () => {
+    replies = [{ status: 403, body: { error: "note_cap_reached", message: "This workspace is full." } }];
+    expect((await refusalOf(objectDuplicate(target(), { path: "a.md" }))).data).toMatchObject({ code: "NOTE_CAP_REACHED", message: "This workspace is full." });
+  });
+
   test("a copy is waited for longer than a move: it writes every file before it answers", async () => {
     jest.useFakeTimers();
     try {

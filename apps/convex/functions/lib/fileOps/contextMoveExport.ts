@@ -178,7 +178,7 @@ export function landingVisibility(
  * is the honest shape for a picker — a short list somebody can still use beats
  * a refusal, and the destination they wanted can always be typed into a
  * subfolder of one that is here. It is the same choice `listFolder` makes one
- * folder down, and the opposite of `keysUnder`'s, for the reason that function
+ * folder down, and the opposite of the folder walk's, for the reason that function
  * gives: a partial *walk* cannot be operated on, and a partial *list* can be
  * read.
  */
@@ -283,7 +283,7 @@ async function listMoveCandidates(
  * left behind is paged over again, which is what `skip` is for and why it is
  * capped.
  *
- * So this has no cap on the size of the folder. `keysUnder` refuses past
+ * So this has no cap on the size of the folder. The folder walk refuses past
  * `FOLDER_OPERATION_CAP` because a single-store move rewrites the manifest as
  * though the whole walk happened and a partial walk cannot be operated on
  * safely. Here the unit that must be all-or-nothing is one *object* — copied,

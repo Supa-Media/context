@@ -158,6 +158,7 @@ test("only an owner moves, trashes, restores or copies the bots daily total", as
   for (const [path, body] of [
     ["/files/trash", { path: "bots/about.md" }],
     ["/files/duplicate", { path: "bots/about.md" }],
+    ["/files/copy", { from: "notes/x.md", to: "bots/about.md" }],
     ["/files/move", { from: "bots/about.md", to: "notes/x.md" }],
     ["/files/move", { from: "notes/x.md", to: "bots//about.md" }],
     ["/files/move", { from: "bots", to: "notes/bots" }],

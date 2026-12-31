@@ -208,6 +208,7 @@ const REFUSALS: Refusals = {
   "403:move_not_allowed": { code: "MOVE_NOT_ALLOWED", message: "You can't move this here, because some people here can't open it." },
   "403:move_view_only": { code: "MOVE_VIEW_ONLY", message: "You can't move this, because you can only view the folder it's in." },
   "403:copy_not_allowed": { code: "COPY_NOT_ALLOWED", message: "You can't copy this here, because some people here can't open the original." },
+  "403:note_cap_reached": { code: "NOTE_CAP_REACHED", message: "This workspace has as many notes as its plan holds." },
   "409:too_large": { code: "FOLDER_TOO_LARGE", message: "This folder has too many files to copy at once. Copy it in smaller pieces." },
   "403:forbidden": { code: "FORBIDDEN", message: "You cannot change that here." },
 };

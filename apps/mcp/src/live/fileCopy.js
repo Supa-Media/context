@@ -40,6 +40,8 @@ const IN_FLIGHT = 8;
 /** "… copy N" names Duplicate asks about at once, and how often it asks again when one was taken meanwhile. */
 export const DUPLICATE_NAMES = 50;
 const DUPLICATE_ROUNDS = 3;
+/** How many of those it tries: a free one is refused only for a name in other capitals, or taken meanwhile. */
+const DUPLICATE_TRIES = 10;
 
 const refusal = (code, message) => ({ ok: false, code, ...(message === undefined ? {} : { message }) });
 const isNote = (path) => path.toLowerCase().endsWith(".md");
@@ -145,7 +147,7 @@ async function land(store, pairs, { files, tierOf }) {
     const made = await store.put(path, body, {
       onlyIf: { absent: true },
       tier: tierOf(path),
-      ...(contentType === undefined ? {} : { httpMetadata: { contentType } }),
+      ...(contentType === undefined ? {} : { contentType }),
     });
     // Taken while this ran. A narrowing already written stays: taking it back could open the other writer's note.
     if (!made) throw taken(path);
@@ -191,7 +193,7 @@ export async function copyPath(store, caller, fromArg, toArg) {
   const { rules, overrides } = state;
   if (!canSee(from, scope, rules, overrides, groups)) return refusal("not_found");
 
-  const source = await namesHeld(store, [from]);
+  const source = await namesHeld(store, [from, to]);
   const folder = source.folders.has(from);
   if (!folder && !source.files.has(from)) return refusal("not_found");
   const sources = folder
@@ -202,7 +204,7 @@ export async function copyPath(store, caller, fromArg, toArg) {
   const pairs = sources.map((key) => ({ source: key, destination: `${to}${key.slice(from.length)}` }));
 
   const readOnlyAt = (path) => store.readOnlyAt?.(path) === true;
-  const plan = planCopy({ from, to, folder, pairs, scope, groups, readOnlyAt }, state);
+  const plan = planCopy({ from, to, folder, into: source.folders.has(to), pairs, scope, groups, readOnlyAt }, state);
   if (plan.refused) return refusal(plan.refused, plan.message);
   const held = await namesHeld(store, pairs.map(({ destination }) => destination));
   const clash = pairs.find(({ destination }) => held.files.has(destination) || held.folders.has(destination));
@@ -242,10 +244,11 @@ export async function duplicatePath(store, caller, pathArg) {
     const asked = Array.from({ length: DUPLICATE_NAMES }, () => names.next().value);
     // Every name in use, not every name this caller can see: a hidden note's name would only be refused after.
     const held = await namesHeld(store, asked);
-    const free = asked.find((name) => !held.files.has(name) && !held.folders.has(name));
-    if (free === undefined) continue;
-    answer = await copyPath(store, caller, path, free);
-    if (answer.ok || answer.code !== "taken") return answer;
+    const free = asked.filter((name) => !held.files.has(name) && !held.folders.has(name));
+    for (const name of free.slice(0, DUPLICATE_TRIES)) {
+      answer = await copyPath(store, caller, path, name);
+      if (answer.ok || answer.code !== "taken") return answer;
+    }
   }
   return answer;
 }

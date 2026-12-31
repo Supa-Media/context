@@ -14,8 +14,6 @@
  * no keyed form and are not tested here.
  *
  * Sabotage (temporary local edits, reverted), each failing a case here:
- *  - `copyPath`'s destination check reading nothing: the copy onto a held
- *    name copies;
  *  - `writeNewAbout` putting unconditionally: the about note already held is
  *    overwritten;
  */

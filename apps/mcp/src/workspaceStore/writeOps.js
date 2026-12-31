@@ -142,7 +142,7 @@ function adopt(ctx, body) {
     stood = treeOps(ctx.sql, { mintId: ctx.mintId }).createFolder({ path: parent, now: ctx.now });
     if (stood.ok !== true || stood.created !== true) return deferred("folders");
     // A folder closed before it was made (a copied one, `live/fileCopy.js`) holds that itself from here on, as a note does.
-    for (const made of stood.folders) ctx.access?.takePending?.(made.path, "folder", made.noteId ?? made.id, ctx.now);
+    for (const made of stood.folders) ctx.access?.takePending?.(made.path, "folder", made.noteId ?? made.id, ctx.now, { late: body.tier === "private" });
   }
 
   const row = ctx.rows.originateNew(
@@ -153,7 +153,7 @@ function adopt(ctx, body) {
   noteBorn(ctx.sql, key);
   // The tier asked for this path before its row existed becomes the row's own access, in this transaction
   // (`accessRows.js` `takePending`): the rule is then held by the note, not by its path alone.
-  ctx.access?.takePending?.(path, "file", noteId, ctx.now);
+  ctx.access?.takePending?.(path, "file", noteId, ctx.now, { late: body.tier === "private" });
   const record = { path, noteId, key, etag: body.etag, ...(body.size !== undefined ? { size: body.size } : {}), at: body.at, objectId: row.id };
   const adopted = { op: "adopt", record, objectAt: row.at };
   if (stood === null) return { answer: { ok: true, adopted: true, at: row.at }, change: adopted, narrows: false };

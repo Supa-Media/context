@@ -186,6 +186,8 @@ async function serveCopy(path, asked, store, caller) {
   } catch (error) {
     // A memo or a delegate's seat this writer may not make (`workspaceStore/memoCheck.js`, `seatCheck.js`).
     if (error?.code === "MAIL_READ_ONLY" || error?.code === "SEAT_READ_ONLY") return json({ error: "forbidden" }, 403);
+    // The free plan's notes are full: the words say how to get more room, and trying again would not help.
+    if (error?.name === "NoteCapReached") return json({ error: "note_cap_reached", message: error.message }, 403);
     // What was copied before it failed stays, under its own names; the app is told it did not go through.
     console.warn(JSON.stringify({ event: "file_copy_failed", workspaceId: store?.actor?.workspaceId ?? null, error: error?.name ?? "Error" }));
     return json({ error: "unavailable" }, 503);

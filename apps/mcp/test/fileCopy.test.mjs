@@ -28,6 +28,7 @@ import { handleFileOp } from "../src/live/fileOpsRoute.js";
 import { PRE_PARSED_RULES, PRIVACY_KEY, PrivacyOverrides, SEALED } from "../src/privacy/engine.js";
 import { withServedTree } from "./servedTree.mjs";
 import { ENABLEMENT_KEY, projectsOnFile } from "./helpers/projectsOn.mjs";
+import { NoteCapReached } from "../src/store/noteCap.js";
 import { SCOPE_READ, SCOPE_WRITE } from "../src/session.js";
 
 // The workspace's rules as the access rows render them: a team folder, a private folder, and a group-held folder.
@@ -77,7 +78,7 @@ function fakeStore({ files = {}, rules = RULES, overrides = [], throwOnAudit = f
       if (throwOnAudit && key.startsWith(AUDIT)) throw new Error("audit store unavailable");
       if (key === conflictAt || (options.onlyIf?.absent === true && objects.has(key))) return null;
       objects.set(key, typeof value === "string" ? value : new Uint8Array(value));
-      if (options.httpMetadata?.contentType) types.set(key, options.httpMetadata.contentType);
+      if (options.contentType) types.set(key, options.contentType);
       return { etag: `v${++version}` };
     },
     rowAccess: {
@@ -191,6 +192,32 @@ test("Duplicate takes the first free \"copy\" name, and a plain one when none is
     to: "projects/a copy.md",
     paths: ["projects/a copy.md"],
   });
+});
+
+test("Duplicate steps past a \"copy\" name held in other capitals, to the next one", async () => {
+  const store = fakeStore({ files: { "projects/a.md": "a\n", "projects/A Copy.md": "earlier\n" } });
+  const answer = await duplicatePath(store, caller("team"), "projects/a.md");
+  assert.equal(answer.to, "projects/a copy 2.md");
+});
+
+test("a chat's note inside a copied folder is refused outside its chat, as it is on its own", async () => {
+  const rules = [...RULES, { prefix: "tex", vis: "team" }];
+  for (const [scope, to] of [["team", "design/x"], ["private", "design/x"], ["private", "projects/x"]]) {
+    const store = fakeStore({ files: { "tex/a.md": "a\n", "tex/groups/one/plan.md": "the chat's\n" }, rules });
+    const answer = await copyPath(store, caller(scope, ["@#chat-one-row", "@design"]), "tex", to);
+    assert.equal(answer.code, "copy_not_allowed", `${scope} ${to}`);
+    assert.deepEqual(store.log, [], "nothing was written");
+  }
+});
+
+test("a folder copied into one that is there keeps to that folder's own list, and closes nothing", async () => {
+  const rules = [...RULES, { prefix: "projects/d", vis: "@design" }, { prefix: "projects/p", vis: "private" }];
+  const files = { "design/s/a.md": "a\n", "secret/s/a.md": "s\n", "projects/d/here.md": "d\n", "projects/p/here.md": "p\n" };
+  const editor = fakeStore({ files, rules });
+  assert.equal((await copyPath(editor, caller("team", ["@design"]), "design/s", "projects/d")).ok, true);
+  const owner = fakeStore({ files, rules });
+  assert.equal((await copyPath(owner, caller("private"), "secret/s", "projects/p")).ok, true);
+  assert.deepEqual(rowWrites(owner), []);
 });
 
 test("duplicateNames yields \"x copy\", \"x copy 2\", \"x copy 3\" beside the note, and at the top level", () => {
@@ -424,6 +451,14 @@ test("a refusal the person can act on carries its words: copy_not_allowed 403, t
   const large = await handleFileOp(post("/files/copy", { from: "projects/set", to: "projects/new" }), "/files/copy", big, TEAM);
   assert.equal(large.status, 409);
   assert.equal((await large.json()).error, "too_large");
+});
+
+test("a workspace at its plan's note cap answers its own words, not that it should be tried again", async () => {
+  const store = routeStore({ "projects/a.md": "x\n" });
+  store.put = async () => { throw new NoteCapReached(20); };
+  const answer = await handleFileOp(post("/files/duplicate", { path: "projects/a.md" }), "/files/duplicate", store, TEAM);
+  assert.equal(answer.status, 403);
+  assert.deepEqual(await answer.json(), { error: "note_cap_reached", message: new NoteCapReached(20).message });
 });
 
 test("POST /files/duplicate answers the moved shape, and refuses any key but path", async () => {
