@@ -392,6 +392,8 @@ test/holdAtCap.test.mjs
 test/usageBatch.test.mjs
 test/moveWholeFolder.test.mjs
 test/moveWholeFolderFold.test.mjs
+test/moveWholeFolderArchive.test.mjs
+test/moveWholeFolderMerge.test.mjs
 test/botHarnessSharedLogins.test.mjs
 test/objectApps.test.mjs
 test/objectPeople.test.mjs
