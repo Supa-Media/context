@@ -6,7 +6,7 @@ import shared from "../../../../packages/shared/src/botRunner.cjs";
 import { noteProperties } from "../lists/properties.js";
 import { setNoteProperty } from "../lists/setProperty.js";
 import { loadPrivacyState } from "../privacy/state.js";
-import { openNote } from "../tools/notes/setArea.js";
+import { openNote } from "../tools/notes/noteChange.js";
 import { toolWriteNote } from "../tools/notes/write.js";
 import { callRunner } from "./runnerClient.js";
 import { accounts, profile, saveAccount, updateAccount } from "./agyVault.js";
