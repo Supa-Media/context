@@ -15,9 +15,12 @@ first app to use it.
 - **This holds apps we ship to the contract.** They run in the same page as Context, so it stops mistakes and shortcuts,
   not code set on breaking out.
 - **Forgetting audio is for a discard the person confirmed.** There is no other reason to give.
-- **An app that is switched off loses nothing.** Its kept audio stays on the device, unsent, until the app is back, the
-  person signs out (which counts it and says so first) or they turn cloud transcription off. Nothing here deletes audio
-  because an app went away.
+- **An app that is switched off loses nothing.** Saving carries on with its pages gone: the controller and the pill stay
+  mounted by the signed-in app (`app/(app)/_layout.tsx`), never behind an app's switch. What can't be finished is named
+  in Settings › Apps, under the app that was turned off, with Send now, Copy where sending can't help, and Delete, which
+  asks first and touches no saved note (`meetings/leftWaiting.ts`, `console/plugins/appsWaiting.ts`). It is each
+  device's own: a phone names only what the phone holds. One device keeps every workspace's meetings together, so a
+  workspace's page names, sends and deletes only the ones bound for it. Nothing deletes audio because an app went away.
 
 What a "simplification" costs:
 
@@ -25,3 +28,5 @@ What a "simplification" costs:
   so it would never be sent. The checks are in `recordingsUpgrade.test.ts`.
 - Handing an app the recorder as it is gives it the demo's queue, which can read audio back. The check is `its audio
   stays with Context`, in `recordingsOffer.test.ts`.
+- Taking the line away, or stopping the controller with the switch, leaves audio on a device that nobody is told of. The
+  checks are in `meetingsController/leftWaiting.test.ts` and `appsPanel.test.ts`.

@@ -12,9 +12,8 @@ export const meetingsPresentation = {
   // No `startsOff`: people record with it today, so it is on until an owner turns it off.
   ui: {
     description: "Record meetings, with transcripts and summaries",
-    // The two middle sentences describe what is still to be built: nothing reacts to this switch yet (M4 in the plan).
-    // They have to be proven by its test before anybody can see the switch.
-    offMeans: "New meetings can't be recorded, and the Meetings pages go. A meeting already recording is finished and saved. Sound still waiting to become words stays on this device until you turn Meetings back on. Your meeting notes stay as ordinary files, and dictation still works.",
+    // The middle sentences hold only while `useMeetingsSetup` and the recording pill stay mounted with Meetings off.
+    offMeans: "New meetings can't be recorded, and the Meetings pages go. A meeting already recording is finished and saved, and so is anything still waiting. If something on your device can't be saved, it is shown here. Your meeting notes stay as ordinary files, and dictation still works.",
     tools: {
       description: "Assistants can list and read meetings",
       offMeans: "Assistants lose the two meeting tools. Meetings are still recorded, and their notes can still be read as notes.",

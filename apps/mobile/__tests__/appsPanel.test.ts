@@ -7,11 +7,14 @@
  *     the answer. Turning it on, and the assistants' switches, act at once.
  *  2. Somebody who can't change anything reads On or Off and gets no control.
  *  3. One change at a time, and one that wasn't saved is said.
+ *  4. What an app that is off still has on this device is named under it, and deleting it asks first.
  */
 import { afterEach, describe, expect, test } from "@jest/globals";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { AppsPanel } from "../features/console/settings/panels/AppsPanel";
+import type { WaitingOnDevice } from "../features/console/settings/panels/AppWaiting";
+import type { AppsWaiting } from "../features/console/plugins/appsWaiting";
 import { settingsPreview } from "../features/console/settings/previews";
 import { appsAndTools, contextCountLabel, type ContextPlugin, type ContextPluginsView } from "../features/console/plugins/contextPlugins";
 import type { ConsoleData } from "../features/console/types";
@@ -37,7 +40,7 @@ const ready = (over: Partial<Extract<ContextPluginsView, { state: "ready" }>> = 
   state: "ready", plugins: ALL, settingsError: null, canManage: true, actions: { setEnabled: () => {} }, ...over,
 });
 
-function page(view: ContextPluginsView) {
+function page(view: ContextPluginsView, waiting: AppsWaiting = {}) {
   const host = document.createElement("div");
   document.body.appendChild(host);
   const root = createRoot(host);
@@ -45,7 +48,7 @@ function page(view: ContextPluginsView) {
     act(() => root.unmount());
     host.remove();
   });
-  act(() => root.render(createElement(AppsPanel, { view, workspace: "fixture" })));
+  act(() => root.render(createElement(AppsPanel, { view, workspace: "fixture", forHere: () => true, waiting })));
   const at = (id: string) => host.querySelector<HTMLElement>(`[data-testid="${id}"]`);
   const press = (id: string) => act(() => at(id)!.click());
   return { host, at, press, text: () => host.textContent ?? "" };
@@ -155,4 +158,52 @@ test("the settings row names the apps that are on, and says nothing it doesn't k
   expect(line(ready({ plugins: [FORMS, { ...LEDGER, enabled: false }] }))).toBe("None on");
   expect(line({ state: "loading" })).toBeNull();
   expect(line(ready({ settingsError: "not valid JSON" }))).toBeNull();
+});
+
+describe("something an app that is off still has on this device", () => {
+  const line = (over: Partial<WaitingOnDevice> = {}): WaitingOnDevice => ({
+    id: "kept", words: "2 entries aren't saved yet.", send: { label: "Send now", busy: "Sending…", failed: "It's still on this device.", run: async () => true }, copy: null,
+    remove: { question: "Delete 2 entries?", means: "They leave this device for good.", run: async () => true }, ...over,
+  });
+  const off = (over = {}) => ready({ plugins: [{ ...LEDGER, enabled: false }, LEDGER_TOOLS], ...over });
+  const with_ = (...lines: WaitingOnDevice[]): AppsWaiting => ({ [LEDGER.id]: () => lines });
+  const settle = () => act(async () => { await Promise.resolve(); });
+
+  test("is said while the app is off, to a member too, and not while it is on or when nothing waits", () => {
+    expect(page(off(), with_(line())).text()).toContain("2 entries aren't saved yet.");
+    expect(page(off({ canManage: false, actions: null }), with_(line())).at("app-waiting-send-kept")).not.toBeNull();
+    expect(page(ready(), with_(line())).text()).not.toContain("2 entries");
+    expect(page(off(), with_()).at("app-waiting-kept")).toBeNull();
+  });
+
+  test("Delete asks first, says what goes, and Keep leaves it", async () => {
+    let deleted = 0;
+    const { press, at, text } = page(off(), with_(line({ remove: { ...line().remove!, run: async () => { deleted += 1; return true; } } })));
+    press("app-waiting-delete-kept");
+    expect(text()).toContain("Delete 2 entries?");
+    expect(text()).toContain("They leave this device for good.");
+    press("app-waiting-delete-no-kept");
+    expect(at("app-waiting-send-kept")).not.toBeNull();
+    expect(deleted).toBe(0);
+    press("app-waiting-delete-kept");
+    press("app-waiting-delete-yes-kept");
+    await settle();
+    expect(deleted).toBe(1);
+  });
+
+  test("sending that doesn't work says it is still here", async () => {
+    const { press, at } = page(off(), with_(line({ send: { ...line().send!, run: async () => false } })));
+    press("app-waiting-send-kept");
+    await settle();
+    expect(at("app-waiting-problem-kept")?.textContent).toContain("still on this device");
+    expect(at("app-waiting-send-kept")).not.toBeNull();
+  });
+
+  test("what sending can't take is copied instead", async () => {
+    const { press, at } = page(off(), with_(line({ send: null, copy: async () => true })));
+    expect(at("app-waiting-send-kept")).toBeNull();
+    press("app-waiting-copy-kept");
+    await settle();
+    expect(at("app-waiting-copy-kept")?.textContent).toBe("Copied");
+  });
 });
