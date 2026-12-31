@@ -482,6 +482,12 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
       if (rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
       return Response.json({ served: true, ...store.sheets?.saved({ path: fields.path, etag: fields.etag, sealed: true }) });
     }
+    // The files apps declared with rows left out, and why, of those this reader may open.
+    if (op === "ws.sheet.flagged") {
+      if (rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
+      const judge = judgeFor(rows, fields, store.members ?? null);
+      return Response.json({ served: true, files: store.sheets?.allFlagged((path) => judge.sees({ path })) ?? [] });
+    }
     if (op === "ws.form.saved" && rows.home() === HOMES.OBJECT) {
       // An app's own file, its rows kept first so an app told of the save can ask for them (`sheetIndex.js`).
       store.sheets?.saved(fields);

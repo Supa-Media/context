@@ -45,6 +45,8 @@ across every folder without opening a file: `sheetRows` and `sheetFlags` on what
 - **It keeps no text the file no longer shows.** A file saved locked is told as locked, without its text, and its rows go.
   An erased file's rows go with it, in the same change. One in the trash keeps its rows for its way back and answers
   nobody.
+- **Nobody has to guess why a row is missing.** `orient { about: "health" }` names each file with rows left out and the
+  reason, of the files the reader may open (`src/orient/sheetsFlagged.js`). A file locked on purpose isn't named.
 - **It is never behind on who may see.** The reader is judged by the file's place at the moment they ask. A row they
   can't see is not returned, counted or hinted at, the limit below included, and neither is a hidden file that waits.
 - **An app hears what changed once a version**: rows added, changed and removed. A file read for the first time, or again
@@ -56,8 +58,8 @@ across every folder without opening a file: `sheetRows` and `sheetFlags` on what
 Only what runs inside the object can ask so far, and the signed-in Data API doesn't take a sheet. A check-in's sweep reads
 missed files through the app's own (`sheetsBehind` and `sheetRead`), until one asks for every app's itself.
 
-`scripts/sdkSheets.test.mjs`, `apps/mcp/test/declaredSheets.test.mjs`, `sheetIndex.test.mjs` and `objectApps.test.mjs`
-try all of it with made-up apps.
+`scripts/sdkSheets.test.mjs`, `apps/mcp/test/declaredSheets.test.mjs`, `sheetIndex.test.mjs`, `sheetsFlagged.test.mjs` and
+`objectApps.test.mjs` try all of it with made-up apps.
 
 ## Projects' lifecycles, side by side
 
