@@ -15,8 +15,7 @@ import {
 } from "../fixtures.helpers";
 import {
   token,
-  ACCESS_A,
-  ACCESS_B,
+  ACCESS_A, ACCESS_B,
   ACCESS_A_SIBLING,
   CLIENT_A,
   CLIENT_A_SIBLING,

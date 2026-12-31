@@ -100,8 +100,13 @@ test("typing reaches the people the workspace names on the note now, whatever th
     const recipients = sessions.map(({ grantId }) => ({ id: grantId, grantId }));
     const reached = async () => [...(await authorizeLiveRelay(w.env, { sender, accessToken: w.token, documentId, recipients })).recipients];
     assert.deepEqual(await reached(), ["gBen", "gPin"]);
-    // While the rows can't say who is named, nobody is by a guess.
+    // A workspace that doesn't answer closes nobody's socket: Convex still says who is a member.
+    store.members.rowGrants.heldByEach = () => assert.fail("no answer");
+    assert.deepEqual(await reached(), ["gCy", "gDot", "gPin"]);
+    // While the rows can't say, a member keeps the names they joined with; someone who left, or is nobody, holds none.
     store.members.rowGrants.heldByEach = () => null;
+    assert.deepEqual(await reached(), ["gCy", "gPin"]);
+    store.members.remove("members", ["uCy"], 9);
     assert.deepEqual(await reached(), ["gPin"]);
   } finally {
     globalThis.fetch = bucket;

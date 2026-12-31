@@ -43,10 +43,11 @@ export function takeHeldNames(session, names, whole = false, unsure = []) {
 
 /**
  * `held` (`@name` each) with every row's name put right by the workspace's own answer about that person
- * (`bindingRows.js` `peopleAnswer`): only the names it gives, and the brought ones it can't resolve for them. No
- * answer, or one that can't say, gives none.
+ * (`bindingRows.js` `peopleAnswer`): only the names it gives, and the brought ones it can't resolve for them. Nobody
+ * asked about, and nobody who is no member, holds any; while the rows can't say, a member keeps what was brought.
  */
 export function takePersonNames(held, person) {
+  if (typeof person?.role === "string" && !Array.isArray(person.names)) return;
   const unsure = new Set(person?.unsure ?? []);
   for (const name of held) if (ROW_NAME_PATTERN.test(name.slice(1)) && !unsure.has(name)) held.delete(name);
   for (const name of person?.names ?? []) if (typeof name === "string" && name.startsWith("@") && ROW_NAME_PATTERN.test(name.slice(1))) held.add(name);

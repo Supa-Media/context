@@ -114,19 +114,21 @@ export async function authorizeLiveRelay(env, { sender, accessToken, documentId,
 
 /**
  * On something held to named people, who is named is the workspace's own answer (`ws.members.names`): each recipient
- * keeps no name of a row the control plane gave them, and gets the ones the rows give them now. Where the workspace
- * can't say, a recipient named by a row gets the saved note instead of each keystroke.
+ * keeps no name of a row the control plane gave them, and gets the ones the rows give them now. While the
+ * workspace can't say, a recipient keeps what they joined with, as every read does (`heldNames.js`): dropping them here
+ * would close a socket that joins again at once.
  */
 async function nameRecipients(env, sender, rows, accessByGrant, privacy) {
   if (accessByGrant.size === 0 || !effectiveVisibility(sender.path, privacy.rules, privacy.overrides).startsWith("@#")) return;
   const userOf = new Map(rows.filter((row) => typeof row?.userId === "string").map((row) => [row.grantId, row.userId]));
   const asked = [...new Set([...accessByGrant.keys()].map((grantId) => userOf.get(grantId)).filter((userId) => userId !== undefined))];
-  let people = [];
+  let people;
   try {
-    if (asked.length > 0) people = (await workspaceClient(env, sender.workspaceId)?.members.names(asked))?.people ?? [];
+    people = asked.length === 0 ? [] : (await workspaceClient(env, sender.workspaceId)?.members.names(asked))?.people;
   } catch {
-    // Nobody is named by a guess.
+    return;
   }
+  if (!Array.isArray(people)) return;
   const byUser = new Map(people.map((person) => [person.userId, person]));
   // A reader of the pinned workspace is no member: what every account was given is the control plane's to say.
   for (const access of accessByGrant.values()) if (!access.grantedGroups.has(READS_AS_GUEST)) takePersonNames(access.grantedGroups, byUser.get(userOf.get(access.grantId)));

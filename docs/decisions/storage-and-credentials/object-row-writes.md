@@ -545,7 +545,7 @@ off closes the note without a reconnect.
   leave. A row sent meanwhile would be newer than the leave's and win (`expected.ts` `leavingGroups`).
 - **Live typing asks the workspace too** (2026-12-31). On something held to named people, who may receive each keystroke
   is the workspace's own answer (`ws.members.names`, `live/relayAuthorization.js`), so a person named since Dec 26 gets
-  them and one taken off since doesn't. Where the workspace can't say, they get the saved text. Tex's run in a note
+  them and one taken off since doesn't. While the workspace can't say, they keep what they joined with, as every read does. Tex's run in a note
   reads another workspace by the same names as its person.
 - **Known limit:** An address named before its person joined opens for them as a member once the list is saved again.
 
