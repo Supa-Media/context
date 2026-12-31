@@ -502,7 +502,12 @@ move, from the object's own log of moves, which keeps seven days. Tests:
   `objectFacts.ts` `objectFileKeys`; `apps/convex/__tests__/routinesTexObject.test.ts`).
 - **A writer's own names are read with its mark open** (`objectTreeStore.ts` `writing`): a move that may narrow opens a
   mark first, and refusing the object as behind while that mark stood refused every such move made through the control
-  plane. The writer judges each name by the rules its operation loaded. Tests: `sharedFoldersMove.test.ts`.
+  plane. The writer judges each name by the rules its operation loaded.
+- **Those rules are the object's too** (`storeAuthority.ts` `heldRules`). Every file operation the control plane runs
+  used to judge by Convex's rows, so a note made private in the object since the copy stopped could be named to an
+  editor. The object's rules are asked for as each operation opens, before its own mark; a change on its way there is
+  waited for a few seconds, then the operation is refused, never judged by Convex's rows. Tests:
+  `sharedFoldersMove.test.ts`.
 
 **Known gap.** Shared with me finds an outsider's grants through Convex's `nodeAccess` indexes, so a grant made in an
 object since the copy stopped opens from its link and is not listed. The design that closes it is in

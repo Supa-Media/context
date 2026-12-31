@@ -22,7 +22,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { asUser, drainScheduled, seedStorageBinding, seedTreeRows, type TestConvex } from "./fixtures.helpers";
-import { drain, outbox, setFolder, setHome, world } from "./workspaceObjectWorld.helpers";
+import { atHome, drain, outbox, setFolder, setHome, world } from "./workspaceObjectWorld.helpers";
 import { idKeyFor } from "../functions/lib/nodes/noteIds";
 import { ensureCopyRow } from "../functions/lib/noteIds/state";
 import { setAccessRow } from "../functions/lib/nodes/setAccess";
@@ -54,6 +54,7 @@ async function inObject(paths: string[] = []) {
     await ctx.db.insert("workspaceObjectOutbox", { workspaceId, nodeIds: ids, access: true, at: Date.now() });
   });
   await drain(t, workspaceId);
+  atHome(w);
   expect(await w.lookup("plans/a.md", "team")).toMatchObject({ found: true });
   return w;
 }
@@ -199,6 +200,8 @@ describe("background writers tell the object first", () => {
     const noteId = "0190a000-0000-7000-8000-00000000000e";
     const path = "drafts/one/x.md";
     expect(await t.mutation(internal.functions.noteIdsKeyed.adoptKeyed, { workspaceId, path, noteId, key: idKeyFor(noteId, path), etag: "k-e", at: 100 })).toEqual({ adopted: true });
+    // The object has the new row before the move is asked: a file operation judges by the object's rules.
+    await drain(t, workspaceId);
     await t.run(async (ctx) => {
       for (const row of await ctx.db.query("workspaceObjectUnmarked").collect()) await ctx.db.delete(row._id);
     });

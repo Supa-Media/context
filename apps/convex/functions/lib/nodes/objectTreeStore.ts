@@ -28,7 +28,7 @@ import { rowsEtag } from "./readerRules";
 import type { Audience } from "./rowAccess";
 import type { NodeRow, PrivacyMirror } from "./table";
 
-type HeldRules = { folders: { prefix: string; visibility: string }[]; notes: { path: string; visibility: string }[] };
+type HeldRules = { etag?: string; accessVersion?: number; folders: { prefix: string; visibility: string }[]; notes: { path: string; visibility: string }[] };
 type FilesAnswer = {
   supportsLevel?: boolean;
   served?: boolean;
@@ -119,6 +119,20 @@ export async function objectTreeClient(
   if (moves.status === "rejected") throw moves.reason;
   if (moves.value.length > 0) return null;
   return client;
+}
+
+/** The rules the object holds for an audience, or `null` where it cannot say now (see the header): never Convex's in their place. */
+export async function objectRules(ctx: ActionCtx, workspaceId: Id<"workspaces">, audience: Audience): Promise<Required<HeldRules> | null> {
+  const client = await objectTreeClient(ctx, workspaceId, { caller: "rules" });
+  if (client === null) return null;
+  let answer: FilesAnswer;
+  try {
+    answer = (await client.rows.files({ limit: 1, audience, rulesOnly: true })) as FilesAnswer;
+  } catch {
+    return null;
+  }
+  if (answer?.behind === true || !wellFormed(answer)) return null;
+  return answer.rules as Required<HeldRules>;
 }
 
 /** The object's tree as a served store, or `null` where Convex's rows must answer (see the header). */

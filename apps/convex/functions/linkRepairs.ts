@@ -24,7 +24,7 @@ import { expandFolder, queueFileLinks, REPAIR_PAIRS } from "./lib/nodes/folderLi
 
 export { REPAIR_PAIRS };
 /** Moves members' places follow in one go, past which the rest wait for their own entry's turn. */
-const PLACE_MOVES = 200;
+const PLACE_MOVES = 40;
 /** Names one ask of the object may carry (`apps/mcp/src/workspaceStore/namesTaken.js`). */
 const NAMES_PER_ASK = 100;
 /** Passes one entry gets before it is dropped. */
@@ -199,13 +199,15 @@ function codeOf(error: unknown): string {
 async function followPlaces(ctx: ActionCtx, workspaceId: Id<"workspaces">, { moves, entries }: { moves: { from: string; to: string }[]; entries: Id<"linkRepairs">[] }, wait: boolean): Promise<boolean> {
   type Held = { folders: { prefix: string; visibility: string }[]; notes: { path: string; visibility: string }[] };
   const client = consoleWorkspaceClient(ctx, workspaceId, { caller: "followPlaces" });
-  if (client === null) return false;
+  if (client === null) return wait;
   const { rules } = (await client.rules.get("member")) as { rules: Held | null };
-  if (rules === null) return false;
+  if (rules === null) return wait;
   const ends = [...new Set(moves.map(({ to }, at) => placeAfter(to, moves.slice(at + 1))))];
   const standing: string[] = [];
   for (let at = 0; at < ends.length; at += NAMES_PER_ASK) {
-    const names = (await client.rows.names({ paths: ends.slice(at, at + NAMES_PER_ASK), canWrite: true })) as { served: boolean; files?: string[]; folders?: string[] };
+    const names = (await client.rows.names({ paths: ends.slice(at, at + NAMES_PER_ASK), canWrite: true })) as { served: boolean; behind?: boolean; files?: string[]; folders?: string[] };
+    // No answer about the names is not an answer that nothing stands there.
+    if (names.served !== true || names.behind === true) throw new Error("the object did not answer");
     standing.push(...(names.files ?? []), ...(names.folders ?? []));
   }
   const gone = ends.filter((path) => !standing.includes(path));
@@ -229,9 +231,10 @@ export const repairWorkspace = internalAction({
       const entry = await ctx.runMutation(internal.functions.linkRepairs.claim, { workspaceId, now: Date.now() });
       if (entry === null) return null;
       if (entry.places !== undefined) {
-        const waits = await followPlaces(ctx, workspaceId, entry.places, Date.now() - entry.queuedAt < PLACES_WAIT_MS).catch(() => {
+        const wait = Date.now() - entry.queuedAt < PLACES_WAIT_MS;
+        const waits = await followPlaces(ctx, workspaceId, entry.places, wait).catch(() => {
           console.warn(JSON.stringify({ event: "places.follow_failed", workspaceId }));
-          return false;
+          return wait;
         });
         if (waits) {
           await ctx.runMutation(internal.functions.linkRepairs.fail, { id: entry.id, error: "OBJECT_AHEAD", behind: true });
