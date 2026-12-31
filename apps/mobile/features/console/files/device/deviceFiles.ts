@@ -16,6 +16,7 @@
  * question however deep it is, so a row renamed in another window can never be
  * answered from a stale id and a phone asking over the relay waits once.
  */
+import { withoutTextExtension } from "@context/shared/src/fileKinds.cjs";
 import { DEFAULT_FOLDER } from "@context/shared/src/folderRoles.cjs";
 import { ConvexError } from "convex/values";
 import { listingJobs } from "../jobIcons/folderJobs";
@@ -231,7 +232,7 @@ export function deviceFiles(workspace: string, localNotes: LocalNotes) {
       const named = words === "" ? [] : (await everyNote(undefined, under)).filter((node) => node.name.toLowerCase().includes(words.toLowerCase()));
       const found = words === "" ? [] : await everyNote(words, under);
       const hits = [...new Map([...named, ...found].map((node) => [node.id, node])).values()]
-        .map((node) => ({ path: node.path, title: node.name.replace(/\.md$/i, ""), snippets: [] as string[] }));
+        .map((node) => ({ path: node.path, title: withoutTextExtension(node.name), snippets: [] as string[] }));
       return { kind: "searchResults" as const, hits, matchCount: hits.length, matchCountIsFloor: false, indexIncomplete: false, indexMissing: false };
     },
     writeNote: async ({ path, text, expectedEtag }: { path: string; text: string; expectedEtag?: string }) => ({

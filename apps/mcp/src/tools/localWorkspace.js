@@ -12,7 +12,7 @@
  * An etag is `<row id>-<version>`, as the app's own is, so a write names the row it was read from and never lands on
  * another note that has taken the path since.
  */
-import { isNotePath } from "../../../../packages/shared/src/fileKinds.cjs";
+import { isNotePath, withoutTextExtension } from "../../../../packages/shared/src/fileKinds.cjs";
 import { DEFAULT_FOLDER, folderRole } from "../../../../packages/shared/src/folderRoles.cjs";
 import { macWords, onMacWords } from "../http/ownMac.js";
 import { isPlumbing } from "../privacy/engine.js";
@@ -157,7 +157,7 @@ async function fetchNote(mac, { id }, { workspace }) {
   return toolText(JSON.stringify({ id: path, title: titleOf(path), text, url: noteUrl(path), metadata: { etag } }));
 }
 
-const titleOf = (path) => nameOf(path).replace(/\.md$/i, "");
+const titleOf = (path) => withoutTextExtension(nameOf(path));
 
 async function underPrefix(mac, prefix) {
   if (prefix === undefined || prefix === "") return undefined;

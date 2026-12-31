@@ -354,6 +354,7 @@ export function useFileBrowserValue(deps: FileBrowserValueDeps): FileBrowser {
       focusTitle,
     }),
     [
+      options.device,
       macAsleep,
       titleEdit,
       setTitleCaret,
