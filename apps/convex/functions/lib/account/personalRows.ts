@@ -6,6 +6,7 @@ import { deleteUserPlaces } from "../places";
 import { deleteTextLinksOf } from "../../textLinks";
 import { deleteAccountTimeZoneOf } from "../routines/app";
 import { deleteEmailProofRowsOf } from "../emailProof";
+import { signalTex } from "../texCheckIn";
 import { deleteBlocksOf } from "../blocks";
 import { forgetGrantResolveCache } from "../controlPlane/grantCacheRows";
 
@@ -169,6 +170,8 @@ export async function deletePersonalRows(
 
   // The phone they text the assistant from, and any code waiting to link one.
   await deleteTextLinksOf(ctx, userId);
+  // What Tex's chats saved of their notes and reach, to start their next reply on, is outside this database.
+  await signalTex(ctx, { signal: "forget", userId });
 
   // Account safety: emailed-code proofs, sign-in alerts, a paused phone, a
   // new email waiting out its seven days. Hashes, times and addresses.

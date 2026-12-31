@@ -25,6 +25,9 @@
  *  - `{ signal: "mailArrived", userId, timeZone, mail }`: one new message in
  *    their own mailbox (`lib/texMailArrived.ts`, behind `tex.mail-arrived`),
  *    as typed facts: ids, times and yes/no (`texContract/mailArrived.cjs`).
+ *  - `{ signal: "forget", userId }`: their account is being deleted
+ *    (`lib/account/personalRows.ts`), so every chat of Tex's deletes what it
+ *    saved to start their next reply on. Tex answers 503 while one hasn't.
  *
  * Only ids, a zone, codes and those typed facts cross: never a mail's body,
  * subject or address, a ping's words or a phone.
@@ -50,6 +53,7 @@ export type TexSignal =
   | { signal: "mail"; userId: string; timeZone: string }
   | { signal: "attention"; userId: string; urgency: AttentionUrgency; timeZone: string }
   | { signal: "dream"; userId: string; timeZone: string }
+  | { signal: "forget"; userId: string }
   | { signal: "invite"; userId: string; timeZone: string; invitationId?: string }
   | { signal: "mailArrived"; userId: string; timeZone: string; mail: MailArrived };
 
