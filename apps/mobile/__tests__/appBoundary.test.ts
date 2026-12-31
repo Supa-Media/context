@@ -62,7 +62,7 @@ test("the old pages only get fewer, and only what still draws them imports them"
 test("what the console reads of its apps when it opens loads no screen", () => {
   const loaded: string[] = [];
   jest.isolateModules(() => {
-    for (const name of ["@context/projects/screens", "@context/sdk/screens", "@context/sdk/folder/parts"]) {
+    for (const name of ["@context/projects/screens", "@context/meetings/screens", "@context/sdk/screens", "@context/sdk/folder/parts"]) {
       jest.doMock(name, () => {
         loaded.push(name);
         return {};
@@ -70,9 +70,13 @@ test("what the console reads of its apps when it opens loads no screen", () => {
     }
     expect((require("../features/console/plugins/appViews") as typeof import("../features/console/plugins/appViews")).projectAppId).toBeTruthy();
     expect(loaded).toEqual([]);
-    // The stand-ins do hear a screen being loaded.
-    require("../features/console/plugins/bundledScreens");
-    expect(loaded).toContain("@context/projects/screens");
+    const { folderScreens, meetingScreens } = require("../features/console/plugins/bundledScreens") as typeof import("../features/console/plugins/bundledScreens");
+    // Nor does the list of them, and an app's page loads its own app's alone.
+    expect(loaded).toEqual([]);
+    meetingScreens();
+    expect(loaded).toEqual(["@context/meetings/screens"]);
+    expect(folderScreens.views).toBeUndefined();
+    expect(loaded).toEqual(["@context/meetings/screens", "@context/projects/screens"]);
   });
 });
 

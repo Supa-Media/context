@@ -103,8 +103,8 @@ date the gateway, the console and the SDK itself all failed to build without
   the owner beside the one it was copied from, and neither changes.
 - **Without the app, a registration file becomes its plain version.** Each names
   what the console calls (`folderViews`, `folderReads`) and not the app, so
-  `bundledApps.ts` can be `noApps.ts` and `bundledScreens.ts` can be
-  `noScreens.ts`, and no page has to ask whether there is an app. A folder is
+  what is left of `bundledApps.ts` and `bundledScreens.ts` once the app's lines
+  go can come from `noApps.ts` and `noScreens.ts`, and no page has to ask whether there is an app. A folder is
   then its ordinary files. To build your own console without Projects, run that
   script. The app builds, but its jest and lint do not run there: their settings
   and about fifteen style tests still list the package's folder.
