@@ -103,7 +103,16 @@ export async function serveMoveLinks(store, op, fields) {
   if (op === "ws.links.waiting") {
     const skip = Array.isArray(fields.skip) ? fields.skip.filter((key) => typeof key === "string") : [];
     if (fields.since !== undefined) numbersIn(fields, "since");
-    return { served: true, ...sweep.waiting({ skip, since: fields.since ?? null, of: fields.of === undefined ? null : pathsIn(fields.of) }) };
+    return {
+      served: true,
+      ...sweep.waiting({
+        skip,
+        since: fields.since ?? null,
+        of: fields.of === undefined ? null : pathsIn(fields.of),
+        ...(fields.withRows === false ? { withRows: false } : {}),
+        ...(fields.lineage === undefined ? {} : { lineage: pathsIn(fields.lineage) }),
+      }),
+    };
   }
   if (op === "ws.links.live") {
     numbersIn(fields, "at");

@@ -17,13 +17,15 @@ import type { LinksInObject, MoveRow } from "./movedLinks";
 import { TRASH, UNSURE, linkCounts, linkState, moveReplay, readFrom, readerReaches, recordFromWire, recordToWire, settleNote, under } from "../../../../mcp/src/moves/linkReplay.js";
 import { linkTargetOf, parseLinks } from "../../../../mcp/src/links.js";
 import { resolveLink } from "@context/shared/src/links";
+import { movedAreas, namedAreas } from "../../../../mcp/src/moves/areaLines.js";
+import { ruleVisAtRows } from "../../../../mcp/src/moves/ruleHistory.js";
 import { isNotePath, withoutTextExtension } from "@context/shared/src/fileKinds.cjs";
 
 export type Pair = { from: string; to: string };
 type Rewrite = (text: string) => { text: string; changed: number } | null;
 /** What became of one note: links changed (0 for none), or `null` where it has to be tried again. */
-/** What the rewriter's listing knows: every note's basename after the move, to resolve a bare name it wrote. */
-export type RewriteContext = { names?: ReadonlyMap<string, string[]> };
+/** What the rewriter knows: every note's basename after the move, and the renames it applied. */
+export type RewriteContext = { names?: ReadonlyMap<string, string[]>; renames?: ReadonlyMap<string, string> };
 export type SaveNames = (path: string, rewrite: Rewrite, context?: RewriteContext) => Promise<number | null>;
 
 const TRIES = 3;
@@ -129,61 +131,93 @@ export function pairsNow(pairs: readonly Pair[], movedOn: readonly string[], que
 export function saveNames(links: LinksInObject, pairs: ReturnType<typeof pairsNow>, onRewritten?: (path: string) => void, privacy: { clearance?: Clearance; rules?: () => Promise<PrivacyState> } = {}): SaveNames {
   const ruleAtFor = (ruleVis: { kind: string; path: string; rv: number; vis: string; active?: number }[] | undefined) => {
     if (!Array.isArray(ruleVis)) return null;
-    return (path: string, rv: number): { vis: string; rv: number } | null => {
-      const folded = path.normalize("NFC").toLowerCase();
-      let tombstone = 0;
-      const latest = new Map<string, { vis: string; rv: number; active: boolean }>();
-      for (const row of ruleVis) {
-        if (row.rv > rv || row.kind !== "note" || row.path.normalize("NFC").toLowerCase() !== folded) continue;
-        const held = latest.get(row.path);
-        if (held === undefined || row.rv > held.rv) latest.set(row.path, { vis: row.vis, rv: row.rv, active: row.active !== 0 });
-      }
-      let exact: { vis: string; rv: number } | null = null;
-      let narrow: string | null = null;
-      let activeRv = 0;
-      for (const [notePath, row] of latest) {
-        if (!row.active) { tombstone = Math.max(tombstone, row.rv); continue; }
-        if (notePath === path) exact = { vis: row.vis, rv: row.rv };
-        if (row.vis === "team") continue;
-        narrow = narrow === null ? row.vis : (narrowerVisibility(narrow as never, row.vis as never) as string);
-        activeRv = Math.max(activeRv, row.rv);
-      }
-      if (exact !== null || narrow !== null) {
-        let effective: string;
-        if (exact?.vis === "private") effective = "private";
-        else if (narrow === null) effective = exact!.vis;
-        else if (exact === null || exact.vis === "team") effective = narrow;
-        else effective = (narrowerVisibility(narrow as never, exact.vis as never) as string);
-        return { vis: effective, rv: Math.max(activeRv, exact === null ? 0 : exact.rv, tombstone) };
-      }
-      const folders = new Map<string, { vis: string; rv: number; active: boolean }>();
-      for (const row of ruleVis) {
-        if (row.rv > rv || row.kind !== "folder") continue;
-        if (path !== row.path && !path.startsWith(`${row.path}/`)) continue;
-        const held = folders.get(row.path);
-        if (held === undefined || row.rv > held.rv) folders.set(row.path, { vis: row.vis, rv: row.rv, active: row.active !== 0 });
-      }
-      for (const [folderPath, row] of [...folders.entries()].sort((a, b) => b[0].length - a[0].length)) {
-        if (row.active) return { vis: row.vis, rv: Math.max(tombstone, row.rv) };
-        tombstone = Math.max(tombstone, row.rv);
-        void folderPath;
-      }
-      return { vis: "private", rv: tombstone };
-    };
+    return (path: string, rv: number): { vis: string; rv: number } | null => ruleVisAtRows(ruleVis, path, rv);
   };
   return async (path, rewrite, context = {}) => {
     for (let attempt = 0; attempt < TRIES; attempt += 1) {
-      const page = await links.waiting({ of: [path], since: pairs.since() });
+      let page = await links.waiting({ of: [path], since: pairs.since(), withRows: false });
       if (page.served !== true || page.behind === true) return null;
       // One of the notes went somewhere else: every name is worked out again, on the next pass.
       if (pairs.follow(page)) return null;
-      const note = page.notes[0];
+      let note = page.notes[0];
       if (note === undefined || isEncryptedNote(note.text)) return 0;
       const next = rewrite(note.text);
       if (next === null) return 0;
+      const pageRules = page as { rulesVersion?: number | null; ruleVis?: { kind: string; path: string; rv: number; vis: string; active?: number }[]; rowsOmitted?: boolean; rowsCut?: boolean };
+      const wire = recordFromWire(note.record as never);
+
+      // Every link the rewrite actually changed, bare names included: the names pass writes `[[bar]]` and `[f](bar.md)`
+      // for a uniquely-named rename, not only a rooted path. Resolve each to the note it names, then judge it.
+      const beforeLinks = parseLinks(note.text);
+      const afterLinks = parseLinks(next.text);
+      if (beforeLinks.length !== afterLinks.length) return 0;
+      const changed = new Set<string>();
+      const lineage = new Set<string>([note.path]);
+      const resolveName = (name: string): string | null => {
+        const found = new Set([...pairs.renames().values()]);
+        const candidates = [...found].filter((candidate) => {
+          const basename = candidate.slice(candidate.lastIndexOf("/") + 1);
+          return (isNotePath(candidate) ? withoutTextExtension(basename) : basename) === name;
+        });
+        return candidates.length === 1 ? candidates[0]! : null;
+      };
+      for (let index = 0; index < beforeLinks.length; index += 1) {
+        const was = beforeLinks[index]!;
+        const now = afterLinks[index]!;
+        if (was.kind !== now.kind) return 0;
+        if (was.target === now.target) {
+          const unchanged = linkTargetOf(now as never, note.path) as { kind: string; path?: string } | null;
+          if (unchanged?.kind === "path" && typeof unchanged.path === "string") lineage.add(unchanged.path);
+          continue;
+        }
+        const resolved = linkTargetOf(now as never, note.path) as { kind: string; path?: string; name?: string } | null;
+        if (resolved === null) continue;
+        let target: string | null = null;
+        if (resolved.kind === "path") target = resolved.path ?? null;
+        else if (resolved.kind === "name") {
+          if (context.names !== undefined) target = (resolveLink(now as never, note.path, context.names as never, { strict: true }) as string | null) ?? null;
+          if (target === null && resolved.name !== undefined) target = resolveName(resolved.name);
+        }
+        // A changed link whose new target cannot be told is never saved.
+        if (typeof target !== "string" || target === "") return 0;
+        changed.add(target);
+        lineage.add(target);
+      }
+      // An area's `area:` line or `works_in` entries follow the area's moved front note; they are references too.
+      if (next.text !== note.text) {
+        const areaRenames = context.renames ?? pairs.renames();
+        if (areaRenames.size > 0) {
+          const beforeAreas = namedAreas(note.text);
+          const afterAreas = namedAreas(next.text);
+          if (beforeAreas.size > 0 && afterAreas.size > 0) {
+            for (const area of movedAreas(areaRenames)) {
+              if (!beforeAreas.has(area.from) || !afterAreas.has(area.to)) continue;
+              changed.add(area.note);
+              lineage.add(area.note);
+            }
+          }
+        }
+      }
+      for (const key of wire.links.keys()) {
+        const held = readFrom(key, note.path);
+        if (typeof held === "string") lineage.add(held);
+      }
+      // A note whose links are all left alone (flag 2) never has a bare or area reference rewritten either.
+      if (wire.flag === 2 && changed.size > 0) return 0;
+
+      // The names pass asks for only the rows carrying the note and its link targets, bounded and cut-marked.
+      if (pageRules.rowsOmitted === true) {
+        const second = await links.waiting({ of: [path], since: pairs.since(), lineage: [...lineage] });
+        if (second.served !== true || second.behind === true) return null;
+        if (pairs.follow(second)) return null;
+        const same = second.notes[0];
+        if (same === undefined || second.tip !== page.tip || second.base !== page.base || second.losses !== page.losses || same.etag !== note.etag || same.rev !== note.rev) return null;
+        if ((second as { rowsCut?: boolean }).rowsCut === true) return 0;
+        page = second;
+        note = same;
+      }
 
       let waits = false;
-      const pageRules = page as { rulesVersion?: number | null; ruleVis?: { kind: string; path: string; rv: number; vis: string; active?: number }[] };
       let reaches: (target: string, seen?: unknown) => boolean = () => true;
       let visibilityOf: (target: string) => string = () => "team";
       let readerVisibility = "team";
@@ -200,7 +234,6 @@ export function saveNames(links: LinksInObject, pairs: ReturnType<typeof pairsNo
       const rows = page.rows as MoveRow[];
       const replay = moveReplay(rows as never);
       const ruleAt = ruleAtFor(pageRules.ruleVis);
-      const wire = recordFromWire(note.record as never);
       const settled = settleNote({
         place: note.path,
         note: wire,
@@ -226,38 +259,6 @@ export function saveNames(links: LinksInObject, pairs: ReturnType<typeof pairsNo
       // The same text is already there and means another note, or nobody knows which: a second one would be lost in it.
       if (written.some((key) => { const state = linkState(settled.record, key); return state.mark === true || typeof state.pin === "string"; })) return 0;
 
-      // Every link the rewrite actually changed, bare names included: the names pass writes `[[bar]]` and `[f](bar.md)`
-      // for a uniquely-named rename, not only a rooted path. Resolve each to the note it names, then judge it.
-      const beforeLinks = parseLinks(note.text);
-      const afterLinks = parseLinks(next.text);
-      if (beforeLinks.length !== afterLinks.length) return 0;
-      const changed = new Set<string>();
-      const resolveName = (name: string): string | null => {
-        const found = new Set([...pairs.renames().values()]);
-        const candidates = [...found].filter((candidate) => {
-          const basename = candidate.slice(candidate.lastIndexOf("/") + 1);
-          return (isNotePath(candidate) ? withoutTextExtension(basename) : basename) === name;
-        });
-        return candidates.length === 1 ? candidates[0]! : null;
-      };
-      for (let index = 0; index < beforeLinks.length; index += 1) {
-        const was = beforeLinks[index]!;
-        const now = afterLinks[index]!;
-        if (was.kind !== now.kind) return 0;
-        if (was.target === now.target) continue;
-        const resolved = linkTargetOf(now as never, note.path) as { kind: string; path?: string; name?: string } | null;
-        if (resolved === null) continue;
-        let target: string | null = null;
-        if (resolved.kind === "path") target = resolved.path ?? null;
-        else if (resolved.kind === "name") {
-          if (context.names !== undefined) target = (resolveLink(now as never, note.path, context.names as never, { strict: true }) as string | null) ?? null;
-          if (target === null && resolved.name !== undefined) target = resolveName(resolved.name);
-        }
-        // A changed link whose new target cannot be told is never saved.
-        if (typeof target !== "string" || target === "") return 0;
-        changed.add(target);
-      }
-
       // A target the names pass has just written must be one this note's readers may open now, and one no private move
       // (its own or the linking note's, by move visibility or rule history) hides from them (rule 8).
       const isLegacyRow = (row: MoveRow) => row.vis === undefined && row.visMap === undefined;
@@ -273,28 +274,36 @@ export function saveNames(links: LinksInObject, pairs: ReturnType<typeof pairsNo
         // token-only or unknown at any of them is never followed later (rule 8), however often it moved since.
         const chain = typeof replay.moves === "function" ? replay.moves(target, -1) : [];
         const bySeq = new Map(rows.map((row) => [row.seq, row]));
-        const history: { seq: number; row: MoveRow }[] = [];
-        for (const move of chain) {
+        const history: { seq: number; row: MoveRow; suffix: string }[] = [];
+        for (let index = 0; index < chain.length; index += 1) {
+          const move = chain[index]!;
           if (move.lost === true) return false;
           const row = bySeq.get(move.seq);
           if (row === undefined || typeof row.to !== "string") return false;
-          history.push({ seq: move.seq, row });
+          // The path this note stood at just after this row: its next move's source, or its final path. Vis-map
+          // suffixes are relative to that path, never to the final path once the note moved again.
+          const atPath = (chain[index + 1] as { from?: string } | undefined)?.from ?? target;
+          if (typeof atPath !== "string") return false;
+          if (atPath !== row.to && !atPath.startsWith(`${row.to}/`)) return false;
+          const suffix = atPath === row.to ? "" : atPath.slice(row.to.length + 1).replace(/^\/+/, "");
+          history.push({ seq: move.seq, row, suffix });
         }
-        const seenAt = (row: MoveRow): { vis: string; rv: number | null } | null => {
+        const seenAt = (entry: { row: MoveRow; suffix: string }): { vis: string; rv: number | null } | null => {
+          const { row, suffix } = entry;
           if (under(row.to as string, TRASH) || isLegacyRow(row)) return null;
-          const suffix = target.slice((row.to as string).length).replace(/^\/+/, "");
           const map = row.visMap && typeof row.visMap === "object" ? row.visMap : null;
           const rowVis = map !== null && Object.prototype.hasOwnProperty.call(map, suffix) ? map[suffix] : row.vis;
           return { vis: typeof rowVis === "string" && rowVis !== "" ? rowVis : "@#unknown", rv: row.rv ?? null };
         };
-        for (const { row } of history) {
-          const seen = seenAt(row);
+        for (const entry of history) {
+          const seen = seenAt(entry);
           if (seen === null) continue;
           if (!readerReaches(readerVisibility, visibilityOf(target), seen.vis)) return false;
         }
         // Rule 8 is judged at every move of the linking note too: a target private then, by its move visibility or
-        // the rules at that version, is not followed when it opens or moves later.
-        const ownRows = typeof replay.moves === "function" ? replay.moves(note.path, wire.saved) : [];
+        // the rules at that version, is not followed when it opens or moves later. The note's record may already be
+        // numbered at the log's tip (the path repair settles it first), so judge every retained move of the note.
+        const ownRows = typeof replay.moves === "function" ? replay.moves(note.path, -1) : [];
         for (const own of ownRows) {
           if (own.lost === true) return false;
           if (under(own.from, TRASH) || (typeof own.to === "string" && under(own.to, TRASH))) continue;
@@ -304,9 +313,9 @@ export function saveNames(links: LinksInObject, pairs: ReturnType<typeof pairsNo
           if (earlyPath === UNSURE || typeof earlyPath !== "string") return false;
           let earlyVis: string | null = null;
           let earlyRv: number | null = null;
-          for (const { seq, row } of history) {
-            if (seq > own.seq) break;
-            const seen = seenAt(row);
+          for (const entry of history) {
+            if (entry.seq > own.seq) break;
+            const seen = seenAt(entry);
             if (seen === null) continue;
             if (earlyVis === null) { earlyVis = seen.vis; earlyRv = seen.rv; }
             else {

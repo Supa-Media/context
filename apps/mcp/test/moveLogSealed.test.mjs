@@ -423,7 +423,7 @@ test("a target moved private after the linking note moved stays left alone after
   assert.ok(w.marks("projects/b/x.md").includes("./k.md"));
 });
 
-test("rule history treats token changes as narrowing and records wider folder children", async () => {
+test("rule history records the latest token visibility change and wider folder children", async () => {
   const w = await world({ "vault/t.md": "T\n", "projects/a/n.md": "[t](/vault/t.md)\n" }, { rules: { vault: "private" } });
   const sql = w.raw.sql;
   recordRuleVis(sql, { folders: [{ prefix: "vault", visibility: "@#token-a" }], notes: [] }, { folders: [{ prefix: "vault", visibility: "@#token-b" }], notes: [], accessVersion: 6 });
@@ -569,4 +569,81 @@ test("a companion rules push that opens the target never widens a dirty row's re
   assert.equal(Number(sql.exec("SELECT COUNT(*) AS n FROM ws_move_dirty").toArray()[0].n), 0);
   await w.repair();
   assert.equal(w.textOf(w.idAt("projects/a/n.md")), "[t](/inbox/t.md)\n");
+});
+
+test("rule history keeps the event before the oldest retained move so rule 8 judges the linking note's move", async () => {
+  const w = await world({ "projects/a/n.md": "[t](/b/t.md)\n", "projects/c/keep.md": "C\n", "b/t.md": "T\n", "d/keep.md": "D\n" }, { rules: { b: "team", d: "team" } });
+  const sql = w.raw.sql;
+  const held = (version, notes) => ({
+    folders: [
+      { prefix: "projects", visibility: "team" },
+      { prefix: "inbox", visibility: "team" },
+      { prefix: "archive", visibility: "team" },
+      { prefix: "b", visibility: "team" },
+      { prefix: "d", visibility: "team" },
+      { prefix: "tex/groups", visibility: "@#sealed-chats" },
+    ],
+    notes,
+    accessVersion: version,
+  });
+  w.raw.rows.putRules(held(6, [{ path: "b/t.md", visibility: "private" }]), "member");
+  w.raw.rows.putRules(held(7, [{ path: "b/t.md", visibility: "private" }]), "member");
+  // The linking note moves at rv 7 while the target is private by its note override.
+  await w.push([["projects/a/n.md", "projects/c/n.md"]], { op: "ws.rows.put", rulesVersion: 7 });
+  // The override is removed at rv 8: the rv 6 event must survive the prune, since a retained move row (rv 7) needs it.
+  w.raw.rows.putRules(held(8, []), "member");
+  assert.deepEqual(ruleVisAt(sql, "b/t.md", 7), { vis: "private", rv: 6 });
+  w.raw.rows.putRules(held(9, []), "member");
+  await w.push([["b/t.md", "d/t.md"]], { op: "ws.rows.put", rulesVersion: 9 });
+  await w.repair();
+  assert.equal(w.textOf(w.idAt("projects/c/n.md")), "[t](/b/t.md)\n");
+  assert.ok(w.marks("projects/c/n.md").includes("/b/t.md"));
+});
+
+test("a dirty row from an old control-plane push narrows on the companion rules push and never widens", async () => {
+  const w = await world({ "projects/a/n.md": "[t](/inbox/t.md)\n", "inbox/t.md": "T\n", "vault/keep.md": "K\n" }, { rules: { vault: "team" } });
+  const sql = w.raw.sql;
+  // Old control plane: a snapshot merge with no rulesVersion, logged under the held rules (vault team).
+  await w.push([["inbox/t.md", "vault/t.md"]], { op: "ws.rows.snapshot", mode: "merge", last: true, epoch: "old-cp" });
+  const rowOf = () => sql.exec("SELECT vis, rv FROM ws_move_log WHERE src = 'inbox/t.md' AND dst = 'vault/t.md' ORDER BY seq DESC LIMIT 1").toArray()[0];
+  assert.deepEqual([rowOf().vis, Number(rowOf().rv)], ["team", 5]);
+  await w.setRules({ projects: "team", inbox: "team", archive: "team", vault: "private" }, 6);
+  assert.deepEqual([rowOf().vis, Number(rowOf().rv)], ["private", 6], "the companion narrows instead of being dropped");
+  assert.equal(Number(sql.exec("SELECT COUNT(*) AS n FROM ws_move_dirty").toArray()[0].n), 0);
+  await w.setRules({ projects: "team", inbox: "team", archive: "team", vault: "team" }, 7);
+  await w.repair();
+  assert.equal(w.textOf(w.idAt("projects/a/n.md")), "[t](/inbox/t.md)\n");
+  assert.ok(w.marks("projects/a/n.md").includes("/inbox/t.md"));
+});
+
+test("a dirty row whose companion rules version was skipped still narrows on a later rules push", async () => {
+  const w = await world({ "projects/a/n.md": "[t](/inbox/t.md)\n", "inbox/t.md": "T\n", "vault/keep.md": "K\n" }, { rules: { vault: "team" } });
+  const sql = w.raw.sql;
+  await w.push([["inbox/t.md", "vault/t.md"]], { op: "ws.rows.put", rulesVersion: 6 });
+  const rowOf = () => sql.exec("SELECT vis, rv FROM ws_move_log WHERE src = 'inbox/t.md' AND dst = 'vault/t.md' ORDER BY seq DESC LIMIT 1").toArray()[0];
+  // Companion v6 was skipped (e.g. the object's minted guard); the next rules push is v7 and narrows vault.
+  await w.setRules({ projects: "team", inbox: "team", archive: "team", vault: "private" }, 7);
+  assert.deepEqual([rowOf().vis, Number(rowOf().rv)], ["private", 7]);
+  assert.equal(Number(sql.exec("SELECT COUNT(*) AS n FROM ws_move_dirty").toArray()[0].n), 0);
+  await w.setRules({ projects: "team", inbox: "team", archive: "team", vault: "team" }, 8);
+  await w.repair();
+  assert.equal(w.textOf(w.idAt("projects/a/n.md")), "[t](/inbox/t.md)\n");
+});
+
+test("a names page returns only rows on the note's lineage, and marks a cut", async () => {
+  const w = await world({ "projects/a/n.md": "[[t]]\n", "inbox/t.md": "T\n", "other/x.md": "X\n", "other/y.md": "Y\n" });
+  await w.push([["inbox/t.md", "projects/a/t.md"]], { op: "ws.rows.put" });
+  await w.push([["other/x.md", "other/z.md"]], { op: "ws.rows.put" });
+  const page = w.raw.moveLinks.sweep.waiting({ of: ["projects/a/n.md"], lineage: ["projects/a/t.md"] });
+  const seqs = page.rows.map((row) => row.seq);
+  assert.equal(seqs.length, 1, "only the target's row, not the unrelated move");
+  assert.equal(page.rows[0].from, "inbox/t.md");
+  // A walk cut at its row cap says so instead of passing off a shortened history as the whole one.
+  const sql = w.raw.sql;
+  for (let at = 1; at <= 510; at += 1) {
+    sql.exec("INSERT INTO ws_move_log (seq, src, dst, lost, at, vis, rv) VALUES (?, ?, ?, 0, 1, 'team', 5)", 100 + at, `q/p${at - 1}.md`, `q/p${at}.md`);
+  }
+  const cut = w.raw.moveLinks.sweep.waiting({ of: ["projects/a/n.md"], lineage: ["q/p510.md"] });
+  assert.equal(cut.rowsCut, true);
+  assert.equal(cut.rows.length, 500);
 });

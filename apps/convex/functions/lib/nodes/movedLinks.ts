@@ -11,13 +11,14 @@
  * Nothing here is stored or logged but counts: link texts and paths stay in the object.
  */
 
-import { canSee, effectiveVisibility, narrowerVisibility } from "../privacy";
+import { canSee, effectiveVisibility } from "../privacy";
 import type { Clearance } from "../clearance";
 import { isEncryptedNote } from "../noteEncryption";
 import type { PrivacyState } from "../fileOps/privacyState";
 import { ObjectLacksCall } from "../rowWatch/objectDoor";
 import type { pairsNow } from "./movedNames";
 import { moveReplay, readerReaches, recordFromWire, recordToWire, sealedRecord, sealedWaiting, settleNote, under } from "../../../../mcp/src/moves/linkReplay.js";
+import { ruleVisAtRows } from "../../../../mcp/src/moves/ruleHistory.js";
 
 export type MoveRow = { seq: number; from: string; to: string | null; lost: boolean; vis?: string | null; rv?: number | null; visMap?: Record<string, string> | null };
 type Wire = { saved: number; flag: number; links: [string, unknown][] };
@@ -25,12 +26,12 @@ type WaitingNote = { key: string; path: string; etag: string; rev: number; recor
 type Waiting =
   | { served: false }
   | { served: true; behind: true }
-  | { served: true; behind?: undefined; tip: number; base: number; losses: number; rulesVersion?: number | null; ruleVis?: { kind: string; path: string; rv: number; vis: string; active?: number }[]; started?: number; rows: unknown[]; moved: MoveRow[]; notes: WaitingNote[]; more: boolean };
+  | { served: true; behind?: undefined; tip: number; base: number; losses: number; rulesVersion?: number | null; ruleVis?: { kind: string; path: string; rv: number; vis: string; active?: number }[]; started?: number; rows: unknown[]; rowsOmitted?: boolean; rowsCut?: boolean; moved: MoveRow[]; notes: WaitingNote[]; more: boolean };
 type Saved = { served: boolean; saved: boolean; reason?: string; path?: string; blocked?: string[] };
 
 /** The object's link calls, as the store carries them (`apps/mcp/src/store/workspaceRouting.js`). */
 export type LinksInObject = {
-  waiting: (fields: { skip?: string[]; since?: number; of?: string[] }) => Promise<Waiting>;
+  waiting: (fields: { skip?: string[]; since?: number; of?: string[]; withRows?: boolean; lineage?: string[] }) => Promise<Waiting>;
   live: (fields: { at: number; paths: string[]; to?: string[] }) => Promise<{ served: boolean; live: boolean[]; logged?: (boolean | null)[] }>;
   settle: (fields: { base: number; losses: number; notes: unknown[] }) => Promise<{ served: boolean; stale: string[] }>;
   save: (fields: Record<string, unknown>) => Promise<Saved>;
@@ -108,48 +109,7 @@ export async function repairMovedLinks(
       sees(path) && readerReaches(visibility(place), visibility(path), typeof seen === "string" ? seen : null);
     const hasRuleVis = Array.isArray(page.ruleVis);
     const ruleVis = hasRuleVis ? page.ruleVis! : [];
-    const ruleAt = (path: string, rv: number): { vis: string; rv: number } | null => {
-      if (!hasRuleVis) return null;
-      const folded = path.normalize("NFC").toLowerCase();
-      let tombstone = 0;
-      const latest = new Map<string, { vis: string; rv: number; active: boolean }>();
-      for (const row of ruleVis) {
-        if (row.rv > rv || row.kind !== "note" || row.path.normalize("NFC").toLowerCase() !== folded) continue;
-        const held = latest.get(row.path);
-        if (held === undefined || row.rv > held.rv) latest.set(row.path, { vis: row.vis, rv: row.rv, active: row.active !== 0 });
-      }
-      let exact: { vis: string; rv: number } | null = null;
-      let narrow: any = null;
-      let activeRv = 0;
-      for (const [notePath, row] of latest) {
-        if (!row.active) { tombstone = Math.max(tombstone, row.rv); continue; }
-        if (notePath === path) exact = { vis: row.vis, rv: row.rv };
-        if (row.vis === "team") continue;
-        narrow = narrow === null ? row.vis : narrowerVisibility(narrow as never, row.vis as never);
-        activeRv = Math.max(activeRv, row.rv);
-      }
-      if (exact !== null || narrow !== null) {
-        let effective: string;
-        if (exact?.vis === "private") effective = "private";
-        else if (narrow === null) effective = exact!.vis;
-        else if (exact === null || exact.vis === "team") effective = narrow;
-        else effective = narrowerVisibility(narrow as never, exact.vis as never) as string;
-        return { vis: effective, rv: Math.max(activeRv, exact === null ? 0 : exact.rv, tombstone) };
-      }
-      const folders = new Map<string, { vis: string; rv: number; active: boolean }>();
-      for (const row of ruleVis) {
-        if (row.rv > rv || row.kind !== "folder") continue;
-        if (path !== row.path && !path.startsWith(`${row.path}/`)) continue;
-        const held = folders.get(row.path);
-        if (held === undefined || row.rv > held.rv) folders.set(row.path, { vis: row.vis, rv: row.rv, active: row.active !== 0 });
-      }
-      const ranked = [...folders.entries()].sort((a, b) => b[0].length - a[0].length);
-      for (const [, row] of ranked) {
-        if (row.active) return { vis: row.vis, rv: Math.max(tombstone, row.rv) };
-        tombstone = Math.max(tombstone, row.rv);
-      }
-      return { vis: "private", rv: tombstone };
-    };
+    const ruleAt = (path: string, rv: number): { vis: string; rv: number } | null => (hasRuleVis ? ruleVisAtRows(ruleVis, path, rv) : null);
     const plan = (note: WaitingNote, live: (path: string) => boolean, blocked: ReadonlySet<string>) => {
       const wire = recordFromWire(note.record as never);
       // The links of an encrypted note are inside its ciphertext: it has none to follow. A move of the note itself

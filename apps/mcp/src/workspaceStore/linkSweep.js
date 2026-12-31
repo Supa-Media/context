@@ -17,7 +17,7 @@
 
 import { readerReaches, recordToWire, sealedRecord, sealedWaiting, settleNote, under, moveReplay, TRASH, OLD_COPIES } from "../moves/linkReplay.js";
 import { indexableText, isEncryptedNote } from "../encryption/format.js";
-import { LIVE_NOTES_AT, ROW_KEY, pruneRuleVis, rowsHistory, rowsPast, ruleVisAt, setState, stateOf } from "./moveLog.js";
+import { LIVE_NOTES_AT, ROW_KEY, pruneRuleVis, rowsLineage, rowsPast, ruleVisAt, setState, stateOf } from "./moveLog.js";
 import { canSee, effectiveVisibility } from "../privacy/engine.js";
 import { parsedRules } from "./parsedRules.js";
 import { forgetRecord, movedSince, placeOf, readRecord, writeRecord } from "./linkNumbers.js";
@@ -189,9 +189,11 @@ export function linkSweep(sql, { objects, numbers, current, busy, now = Date.now
      * each note, read at once. The page that finds nothing left empties the log.
      *
      * `moved` is every move past `since` (all the log keeps, without one), read before it is emptied, so a repair that asks
-     * again and again misses none. `of` asks for the notes at these paths instead, waiting or not, and empties nothing.
+     * again and again misses none. `of` asks for the notes at these paths instead, waiting or not, and empties nothing;
+     * `withRows: false` answers without rows (the names pass asks for its targets first), and `lineage` names the paths
+     * whose move history to return beside the asked notes' own, bounded with `rowsCut: true` when the walk is cut.
      */
-    waiting({ skip = [], limit = PAGE_NOTES, since = null, of = null } = {}) {
+    waiting({ skip = [], limit = PAGE_NOTES, since = null, of = null, withRows = true, lineage = [] } = {}) {
       if (busy() || !current()) return { behind: true };
       const found = of === null ? scan(Math.max(1, Math.min(PAGE_NOTES, limit)), new Set(skip)) : { notes: notesAt(of), more: false, done: false };
       const rulesVersion = rules()?.accessVersion ?? null;
@@ -210,9 +212,14 @@ export function linkSweep(sql, { objects, numbers, current, busy, now = Date.now
       }
       // full-scan-ok: rule visibility changes are small and travel with a repair page so it can judge at a note's move.
       const ruleVis = all(sql.exec("SELECT kind, path, rv, vis, active FROM ws_rule_vis"));
-      // A page asked for particular notes (`of`: the names pass) carries every retained row, current log and emptied
-      // history: a target's moves may be older than the note, or already moved into the history when its page is read.
-      const rows = notes.length === 0 ? [] : of === null ? rowsPast(sql, oldest) : rowsHistory(sql, 0);
+      if (of !== null) {
+        if (withRows === false) return { ...stamp, rulesVersion, ruleVis, rows: [], rowsOmitted: true, moved, notes, more: found.more };
+        // The names pass asks for the note and the paths its links name: only rows carrying those, bounded and cut-marked.
+        const asked = notes.length === 0 ? [] : [...new Set([...notes.map((note) => note.path), ...lineage])];
+        const picked = asked.length === 0 ? { rows: [] } : rowsLineage(sql, asked);
+        return { ...stamp, rulesVersion, ruleVis, rows: picked.rows, ...(picked.cut === true ? { rowsCut: true } : {}), moved, notes, more: found.more };
+      }
+      const rows = notes.length === 0 ? [] : rowsPast(sql, oldest);
       return { ...stamp, rulesVersion, ruleVis, rows, moved, notes, more: found.more };
     },
 

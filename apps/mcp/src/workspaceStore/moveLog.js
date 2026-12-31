@@ -16,6 +16,7 @@
  */
 
 import { OLD_COPIES, TRASH, under } from "../moves/linkReplay.js";
+import { ruleVisAtRows } from "../moves/ruleHistory.js";
 import { effectiveVisibility, narrowerVisibility, visibilityOf } from "../privacy/engine.js";
 import { hasTable } from "./hasTable.js";
 import { parsedRules } from "./parsedRules.js";
@@ -35,6 +36,7 @@ const TABLES = [
   "CREATE INDEX IF NOT EXISTS ws_move_lost_src ON ws_move_lost (src)",
   "CREATE INDEX IF NOT EXISTS ws_move_lost_dst ON ws_move_lost (dst)",
   "CREATE INDEX IF NOT EXISTS ws_move_old_src ON ws_move_old (src)",
+  "CREATE INDEX IF NOT EXISTS ws_move_old_dst ON ws_move_old (dst)",
   "CREATE INDEX IF NOT EXISTS ws_move_old_at ON ws_move_old (at)",
   "CREATE TABLE IF NOT EXISTS ws_move_state (name TEXT PRIMARY KEY, value INTEGER NOT NULL)",
   // One note's links (`linkNumbers.js`): the number they were written at, whether they are left alone, and a version.
@@ -92,18 +94,57 @@ export function rowsPast(sql, since, limit = -1) {
   return wireRows(found);
 }
 
-/** Every retained row of the log and the history of emptied logs past `since`, oldest first. */
-export function rowsHistory(sql, since = 0) {
-  const found = all(
-    sql.exec(
-      `SELECT seq, src, dst, lost, vis, rv, vis_map FROM ws_move_old WHERE seq > ?
-       UNION ALL SELECT seq, src, dst, lost, vis, rv, vis_map FROM ws_move_log WHERE seq > ?
-       UNION ALL SELECT seq, src, dst, 1 AS lost, NULL AS vis, NULL AS rv, NULL AS vis_map FROM ws_move_lost WHERE seq > ?
-       ORDER BY seq`,
-      since, since, since,
-    ),
-  );
-  return wireRows(found);
+/** Rows one `waiting({of})` page may return for the note and its link targets. */
+export const LINEAGE_ROWS = 500;
+
+/** `path` and every folder above it, nearest first. */
+function lineagePrefixes(path) {
+  const prefixes = [];
+  for (let at = path; at !== ""; at = at.slice(0, Math.max(0, at.lastIndexOf("/")))) prefixes.push(at);
+  return prefixes;
+}
+
+/**
+ * The retained rows that carried the note at each path in `paths` (or a folder it moved in or out of), walking the
+ * log and the emptied history backward and forward from them. Bounded to `limit` rows; `cut` says when the walk was
+ * stopped, so a caller never mistakes a shortened history for the whole one.
+ */
+export function rowsLineage(sql, paths, limit = LINEAGE_ROWS) {
+  const found = new Map();
+  const visited = new Set();
+  const queue = [...new Set(paths.filter((path) => typeof path === "string" && path !== ""))];
+  let cut = false;
+  while (queue.length > 0 && !cut) {
+    const path = queue.pop();
+    if (visited.has(path)) continue;
+    visited.add(path);
+    const prefixes = JSON.stringify(lineagePrefixes(path));
+    // full-scan-ok: the prefixes are exact keys of the src/dst indexes; this walks only the note's own lineage.
+    const rows = all(
+      sql.exec(
+        `SELECT seq, src, dst, lost, vis, rv, vis_map FROM ws_move_old WHERE src IN (SELECT value FROM json_each(?)) OR dst IN (SELECT value FROM json_each(?))
+         UNION ALL SELECT seq, src, dst, lost, vis, rv, vis_map FROM ws_move_log WHERE src IN (SELECT value FROM json_each(?)) OR dst IN (SELECT value FROM json_each(?))
+         UNION ALL SELECT seq, src, dst, 1 AS lost, NULL AS vis, NULL AS rv, NULL AS vis_map FROM ws_move_lost WHERE src IN (SELECT value FROM json_each(?)) OR dst IN (SELECT value FROM json_each(?))`,
+        prefixes, prefixes, prefixes, prefixes, prefixes, prefixes,
+      ),
+    );
+    for (const row of rows) {
+      const seq = Number(row.seq);
+      const src = row.src;
+      const dst = row.dst;
+      if (typeof dst === "string") {
+        // The path the note stood at before this row, to keep walking backward through folder moves.
+        if (path === dst || path.startsWith(`${dst}/`)) queue.push(src + path.slice(dst.length));
+        // A row landing inside the path (a folder of it moving, or a later move) keeps walking forward.
+        if (dst === path || dst.startsWith(`${path}/`)) queue.push(dst);
+      }
+      if (typeof src === "string") queue.push(src);
+      if (found.has(seq)) continue;
+      if (found.size >= limit) { cut = true; break; }
+      found.set(seq, row);
+    }
+  }
+  return { rows: wireRows([...found.values()].sort((a, b) => Number(a.seq) - Number(b.seq))), ...(cut ? { cut: true } : {}) };
 }
 
 /** Leave every link now in the live notes at or under `path` alone: the relative ones (1), or all of them (2). */
@@ -243,19 +284,23 @@ export function recordRuleVis(sql, oldRules, newRules) {
 }
 
 /**
- * Drop rule-visibility events older than every retained move row (and older than the latest event per key): a move
- * row's own rules version, current log or emptied history, must still be able to ask what a path was read by then.
+ * Rule history keeps, per (kind, path), every event at or after the oldest retained move `rv` (`lo`) and the latest
+ * event before `lo`: a retained move at `rv` may need the last change made before it (or the one that removed it).
+ * With no retained move row carrying an `rv` at all, only the latest event per key is kept.
  */
 export function pruneRuleVis(sql) {
   if (!hasTable(sql, "ws_rule_vis")) return;
   // full-scan-ok: ws_rule_vis keeps only rule changes and is small; reads the oldest retained move rules version.
   const [held] = all(sql.exec("SELECT MIN(rv) AS lo FROM (SELECT rv FROM ws_move_log WHERE rv IS NOT NULL UNION ALL SELECT rv FROM ws_move_old WHERE rv IS NOT NULL)"));
   const lo = held?.lo === null || held?.lo === undefined ? null : Number(held.lo);
-  if (lo === null) {
-    sql.exec("DELETE FROM ws_rule_vis WHERE rv < (SELECT MAX(rv) FROM ws_rule_vis r2 WHERE r2.kind = ws_rule_vis.kind AND r2.path = ws_rule_vis.path)"); // full-scan-ok: ws_rule_vis holds one row per changed rule, pruned after each push
-  } else {
-    sql.exec("DELETE FROM ws_rule_vis WHERE rv < ? AND rv < (SELECT MAX(rv) FROM ws_rule_vis r2 WHERE r2.kind = ws_rule_vis.kind AND r2.path = ws_rule_vis.path)", lo); // full-scan-ok: same small rule-history table, pruned in place
-  }
+  // Keep every event >= lo; among events < lo keep only the newest. The correlated lookup walks the primary key
+  // (kind, path, rv) of the same key.
+  const newerBelow = lo === null
+    ? "SELECT 1 FROM ws_rule_vis r2 WHERE r2.kind = ws_rule_vis.kind AND r2.path = ws_rule_vis.path AND r2.rv > ws_rule_vis.rv"
+    : "SELECT 1 FROM ws_rule_vis r2 WHERE r2.kind = ws_rule_vis.kind AND r2.path = ws_rule_vis.path AND r2.rv > ws_rule_vis.rv AND r2.rv < ?";
+  const params = lo === null ? [] : [lo];
+  // full-scan-ok: ws_rule_vis holds one row per changed rule, pruned after each push; this walks that small table.
+  sql.exec(`DELETE FROM ws_rule_vis WHERE ${lo === null ? "" : "rv < ? AND "}EXISTS (${newerBelow})`, ...(lo === null ? [] : [lo, ...params]));
 }
 
 /** What `path` was read by at rules version `rv` (latest active event at or before it), default private. */
@@ -263,55 +308,18 @@ export function ruleVisAt(sql, path, rv) {
   if (typeof path !== "string" || path === "" || typeof sql?.exec !== "function") return { vis: "private", rv: 0 };
   try {
     if (!hasTable(sql, "ws_rule_vis")) return { vis: "private", rv: 0 };
-    let tombstone = 0;
-    // Note overrides fold by NFC case-fold; every narrowing override among them (private or group) applies to this
-    // path, combined with an exact override; a `team` override never folds (privacy engine `overrideFor`).
-    const folded = path.normalize("NFC").toLowerCase();
-    const rows = all(sql.exec("SELECT path, vis, rv, active FROM ws_rule_vis WHERE kind = 'note' AND rv <= ?", rv));
-    const latest = new Map();
-    for (const row of rows) {
-      if (typeof row.path !== "string" || row.path.normalize("NFC").toLowerCase() !== folded) continue;
-      const held = latest.get(row.path);
-      if (held === undefined || Number(row.rv) > Number(held.rv)) latest.set(row.path, row);
-    }
-    let exact = null;
-    let narrow = null;
-    let activeRv = 0;
-    for (const [notePath, row] of latest) {
-      if (Number(row.active) !== 1) { tombstone = Math.max(tombstone, Number(row.rv)); continue; }
-      if (notePath === path) exact = row;
-      if (row.vis === "team") continue;
-      narrow = narrow === undefined || narrow === null ? row.vis : narrowerVisibility(narrow, row.vis);
-      activeRv = Math.max(activeRv, Number(row.rv));
-    }
-    if (exact !== null || narrow !== null) {
-      let effective;
-      if (exact?.vis === "private") effective = "private";
-      else if (narrow === null) effective = exact.vis;
-      else if (exact === null || exact.vis === "team") effective = narrow;
-      else effective = narrowerVisibility(narrow, exact.vis);
-      return { vis: effective, rv: Math.max(activeRv, exact === null ? 0 : Number(exact.rv), tombstone) };
-    }
-    const folder = folderRuleVisAt(sql, path, rv);
-    return { vis: folder.vis, rv: Math.max(tombstone, folder.rv) };
+    const noteRows = all(sql.exec("SELECT kind, path, rv, vis, active FROM ws_rule_vis WHERE kind = 'note' AND rv <= ?", rv));
+    // full-scan-ok: folder prefixes are exact keys of the primary key (kind, path, rv); only ancestors of path are read.
+    const folderRows = all(
+      sql.exec(
+        "SELECT kind, path, rv, vis, active FROM ws_rule_vis WHERE kind = 'folder' AND path IN (SELECT value FROM json_each(?)) AND rv <= ?",
+        JSON.stringify(lineagePrefixes(path)), rv,
+      ),
+    );
+    return ruleVisAtRows([...noteRows, ...folderRows], path, rv);
   } catch {
     return { vis: "private", rv: 0 };
   }
-}
-
-function folderRuleVisAt(sql, path, rv) {
-  const prefixes = [];
-  for (let at = path; at !== ""; at = at.slice(0, Math.max(0, at.lastIndexOf("/")))) prefixes.push(at);
-  const rows = all(sql.exec("SELECT path, vis, rv, active FROM ws_rule_vis WHERE kind = 'folder' AND path IN (SELECT value FROM json_each(?)) AND rv <= ? ORDER BY length(path) DESC, rv DESC", JSON.stringify(prefixes), rv));
-  const seen = new Set();
-  let tombstone = 0;
-  for (const row of rows) {
-    if (seen.has(row.path)) continue;
-    seen.add(row.path);
-    if (Number(row.active) === 1) return { vis: row.vis, rv: Math.max(tombstone, Number(row.rv)) };
-    tombstone = Math.max(tombstone, Number(row.rv));
-  }
-  return { vis: "private", rv: tombstone };
 }
 
 /**
@@ -541,23 +549,27 @@ export function refreshDirtyVis(sql) {
   // full-scan-ok: only rows waiting for their rules push, bounded by one snapshot's moves.
   for (const dirty of all(sql.exec("SELECT seq, expect_rv FROM ws_move_dirty"))) {
     const expected = dirty.expect_rv === null || dirty.expect_rv === undefined ? null : Number(dirty.expect_rv);
-    // A rows push that named no companion rules keeps the visibility it recorded under the rules then held.
-    if (expected === null || version > expected) {
-      sql.exec("DELETE FROM ws_move_dirty WHERE seq = ?", Number(dirty.seq));
-      continue;
-    }
-    if (version < expected) continue;
+    if (expected !== null && version < expected) continue;
+    // The exact companion settles rv even when the destination's visibility is unchanged; a row whose push named no
+    // version (old control plane) or whose companion was skipped narrows only, and advances rv only for the version
+    // that actually narrowed it. Nothing here ever widens vis/visMap.
+    const companion = expected !== null && version === expected;
     const row = all(sql.exec("SELECT seq, dst, vis, rv, vis_map FROM ws_move_log WHERE seq = ?", Number(dirty.seq)))[0];
     sql.exec("DELETE FROM ws_move_dirty WHERE seq = ?", Number(dirty.seq));
     if (row === undefined) continue;
     const next = destinationInfo(sql, row.dst, held);
     let vis = row.vis ?? null;
+    let rv = row.rv === null || row.rv === undefined ? null : Number(row.rv);
     let map = null;
     if (typeof row.vis_map === "string") {
       try { map = JSON.parse(row.vis_map); } catch { map = null; }
     }
+    let narrowed = false;
     // Only narrow: a dirty row's recorded visibility may never be widened by a later rules push.
-    if (typeof vis === "string" && typeof next.vis === "string" && next.vis !== vis && narrowerVisibility(vis, next.vis) === next.vis) vis = next.vis;
+    if (typeof vis === "string" && typeof next.vis === "string" && next.vis !== vis && narrowerVisibility(vis, next.vis) === next.vis) {
+      vis = next.vis;
+      narrowed = true;
+    }
     if (next.visMap && typeof vis === "string") {
       for (const [suffix, child] of Object.entries(next.visMap)) {
         if (typeof child !== "string") continue;
@@ -565,10 +577,13 @@ export function refreshDirtyVis(sql) {
         if (child !== have && narrowerVisibility(have, child) === child) {
           map ??= {};
           map[suffix] = child;
+          narrowed = true;
         }
       }
     }
-    sql.exec("UPDATE ws_move_log SET vis = ?, rv = ?, vis_map = ? WHERE seq = ?", vis, next.rv, map === null ? null : JSON.stringify(map), Number(row.seq));
+    if (companion) rv = next.rv;
+    else if (narrowed && next.rv !== null) rv = next.rv;
+    sql.exec("UPDATE ws_move_log SET vis = ?, rv = ?, vis_map = ? WHERE seq = ?", vis, rv, map === null ? null : JSON.stringify(map), Number(row.seq));
   }
 }
 /** `watchPush` in a storage transaction of its own. */
