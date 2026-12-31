@@ -11,7 +11,8 @@
  */
 
 import { useProjectActivity } from "../logic/projectActivity";
-import { ProjectWorkTable, type WorkRow } from "./ProjectWorkRow";
+import { ProjectWorkTable } from "./ProjectWorkRow";
+import { unusualStatus, type WorkRow } from "../logic/workFacts";
 import { useState, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import {
@@ -24,11 +25,10 @@ import {
   SwipeChoice,
   TextLink,
   useThemedStyles,
-  type StatusTone,
 } from "@context/sdk/screens";
 import { assigneeOf, type Face, type FolderItem, type ReadWork } from "@context/sdk/folder";
 import { GroupHead, OwnerFace } from "@context/sdk/folder/parts";
-import { healthOf, projectName } from "../logic/projectFilters";
+import { projectName } from "../logic/projectFilters";
 import { byUrgencyGroups, urgentWords, type FocusPlace } from "../logic/projectFocus";
 import type { ProjectFocus } from "../logic/useProjectFocus";
 
@@ -143,13 +143,6 @@ function PutAway({ parked, finished, groups, table }: {
   );
 }
 
-/** What a project's status says on its row: only what is out of the ordinary, since most are being worked on. A blocked one says why, as on the Board. */
-function saidOf(item: FolderItem): { tone: StatusTone; words: string } | null {
-  const word = item.status.trim().toLowerCase();
-  if (word === "verifying") return { tone: "waiting", words: "Verifying" };
-  return word === "blocked" || word === "stalled" ? { tone: "blocked", words: healthOf({ ...item, status: "stalled" }, 0).label } : null;
-}
-
 function workRow({ focus, compact, openPath, onOpen, faceOf }: FocusPageProps, item: FolderItem, saysWho: boolean): WorkRow {
   const assignee = assigneeOf(item.properties);
   const seat = assignee === undefined ? null : focus.seatOf(assignee);
@@ -158,7 +151,7 @@ function workRow({ focus, compact, openPath, onOpen, faceOf }: FocusPageProps, i
   return {
     item, name: projectName(item), face,
     ...(saysWho && seat !== null ? { position: focus.titleOf(seat) } : {}),
-    status: saidOf(item), picked: !compact && openPath === item.path, onPress: () => onOpen(item),
+    status: unusualStatus(item), picked: !compact && openPath === item.path, onPress: () => onOpen(item),
   };
 }
 
