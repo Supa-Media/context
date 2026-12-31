@@ -360,16 +360,18 @@ export function botInbox(sql, { rows = null, objects = null, now = Date.now, dir
       return { closed: gone.length };
     },
     /**
-     * What a doc ask is about began waiting at `since`, whoever is asked now: said on every row of it, and a hand-over
-     * (`botHandover.js`) takes it along.
+     * When what a note's doc asks are about began waiting, whoever is asked now: `starts` by thread key. Said on every
+     * row of each, and a hand-over (`botHandover.js`) takes it along.
      */
-    waits({ noteId = null, note = "" }, threadKey, since) {
-      if (Number.isFinite(since)) sql.exec("UPDATE ws_bot_asks SET since = ? WHERE note_key = ? AND thread_key = ? AND kind = 'doc' AND since IS NOT ?", since, keyOf(noteId, note), String(threadKey ?? ""), since);
+    waits({ noteId = null, note = "" }, starts) {
+      for (const row of all(sql.exec("SELECT rowid AS id, thread_key, since FROM ws_bot_asks WHERE note_key = ? AND kind = 'doc'", keyOf(noteId, note)))) {
+        const since = starts.get(row.thread_key);
+        if (Number.isFinite(since) && row.since !== since) sql.exec("UPDATE ws_bot_asks SET since = ? WHERE rowid = ?", since, row.id);
+      }
     },
-    /** When that was, or null when nobody said or it isn't asked of anybody. */
-    waitedSince({ noteId = null, note = "" }, threadKey) {
-      const since = all(sql.exec("SELECT MIN(since) AS since FROM ws_bot_asks WHERE note_key = ? AND thread_key = ? AND kind = 'doc'", keyOf(noteId, note), String(threadKey ?? "")))[0]?.since;
-      return since === null || since === undefined ? null : Number(since);
+    /** Those starts, the earliest of each, a Map by thread key: none where nobody said one or nobody is asked. */
+    waitedSince({ noteId = null, note = "" }) {
+      return new Map(all(sql.exec("SELECT thread_key, MIN(since) AS since FROM ws_bot_asks WHERE note_key = ? AND kind = 'doc' AND since IS NOT NULL GROUP BY thread_key", keyOf(noteId, note))).map((row) => [row.thread_key, Number(row.since)]));
     },
     /**
      * The ask `bot` was sent here at `at` is closed by finished work (`askUntil.js`): the item goes, or, when newer lines

@@ -53,8 +53,8 @@ export function stepsKept({ db, rows, sheets, routing, inbox, carry, resting, ru
     const graph = Object.hasOwn(has, "assignee") && Object.hasOwn(has, "depends_on");
     const steps = rests ? [] : routing.stepsOf(path, graph, (builder, position) => stepsOfRows(kept.rows, builder, position));
     const { wanted, unknown, own } = routing.routed(path, steps);
-    const since = ({ step }) => inbox()?.waitedSince?.({ noteId, note: path }, `${LIFECYCLE_THREAD}${step.id}`) ?? null;
-    return { unknown, own, asks: [...wanted.values()].map((each) => ({ ...askOf(each), since: since(each) })) };
+    const starts = inbox()?.waitedSince?.({ noteId, note: path }) ?? new Map();
+    return { unknown, own, asks: [...wanted.values()].map((each) => ({ ...askOf(each), since: starts.get(`${LIFECYCLE_THREAD}${each.step.id}`) ?? null })) };
   }
 
   /** What differs for one sheet: `{same, unsure}` or each list's counts. */
@@ -128,8 +128,9 @@ export function stepsKept({ db, rows, sheets, routing, inbox, carry, resting, ru
           if (row?.path !== path || row.etag !== etag) continue;
           const resting = rests(path);
           if (resting ? !mode.startsWith("project-") : mode !== rules()) continue;
-          carry(noteId, path);
           const found = compare(noteId, path, resting);
+          // After it, so a start its ask lost is counted once before it is said again.
+          carry(noteId, path);
           count.sheets += 1;
           if (found.same) count.same += 1;
           else if (found.unsure) count.unsure += 1;

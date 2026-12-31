@@ -150,12 +150,14 @@ export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned 
       relay?.forget(noteId, each.step, each.bot);
       dropped += 1;
     }
-    // A handover can change the recipient without changing the watch's original assignment.
+    // A handover can change the recipient without changing the watch's original assignment, so a step nobody is asked
+    // any more leaves every queue it is in, or the bot it was handed to would keep it, and its start with it.
+    const open = new Set([...wanted.values()].map(({ step }) => step.id));
     const failedSteps = new Set(steps.filter(isFailedVerification).map(({ id }) => id));
-    if ((projectParked || failedSteps.size > 0) && queue) {
+    if (queue) {
       for (const each of all(db.exec("SELECT bot, thread_key FROM ws_bot_asks WHERE note_key = ? AND kind = 'doc' AND thread_key LIKE 'lifecycle:%'", noteId))) {
         const step = String(each.thread_key).slice(LIFECYCLE_THREAD.length);
-        if (!projectParked && (!failedSteps.has(step) || wanted.has(`${step}\u0000${each.bot}`))) continue;
+        if (open.has(step) && (!failedSteps.has(step) || wanted.has(`${step}\u0000${each.bot}`))) continue;
         queue.dropDoc?.(each.bot, where, each.thread_key);
         queue.states?.settle?.(each.bot, where);
         dropped += 1;
@@ -221,7 +223,8 @@ export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned 
 
   /** When each open step began waiting, said on the asks themselves, which keep it without these tables. */
   function carry(noteId, path) {
-    for (const { step, since } of all(db.exec("SELECT DISTINCT step, since FROM ws_lifecycle_asks WHERE note_id = ?", noteId))) inbox()?.waits?.({ noteId, note: path }, `${LIFECYCLE_THREAD}${step}`, Number(since));
+    const starts = new Map(all(db.exec("SELECT step, since FROM ws_lifecycle_asks WHERE note_id = ?", noteId)).map(({ step, since }) => [`${LIFECYCLE_THREAD}${step}`, Number(since)]));
+    inbox()?.waits?.({ noteId, note: path }, starts);
   }
 
   // Beside these tables, the same answers from the sheet's rows in the row index, counted where they differ.

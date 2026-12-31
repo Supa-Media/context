@@ -119,14 +119,29 @@ test("the look says on asks from before it was kept there when their step began 
   const done = Date.parse("2026-12-06T15:00:00Z");
   assert.deepEqual(starts(), [["aide", done], ["keeper", done]]);
   w.change("UPDATE ws_bot_asks SET since = NULL");
-  assert.deepEqual(await w.said("lifecycle_steps_check", w.some), []);
+  assert.deepEqual(await w.said("lifecycle_steps_check", w.some), [{ same: false, asks: 2, since: 2, on: "look" }]);
   assert.deepEqual(starts(), [["aide", done], ["keeper", done]]);
   // Moved to another bot's queue (`botHandover.js`), it is still that step's.
+  const { noteId, inbox } = { noteId: w.kept("ws_lifecycle_files")[0].note_id, inbox: w.store.apps.of("projects").app.inbox() };
   w.change("UPDATE ws_bot_asks SET bot = 'other' WHERE bot = 'aide'");
   w.change("DELETE FROM ws_bot_asks WHERE bot = 'keeper'");
-  assert.equal(w.store.apps.of("projects").app.inbox().waitedSince({ noteId: w.kept("ws_lifecycle_files")[0].note_id }, "lifecycle:qa"), done);
-  w.change("DELETE FROM ws_bot_asks");
-  assert.equal(w.store.apps.of("projects").app.inbox().waitedSince({ noteId: w.kept("ws_lifecycle_files")[0].note_id }, "lifecycle:qa"), null);
+  assert.deepEqual([...inbox.waitedSince({ noteId })], [["lifecycle:qa", done]]);
+  // The step closed, it leaves whoever has it, so asked again it starts again.
+  await w.save(A, OWNERS.replace("Keeper; Nobody Here,,active", "Keeper; Nobody Here,,done"), "a2");
+  assert.deepEqual(starts(), []);
+  assert.deepEqual([...inbox.waitedSince({ noteId })], []);
+});
+
+test("two open steps of one sheet each keep their own start", async (t) => {
+  let at = Date.now();
+  t.mock.method(Date, "now", () => at);
+  const w = await world(t);
+  const first = at;
+  await w.save(B, GRAPH, "b1");
+  at += 3_600_000;
+  await w.save(B, `${GRAPH}extra,Another,manual,Nora Quill,,pending,More,Done,\n`, "b2");
+  const starts = new Map(w.kept("ws_bot_asks").filter((row) => row.kind === "doc").map((row) => [row.thread_key, row.since]));
+  assert.deepEqual([starts.get("lifecycle:build"), starts.get("lifecycle:review"), starts.get("lifecycle:extra")], [first, first, at]);
 });
 
 test("the look over every sheet sees an inbox that moved since a save, counts them all, and rests after", async (t) => {
