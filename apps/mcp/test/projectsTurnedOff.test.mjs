@@ -9,6 +9,8 @@ import { workspaceClient } from "../src/workspaceStore/api.js";
 import { appsOff } from "../src/workspaceStore/appsOff.js";
 import { readEnablement } from "../src/plugins/enablement.js";
 
+import { projectsOnFile } from "./helpers/projectsOn.mjs";
+
 let inSwitched = null;
 let skip = false;
 try {
@@ -67,6 +69,40 @@ test("on: the same saves are numbered, owned and started, and other saves never 
     // In a projects folder, and no project: the app's save looks at the note first.
     assert.equal(await w.reads(() => w.app("projects/loose.md", "# Loose\n")), 0);
     assert.equal(await w.reads(() => w.write({ path: ABOUT, args: { edits: [{ old: "Words.", new: "More words." }] } })), 0);
+  }));
+
+// Sabotage: `startsOff` taken out of packages/projects/presentation.js → "a new workspace" fails; the object's default
+// left at on (`startsOff` in apps/catalog.js answering false) → its first alarm check does.
+test("a new workspace starts with Projects off, everywhere at once, and turning it on is all it takes", { skip }, () =>
+  inSwitched({ "projects/lifecycle.csv": TEMPLATE }, async (w) => {
+    const isOn = () => appsOff(w.store.sql).isOn("projects");
+    const offered = async () => (await w.tool("orient", {}), await w.tool("manage", { action: "project_ids", args: { dry_run: true } }, w.ownerToken)).isError !== true;
+    assert.equal(isOn(), false, "the object, told nothing");
+    assert.equal(w.store.apps.of("projects").app.projectStalls.wake(), null);
+    assert.equal(await offered(), false);
+    assert.deepEqual((await readEnablement(w.settings)).decisions, { enabled: [], disabled: [] });
+    await w.write({ path: ABOUT, content: project("Orbit") });
+    assert.equal(idIn(await w.read(ABOUT)), null);
+    assert.equal(await missing(w, SHEET), true);
+    await w.settled();
+    assert.equal(isOn(), false, "and told the same by the first read of the settings");
+
+    await w.turn(true);
+    assert.equal(await offered(), true, "its tools come on with it");
+    await w.write({ path: "projects/comet/about.md", content: project("Comet") });
+    assert.equal(idIn(await w.read("projects/comet/about.md")), "ALICE-1");
+    assert.equal(await missing(w, "projects/comet/lifecycle.csv"), false);
+    // The project made while it was off is numbered by the owner's pass.
+    await w.tool("manage", { action: "project_ids", args: {} }, w.ownerToken);
+    assert.equal(idIn(await w.read(ABOUT)), "ALICE-2");
+  }, { undecided: true }));
+
+test("a workspace whose on was recorded stays on, for its saves, its tools and its object", { skip }, () =>
+  inSwitched({}, async (w) => {
+    assert.equal(appsOff(w.store.sql).isOn("projects"), true);
+    assert.equal((await w.tool("manage", { action: "project_ids", args: { dry_run: true } }, w.ownerToken)).isError, false);
+    await w.write({ path: ABOUT, content: project("Orbit") });
+    assert.equal(idIn(await w.read(ABOUT)), "ALICE-1");
   }));
 
 test("a big import never costs the projects made after it their numbers", { skip }, () =>
@@ -211,7 +247,7 @@ test("the object learns the switch from whoever next reads it, one turned off be
     assert.equal(due(), null);
     await w.raw("{ not json");
     assert.equal(await oriented(), false);
-    await w.raw("");
+    await w.raw(projectsOnFile());
     assert.equal(await oriented(), true);
     // The alarm is asked for again, though no project was saved and nothing else is due.
     assert.notEqual(due(), null);

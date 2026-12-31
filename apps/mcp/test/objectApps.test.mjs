@@ -87,8 +87,8 @@ test("a move asks again only the jobs that say so, and every app hears a switch"
   dueAt = 1;
   store.onTreeChange({ paths: ["a"] });
   assert.deepEqual([store.due.isDue("moved"), store.due.isDue("still")], [true, false]);
-  await call("ws.facts", { ask: "appsOff", off: ["projects"], scope: "private" });
-  await call("ws.facts", { ask: "appsOff", off: ["projects"], scope: "private" });
+  await call("ws.facts", { ask: "appsOff", off: [], on: ["projects"], scope: "private" });
+  await call("ws.facts", { ask: "appsOff", off: [], on: ["projects"], scope: "private" });
   assert.deepEqual(heard, ["switched"], "told once, when it changed");
 });
 

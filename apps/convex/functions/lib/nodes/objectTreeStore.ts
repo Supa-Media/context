@@ -87,6 +87,11 @@ type Options = {
    * it then refused every such write. The writer judges each name by the rules its operation loaded, never by these.
    */
   writing?: boolean;
+  /**
+   * Only the rules are read, so a chunked move being drawn over Convex's rows does not matter: the object's rules speak
+   * of the object's own rows. Refusing them for it would refuse the very request that resumes a stalled move.
+   */
+  rulesOnly?: boolean;
 };
 
 /**
@@ -117,13 +122,13 @@ export async function objectTreeClient(
   if (waits.status === "rejected") throw waits.reason;
   if (waits.value) return null;
   if (moves.status === "rejected") throw moves.reason;
-  if (moves.value.length > 0) return null;
+  if (moves.value.length > 0 && options.rulesOnly !== true) return null;
   return client;
 }
 
 /** The rules the object holds for an audience, or `null` where it cannot say now (see the header): never Convex's in their place. */
 export async function objectRules(ctx: ActionCtx, workspaceId: Id<"workspaces">, audience: Audience): Promise<Required<HeldRules> | null> {
-  const client = await objectTreeClient(ctx, workspaceId, { caller: "rules" });
+  const client = await objectTreeClient(ctx, workspaceId, { caller: "rules", rulesOnly: true });
   if (client === null) return null;
   let answer: FilesAnswer;
   try {

@@ -20,20 +20,17 @@
  *    `serve` may also return `lists`, what its declared workspace indexes need beyond a property match
  *    (`workspaceStore/workspaceIndex.js`): `numbered({label, index, sheets}, sees, true)`, the notes holding an id of
  *    this workspace's, and `include: {<name>: (rows, sees) => {projects}}`, by the name a declaration includes.
- *
- *    And it may return `used()`: names for what of the app this workspace uses, none when it doesn't, answered as
- *    `{ask: "appUsed", app}` with those names and nothing else (`clearOn.js`). It reads and never writes. An app that has none is not served.
  */
 
 export function objectFacts(apps) {
   const asks = apps.flatMap((app) => app.asks);
   const ops = new Map(apps.flatMap((app) => Object.entries(app.ops ?? {}).map(([name, answer]) => [name, { app: app.id, answer }])));
-  const names = ["appUsed", ...asks, ...apps.flatMap((app) => Object.keys(app.ops ?? {}))];
+  const names = [...asks, ...apps.flatMap((app) => Object.keys(app.ops ?? {}))];
   const twice = names.find((name, at) => names.indexOf(name) !== at);
   if (twice !== undefined) throw new TypeError(`Two asks named ${twice}`);
   return Object.freeze({
-    asks: Object.freeze(["appUsed", ...asks]),
-    budgeted: Object.freeze(["appUsed", ...apps.flatMap((app) => app.budgeted ?? [])]),
+    asks: Object.freeze(asks),
+    budgeted: Object.freeze(apps.flatMap((app) => app.budgeted ?? [])),
     charge(fields) {
       for (const app of apps) {
         const found = app.charge?.(fields) ?? null;
@@ -65,19 +62,16 @@ export function objectFacts(apps) {
           const served = {};
           const lists = { include: {} };
           const names = new Map();
-          const uses = new Map();
           for (const [app, own] of started) {
-            const { lists: adds, used, ...answers } = own.serve(index);
+            const { lists: adds, ...answers } = own.serve(index);
             const missing = app.asks.find((name) => typeof answers[name] !== "function");
             if (missing !== undefined) throw new TypeError(`${app.id} answers no ${missing}`);
             Object.assign(served, answers);
             names.set(app.id, Object.keys(answers));
-            if (used) uses.set(app.id, used);
             if (adds?.numbered && lists.numbered) throw new TypeError("Two apps list notes by id");
             if (adds?.numbered) lists.numbered = adds.numbered;
             Object.assign(lists.include, adds?.include);
           }
-          served.appUsed = ({ app }) => (uses.has(app) ? { served: true, uses: uses.get(app)() } : { served: false });
           return { served, lists, answersOf: (id) => names.get(id) ?? [] };
         },
       };

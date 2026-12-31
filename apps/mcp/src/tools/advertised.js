@@ -6,7 +6,7 @@ import { withoutDisabledFields } from "../apps/tools.js";
  * FILE by toolArguments.test.mjs (see test/gatewaySource.mjs).
  */
 
-import { disabledToolNames } from "../plugins/enablement.js";
+import { disabledToolNames, listedOff } from "../plugins/enablement.js";
 import {
   PRIVATE_TIER_ONLY_TOOLS,
   STAFF_ONLY_TOOLS,
@@ -185,7 +185,7 @@ export async function toolsForSession(session, store, { shape = "v2", disabled =
     that suddenly speaks a quarter of the protocol.
   */
   // `disabled`, when passed, is this call's plugin switches already read (`grantedToolsFor` builds two shapes from one read).
-  const off = disabled instanceof Set ? disabled : await disabledToolNames(store);
+  const off = listedOff(disabled instanceof Set ? disabled : await disabledToolNames(store), session);
   const enabled = (off.size === 0 ? scoped : scoped.filter((tool) => !off.has(tool.name)).map(tool => withoutDisabledFields(tool, off))).filter(
     (tool) => tool.name !== "project_authority" || store?.env?.CONTEXT_AUTHORITY_PREVIEW === "on",
   ).filter(

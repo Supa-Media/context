@@ -61,8 +61,11 @@ What mail, bots and asks also use is in a file of its own, not in a Projects
 one: how an `area:` line is compared (`lists/areaKey`), due times (`dueWords`), short lines (`shortWords`), names in a line
 (`lineNames`), an ask's read allowance (`readLimit`), and whether a status word
 says finished (`lists/finishedStatus`). `appFolders.test.mjs` fails when a file of the
-object's reads one of Projects', or one of them comes back here. Three routes in
-`live/` that serve the Projects List still read `projects/object/` themselves.
+object's reads one of Projects', or one of them comes back here. Only
+`apps/bindings/` reaches into `projects/` at all. The routes in `live/` that
+serve the Projects List ask the object by name. With no Projects here it serves
+no such ask, so the List answers `not_object` and a folder page reads each
+sheet itself.
 
 ## How an app does work inside the workspace object
 

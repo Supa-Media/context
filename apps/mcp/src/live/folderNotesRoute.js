@@ -27,8 +27,7 @@ import { normalizePath } from "../notes/paths.js";
 import { loadPrivacyState } from "../privacy/state.js";
 import { objectReader } from "../store/objectLookup.js";
 import { PROPS_ASK_PATHS } from "../workspaceStore/facts.js";
-import { projectIdPrefix } from "../projects/projectPaths.js";
-import { projectIndexMode } from "../projects/object/projectIndex.js";
+import { workspaceIdPrefix } from "../lists/projectId.js";
 import { ONLY_ABOUTS, depthOf, withinDepth } from "../workspaceStore/manifest.js";
 import { isEncryptedNote } from "../encryption/format.js";
 import { FRONT_NOTES } from "../lists/grammar.js";
@@ -276,7 +275,7 @@ export async function handleFolderNotes(request, store, session, indexSwitch = u
         );
   const [sheets, texts] = await Promise.all([
     (async () => {
-      const held = indexed && sheetEntries.length > 0 ? await heldSheets(reader, sheetEntries, { folder, label: projectIdPrefix(store?.actor?.workspaceSlug ?? session?.workspaceSlug), index: projectIndexMode(indexSwitch) }) : NONE_HELD;
+      const held = indexed && sheetEntries.length > 0 ? await heldSheets(reader, sheetEntries, { folder, label: workspaceIdPrefix(store?.actor?.workspaceSlug ?? session?.workspaceSlug), index: indexSwitch }) : NONE_HELD;
       const read = await lifecycleSheets(store, sheetEntries.filter((entry) => !held.has(entry.path)));
       return [...read, ...[...held].map(([path, etag]) => ({ path, indexed: true, etag }))];
     })(),

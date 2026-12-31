@@ -11,6 +11,7 @@ import { appDb } from "../src/apps/objectDb.js";
 import { isResting, nextStepAfter, ownerWords, projectSteps, stalledStep } from "../src/projects/object/projectSteps.js";
 import { parseDue } from "../src/workspaceStore/dueWords.js";
 import { projectStallWatch, STALL_ESCALATE_MS } from "../src/projects/object/projectStalls.js";
+import { projectsOnHere } from "./helpers/projectsOn.mjs";
 import { appsOff } from "../src/workspaceStore/appsOff.js";
 import { botInbox } from "../src/workspaceStore/botInbox.js";
 
@@ -83,6 +84,7 @@ function world({ readers = ["@nora", "@kim"] } = {}) {
   const told = [];
   let clock = LAUNCH;
   const { sql } = durableSqlite();
+  projectsOnHere(sql);
   const rows = {
     byNoteId: (id) => (notes.has(id) ? { noteId: id, path: notes.get(id).path, at: notes.get(id).at } : null),
     byPath: () => null,
@@ -204,11 +206,11 @@ test("off and on again: an alert already sent still escalates", { skip }, () => 
   assert.deepEqual(told.map((each) => each.bot), ["ops-bot", "keeper"]);
 });
 
-test("an app nobody spoke of is on, and a list that is no list of names changes nothing", { skip }, () => {
+test("an app nobody spoke of is at its default, and a list that is no list of names changes nothing", { skip }, () => {
   const apps = appsOff(durableSqlite().sql);
-  assert.equal(apps.isOn("projects"), true);
+  assert.deepEqual([apps.isOn("projects"), apps.isOn("other")], [false, true]);
   for (const bad of [null, "projects", [1], ["Not A Name"], Array.from({ length: 101 }, () => "a")]) assert.equal(apps.told(bad), null);
-  assert.equal(apps.isOn("projects"), true);
+  assert.deepEqual([apps.isOn("projects"), apps.isOn("other")], [false, true]);
 });
 
 // Sabotage: keep `now()` for an app that was on all along → the first check fails; default to on in `isOn` → the second.

@@ -143,14 +143,6 @@ export const contextPluginsValidator = v.object({
   settingsError: v.union(v.string(), v.null()),
 });
 
-/** What `contextAppClear` found, for one workspace, and whether its object was told (`apps/mcp/src/apps/clearOn.js`). */
-export const contextAppClearedValidator = v.object({
-  kind: v.literal("contextAppCleared"),
-  outcome: v.union(v.literal("undecided"), v.literal("recorded"), v.literal("turnedOn"), v.literal("turnedOff"), v.literal("unreadable"), v.literal("unanswered")),
-  uses: v.union(v.array(v.string()), v.null()),
-  told: v.boolean(),
-});
-
 export const pluginManagedValidator = v.object({
   kind: v.literal("pluginManaged"),
   pluginId: v.string(),

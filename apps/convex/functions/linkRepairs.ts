@@ -23,6 +23,8 @@ import { anyPlaceMoved, placeAfter } from "./lib/placesFollow";
 import { expandFolder, queueFileLinks, REPAIR_PAIRS } from "./lib/nodes/folderLinks";
 
 export { REPAIR_PAIRS };
+/** How long an entry the object would not serve is tried again without spending an attempt. */
+const UNSERVED_WAIT_MS = 60 * 60 * 1000;
 /** Moves members' places follow in one go, past which the rest wait for their own entry's turn. */
 const PLACE_MOVES = 40;
 /** Names one ask of the object may carry (`apps/mcp/src/workspaceStore/namesTaken.js`). */
@@ -274,7 +276,10 @@ export const repairWorkspace = internalAction({
         // Counts only, never a path.
         console.log(JSON.stringify({ event: "linkRepairs.repaired", workspaceId, files: entry.pairs.length, notes: result.notes ?? 0, links: result.links ?? 0 }));
       } catch (error) {
-        await ctx.runMutation(internal.functions.linkRepairs.fail, { id: entry.id, error: codeOf(error) });
+        const code = codeOf(error);
+        // Refused while a change is on its way to the object: nothing was tried, so it is tried soon, for a while.
+        const behind = code === "NOT_SERVED" && Date.now() - entry.queuedAt < UNSERVED_WAIT_MS;
+        await ctx.runMutation(internal.functions.linkRepairs.fail, { id: entry.id, error: code, ...(behind ? { behind: true as const } : {}) });
         return null;
       }
     }

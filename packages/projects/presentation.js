@@ -8,6 +8,7 @@ export const projectsPresentation = {
   version: "0.2.0",
   actions: projectActions,
   ui: {
+    startsOff: true,
     description: "Lists, boards and lifecycles",
     offMeans: "Projects show as ordinary files. New ones get no ID or lifecycle, assistants can't create them, and stall alerts stop. Your notes, IDs and approvals stay.",
     tools: {

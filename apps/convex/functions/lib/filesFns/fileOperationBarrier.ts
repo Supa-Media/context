@@ -66,7 +66,7 @@ import { toConvexError } from "./operationErrors";
 import { afterMaintenance } from "./maintenanceFollowUps";
 import { consoleTexRouting } from "../texStore";
 import { markedIfNarrowing } from "../rowWatch/objectFirst";
-import { attachAppAsks, attachCopiedTexts } from "./attachCopiedTexts";
+import { attachCopiedTexts } from "./attachCopiedTexts";
 import { readerAudience } from "./readerAudience";
 import { withActorSaver } from "./actorSaver";
 
@@ -414,7 +414,13 @@ export async function runFileOperationHandler(
   // A row's tier set by the operation itself (a copy narrowed, a move's destination tightened) goes through `setAccess`.
   const opened = store;
   const underRules = async () => withPrivacyAuthority(opened as never, await storePrivacyAuthority(ctx, args.workspaceId, readerAudience(args))) as unknown as FileStore;
-  store = await underRules();
+  try {
+    store = await underRules();
+  } catch (error) {
+    // A sync pass records its own failure, or its connection stays taken until the claim lapses.
+    if (args.operation.kind !== "googleForwardSync") throw error;
+    return await failForwardSync(ctx, args.operation.connectionId, "NOT_SERVED", "This workspace is updating. The next sync will try again.");
+  }
   store = withActorSaver(store, args.actorUserId);
   // The forwarding ledger and the icons from Convex (`lib/smallData/attach.ts`): their bucket files are never read back.
   attachSmallData(ctx, args.workspaceId, meterPuts(store, meter));
@@ -490,7 +496,6 @@ export async function runFileOperationHandler(
   attachTreeListing(ctx, args.workspaceId, listing.store);
   await attachArrivalAccess(ctx, args, listing.store);
   attachCopiedTexts(ctx, args, listing.store, announcement.factsInObject);
-  attachAppAsks(ctx, args, listing.store, announcement.factsInObject);
   const followPlaces = attachPlacesFollower(ctx, args.workspaceId, listing.store);
   const sheetSaves = watchSheetSaves(listing.store as never, args.operation.kind); // reach the form wake (`../formWakeHandOver.ts`)
   // Where Tex's folder is before this runs: a move or trash may take it out of reach (see `routinePathsTouched`).
