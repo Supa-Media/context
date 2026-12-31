@@ -9,6 +9,7 @@
  * keeps its own failure, answered exactly as its sibling query's failure was (`failed`), so a billing lookup still
  * never costs somebody their notes and a failed managed-encryption read is still no binding.
  */
+import { convexMeaningRebuild } from "./lib/meaningFns/background";
 import { v, type Validator } from "convex/values";
 import { internalQuery } from "../_generated/server";
 import type { Id } from "../_generated/dataModel";
@@ -42,7 +43,7 @@ export async function bindingSiblingsFor(ctx: QueryCtx, workspaceId: Id<"workspa
           ok: true as const,
           value: (() => {
             const row = meaningRow.value;
-            if (row === null || !row.enabled || row.indexName === undefined) return null;
+            if (!convexMeaningRebuild() || row === null || !row.enabled || row.indexName === undefined) return null;
             if (row.status !== "backfilling" && row.status !== "ready") return null;
             return { indexName: row.indexName, state: row.status as "backfilling" | "ready" };
           })(),

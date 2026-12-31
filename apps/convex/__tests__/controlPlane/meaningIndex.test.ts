@@ -20,7 +20,7 @@
  *   `getStorageBinding` dropping the `meaningIndex` sibling     → "the gateway reads it out of the real response" fails
  */
 
-import { describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { Id } from "../../_generated/dataModel";
 import { FAKE_D1, TEST_GATEWAY_SECRET, gatewayPost, seedAppSecret, type TestConvex } from "../fixtures.helpers";
 import { ACCESS_A, bodyOf, twoConnectedTenants } from "./fixtures.helpers";
@@ -211,4 +211,18 @@ describe("/gateway/binding — the meaning index", () => {
     // Non-enumerable, like `searchIndex`: one `{...store}` must not carry the token.
     expect(JSON.stringify({ ...store })).not.toContain(FAKE_D1.apiToken);
   });
+});
+
+// Only the explicit legacy rebuild path can hand out a Vectorize target.
+beforeEach(() => { vi.stubEnv("CONVEX_VECTORIZE_REBUILD", "on"); });
+afterEach(() => { vi.unstubAllEnvs(); });
+
+test("normal bindings retain the owner preference without a stale Vectorize target", async () => {
+  vi.stubEnv("CONVEX_VECTORIZE_REBUILD", undefined);
+  const { t, aliceWs } = await twoConnectedTenants();
+  await configureD1(t);
+  await seedMeaningIndex(t, aliceWs, { status: "ready" });
+  const body = JSON.parse(await bindingText(t, aliceWs));
+  expect(body.meaningOn).toBe(true);
+  expect(body).not.toHaveProperty("meaningIndex");
 });

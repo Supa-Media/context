@@ -12,6 +12,7 @@
  * switch (`status`, `set`) is the only public surface; their off sticks.
  */
 
+import { convexMeaningRebuild } from "./lib/meaningFns/background";
 import { v } from "convex/values";
 import { internalQuery, query } from "../_generated/server";
 import { internalMutation, mutation } from "./lib/rowWatch/mutations";
@@ -60,7 +61,7 @@ export const writeTargetForWorkspace = internalQuery({
   ),
   handler: async (ctx, args) => {
     const row = await meaningRowFor(ctx, args.workspaceId);
-    if (row === null || !row.enabled || row.indexName === undefined) return null;
+    if (!convexMeaningRebuild() || row === null || !row.enabled || row.indexName === undefined) return null;
     if (row.status !== "backfilling" && row.status !== "ready") return null;
     return { indexName: row.indexName, generation: String(row.enabledAt), state: row.status };
   },
@@ -178,6 +179,7 @@ export const sweep = internalMutation({
   args: {},
   returns: v.object({ started: v.number() }),
   handler: async (ctx) => {
+    if (!convexMeaningRebuild()) return { started: 0 };
     const { started } = await sweepMeaningHandler(ctx);
     return { started: started + (await rolloutMeaningStep(ctx)) };
   },
