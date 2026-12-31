@@ -22,7 +22,10 @@ gateway's `/files/projects` read only that. A project that loses its `status:`
 still counts, and the List says "No status" on it so its owner fixes it;
 moving it to the archive is what takes it off the active List. Code:
 `isProjectId` in `apps/mcp/src/projects/projectPaths.js`, and
-`apps/mobile/features/console/files/folderPage/projects/projectIds.ts`.
+`apps/mobile/features/console/files/folderPage/projects/projectIds.ts`. Which
+note gets a number, and the pass over older projects, are the Projects app's:
+`packages/projects/numbering.js`. The counter, the reads and the writes are the
+gateway's, in `apps/mcp/src/projects/projectIds.js`.
 
 **Only the workspace's own labels count** (Bug Basher's review of context#474,
 2026-12-08). An id is the workspace's own when its label is the workspace's
