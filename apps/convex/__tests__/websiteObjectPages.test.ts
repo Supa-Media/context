@@ -9,9 +9,10 @@
  */
 
 import { afterEach, describe, expect, test, vi } from "vitest";
+import { internal } from "../_generated/api";
 import type { ActionCtx } from "../_generated/server";
 import { scanWebsiteRoutes } from "../functions/lib/websites/routes";
-import { formSiteStartFor, publishedNotes, visibleSiteNotes } from "../functions/lib/websites/siteNotes";
+import { formSiteStartFor, publishedNotes, siteNoteNow, visibleSiteNotes } from "../functions/lib/websites/siteNotes";
 import { noteStillPublishes } from "../functions/lib/websites/treeFacts";
 import { PUBLICATION_CLEARANCE } from "../functions/lib/websites/publication";
 import { objectHomeWorkspace, holdsAll } from "./objectHomeWorkspace.helpers";
@@ -173,6 +174,34 @@ describe("a site over notes that live in the workspace's object", () => {
     w.held.rows.put([{ id: "site-folder", path: "Work/site", kind: "folder", at: Date.now() + 1, role: "website" }] as never);
     await w.make("website/briefings.md", NEW);
     expect(await noteStillPublishes(w.ctx, w.workspaceId, "website/briefings.md", 10_000)).toBe(false);
+  });
+
+  // The words of a page, in one call: what the ordinary read says at the same clearance, or nothing.
+  test("a page's note read in one call is the note the ordinary read gives", async () => {
+    const w = await site();
+    await w.make("website/briefings.md", NEW);
+    const long = async () =>
+      (await w.ctx.runAction(internal.functions.files.runFileOperation, {
+        workspaceId: w.workspaceId,
+        ...PUBLICATION_CLEARANCE,
+        operation: { kind: "read", path: "website/briefings.md", forward: "never" },
+      })) as { text: string; etag: string; encrypted: boolean };
+    const [row] = (await publishedNotes(w.ctx, w.workspaceId, ["website/briefings.md"]))!;
+    const now = async (published = row!.etag!) => await siteNoteNow(w.ctx, w.workspaceId, "website/briefings.md", published);
+    expect(await now()).toEqual({ kind: "file", text: NEW, etag: row!.etag, encrypted: false });
+    // The ordinary read starts the note's editing history: the same words, and still the version Publish recorded.
+    const before = await long();
+    expect(before.text).toBe(NEW);
+    expect(await now()).toMatchObject({ text: NEW, etag: row!.etag });
+    expect(await now(before.etag)).toMatchObject({ text: NEW, etag: before.etag });
+    expect((await now("another version"))!.etag).not.toBe("another version");
+
+    w.rules([{ path: "website/briefings.md", visibility: "private" }]);
+    expect(await now()).toBeNull();
+    w.rules();
+    expect(await now()).not.toBeNull();
+    expect(await siteNoteNow(w.ctx, w.workspaceId, "website/none.md", "x")).toBeNull();
+    expect(await siteNoteNow(w.ctx, w.workspaceId, "1-projects/plan.md", "x")).toBeNull();
   });
 
   test("turning a site on for a form counts the notes beside it by the object", async () => {

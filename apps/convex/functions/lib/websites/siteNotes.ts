@@ -13,6 +13,7 @@ import type { Id } from "../../../_generated/dataModel";
 import type { ActionCtx } from "../../../_generated/server";
 import type { Clearance } from "../clearance";
 import { objectCarry } from "../filesFns/jobLens";
+import { isEncryptedNote } from "../noteEncryption";
 import { PROPS_AT_PATHS } from "../nodes/facts";
 import { mirrorRules } from "../nodes/log";
 import { mirrorOfHeld } from "../nodes/objectTreeStore";
@@ -121,13 +122,21 @@ export async function publishedNotes(
   }
 }
 
+type ObjectClient = NonNullable<ReturnType<typeof consoleWorkspaceClient>>;
+
 /**
- * One note as `publishedNotes` answers it, with every question asked at once: the router waits on this before it shows
- * a page nobody opened for a few minutes. The note is asked for under the site's usual folder before anybody has said
- * where that folder is; its answer counts only once the object said that is the folder and its rules let the
- * publication clearance see the note. `null` for anything else, which says nothing about the note: ask the long way.
+ * What the object says of one website note, with every question asked at once: a visitor waits on this. The note is
+ * asked for under the site's usual folder before anybody has said where that folder is; its answer counts only once the
+ * object said that is the folder and its rules let the publication clearance see the note. `null` for anything else,
+ * which says nothing about the note: ask the long way.
  */
-export async function publishedNoteNow(ctx: ActionCtx, workspaceId: Id<"workspaces">, path: string, timeoutMs: number): Promise<PublishedRow | null> {
+async function noteAtOnce<Answer>(
+  ctx: ActionCtx,
+  workspaceId: Id<"workspaces">,
+  path: string,
+  timeoutMs: number,
+  ask: (client: ObjectClient) => Promise<Answer>,
+): Promise<Answer | null> {
   try {
     const client = consoleWorkspaceClient(ctx, workspaceId, { caller: "website", timeoutMs });
     if (client === null || !namesWebsite(path)) return null;
@@ -135,17 +144,51 @@ export async function publishedNoteNow(ctx: ActionCtx, workspaceId: Id<"workspac
       onObject(ctx, workspaceId),
       objectCarry(ctx, workspaceId, [DEFAULT_WEBSITE_ROOT], client),
       storePrivacyAuthority(ctx, workspaceId),
-      client.factRows({ ask: "props", paths: [path] }) as Promise<PropsAnswer | undefined>,
+      ask(client),
     ]);
-    if (!inObject || root[0] !== DEFAULT_WEBSITE_ROOT || answer?.served !== true) return null;
+    if (!inObject || root[0] !== DEFAULT_WEBSITE_ROOT) return null;
     const { rules, overrides } = await mirrorRules(mirrorOfHeld(authority.rules));
-    if (!canSee(path, "team", rules, overrides, new Set())) return null;
-    const fact = answer.props?.find((row) => row.path === path);
-    if (fact === undefined) return null;
-    return { path, at: path, etag: fact.version, uploaded: null, current: true, sealed: fact.sealed, props: fact.props };
+    return canSee(path, "team", rules, overrides, new Set()) ? answer : null;
   } catch {
     return null;
   }
+}
+
+/** One note as `publishedNotes` answers it: its facts, never its words. */
+export async function publishedNoteNow(ctx: ActionCtx, workspaceId: Id<"workspaces">, path: string, timeoutMs: number): Promise<PublishedRow | null> {
+  const answer = await noteAtOnce(ctx, workspaceId, path, timeoutMs, async (client) => (await client.factRows({ ask: "props", paths: [path] })) as PropsAnswer | undefined);
+  const fact = answer?.served === true ? answer.props?.find((row) => row.path === path) : undefined;
+  if (fact === undefined) return null;
+  return { path, at: path, etag: fact.version, uploaded: null, current: true, sealed: fact.sealed, props: fact.props };
+}
+
+type HeldRead = {
+  served?: boolean;
+  error?: unknown;
+  markdown?: { etag: string; text: string };
+  collaboration?: { etag: string; text: string } | null;
+};
+
+/** How long a page waits for its note in one call before it is read the long way. */
+const NOTE_LIMIT_MS = 1_500;
+
+/**
+ * The live note of a page, as `runFileOperation`'s `read` answers it at the publication clearance, in the time of one
+ * call instead of eight in turn. `etag` is the version Publish recorded (`published`) when these are the bytes of it,
+ * under either name a version goes by. A save cut off between its two writes is left for the long way to finish.
+ */
+export async function siteNoteNow(
+  ctx: ActionCtx,
+  workspaceId: Id<"workspaces">,
+  path: string,
+  published: string,
+): Promise<{ kind: "file"; text: string; etag: string; encrypted: boolean } | null> {
+  const read = await noteAtOnce(ctx, workspaceId, path, NOTE_LIMIT_MS, async (client) => (await client.collab.read({ path, byPath: true, peek: true })) as HeldRead | undefined);
+  if (read?.served !== true || read.error !== undefined || read.markdown === undefined) return null;
+  const { markdown, collaboration } = read;
+  const current = collaboration ?? markdown;
+  const etag = markdown.etag === published && current.text === markdown.text ? published : current.etag;
+  return { kind: "file", text: current.text, etag, encrypted: isEncryptedNote(markdown.text) };
 }
 
 /** `nodeFacts.visibleNotes` for a workspace wherever its notes live; `null` where nobody can say. */

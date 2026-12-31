@@ -21,6 +21,10 @@ of text. The router now sends the page itself (`infra/router/src/finishedPage.ts
   rules and front matter flags, all from the workspace's object, still publish the page. It is only ever a yes: anything
   else, a slow answer included, is asked again through `/site/page`, which also records a restriction nobody reported.
   A document asks it only on a site with a design of its own, so a page with the default look waits for nothing.
+- **The page's note is read in one call too.** The ordinary read asks about eight things in turn, about 2 s of a first
+  visit after a Publish. `siteNoteNow` asks the workspace's object for the words, the rules and the site's folder at once,
+  and the page is judged from those words by the same code. When it says nothing, the ordinary read answers. The call
+  writes nothing: a save cut off halfway is left for the ordinary read, which finishes it and backs it up.
 - **An open page takes itself down.** One small script, allowed by its hash, asks for the site's revision every 30
   seconds while the page is looked at, when its tab is shown and when Back restores it, and loads the page again when it
   moved. No other script runs.
