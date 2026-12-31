@@ -90,8 +90,9 @@ describe("every state object is still a single object", () => {
     // appended after `taskToggle` so every index below is unchanged; 9 since
     // `wikiLinkKeys`, appended last for the same reason; 11 since Show
     // Markdown's atomic marks and Backspace filter (`symbols.ts`), appended after it; 12 since
-    // that filter can be asked where the hidden marks are (`hiddenMarksFrom`).
-    expect(first).toHaveLength(12);
+    // that filter can be asked where the hidden marks are (`hiddenMarksFrom`); 13 since a
+    // drawn table's offsets follow an edit above it (`movedGrids`), appended last.
+    expect(first).toHaveLength(13);
     expect(first[6]).toBe(caretInput);
     expect(first[8]).toBe(wikiLinkKeys);
     expect(first[0]).toBe(editorEngaged);

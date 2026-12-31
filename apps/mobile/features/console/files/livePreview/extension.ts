@@ -12,6 +12,8 @@
 
 import { RangeSet, StateField, type EditorState } from "@codemirror/state";
 import { Decoration, EditorView, type DecorationSet } from "@codemirror/view";
+import { commentUi } from "../comments/state";
+import { movedGrids } from "./gridDom";
 import { syntaxTree } from "@codemirror/language";
 import { imageSelection } from "../imageBlock";
 import { decorationsFor, isHiddenMark } from "./decorations";
@@ -149,8 +151,11 @@ export function livePreview() {
       // And Show Markdown, switched in Settings while a note is open (`symbols.ts`).
       const shownChanged =
         transaction.startState.field(markdownShown, false) !== transaction.state.field(markdownShown, false);
+      // And the comments: which thread is open and which words are being written on, both drawn inside a table's cells.
+      const commentsChanged = transaction.startState.field(commentUi, false) !== transaction.state.field(commentUi, false);
       if (
         !shownChanged &&
+        !commentsChanged &&
         !transaction.docChanged &&
         !transaction.selection &&
         !readOnlyChanged &&
@@ -217,6 +222,7 @@ export function livePreview() {
     */
     symbolAtoms((state) => state.field(decorations), isHiddenMark),
     hiddenMarksFrom((state) => state.field(decorations), isHiddenMark),
+    movedGrids,
     symbolDeletes((state) => hiddenRangesOf(state.field(decorations), state.doc.length, isHiddenMark)),
   ];
 }

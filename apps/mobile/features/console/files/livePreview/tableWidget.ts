@@ -39,11 +39,14 @@ import {
   paddingOf,
   paintCell,
   regionOf,
+  followNote,
+  remarkCell,
   spanOf,
 } from "./gridDom";
 import type { CellRun, TableGrid } from "./tableModel";
 import { showTableSource } from "./writingTable";
 import { engageEditor } from "./engagement";
+import { commentHighlights } from "../comments/state";
 import { csvViewAlign, proseColumns, tableAsCsv, tableRowCount } from "./tableCsvView";
 import { copyText } from "../csvEmbed/fenceWidget";
 import { icon } from "../csvEmbed/icons";
@@ -122,9 +125,13 @@ export class TableGridWidget extends WidgetType {
     down and rebuilt on every keystroke elsewhere in the note. When it does
     report itself new, `updateDOM` below keeps the element anyway, because the
     keystroke that changed the text is usually somebody typing *in* the grid.
+
+    Where the table is does not count: a grid that called itself new for
+    having moved could be handed another table's element, with somebody's
+    cursor in it. `movedGrids` keeps the element's offsets true instead.
   */
   eq(other: TableGridWidget): boolean {
-    return other.grid.source === this.grid.source && other.canEdit === this.canEdit && other.live === this.live && other.dialect === this.dialect;
+    return other.grid.source === this.grid.source && other.grid.comments === this.grid.comments && other.canEdit === this.canEdit && other.live === this.live && other.dialect === this.dialect;
   }
 
   toDOM(view: EditorView): HTMLElement {
@@ -207,7 +214,13 @@ export class TableGridWidget extends WidgetType {
     const active = dom.ownerDocument.activeElement;
     this.eachCell((row, column, runs) => {
       const cell = cellElement(dom, row, column);
-      if (cell === null || cell === active) return;
+      if (cell === null) return;
+      if (cell === active) {
+        // Its text is the person's while it is their typing that changed the note; what is commented on in it is not.
+        followNote(view, dom, cell, row, column);
+        remarkCell(cell, commentHighlights(view.state));
+        return;
+      }
       paintCell(cell, runs, this.align[column] ?? null, glyphOf(this.grid, row, column));
       this.labelCell(cell, row, column);
       this.markProse(cell, column);

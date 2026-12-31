@@ -16,7 +16,6 @@ import {
   planAddColumn,
   planAddRow,
   planAlignColumn,
-  planCellEdit,
   planDeleteColumn,
   planDeleteRow,
   planDeleteTable,
@@ -28,6 +27,8 @@ import {
   type ColumnAlign,
   type TableRegion,
 } from "../tableEdit";
+import type { CommentHighlight } from "../comments/state";
+import { cellSource, cellSourceHighlights, planCommentedCellEdit } from "./cellComments";
 import { readTable, type TableGrid } from "./tableModel";
 
 type Plan = TransactionSpec | null;
@@ -46,6 +47,8 @@ export interface GridDialect {
   regionAt(state: EditorState, from: number): TableRegion | null;
   /** What a focused cell shows: the characters it is edited as. */
   cellSource(state: EditorState, span: CellSpan): string;
+  /** The commented parts of that, where a comment is on words in a cell. */
+  cellHighlights?(state: EditorState, span: CellSpan): CommentHighlight[];
   planCellEdit(state: EditorState, span: CellSpan, typed: string): Plan;
   planAddRow(state: EditorState, region: TableRegion, after: number): Plan;
   planAddColumn(state: EditorState, region: TableRegion, after: number): Plan;
@@ -85,8 +88,9 @@ export const PIPE_DIALECT: GridDialect = {
     const table = tableNodeAt(state, from);
     return table === null ? null : { from: table.from, to: table.to };
   },
-  cellSource: (state, span) => state.doc.sliceString(span.from, span.to).trim(),
-  planCellEdit,
+  cellSource,
+  cellHighlights: cellSourceHighlights,
+  planCellEdit: planCommentedCellEdit,
   planAddRow,
   planAddColumn,
   planInsertRow,

@@ -172,9 +172,9 @@ function sheetStyles(colors: CommentPalette, font: string | undefined): string {
 .cm-cmt-float {
   position: absolute; z-index: 5;
   font-family: ${font}; font-size: ${typeScale.lede}px; font-weight: 600;
-  min-height: 40px; padding: 8px 16px;
+  min-height: 44px; padding: 8px 16px;
   border: none; border-radius: ${radii.card}px;
-  background: ${colors.text}; color: ${colors.surface};
+  background: ${colors.primaryFill}; color: ${colors.primaryLabel};
   box-shadow: 0 3px 10px rgba(0,0,0,0.2);
   cursor: pointer;
 }
