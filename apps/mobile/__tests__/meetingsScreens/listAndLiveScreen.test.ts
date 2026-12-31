@@ -4,7 +4,7 @@
 
 import { beforeEach, describe, expect, jest, test } from "@jest/globals";
 import { act, createElement } from "react";
-import { publishPreview } from "../../features/meetings/capture/preview";
+import { publishPreview } from "../../features/recordings/preview";
 
 /* -------------------------------------------------------------------------- */
 /*                                   mocks                                    */

@@ -17,6 +17,7 @@ import { appRead, appTool, registerApps } from "../src/apps/tools.js";
 import { workspaceClient } from "../src/workspaceStore/api.js";
 import { bundledApps } from "../src/apps/catalog.js";
 import { ENABLEMENT_KEY, setPluginEnabled } from "../src/plugins/enablement.js";
+import { projectsOnFile } from "./helpers/projectsOn.mjs";
 
 let inSwitched = null;
 let skip = false;
@@ -35,7 +36,7 @@ const session = (over = {}) => ({ actorClientId: "context_console", workspaceId:
 const post = (body) => new Request(`https://mcp.example.com/@acme${APP_ACTION_PATH}`, { method: "POST", body: typeof body === "string" ? body : JSON.stringify(body) });
 
 function world({ admitted = true } = {}) {
-  let settings;
+  let settings = projectsOnFile();
   const asked = [];
   const store = {
     capabilities: { conditionalWrite: true },
@@ -95,7 +96,7 @@ test("over the workspace's budget it answers that, and a workspace not on its ob
   const over = world({ admitted: false });
   assert.equal((await over.send(ask())).status, 429);
   assert.equal(over.asked.includes("list"), false);
-  const bucket = await handleAppAction(post(ask()), { get: async () => null }, session());
+  const bucket = await handleAppAction(post(ask()), { get: async () => ({ etag: "s", text: async () => projectsOnFile() }) }, session());
   assert.deepEqual(await bucket.json(), { known: false, steps: [] });
 });
 

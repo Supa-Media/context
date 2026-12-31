@@ -3,10 +3,10 @@ import { toBase64 } from "@context/recordings/browser";
 import { currentTypingEpoch } from "../../../offline/epoch";
 import type { TranscriptSegment } from "../../protocol";
 import type { RecorderError } from "../index";
-import { audioSpool, releaseChunk, spoolChanged, type SpooledChunk } from "../spool";
-import type { talkTimeline } from "../talkTimeline";
-import type { ChunkTranscriber } from "../transcriber";
-import { CHUNK_FAILED, NO_SPEECH } from "./messages";
+import { audioSpool, releaseChunk, spoolChanged, type SpooledChunk } from "../../../recordings/spool";
+import type { talkTimeline } from "../../../recordings/talkTimeline";
+import type { ChunkTranscriber } from "../../../recordings/transcriber";
+import { CHUNK_FAILED, NO_SPEECH } from "../../../recordings/messages";
 
 export function createWebSender(deps: {
   local: boolean;

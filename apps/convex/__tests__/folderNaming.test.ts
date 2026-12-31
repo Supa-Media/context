@@ -48,7 +48,8 @@
  */
 
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { api, internal } from "../_generated/api";
+import { api,
+} from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { PRIVACY_KEY } from "../functions/lib/privacy";
 // A workspace laid out before the numbers were dropped (2026-10-21): its folders keep them.
@@ -69,6 +70,7 @@ import {
 } from "./fixtures.helpers";
 import { renderPrivacyManifestForFolders } from "./seededRules.helpers";
 import { nodeAt as treeNodeAt } from "../functions/lib/nodes/paths";
+import { listFolderAs } from "./listing.helpers";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -181,7 +183,7 @@ async function grantsAt(f: Fixture, path: string): Promise<{ groupId?: string; r
 }
 
 async function listing(f: Fixture, who: Id<"users">, path: string): Promise<string[]> {
-  const result = await asUser(f.t, who).action(api.functions.files.listFiles, {
+  const result = await listFolderAs(asUser(f.t, who), {
     workspaceId: f.workspaceId,
     path,
   });

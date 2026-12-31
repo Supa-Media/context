@@ -118,8 +118,6 @@ export async function finishManagedStorageMigrationHandler(
   // (back) re-walks whatever the bucket now holds in a mode that reads both.
   if (directionOf(migration) === "to_managed") {
     await managedBucketBound(ctx, args.workspaceId);
-    // Now on managed storage, so moved onto its workspace object like any other (`functions/workspaceObjectsMove.ts`).
-    await ctx.scheduler.runAfter(0, internal.functions.workspaceObjectsMove.advance, { workspaceId: args.workspaceId });
   }
   const retainedUntil = Date.now() + MANAGED_RETENTION_AFTER_HANDOFF_MS;
   if (plan !== null && toCustomer) {

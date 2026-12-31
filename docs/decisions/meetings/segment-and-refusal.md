@@ -235,7 +235,7 @@ like-for-like terms it is three, because the desktop's four include one the
 phone has had all along: `applyMeetingEvent`'s `acceptsTranscript` check, which
 refuses transcript folded into a terminal session whatever sends it, is one of
 the four *A segment id names its own meeting* lists, and it is in
-`features/meetings/session.ts` — the phone's own reducer. So the phone has
+`packages/meetings/saving/projection.ts` — the phone's own reducer. So the phone has
 `acceptsTranscript`, `apply`'s identity check and `assertOwnTranscript`, and
 the desktop has those three plus `queueWrite`'s strip in the shell's outbox and
 the gateway's `assertSegmentsAddressed`.
@@ -281,7 +281,7 @@ unaddressed rows. Neither is worth what it costs:
   easily, so it buys nothing at all against the case it is aimed at.
 - Against the case that is *not* aimed at — an honest client whose transcriber
   stops deriving segment ids from the chunk id, which is a change somebody
-  could make in `capture/transcriber.ts` without ever thinking about meetings
+  could make in `recordings/transcriber.ts` without ever thinking about meetings
   — it would refuse to write real meetings that are nobody's but their own.
   That is a refusal in the one direction this contract says a guard on a
   transcript may not fail in: *refuse what is provably somebody else's, wave

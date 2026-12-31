@@ -15,18 +15,28 @@
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
-import { internalAction, internalQuery, type MutationCtx } from "../_generated/server";
+import { internalAction, internalQuery, type ActionCtx, type MutationCtx } from "../_generated/server";
 import { internalMutation } from "./lib/rowWatch/mutations";
 import { nodePaths } from "./lib/nodes/paths";
+import { consoleWorkspaceClient } from "./lib/workspaceObjects/door";
+import { anyPlaceMoved, placeAfter } from "./lib/placesFollow";
 import { expandFolder, queueFileLinks, REPAIR_PAIRS } from "./lib/nodes/folderLinks";
 
 export { REPAIR_PAIRS };
+/** How long an entry the object would not serve is tried again without spending an attempt. */
+const UNSERVED_WAIT_MS = 60 * 60 * 1000;
+/** Moves members' places follow in one go, past which the rest wait for their own entry's turn. */
+const PLACE_MOVES = 40;
+/** Names one ask of the object may carry (`apps/mcp/src/workspaceStore/namesTaken.js`). */
+const NAMES_PER_ASK = 100;
 /** Passes one entry gets before it is dropped. */
 export const REPAIR_ATTEMPTS = 5;
 /** A pass holds its workspace's queue this long; one that stopped is taken over after it. */
 export const REPAIR_LEASE_MS = 10 * 60 * 1000;
 /** How soon a pass whose workspace object had not heard everything yet is run again; it uses up no attempt. */
 export const BEHIND_MS = 30 * 1000;
+/** How long members' places wait for a later move this control plane has not heard of, before they are left at the old name. */
+const PLACES_WAIT_MS = 2 * 60 * 1000;
 /** Unsaved notes one entry remembers; past this the rest are left to forwarding. */
 export const REPAIR_NOTES = 1_000;
 /** Entries one pass works through before it hands on to the next. */
@@ -79,6 +89,25 @@ async function movedOnFrom(ctx: MutationCtx, entry: Doc<"linkRepairs">): Promise
   return ends.filter((to) => left.has(to));
 }
 
+/**
+ * The moves members' places are still to follow, this entry's and every later one's, in order: a place is judged where
+ * the last of them left it. None when this entry carries none, for an earlier pass took them,
+ * or when nobody has a place where any of them left from.
+ */
+async function placesToFollow(ctx: MutationCtx, entry: Doc<"linkRepairs">): Promise<{ moves: { from: string; to: string }[]; entries: Id<"linkRepairs">[] } | null> {
+  if (entry.places === undefined) return null;
+  const moves = [...entry.places];
+  const entries = [entry._id];
+  const later = ctx.db.query("linkRepairs").withIndex("by_workspace", (q) => q.eq("workspaceId", entry.workspaceId).gt("_creationTime", entry._creationTime));
+  for await (const { _id, places } of later) {
+    if (places === undefined) continue;
+    if (moves.length + places.length > PLACE_MOVES) break;
+    moves.push(...places);
+    entries.push(_id);
+  }
+  return (await anyPlaceMoved(ctx, entry.workspaceId, moves)) ? { moves, entries } : null;
+}
+
 const leased = (entry: Doc<"linkRepairs">, now: number) => entry.leaseAt !== undefined && now - entry.leaseAt < REPAIR_LEASE_MS;
 
 /** Queue the files a move carried, a page to an entry, and start a pass. A move of nothing queues nothing. */
@@ -97,7 +126,7 @@ export const enqueue = internalMutation({
  */
 export const claim = internalMutation({
   args: { workspaceId: v.id("workspaces"), now: v.number() },
-  returns: v.union(v.null(), v.object({ id: v.id("linkRepairs"), pairs: v.array(pair), only: v.optional(v.array(v.string())), inbound: v.optional(v.literal(true)), queued: v.optional(v.array(v.string())), movedOn: v.optional(v.array(v.string())), queuedAt: v.number() })),
+  returns: v.union(v.null(), v.object({ id: v.id("linkRepairs"), pairs: v.array(pair), only: v.optional(v.array(v.string())), inbound: v.optional(v.literal(true)), queued: v.optional(v.array(v.string())), movedOn: v.optional(v.array(v.string())), queuedAt: v.number(), places: v.optional(v.object({ moves: v.array(pair), entries: v.array(v.id("linkRepairs")) })) })),
   handler: async (ctx, { workspaceId, now }) => {
     const queue = await queueOf(ctx, workspaceId);
     if (queue.some((entry) => leased(entry, now))) return null;
@@ -116,11 +145,13 @@ export const claim = internalMutation({
       await ctx.db.patch(entry._id, { leaseAt: now, attempts: entry.attempts + 1 });
       const queued = entry.inbound === undefined ? undefined : await queuedPaths(ctx, workspaceId);
       const movedOn = await movedOnFrom(ctx, entry);
+      const places = await placesToFollow(ctx, entry);
       return {
         id: entry._id,
         pairs: entry.pairs,
         queuedAt: entry.createdAt,
         ...(movedOn.length === 0 ? {} : { movedOn }),
+        ...(places === null ? {} : { places }),
         ...(entry.only === undefined ? {} : { only: entry.only }),
         ...(entry.inbound === undefined ? {} : { inbound: entry.inbound }),
         ...(queued === undefined ? {} : { queued }),
@@ -161,6 +192,32 @@ function codeOf(error: unknown): string {
   return typeof code === "string" && /^[A-Z_]{1,40}$/.test(code) ? code : "REPAIR_FAILED";
 }
 
+/**
+ * Members' pins, opens and recents after moves made in the object, for whoever may see where each ended by its rules now.
+ * The rules are read before the names: a move this control plane has not heard of yet leaves its place empty, and a name
+ * nothing stands at is followed by nobody, for the rules no longer speak of what stood there. Such a move is waited for
+ * (`wait`): the answer is true, and nothing was followed. A miss leaves a place at the old name, not shown.
+ */
+async function followPlaces(ctx: ActionCtx, workspaceId: Id<"workspaces">, { moves, entries }: { moves: { from: string; to: string }[]; entries: Id<"linkRepairs">[] }, wait: boolean): Promise<boolean> {
+  type Held = { folders: { prefix: string; visibility: string }[]; notes: { path: string; visibility: string }[] };
+  const client = consoleWorkspaceClient(ctx, workspaceId, { caller: "followPlaces" });
+  if (client === null) return wait;
+  const { rules } = (await client.rules.get("member")) as { rules: Held | null };
+  if (rules === null) return wait;
+  const ends = [...new Set(moves.map(({ to }, at) => placeAfter(to, moves.slice(at + 1))))];
+  const standing: string[] = [];
+  for (let at = 0; at < ends.length; at += NAMES_PER_ASK) {
+    const names = (await client.rows.names({ paths: ends.slice(at, at + NAMES_PER_ASK), canWrite: true })) as { served: boolean; behind?: boolean; files?: string[]; folders?: string[] };
+    // No answer about the names is not an answer that nothing stands there.
+    if (names.served !== true || names.behind === true) throw new Error("the object did not answer");
+    standing.push(...(names.files ?? []), ...(names.folders ?? []));
+  }
+  const gone = ends.filter((path) => !standing.includes(path));
+  if (wait && gone.length > 0) return true;
+  await ctx.runMutation(internal.functions.places.followMoves, { workspaceId, moves, rules: { invalid: false, folders: rules.folders, notes: rules.notes }, gone, entries });
+  return false;
+}
+
 /** Work through a workspace's queue, an entry at a time, handing on to another pass when this one has done its share. */
 export const repairWorkspace = internalAction({
   args: { workspaceId: v.id("workspaces"), expire: v.optional(v.literal(true)) },
@@ -175,6 +232,17 @@ export const repairWorkspace = internalAction({
     for (let entries = 0; entries < ENTRIES_PER_PASS; entries += 1) {
       const entry = await ctx.runMutation(internal.functions.linkRepairs.claim, { workspaceId, now: Date.now() });
       if (entry === null) return null;
+      if (entry.places !== undefined) {
+        const wait = Date.now() - entry.queuedAt < PLACES_WAIT_MS;
+        const waits = await followPlaces(ctx, workspaceId, entry.places, wait).catch(() => {
+          console.warn(JSON.stringify({ event: "places.follow_failed", workspaceId }));
+          return wait;
+        });
+        if (waits) {
+          await ctx.runMutation(internal.functions.linkRepairs.fail, { id: entry.id, error: "OBJECT_AHEAD", behind: true });
+          return null;
+        }
+      }
       try {
         const result = (await ctx.runAction(internal.functions.files.runFileOperation, {
           workspaceId,
@@ -208,7 +276,10 @@ export const repairWorkspace = internalAction({
         // Counts only, never a path.
         console.log(JSON.stringify({ event: "linkRepairs.repaired", workspaceId, files: entry.pairs.length, notes: result.notes ?? 0, links: result.links ?? 0 }));
       } catch (error) {
-        await ctx.runMutation(internal.functions.linkRepairs.fail, { id: entry.id, error: codeOf(error) });
+        const code = codeOf(error);
+        // Refused while a change is on its way to the object: nothing was tried, so it is tried soon, for a while.
+        const behind = code === "NOT_SERVED" && Date.now() - entry.queuedAt < UNSERVED_WAIT_MS;
+        await ctx.runMutation(internal.functions.linkRepairs.fail, { id: entry.id, error: code, ...(behind ? { behind: true as const } : {}) });
         return null;
       }
     }

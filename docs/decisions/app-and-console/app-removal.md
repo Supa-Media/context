@@ -14,8 +14,9 @@ date the gateway, the console and the SDK itself all failed to build without
   does leaving a file on the list after it stops needing the app.
 - **The check really takes the app away.** `scripts/sdkAppRemoval.test.mjs`
   loads the SDK and bundles the gateway with the package missing. Whatever
-  breaks in the gateway must be on the list or register the app, so with an
-  empty list only the registration files need it. It runs in
+  breaks in the gateway must be on the list or register the app. Projects is
+  taken out whole, its folder in the gateway and its registrations included, and
+  nothing at all may still need it. It runs in
   `pnpm check` with the other SDK tests, and again on main after each merge,
   because two changes that each pass can break it together.
 
@@ -56,15 +57,17 @@ date the gateway, the console and the SDK itself all failed to build without
   escalates.
 - **An app may start off** (2026-12-31). `startsOff: true` in its presentation
   means off until a workspace's owner turns it on; its tools come on with it.
-  Settings that can't be read still mean on.
-- **Before an app that people use starts off, their choice is recorded.**
-  `scripts/keep-app-on.mjs` (the workflow "Keep Projects on where it is used")
-  asks each workspace's object whether it uses the app and gets a yes or no, no
-  paths and no text. For Projects that is a number ever handed out, or a project
-  in a projects folder. A yes, or no answer at all, is recorded as on. A choice
-  somebody made and a file that can't be read are left alone. It only counts
-  unless told to record. Run it just before the release that starts the app off,
-  and once after, for a workspace that began using the app in between.
+  Settings that can't be read still mean on. A connection that reaches several
+  workspaces still lists the tools of an app nobody chose in its own, since the
+  app may be on in another; the workspace a call names decides. **Projects starts off** (Dev2,
+  2026-12-31: "turn projects off by default please").
+- **Having the folder is not using the app** (Dev2, 2026-12-31: "24/111
+  workspaces don't use the projects app, they use the project folder", and
+  "im pretty sure supa is the only real workspace to keep the app on"). A
+  projects folder and the numbers its projects were given come from the app
+  having been on. So "on" was recorded before the change in @supa alone, and
+  every other workspace starts off. Before another app that people use starts
+  off, record "on" where its features are used, not where its folder exists.
 - **An app imports only the SDK and shared helpers.** Never another app, the
   server or the console: an app that needs another asks through the SDK, and
   still works when the other is not installed. The same test checks every app
@@ -77,10 +80,31 @@ date the gateway, the console and the SDK itself all failed to build without
   takes minutes, so a pull request gets the quick half: the import list in
   `sdkAppRemoval.test.mjs`, and `withoutApps.test.ts`, which draws both folders
   on the plain files.
+- **The gateway is built with it really gone too** (2026-12-31). The app's folder
+  there, `apps/mcp/src/projects/`, is its adapter: it wires the package to the
+  gateway and goes with it. So its files left the shrinking list, and what the
+  folder takes from the gateway is a list of its own in `appFolders.test.mjs`,
+  which only shrinks (51 files on this date). The adapter is not a second home:
+  a rule Projects decides belongs in the package, and the ones still in the
+  folder move there. The script leaves each file in `apps/bindings/` as
+  `export * from "../noApps.js"`, and the same workflow bundles that gateway and
+  runs ordinary tests on it.
+- **One workspace's data goes through removal and back.**
+  `apps/mcp/test/withoutProjects.test.mjs` uses Projects, puts a gateway without
+  it over the same stored data, works there, and puts Projects back. Nothing is
+  lost, the counter goes on, and no request asks for what isn't there: the List
+  answers 409 `not_object`, its index 404 `unknown_index`. Unlike turning it off,
+  nothing records when the app was gone. A bot's queue may meanwhile drop a step
+  that waited on it, as it drops any old ask, so a gateway without the app marks
+  that it ran, and Projects then reads every lifecycle again once
+  (`noteIndex.js` `returned`). An ask to a person that they or its age closed
+  meanwhile stays closed, and a project given to somebody else meanwhile tells
+  them on its next save. A project copied meanwhile is named to
+  the owner beside the one it was copied from, and neither changes.
 - **Without the app, a registration file becomes its plain version.** Each names
   what the console calls (`folderViews`, `folderReads`) and not the app, so
-  `bundledApps.ts` can be `noApps.ts` and `bundledScreens.ts` can be
-  `noScreens.ts`, and no page has to ask whether there is an app. A folder is
+  what is left of `bundledApps.ts` and `bundledScreens.ts` once the app's lines
+  go can come from `noApps.ts` and `noScreens.ts`, and no page has to ask whether there is an app. A folder is
   then its ordinary files. To build your own console without Projects, run that
   script. The app builds, but its jest and lint do not run there: their settings
   and about fifteen style tests still list the package's folder.
@@ -89,7 +113,8 @@ date the gateway, the console and the SDK itself all failed to build without
   `apps/mobile/features/console/plugins/bundledApps.ts`, with the packages
   declared in `apps/mobile/package.json`. The list's screens are beside it in
   `bundledScreens.ts`: the console reads the list when it opens, and one file
-  would load every app's screens then. Those files are not on the shrinking
+  would load every app's screens then. What an app draws over every page is in
+  `bundledEverywhere.ts` (plain version: `noEverywhere.ts`). Those files are not on the shrinking
   list, because registering an app is their job. They hold wiring and no rules
   of any app.
 - **The console needs Projects nowhere else** (2026-12-30). Its screens moved
@@ -112,8 +137,9 @@ are kept apart by `apps/mcp/test/appFolders.test.mjs`
 ([gateway-app-folders](./gateway-app-folders.md)).
 
 What it does not cover: Projects code that sits in shared folders without
-importing the package (tables, the gateway's `projects` folder), the gateway,
-which still needs the files on the list, and the phone bundle, which is built
+importing the package (tables, the names of Projects' calls in the workspace
+object's client), what its adapter still reaches inside the gateway, the
+gateway's own tests about Projects, which stay behind and fail, and the phone bundle, which is built
 from the same files as the web one but not exported without the app. Nor
 does it stop an import that reaches past an app's entry file into its private
 ones. An empty list is needed for independence and is not proof of it.
@@ -136,7 +162,7 @@ project's ID, its lifecycle's history and the index up to date.
 
 `apps/mcp/test/projectsInstallLife.test.mjs` uses an install, turns it off,
 creates, edits, copies, moves and deletes projects, and turns it on again,
-through the Worker. It starts from a workspace with no saved record and from
+through the Worker. It starts from a workspace where nobody has chosen, which is off, and from
 every record in `scripts/sdk-app-releases.json`, so the oldest always skips the
 most versions. Every word, ID and permission that was there has to stand, each
 number has to be held once, and the list and the alerts have to match the notes.

@@ -34,6 +34,7 @@ import {
 import { vi } from "vitest";
 import { bodyAtPath, noteBodies } from "./keyedNotes.helpers";
 import { renderPrivacyManifest } from "../seededRules.helpers";
+import { readNoteAs } from "../readNoteAs.helpers";
 
 /**
  * A free context on a bucket we run, holding exactly `notes` notes: the two
@@ -120,7 +121,7 @@ describe("the console at the free tier's note cap", { timeout: 180_000 }, () => 
     const f = await freeContext(FREE_MANAGED_NOTE_CAP);
     try {
       const owner = asUser(f.t, f.owner);
-      const read = await owner.action(api.functions.files.readNote, {
+      const read = await readNoteAs(owner, {
         workspaceId: f.workspaceId,
         path: "1-projects/note-0002.md",
       });

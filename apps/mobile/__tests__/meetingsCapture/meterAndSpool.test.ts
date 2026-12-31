@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
 import { MAX_INFLIGHT_CHUNKS, SEGMENT_MS, chunkIdFor } from "@context/recordings/chunks";
 import { installPhoneSpool } from "./fixtures";
-import { memorySpool } from "../../features/meetings/capture/spool";
-import { setCaptureOffline } from "../../features/meetings/capture/connectivity";
+import { memorySpool } from "../../features/recordings/spool";
+import { setCaptureOffline } from "../../features/recordings/connectivity";
 import { setCurrentAccount } from "../../features/offline/account";
 import {
   OTHER_MEETING_ID,
@@ -47,7 +47,7 @@ const native =
   half, which is that a leaf drawing a meter hears it.
 */
 const { METER_FLOOR_DB, onRecorderLevel } =
-  require("../../features/meetings/capture/level") as typeof import("../../features/meetings/capture/level");
+  require("../../features/recordings/level") as typeof import("../../features/recordings/level");
 /* eslint-enable @typescript-eslint/no-require-imports */
 const { CAPTURE_MESSAGES, audioRecorder } = native;
 setAudioRecorderFactory(audioRecorder);

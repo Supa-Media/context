@@ -440,7 +440,8 @@ export function withIdLayout(store, { lookup, lookupRead, wrote, adopt, removed,
       expected === undefined ? options : { ...options, onlyIf: { ...options.onlyIf, etagMatches: expected } };
     const result = await store.put(entry.key, body, keyOptions);
     if (!written(result)) return result;
-    const size = sizeOf(body);
+    // Report the landed size after a beforePut rewrite, else the logical note size (R2 may return a sealed size).
+    const size = result.replaced === true && typeof result.size === "number" ? result.size : sizeOf(body);
     await report({ path, key: entry.key, etag: result.etag, ...(size === undefined ? {} : { size }), at: now(), keyed: true });
     return Object.assign(result, { noteId: entry.noteId });
   };
@@ -466,7 +467,8 @@ export function withIdLayout(store, { lookup, lookupRead, wrote, adopt, removed,
       const contentType = options?.httpMetadata?.contentType;
       answer = await store.createInObject({ path, noteId, key, text: body, tier, at: now(), ...(typeof contentType === "string" ? { contentType } : {}) });
     } catch (error) {
-      if (error?.code === "MAIL_READ_ONLY") throw error; // A memo this writer may not make (`workspaceStore/memoCheck.js`).
+      // A memo or another person's delegate seat this writer may not make (`workspaceStore/memoCheck.js`, `seatCheck.js`).
+      if (error?.code === "MAIL_READ_ONLY" || error?.code === "SEAT_READ_ONLY") throw error;
       return null;
     }
     if (answer === null || answer === undefined || typeof answer.etag !== "string" || answer.etag === "") return null;
@@ -495,7 +497,7 @@ export function withIdLayout(store, { lookup, lookupRead, wrote, adopt, removed,
     // The key is a fresh id, so a refusal here means somebody else's object is already at it.
     if (result === null) throw new NoteCreateRaced(await etagAtKey(key));
     if (!written(result)) return result;
-    const size = sizeOf(body);
+    const size = result.replaced === true && typeof result.size === "number" ? result.size : sizeOf(body);
     let answer;
     try {
       answer = await adopt({ path, noteId, key, etag: result.etag, ...(size === undefined ? {} : { size }), at: now(), ...tier });
@@ -527,7 +529,7 @@ export function withIdLayout(store, { lookup, lookupRead, wrote, adopt, removed,
     try {
       answer = await store.createInObject({ path, noteId, key, text: body, tier, at: now(), checks: true });
     } catch (error) {
-      throw error?.code === "MAIL_READ_ONLY" ? error : new CheckedCreateDeclined();
+      throw error?.code === "MAIL_READ_ONLY" || error?.code === "SEAT_READ_ONLY" ? error : new CheckedCreateDeclined();
     }
     if (answer?.served === true && answer.adopted === true && typeof answer.etag === "string" && answer.etag !== "") {
       return { key, noteId, etag: answer.etag, ...(Number.isFinite(answer.size) ? { size: answer.size } : {}), ...(Number.isFinite(answer.took) ? { took: answer.took } : {}), ...(Number.isFinite(answer.commit) ? { commit: answer.commit } : {}) };

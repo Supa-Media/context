@@ -10,13 +10,18 @@ export const SCHEMA = [
 ];
 /** The unblock note's columns on `ws_lifecycle_asks`, added to a table made before them. */
 const NOTE_COLUMNS = ["owner TEXT NOT NULL DEFAULT ''", "state TEXT NOT NULL DEFAULT ''", "done_when TEXT NOT NULL DEFAULT ''", "prompt TEXT NOT NULL DEFAULT ''", "step_assigned INTEGER NOT NULL DEFAULT 0", "expects TEXT"];
-export function addNoteColumns(sql) {
-  const have = new Set(all(sql.exec("PRAGMA table_info(ws_lifecycle_asks)")).map((column) => column.name));
+export function addNoteColumns(db) {
+  const have = new Set(all(db.exec("PRAGMA table_info(ws_lifecycle_asks)")).map((column) => column.name));
   for (const column of NOTE_COLUMNS) {
-    if (!have.has(column.split(" ")[0])) sql.exec(`ALTER TABLE ws_lifecycle_asks ADD COLUMN ${column}`);
+    if (!have.has(column.split(" ")[0])) db.exec(`ALTER TABLE ws_lifecycle_asks ADD COLUMN ${column}`);
   }
   // The rules a sheet was last read under ("pinned" or ""): a sheet read under the other is read again by the sweep,
   // so turning the flag on or off reaches every sheet without waiting for its next save.
-  const files = new Set(all(sql.exec("PRAGMA table_info(ws_lifecycle_files)")).map((column) => column.name));
-  if (!files.has("mode")) sql.exec("ALTER TABLE ws_lifecycle_files ADD COLUMN mode TEXT NOT NULL DEFAULT ''");
+  const files = new Set(all(db.exec("PRAGMA table_info(ws_lifecycle_files)")).map((column) => column.name));
+  if (!files.has("mode")) db.exec("ALTER TABLE ws_lifecycle_files ADD COLUMN mode TEXT NOT NULL DEFAULT ''");
 }
+
+/** When each project's page was last saved here (`projectStalls.js` writes it; its row in `projectIndex.js` reads it). */
+export const PROJECT_SAVES = "CREATE TABLE IF NOT EXISTS ws_project_saves (note_id TEXT PRIMARY KEY, at INTEGER NOT NULL)";
+/** Open lifecycle steps by their sheet's path (`lifecycleAsks.js`), as a project's row and a check-in look them up. */
+export const ASKS_BY_SHEET = "CREATE INDEX IF NOT EXISTS ws_lifecycle_asks_path ON ws_lifecycle_asks (path)";

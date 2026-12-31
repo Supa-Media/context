@@ -1,5 +1,5 @@
 /**
- * `authorizeFileAccess` and `listFolder` read fewer rows and answer exactly as before (Convex overage cut, PR 1c
+ * `authorizeFileAccess` reads fewer rows and answers exactly as before (Convex overage cut, PR 1c
  * part 1; the Dec 2 usage read put `files.authorizeFileAccess` at 9.00 GB and `nodesListing.listFolder` at 9.18 GB
  * of database I/O in one cycle).
  *
@@ -12,8 +12,6 @@
  *  - `grantedNamesFor` takes the membership row its caller just read rather than reading it again, gathers only the
  *    handles (not the addresses and numbers it dropped), and proves the caller's addresses only when a row grants an
  *    address.
- *  - `listFolder` checks the role, then whether the tree serves, then reads the names: an unserved listing reads no
- *    names. A stranger is still refused whether or not the tree serves.
  *  - The workspace's `nodeTrees` row is read once per query (`treeRowOf`), not once per row lookup.
  *
  * Every value is fake. This repository is public.
@@ -25,14 +23,12 @@
  *  1. `resolveFileRole` skips `requireWorkspaceAccess` for `minimum: "member"` (answers `member` to anyone). →
  *     "every role answers as before" fails (the stranger and the removed member are let in).
  *  2. `namesFor` answers `[]` for a member let in by their membership (names dropped for a caller that needs them). →
- *     "every role answers as before" and "a listing answers as before" fail (Kola's address and group grants vanish).
+ *     "every role answers as before" fails (Kola's address and group grants vanish).
  *  3. `grantedNamesFor` trusts a handed-in membership without checking whose it is. → "a membership of another
  *     workspace grants nothing" fails.
  *  4. `grantedNamesFor` never proves addresses (`emails` always `[]`). → "every role answers as before" fails.
  *  5. `blendedSearch` switched back to `authorizeFileAccess` → "role-only callers ask the narrow query" fails.
  *  6. `resolveFileRole` skips the pin check. → "a pin reader ... answer as before" fails (Tess is refused).
- *  7. `treeRowOf` reads afresh in a query too. → "a listing reads the tree's row once" fails (one listing read it
- *     fourteen times before this change).
  */
 
 import { describe, expect, test } from "vitest";
@@ -40,23 +36,21 @@ import { ConvexError } from "convex/values";
 import { PINNED_CONTEXT_ROLE } from "@context/shared";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { api, internal } from "../../_generated/api";
+import { internal } from "../../_generated/api";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
-import { clearanceOf } from "../../functions/lib/clearance";
-import { namesFor, personalNameFor, resolveFileAccess, resolveFileRole, scopeForRole } from "../../functions/lib/filesFns/access";
+import { personalNameFor, resolveFileAccess, resolveFileRole, scopeForRole } from "../../functions/lib/filesFns/access";
 import { memberMayWrite, type MemberWrite } from "../../functions/lib/filesFns/memberWrite";
 import { grantedNamesFor } from "../../functions/lib/grantedNames";
 import { identifiersForUser, resolveAddressedUser } from "../../functions/lib/identities";
 import { accessRowsOf } from "../../functions/lib/nodes/accessRows";
-import { listFolderFromNodes, treeServesNow } from "../../functions/lib/nodes/listing";
 import { nodeAt } from "../../functions/lib/nodes/paths";
 import { accessNamesFor } from "../../functions/lib/nodes/rowAccess";
 import { setAccessRow, type GranteeInput } from "../../functions/lib/nodes/setAccess";
 import { pinReaderNames } from "../../functions/lib/pinnedReaders";
 import { ownedConfirmedEmailsOf } from "../../functions/lib/signInEmails";
 import { requireWorkspaceAccess, requireWorkspaceRole } from "../../functions/lib/workspaceAuth";
-import { addMember, asUser, createUser, createWorkspace, seedTreeRows, setupTest, type TestConvex } from "../fixtures.helpers";
+import { addMember, createUser, createWorkspace, seedTreeRows, setupTest, type TestConvex } from "../fixtures.helpers";
 import { countingReader, total } from "../nodes/readCounter.helpers";
 import { migrate, pinnedWorld } from "../pinnedReaders.helpers";
 
@@ -126,23 +120,6 @@ async function previousResolveFileAccess(ctx: QueryCtx, args: Args) {
     grantedNames: await previousGrantedNamesFor(ctx, args.workspaceId, args.actorUserId),
     actorName: args.minimum === "member" ? null : await personalNameFor(ctx, args.actorUserId),
   };
-}
-
-async function previousListFolder(ctx: QueryCtx, actorUserId: Id<"users">, workspaceId: Id<"workspaces">, path: string) {
-  const { scope, grantedNames } = await previousResolveFileAccess(ctx, { actorUserId, workspaceId, minimum: "member" });
-  if (!(await treeServesNow(ctx.db, workspaceId))) return null;
-  const listing = await listFolderFromNodes(ctx, workspaceId, path, clearanceOf(scope, grantedNames));
-  return { kind: "listing" as const, ...listing };
-}
-
-/** The listing as `nodesListing.listFolder` now answers it, body for body. */
-async function currentListFolder(ctx: QueryCtx, actorUserId: Id<"users">, workspaceId: Id<"workspaces">, path: string) {
-  const access = { actorUserId, workspaceId, minimum: "member" as const };
-  const { scope, admission } = await resolveFileRole(ctx, access);
-  if (!(await treeServesNow(ctx.db, workspaceId))) return null;
-  const grantedNames = await namesFor(ctx, access, admission);
-  const listing = await listFolderFromNodes(ctx, workspaceId, path, clearanceOf(scope, grantedNames));
-  return { kind: "listing" as const, ...listing };
 }
 
 /* ------------------------------------------- the world ------------------------------------------- */
@@ -353,40 +330,6 @@ describe("authorizeFileAccess answers as before", () => {
   });
 });
 
-describe("listFolder answers as before", () => {
-  test("a listing answers as before for every reader, and a stranger and a removed member are refused", async () => {
-    const w = await world();
-    for (const actorUserId of [w.owner, w.editor, w.kola, w.bob, w.eve, w.dan, w.stranger]) {
-      for (const path of ["", "1-projects", "2-areas"]) {
-        const before = await w.t.run(async (ctx) => await outcome(() => previousListFolder(ctx, actorUserId, w.ws, path)));
-        const now = await outcome(() => asUser(w.t, actorUserId).query(api.functions.nodesListing.listFolder, { workspaceId: w.ws, path }));
-        expect(now, path).toEqual(before);
-      }
-    }
-    const kola = await asUser(w.t, w.kola).query(api.functions.nodesListing.listFolder, { workspaceId: w.ws, path: "1-projects" });
-    expect(kola?.entries.map((entry) => entry.path).sort()).toEqual([OPEN, PLAN]);
-    const bob = await asUser(w.t, w.bob).query(api.functions.nodesListing.listFolder, { workspaceId: w.ws, path: "1-projects" });
-    expect(bob?.entries.map((entry) => entry.path)).toEqual([OPEN]);
-  });
-
-  test("while the tree does not serve: a member gets null without reading names, a stranger is still refused", async () => {
-    const w = await world();
-    await w.t.run(async (ctx) => {
-      const tree = await ctx.db.query("nodeTrees").withIndex("by_workspace", (q) => q.eq("workspaceId", w.ws)).unique();
-      await ctx.db.patch(tree!._id, { status: "filling" });
-    });
-    expect(await asUser(w.t, w.kola).query(api.functions.nodesListing.listFolder, { workspaceId: w.ws, path: "" })).toBeNull();
-    await expect(asUser(w.t, w.stranger).query(api.functions.nodesListing.listFolder, { workspaceId: w.ws, path: "" })).rejects.toThrow();
-    const reads = await w.t.run(async (ctx) => {
-      const { db, reads } = countingReader(ctx.db);
-      expect(await currentListFolder({ ...ctx, db } as QueryCtx, w.kola, w.ws, "")).toBeNull();
-      return reads;
-    });
-    expect(reads.calls.nodeAccessState ?? 0).toBe(0);
-    expect(reads.calls.workspaceGroupMembers ?? 0).toBe(0);
-  });
-});
-
 describe("fewer reads", () => {
   /** A bigger workspace: many rows with a setting, so the access state is the size it is in a real one. */
   async function bigWorld() {
@@ -438,18 +381,6 @@ describe("fewer reads", () => {
     const none = await count(w, (ctx) => resolveFileAccess(ctx, { actorUserId: w.kola, workspaceId: w.ws, minimum: "member" }));
     expect(none.calls.signInEmails ?? 0).toBe(0);
   });
-
-  test("a listing reads the tree's row once and fewer bytes than before", async () => {
-    const w = await bigWorld();
-    for (const actorUserId of [w.owner, w.kola]) {
-      for (const path of ["", "1-projects", "3-resources"]) {
-        const before = await count(w, (ctx) => previousListFolder(ctx, actorUserId, w.ws, path));
-        const now = await count(w, (ctx) => currentListFolder(ctx, actorUserId, w.ws, path));
-        expect(now.calls.nodeTrees ?? 0, path).toBeLessThanOrEqual(1);
-        expect(now.bytes, path).toBeLessThan(before.bytes);
-      }
-    }
-  });
 });
 
 describe("callers", () => {
@@ -467,19 +398,16 @@ describe("callers", () => {
       "lib/filesFns/storageLayout.ts": 1,
       "lib/websites/publish.ts": 1,
       "lib/filesFns/visibility.ts": 2,
-      "lib/filesFns/search.ts": 1,
     };
     for (const [path, calls] of Object.entries(narrow)) {
       expect(read(path).split("internal.functions.files.authorizeFileRole").length - 1, path).toBe(calls);
     }
-    // In blended search the per-context tier is the only thing read, and it is read through the narrow query.
-    expect(read("lib/filesFns/search.ts")).toMatch(/const \{ scope: tier \} = await ctx\.runQuery\(\s*internal\.functions\.files\.authorizeFileRole/);
   });
 
   test("no caller of the narrow query reads a name off it", () => {
     const files = [
       "obsidianPlugins.ts", "texLedgerExport.ts", "oldCopies.ts", "messagesExport.ts", "emoji.ts", "shares.ts",
-      "lib/filesFns/storageLayout.ts", "lib/websites/publish.ts", "lib/filesFns/visibility.ts", "lib/filesFns/search.ts",
+      "lib/filesFns/storageLayout.ts", "lib/websites/publish.ts", "lib/filesFns/visibility.ts",
     ];
     for (const path of files) {
       const source = read(path);

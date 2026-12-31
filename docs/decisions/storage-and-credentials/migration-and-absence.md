@@ -205,19 +205,32 @@ that any bucket can survive. Here asking is a probe that writes, reads and
 deletes under `.context/` — real work against somebody's endpoint — so the
 gateway is not the place to do it, and an `undefined` it cannot resolve must
 stay a refusal. `sweepUnprobedCapabilities` answers the question where a
-credential is already open: hourly, bounded, `connected` rows only, carrying no
+credential is already open: bounded, `connected` rows only, carrying no
 `structure` so it cannot scaffold, and audited with no actor because a probe
 the customer did not ask for still belongs in the trail of a bucket they own.
 
-**Adding a capability is adding a backfill, and the predicate is what makes
-that automatic.** The sweep matches on *any* known capability field being
-absent, never on `conditionalDelete` by name, so the next field reaches
-existing rows without anybody remembering this section. Its scan is indexless
-— absence is not a thing an index answers — which is affordable at one row per
-workspace with storage and stops being affordable past roughly ten thousand of
-them, where a Convex transaction can no longer read the table and the job
-becomes an hourly error. That is the loud direction, and the remedy is an
-indexed `capabilitiesProbedVersion` rather than a larger batch.
+**The hourly scan ran until 2026-12-31, then was retired.** It ran hourly in
+production from the day the fields were added and targeted every `connected`
+row missing a capability field; the rows it reached were repaired, and no
+production rows were read to confirm none remain. Every production writer
+records all four fields: `applyBinding` is the only insert and writes
+`initialCapabilities()`, `recordVerification` writes the full object from
+every probe, and `migrationFinish` patches all four from the cutover probe.
+No current code path creates a `connected` row with a missing field; a
+residual row stays fail-closed until the manual backfill is run. The
+indexless scan spent a Convex timer reading `storageBindings` in full for
+nothing, and the schedule was removed. `sweepUnprobedCapabilities` remains
+registered, unscheduled, for a manual backfill.
+
+**Adding a capability is adding a backfill, and the predicate is what makes it
+explicit.** The mutation matches on *any* known capability field being absent,
+never on `conditionalDelete` by name; since it is no longer scheduled, adding a
+field means adding it to the predicate and running the mutation by hand. Its
+scan is indexless — absence is not a thing an index answers — which is
+affordable at one row per workspace with storage and stops being affordable
+past roughly ten thousand of them, where a Convex transaction can no longer
+read the table. That is the loud direction, and the remedy is an indexed
+`capabilitiesProbedVersion` rather than a larger batch.
 
 **A capability observed only as `false` is a capability untested.** The reason
 this survived ten days is that the S3 stub ignored `If-Match` on DELETE and did
@@ -228,11 +241,11 @@ honest backend as much as the lying one.
 
 **What a simplification costs.** Letting the gateway treat absent as "probably
 fine" trades a refusal anybody can see for a lost write nobody can, which is
-the trade this whole file exists to refuse. Dropping the sweep leaves the
-repair to a button pressed by owners who cannot know they need it. Narrowing
-its predicate to the fields that are missing today guarantees the next
-capability is found by a customer again. Restoring a stub that ignores write
-preconditions makes every capability test vacuous in the direction that works.
-`apps/convex/__tests__/capabilityBackfill.test.ts`, the capability assertions in
-`provisioning.test.ts` and `reverifyStorage.test.ts`, and the two legacy-binding
-checks in `apps/mcp/test/storeFactory.test.mjs` fail.
+the trade this whole file exists to refuse. Dropping the repair entirely
+would leave any unprobed row permanently fail-closed.
+Narrowing its predicate to the fields that are missing today guarantees the
+next capability is found by a customer again. Restoring a stub that ignores
+write preconditions makes every capability test vacuous in the direction that
+works. `apps/convex/__tests__/capabilityBackfill.test.ts`, the capability
+assertions in `provisioning.test.ts` and `reverifyStorage.test.ts`, and the two
+legacy-binding checks in `apps/mcp/test/storeFactory.test.mjs` fail.

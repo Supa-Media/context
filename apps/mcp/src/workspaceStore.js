@@ -113,6 +113,8 @@ import { setTexInbox, tellHandedBack, texInboxOn, texWake } from "./workspaceSto
 import { obligationsDue } from "./workspaceStore/obligations.js";
 import { unopenedApprovals } from "./workspaceStore/unopenedApprovals.js";
 import { objectApps } from "./apps/objectApps.js";
+import { sheetCatalog } from "./apps/sheetCatalog.js";
+import { sheetsHere } from "./workspaceStore/sheetIndex.js";
 import { objectBindings } from "./apps/bindings/object.js";
 import { moveLogLinks } from "./workspaceStore/moveLogCalls.js";
 import { texSeatWake, texSeatWakeOn } from "./workspaceStore/asks/texSeatWake.js";
@@ -158,6 +160,7 @@ export class WorkspaceStore {
     this.texSide = null;
     // Which apps run in this object; a test hands others.
     this.objectApps = objectBindings;
+    this.sheetCatalog = sheetCatalog;
     // The rows each call reads and writes, counted (`observability/sqlMeter.js`).
     this.meter = null;
   }
@@ -229,7 +232,7 @@ export class WorkspaceStore {
     const objects = texObjects(sql, {
       project: (key, saved) => store.facts.bodySaved(key, saved),
       together: allOrNone(this.state.storage),
-      beforePut: (key, bytes, old) => moves?.beforePut(key, bytes, old),
+      beforePut: (key, bytes, old) => moves?.beforePut(key, bytes, old) ?? undefined,
       // The note index reads a changed or deleted key again, marked in this same write (`workspaceStore/noteIndex.js`).
       onDelete: (key) => {
         moves?.removed(key);
@@ -361,7 +364,6 @@ export class WorkspaceStore {
       // One storage transaction for `ws.apply`: all of a change lands, or none of it.
       transact: (work) => rows.treeLog.during((inside) => this.state.storage.transactionSync(inside), work),
       mirror: mirrorOutbox(sql),
-      skipStoppedMirror: this.env?.CONTEXT_SKIP_STOPPED_MIRROR === "on",
       // Sends them on, oldest first, one flush at a time (`workspaceStore/mirrorFlush.js`, `controlPlane/rowsMirror.js`).
       flushMirror: () => flushMirror(store, (workspaceId, changes) => createControlPlane(this.env).rowsMirror(workspaceId, changes), log),
       // Register durable recovery before the writer waits for storage (serveWrites.js).
@@ -385,6 +387,8 @@ export class WorkspaceStore {
       store.grepIndex = open();
       store.grepBuild = grepIndexBuilder(store, { sql, meter, open, owed: () => store.mirror.count() + store.members.pending().length });
     }
+    // The text of a person's Tex notes that live in Tex's own object, for search (`workspaceStore/texAway.js`).
+    store.texAway = () => this.tex().away;
     // Ordered SQLite trigger outbox for SearchStore (SUPA-461, `CONTEXT_SEARCH_OUTBOX`, default off).
     const outboxMode = searchOutboxMode(this.env);
     store.searchOutbox = null;
@@ -443,7 +447,7 @@ export class WorkspaceStore {
         acceptwait: { wake: () => store.machineSockets?.wake() ?? null },
         // Whether the bots' server takes work, looked at every five minutes (`workspaceStore/serverWatch.js`).
         serverwatch: { wake: () => store.serverWatch?.wake() ?? null },
-      }, store),
+      }),
     });
     // A due routine goes to its bot the way mail does: the control plane calls the bot's webhook if one is saved.
     // Resolves the webhook's `{ok, status}` (null when the control plane can't be reached), which the routine keeps.
@@ -625,6 +629,8 @@ export class WorkspaceStore {
       // Never block workspace startup. The marker rolls back with the change.
       console.log(JSON.stringify({ event: "session_lines_cleanup_failed" }));
     }
+    // The rows of the CSV files apps declared, before the apps that ask for them (`workspaceStore/sheetIndex.js`).
+    store.sheets = sheetsHere(store, { catalog: this.sheetCatalog, together: allOrNone(this.state.storage) });
     apps.start(store, { env: this.env, arm: (kind) => this.armFor(kind), bots: () => routines.bots, inbox: () => routines.inbox, managed: unified, cardOf: runnerCards, orgCore: () => orgCoreOn(this.env, rows.runnerWorkspace()), sees, tell: (message) => void tellBot(message) });
     mailRows = workspaceMailRows(sql, this.env, { objects, rows, transact: store.transact });
     store.mailRows = mailRows;
@@ -664,6 +670,7 @@ export class WorkspaceStore {
       commentTags.treeChanged(change);
       board.treeChanged(change);
       docAsks.treeChanged(change);
+      store.sheets.treeChanged(change);
       apps.treeChanged(change);
     };
     this.tree = tree;
@@ -854,7 +861,7 @@ export class WorkspaceStore {
     await runIfDue("obligations", "obligations_hand_back_failed", () => store.obligationsDue.run());
     // Approvals a person has not opened, told to their Tex (`workspaceStore/unopenedApprovals.js`).
     await runIfDue("unopened", "unopened_approvals_failed", () => store.unopenedApprovals.run());
-    await store.apps.run(store, runIfDue);
+    await store.apps.run(runIfDue);
     // A form's rows that are due, sent to the owner's Tex (`workspaceStore/formRows.js`).
     await runIfDue("forms", "form_rows_failed", () => store.formRows.runDue());
     await runIfDue("mailrows", "mail_rows_failed", () => store.mailRows?.run());

@@ -1,5 +1,5 @@
 /**
- * What a thrown thing may say on a screen (`features/console/files/browser/errorWords.ts`): the server's own sentence, or one of ours,
+ * What a thrown thing may say on a screen (`packages/shared/src/errorWords.ts`): the server's own sentence, or one of ours,
  * and never what a runtime wrote. The last test keeps the raw pattern from coming back in the signed-in app.
  */
 import { describe, expect, test } from "@jest/globals";
@@ -8,6 +8,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 
 import { errorWords } from "../features/console/files/browser/errorWords";
+import { appScreens } from "./appScreens";
 
 const OURS = "That didn’t work. Try again.";
 
@@ -53,7 +54,9 @@ test("no screen outside the staff pages prints a thrown error's own message", ()
     }
   };
   walk(root);
-  walk(join(__dirname, "../../../packages/projects/screens"));
+  appScreens.forEach(walk);
+  // Meetings' saving rules make sentences for people too, and left `features` for their package.
+  walk(join(__dirname, "../../../packages/meetings/saving"));
   // The staff pages; logs; and the two sandboxes, whose text goes to the plugin runtime and the editor's host.
   const allowed = /features\/(admin|e2e)\/|browser\/errorWords\.ts$|webview\/entry\.ts$|plugins\/useRuntime\.ts$/;
   const found = files.filter((path) => {

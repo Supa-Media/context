@@ -90,10 +90,10 @@ export const DESKTOP_WRITE_SENTENCES = {
   queued: QUEUED_ON_THIS_MACHINE,
   /** The shell holds the note until the audio it kept has its words. */
   audioWaiting:
-    "Not in your bucket yet. Some of this meeting was recorded offline, and this machine is still transcribing it.",
+    "Not in your workspace yet. Some of this meeting was recorded offline, and this machine is still transcribing it.",
   /** A destination the gateway's own selector would not read as a context. */
   unroutable:
-    "This meeting is addressed to a context this app cannot reach, so it is being kept here.",
+    "This meeting is addressed to a workspace this app cannot reach, so it is being kept here.",
   /** The shell answered something this build cannot read. */
   unreadable: "The Context app on this machine could not take that meeting.",
   /** The shell held it too long, and saving it from the window failed as well. */

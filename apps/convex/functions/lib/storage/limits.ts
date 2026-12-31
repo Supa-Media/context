@@ -36,5 +36,5 @@ export const REVERIFY_WINDOW_MS = 60 * 60 * 1000;
 export const OBSERVE_LAYOUT_LIMIT = 4;
 export const OBSERVE_LAYOUT_WINDOW_MS = 60 * 60 * 1000;
 
-/** Bindings one sweep may re-probe. Matches the other sweeps in `crons.ts`. */
+/** Bindings one manual capability backfill run may re-probe. Matches the other bounded batches. */
 export const CAPABILITY_SWEEP_BATCH = 20;

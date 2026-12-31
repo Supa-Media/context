@@ -65,7 +65,7 @@ beforeEach(() => {
   }) as unknown as typeof fetch;
   const action = (async () => null) as never;
   const Probe = () => {
-    useOfflineUpkeep({ writeNoteAction: action, syncManifestAction: action, readNotesAction: action, selectedContextId: "w-open" as never, liveWorkspaces: undefined });
+    useOfflineUpkeep({ writeNoteAction: action, readNotesAction: action, selectedContextId: "w-open" as never, liveWorkspaces: undefined });
     return null;
   };
   root = createRoot(document.createElement("div"));
@@ -126,11 +126,11 @@ test("a gateway outage cannot turn an occupied name into a free one", async () =
   expect(convexCalls).toEqual([]);
 });
 
-test("a legacy workspace still checks the queued note against its control plane", async () => {
-  replies = [{ status: 409, body: { error: "not_object" } }];
+test("a queued note that is gone is checked with the gateway alone", async () => {
+  replies = [{ status: 404, body: { error: "not_found" } }];
   expect(await mockDrain!.read("w-other", NOTE)).toBeNull();
   expect(sent).toHaveLength(1);
-  expect(convexCalls).toEqual(["functions/files:readNote"]);
+  expect(convexCalls).toEqual([]);
 });
 
 test("a batch uses the requested workspace's grant without a workspace list query", async () => {

@@ -41,7 +41,7 @@ jest.mock("convex/react", () => ({ ...(jest.requireActual("convex/react") as obj
 
 import { DictationSettings } from "../../features/console/settings/panels/DictationSettings";
 import { ThemeProvider } from "../../features/design/theme";
-import { setWithdrawalStore } from "../../features/meetings/transcriptionWithdrawal";
+import { setWithdrawalStore } from "../../features/recordings/transcriptionWithdrawal";
 import { useKeptDictationNo } from "../../features/voice/dictationAnswer";
 import { liveSpeech } from "../../features/voice/phone/liveSpeech";
 import type { SpeechPort } from "../../features/voice/phone/speech";

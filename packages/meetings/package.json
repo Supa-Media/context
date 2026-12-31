@@ -7,6 +7,12 @@
   "main": "src/index.js",
   "exports": {
     ".": "./src/index.js",
+    "./screens": "./screens/index.ts",
+    "./saving": "./saving/index.ts",
+    "./screens/everywhere": "./screens/everywhere.ts",
+    "./contract": {
+      "types": "./src/contract.d.ts"
+    },
     "./protocol": "./src/protocol.js",
     "./note": "./src/note.js",
     "./missingPart": "./src/missingPart.js",
@@ -22,6 +28,22 @@
   },
   "dependencies": {
     "@context/recordings": "workspace:*"
+  },
+  "peerDependencies": {
+    "react": "19.1.0",
+    "react-native": "0.81.5",
+    "@context/sdk": "workspace:*"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    },
+    "react-native": {
+      "optional": true
+    },
+    "@context/sdk": {
+      "optional": true
+    }
   },
   "scripts": {
     "test": "node test/test.mjs",

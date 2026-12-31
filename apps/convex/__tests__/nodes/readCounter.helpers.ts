@@ -1,7 +1,6 @@
 /**
  * A read counter for one query's `ctx.db`: what a test hands a reader in place of the real one, to count how many
- * reads it makes, by table, and roughly how many bytes they return (`nodesFeedReads.test.ts`,
- * `nodesPrivacyReads.test.ts`).
+ * reads it makes, by table, and roughly how many bytes they return (`nodesPrivacyReads.test.ts`).
  */
 
 import type { MutationCtx, QueryCtx } from "../../_generated/server";

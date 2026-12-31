@@ -559,7 +559,7 @@ function setFrontmatter(lines, frontmatterEnd, key, value) {
  *
  * @param {string} markdown  The note as it is in the bucket now.
  * @param {MeetingPart} part
- * @param {{now?: string, maxGapMs?: number, seam?: boolean, status?: string}} [options]  `seam: false` adds more of the same recording, without a seam; `status` sets that frontmatter value.
+ * @param {{now?: string, maxGapMs?: number, seam?: boolean, status?: string, clock?: false}} [options]  `seam: false` adds more of the same recording, without a seam; `clock: false` leaves when it ended and how long it ran as the note says; `status` sets that frontmatter value.
  * @returns {string}
  */
 export function continueMeetingNote(markdown, part, options = {}) {
@@ -573,10 +573,12 @@ export function continueMeetingNote(markdown, part, options = {}) {
 
   if (frontmatterEnd > 0) {
     setFrontmatter(out, frontmatterEnd, "updated", options.now ?? new Date().toISOString());
-    if (session.endedAt) setFrontmatter(out, frontmatterEnd, "ended", session.endedAt);
+    if (session.endedAt && options.clock !== false) setFrontmatter(out, frontmatterEnd, "ended", session.endedAt);
     if (typeof options.status === "string") setFrontmatter(out, frontmatterEnd, "status", options.status);
-    setFrontmatter(out, frontmatterEnd, "duration-ms", String(offsetMs + (session.recordedMs ?? 0)));
-    setFrontmatter(out, frontmatterEnd, "duration", formatDuration(offsetMs + (session.recordedMs ?? 0)));
+    if (options.clock !== false) {
+      setFrontmatter(out, frontmatterEnd, "duration-ms", String(offsetMs + (session.recordedMs ?? 0)));
+      setFrontmatter(out, frontmatterEnd, "duration", formatDuration(offsetMs + (session.recordedMs ?? 0)));
+    }
   }
 
   // The transcript first: it goes at the very end, so it moves no index the notes insertion below needs.
@@ -618,7 +620,7 @@ export function continueMeetingNote(markdown, part, options = {}) {
   if (frontmatterEnd > 0) {
     const fields = out.slice(1, frontmatterEnd);
     if (session.transcription === "cloud") setFrontmatter(out, frontmatterEnd, "transcription", "cloud");
-    if (fields.some(line => line.startsWith("duration:")) && !fields.some(line => line.startsWith("duration-ms:"))) {
+    if (options.clock !== false && fields.some(line => line.startsWith("duration:")) && !fields.some(line => line.startsWith("duration-ms:"))) {
       out.splice(frontmatterEnd, 0, "duration-ms: " + yamlScalar(String(offsetMs + (session.recordedMs ?? 0))));
     }
   }

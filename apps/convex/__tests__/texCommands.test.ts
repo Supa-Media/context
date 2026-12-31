@@ -13,8 +13,8 @@
  *    grant: "the chat and person come off the grant" fails;
  *  - let a guest's grant share mail (drop the GUEST_COMMANDS check):
  *    "a guest may mute and change the instructions, nothing that acts as a person" fails;
- *  - set a group's instructions without `setChatSettings` (the Worker's rule): "the
- *    tool and the texted command write the same row" fails.
+ *  - set a group's instructions without `setChatSettings`: "one row for the
+ *    whole chat" fails.
  */
 
 import { describe, expect, test } from "vitest";
@@ -69,15 +69,15 @@ async function chat(t: T) {
 const groupRow = async (t: T) => await t.run(async (ctx) => (await ctx.db.query("textGroups").collect())[0]!);
 
 describe("a group's commands as tools", () => {
-  test("anyone in the chat changes its instructions; the tool and the texted command write the same row", async () => {
+  test("anyone in the chat changes its instructions, one row for the whole chat", async () => {
     const t = setupTest();
     const { token } = await chat(t);
     expect(await command(t, token, { kind: "instructions", action: "add", text: "Call the group the crew." })).toEqual({ status: "done", instructions: "Call the group the crew.", setBy: "ada" });
     let row = await groupRow(t);
     expect(row.instructions).toBe("Call the group the crew.");
     expect(row.instructionsSetBy).toBe("ada");
-    // The Worker's texted quick pick adds its line to the same row.
-    expect(await agentPost(t, "/agent-texts/group/style", { line: LINE, groupId: GROUP, pick: "emoji_none", setBy: BO })).toMatchObject({ ok: true });
+    // The next change adds its line to the same row.
+    expect(await command(t, token, { kind: "instructions", action: "add", text: "Use no emoji." })).toMatchObject({ status: "done" });
     row = await groupRow(t);
     expect(row.instructions).toBe("Call the group the crew.\nUse no emoji.");
     expect(await command(t, token, { kind: "updates", updates: "planOnly" })).toMatchObject({ status: "done", updates: "planOnly" });

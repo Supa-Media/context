@@ -215,7 +215,6 @@ export function useLiveConsoleData(
     there is still exactly one definition of what a queued write is.
   */
   const writeNoteAction = useWriteNote();
-  const syncManifestAction = useAction(api.functions.files.syncManifest);
   const readNotesAction = useReadNotes();
   /** The bytes behind a workspace's icon. See the prefetch below for why here. */
   const workspaceIconPhotoAction = useAction(api.functions.files.workspaceIconPhoto);
@@ -422,7 +421,6 @@ export function useLiveConsoleData(
 
   const mirrors = useOfflineUpkeep({
     writeNoteAction,
-    syncManifestAction,
     readNotesAction,
     selectedContextId,
     liveWorkspaces,

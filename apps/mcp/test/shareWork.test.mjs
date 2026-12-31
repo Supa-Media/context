@@ -13,16 +13,21 @@
 //  9. `silent` made always false → "no answer once" fails.
 // 10. A failed thread counted as being on its project → "a thread is on" fails.
 // 11. `shared` not handed over in `projectStalls.js`, or `heldBy` always null → "the workspace's own list" fails.
-// 12. `shared` or `store.shareWork` not wired in `workspaceStore.js` → "the real object" fails.
+// 12. `shared` or `shareWork` not wired in `projectObject.js` → "the real object" fails.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { durableSqlite } from "./durableSqlite.mjs";
 import { cardText, objectOf } from "./texBotsWorld.mjs";
 import { workTasks } from "../src/orient/workList.js";
+import { objectPeople } from "../src/apps/objectPeople.js";
+import { appDb } from "../src/apps/objectDb.js";
 import { projectStallWatch } from "../src/projects/object/projectStalls.js";
 import { LOOK_MS, MAX_SHOWN, loadOf, shareAsk, shareWork, shareWorkOn, waitingIn } from "../src/projects/object/shareWork.js";
 import { kindOf, planOf } from "../src/workspaceStore/wakePlan.js";
-import { movable, stuck, wakesFor } from "../src/workspaceStore/workWake.js";
+import { movable, notFree, stuck, wakesFor } from "../src/workspaceStore/workWake.js";
+
+/** The watch with the people its own bots and facts say. */
+const stallWatch = (db, given) => projectStallWatch(db, { ...given, people: objectPeople(given).people });
 
 const T0 = Date.parse("2026-12-26T18:00:00Z");
 const card = (helpers) => ({ props: { runs_on: "cloudflare", harness: "claude-code", helper_limit: String(helpers) } });
@@ -37,7 +42,8 @@ function world() {
     status: { builder: running(4, ["id-a"]), helper: idle, lead: idle }, tasks: { builder: [project("a"), project("b")] },
     holders: { [about("a")]: "builder", [about("b")]: "builder" }, ladder: ["builder", "lead", "chief"], checks: {}, woken: [], read: [], at: T0, on: true,
   };
-  const make = (sql) => shareWork(sql, {
+  const make = (sql) => shareWork(appDb(sql), {
+    movable, notFree,
     bots: () => Object.keys(w.status), cardOf: (bot) => (w.status[bot] === "gone" ? null : card(4)), statusOf: async (bot) => w.status[bot],
     tasksOf: async (bot) => (w.read.push(bot), w.tasks[bot] ?? []), holderOf: (path) => w.holders[path] ?? null, ladder: () => w.ladder,
     lastCheck: (bot) => w.checks[bot] ?? null, soon: (bot) => w.woken.push(bot), enabled: () => w.on, now: () => w.at,
@@ -125,8 +131,8 @@ test("who is free: two idle helpers for half an hour, able to start, under its l
 });
 
 test("one helper between two threads does not end a full bot's wait, and no answer once does not either", async () => {
-  assert.deepEqual([loadOf(running(3), card(4)).full, loadOf(running(3), card(4), true).full, loadOf(running(2), card(4), true).full], [false, true, false]);
-  assert.equal(loadOf(running(0, [], 1), card(1), true).full, false);
+  assert.deepEqual([loadOf(running(3), card(4), notFree).full, loadOf(running(3), card(4), notFree, true).full, loadOf(running(2), card(4), notFree, true).full], [false, true, false]);
+  assert.equal(loadOf(running(0, [], 1), card(1), notFree, true).full, false);
   const w = world();
   await w.look(2);
   w.status.builder = running(3, ["id-a"]);
@@ -140,7 +146,7 @@ test("one helper between two threads does not end a full bot's wait, and no answ
 test("a project a thread is on does not wait, by its own row or one of its steps, unless that thread failed", async () => {
   const step = { id: "id-step", kind: "doc", note: "projects/b/lifecycle.csv", disposition: "actionable" };
   const tasks = [project("a"), project("b"), step, project("ab"), project("theirs", { holds: false, disposition: "waiting" }), project("new", { unassigned: true })];
-  const names = (touched) => waitingIn(tasks, new Set(touched), T0).map((task) => task.id);
+  const names = (touched) => waitingIn(tasks, new Set(touched), T0, movable).map((task) => task.id);
   assert.deepEqual(names(["id-a"]), ["id-b", "id-ab"]);
   assert.deepEqual(names(["id-a", "id-step"]), ["id-ab"]);
   const w = world();
@@ -185,8 +191,8 @@ test("the workspace's own list: added after the bot's own projects, with only fr
   const props = { [about("mine")]: { status: "in progress", assignee: "Lead" }, [about("b")]: { status: "in progress", assignee: "Builder" }, [about("over")]: { status: "done", assignee: "Builder" }, [about("person")]: { status: "in progress", assignee: "@nora" } };
   const byName = (name) => (["lead", "builder", "helper"].includes(String(name).toLowerCase()) ? { ...card(4), slug: String(name).toLowerCase(), props: { ...card(4).props, mail_name: String(name).toLowerCase() } } : null);
   const asked = [];
-  const watch = projectStallWatch(sql, {
-    rows: { filesUnder: () => Object.keys(props).map((path, i) => ({ path, noteId: `n${i}` })), byNoteId: () => null }, objects: { get: () => null },
+  const watch = stallWatch(appDb(sql), {
+    rows: { filesUnder: () => Object.keys(props).map((path, i) => ({ path, noteId: `n${i}` })), byNoteId: () => null }, noteText: () => null,
     facts: { props: ({ paths }) => ({ props: paths.map((path) => ({ path, sealed: false, props: JSON.stringify({ properties: props[path] }) })) }) },
     bots: () => ({ cardOf: byName, cardOfMail: byName }), inbox: () => null, sees: () => true, tell() {}, projectsRoot: () => "projects", areasRoot: () => "areas",
     seats: () => ["builder", "helper"].map((actor, i) => ({ id: `pos-${i}`, title: `Seat ${i}`, kind: "bot", actor })), now: () => T0,
@@ -201,33 +207,33 @@ test("the workspace's own list: added after the bot's own projects, with only fr
 
 test("the real object: its cards, projects and runner give the manager the row, and its own check-in shows it", async () => {
   const claims = [];
-  const states = { builder: () => ({ ok: true, ...running(4, claims) }), helper: () => ({ ok: true, ...idle }), lead: () => ({ ok: true, ...idle }) };
+  const states = { builder: () => ({ ok: true, ...running(4, claims) }), helper: () => ({ ok: true, ...idle }), lead: () => ({ ok: true, ...idle }), spent: () => ({ ok: true, ...idle, spentUsd: 1e6 }) };
   const env = { CONTEXT_SHARE_WORK: "on", CONTEXT_BOT_RUNNER: "on", CONTEXT_UNIFIED_INBOX: "on", BOT_RUNNER: { fetch: async (url, init) => Response.json(url.endsWith("/status") ? states[JSON.parse(init.body).bot]() : { ok: true }) } };
   const { store, put } = await objectOf("ws_fake", { env });
   store.rows.runnerWorkspace("fake");
   store.members.setMeta("identity", { kind: "personal", slug: "nora" });
   const bot = (name) => cardText({ holder: name, mail_name: name, bot: name, system: null, runs_on: "cloudflare", harness: "claude-code", helper_limit: 4 });
-  store.rows.put(["projects", "projects/a", "projects/b", "organization", "organization/positions", "organization/positions/helping", ...["builder", "helper", "lead"].flatMap((name) => [`bots/nora/${name}`])].map((path, i) => ({ id: `g-${i}`, path, kind: "folder", at: 1 })));
-  await Promise.all(["builder", "helper", "lead"].map((name, i) => put(10 + i, `bots/nora/${name}/about.md`, bot(name))));
+  store.rows.put(["projects", "projects/a", "projects/b", "organization", "organization/positions", "organization/positions/helping", ...["builder", "helper", "lead", "spent"].flatMap((name) => [`bots/nora/${name}`])].map((path, i) => ({ id: `g-${i}`, path, kind: "folder", at: 1 })));
+  await Promise.all(["builder", "helper", "lead", "spent"].map((name, i) => put(10 + i, `bots/nora/${name}/about.md`, bot(name))));
   await put(15, "organization/positions/helping/about.md", "---\nid: helping\nkind: bot\nholder: Helper\nactor: helper\n---\n");
   const text = (assignee) => `---\nstatus: in progress\nowner: Lead\nassignee: ${assignee}\npriority: P1\n---\n\n# Fake\n`;
   await put(20, about("a"), text("Builder"));
   await put(21, about("b"), text("Builder"));
-  assert.equal(store.projectStalls.heldBy(about("b")), "builder");
+  assert.equal(store.apps.of("projects").app.projectStalls.heldBy(about("b")), "builder");
   for (const name of Object.keys(states)) store.workWake.noted(name);
-  assert.equal(typeof store.shareWork.wake(), "number");
-  const rows = await store.projectStalls.owned("builder", () => true);
+  assert.equal(typeof store.apps.of("projects").app.shareWork.wake(), "number");
+  const rows = await store.apps.of("projects").app.projectStalls.owned("builder", () => true);
   const [a] = await workTasks("builder", { items: [], projects: rows.filter((row) => row.path === about("a")) });
   claims.push(a.id);
   const start = Date.now();
   let seen;
-  for (let i = 0; i < 4; i += 1) seen = await store.shareWork.run(start + i * LOOK_MS);
-  assert.deepEqual(seen, { full: 1, waiting: 1, free: 2, told: 1 });
-  const shown = store.projectStalls.owned("lead", () => true, start + 3 * LOOK_MS).filter((row) => row.overloaded);
+  for (let i = 0; i < 4; i += 1) seen = await store.apps.of("projects").app.shareWork.run(start + i * LOOK_MS);
+  assert.deepEqual(seen, { full: 1, waiting: 1, free: 2, told: 1 }, "one past today's limit is not free");
+  const shown = store.apps.of("projects").app.projectStalls.owned("lead", () => true, start + 3 * LOOK_MS).filter((row) => row.overloaded);
   assert.deepEqual(shown.map((row) => [row.path, row.overloaded, row.priority]), [[about("b"), "builder", "P1"]]);
   assert.deepEqual(shown[0].room.map((each) => [each.bot, each.room]), [["helper", 4]], "lead sits in no seat");
   const ran = [];
-  await store.apps.run(store, async (kind, failed, work) => void ran.push([kind, failed, typeof work]));
+  await store.apps.run(async (kind, failed, work) => void ran.push([kind, failed, typeof work]));
   // `objectApps.test.mjs` proves the alarm runs what is registered.
   assert.ok(ran.some(([kind, failed]) => kind === "sharework" && failed === "share_work_failed"), "it is registered as a job");
   assert.ok(Object.hasOwn(store.due.held(), "sharework"), "and the object asks when it is due");
@@ -243,7 +249,7 @@ test("a busy bot's projects are left with it unless the switch is on", async () 
     store.rows.put([{ id: "g-0", path: "bots/nora/builder", kind: "folder", at: 1 }]);
     await put(10, "bots/nora/builder/about.md", cardText({ holder: "builder", mail_name: "builder", bot: "builder", system: null, runs_on: "cloudflare", harness: "claude-code", helper_limit: 4 }));
     store.workWake.noted("builder");
-    return store.shareWork;
+    return store.apps.of("projects").app.shareWork;
   };
   const off = await wakeWith({});
   assert.equal(off.wake(), null);

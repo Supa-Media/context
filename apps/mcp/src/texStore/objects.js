@@ -199,34 +199,47 @@ export function texObjects(sql, { now = Date.now, guard = () => {}, tables = DEF
     );
   }
 
-  /** `bytes` at `key` under `etag`, after `onlyIf` has passed. `existing` is the row that was there, or null. */
-  function writeBody(key, bytes, etag, options, existing) {
+  /**
+   * `bytes` at `key` under `etag`, after `onlyIf` has passed. `existing` is the row that was there, or null. For a plain
+   * `put` (`mayReplace`), a `beforePut` listener may return replacement bytes (a link rewritten as a note is
+   * decrypted); those are stored and returned with their own etag. A prepared body keeps its caller's bytes and etag.
+   */
+  function writeBody(key, bytes, etag, options, existing, mayReplace = false) {
     const contentType = options.httpMetadata?.contentType ?? null;
     const custom = options.customMetadata && Object.keys(options.customMetadata).length > 0 ? JSON.stringify(options.customMetadata) : null;
     // One Durable Object runs one request's synchronous code at a time, so
     // the check above and these writes cannot interleave with another put.
     guard();
     const uploaded = now();
+    let body = bytes;
+    let tag = etag;
+    let replaced = false;
     together(() => {
       if (typeof beforePut === "function" && existing?.etag !== etag) {
         try {
-          beforePut(key, bytes, existing === null ? null : { size: Number(existing.size), pieces: Number(existing.chunks), piece: (n) => pieceOf(key, n), whole: () => bodyOf(existing) });
+          const next = beforePut(key, bytes, existing === null ? null : { size: Number(existing.size), pieces: Number(existing.chunks), piece: (n) => pieceOf(key, n), whole: () => bodyOf(existing) });
+          if (mayReplace && next instanceof Uint8Array && next.byteLength <= MAX_OBJECT_BYTES && next !== bytes) {
+            body = next;
+            tag = etagOf(next);
+            replaced = true;
+          }
         } catch {
           // What a listener keeps never fails a write.
         }
       }
-      store(key, bytes, { etag, uploaded, contentType, custom });
+      store(key, body, { etag: tag, uploaded, contentType, custom });
       // Unlike best-effort listeners, projection errors must roll back the object as well.
-      if (project && existing?.etag !== etag) project(key, { body: bytes, etag });
+      if (project && existing?.etag !== etag) project(key, { body, etag: tag });
     });
     if (typeof onPut === "function") {
       try {
-        onPut(key, { created: existing === null, changed: existing === null || existing.etag !== etag, etag, bytes, ...(typeof options.saver === "string" ? { saver: options.saver, ...(options.own === true ? { own: true } : {}) } : {}) });
+        onPut(key, { created: existing === null, changed: existing === null || existing.etag !== tag, etag: tag, bytes: body, ...(typeof options.saver === "string" ? { saver: options.saver, ...(options.own === true ? { own: true } : {}) } : {}) });
       } catch {
         // Counting never fails a write.
       }
     }
-    return metaOf({ key, etag, size: bytes.byteLength, uploaded, content_type: contentType, custom });
+    // `replaced` lets the layer above copy the bytes actually stored to the backup (`workspaceRouting`, `collabReplace`).
+    return { ...metaOf({ key, etag: tag, size: body.byteLength, uploaded, content_type: contentType, custom }), ...(replaced ? { replaced: true } : {}) };
   }
 
   return {
@@ -269,7 +282,7 @@ export function texObjects(sql, { now = Date.now, guard = () => {}, tables = DEF
       if (bytes.byteLength > MAX_OBJECT_BYTES) throw new TexObjectRefused(`larger than ${MAX_OBJECT_BYTES} bytes`);
       const existing = metaRow(key);
       if (!passes(existing ? metaOf(existing) : null, options.onlyIf)) return null;
-      return writeBody(key, bytes, etagOf(bytes), options, existing);
+      return writeBody(key, bytes, etagOf(bytes), options, existing, true);
     },
 
     /** Removes each key given; a missing one is not an error, as in R2. */

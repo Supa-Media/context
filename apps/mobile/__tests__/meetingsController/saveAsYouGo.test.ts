@@ -321,7 +321,7 @@ describe("a meeting saved as it records", () => {
     await tab.controller.sync();
     expect(onlyNote(notes).text).not.toContain("private");
     expect(onlyNote(notes).transcript?.match(/last/g)).toHaveLength(1);
-    expect(tab.controller.getSnapshot().records[0]!.rejection).toBeDefined();
+    expect(meetingLanding(tab.controller.getSnapshot().records[0]!)?.kind).toBe("refused");
   });
 
   test("a lost reply cannot certify different words for the same ID", async () => {
@@ -353,7 +353,9 @@ describe("a meeting saved as it records", () => {
     tab.recorder.emit(fakeSegment("a", 0, "opening"));
     await settle();
     await tab.controller.sync();
-    const record = tab.controller.getSnapshot().live!;
+    // A save of all three was sent and never answered: that is the only way a later one can be in the note.
+    const { settled: _answered, ...unanswered } = tab.controller.getSnapshot().live!.checkpoint!;
+    const record = { ...tab.controller.getSnapshot().live!, checkpoint: unanswered };
     const first = onlyNote(notes);
     const rows = [...record.session.transcript, fakeSegment("b", spacing, "private"), fakeSegment("c", spacing * 2, "last")];
     const edited = renderMeetingNote({ ...record.session, transcript: [rows[0]!, rows[2]!] });
@@ -481,7 +483,7 @@ describe("a meeting saved as it records", () => {
     await tab.controller.end();
     await tab.controller.sync();
     expect(onlyNote(notes).text).not.toContain("withheld");
-    expect(tab.controller.getSnapshot().records[0]?.rejection).toBeDefined();
+    expect(meetingLanding(tab.controller.getSnapshot().records[0]!)?.kind).toBe("refused");
   });
 
   test("a meeting renamed after its first save keeps its note, under the new heading", async () => {

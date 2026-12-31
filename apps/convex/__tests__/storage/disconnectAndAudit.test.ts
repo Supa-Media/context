@@ -42,6 +42,7 @@ describe("recordVerification (internal)", () => {
     await t.mutation(internal.functions.storage.recordVerification, {
       workspaceId,
       ok: false,
+      capabilities: { conditionalWrite: true, conditionalCreate: false, conditionalDelete: false, serverSideCopy: false },
       error: "AccessDenied listing the bucket",
     });
 
@@ -67,6 +68,7 @@ describe("recordVerification (internal)", () => {
     await t.mutation(internal.functions.storage.recordVerification, {
       workspaceId,
       ok: false,
+      capabilities: { conditionalWrite: true, conditionalCreate: false, conditionalDelete: false, serverSideCopy: false },
       error: "x".repeat(50_000),
     });
 
@@ -91,6 +93,7 @@ describe("recordVerification (internal)", () => {
     await t.mutation(internal.functions.storage.recordVerification, {
       workspaceId,
       ok: false,
+      capabilities: { conditionalWrite: true, conditionalCreate: false, conditionalDelete: false, serverSideCopy: false },
       error: `SignatureDoesNotMatch for ${FAKE_STORAGE.accessKeyId}: Credential=${FAKE_STORAGE.accessKeyId}/20260101/auto/s3, Signature=deadbeefcafe stored=${envelope}`,
     });
 
@@ -113,6 +116,7 @@ describe("recordVerification (internal)", () => {
     await t.mutation(internal.functions.storage.recordVerification, {
       workspaceId,
       ok: false,
+      capabilities: { conditionalWrite: true, conditionalCreate: false, conditionalDelete: false, serverSideCopy: false },
       error: "AccessDenied listing the bucket",
     });
     await t.mutation(internal.functions.storage.recordVerification, {

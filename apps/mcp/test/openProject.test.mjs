@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
+import { ENABLEMENT_KEY, projectsOnFile } from "./helpers/projectsOn.mjs";
 import { test } from "node:test";
 
-import { toolOpenProject, readOpenProject, projectAboutNote, frontMatterValue } from "../src/projects/actions/create.js";
+import { toolOpenProject } from "../src/projects/actions/create.js";
+import { readOpenProject, projectAboutNote, frontMatterValue } from "../src/projects/rules.js";
 import { translateV2Params } from "../src/tools/v2/translate.js";
 import { ACTIONS } from "../src/tools/v2/actions.js";
 import { orgGuideText, ORG_GUIDE_REVISION } from "../src/orient/orgGuide.js";
@@ -20,7 +22,7 @@ const FOLDERS = [{ prefix: "projects", visibility: "team" }];
 const RULES = FOLDERS.map(({ prefix, visibility }) => ({ prefix, vis: visibility }));
 
 function memoryStore() {
-  const objects = new Map();
+  const objects = new Map([[ENABLEMENT_KEY, { etag: "on", text: projectsOnFile() }]]);
   let etag = 0;
   let last = 0;
   const base = {

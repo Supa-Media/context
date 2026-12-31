@@ -23,7 +23,7 @@ import { easternLabel } from "../workspaceStore/askDue.js";
 import { threadsMovedLines } from "./mailThreads.js";
 import { taskItem, workList, workTasks } from "./workList.js";
 import { settleComment } from "./settleComment.js";
-import { sweepLifecycles } from "./lifecycleSweep.js";
+import { beforeCheckIn } from "../apps/notes.js";
 import { phase, phaseTook } from "../mcp/phase.js";
 import { boundAs } from "./boundAs.js";
 import { wordAsked } from "./judgeBotCard.js";
@@ -161,7 +161,7 @@ function docLine(item, now) {
 }
 
 /**
- * The unfinished projects this bot owns or builds (`projects/object/ownedProjects.js`), shown in every check-in, with mail
+ * The unfinished projects this bot owns or builds (`packages/projects/rules/ownedProjects.js`), shown in every check-in, with mail
  * or without (Seyi, 2026-12-09, t_pqsp), so owned work never waits on somebody writing about it. Paths, statuses,
  * priorities, a step's name and due times only.
  */
@@ -351,7 +351,7 @@ export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(
   }
   if (boundMail !== null) store.sweepProjectDecisions?.(boundMail);
   // Lifecycle sheets the object has not read yet are handed over first, so their steps are in this answer.
-  await phase(store, "check_sweep", () => sweepLifecycles(store));
+  await phase(store, "check_sweep", () => beforeCheckIn(store));
   let answer = null;
   try {
     // A first check-in, or one after a long gap, is answered in full at once and never held (`serveBotCheck.js`).

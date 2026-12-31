@@ -52,6 +52,13 @@ jest.mock("convex/react", () => {
   };
 });
 
+/** The waits between tries, skipped: how long they are is `retryRead.test.ts`'s. */
+jest.mock("../features/console/files/fileBrowser/retryRead", () => {
+  const real = jest.requireActual<typeof import("../features/console/files/fileBrowser/retryRead")>("../features/console/files/fileBrowser/retryRead");
+  return { ...real, retryUnfinishedRead: (options: Parameters<typeof real.retryUnfinishedRead>[0]) => real.retryUnfinishedRead({ ...options, delays: [0, 0] }) };
+});
+
+import "./gatewayActions";
 import { useFileBrowser } from "../features/console/files/useFileBrowser";
 import * as cache from "../features/offline/cache";
 import { openStore } from "../features/offline/store.web";
@@ -312,6 +319,38 @@ describe("the folder tree", () => {
 
     expect(JSON.stringify(browser.listings)).not.toContain("pay.md");
     expect(browser.notice).toBe(DENIED);
+  });
+
+  test("a list the server is too busy to give is asked again, and what is drawn stays meanwhile", async () => {
+    // Sabotage: drop `couldNotFinish` from the refresh's catch in `useListings.ts` → the root is wiped.
+    actions[name("listFiles")] = async () => CACHED_LISTING;
+    unmount = mount();
+    await settle();
+    let asked = 0;
+    // A change that lands has its folder listed again.
+    actions[name("moveEntry")] = async () => undefined;
+    actions[name("listFiles")] = async () => {
+      asked += 1;
+      throw refusal("STORAGE_UNSAFE", "This folder is still catching up.");
+    };
+    await act(async () => {
+      browser.rename("root.md", "renamed.md");
+    });
+    await settle();
+    expect(asked).toBeGreaterThan(2);
+    expect(JSON.stringify(browser.listings)).toContain("pay.md");
+
+    // Opened while busy: nothing is taken from the device's own copy, and the answer draws the tree once it comes.
+    unmount?.();
+    asked = 0;
+    actions[name("listFiles")] = async () => {
+      asked += 1;
+      if (asked === 1) throw refusal("STORAGE_UNSAFE", "This folder is still catching up.");
+      return CACHED_LISTING;
+    };
+    unmount = mount();
+    await settle();
+    expect(JSON.stringify(browser.listings)).toContain("pay.md");
   });
 
   test("a root listing lost to the network still comes off the device", async () => {

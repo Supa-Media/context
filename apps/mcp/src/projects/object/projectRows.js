@@ -21,10 +21,9 @@
 
 import { projectIdNumber } from "../projectPaths.js";
 import { isNotePath } from "../../../../../packages/shared/src/fileKinds.cjs";
-import { isFinished } from "./ownedProjects.js";
-import { PROJECT_COLUMNS, filledAt } from "./projectColumns.js";
+import { isFinished } from "../../../../../packages/projects/rules/ownedProjects.js";
+import { PROJECT_COLUMNS, filledAt } from "../../../../../packages/projects/rules/projectColumns.js";
 import { lifecycleCandidatesOf } from "./projectSheets.js";
-import { IS_ABOUT } from "../../workspaceStore/rows.js";
 
 /** Rows one call reads again from their notes at most: a first fill is spread over calls, never one heavy one. */
 export const FILL_ROWS = 40;
@@ -52,13 +51,14 @@ const READ = `SELECT i.*, o.etag AS stored, note.path AS path, note.at AS at, no
   LEFT JOIN ws_project_saves s ON s.note_id = substr(i.key, 7, length(i.key) - 9)`;
 
 /**
- * @param {{sql: object, index: any, sheets: any, root: () => string, now?: () => number}} deps
+ * @param {{db: object, index: any, sheets: any, root: () => string, now?: () => number}} deps
  *   `index`: the project index (`settled`, `apply`, `noted`); `sheets`: its lifecycle part; `root`: the projects folder.
  */
-export function projectRows({ sql, index, sheets, root, now = Date.now }) {
+export function projectRows({ db, index, sheets, root, now = Date.now }) {
   /** Every `about.md` under a folder, oldest row first so the newest wins a path. */
+  // In the words of `ws_rows_abouts`, which only a query that says the same can use.
   const ABOUTS = `SELECT r.path AS path, ${KEY} AS key FROM ws_rows r INDEXED BY ws_rows_abouts
-    WHERE ${LIVE} AND ${IS_ABOUT.replace("path", "r.path")} AND r.path > ? || '/' AND r.path < ? || '0' ORDER BY r.at`;
+    WHERE ${LIVE} AND substr(r.path, -9) = '/about.md' AND r.path > ? || '/' AND r.path < ? || '0' ORDER BY r.at`;
   let sweptAt = null;
 
   function settled() {
@@ -68,14 +68,14 @@ export function projectRows({ sql, index, sheets, root, now = Date.now }) {
     return index.settled(due ? SWEEP_SHARE : 0);
   }
 
-  const kept = (keys) => all(sql.exec(`${KEPT} WHERE i.key IN (SELECT value FROM json_each(?))`, JSON.stringify(keys)));
+  const kept = (keys) => all(db.exec(`${KEPT} WHERE i.key IN (SELECT value FROM json_each(?))`, JSON.stringify(keys)));
   const filled = (row) => row.stored === row.etag && (row.filled === filledAt(row.etag) || row.filled === filledAt(row.etag, false));
 
   /** Every `about.md` under the projects folder, or those `page` takes: a Map of its path by its key. */
   function abouts(page) {
     const byPath = new Map();
     const folder = root();
-    for (const { path, key } of all(sql.exec(ABOUTS, folder, folder))) if (page === null || page(path)) byPath.set(path, key);
+    for (const { path, key } of all(db.exec(ABOUTS, folder, folder))) if (page === null || page(path)) byPath.set(path, key);
     return new Map([...byPath].filter(([, key]) => typeof key === "string").map(([path, key]) => [key, path]));
   }
 
@@ -83,7 +83,7 @@ export function projectRows({ sql, index, sheets, root, now = Date.now }) {
   function current(keys) {
     const budget = { left: FILL_ROWS };
     const asked = JSON.stringify(keys);
-    const live = () => all(sql.exec(READ, asked)).filter((row) => isNotePath(row.path) && row.top === row.key);
+    const live = () => all(db.exec(READ, asked)).filter((row) => isNotePath(row.path) && row.top === row.key);
     let rows = live();
     const behind = rows.filter((row) => !filled(row));
     if (!again(behind, budget)) return null;
@@ -167,12 +167,12 @@ export function projectRows({ sql, index, sheets, root, now = Date.now }) {
       if (!settled()) return null;
       const paths = abouts(page);
       const pages = [...paths.keys()];
-      const held = page !== null ? [] : all(sql.exec(`${KEPT} WHERE i.id > ''`)).filter((row) => own(row.id));
+      const held = page !== null ? [] : all(db.exec(`${KEPT} WHERE i.id > ''`)).filter((row) => own(row.id));
       const found = new Map([...held, ...kept(pages)].map((row) => [row.key, row]));
       // A page the index has never read, by a write no mark saw: read at the next call. One with no text has no row.
       const unread = pages.filter((key) => !found.has(key));
       if (unread.length > 0) {
-        const stored = all(sql.exec("SELECT key FROM objects WHERE key IN (SELECT value FROM json_each(?))", JSON.stringify(unread)));
+        const stored = all(db.exec("SELECT key FROM objects WHERE key IN (SELECT value FROM json_each(?))", JSON.stringify(unread)));
         for (const { key } of stored) index.noted(key);
         if (stored.length > 0) return null;
       }
@@ -187,9 +187,9 @@ export function projectRows({ sql, index, sheets, root, now = Date.now }) {
       if (!settled()) return null;
       const numbers = new Set(ids.slice(0, LOOKUPS).map(projectIdNumber).filter((n) => n !== null));
       const keys = new Set();
-      if (numbers.size > 0) for (const { key, id } of all(sql.exec("SELECT key, id FROM ws_project_index WHERE id > ''"))) if (own(id) && numbers.has(projectIdNumber(id))) keys.add(key);
+      if (numbers.size > 0) for (const { key, id } of all(db.exec("SELECT key, id FROM ws_project_index WHERE id > ''"))) if (own(id) && numbers.has(projectIdNumber(id))) keys.add(key);
       const byPath = new Map();
-      for (const { path, key } of all(sql.exec(`SELECT r.path AS path, ${KEY} AS key FROM json_each(?) p JOIN ws_rows r ON r.path = p.value AND ${LIVE} ORDER BY r.at`, JSON.stringify(paths.slice(0, LOOKUPS))))) byPath.set(path, key);
+      for (const { path, key } of all(db.exec(`SELECT r.path AS path, ${KEY} AS key FROM json_each(?) p JOIN ws_rows r ON r.path = p.value AND ${LIVE} ORDER BY r.at`, JSON.stringify(paths.slice(0, LOOKUPS))))) byPath.set(path, key);
       // Judged before it is read, so a path the reader may not see is never read.
       const asked = [...byPath].filter(([path, key]) => typeof key === "string" && isNotePath(path) && sees(path));
       const held = new Set(kept(asked.map(([, key]) => key)).filter((row) => row.id !== null && own(row.id)).map((row) => row.key));

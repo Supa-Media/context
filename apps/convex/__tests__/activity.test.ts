@@ -44,6 +44,7 @@ import {
 import { renderPrivacyManifest } from "./seededRules.helpers";
 import { nodeAt as treeNodeAt } from "../functions/lib/nodes/paths";
 import { activityRowOf, activityStampsOf, type ActivityStamps } from "../functions/lib/workspaces/activityStamps";
+import { readNoteAs } from "./readNoteAs.helpers";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -183,7 +184,7 @@ describe("a person editing in the console", { timeout: 60_000 }, () => {
     // Private by inheritance: a file at the root of the context is private
     // unless the owner says otherwise, so no member may read the trail.
     await expect(
-      asUser(f.t, f.member).action(api.functions.files.readNote, {
+      readNoteAs(asUser(f.t, f.member), {
         workspaceId: f.workspaceId,
         path: ACTIVITY_PATH,
       }),
@@ -216,7 +217,7 @@ describe("a person editing in the console", { timeout: 60_000 }, () => {
     );
     expect(row?.access).toEqual({ base: "private" });
     await expect(
-      asUser(f.t, f.member).action(api.functions.files.readNote, {
+      readNoteAs(asUser(f.t, f.member), {
         workspaceId: f.workspaceId,
         path: ACTIVITY_PATH,
       }),
@@ -642,7 +643,7 @@ describe("what never reaches the file", () => {
       text: BODY,
     });
     const before = await fileAt(f, ACTIVITY_PATH);
-    await asUser(f.t, f.owner).action(api.functions.files.readNote, {
+    await readNoteAs(asUser(f.t, f.owner), {
       workspaceId: f.workspaceId,
       path: "1-projects/week-one.md",
     });

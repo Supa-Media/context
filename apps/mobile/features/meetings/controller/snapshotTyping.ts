@@ -163,6 +163,9 @@ export class SnapshotTypingMixin {
       // at a fresh path after a rename. `saveAsYouGo.test.ts` fails if this goes.
       ...(existing?.checkpoint === undefined ? {} : { checkpoint: existing.checkpoint }),
       ...(existing?.noteChecked === true ? { noteChecked: true as const } : {}),
+      // The `written` that finishes a note without some of its words must not forget which ones.
+      ...(existing?.leftOver === undefined ? {} : { leftOver: existing.leftOver }),
+      ...(existing?.reopened === true ? { reopened: true as const } : {}),
       acked: existing?.acked ?? emptyAck(),
       runningSince: after.runningSince,
       updatedAt: config.now?.() ?? Date.now(),

@@ -11,6 +11,8 @@
 // `at >= ?` made `at > ?`; `own` made always false; `own` made `bot !== null`; `paths.has(noteId)` made always false.
 // Sabotage, where a note is now (each applied, run, "by where it is now" failing, reverted): every note given the first
 // remembered path; `row.source_path` used ahead of `pathNow`.
+import { objectPeople } from "../src/apps/objectPeople.js";
+import { appDb } from "../src/apps/objectDb.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 
@@ -62,8 +64,8 @@ function world() {
   const inbox = botInbox(sql, { rows, now });
   const owed = obligations(sql);
   const log = obligationLog(sql, { now });
-  const lifecycle = lifecycleAsksWatch(sql, { rows, facts, inbox: () => inbox, bots: () => bots, areasRoot: () => "areas", now });
-  const holders = projectHolders(sql, { facts, nameOf: (name) => (bots.cardOf(name) ? bots.cardOf(name).slug : null), now });
+  const lifecycle = lifecycleAsksWatch(appDb(sql), { rows, ...objectPeople({ facts, rows, bots: () => bots, areasRoot: () => "areas" }), inbox: () => inbox, bots: () => bots, areasRoot: () => "areas", now });
+  const holders = projectHolders(appDb(sql), { props: objectPeople({ facts }).props, nameOf: (name) => (bots.cardOf(name) ? bots.cardOf(name).slug : null), now });
   return { sql, rows, inbox, owed, log, lifecycle, holders, note, properties, now, tick: (ms) => (clock += ms), set: (at) => (clock = at) };
 }
 

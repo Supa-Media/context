@@ -18,11 +18,13 @@ import assert from "node:assert/strict";
 import { texObjects } from "../src/texStore/objects.js";
 import { workspaceRows } from "../src/workspaceStore/rows.js";
 import { workspaceFacts } from "../src/workspaceStore/facts.js";
+import { objectPeople } from "../src/apps/objectPeople.js";
+import { appDb } from "../src/apps/objectDb.js";
 import { lifecycleAsksWatch } from "../src/projects/object/lifecycleAsks.js";
 import { botInbox } from "../src/workspaceStore/botInbox.js";
 import { projectRowsCheck } from "../src/projects/object/projectRowsCheck.js";
 import { FILL_ROWS } from "../src/projects/object/projectRows.js";
-import { projectColumns } from "../src/projects/object/projectColumns.js";
+import { projectColumns } from "../src/projects/rules.js";
 import { parseDue } from "../src/workspaceStore/dueWords.js";
 
 let durableSqlite = null;
@@ -56,7 +58,7 @@ function world() {
   const card = { slug: "forge", path: "bots/forge/about.md", ownerFolder: "ada", props: { holder: "Forge", bot: "forge" } };
   const byName = (name) => (String(name).toLowerCase() === "forge" ? card : null);
   const inbox = botInbox(sql, { rows });
-  const lifecycle = lifecycleAsksWatch(sql, { rows, facts, inbox: () => inbox, bots: () => ({ cardOf: byName, cardOfMail: byName }), areasRoot: () => null, projectsRoot: () => "projects", changed: (path) => facts.projectStepsNoted(path) });
+  const lifecycle = lifecycleAsksWatch(appDb(sql), { rows, ...objectPeople({ facts, rows, bots: () => ({ cardOf: byName, cardOfMail: byName }) }), returned: () => facts.projectsReturned(), inbox: () => inbox, bots: () => ({ cardOf: byName, cardOfMail: byName }), areasRoot: () => null, projectsRoot: () => "projects", changed: (path) => facts.projectStepsNoted(path) });
   const ids = new Map();
   const idOf = (path) => ids.get(path) ?? ids.set(path, `0199a000-0000-7000-8000-${String(ids.size + 1).padStart(12, "0")}`).get(path);
   const write = async (path, body, at = T0) => {

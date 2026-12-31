@@ -19,6 +19,8 @@ import { CONTROL_PLANE_ORIGIN, GATEWAY_SECRET, createControlPlaneStub } from "./
 import { callTool, createBucket, createLiveNamespace } from "./agentActivityFixtures.mjs";
 import { texStoreNamespace } from "./texStoreFixture.mjs";
 import { aboutSaysShopify, shopifyAboutPathOf } from "../src/data/sync/sheetReads.js";
+import worker from "../src/index.js";
+import { createWorkerCtx } from "./workerCtx.mjs";
 import { readSheet } from "../src/data/sync/runParts.js";
 
 const TOKEN = "cat_shopifysheetreads_owner_".padEnd(40, "0");
@@ -119,4 +121,31 @@ test("what counts as a Shopify sheet", () => {
   assert.equal(shopifyAboutPathOf("2-areas/data/shop/orders.md"), null);
   assert.equal(aboutSaysShopify("---\nsource: shopify\n---\n"), true);
   assert.equal(aboutSaysShopify("---\nsource: stripe\n---\n\nsource: shopify\n"), false);
+});
+
+// The control plane's audit trail held these until 2026-12-31 (SUPA-93). Sabotage: `recordPersonSheetRead` dropped from
+// `handleNoteRead` fails here.
+test("a person opening a Shopify sheet in the app is kept apart from the AI reads, with no cell; a look or another sheet is not", async () => {
+  const { env, bucket, restore } = await world();
+  try {
+    const open = async (body) => {
+      const response = await worker.fetch(new Request("https://mcp.context.lc/files/read", { method: "POST", headers: { authorization: `Bearer ${CONSOLE}`, "content-type": "application/json" }, body: JSON.stringify(body) }), env, createWorkerCtx());
+      assert.equal(response.status, 200);
+      return await response.json();
+    };
+    assert.equal((await open({ path: ORDERS })).text, CSV);
+    await open({ path: ORDERS, peek: true });
+    await open({ path: STRIPE });
+    const opens = async () => (await bucket.list({ prefix: ".context/sheet-opens/" })).objects.map((object) => object.key);
+    for (let i = 0; i < 40 && (await opens()).length === 0; i += 1) await new Promise((resolve) => setTimeout(resolve, 5));
+    const keys = await opens();
+    assert.equal(keys.length, 1, keys.join(", "));
+    const text = await (await bucket.get(keys[0])).text();
+    const record = JSON.parse(text);
+    assert.deepEqual([record.path, record.tool, record.actor_user_id, record.workspace_id], [ORDERS, "app_open", "user_shopifyreads_owner", "ws_shopifyreads"]);
+    assert.ok(!text.includes(CUSTOMER_CODE));
+    assert.deepEqual(await storedReads(bucket), [], "never drawn as an AI's read");
+  } finally {
+    restore();
+  }
 });

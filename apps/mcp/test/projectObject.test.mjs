@@ -8,6 +8,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { projectsOnHere } from "./helpers/projectsOn.mjs";
 import { cardText, objectOf } from "./texBotsWorld.mjs";
 
 const ABOUT = "projects/a/about.md";
@@ -20,6 +21,7 @@ async function world(t) {
   t.mock.method(console, "log", () => {});
   t.mock.method(globalThis, "fetch", async () => Response.json({ ok: true }));
   const w = await objectOf("ws_fake", { lines: { system: null }, env: { CONTEXT_LIFECYCLE_PINNED: "on" } });
+  projectsOnHere(w.store.sql);
   w.store.rows.put(["bots/nora/helper", "projects", "projects/a", "projects/b"].map((path, i) => ({ id: `g-${i}`, path, kind: "folder", at: 1 })));
   w.store.members.setMeta("identity", { kind: "personal", slug: "nora" });
   await w.put(10, "bots/nora/helper/about.md", cardText({ holder: "Helper", mail_name: "helper", bot: "helper", system: null }));
@@ -67,12 +69,12 @@ test("a save, a move, a late step and a bot that left its project reach Projects
   // The alert is an ask in the bot's inbox and a wake of the bot.
   const told = t.mock.method(store.workWake, "noted");
   globalThis.fetch.mock.resetCalls();
-  store.projectStalls.run(Date.now() + 2 * DAY);
+  store.apps.of("projects").app.projectStalls.run(Date.now() + 2 * DAY);
   await settle();
-  assert.deepEqual(store.projectStalls.stalls().map((each) => [each.path, each.ownerBot]), [[ABOUT, "ledger"]]);
+  assert.deepEqual(store.apps.of("projects").app.projectStalls.stalls().map((each) => [each.path, each.ownerBot]), [[ABOUT, "ledger"]]);
   assert.ok(globalThis.fetch.mock.callCount() + told.mock.callCount() > 0, "tell");
 
-  const left = t.mock.method(store.projectLimits, "left");
+  const left = t.mock.method(store.apps.of("projects").app.projectLimits, "left");
   store.apps.atRest("ledger", [ABOUT]);
   assert.deepEqual(left.mock.calls.map((each) => each.arguments), [["ledger", [ABOUT]]], "atRest");
 });

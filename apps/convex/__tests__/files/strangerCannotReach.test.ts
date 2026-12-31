@@ -2,18 +2,14 @@ import { describe, expect, test } from "vitest";
 import * as fileFunctions from "../../functions/files";
 import { api } from "../../_generated/api";
 import { type Id } from "../../_generated/dataModel";
-import { DELETE_CONFIRMATION } from "../../functions/lib/fileOps";
 import {
   asUser,
   captureError,
   errorCode,
 } from "../fixtures.helpers";
-import {
-  SECRET_BODY_MARKER,
-  fixture,
-  errorShape,
-  danglingWorkspaceId,
-} from "./fixtures.helpers";
+import { fixture, errorShape, danglingWorkspaceId } from "./fixtures.helpers";
+import { readNoteAs, readNotesAs } from "../readNoteAs.helpers";
+import { listFolderAs, walkAs } from "../listing.helpers";
 
 /* -------------------------------------------------------------------------- */
 /*                              tenant isolation                              */
@@ -44,7 +40,7 @@ describe("a stranger cannot reach another workspace's files", () => {
     );
 
     const calls: Array<(workspaceId: Id<"workspaces">) => Promise<unknown>> = [
-      (workspaceId) => as.action(api.functions.files.listFiles, { workspaceId, path: "" }),
+      (workspaceId) => listFolderAs(as, { workspaceId, path: "" }),
       // `.obsidian/` is outside the privacy manifest entirely, so the plugin
       // inventory must establish ownership before its fixed read path opens.
       (workspaceId) =>
@@ -55,12 +51,12 @@ describe("a stranger cannot reach another workspace's files", () => {
       (workspaceId) =>
         as.action(api.functions.files.listManagedPlugins, { workspaceId }),
       (workspaceId) =>
-        as.action(api.functions.files.readNote, { workspaceId, path: "1-projects/shared.md" }),
+        readNoteAs(as, { workspaceId, path: "1-projects/shared.md" }),
       // The offline mirror's two reads. A manifest that answered an empty list
       // for another tenant's context, instead of this refusal, would be an
       // oracle of a different shape: "empty" for a real context and "not
       // found" for an invented one.
-      (workspaceId) => as.action(api.functions.files.syncManifest, { workspaceId }),
+      (workspaceId) => walkAs(as, { workspaceId }),
       // The activity file's three doors. Reading the list is a bucket read;
       // the other two only touch the membership row, and refuse in the same
       // shape rather than answering `null` for somebody else's context.
@@ -69,7 +65,7 @@ describe("a stranger cannot reach another workspace's files", () => {
       (workspaceId) =>
         as.mutation(api.functions.files.markActivitySeen, { workspaceId }),
       (workspaceId) =>
-        as.action(api.functions.files.readNotes, {
+        readNotesAs(as, {
           workspaceId,
           paths: ["1-projects/shared.md"],
         }),
@@ -88,15 +84,6 @@ describe("a stranger cannot reach another workspace's files", () => {
           workspaceId,
           path: "1-projects/x.md",
           text: "x",
-        }),
-      (workspaceId) =>
-        as.action(api.functions.files.importVaultBatch, {
-          workspaceId,
-          files: [{
-            path: "imported.md",
-            bytes: new TextEncoder().encode("# Imported\n").buffer,
-            contentType: "text/markdown; charset=utf-8",
-          }],
         }),
       (workspaceId) =>
         as.mutation(api.functions.files.startVaultImport, {
@@ -148,12 +135,6 @@ describe("a stranger cannot reach another workspace's files", () => {
       (workspaceId) =>
         as.action(api.functions.files.createDirectory, { workspaceId, path: "a" }),
       (workspaceId) =>
-        as.action(api.functions.files.deleteEntry, {
-          workspaceId,
-          path: "a.md",
-          confirmation: DELETE_CONFIRMATION,
-        }),
-      (workspaceId) =>
         as.action(api.functions.files.setNoteVisibility, {
           workspaceId,
           path: "a.md",
@@ -165,27 +146,9 @@ describe("a stranger cannot reach another workspace's files", () => {
           path: "a",
           visibility: "team",
         }),
-      // Search reaches the whole context by design, so it is the endpoint that
-      // returns the most from one call: paths, titles and body snippets across
-      // every folder. Stripping its `callerId` + `authorizeFileAccess` and
-      // hardcoding `scope: "private"` left all 1,403 checks green before this
-      // line existed — a stranger reading another tenant's bucket at OWNER
-      // scope, invisible to the suite.
-      (workspaceId) =>
-        as.action(api.functions.files.searchContext, { workspaceId, query: "shared" }),
-      // Reads the same index `searchContext` does, so it carries the same
-      // cross-tenant risk: a stranger asking for another workspace's note
-      // paths must get `WORKSPACE_NOT_FOUND`, never a real (even empty) list.
-      (workspaceId) => as.action(api.functions.files.notePaths, { workspaceId }),
-      // The console map reads the same docmap plus every shard's links: a
+      // The console map reads every note path and link: a
       // stranger must be refused, never handed an empty (or any) graph.
       (workspaceId) => as.action(api.functions.files.workspaceGraph, { workspaceId }),
-      // The same shape one level up: every FOLDER this caller can see, for the
-      // "move into another context" picker. A folder name is itself private —
-      // `1-projects/acme-acquisition` names a deal — so handing a stranger an
-      // empty list rather than a refusal would still be an existence oracle
-      // they could walk one guess at a time.
-      (workspaceId) => as.action(api.functions.files.folderPaths, { workspaceId }),
       // Owner-only, and absent here since it was written. The one exit from a
       // broken `privacy.md`, so reaching it across tenants would rewrite
       // somebody else's access map to all-private.
@@ -270,44 +233,12 @@ describe("a stranger cannot reach another workspace's files", () => {
       (workspaceId) => as.action(api.functions.files.workspaceIconPhoto, { workspaceId }),
     ];
 
-    /**
-     * The endpoints whose refusal is an ANSWER rather than an error.
-     *
-     * `searchContexts` takes a *list* of workspace ids and searches the ones
-     * the caller may reach, so a workspace id it cannot use is dropped rather
-     * than refused — `resolveScope` argues that out at length, and the short
-     * version is that refusing would make the endpoint an oracle a hundred
-     * guesses wide per request.
-     *
-     * Dropping is only safe if it is **indistinguishable**, which is a stronger
-     * claim than "it does not throw" and needs its own assertion rather than a
-     * line in the table above. So these are called the same two ways — with
-     * another tenant's real id, and with an id that never existed — and the two
-     * answers must be byte-identical. An endpoint that returned, say, a source
-     * row for a real-but-forbidden context and none for a dangling one would
-     * pass a test that only checked for an absence of results.
-     *
-     * They are held in their own list rather than excused from the coverage
-     * check, because the check is what makes this file notice a new endpoint at
-     * all: `searchContext` had no isolation test for a whole release because
-     * nobody added a line, and an escape hatch spelled "skip these names" is
-     * how that happens again.
-     */
-    const dropping: Array<(workspaceId: Id<"workspaces">) => Promise<unknown>> = [
-      (workspaceId) =>
-        as.action(api.functions.files.searchContexts, {
-          query: "shared",
-          contexts: [workspaceId],
-        }),
-    ];
-
     // **The list above is checked against what Convex says is public, not
     // against what a regex can find in the source.**
     //
     // It was hand-maintained and went stale the way a hand-maintained list of
-    // security-critical endpoints always does: `searchContext` arrived with
-    // an earlier change and nobody added it here, so the endpoint that reaches furthest into
-    // a bucket had no isolation check at all. `resetPrivacy` had been missing
+    // security-critical endpoints always does: an endpoint that searched a whole bucket
+    // had no isolation check for a release. `resetPrivacy` had been missing
     // since it was written.
     //
     // The first version of this guard grepped `^export const (\w+) = action\(`
@@ -349,7 +280,7 @@ describe("a stranger cannot reach another workspace's files", () => {
     // about. A new module of file endpoints needs its own entry, and no check
     // here will say so.
     const covered = new Set(
-      [...calls, ...dropping].flatMap((call) =>
+      calls.flatMap((call) =>
         [...call.toString().matchAll(/api\.functions\.files\.(\w+)/g)].map((m) => m[1]),
       ),
     );
@@ -367,20 +298,6 @@ describe("a stranger cannot reach another workspace's files", () => {
       const nowhere = await captureError(() => call(dangling));
       expect(errorCode(theirs)).toBe("WORKSPACE_NOT_FOUND");
       expect(errorShape(theirs)).toBe(errorShape(nowhere));
-    }
-
-    for (const call of dropping) {
-      const theirs = await call(f.workspaceId);
-      const nowhere = await call(dangling);
-      // Byte-identical, and not merely both empty: the whole answer is
-      // compared, so a source row, a count or a cursor that appeared for a real
-      // context and not for an invented one would fail here.
-      expect(JSON.stringify(theirs)).toBe(JSON.stringify(nowhere));
-      // And nothing from the other tenant's bucket rode along. `shared` is a
-      // word in it; `SECRET_BODY_MARKER` is in its private half.
-      const rendered = JSON.stringify(theirs);
-      expect(rendered).not.toContain("1-projects/shared.md");
-      expect(rendered).not.toContain(SECRET_BODY_MARKER);
     }
   });
 
@@ -400,7 +317,7 @@ describe("a stranger cannot reach another workspace's files", () => {
   test("a signed-out caller is turned away before anything else happens", async () => {
     const f = await fixture();
     const error = await captureError(() =>
-      f.t.action(api.functions.files.listFiles, { workspaceId: f.workspaceId, path: "" }),
+      listFolderAs(f.t, { workspaceId: f.workspaceId, path: "" }),
     );
     expect(errorCode(error)).toBe("NOT_AUTHENTICATED");
   });

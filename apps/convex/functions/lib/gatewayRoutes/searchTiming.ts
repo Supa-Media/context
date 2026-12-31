@@ -91,6 +91,9 @@ function extraTiming(value: unknown) {
  *
  * **A failure here is answered 200**, `/gateway/usage`'s rule: the gateway
  * sends this behind its own response, and a timing is never worth a retry.
+ *
+ * Since 2026-12-31 (SUPA-93) the current gateway no longer calls this route;
+ * it stays temporarily for older gateways during deploy.
  */
 export async function gatewaySearchTimingHandler(
   ctx: ActionCtx,

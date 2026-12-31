@@ -49,6 +49,7 @@ jest.mock("convex/react", () => {
   };
 });
 
+import "./gatewayActions";
 import { useFileBrowser } from "../features/console/files/useFileBrowser";
 
 const WORKSPACE = "w1";

@@ -2,18 +2,18 @@ import { getRecordingPermissionsAsync, requestRecordingPermissionsAsync } from "
 import { NO_TRANSCRIPTION_CONSENT } from "@context/shared";
 import { currentAccount } from "../../../offline/account";
 import { currentTypingEpoch } from "../../../offline/epoch";
-import { speechHost } from "../appleSpeech";
-import { blockedByConsent } from "../transcriber";
+import { speechHost } from "../../../recordings/appleSpeech";
+import { blockedByConsent } from "../../../recordings/transcriber";
 import type { CaptureOptions, MeetingRecorder, RecorderError } from "../index";
 import type { RecorderInternals } from "./internals";
 import { configureAudioSession } from "@context/recordings/expo/audioSession";
 import {
   ALREADY_RECORDING,
-  IOS_BACKGROUND_UNAVAILABLE,
   MIC_DENIED,
   messageOf,
   requireSessionId,
 } from "./messages";
+import { IOS_BACKGROUND_UNAVAILABLE } from "../../../recordings/messages";
 import type { Chunks } from "./chunks";
 import type { Device } from "@context/recordings/expo/device";
 import type { Rotation } from "./rotation";

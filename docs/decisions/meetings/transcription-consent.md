@@ -151,7 +151,7 @@ version/provider pair so a provider edited without a bump fails.
 | Gateway `POST /meetings/sessions/:id/transcribe` | the Mac app | `/gateway/transcription/consent` for the grant's own person; fails closed |
 | Convex `demoTranscribe:transcribeDemoChunk` | the signed-out homepage demo | the press of *Allow transcription* in that tab sends the current version; any other value is refused |
 
-**In the app.** `capture/transcriber.ts` holds this device's view of the
+**In the app.** `features/recordings/transcriber.ts` holds this device's view of the
 answer. `useTranscriptionConsentSync` (signed-in layout) sets it from the live
 query; loading, signed out and unmounted are all no. `resolveTranscriber()`
 answers nothing for a cloud transcriber without a yes, the recorders refuse at
@@ -167,7 +167,7 @@ save fails, and a local latch keeps this device off against a later answer from
 the account that still says yes (a failed or pending save, a reconnect) until
 the account is seen saying no or Allow is pressed here again. The Turn off is
 also kept in the device's store under the account it was for
-(`features/meetings/transcriptionWithdrawal.ts`), so a restart does not undo it:
+(`features/recordings/transcriptionWithdrawal.ts`), so a restart does not undo it:
 the account's yes is used on this device only after that store is read, a kept
 Turn off holds the device off and is sent again, and another account's answer
 never clears it. A store that cannot be read holds the device off too

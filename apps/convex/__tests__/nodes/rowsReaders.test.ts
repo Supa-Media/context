@@ -15,12 +15,11 @@
 import { seedTreeRows } from "../fixtures.helpers";
 import { describe, expect, test } from "vitest";
 import { convexTest } from "convex-test";
-import { api, internal } from "../../_generated/api";
+import { internal } from "../../_generated/api";
 import type { Id } from "../../_generated/dataModel";
 import schema from "../../schema";
 import { modules } from "../../test.setup";
 import { readerMirror } from "../../functions/lib/nodes/readerRules";
-import { readMirror } from "../../functions/lib/nodes/privacyMirror";
 import { shareableRules } from "../../functions/lib/shares/inboxTitle";
 import { mirrorFile } from "../../functions/lib/nodes/privacyMirror";
 import { loadPrivacyState } from "../../functions/lib/fileOps/privacyState";
@@ -32,6 +31,7 @@ import { PRIVACY_KEY } from "../../functions/lib/privacy";
 import { memoryStore } from "../storeStub.helpers";
 import { translateMirror } from "../seededRules.helpers";
 import { withSession } from "../session.helpers";
+import { listFolderAs, walkAs } from "../listing.helpers";
 
 const makeTest = () => convexTest(schema, modules);
 type T = ReturnType<typeof makeTest>;
@@ -137,23 +137,19 @@ async function treeRead(f: Fixture, scope: "team" | "private", operation: Record
   });
 }
 
-function flat(answer: { paths?: string[] | null; pathChunks?: string[][] }): string[] {
-  return answer.pathChunks !== undefined ? answer.pathChunks.flat() : (answer.paths ?? []);
-}
-
 describe("rows mode: a member's readers judge by the rows", () => {
   test("the note list does not name a note the rows hold back", async () => {
     const f = await rowsWithPlanPrivate();
-    const listed = await f.bob.action(api.functions.files.notePaths, { workspaceId: f.ws });
-    expect(flat(listed)).not.toContain("1-projects/plan.md");
-    expect(flat(listed)).toContain("2-areas/mine.md");
+    const listed = (await walkAs(f.bob, { workspaceId: f.ws })).entries.map((entry) => entry.path);
+    expect(listed).not.toContain("1-projects/plan.md");
+    expect(listed).toContain("2-areas/mine.md");
   });
 
   test("a folder listing does not show it to a member, and shows it to the owner", async () => {
     const f = await rowsWithPlanPrivate();
-    const member = await f.bob.query(api.functions.nodesListing.listFolder, { workspaceId: f.ws, path: "1-projects" });
+    const member = await listFolderAs(f.bob, { workspaceId: f.ws, path: "1-projects" });
     expect((member?.entries ?? []).map((entry) => entry.path)).not.toContain("1-projects/plan.md");
-    const owner = await f.owner.query(api.functions.nodesListing.listFolder, { workspaceId: f.ws, path: "1-projects" });
+    const owner = await listFolderAs(f.owner, { workspaceId: f.ws, path: "1-projects" });
     expect((owner?.entries ?? []).map((entry) => entry.path)).toContain("1-projects/plan.md");
   });
 
@@ -189,7 +185,7 @@ describe("rows mode: a member's readers judge by the rows", () => {
   });
 });
 
-describe("the remaining readers: facts, feed and inbox titles", () => {
+describe("the remaining readers: facts and inbox titles", () => {
   test("the facts' visible-notes check leaves a row-private note out for a member", async () => {
     const f = await rowsWithPlanPrivate();
     const visible = await f.t.query(internal.functions.nodeFacts.visibleNotes, {
@@ -200,20 +196,6 @@ describe("the remaining readers: facts, feed and inbox titles", () => {
     });
     expect(JSON.stringify(visible)).not.toContain("1-projects/plan.md");
     expect(JSON.stringify(visible)).toContain("2-areas/mine.md");
-  });
-
-  test("the feed's rules version moves when a row's access does, so a reader is never told the old rules", async () => {
-    const f = await rowsWithPlanPrivate();
-    const before = await f.t.query(internal.functions.nodesFeed.walkStart, { workspaceId: f.ws, now: Date.now() });
-    await f.t.mutation(internal.functions.nodesAccess.setAccess, {
-      workspaceId: f.ws,
-      path: "2-areas/mine.md",
-      base: "private",
-      actor: { userId: f.ids.owner, role: "owner" },
-    });
-    const after = await f.t.query(internal.functions.nodesFeed.walkStart, { workspaceId: f.ws, now: Date.now() });
-    expect(before?.privacy).toBeTruthy();
-    expect(after?.privacy).not.toBe(before?.privacy);
   });
 
   test("a shared note's title is judged by the rows' rules, which hold the row-private note back", async () => {
@@ -227,15 +209,6 @@ describe("the remaining readers: facts, feed and inbox titles", () => {
 });
 
 describe("readerMirror", () => {
-  test("the reader's view is the rows' rules, with no privacy.md behind it", async () => {
-    const f = await fixture();
-    const reader = await f.t.run(async (ctx) => await readerMirror(ctx, f.ws));
-    expect(reader?.rows).toBe(true);
-    expect(reader?.folders).toContainEqual({ prefix: "1-projects", visibility: "team" });
-    // Nothing stores a mirror any more: the tree's `nodePrivacy` row is never written.
-    expect(await f.t.run(async (ctx) => await readMirror(ctx.db, f.ws))).toBeNull();
-  });
-
   test("rows mode: the rows' rules, with a rows etag that changes when a row does", async () => {
     const f = await rowsWithPlanPrivate();
     const reader = await f.t.run(async (ctx) => await readerMirror(ctx, f.ws));
@@ -325,14 +298,3 @@ describe("the rows' rules are a usable manifest", () => {
   });
 });
 
-describe("writers stand down in rows mode", () => {
-  test("a rules refresh is not stored as a mirror in rows mode: the rows are the rules", async () => {
-    const f = await rowsWithPlanPrivate();
-    await translateMirror(f.t, f.ws, { ...RULES, folders: [] });
-    const held = await f.t.query(internal.functions.nodes.privacy, { workspaceId: f.ws });
-    expect(held).toBeNull();
-    // The refresh went to the rows: `plan.md` keeps its own private base, and the served mirror is the rows' view.
-    const served = await f.t.query(internal.functions.nodes.served, { workspaceId: f.ws });
-    expect(served?.mirror?.notes).toContainEqual({ path: "1-projects/plan.md", visibility: "private" });
-  });
-});

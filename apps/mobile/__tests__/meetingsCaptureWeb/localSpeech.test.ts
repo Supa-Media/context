@@ -1,10 +1,10 @@
 /** @jest-environment jsdom */
 import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
 import { CLOUD_TRANSCRIPTION_CONSENT_VERSION } from "@context/shared";
-import * as speech from "../../features/meetings/capture/audioWeb/browserSpeech";
-import { memorySpool, setAudioSpool } from "../../features/meetings/capture/spool";
-import { setCaptureOffline } from "../../features/meetings/capture/connectivity";
-import { setTranscriptionConsent } from "../../features/meetings/capture/transcriber";
+import * as speech from "../../features/recordings/browserSpeech";
+import { memorySpool, setAudioSpool } from "../../features/recordings/spool";
+import { setCaptureOffline } from "../../features/recordings/connectivity";
+import { setTranscriptionConsent } from "../../features/recordings/transcriber";
 import { TEST_MEETING_ID, advance, harness, resetWebBrowser, teardownWebBrowser, webState } from "./fixtures";
 
 beforeEach(() => {

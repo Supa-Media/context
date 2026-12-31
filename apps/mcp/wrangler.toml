@@ -264,10 +264,10 @@ name = "TEX_CHAT"
 class_name = "TexChat"
 script_name = "context-agent"
 
-# The root the search quality log's keyed hashes are derived from (src/search/qualityKeyObject.js): one object, one
-# random key it makes the first time it is asked. Only this Worker reaches it, so the control plane, which holds
-# GATEWAY_SECRET, can never compute the hashes it stores. Self-hosting on the free tier: leave it out, and the
-# admin console's search log carries timing only.
+# The root the gateway's keyed identifiers derive from (src/search/qualityKeyObject.js): one object, one random key
+# it makes the first time it is asked. Only this Worker reaches it, so the control plane, which holds
+# GATEWAY_SECRET, can never compute the hashes it stores. Self-hosting on the free tier: leave it out, and usage
+# person ids are not marked.
 [[durable_objects.bindings]]
 name = "SEARCH_QUALITY_KEY"
 class_name = "SearchQualityKey"

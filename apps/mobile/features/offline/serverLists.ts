@@ -1,6 +1,7 @@
 import { inlineTags, noteHeading, noteProperties } from "../../../mcp/src/lists.js";
 import { FRONT_NOTES } from "../../../mcp/src/lists/grammar.js";
 import { noteLede } from "../console/files/folderPage/lede";
+import { ReadCancelled } from "../console/files/folderReadQueue";
 import type { BatchRead } from "./mirrorSync";
 import type { IndexedLifecycle, ListNote, ListSource, PropertyValue } from "../console/files/listBlock/model";
 
@@ -29,7 +30,7 @@ export interface ServerListIO {
    * One page of the folder's notes with their front matter already parsed.
    * `available: false` where the server cannot answer yet.
    */
-  folderNotes(folder: string, subfolders: boolean, cursor: string | undefined, depth?: number): Promise<FolderNotesPage>;
+  folderNotes(folder: string, subfolders: boolean, cursor: string | undefined, depth?: number, signal?: AbortSignal): Promise<FolderNotesPage>;
 }
 
 export interface FolderNotesPage {
@@ -51,13 +52,13 @@ const MAX_TABLE_PAGES = 50;
  * filled in by reading the notes. A failure to answer at all is thrown, so
  * the caller can fall back to the device's copy.
  */
-export async function tableListNotes(io: ServerListIO, folder: string, subfolders: boolean, depth?: number): Promise<ListSource> {
+export async function tableListNotes(io: ServerListIO, folder: string, subfolders: boolean, depth?: number, signal?: AbortSignal): Promise<ListSource> {
   const notes: ListNote[] = [];
   const missing: string[] = [];
   let sheets: { path: string; text: string | null; indexed?: true; etag?: string }[] | undefined;
   let cursor: string | undefined;
   for (let page = 0; page < MAX_TABLE_PAGES; page += 1) {
-    const answer = await io.folderNotes(folder, subfolders, cursor, depth);
+    const answer = await io.folderNotes(folder, subfolders, cursor, depth, signal);
     if (!answer.available) return { notes: [], complete: false };
     for (const row of answer.notes) {
       const parsed = JSON.parse(row.props) as {
@@ -110,12 +111,16 @@ export function parseListNote(path: string, body: string, updatedAt?: number): L
  * and reading every note directly in `1-projects`. A path that is missing, or
  * hidden from this reader, answers as missing and is simply not a row.
  */
-export async function serverFrontNotes(io: Pick<ServerListIO, "readNotes">, folders: readonly string[]): Promise<ListNote[]> {
+export async function serverFrontNotes(io: Pick<ServerListIO, "readNotes">, folders: readonly string[], signal?: AbortSignal): Promise<ListNote[]> {
+  const stopped = () => signal?.aborted === true;
   const paths = folders.flatMap((folder) => FRONT_NOTES.map((name) => (folder === "" ? name : `${folder}/${name}`)));
   const notes: ListNote[] = [];
   for (let at = 0; at < paths.length; at += READ_BATCH) {
+    if (stopped()) throw new ReadCancelled();
     const batch = paths.slice(at, at + READ_BATCH);
-    for (const result of await io.readNotes(batch)) {
+    const results = await io.readNotes(batch);
+    if (stopped()) throw new ReadCancelled();
+    for (const result of results) {
       if (result.outcome !== "read" || !batch.includes(result.path) || result.note.encrypted === true) continue;
       // The text comes along: the page draws the front note's words, and need not read it again.
       notes.push({ ...parseListNote(result.path, result.note.text), text: result.note.text });

@@ -22,9 +22,7 @@
  */
 
 import botRunner from "../../../../../packages/shared/src/botRunner.cjs";
-import { propsOf } from "../../workspaceStore/commentReach.js";
-import { LIMIT_MS } from "./projectLimits.js";
-import { movable, notFree, runnerStatus, workTasksNow, workWakeOn } from "../../workspaceStore/workWake.js";
+import { LIMIT_MS } from "../../../../../packages/projects/rules/standingStill.js";
 
 const { runSettings } = botRunner;
 
@@ -51,9 +49,9 @@ export function shareWorkOn(env) {
 
 /**
  * What the runner's answer says of a bot's helpers: `{up, full, idle}`, or null when it did not answer. `up`: it runs or
- * could start now. A running bot that has not said how many helpers it has is neither full nor idle.
+ * could start now, which `notFree` says. A running bot that has not said how many helpers it has is neither full nor idle.
  */
-export function loadOf(status, card, wasFull = false) {
+export function loadOf(status, card, notFree, wasFull = false) {
   if (status === null || typeof status !== "object" || typeof status.state !== "string") return null;
   const running = status.state === "running";
   const up = notFree(running ? { ...status, state: "idle" } : status, card) === null;
@@ -70,7 +68,7 @@ export function touchedIn(status) {
 }
 
 /** The projects among `tasks` that their holder could move and that nobody in `touched` works on, their steps included. */
-export function waitingIn(tasks, touched, at) {
+export function waitingIn(tasks, touched, at, movable) {
   const busy = tasks.filter((task) => touched.has(task.id) && typeof task.note === "string").map((task) => task.note);
   return tasks.filter((task) => {
     if (task.kind !== "project" || task.holds !== true || task.unassigned === true || !movable(task, at)) return false;
@@ -88,17 +86,17 @@ const rank = (row) => (/^p\d$/i.test(row.priority ?? "") ? Number(row.priority.s
 /**
  * `{rowsFor, wake, run}` over the object's SQL.
  *
- * @param {any} sql
- * @param {{bots: () => string[], cardOf: (bot: string) => any, statusOf: (bot: string) => Promise<any>, tasksOf: (bot: string, card: any, at: number) => Promise<any[]>,
+ * @param {any} db
+ * @param {{movable: (task: any, at: number) => boolean, notFree: (status: any, card: any) => string | null, bots: () => string[], cardOf: (bot: string) => any, statusOf: (bot: string) => Promise<any>, tasksOf: (bot: string, card: any, at: number) => Promise<any[]>,
  *   holderOf: (path: string) => string | null, ladder: (path: string) => string[], lastCheck: (bot: string) => number | null,
  *   soon?: (bot: string) => void, enabled?: () => boolean, now?: () => number}} deps
  *   `tasksOf`: a bot's work list, not counted as a check-in. `holderOf`: the bot a project's `assignee:` names now.
  */
-export function shareWork(sql, { bots, cardOf, statusOf, tasksOf, holderOf, ladder, lastCheck, soon = () => {}, enabled = () => true, now = Date.now }) {
-  for (const statement of SCHEMA) sql.exec(statement);
+export function shareWork(db, { movable, notFree, bots, cardOf, statusOf, tasksOf, holderOf, ladder, lastCheck, soon = () => {}, enabled = () => true, now = Date.now }) {
+  for (const statement of SCHEMA) db.exec(statement);
   let lookAt = null;
-  const loads = () => new Map(all(sql.exec("SELECT * FROM ws_share_bots")).map((row) => [row.bot, row])); // full-scan-ok: one row for each managed bot
-  const waits = () => all(sql.exec("SELECT * FROM ws_share_waits")); // full-scan-ok: only projects waiting on an overloaded bot now
+  const loads = () => new Map(all(db.exec("SELECT * FROM ws_share_bots")).map((row) => [row.bot, row])); // full-scan-ok: one row for each managed bot
+  const waits = () => all(db.exec("SELECT * FROM ws_share_waits")); // full-scan-ok: only projects waiting on an overloaded bot now
   /** Heard from lately enough to go by. */
   const fresh = (row, at) => row !== undefined && at - Number(row.at) < STEADY_MS;
 
@@ -116,14 +114,14 @@ export function shareWork(sql, { bots, cardOf, statusOf, tasksOf, holderOf, ladd
   async function heard(at) {
     const before = loads();
     const asked = bots().map((bot) => ({ bot, card: cardOf(bot) })).filter(({ card }) => card !== null);
-    for (const bot of before.keys()) if (!asked.some((each) => each.bot === bot)) sql.exec("DELETE FROM ws_share_bots WHERE bot = ?", bot);
+    for (const bot of before.keys()) if (!asked.some((each) => each.bot === bot)) db.exec("DELETE FROM ws_share_bots WHERE bot = ?", bot);
     const answers = await Promise.all(asked.map(async (each) => ({ ...each, status: await statusOf(each.bot).catch(() => null) })));
     return answers.flatMap(({ bot, card, status }) => {
       const was = before.get(bot);
-      const load = loadOf(status, card, fresh(was, at) && Number(was.full) === 1);
+      const load = loadOf(status, card, notFree, fresh(was, at) && Number(was.full) === 1);
       if (load === null) return [];
       const idleSince = load.idle ? (fresh(was, at) ? was.idle_since : null) ?? at : null;
-      sql.exec("INSERT INTO ws_share_bots (bot, up, full, idle_since, free, at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(bot) DO UPDATE SET up = excluded.up, full = excluded.full, idle_since = excluded.idle_since, free = excluded.free, at = excluded.at",
+      db.exec("INSERT INTO ws_share_bots (bot, up, full, idle_since, free, at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(bot) DO UPDATE SET up = excluded.up, full = excluded.full, idle_since = excluded.idle_since, free = excluded.free, at = excluded.at",
         bot, load.up ? 1 : 0, load.full ? 1 : 0, idleSince, idleSince !== null && was !== undefined ? Number(was.free) : 0, at);
       return [{ bot, card, status, load, idleSince }];
     });
@@ -161,17 +159,17 @@ export function shareWork(sql, { bots, cardOf, statusOf, tasksOf, holderOf, ladd
       const waiting = new Set();
       for (const { bot, card, status, load } of answers) {
         if (!load.full) continue;
-        for (const task of waitingIn(await tasksOf(bot, card, at), touchedIn(status), at)) {
+        for (const task of waitingIn(await tasksOf(bot, card, at), touchedIn(status), at, movable)) {
           waiting.add(task.note);
           const same = kept.get(task.note)?.holder === bot;
-          sql.exec("INSERT INTO ws_share_waits (path, holder, since, due, priority, manager) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(path) DO UPDATE SET holder = excluded.holder, since = excluded.since, due = excluded.due, priority = excluded.priority, manager = excluded.manager",
+          db.exec("INSERT INTO ws_share_waits (path, holder, since, due, priority, manager) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(path) DO UPDATE SET holder = excluded.holder, since = excluded.since, due = excluded.due, priority = excluded.priority, manager = excluded.manager",
             task.note, bot, same ? kept.get(task.note).since : at, Number.isFinite(task.due) ? task.due : null, task.priority ?? null, same ? kept.get(task.note).manager : null);
         }
       }
       // One whose holder did not answer this time stays as it was, until that holder has been silent too long to go by.
       const known = loads();
       const silent = (holder) => !answers.some((each) => each.bot === holder) && fresh(known.get(holder), at);
-      for (const row of kept.values()) if (!waiting.has(row.path) && !silent(row.holder)) sql.exec("DELETE FROM ws_share_waits WHERE path = ?", row.path);
+      for (const row of kept.values()) if (!waiting.has(row.path) && !silent(row.holder)) db.exec("DELETE FROM ws_share_waits WHERE path = ?", row.path);
 
       const ready = waits().filter((row) => at - Number(row.since) >= STEADY_MS);
       // Work lists are read for free bots only while something waits for one.
@@ -181,14 +179,14 @@ export function shareWork(sql, { bots, cardOf, statusOf, tasksOf, holderOf, ladd
         const touched = touchedIn(status);
         const isFree = steady && !(await tasksOf(bot, card, at)).some((task) => !touched.has(task.id) && movable(task, at));
         if (isFree) free.add(bot);
-        sql.exec("UPDATE ws_share_bots SET free = ? WHERE bot = ?", isFree ? 1 : 0, bot);
+        db.exec("UPDATE ws_share_bots SET free = ? WHERE bot = ?", isFree ? 1 : 0, bot);
       }
       const told = new Set();
       for (const { path, holder, manager: was } of ready) {
         if (![...free].some((bot) => bot !== holder)) continue;
         const manager = managerOf(path, holder, known, at);
         if (manager === null || manager === was) continue;
-        sql.exec("UPDATE ws_share_waits SET manager = ? WHERE path = ?", manager, path);
+        db.exec("UPDATE ws_share_waits SET manager = ? WHERE path = ?", manager, path);
         told.add(manager);
       }
       for (const manager of told) soon(manager);
@@ -199,17 +197,20 @@ export function shareWork(sql, { bots, cardOf, statusOf, tasksOf, holderOf, ladd
   };
 }
 
-/** The workspace object's own wiring (`workspaceStore.js`). `managed(bot)`: whether the runner runs it. */
-export function shareWorkHere(store, { env, managed, cardOf }) {
-  return shareWork(store.sql, {
-    bots: () => store.workWake?.bots() ?? [],
-    cardOf: (bot) => (managed(bot) && !store.texBatch?.onTex(cardOf(bot)) ? cardOf(bot) : null),
-    statusOf: (bot) => runnerStatus(store, env, bot),
-    tasksOf: (bot, card, at) => workTasksNow(store, bot, card, at),
-    holderOf: (path) => store.projectStalls?.heldBy(path) ?? null,
-    ladder: (path) => store.projectLadder?.(propsOf(store.facts, path), path) ?? [],
-    lastCheck: (bot) => store.areaRoutines?.inbox?.lastCheck?.(bot) ?? null,
-    soon: (bot) => store.workWake?.soon(bot),
-    enabled: () => store.projectHandoff === true && workWakeOn(env) && shareWorkOn(env),
+/** Projects' own wiring (`projectObject.js`). `managed(bot)`: whether the runner runs it. */
+export function shareWorkHere(app) {
+  const { env, managed, cardOf, onTex } = app;
+  return shareWork(app.db, {
+    movable: app.movable,
+    notFree: app.notFree,
+    bots: () => app.recentBots(),
+    cardOf: (bot) => (managed(bot) && !onTex(bot) ? cardOf(bot) : null),
+    statusOf: (bot) => app.runnerStatus(bot),
+    tasksOf: (bot, card, at) => app.workOf(bot, card, at),
+    holderOf: (path) => app.projectStalls?.heldBy(path) ?? null,
+    ladder: (path) => app.projectLadder?.(app.props(path), path) ?? [],
+    lastCheck: (bot) => app.inbox()?.lastCheck?.(bot) ?? null,
+    soon: (bot) => app.soon(bot),
+    enabled: () => app.projectHandoff === true && app.startsBots() && shareWorkOn(env),
   });
 }

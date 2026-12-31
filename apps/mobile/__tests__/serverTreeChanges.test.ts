@@ -21,7 +21,7 @@ jest.mock("../features/offline/mirrorStore", () => ({ openMirrorStore: async () 
 jest.mock("../features/offline/reachability", () => ({ useReachability: () => "online" }));
 
 /* eslint-disable @typescript-eslint/no-require-imports */
-const { useMirrorSync, NODES_TREE_FLOOR_MS, SERVER_TREE_FLOOR_MS } = require("../features/offline/useMirrorSync") as typeof import("../features/offline/useMirrorSync");
+const { useMirrorSync, SERVER_TREE_FLOOR_MS } = require("../features/offline/useMirrorSync") as typeof import("../features/offline/useMirrorSync");
 const events = require("../features/offline/mirrorEvents") as typeof import("../features/offline/mirrorEvents");
 const { serverTree, keepServerTree, treeOfWalk, forgetServerTrees } = require("../features/offline/serverTree") as typeof import("../features/offline/serverTree");
 const { currentEpoch } = require("../features/offline/epoch") as typeof import("../features/offline/epoch");
@@ -65,10 +65,6 @@ async function open(workspaceId: string) {
       if (next instanceof Error) throw next;
       return next;
     },
-    syncManifest: async () => {
-      asked.push("control");
-      return whole({ since: 7, privacy: "nodes:e1" });
-    },
     readNotes: async () => ({ results: [] }),
   };
   const contexts = [{ workspaceId, role: "member" }];
@@ -82,7 +78,7 @@ async function open(workspaceId: string) {
 }
 /** Somebody opening the context again, past the floor that holds it. */
 async function refresh(workspaceId: string) {
-  await advance(NODES_TREE_FLOOR_MS);
+  await advance(SERVER_TREE_FLOOR_MS);
   await act(async () => events.requestMirrorRefresh(workspaceId));
   await settle();
 }
@@ -129,7 +125,7 @@ describe("a browser tab asks only what changed", () => {
     answers = [changed()];
     await refresh("t2");
     asked = [];
-    await advance(FULL_WALK_MS - 2 * NODES_TREE_FLOOR_MS);
+    await advance(FULL_WALK_MS - 2 * SERVER_TREE_FLOOR_MS);
     await refresh("t2");
     expect(asked).toEqual(["walk"]);
   });
@@ -180,7 +176,7 @@ describe("a browser tab asks only what changed", () => {
       await open(workspaceId);
       await refresh(workspaceId);
       // Wait through both floors to catch a delayed incremental ask.
-      await advance(SERVER_TREE_FLOOR_MS - NODES_TREE_FLOOR_MS);
+      await advance(SERVER_TREE_FLOOR_MS);
       expect(asked.filter((ask) => ask.startsWith("changes"))).toEqual([]);
       expect(asked.filter((ask) => ask === "walk")).toHaveLength(2);
       if (workspaceId !== "t8") await act(async () => root.unmount());

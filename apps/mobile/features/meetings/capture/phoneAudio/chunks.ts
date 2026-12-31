@@ -2,7 +2,7 @@ import { File } from "expo-file-system";
 import type { RecorderError } from "../index";
 import { MAX_INFLIGHT_CHUNKS, chunkIdFor } from "@context/recordings/chunks";
 import { NO_TRANSCRIPTION_CONSENT } from "@context/shared";
-import { blockedByConsent, resolveTranscriber } from "../transcriber";
+import { blockedByConsent, resolveTranscriber } from "../../../recordings/transcriber";
 import {
   WAV_HEADER_SCAN_BYTES,
   WAV_MIME,

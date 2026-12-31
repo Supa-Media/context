@@ -21,11 +21,12 @@ folder is one when its front note holds it. Lookup, the Projects List and the
 gateway's `/files/projects` read only that. A project that loses its `status:`
 still counts, and the List says "No status" on it so its owner fixes it;
 moving it to the archive is what takes it off the active List. Code:
-`isProjectId` in `apps/mcp/src/projects/projectPaths.js`, and
+`isProjectId` in `packages/shared/src/workspaceIds.cjs`, and
 `packages/projects/screens/logic/projectIds.ts`. Which note gets a
 number, and the pass over older projects, are the Projects app's:
-`packages/projects/numbering.js`. The counter, the reads and the writes are the
-gateway's, in `apps/mcp/src/projects/projectIds.js`.
+`packages/projects/numbering.js`, run by `idWork.js` beside it. The counter, the
+reads and the writes are the gateway's, handed over by
+`apps/mcp/src/projects/workspace.js`.
 
 **Only the workspace's own labels count** (Bug Basher's review of context#474,
 2026-12-08). An id is the workspace's own when its label is the workspace's
@@ -201,7 +202,7 @@ have a lifecycle tracker"), briefed in @supa `projects/lifecycle-on-create`
 (SUPA-191), approved by Seyi and Urkel. The save that hands a project its id
 is the one place every new project passes through: an agent's `write`, an app
 save, and the `project_ids` backfill. That save now also does three things
-(`apps/mcp/src/projects/lifecycleOnCreate.js`).
+(`packages/projects/lifecycleWork.js`).
 
 First, it writes `lifecycle.csv` beside the front note. The file is a copy of
 the nearest `lifecycle.csv` above the project, usually the workspace's

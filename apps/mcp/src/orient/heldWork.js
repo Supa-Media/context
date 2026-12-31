@@ -3,8 +3,7 @@
  * then, and why its holder can't block it on somebody else.
  */
 
-/** What work somebody else holds waits for: its end, or its coming back from a person who answered or a manager. */
-export const HELD_UNTIL = "the assignee finishes it or gives it back";
+export { HELD_UNTIL } from "../../../../packages/shared/src/workWords.cjs";
 
 /** What a refused block answers. The runner knows it by its first words (`infra/bot-runner/src/work.mjs`). */
 export function handOverLine(next) {

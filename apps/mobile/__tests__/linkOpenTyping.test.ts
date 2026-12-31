@@ -362,8 +362,7 @@ describe("SUPA-392: real replaceText merge of early typing", () => {
     holdRead = true;
     const { container } = await mountReal({ initialEtag: etag });
     await until(() => latestCollab?.drafting === true && releaseRead !== null);
-    const view = typeIn(container, "hello");
-    const typed = view.state.doc.toString();
+    typeIn(container, "hello");
     // Somebody else saves while the link-opened note is still connecting.
     await replaceText(bucket, PATH, { expectedEtag: etag, text: `${OPENED}mate: ` });
     releaseRead!();

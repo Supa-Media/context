@@ -107,6 +107,15 @@ test("a guest with no guest rules held is not served", { skip }, async () => {
   assert.deepEqual(await ws.rows.tree({ scope: "team", groups: ["@@guest"], audience: "guest" }), { served: false });
 });
 
+test("a guest's folder is listed by the guest's rules, never a member's", { skip }, async () => {
+  const ws = await seeded();
+  await ws.rules.put({ ...RULES, folders: [], notes: [{ path: "1-projects/open.md", visibility: "@everyone" }] }, "guest");
+  const guest = { scope: "team", audience: "guest", groups: ["@#reads-as-guest", "@everyone"], folder: "1-projects" };
+  assert.deepEqual((await ws.rows.tree(guest)).listing.entries.map((row) => row.path), ["1-projects/open.md"]);
+  await ws.rules.put({ ...RULES, folders: [], notes: [] }, "guest");
+  assert.deepEqual((await ws.rows.tree(guest)).listing.entries, []);
+});
+
 test("one folder uses the live member, never a revoked member's previous clearance", { skip }, async () => {
   const ws = await seeded();
   const read = { scope: "team", userId: "member", folder: "1-projects" };
@@ -114,7 +123,12 @@ test("one folder uses the live member, never a revoked member's previous clearan
   assert.deepEqual(answer.listing.entries.map(row => row.path), ["1-projects/open.md"]);
   assert.equal((await ws.rows.tree({ ...read, folder: "" })).listing.path, "");
   await ws.rows.put([{ id: "root1", path: "1-projects", kind: "folder", at: 14 }]);
-  assert.deepEqual(await ws.rows.tree({ ...read, folder: "projects" }), { served: false });
+  // A built-in folder's default name is carried to the folder doing the job, never to one this reader may not see.
+  const carried = await ws.rows.tree({ ...read, folder: "projects" });
+  assert.deepEqual([carried.listing.path, carried.carriedFrom, carried.listing.entries.length], ["1-projects", "projects", 1]);
+  await ws.rows.put([{ id: "root2", path: "2-areas", kind: "folder", at: 14 }]);
+  const hidden = await ws.rows.tree({ ...read, folder: "areas" });
+  assert.deepEqual([hidden.listing.path, hidden.carriedFrom, hidden.listing.entries], ["areas", undefined, []]);
   await ws.members.setHome("object");
   assert.deepEqual(await ws.rows.tree({ ...read, scope: "private" }), { served: false, denied: true });
 });

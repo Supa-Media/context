@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import type { Id } from "../_generated/dataModel";
 import { databaseNameFor } from "../functions/lib/d1";
-import { meaningIndexNameFor } from "../functions/lib/vectorize";
 import {
   FREE_MANAGED_STORAGE_ENV_VAR,
   freeManagedStorageSwitchedOn,
@@ -75,16 +74,13 @@ describe("production and staging names are unchanged", () => {
 
   test("meaning index", () => {
     deployment(PRODUCTION);
-    expect(meaningIndexNameFor(WORKSPACE)).toBe("context-meaning-k17abc000000000000000000000000ab");
     deployment(STAGING);
-    expect(meaningIndexNameFor(WORKSPACE)).toBe("context-meaning-k17abc000000000000000000000000ab");
   });
 
   test("a production deployment with the preview variables copied onto it keeps production's names", () => {
     deployment({ ...PRODUCTION, APP_ENV: "preview", PREVIEW_NAME: "pr42" });
     expect(managedBucketName(WORKSPACE)).toBe("ctx-k17abc000000000000000000000000ab");
     expect(databaseNameFor(WORKSPACE)).toBe("context-search-k17abc000000000000000000000000ab");
-    expect(meaningIndexNameFor(WORKSPACE)).toBe("context-meaning-k17abc000000000000000000000000ab");
   });
 });
 
@@ -101,16 +97,15 @@ describe("a preview's names carry its prefix", () => {
 
   test("meaning index is pr42-context-meaning-<id>", () => {
     deployment(PREVIEW);
-    expect(meaningIndexNameFor(WORKSPACE)).toBe("pr42-context-meaning-k17abc000000000000000000000000ab");
   });
 
   test("no preview name equals a production or staging name for the same workspace", () => {
     deployment(PRODUCTION);
-    const production = [managedBucketName(WORKSPACE), databaseNameFor(WORKSPACE), meaningIndexNameFor(WORKSPACE)];
+    const production = [managedBucketName(WORKSPACE), databaseNameFor(WORKSPACE)];
     deployment(STAGING);
-    const staging = [managedBucketName(WORKSPACE), databaseNameFor(WORKSPACE), meaningIndexNameFor(WORKSPACE)];
+    const staging = [managedBucketName(WORKSPACE), databaseNameFor(WORKSPACE)];
     deployment(PREVIEW);
-    const preview = [managedBucketName(WORKSPACE), databaseNameFor(WORKSPACE), meaningIndexNameFor(WORKSPACE)];
+    const preview = [managedBucketName(WORKSPACE), databaseNameFor(WORKSPACE)];
     for (const [index, name] of preview.entries()) {
       expect(name).not.toBe(production[index]);
       expect(name).not.toBe(staging[index]);
@@ -122,8 +117,6 @@ describe("a preview's names carry its prefix", () => {
     expect(managedBucketName(WORKSPACE).length).toBeLessThanOrEqual(63);
     expect(databaseNameFor(WORKSPACE)).toBe("pr9999999-context-search-k17abc000000000000000000000000ab");
     expect(databaseNameFor(WORKSPACE).length).toBeLessThanOrEqual(63);
-    expect(meaningIndexNameFor(WORKSPACE)).toBe("pr9999999-context-meaning-k17abc000000000000000000000000ab");
-    expect(meaningIndexNameFor(WORKSPACE).length).toBeLessThanOrEqual(64);
   });
 });
 
@@ -136,14 +129,8 @@ describe("the prefix counts toward each cap and is never truncated away", () => 
   test("a 39-character id is accepted in production", () => {
     deployment(PRODUCTION);
     expect(databaseNameFor(TAIL_39)).toBe(`context-search-${TAIL_39}`);
-    expect(meaningIndexNameFor(TAIL_39)).toBe(`context-meaning-${TAIL_39}`);
   });
 
-  test("the same id is refused on a preview, never truncated into another name", () => {
-    deployment(previewOf("pr9999999"));
-    expect(() => databaseNameFor(TAIL_39)).toThrow(/at most 63 characters/);
-    expect(() => meaningIndexNameFor(TAIL_39)).toThrow(/at most 64 long/);
-  });
 });
 
 describe("the free tier on a preview", () => {

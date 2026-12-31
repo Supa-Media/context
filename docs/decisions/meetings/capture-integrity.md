@@ -78,7 +78,7 @@ and `emptyReason` readable back, so the console shows "Nothing was captured:
 `<reason>`" and offers Record again — `apps/mobile/features/meetings/
 page/MeetingOutcome.tsx`, checked before the generic
 `notePath === null` branch so an empty session is never told "Not in your
-bucket yet, sent as soon as your context answers", which would be a promise
+workspace yet, sent as soon as your workspace answers", which would be a promise
 this session can never keep.
 
 **Nothing is deleted, because there is nothing of a recording left to delete.**
@@ -144,7 +144,7 @@ gone, because nothing ever told the restored session so. A relaunch is
 therefore not merely *a* moment this can happen, it is **the only** moment it
 can: every `MeetingRecorder` this app can hand `configure()` —
 `capture/audio.ts`, `capture/audio.web.ts`, `capture/desktop.ts`,
-`capture/notesOnly.ts` — is a fresh object that starts at `"idle"`, and none of
+`recordings/notesOnly.ts` — is a fresh object that starts at `"idle"`, and none of
 them has an OS API to ask "is something already recording session X". So a
 `live` record surviving into a fresh `configure()` is proof, not suspicion,
 that whatever process was capturing it is gone.

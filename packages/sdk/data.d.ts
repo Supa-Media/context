@@ -58,6 +58,8 @@ export type NoteQuery = {
   cursor?: string;
 };
 export type NoteQueryInput = NoteQuery & { folder: string };
+/** The notes an app's offered index holds, by its public name, wherever they are. For the parts in `together.tsx`. */
+export type OfferQueryInput = Pick<NoteQuery, "app" | "where" | "sort" | "limit" | "select"> & { offer: string; folder?: never };
 export type NoteRow = {
   noteId: string;
   path: string;
@@ -66,7 +68,7 @@ export type NoteRow = {
   diagnosis?: Readonly<Record<string, unknown>>;
 };
 export type NotePage = { kind: "noteQuery"; rows: NoteRow[]; nextCursor: string | null; aggregate?: number | null };
-type NoteRequest = { folder: string; query: NoteQuery };
+type NoteRequest = { folder: string; query: NoteQuery } | { offer: string; query: NoteQuery };
 type NoteTransport = (path: "/files/folder-notes", request: NoteRequest) => Promise<unknown>;
 export const queryNotes: {
   readonly id: "notes.query";
@@ -74,9 +76,9 @@ export const queryNotes: {
   readonly field: "query";
   readonly agent: { family: "fetch"; name: "list"; tool: "list_notes" };
   readonly schema: object;
-  request(input: NoteQueryInput): NoteRequest;
+  request(input: NoteQueryInput | OfferQueryInput): NoteRequest;
   mcp(input: NoteQueryInput): { name: "fetch"; arguments: { id: string; args: { query: NoteQuery } } };
-  call(send: NoteTransport, input: NoteQueryInput): Promise<NotePage>;
+  call(send: NoteTransport, input: NoteQueryInput | OfferQueryInput): Promise<NotePage>;
 };
 export type NoteViewOptions = Omit<NoteQuery, "cursor">;
 export type SavedNoteView = { folder: string; query: NoteViewOptions };

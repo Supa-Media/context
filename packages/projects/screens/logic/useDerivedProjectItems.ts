@@ -13,6 +13,7 @@ import { diagnoseProject } from "../../diagnoseProject";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import {
   cachedBody,
+  isReadCancelled,
   pageCacheVersion,
   readAbout,
   subscribePageCache,
@@ -106,11 +107,19 @@ export function useDerivedProjectItemsState(
         const batch = toRead.slice(at, at + READ_CONCURRENCY).filter(unread);
         // A bulk `readFolder` landing while earlier batches ran populates `pageCache` for every remaining row.
         if (batch.length === 0) continue;
-        const entries = await Promise.all(batch.map(async (path) => [path, await readAbout(source, path, false)] as const));
+        const entries = await Promise.all(batch.map(async (path) => {
+          try {
+            return [path, await readAbout(source, path, false)] as const;
+          } catch (error) {
+            if (isReadCancelled(error)) return null;
+            return [path, { kind: "missing" } as NoteBody] as const;
+          }
+        }));
         if (!current) return;
+        if (entries.some((entry) => entry === null)) return;
         setLoaded((prev) => {
           const next = new Map(prev?.source === source ? prev.bodies : EMPTY_BODIES);
-          for (const [path, body] of entries) next.set(path, body);
+          for (const entry of entries) if (entry !== null) next.set(entry[0], entry[1]);
           return { source, bodies: next };
         });
       }

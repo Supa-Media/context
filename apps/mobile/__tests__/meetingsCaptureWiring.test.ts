@@ -4,8 +4,6 @@
 
 import { CLOUD_TRANSCRIPTION_CONSENT_VERSION } from "@context/shared";
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
-import { readFileSync, readdirSync } from "node:fs";
-import { join, relative } from "node:path";
 import { act, createElement, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
 import { memoryStore } from "../features/offline/memory";
@@ -17,10 +15,10 @@ import {
   setTranscriber, setTranscriptionConsent,
   setTranscriptionClient,
   type ActionRunner,
-} from "../features/meetings/capture/transcriber";
+} from "../features/recordings/transcriber";
 
 /**
- * Three things about capture that are true of the *wiring* rather than of any
+ * Two things about capture that are true of the *wiring* rather than of any
  * one module, and that a review found were not true at all.
  *
  * ## A recording outlives the screens that started it, and so must its parts
@@ -43,14 +41,6 @@ import {
  * source: a layout is mounted and unmounted, and a controller is re-configured
  * the way every screen in the feature re-configures it on mount.
  *
- * ## Nothing above `capture/` can reach the audio
- *
- * `setTranscriber` installs an object that sees every chunk's bytes, and
- * `capture/index.ts` re-exported it beside the types. `fakeTranscriber` already
- * retains every chunk by design, so one import above `capture/` is all it took
- * to keep an hour of somebody's meeting in memory — while `audio.ts` and
- * `capture/index.ts` both say in prose that nothing above there could.
- *
  * ## The sabotage record
  *
  * Broken deliberately, all three meetings-capture suites run together (230
@@ -61,15 +51,11 @@ import {
  *    microphone"**. Not "a finished meeting lets the next recorder through",
  *    which passes either way and is there to show the retention is scoped to a
  *    live recording rather than permanent.
- *  - `useTranscriptionClient()` removed from `app/(app)/_layout.tsx`: 2 —
+ *  - `useRecordingsHost()` removed from `app/(app)/_layout.tsx`: 2 —
  *    **"the layout that mounts the recording pill is the one that installs
  *    it"** and **"leaving the meetings section does not switch transcription
  *    off"**. The second is the bug as it was reported; the first is what makes
  *    the fix a placement rather than an accident.
- *  - `setTranscriber` re-exported from `capture/index.ts`: 1 — **"the barrel
- *    does not hand out a way to install a transcriber"**. "No module outside
- *    capture/ imports past the barrel" stays green, because a re-export is not
- *    a deep import — which is exactly why both are asserted.
  */
 
 /* -------------------------------------------------------------------------- */
@@ -132,7 +118,7 @@ jest.mock("convex/react", () => {
 
 /* eslint-disable @typescript-eslint/no-require-imports */
 const { setWithdrawalStore } =
-  require("../features/meetings/transcriptionWithdrawal") as typeof import("../features/meetings/transcriptionWithdrawal");
+  require("../features/recordings/transcriptionWithdrawal") as typeof import("../features/recordings/transcriptionWithdrawal");
 const AppLayout = require("../app/(app)/_layout.tsx").default as () => ReactElement;
 const MeetingsLayout = require("../app/(app)/meetings/_layout.tsx")
   .default as () => ReactElement;
@@ -290,77 +276,5 @@ describe("one recorder for the life of a recording", () => {
     await controller.start({ title: "Standup" });
 
     expect(second.calls).toEqual(["start"]);
-  });
-});
-
-/* -------------------------------------------------------------------------- */
-/*                        the audio stays inside capture/                     */
-/* -------------------------------------------------------------------------- */
-
-const FEATURE_DIR = join(__dirname, "..", "features", "meetings");
-const CAPTURE_DIR = join(FEATURE_DIR, "capture");
-const APP_ROOT = join(__dirname, "..");
-
-function sourceFiles(dir: string): string[] {
-  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-    const full = join(dir, entry.name);
-    if (entry.isDirectory()) {
-      if (entry.name === "node_modules" || entry.name === "__tests__") return [];
-      return sourceFiles(full);
-    }
-    return entry.name.endsWith(".ts") || entry.name.endsWith(".tsx") ? [full] : [];
-  });
-}
-
-describe("nothing above capture/ can reach the audio", () => {
-  /**
-   * `setTranscriber` installs an object that is handed every chunk's bytes.
-   * `setTranscriptionClient` genuinely has to be reachable from above — the app
-   * has one Convex client and only React can see it — and `setTranscriber` does
-   * not: it exists so a test can stay off the network, and a test reaches into
-   * `capture/transcriber` by its own path.
-   */
-  test("the barrel does not hand out a way to install a transcriber", () => {
-    /* eslint-disable-next-line @typescript-eslint/no-require-imports */
-    const barrel = require("../features/meetings/capture") as Record<string, unknown>;
-    expect(Object.keys(barrel)).toContain("setTranscriptionClient");
-    expect(Object.keys(barrel)).not.toContain("setTranscriber");
-    expect(Object.keys(barrel)).not.toContain("fakeTranscriber");
-  });
-
-  /**
-   * The spool can read a kept chunk's bytes back, so it stays behind the same
-   * door. What is on the barrel is counts, a drain that answers with *words*,
-   * and the two forgets — enough to say how much audio is waiting and to send
-   * it, and nothing that could hold it.
-   */
-  test("the barrel hands out the spool's counts and its drain, never the spool", () => {
-    /* eslint-disable-next-line @typescript-eslint/no-require-imports */
-    const barrel = require("../features/meetings/capture") as Record<string, unknown>;
-    for (const name of ["spooledAudioCounts", "drainSpooledAudio", "forgetSpooledAudio", "forgetMeetingAudio"]) {
-      expect(Object.keys(barrel)).toContain(name);
-    }
-    for (const name of ["audioSpool", "setAudioSpool", "memorySpool", "deviceSpool", "claimChunk"]) {
-      expect(Object.keys(barrel)).not.toContain(name);
-    }
-  });
-
-  /**
-   * And the deep path is not an alternative route in, which is what makes the
-   * line above a boundary rather than a preference. Everything outside
-   * `capture/` imports the barrel; a module that reached past it would be one
-   * import away from holding an hour of somebody's meeting in memory.
-   */
-  test("no module outside capture/ imports past the barrel", () => {
-    const offenders: string[] = [];
-    for (const file of sourceFiles(APP_ROOT)) {
-      if (file.startsWith(CAPTURE_DIR)) continue;
-      if (file.includes(`${join("__tests__")}`)) continue;
-      const source = readFileSync(file, "utf8");
-      for (const match of source.matchAll(/from\s+"([^"]*capture\/[^"]+)"/g)) {
-        offenders.push(`${relative(APP_ROOT, file)} -> ${match[1]}`);
-      }
-    }
-    expect(offenders).toEqual([]);
   });
 });

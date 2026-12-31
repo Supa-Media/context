@@ -50,7 +50,7 @@ per-workspace database would have meant writing both ourselves.
   a workspace that outlives our credential. A Convex document's size limit
   would have refused note text anyway.
 - **The bucket stays canonical.** The rows are rebuilt from a listing of it
-  (`apps/convex/functions/lib/nodes/sweep.ts`). Each change re-checks what it
+  (`apps/convex/functions/lib/nodes/`). Each change re-checks what it
   touched (`touch.ts`). A sweep repairs anything written past us, such as
   Obsidian, S3 tools or the email worker. Deleting every row loses nothing.
 - **Who may see a row is never stored on it.** It is decided when served, by
@@ -150,6 +150,10 @@ a note), `nodes/nodesListing.test.ts` (parity and Pause change nothing),
 `apps/mobile/__tests__/treeLoadingNotice.test.ts` and
 `apps/mobile/__tests__/serverLists.test.ts`.
 
+**Superseded, 2026-12-31:** `nodesListing.listFolder`, `nodesFeed` and `syncTreeChanges`, described below, are
+deleted. The app lists folders and catches up from the gateway alone
+([app-reads-through-gateway](../storage-and-credentials/app-reads-through-gateway.md)).
+
 **Phase 2, as built (2026-10-12).** The console's sidebar and folder pages
 read folders from `nodesListing.listFolder`, a live query, so a change made
 anywhere redraws every open tab that shows the folder. Four rules hold it:
@@ -195,7 +199,7 @@ Pins and recents name paths, and follow every move for whoever may see where
 it went (phase 4 B2, below).
 
 **A move of a folder is one row** (phase 4, built 2026-10-13). Moving a folder
-of any size writes one `moveQueue` row and answers; every screen draws the
+of any size writes one row and answers (the workspace object holds it now; the `moveQueue` table is gone); every screen draws the
 folder at its new name at once, and the bucket catches up behind it.
 
 - **The node rows stay physical.** A row's `path` is still where the file
@@ -450,7 +454,7 @@ writes nothing. Four rules hold it:
   longer stops it (2026-10-13). Where it does not reach, the device walks
   the rows, never the bucket.
 
-`nodesFeed.head` is a live query each device subscribes to
+`nodesFeed.head` was a live query each device subscribes to
 (`useNodeFeed.ts`). It moves when a change this reader may hear of lands, or
 the rules change, and the device then catches up through `syncTreeChanges`,
 which asks `nodesFeed.changes`; where the feed does not reach, the device

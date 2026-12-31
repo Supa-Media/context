@@ -24,11 +24,26 @@ import { renderMeetingNote } from "@context/meetings/note";
 
 let mockSnapshot: Record<string, unknown> = {};
 let mockAnswer: string | null = "m2";
+/** As the controller hands it out: one object until something changes, with the running meeting among the records. */
+let mockSeen: { of: unknown; whole: unknown } | null = null;
+const mockWhole = () => {
+  const { live = null, records = [] } = mockSnapshot as { live?: unknown; records?: unknown[] };
+  if (mockSeen?.of !== mockSnapshot) mockSeen = { of: mockSnapshot, whole: { status: "ready", audio: {}, callAudioNote: null, captureError: null, ...mockSnapshot, records: live === null || records.length > 0 ? records : [live] } };
+  return mockSeen.whole;
+};
+const mockTold = new Set<() => void>();
 const mockCalls: { name: string; args: unknown[] }[] = [];
 jest.mock("../features/meetings/useMeetings", () => ({ useMeetingsSnapshot: () => mockSnapshot, useTick: () => 0 }));
 jest.mock("../features/meetings/controller", () => ({
   ...(jest.requireActual("../features/meetings/controller") as object),
-  meetings: new Proxy({}, { get: (_t, name: string) => (...args: unknown[]) => (mockCalls.push({ name, args }), Promise.resolve(mockAnswer)) }),
+  meetings: new Proxy({}, {
+    get: (_t, name: string) => {
+      if (name === "getSnapshot") return mockWhole;
+      if (name === "subscribe") return (told: () => void) => (mockTold.add(told), () => void mockTold.delete(told));
+      if (name === "held") return 0;
+      return (...args: unknown[]) => (mockCalls.push({ name, args }), mockAnswer === null ? Promise.reject(new Error("no")) : Promise.resolve(mockAnswer));
+    },
+  }),
 }));
 jest.mock("expo-router", () => ({
   useFocusEffect: (effect: () => void | (() => void)) => (require("react") as typeof import("react")).useEffect(effect, [effect]),
@@ -84,7 +99,10 @@ function frame(note: FramedNote | null = NOTE) {
   const root = createRoot(container);
   undo.push(() => (act(() => root.unmount()), container.remove()));
   const render = (next: FramedNote | null = note, summary?: unknown) =>
-    act(() => root.render(createElement("div", null, createElement(Watch), createElement(MeetingNoteFrame, { note: next, wide: true, summary: summary as never, children: createElement(Page, { note: next }) }))));
+    act(() => {
+      root.render(createElement("div", null, createElement(Watch), createElement(MeetingNoteFrame, { note: next, wide: true, summary: summary as never, children: createElement(Page, { note: next }) })));
+      mockTold.forEach((told) => told());
+    });
   render();
   const find = (id: string) => container.querySelector<HTMLElement>(`[data-testid="${id}"]`);
   return { find, render, press: (id: string) => act(async () => find(id)!.click()) };

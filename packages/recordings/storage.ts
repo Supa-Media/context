@@ -15,7 +15,7 @@ export interface RecordingScope {
   /** Ephemeral 0…1 levels. null means the input is unavailable. */
   onIntensity?(sample: { mic: number | null; system: number | null; atMs: number }): void;
   onLevel?(micDb: number | null, systemDb: number | null, atMs: number): void;
-  onInput?(issue: "background" | "shared" | "unshared" | "interrupted", message?: string): void;
+  onInput?(issue: "background" | "shared" | "unshared" | "interrupted" | "back", message?: string): void;
   ownerId: string;
   workspaceId: string;
   /** Invalidated permanently when this sign-in or workspace ends. */

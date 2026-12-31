@@ -94,7 +94,9 @@ export type FileErrorCode =
   /** Rows a sheet source sent that do not fit the sheet's columns; nothing was written. */
   | "SHEET_ROWS_REFUSED"
   /** A new mail line in a read-only mail note (a memo), or a change to that flag, from neither its area's owner nor its delegate. */
-  | "MAIL_READ_ONLY";
+  | "MAIL_READ_ONLY"
+  /** A change to another person's delegate seat (`delegate:`/`dead_letter:` on their person card). */
+  | "SEAT_READ_ONLY";
 
 /**
  * A failure with a code the console can branch on and a message a person can

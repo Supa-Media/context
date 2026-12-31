@@ -2,25 +2,16 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { ADMIN_EMAILS_ENV_VAR } from "../functions/lib/admin";
-import { encryptSecret, requireKeyset } from "../functions/lib/crypto";
-import { PRIVACY_KEY } from "../functions/lib/privacy";
-import { MAX_SEARCH_MS } from "../functions/lib/searchTiming";
 import { SEARCH_TIMING_RETENTION_MS } from "../functions/searchTimings";
 import { summarize } from "../functions/lib/adminFns/searchReport";
-import { memoryS3 } from "./storeStub.helpers";
 import {
-  FAKE_STORAGE,
   type TestConvex,
-  addMember,
   asUser,
-  copyTree,
   createUser,
   createWorkspace,
   gatewayPost,
   setupTest,
 } from "./fixtures.helpers";
-import { renderPrivacyManifest } from "./seededRules.helpers";
-
 /**
  * THE SEARCH TIMING LOG, AND THE SEARCH TAB THAT READS IT.
  *
@@ -36,7 +27,6 @@ import { renderPrivacyManifest } from "./seededRules.helpers";
  */
 
 const ADMIN = "staff@example.invalid";
-const BUCKET = "timing-example-bucket";
 const WORD = "quokkaplan";
 const ROW_FIELDS = ["_creationTime", "_id", "answeredBy", "at", "found", "ms", "surface", "workspaceId"];
 
@@ -47,125 +37,6 @@ afterEach(() => {
 async function rows(t: TestConvex) {
   return await t.run((ctx) => ctx.db.query("searchTimings").collect());
 }
-
-/** One workspace with a real (in-memory) bucket and a built shard index. */
-async function withBucket() {
-  const t = setupTest();
-  const ada = await createUser(t, "ada@example.invalid");
-  const workspaceId = await createWorkspace(t, ada, "ada-context");
-  const bucket = memoryS3(BUCKET);
-  bucket.seed(PRIVACY_KEY, renderPrivacyManifest("para"));
-  bucket.seed("index.md", "# Ada\n");
-  bucket.seed("1-projects/README.md", "# Projects\n");
-  bucket.seed("1-projects/plan.md", `# Plan\n\nThe ${WORD} ships in March.\n`);
-  vi.stubGlobal("fetch", bucket.fetchImpl);
-  const encryptedSecretAccessKey = await encryptSecret(FAKE_STORAGE.secretAccessKey, requireKeyset(), { workspaceId });
-  await t.run((ctx) =>
-    ctx.db.insert("storageBindings", {
-      workspaceId,
-      provider: FAKE_STORAGE.provider,
-      endpoint: FAKE_STORAGE.endpoint,
-      region: FAKE_STORAGE.region,
-      bucket: BUCKET,
-      accessKeyId: FAKE_STORAGE.accessKeyId,
-      encryptedSecretAccessKey,
-      capabilities: { conditionalWrite: true },
-      status: "connected" as const,
-      lastVerifiedAt: Date.now(),
-      boundBy: ada,
-      createdAt: Date.now(),
-      updatedAt: Date.now(),
-    }),
-  );
-  // The census is the tree's names, not the bucket's listing (`keyedCensus.test.ts`): the tree copies the notes first.
-  await copyTree(t, workspaceId);
-  for (let pass = 0; pass < 12; pass += 1) {
-    const result = await t.action(internal.functions.files.runFileOperation, {
-      workspaceId,
-      scope: "private" as const,
-      operation: { kind: "maintainIndex" as const },
-    });
-    if (result.kind === "indexMaintained" && result.complete) break;
-  }
-  return { t, ada, workspaceId };
-}
-
-describe("the app's searches are timed on our side", () => {
-  test("a palette search writes one row: which index answered, whether it found anything, and a time", async () => {
-    const { t, ada, workspaceId } = await withBucket();
-    const found = await asUser(t, ada).action(api.functions.files.searchContext, { workspaceId, query: WORD });
-    expect(found.hits.length).toBeGreaterThan(0);
-    const [row, ...rest] = await rows(t);
-    expect(rest).toEqual([]);
-    expect(row).toMatchObject({ workspaceId, surface: "app", answeredBy: "index", found: true });
-    expect(row.ms).toBeGreaterThanOrEqual(0);
-    // An index hit buys no listing, so the refresh outcome is "none" and the one field added is it.
-    expect(row.refresh).toBe("none");
-    expect(Object.keys(row).sort()).toEqual([...ROW_FIELDS, "refresh"].sort());
-    // The words typed are nowhere in it.
-    expect(JSON.stringify(row)).not.toContain(WORD);
-  }, 30_000);
-
-  test("a search that finds nothing is timed as a miss", async () => {
-    const { t, ada, workspaceId } = await withBucket();
-    await asUser(t, ada).action(api.functions.files.searchContext, { workspaceId, query: "zzqxnotaword" });
-    const [row] = await rows(t);
-    expect(row).toMatchObject({ surface: "app", found: false });
-  }, 30_000);
-
-  test("the search page writes one row per workspace it asked", async () => {
-    const { t, ada, workspaceId } = await withBucket();
-    await asUser(t, ada).action(api.functions.files.searchContexts, { query: WORD });
-    const written = await rows(t);
-    expect(written).toHaveLength(1);
-    expect(written[0]).toMatchObject({ workspaceId, surface: "page", answeredBy: "index", found: true });
-    expect(JSON.stringify(written[0])).not.toContain(WORD);
-  }, 30_000);
-});
-
-describe("what a person waited, reported by their device", () => {
-  async function member() {
-    const t = setupTest();
-    const ada = await createUser(t, "ada@example.invalid");
-    const bo = await createUser(t, "bo@example.invalid");
-    const workspaceId = await createWorkspace(t, ada, "ada-context");
-    return { t, ada, bo, workspaceId };
-  }
-
-  test("a member's report is kept as an on-screen row, with nothing but the number and who searched", async () => {
-    const { t, ada, workspaceId } = await member();
-    const result = await asUser(t, ada).mutation(api.functions.searchTimings.reportScreen, { workspaceId, ms: 412, found: true });
-    expect(result).toEqual({ ok: true, row: expect.any(String) });
-    const [row] = await rows(t);
-    expect(result.row).toBe(row._id);
-    expect(row).toMatchObject({ workspaceId, surface: "screen", found: true, ms: 412, who: "app" });
-    expect(row.answeredBy).toBeUndefined();
-    // No actor: the device pairs its own open and re-search by the row id (`searchOpen.test.ts`).
-    expect(row.actor).toBeUndefined();
-    expect(Object.keys(row).sort()).toEqual([...ROW_FIELDS.filter((key) => key !== "answeredBy"), "who"].sort());
-  });
-
-  test("somebody outside the workspace, or signed out, writes nothing and is told nothing", async () => {
-    const { t, bo, workspaceId } = await member();
-    expect(await asUser(t, bo).mutation(api.functions.searchTimings.reportScreen, { workspaceId, ms: 5, found: true })).toEqual({ ok: false, row: null });
-    expect(await t.mutation(api.functions.searchTimings.reportScreen, { workspaceId, ms: 5, found: true })).toEqual({ ok: false, row: null });
-    expect(await rows(t)).toEqual([]);
-  });
-
-  test("a member of a shared workspace may report for it", async () => {
-    const { t, ada, bo, workspaceId } = await member();
-    await addMember(t, workspaceId, bo, "member", ada);
-    expect((await asUser(t, bo).mutation(api.functions.searchTimings.reportScreen, { workspaceId, ms: 90, found: false })).ok).toBe(true);
-  });
-
-  test("the device's number is clamped, not trusted", async () => {
-    const { t, ada, workspaceId } = await member();
-    await asUser(t, ada).mutation(api.functions.searchTimings.reportScreen, { workspaceId, ms: 1e12, found: true });
-    await asUser(t, ada).mutation(api.functions.searchTimings.reportScreen, { workspaceId, ms: -40, found: true });
-    await asUser(t, ada).mutation(api.functions.searchTimings.reportScreen, { workspaceId, ms: Number.NaN, found: true });
-    expect((await rows(t)).map((row) => row.ms).sort((a, b) => a - b)).toEqual([0, 0, MAX_SEARCH_MS]);
-  });
-});
 
 describe("AI clients' searches, from the gateway", () => {
   async function post(t: TestConvex, body: Record<string, unknown>, secret?: string | null) {

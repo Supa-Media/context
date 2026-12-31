@@ -11,13 +11,14 @@
  * the clash case overwrites or refuses.
  */
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { api, internal } from "../../_generated/api";
+import { internal } from "../../_generated/api";
 import type { Id } from "../../_generated/dataModel";
 import { PRIVACY_KEY } from "../../functions/lib/privacy";
 import { encryptSecret, requireKeyset } from "../../functions/lib/crypto";
 import { memoryS3 } from "../storeStub.helpers";
 import { FAKE_STORAGE, asUser, copyTree, createUser, createWorkspace, setupTest } from "../fixtures.helpers";
 import { renderPrivacyManifest } from "../seededRules.helpers";
+import { listFolderAs } from "../listing.helpers";
 
 const DAY_ONE = "2026-10-15T22-16-49-545Z";
 const DAY_TWO = "2026-10-16T09-02-11-120Z";
@@ -58,7 +59,7 @@ type F = Awaited<ReturnType<typeof fixture>>;
 
 /** Every note path the tree draws under `folder`, walking its listing as the owner. */
 async function notesUnder(f: F, folder: string): Promise<string[]> {
-  const listing = await asUser(f.t, f.owner).query(api.functions.nodesListing.listFolder, { workspaceId: f.workspaceId as Id<"workspaces">, path: folder });
+  const listing = await listFolderAs(asUser(f.t, f.owner), { workspaceId: f.workspaceId as Id<"workspaces">, path: folder });
   const found: string[] = [];
   for (const entry of (listing?.entries ?? []) as { path: string; kind: string }[]) {
     if (entry.kind === "folder") found.push(...(await notesUnder(f, entry.path)));

@@ -38,8 +38,8 @@ import { visibleGrantedPaths } from "../functions/lib/grants/outsider";
 import { recordAudit } from "../functions/lib/audit";
 import { READS_AS_GUEST_NAME } from "../functions/lib/pinnedReaders";
 import { asUser, captureError, errorCode } from "./fixtures.helpers";
-import { indexBucket } from "./blendedSearch.helpers";
 import { WORD, clearanceOf, migrate, pinnedWorld, type PinnedWorld } from "./pinnedReaders.helpers";
+import { listFolderAs } from "./listing.helpers";
 
 vi.setConfig({ testTimeout: 60_000 });
 
@@ -108,24 +108,10 @@ describe("an owner of the pinned workspace", () => {
   test("does not see the homes in the listing", async () => {
     const w = await homeWorld();
     const staff = asUser(w.t, w.staff);
-    const tex = await staff.query(api.functions.nodesListing.listFolder, { workspaceId: w.pinned, path: "tex" });
+    const tex = await listFolderAs(staff, { workspaceId: w.pinned, path: "tex" });
     expect((tex?.entries ?? []).map((entry) => entry.name)).toEqual([]);
-    const groups = await staff.query(api.functions.nodesListing.listFolder, { workspaceId: w.pinned, path: "tex/groups" });
+    const groups = await listFolderAs(staff, { workspaceId: w.pinned, path: "tex/groups" });
     expect((groups?.entries ?? []).map((entry) => entry.name)).toEqual([]);
-  });
-
-  test("finds nothing of a chat in search, from the same index that answers the chat", async () => {
-    const w = await homeWorld();
-    await indexBucket(w.t, w.pinned);
-    const staff = await clearanceOf(w, w.staff);
-    const search = async (scope: "private" | "team", names: string[]) => {
-      const found = await op(w, scope, names, { kind: "search", query: WORD, refreshOnMiss: true });
-      return found.kind === "searchResults" ? found.hits.map((hit) => hit.path) : [];
-    };
-    const theirs = await search(staff.scope, staff.grantedNames);
-    expect(theirs.length).toBeGreaterThan(0);
-    for (const path of theirs) expect(path.startsWith("tex/")).toBe(false);
-    expect(await search("team", chatNames(w.home))).toEqual(expect.arrayContaining([NOTE]));
   });
 
   test("cannot write over a chat's note, or a new one beside it", async () => {

@@ -80,7 +80,7 @@ removal still counts. A legacy guest chat's turn may take its people off the cha
 gateway route asks which workspaces a turn may touch and runs the turn inside `objectFirst` for each
 (`textGroupsMarked.ts`). A chat with a home is the other such turn: the home's row in the pinned workspace names
 exactly the chat's people (`makeChatHome`), so a turn after somebody left takes them off it, and the backfill that
-names every home again (`texChatHomePeople.ts`, named by the report once it ran) is an action that writes inside the
+names every home again (named by the report once it ran, and removed since) was an action that wrote inside the
 pinned workspace's mark. A chat with neither writes no rule and runs with no mark. The same report named one more
 `nodeRowMoves.rowMove`: a keyed move (`nodesMoveStart`, `nodesMoveBatch`) was run by the barrier before its marked
 path, so it never opened the mark its kind is listed for; it now runs inside `markedIfNarrowing` too. After that
@@ -89,6 +89,15 @@ that access in the same mutation (`lib/nodes/pendingAccess.ts`), a patch of the 
 The row watch now treats a patch of a row inserted in the same mutation as no narrowing, and a `nodeAccessState`
 patch that only drops pending entries and appends snapshot entries for those born rows the same way; a private
 pending entry already closed the path for every reader.
+
+**A group text marks only when it narrows (2026-12-31).** Every group text of a chat with a home opened a mark in the
+pinned workspace and then waited for whatever else was on its way to that object, though nobody had left the chat. The
+turn, and the member list Tex sends by itself, now run first as `applyGroupTurn` with `unlessNarrows`: the row watch
+looks at what the mutation wrote, and if any of it may narrow, the mutation throws `needs_mark`, commits nothing, and
+runs again inside the marks (`objectFirst.ts` `markedOnlyIfNarrowing`, `mutations.ts` `internalMutationUnlessNarrows`).
+Decided on the writes, in their own transaction: asking beforehand whether anybody left would leave a gap between the
+question and the write, and a second list of what narrows to keep true. Tests: `textGroupsMarked.test.ts`,
+`textGroupHome.test.ts`.
 
 **The per-read behind check is gone (2026-11-02).** With the report empty after the background writers moved, the
 gateway stopped asking Convex `/gateway/objects/behind` beside every object lookup, resolve, manifest and facts call:

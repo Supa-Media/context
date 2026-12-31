@@ -30,9 +30,9 @@ export const readerReturns = v.union(
     workspace: v.boolean(),
     /**
      * Only when asked with `judge` (`lib/grants/fromObject.ts` `resolveGrant`): who judges this workspace's grants,
-     * Convex's copy, the object (Convex when it declines), or the object alone once the copy has stopped (`grantJudgeOf`).
+     * Convex's rows, or the object alone once its notes live there (`grantJudgeOf`).
      */
-    judge: v.optional(v.union(v.literal("convex"), v.literal("object"), v.literal("object-only"))),
+    judge: v.optional(v.union(v.literal("convex"), v.literal("object"))),
   }),
 );
 
@@ -58,9 +58,7 @@ async function granteeAccount(ctx: QueryCtx, grantee: { kind: "user" | "email"; 
  * The facts of the account a grantee names, or `null` when it names none. `workspace`: whether `workspaceId` names a
  * workspace at all, so no object is ever opened (and so made) for an id that names none.
  *
- * Asked by the granted read through Convex (`lib/grants/fromObject.ts`), for the signed-in caller, with `judge`, and by
- * the grants dry run (`workspaceObjectAccessParity.ts` with `grants`, SUPA-93 step 2), for the account a grantee in an
- * access set names, so Convex's guest view and the object's are asked for the same person.
+ * Asked by the granted read through Convex (`lib/grants/fromObject.ts`), for the signed-in caller, with `judge`.
  */
 export const readerOf = internalQuery({
   args: {

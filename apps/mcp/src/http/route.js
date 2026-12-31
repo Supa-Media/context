@@ -60,6 +60,7 @@ import { APP_TIMINGS_PATH, handleAppTimings } from "../observability/appTimings.
 import { handleTexPageLive, TEX_PAGE_SOCKET_PATH } from "./texPage/live.js";
 import { ACCESS_SOCKET_PATH, handleAccess, handleAgentActivity, handlePresence, handleTree, TREE_SOCKET_PATH } from "../live/presenceRoute.js";
 import { handleCollaboration } from "../live/collaborationRoute.js";
+import { recordPersonSheetRead } from "../data/sync/sheetReads.js";
 import { handleNoteRead, NOTE_READ_PATH } from "../live/noteReadRoute.js";
 import { handleNoteReadMany, NOTE_READ_MANY_PATH } from "../live/noteReadManyRoute.js";
 import { handleNoteWrite, NOTE_WRITE_PATH } from "../live/noteWriteRoute.js";
@@ -502,7 +503,11 @@ export async function route(request, env, ctx) {
         return handleFileOp(request, path, store, session);
       }
       if (noteVisibilityRoute) return handleNoteVisibility(request, store, session);
-      if (noteReadRoute) return handleNoteRead(request, store, session);
+      if (noteReadRoute) {
+        // A Shopify source's sheet keeps a log of who opened it (`data/sync/sheetReads.js`).
+        store.actor = actorFor(session);
+        return handleNoteRead(request, store, session, { onRead: recordPersonSheetRead });
+      }
       if (noteReadManyRoute) return handleNoteReadMany(request, store, session);
       if (folderNotesRoute) return handleFolderNotes(request, store, session, env?.CONTEXT_PROJECT_INDEX);
       if (projectListRoute) {

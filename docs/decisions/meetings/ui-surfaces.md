@@ -170,7 +170,7 @@ reading. The bar now lands them on the meeting, after the end resolves so
 `/meetings/:id` draws the note screen rather than flashing the live one, and not
 at all when that meeting is already underneath. This is stronger than any list
 entry: the thing they just made is in front of them, and it *says what state it
-is in* — `MeetingNoteScreen` draws "Not in your bucket yet" whenever `notePath`
+is in* — `MeetingNoteScreen` draws "Not in your workspace yet" whenever `notePath`
 is `null`, which was the ordinary outcome for as long as
 nothing here could reach the bucket and is now the outcome for a meeting the
 queue has not landed, and it never draws a tick over a note nobody wrote. That half was
@@ -408,7 +408,7 @@ Dec 9 2026, Sayo (the first half reversed on Dec 30): the floating + goes; New m
 
 ### The phone has a meter, and it always did
 
-**The claim that was never checked.** `capture/level.ts` argued that a level
+**The claim that was never checked.** `recordings/level.ts` argued that a level
 does not belong on `MeetingRecorder`, and gave three reasons. The second was
 that *"only one of the five recorders can produce one — the desktop shell holds
 an `AnalyserNode` on the stream it is recording; the phone's `expo-audio` and
@@ -432,7 +432,7 @@ that nobody had asked the device.
 
 **So the recorder reads its own meter and publishes it, and the conclusion
 about the interface survives.** The channel is a module-level publisher in
-`capture/level.ts`, not an event on `MeetingRecorder` and not a field on the
+`recordings/level.ts`, not an event on `MeetingRecorder` and not a field on the
 snapshot: the first reason in that header is intact and is the load-bearing
 one — a level moves ten times a second, everything that reaches the controller
 rebuilds the app's whole meetings snapshot, and six hundred rebuilds a minute

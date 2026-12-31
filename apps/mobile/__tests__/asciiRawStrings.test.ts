@@ -2,6 +2,7 @@ import { expect, test } from "@jest/globals";
 import { readFileSync, readdirSync } from "node:fs";
 import { join, relative } from "node:path";
 import { splitWebsiteCast } from "@context/shared";
+const { APP_SCREENS } = require("../../../scripts/app-screens.cjs") as { APP_SCREENS: readonly string[] };
 
 /*
   The build writes every other character past ASCII as an escape, but it cannot
@@ -22,7 +23,7 @@ function sources(folder: string): string[] {
 }
 
 test("no String.raw template holds a character past ASCII", () => {
-  const files = ["packages/shared/src", "apps/mobile/app", "apps/mobile/features", "packages/projects/screens"].flatMap((folder) => sources(join(ROOT, folder)));
+  const files = ["packages/shared/src", "packages/meetings/saving", "apps/mobile/app", "apps/mobile/features", ...APP_SCREENS].flatMap((folder) => sources(join(ROOT, folder)));
   expect(files.length).toBeGreaterThan(500);
   expect(files.filter((file) => RAW.test(readFileSync(file, "utf8"))).map((file) => relative(ROOT, file))).toEqual([]);
 });

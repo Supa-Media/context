@@ -57,7 +57,8 @@ async function settle(rounds = 40) {
 let walks = 0;
 let walked: string[] = [];
 const actions = {
-  syncManifest: async ({ workspaceId }: { workspaceId: string }): Promise<ManifestPage> => {
+  gatewayChanges: async () => { throw new Error("no marker was given"); },
+  gatewayTree: async ({ workspaceId }: { workspaceId: string }): Promise<ManifestPage> => {
     walks += 1;
     walked.push(workspaceId);
     return { entries: [], folders: [{ path: "", visibility: "private" }], cursor: null, truncated: false, manifestUsable: true };

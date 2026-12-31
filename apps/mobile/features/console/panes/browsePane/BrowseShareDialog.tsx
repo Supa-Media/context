@@ -113,7 +113,15 @@ export function BrowseShareDialog({
 
   return (
     <LiveShareDialog
-      workspaceId={files.contextId}
+      /*
+        The demo console has no live workspace to ask for a grant list: its
+        context ids are literals ("ada", "kim"), while the page still mounts a
+        Convex client (the landing page and the WebKit fixture both do). Asking
+        with one left the dialog on "Checking who has access" forever, since
+        nothing answers; with no workspace id the dialog draws straight from
+        its literal shares, as it did before the live list existed.
+      */
+      workspaceId={data.demo ? null : files.contextId}
       path={sharing}
       footExtra={
         files.contextId !== null && isWebsiteFolder(sharing) ? (

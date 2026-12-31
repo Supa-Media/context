@@ -211,9 +211,10 @@ export async function servedNodesStore(
   base: FileStore,
   audience: Audience = "member",
   caller?: string,
+  writing = false,
 ): Promise<FileStore | null> {
-  // A workspace on its object is read there, Convex's rows only while the object cannot be the whole answer.
-  const fromObject = await objectServedStore(ctx, workspaceId, base, audience, caller === undefined ? {} : { caller });
+  // A workspace on its object is read there, and nowhere else.
+  const fromObject = await objectServedStore(ctx, workspaceId, base, audience, { writing, ...(caller === undefined ? {} : { caller }) });
   if (fromObject !== null) return fromObject;
   const served = await ctx.runQuery(internal.functions.nodes.served, { workspaceId, audience });
   if (served === null) return null;

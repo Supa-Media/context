@@ -58,11 +58,6 @@ const OPENED = "# Topic\n\n";
 const KEY = scopedKeyFor("collaboration", "private", "workspace", PATH);
 const originalFetch = globalThis.fetch;
 
-function pushFlags(flags: string[]) {
-  mockFlags = flags;
-  for (const listener of [...mockFlagListeners]) listener();
-}
-
 beforeEach(() => {
   Object.defineProperty(globalThis, "crypto", { value: require("node:crypto").webcrypto, configurable: true });
 });
@@ -416,7 +411,7 @@ describe("SUPA-392: a failed device read during pre-load typing", () => {
       onText: (text) => texts.push(text),
       onState: () => {},
     });
-    const started = controller.start();
+    void controller.start();
     for (let i = 0; i < 50 && refuseRead === null; i += 1) await Promise.resolve();
     expect(refuseRead).not.toBeNull();
     controller.changeForHook(`${OPENED}hello`);

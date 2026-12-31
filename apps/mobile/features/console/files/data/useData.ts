@@ -17,6 +17,7 @@ import { useEffect, useMemo, useState } from "react";
 import { parseSheet } from "../../../../../mcp/src/sheets/csv.js";
 import type { FolderListSource, ListNote } from "../listBlock/model";
 import { cachedFolder, pageCacheGeneration, readFolder } from "../folderPage/pageCache";
+import { isReadCancelled } from "../folderReadQueue";
 import type { Sheet } from "./workOut";
 
 export type ReadBody = NonNullable<FolderListSource["readBody"]>;
@@ -57,11 +58,21 @@ function readSheet(readBody: ReadBody, path: string, stamp: number): Promise<She
   const going = cache.reading.get(path);
   if (going !== undefined) return going;
   const started = readBody(path)
-    .catch(() => null)
-    .then((body) => (body === null || body.encrypted ? null : sheetOfText(body.text)))
+    .then(
+      (body): Sheet | null => (body === null || body.encrypted ? null : sheetOfText(body.text)),
+      (error: unknown): Sheet | null => {
+        if (isReadCancelled(error)) throw error;
+        return null;
+      },
+    )
     .then((sheet) => {
       if (keptFor(readBody) === cache) cache.read.set(path, { sheet, at: Date.now(), stamp });
       return sheet;
+    })
+    .catch((error: unknown): null => {
+      // A cancelled read is not an answer: cache nothing and keep whatever sheet was already kept.
+      if (isReadCancelled(error)) return null;
+      throw error;
     })
     .finally(() => {
       if (cache.reading.get(path) === started) cache.reading.delete(path);

@@ -9,8 +9,8 @@ import { useConvex } from "convex/react";
 import { makeFunctionReference } from "convex/server";
 import type { ConvexReactClient } from "convex/react";
 import { DICTATION_CONSENT_VERSION } from "@context/shared";
-import { keptWithdrawals } from "../meetings/transcriptionWithdrawal";
-import { useTranscriptionConsentAnswer } from "../meetings/useTranscriptionConsent";
+import { keptWithdrawals } from "../recordings/transcriptionWithdrawal";
+import { useTranscriptionConsentAnswer } from "../recordings/useTranscriptionConsent";
 
 type About = { about: "dictation" };
 export type Tells = Pick<ConvexReactClient, "mutation">;
@@ -19,7 +19,7 @@ export interface DictationAnswer {
   dictation?: { allowed: boolean };
 }
 
-// Named by path, as `meetings/capture/transcriber.ts` names it, and for its reasons.
+// Named by path, as `recordings/transcriber.ts` names it, and for its reasons.
 const ALLOW = makeFunctionReference<"mutation", About & { version: number }, null>("functions/transcriptionConsent:allowTranscription");
 const WITHDRAW = makeFunctionReference<"mutation", About, null>("functions/transcriptionConsent:withdrawTranscription");
 

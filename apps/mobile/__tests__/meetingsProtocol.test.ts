@@ -5,9 +5,11 @@ import {
   MEETING_TRANSITIONS,
   PROTOCOL_VERSION,
   ROUTES,
+  TRANSCRIPT_CHANNELS,
   isMeetingId,
 } from "../features/meetings/protocol";
 import { newMeetingId } from "../features/meetings/ids";
+import { CLIP_CHANNELS, isRecordingId, type TranscriptSegment as ClipRow } from "../features/recordings/clip";
 import {
   attendeeCount,
   clock,
@@ -21,7 +23,7 @@ import {
   timeOfDay,
 } from "../features/meetings/format";
 import { seedSession } from "../features/meetings/session";
-import type { MeetingSession, MeetingState } from "../features/meetings/protocol";
+import type { MeetingSession, MeetingState, TranscriptSegment } from "../features/meetings/protocol";
 
 /**
  * The contract, and the words built on top of it.
@@ -52,6 +54,20 @@ describe("the contract crosses the package boundary intact", () => {
     expect(typeof ROUTES.sessions).toBe("string");
     expect(typeof ROUTES.session).toBe("function");
     expect(typeof ROUTES.segments).toBe("function");
+  });
+
+  /** Recording states these itself so it needs no app. A difference would leave audio on a device that nothing sends. */
+  test("recording's own copy of the id and the row is the same one", () => {
+    const letters = Array.from({ length: 128 }, (_, code) => String.fromCharCode(code));
+    const ids = [...letters.map((letter) => `mtg_${letter.repeat(20)}`), ...[0, 19, 21].map((length) => `mtg_${"a".repeat(length)}`),
+      `MTG_${"a".repeat(20)}`, "a".repeat(24), `mtg_../${"a".repeat(17)}`, "", null, 7];
+    expect(ids.map(isRecordingId)).toEqual(ids.map(isMeetingId));
+    expect(isRecordingId(newMeetingId())).toBe(true);
+    expect([...CLIP_CHANNELS]).toEqual([...TRANSCRIPT_CHANNELS]);
+    const row: ClipRow = { id: "a", startMs: 0, endMs: 1, text: "", speaker: null, channel: "mic", confidence: null };
+    const same: TranscriptSegment = row;
+    const back: ClipRow = same;
+    expect(back).toBe(row);
   });
 
   test("the routes are the gateway's, addressed under one session", () => {

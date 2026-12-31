@@ -1,8 +1,9 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { ConvexProvider, type ConvexReactClient } from "convex/react";
 import { getFunctionName, type FunctionReference } from "convex/server";
 import { ConvexError } from "convex/values";
+import { ConsoleGrantSessionContext } from "../agent/useConsoleGrant";
 import { ConsoleDataProvider } from "../console/ConsoleDataContext";
 import type { ConsoleData } from "../console/types";
 import { LivePage } from "../console/agentMail/live/LivePage";
@@ -53,18 +54,38 @@ async function picture(height: number): Promise<ArrayBuffer> {
 
 const missing = () => new ConvexError({ code: "FILE_NOT_FOUND", message: "That file does not exist." });
 const SERVER: Record<string, (args: Record<string, string>) => unknown> = {
-  listFiles: ({ path = "" }) => ({ kind: "listing", path, folderDefault: "team", entries: [], truncated: false, manifestUsable: true }),
-  readNote: ({ path }) => {
-    const text = NOTES[path!];
-    if (text === undefined) throw missing();
-    return { path, text, etag: "e1", visibility: "team", inherited: "team", exception: false, readOnly: false, encrypted: false };
-  },
+  mintConsoleGrant: () => ({ accessToken: "made-up", expiresAt: Date.now() + 3_600_000, scopes: [] }),
   readNoteImage: async ({ notePath, leaf }) => {
     const height = PICTURES[leaf as keyof typeof PICTURES];
     if (height === undefined || NOTES[notePath!]?.includes(leaf!) !== true) throw missing();
     return { bytes: await picture(height), contentType: "image/png" };
   },
 };
+
+/** The gateway's `POST /files/read`, which is where the app reads a note; every other request goes on as it was. */
+/** Every folder is empty: the notes above are opened by their addresses. */
+function tree({ folder, paths }: { folder?: string; paths?: string }) {
+  if (paths !== undefined) return Response.json({ kind: "notePaths", paths: [], cursor: null });
+  if (folder === undefined) return Response.json({ entries: [], folders: [], cursor: null, truncated: false, manifestUsable: true, source: "object" });
+  return Response.json({ kind: "listing", path: folder, folderDefault: "team", entries: [], truncated: false, manifestUsable: true });
+}
+
+function serveNotes() {
+  const real = window.fetch.bind(window);
+  window.fetch = async (input, init) => {
+    const url = String(input instanceof Request ? input.url : input);
+    if (url.endsWith("/files/tree")) return tree(JSON.parse(String(init?.body)) as { folder?: string; paths?: string });
+    if (!url.endsWith("/files/read")) return await real(input, init);
+    const { path } = JSON.parse(String(init?.body)) as { path: string };
+    const text = NOTES[path];
+    if (text === undefined) return Response.json({ error: "FILE_NOT_FOUND" }, { status: 404 });
+    return Response.json({ kind: "file", path, text, etag: "e1", visibility: "team", inherited: "team", exception: false, readOnly: false, encrypted: false });
+  };
+  return () => {
+    window.fetch = real;
+  };
+}
+
 const client = {
   action: async (ref: FunctionReference<"action">, args: Record<string, string>) => SERVER[getFunctionName(ref).split(":").at(-1)!]?.(args) ?? null,
   watchQuery: () => ({ onUpdate: () => () => {}, localQueryResult: () => undefined }),
@@ -75,9 +96,14 @@ const client = {
 const Page: PageBody = (props) => <LivePage {...props} presence={undefined} />;
 
 export function AgentMailPageFixture({ sheet }: { sheet?: FixtureSheet | undefined }) {
+  // Before the browser below asks for its first note: a child's effects run ahead of this one's.
+  const [serving] = useState(() => (typeof window === "undefined" ? null : serveNotes()));
+  useEffect(() => () => serving?.(), [serving]);
   return (
     <ConvexProvider client={client}>
-      <OverANote sheet={sheet === undefined ? null : SHEETS[sheet]} />
+      <ConsoleGrantSessionContext.Provider value="fixture">
+        <OverANote sheet={sheet === undefined ? null : SHEETS[sheet]} />
+      </ConsoleGrantSessionContext.Provider>
     </ConvexProvider>
   );
 }

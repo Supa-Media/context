@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globa
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import type { FileBrowser } from "../features/console/files/browser";
+import "./gatewayActions";
 import { SAVE_TIMEOUT_MS, saveButton } from "../features/console/files/editor";
 import type { FolderListing, OpenNote, SaveResult } from "../features/console/files/types";
 

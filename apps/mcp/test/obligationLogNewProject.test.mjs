@@ -5,12 +5,12 @@
 // holder could not be counted as fulfilled. Fake values only.
 //
 // Sabotage: in the last case, `standInOf` dropped in `projectLadder.js`, or `touchedAt` always 0 in `projectStalls.js` → it fails.
-// Sabotage: drop `store.projectHolders?.saved` from `onTreeChange` in `workspaceStore.js` → the first case fails.
+// Sabotage: drop `app.projectHolders?.saved` from `projectSaved.js` → the first case fails.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { WorkspaceStore } from "../src/workspaceStore.js";
 import { durableSqlite } from "./durableSqlite.mjs";
-import { AWAY_MS } from "../src/projects/object/projectLimits.js";
+import { AWAY_MS } from "../src/projects/rules.js";
 
 const RULES = { etag: "m.1", accessVersion: 1, folders: [{ prefix: "projects", visibility: "team" }], notes: [] };
 const about = (assignee, status = "to do") => `---\nstatus: ${status}\nassignee: ${assignee}\n---\n\n# Fake project\n`;
@@ -67,9 +67,9 @@ test("creating a project's about.md with an assignee opens an obligation for tha
     await w.settle();
     assert.deepEqual(w.events(), ["opened:qa-bot-one"]);
     // The limits on a project nobody moves read the same holder, in the object's own wiring (`projectLimits.js`).
-    assert.deepEqual(w.store.projectStalls.held().map(({ holder, path }) => [holder, path]), [["qa-bot-one", "projects/fake/about.md"]]);
-    w.store.projectLimits.run(Date.now() + 86_400_000);
-    assert.equal(w.store.projectLimits.wake(), null, "no bot ever checked in here");
+    assert.deepEqual(w.store.apps.of("projects").app.projectStalls.held().map(({ holder, path }) => [holder, path]), [["qa-bot-one", "projects/fake/about.md"]]);
+    w.store.apps.of("projects").app.projectLimits.run(Date.now() + 86_400_000);
+    assert.equal(w.store.apps.of("projects").app.projectLimits.wake(), null, "no bot ever checked in here");
   } finally {
     w.restore();
   }
@@ -117,21 +117,21 @@ test("a project its offline bot holds goes to its owner, then its area's, then t
       assert.equal(answer.served, true, `${path}: ${JSON.stringify(answer)}`);
     }
     await w.settle();
-    assert.deepEqual(w.store.projectLadder({ owner: "Boss", area: "ops/Metrics" }, "projects/fake/about.md"), ["boss", "keeper", "aide"]);
-    assert.deepEqual(w.store.projectLadder({}, "projects/fake/about.md"), ["aide", "boss", "keeper"], "the lead's assistant, who gets their unanswered asks, who reports to them");
+    assert.deepEqual(w.store.apps.of("projects").app.projectLadder({ owner: "Boss", area: "ops/Metrics" }, "projects/fake/about.md"), ["boss", "keeper", "aide"]);
+    assert.deepEqual(w.store.apps.of("projects").app.projectLadder({}, "projects/fake/about.md"), ["aide", "boss", "keeper"], "the lead's assistant, who gets their unanswered asks, who reports to them");
     const { inbox } = w.store.areaRoutines;
     const real = inbox.lastCheck;
     const later = Date.now() + 86_400_000;
     const checked = { worker: 1, boss: later, keeper: later, aide: later };
     inbox.lastCheck = (bot) => checked[bot] ?? real(bot);
-    assert.deepEqual(w.store.projectStalls.held().map((each) => each.holder), ["worker"]);
-    assert.equal(w.store.projectLimits.wake(), null, "no bot ever checked in here: nothing is looked over");
+    assert.deepEqual(w.store.apps.of("projects").app.projectStalls.held().map((each) => each.holder), ["worker"]);
+    assert.equal(w.store.apps.of("projects").app.projectLimits.wake(), null, "no bot ever checked in here: nothing is looked over");
     inbox.checks = () => [{ bot: "aide", at: 1 }];
-    assert.notEqual(w.store.projectLimits.wake(), null);
-    const [{ noteId }] = w.store.projectStalls.held();
-    const holder = () => w.store.projectLimits.raisedNow()(noteId, "worker")?.to;
+    assert.notEqual(w.store.apps.of("projects").app.projectLimits.wake(), null);
+    const [{ noteId }] = w.store.apps.of("projects").app.projectStalls.held();
+    const holder = () => w.store.apps.of("projects").app.projectLimits.raisedNow()(noteId, "worker")?.to;
     for (const [i, who] of ["boss", "keeper", "aide"].entries()) {
-      w.store.projectLimits.run(later + i * 3 * 3_600_000);
+      w.store.apps.of("projects").app.projectLimits.run(later + i * 3 * 3_600_000);
       assert.equal(holder(), who);
       for (const name of ["boss", "keeper", "aide"]) checked[name] = name === who ? 1 : later + 86_400_000;
       if (who === "keeper") checked.boss = 1;
@@ -141,14 +141,14 @@ test("a project its offline bot holds goes to its owner, then its area's, then t
     const written = await w.store.objects.put(`notes/${noteId}.md`, about("Some Project Thread", "in progress").replace("---\n\n", "owner: Boss\n---\n\n"));
     w.store.rows.put([{ ...row, etag: written.etag, at: Date.now() }]);
     await w.settle();
-    assert.deepEqual(w.store.projectStalls.held().map((each) => each.holder), ["some-project-thread"]);
-    const thread = () => w.store.projectLimits.raisedNow()(noteId, "some-project-thread")?.to;
+    assert.deepEqual(w.store.apps.of("projects").app.projectStalls.held().map((each) => each.holder), ["some-project-thread"]);
+    const thread = () => w.store.apps.of("projects").app.projectLimits.raisedNow()(noteId, "some-project-thread")?.to;
     const quiet = Date.now() + AWAY_MS + 60_000;
     Object.assign(checked, { boss: quiet + AWAY_MS });
     w.store.rows.put([{ id: "log", path: "projects/fake/log.md", kind: "file", noteId: "0199a000-0000-7000-8000-000000000199", at: quiet - 60_000 }]);
-    w.store.projectLimits.run(quiet);
+    w.store.apps.of("projects").app.projectLimits.run(quiet);
     assert.equal(thread(), undefined, "a note beside it was just saved");
-    w.store.projectLimits.run(quiet + AWAY_MS);
+    w.store.apps.of("projects").app.projectLimits.run(quiet + AWAY_MS);
     assert.equal(thread(), "boss");
   } finally {
     w.restore();

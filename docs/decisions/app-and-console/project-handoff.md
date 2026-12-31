@@ -6,7 +6,7 @@ there a way we can have it so that a project must Always stay in someones inbox"
 the project off its holder's list for up to a day and put it on nobody else's; and a pass that the next bot only met at
 its next hourly look.
 
-- **An active project always has a holder** (`apps/mcp/src/projects/object/ownedProjects.js` `actingHolder`). With no
+- **An active project always has a holder** (`packages/projects/rules/ownedProjects.js` `actingHolder`). With no
   `assignee:` line it is held by the first bot its `builder:` names, else the first its `owner:` names. `open_project`
   writes the line.
 - **Any other project with no assignee is in its lowest owner's inbox** (2026-12-26). Seyi: "if something doesnt have an

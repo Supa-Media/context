@@ -59,7 +59,8 @@ test("a thread sends at most five messages in a run, also when it sends them all
   assert.match(all.find((each) => each.status === "rejected").reason.stderr, /^Not sent: you have sent all 5 of your messages\./);
   assert.equal(messagesOf(dir).length, MAX_MESSAGES);
   assert.equal(readdirSync(join(dir, "thread-messages")).length, MAX_MESSAGES, "no draft is left behind");
-  assert.equal(["2", "3"].flatMap((group) => readdirSync(join(dir, "thread-nudges", group))).length, MAX_MESSAGES);
+  // All five may go to one thread, and then the other has no folder.
+  assert.equal(["2", "3"].map((group) => join(dir, "thread-nudges", group)).filter(existsSync).flatMap((folder) => readdirSync(folder)).length, MAX_MESSAGES);
   assert.match(sendMessage(dir, "t-2", "t-1", "mine"), /4 left/, "another thread has its own five");
 });
 

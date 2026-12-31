@@ -49,17 +49,3 @@ export function writeNoteWith(
     return result;
   };
 }
-
-/**
- * The `readNote` call, bound to a Convex client — `writeNoteThrough`'s pair,
- * and the only line that knows this action's name.
- */
-export function readNoteThrough(client: {
-  action: (reference: unknown, args: unknown) => Promise<unknown>;
-}): NonNullable<ConvexGatewayOptions["readNote"]> {
-  return async (args) =>
-    (await client.action(api.functions.files.readNote, {
-      workspaceId: args.workspaceId,
-      path: args.path,
-    })) as { path: string; text: string; etag: string; encrypted?: boolean; readOnly?: boolean };
-}

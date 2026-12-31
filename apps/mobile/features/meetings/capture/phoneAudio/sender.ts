@@ -4,8 +4,8 @@ import { currentAccount, OtherAccountError } from "../../../offline/account";
 import type { TranscriptSegment } from "../../protocol";
 import type { RecorderError } from "../index";
 import { MAX_INFLIGHT_CHUNKS } from "@context/recordings/chunks";
-import { resolveTranscriber } from "../transcriber";
-import { captureOffline } from "../connectivity";
+import { resolveTranscriber } from "../../../recordings/transcriber";
+import { captureOffline } from "../../../recordings/connectivity";
 import {
   audioSpool,
   claimChunk,
@@ -13,7 +13,7 @@ import {
   spoolChanged,
   type SpoolSource,
   type SpooledChunk,
-} from "../spool";
+} from "../../../recordings/spool";
 import type { RecorderInternals } from "./internals";
 import { CHUNK_FAILED, CHUNK_KEPT, NO_SPEECH } from "./messages";
 import { CHUNK_MIME, type Payload } from "@context/recordings/expo/recordingFormat";

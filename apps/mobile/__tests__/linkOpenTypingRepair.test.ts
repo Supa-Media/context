@@ -85,15 +85,22 @@ describe("SUPA-392: repair after a failed device read", () => {
     offline: true as const,
   };
 
-  function controllerWith(store: KeyValueStore, request: (body: Record<string, unknown>) => Promise<CollaborationResponse>, onText?: (text: string) => void) {
+  function controllerWith(
+    store: KeyValueStore,
+    request: (body: Record<string, unknown>) => Promise<CollaborationResponse>,
+    onText?: (text: string) => void,
+    extra?: { online?: () => boolean; baseText?: string },
+  ) {
+    const baseText = extra?.baseText ?? OPENED;
     return new DurableCollaborationController({
       workspaceId: "workspace",
       path: PATH,
       scope: "private",
-      initialText: OPENED,
-      base: () => ({ text: OPENED, etag: "c2.doc-1.r1" }),
+      initialText: baseText,
+      base: () => ({ text: baseText, etag: "c2.doc-1.r1" }),
       draftWaitMs: 0,
       dropEarlyDraftOnRevoked: true,
+      ...(extra?.online === undefined ? {} : { online: extra.online }),
       transport: { mint: async () => "grant", request: async (_token, body) => request(body as Record<string, unknown>) },
       store,
       onText: onText ?? (() => {}),
@@ -242,6 +249,199 @@ describe("SUPA-392: repair after a failed device read", () => {
     expect(controller.state.status).toBe("error");
     expect(controller.state.unsynced).toBe("unstored");
     expect(controller.state.drafting).toBe(true);
+    expect(JSON.parse((await inner.get(KEY))!)).toEqual(stored);
+    controller.stop();
+  });
+
+  test("a stored shared snapshot with early typing discards it on a 403 to the read", async () => {
+    const inner = memoryStore();
+    const cache = `${OPENED}cached words`;
+    const stored = { version: 1, documentId: "doc-1", etag: "c2.doc-1.r1", snapshot: sharedWith(cache).snapshot(), pending: [{ id: "p1", update: "cHVuZA==" }] };
+    await inner.set(KEY, JSON.stringify(stored));
+    let release: (() => void) | null = null;
+    const store: KeyValueStore = {
+      ...inner,
+      getOrThrow: async (key) => {
+        await new Promise<void>((resolve) => { release = resolve; });
+        return inner.get(key);
+      },
+    };
+    const bodies: Record<string, unknown>[] = [];
+    const controller = controllerWith(store, async (body) => {
+      bodies.push(body);
+      throw new Error("403");
+    }, undefined, { baseText: cache });
+    const started = controller.start();
+    for (let i = 0; i < 50 && release === null; i += 1) await Promise.resolve();
+    expect(release).not.toBeNull();
+    controller.changeForHook(`${cache}hello`);
+    expect(controller.state.text).toBe(`${cache}hello`);
+    release!();
+    await started;
+    expect(bodies).toHaveLength(1);
+    expect(bodies[0]!.replacement).toBeUndefined();
+    expect(bodies[0]!.update).toBeUndefined();
+    expect(controller.state.status).toBe("revoked");
+    expect(controller.state.unsynced).toBe("discarded");
+    expect(controller.state.text).toBe(cache);
+    expect(controller.state.recovery).toBeUndefined();
+    expect(controller.state.pending).toBe(stored.pending.length);
+    const kept = JSON.parse((await inner.get(KEY))!) as { snapshot: string; pending: unknown[]; recovery?: unknown };
+    expect(kept.snapshot).toBe(stored.snapshot);
+    expect(kept.pending).toEqual(stored.pending);
+    expect(kept.recovery).toBeUndefined();
+    controller.stop();
+  });
+
+  test("a stored shared snapshot with early typing discards it when the read answers 200 and the write 403", async () => {
+    const inner = memoryStore();
+    const cache = `${OPENED}cached words`;
+    const stored = { version: 1, documentId: "doc-1", etag: "c2.doc-1.r1", snapshot: sharedWith(cache).snapshot(), pending: [] };
+    await inner.set(KEY, JSON.stringify(stored));
+    let release: (() => void) | null = null;
+    const store: KeyValueStore = {
+      ...inner,
+      getOrThrow: async (key) => {
+        await new Promise<void>((resolve) => { release = resolve; });
+        return inner.get(key);
+      },
+    };
+    const bodies: Record<string, unknown>[] = [];
+    const controller = controllerWith(store, async (body) => {
+      bodies.push(body);
+      if (body.replacement !== undefined || body.update !== undefined) throw new Error("403");
+      return { documentId: "doc-1", update: sharedWith(cache).snapshot(), text: cache, etag: "c2.doc-1.r2" };
+    }, undefined, { baseText: cache });
+    const started = controller.start();
+    for (let i = 0; i < 50 && release === null; i += 1) await Promise.resolve();
+    expect(release).not.toBeNull();
+    controller.changeForHook(`${cache}hello`);
+    release!();
+    await started;
+    await until(() => controller.state.status === "revoked");
+    expect(bodies).toHaveLength(2);
+    expect(bodies[0]!.replacement).toBeUndefined();
+    expect(bodies[0]!.update).toBeUndefined();
+    expect((bodies[1]!.replacement as { text: string }).text).toContain("hello");
+    expect(controller.state.unsynced).toBe("discarded");
+    expect(controller.state.text).toBe(cache);
+    expect(controller.state.recovery).toBeUndefined();
+    expect(controller.state.pending).toBe(0);
+    const kept = JSON.parse((await inner.get(KEY))!) as { snapshot: string; pending: unknown[]; recovery?: unknown };
+    expect(kept.snapshot).toBe(stored.snapshot);
+    expect(kept.pending).toEqual([]);
+    expect(kept.recovery).toBeUndefined();
+    controller.stop();
+  });
+
+  test("a repair after a failed read keeps a stored shared snapshot clean when early typing is refused", async () => {
+    const inner = memoryStore();
+    const cache = `${OPENED}cached words`;
+    const stored = { version: 1, documentId: "doc-1", etag: "c2.doc-1.r1", snapshot: sharedWith(cache).snapshot(), pending: [] };
+    await inner.set(KEY, JSON.stringify(stored));
+    const failing = failingUntilRecoveredStore(inner);
+    const bodies: Record<string, unknown>[] = [];
+    const controller = controllerWith(failing.store, async (body) => {
+      bodies.push(body);
+      throw new Error("403");
+    }, undefined, { baseText: cache });
+    await controller.start();
+    expect(controller.state.status).toBe("error");
+    controller.changeForHook(`${cache}early words`);
+    failing.recover();
+    controller.repairForHook();
+    await until(() => controller.state.status === "revoked");
+    expect(bodies).toHaveLength(1);
+    expect(controller.state.unsynced).toBe("discarded");
+    expect(controller.state.text).toBe(cache);
+    expect(controller.state.recovery).toBeUndefined();
+    expect(controller.state.pending).toBe(0);
+    const kept = JSON.parse((await inner.get(KEY))!) as { snapshot: string; pending: unknown[]; recovery?: unknown };
+    expect(kept.snapshot).toBe(stored.snapshot);
+    expect(kept.pending).toEqual([]);
+    expect(kept.recovery).toBeUndefined();
+    controller.stop();
+  });
+
+  test("a failed local write does not hold back the authorized replacement for early words", async () => {
+    const inner = memoryStore();
+    const stored = { version: 1, documentId: "doc-1", etag: "c2.doc-1.r1", snapshot: "", pending: [] };
+    await inner.set(KEY, JSON.stringify(stored));
+    let failRead = true;
+    let failWrites = true;
+    const store: KeyValueStore = {
+      ...inner,
+      set: async (key, value) => {
+        if (failWrites) throw new Error("QuotaExceededError");
+        await inner.set(key, value);
+      },
+      getOrThrow: async (key) => {
+        if (failRead) throw new Error("read failed");
+        return inner.get(key);
+      },
+    };
+    const bodies: Record<string, unknown>[] = [];
+    let serverText = "";
+    const controller = controllerWith(store, async (body) => {
+      bodies.push(body);
+      const text = String((body.replacement as { text?: string } | undefined)?.text ?? "");
+      if (text !== "") serverText = text;
+      return { documentId: "doc-1", update: sharedWith(text || OPENED).snapshot(), text: text || OPENED, etag: "c2.doc-1.r2" };
+    });
+    await controller.start();
+    expect(controller.state.status).toBe("error");
+    controller.changeForHook(`${OPENED}early words`);
+    failRead = false;
+    controller.repairForHook();
+    await until(() => bodies.length === 1);
+    expect((bodies[0]!.replacement as { text: string }).text).toBe(`${OPENED}early words`);
+    expect(serverText).toBe(`${OPENED}early words`);
+    controller.stop();
+  });
+
+  test("recovering a failed read onto an unchanged stored offline draft clears the storage error while offline", async () => {
+    const inner = memoryStore();
+    const stored = { version: 1, documentId: "doc-1", etag: "c2.doc-1.r1", snapshot: "", pending: [], recovery: OFFLINE };
+    await inner.set(KEY, JSON.stringify(stored));
+    const failing = failingUntilRecoveredStore(inner);
+    let online = true;
+    let requests = 0;
+    const controller = controllerWith(failing.store, async () => { requests += 1; throw new Error("403"); }, undefined, { online: () => online });
+    await controller.start();
+    expect(controller.state.status).toBe("error");
+    failing.recover();
+    online = false;
+    controller.repairForHook();
+    await until(() => controller.state.status === "offline");
+    expect(controller.state.unsynced).toBe("offline");
+    expect(requests).toBe(0);
+    expect(JSON.parse((await inner.get(KEY))!)).toEqual(stored);
+    controller.stop();
+  });
+
+  test.each([
+    ["offline", false],
+    ["a failing remote read", true],
+  ])("recovering a failed read onto a stored shared snapshot with %s clears the storage error", async (_label, isOnline) => {
+    const inner = memoryStore();
+    const cache = `${OPENED}cached words`;
+    const stored = { version: 1, documentId: "doc-1", etag: "c2.doc-1.r1", snapshot: sharedWith(cache).snapshot(), pending: [] };
+    await inner.set(KEY, JSON.stringify(stored));
+    const failing = failingUntilRecoveredStore(inner);
+    let requests = 0;
+    const controller = controllerWith(failing.store, async () => {
+      requests += 1;
+      throw new TypeError("network down");
+    }, undefined, { online: () => isOnline, baseText: cache });
+    await controller.start();
+    expect(controller.state.status).toBe("error");
+    failing.recover();
+    controller.repairForHook();
+    await until(() => controller.state.status === "offline");
+    expect(controller.state.status).toBe("offline");
+    expect(controller.state.unsynced).toBeUndefined();
+    expect(controller.state.text).toBe(cache);
+    expect(requests).toBe(isOnline ? 1 : 0);
     expect(JSON.parse((await inner.get(KEY))!)).toEqual(stored);
     controller.stop();
   });

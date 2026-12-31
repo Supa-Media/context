@@ -1,5 +1,5 @@
 /**
- * The archive's note list and `access.md` in rows mode (`lib/filesFns/exportAccess.ts`).
+ * The archive's `access.md` (`lib/filesFns/exportAccess.ts`).
  *
  * A module of its own rather than a line in `files.ts`, which is already past
  * the file-size guideline. Public: the console calls it for "Download as folders".

@@ -7,7 +7,6 @@
 
 import { expect } from "vitest";
 import { convexTest } from "convex-test";
-import { api } from "../../_generated/api";
 import type { Id } from "../../_generated/dataModel";
 import type { ActionCtx } from "../../_generated/server";
 import schema from "../../schema";
@@ -20,6 +19,7 @@ import { memoryStore, type MemoryStore } from "../storeStub.helpers";
 import { renderPrivacyManifest, setFolderVisibility, translateSeededRules } from "../seededRules.helpers";
 import { pathObjectsOf, seedTreeRows } from "../fixtures.helpers";
 import { withSession } from "../session.helpers";
+import { listFolderAs } from "../listing.helpers";
 
 export type T = ReturnType<typeof convexTest>;
 export type Store = MemoryStore & FileStore;
@@ -104,7 +104,7 @@ export async function fixture(kind: "r2" | "s3" = "r2") {
 export type Fixture = Awaited<ReturnType<typeof fixture>>;
 
 export async function listed(who: Fixture["owner"], ws: Id<"workspaces">, path: string): Promise<string[]> {
-  const listing = await who.query(api.functions.nodesListing.listFolder, { workspaceId: ws, path });
+  const listing = await listFolderAs(who, { workspaceId: ws, path });
   expect(listing).not.toBeNull();
   return listing!.entries.map((entry: { path: string }) => entry.path).sort();
 }

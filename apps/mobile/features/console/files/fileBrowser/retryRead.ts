@@ -6,8 +6,8 @@ import { isServerRefusal, refusesOpen } from "../browser";
  */
 export const READ_RETRY_DELAYS_MS: readonly number[] = [1_000, 2_000, 4_000, 8_000];
 
-/** The server answered that it could not finish the read just now (`STORAGE_UNSAFE`): nothing was refused. */
-const couldNotFinish = (error: unknown): boolean => isServerRefusal(error) && !refusesOpen(error);
+/** The server answered that it could not finish the read, or the folder's list, just now (`STORAGE_UNSAFE`): nothing was refused. */
+export const couldNotFinish = (error: unknown): boolean => isServerRefusal(error) && !refusesOpen(error);
 
 /**
  * A note's read, asked again while the server says it could not finish it.

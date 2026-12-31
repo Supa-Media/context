@@ -45,6 +45,7 @@ import { orgAboutAnswer, orgGuideForConnection } from "./orgGuide.js";
 import { botCheckAnswer, recordCheckInSince, withHandovers, withLine } from "./botCheck.js";
 import { commentsOrientSection } from "../tools/commentsList.js";
 import { healthSections } from "../apps/notes.js";
+import { flaggedSheetsSection } from "./sheetsFlagged.js";
 import { obligationsAnswer } from "./obligationsAnswer.js";
 
 export { ORIENT_OTHER_WORKSPACE_WAIT_MS, surveyOtherContexts } from "./workspaces.js";
@@ -130,6 +131,8 @@ async function healthAnswer(store, scope, rules, overrides) {
     );
   }
   parts.push(...(await healthSections(store, scope, rules, overrides)));
+  const flagged = await flaggedSheetsSection(store).catch(() => null);
+  if (flagged) parts.push(flagged);
   return parts.join("\n\n");
 }
 

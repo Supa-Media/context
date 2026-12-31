@@ -5,6 +5,7 @@ import type { RecordingSDK, TranscriptSegment, AudioChunk } from "@context/recor
 import type { RecordingScope } from "@context/recordings/storage";
 
 export type { RecordingScope };
+export { isMicrophoneRefused } from "@context/recordings/microphone";
 export type { Recording, RecordingSession, RecordingOptions, RecordingEvent, TranscriptSegment } from "@context/recordings";
 
 export interface Recordings extends RecordingSDK {
@@ -39,3 +40,7 @@ export async function createRecordings(scope: RecordingScope): Promise<Recording
   return service;
 }
 export { createDictation, type DictationEngine, type DictationOptions, type DictationHandlers } from "./dictation";
+export type {
+  AppRecorder, AppRecordings, CaptureOptions, Loudness, RecorderCapability, RecorderError, RecorderState, SpokenSegment,
+  TranscribesAt, UnsentCount, UnsentDelivery, UnsentReport,
+} from "./appRecordings";

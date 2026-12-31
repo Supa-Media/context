@@ -62,7 +62,7 @@ const {
 const { LiveWaveform } =
   require("../features/meetings/components/LiveWaveform") as typeof import("../features/meetings/components/LiveWaveform");
 const { METER_FLOOR_DB, loudest, meterLevel, publishRecorderLevel, useAudioLevel } =
-  require("../features/meetings/capture/level") as typeof import("../features/meetings/capture/level");
+  require("../features/recordings/level") as typeof import("../features/recordings/level");
 /* eslint-enable @typescript-eslint/no-require-imports */
 
 /** The tallest bar drawn, in points, from what actually reached the DOM. */

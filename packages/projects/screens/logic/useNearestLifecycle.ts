@@ -21,6 +21,7 @@ import {
   bodyKeptAt,
   cachedBody,
   folderReadsSettled,
+  isReadCancelled,
   readAbout,
   subscribePageCache,
   type FolderListSource,
@@ -145,12 +146,18 @@ export function useNearestLifecycle(source: FolderListSource | undefined, paths:
       for (const path of list) {
         if (!current) return;
         const refreshed = changes > 0 && bodyKeptAt(source, path) > since ? cachedBody(source, path) : undefined;
-        const body =
-          refreshed !== undefined && refreshed.kind !== "loading"
-            ? refreshed
-            : changes > 0
-              ? await readFresh(source, path, seen)
-              : await readAbout(source, path, false);
+        let body: NoteBody;
+        try {
+          body =
+            refreshed !== undefined && refreshed.kind !== "loading"
+              ? refreshed
+              : changes > 0
+                ? await readFresh(source, path, seen)
+                : await readAbout(source, path, false);
+        } catch (error) {
+          if (isReadCancelled(error)) return;
+          body = { kind: "missing" };
+        }
         if (!current) return;
         if (found(body)) {
           setRead({ key, nearest: { path, body } });

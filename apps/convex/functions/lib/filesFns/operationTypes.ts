@@ -16,9 +16,6 @@ import type {
   ContextMoveObject,
   FileContents,
   ProjectionPass,
-  SearchResults,
-  ManifestEntry,
-  ManifestFolder,
   SyncManifest,
 } from "../fileOps";
 import type { FormAction, FormAnswer, FormResult, FormSeedResult } from "../formOps";
@@ -63,17 +60,6 @@ export const IDLE_INDEX_PASS = {
   oversizedShards: 0,
 } as const;
 
-/** What a meaning pass answers when its index is not there to fill. */
-export const IDLE_MEANING = {
-  kind: "meaningProjected",
-  embedded: 0,
-  deleted: 0,
-  notesIndexed: 0,
-  notesPending: 0,
-  ready: false,
-  moved: false,
-} as const;
-
 export type FileOperation =
   | { kind: "readActivity" }
   /** A routine's recent runs, for a caller who can see the routine note. See `fileOps/routineRuns.ts`. */
@@ -101,15 +87,6 @@ export type FileOperation =
       /** Only these pages; absent deletes the whole release. */
       pageIds?: string[];
     }
-  | {
-      kind: "search";
-      query: string;
-      prefix?: string;
-      limit?: number;
-      refreshOnMiss?: boolean;
-      half?: "words" | "meaning";
-    }
-  | { kind: "notePaths"; withSheets?: boolean }
   | { kind: "workspaceGraph"; compact?: boolean }
   | { kind: "visiblePaths"; paths: string[] }
   | { kind: "maintainIndex"; passes?: number }
@@ -125,8 +102,6 @@ export type FileOperation =
   | { kind: "projectIndex"; passes?: number }
   /** Remove a `ready` database's rows for notes that are gone. See `prunePass.ts`. */
   | { kind: "pruneIndex"; passes?: number }
-  /** A catch-up pass of search by meaning. See `meaningPass.ts`. */
-  | { kind: "projectMeaning"; passes?: number }
   /** The Convex tree's facts fill (`lib/nodes/run.ts`): scheduled only, never sent by a client. */
   | { kind: "nodesFactFill"; passes?: number }
   /** A queued folder move (`lib/nodes/moveStart.ts`, `moveWork.ts`): started for the gateway, worked by the scheduler. */
@@ -158,7 +133,6 @@ export type FileOperation =
   | { kind: "removeNewFolder"; path: string }
   | { kind: "move"; from: string; to: string; expectedEtag?: string; followHeading?: boolean }
   | { kind: "copy"; from: string; to: string; intoShared?: boolean; workspaceSlug?: string }
-  | { kind: "folderPaths" }
   | { kind: "contextMoveExport"; from: string; to: string; skip: string[] }
   | { kind: "contextMoveImport"; objects: ContextMoveObject[]; root?: string }
   | { kind: "contextMoveDelete"; sources: Array<{ path: string; etag: string }> }
@@ -208,7 +182,6 @@ export type FileOperation =
   | { kind: "pluginManagedList" }
   | { kind: "contextPlugins" }
   | { kind: "contextPluginSet"; pluginId: string; enabled: boolean }
-  | { kind: "contextAppKeep"; appId: string; dryRun: boolean }
   | {
       kind: "pluginManagedInstall";
       pluginId: string;
@@ -301,11 +274,9 @@ export type OperationResult =
       conflicts: number;
       error?: string;
     }
-  | ({ kind: "searchResults" } & SearchResults)
   | ({ kind: "pluginInventory" } & PluginInventory)
   | ({ kind: "pluginManagedInstalls" } & ManagedInstalls)
   | { kind: "contextPlugins"; plugins: ContextPluginRow[]; settingsError: string | null }
-  | { kind: "contextAppKept"; outcome: "chosen" | "unreadable" | "unused" | "used" | "unanswered"; told: boolean }
   | { kind: "pluginSettings"; json: string; etag: string | null }
   | { kind: "pluginManaged"; pluginId: string; version: string }
   | {
@@ -317,7 +288,6 @@ export type OperationResult =
       mainJs: string;
       stylesCss: string | null;
     }
-  | { kind: "notePaths"; paths: string[] | null; pathChunks?: string[][] }
   | ({ kind: "workspaceGraph" } & WorkspaceGraphResult)
   | { kind: "visiblePaths"; paths: string[] }
   | {
@@ -329,28 +299,6 @@ export type OperationResult =
       oversizedShards: number;
     }
   | ({ kind: "indexProjected" } & Omit<ProjectionPass, "failure"> & { failure?: string })
-  | {
-      kind: "meaningProjected";
-      embedded: number;
-      repathed?: number;
-      deleted: number;
-      notesIndexed: number;
-      notesPending: number;
-      ready: boolean;
-      moved: boolean;
-      failure?: string;
-    }
-  | {
-      kind: "googleSyncRun";
-      runId: Id<"googleSyncRuns">;
-      status: "running" | "complete" | "failed";
-      totalUnits: number;
-      completedUnits: number;
-      itemsFound: number;
-      daysWithMail: number;
-      bytesWritten: number;
-      continue: boolean;
-    }
   | {
       kind: "googleForwardSync";
       connectionId: Id<"googleConnections">;
@@ -397,10 +345,6 @@ export type OperationResult =
   | ({
       kind: "manifest";
       source?: "tree" | "nodes";
-      /** Where a catch-up after this walk starts, by the table's clock. First page of a table walk only. */
-      since?: number;
-      /** The `privacy.md` version the walk was judged by, read before it started. */
-      privacy?: string | null;
     } & SyncManifest)
   | { kind: "nodesKept"; complete: boolean }
   /** `pruneIndex`: rows removed, and whether the bucket and database were both reached. */
@@ -417,7 +361,6 @@ export type OperationResult =
   | { kind: "moveQueued"; queued: boolean; count?: number; rowed?: boolean; historyCarried?: boolean; moved?: { from: string; to: string }[]; error?: string; message?: string }
   /** `nodesMoveBatch`: every move made (`ok`, with each old and new name), or none (`error` and `message`). */
   | { kind: "moveBatch"; ok: boolean; moves?: { from: string; to: string }[]; error?: string; message?: string }
-  | TreeChangesResult
   | FolderNotesResult
   | ChaosScoreResult
   | {
@@ -447,7 +390,6 @@ export type OperationResult =
       forms: FormSeedResult;
     }
   | { kind: "moved"; from: string; to: string; paths: string[]; etag?: string }
-  | { kind: "folderPaths"; folders: string[]; truncated: boolean }
   | ({ kind: "contextMoveExported" } & ContextMoveExport)
   | ({ kind: "contextMoveLanded" } & ContextMoveImport)
   | { kind: "contextMoveRemoved"; deleted: string[]; conflicts: string[] }
@@ -469,27 +411,3 @@ export type OperationResult =
   | { kind: "emojiStored"; name: string; leaf: string }
   | { kind: "emojiRemoved" };
 
-/**
- * One page of what changed since a device's last sync (`treeChanges.ts`).
- * `full` means it cannot be answered that way: walk the manifest instead.
- */
-export interface TreeChangesResult {
-  kind: "treeChanges";
-  full: boolean;
-  /** Keys this caller may see that appeared or changed version. */
-  entries: ManifestEntry[];
-  /** Folders those keys live under, and folders still held that a removal touched. */
-  folders: ManifestFolder[];
-  /** Keys that left, of those this caller could see before they left. */
-  gone: string[];
-  /** Folders of those keys that nothing is under any more. */
-  goneFolders: string[];
-  /** Ask again from here. */
-  since: number;
-  after: string;
-  /** This page was full: there is more after `since`/`after`. */
-  more: boolean;
-  /** The `privacy.md` version this page was judged by. */
-  privacy: string | null;
-  manifestUsable: boolean;
-}

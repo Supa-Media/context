@@ -12,6 +12,11 @@ export interface Persisted {
   snapshot: string;
   pending: { id: string; update: string }[];
   recovery?: Recovery;
+  /**
+   * A live-edit batch the server refused for what it changes (a delegate seat), and its sentence. While the
+   * document still reads as this text, the batch is not sent again automatically; a new local edit clears it.
+   */
+  refusedPending?: { text: string; sentence: string };
 }
 
 /**
@@ -69,6 +74,7 @@ export function layHeldOverStored(raw: string | null, held: Persisted): {
   if (held.recovery !== undefined && kept !== held.recovery) {
     const typed = typedOver(held.recovery);
     if (typed !== null && kept !== undefined) record = { ...record, recovery: goOnFrom(kept, typed) };
+    else if (typed !== null && held.recovery.early === true) record = { ...record, recovery: held.recovery };
     else late = typed;
     if (kept !== undefined && kept.early !== true) clearEarly = true; // stored draft wins or merges: keep its refusal rule
   }

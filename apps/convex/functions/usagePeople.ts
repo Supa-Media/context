@@ -90,12 +90,6 @@ export const mark = internalMutation({
   },
 });
 
-/** Person-days past their retention, a batch at a time (`crons.ts`). */
-export const prune = internalMutation({
-  args: { at: v.optional(v.number()) },
-  handler: async (ctx, args) => await prunePersonDays(ctx, args.at ?? Date.now()),
-});
-
 export async function prunePersonDays(ctx: MutationCtx, now: number) {
   const cutoff = dayKey(now - PEOPLE_RETENTION_DAYS * DAY_MS);
   const old = await ctx.db

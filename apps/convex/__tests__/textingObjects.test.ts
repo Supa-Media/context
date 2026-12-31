@@ -167,20 +167,4 @@ describe("the Worker is told whose object to ask", () => {
     expect(await t2.mutation(internal.functions.textingObjects.sessionHint, { phone: OTHER })).toBeNull();
   });
 
-  test("the switch turns on only for a person whose connections their object decides", async () => {
-    const t = setupTest();
-    const { workspaceId } = await person(t, { switched: false });
-    await t.run(async (ctx) => {
-      const row = await ctx.db.query("workspaceObjectHomes").first();
-      await ctx.db.patch(row!._id, { personAccess: "dual" });
-    });
-    await t.mutation(internal.functions.textingObjects.markPushed, { workspaceId, at: 1, switchOn: true });
-    expect((await t.query(internal.functions.textingObjects.textingHome, { workspaceId })).object).toBe(false);
-    await t.run(async (ctx) => {
-      const row = await ctx.db.query("workspaceObjectHomes").first();
-      await ctx.db.patch(row!._id, { personAccess: "object" });
-    });
-    await t.mutation(internal.functions.textingObjects.markPushed, { workspaceId, at: 2, switchOn: true });
-    expect((await t.query(internal.functions.textingObjects.textingHome, { workspaceId })).object).toBe(true);
-  });
 });

@@ -53,6 +53,7 @@ jest.mock("../features/console/files/useWriteNote", () => ({
   },
 }));
 
+import "./gatewayActions";
 import { routeMap } from "../features/console/map/live/route";
 import { routeTrash } from "../features/console/trash/TrashRouteContext";
 import { mailFromQuery, mailTabLabel, routeMail, takeWantedThread, wantThread, type MailRoute } from "../features/console/mailPage/MailRouteContext";

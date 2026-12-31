@@ -23,6 +23,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
 import * as Y from "yjs";
 import type { FileBrowser } from "../features/console/files/browser";
+import "./gatewayActions";
 import { ConsoleGrantCache, type ConsoleGrant, type GrantRefresh } from "../features/agent/consoleGrantCache";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

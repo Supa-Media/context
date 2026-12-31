@@ -2,7 +2,7 @@
  * The id is what makes a project (Dev, 2026-12-07, part 4 of SUPA-182): a note whose front matter holds an `id:`
  * like `SUPA-12` is a project wherever it sits, and a folder is one when its front note holds it. The Projects List
  * reads only that (`docs/decisions/app-and-console/project-ids.md`; the gateway's own reader is
- * `apps/mcp/src/projects/projectPaths.js`).
+ * `packages/projects/rules/projectPlace.js`).
  *
  * - **On the List**: a row of the Projects folder is drawn when it holds an id, or asks for one (an `id:` line left
  *   blank, which the save fills: a project just added here, before the device hears its number). A note or folder

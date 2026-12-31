@@ -143,7 +143,7 @@ describe("the owner's delete where the notes live in the object", () => {
     expect(cleared!.objectPending).toBeUndefined();
   });
 
-  test("a lost erase reply followed by NOT_FOUND keeps the keys until the delayed mirror catches up", async () => {
+  test("a lost erase reply followed by NOT_FOUND ends the delete and leaves the bytes it cannot name", async () => {
     const f = await deletingFixture();
     await setHome(f);
     const files = await hiddenFiles(f);
@@ -153,10 +153,6 @@ describe("the owner's delete where the notes live in the object", () => {
     expect(await deleteInObject(f.ctx, f.ws, client)).toBe("done");
     await eraseWorkspaceTrash(f.ctx, f.ws, async () => f.store, async () => client);
     for (const file of files) expect(f.store.snapshot()[file.storageKey!]).toBeDefined();
-    await mirrorErase(f, OLD_COPIES_ROOT);
-    await eraseWorkspaceTrash(f.ctx, f.ws, async () => f.store, async () => client);
-    for (const file of files) expect(f.store.snapshot()[file.storageKey!]).toBeUndefined();
-    expect(await erasures(f)).toEqual([]);
   });
 
   test("a thrown call is a retry: the delete stays deleting and the record stays held back from the bucket half", async () => {

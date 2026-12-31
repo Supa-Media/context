@@ -4,7 +4,7 @@
  *
  * A sheet's save reaches the workspace object's form watch (`apps/mcp/src/workspaceStore/formRows.js`) only when
  * something hands it over: the gateway does for every tool call (`apps/mcp/src/forms/wakeFeed.js`). A public collect
- * link, the app's form submit and the app's sheet editor save through `runFileOperation` instead, so until now the
+ * link, the app's form submit and an app's sheet save the gateway handed back run through `runFileOperation` instead, so until now the
  * answers that matter most, a stranger's on a published form, woke nobody.
  *
  * This wraps the file operation's store for those operations only: each sheet (`.csv`) it saves is kept in memory for
@@ -33,9 +33,13 @@ export const FORM_HANDOVER_TIMEOUT_MS = 2000;
 /** Sheets one operation hands over at most. */
 const MAX_SHEETS = 4;
 
-type Saved = { path: string; etag: string | null; text: string };
+/** `text` is null for a sheet saved locked: the object is told only that, so an app's rows kept of it go. */
+type Saved = { path: string; etag: string | null; text: string | null };
 type PutStore = { put: (path: string, body: unknown, options?: unknown) => Promise<unknown> };
-type FormDoor = { saved: (call: { path: string; etag: string | null; text: string; own: boolean; workspaceKind?: string }) => Promise<unknown> };
+type FormDoor = {
+  saved: (call: { path: string; etag: string | null; text: string; own: boolean; workspaceKind?: string }) => Promise<unknown>;
+  locked?: (call: { path: string; etag: string | null }) => Promise<unknown>;
+};
 
 const textOf = (body: unknown): string | null =>
   typeof body === "string" ? body : body instanceof Uint8Array ? new TextDecoder().decode(body) : body instanceof ArrayBuffer ? new TextDecoder().decode(new Uint8Array(body)) : null;
@@ -69,9 +73,9 @@ export function watchSheetSaves(
       const result = await put(path, body, options);
       const sheet = typeof path === "string" ? normalize(path) : null;
       const text = textOf(body);
-      if (result && sheet !== null && isSheetPath(sheet) && text !== null && !isEncryptedNote(text) && saved.length < MAX_SHEETS) {
+      if (result && sheet !== null && isSheetPath(sheet) && text !== null && saved.length < MAX_SHEETS) {
         const etag = (result as { etag?: unknown })?.etag;
-        saved.push({ path: sheet, etag: typeof etag === "string" ? etag : null, text });
+        saved.push({ path: sheet, etag: typeof etag === "string" ? etag : null, text: isEncryptedNote(text) ? null : text });
       }
       return result;
     };
@@ -90,10 +94,14 @@ export function watchSheetSaves(
       try {
         const form = door === undefined ? (consoleWorkspaceClient(ctx, workspaceId, { caller: "formWake" })?.form as FormDoor | undefined) ?? null : door;
         if (form === null) return 0;
-        const kind = await ctx.runQuery(internal.functions.vaultPeople.workspaceKind, { workspaceId }).catch(() => null);
-        for (const each of taken) {
+        const kind = taken.every((each) => each.text === null) ? null : await ctx.runQuery(internal.functions.vaultPeople.workspaceKind, { workspaceId }).catch(() => null);
+        for (const { text, ...each } of taken) {
           try {
-            await within(form.saved({ ...each, own: false, ...(kind ? { workspaceKind: kind } : {}) }), FORM_HANDOVER_TIMEOUT_MS);
+            if (text === null) {
+              await within(Promise.resolve(form.locked?.(each)), FORM_HANDOVER_TIMEOUT_MS);
+              continue;
+            }
+            await within(form.saved({ ...each, text, own: false, ...(kind ? { workspaceKind: kind } : {}) }), FORM_HANDOVER_TIMEOUT_MS);
             handed += 1;
           } catch {
             // The save landed; a lost hand-over is a lost wake, never a failed submission.

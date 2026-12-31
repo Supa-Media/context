@@ -280,7 +280,6 @@ async fn git_reaches_github_through_the_forwarder_whatever_the_computer_says() {
 #[cfg(unix)]
 #[tokio::test]
 async fn git_never_starts_ssh_where_the_run_brings_github() {
-    use std::os::unix::fs::PermissionsExt;
     let hub = "github.com";
     let https = format!("https://{hub}/acme/app");
     let to_ssh = format!("url.ssh://git@{hub}/.insteadOf");
@@ -324,8 +323,11 @@ async fn git_never_starts_ssh_where_the_run_brings_github() {
         let started = home.path().join("ssh-was-started");
         std::fs::create_dir(&bin).unwrap();
         let ssh = bin.join("ssh");
-        std::fs::write(&ssh, format!("#!/bin/sh\n: > '{}'\n", started.display())).unwrap();
-        std::fs::set_permissions(&ssh, std::fs::Permissions::from_mode(0o755)).unwrap();
+        crate::test_programs::write_program(
+            &ssh,
+            &format!("#!/bin/sh\n: > '{}'\n", started.display()),
+            0o755,
+        );
         let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap());
         let mut given = vec![
             ("PATH", path),
@@ -634,14 +636,12 @@ require("readline").createInterface({ input: process.stdin }).on("line", (line) 
 #[cfg(unix)]
 #[tokio::test]
 async fn the_real_codex_may_write_in_context() {
-    use std::os::unix::fs::PermissionsExt;
     let Some(codex) = named("CONTEXT_TEST_CODEX") else {
         return;
     };
     let home = tempfile::tempdir().unwrap();
     let tools = home.path().join("tools");
-    std::fs::write(&tools, CONTEXTS_TOOLS).unwrap();
-    std::fs::set_permissions(&tools, std::fs::Permissions::from_mode(0o700)).unwrap();
+    crate::test_programs::write_program(&tools, CONTEXTS_TOOLS, 0o700);
     let args = crate::codex::args(&crate::codex::CodexPlan {
         boxed: false,
         workdir: &home.path().join("work"),

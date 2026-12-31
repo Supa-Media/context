@@ -30,16 +30,10 @@
  */
 
 import { assigneeAnswer } from "./assigneeRoutes.js";
-import { propsOf } from "../../workspaceStore/commentReach.js";
-import { shortWords } from "../../workspaceStore/shortWords.js";
+import { shortWords } from "../../../../../packages/shared/src/plainWords.cjs";
 import { botNamed } from "./projectHandoff.js";
+import { AWAY_MS, BOUNCE_MS, BOUNCES, LIMIT_MS, raisedAsk } from "../../../../../packages/projects/rules/standingStill.js";
 
-export const LIMIT_MS = 2 * 60 * 60 * 1000;
-/** How long nothing may be saved in a project whose holder never checks in here. */
-export const AWAY_MS = 24 * 60 * 60 * 1000;
-/** Passes between the same two bots within `BOUNCE_MS`: three times there and back. */
-export const BOUNCES = 6;
-export const BOUNCE_MS = 24 * 60 * 60 * 1000;
 /** How often the held projects are looked over. */
 export const LOOK_MS = 15 * 60 * 1000;
 
@@ -53,24 +47,10 @@ const SCHEMA = [
 ];
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 
-/** What the manager is asked, in place of the project's own `ask:`. */
-export function raisedAsk({ holder, why }, reason = null) {
-  if (why === "cant") return `${holder} can't do this${reason === null ? "" : `: "${reason}"`}. Set assignee to the bot that will carry it to the end and ask to its first step, or drop the project, and take the cant line out.`;
-  if (why === "answered") return `${holder} settled what this waited on${reason === null ? "" : `: "${reason}"`}. Take it on: set assignee to yourself, or to the bot that will carry it to the end, and ask to the next step.`;
-  const what = {
-    offline: `${holder} holds this and has not checked in for over 2 hours.`,
-    left: `${holder} holds this, was started for it twice and left it as it was.`,
-    away: `${holder} holds this, does not check in here, and nothing in its folder was saved for a day.`,
-    bounced: `This went back and forth ${BOUNCES / 2} times today, last to ${holder}.`,
-  }[why];
-  if (why === "away") return `${what} Find out if they are still on it. If so, save its about.md, which gives it back. If not, set assignee to the bot that will carry it to the end and ask to what it does first.`;
-  return `${what} Get it moving: set assignee to the bot that will carry it to the end, or yourself, and ask to what it does first.`;
-}
-
 /**
  * `{saved, left, raisedNow, wake, run}` over the object's SQL.
  *
- * @param {any} sql
+ * @param {any} db
  * @param {{holderAt?: (noteId: string) => string | null, held: () => {noteId: string, holder: string, path: string, triage?: boolean, waiting?: boolean}[], passedAt?: (noteId: string) => number, passedBy?: (noteId: string) => string | null, answered?: (noteId: string, since: number) => {reason: string | null} | null, savedAt: (noteId: string) => number, touchedAt?: (path: string) => number, isBot: (name: string) => boolean, lastCheck: (bot: string) => number | null,
  *   ladder: (noteId: string) => string[], soon?: (bot: string) => void, manned?: () => boolean, enabled?: () => boolean, arm?: () => void, now?: () => number}} deps
  *   `holderAt`: who a project's `assignee:` line names, as `held` names them. `held`: every project that is somebody's turn (`projectStalls.js`). `passedAt`: when its holder got it.
@@ -79,12 +59,12 @@ export function raisedAsk({ holder, why }, reason = null) {
  *   `manned`: whether any bot ever checked in here. With none there is nobody to hand a project to, so no alarm is set.
  *   `ladder`: the bots above the project's assignee, lowest first (`projectLadder.js`)
  */
-export function projectLimits(sql, { held, holderAt = () => null, passedAt = () => 0, passedBy = () => null, answered = () => null, savedAt, touchedAt = () => 0, isBot, lastCheck, ladder, soon = () => {}, manned = () => true, enabled = () => true, arm = () => {}, now = Date.now }) {
-  for (const statement of SCHEMA) sql.exec(statement);
+export function projectLimits(db, { held, holderAt = () => null, passedAt = () => 0, passedBy = () => null, answered = () => null, savedAt, touchedAt = () => 0, isBot, lastCheck, ladder, soon = () => {}, manned = () => true, enabled = () => true, arm = () => {}, now = Date.now }) {
+  for (const statement of SCHEMA) db.exec(statement);
   let lookAt = null;
   // Nothing was held at the last look, so none is due until a project is saved.
   let idle = false;
-  const standing = () => new Map(all(sql.exec("SELECT * FROM ws_project_raised")).map((row) => [row.note_id, row])); // full-scan-ok: only projects standing still now
+  const standing = () => new Map(all(db.exec("SELECT * FROM ws_project_raised")).map((row) => [row.note_id, row])); // full-scan-ok: only projects standing still now
 
   /** Never checked in counts as online, so a doubt never moves a project. */
   const offline = (bot, at) => {
@@ -116,21 +96,21 @@ export function projectLimits(sql, { held, holderAt = () => null, passedAt = () 
     const up = above(noteId, holder, why);
     const manager = up.slice(up.indexOf(past) + 1).find((bot) => !not.includes(bot) && !offline(bot, at));
     if (manager === undefined) return false;
-    sql.exec("INSERT INTO ws_project_raised (note_id, holder, manager, why, at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(note_id) DO UPDATE SET holder = excluded.holder, manager = excluded.manager, why = excluded.why, at = excluded.at", noteId, holder, manager, why, at);
+    db.exec("INSERT INTO ws_project_raised (note_id, holder, manager, why, at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(note_id) DO UPDATE SET holder = excluded.holder, manager = excluded.manager, why = excluded.why, at = excluded.at", noteId, holder, manager, why, at);
     console.log(JSON.stringify({ event: "project_raised", noteId, holder, manager, why }));
     soon(manager);
     return true;
   }
 
-  const cantOf = (noteId) => all(sql.exec("SELECT holder, words FROM ws_project_cant WHERE note_id = ?", noteId))[0] ?? null;
+  const cantOf = (noteId) => all(db.exec("SELECT holder, words FROM ws_project_cant WHERE note_id = ?", noteId))[0] ?? null;
 
   /** What the `cant:` line says now: new words, or the same ones of the one who said them, are its holder's answer. */
   function cantSaved(noteId, words) {
     const holder = holderAt(noteId);
     const kept = cantOf(noteId);
-    if (words === "" || holder === null) return void (kept !== null && words === "" && sql.exec("DELETE FROM ws_project_cant WHERE note_id = ?", noteId));
+    if (words === "" || holder === null) return void (kept !== null && words === "" && db.exec("DELETE FROM ws_project_cant WHERE note_id = ?", noteId));
     if (kept !== null && kept.words === words && kept.holder !== holder) return;
-    sql.exec("INSERT INTO ws_project_cant (note_id, holder, words) VALUES (?, ?, ?) ON CONFLICT(note_id) DO UPDATE SET holder = excluded.holder, words = excluded.words", noteId, holder, words);
+    db.exec("INSERT INTO ws_project_cant (note_id, holder, words) VALUES (?, ?, ?) ON CONFLICT(note_id) DO UPDATE SET holder = excluded.holder, words = excluded.words", noteId, holder, words);
     raise(noteId, holder, "cant", now());
   }
 
@@ -142,18 +122,18 @@ export function projectLimits(sql, { held, holderAt = () => null, passedAt = () 
     saved(noteId, change, cant = null) {
       if (!enabled()) return;
       const at = now();
-      sql.exec("DELETE FROM ws_project_raised WHERE note_id = ?", noteId);
+      db.exec("DELETE FROM ws_project_raised WHERE note_id = ?", noteId);
       idle = false;
       arm();
       cantSaved(noteId, typeof cant === "string" ? shortWords(cant, 200) : "");
       if (!change?.from || !change.to || !isBot(change.from) || !isBot(change.to)) return;
       const pair = [change.from, change.to].sort().join(" ");
-      sql.exec("DELETE FROM ws_project_passes WHERE at < ?", at - BOUNCE_MS);
-      sql.exec("INSERT INTO ws_project_passes (note_id, pair, at) VALUES (?, ?, ?)", noteId, pair, at);
-      const { count } = all(sql.exec("SELECT COUNT(*) AS count FROM ws_project_passes WHERE note_id = ? AND pair = ?", noteId, pair))[0];
+      db.exec("DELETE FROM ws_project_passes WHERE at < ?", at - BOUNCE_MS);
+      db.exec("INSERT INTO ws_project_passes (note_id, pair, at) VALUES (?, ?, ?)", noteId, pair, at);
+      const { count } = all(db.exec("SELECT COUNT(*) AS count FROM ws_project_passes WHERE note_id = ? AND pair = ?", noteId, pair))[0];
       if (Number(count) < BOUNCES) return;
       // Counted from nothing again once the manager has it, or its next pass would come straight back.
-      if (raise(noteId, change.to, "bounced", at, [change.from, change.to])) sql.exec("DELETE FROM ws_project_passes WHERE note_id = ?", noteId);
+      if (raise(noteId, change.to, "bounced", at, [change.from, change.to])) db.exec("DELETE FROM ws_project_passes WHERE note_id = ?", noteId);
     },
     /** `bot` came to rest after two tries that moved nothing: what it left of `paths`, the projects it could have moved, goes up. */
     left(bot, paths) {
@@ -203,27 +183,27 @@ export function projectLimits(sql, { held, holderAt = () => null, passedAt = () 
   };
 }
 
-/** The workspace object's own wiring (`workspaceStore.js`); on and off with handoffs (`projectHandoff.js`). */
-export function projectLimitsHere(store, { arm }) {
-  const { sql } = store;
-  const bot = (name) => botNamed(name, { bots: store.areaRoutines?.bots });
-  return projectLimits(sql, {
-    held: () => store.projectStalls?.held() ?? [],
-    manned: () => (store.areaRoutines?.inbox?.checks().length ?? 0) > 0,
-    holderAt: (noteId) => store.projectHolders.holder(noteId),
-    passedAt: (noteId) => store.projectHolders.since(noteId),
-    passedBy: (noteId) => store.projectHolders.passedBy(noteId),
-    answered: (noteId, since) => assigneeAnswer(sql, noteId, since),
-    savedAt: (noteId) => Number(store.rows.byNoteId(noteId)?.at ?? 0),
-    touchedAt: (path) => store.projectStalls?.touchedAt(path) ?? 0,
+/** Projects' own wiring (`projectObject.js`); on and off with handoffs (`projectHandoff.js`). */
+export function projectLimitsHere(app) {
+  const { db } = app;
+  const bot = (name) => botNamed(name, { bots: app.bots() });
+  return projectLimits(db, {
+    held: () => app.projectStalls?.held() ?? [],
+    manned: () => (app.inbox()?.checks().length ?? 0) > 0,
+    holderAt: (noteId) => app.projectHolders.holder(noteId),
+    passedAt: (noteId) => app.projectHolders.since(noteId),
+    passedBy: (noteId) => app.projectHolders.passedBy(noteId),
+    answered: (noteId, since) => assigneeAnswer(db, noteId, since),
+    savedAt: (noteId) => Number(app.rows.byNoteId(noteId)?.at ?? 0),
+    touchedAt: (path) => app.projectStalls?.touchedAt(path) ?? 0,
     isBot: (name) => bot(name) !== null,
-    lastCheck: (name) => store.areaRoutines?.inbox?.lastCheck?.(name) ?? null,
+    lastCheck: (name) => app.inbox()?.lastCheck?.(name) ?? null,
     ladder: (noteId) => {
-      const path = store.rows.byNoteId(noteId)?.path;
-      return path === undefined ? [] : store.projectLadder(propsOf(store.facts, path), path);
+      const path = app.rows.byNoteId(noteId)?.path;
+      return path === undefined ? [] : app.projectLadder(app.props(path), path);
     },
-    soon: (name) => store.workWake?.soon(name),
-    enabled: () => store.projectHandoff === true,
-    arm,
+    soon: (name) => app.soon(name),
+    enabled: () => app.projectHandoff === true,
+    arm: () => app.arm("projectlimits"),
   });
 }

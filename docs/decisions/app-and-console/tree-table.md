@@ -79,6 +79,8 @@ same key on every pass only looked slow (2026-10-08).
 
 ### Apps catch up from a change log, and a deletion is told only to those who could see it
 
+*The control plane's log is gone (2026-12-31): devices catch up from the workspace object alone ([tree-changes](../storage-and-credentials/tree-changes.md)). The rule about deletions stands there.*
+
 *Decided 2026-10-08, owner's plan (b).* The tree table keeps `tree_log`: one
 row per key whose version changed or which left, stamped with the database's
 own clock, kept 30 days. An app's copy that walked the whole tree in the last
@@ -94,8 +96,7 @@ the hourly walk clears it. Any change to `privacy.md`, a cursor older than the
 log, or a log that does not reach back answers `full: true`, and the app walks.
 
 What fails if reversed: `apps/mcp/test/treeChanges.test.mjs` (gone rows,
-audiences, overlap), `apps/convex/__tests__/treeChanges.test.ts` (privacy
-version and `full`), and `apps/mobile/__tests__/offlineMirrorChanges.test.ts`
+audiences, overlap), and `apps/mobile/__tests__/offlineMirrorChanges.test.ts`
 (a catch-up never prunes what it did not hear about).
 
 ### Links live beside the tree, and "who links here" is one query

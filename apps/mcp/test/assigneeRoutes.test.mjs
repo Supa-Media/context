@@ -6,6 +6,7 @@
 // assignee is not routed" fails; ignore `personOf` → "named by their card" fails.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { appDb } from "../src/apps/objectDb.js";
 import { assigneeLine, assigneeRoutesWatch, assigneeRoutingOn } from "../src/projects/object/assigneeRoutes.js";
 import { botInbox } from "../src/workspaceStore/botInbox.js";
 
@@ -27,9 +28,10 @@ function world({ enabled = true, orgCore = false } = {}) {
   const notes = new Map();
   const rows = { byNoteId: (id) => (notes.has(id) ? { path: notes.get(id).path } : null), byPath: (path) => ({ noteId: [...notes].find(([, n]) => n.path === path)?.[0] }) };
   const inbox = botInbox(sql, { rows, now: () => clock });
-  const watch = assigneeRoutesWatch(sql, {
+  const watch = assigneeRoutesWatch(appDb(sql), {
     rows,
-    objects: { get: (key) => { const id = /^notes\/(.+)\.md$/.exec(key)?.[1]; return notes.has(id) ? { body: new TextEncoder().encode(notes.get(id).text) } : null; } },
+    isMail: (path) => path.includes("/mail/"),
+    noteText: (id) => notes.get(id)?.text ?? null,
     inbox: () => inbox,
     isBot: (name) => ["workhorse", "grok bot"].includes(name.toLowerCase()),
     delegateOf: (handle) => ({ ada: "grok-bot", cal: "tex" })[handle] ?? null,

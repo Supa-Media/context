@@ -1,4 +1,6 @@
 test/moveLog.test.mjs
+test/moveLogSealed.test.mjs
+test/moveLogSealedPending.test.mjs
 test/moveLinksOrders1.test.mjs
 test/moveLinksOrders2.test.mjs
 test/moveLinksOrders3.test.mjs
@@ -71,7 +73,6 @@ test/logicalDelete.test.mjs
 test/logicalDeleteListing.test.mjs
 test/managedEncryption.test.mjs
 test/emailSendAs.test.mjs
-test/meaningCatchup.test.mjs
 test/meaningSearch.test.mjs
 test/meaningFromObjectGate.test.mjs
 test/searchWordsRevamp.test.mjs
@@ -255,6 +256,7 @@ test/texStore.test.mjs
 test/sha256.test.mjs
 test/texStoreTicketCache.test.mjs
 test/texMerge.test.mjs
+test/texAway.test.mjs
 test/texStoreHand.test.mjs
 test/texStoreMove.test.mjs
 test/texRouting.test.mjs
@@ -455,12 +457,13 @@ test/projectIndex.test.mjs
 test/projectRows.test.mjs
 test/projectsFromTable.test.mjs
 test/projectSheets.test.mjs
+test/projectSheetsFromRows.test.mjs
 test/projectIds.test.mjs
 test/projectsApp.test.mjs
 test/projectSaveHooks.test.mjs
 test/projectsInstallLife.test.mjs
+test/withoutProjects.test.mjs
 test/projectsTurnedOff.test.mjs
-test/keepAppOn.test.mjs
 test/planningClose.test.mjs
 test/positionNumbering.test.mjs
 test/objectPositionNext.test.mjs
@@ -480,13 +483,16 @@ test/metricsRoute.test.mjs
 test/mailReads.test.mjs
 test/mailOwner.test.mjs
 test/noteQuery.test.mjs
+test/noteValues.test.mjs
+test/offerQuery.test.mjs
 test/sdkBudget.test.mjs
 test/noteReadRoute.test.mjs
 test/noteWriteRoute.test.mjs
+test/sheetWriteRoute.test.mjs
 test/chatWriteLock.test.mjs
 test/runModel.test.mjs
 test/runModelWorker.test.mjs
-test/searchQuality.test.mjs
+test/searchTelemetry.test.mjs
 test/texJob.test.mjs
 test/texDevResponseCap.test.mjs
 test/agentBrowserLease.test.mjs
@@ -769,11 +775,13 @@ test/groupRuleARefusals.test.mjs
 test/searchFetchActions.test.mjs
 test/urgentMail.test.mjs
 test/workList.test.mjs
-test/routingSnapshot.test.mjs
 test/dependencyReplay.test.mjs
 test/routingMetrics.test.mjs
 test/routingReplay.test.mjs
 test/appFolders.test.mjs
+test/declaredSheets.test.mjs
+test/sheetIndex.test.mjs
+test/sheetsFlagged.test.mjs
 test/hostSaveStage.test.mjs
 test/appNotes.test.mjs
 test/approvalPolicy.test.mjs
@@ -839,6 +847,8 @@ test/checkInCardNames.test.mjs
 test/askBlockers.test.mjs
 test/lifecycleActivity.test.mjs
 test/lifecycleOwners.test.mjs
+test/lifecycleRowsCheck.test.mjs
+test/lifecycleRowsSwitch.test.mjs
 test/lifecycleSweepCost.test.mjs
 test/lifecycleSheetsIndex.test.mjs
 test/checkSweepBehind.test.mjs
@@ -847,7 +857,12 @@ test/areaMail.test.mjs
 test/restartRetry.test.mjs
 test/openRestart.workerd.test.mjs
 test/seatOnboarding.test.mjs
+test/callerNotes.test.mjs
+test/workspaceNotes.test.mjs
+test/sessionNotes.test.mjs
 test/openProject.test.mjs
+test/recordAnswer.test.mjs
+test/seatCheckInObject.test.mjs
 test/seatCheck.test.mjs
 test/askLead.test.mjs
 test/botSignInBound.test.mjs
@@ -975,11 +990,11 @@ test/searchSplitFindings.test.mjs
 
 test/holdAtCap.test.mjs
 test/usageBatch.test.mjs
-test/searchBatch.test.mjs
-test/mirrorRecovery.test.mjs
 test/botHarnessSharedLogins.test.mjs
 test/objectApps.test.mjs
+test/objectPeople.test.mjs
 test/objectAsks.test.mjs
 test/folderMail.test.mjs
 test/projectObject.test.mjs
+test/projectObjectPeople.test.mjs
 test/objectFactsContract.test.mjs

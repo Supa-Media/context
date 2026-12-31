@@ -231,10 +231,18 @@ function objectStore(keys) {
   return store;
 }
 
-test("a note into a folder that is there costs one object call, and the root is never asked", async () => {
+test("a note into a folder that is there asks for that folder alone, never the ones above it", async () => {
   const store = objectStore(["Projects/about.md", "Projects/launch/plan.md", "Areas/about.md"]);
   assert.equal(await nameTwinRefusal(store, "private", ALL, NONE, "Projects/launch/next.md"), null);
-  assert.deepEqual(store.calls, [["Projects", "Projects/launch"]]);
+  assert.deepEqual(store.calls, [["Projects/launch"]]);
+  // A twin inside it is still refused, on the same one call.
+  const beside = objectStore(["Projects/launch/plan.md", "Projects/other/plan.md"]);
+  assert.match(await nameTwinRefusal(beside, "private", ALL, NONE, "Projects/launch/Plan.md"), /plan\.md is already here/);
+  assert.deepEqual(beside.calls, [["Projects/launch"]]);
+  // A folder that isn't there yet is compared with the ones beside it.
+  const made = objectStore(["Projects/launch/plan.md"]);
+  assert.equal(await nameTwinRefusal(made, "private", ALL, NONE, "Projects/fresh/plan.md"), null);
+  assert.deepEqual(made.calls, [["Projects/fresh"], ["Projects"]]);
   assert.match(await nameTwinRefusal(objectStore(["Projects/launch/plan.md"]), "private", ALL, NONE, "Projects/Launch/next.md"), /launch is already here/);
 });
 

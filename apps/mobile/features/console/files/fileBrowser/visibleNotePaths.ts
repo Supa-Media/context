@@ -3,13 +3,13 @@ import { postWithGrant } from "../../../offline/folderTransport";
 import { GATEWAY_TREE_TIMEOUT_MS } from "../../../offline/gatewayTree";
 
 // Links and folder exports use the same permission-filtered tree as the
-// sidebar. Only switch readers before the first page, never mid-list.
+// sidebar, whole or not at all.
 export async function visibleNotePaths(options: {
   url: string | null;
   withSheets: boolean;
   token: (refresh: false | { rejected: string }) => Promise<string>;
   fetchImpl?: typeof fetch;
-}): Promise<string[] | null> {
+}): Promise<string[]> {
   const paths: string[] = [];
   const seen = new Set<string>();
   let cursor: string | undefined;
@@ -17,13 +17,12 @@ export async function visibleNotePaths(options: {
   if (!options.url || typeof (options.fetchImpl ?? globalThis.fetch) !== "function") throw unavailable();
   for (let page = 0; page < 50; page++) {
     const reply = await postWithGrant({
-      url: options.url, token: options.token, retainDenial: true,
+      url: options.url, token: options.token, retainDenial: true, throwNotMember: true,
       timeoutMs: GATEWAY_TREE_TIMEOUT_MS,
       ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}),
       body: JSON.stringify({ paths: options.withSheets ? "notesAndSheets" : "notes", cursor }),
     });
-    const body = reply?.body as { kind?: unknown; paths?: unknown; cursor?: unknown; error?: unknown } | null;
-    if (page === 0 && reply?.status === 409 && body?.error === "legacy_tree") return null;
+    const body = reply?.body as { kind?: unknown; paths?: unknown; cursor?: unknown } | null;
     if (reply?.status === 401 || reply?.status === 403) {
       throw new ConvexError({ code: "FORBIDDEN", message: "You can't list these notes." });
     }

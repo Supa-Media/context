@@ -23,6 +23,8 @@ export const linkRepairTables = {
     only: v.optional(v.array(v.string())),
     /** Rewrite only the links to these files, never the ones inside them (`fileOps/references.ts`, `movedNotes`). */
     inbound: v.optional(v.literal(true)),
+    /** Moves a workspace object made that members' pins, opens and recents are still to follow, in the order they were made. */
+    places: v.optional(v.array(v.object({ from: v.string(), to: v.string() }))),
     /** Passes that took this entry; past `REPAIR_ATTEMPTS` it is dropped and forwarding sends old links on. */
     attempts: v.number(),
     /** A pass that took this entry this recently holds the workspace's queue. */

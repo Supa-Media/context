@@ -10,7 +10,7 @@ import { decisionBindings } from "../src/apps/bindings/decisions.js";
 import { authorityAction } from "../src/approvals/authorityAction.js";
 import { decisionReviews, scheduleDecisionSweep } from "../src/approvals/decisionSweep.js";
 import { NO_PROJECTS_APP } from "../src/approvals/noProjects.js";
-import { decisionRow } from "../src/projects/decisionPatch.js";
+import { decisionRow } from "../src/projects/rules.js";
 import { sessionFromPayload } from "../src/session.js";
 import { callToolForSession } from "../src/tools/session.js";
 import { workspaceClient } from "../src/workspaceStore/api.js";

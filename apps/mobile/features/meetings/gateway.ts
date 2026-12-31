@@ -1,15 +1,15 @@
 import { errorWords } from "../console/files/browser/errorWords";
-import { INBOX_FOLDER, type MeetingDestination } from "./destination";
-import type { MeetingCheckpoint } from "./checkpoint";
-import type { MeetingContinuation } from "./record";
-import { ERRORS, ROUTES } from "./protocol";
+import { INBOX_FOLDER } from "./destination";
+import { ERRORS, MeetingGatewayError, ROUTES } from "./protocol";
 import type {
-  IngestAck,
+  MeetingAddress,
   MeetingSession,
-  MeetingSessionSummary,
+  MeetingsGateway,
   SessionList,
-  TranscriptSegment,
 } from "./protocol";
+
+export { MeetingGatewayError, MeetingHeldByDevice } from "./protocol";
+export type { LeavingWords, MeetingAddress, MeetingsGateway } from "./protocol";
 
 /**
  * The gateway, as one object the meetings feature can hold.
@@ -117,120 +117,6 @@ import type {
  * meeting; a cross-context listing is `context: "@name"`'s job and is not built.
  */
 
-/** Anything the gateway refused or could not do, as data rather than a throw. */
-export class MeetingGatewayError extends Error {
-  readonly code: string;
-  /** The HTTP status, when there was a response at all. */
-  readonly status: number | null;
-
-  constructor(code: string, message: string, status: number | null = null) {
-    super(message);
-    this.name = "MeetingGatewayError";
-    this.code = code;
-    this.status = status;
-  }
-}
-
-/**
- * Not written yet, and not failed either: something durable on this device has
- * the write and will send it on its own. The desktop shell's outbox is the one
- * such thing. `sync.ts` keeps the record without counting an attempt against
- * it, so a meeting the machine is still sending is never parked as unsaved.
- */
-export class MeetingHeldByDevice extends MeetingGatewayError {
-  constructor(message: string) {
-    super(ERRORS.unavailable, message);
-    this.name = "MeetingHeldByDevice";
-  }
-}
-
-/**
- * Where the person said this meeting goes, or `null` when nobody was asked.
- *
- * The first argument to every call about a meeting; see the file comment for
- * why it is the address rather than a trailing option on the finalize.
- */
-export type MeetingAddress = MeetingDestination | null;
-
-export interface MeetingsGateway {
-  typedWriter?: MeetingsGateway;
-  /** Upsert the session's metadata. Idempotent on the session id. */
-  putSession(to: MeetingAddress, session: MeetingSession): Promise<IngestAck>;
-  /** Append transcript segments. Idempotent on each segment id. */
-  putSegments(
-    to: MeetingAddress,
-    sessionId: string,
-    segments: readonly TranscriptSegment[],
-  ): Promise<IngestAck>;
-  /** Replace the human's Markdown. Wholesale, so it is idempotent by construction. */
-  putNotes(to: MeetingAddress, sessionId: string, markdown: string): Promise<IngestAck>;
-  /**
-   * End, enhance, write to the bucket. Returns the note path it wrote, or
-   * already wrote.
-   *
-   * The folder half of `to` rides on *this* call and only this one: it is the
-   * request that turns a session into a note, so the request whose answer is a
-   * path is the request that carries where the path goes.
-   *
-   * **It takes the session, not its id**, and that is not symmetry with
-   * `putSession`. `createConvexGateway` composes the note here — it is the
-   * writer, not a client of one — and it cannot hold the session from an
-   * earlier step: `pendingSteps` skips `session` when the metadata is already
-   * acknowledged, so a retry after a restart reaches this call with nothing
-   * behind it. `createHttpGateway` uses `session.id` and ignores the rest,
-   * which is exactly what it did before.
-   */
-  finalize(
-    to: MeetingAddress,
-    session: MeetingSession,
-    continues?: MeetingContinuation | null,
-    /** Where the note was saved while recording: finalize completes it there. */
-    checkpoint?: MeetingCheckpoint | null,
-  ): Promise<IngestAck>;
-  /**
-   * Save a meeting that is still recording into its note, and answer where.
-   * Absent on a writer that cannot read a note back to add to it. A failure
-   * here costs a checkpoint, never the recording: the drain catches it.
-   */
-  checkpoint?(
-    to: MeetingAddress,
-    session: MeetingSession,
-    previous: MeetingCheckpoint | null,
-    current?: () => boolean,
-  ): Promise<MeetingCheckpoint | null>;
-  /**
-   * Check a finished meeting against its note once, adding whatever the note
-   * lacks. Absent on a writer that cannot read a note back.
-   */
-  heal?(to: MeetingAddress, session: MeetingSession): Promise<void | boolean>;
-  /**
-   * Whether this writer can add a resumed part to a note that already exists.
-   *
-   * `continues` on `finalize` is how it is asked; this is whether asking does
-   * anything. A writer that answers no still files the part — as a note of its
-   * own, beside the first — because that is what ignoring `continues` does, and
-   * a part is never lost for want of a splice. But nothing may *offer* Resume
-   * over a writer that cannot keep the promise the offer makes, which is one
-   * file: so every surface that draws the offer reads this first.
-   *
-   * Only the control-plane writer can, today. It reads the note and writes it
-   * back conditionally through the same two actions the editor uses. The MCP
-   * gateway, and the desktop shell that writes through it, short-circuit a
-   * finalize for a meeting they already wrote — the guard that keeps a
-   * crash-retry from forking somebody's bucket — and teaching them the
-   * difference is a gateway change of its own.
-   */
-  readonly canContinue?: boolean;
-  /**
-   * Recent sessions this workspace holds, newest first.
-   *
-   * Summaries, not sessions: the listing route carries no transcript, and the
-   * contract says so — `SessionList` of `MeetingSessionSummary`. Typing this as
-   * `MeetingSession[]` claimed a `transcript` field that never arrives.
-   */
-  list(): Promise<MeetingSessionSummary[]>;
-}
-
 export interface HttpGatewayOptions {
   /** The gateway's origin, e.g. `https://mcp.example.org`. */
   origin: string;
@@ -297,7 +183,7 @@ export function createHttpGateway(options: HttpGatewayOptions): MeetingsGateway 
       */
       throw new MeetingGatewayError(
         ERRORS.invalid,
-        "This meeting is addressed to a context this app cannot reach, so it is being kept here.",
+        "This meeting is addressed to a workspace this app cannot reach, so it is being kept here.",
       );
     }
 
@@ -305,7 +191,7 @@ export function createHttpGateway(options: HttpGatewayOptions): MeetingsGateway 
     if (authorization === null) {
       throw new MeetingGatewayError(
         ERRORS.forbidden,
-        "This device is not connected to your context yet, so the meeting is being kept here.",
+        "This device is not connected to your workspace yet, so the meeting is being kept here.",
       );
     }
 
@@ -447,11 +333,11 @@ function codeForStatus(status: number): string {
 
 function defaultMessageFor(code: string): string {
   if (code === ERRORS.forbidden) {
-    return "Your context would not accept this meeting from this device.";
+    return "Your workspace would not take this meeting from this device.";
   }
   if (code === ERRORS.conflict) return "Something else wrote to that note first.";
-  if (code === ERRORS.unavailable) return "Your context could not be reached.";
-  return "Your context could not read that meeting.";
+  if (code === ERRORS.unavailable) return "Your workspace could not be reached.";
+  return "Your workspace could not read that meeting.";
 }
 
 function messageOf(error: unknown): string {

@@ -2,6 +2,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
 import { describe, expect, test } from "@jest/globals";
+import { appScreensHere } from "./appScreens";
 
 /**
  * Colours live in the palette, and the retired ones stay retired.
@@ -116,7 +117,7 @@ function sources(dir: string): string[] {
   });
 }
 
-const FILES = ["features", "app", "../../packages/projects/screens"].flatMap((root) => sources(join(__dirname, "..", root)));
+const FILES = ["features", "app", ...appScreensHere].flatMap((root) => sources(join(__dirname, "..", root)));
 const short = (file: string) => file.split("/apps/mobile/")[1] ?? file;
 
 describe("components read colours, they do not name them", () => {

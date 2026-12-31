@@ -38,6 +38,9 @@ struct Rig {
 
 const MACHINE: &str = "m_test";
 
+#[path = "../src/test_programs.rs"]
+mod test_programs;
+
 fn rig() -> Rig {
     let tmp = tempfile::tempdir().unwrap();
     let root = std::fs::canonicalize(tmp.path()).unwrap();
@@ -50,8 +53,7 @@ fn rig() -> Rig {
     }
     std::fs::set_permissions(&state, std::fs::Permissions::from_mode(0o700)).unwrap();
     let claude = bin.join("claude");
-    std::fs::write(&claude, FAKE_CLAUDE).unwrap();
-    std::fs::set_permissions(&claude, std::fs::Permissions::from_mode(0o755)).unwrap();
+    test_programs::write_program(&claude, FAKE_CLAUDE, 0o755);
     for args in [
         vec!["init", "-q", "-b", "main"],
         vec![

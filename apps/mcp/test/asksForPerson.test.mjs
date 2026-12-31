@@ -18,6 +18,7 @@
 // 10. `a.left - b.left` dropped from `ordered` in `mailRows/asks.js` → "what was left for them first" fails.
 // 15. `walk` left out of the pages in `asksOf` → "looks the open asks up once" fails.
 // 16. `openAsks` in `readAsks` kept after its `now` changed → the same case fails.
+import { appDb } from "../src/apps/objectDb.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import mail from "../../../packages/shared/src/mail.cjs";
@@ -324,7 +325,7 @@ test("a human step remains in their inbox without dispatching their delegate twi
   w.store.sql.exec(STEP_REQUESTS);
   const at = w.space.clock.now;
   const step = { id: "v", step: "Venue", type: "decision", assignee: "@ada", instructions: "Which venue should we use?" };
-  keepOwnSteps(w.store.sql, { noteId, steps: [{ step, person: "@ada", role: "owner" }], at });
+  keepOwnSteps(appDb(w.store.sql), { noteId, steps: [{ step, person: "@ada", role: "owner" }], at });
   const human = () => serveMailRowAsk(w.store, { ask: "asks", userId: "acct-ada", handles: ["@ada"] }, SEES, { now: at }).you.find(q => q.note === path);
   assert.equal(human().interaction.expects, "decision");
   assert.equal(w.shown()[0].asks.length, 3);
@@ -332,6 +333,6 @@ test("a human step remains in their inbox without dispatching their delegate twi
   w.store.areaRoutines.inbox.add({ bot: "helper", noteId, note: path, kind: "doc", from: "planner", at, ask: true, addressed: "one", thread, threadKey: thread });
   assert.deepEqual(w.topics(), ["Stall colours", "Tent"]);
   assert.equal(human().interaction.key, thread);
-  keepOwnSteps(w.store.sql, { noteId, steps: [], at: at + 1 });
+  keepOwnSteps(appDb(w.store.sql), { noteId, steps: [], at: at + 1 });
   assert.equal(human(), undefined);
 });

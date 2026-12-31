@@ -11,7 +11,7 @@
  * would import the facade (`controller.ts`) from a leaf module. This interface
  * is the one place that shape is written down.
  */
-import type { MeetingRecorder } from "../capture";
+import type { AppRecorder } from "@context/sdk/recordings";
 import type { MeetingActivityController } from "../activityCore";
 import type { MeetingProjection } from "../session";
 import type { MeetingEvent } from "../protocol";
@@ -48,7 +48,8 @@ export interface MeetingsControllerShape {
   recoverInterruptedRecordings(now?: number, recordingElsewhere?: ReadonlySet<string>): void;
   recoverStaleFinalizes(now?: number): void;
   healFinishedNotes(): Promise<void>;
-  retainedRecorder(incoming: MeetingRecorder): MeetingRecorder;
+  addLeftOver(record: MeetingRecord): Promise<void>;
+  retainedRecorder(incoming: AppRecorder): AppRecorder;
   reset(): void;
   leaveAccount(options: { keep: boolean }): void;
   start(input: StartInput): Promise<string>;

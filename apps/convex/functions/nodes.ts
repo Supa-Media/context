@@ -12,7 +12,7 @@
 import { v } from "convex/values";
 import { internalQuery } from "../_generated/server";
 import { internalMutation } from "./lib/rowWatch/mutations";
-import { readMirror, treeServesNow } from "./lib/nodes/listing";
+import { treeServesNow } from "./lib/nodes/listing";
 import { copyStale } from "./lib/nodes/treeCopyStop";
 import { readerMirror } from "./lib/nodes/readerRules";
 import { liveNode } from "./lib/nodes/facts";
@@ -134,13 +134,6 @@ export const listLive = internalQuery({
   },
 });
 
-/** The privacy rules the tree last mirrored from `privacy.md`, or null when none. */
-export const privacy = internalQuery({
-  args: { workspaceId: v.id("workspaces") },
-  returns: v.union(v.null(), mirrorValidator),
-  handler: async (ctx, { workspaceId }) => await readMirror(ctx.db, workspaceId),
-});
-
 /**
  * Whether a link's readers, at `team` with no names, would see this note, and
  * whether its facts say it is sealed: the share-link mint's courtesy check,
@@ -177,8 +170,7 @@ export const served = internalQuery({
   returns: v.union(v.null(), v.object({ mirror: v.union(v.null(), mirrorValidator) })),
   handler: async (ctx, { workspaceId, audience, treeOnly }) => {
     if (!(await treeServesNow(ctx.db, workspaceId))) return null;
-    // Readers ask here when the object could not answer. Once Convex's copy has stopped for a workspace on its object,
-    // its rows are the stale side, so they are not served (SUPA-93).
+    // A workspace on its object that could not answer is not served: nothing falls back to Convex (SUPA-93).
     if (treeOnly !== true && (await copyStale(ctx, workspaceId))) return null;
     return { mirror: await readerMirror(ctx, workspaceId, audience ?? "member") };
   },

@@ -47,6 +47,7 @@ import {
   drainScheduled,
 } from "./fixtures.helpers";
 import { renderPrivacyManifest } from "./seededRules.helpers";
+import { readNoteAs } from "./readNoteAs.helpers";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -257,7 +258,7 @@ describe("what an unlisted link reaches", () => {
 
     // The premise: a signed-in member of the workspace can read it, so it is
     // genuinely `team` and this test is not passing on visibility.
-    const readable = await asUser(f.t, f.member).action(api.functions.files.readNote, {
+    const readable = await readNoteAs(asUser(f.t, f.member), {
       workspaceId: f.workspaceId,
       path: UNLINKED,
     });
@@ -913,8 +914,7 @@ describe("an unlisted link over an encrypted note", () => {
  * behind: the tree and its facts follow it, which is what the mint reads.
  */
 async function writeNote(f: Fixture, path: string, text: string): Promise<void> {
-  const current = await asUser(f.t, f.owner)
-    .action(api.functions.files.readNote, { workspaceId: f.workspaceId, path })
+  const current = await readNoteAs(asUser(f.t, f.owner), { workspaceId: f.workspaceId, path })
     .catch(() => null);
   await asUser(f.t, f.owner).action(api.functions.files.writeNote, {
     workspaceId: f.workspaceId,

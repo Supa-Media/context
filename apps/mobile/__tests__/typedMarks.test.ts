@@ -6,6 +6,7 @@
 import { describe, expect, it } from "@jest/globals";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
+import { appScreens } from "./appScreens";
 
 const MARK = "[✓✔✕✗×▲▼▴▾▸⌄↗→›]";
 /** Alone between two tags, chosen in braces, or at the end of a label. */
@@ -13,7 +14,7 @@ const TYPED = new RegExp(`>\\s*${MARK}\\s*</|\\?\\s*"${MARK}"|(?:label|action)="
 const LEFT_OUT = /^(admin|landing|e2e|home\/cast|agentSetup\/ui\/Illustrations)/;
 
 const root = join(__dirname, "..", "features");
-const roots = [root, join(__dirname, "../../../packages/projects/screens")];
+const roots = [root, ...appScreens];
 
 describe("marks are drawn, never typed", () => {
   it("no screen types an arrow, a tick or a cross", () => {

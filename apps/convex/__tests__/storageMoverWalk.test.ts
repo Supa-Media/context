@@ -22,6 +22,7 @@ import { PRIVACY_KEY } from "../functions/lib/privacy";
 import { WALK_MOVER_RETRY_MS } from "../functions/lib/managedEncryptionFns/walk";
 import { TEST_GATEWAY_SECRET, asUser, copyTree, drainScheduled, gatewayPost, type TestConvex } from "./fixtures.helpers";
 import { fixture, isSealed, resetAfterEach, row } from "./managedEncryption.helpers";
+import { readNoteAs } from "./readNoteAs.helpers";
 
 /** Where the gateway answers a workspace object's calls (`functions/lib/workspaceObjects/door.ts`). */
 const WORKSPACE_DOOR = "/internal/workspace-store";
@@ -169,7 +170,7 @@ describe("the encryption walk on the mover", () => {
     });
     expect(await t.run((ctx) => ctx.db.query("moverTickets").collect())).toEqual([]);
 
-    const note = await asUser(t, staff).action(api.functions.files.readNote, {
+    const note = await readNoteAs(asUser(t, staff), {
       workspaceId: ours,
       path: "1-projects/plan.md",
     });

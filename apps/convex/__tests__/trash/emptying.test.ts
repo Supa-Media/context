@@ -28,7 +28,7 @@ import { OWNER, fixture, type Fixture } from "../nodes/moveFixture.helpers";
 import { keyedFixture, liveAt, rowOf } from "../nodes/keyedFixture.helpers";
 import { nodeAt as treeNodeAt } from "../../functions/lib/nodes/paths";
 import { withSession } from "../session.helpers";
-import { clearScheduled, putOnObject, stopTreeCopy } from "../treeCopyStop.helpers";
+import { clearScheduled, putOnObject } from "../treeCopyStop.helpers";
 
 const DAY = 24 * 60 * 60 * 1000;
 type Moved = { kind: "moved"; from: string; to: string };
@@ -242,11 +242,10 @@ describe("emptying the trash after 30 days", () => {
         (job) => job.name.includes("trashEmptying") && job.state.kind === "pending",
       );
     await trash(f, "1-projects/launch", Date.now() - 2 * DAY);
-    await putOnObject(f.t, f.ws);
     await f.t.mutation(internal.functions.trash.emptyDue, {});
     expect(await pending()).toEqual([]);
     await clearScheduled(f.t);
-    await stopTreeCopy(f.t);
+    await putOnObject(f.t, f.ws);
     await f.t.mutation(internal.functions.trash.emptyDue, {});
     expect(await pending()).toMatchObject([{ args: [{ workspaceId: f.ws }] }]);
   });

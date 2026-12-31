@@ -26,7 +26,8 @@ export const REPAIR_PAIRS = 200;
 
 /**
  * Queue the files a move carried, a page to an entry, and start a pass. A move of nothing queues nothing.
- * `inbound` follows only the links to the files, never the ones inside them.
+ * `inbound` follows only the links to the files, never the ones inside them. `places`: the moves as they were made, for
+ * members' pins and recents, carried by the first entry.
  */
 export async function queueFileLinks(
   ctx: MutationCtx,
@@ -34,11 +35,12 @@ export async function queueFileLinks(
   pairs: readonly { from: string; to: string }[],
   now: number,
   inbound = false,
+  places: readonly { from: string; to: string }[] = [],
 ): Promise<void> {
   const moved = pairs.filter((entry) => entry.from !== entry.to);
   if (moved.length === 0) return;
   for (let at = 0; at < moved.length; at += REPAIR_PAIRS) {
-    await ctx.db.insert("linkRepairs", { workspaceId, pairs: moved.slice(at, at + REPAIR_PAIRS), attempts: 0, createdAt: now, ...(inbound ? { inbound: true as const } : {}) });
+    await ctx.db.insert("linkRepairs", { workspaceId, pairs: moved.slice(at, at + REPAIR_PAIRS), attempts: 0, createdAt: now, ...(inbound ? { inbound: true as const } : {}), ...(at === 0 && places.length > 0 ? { places: [...places] } : {}) });
   }
   await ctx.scheduler.runAfter(0, internal.functions.linkRepairs.repairWorkspace, { workspaceId });
 }

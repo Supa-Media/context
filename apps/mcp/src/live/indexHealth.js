@@ -1,4 +1,4 @@
-import { drawnSheet } from "../projects/object/projectSheets.js";
+import { indexedSheet } from "../apps/notes.js";
 import { isEncryptedNote } from "../encryption/format.js";
 
 /**
@@ -44,7 +44,8 @@ export async function checkLifecycles(store, client, judged, checks) {
         const text = await found.text().catch(() => null);
         if (typeof text !== "string" || text.length > 512 * 1024) return null;
         if (isEncryptedNote(text) || sealed === true) return { path, same: isEncryptedNote(text) && sealed === true };
-        return { path, same: drawnSheet(text) === kept };
+        const indexed = indexedSheet(text);
+        return indexed === null ? null : { path, same: indexed.includes(kept) };
       }),
     );
     const compared = results.filter((result) => result !== null);
