@@ -16,7 +16,7 @@ const places = [
 ] as const;
 
 const question = "Where should your notes live?";
-const offlineOnly = "Sharing isn’t available yet. For others to connect, this Mac must be on, awake, connected to the internet, and running Context with the local window open.";
+const sharingNotice = "Sharing is off by default. For others to connect, this Mac must be on, awake, connected to the internet, and running Context with the local window open.";
 
 // Reuse the homepage's torn paper, dry brush and grain inside the desktop shell.
 const css = `
@@ -74,7 +74,7 @@ export function WorkspaceLocation({ value, onChange, onContinue, onLeave, embedd
           }}
         />
         <div className="ws-location-foot">
-          <aside aria-live="polite" style={{ color: c.muted }}>{message ?? (local ? offlineOnly : null)}</aside>
+          <aside aria-live="polite" style={{ color: c.muted }}>{message ?? (local ? sharingNotice : null)}</aside>
           <Button
             kind="primary"
             size="lg"

@@ -26,7 +26,7 @@ export function LocalHostingRow({ workspaceId, local }: { workspaceId: string; l
       icon="device" title="Local Server" wrap
       value={state === "failed"
         ? `Couldn’t open this workspace. Reconnect the owner’s account and try again. ${offline}`
-        : `Keep notes on this Mac. ${offline} Sharing isn’t available yet. For others to connect, this Mac must be on, awake, connected to the internet, and running Context with the local window open.`}
+        : `Keep notes on this Mac. ${offline} Sharing is off by default. For others to connect, this Mac must be on, awake, connected to the internet, and running Context with the local window open.`}
       control={<RowButton testID="host-on-mac" disabled={busy} onPress={open}
         label={busy ? "Opening…" : state === "failed" ? "Try again" : local || state === "opened" ? "Open" : "Use this Mac"} />}
     />

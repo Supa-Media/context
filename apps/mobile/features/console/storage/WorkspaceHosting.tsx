@@ -15,7 +15,7 @@ export function WorkspaceHosting({ workspaceId, contextName, owner, local }: Pro
   const client = useConvex();
   if (!owner || !client) {
     return <SettingsGroup><SettingsRow icon="drive" title={local ? "Local Server" : "Hosting"}
-      value={local ? "Open this workspace on its host Mac. Remote access isn’t available yet." : "Only the owner can choose hosting."} wrap /></SettingsGroup>;
+      value={local ? "Ask the owner to share notes from the host Mac." : "Only the owner can choose hosting."} wrap /></SettingsGroup>;
   }
   const mac = canHostLocally();
   if (mac && !local) return <Cloud workspaceId={workspaceId} contextName={contextName} chooseHost />;
