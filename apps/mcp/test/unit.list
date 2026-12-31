@@ -1,5 +1,6 @@
 test/gatewaySourceGuards.test.mjs
 test/dataSyncStatusLine.test.mjs
+test/localTyping.test.mjs
 test/texContractGateway.test.mjs
 test/texMachineTools.test.mjs
 test/vaultType.test.mjs
