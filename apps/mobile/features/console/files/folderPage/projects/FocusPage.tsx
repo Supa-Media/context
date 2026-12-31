@@ -14,19 +14,20 @@ import { useProjectActivity } from "./projectActivity";
 import { ProjectWorkTable, type WorkRow } from "./ProjectWorkRow";
 import { useState, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
-import { EmptyState } from "../../../../design/components/EmptyState";
-import { ListGroup, ListRow, ROW_FACE } from "../../../../design/components/ListRow";
-import { SideScroll } from "../../../../design/components/SideScroll";
-import type { StatusTone } from "../../../../design/components/StatusWords";
-import { SwipeChoice } from "../../../../design/components/sketch/SwipeChoice";
-import { GroupHead } from "../Board";
-import { TextLink } from "../../../../design/components/TextLink";
-import { space } from "../../../../design/tokens";
-import { useThemedStyles } from "../../../../design/theme";
-import { HolderFace } from "../../../orgApp/HolderFace";
-import { OwnerFace, type Face } from "../Glyphs";
-import type { FolderItem } from "../model";
-import { assigneeOf } from "../taskProps";
+import {
+  EmptyState,
+  ListGroup,
+  ListRow,
+  ROW_FACE,
+  SideScroll,
+  space,
+  SwipeChoice,
+  TextLink,
+  useThemedStyles,
+  type StatusTone,
+} from "@context/sdk/screens";
+import { assigneeOf, type Face, type FolderItem, type ReadWork } from "@context/sdk/folder";
+import { GroupHead, OwnerFace } from "@context/sdk/folder/parts";
 import { healthOf, projectName } from "./projectFilters";
 import { byUrgencyGroups, urgentWords, type FocusPlace } from "./projectFocus";
 import type { ProjectFocus } from "./useProjectFocus";
@@ -35,7 +36,7 @@ const ROW_WHO = 20;
 const countWords = (count: number) => (count === 1 ? "1 project" : `${count} projects`);
 
 export interface FocusPageProps {
-  readonly readWork?: import("../areas/useBotRunIO").BotRunIO["work"];
+  readonly readWork?: ReadWork;
   readonly focus: ProjectFocus;
   readonly compact: boolean;
   /** The project open in the panel beside the list; null for none. */
@@ -79,7 +80,7 @@ export function FocusPage(props: FocusPageProps) {
                 title={place.label}
                 sub={urgentWords(place.items)}
                 side={countWords(place.items.length)}
-                {...(focus.view === "areas" ? {} : { face: <HolderFace holder={place.position === null ? null : focus.holderOf(place.position)} size={ROW_FACE} /> })}
+                {...(focus.view === "areas" || focus.Face === undefined ? {} : { face: <focus.Face holder={place.position === null ? null : focus.holderOf(place.position)} size={ROW_FACE} /> })}
                 onPress={() => focus.open([place.id])}
                 testID="projects-focus-place"
               />
@@ -152,7 +153,7 @@ function saidOf(item: FolderItem): { tone: StatusTone; words: string } | null {
 function workRow({ focus, compact, openPath, onOpen, faceOf }: FocusPageProps, item: FolderItem, saysWho: boolean): WorkRow {
   const assignee = assigneeOf(item.properties);
   const seat = assignee === undefined ? null : focus.seatOf(assignee);
-  const face = seat !== null ? <HolderFace holder={focus.holderOf(seat)} size={ROW_WHO} /> :
+  const face = seat !== null && focus.Face !== undefined ? <focus.Face holder={focus.holderOf(seat)} size={ROW_WHO} /> :
     assignee ? <OwnerFace face={faceOf(assignee)} size={ROW_WHO} /> : null;
   return {
     item, name: projectName(item), face,

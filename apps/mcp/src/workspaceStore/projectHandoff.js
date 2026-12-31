@@ -20,7 +20,7 @@
 import areaBots from "../../../../packages/shared/src/areaBots.cjs";
 import botFolders from "../../../../packages/shared/src/botFolders.cjs";
 import { seatsFromNotes } from "./orgChart.js";
-import { namesIn } from "./ownedProjects.js";
+import { namesIn } from "./lineNames.js";
 import { personNamed } from "./personNamed.js";
 
 const { mailJoinName } = areaBots;

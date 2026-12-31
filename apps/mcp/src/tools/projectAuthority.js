@@ -1,3 +1,4 @@
+import { NO_PROJECTS_APP } from "../approvals/noProjects.js";
 import { hasScope, SCOPE_READ, SCOPE_WRITE } from "../session.js";
 import { validateArguments } from "../toolArguments.js";
 import { toolError, toolText } from "./results.js";
@@ -11,7 +12,7 @@ export function mayCallProjectAuthority(session, args) {
 }
 
 export async function runProjectAuthority(session, store, args, { markdownReads = false } = {}) {
-  const { authorityAction } = await import("../projects/authorityAction.js");
+  const { authorityAction } = await import("../approvals/authorityAction.js");
   return authorityAction({ session, store, args, markdownReads });
 }
 
@@ -22,7 +23,8 @@ export async function toolProjectAuthority(session, store, args) {
   if (invalid) return toolError(invalid);
   try {
     return toolText(JSON.stringify(await runProjectAuthority(session, store, args)));
-  } catch {
+  } catch (error) {
+    if (error?.message === NO_PROJECTS_APP) return toolError(NO_PROJECTS_APP);
     return toolError("Project authority is unavailable for this request.");
   }
 }

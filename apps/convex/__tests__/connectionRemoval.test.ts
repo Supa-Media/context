@@ -97,6 +97,47 @@ async function world() {
   return { ...base, claude, other, owner, gatewayReads };
 }
 
+describe("connection management workspace checks", () => {
+  const summaries = (t: TestConvex, viewer: Id<"users">) =>
+    asUser(t, viewer).query(api.functions.workspaces.listMyWorkspaces, { connectionChecks: true });
+
+  test("an owner cannot infer another person's app from workspace checks", async () => {
+    const { t, alice, shared, personal, owner, claude, other } = await world();
+    const ordinary = await asUser(t, alice).query(api.functions.workspaces.listMyWorkspaces, {});
+    for (const row of ordinary) expect(row.connectionRemovalPending).toBeUndefined();
+    const rows = await summaries(t, alice);
+    expect(rows.find(row => row.workspaceId === personal)?.connectionRemovalPending).toBe(false);
+    expect(rows.find(row => row.workspaceId === shared)?.connectionRemovalPending).toBeUndefined();
+    const owned = async () => (await summaries(t, owner)).find(row => row.workspaceId === shared);
+    const before = await owned();
+    expect(before).toBeDefined();
+    expect(before).not.toHaveProperty("otherGrantHolders");
+    await press(t, alice, claude.grantId);
+    await press(t, alice, other.grantId);
+    expect(await owned()).toEqual(before);
+    await drain(t);
+    expect((await rowOf(t, claude.grantId))?.status).toBe("revoked");
+    expect(await owned()).toEqual(before);
+    await connect(t, shared, alice, "reconnected");
+    expect(await owned()).toEqual(before);
+  });
+
+  test("a failed removal follows the grant holder until the retry succeeds", async () => {
+    const { t, alice, personal, mallory, others, claude, hold } = await world();
+    const pending = async () => (await summaries(t, alice)).find((row) => row.workspaceId === personal)?.connectionRemovalPending;
+    expect(await pending()).toBe(false);
+    await press(t, alice, claude.grantId);
+    expect(await pending()).toBe(true);
+    expect((await summaries(t, mallory)).find((row) => row.workspaceId === others)?.connectionRemovalPending).toBe(false);
+    hold(true);
+    await drain(t);
+    expect(await pending()).toBe(true);
+    hold(false);
+    await drain(t);
+    expect(await pending()).toBe(false);
+  });
+});
+
 describe("a person whose object decides", () => {
   test("the removed app's token is refused afterwards, by the object and the control plane, and the other app keeps working", async () => {
     const { t, alice, shared, claude, other, sessionOf, gatewayReads } = await world();
@@ -289,12 +330,13 @@ describe("a try that fails or is lost, with nobody pressing again", () => {
 });
 
 describe("who may remove it", () => {
-  test("the workspace's owner may remove a member's app, in the member's own object, and the record names the owner", async () => {
-    const { t, owner, claude, sessionOf } = await world();
-    expect(await press(t, owner, claude.grantId)).toEqual({ revoked: false, pending: true });
-    await drain(t);
-    expect(await sessionOf(claude.token)).toBeNull();
-    expect((await audits(t)).map(({ actorUserId, details }) => ({ actorUserId, details }))).toEqual([{ actorUserId: owner, details: { onBehalfOfSelf: false } }]);
+  test("the owner cannot list or revoke another person's app by id", async () => {
+    const { t, owner, shared, claude, sessionOf } = await world();
+    expect(await listed(t, owner, shared, claude.grantId)).toBeUndefined();
+    expect(errorCode(await captureError(() => press(t, owner, claude.grantId)))).toBe("GRANT_NOT_FOUND");
+    expect(await jobs(t)).toEqual([]);
+    expect(await sessionOf(claude.token)).not.toBeNull();
+    expect(await audits(t)).toEqual([]);
   });
 
   test("an editor and a stranger get the same not-found, and nothing is queued", async () => {

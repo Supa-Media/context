@@ -6,16 +6,20 @@
 
 import { Fragment, useRef, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import { BackButton } from "../../../../design/components/BackButton";
-import { FocusRing } from "../../../../design/components/FocusRing";
-import { Icon } from "../../../../design/components/Icon";
-import { Menu } from "../../../../design/components/Menu";
-import { PageTitle } from "../../../../design/components/PageTitle";
-import type { Anchor } from "../../../../design/components/popoverPlacement";
-import { Text } from "../../../../design/components/Text";
-import { pointerType, radii, space } from "../../../../design/tokens";
-import { useThemedStyles, type Colors } from "../../../../design/theme";
-import { HolderFace } from "../../../orgApp/HolderFace";
+import {
+  BackButton,
+  FocusRing,
+  Icon,
+  Menu,
+  PageTitle,
+  pointerType,
+  radii,
+  space,
+  Text,
+  useThemedStyles,
+  type Anchor,
+  type Colors,
+} from "@context/sdk/screens";
 import type { ProjectFocus } from "./useProjectFocus";
 
 /** The holder's face beside the title. */
@@ -59,7 +63,7 @@ export function FocusHead({ focus, title, compact }: { focus: ProjectFocus; /** 
         style={({ pressed }) => [styles.title, pressed && styles.pressed]}
         testID="projects-focus-switch"
       >
-        {here.position === null ? null : <HolderFace holder={focus.holderOf(here.position)} size={TITLE_FACE} />}
+        {here.position === null || focus.Face === undefined ? null : <focus.Face holder={focus.holderOf(here.position)} size={TITLE_FACE} />}
         <PageTitle compact={compact} level={2} style={styles.words}>
           {here.label}
         </PageTitle>

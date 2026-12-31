@@ -5,41 +5,10 @@
  * workspace with no chart, or a reader it is not shown to, has the ranked List instead.
  */
 
-import type { Id } from "@context/convex/_generated/dataModel";
-import { useCallback, useEffect, useReducer, useState } from "react";
-import { useConsoleGrant } from "../../../../agent/useConsoleGrant";
-import { useOptionalConsoleData } from "../../../ConsoleDataContext";
-import { MCP_ENDPOINT } from "../../../placeholderData";
-import { requestAuthority } from "../../../settings/organization/projectAuthority";
-import { readSeatData } from "../../../settings/organization/useSeatSettings";
-import { selectedContext } from "../../../types";
-import { areasFolderNow } from "../../jobIcons/jobFoldersNow";
-import { pageCacheGeneration } from "../pageCache";
-import type { LeadChart } from "./projectLeads";
+import { useEffect, useReducer, useState } from "react";
+import { pageCacheGeneration, type LeadChart } from "@context/sdk/folder";
 
 export type LeadChartRead = () => Promise<LeadChart>;
-
-/** How the open workspace's chart is read; undefined in a demo, for a visitor and in a personal workspace. */
-export function useLeadChartRead(workspaceId: string | null | undefined, visitor: boolean): LeadChartRead | undefined {
-  const data = useOptionalConsoleData();
-  const mint = useConsoleGrant();
-  const current = data === null ? null : selectedContext(data);
-  const slug = current === null || visitor || data?.demo === true || current.id !== workspaceId || current.kind === "personal" ? null : current.slug;
-  const read = useCallback<LeadChartRead>(async () => {
-    const id = workspaceId as Id<"workspaces">;
-    const body = await requestAuthority({
-      url: `${new URL(MCP_ENDPOINT).origin}/@${encodeURIComponent(slug ?? "")}/files/project-authority`,
-      workspaceId: id,
-      // `seats` is what says where the Areas folder is when nobody has opened the folder holding it; without it, every
-      // position in such a workspace would hold no area.
-      request: { action: "chart", seats: true },
-      token: async (refresh) => (await mint({ workspaceId: id }, refresh)).accessToken,
-    });
-    const { chart, areasRoot } = readSeatData(body);
-    return { positions: chart.positions, root: areasRoot ?? areasFolderNow() };
-  }, [workspaceId, slug, mint]);
-  return slug === null ? undefined : read;
-}
 
 /** How long a kept chart is used before it is asked for again: the read is a heavy one, and a chart rarely changes. */
 export const CHART_FRESH_MS = 5 * 60_000;

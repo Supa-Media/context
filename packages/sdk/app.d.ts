@@ -12,6 +12,14 @@ export type WorkspaceIndex = IndexBase & Readonly<{
   include: readonly "lifecycle"[];
 }>;
 
+/** `from: null` adds the index. `to: null` retires it. */
+export type IndexChange = Readonly<{ id: string; from: number | null; to: number | null }>;
+/** One consecutive schema step. It names views to bind, index changes, or both. */
+export type AppMigration = Readonly<{ from: number; to: number }> & (
+  | Readonly<{ bind: readonly string[]; indexes?: readonly IndexChange[] }>
+  | Readonly<{ bind?: never; indexes: readonly IndexChange[] }>
+);
+
 export type AppManifest<View extends string = string> = Readonly<{
   id: string;
   name: string;
@@ -23,7 +31,7 @@ export type AppManifest<View extends string = string> = Readonly<{
     tools?: Readonly<{ description: string; offMeans: string }>;
     surfaces: readonly Readonly<{ id: string; view: View; role?: string }>[];
   }>;
-  migrations?: readonly Readonly<{ from: number; to: number; bind: readonly string[] }>[];
+  migrations?: readonly AppMigration[];
   permissions: readonly AppPermission[];
   indexes: readonly (WorkspaceIndex | (IndexBase & { readonly scope?: never }))[];
   hooks?: readonly ("checkSave" | "prepareSave" | "sheetSaved" | "appSaved" | "toolSaved")[];

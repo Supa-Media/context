@@ -33,6 +33,16 @@ host that cannot defer), the control plane catches its own mutation, and the
 device fires and forgets. The device's number is clamped, not trusted, and only
 a member of the workspace may report one.
 
+**Cloudflare groups timing-only reports by workspace** (SUPA-93, 2026-12-30).
+The workspace's existing usage object holds up to ten reports in memory for
+up to eight seconds and sends one dashboard request. The dashboard still gets
+one row per timing, stamped at receipt, so counts and percentiles retain each
+measurement. A failed request loses its burst and is never replayed. Searches
+with a searcher or hits still go directly to the dashboard because an open
+in another workspace can arrive before a delayed timing. These paths are
+covered by `apps/mcp/test/searchBatch.test.mjs` and
+`apps/convex/__tests__/searchTimings.test.ts`.
+
 **Kept 30 days**, swept hourly, and deleted with the workspace.
 
 What reversing it costs: search speed goes back to being guessed at. The test

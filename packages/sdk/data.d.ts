@@ -1,4 +1,3 @@
-import type { ProjectDiagnosis } from "./diagnoseProject.js";
 
 type Agent = { family: "write" | "manage" | "send"; name: string; tool: string };
 type Spec<A extends string, I> = {
@@ -45,7 +44,6 @@ export type PropertyCondition = Scalar | {
   eq?: Scalar; ne?: Scalar; lt?: string | number; lte?: string | number;
   gt?: string | number; gte?: string | number; exists?: boolean; contains?: string;
 };
-export { diagnoseProject, type ProjectDiagnosis } from "./diagnoseProject.js";
 export type NoteAggregate = { op: "count" } | { op: "sum" | "min" | "max" | "avg"; field: string };
 export type QueryApp = string;
 export type NoteQuery = {
@@ -64,7 +62,8 @@ export type NoteRow = {
   noteId: string;
   path: string;
   properties: Record<string, string | string[]>;
-  diagnosis?: ProjectDiagnosis;
+  /** What `diagnose: true` added. The app that asked knows its shape. */
+  diagnosis?: Readonly<Record<string, unknown>>;
 };
 export type NotePage = { kind: "noteQuery"; rows: NoteRow[]; nextCursor: string | null; aggregate?: number | null };
 type NoteRequest = { folder: string; query: NoteQuery };
@@ -79,7 +78,6 @@ export const queryNotes: {
   mcp(input: NoteQueryInput): { name: "fetch"; arguments: { id: string; args: { query: NoteQuery } } };
   call(send: NoteTransport, input: NoteQueryInput): Promise<NotePage>;
 };
-export { queryProjects } from "./projectDirectory.js";
 export type NoteViewOptions = Omit<NoteQuery, "cursor">;
 export type SavedNoteView = { folder: string; query: NoteViewOptions };
 export type NoteView = { query(cursor?: string): Promise<NotePage>; toJSON(): SavedNoteView };
@@ -152,3 +150,4 @@ export const readNotes: NoteRead<
   { paths: readonly string[] }
 >;
 export { readFolderDirectory } from "./noteDirectory.js";
+export { personalGrants } from "./personalGrants.js";

@@ -4,13 +4,16 @@
  * `/agents.md` (the primer, `agentPrimer.ts`), `/grokbot.md` and `/claude.md`
  * are the sources. `/agents`, `/grokbot` and `/claude` are those files
  * rendered as HTML, so the page and the markdown cannot drift. `/llms.txt` is
- * the index and `/llms-full.txt` is all three in one file.
+ * the index and `/llms-full.txt` is all three, the guides and the comparisons in one file.
  */
 
+import { COMPARE_PAGES } from "./compare";
 import { AGENTS_MARKDOWN, GUIDE_ORIGIN, LLMS_TEXT } from "./agentPrimer";
 import { guideHtml } from "./guideFront";
+import { GUIDE_PAGES } from "./guides";
 import { publicHead } from "./publicHead";
 import { CLAUDE_MARKDOWN, GROK_MARKDOWN } from "./setupGuides";
+import { breadcrumbJsonLd, graph } from "./structuredData";
 
 export { AGENTS_MARKDOWN, CLAUDE_MARKDOWN, GROK_MARKDOWN, GUIDE_ORIGIN, LLMS_TEXT };
 
@@ -41,8 +44,8 @@ export function agentDocFor(pathname: string): AgentDocName | null {
   return PATHS.get(path) ?? null;
 }
 
-/** The primer and both setup guides, for an agent that reads one file. */
-export const LLMS_FULL_TEXT = [AGENTS_MARKDOWN, CLAUDE_MARKDOWN, GROK_MARKDOWN].join("\n---\n\n");
+/** The primer, both setup guides, every guide and the comparisons, for an agent that reads one file. */
+export const LLMS_FULL_TEXT = [AGENTS_MARKDOWN, CLAUDE_MARKDOWN, GROK_MARKDOWN, ...[...GUIDE_PAGES, ...COMPARE_PAGES].map(({ markdown }) => markdown)].join("\n---\n\n");
 
 /** What a search result or a link card says under each title. Not drawn on the page. */
 const DESCRIPTIONS = {
@@ -62,7 +65,10 @@ function setupGuideHtml(path: keyof typeof DESCRIPTIONS, markdown: string): stri
       description: DESCRIPTIONS[path],
       url,
       markdownUrl: `${path}.md`,
-      jsonLd: { "@context": "https://schema.org", "@type": "WebPage", url, name: title },
+      jsonLd: graph(
+        { "@type": "WebPage", "@id": `${url}#webpage`, url, name: title, description: DESCRIPTIONS[path], isPartOf: { "@id": `${GUIDE_ORIGIN}/#website` } },
+        breadcrumbJsonLd([["Guides", "/guides"], [title, path]]),
+      ),
     }),
   );
 }

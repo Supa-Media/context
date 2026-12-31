@@ -14,7 +14,10 @@
  *
  * With `grants: true` it checks outsiders' grants instead (SUPA-93 step 2, `lib/grants/grantsParity.ts`): for every
  * person an access set names by account or address, on every row naming them, Convex's guest view
- * (`shares.authorizeGrantRead`) against the object's (`ws.grants.view`). The rules comparison is not run then.
+ * (`shares.authorizeGrantRead`) against the object's (`ws.grants.view`). A workspace whose copy has stopped
+ * (`copyStale`, read through `jobPaths.carry` with no paths) is skipped as `skipped:copy-stale`: Convex's copy is the
+ * stale side there and refuses on purpose, so counting its refusal against the object would report a false
+ * `object-only` difference. The rules comparison is not run then.
  *
  * Counts and the workspace's Convex id only, never a path, a name or a message: the workflow's log is public. A
  * workspace whose call fails is recorded with the error's name and counted; the rest are still checked.

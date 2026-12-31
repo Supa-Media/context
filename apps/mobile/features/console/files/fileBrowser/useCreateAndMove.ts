@@ -51,6 +51,7 @@ import type { OfflineQueueValues } from "./useOfflineQueue";
 import type { OpenNoteValues } from "./useOpenNote";
 import type { QueuedOpsValues } from "./useQueuedOps";
 import type { RunOperationValues } from "./useRunOperation";
+import type { UnsavedWordsValues } from "./useUnsavedWords";
 import { lineName, type LeavingValues } from "./useLeaving";
 import type { OpeningNoticeValues } from "./useOpeningNotice";
 
@@ -71,6 +72,7 @@ type CreateAndMoveDeps =
   & Pick<OfflineQueueValues, "listings" | "listingsRef" | "offlineRef" | "onOpLanded">
   & Pick<OpenNoteValues, "select">
   & Pick<RunOperationValues, "run">
+  & Pick<UnsavedWordsValues, "queueWords">
   & Pick<QueuedOpsValues, "deviceEtag" | "isFolderPath" | "queuedToast" | "viaQueue">
   & Pick<LeavingValues, "bringBack" | "leave" | "quietLine" | "returned">
   & Pick<OpeningNoticeValues, "whenAllowed">;
@@ -78,7 +80,7 @@ type CreateAndMoveDeps =
 export function useCreateAndMove(deps: CreateAndMoveDeps) {
   const {
     options, autosave, bringBack, createDirectory, deviceEtag, dispatch, drawLocally, isFolderPath, listings,
-    leave, listingsRef, moveEntry, noteRenamed, offlineRef, onOpLanded, queuedToast, quietLine, returned,
+    leave, listingsRef, moveEntry, noteRenamed, offlineRef, onOpLanded, queuedToast, queueWords, quietLine, returned,
     run, select, selectedPathRef, setExpanded, setNotice, setSelectedPath, undoNewFolder, viaQueue,
     whenAllowed, workspaceId,
   } = deps;
@@ -174,6 +176,7 @@ export function useCreateAndMove(deps: CreateAndMoveDeps) {
     (path: string, to: string, message: string) => {
       // What the timer holds is queued first, under the folder's old name, so the move carries it.
       autosave.flush();
+      queueWords(path);
       const queued = offlineRef.current.queueFolderMove({ from: path, to });
       if (!queued.ok) return setNotice(FOLDER_WAITING);
       const follow = (from: string, into: string) => {
@@ -221,6 +224,7 @@ export function useCreateAndMove(deps: CreateAndMoveDeps) {
   const queueFolderRemovalOf = useCallback(
     (path: string, kind: "trash" | "archive") => {
       autosave.flush();
+      queueWords(path);
       const queued = offlineRef.current.queueFolderRemoval({ kind, path });
       if (!queued.ok) return setNotice(FOLDER_WAITING);
       if (kind === "trash") return queuedTrashLine(path, leave([path]), queued.undo);
@@ -250,6 +254,7 @@ export function useCreateAndMove(deps: CreateAndMoveDeps) {
         // Anything the timer is holding for this note is queued first, under
         // the name the bucket knows — so it is sent ahead of the rename.
         autosave.flush(path);
+        queueWords(path);
         const etag = await deviceEtag(path);
         const queued = offlineRef.current.queueMove({ from: path, to, etag });
         if (!queued.ok) {
@@ -277,6 +282,7 @@ export function useCreateAndMove(deps: CreateAndMoveDeps) {
       if (isFolderPath(path)) return queueFolderRemovalOf(path, kind);
       void (async () => {
         autosave.flush(path);
+        queueWords(path);
         const etag = await deviceEtag(path);
         const queued = offlineRef.current.queueRemoval({ kind, path, etag });
         if (!queued.ok) {
@@ -420,7 +426,7 @@ export function useCreateAndMove(deps: CreateAndMoveDeps) {
           return {
             ...result,
             touched: [path, landed],
-            ...(result.cascadeFrom === undefined ? { drawn: true } : { cascadeFrom: landed }),
+            ...(result.cascadeFrom === undefined ? {} : { cascadeFrom: landed }),
             message: movedTo(landed),
             // `moveEntry` is its own inverse — the same action with the ends
             // swapped — so this is the real operation and not a re-derivation of
@@ -438,6 +444,8 @@ export function useCreateAndMove(deps: CreateAndMoveDeps) {
                     return { ...back, message: `Moved back to ${folderLabel(from)}.` };
                   },
                   undoUndo,
+                  undefined,
+                  { doing: "move" },
                 ).then((ok) => {
                   if (ok && followsBack && selectedPathRef.current === landed) select(path);
                   return ok;
@@ -445,7 +453,7 @@ export function useCreateAndMove(deps: CreateAndMoveDeps) {
               }, { undo: true });
             },
           };
-        }, undoDraw, undefined, { leaving: path }).then((ok) => {
+        }, undoDraw, undefined, { doing: "move", leaving: path }).then((ok) => {
           if (ok && follows && selectedPathRef.current === path) select(landed);
           return ok;
         });

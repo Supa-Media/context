@@ -451,7 +451,7 @@ export function AppFrameVisualFixture({
           ) : undefined)
         }
       >
-        {main ?? <BrowsePane data={data} />}
+        {main ?? <BrowsePane data={data} onOpenSettings={() => {}} />}
         <FrameToastHost toasts={data.files.toasts} onDismiss={data.files.dismissToast} />
         <OpeningNoticeDialog notice={data.files.openingNotice} />
         {panel ? <OpenAside /> : null}

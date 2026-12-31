@@ -4,7 +4,7 @@ import { StatusWords } from "../../../design/components/StatusWords";
 import { Text } from "../../../design/components/Text";
 import { useThemedStyles, type Colors } from "../../../design/theme";
 import { space } from "../../../design/tokens";
-import { ControllerPanel } from "../../files/folderPage/projects/ControllerPanel";
+import { AppChecks } from "../../files/folderPage/appHost/AppChecks";
 import { projectsFolderNow } from "../../files/jobIcons/jobFoldersNow";
 import { priorityWord } from "../../files/folderPage/taskProps";
 import type { OrgHolder } from "../model";
@@ -20,7 +20,7 @@ export function OrgController({ holder }: { holder?: OrgHolder }) {
   const who = holder?.kind === "human" ? holder.name : holder?.id;
   if (holder !== undefined && !who?.trim()) return null;
   const inherited = new Set(holder && projects.kind === "ready" ? projects.of.get(holder.id)?.map(item => item.path) : []);
-  return <ControllerPanel inherited={inherited} key={JSON.stringify([workspace.id, who])} source={projectSource} folder={projectsFolderNow()} {...(who === undefined ? {} : { holder: who })} />;
+  return <AppChecks inherited={inherited} key={JSON.stringify([workspace.id, who])} source={projectSource} folder={projectsFolderNow()} {...(who === undefined ? {} : { holder: who })} />;
 }
 
 /** Every open project whoever holds the position has, most urgent first, each opening its own note. One list for all the positions they hold. */

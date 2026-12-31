@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { decisionRoute, rehearseDecision } from "../src/projects/decisionRoute.js";
+import { decisionRoute } from "../src/approvals/decisionRoute.js";
+import { rehearseDecision } from "../src/projects/routingReplay.js";
 const scope = {
   workspace: "demo",
   project: "launch",

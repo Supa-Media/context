@@ -18,6 +18,14 @@
  * stale one (`CreateButton`'s menu anchor makes the same argument).
  */
 
+import { space } from "../design/tokens";
+
+/** How big the console's `+` is, and how far it stands from the window's edge. */
+export const CORNER_KEY = 56;
+export const CORNER_GAP = space.x6;
+/** Room at the end of what scrolls beneath it, so the last line comes clear of the `+` (Dev2, 2026-12-07). */
+export const CORNER_CLEAR = CORNER_KEY + CORNER_GAP + space.x4;
+
 export interface WindowRect {
   x: number;
   y: number;

@@ -23,7 +23,7 @@ organization/positions/<slug>/
 
 - **Who writes** is read from the org chart (the position notes) on every save, move and
   archive (`tools/notes/positionMemorySave.js`, rules in
-  `projects/positionMemory.js`): the bot the chart names, through a connection
+  `organization/positionMemory.js`): the bot the chart names, through a connection
   bound as it; the person the chart names, signed in; an Executive assistant
   holding a power for that person whose `positions` include it; or a workspace
   owner. A former holder is refused on its next call.
@@ -35,7 +35,7 @@ organization/positions/<slug>/
   here"). The position is the folder: its `about.md` is the position note and
   its records sit beside it. A save under its `pos-N` is pointed to the slug
   folder. Records are signed with the permanent `pos-N`, so a rename moves the
-  folder and changes no record. Paths in `projects/positionPaths.js`.
+  folder and changes no record. Paths in `organization/positionPaths.js`.
 - **A position's record never goes in a bot's folder:** a save in `bots/` whose
   front matter names a `position:` is refused with where it belongs.
 - **Search:** a search aimed at a position's folder runs only for whoever acts

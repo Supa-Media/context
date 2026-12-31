@@ -6,7 +6,7 @@ import { ConsoleDataProvider } from "../features/console/ConsoleDataContext";
 import type { ConsoleData } from "../features/console/types";
 import { FolderPage } from "../features/console/files/folderPage/FolderPage";
 import { appViews, installedView } from "../features/console/plugins/appViews";
-import { projectsPresentation } from "@context/projects/presentation";
+import { projectsPresentation } from "../features/console/plugins/bundledApps";
 import { host } from "./projectPage/fixtures";
 
 test.each([

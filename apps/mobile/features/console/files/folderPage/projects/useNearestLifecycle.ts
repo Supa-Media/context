@@ -16,21 +16,28 @@
  */
 
 import { useEffect, useState, useSyncExternalStore } from "react";
-import type { FolderListSource } from "../../listBlock/model";
-import { bodyClock, bodyKeptAt, cachedBody, folderReadsSettled, readAbout, subscribePageCache } from "../pageCache";
-import type { PanelBody } from "../panel/usePanelBody";
+import {
+  bodyClock,
+  bodyKeptAt,
+  cachedBody,
+  folderReadsSettled,
+  readAbout,
+  subscribePageCache,
+  type FolderListSource,
+  type NoteBody,
+} from "@context/sdk/folder";
 import { indexedAt, indexedSettled } from "./indexedLifecycles";
 
 export interface NearestLifecycle {
   /** The file read: the nearest of the paths that holds words, else the first (the project's own). */
   readonly path: string;
-  readonly body: PanelBody;
+  readonly body: NoteBody;
 }
 
 /** Sheets read by name at once after a change, across every row of every page. */
 export const FRESH_READS = 6;
 
-const found = (body: PanelBody | undefined) => body !== undefined && (body.kind === "text" || body.kind === "locked");
+const found = (body: NoteBody | undefined) => body !== undefined && (body.kind === "text" || body.kind === "locked");
 
 /** What is already kept for `paths`, nearest first, without a read: null while a nearer one is not known yet. */
 function kept(source: FolderListSource, paths: readonly string[]): NearestLifecycle | null {
@@ -66,19 +73,19 @@ let started = 0;
 interface FreshRead {
   /** `started` when the read began; null while it waits for a turn, so it will begin after any change seen now. */
   at: number | null;
-  body: Promise<PanelBody>;
+  body: Promise<NoteBody>;
 }
 
 /** Fresh reads in flight per source and path. */
 let freshReads = new WeakMap<FolderListSource, Map<string, FreshRead>>();
 
 /** `path` read again for a change seen when `started` was `seen`: joins a read begun after that, else starts one. */
-function readFresh(source: FolderListSource, path: string, seen: number): Promise<PanelBody> {
+function readFresh(source: FolderListSource, path: string, seen: number): Promise<NoteBody> {
   const byPath = freshReads.get(source) ?? new Map<string, FreshRead>();
   freshReads.set(source, byPath);
   const going = byPath.get(path);
   if (going !== undefined && (going.at === null || going.at > seen)) return going.body;
-  const entry: FreshRead = { at: null, body: Promise.resolve<PanelBody>({ kind: "missing" }) };
+  const entry: FreshRead = { at: null, body: Promise.resolve<NoteBody>({ kind: "missing" }) };
   entry.body = limited(() => {
     started += 1;
     entry.at = started;
@@ -157,7 +164,7 @@ export function useNearestLifecycle(source: FolderListSource | undefined, paths:
     };
   }, [key, source, changes, fromIndex]);
 
-  // A sheet the index told an older save of is read by itself after the row drew it (`pageCache.readBehindIndex`).
+  // A sheet the index told an older save of is read by itself after the row drew it (`readBehindIndex.ts`).
   const drawn = fromIndex && read !== null && read.key === key ? read.nearest.path : null;
   const heldNow = () => (drawn === null || source === undefined ? undefined : cachedBody(source, drawn));
   const held = useSyncExternalStore(subscribePageCache, heldNow, heldNow);

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parsePolicy } from "../src/projects/approvalPolicy.js";
+import { parsePolicy } from "../src/approvals/approvalPolicy.js";
 const policy = `---\narea: product\ndecision: routine_change\nbot_approvals: 2\neligible_positions: [product-manager, engineering-lead, devops-lead]\nallow_proposer_vote: false\nescalate_after: 30m\n---\n`;
 test("parses supported policy frontmatter", () =>
   assert.deepEqual(parsePolicy(policy), {

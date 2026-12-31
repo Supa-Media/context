@@ -47,14 +47,14 @@
  *  - `{ask: "projectIndexParity", same, paths}` → `{}`: that comparison's result, counted in the index's health.
  */
 
-import { ProjectLimit } from "./projectWork.js";
+import { ReadLimit } from "./readLimit.js";
 import { PROJECT_PAGE, PROJECT_BYTES, projectSize } from "../projects/limits.js";
 import { readWorkspaceIndex } from "./workspaceIndex.js";
 import { projectIndexMode } from "./projectIndex.js";
-import { areaKey } from "../projects/areaKey.js";
+import { areaKey } from "../areas/areaKey.js";
 import { lifecycleCandidatesOf } from "./projectSheets.js";
-import { positionNumber } from "../projects/positionIds.js";
-import { positionSlugOf } from "../projects/positionPaths.js";
+import { positionNumber } from "../organization/positionIds.js";
+import { positionSlugOf } from "../organization/positionPaths.js";
 import { frontNoteOf, isProjectId, placeIsProject, projectIdLabel, projectIdNumber, projectPlace, projectRoots, PROJECT_ID_KEY } from "../projects/projectPaths.js";
 
 import { atomicCounters } from "./atomicCounters.js";
@@ -62,6 +62,8 @@ const MAX_ROOTS = 8;
 /** Labels kept as the workspace's own, at most; a label is the workspace's name, so there are only a few. */
 const MAX_LABELS = 32;
 const LABEL_KEY = "label:";
+/** Numbers in a row one ask passes over at most because a note already holds them. */
+const HELD_AHEAD = 32;
 /** When a look at every project last found none without a number. */
 const NUMBERED_KEY = "numbered";
 const PATH_LENGTH = 4096;
@@ -117,7 +119,7 @@ export function projectIdAsks({ sql, catalog, notes, parsed, stale, read, previe
       const place = projectPlace(path, roots);
       if (place === null) continue;
       if (!folders.has(place.folder)) folders.set(place.folder, { place, paths: [] });
-      if (folders.size > PROJECT_PAGE) throw new ProjectLimit();
+      if (folders.size > PROJECT_PAGE) throw new ReadLimit();
       folders.get(place.folder).paths.push(path);
     }
     const found = [];
@@ -161,7 +163,7 @@ export function projectIdAsks({ sql, catalog, notes, parsed, stale, read, previe
           continue;
         }
         if (!isProjectId(value)) continue;
-        if (found.length >= PROJECT_PAGE) throw new ProjectLimit();
+        if (found.length >= PROJECT_PAGE) throw new ReadLimit();
         found.push({ path: note.path, id: String(value).trim(), updatedAt: finite(note.at),
           ...(withKeys ? { key: note.key, noteId: note.noteId } : {}) });
       }
@@ -221,13 +223,13 @@ export function projectIdAsks({ sql, catalog, notes, parsed, stale, read, previe
     let lookups = 10_000;
     const out = projects.map((project) => {
       if (/^archive\//i.test(project.path)) return project;
-      if ((lookups -= project.path.split("/").length + 1) < 0) throw new ProjectLimit();
+      if ((lookups -= project.path.split("/").length + 1) < 0) throw new ReadLimit();
       const lifecycle = sheets.lifecycleOf(project.path, sees);
       if (lifecycle === null) {
         untold += 1;
         return project;
       }
-      if ((bytes -= projectSize(lifecycle)) < 0) throw new ProjectLimit();
+      if ((bytes -= projectSize(lifecycle)) < 0) throw new ReadLimit();
       told += 1;
       return { ...project, lifecycle };
     });
@@ -357,7 +359,15 @@ export function projectIdAsks({ sql, catalog, notes, parsed, stale, read, previe
       const own = labelOf(label);
       const kept = all(sql.exec("SELECT count(*) AS c FROM ws_project_ids WHERE k LIKE 'label:%'"))[0]?.c ?? 0;
       if (own !== null && kept < MAX_LABELS) sql.exec("INSERT OR IGNORE INTO ws_project_ids (k, v) VALUES (?, 1)", LABEL_KEY + own);
-      return { served: true, n: counters.next("last", least) };
+      // A note can hold a number never handed out here: typed by hand while Projects was off. Such a number is taken, so it
+      // is passed over. Past `HELD_AHEAD` in a row no number is given this time; the counter keeps the ground it covered.
+      const first = Math.max(counters.current("last"), least) + 1;
+      const labels = [...ownLabels(label)];
+      const ahead = Array.from({ length: HELD_AHEAD }, (_, i) => first + i);
+      const held = index === null ? new Set() : index.heldIds(ahead.flatMap((n) => labels.map((name) => `${name}-${n}`)));
+      const free = ahead.find((n) => !labels.some((name) => held.has(`${name}-${n}`)));
+      const n = counters.next("last", (free ?? ahead.at(-1)) - 1);
+      return { served: true, n: free === undefined ? null : n };
     },
 
     projectIds({ roots, label, purpose }, sees) {

@@ -34,7 +34,7 @@ import type { TrashedNoteValues } from "./useTrashedNote";
 export const FOLLOW_DELAY_MS = 1_500;
 
 export const MOVED_ELSEWHERE =
-  "This note was moved or deleted somewhere else. What you see here has not been saved anywhere new.";
+  "This note was moved or deleted somewhere else";
 
 type FollowDeps =
   & Pick<FileActionsValues, "readNote" | "workspaceId" | "workspaceGenerationRef">

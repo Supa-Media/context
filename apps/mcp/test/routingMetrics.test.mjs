@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { routingMetrics } from "../src/projects/routingMetrics.js";
+import { routingMetrics } from "../src/approvals/routingMetrics.js";
 
 test("summarizes dated actor coverage and wait outcomes", () => {
   const result = routingMetrics(

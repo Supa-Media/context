@@ -19,7 +19,7 @@
  * the only copy of anything a person wrote.
  */
 import botFolders from "../../../../packages/shared/src/botFolders.cjs";
-import { wholeLinkPath } from "../projects/positionsFromNotes.js";
+import { wholeLinkPath } from "../organization/positionsFromNotes.js";
 import { hasTable } from "./hasTable.js";
 
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);

@@ -10,12 +10,9 @@
  */
 
 import { StyleSheet } from "react-native";
-import { StatusWords } from "../../../../design/components/StatusWords";
-import { projectsLook } from "../projectsLook";
-import { Text } from "../../../../design/components/Text";
-import { useThemedStyles, type Colors } from "../../../../design/theme";
+import { Text, useThemedStyles, type Colors } from "@context/sdk/screens";
 import { useMemo } from "react";
-import type { FolderListSource } from "../../listBlock/model";
+import type { FolderListSource } from "@context/sdk/folder";
 import { currentSteps, lifecycleCandidates, parseLifecycle, projectPause, trackLabel } from "./lifecycle";
 import { useNearestLifecycle } from "./useNearestLifecycle";
 
@@ -43,25 +40,11 @@ export function RowStep({ source, project, kind, status = "" }: { source: Folder
   const own = nearest !== null && nearest.path === candidates[0] && nearest.body.kind === "text" ? nearest.body.text : null;
   const step = useMemo(() => rowStepOf(own, status), [own, status]);
   if (step === null) return null;
-  // With the redesign the row's status column says why with its pencil mark (`cardStatus`): the step is plain words, once.
-  if (projectsLook.redesign) {
-    return (
-      <Text variant="meta" numberOfLines={1} style={styles.quiet} testID="projects-row-step">
-        {currentSteps(parseLifecycle(own ?? "")).map((open) => open.step).join(" + ")}
-      </Text>
-    );
-  }
-  if (step.kind === "moving") {
-    return (
-      <Text variant="meta" numberOfLines={1} style={styles.quiet} testID="projects-row-step">
-        {step.words}
-      </Text>
-    );
-  }
+  // The row's status column says why with its pencil mark (`cardStatus`): the step is plain words, once.
   return (
-    <StatusWords tone={step.kind} numberOfLines={1} style={styles.marked} testID={`projects-row-step-${step.kind}`}>
-      {step.words}
-    </StatusWords>
+    <Text variant="meta" numberOfLines={1} style={styles.quiet} testID="projects-row-step">
+      {currentSteps(parseLifecycle(own ?? "")).map((open) => open.step).join(" + ")}
+    </Text>
   );
 }
 
@@ -71,5 +54,4 @@ const makeStyles = (colors: Colors) =>
     // for no width of their own (basis 0), since the name can shrink and would lose a letter to them. They once kept
     // their full width and ran under the health words (Seyi, 2026-12-23).
     quiet: { color: colors.chromeMuted, flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0 },
-    marked: { alignSelf: "center", flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0 },
   });

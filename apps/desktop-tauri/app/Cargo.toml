@@ -50,6 +50,7 @@ libc = "0.2"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 context-engine = { path = "../../../engine" }
+context-device-link = { path = "../crates/device-link" }
 block2 = "0.6"
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "block2", "objc2-core-foundation", "NSAppearance", "NSApplication", "NSBitmapImageRep", "NSControl", "NSImage", "NSImageCell", "NSImageRep", "NSImageView", "NSResponder", "NSSpellChecker", "NSUserInterfaceItemIdentification", "NSView"] }

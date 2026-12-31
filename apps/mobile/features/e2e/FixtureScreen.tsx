@@ -30,6 +30,7 @@ import { BotRunOrderFixture } from "./BotRunOrderFixture";
 import { SeatSettingsFixture } from "./SeatSettingsFixture";
 import { BotPresenceFixture } from "./BotPresenceFixture";
 import { AppFrameVisualFixture, fixtureTabs } from "./AppFrameVisualFixture";
+import { isQuietLineState, quietLineState } from "./quietLineStates";
 import { ResumeFixture, isResumeSurface } from "./ResumeFixture";
 import { E2EFixtureScreen } from "../console/E2EFixtureScreen";
 import { fakeNoteRunFetch, setTexInNoteFixture, texInNoteFixture } from "../console/files/comments/tex/fixtureTransport";
@@ -63,7 +64,6 @@ import { SwitchesFixture } from "./SwitchesFixture";
 import { BannerFixture } from "./BannerFixture";
 import { SheetFixture } from "./SheetFixture";
 import { OlderEditsFixture } from "./OlderEditsFixture";
-import { MoveNoticeFixture } from "./MoveNoticeFixture";
 import { MembersFixture } from "./MembersFixture";
 import { InvitesFixture } from "./InvitesFixture";
 import { TexPageFixture } from "./TexPageFixture";
@@ -135,6 +135,8 @@ export interface FixtureParams {
   /** `screen=app-frame-visual`: how many tabs are open, for a full strip. */
   fixes?: string | string[];
   tabs?: string | string[];
+  /** `screen=app-frame-visual` with an `at` from `quietLineStates.ts`: `1` has no note open. */
+  empty?: string | string[];
   /** `screen=app-frame-visual`: `soon` puts a meeting a minute away on the calendar, for the next-up card. */
   meeting?: string | string[];
   screen?: string | string[];
@@ -268,6 +270,9 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
   if (first(params.screen) === "org-app") return <OrgAppFixture at={first(params.at)} address={{ view: first(params.view), team: first(params.team), seat: first(params.seat), area: first(params.area) }} />;
   if (first(params.screen) === "area-mail") return <AreaMailFixture write={first(params.at) === "write"} />;
   if(first(params.screen)==="managed-setup")return <ManagedSetupFixture/>;
+  // SUPA-361 synthetic fixture route: Bots -> bot -> Setup -> Harness (opened by `bot=<slug>&connect=codex`), at 390px
+  // and 1440px, never the phone's bot chat. Fixture-only; see BotsPageFixture's `?harness=` states.
+  if (first(params.screen) === "bot-harness") return <ManagedSetupFixture />;
   if (first(params.screen) === "bots-page") return <BotsPageFixture />;
   // The live office on an invented organization. See its own header.
   if (first(params.screen) === "office") return <OfficeFixture pane={first(params.view) === "pane"} />;
@@ -285,8 +290,6 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
   if (first(params.screen) === "bot-presence") return <BotPresenceFixture {...(first(params.at) === undefined ? {} : { at: first(params.at)! })} />;
   // The margin's comment card: a delegate's reply, the @ list with its hints, the refusal. See its own header.
   if (first(params.screen) === "comment-card") return <CommentCardFixture />;
-  // The notice band's lines for a move into another workspace. See its own header.
-  if (first(params.screen) === "move-notice") return <MoveNoticeFixture at={first(params.at)} />;
   if (first(params.screen) === "meeting-join") return <MeetingJoinFixture view={first(params.at)} />;
   if (first(params.screen) === "dialogs") return <DialogsFixture at={first(params.at)} />;
   // The shared Pill and TextField and their moved callers. See its own header.
@@ -374,6 +377,11 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
               // Somebody who has just joined, over a folder's page or a note (`BrowseNotices`).
               : first(params.at) === "welcome-folder" || first(params.at) === "welcome-note"
                 ? { data: (d: ConsoleData) => justJoined(d, first(params.at) === "welcome-folder") }
+              : isQuietLineState(first(params.at))
+                ? {
+                    data: (d: ConsoleData) => quietLineState(d, first(params.at)!, first(params.empty) === "1"),
+                    ...(first(params.at) === "no-storage" ? { tabs: { tabs: [], activePath: null, closed: [] } } : {}),
+                  }
               : first(params.at) === "setting-up"
                 ? { data: settingUp }
               : first(params.at) === "set-up"

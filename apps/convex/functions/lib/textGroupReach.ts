@@ -43,6 +43,7 @@ import { pendingPhoneInvitation } from "./textGroupInvited";
 import { grantedNamesFor, roomGrants } from "./grantedNames";
 import { guestViewOf } from "./grants/outsider";
 import { accessRowsOf } from "./nodes/accessRows";
+import { copyStale } from "./nodes/treeCopyStop";
 import { editNameFor, viewNameFor, type AccessRow } from "./nodes/rowAccess";
 import { getMembership, type WorkspaceRole } from "./workspaceAuth";
 import { flagOnFor } from "./featureFlags";
@@ -206,9 +207,11 @@ async function personalRoomOf(
 ): Promise<RoomPerson[] | null> {
   const others = room.filter((userId) => userId !== asker);
   if (others.length === 0) return null;
+  // A stopped (or marked stale) copy names no guests: Convex's rows are the stale side (SUPA-93).
+  const stale = names ? await copyStale(ctx, workspace._id) : false;
   const people: RoomPerson[] = [{ userId: asker, role: "owner", tier: "private", grantedNames: names ? await grantedNamesFor(ctx, workspace._id, asker) : [] }];
   for (const userId of others) {
-    const view = names ? await guestViewOf(ctx, userId, workspace._id) : null;
+    const view = names && !stale ? await guestViewOf(ctx, userId, workspace._id) : null;
     people.push({ userId, role: "member", tier: "team", grantedNames: (view?.names ?? []).map((name) => (name.startsWith("@") ? name.slice(1) : name)) });
   }
   return names ? await withOwnerNames(people, () => accessRowsOf(ctx, workspace._id)) : people;

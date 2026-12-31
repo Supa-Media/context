@@ -358,3 +358,59 @@ test("marking Shared seen updates both devices without changing the inbox list",
     assert.equal(ws.sent.filter(frame => frame.topic === "shared_to_me").length, 1);
   }
 });
+
+test("grant_list is personal, authoritative, and explicit about unknown or incomplete results", { skip }, () => {
+  const store = aliceObject();
+  const grants = personAccessTopics(store, { now: () => NOW }).topics.grant_list;
+  const alice = reader("uAlice");
+  assert.throws(() => grants.rows(reader("uBob")), { code: "forbidden" });
+  assert.throws(() => grants.rows(reader("uAlice", { side: "workspace" })), { code: "forbidden" });
+  assert.deepEqual(grants.rows(alice), { complete: false, missingWorkspaces: ["wpA"], grants: [] }, "unknown desktop classification");
+  store.person.revoke("g1", 5);
+  store.person.revoke("g3", 5);
+  assert.deepEqual(grants.rows(alice), { complete: true, grants: [] }, "expired console grants are omitted");
+  store.person.put("connections", Array.from({ length: 200 }, (_, i) => connection("app" + i, { machine: false })));
+  assert.equal(grants.rows(alice).grants.length, 200);
+  store.person.put("connections", [connection("overflow", { machine: false })]);
+  assert.deepEqual(grants.rows(alice), { complete: false, grants: [] });
+  const beforeSwitch = personAccessTopics(aliceObject({ home: ACCESS_HOMES.CONVEX })).topics.grant_list;
+  assert.equal(beforeSwitch.served(), false);
+  assert.throws(() => beforeSwitch.rows(alice), { code: "not_served" });
+});
+
+test("grant_list exposes only management fields and updates after revocation even if the mirror is down", { skip }, async () => {
+  const store = aliceObject();
+  store.person.put("connections", [
+    connection("g1", { clientId: "context_console", clientName: "Context", expiresAt: Date.now() + 60_000, createdAt: 6, at: 20 }),
+    connection("g3", { machine: true, createdAt: 10, at: 11, previousRefreshHash: HASH("0"), signIn: "private", signInEnds: NOW + 10 }),
+  ]);
+  const { access, open } = socketWorld(store, { mirror: async () => { throw new Error("offline"); } });
+  const alice = open();
+  const desktop = open({ grantId: "g3" });
+  await access.message(alice, JSON.stringify({ t: "sub", topics: ["grant_list", "reach"] }));
+  const common = { workspaceId: "wpA", scopes: ["context:read"], status: "active", isMine: true, lastUsedAt: 5 };
+  const consoleGrant = { ...common, grantId: "g1", clientId: "context_console", clientName: "Context", isMachine: false, createdAt: 6 };
+  const desktopGrant = { ...common, grantId: "g3", clientId: "claude-ai", clientName: "Claude", isMachine: true, createdAt: 10 };
+  assert.deepEqual(alice.sent[0], { t: "rows", topic: "grant_list", rows: { complete: true, grants: [desktopGrant, consoleGrant] } });
+  assert.equal(alice.sent[1].topic, "reach");
+  await access.message(alice, JSON.stringify({ t: "op", id: "off", op: "revoke_connection", args: { grantId: "g3" } }));
+  assert.deepEqual(alice.sent.at(-1), { t: "ack", id: "off", ok: false, error: "copy_behind" });
+  await access.flush();
+  assert.deepEqual(alice.sent.at(-1), { t: "rows", topic: "grant_list", rows: { complete: true, grants: [consoleGrant] } });
+  assert.equal(store.person.connectionByToken(HASH("c")), null);
+  assert.equal(store.person.connectionByRefresh(HASH("f")), null);
+  assert.equal(desktop.closed?.code, ACCESS_CLOSE_REAUTH);
+  assert.equal(alice.closed, null);
+});
+
+test("an old connection does not disqualify another workspace or leak a partial listing", { skip }, () => {
+  const store = aliceObject();
+  store.person.put("connections", [
+    connection("same", { machine: true }),
+    connection("team", { workspaceId: "wsTeam", machine: false }),
+  ]);
+  const result = personAccessTopics(store, { now: () => NOW }).topics.grant_list.rows(reader("uAlice"));
+  assert.equal(result.complete, false);
+  assert.deepEqual(result.missingWorkspaces, ["wpA"]);
+  assert.deepEqual(result.grants.map(g => g.grantId), ["team"]);
+});

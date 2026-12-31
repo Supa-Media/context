@@ -9,9 +9,7 @@
  * the owner's display name, the page's own words for a person or a bot.
  */
 
-import type { StatusBand } from "../statuses";
-import type { FolderGroup, FolderItem } from "../model";
-import { groupByOwner } from "../ownerGroups";
+import { groupByOwner, type FolderGroup, type FolderItem, type StatusBand } from "@context/sdk/folder";
 import { inPriorityOrder } from "./projectFilters";
 
 /** The label of a lane nobody owns. */

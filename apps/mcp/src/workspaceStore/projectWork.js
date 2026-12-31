@@ -1,4 +1,5 @@
 import { INDEX_BYTES } from "../../../../packages/sdk/workspaceIndex.js";
+import { ReadLimit } from "./readLimit.js";
 const projectSize = value => new TextEncoder().encode(JSON.stringify(value)).length;
 
 // All of these facts asks run synchronously on one object. A request may use
@@ -11,12 +12,6 @@ export function projectOperation(fields) {
   return null;
 }
 
-export class ProjectLimit extends Error {
-  constructor(code = "project_list_too_large") {
-    super(code);
-  }
-}
-
 export function projectWork(sql, objects) {
   let active;
   function run(work) {
@@ -27,13 +22,13 @@ export function projectWork(sql, objects) {
       let remaining = INDEX_BYTES;
       const { projects, props, notes, ...other } = answer;
       remaining -= projectSize(other) + 16;
-      if (remaining < 0) throw new ProjectLimit();
+      if (remaining < 0) throw new ReadLimit();
       for (const row of projects ?? props ?? notes ?? []) {
-        if ((remaining -= projectSize(row) + 1) < 0) throw new ProjectLimit();
+        if ((remaining -= projectSize(row) + 1) < 0) throw new ReadLimit();
       }
       return answer;
     } catch (error) {
-      if (!(error instanceof ProjectLimit)) throw error;
+      if (!(error instanceof ReadLimit)) throw error;
       return { served: true, error: error.message };
     } finally {
       active = undefined;
@@ -46,19 +41,19 @@ export function projectWork(sql, objects) {
     if (!active) return;
     // note-walk-ok: Admission for cold fallback needs the live cardinality, capped at the remaining allowance plus one index entry.
     const [{ n }] = sql.exec("SELECT count(*) AS n FROM (SELECT 1 FROM ws_rows INDEXED BY ws_rows_live_files_at WHERE gone = 0 AND kind = 'file' LIMIT ?)", active.scanRows + 1).toArray();
-    if ((active.scanRows -= n) < 0) throw new ProjectLimit();
+    if ((active.scanRows -= n) < 0) throw new ReadLimit();
   }
 
   function body(key, size) {
     if (!active) return;
     size ??= objects.head(key)?.size ?? 0;
-    if (size > 16 * 1024 * 1024) throw new ProjectLimit();
-    if ((active.bytes -= size) < 0) throw new ProjectLimit("retry_query");
+    if (size > 16 * 1024 * 1024) throw new ReadLimit();
+    if ((active.bytes -= size) < 0) throw new ReadLimit("retry_query");
   }
 
   function repair(note) {
     if (!active) return undefined;
-    if (active.repairs-- <= 0) throw new ProjectLimit("retry_query");
+    if (active.repairs-- <= 0) throw new ReadLimit("retry_query");
     body(note.key, note.size);
     return active.links;
   }

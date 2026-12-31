@@ -145,7 +145,7 @@ export function useOnboarding(
     settlingSlowAfter?: number;
   } = {},
 ): OnboardingController {
-  const workspaces = useQuery(api.functions.workspaces.listMyWorkspaces) as
+  const workspaces = useQuery(api.functions.workspaces.listMyWorkspaces, {}) as
     | Array<{ workspaceId: Id<"workspaces">; slug: string; kind: string; role: string }>
     | undefined;
 

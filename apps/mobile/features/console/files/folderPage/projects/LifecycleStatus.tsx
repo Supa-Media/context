@@ -12,17 +12,19 @@
  * 2026-12-09), from the gateway's list (`/files/lifecycle-unknown`).
  */
 
-import { errorWords } from "../../browser/errorWords";
+import { errorWords, type FolderListSource, type NoInbox, type SheetHost } from "@context/sdk/folder";
 import { Pressable, StyleSheet, View } from "react-native";
-import { Button } from "../../../../design/components/Button";
-import { StatusWords } from "../../../../design/components/StatusWords";
-import { Text } from "../../../../design/components/Text";
-import { TextField } from "../../../../design/components/Input";
-import { TextLink } from "../../../../design/components/TextLink";
-import { space } from "../../../../design/tokens";
-import { useThemedStyles, type Colors } from "../../../../design/theme";
+import {
+  Button,
+  space,
+  StatusWords,
+  Text,
+  TextField,
+  TextLink,
+  useThemedStyles,
+  type Colors,
+} from "@context/sdk/screens";
 import { useEffect, useMemo, useState } from "react";
-import type { FolderListSource } from "../../listBlock/model";
 import {
   approveStep,
   blockingLine,
@@ -45,26 +47,9 @@ import {
   unblockStep,
   waitingOn,
   type LifecycleStep,
-  type NoInbox,
 } from "./lifecycle";
 import { useNearestLifecycle } from "./useNearestLifecycle";
 import { StepTrack } from "./StepTrack";
-
-/** What the panel is handed to draw and change a project's lifecycle (`FolderPageHost.lifecycle`). */
-export interface ProjectLifecycleHost {
-  readonly io: {
-    read(path: string): Promise<{ text: string; etag: string }>;
-    /** With no `expectedEtag`, a new file (Start lifecycle); else a change to the one read. */
-    write(path: string, text: string, expectedEtag?: string): Promise<unknown>;
-  };
-  /** The viewer's names and handles, to match the `approvers` column; empty for a reader who may not approve. */
-  readonly me: readonly string[];
-  /**
-   * The names open steps of one lifecycle sheet wait on that reach no inbox (SUPA-201), or null where that can't be
-   * asked; absent where there is no gateway to ask.
-   */
-  readonly noInbox?: (path: string) => Promise<readonly NoInbox[] | null>;
-}
 
 /** "2026-12-07 10:40 AM ET" as the panel says a time: "10:40 AM Dec 7". */
 export function shortAt(at: string): string {
@@ -85,7 +70,7 @@ export function ProjectLifecycle({
   onEdit,
   phone = false,
 }: {
-  host: ProjectLifecycleHost | undefined;
+  host: SheetHost | undefined;
   source: FolderListSource | undefined;
   project: string;
   kind: "folder" | "note";
@@ -198,7 +183,7 @@ export function ProjectLifecycle({
  * someone new). Empty until answered, for a sheet read from a folder above (nothing has started), and where it can't
  * be asked: the warning is extra, so the section never waits for it.
  */
-function useNoInbox(host: ProjectLifecycleHost | undefined, path: string | null, text: string | null): readonly NoInbox[] {
+function useNoInbox(host: SheetHost | undefined, path: string | null, text: string | null): readonly NoInbox[] {
   const [found, setFound] = useState<{ path: string; unknown: readonly NoInbox[] } | null>(null);
   const ask = host?.noInbox;
   useEffect(() => {

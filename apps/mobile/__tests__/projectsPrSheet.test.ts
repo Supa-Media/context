@@ -19,7 +19,7 @@ import { afterEach, expect, test } from "@jest/globals";
 
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { ProjectLinks } from "../features/console/files/folderPage/panel/PanelProjectRows";
+import { ProjectLinks } from "../features/console/files/folderPage/projects/ProjectLinks";
 import { forgetPrStates } from "../features/console/files/folderPage/projects/prState";
 import { forgetPrSheet } from "../features/console/files/folderPage/projects/sheetPrs";
 import type { FolderItem } from "../features/console/files/folderPage/model";
@@ -55,7 +55,7 @@ async function panel(readSheet: Read): Promise<string[]> {
   const root = createRoot(container);
   roots.push(root);
   await act(async () => {
-    root.render(createElement(ProjectLinks, { item, notes: [], onOpen: () => undefined, readSheet }));
+    root.render(createElement(ProjectLinks, { dataFolder: "data", item, notes: [], onOpen: () => undefined, readSheet }));
   });
   await act(async () => {
     await new Promise((done) => setTimeout(done, 0));

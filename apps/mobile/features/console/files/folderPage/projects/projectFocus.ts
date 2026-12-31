@@ -9,10 +9,7 @@
  * - The place with most projects is first. "No lead" and "No area" come last.
  */
 
-import type { Position } from "../../../settings/organization/projectAuthority";
-import { areaKey } from "../areas/areaProjects";
-import type { FolderItem } from "../model";
-import { assigneeOf, comparePriority, priorityOf, priorityWord } from "../taskProps";
+import { areaKey, assigneeOf, comparePriority, priorityOf, priorityWord, type ChartPosition, type FolderItem } from "@context/sdk/folder";
 import { projectName } from "./projectFilters";
 import { areaParts, leadOf, type ChartIndex } from "./projectLeads";
 
@@ -21,7 +18,7 @@ export interface FocusPlace {
   readonly id: string;
   readonly label: string;
   /** Who holds it; null for an area and for "No lead". */
-  readonly position: Position | null;
+  readonly position: ChartPosition | null;
   /** The places inside it, most projects first. */
   readonly inside: readonly FocusPlace[];
   /** Every project in it, inside ones included, most urgent first. */
@@ -35,12 +32,12 @@ export const NOWHERE = "none";
 interface Draft {
   id: string;
   label: string;
-  position: Position | null;
+  position: ChartPosition | null;
   inside: Map<string, Draft>;
   own: FolderItem[];
 }
 
-const draft = (id: string, label: string, position: Position | null = null): Draft => ({ id, label, position, inside: new Map(), own: [] });
+const draft = (id: string, label: string, position: ChartPosition | null = null): Draft => ({ id, label, position, inside: new Map(), own: [] });
 
 /** P0 first and no priority last, then by name. */
 const byUrgency = (a: FolderItem, b: FolderItem) =>
@@ -73,13 +70,13 @@ function tree(items: readonly FolderItem[], pathOf: (item: FolderItem) => readon
   return placed(root).inside;
 }
 
-export function leadPlaces(items: readonly FolderItem[], root: string, chart: ChartIndex, titleOf: (position: Position) => string): readonly FocusPlace[] {
-  const step = (position: Position) => ({ id: position.id, label: titleOf(position), position });
+export function leadPlaces(items: readonly FolderItem[], root: string, chart: ChartIndex, titleOf: (position: ChartPosition) => string): readonly FocusPlace[] {
+  const step = (position: ChartPosition) => ({ id: position.id, label: titleOf(position), position });
   return tree(items, (item) => {
     const lead = leadOf(item, root, chart);
     if (lead === null) return [{ id: NOWHERE, label: "No lead", position: null }];
     const assignee = assigneeOf(item.properties);
-    const theirs = (position: Position) => chart.line(position)[0] === lead;
+    const theirs = (position: ChartPosition) => chart.line(position)[0] === lead;
     const seat = assignee === undefined ? null : chart.heldBy(assignee, theirs);
     return seat !== null && theirs(seat) ? chart.line(seat).map(step) : [step(lead)];
   });

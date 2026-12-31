@@ -13,6 +13,7 @@
  */
 
 import { MCP_ENDPOINT } from "./agentFront";
+import { COMPARE_PAGES } from "./compare";
 
 export const GUIDE_ORIGIN = "https://context.lc";
 
@@ -98,7 +99,7 @@ How each layer uses Context:
 ## More
 
 - [llms.txt](${GUIDE_ORIGIN}/llms.txt): the short index
-- [llms-full.txt](${GUIDE_ORIGIN}/llms-full.txt): this page and every setup guide in one file
+- [llms-full.txt](${GUIDE_ORIGIN}/llms-full.txt): this page, every setup guide, every guide and the comparisons in one file
 - [Source code](https://github.com/Supa-Media/context): public and MIT licensed, and the gateway can be self-hosted
 `;
 
@@ -128,10 +129,15 @@ Context does not charge for an account. Anyone can sign up. One connection reach
 - [Where your notes go](${GUIDE_ORIGIN}/guides/where-notes-go.md): the five folders and what belongs in each
 - [Take meeting notes](${GUIDE_ORIGIN}/guides/meeting-notes.md): record a meeting, find its note, and share it
 - [Make a website](${GUIDE_ORIGIN}/guides/websites.md): turn a folder of notes into a published website
+- [Move from Mem to Context](${GUIDE_ORIGIN}/guides/moving-from-mem.md): export notes from Mem before it shuts down on January 15, 2027, and import them
 - [Share notes between Claude Code and other AI tools](${GUIDE_ORIGIN}/guides/claude-code.md): one set of notes for Claude Code, Claude, Codex, Grok Build, and other tools
 - [Connect every AI tool you use](${GUIDE_ORIGIN}/guides/mcp-configuration.md): one set of notes for Claude, Claude Code, Codex, Grok Build, and other tools
 - [Stop re-explaining your project](${GUIDE_ORIGIN}/guides/zero-curation.md): how a new session picks up what the last one saved
-- [Everything in one file](${GUIDE_ORIGIN}/llms-full.txt): the agent guide and every setup guide
+- [Everything in one file](${GUIDE_ORIGIN}/llms-full.txt): the agent guide, every setup guide, every guide and the comparisons
+
+## Comparisons
+
+${COMPARE_PAGES.map(({ path, title }) => `- [${title}](${GUIDE_ORIGIN}${path}.md)`).join("\n")}
 
 ## Pages
 

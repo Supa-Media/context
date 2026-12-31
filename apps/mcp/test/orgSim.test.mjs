@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { HOUR, MIN, simulate, STEPS } from "../src/projects/orgSim/engine.js";
-import { calibrateFromScorecards, calibrateFromWaits, CALIBRATED_DEFAULTS, buildFromLedger, demand, waitsFromMail } from "../src/projects/orgSim/calibrate.js";
-import { applyChange, fit, forkDay, score, shipsIn } from "../src/projects/orgSim/backtest.js";
-import { simulateOrganization } from "../src/projects/orgSim/action.js";
+import { HOUR, MIN, simulate, STEPS } from "../src/organization/orgSim/engine.js";
+import { calibrateFromScorecards, calibrateFromWaits, CALIBRATED_DEFAULTS, buildFromLedger, demand, waitsFromMail } from "../src/organization/orgSim/calibrate.js";
+import { applyChange, fit, forkDay, score, shipsIn } from "../src/organization/orgSim/backtest.js";
+import { simulateOrganization } from "../src/organization/orgSim/action.js";
 
 // A fictional organization: one person, one assistant, three bots, one builder.
 const P = (id, parent, actor, kind, areas = []) => ({ id, parent, actor, kind, areas });

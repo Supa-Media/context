@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { Platform } from "react-native";
 import { commentFromQuery, wantThreadIn } from "../../../../../features/console/files/comments/wantedThread";
-import { useLocalSearchParams, usePathname, useRouter } from "expo-router";
+import { useLocalSearchParams, useNavigation, usePathname, useRouter } from "expo-router";
 import { useConsoleData } from "../../../../../features/console/ConsoleDataContext";
 import {
   anchorFromQuery,
@@ -79,6 +79,7 @@ export function ContextBrowseScreen({ fromPath = false }: { fromPath?: boolean }
   const cleanUrls = useCleanUrls();
   const slug = useContextSlug(data);
   const pathname = usePathname();
+  const navigation = useNavigation();
   const params = useLocalSearchParams<{ note?: string | string[]; comment?: string | string[] }>();
   const requested = fromPath ? noteFromPathSegments(params.note) : noteFromQuery(params.note);
   /*
@@ -168,11 +169,14 @@ export function ContextBrowseScreen({ fromPath = false }: { fromPath?: boolean }
   useEffect(() => {
     if (!cleanUrls || Platform.OS !== "web" || slug === null || note === null) return;
     if (waitingForIndex || selectedPath !== note || !onlyNoteParams) return;
+    // A pushed screen (e.g. New workspace) changes the global pathname but
+    // leaves this note mounted. Only the focused screen owns router.replace.
+    if (!navigation.isFocused()) return;
     const href = noteHref(slug, note, anchor ?? undefined, { cleanUrls: true, index: cleanIndex });
     if (href.includes("?")) return;
     if (fromPath && pathname === href.split("#")[0]) return;
     router.replace(href);
-  }, [anchor, cleanIndex, cleanUrls, fromPath, note, onlyNoteParams, pathname, router, selectedPath, slug, waitingForIndex]);
+  }, [anchor, cleanIndex, cleanUrls, fromPath, navigation, note, onlyNoteParams, pathname, router, selectedPath, slug, waitingForIndex]);
   useRememberPlace(placeFor(data.contexts, slug, note));
 
   return <BrowseScreen data={data} slug={slug} note={note} anchor={anchor} />;

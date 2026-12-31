@@ -311,6 +311,8 @@ const PRODUCT_RESERVED_NAMES: readonly string[] = [
   // A person's own computers pair and connect at `/machines/` on the gateway;
   // `/lab` is the Tex Architecture Lab. Same terms as `presence`.
   "machines", "lab",
+  // Live reads from an explicitly shared Mac workspace.
+  "device-workspace",
   // The app's file operations, `/files/trash` and the rest on the gateway, and
   // the routes it answers before reading a workspace name (`/internal/...`).
   // Reserved on the same terms as `presence`; the gateway's

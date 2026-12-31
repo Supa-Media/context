@@ -25,7 +25,7 @@
  * Errors are bare codes (`access`, `stale`, `duplicate`, `reserved`, `not-eligible`, `bad-call`), checked access first
  * so a caller without it learns nothing about the review. The record keeps ids, names, revisions and times only.
  */
-import { assistantsWithPower } from "../projects/assistantPowers.js";
+import { assistantsWithPower } from "../organization/assistantPowers.js";
 import { orgChart } from "./orgChart.js";
 import { obligations } from "./obligations.js";
 

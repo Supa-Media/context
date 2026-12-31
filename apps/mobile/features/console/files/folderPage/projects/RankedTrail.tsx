@@ -7,18 +7,19 @@
 
 import { useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import type { Anchor } from "../../../../design/components/popoverPlacement";
-import { StatusWords, type StatusTone } from "../../../../design/components/StatusWords";
-import { Text } from "../../../../design/components/Text";
-import { space } from "../../../../design/tokens";
-import { useThemedStyles, type Colors } from "../../../../design/theme";
-import { useHoverTitle } from "../../../../design/useHoverTitle";
-import { OwnerFace, type Face } from "../Glyphs";
-import { ownerLabel, type OwnerChoice } from "../items";
-import type { FolderItem } from "../model";
-import { faceFor } from "../taskFace";
-import { assigneeOf, ownersOf } from "../taskProps";
-import type { Column } from "../../../../design/components/Table";
+import {
+  space,
+  StatusWords,
+  Text,
+  useHoverTitle,
+  useThemedStyles,
+  type Anchor,
+  type Colors,
+  type Column,
+  type StatusTone,
+} from "@context/sdk/screens";
+import { assigneeOf, ownerLabel, ownersOf, type Face, type FolderItem, type OwnerWords } from "@context/sdk/folder";
+import { faceFor, OwnerFace } from "@context/sdk/folder/parts";
 import { prRefsOf, prUrl, type PrWritten } from "./prState";
 import { sheetPrsOf, withLinePrs } from "./sheetPrs";
 import { isProjectId } from "./projectIds";
@@ -61,7 +62,7 @@ export function RankedTrail({
   /** The row's health words and tone (`healthWordsOf`). */
   health: { tone: StatusTone; words: string };
   faceOf: ((owner: string) => Face) | undefined;
-  owners: OwnerChoice | undefined;
+  owners: OwnerWords | undefined;
 }) {
   const styles = useThemedStyles(makeStyles);
   const owner = ownersOf(item.properties)[0];

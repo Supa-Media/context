@@ -17,7 +17,7 @@ import { canEditActivity, capabilitiesForRole } from "../../capabilities";
 import type { ConsoleData, selectedContext } from "../../types";
 import { ChannelDayView } from "../../communications/ChannelDayView";
 import type { classifyCommsPath } from "../../communications/paths";
-import { Empty } from "./Empty";
+import { Empty, NoStorage } from "./Empty";
 import { LayingOutPage } from "./LayingOutPage";
 import { UnreadableNote } from "./UnreadableNote";
 import { DidntOpenNote, didntOpenOnScreen } from "./DidntOpenNote";
@@ -29,8 +29,8 @@ import { searchHref } from "../../nav";
 import { DocumentPage } from "./DocumentPage";
 import { PhoneTopPage } from "./PhoneTopPage";
 import { NoteLoading } from "./NoteLoading";
-import { useProjectCommentsHost, useProjectLifecycleHost } from "../../files/folderPage/projects/useProjectCommentsHost";
-import { useLeadChartRead } from "../../files/folderPage/projects/useLeadChart";
+import { useProjectCommentsHost, useProjectLifecycleHost } from "../../files/folderPage/appHost/useProjectCommentsHost";
+import { useLeadChartRead } from "../../files/folderPage/appHost/useLeadChartRead";
 import { noteNameEdit } from "./nameEdit";
 import { isMarkdown, opensAsDocument } from "../../files/paths";
 import type { BrowsePaneProps } from "./props";
@@ -98,6 +98,7 @@ export function BrowseDocument({
   noteEncryption,
   notices,
   layingOut,
+  noStorage,
   onNavigate,
   holding = false,
 }: {
@@ -134,6 +135,8 @@ export function BrowseDocument({
   notices: ReactNode;
   /** The folders after "Start fresh": being written, or just written. */
   layingOut: BrowseNoticeState["layingOut"];
+  /** This workspace has nowhere to keep notes, and what connects somewhere. */
+  noStorage: { onConnect?: () => void } | null;
   /** Where the not-found page's Search goes: the search page, for the name's words. */
   onNavigate?: BrowsePaneProps["onNavigate"];
   /**
@@ -428,12 +431,14 @@ export function BrowseDocument({
         first gap and a quarter of a second of the second. `files.opening` is
         the browser's own answer to "the selection has not arrived yet", and it
         clears on a failed read — so a note that genuinely will not open lands
-        back here, under its notice, instead of on a blank page.
+        back here, over the line that says why, instead of on a blank page.
       */
       (pendingNote == null && files.opening === null) || (holding && compact && landing !== null) ? (
         layingOut !== null ? (
           // The folders "Start fresh" promised, being written, where a note would be.
           <LayingOutPage done={layingOut === "done"} shared={current?.kind === "shared"} />
+        ) : noStorage !== null ? (
+          <NoStorage {...noStorage} />
         ) : !compact ? (
           <Empty />
         ) : landing === null && !onNotes ? null : (
@@ -463,6 +468,8 @@ export function BrowseDocument({
         files={files}
         anchor={anchor}
       />
+    ) : selected.kind === "folder" && noStorage !== null ? (
+      <NoStorage {...noStorage} />
     ) : selected.kind === "folder" && atContextRoot ? (
       phoneHome
     ) : selected.kind === "folder" ? (

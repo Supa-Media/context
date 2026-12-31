@@ -49,7 +49,7 @@ import { createGoogleBot } from "./antigravity.js";
 import { isSwitchAsk, validSwitchAsk, switchAct } from "./switch.js";
 import { environmentSignInAct, isEnvironmentSignInAsk, validEnvironmentSignInAsk } from "./environmentSignInAct.js";
 import { isGoogle as isGoogleAsk } from "./antigravity.js";
-import { adminAssistantOf } from "../projects/assistantAdmin.js";
+import { adminAssistantOf } from "../organization/assistantAdmin.js";
 import { helperCounts } from "../../../../packages/shared/src/botRunErrors.cjs";
 import botRunner from "../../../../packages/shared/src/botRunner.cjs";
 import { json } from "../http/responses.js";
@@ -293,7 +293,7 @@ async function operator(ask, store, session, card) {
 
 /**
  * Whether a bot-bound connection of the bot's own person may test and switch how that bot runs, as their Executive
- * assistant holding `admin` on the org chart (`projects/assistantAdmin.js`; Dev2, 2026-12-16). Never its own
+ * assistant holding `admin` on the org chart (`organization/assistantAdmin.js`; Dev2, 2026-12-16). Never its own
  * bot, never a sign-in, disconnect or Google step (those stay the person's), and logged as who acted for whom.
  */
 /**

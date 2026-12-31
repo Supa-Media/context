@@ -270,7 +270,8 @@ describe("an operation with an inverse offers it", () => {
     await act(async () => browser.move(NOTE, "2-areas"));
     await settle();
 
-    expect(browser.toasts).toEqual([]);
+    expect(browser.toasts).toMatchObject([{ icon: "bang" }]);
+    expect(browser.toasts[0]!.undo).toBeUndefined();
     expect(browser.notice).not.toBeNull();
   });
 

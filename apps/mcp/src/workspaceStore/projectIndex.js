@@ -38,7 +38,7 @@
 
 import { PROJECT_PAGE } from "../projects/limits.js";
 import { noteMatches } from "./noteMatches.js";
-import { ProjectLimit } from "./projectWork.js";
+import { ReadLimit } from "./readLimit.js";
 import { propsOf } from "../tree/props.js";
 import { isProjectId, PROJECT_ID_KEY } from "../projects/projectPaths.js";
 import { isWorkspaceObjectKey } from "./api.js";
@@ -59,6 +59,14 @@ export const SWEEP_KEYS = 500;
  * this is cheap; what the build costs is reading the marked notes, which `APPLY_BUDGET` bounds on its own.
  */
 export const BACKFILL_KEYS = 20_000;
+/**
+ * What one look for held ids applies: a small share, since it is charged to the number being handed out, and a number
+ * refused for its cost leaves a project with none.
+ */
+const HELD_KEYS = 200;
+const HELD_READS = 50;
+/** Waiting notes past that share whose kept facts are looked at instead, two rows each. */
+const HELD_WAITING = 2_000;
 /** Failed applies before a key is uncertain. */
 export const MAX_TRIES = 10;
 /** Longest wait between retries. */
@@ -290,7 +298,7 @@ export function projectIndex({ sql, objects, read, filters = [], unread = null, 
         if (apply(key)) reads += 1;
         sql.exec("DELETE FROM ws_project_dirty WHERE key = ?", key);
       } catch (error) {
-        if (error instanceof ProjectLimit) throw error;
+        if (error instanceof ReadLimit) throw error;
         const next = Number(tries) + 1;
         const wait = Math.min(MAX_BACKOFF_MS, 1000 * 2 ** next);
         sql.exec("UPDATE ws_project_dirty SET tries = ?, next_at = ? WHERE key = ?", next, at + wait, key);
@@ -393,6 +401,22 @@ export function projectIndex({ sql, objects, read, filters = [], unread = null, 
     };
   }
 
+  /**
+   * Which of `ids` (in capitals) a note holds, by the index on the id, once the notes saved since its last read are
+   * applied (a small share, no sweep) and, for those still waiting, by their kept facts. A note in the trash counts:
+   * restoring it brings its id back. An index still being built knows only the notes it has reached. The index keeps an
+   * id as written, so it is asked for the ways people type one: ORBIT-2, orbit-2 and Orbit-2.
+   */
+  function heldIds(ids) {
+    schema();
+    const waiting = drain(HELD_READS, HELD_KEYS) ? [] : all(sql.exec(
+      `SELECT json_extract(f.props, '$.properties.id') AS id FROM (SELECT key FROM ws_project_dirty WHERE next_at >= 0 LIMIT ?) d
+      JOIN ws_facts f ON f.key = d.key WHERE f.props IS NOT NULL`, HELD_WAITING));
+    const spelled = ids.flatMap((id) => [id, id.toLowerCase(), id[0] + id.slice(1).toLowerCase()]);
+    const rows = all(sql.exec("SELECT id FROM ws_project_index WHERE id IN (SELECT value FROM json_each(?))", JSON.stringify(spelled)));
+    return new Set([...rows, ...waiting].map((row) => String(row.id).trim().toUpperCase()));
+  }
+
   /** Whether the index holds every note as it is now, once this call's share of the sweep (`keys`) and the marks are applied. */
   function settled(keys) {
     schema();
@@ -438,7 +462,7 @@ export function projectIndex({ sql, objects, read, filters = [], unread = null, 
 
   function liveRows(rows, withKeys) {
     const found = [];
-    if (rows.length > PROJECT_PAGE) throw new ProjectLimit();
+    if (rows.length > PROJECT_PAGE) throw new ReadLimit();
     for (const { key, id, etag, stored, path, at, top_key: storageKey, top_note: noteId } of rows) {
       // Behind its object: a write no mark saw. Not served; marked, so the next read applies it.
       if (etag == null || stored !== etag) {
@@ -482,5 +506,5 @@ export function projectIndex({ sql, objects, read, filters = [], unread = null, 
     if (postings) sql.exec("UPDATE ws_note_build SET cursor = NULL WHERE id = 1");
   }
 
-  return { noted, sheetNoted, holders, selected, settled, liveNote, apply, health, parity, turn, forget };
+  return { noted, sheetNoted, holders, heldIds, selected, settled, liveNote, apply, health, parity, turn, forget };
 }

@@ -162,7 +162,7 @@ export interface CreateWorkspaceController {
   skipInvites: () => void;
 }
 
-export function useCreateWorkspace(): CreateWorkspaceController {
+export function useCreateWorkspace(local = false): CreateWorkspaceController {
   const [step, setStep] = useState<WorkspaceStepKey>("name");
   // Starts at `connected` so the count reads the full six before anything
   // has gone wrong. Only ever narrowed, by an explicit choice on the storage
@@ -201,14 +201,14 @@ export function useCreateWorkspace(): CreateWorkspaceController {
 
   const availabilitySpec = useMemo<RequestForQueries>(() => {
     // The shared frozen object, not a fresh `{}` — see `console/querySpec.ts`.
-    if (!shouldCheckAvailability(slug)) return EMPTY_QUERY_SPEC;
+    if (local || !shouldCheckAvailability(slug)) return EMPTY_QUERY_SPEC;
     return {
       availability: {
         query: api.functions.names.checkNameAvailable,
         args: { name: normalized },
       },
     };
-  }, [slug, normalized]);
+  }, [local, slug, normalized]);
 
   const availabilityResults = useQueries(availabilitySpec);
   const availability = usable<NameAvailability>(availabilityResults.availability);
@@ -218,7 +218,7 @@ export function useCreateWorkspace(): CreateWorkspaceController {
     // Narrowed rather than merely checked: only an `available` status carries a
     // normalized name, and it is the only one that may be claimed. `created`
     // guards the second press — the claim is permanent.
-    if (status.kind !== "available" || creating || created !== null) return;
+    if (local || status.kind !== "available" || creating || created !== null) return;
     const label = displayName.trim();
     if (label.length === 0) return;
     setCreating(true);
@@ -244,7 +244,7 @@ export function useCreateWorkspace(): CreateWorkspaceController {
     } finally {
       setCreating(false);
     }
-  }, [createWorkspaceMutation, created, creating, displayName, status]);
+  }, [createWorkspaceMutation, created, creating, displayName, local, status]);
 
   /* ── Step 2: the bucket ─────────────────────────────────────────────────── */
 
@@ -496,7 +496,7 @@ export function useCreateWorkspace(): CreateWorkspaceController {
     creating,
     createFailure,
     canCreate:
-      canCreateWorkspace({ displayName, nameReady: canClaim(status), creating }) &&
+      !local && canCreateWorkspace({ displayName, nameReady: canClaim(status), creating }) &&
       created === null,
     create,
 

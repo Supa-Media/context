@@ -4,10 +4,25 @@
   "private": true,
   "description": "Projects folder views, workflow and lifecycle diagnosis",
   "type": "module",
+  "scripts": {
+    "test": "node --test tests/*.test.mjs"
+  },
   "main": "./index.js",
   "types": "./index.d.ts",
   "dependencies": {
     "@context/sdk": "workspace:*",
     "@context/shared": "workspace:*"
+  },
+  "peerDependencies": {
+    "react": "19.1.0",
+    "react-native": "0.81.5"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    },
+    "react-native": {
+      "optional": true
+    }
   }
 }

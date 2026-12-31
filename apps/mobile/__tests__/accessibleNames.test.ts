@@ -120,14 +120,15 @@ describe("a sheet cell", () => {
   });
 });
 
-const FEATURES = path.join(__dirname, "..", "features");
+const ROOTS = ["features", "../../packages/projects/screens"].map((root) => path.join(__dirname, "..", root));
 
-/** Every JSX element under `features/`, with its tag and the names of its attributes. */
+/** Every JSX element under `features/` and an app's own screens, with its tag and the names of its attributes. */
 function elements(): { at: string; tag: string; attributes: Map<string, string> }[] {
   const found: { at: string; tag: string; attributes: Map<string, string> }[] = [];
-  for (const file of readdirSync(FEATURES, { recursive: true, encoding: "utf8" })) {
+  const files = ROOTS.flatMap((root) => readdirSync(root, { recursive: true, encoding: "utf8" }).map((file) => ({ file, full: path.join(root, file) })));
+  for (const { file, full } of files) {
     if (!file.endsWith(".tsx")) continue;
-    const text = readFileSync(path.join(FEATURES, file), "utf8");
+    const text = readFileSync(full, "utf8");
     if (!text.includes("<Modal") && !text.includes("accessibilityState")) continue;
     const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
     const visit = (node: ts.Node): void => {

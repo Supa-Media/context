@@ -245,11 +245,9 @@ describe("the console lists the pinned context", () => {
     const tess = await createUser(t, "tess@example.invalid");
     await createWorkspace(t, tess, "tess");
 
-    const listed = await asUser(t, tess).query(
-      api.functions.workspaces.listMyWorkspaces,
-      {},
-    );
-
+    const list = api.functions.workspaces.listMyWorkspaces;
+    const viewer = asUser(t, tess);
+    const listed = await viewer.query(list, {});
     expect(listed.map((w) => w.slug)).toEqual(["tess", PINNED_CONTEXT_SLUG]);
     expect(listed.at(-1)).toMatchObject({
       workspaceId: pinnedId,
@@ -259,6 +257,7 @@ describe("the console lists the pinned context", () => {
     // The flag is what onboarding subtracts. An ordinary row must not carry it,
     // or the `(app)` gate would stop counting real contexts.
     expect(listed[0]!.pinned).toBeUndefined();
+    expect((await viewer.query(list, { connectionChecks: true })).at(-1)).toEqual(listed.at(-1));
   });
 
   test("the pinned workspace is not sorted in by age", async () => {

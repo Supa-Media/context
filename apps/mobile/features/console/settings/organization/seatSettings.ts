@@ -6,7 +6,7 @@
  *
  * - A seat is a position note in `organization/positions/`. Taking one writes its `actor:`; leaving one clears it.
  *   Whoever held it before loses it, and the panel says so before saving.
- * - Assistant powers ride on Acts-for links in the published chart (`apps/mcp/src/projects/assistantPowers.js`):
+ * - Assistant powers ride on Acts-for links in the published chart (`apps/mcp/src/organization/assistantPowers.js`):
  *   a link `from` the assistant's position `to` the person's, with `powers` and `grantedBy`. The panel turns single
  *   powers on and off on links that exist; the person (`to`) grants them.
  * - A bot's pause and how it runs are its card's lines (`paused:`, `runs_on:`, `runtime:`), read by

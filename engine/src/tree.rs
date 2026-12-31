@@ -34,7 +34,7 @@ fn row_node(row: &Row<'_>) -> rusqlite::Result<Node> {
 
 // UNION deduplicates IDs, so even corrupt cycles terminate. A valid chain
 // must reach a root. Reject missing ancestry rather than expose an orphan.
-fn ancestors(db: &Connection, id: &str, role: Role) -> Result<Vec<Node>> {
+pub(super) fn ancestors(db: &Connection, id: &str, role: Role) -> Result<Vec<Node>> {
     let mut stmt = db.prepare_cached(
         "WITH RECURSIVE chain(id,parent) AS (
             SELECT id,parent FROM nodes WHERE id=?1
@@ -64,7 +64,10 @@ fn ancestors(db: &Connection, id: &str, role: Role) -> Result<Vec<Node>> {
 }
 
 pub fn get(db: &Connection, id: &str, role: Role) -> Result<Node> {
-    let mut chain = ancestors(db, id, role)?;
+    with_path(ancestors(db, id, role)?)
+}
+
+pub(super) fn with_path(mut chain: Vec<Node>) -> Result<Node> {
     let path = chain
         .iter()
         .map(|n| n.name.as_str())

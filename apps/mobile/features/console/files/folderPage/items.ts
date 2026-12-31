@@ -68,7 +68,7 @@ export interface OwnerChoice {
 }
 
 /** `value` as `choice` shows it. */
-export function ownerLabel(choice: OwnerChoice | undefined, value: string): string {
+export function ownerLabel(choice: Pick<OwnerChoice, "label"> | undefined, value: string): string {
   return value === "" || choice?.label === undefined ? value : choice.label(value);
 }
 

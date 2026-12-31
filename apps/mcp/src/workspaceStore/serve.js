@@ -27,6 +27,7 @@ import { serveRedMainBoxes } from "./redMainBoxes.js";
 import { membersState, serveMembersCall } from "./serveMembers.js";
 import { projectOperation } from "./projectWork.js";
 import { admitAction } from "./sdkBudget.js";
+import { tellAppsOff } from "./appsOff.js";
 import { FactAskRefused, OBJECT_FACT_ASKS, OBJECT_FACT_ROW_ASKS } from "./facts.js";
 import { ROW_PAGES } from "./manifest.js";
 import { trashAsk } from "./trashList.js";
@@ -260,6 +261,7 @@ function answerFacts(store, fields) {
 
 function readFacts(store, fields) {
   if (!store.facts || store.rows.home() !== HOMES.OBJECT || !OBJECT_FACT_ASKS.has(fields.ask)) return { served: false };
+  if (fields.ask === "appsOff") return tellAppsOff(store, fields);
   const judge = judgeFor(store.rows, fields, store.members ?? null);
   const sees = (path) => judge.sees({ path });
   // A folder is seen as the listing shows it (`folderVisibleAtScope`), over the same rules and the reader's clearance.

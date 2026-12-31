@@ -2,14 +2,12 @@
 // which itself imports that writer.
 import { afterProjectEdit } from "../../../../packages/projects/save.js";
 import { stampProjectIdAfterSave } from "./projectIds.js";
-import { stampPositionNumberAfterSave } from "./positionNumbering.js";
 import { closePlanningAfterAppSave, closePlanningAfterTool } from "./planningClose.js";
 
-export function appSaved(store, session, { path, committed, previous, access, mode, callTool }) {
+export function appSaved(store, session, { path, committed, previous, access, mode, callTool, isOn }) {
   afterProjectEdit({ mode, changed: committed.text !== previous }, {
-    stampId: () => stampProjectIdAfterSave(store, path, committed, previous, access),
-    stampOtherFields: () => stampPositionNumberAfterSave(store, path, committed, previous, { workspaceSlug: session.workspaceSlug }),
-    closePlanning: () => closePlanningAfterAppSave(store, session, path, committed.text, callTool),
+    stampId: () => stampProjectIdAfterSave(store, path, committed, previous, access, isOn),
+    closePlanning: () => closePlanningAfterAppSave(store, session, path, committed.text, callTool, { isOn }),
   });
 }
 

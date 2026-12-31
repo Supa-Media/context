@@ -32,7 +32,7 @@ import { seatOf } from "./positionMail.js";
 import { checksOf, CHECKS_KEPT_MS, lastCheckBy } from "./botCheckLog.js";
 import { HOMES } from "./api.js";
 import { OBLIGATION_LOG_OP, serveObligationLog } from "./obligationLog.js";
-import { ACTING_POWERS, assistantsWithPower } from "../projects/assistantPowers.js";
+import { ACTING_POWERS, assistantsWithPower } from "../organization/assistantPowers.js";
 import { orgChartAsWritten, seatsSeen } from "./orgChart.js";
 import { lastActs, OWN_ACTS } from "./botEvents.js";
 import { asksBetween, noneOwed, orgOwed } from "./orgOwed.js";

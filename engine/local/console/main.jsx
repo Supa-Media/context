@@ -526,7 +526,17 @@ function App() {
       </div>
       {page ? (
         <DevicePage
-          {...{ page, ws, create, access, code, error, desktop, nativeDevice }}
+          {...{
+            page,
+            ws,
+            create,
+            access,
+            code,
+            error,
+            desktop,
+            nativeDevice,
+            request,
+          }}
           close={() => open(null)}
           hide={() => setCode("")}
         />
@@ -542,7 +552,7 @@ function App() {
 }
 createRoot(document.getElementById("root")).render(
   <SafeAreaProvider>
-    <ThemeProvider scheme="light">
+    <ThemeProvider scheme={nativeDevice ? undefined : "light"}>
       <App />
     </ThemeProvider>
   </SafeAreaProvider>,

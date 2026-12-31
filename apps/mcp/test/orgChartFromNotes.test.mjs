@@ -8,7 +8,7 @@ import { WorkspaceStore } from "../src/workspaceStore.js";
 import { workspaceClient } from "../src/workspaceStore/api.js";
 import { orgChart } from "../src/workspaceStore/orgChart.js";
 import { durableSqlite } from "./durableSqlite.mjs";
-import { positionOfNote } from "../src/projects/positionsFromNotes.js";
+import { positionOfNote } from "../src/organization/positionsFromNotes.js";
 
 const workspaceId = "ws_chart";
 

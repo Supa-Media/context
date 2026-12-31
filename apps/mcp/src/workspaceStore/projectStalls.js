@@ -14,6 +14,8 @@
  *     item on the project note and a webhook wake (`tell`), from `context`. An hour on with still no update, the
  *     dead-letter owner of that owner's principal gets the same, once. A save of the note clears both items.
  *   - **Launch.** A step due before this watch first ran never alerts, as today's open asks are tagged legacy.
+ *   - **Off.** While Projects is off here (`appsOff.js`) nothing is read or sent; who holds a project is still answered.
+ *     Turned back on, a step that fell due before then never alerts, as at launch; one already alerted still escalates.
  *   - **Privacy.** Nothing crosses principals: the escalation goes only to the owner's own principal's dead-letter
  *     owner, and each recipient is told only where its principal may already open the note (`sees`).
  *
@@ -24,6 +26,7 @@ import botFolders from "../../../../packages/shared/src/botFolders.cjs";
 import { deadLetterOwnerOf, delegateOfPrincipal, principalOf } from "./principals.js";
 import { PROJECT_SAVES, PROJECT_ZONE, isResting, ownerWords, parseDue, projectSteps, stalledStep } from "./projectSteps.js";
 import { actingHolder, assigneeOf, holderOf, isFinished, isPutOff, lookAgainLater, ownedProjects, partIn } from "./ownedProjects.js";
+import { appsOff } from "./appsOff.js";
 import { roomNow } from "./projectRoom.js";
 import { projectRowsCheck } from "./projectRowsCheck.js";
 import areaBots from "../../../../packages/shared/src/areaBots.cjs";
@@ -71,6 +74,7 @@ export function projectStallWatch(sql, { rows, objects, facts, bots, inbox, sees
   // wakes nobody for what was late before it.
   if (meta0 === null) sql.exec("INSERT INTO ws_project_meta (k, v) VALUES ('since', ?)", String(now()));
   const since = Number(meta0 ?? all(sql.exec("SELECT v FROM ws_project_meta WHERE k = 'since'"))[0]?.v ?? 0);
+  const apps = appsOff(sql, { now });
   const meta = (key) => all(sql.exec("SELECT v FROM ws_project_meta WHERE k = ?", key))[0]?.v ?? null;
   const setMeta = (key, value) => sql.exec("INSERT INTO ws_project_meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v", key, String(value));
   const pending = new Set();
@@ -228,6 +232,10 @@ export function projectStallWatch(sql, { rows, objects, facts, bots, inbox, sees
 
   /** Every project read, alerted and escalated as due; answers the next time anything here falls due. */
   function scan(at) {
+    if (!apps.isOn("projects")) return null;
+    const back = Math.max(since, apps.onSince("projects"));
+    // full-scan-ok: stall rows are dropped a month after their step, so there are few.
+    const alerted = new Set(all(sql.exec("SELECT path FROM ws_project_stalls WHERE cleared_at IS NULL AND dead_at IS NULL")).map((each) => each.path));
     const root = projectsRoot();
     setMeta("scanned", at);
     setMeta("stale", "0");
@@ -248,7 +256,7 @@ export function projectStallWatch(sql, { rows, objects, facts, bots, inbox, sees
       if (text === null) continue;
       const steps = projectSteps(text);
       if (steps.length === 0) continue;
-      const updated = Math.max(lastUpdate(row, props), since);
+      const updated = Math.max(lastUpdate(row, props), alerted.has(row.path) ? since : back);
       const step = stalledStep(steps, updated, at);
       if (step === null) {
         for (const each of steps) if (each.due > updated) soonest(each.due);
@@ -330,15 +338,17 @@ export function projectStallWatch(sql, { rows, objects, facts, bots, inbox, sees
       if (paths !== null && !paths.some((path) => typeof path === "string" && path.startsWith(`${root}/`))) return;
       setMeta("stale", "1");
     },
-    /** When the alarm should next run for stalls, or null when this workspace has no projects folder. */
+    /** When the alarm should next run for stalls, or null when Projects is off or there is no projects folder. */
     wake() {
-      if (projectsRoot() === null) return null;
+      if (!apps.isOn("projects") || projectsRoot() === null) return null;
       if (meta("stale") === "1") return now();
       const rescan = Number(meta("scanned") ?? 0) + RESCAN_MS;
       const next = meta("next");
       return next === null ? rescan : Math.min(Number(next), rescan);
     },
     drain,
+    /** Projects was turned on or off here: nothing else may be due, so the alarm is set again from `wake`. */
+    switched: () => arm(),
     /**
      * The unfinished projects `bot` (its mail name) owns or builds, in notes `sees` lets the reader open, for its
      * check-in (`ownedProjects.js`): `[{path, status, priority, role, due, step}]`.

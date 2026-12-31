@@ -62,6 +62,7 @@ import { ownedConfirmedEmailsOf } from "../signInEmails";
 import { getMembership } from "../workspaceAuth";
 import { isReservedReviewer } from "../reviewerAccount";
 import { located, nodeAt } from "../nodes/paths";
+import { copyStale } from "../nodes/treeCopyStop";
 
 /**
  * The most grant rows one lookup reads, across both indexes.
@@ -254,6 +255,10 @@ export async function authorizeGrant(
   ctx: QueryCtx,
   args: { userId: Id<"users">; workspaceId: Id<"workspaces">; noteId?: string; path?: string },
 ): Promise<GrantedNode | null> {
+  // A stopped (or marked stale) copy cannot name grantees, grant rules or nodes for an outsider (SUPA-93). The
+  // granted-read action asks the object instead (`../grants/fromObject.ts` `resolveGrant`); query and mutation
+  // callers that cannot ask it (`noteLinks.ts` `target`, `reports/target.ts`) fail closed here on purpose.
+  if (await copyStale(ctx, args.workspaceId)) return null;
   const view = await guestViewOf(ctx, args.userId, args.workspaceId);
   if (view === null) return null;
   const node = await liveNodeFor(ctx, args.workspaceId, { noteId: args.noteId, path: args.path });
@@ -275,6 +280,7 @@ export async function visibleGrantedPaths(
   ctx: QueryCtx,
   args: { userId: Id<"users">; workspaceId: Id<"workspaces">; paths: readonly string[] },
 ): Promise<string[]> {
+  if (await copyStale(ctx, args.workspaceId)) return [];
   const view = await guestViewOf(ctx, args.userId, args.workspaceId);
   if (view === null) return [];
   return args.paths.filter((path) => guestCanSee(view, path));
@@ -287,7 +293,9 @@ export async function visibleGrantedPaths(
  * Candidates come from `by_grantee_user` and from `by_grantee_email`, once per
  * address `ownedConfirmedEmailsOf` gives this account. Each candidate is kept
  * only if its workspace's live rows still name this caller on that row and the
- * node is live and open to them (`guestCanSee`).
+ * node is live and open to them (`guestCanSee`). For a workspace on its object
+ * the candidate list is narrowed by the object (`sharedWithMeNow.ts`); a caller
+ * that does not ask the object must refuse a stopped copy (`copyStale`) itself.
  */
 export async function outsiderGrantsFor(ctx: QueryCtx, userId: Id<"users">): Promise<OutsiderGrant[]> {
   const emails = await ownedConfirmedEmailsOf(ctx, userId);

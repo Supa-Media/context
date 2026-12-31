@@ -56,6 +56,22 @@ const binding = catalog.folder("team")
 
 `catalog.settings` supplies the existing Plugins screen. An app with actions also declares `ui.tools.description` and `ui.tools.offMeans`. The SDK generates a separate tools switch using the declared MCP names. The [Projects presentation](../projects/presentation.js) supplies these declarations to both the full manifest and the console, keeping query code outside web startup.
 
+### Draw a screen
+
+Import controls, colours and spacing from `@context/sdk/screens`. An app's screen imports nothing from the host.
+
+```tsx
+import { ListGroup, ListRow, space, useThemedStyles } from "@context/sdk/screens"
+```
+
+The [contract](screens/index.d.ts) lists what is there. The host supplies the code by pointing its bundler at its own controls, so this path works in a screen and throws in plain Node. The console's list is [sdkHost.js](../../apps/mobile/sdkHost.js). Before adding a control, check that a second app needs it too.
+
+### Draw a folder
+
+An app with a job in a folder answers a [contract](folder/app.d.ts) in three parts, and the host calls it instead of importing its files: `FolderAppReads` for the host's own reads, `FolderAppItems` for what other pages say of its items, and `FolderAppViews` for the folder's page. The host draws the page, makes the page's writes and passes what the app may use. The one save an app makes itself is a row's sheet, as the reader, through the `SheetHost` it is lent. The org chart and the people on it are optional, and the page must work without them.
+
+The app reads the page's notes from `@context/sdk/folder` and takes the page's own rows and faces from `@context/sdk/folder/parts`. The host supplies both, as it does the controls. Keep code that only reads clear of `parts`, so reading a folder never loads a screen.
+
 ### Upgrade an installation
 
 `installationRecord(app, saved)` from `@context/sdk/installation.js` validates a saved record and returns the current record. A new install starts on the current schema. To add declared surfaces to an older installation, increment `schemaVersion` and declare the binding step. Projects uses this upgrade.
@@ -64,7 +80,21 @@ const binding = catalog.folder("team")
 migrations: [{ from: 1, to: 2, bind: ["folder", "controller"] }]
 ```
 
-A workspace that skipped releases follows each consecutive step, up to 16. Missing steps, unknown fields, incompatible indexes, changed bindings and newer releases or schemas block reinstallation. The only migration operation adds declared view bindings. It cannot read or rewrite notes, change permissions or execute code. Reading compatibility leaves settings untouched. Re-enabling commits the complete record and switch together using the host's conditional settings write where available. Removing an app retains its record and separate tools preference.
+A workspace that skipped releases follows each consecutive step, up to 16. Missing steps, unknown fields, index changes no step declares, changed bindings and newer releases or schemas block reinstallation, with the reason. The saved record stays as it was. A step can add declared view bindings and change index versions. It cannot read or rewrite notes, change permissions or execute code. Reading compatibility leaves settings untouched. Re-enabling commits the complete record and switch together using the host's conditional settings write where available. Removing an app retains its record and separate tools preference.
+
+To add, change or retire an index, raise its version in `indexes`, increment `schemaVersion` and declare the change in the same step. `from: null` adds the index and `to: null` retires it.
+
+```js
+migrations: [
+  { from: 1, to: 2, bind: ["folder", "controller"] },
+  { from: 2, to: 3, indexes: [
+    { id: "stalled", from: null, to: 1 },
+    { id: "list", from: 1, to: 2 },
+  ] },
+]
+```
+
+`defineApp` refuses changes that do not chain to the declared versions. Then add the new record to the end of `scripts/sdk-app-releases.json`. A test upgrades every record in that list, so a release that forgets a step fails before it switches the app off for anyone. An install that was left on keeps working without a settings write. The new record is saved the next time someone turns the app on. No upgrade rewrites a note. A folder index is only a projection and has no rows to rebuild. A workspace index rebuilds its rows from cached facts, in the batches described under [workspace indexes](#workspace-indexes-and-installed-apps), and only when the set of `where` rules across the bundled apps changes. That rebuilds the rows of every property index, so each withholds its answer until it is done.
 
 ## Record audio
 
@@ -275,7 +305,7 @@ const rows = await queryProjects(input => queryNotes.call(send, input), "project
 const list = await queryProjects(input => queryNotes.call(send, input), "projects", "list")
 ```
 
-Projects owns directory reads, lifecycle diagnosis and workflow rules. The older SDK imports remain available for compatibility. Use `"list"` for the main directory. It selects display fields without requesting lifecycle diagnosis. The console separately reads folder status definitions and the workspace project index for lifecycle sheets, alternate front notes and projects elsewhere. Offline devices can use their mirror.
+Projects owns directory reads, lifecycle diagnosis and workflow rules. The SDK exports none of them, so it builds without Projects. Use `"list"` for the main directory. It selects display fields without requesting lifecycle diagnosis. The console separately reads folder status definitions and the workspace project index for lifecycle sheets, alternate front notes and projects elsewhere. Offline devices can use their mirror.
 
 The default controller view uses the existing folder query with `diagnose: true` to request a read-only assessment of each visible lifecycle. It preserves each row’s `noteId`, path, selected properties and optional `diagnosis`. The caller checks project IDs against the workspace’s current and previous labels. No action runs when the directory opens.
 

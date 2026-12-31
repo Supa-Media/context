@@ -9,7 +9,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import worker from "./index";
 import { previewFor, renderPreviewHtml } from "./preview";
-import { HOME_STRUCTURED_DATA, HOME_STRUCTURED_DATA_SCRIPT } from "./preview/meta";
+import { HOME_DESCRIPTION, HOME_STRUCTURED_DATA, HOME_STRUCTURED_DATA_SCRIPT } from "./preview/meta";
 import {
   HOME_SITE_ELEMENT_ID,
   fetchHomeSnapshot,
@@ -139,8 +139,9 @@ describe("the homepage's HTML", () => {
       "SoftwareApplication",
       "FAQPage",
     ]);
-    // Do not add a description that is absent from the visible homepage.
-    expect(data["@graph"][2]).not.toHaveProperty("description");
+    expect(data["@graph"][1]).toMatchObject({ name: "Supa Media LLC", sameAs: ["https://github.com/Supa-Media"] });
+    // The app's description is the page's own, never a third wording.
+    expect(data["@graph"][2]).toMatchObject({ description: HOME_DESCRIPTION, operatingSystem: "Web, iOS, macOS" });
     expect(data["@graph"][2]!.offers).toMatchObject({ "@type": "Offer", price: "0" });
     // It cannot close its own element.
     expect(HOME_STRUCTURED_DATA).not.toContain("<");

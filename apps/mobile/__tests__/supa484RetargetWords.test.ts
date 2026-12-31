@@ -305,9 +305,10 @@ describe("SUPA-484: the person switches notes before the retarget", () => {
 
     // No words of the first note are written into the other note.
     expect(files.get(OTHER)).toBe("# other\n");
-    // The words are kept under the next name, or the person is told they were not saved (never silently dropped).
+    // The words are never silently dropped: the next name or the device copy keeps them, or the person is told.
     const kept = files.get(NEXT) === `# \n\nFirst\n`;
-    expect(kept || browser.notice !== null).toBe(true);
+    const onDevice = Object.keys(window.localStorage).some((key) => (window.localStorage.getItem(key) ?? "").includes("First"));
+    expect(kept || onDevice || browser.notice !== null).toBe(true);
   });
 });
 

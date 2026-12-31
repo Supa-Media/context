@@ -9,9 +9,8 @@
  */
 
 import { useEffect, useRef, useState } from "react";
-import type { FolderListSource, ListNote } from "../../listBlock/model";
-import { cachedBody, readBehindIndex, rememberedElsewhere } from "../pageCache";
-import { stopsProjectRead } from "./projectIndexFailure";
+import { cachedBody, rememberedElsewhere, stopsRead, type FolderListSource, type ListNote } from "@context/sdk/folder";
+import { readBehindIndex } from "./readBehindIndex";
 import { clearIndexed, forgetIndexed, ownSheetOf, readingIndexed, rememberIndexed } from "./indexedLifecycles";
 
 /** The least time between two reads. */
@@ -60,7 +59,7 @@ export function useOutsideProjectsState(
         found = await load();
       } catch (error) {
         if (!live) return;
-        if (stopsProjectRead(error)) {
+        if (stopsRead(error)) {
           used = false;
           if (source) clearIndexed(source, true);
           rememberedElsewhere();

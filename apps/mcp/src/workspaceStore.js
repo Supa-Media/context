@@ -24,7 +24,7 @@
 import { bootstrapDocs } from "./workspaceStore/bootstrapDocs.js";
 import { runnerBound } from "./botRunner/runnerClient.js";
 import { unifiedInbox } from "./botRunner/unified.js";
-import { orgCoreOn } from "./projects/orgCore.js";
+import { orgCoreOn } from "./organization/orgCore.js";
 import { orgRouting } from "./workspaceStore/positionMail.js";
 import botRunner from "../../../packages/shared/src/botRunner.cjs";
 import { texFirst, viaRunner } from "./botRunner/deliver.js";
@@ -36,6 +36,7 @@ import { treeFilesCache } from "./workspaceStore/treeFilesCache.js";
 import { workspaceMachines } from "./workspaceStore/machines.js";
 import { noteSavers, watchMovedCards } from "./workspaceStore/noteSavers.js";
 import { machineSockets } from "./workspaceStore/machineSockets.js";
+import { DEVICE_PATH, deviceRelay } from "./workspaceStore/deviceRelay.js";
 import { MAC_OBJECT_PATH, macSockets } from "./workspaceStore/macSockets.js";
 import { workspaceMarks } from "./workspaceStore/marks.js";
 import { workspaceOpens } from "./workspaceStore/opens.js";
@@ -745,6 +746,7 @@ export class WorkspaceStore {
     });
     this.store.machineSockets = this.machines;
     this.store.serverWatch = serverWatchHere(this.store);
+    this.devices = deviceRelay(this.state, this.store, (people) => createControlPlane(this.env).profilesFor(people));
     this.store.macSockets = this.macs = macSockets(this.state, sql);
     // Load the gate when a computer run starts. It reads the card as the bot’s person.
     const computerGate = () => import("./botRunner/machineRunGate.js");
@@ -817,6 +819,7 @@ export class WorkspaceStore {
     // The red-main mail's object is the same (`redMainIndex.js`).
     if (isTokenIndexCall(opOf(request)) || isRedMainCall(opOf(request))) return await serveWorkspaceStore({ sql: this.sql() }, request);
     const store = this.ready();
+    if (new URL(request.url).pathname === DEVICE_PATH) return await this.devices.fetch(request);
     // A computer bot's status, stop and wake, for the app's route (`botRunner/machineRun.js` `serve`).
     if (opOf(request) === BOT_COMPUTER_OP) {
       const fields = await request.json().catch(() => null);
@@ -967,6 +970,7 @@ export class WorkspaceStore {
     if (this.tex().owns(ws)) return (countObjectCall(this.env, id, "frame.tex", "socket"), this.tex().message(ws, raw));
     if (this.access.owns(ws)) return (countObjectCall(this.env, id, "frame.access", "socket"), await this.access.message(ws, raw));
     if (this.machines.owns(ws)) return (countObjectCall(this.env, id, "frame.machine", "socket"), await this.machines.message(ws, raw));
+    if (this.devices.owns(ws)) return this.devices.message(ws, raw);
     if (this.macs.owns(ws)) return (countObjectCall(this.env, id, "frame.mac", "socket"), this.macs.message(ws, raw));
     if (this.mailLive.owns(ws)) return (countObjectCall(this.env, id, "frame.mail", "socket"), await this.mailLive.message(ws, raw));
     countObjectCall(this.env, id, "frame.tree", "socket");
@@ -978,18 +982,13 @@ export class WorkspaceStore {
     if (this.tex().owns(ws)) return closeQuietly(ws);
     if (this.access.owns(ws)) return this.access.closed(ws);
     if (this.machines.owns(ws)) return await this.machines.closed(ws);
+    if (this.devices.owns(ws)) return this.devices.closed(ws);
     if (this.macs.owns(ws)) return this.macs.closed(ws);
     if (this.mailLive.owns(ws)) return this.mailLive.closed(ws);
     this.tree.closed(ws);
   }
 
   async webSocketError(ws) {
-    this.ready();
-    if (this.tex().owns(ws)) return closeQuietly(ws);
-    if (this.access.owns(ws)) return this.access.closed(ws);
-    if (this.machines.owns(ws)) return await this.machines.closed(ws);
-    if (this.macs.owns(ws)) return this.macs.closed(ws);
-    if (this.mailLive.owns(ws)) return this.mailLive.closed(ws);
-    this.tree.closed(ws);
+    return await this.webSocketClose(ws);
   }
 }

@@ -14,7 +14,7 @@ import {
   projectThreads,
   withNewProjectComment,
   withProjectEvent,
-} from "../features/console/files/folderPage/projects/projectComments";
+} from "../features/console/files/folderPage/panel/commentThreads";
 import { personName } from "../features/console/mailPage/commentInbox";
 import { askLine } from "../features/console/files/comments/askState";
 

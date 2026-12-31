@@ -477,6 +477,28 @@ export async function openEnvironmentAntigravity(store, environment, model, { bo
 }
 
 /**
+ * One environment login slot's live state, for a test probe: `{account, connectedAt, version, resting,
+ * restingUntil, models}` or null when it is absent, disconnected or tombstoned. Never returns a secret or token.
+ */
+export async function environmentLoginState(store, environment, harness, account) {
+  const user = userOf(store);
+  if (user === null || !validName(environment) || !harnessOk(harness) || !validAccount(account)) return null;
+  const entries = await entriesOf(store, environment, harness);
+  const entry = entries.find((each) => accountOfEntry(each) === account) ?? null;
+  if (!live(entry)) return null;
+  const info = entry.meta.runnerEnvironment ?? {};
+  return {
+    account,
+    // Only an explicit connect time names the login; a legacy entry's updatedAt moves when the account rests.
+    connectedAt: Number.isFinite(info.connectedAt) ? info.connectedAt : null,
+    version: typeof info.version === "string" ? info.version : null,
+    resting: restingAt(entry),
+    restingUntil: restingAt(entry) && Number.isFinite(info.restingUntil) ? info.restingUntil : null,
+    ...(harness === "antigravity" && Array.isArray(info.models) ? { models: info.models } : {}),
+  };
+}
+
+/**
  * Whether the bot has a sign-in of its own for `harness`, whether or not it opens: a bot's own Claude credential
  * entry, its ChatGPT connection while it is not disconnected, or any live Antigravity account of its own. Throws when
  * the vault can't be read, and the gate reads a throw as "it has one", so a vault it could not list never lets an
