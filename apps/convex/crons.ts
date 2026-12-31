@@ -436,14 +436,15 @@ crons.interval(
  */
 /*
  * No "re-probe unprobed storage capabilities" job: the hourly capability
- * scan was retired on 2026-12-31. Every production writer now records all
- * four capability fields (`applyBinding` through `initialCapabilities()`, and
- * `recordVerification` from every probe), and the sweep had already repaired
- * the `connected` rows that predated the fields. The internal mutation
- * `sweepUnprobedCapabilities` stays registered, unscheduled, for a manual
- * backfill when a capability field is added or a row is found unprobed;
- * `__tests__/capabilityBackfill.test.ts` fails if anything schedules it
- * again.
+ * scan was retired on 2026-12-31. Every production writer records all four
+ * capability fields: `applyBinding` inserts `initialCapabilities()`,
+ * `recordVerification` writes the full object from every probe, and
+ * `migrationFinish` patches all four from the cutover probe. The sweep
+ * targeted `connected` rows missing a field; no production rows were read to
+ * confirm none remain, and any residual row stays fail-closed until the
+ * internal mutation `sweepUnprobedCapabilities` is run by hand as the manual
+ * backfill. `__tests__/capabilityBackfill.test.ts` fails if anything
+ * schedules it again.
  *
  * No "sync due Google accounts" job: mail, calendar and chat are read from
  * Google when asked and never copied into notes (owner, 2026-10-21;

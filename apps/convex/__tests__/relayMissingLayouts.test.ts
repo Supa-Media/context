@@ -106,6 +106,7 @@ describe("healing a workspace that never got its folders", () => {
     await t.mutation(internal.functions.storage.recordVerification, {
       workspaceId,
       ok: true,
+      capabilities: { conditionalWrite: true, conditionalCreate: false, conditionalDelete: false, serverSideCopy: false },
       scaffolded: false,
       scaffoldReason: "existing-context",
     });
@@ -167,6 +168,7 @@ describe("targeted layout recovery and its daily backstop", () => {
     const workspaceId = await newAccount(t, "custom", "custom");
     await t.mutation(internal.functions.storage.recordVerification, {
       workspaceId, ok: true, scaffoldReason: "empty",
+      capabilities: { conditionalWrite: true, conditionalCreate: false, conditionalDelete: false, serverSideCopy: false },
     });
     const scheduled = await t.run(ctx => ctx.db.system.query("_scheduled_functions").collect());
     expect(scheduled.filter(job => job.name.includes("relayMissingLayouts"))).toEqual([]);
@@ -178,6 +180,7 @@ describe("targeted layout recovery and its daily backstop", () => {
     await newAccount(t, "unrelated");
     await t.mutation(internal.functions.storage.recordVerification, {
       workspaceId, ok: true, scaffoldReason: "empty",
+      capabilities: { conditionalWrite: true, conditionalCreate: false, conditionalDelete: false, serverSideCopy: false },
     });
     // An unchanged verification after the repair delay must not arm a loop.
     await t.run(async ctx => {
@@ -187,6 +190,7 @@ describe("targeted layout recovery and its daily backstop", () => {
     });
     await t.mutation(internal.functions.storage.recordVerification, {
       workspaceId, ok: true, scaffoldReason: "empty",
+      capabilities: { conditionalWrite: true, conditionalCreate: false, conditionalDelete: false, serverSideCopy: false },
     });
     const scheduled = await t.run(ctx => ctx.db.system.query("_scheduled_functions").collect());
     const jobs = scheduled.filter(job => job.name.includes("relayMissingLayouts"));

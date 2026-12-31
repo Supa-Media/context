@@ -119,13 +119,13 @@ export const storageTables = {
      * fail closed (`store/factory.js`), so an absent field disables the
      * feature it describes: bindings verified before 2026-09-12 carried no
      * `conditionalDelete` and every move on them refused, on R2 included,
-     * until the hourly capability sweep re-probed them. The hourly scan was
-     * retired on 2026-12-31 because every writer now records all four fields
-     * (`initialCapabilities()` on bind, and every probe through
-     * `recordVerification`); `sweepUnprobedCapabilities` stays as an
-     * unscheduled manual backfill. Adding a capability here is therefore
-     * adding a backfill: add the field to that mutation's predicate and run
-     * it by hand.
+     * until the hourly capability sweep re-probed them. That hourly scan was
+     * retired on 2026-12-31; every production writer now records all four
+     * fields (`initialCapabilities()` on bind, every probe through
+     * `recordVerification`, and the cutover patch in `migrationFinish`).
+     * `sweepUnprobedCapabilities` stays as an unscheduled manual backfill.
+     * Adding a capability here is therefore adding a backfill: add the field
+     * to that mutation's predicate and run it by hand.
      */
     capabilities: v.object({
       conditionalWrite: v.boolean(),

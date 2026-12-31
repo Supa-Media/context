@@ -210,15 +210,17 @@ credential is already open: bounded, `connected` rows only, carrying no
 the customer did not ask for still belongs in the trail of a bucket they own.
 
 **The hourly scan ran until 2026-12-31, then was retired.** It ran hourly in
-production from the day the fields were added and repaired every `connected`
-row that predated them. Every production writer now records all four fields:
-`applyBinding` is the only insert and writes `initialCapabilities()`, and
-`recordVerification` writes the full object from every probe, so no current
-code path creates a `connected` row with a missing field. The indexless scan
-therefore spent a Convex timer reading `storageBindings` in full for nothing,
-and the schedule was removed. `sweepUnprobedCapabilities` remains registered,
-unscheduled, for a manual backfill. No production rows were read to retire the
-timer.
+production from the day the fields were added and targeted every `connected`
+row missing a capability field; the rows it reached were repaired, and no
+production rows were read to confirm none remain. Every production writer
+records all four fields: `applyBinding` is the only insert and writes
+`initialCapabilities()`, `recordVerification` writes the full object from
+every probe, and `migrationFinish` patches all four from the cutover probe.
+No current code path creates a `connected` row with a missing field; a
+residual row stays fail-closed until the manual backfill is run. The
+indexless scan spent a Convex timer reading `storageBindings` in full for
+nothing, and the schedule was removed. `sweepUnprobedCapabilities` remains
+registered, unscheduled, for a manual backfill.
 
 **Adding a capability is adding a backfill, and the predicate is what makes it
 explicit.** The mutation matches on *any* known capability field being absent,
@@ -240,7 +242,7 @@ honest backend as much as the lying one.
 **What a simplification costs.** Letting the gateway treat absent as "probably
 fine" trades a refusal anybody can see for a lost write nobody can, which is
 the trade this whole file exists to refuse. Dropping the repair entirely
-leaves the repair to a button pressed by owners who cannot know they need it.
+would leave any unprobed row permanently fail-closed.
 Narrowing its predicate to the fields that are missing today guarantees the
 next capability is found by a customer again. Restoring a stub that ignores
 write preconditions makes every capability test vacuous in the direction that

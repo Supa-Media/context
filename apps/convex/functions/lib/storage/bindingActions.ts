@@ -230,13 +230,15 @@ export async function reverifyStorageHandler(
  * ## Why the hourly scan was retired on 2026-12-31
  *
  * The sweep ran hourly in production from the day the fields were added until
- * 2026-12-31, and repaired every `connected` row that predated them. Every
- * production writer now records all four fields: `applyBinding` is the only
- * insert and writes `initialCapabilities()`, and `recordVerification` writes
- * the full object from every probe. So no current code path creates a
- * `connected` row with a missing field, and the hourly indexless scan spent a
- * Convex timer reading `storageBindings` in full for nothing. No production
- * rows were read to retire it.
+ * 2026-12-31. It targeted every `connected` row missing a capability field,
+ * and the rows it reached were repaired; no production rows were read to
+ * confirm none remain. Every production writer records all four fields:
+ * `applyBinding` is the only insert and writes `initialCapabilities()`,
+ * `recordVerification` writes the full object from every probe, and
+ * `migrationFinish` patches all four from the cutover probe. So no current
+ * code path creates a `connected` row with a missing field; a residual row
+ * stays fail-closed until this manual backfill runs, and the hourly indexless
+ * scan spent a Convex timer reading `storageBindings` in full for nothing.
  *
  * ## When to call it
  *
