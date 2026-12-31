@@ -26,7 +26,7 @@ import { FakeTex } from "./AgentMailFixture";
 import { OrgAppFixture } from "./OrgAppFixture";
 import { ProjectsFixture } from "./projects/ProjectsFixture";
 import { densityFor } from "../app/frame";
-import { FloatingRecordingPill } from "../meetings/components/RecordingPill";
+import { FloatingRecordingPill } from "../meetings/host/RecordingPill";
 import { MeetingsListScreen } from "../meetings/MeetingsListScreen";
 import { MeetingPage } from "../meetings/page/MeetingPage";
 import { meetingRows, recordingFrom, useMadeUpRecording } from "./meetingPageFixture";
