@@ -87,6 +87,8 @@ test("This computer uses the shared identity, and retries hosting without claimi
   expect(container.textContent).toContain("Context Cloud");
   expect(container.textContent).toContain("This computer");
   expect((find("workspace-location-cloud") as HTMLInputElement).checked).toBe(true);
+  expect(find("workspace-location-mac")!.getAttribute("aria-label")).toBe("This computer, experimental");
+  expect(find("workspace-location-cloud")!.getAttribute("aria-label")).toBe("Context Cloud");
   await press("workspace-location-mac");
   expect(container.textContent).toContain("You can move it later, either way, in Settings, Hosting.");
   await press("workspace-location-continue");

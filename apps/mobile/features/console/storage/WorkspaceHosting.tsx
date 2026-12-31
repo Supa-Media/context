@@ -6,6 +6,7 @@ import type { Id } from "@context/convex/_generated/dataModel";
 import { SettingsGroup, SettingsRow, RowButton } from "../settings/rows/SettingsRow";
 import { useManagedOffer } from "../../onboarding/useManagedOffer";
 import { ManagedConfirm } from "../../onboarding/steps/ManagedConfirm";
+import { EXPERIMENTAL } from "./hosting/experimental";
 import { canHostLocally, useLocalHosting } from "./useLocalHosting";
 import { useHostingConnection } from "./useHostingConnection";
 
@@ -22,7 +23,7 @@ export function WorkspaceHosting({ workspaceId, contextName, owner }: Props) {
   return (
     <SettingsGroup title={`Where ${contextName} will live`}>
       <Cloud workspaceId={workspaceId} contextName={contextName} />
-      <SettingsRow icon="device" title="A computer" wrap value="To keep it on a computer, open this page in the Context app there." />
+      <SettingsRow icon="device" title="A computer" tag={EXPERIMENTAL} wrap value="To keep it on a computer, open this page in the Context app there." />
     </SettingsGroup>
   );
 }

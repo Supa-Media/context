@@ -85,6 +85,15 @@ test("a workspace in the cloud says so, keeps its storage rows and offers this c
   expect(calls.plan).toHaveBeenCalledWith("mac");
 });
 
+const tagged = (id: string) => container.querySelector(`[data-testid="${id}"]`)?.textContent?.includes("Experimental") ?? false;
+
+test("keeping a workspace on a computer is marked experimental, and the cloud isn't", () => {
+  show();
+  expect([tagged("hosting-lives"), tagged("hosting-move")]).toEqual([false, true]);
+  show({ local: true, here: true });
+  expect([tagged("hosting-lives"), tagged("hosting-move")]).toEqual([true, false]);
+});
+
 test("what can't be moved from here says what to do, with no button", () => {
   expect(show({ mac: false })).toContain("Open the Context app on your computer, then come back to this page there.");
   expect(container.querySelector('[data-testid="hosting-move-here"]')).toBeNull();
@@ -228,7 +237,7 @@ const SERVER: KnownServer = { id: "mch_1", name: "studio-server", workspaceId: "
 
 test("a server is offered in a browser, and only one that is on can be picked", () => {
   const text = show({ mac: false, servers: [SERVER, { ...SERVER, id: "mch_2", name: "old-box", online: false }] });
-  expect(text).toContain("studio-serverWorks while it’s on and online.");
+  expect(text).toContain("studio-serverExperimentalWorks while it’s on and online.");
   expect(text).toContain("Offline. Turn it on");
   expect(container.querySelector('[data-testid="hosting-move-here-mch_2"]')).toBeNull();
   press("hosting-move-here-mch_1");
