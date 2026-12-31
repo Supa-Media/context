@@ -215,6 +215,11 @@ export const oauthTables = {
          */
         ownTagToken: v.optional(v.string()),
         /**
+         * The hashed tokens of the newest turns the grant's own person started with a text (`lib/groupTexter.ts`): what a
+         * finished turn is told apart by from a job's report or a check-in on the same grant. Counting only, never access.
+         */
+        textTokens: v.optional(v.array(v.string())),
+        /**
          * Who was in the chat on that newest own tag, as keyed hashes of their numbers (`lib/groupHoldPeople.ts`): what an
          * answer held on that tag is recorded with (`functions/groupHolds.ts`), never a number a caller names.
          */
