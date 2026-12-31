@@ -7,9 +7,9 @@ import { ACCESS_A, ACCESS_B, bodyOf, twoConnectedTenants } from "./fixtures.help
 const approval = "ad".repeat(32);
 const serverId = "a393b270-2015-41b4-86a8-28d8ced6ca54";
 
-async function setup() {
+async function setup(displayName = "Example") {
   const { t, alice, bob, aliceWs } = await twoConnectedTenants();
-  const workspaceId = await createWorkspace(t, alice, "local-example", { kind: "shared", displayName: "Example" });
+  const workspaceId = await createWorkspace(t, alice, "local-example", { kind: "shared", displayName });
   const owner = asUser(t, alice);
   const { accessToken } = await owner.action(api.functions.agentGrant.mintConsoleGrant, { workspaceId: aliceWs });
   const ask = async (body: Record<string, unknown>) =>
@@ -19,6 +19,13 @@ async function setup() {
   const session = async () => (await bodyOf(await gatewayPost(t, "/gateway/session", { accessToken: ACCESS_A }))).session;
   return { t, workspaceId, alice, bob, aliceWs, owner, approve, link, session, accessToken };
 }
+
+test("a display name with a tab produces usable Mac metadata on activation and retry", async () => {
+  const { approve, link } = await setup("Local\tExample");
+  for (const request of [approve, link, approve, link]) {
+    expect(await request()).toMatchObject({ ok: true, name: "Local Example" });
+  }
+});
 
 test("one console approval pairs the existing workspace, never creating a cloud binding or exposing the device", async () => {
   const { t, workspaceId, owner, approve, link, session } = await setup();

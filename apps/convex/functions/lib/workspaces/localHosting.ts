@@ -49,7 +49,7 @@ export async function chooseLocalHosting(
   if (workspace.kind !== "shared") {
     throw new ConvexError({ code: "SHARED_ONLY", message: "Choose a shared workspace for local hosting." });
   }
-  const result = { workspaceId, name: workspace.displayName, slug: workspace.slug };
+  const result = { workspaceId, name: workspace.displayName.replace(/\p{Cc}/gu, " ").trim() || workspace.slug, slug: workspace.slug };
   const now = Date.now();
   if (workspace.localServerHash !== undefined) {
     if (request.hosting === "approve" || request.serverHash === workspace.localServerHash) return result;

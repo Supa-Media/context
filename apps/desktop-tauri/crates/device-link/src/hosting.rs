@@ -82,6 +82,9 @@ pub async fn host_workspace(
         .send()
         .await
         .map_err(|_| 503u16)?;
+    if response.status() == reqwest::StatusCode::UNAUTHORIZED {
+        tokens.refused(&held.token).await;
+    }
     if !response.status().is_success() {
         return Err(response.status().as_u16());
     }

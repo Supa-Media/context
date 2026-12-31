@@ -16,21 +16,30 @@ const URL: &str = "tauri://localhost/";
 
 struct WindowAccount(Mutex<Option<context_connection::Owner>>);
 
-/// Drop the old account's rendered content as well as its native permissions.
-/// Reload uses the same draft guard as a manual reload.
+// Pin the rendered window to its original account until destruction. In
+// particular, cancelling a close must never transfer a draft to another user.
+fn window_owner(shell: &Shell) -> Result<Option<context_connection::Owner>, u16> {
+    let current = shell.connection.owner();
+    let state = shell.app.state::<WindowAccount>();
+    let pinned = state.inner().0.lock().map_err(|_| 503u16)?;
+    if pinned.as_ref().and_then(|o| o.local_partition())
+        != current.as_ref().and_then(|o| o.local_partition())
+    {
+        return Err(403);
+    }
+    Ok(current)
+}
+
 pub fn account_changed(shell: &Arc<Shell>) {
-    let Some(state) = shell.app.try_state::<WindowAccount>() else {
+    let Some(window) = shell.app.get_webview_window(LABEL) else {
         return;
     };
-    let current = shell.connection.owner();
-    let changed = {
-        let mut previous = state.inner().0.lock().unwrap();
-        let changed = *previous != current;
-        *previous = current;
-        changed
-    };
-    if changed {
-        finish(shell, Finish::Reload);
+    if window_owner(shell).is_err() {
+        shell.app.state::<Shares>().clear();
+        let _ = window.hide();
+        let _ = window
+            .eval("document.documentElement.style.visibility='hidden';document.body.inert=true");
+        finish(shell, Finish::Close);
     }
 }
 
@@ -73,6 +82,11 @@ pub fn try_show(shell: &Arc<Shell>) -> tauri::Result<()> {
 
 pub fn open(shell: &Arc<Shell>, hosting: bool) -> tauri::Result<()> {
     if let Some(window) = shell.app.get_webview_window(LABEL) {
+        if window_owner(shell).is_err() {
+            finish(shell, Finish::Close);
+            return Err(std::io::Error::other("Previous account window is closing").into());
+        }
+        window.eval("document.documentElement.style.visibility=''")?;
         if hosting {
             window.eval("window.dispatchEvent(new Event('workspace-hosted'))")?;
         }
@@ -80,6 +94,7 @@ pub fn open(shell: &Arc<Shell>, hosting: bool) -> tauri::Result<()> {
         window.show()?;
         return window.set_focus();
     }
+    *shell.app.state::<WindowAccount>().inner().0.lock().unwrap() = shell.connection.owner();
     let (x, y) = context_desktop_bridge::window::TRAFFIC_LIGHTS;
     let window = WebviewWindowBuilder::new(&shell.app, LABEL, WebviewUrl::App("index.html".into()))
         .title("On this Mac")
@@ -125,6 +140,7 @@ pub async fn device_request(
         return Err(413);
     }
     let shell = Shell::of(webview.app_handle()).ok_or(503u16)?;
+    let requested_by = window_owner(&shell)?;
     // No network activity on startup, catalog, device edits or status reads.
     // A sharing request originates only in this isolated local window.
     let shares = shell.app.state::<Shares>();
@@ -143,7 +159,7 @@ pub async fn device_request(
             }
             let state = shell.app.state::<Mutex<Device>>();
             let mut device = state.lock().map_err(|_| 503u16)?;
-            let owner = shell.connection.owner().ok_or(401u16)?;
+            let owner = window_owner(&shell)?.ok_or(401u16)?;
             device
                 .account(owner.local_partition())
                 .map_err(|_| 403u16)?;
@@ -179,7 +195,10 @@ pub async fn device_request(
     tauri::async_runtime::spawn_blocking(move || {
         let state = shell.app.state::<Mutex<Device>>();
         let mut device = state.lock().map_err(|_| 503u16)?;
-        let owner = shell.connection.owner();
+        let owner = window_owner(&shell)?;
+        if requested_by != owner {
+            return Err(403u16);
+        }
         device
             .account(owner.as_ref().and_then(|o| o.local_partition()))
             .map_err(|_| 403u16)?;
@@ -243,13 +262,17 @@ pub fn finish(shell: &Arc<Shell>, action: Finish) -> bool {
             }
         }
         if !saved {
-            let _ = window.set_focus();
             let reply = dialogs::on_main(&shell, |shell| {
                 let mut dialog = rfd::AsyncMessageDialog::new()
                     .set_title("This edit may not be saved")
                     .set_description("Keep the window open to copy the text or try saving again. Discarding loses unsaved changes.")
                     .set_buttons(rfd::MessageButtons::YesNoCancelCustom("Keep Editing".into(), "Discard Changes".into(), "Cancel".into()));
-                if let Some(view) = shell.app.get_webview_window(LABEL) { dialog=dialog.set_parent(&view); }
+                if window_owner(shell).is_err() {
+                    dialog = dialog.set_description("Sign back in to the previous account to recover its unsaved edit. Discarding loses that edit.")
+                        .set_buttons(rfd::MessageButtons::YesNoCancelCustom("Keep Draft".into(), "Discard Changes".into(), "Cancel".into()));
+                } else if let Some(view) = shell.app.get_webview_window(LABEL) {
+                    dialog=dialog.set_parent(&view);
+                }
                 dialog.show()
             }).await;
             if !matches!(reply,Some(rfd::MessageDialogResult::Custom(ref answer)) if answer=="Discard Changes")
@@ -260,6 +283,7 @@ pub fn finish(shell: &Arc<Shell>, action: Finish) -> bool {
             }
         }
         let done = match action {
+            Finish::Reload if window_owner(&shell).is_err() => window.destroy().is_ok(),
             Finish::Reload => window.reload().is_ok(),
             Finish::Close => window.destroy().is_ok(),
             Finish::Quit => {
@@ -269,7 +293,9 @@ pub fn finish(shell: &Arc<Shell>, action: Finish) -> bool {
         };
         if !done {
             let _ = window.eval("document.body.inert=false");
-            let _ = window.set_focus();
+            if window_owner(&shell).is_ok() {
+                let _ = window.set_focus();
+            }
             dialogs::tell(
                 &shell,
                 dialogs::Words {

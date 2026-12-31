@@ -183,6 +183,11 @@ impl Device {
         }
         checked(&data)?;
         self.writer(id)?;
+        if metadata_text(&data, "name")? != name {
+            let pending = data.join(format!(".name-{}", Uuid::new_v4()));
+            fs::write(&pending, name)?;
+            fs::rename(pending, data.join("name"))?;
+        }
         if !path.join("published").try_exists()? {
             fs::File::create_new(path.join("published"))?;
         }
@@ -454,7 +459,7 @@ mod hosting_tests {
         drop(device);
         let mut device = open("a");
         assert_eq!(device.execute(id, read).unwrap()["markdown"], "offline");
-        device.host(id, &server, "Alpha", "alpha").unwrap();
+        device.host(id, &server, "Renamed", "alpha").unwrap();
         assert!(device.share_writer(id, "other").is_err());
         assert!(device.share_writer(id, id).is_ok());
         let catalog = device.catalog().unwrap();
@@ -465,6 +470,6 @@ mod hosting_tests {
             .as_array()
             .unwrap()
             .iter()
-            .any(|s| s["id"] == id && s["slug"] == "alpha"));
+            .any(|s| s["id"] == id && s["slug"] == "alpha" && s["name"] == "Renamed"));
     }
 }
