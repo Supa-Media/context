@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { asksInOrder, mineGroups, orderThreads, pageName } from "../data/words";
 import { focusFromKeyboard } from "../../../design/focusModality";
-import { keepFocus } from "./keepFocus";
+import { keepFocus, pickedIn } from "./keepFocus";
 export type Section = keyof ReturnType<typeof mineGroups> | "directs" | "team";
 import { NOT_ASIDE, type Aside } from "../data/aside";
 import { backWords } from "../data/later";
@@ -263,8 +263,8 @@ export function useAskActs(store: MailStore, asks: HeldAsks, me: string, now: ()
       const move = (which: ReadonlyMap<string, Aside>, back?: () => void, undoing = false) => {
         // One that stays in its list keeps the keyboard, and one an undo returned has it.
         if (focusFromKeyboard()) {
-          // The Undo it was pressed on goes. Over the open topic there is no row, and its menu has it.
-          if (undoing) keepFocus(`agent-mail-topic-${threads[0]}`, "agent-mail-topic-more");
+          // The Undo it was pressed on goes. Over the open topic there is no row, and its menu has it; on the other tab, or in a search without it, the tab.
+          if (undoing) keepFocus(`agent-mail-topic-${threads[0]}`, "agent-mail-topic-more", ...pickedIn("agent-mail-topics-tab"));
           else if (gone.length > 0) onward(nextTo(store, gone, chat, chat), setNext);
         }
         const line = { words: asideWords([...which.values()], gone.length > 0, now()), back, chat };

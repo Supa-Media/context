@@ -226,6 +226,19 @@ describe("on the page", () => {
       await enter(`agent-mail-chat-${other}`);
       expect(on()).toBe(`agent-mail-chat-${other}`);
     });
+    test("Undo from the other tab leaves it on the tab showing", async () => {
+      await show();
+      await enter(`agent-mail-archive-${THEIRS.thread}`);
+      await press("agent-mail-topics-tab-done");
+      await enter("agent-mail-ask-undo");
+      expect(on()).toBe("agent-mail-topics-tab-done");
+      await press("agent-mail-topics-tab-open");
+      await enter(`agent-mail-later-${MINE.thread}`);
+      await enter("menu-item-later:tomorrow");
+      await press("agent-mail-topics-tab-done");
+      await enter("agent-mail-ask-undo");
+      expect(on()).toBe("agent-mail-topics-tab-done");
+    });
     test("the open topic's: Escape leaves it on its menu's key", async () => {
       await show();
       await press(`agent-mail-topic-${THEIRS.thread}`);
