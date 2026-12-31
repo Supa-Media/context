@@ -18,12 +18,16 @@ serde_yaml = "0.9"
 thiserror = "2"
 tiny_http = "0.12"
 uuid = { version="1", features=["v4"] }
+base64 = "0.22"
 
 [dev-dependencies]
 tempfile = "3"
 
 [features]
 parity = []
+
+[target."cfg(unix)".dependencies]
+rustix = { version = "1", features = ["fs"] }
 
 [[bin]]
 name = "context-compat"

@@ -3,7 +3,7 @@
 //! The copy that arrives is built in `moving`, beside where the live notes go, and nothing lists or opens it until
 //! `publish` renames it into place. The copy that leaves is renamed to `backup-…` and is never deleted. Who may move
 //! what, and when, is decided by the caller (`context-device-link`) and the gateway, not here.
-use crate::{body, device::Device, index, insert_revision, tree, Engine, Error, Result};
+use crate::{body, device::Device, files, index, insert_revision, tree, Engine, Error, Result};
 use rusqlite::{params, OptionalExtension, TransactionBehavior};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
@@ -14,7 +14,9 @@ use std::{
     sync::Arc,
 };
 
-/// One folder or note, as both sides name it.
+/// One folder, note or file, as both sides name it. An attachment, which a note names and the tree does not, has its
+/// own name for an id. `etag` is the cloud's version: made from a note's words, and given by the cloud's store for a
+/// file, whose bytes are checked by their hash as they cross.
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
 pub struct Item {
     pub id: String,
@@ -67,7 +69,7 @@ pub fn cloud_id(id: &str) -> String {
 }
 
 impl Engine {
-    /// Makes the folders and notes here exactly these, and names the notes whose text is not here yet.
+    /// Makes what is here exactly these, and names the notes and files whose content is not here yet.
     pub fn place(&mut self, items: &[Item]) -> Result<Vec<String>> {
         let mut folders = HashMap::new();
         let mut ids = HashSet::new();
@@ -78,7 +80,8 @@ impl Engine {
             }
             match item.kind.as_str() {
                 "folder" => drop(folders.insert(item.path.as_str(), item.id.as_str())),
-                "note" if item.etag.is_some() => {}
+                "note" | "file" if item.etag.is_some() => {}
+                "attachment" if item.etag.is_some() => files::attachment_name(&item.id)?,
                 _ => return Err(Error::Invalid(item.path.clone())),
             }
         }
@@ -93,12 +96,25 @@ impl Engine {
             .collect::<rusqlite::Result<_>>()?;
         let wanted: HashMap<_, _> = items.iter().map(|i| (i.id.as_str(), &i.kind)).collect();
         for (id, kind) in &held {
-            if wanted.get(id.as_str()) != Some(&kind) {
+            // A sheet is a file in the cloud and text here.
+            let same = wanted.get(id.as_str()).is_some_and(|w| {
+                *w == kind
+                    || (*w == "file"
+                        && kind == "note"
+                        && files::from_cloud(&tx, id).unwrap_or(false))
+            });
+            if !same {
                 index::remove(&tx, id)?;
                 tx.execute("DELETE FROM nodes WHERE id=?1", [id])?;
             }
         }
-        for item in items {
+        for (name, ..) in files::attachments(&tx)? {
+            if wanted.get(name.as_str()).is_none_or(|w| *w != "attachment") {
+                tx.execute("DELETE FROM attachments WHERE name=?1", [name])?;
+            }
+        }
+        let in_tree = || items.iter().filter(|i| i.kind != "attachment");
+        for item in in_tree() {
             tx.execute(
                 "INSERT INTO nodes(id,parent,name,kind,version,private) VALUES(?1,NULL,'/'||?1,?2,1,?3)
                  ON CONFLICT(id) DO UPDATE SET private=excluded.private",
@@ -106,7 +122,7 @@ impl Engine {
             )?;
         }
         let mut missing = Vec::new();
-        for item in items {
+        for item in in_tree() {
             let (parent, name) = match item.path.rsplit_once('/') {
                 Some((above, name)) => {
                     let parent = folders.get(above);
@@ -129,6 +145,13 @@ impl Engine {
                 if here.as_deref().map(etag) != item.etag {
                     missing.push(item.id.clone());
                 }
+            }
+        }
+        for item in items {
+            if matches!(item.kind.as_str(), "file" | "attachment")
+                && files::cloud_version(&tx, &self.blobs, &item.id, &item.kind)? != item.etag
+            {
+                missing.push(item.id.clone());
             }
         }
         tx.commit()?;
@@ -166,6 +189,7 @@ impl Engine {
             })?
             .collect::<rusqlite::Result<_>>()?;
         let mut items = Vec::with_capacity(nodes.len());
+        let known = self.known()?;
         for (id, (parent, name, kind, private)) in &nodes {
             let mut path = name.clone();
             let mut team = !private;
@@ -181,18 +205,39 @@ impl Engine {
                     return Err(Error::Invalid("folders in a circle".into()));
                 }
             }
-            let text = if kind == "note" {
-                body(&self.db, id, None).optional_text()?
-            } else {
-                None
-            };
-            items.push(Item {
+            let mut item = Item {
                 id: id.clone(),
                 path,
                 kind: kind.clone(),
-                etag: text.as_deref().map(etag),
-                size: text.map_or(0, |t| t.len() as u64),
+                etag: None,
+                size: 0,
                 team,
+            };
+            // The cloud keeps a note's words by its `.md`, and anything else as a file. What it already has stays
+            // what it is there, whatever it is called now.
+            if kind == "file"
+                || (kind == "note"
+                    && (files::from_cloud(&self.db, id)?
+                        || (!known.contains(&cloud_id(id)) && !is_note(name))))
+            {
+                item.kind = "file".into();
+                item.etag = files::cloud_version(&self.db, &self.blobs, id, "file")?;
+                item.size = files::here(&self.db, id, "file")?.map_or(0, |(_, size)| size);
+            } else if kind == "note" {
+                let text = body(&self.db, id, None).optional_text()?;
+                item.etag = text.as_deref().map(etag);
+                item.size = text.map_or(0, |t| t.len() as u64);
+            }
+            items.push(item);
+        }
+        for (name, _, size) in files::attachments(&self.db)? {
+            items.push(Item {
+                path: format!("{ATTACHMENTS}{name}"),
+                kind: "attachment".into(),
+                etag: files::cloud_version(&self.db, &self.blobs, &name, "attachment")?,
+                size,
+                team: false,
+                id: name,
             });
         }
         items.sort_by(|a, b| a.path.cmp(&b.path));
@@ -236,6 +281,13 @@ impl Engine {
         tx.commit()?;
         Ok(())
     }
+}
+
+/// Where the cloud keeps attachments. Never a place in the tree: its names start with no dot.
+pub const ATTACHMENTS: &str = ".context/assets/images/";
+
+fn is_note(name: &str) -> bool {
+    name.len() > 3 && name.to_lowercase().ends_with(".md")
 }
 
 trait OptionalText {
@@ -308,6 +360,7 @@ impl Device {
             }
             let ids: Vec<String> = copy.inventory(false)?.into_iter().map(|i| i.id).collect();
             copy.remember(ids.iter().map(String::as_str))?;
+            copy.sweep_files()?;
             drop(copy);
             let arriving = self.arriving(id)?;
             crate::device::titled(name, slug)?;

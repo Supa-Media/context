@@ -174,6 +174,16 @@ pub fn create(
     if !matches!(kind, "folder" | "note") {
         return Err(Error::Invalid("kind must be note or folder".into()));
     }
+    insert(db, parent, name, kind, private)
+}
+
+pub(super) fn insert(
+    db: &Connection,
+    parent: Option<&str>,
+    name: &str,
+    kind: &str,
+    private: bool,
+) -> Result<Node> {
     check_destination(db, parent, name, None)?;
     let id = uuid::Uuid::new_v4().to_string();
     db.execute(

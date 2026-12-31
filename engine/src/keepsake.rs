@@ -1,4 +1,4 @@
-//! Every note this device keeps, taken out as ordinary folders of Markdown.
+//! Every note and file this device keeps, taken out as ordinary folders of Markdown and what is beside it.
 //!
 //! The console opens only what the account's own list names. A workspace never
 //! hosted for an account, one deleted in the cloud or handed to another owner,
@@ -6,8 +6,7 @@
 //! (SUPA-544). So this asks no list: it copies what is kept for whoever is
 //! signed in, and what belongs to no account. It never touches or names another
 //! account's, and changes and removes nothing.
-use crate::{body, device, device::Device, tree, Engine, Error, Result, Role};
-use rusqlite::Connection;
+use crate::{body, device, device::Device, files, tree, Engine, Error, Result, Role};
 use std::{
     fs,
     io::{ErrorKind, Write},
@@ -19,6 +18,7 @@ use uuid::Uuid;
 #[derive(Debug, Default, PartialEq)]
 pub struct Copied {
     pub notes: usize,
+    pub files: usize,
     pub unread: usize,
 }
 
@@ -31,8 +31,8 @@ fn fresh<T>(
     name: &str,
     make: impl Fn(&Path) -> std::io::Result<T>,
 ) -> Result<(PathBuf, T)> {
-    let (stem, end) = match name.strip_suffix(".md") {
-        Some(stem) if !stem.is_empty() => (stem, ".md"),
+    let (stem, end) = match name.rfind('.') {
+        Some(dot) if dot > 0 => name.split_at(dot),
         _ => (name, ""),
     };
     for n in 1..NUMBERED {
@@ -50,7 +50,23 @@ fn fresh<T>(
     Err(Error::Conflict("No free name".into()))
 }
 
-fn copy(db: &Connection, dest: &Path) -> Result<usize> {
+/// Where the pictures and files that notes name go. The names in the notes are the files' own.
+const ATTACHED: &str = "Attachments";
+
+/// Copies one workspace, and says whether every file in it was whole. A damaged file is left out, never copied bent.
+fn copy(engine: &Engine, dest: &Path, copied: &mut Copied) -> Result<bool> {
+    let db = &engine.db;
+    let mut whole = true;
+    let mut take = |id: &str, kind: &str, dir: &Path, name: &str| -> Result<()> {
+        let Ok(bytes) = engine.outgoing(id, kind) else {
+            whole = false;
+            return Ok(());
+        };
+        let (_, mut file) = fresh(dir, name, |path| fs::File::create_new(path))?;
+        file.write_all(&bytes)?;
+        copied.files += 1;
+        Ok(())
+    };
     let mut notes = 0;
     let mut pending = vec![(None, dest.to_path_buf())];
     while let Some((parent, dir)) = pending.pop() {
@@ -62,6 +78,8 @@ fn copy(db: &Connection, dest: &Path) -> Result<usize> {
             if node.kind == "folder" {
                 let (path, ()) = fresh(&dir, &node.name, |path| fs::create_dir(path))?;
                 pending.push((Some(node.id), path));
+            } else if node.kind == "file" {
+                take(&node.id, "file", &dir, &node.name)?;
             } else {
                 let markdown = body(db, &node.id, None)?;
                 let (_, mut file) = fresh(&dir, &node.name, |path| fs::File::create_new(path))?;
@@ -70,7 +88,15 @@ fn copy(db: &Connection, dest: &Path) -> Result<usize> {
             }
         }
     }
-    Ok(notes)
+    let attached = files::attachments(db)?;
+    if !attached.is_empty() {
+        let (dir, ()) = fresh(dest, ATTACHED, |path| fs::create_dir(path))?;
+        for (name, ..) in attached {
+            take(&name, "attachment", &dir, &name)?;
+        }
+    }
+    copied.notes += notes;
+    Ok(whole)
 }
 
 fn entries(dir: &Path) -> Result<Vec<(String, PathBuf)>> {
@@ -137,7 +163,7 @@ impl Device {
             fs::create_dir(path)
         })?;
         for (path, backup) in found {
-            let one = || -> Result<usize> {
+            let mut one = || -> Result<bool> {
                 device::checked(&path)?;
                 let name = fs::read_to_string(path.join("name"))?;
                 let name = name.trim().replace(['/', '\\'], "-");
@@ -148,11 +174,11 @@ impl Device {
                 };
                 let name = format!("{name}{backup}");
                 let (dir, ()) = fresh(&dest, &name, |path| fs::create_dir(path))?;
-                copy(&Engine::open_read_only(&path)?.db, &dir)
+                copy(&Engine::open_read_only(&path)?, &dir, &mut copied)
             };
             match one() {
-                Ok(notes) => copied.notes += notes,
-                Err(_) => copied.unread += 1,
+                Ok(true) => {}
+                Ok(false) | Err(_) => copied.unread += 1,
             }
         }
         Ok(copied)
@@ -189,6 +215,7 @@ mod tests {
             copied,
             Copied {
                 notes: 2,
+                files: 0,
                 unread: 0
             }
         );
@@ -242,6 +269,7 @@ mod tests {
             device.copy_kept(out.path()).unwrap(),
             Copied {
                 notes: 2,
+                files: 0,
                 unread: 0
             }
         );
@@ -262,6 +290,7 @@ mod tests {
             copied,
             Copied {
                 notes: 1,
+                files: 0,
                 unread: 1
             }
         );

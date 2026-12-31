@@ -57,7 +57,12 @@ pub(crate) fn checked(path: &Path) -> Result<()> {
             Err(e) => return Err(e.into()),
         }
     }
-    Ok(())
+    // A link in its place would have the app read, or write, somewhere else.
+    match path.join("files").symlink_metadata() {
+        Ok(m) if !m.is_dir() => Err(Error::Forbidden),
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.into()),
+        _ => Ok(()),
+    }
 }
 
 pub(crate) fn directory(path: &Path) -> Result<()> {
@@ -333,6 +338,8 @@ impl Device {
                 }
                 copy.db
                     .prepare("SELECT id,parent,kind,version,name,private FROM nodes")?;
+                crate::files::Blobs::of(&staging)
+                    .copy_from(&crate::files::Blobs::of(src), &copy.db)?;
             }
             let mut engine = Engine::open(&staging)?;
             if source.is_none() {
@@ -413,6 +420,9 @@ impl Device {
                 | Command::Save { .. }
                 | Command::Move { .. }
                 | Command::History { .. }
+                | Command::FileRead { .. }
+                | Command::FilePiece { .. }
+                | Command::FileKeep { .. }
         ) {
             return Err(Error::Forbidden);
         }
