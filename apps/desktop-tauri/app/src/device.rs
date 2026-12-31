@@ -1,7 +1,7 @@
 //! Mac-only, separate from the cloud window and its bridge. No HTTP server.
 use crate::{dialogs, shell::Shell};
 use context_connection::TokenSource;
-use context_device_link::{Selection, Shares};
+use context_device_link::{Reach, Selection, Shares};
 use context_engine::device::Device;
 use serde_json::{json, Value};
 use std::sync::{Arc, Mutex};
@@ -31,6 +31,9 @@ fn window_owner(shell: &Shell) -> Result<Option<context_connection::Owner>, u16>
 }
 
 pub fn account_changed(shell: &Arc<Shell>) {
+    if let Some(reach) = shell.app.try_state::<Reach>() {
+        reach.changed();
+    }
     let Some(window) = shell.app.get_webview_window(LABEL) else {
         return;
     };
@@ -51,12 +54,32 @@ pub fn install(shell: &Shell) -> tauri::Result<()> {
     shell.app.manage(Mutex::new(Device::new(
         shell.data_dir.join("device-workspaces"),
     )));
+    shell.app.manage(reach(shell));
     shell.app.add_capability(
         CapabilityBuilder::new("device-workspaces")
             .local(true)
             .webview(LABEL)
             .permission("allow-device-request"),
     )
+}
+
+/// The owner's other devices and connected apps reach the workspaces hosted
+/// here for as long as this app runs and the Mac is awake.
+fn reach(shell: &Shell) -> Reach {
+    let (tokens, app) = (shell.connection.clone(), shell.app.clone());
+    let hosted = Arc::new(move || {
+        let device = app.state::<Mutex<Device>>();
+        context_device_link::hosted(tokens.as_ref(), device.inner())
+    });
+    let (tokens, app) = (shell.connection.clone(), shell.app.clone());
+    let notes = Arc::new(move |payload| {
+        let device = app.state::<Mutex<Device>>();
+        context_device_link::local_notes(tokens.as_ref(), device.inner(), payload)
+    });
+    let connection = shell.connection.clone();
+    let computer = gethostname::gethostname().to_string_lossy().into_owned();
+    // `install` runs before the app's own runtime is entered.
+    tauri::async_runtime::block_on(async { Reach::start(connection, hosted, notes, &computer) })
 }
 
 pub fn show(shell: &Arc<Shell>) {
@@ -73,7 +96,11 @@ pub fn show(shell: &Arc<Shell>) {
 
 pub async fn host(shell: &Shell, payload: Value) -> Result<(), u16> {
     let device = shell.app.state::<Mutex<Device>>();
-    context_device_link::host_workspace(shell.connection.as_ref(), device.inner(), payload).await
+    let done =
+        context_device_link::host_workspace(shell.connection.as_ref(), device.inner(), payload)
+            .await;
+    shell.app.state::<Reach>().changed();
+    done
 }
 
 /// The main window's notes on this Mac (`context_device_link::local_notes`).

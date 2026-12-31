@@ -12,9 +12,9 @@
  * `execute` and nowhere else, and a failure is thrown shaped as the cloud's
  * own refusals, so the console says it the same way.
  *
- * Nothing is remembered between calls. A path is walked down from the root
- * each time, on a local database, so a row renamed in another window can never
- * be answered from a stale id.
+ * Nothing is remembered between calls. A path is looked up each time, in one
+ * question however deep it is, so a row renamed in another window can never be
+ * answered from a stale id and a phone asking over the relay waits once.
  */
 import { DEFAULT_FOLDER } from "@context/shared/src/folderRoles.cjs";
 import { ConvexError } from "convex/values";
@@ -86,12 +86,7 @@ export function deviceFiles(workspace: string, localNotes: LocalNotes) {
   const children = (parent?: string) => ask<DeviceNode[]>({ op: "list", ...(parent === undefined ? {} : { parent }) });
 
   async function find(path: string): Promise<DeviceNode | undefined> {
-    let found: DeviceNode | undefined;
-    for (const part of path.split("/")) {
-      found = (await children(found?.id)).find((node) => node.name === part);
-      if (found === undefined) return undefined;
-    }
-    return found;
+    return (await ask<DeviceNode | null>({ op: "find", path })) ?? undefined;
   }
 
   async function resolve(path: string): Promise<DeviceNode> {

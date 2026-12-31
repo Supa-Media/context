@@ -36,6 +36,14 @@ pub struct Dialler {
     tls: OnceLock<Arc<ClientConfig>>,
 }
 
+pub struct OwnRoute<'a> {
+    pub workspace: &'a str,
+    pub machine: &'a str,
+    pub share: &'a str,
+    /// Percent-encoded: a computer's name is any text, a header is not.
+    pub computer: &'a str,
+}
+
 pub struct WorkspaceRoute<'a> {
     pub workspace: &'a str,
     pub reader: &'a str,
@@ -82,6 +90,29 @@ impl Dialler {
         if route.mcp {
             headers.push(("x-device-mcp", "allow"));
         }
+        self.open(url, token, &headers).await
+    }
+
+    /// The owner's own notes, for their other devices and connected apps. The
+    /// gateway takes who is asking from the credential, never from here.
+    pub async fn own_workspace(
+        &self,
+        gateway: &str,
+        token: &str,
+        route: OwnRoute<'_>,
+    ) -> Result<Socket, Failed> {
+        let base = socket_url(gateway).ok_or(Failed::Unreachable)?;
+        let url = format!(
+            "{}/device-workspace/socket",
+            base.strip_suffix(SOCKET_PATH).ok_or(Failed::Unreachable)?
+        );
+        let headers = [
+            ("x-device-access", "own"),
+            ("x-workspace-id", route.workspace),
+            ("x-device-id", route.machine),
+            ("x-share-id", route.share),
+            ("x-device-name", route.computer),
+        ];
         self.open(url, token, &headers).await
     }
 

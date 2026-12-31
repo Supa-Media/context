@@ -147,7 +147,7 @@ async fn a_live_socket_reads_only_selected_items_then_ends_on_signout() {
         .workspace(&gateway, "synthetic", link.route())
         .await
         .unwrap();
-    let end = tokio::time::timeout(Duration::from_secs(10), link.serve(socket))
+    let end = tokio::time::timeout(Duration::from_secs(10), wire::serve(&link, socket))
         .await
         .unwrap();
     assert!(matches!(end, wire::End::Stop));
@@ -229,7 +229,7 @@ async fn gateway_to_mac_and_back() {
     let interactive = std::env::var("CONTEXT_DEVICE_DEMO").as_deref() == Ok("1");
     let end = tokio::time::timeout(
         Duration::from_secs(if interactive { 720 } else { 65 }),
-        link.serve(socket),
+        wire::serve(&link, socket),
     )
     .await
     .unwrap();
@@ -331,4 +331,83 @@ fn local_notes_answer_only_the_signed_in_accounts_hosted_workspace() {
     assert_eq!(ask("ws_a", large)["status"], 413);
     tokens.0.store(false, Ordering::Release);
     assert_eq!(ask("ws_a", json!({"op":"list"}))["status"], 401);
+}
+
+mod own {
+    use super::*;
+    use crate::reach::{hosted, OwnLink};
+    use crate::wire::Side;
+    use context_engine::device::Device;
+
+    fn mac(dir: &std::path::Path) -> (OwnLink, Arc<SignedIn>, Arc<Mutex<Device>>) {
+        let tokens = Arc::new(SignedIn(AtomicBool::new(true)));
+        let device = Arc::new(Mutex::new(Device::new(dir.into())));
+        {
+            let mut held = device.lock().unwrap();
+            held.account(tokens.owner().unwrap().local_partition())
+                .unwrap();
+            let server = held.reserve("ws_one").unwrap();
+            held.host("ws_one", &server, "Example", "example").unwrap();
+        }
+        let (who, notes) = (tokens.clone(), device.clone());
+        let link = OwnLink {
+            owner: tokens.owner().unwrap(),
+            tokens: tokens.clone(),
+            workspace: "ws_one".into(),
+            machine: "mac".into(),
+            share: "own".into(),
+            computer: "Studio".into(),
+            notes: Arc::new(move |payload| local_notes(who.as_ref(), &notes, payload)),
+            status: Mutex::new("connecting"),
+        };
+        (link, tokens, device)
+    }
+    fn ask(change: Value) -> String {
+        let mut ask = json!({"type":"own","id":"r1","actor":"me","machine":"mac","workspace":"ws_one","share":"own","command":{"op":"list"}});
+        for (key, value) in change.as_object().unwrap() {
+            ask[key] = value.clone();
+        }
+        ask.to_string()
+    }
+
+    #[tokio::test]
+    async fn the_owner_reads_and_writes_their_hosted_workspace_over_their_own_connection() {
+        let dir = tempfile::tempdir().unwrap();
+        let (link, _, device) = mac(dir.path());
+        assert_eq!(hosted(link.tokens.as_ref(), &device), ["ws_one"]);
+        let run = async |command: Value| -> Value {
+            serde_json::from_str(&link.answer(&ask(json!({"command":command}))).await.unwrap())
+                .unwrap()
+        };
+        let made =
+            run(json!({"op":"create","name":"a.md","kind":"note","private":true,"markdown":"one"}))
+                .await;
+        let id = made["data"]["result"]["id"].clone();
+        let found = run(json!({"op":"find","path":"a.md"})).await;
+        assert_eq!(found["data"]["result"]["id"], id);
+        let save = json!({"op":"save","id":id,"expected":1,"markdown":"two"});
+        assert_eq!(run(save.clone()).await["status"], 200);
+        assert_eq!(run(save).await["status"], 409);
+        // Nothing outside the console's own list of commands.
+        assert_eq!(run(json!({"op":"reindex"})).await["status"], 403);
+    }
+
+    #[tokio::test]
+    async fn a_connection_answers_only_its_own_workspace_and_only_while_signed_in() {
+        let dir = tempfile::tempdir().unwrap();
+        let (link, tokens, device) = mac(dir.path());
+        for change in [
+            json!({"type":"read"}),
+            json!({"workspace":"ws_two"}),
+            json!({"machine":"other"}),
+            json!({"share":"other"}),
+            json!({"path":"/etc"}),
+        ] {
+            assert_eq!(link.answer(&ask(change)).await, None);
+        }
+        assert!(link.answer(&ask(json!({}))).await.is_some());
+        tokens.0.store(false, Ordering::Release);
+        assert_eq!(link.answer(&ask(json!({}))).await, None);
+        assert!(hosted(tokens.as_ref(), &device).is_empty());
+    }
 }

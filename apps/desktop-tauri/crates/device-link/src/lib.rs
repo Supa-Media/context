@@ -2,7 +2,7 @@
 //! the native credential, or the local reader grant.
 use context_connection::{gateway_base, Credential, Owner, TokenSource};
 use context_engine::Engine;
-use context_mac_link::{Dialler, Failed, WorkspaceRoute};
+use context_mac_link::{Dialler, Failed, Socket, WorkspaceRoute};
 use context_settings::DEFAULT_GATEWAY_ENDPOINT;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -18,6 +18,8 @@ mod hosting;
 pub use hosting::host_workspace;
 mod notes;
 pub use notes::local_notes;
+mod reach;
+pub use reach::{hosted, Reach};
 mod wire;
 
 #[derive(Deserialize, Serialize)]
@@ -262,6 +264,33 @@ struct Link {
     consent: Consent,
     status: Arc<Mutex<&'static str>>,
 }
+impl wire::Side for Link {
+    fn owner(&self) -> &Owner {
+        &self.owner
+    }
+    fn tokens(&self) -> &dyn TokenSource {
+        self.tokens.as_ref()
+    }
+    fn status(&self) -> &Mutex<&'static str> {
+        &self.status
+    }
+    async fn dial(&self, dial: &Dialler, held: &Credential) -> Result<Socket, Failed> {
+        dial.workspace(&held.base_url, &held.token, self.route())
+            .await
+    }
+    fn agreed(&self, ready: &Value) -> bool {
+        ready["editable"].as_bool().unwrap_or(false) == self.editable
+            && ready["mcp"].as_bool().unwrap_or(false) == self.mcp
+            && ready["share"] == self.share
+    }
+    fn allowed(&self) -> bool {
+        self.tokens.owner().as_ref() == Some(&self.owner)
+            && self.consent.allowed(&self.reader, &self.grant)
+    }
+    async fn answer(&self, text: &str) -> Option<String> {
+        self.reply(text).await
+    }
+}
 impl Link {
     fn route(&self) -> WorkspaceRoute<'_> {
         WorkspaceRoute {
@@ -275,53 +304,8 @@ impl Link {
             mcp: self.mcp,
         }
     }
-    fn allowed(&self) -> bool {
-        self.tokens.owner().as_ref() == Some(&self.owner)
-            && self.consent.allowed(&self.reader, &self.grant)
-    }
     async fn run(self) {
-        let dial = Dialler::default();
-        let mut delay = 1;
-        while self.allowed() {
-            let held = match credential(self.tokens.as_ref()).await {
-                Ok(held) => held,
-                // A token refresh can fail during an outage. Never reuse an
-                // expired token or reconnect as a different account.
-                Err(401) if self.allowed() => {
-                    *self.status.lock().unwrap() = "offline";
-                    tokio::time::sleep(Duration::from_secs(delay)).await;
-                    delay = (delay * 2).min(30);
-                    continue;
-                }
-                Err(_) => break,
-            };
-            if held.owner != self.owner || !self.allowed() {
-                break;
-            }
-            match dial
-                .workspace(&held.base_url, &held.token, self.route())
-                .await
-            {
-                Ok(socket) => match self.serve(socket).await {
-                    wire::End::Stop => break,
-                    wire::End::Renew => {
-                        delay = 1;
-                        *self.status.lock().unwrap() = "connecting";
-                        continue;
-                    }
-                    wire::End::Lost => {}
-                },
-                Err(Failed::SignedOut) => {
-                    self.tokens.refused(&held.token).await;
-                    break;
-                }
-                Err(Failed::NotAllowed) => break,
-                Err(Failed::Unreachable) => {}
-            }
-            *self.status.lock().unwrap() = "offline";
-            tokio::time::sleep(Duration::from_secs(delay)).await;
-            delay = (delay * 2).min(30);
-        }
+        wire::run(&self).await;
         self.consent.revoke();
     }
 }

@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { LocalNotes, LocalNotesReply } from "@context/desktop-bridge";
 
-type Command = { op?: string; id?: string; expected?: number; parent?: string | null; name: string; kind: Row["kind"]; private?: boolean; markdown?: string; text?: string; folder?: string };
+type Command = { op?: string; path?: string; id?: string; expected?: number; parent?: string | null; name: string; kind: Row["kind"]; private?: boolean; markdown?: string; text?: string; folder?: string };
 interface Row { id: string; parent: string | null; name: string; kind: "note" | "folder"; version: number; private: boolean; markdown: string }
 
 export interface FakeMac {
@@ -69,6 +69,8 @@ function inMemory() {
     switch (command.op) {
       case "list":
         return { ok: true, value: [...rows.values()].filter((held) => held.parent === parent).map(node) };
+      case "find":
+        return { ok: true, value: [...rows.values()].filter((held) => pathOf(held) === command.path).map(node)[0] ?? null };
       case "read":
         return { ok: true, value: { node: node(row!), markdown: row!.markdown } };
       case "create": {

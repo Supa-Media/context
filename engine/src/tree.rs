@@ -1,7 +1,7 @@
 //! Workspace hierarchy. The caller holds a transaction across each operation.
 //! Only parent links are stored. Moving a subtree touches a single node.
 use crate::{Error, Node, Result, Role};
-use rusqlite::{params, Connection, Row};
+use rusqlite::{params, Connection, OptionalExtension, Row};
 
 pub fn init(db: &Connection) -> Result<()> {
     db.execute_batch(
@@ -83,6 +83,23 @@ fn folder(node: &Node) -> Result<()> {
         return Err(Error::Invalid("parent must be a folder".into()));
     }
     Ok(())
+}
+
+/// Walks names from the top. A row the role may not see is no row at all.
+pub fn find(db: &Connection, path: &str, role: Role) -> Result<Option<Node>> {
+    let mut stmt = db.prepare_cached("SELECT id FROM nodes WHERE parent IS ?1 AND name=?2")?;
+    let mut id: Option<String> = None;
+    for name in path.split('/') {
+        id = stmt.query_row(params![id, name], |r| r.get(0)).optional()?;
+        if id.is_none() {
+            return Ok(None);
+        }
+    }
+    match get(db, &id.ok_or(Error::NotFound)?, role) {
+        Ok(node) => Ok(Some(node)),
+        Err(Error::NotFound) => Ok(None),
+        Err(error) => Err(error),
+    }
 }
 
 pub fn list(db: &Connection, parent: Option<&str>, role: Role) -> Result<Vec<Node>> {
@@ -217,6 +234,7 @@ mod tests {
         let team = create(db, None, "team", "folder", false)?;
         let note = create(db, Some(&team.id), "demo.md", "note", false)?;
         assert_eq!(get(db, &note.id, Role::Guest)?.path, "team/demo.md");
+        assert_eq!(find(db, "team/demo.md", Role::Guest)?.unwrap().id, note.id);
         relocate(db, &team.id, Some(&vault.id), "plans", 1)?;
         assert!(matches!(
             get(db, &note.id, Role::Guest),
@@ -226,6 +244,9 @@ mod tests {
             list(db, Some(&team.id), Role::Guest),
             Err(Error::NotFound)
         ));
+        assert_eq!(find(db, "team/demo.md", Role::Guest)?, None);
+        assert_eq!(find(db, "team/absent.md", Role::Owner)?, None);
+        assert_eq!(find(db, "", Role::Owner)?, None);
         assert!(list(db, None, Role::Guest)?.is_empty());
         let child = get(db, &note.id, Role::Owner)?;
         assert_eq!(child.path, "vault/plans/demo.md");

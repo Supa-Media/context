@@ -64,6 +64,10 @@ pub enum Command {
     List {
         parent: Option<String>,
     },
+    /// The row at a path, or null: one question however deep it is.
+    Find {
+        path: String,
+    },
     Read {
         id: String,
     },
@@ -147,7 +151,10 @@ impl Engine {
 
     pub fn execute(&mut self, role: Role, command: Command) -> Result<Value> {
         use Command::*;
-        let read = matches!(command, List { .. } | Read { .. } | Query { .. });
+        let read = matches!(
+            command,
+            List { .. } | Find { .. } | Read { .. } | Query { .. }
+        );
         if role == Role::Guest && !read {
             return Err(Error::Forbidden);
         }
@@ -181,6 +188,7 @@ impl Engine {
                 json!(n)
             }
             List { parent } => json!(tree::list(db, parent.as_deref(), role)?),
+            Find { path } => json!(tree::find(db, &path, role)?),
             Read { id } => {
                 let n = tree::get(db, &id, role)?;
                 let markdown = if n.kind == "note" {

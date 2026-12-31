@@ -390,6 +390,7 @@ impl Device {
         if !matches!(
             command,
             Command::Read { .. }
+                | Command::Find { .. }
                 | Command::List { .. }
                 | Command::Query { .. }
                 | Command::Create { .. }
