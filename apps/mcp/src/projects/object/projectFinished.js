@@ -14,11 +14,7 @@
  * Nothing waits on this but the asker's own look. What it keeps: note ids, names, the status word and the time.
  */
 
-import { handlesKept } from "../../workspaceStore/mailRows/sameChat.js";
-import { fourMessagesHere } from "../../workspaceStore/mailRows/switch.js";
 import { shortWords } from "../../workspaceStore/shortWords.js";
-import { obligations } from "../../workspaceStore/obligations.js";
-import { seatsFromNotes } from "../../workspaceStore/orgChart.js";
 import { namesIn } from "../../workspaceStore/lineNames.js";
 import { isFinished } from "./ownedProjects.js";
 import { FINISHED, prepareFinishes } from "./projectAsks.js";
@@ -37,18 +33,18 @@ export const finishedAsk = (by, status) =>
 /**
  * `{saved, rowsFor}` over the object's SQL.
  *
- * @param {any} sql
+ * @param {any} db
  * @param {{pathOf: (noteId: string) => string | null, askerOf: (owner: unknown) => string | null, accountOf?: (handle: string) => string | null,
  *   soon?: (bot: string) => void, enabled?: () => boolean, now?: () => number}} deps
  *   `askerOf`: the bot (its mail name) or person (`@handle`) an `owner:` line names first, or null.
  */
-export function projectFinished(sql, { pathOf, askerOf, accountOf = () => null, soon = () => {}, enabled = () => true, now = Date.now }) {
-  prepareFinishes(sql);
+export function projectFinished(db, { pathOf, askerOf, accountOf = () => null, soon = () => {}, enabled = () => true, now = Date.now }) {
+  prepareFinishes(db);
   const isPerson = (asker) => asker.startsWith("@");
 
   function settled(noteId, asker) {
-    sql.exec("DELETE FROM ws_project_finishes WHERE note_id = ?", noteId);
-    if (isPerson(asker)) obligations(sql).receipt({ source: "comment", noteId, thread: FINISHED, by: "note", kind: "resolve", at: now() });
+    db.exec("DELETE FROM ws_project_finishes WHERE note_id = ?", noteId);
+    if (isPerson(asker)) db.asks().receipt({ source: "comment", noteId, thread: FINISHED, by: "note", kind: "resolve", at: now() });
   }
 
   return {
@@ -65,19 +61,19 @@ export function projectFinished(sql, { pathOf, askerOf, accountOf = () => null, 
         if (asker === null || asker === change.from || asker === `@${change.from}`) return;
         if (isPerson(asker) && hand !== null && accountOf(asker) === hand) return;
         const at = now();
-        sql.exec("INSERT INTO ws_project_finishes (note_id, finished_by, asker, status, accepted, at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(note_id) DO UPDATE SET finished_by = excluded.finished_by, asker = excluded.asker, status = excluded.status, accepted = excluded.accepted, at = excluded.at", noteId, change.from, asker, status, accepted, at);
-        if (isPerson(asker)) obligations(sql).open({ source: "comment", noteId, thread: FINISHED, owedBy: asker, at });
+        db.exec("INSERT INTO ws_project_finishes (note_id, finished_by, asker, status, accepted, at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(note_id) DO UPDATE SET finished_by = excluded.finished_by, asker = excluded.asker, status = excluded.status, accepted = excluded.accepted, at = excluded.at", noteId, change.from, asker, status, accepted, at);
+        if (isPerson(asker)) db.asks().open({ source: "comment", noteId, thread: FINISHED, owedBy: asker, at });
         else soon(asker);
         console.log(JSON.stringify({ event: "project_finished", noteId, person: isPerson(asker) }));
         return;
       }
-      const row = all(sql.exec("SELECT asker, accepted FROM ws_project_finishes WHERE note_id = ?", noteId))[0];
+      const row = all(db.exec("SELECT asker, accepted FROM ws_project_finishes WHERE note_id = ?", noteId))[0];
       if (row !== undefined && (!isFinished(props.status) || (accepted !== "" && accepted !== row.accepted))) settled(noteId, row.asker);
     },
     /** What waits for `bot` to accept, as projects of its work list. */
     rowsFor(bot, sees) {
       if (!enabled()) return [];
-      return all(sql.exec("SELECT * FROM ws_project_finishes WHERE asker = ? ORDER BY at", bot)) // full-scan-ok: only finished projects nobody accepted yet
+      return all(db.exec("SELECT * FROM ws_project_finishes WHERE asker = ? ORDER BY at", bot)) // full-scan-ok: only finished projects nobody accepted yet
         .flatMap(({ note_id: noteId, finished_by: by, status, at }) => {
           const path = pathOf(noteId);
           return path === null || !sees(path) ? [] : [{ path, status: "waiting for you to accept it", priority: null, role: "asked for it", due: null, step: null, since: Number(at), holds: true, ask: finishedAsk(by, status), workKey: [path, "accept", Number(at)] }];
@@ -87,18 +83,18 @@ export function projectFinished(sql, { pathOf, askerOf, accountOf = () => null, 
   };
 }
 
-/** The workspace object's own wiring (`workspaceStore.js`); on with the four messages and project handoffs. */
-export function projectFinishedHere(store) {
-  const { sql } = store;
-  const seats = () => seatsFromNotes(sql);
-  return projectFinished(sql, {
-    pathOf: (noteId) => store.rows.byNoteId(noteId)?.path ?? null,
+/** Projects' own wiring (`projectObject.js`); on with the four messages and project handoffs. */
+export function projectFinishedHere(app) {
+  const { db } = app;
+  const seats = () => db.seats();
+  return projectFinished(db, {
+    pathOf: (noteId) => app.rows.byNoteId(noteId)?.path ?? null,
     askerOf: (owner) => {
       const [name] = namesIn(owner);
-      return name === undefined ? null : botNamed(name, { bots: store.areaRoutines?.bots, seats }) ?? reachedPerson(store, name, seats);
+      return name === undefined ? null : botNamed(name, { bots: app.bots(), seats }) ?? reachedPerson(app, name, seats);
     },
-    accountOf: (handle) => handlesKept(sql).find((each) => each.handle === handle)?.account ?? null,
-    soon: (bot) => store.workWake?.soon(bot),
-    enabled: () => store.projectHandoff === true && fourMessagesHere(sql),
+    accountOf: (handle) => db.people().find((each) => each.handle === handle)?.account ?? null,
+    soon: (bot) => app.soon(bot),
+    enabled: () => app.projectHandoff === true && db.fourMessages(),
   });
 }

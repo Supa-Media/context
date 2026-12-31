@@ -1,6 +1,7 @@
 // A step ask to a seat dark over 2 hours is relayed once to its manager (`src/workspaceStore/darkRelay.js`, SUPA-301).
 import test from "node:test";
 import assert from "node:assert/strict";
+import { appDb } from "../src/apps/objectDb.js";
 import { lifecycleAsksWatch } from "../src/projects/object/lifecycleAsks.js";
 import { SHEETS_INDEX } from "../src/workspaceStore/rows.js";
 import { botInbox } from "../src/workspaceStore/botInbox.js";
@@ -54,7 +55,7 @@ function world({ seats = SEATS, enabled = true } = {}) {
       return target.add(line);
     } : target[key]),
   });
-  const watch = lifecycleAsksWatch(sql, {
+  const watch = lifecycleAsksWatch(appDb(sql), {
     rows, facts, inbox: () => inbox, bots: () => bots, areasRoot: () => "areas", now: () => clock,
     dark: { seats: () => seats, lastCheck: (bot) => real.lastCheck(bot), enabled: () => flag.enabled },
   });

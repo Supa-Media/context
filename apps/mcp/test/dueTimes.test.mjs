@@ -125,7 +125,7 @@ test("the workspace object's alarm runs only the jobs that are due", async () =>
   let handed = 0;
   let stallRuns = 0;
   store.obligationsDue.run = () => (handed += 1, []);
-  store.projectStalls.run = () => (stallRuns += 1, []);
+  store.apps.of("projects").app.projectStalls.run = () => (stallRuns += 1, []);
   await object.alarm();
   assert.equal(handed, 0);
   assert.equal(stallRuns, 0);

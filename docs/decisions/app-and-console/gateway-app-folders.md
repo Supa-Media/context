@@ -134,4 +134,76 @@ is `projectIndex.js`.
   or includes something more needs an app to offer it (`lists`); with none
   offering it, the answer is `unknown_index`.
 
+## What an app is handed there
+
+An app never holds the object or its database. `start` gets what
+`apps/objectHost.js` and `apps/objectDb.js` make for it:
+
+- **Readers:** a note's text, places, front matter and the folder jobs, the
+  bots and people here, a reader for one person, and a bot's work list. None
+  of them writes a note, moves one or says who can open it.
+- **The database:** `exec` for the app's own statements, and the object's
+  helpers already bound: asks and their log, seats, numbers nobody is given
+  twice, whether an app is on. Those write tables every app shares, and
+  remember by the handle they were given.
+- What `start` returns is handed back to the app's jobs and calls, so an app
+  keeps nothing on the object.
+
+`appFolders.test.mjs` fails when Projects' part names the object or its
+database, or imports a function of the object's that isn't on a list that only
+shrinks. A statement of the app's own can still name any table.
+
+**This stops mistakes in reviewed, bundled apps. It is no wall against hostile
+code.** An app from outside would need one, such as an isolate and a store of
+its own.
+
+It costs one function call a statement and no row
+(`projectCosts.workerd.test.mjs`).
+
+## What Projects keeps in the database
+
+Sixteen tables, each written by Projects alone. Where a table can be rebuilt,
+the notes and `lifecycle.csv` hold what it says.
+
+**Copies of notes and sheets.** Rebuilt by reading them again, which a check-in's
+sweep does for each sheet `ws_lifecycle_files` no longer has:
+
+| Table | Holds | Lost if it were emptied |
+|---|---|---|
+| `ws_project_sheets` | Each sheet as the List draws it | Nothing |
+| `ws_lifecycle_files` | Which version of a sheet was read | Nothing |
+| `ws_lifecycle_unknown` | Names a step waits on that reach nobody | Nothing |
+| `ws_step_requests` | What a step asks a person | Nothing |
+| `ws_project_saves` | When a project's page was last saved | Nothing after its next save; its tree row has a time too |
+| `ws_lifecycle_asks` | Which bot each open step waits on | Since when, where the sheet has no time |
+| `ws_assignee_routes` | The person and assistant last told of a project | That the current one was told: a rebuilt row tells nobody |
+| `ws_project_holders` | Who holds a project | When they got it, and which bot passed it to them |
+
+**Facts about a project that no note says:**
+
+| Table | Holds | In the note today |
+|---|---|---|
+| `ws_project_finishes` | Who finished it and who has yet to accept | The status, owner and acceptance, not who finished it |
+| `ws_project_cant` | Who said they can't do it | The words (`cant:`), not who said them |
+| `ws_project_raised` | Which manager it went up to, why and when | Nothing |
+
+**Bookkeeping.** Can't be rebuilt from any note:
+
+| Table | Holds | Lost if it were emptied |
+|---|---|---|
+| `ws_project_stalls` | Alerts sent, for 30 days | The same alerts go out again |
+| `ws_project_meta` | When the stall watch began and next looks | A step already late by then never alerts |
+| `ws_project_passes` | A day's handovers between two bots | A bounce is noticed later |
+| `ws_share_bots` | Which bots were busy at the last look | Nothing: asked again at the next look |
+| `ws_share_waits` | Projects waiting on a busy bot | How long they had waited |
+
+Two limits on moving these into notes. A save of a project's page ends its time
+with a manager and counts as an update, so writing `ws_project_raised` or an
+alert there would undo it. And three of the copies say who was told last, which
+is how one change tells somebody once.
+
+The number counter, `ws_project_ids`, is the object's and not in the sixteen.
+Notes hold the numbers in use, not one whose note was deleted, so a rebuilt
+counter could give a number out twice.
+
 Reversing this means taking an app out needs edits in the object itself.

@@ -98,8 +98,8 @@ export function drawnSheet(text) {
   return `${[columns.map(([name]) => name).join(","), ...lines].join("\n")}\n`;
 }
 
-/** @param {{sql: object, now?: () => number}} options */
-export function projectSheets({ sql, now = Date.now }) {
+/** @param {{db: object, now?: () => number}} options */
+export function projectSheets({ db, now = Date.now }) {
   let made = false;
   /** Where the next sweep's look starts (`stale`): in memory, so a restart only starts it over. */
   let sweptTo = "";
@@ -115,12 +115,12 @@ export function projectSheets({ sql, now = Date.now }) {
   let sweepAfter = "";
   function schema() {
     if (made) return;
-    sql.exec(SCHEMA);
+    db.exec(SCHEMA);
     made = true;
   }
 
   /** The live row at `path` that wins it: `{etag}`, or null. */
-  const rowAt = (path) => all(sql.exec("SELECT etag FROM ws_rows WHERE path = ? AND gone = 0 AND kind = 'file' ORDER BY at DESC LIMIT 1", path))[0] ?? null;
+  const rowAt = (path) => all(db.exec("SELECT etag FROM ws_rows WHERE path = ? AND gone = 0 AND kind = 'file' ORDER BY at DESC LIMIT 1", path))[0] ?? null;
 
   /**
    * A sheet's save handed over: kept when its etag is the row's now (or, from a hand-over that names none, at the row's
@@ -132,7 +132,7 @@ export function projectSheets({ sql, now = Date.now }) {
       schema();
       const row = rowAt(path);
       if (row === null) {
-        sql.exec("DELETE FROM ws_project_sheets WHERE path = ?", path);
+        db.exec("DELETE FROM ws_project_sheets WHERE path = ?", path);
         return { kept: false, why: "gone" };
       }
       const at = typeof row.etag === "string" ? row.etag : null;
@@ -144,7 +144,7 @@ export function projectSheets({ sql, now = Date.now }) {
         steps = JSON.stringify({ version: KEPT_VERSION, text: drawnSheet(text) });
         if (steps.length > KEPT_CHARS) steps = null;
       }
-      sql.exec(
+      db.exec(
         "INSERT INTO ws_project_sheets (path, etag, blank, sealed, steps, at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(path) DO UPDATE SET etag = excluded.etag, blank = excluded.blank, sealed = excluded.sealed, steps = excluded.steps, at = excluded.at",
         path,
         at,
@@ -173,7 +173,7 @@ export function projectSheets({ sql, now = Date.now }) {
       const row = rowAt(path);
       if (row === null) continue;
       if (!sees(path)) return null;
-      const kept = all(sql.exec("SELECT etag, blank, sealed, steps FROM ws_project_sheets WHERE path = ?", path))[0];
+      const kept = all(db.exec("SELECT etag, blank, sealed, steps FROM ws_project_sheets WHERE path = ?", path))[0];
       if (kept === undefined || kept.etag !== row.etag) return null;
       // A blank sheet still governs, as it does where the app reads it.
       if (Number(kept.blank) === 1) return { path, own: at === 0, etag: kept.etag, text: "" };
@@ -197,7 +197,7 @@ export function projectSheets({ sql, now = Date.now }) {
     schema();
     const row = rowAt(path);
     if (row === null) return { etag: "", text: null };
-    const kept = all(sql.exec("SELECT etag, blank, sealed, steps FROM ws_project_sheets WHERE path = ?", path))[0];
+    const kept = all(db.exec("SELECT etag, blank, sealed, steps FROM ws_project_sheets WHERE path = ?", path))[0];
     if (kept === undefined || kept.etag !== row.etag) return { etag: null, text: null };
     return readOwn(kept);
   }
@@ -207,7 +207,7 @@ export function projectSheets({ sql, now = Date.now }) {
   function ownPage(paths) {
     if (!paths.length) return new Map();
     schema();
-    const found = all(sql.exec(
+    const found = all(db.exec(
       "SELECT path, etag, blank, sealed, steps FROM ws_project_sheets WHERE path IN (SELECT value FROM json_each(?))",
       JSON.stringify(paths),
     ));
@@ -229,7 +229,7 @@ export function projectSheets({ sql, now = Date.now }) {
     schema();
     const found = new Map();
     for (const row of all(
-      sql.exec(
+      db.exec(
         "SELECT r.path AS path, r.etag AS etag, r.size AS bytes, s.etag AS kept, substr(s.steps, 1, 32) AS steps, s.blank AS blank, s.sealed AS sealed FROM json_each(?) p JOIN ws_rows r ON r.path = p.value AND r.gone = 0 AND r.kind = 'file' LEFT JOIN ws_project_sheets s ON s.path = r.path ORDER BY r.at",
         JSON.stringify(paths),
       ),
@@ -251,7 +251,7 @@ export function projectSheets({ sql, now = Date.now }) {
       schema();
       if (sweptTo === "") foundBehind = handedInLook = false;
       const files = all(
-        sql.exec(
+        db.exec(
           // Two live rows can name one path: the newest wins it, as `rowAt` reads it (a bare column beside MAX is that row's).
           `SELECT r.path FROM (
              SELECT path, etag, MAX(at) FROM ws_rows INDEXED BY ws_rows_sheets
@@ -298,7 +298,7 @@ export function projectSheets({ sql, now = Date.now }) {
 
   function forget() {
     schema();
-    sql.exec("DELETE FROM ws_project_sheets");
+    db.exec("DELETE FROM ws_project_sheets");
     treeChanged({ paths: null });
   }
 

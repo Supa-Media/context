@@ -67,12 +67,12 @@ test("a save, a move, a late step and a bot that left its project reach Projects
   // The alert is an ask in the bot's inbox and a wake of the bot.
   const told = t.mock.method(store.workWake, "noted");
   globalThis.fetch.mock.resetCalls();
-  store.projectStalls.run(Date.now() + 2 * DAY);
+  store.apps.of("projects").app.projectStalls.run(Date.now() + 2 * DAY);
   await settle();
-  assert.deepEqual(store.projectStalls.stalls().map((each) => [each.path, each.ownerBot]), [[ABOUT, "ledger"]]);
+  assert.deepEqual(store.apps.of("projects").app.projectStalls.stalls().map((each) => [each.path, each.ownerBot]), [[ABOUT, "ledger"]]);
   assert.ok(globalThis.fetch.mock.callCount() + told.mock.callCount() > 0, "tell");
 
-  const left = t.mock.method(store.projectLimits, "left");
+  const left = t.mock.method(store.apps.of("projects").app.projectLimits, "left");
   store.apps.atRest("ledger", [ABOUT]);
   assert.deepEqual(left.mock.calls.map((each) => each.arguments), [["ledger", [ABOUT]]], "atRest");
 });

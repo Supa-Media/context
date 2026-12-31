@@ -113,7 +113,7 @@ export class WorkspaceStore extends Real {
       "the bots' work log": () => client.obligationLog({ window: "7d", ...who }),
       "the list of asks": () => client.asks.list({ ...who, handles: ["p0"] }),
       // Not a request: the object's own alarm, after every save of a project's page.
-      "the stall alerts": () => this.ready().projectStalls.run(),
+      "the stall alerts": () => this.ready().apps.of("projects").app.projectStalls.run(),
       // What the page asks the object for besides each position's own note.
       "the organization page's areas": () => client.facts({ ask: "orgAreas", ...who }),
       "the organization page's bot cards": () => client.rows.manifest({ folder: "bots", only: "abouts", ...who }),

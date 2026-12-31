@@ -7,6 +7,7 @@
 // `mayRead` → "nobody is told of a project their person can't open" fails.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { appDb } from "../src/apps/objectDb.js";
 import { isResting, nextStepAfter, ownerWords, projectSteps, stalledStep } from "../src/projects/object/projectSteps.js";
 import { parseDue } from "../src/workspaceStore/dueWords.js";
 import { projectStallWatch, STALL_ESCALATE_MS } from "../src/projects/object/projectStalls.js";
@@ -89,12 +90,9 @@ function world({ readers = ["@nora", "@kim"] } = {}) {
   };
   const inbox = botInbox(sql, { rows, now: () => clock });
   const byName = (name) => CARDS[String(name).toLowerCase().replace(/\s+/g, "-")] ?? null;
-  const watch = projectStallWatch(sql, {
+  const watch = projectStallWatch(appDb(sql), {
     rows,
-    objects: { get: (key) => {
-      const id = /^notes\/(.+)\.md$/.exec(key)?.[1];
-      return notes.has(id) ? { body: new TextEncoder().encode(notes.get(id).text) } : null;
-    } },
+    noteText: (id) => notes.get(id)?.text ?? null,
     facts: { props: ({ paths }) => ({ props: paths.filter((path) => props.has(path)).map((path) => ({ path, sealed: false, props: JSON.stringify({ properties: props.get(path) }) })) }) },
     bots: () => ({ cardOf: byName, cardOfMail: byName }),
     inbox: () => inbox,

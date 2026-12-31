@@ -68,3 +68,41 @@ test("what Projects does inside the object is reached through the lists of apps"
     "live/projectListRoute.js",
   ]);
 });
+
+// The object hands an app its database and helpers (`apps/objectDb.js`, `apps/objectHost.js`). A helper that takes the
+// object or its database is never imported: it would write a table every app shares.
+test("Projects' part of the object is handed the database and never holds the object's own", () => {
+  const own = files.filter((name) => name.startsWith("projects/object/"));
+  const code = (name) => readFileSync(new URL(name, SRC), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`])\/\/.*$/gm, "$1").replace(/"[^"\n]*"/g, "");
+  // `lifecycleActivity.js` runs in the gateway, over a notes store.
+  assert.deepEqual(own.filter((name) => /\b(sql|store)\b/.test(code(name))), ["projects/object/lifecycleActivity.js"]);
+  assert.match(code("workspaceStore/obligations.js"), /\bsql\b/, "the scan sees code");
+});
+
+// Pure words and dates. This list only shrinks.
+test("Projects' part of the object imports only plain functions from it", () => {
+  const taken = {};
+  for (const from of files.filter((name) => name.startsWith("projects/object/"))) {
+    for (const [, names, spec] of readFileSync(new URL(from, SRC), "utf8").matchAll(/import\s*\{([^}]*)\}\s*from\s*"[./]+workspaceStore\/([^"]+)"/g)) {
+      (taken[spec] ??= new Set());
+      for (const name of names.split(",")) if (name.trim() !== "") taken[spec].add(name.trim().split(/\s+as\s+/)[0]);
+    }
+  }
+  assert.deepEqual(Object.fromEntries(Object.entries(taken).sort().map(([file, names]) => [file, [...names].sort()])), {
+    "botMail.js": ["areaOfMailNote"],
+    "commentReach.js": ["delegateOf", "propsOf"],
+    "darkRelay.js": ["RELAY_THREAD", "relayLine"],
+    "dueWords.js": ["WORKSPACE_ZONE", "parseDue"],
+    "lineNames.js": ["namesIn"],
+    "obligations.js": ["ROLE_MAIL_DUE_MS", "obligationId"],
+    "orgChart.js": ["positionByIdOrAlias"],
+    "personNamed.js": ["personNamed", "plainName", "sameName"],
+    "positionRoutines.js": ["positionHolderBot"],
+    "principals.js": ["deadLetterOwnerOf", "delegateOfPrincipal", "principalOf", "texAssists"],
+    "readLimit.js": ["ReadLimit"],
+    "rows.js": ["IS_ABOUT"],
+    "shortWords.js": ["shortWords"],
+    "treeOps.js": ["underHiddenRoot"],
+    "workWake.js": ["movable", "notFree", "workWakeOn"],
+  });
+});
