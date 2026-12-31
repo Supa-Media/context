@@ -20,8 +20,15 @@ export type SizeName = keyof typeof SIZES;
 
 /** The tallest picture taken; a longer page is cut here and says so. */
 export const MAX_SHOT_HEIGHT = 5_000;
-/** How long one width may take to load before it is reported as failed. */
-export const LOAD_TIMEOUT_MS = 25_000;
+/**
+ * How long a page may keep loading before it is photographed as it stands. Tex stops waiting for a call after 20
+ * seconds: on 2026-12-31 three widths loaded one after another took 19 to 39, and it asked again and again.
+ */
+export const LOAD_TIMEOUT_MS = 10_000;
+/** How long a page that is still blank by then has left to draw something. */
+const DRAWN_TIMEOUT_MS = 8_000;
+/** A site draws into `.ctx-site`; the default look into the app's own page. */
+const DRAWN = ".ctx-site, main, h1";
 
 export interface ShootRequest {
   url: string;
@@ -72,6 +79,8 @@ export interface PageLike {
   screenshot(options: { type: "jpeg"; quality: number; encoding: "base64"; fullPage: boolean }): Promise<string | Uint8Array>;
   on(event: "pageerror" | "console", handler: (value: unknown) => void): unknown;
   close(): Promise<void>;
+  /** Shows this page's tab: a hidden one eases nothing in. */
+  bringToFront?(): Promise<void>;
   /** Every frame in the page, the top one included, as Puppeteer lists them (`./read.ts` reads their words). */
   frames?(): FrameLike[];
   mainFrame?(): FrameLike;
@@ -234,8 +243,21 @@ function errorText(value: unknown): string {
   return text.slice(0, 300);
 }
 
-async function shootOne(browser: BrowserLike, url: string, size: SizeName): Promise<Shot> {
-  const viewport = SIZES[size];
+interface Opened {
+  page: PageLike;
+  errors: string[];
+}
+
+const viewportOf = (size: SizeName, height: number = SIZES[size].height) => ({
+  width: SIZES[size].width,
+  height,
+  deviceScaleFactor: 1,
+  isMobile: size === "phone",
+  hasTouch: size !== "desktop",
+});
+
+/** The page loaded at one width. One that never falls quiet, a slow picture or a player, is used once it has drawn. */
+async function open(browser: BrowserLike, url: string, size: SizeName): Promise<Opened> {
   const page = await browser.newPage();
   const errors: string[] = [];
   try {
@@ -246,10 +268,31 @@ async function shootOne(browser: BrowserLike, url: string, size: SizeName): Prom
       const entry = message as { type?: () => string; text?: () => string };
       if (entry.type?.() === "error" && errors.length < 5) errors.push(`console: ${errorText(entry.text?.())}`);
     });
-    await page.setViewport({ ...viewport, deviceScaleFactor: 1, isMobile: size === "phone", hasTouch: size !== "desktop" });
-    await page.goto(url, { waitUntil: "networkidle0", timeout: LOAD_TIMEOUT_MS });
-    // A site draws into `.ctx-site`; the default look into the app's own page.
-    await page.waitForSelector(".ctx-site, main, h1", { timeout: 8_000 }).catch(() => undefined);
+    await page.setViewport(viewportOf(size));
+    const slow = await page.goto(url, { waitUntil: "networkidle0", timeout: LOAD_TIMEOUT_MS }).then(
+      () => null,
+      (error: unknown) => {
+        if (/timeout/i.test(errorText(error))) return error;
+        throw error;
+      },
+    );
+    const drawn = await page.waitForSelector(DRAWN, { timeout: DRAWN_TIMEOUT_MS }).then(
+      () => true,
+      () => false,
+    );
+    if (slow !== null && !drawn) throw slow;
+    if (slow !== null) errors.push(`still loading after ${LOAD_TIMEOUT_MS / 1000} seconds, so shown as it stood then`);
+    return { page, errors };
+  } catch (error) {
+    await page.close().catch(() => undefined);
+    throw error;
+  }
+}
+
+async function photographPage({ page, errors }: Opened, size: SizeName): Promise<Shot> {
+  const viewport = SIZES[size];
+  try {
+    await page.bringToFront?.();
     // Pages ease in (`Reveal`); let them finish before anything is measured.
     await page.evaluate(SETTLE_SOURCE);
     const measurements = await page.evaluate<Measurements>(MEASURE_SOURCE);
@@ -265,7 +308,7 @@ async function shootOne(browser: BrowserLike, url: string, size: SizeName): Prom
         break;
       }
       height = Math.min(height + hidden, MAX_SHOT_HEIGHT);
-      await page.setViewport({ width: viewport.width, height, deviceScaleFactor: 1, isMobile: size === "phone", hasTouch: size !== "desktop" });
+      await page.setViewport(viewportOf(size, height));
       await page.evaluate(SETTLE_SOURCE);
     }
     const jpeg = base64(await page.screenshot({ type: "jpeg", quality: 60, encoding: "base64", fullPage: false }));
@@ -275,14 +318,20 @@ async function shootOne(browser: BrowserLike, url: string, size: SizeName): Prom
   }
 }
 
-/** Every requested width, one page at a time in one browser; a width that fails says why. */
+/**
+ * Every requested width in one browser: loaded together, which is most of the time, then measured and photographed one
+ * at a time with its own tab in front. A width that fails says why.
+ */
 export async function shoot(browser: BrowserLike, request: ShootRequest): Promise<ShootResult> {
   const shots: Shot[] = [];
   const failures: ShootResult["failures"] = [];
   try {
-    for (const size of request.sizes) {
+    const opened = await Promise.allSettled(request.sizes.map((size) => open(browser, request.url, size)));
+    for (const [index, size] of request.sizes.entries()) {
+      const one = opened[index]!;
       try {
-        shots.push(await shootOne(browser, request.url, size));
+        if (one.status === "rejected") throw one.reason;
+        shots.push(await photographPage(one.value, size));
       } catch (error) {
         failures.push({ size, reason: errorText(error) });
       }

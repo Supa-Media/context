@@ -58,6 +58,29 @@ function typedLine(body) {
   );
 }
 
+const PICTURE = /!\[[^\]]*\]\([^)]*\)|!\[\[[^\]]*\]\]/g;
+
+/**
+ * How a page's pictures in a row come out, as a line, or "" when it has none (2026-12-31: asked for "a grid of these
+ * photos", Tex wrote them one after another and said they were added; nothing told it they would only stack). Pictures
+ * in a row are one `<figure class="images">` (`apps/mobile/features/site/website/designHtml.ts`).
+ */
+function rowLine(body) {
+  let most = 0;
+  let row = 0;
+  for (const line of String(body ?? "").split("\n")) {
+    const pictures = line.match(PICTURE)?.length ?? 0;
+    const alone = pictures > 0 && line.replace(PICTURE, "").replace(/^\s*(?:[-*+]|\d+\.)?\s*/, "").trim() === "";
+    row = alone ? row + pictures : 0;
+    most = Math.max(most, row);
+  }
+  if (most < 2) return "";
+  return (
+    `. ${most} pictures in a row are one <figure class="images"> on a page with a layout, a grid only if its stylesheet says so, e.g. ` +
+    "`figure.images { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px }`; if they asked for a grid, add that or say it isn't one yet"
+  );
+}
+
 /** One line for a save under `website/`, or null for any other note. */
 export function websiteSaveLine(paths, body) {
   const inside = insideSite(paths);
@@ -75,5 +98,5 @@ export function websiteSaveLine(paths, body) {
   if (/^draft:\s*true\s*$/im.test(front)) {
     return `website: the page ${address}, marked draft: true, so publishing leaves it out until that line goes`;
   }
-  return `website: the page ${address}; saved, not live until you publish: ${PUBLISH}`;
+  return `website: the page ${address}; saved, not live until you publish: ${PUBLISH}${rowLine(body)}`;
 }

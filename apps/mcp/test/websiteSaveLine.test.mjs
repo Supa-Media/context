@@ -56,3 +56,9 @@ test("anything outside website/ says nothing", () => {
   assert.equal(websiteSaveLine([undefined, "website.md"], "# A\n"), null);
   assert.equal(websiteSaveLine(["website/logo.png"], ""), null);
 });
+
+test("pictures in a row on a page say they are no grid until a stylesheet makes them one", () => {
+  const page = (body) => websiteSaveLine(["website/team.md"], `# Team\n\n${body}\n`);
+  for (const row of ["![](upload-1.webp)\n![](upload-2.webp)", "- Shots\n  ![a](1.jpg)\n  ![b](2.jpg)", "![](1.jpg) ![](2.jpg)", "![[1.jpg]]\n![[2.jpg]]"]) assert.match(page(row), /not live until you publish: .*\. 2 pictures in a row are one <figure class="images">.*say it isn't one yet/);
+  for (const other of ["![](1.jpg)", "![](1.jpg)\n\nWords between.\n\n![](2.jpg)", "See ![](1.jpg) and ![](2.jpg) here", "[a](1.jpg)\n[b](2.jpg)"]) assert.doesNotMatch(page(other), /in a row/);
+});
