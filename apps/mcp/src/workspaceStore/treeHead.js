@@ -2,9 +2,7 @@
  * A workspace's change signal for one reader, pushed by its object over the tree socket (`treeSockets.js`).
  *
  * A device that keeps a copy of a workspace (the app's offline mirror) needs to know when something it may see has
- * changed, so it can catch up then and not on a timer. That cue came from the control plane's change log
- * (`apps/convex/functions/nodesFeed.ts` `head`), which for a workspace whose notes live here is a copy written
- * behind. The owner decided on 2026-11-06 that nothing about a note waits on the control plane, and that the object
+ * changed, so it can catch up then and not on a timer. The owner decided on 2026-11-06 that nothing about a note waits on the control plane, and that the object
  * pushes a note's changes, its mail included, rather than anybody polling for them
  * (`docs/decisions/storage-and-credentials/no-convex-for-notes.md`).
  *

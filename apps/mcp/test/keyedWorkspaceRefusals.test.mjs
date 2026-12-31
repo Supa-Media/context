@@ -233,14 +233,12 @@ test("rotation with no tree refuses and rewrites nothing, keyed or not, and star
 
 /* --------------------------- folder move and across contexts --------------------------- */
 
-test("a folder move with no control plane refuses a keyed workspace before listing or writing anything, dry run included", async () => {
+test("a folder move in a keyed workspace its object does not serve writes nothing, dry run included", async () => {
   for (const dryRun of [false, true]) {
     const { raw, store } = await keyedWorkspace();
     const result = await toolMoveFolder(store, "private", { rules: [] }, [], "1-projects", "2-areas/projects", dryRun);
-    assert.equal(result.content[0].text, KEYED_PATH_REFUSAL);
     assert.equal(result.isError, true);
     assert.deepEqual(writes(raw), []);
-    assert.ok(!raw.log.some(([op]) => op === "list"));
   }
 });
 

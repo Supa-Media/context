@@ -190,19 +190,31 @@ for the life of the process, the browser's recording dot for the life of the
 tab. The release is unconditional now, and waiting for outstanding sends happens
 after it, where it costs a spinner rather than a microphone.
 
-The same rule reaches the other end of a recording. Nothing swept the recording
-directory at startup, so a crash or a force-quit mid-chunk left up to
-`SEGMENT_MS` of somebody's meeting in the app's cache permanently — while the
-code claimed in prose that it could not. The sweep runs when the capture module
-is first evaluated, which is the one moment in a runtime where no recorder
-exists for it to race.
+The same rule reaches the other end of a recording. An iPhone meeting's file has
+two names: one in the app's cache, where `expo-audio` writes, and a protected one
+beside the meeting's clips, made before the first word. A crash or a force-quit
+leaves both, and only the protected one was ever read or erased, so the whole
+meeting could stay in the cache until iOS wanted the space, even after signing
+out. `sweepLeftovers` now takes the cache names away: at launch, after recovery
+has been through the protected ones, and whenever a meeting is discarded,
+transcription is turned off or somebody signs out. A recording that could not be
+recovered keeps its protected copy for the next try; when the protected name
+could not be made, nothing ever read the cache one, so it goes too. A file a
+recorder has open is not taken (`openInputs`), so a meeting or a spoken message
+in progress is safe, except by signing out, which takes everything of
+that person's. Open files
+are matched by name, because iOS lists `/private/var/…` for what a recorder
+calls `/var/…`. On Android the cache file is the only copy of a meeting's open
+clip, so it stays while any marker names it, whoever's meeting it is; what no
+marker names is a spoken message a crash cut off, and goes. This is proven
+against a fake phone (`recordingsLive/leftovers.test.ts`),
+not on a real one.
 
 The checks are `rotation reopens the microphone without waiting for the
 answer`, `a backlog is bounded, and what it drops it says`, `a chunk that will
 not close does not take the next twenty seconds too`, `an interruption's lost
 time lands in the offset`, `a chunk whose path the file system refuses still
-releases the device`, and `a recording a previous run left behind is swept at
-startup`.
+releases the device`, and `recordingsLive/leftovers.test.ts`.
 
 ### Audio nobody has transcribed yet is kept on the device
 
@@ -217,7 +229,7 @@ construction*, above), and the words a meeting recorder most needs to keep are
 the ones it could not send.
 
 **What is built.** Every chunk a phone records is written into a spool before
-it is sent — `apps/mobile/features/meetings/capture/spool.ts`, one file per
+it is sent — `apps/mobile/features/recordings/spool.ts`, one file per
 chunk under the app's *documents* directory, named
 `<index>_<offsetMs>_<durationMs>.<wav|m4a>` in a folder per meeting, so the
 file name is the whole index and there is no manifest to disagree with it. A
@@ -235,7 +247,7 @@ same `transcribeChunk` with the same chunk id, offset and duration.
 - **Offline, nothing is dispatched.** `ConvexReactClient.action()` has no
   timeout: offline it holds its arguments — here twenty seconds of base64 — until
   the socket returns. Sending anyway would put an hour of a meeting in the heap.
-  The reachability hook's "offline" is mirrored into `capture/connectivity.ts`.
+  The reachability hook's "offline" is mirrored into `recordings/connectivity.ts`.
 - **The note waits for its audio.** `sync()` does not finalize a meeting while
   its audio is still waiting, because `complete` refuses every later segment
   (`acceptsTranscript`) and the words would arrive to a note that can no longer

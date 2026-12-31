@@ -23,10 +23,12 @@ import { runEnhanceChecks } from "./enhance.test.mjs";
 import { runMissingPartChecks } from "./missingPart.test.mjs";
 import { runNoteChecks } from "./note.test.mjs";
 import { runPathChecks } from "./paths.test.mjs";
+import { runProjectChecks } from "./project.test.mjs";
 import { runRecorderChecks } from "./recorder.test.mjs";
 import { runRecoveryChecks } from "./recovery.test.mjs";
 import { runScheduledChecks } from "./scheduled.test.mjs";
 import { run as runFilterChecks } from "./filter.test.mjs";
+import { run as runManifestChecks } from "./manifest.test.mjs";
 import { runSessionChecks } from "./session.test.mjs";
 import { runSummaryChecks } from "./summary.test.mjs";
 import { runTranscriptChecks } from "./transcript.test.mjs";
@@ -101,6 +103,7 @@ check(
       "flag",
       "notes",
       "pause",
+      "project",
       "resume",
       "segment",
       "segments",
@@ -296,12 +299,14 @@ runNoteChecks(check);
 runContinuationChecks(check);
 runMissingPartChecks(check);
 runDetectChecks(check);
+runProjectChecks(check);
 runRecorderChecks(check);
 runEnhanceChecks(check);
 runChunkChecks(check);
 runRecoveryChecks(check);
 runScheduledChecks(check);
 runFilterChecks(check);
+runManifestChecks(check);
 
 console.log(failures ? `\n${failures} FAILURES` : "\nALL PASS");
 process.exit(failures ? 1 : 0);

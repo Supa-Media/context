@@ -69,8 +69,8 @@ describe("web-target honesty", () => {
       The web build must not crash on a missing native capability and must not
       draw a transcript chip over silence.
 
-      `createRecorder` in a browser now returns a real recorder
-      (`capture/audio.web.ts`, `getUserMedia` + `MediaRecorder`), and
+      a browser now gets a real recorder
+      (`recordings/appRecorder.ts`, `getUserMedia` + `MediaRecorder`), and
       `notesOnlyRecorder("web")` is what it falls back to when the browser has
       no `MediaRecorder`, no `mediaDevices`, or a `Blob` whose bytes cannot be
       read — an old embedded webview, or a page served over plain HTTP. That
@@ -84,7 +84,7 @@ describe("web-target honesty", () => {
     });
 
     const mounted = mount(createElement(OnPage, { meetingId: id }));
-    expect(mounted.container.textContent).toContain("This browser can't hear the meeting");
+    expect(mounted.container.textContent).toContain("This browser can't record meetings.");
     expect(mounted.container.textContent).not.toContain("Transcribing");
     // The notepad is still the screen, which is the whole point of degrading
     // rather than refusing.
@@ -321,7 +321,7 @@ describe("a meeting can be got off the device", () => {
     });
 
     const mounted = mount(createElement(OnPage, { meetingId: id }));
-    expect(mounted.container.textContent).toContain("Not in your bucket yet");
+    expect(mounted.container.textContent).toContain("Not in your workspace yet");
     choose(mounted.container, "meeting-copy");
     mounted.unmount();
   });

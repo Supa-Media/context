@@ -20,6 +20,16 @@ export function writeNoteThrough(client: {
   return writeNoteWith((args) => client.action(api.functions.files.writeNote, args));
 }
 
+/** The trash through `useEntryMoves()`, telling the console its folder changed, as a save does. */
+export function trashNoteWith(
+  trash: (args: { workspaceId: string; path: string; expectedEtag?: string }) => Promise<unknown>,
+): NonNullable<ConvexGatewayOptions["trashNote"]> {
+  return async (args) => {
+    await trash(args);
+    announceBucketWrite({ workspaceId: args.workspaceId, path: args.path });
+  };
+}
+
 /**
  * The same save through any `files.writeNote`-shaped callable: the app passes `useWriteNote()`, so a meeting's note
  * goes through the gateway into the workspace object, and through the control plane when the gateway hands it back,
@@ -48,18 +58,4 @@ export function writeNoteWith(
     announceBucketWrite({ workspaceId: args.workspaceId, path: result.path });
     return result;
   };
-}
-
-/**
- * The `readNote` call, bound to a Convex client — `writeNoteThrough`'s pair,
- * and the only line that knows this action's name.
- */
-export function readNoteThrough(client: {
-  action: (reference: unknown, args: unknown) => Promise<unknown>;
-}): NonNullable<ConvexGatewayOptions["readNote"]> {
-  return async (args) =>
-    (await client.action(api.functions.files.readNote, {
-      workspaceId: args.workspaceId,
-      path: args.path,
-    })) as { path: string; text: string; etag: string; encrypted?: boolean; readOnly?: boolean };
 }

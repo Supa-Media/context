@@ -20,8 +20,6 @@ import type { FileStore } from "../fileOps/store";
 import { mirrorFile } from "./privacyMirror";
 import { readerView } from "./readerRules";
 import { audienceOfNames } from "../pinnedReaders";
-import { childrenThroughMoves } from "./moveOverlay";
-import { drawnMoves } from "./rowMoveChunks";
 import { NODE_PRIVACY_KEY, type PrivacyMirror } from "./table";
 import { folderJobsOf } from "./folderJobs";
 import {
@@ -136,8 +134,8 @@ export async function treeServesNow(db: QueryCtx["db"], workspaceId: Id<"workspa
 
 /**
  * Whether the workspace's notes and rows are read from its workspace object (`workspaceObjectHomes.home` is
- * `object`), so Convex's `nodes` copy is not what a reader should list. That copy is the one the off-Convex project
- * stops writing (`files.tree-copy-stopped`, SUPA-93): a reader left on it would list a stale folder once it stops.
+ * `object`), so Convex's `nodes` copy is not what a reader should list. That copy is no longer written
+ * (SUPA-93): a reader left on it would list a stale folder.
  */
 export async function objectHomeNow(db: QueryCtx["db"], workspaceId: Id<"workspaces">): Promise<boolean> {
   const record = await db
@@ -156,11 +154,7 @@ export async function listFolderFromNodes(
 ): Promise<FolderListing> {
   // The same refusal the bucket listing gives a malformed path, before any read.
   const folder = requireFolderPath(path);
-  // Moves the tree shows already, folded in before privacy is judged (`moveOverlay.ts`).
-  const moves = await drawnMoves(ctx.db, workspaceId);
-  const { rows, more } = moves.length === 0
-    ? await childrenOf(ctx, workspaceId, folder)
-    : await childrenThroughMoves(folder, moves, (source) => childrenOf(ctx, workspaceId, source), (key) => rowAt(ctx, workspaceId, key));
+  const { rows, more } = await childrenOf(ctx, workspaceId, folder);
   // The rules readers judge by (`readerRules.ts`): the mirror's own, or the access rows' once they are the source.
   // A pin reader's names say they read as a guest (`lib/pinnedReaders.ts`), and they are judged by a guest's rules.
   const { mirror, judged } = await readerView(ctx, workspaceId, audienceOfNames(clearance.names));

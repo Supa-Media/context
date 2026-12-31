@@ -11,7 +11,8 @@ import { TEX_TABLES } from "../texStore/objects.js";
 import { HOMES } from "./api.js";
 import { hasTable } from "./hasTable.js";
 import { SEARCH_SPLIT_OPS as SPLIT_OP_MAP } from "./searchOutbox.js";
-import { authorizeSearchCandidates, readSearchBodies, readSearchPiece, readSearchRows, readSearchRules } from "./searchAuthorize.js";
+import { searchBodies, searchPiece } from "./searchAway.js";
+import { authorizeSearchCandidates, readSearchRows, readSearchRules } from "./searchAuthorize.js";
 
 export const SEARCH_SPLIT_OPS = new Set(Object.values(SPLIT_OP_MAP));
 
@@ -46,15 +47,16 @@ export async function serveSearchSplit(store, op, fields, rows, { settledAnswer,
     case SPLIT_OP_MAP.READ:
       // Bounded batch body read-back by (rowId, textEtag?). Unchanged text etags skip reading bytes.
       if (!store.objects || !store.sql || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
-      return Response.json(readSearchBodies(store.sql, fields.items, { texReady: store.searchOutbox?.texReady || hasTable(store.sql, TEX_TABLES.objects), includeText: fields.includeText !== false }));
+      return Response.json(await searchBodies(store.sql, fields.items, { texReady: store.searchOutbox?.texReady || hasTable(store.sql, TEX_TABLES.objects), includeText: fields.includeText !== false }, store.texAway?.()));
     case SPLIT_OP_MAP.READ_PIECE:
       // Piece-by-piece read-back for oversized notes (> MAX_READ_BACK_BYTES).
       if (!store.objects || !store.sql || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
       return Response.json(
-        readSearchPiece(
+        await searchPiece(
           store.sql,
           { rowId: fields.rowId, offset: fields.offset, length: fields.length, expectedEtag: fields.expectedEtag },
           { texReady: store.searchOutbox?.texReady || hasTable(store.sql, TEX_TABLES.objects) },
+          store.texAway?.(),
         ),
       );
     case SPLIT_OP_MAP.RULES:

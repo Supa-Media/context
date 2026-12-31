@@ -44,16 +44,15 @@ import { afterEach, describe, expect, jest, test } from "@jest/globals";
 // `mock`-prefixed so `jest.mock`'s hoisted factory may close over it.
 let mockLive: unknown = null;
 
-jest.mock("../features/meetings/useMeetings", () => ({
-  useMeetingsSnapshot: () => ({
-    live: mockLive,
-    records: [],
-    ending: null,
-    audio: {},
-    offline: false,
-  }),
-  useTick: () => 0,
-}));
+jest.mock("../features/meetings/controller", () => {
+  const actual = jest.requireActual<typeof import("../features/meetings/controller")>("../features/meetings/controller");
+  let last: { live: unknown } | null = null;
+  const getSnapshot = () => {
+    if (last === null || last.live !== mockLive) last = { ...actual.meetings.getSnapshot(), live: mockLive, records: mockLive === null ? [] : [mockLive] } as { live: unknown };
+    return last;
+  };
+  return { ...actual, meetings: { subscribe: () => () => {}, getSnapshot } };
+});
 
 jest.mock("expo-router", () => ({
   useRouter: () => ({ push: () => {}, replace: () => {}, back: () => {} }),
@@ -69,7 +68,7 @@ jest.mock("react-native-safe-area-context", () => ({
 
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
-import { FloatingRecordingPill } from "../features/meetings/components/RecordingPill";
+import { FloatingRecordingPill } from "../features/meetings/host/RecordingPill";
 import {
   meetingCarried,
   setMeetingCarried,

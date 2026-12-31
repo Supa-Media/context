@@ -15,15 +15,17 @@
  * here too, so each is tested without drawing anything.
  */
 
-import type { MetricNote, Use } from "../../data/metrics";
-import { usedByWords } from "../../data/metrics";
+import type { ReadingStatus } from "../../data/headline";
+import { usedByWords, workspaceMetricFor, type MetricNote, type Use } from "../../data/metrics";
 import { sourceBySlug, type DataSource } from "../../data/sources";
 import { metricView } from "../../data/views";
 import { ago, lastRowAt, periodTag } from "../../data/words";
 import { HIDDEN, inputsOf, shownValue, stateOf, targetOnScale, trendOf, type Sheet, type Worked } from "../../data/workOut";
-import { periodDateWords, type TrendPoint } from "./trendPoints";
-import { directedTarget, leadingNumber, readingFor, targetNumber, targetState, type Reading, type Readings, type TargetState } from "./readings";
-import { metricKey, type Metric, type Seat, type SeatEdit } from "./seat";
+import { periodDateWords, type TrendPoint } from "../../data/trendPoints";
+import { leadingNumber, targetNumber, targetState, targetWords, type TargetMode, type TargetState } from "../../data/targets";
+import { readingFor, type Reading, type Readings } from "./readings";
+import { metricKey, type Metric } from "../../data/metricLines";
+import type { Seat, SeatEdit } from "../areaSeat";
 
 /** What the Areas page knows of the workspace's metrics, all at the reader's own clearance. */
 export interface WorkspaceMetrics {
@@ -42,19 +44,6 @@ export interface WorkspaceMetrics {
 }
 
 const keyOf = metricKey;
-
-/**
- * The workspace metric an area's metric name names, by name lower-cased; null
- * for none. Two notes of one name: the first in the metrics folder's order,
- * the one the Data page lists first, so a reading never flips between them.
- */
-export function workspaceMetricFor(name: string, metrics: readonly MetricNote[]): MetricNote | null {
-  const key = keyOf(name);
-  if (key === "") return null;
-  return metrics.find((metric) => keyOf(metric.name) === key) ?? null;
-}
-
-export type ReadingStatus = "ok" | "hidden" | "none" | "loading";
 
 /** A reading as the list, the chart and the panel draw it, from a workspace metric or `metrics.csv`. */
 export interface AreaReading extends Reading {
@@ -190,24 +179,6 @@ export function metricOptions(ws: WorkspaceMetrics): MetricOption[] {
 export function optionMatches(option: MetricOption, query: string): boolean {
   const q = query.trim().toLowerCase();
   return q === "" || option.name.toLowerCase().includes(q) || option.line.toLowerCase().includes(q);
-}
-
-export type TargetMode = "over" | "under";
-
-const UNDER = /^\s*(under|below|less than|at most|<=?|≤)\s*/i;
-const OVER = /^\s*(over|above|more than|at least|>=?|≥)\s*/i;
-
-/** A target as written, `under 30 min`, as the picker's two halves; a target in no direction reads as Over. */
-export function splitTarget(target: string | null): { mode: TargetMode; value: string } {
-  const said = directedTarget(target?.trim() ?? "");
-  if (UNDER.test(said)) return { mode: "under", value: said.replace(UNDER, "").trim() };
-  return { mode: "over", value: said.replace(OVER, "").trim() };
-}
-
-/** What Save writes after `target`: `over $5`, or null with no value. */
-export function targetWords(mode: TargetMode, value: string): string | null {
-  const v = value.trim().replace(OVER, "").replace(UNDER, "").trim();
-  return v === "" ? null : `${mode} ${v}`;
 }
 
 /** The line under the target, as the board writes it. */

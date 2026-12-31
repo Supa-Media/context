@@ -152,7 +152,7 @@ Tester lists and groups remain in the console. Tex manages its own flags separat
   entries cover an old unmarked grant, access stays stopped until its owner restores it. The console
   and gateway use the same per-grant cutoff. Newly issued grants carry the decision directly.
 - Sensitive flags remain labeled because changing a mode back cannot undo every effect. For example,
-  `files.tree-copy-stopped` skips changes that nothing replays. Keep marking these flags in the registry.
+  one that stops a copy skips changes that nothing replays. Keep marking these flags in the registry.
 - The record includes the staff account, connection, grant and old and new modes. Undo checks the last change
   and current value again on the server. The page shows the most recent 20 changes.
 

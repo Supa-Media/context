@@ -47,6 +47,8 @@ export interface SaveFacts {
   now: number;
   /** When the open note was last saved in this session. */
   savedAt?: number;
+  /** The workspace lives on this Mac, so that is where a save went. */
+  onThisMac?: boolean;
 }
 
 export interface StatusFacts extends SaveFacts {
@@ -204,6 +206,14 @@ export function saveChip(facts: SaveFacts): StatusSegment | null {
   if (facts.trashed === true) return null;
 
   /*
+    The server refused these words for what they change (a delegate seat): not "Saved" and not "Saving soon",
+    at any width. The sentence beside it says what to leave as it is.
+  */
+  if (editor.refusal !== undefined) {
+    return { id: "save", text: "Not saved", tone: "crit", detail: editor.refusal };
+  }
+
+  /*
     Kept on this device and not on its way (SUPA-368). The note's foot says
     why, and this may not say "Saved" or "Saving soon" beside it.
   */
@@ -235,7 +245,7 @@ export function saveChip(facts: SaveFacts): StatusSegment | null {
       }
       return {
         id: "save",
-        text: savedAt === undefined ? "Saved" : `Saved ${relativeTime(savedAt, now)}`,
+        text: `Saved${facts.onThisMac === true ? " on this Mac" : ""}${savedAt === undefined ? "" : ` ${relativeTime(savedAt, now)}`}`,
         tone: "quiet",
         detail: message,
       };
@@ -275,7 +285,7 @@ export function saveChip(facts: SaveFacts): StatusSegment | null {
       };
 
     case "saved":
-      return { id: "save", text: "Saved", tone: "ok", detail: message };
+      return { id: "save", text: facts.onThisMac === true ? "Saved on this Mac" : "Saved", tone: "ok", detail: message };
 
     case "queued":
       /*

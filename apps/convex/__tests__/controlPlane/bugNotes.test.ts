@@ -72,6 +72,7 @@ import {
 import { ACCESS_A, bodyOf, twoConnectedTenants } from "./fixtures.helpers";
 import { renderPrivacyManifestForFolders } from "../seededRules.helpers";
 import { nodeAt as treeNodeAt } from "../../functions/lib/nodes/paths";
+import { setList, setTier } from "../rowAccess.helpers";
 
 const DSN = "https://0123456789abcdef0123456789abcdef@o1.ingest.example.invalid/42";
 const TEXTS = "Them: find my avocado note\n\nTex: I couldn't find a note about avocados.";
@@ -160,9 +161,9 @@ async function notesIn(t: TestConvex, workspaceId: Id<"workspaces">): Promise<st
   const result = await t.action(internal.functions.files.runFileOperation, {
     workspaceId,
     scope: "private",
-    operation: { kind: "notePaths" },
+    operation: { kind: "manifest" },
   });
-  return result.kind === "notePaths" ? (result.paths ?? []) : [];
+  return result.kind === "manifest" ? result.entries.map((entry) => entry.path) : [];
 }
 
 async function readNote(t: TestConvex, workspaceId: Id<"workspaces">, path: string): Promise<string> {
@@ -256,9 +257,9 @@ describe("app feedback, as notes in the pinned context", () => {
   });
 
   test("a folder anybody can read through the pin gets no note, and with Sentry ended the report is not counted as sent", async () => {
-    const { t, alice, pinned, staff } = await world();
+    const { t, alice, pinned } = await world();
     vi.stubEnv("FEEDBACK_DESTINATION", "notes");
-    await asUser(t, staff).action(api.functions.files.setDirectoryVisibility, { workspaceId: pinned, path: "areas", visibility: "team", accounts: true });
+    await setList(t, { workspaceId: pinned, path: "areas", base: "team", grantees: [{ accounts: true, role: "view" }] });
     await expect(asUser(t, alice).action(submit, appReport() as never)).rejects.toThrow();
     expect(bugs(await notesIn(t, pinned))).toEqual([]);
     expect(await t.run((ctx) => ctx.db.query("feedbackReceipts").collect())).toEqual([]);
@@ -321,9 +322,9 @@ describe("bug reports by text, as notes in the pinned context", () => {
   });
 
   test("a folder anybody can read through the pin gets nothing, and the report is not counted", async () => {
-    const { t, pinned, staff } = await world();
+    const { t, pinned } = await world();
     // Open the Areas folder to every account, as the console does: the rows, not a manifest line, carry it.
-    await asUser(t, staff).action(api.functions.files.setDirectoryVisibility, { workspaceId: pinned, path: "areas", visibility: "team", accounts: true });
+    await setList(t, { workspaceId: pinned, path: "areas", base: "team", grantees: [{ accounts: true, role: "view" }] });
     expect(await report(t, { message: "x", texts: TEXTS })).toEqual({ report: null, refused: "unavailable" });
     expect(bugs(await notesIn(t, pinned))).toEqual([]);
     expect(JSON.stringify(backend.snapshot())).not.toContain("avocado");
@@ -331,12 +332,12 @@ describe("bug reports by text, as notes in the pinned context", () => {
   });
 
   test("judged by the access rows, it files privately and refuses a folder opened to every account", async () => {
-    const { t, pinned, staff } = await world();
+    const { t, pinned } = await world();
     await judgedByRows(t, pinned);
     expect((await report(t, { message: "rows first", texts: TEXTS })).report).not.toBeNull();
     expect(bugs(await notesIn(t, pinned))).toHaveLength(1);
 
-    await asUser(t, staff).action(api.functions.files.setDirectoryVisibility, { workspaceId: pinned, path: "areas", visibility: "team", accounts: true });
+    await setList(t, { workspaceId: pinned, path: "areas", base: "team", grantees: [{ accounts: true, role: "view" }] });
     expect(await report(t, { message: "rows second", texts: TEXTS })).toEqual({ report: null, refused: "unavailable" });
     expect(bugs(await notesIn(t, pinned))).toHaveLength(1);
   });
@@ -415,21 +416,21 @@ describe("bug reports by text, as notes in the pinned context", () => {
   });
 
   test("once the pinned workspace has moved, a folder opened to every account still refuses a report", async () => {
-    const { t, pinned, staff } = await world();
+    const { t, pinned } = await world();
     await judgedByRows(t, pinned);
     await movePinned(t);
     expect((await report(t, { message: "first", texts: TEXTS })).report).not.toBeNull();
-    await asUser(t, staff).action(api.functions.files.setDirectoryVisibility, { workspaceId: pinned, path: "areas", visibility: "team", accounts: true });
+    await setList(t, { workspaceId: pinned, path: "areas", base: "team", grantees: [{ accounts: true, role: "view" }] });
     expect(await report(t, { message: "opened", texts: TEXTS })).toEqual({ report: null, refused: "unavailable" });
     expect(bugs(await notesIn(t, pinned))).toHaveLength(1);
   });
 
   test("once the pinned workspace has moved, a folder open to the members alone takes a report", async () => {
-    const { t, pinned, staff } = await world();
+    const { t, pinned } = await world();
     await judgedByRows(t, pinned);
     await movePinned(t);
     expect((await report(t, { message: "first", texts: TEXTS })).report).not.toBeNull();
-    await asUser(t, staff).action(api.functions.files.setDirectoryVisibility, { workspaceId: pinned, path: "areas", visibility: "team" });
+    await setTier(t, { workspaceId: pinned, path: "areas", visibility: "team" });
     expect((await report(t, { message: "members only", texts: TEXTS })).report).not.toBeNull();
     expect(bugs(await notesIn(t, pinned))).toHaveLength(2);
   });

@@ -17,6 +17,8 @@ import capabilities from "../packages/shared/src/texContract/capabilities.cjs";
 import * as sdk from "../packages/sdk/index.js";
 import * as data from "../packages/sdk/data.js";
 import * as operations from "../packages/sdk/operations.js";
+import { brokenPromises } from "../packages/sdk/offers.js";
+import { LIST as offeredList } from "./sdk-offers.mjs";
 import { NOTE_READ_PATH } from "../apps/mcp/src/live/noteReadRoute.js";
 import { NOTE_READ_MANY_PATH } from "../apps/mcp/src/live/noteReadManyRoute.js";
 import { MAIL_NOTES_PATH } from "../apps/mcp/src/live/mailNotesRoute.js";
@@ -28,7 +30,7 @@ const { propertyEdit, queryNotes } = sdk;
 const baseline = "scripts/sdk-legacy.json";
 export const legacy = JSON.parse(readFileSync(baseline, "utf8"));
 const consoleRoot = "apps/mobile/features/console/";
-const botClient = consoleRoot + "files/folderPage/areas/useBotRunIO.ts";
+const botClient = consoleRoot + "files/folderPage/bots/useBotRunIO.ts";
 export const sdkBindings = [
   { ...propertyEdit, client: [consoleRoot + "files/listBlock/writeProperty.ts", "propertyEdit", "apply"] },
   { ...queryNotes, client: ["apps/mobile/features/offline/gatewayFolderNotes.ts", "queryNotes", "call"] },
@@ -258,18 +260,37 @@ export const asksThroughSdk = (path, isApp = name => existsSync("packages/" + na
   return name === undefined || name.startsWith("app-") || (isApp(name) && !rest.startsWith("tests/"));
 };
 
+/** Where each moved file came from, by its new path, out of `git diff --name-status -z -M`. A copy leaves the first in place, so it isn't a move. */
+export function movedFrom(status) {
+  const fields = status.split("\0"), moved = new Map();
+  for (let i = 0; i < fields.length - 1; i += /^[RC]/.test(fields[i]) ? 3 : 2) {
+    if (fields[i].startsWith("R")) moved.set(fields[i + 2], fields[i + 1]);
+  }
+  return moved;
+}
+
 const git = (...args) => execFileSync("git", args, { encoding: "utf8", maxBuffer: 16 * 1024 * 1024 });
-function checkClients(base) {
+export function checkClients(base) {
   const paths = ["apps/mobile/features", "apps/mobile/app", "apps/desktop/src", "packages"];
   const changed = git("diff", "--no-renames", "--name-only", "--diff-filter=AM", "-z", base, "--", ...paths);
+  const moved = movedFrom(git("diff", "--name-status", "-M", "-z", base, "--", ...paths));
   const existing = new Set(git("ls-tree", "-r", "-z", "--name-only", base, "--", ...paths).split("\0"));
   for (const path of changed.split("\0")) {
     if (!/\.[cm]?[jt]sx?$/.test(path) || /\/(?:__tests__|e2e|test|fixtures)\/|\.(test|spec)\./.test(path)) continue;
     if (!asksThroughSdk(path)) continue;
-    const before = existing.has(path) ? git("show", base + ":" + path) : "";
+    // A moved file is held to what it asked before the move: the same calls pass, a new one does not.
+    const was = existing.has(path) ? path : moved.get(path);
+    const before = was ? git("show", base + ":" + was) : "";
     const added = additions(directCalls(path, before), directCalls(path, readFileSync(path, "utf8")));
     if (added.length) throw Error(path + ": new direct call (" + added[0].split("(")[0] + "). Use a registered SDK action and host transport.");
   }
+}
+
+/** What apps offered each other on `base` still has to be offered (`packages/sdk/offers.js`). */
+export function checkOffers(base, read = git, now = JSON.parse(readFileSync(offeredList, "utf8"))) {
+  if (!read("ls-tree", "--name-only", base, "--", offeredList).trim()) return;
+  const broken = brokenPromises(JSON.parse(read("show", base + ":" + offeredList)), now);
+  if (broken.length) throw Error(broken.join("\n"));
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
@@ -277,7 +298,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const previous = base && git("ls-tree", "--name-only", base, "--", baseline).trim()
     ? JSON.parse(git("show", base + ":" + baseline)) : legacy;
   const report = inspectSdk({ previous });
-  if (base) checkClients(base);
+  if (base) {
+    checkClients(base);
+    checkOffers(base);
+  }
   if (process.argv.includes("--json")) console.log(JSON.stringify(report, null, 2));
   else for (const [name, rows] of Object.entries(report)) {
     console.log(name + " (" + rows.length + ")");

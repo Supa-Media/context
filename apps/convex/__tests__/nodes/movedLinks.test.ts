@@ -6,10 +6,11 @@
  */
 
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { asUser, drainScheduled } from "../fixtures.helpers";
+import { drainScheduled } from "../fixtures.helpers";
 import { BEHIND_MS, REPAIR_ATTEMPTS } from "../../functions/linkRepairs";
-import { api, internal } from "../../_generated/api";
+import { internal } from "../../_generated/api";
 import { movedWorld } from "./movedLinks.helpers";
+import { setFolder } from "../workspaceObjectWorld.helpers";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -187,58 +188,6 @@ describe("links follow a move by the log", () => {
     await w.move("projects/a/y.md", "hr/y.md");
     await settle(w);
     expect(w.textOf("projects/a/x.md")).toBe("[y](./y.md)\n");
-  });
-
-  // The control plane's own trash and restore, which bring a note with no setting of its own back private
-  // (`lib/nodes/trashPin.ts`), and never the object's, which give it the access it had.
-  describe("a note trashed and restored through the control plane", () => {
-    const [X, K] = ["projects/a/x.md", "projects/a/k.md"];
-    const TEXT = "[k](./k.md) and [k](projects/a/k.md)\n";
-    const restored = async (access: Record<string, "team" | "private"> = {}) => {
-      const w = await movedWorld({ [X]: TEXT, [K]: "K\n", "projects/b/about.md": "B\n" }, { access });
-      const { workspaceId } = w;
-      const k = w.idAt(K);
-      const as = asUser(w.t, w.owner);
-      const { to } = await as.action(api.functions.files.trashEntry, { workspaceId, path: K });
-      await settle(w);
-      expect(w.idAt(K)).toBeNull();
-      await as.action(api.functions.files.restoreTrashEntry, { workspaceId, from: to, to: K });
-      await settle(w);
-      expect(w.idAt(K)).toBe(k);
-      return { w, k };
-    };
-    const openToTeam = async (w: Awaited<ReturnType<typeof movedWorld>>) => {
-      const { t, owner, workspaceId } = w;
-      expect(await t.mutation(internal.functions.nodesAccess.setAccess, { workspaceId, path: K, base: "team", kind: "file", actor: { userId: owner, role: "owner" } })).toMatchObject({ ok: true });
-      await w.push();
-    };
-    const moves = [
-      { what: "the restored note", from: K, to: "projects/b/k.md", at: X },
-      { what: "the note that links to it", from: X, to: "projects/b/x.md", at: "projects/b/x.md" },
-    ];
-    for (const { what, from, to, at } of moves) {
-      test(`${what} moves: a team note's links to it, now private, keep their text`, async () => {
-        const { w } = await restored();
-        await w.move(from, to);
-        await settle(w);
-        expect(w.textOf(at)).toBe(TEXT);
-      });
-
-      test(`${what} moves after its owner opened it again: the links follow`, async () => {
-        const { w, k } = await restored();
-        await openToTeam(w);
-        await w.move(from, to);
-        await settle(w);
-        expect(w.opens(at)).toEqual([k, k]);
-      });
-
-      test(`${what} moves in a private folder: the links follow`, async () => {
-        const { w, k } = await restored({ projects: "private" });
-        await w.move(from, to);
-        await settle(w);
-        expect(w.opens(at)).toEqual([k, k]);
-      });
-    }
   });
 
   test("a gateway that does not know the call yet is repaired as it was before the log", async () => {
@@ -424,6 +373,26 @@ describe("bare names and area lines, beside the log", () => {
     await settle(w);
     expect(once).toBe(true);
     expect(w.opens("projects/x.md")).toEqual([foo]);
+  });
+
+  test("a folder's own name is no note's: a bare link to a note called the same stays", async () => {
+    const w = await movedWorld({ "projects/ops/x.md": "X\n", "areas/ops.md": "Ops\n", "areas/z.md": "[[ops]]\n" });
+    await w.move("projects/ops", "projects/running");
+    await settle(w);
+    expect(w.textOf("areas/z.md")).toBe("[[ops]]\n");
+  });
+
+  test("a real unique-name rename is not rewritten for a target that moved while private and opened before the repair", async () => {
+    const w = await movedWorld(
+      { "projects/x.md": "[[foo]]\nkeep\n", "projects/foo.md": "F\n", "projects/about.md": "P\n", "secret/keep.md": "S\n" },
+      { access: { secret: "private" } },
+    );
+    await w.move("projects/foo.md", "secret/bar.md");
+    // Its owner opens the folder to the team after the move and before the queued repair runs.
+    await setFolder(w.t, w.workspaceId, w.owner, "secret", "team");
+    await w.push();
+    await settle(w);
+    expect(w.textOf("projects/x.md")).toBe("[[foo]]\nkeep\n");
   });
 
   test("a project's area line follows its area's folder", async () => {

@@ -3,13 +3,9 @@
  *
  * ## WHY THIS SUITE EXISTS
  *
- * `trashPath` moves bytes and deliberately does **not** touch `privacy.md`.
- * That is correct and load-bearing: `restoreTrashedPath` puts the note back at
- * its original path and re-checks `canSee` there, so the note's exception has
- * to still be in the manifest for a restore to return it at the visibility it
- * had. Clearing on trash would silently republish or silently hide every
- * restored note. (`deletePath`, which is permanent and has nothing to restore,
- * *does* clear it — the two paths differ on purpose.)
+ * A note trashed in the workspace's object keeps the setting on its row there, and
+ * a restore brings it back with it. The rules a reader is judged by may still name
+ * the path the note left.
  *
  * The consequence nobody wrote down is the window in between. Between the
  * trash and the next write, the manifest names a path with no object at it,
@@ -37,14 +33,13 @@
  *  2. the ordinary team create, in a genuinely team folder, still works;
  *  3. a group-named caller still reaches a folder named to their group;
  *  4. the owner is unaffected at every path;
- *  5. trash → restore still returns a note at the visibility it had, which is
- *     the behaviour that forbids the tempting one-line "fix".
  */
 
 import { describe, expect, test } from "vitest";
+import { trashRows } from "./rowEdits.helpers";
 import { clearanceOf } from "../functions/lib/clearance";
-import { type FileStore, restoreTrashedPath, trashPath, writeFile } from "../functions/lib/fileOps";
-import { PRIVACY_KEY, canSee, parsePrivacyManifest } from "../functions/lib/privacy";
+import { type FileStore, writeFile } from "../functions/lib/fileOps";
+import { PRIVACY_KEY, parsePrivacyManifest } from "../functions/lib/privacy";
 import { type KeyedBucket, keyedBucket, liveAt, textAt } from "./fileOps/keyedFixture.fileops1.helpers";
 import { setFolderVisibility, setVisibility } from "./seededRules.helpers";
 import { nodeAt as treeNodeAt } from "../functions/lib/nodes/paths";
@@ -79,11 +74,7 @@ async function orphanAnOverride(f: KeyedBucket): Promise<void> {
     visibility: "team",
     clearance: clearanceOf("private"),
   });
-  await trashPath(f.store, {
-    path: "2-areas/review.md",
-    clearance: clearanceOf("private"),
-    now: Date.UTC(2026, 8, 18),
-  });
+  await trashRows(f.t, f.workspaceId, "2-areas/review.md");
   const state = await privacy(f.store);
   // The premise, asserted rather than assumed: the exception really is still
   // there with nothing at that path. If trash ever starts clearing it, this
@@ -161,27 +152,6 @@ describe("an exception that outlived its note", () => {
       now: Date.UTC(2026, 8, 18),
     });
     expect(await textAt(f, "2-areas/review.md")).toBe("# Review\n\nthe owner's replacement\n");
-  });
-
-  test("trash and restore still returns a note at the visibility it had", async () => {
-    const f = await bucket();
-    await setVisibility(f.store, {
-      path: "2-areas/review.md",
-      visibility: "team",
-      clearance: clearanceOf("private"),
-    });
-    const trashed = await trashPath(f.store, {
-      path: "2-areas/review.md",
-      clearance: clearanceOf("private"),
-      now: Date.UTC(2026, 8, 18),
-    });
-    await restoreTrashedPath(f.store, {
-      from: trashed.to,
-      to: "2-areas/review.md",
-      clearance: clearanceOf("private"),
-    });
-    const state = await privacy(f.store);
-    expect(canSee("2-areas/review.md", "team", state.rules, state.overrides)).toBe(true);
   });
 });
 

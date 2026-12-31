@@ -22,6 +22,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { fullRun, onBotMachine } from "./bot-machine.mjs";
 import { CONVEX_TYPECHECK, needsConvexTypecheck } from "./precheck-convex.mjs";
+import { lintRuns, lintTargets } from "./precheck-lint.mjs";
 import { BOT_CAPS, BUNDLE_TESTS, CAPS, CONVEX_STRUCTURE_READS, CONVEX_STRUCTURE_TESTS, QUICK_CAPS, bundleSources, bundleTests, capsFor, changedFiles, convexNaming, convexStructureTests, gatewayGraph, listsFolders, mobileTestArgs, mobileTestFiles, rankAndCap, reachesGatewaySuite, scanTests, scansApp, selectGateway, skipsTypecheck } from "./precheck-tests.mjs";
 import { SDK_CHECK } from "./precheck.mjs";
 import { ownErrors } from "./quick-check.mjs";
@@ -138,6 +139,7 @@ const withGuard = (body) =>
   withFixture((root) => {
     cpSync(join(REPO, "apps/mcp/src"), join(root, "apps/mcp/src"), { recursive: true });
     copyFileSync(join(REPO, GATEWAY_GUARD), join(root, GATEWAY_GUARD));
+    write(root, "scripts/gatewayFolders.mjs", readFileSync(join(REPO, "scripts/gatewayFolders.mjs"), "utf8"));
     write(root, "apps/mcp/test/unit.list", "test/reached.test.mjs\ntest/other.test.mjs\ntest/gatewaySourceGuards.test.mjs\n");
     git(root, "add", "-A");
     git(root, "commit", "-q", "-m", "guard");
@@ -164,7 +166,7 @@ test("a change under apps/mcp/test runs the source guards whatever the cap, and 
   const graph = gatewayGraph(REPO);
   const pick = (changed) => selectGateway({ root: REPO, changed, graph }).tests;
   // A deleted or unlisted test file, and the list itself: none is a test the graph knows.
-  for (const file of ["apps/mcp/test/notThere.test.mjs", "apps/mcp/test/unit.list"]) {
+  for (const file of ["apps/mcp/test/notThere.test.mjs", "apps/mcp/test/unit.list", "apps/mcp/test/unit.earlier.list"]) {
     assert.deepEqual(pick([file]), [{ file: GATEWAY_GUARD, distance: 0 }]);
   }
   // Beside a source change that reaches many tests, it is the one a cap of 1 keeps.
@@ -176,14 +178,16 @@ test("a change under apps/mcp/test runs the source guards whatever the cap, and 
 });
 
 test("a change to anything the workspace object is built from counts the rows its requests read, whatever the cap", () => {
-  const rows = ["apps/mcp/test/projectCosts.workerd.test.mjs", "apps/mcp/test/requestRows.workerd.test.mjs"];
+  const rows = ["apps/mcp/test/areaCosts.workerd.test.mjs", "apps/mcp/test/projectCosts.workerd.test.mjs", "apps/mcp/test/requestRows.workerd.test.mjs"];
   const graph = gatewayGraph(REPO);
   const ran = (changed) => rankAndCap(selectGateway({ root: REPO, changed, graph }).tests, changed, rows.length).run;
   // The files behind the 2026-12-25 overload, and one the object reaches only through others.
-  for (const file of ["projects/object/projectLadder.js", "workspaceStore/accessRows.js", "workspaceStore/treeHead.js"]) assert.deepEqual(ran([`apps/mcp/src/${file}`]).sort(), rows);
+  for (const file of ["packages/projects/object/projectLadder.js", "apps/mcp/src/workspaceStore/accessRows.js", "apps/mcp/src/workspaceStore/treeHead.js"]) assert.deepEqual(ran([file]).sort(), rows);
   assert.ok(!selectGateway({ root: REPO, changed: ["apps/mcp/src/live/projectListRoute.js"], graph }).tests.some(({ file }) => rows.includes(file)));
   // The query that the console runs, which the object never loads.
-  assert.ok(selectGateway({ root: REPO, changed: ["packages/projects/queryDirectory.js"], graph }).tests.some(({ file }) => file === rows[0]));
+  assert.ok(selectGateway({ root: REPO, changed: ["packages/projects/queryDirectory.js"], graph }).tests.some(({ file }) => file === rows[1]));
+  // `manage area` runs in the gateway, and the object never loads it.
+  assert.ok(selectGateway({ root: REPO, changed: ["apps/mcp/src/tools/notes/setArea.js"], graph }).tests.some(({ file }) => file === rows[0]));
 });
 
 test("a docs-only change skips every suite and runs nothing", () =>
@@ -284,7 +288,8 @@ test("selectGateway resolves the real repository's imports (setArea reaches its 
   const { tests, total } = selectGateway({ root: REPO, changed: ["apps/mcp/src/tools/notes/setArea.js"] });
   const found = tests.find((test) => test.file === "apps/mcp/test/setArea.test.mjs");
   assert.ok(found, `setArea.test.mjs not reached; reached ${tests.length} of ${total}`);
-  assert.equal(found.distance, 1);
+  // Through the workspace its suites share (`setAreaWorld.mjs`).
+  assert.equal(found.distance, 2);
   assert.ok(total > 100, `unit.list should name hundreds of files, got ${total}`);
   assert.ok(Date.now() - started < 20_000, "the real graph should build in well under 20 s");
 });
@@ -538,6 +543,20 @@ test("pnpm check runs the Convex typecheck main runs, from main's saved result",
   assert.ok(key && mergeCheck.includes(`key: ${key}`), "merge-check.yml restores another key than ci.yml saves");
 });
 
+test("pnpm check lints the changed files main's lint reads, and all of them when the lint setup changed", () => {
+  const app = "apps/mobile/eslint.native-deps.js";
+  const own = "apps/mobile/app/_layout.tsx";
+  const screen = "packages/projects/screens/rebuilt.tsx";
+  const others = ["scripts/precheck.mjs", "docs/x.md", "apps/mcp/src/index.js", "apps/mobile/gone.ts", "apps/mobile/app.json"];
+  assert.deepEqual(lintTargets(REPO, [own, screen, ...others]), [own, screen]);
+  assert.deepEqual(lintTargets(REPO, others), []);
+  for (const setup of [app, "pnpm-lock.yaml"]) assert.equal(lintTargets(REPO, [own, setup]), "all", setup);
+  const runs = lintRuns([own, screen]);
+  assert.deepEqual(runs.map((run) => [run.cwd, run.args.at(-1)]), [["apps/mobile", "app/_layout.tsx"], [".", screen]]);
+  assert.deepEqual(lintRuns([]), []);
+  assert.match(readFileSync(join(REPO, "scripts/precheck.mjs"), "utf8"), /runShell\("lint", "node scripts\/precheck-lint\.mjs", env\)/);
+});
+
 test("main runs the SDK checks pnpm check runs", () => {
   assert.ok(readFileSync(join(REPO, ".github/workflows/ci.yml"), "utf8").includes(`run: ${SDK_CHECK}\n`), "ci.yml runs another command");
 });
@@ -604,5 +623,6 @@ test("the app's jest runs an app package's own screen tests", () => {
     && readdirSync(join(REPO, "packages", name, "tests"), { recursive: true }).some((file) => String(file).endsWith(".test.ts")));
   assert.ok(folders.includes("projects"));
   for (const name of folders) assert.ok(config.includes(`"<rootDir>/../../packages/${name}"`), `jest would never run packages/${name}/tests`);
-  assert.ok(config.includes('"<rootDir>/../../packages/sdk"'), "a change to the SDK would reach no test");
+  // Rules only the app's tests hold. For a file outside its roots jest names no test, and no error either.
+  for (const name of ["sdk", "meetings", "shared"]) assert.ok(config.includes(`"<rootDir>/../../packages/${name}"`), `a change to packages/${name} would reach no test`);
 });

@@ -28,11 +28,11 @@ jest.mock("../features/agent/useConsoleGrant", () => ({
   },
 }));
 
-import { loginsGithub, loginsGiven, loginsLets, loginsLetsAll, loginsStand, loginsWords } from "../features/console/files/folderPage/areas/BotLogins";
-import { theEnvironment, titleOf } from "../features/console/files/folderPage/areas/environments";
-import { COMPUTER_NOTE, placeStatus, waitingReason } from "../features/console/files/folderPage/areas/botComputers";
-import type { RunStatus } from "../features/console/files/folderPage/areas/runSetup";
-import { botRunIOOver, type BotLogins, type BotRunIO, type Refused } from "../features/console/files/folderPage/areas/useBotRunIO";
+import { loginsGithub, loginsGiven, loginsLets, loginsLetsAll, loginsStand, loginsWords } from "../features/console/files/folderPage/bots/BotLogins";
+import { theEnvironment, titleOf } from "../features/console/files/folderPage/bots/environments";
+import { COMPUTER_NOTE, placeStatus, waitingReason } from "../features/console/files/folderPage/bots/botComputers";
+import type { RunStatus } from "../features/console/files/folderPage/bots/runSetup";
+import { botRunIOOver, type BotLogins, type BotRunIO, type Refused } from "../features/console/files/folderPage/bots/useBotRunIO";
 import { CARD, fakeIO, panel, status } from "./botRunner/fixtures";
 import { all, one, press, strip } from "./projectPage/fixtures";
 

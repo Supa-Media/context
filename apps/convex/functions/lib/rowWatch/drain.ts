@@ -37,6 +37,7 @@ async function pushRound(
         guest: await ctx.runQuery(internal.functions.nodesPrivacy.authority, { workspaceId, audience: "guest" }),
       }
     : null;
+  const rulesVersion = rules !== null && "accessVersion" in rules.member ? rules.member.accessVersion : undefined;
   // The access set the rules are rendered from, so the object can render its own and compare
   // (`apps/mcp/src/workspaceStore/accessRows.js`). Only the rules judge a read there yet.
   const access = round.access ? { access: await ctx.runQuery(internal.functions.nodesPrivacy.accessSet, { workspaceId }) } : {};
@@ -51,7 +52,15 @@ async function pushRound(
         readAt: round.readAt,
       });
       const last = next.after === null;
-      await call("ws.rows.snapshot", { epoch, rows: next.rows, last, mode: "replace" });
+      // The rules this round carries (when it changed access) are the companion of these rows: name their version so
+      // the object settles the move rows it logs only on that rules push.
+      await call("ws.rows.snapshot", {
+        epoch,
+        rows: next.rows,
+        last,
+        mode: "replace",
+        ...(rulesVersion !== undefined ? { rulesVersion } : {}),
+      });
       if (last) break;
       after = next.after ?? undefined;
     }

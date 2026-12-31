@@ -12,27 +12,33 @@ import { personalWorkspaceOf } from "./textLinks";
 import { accountTimeZone } from "./lib/routines/access";
 import { effectiveTimeZone } from "./lib/routines/model";
 import { internalMutation } from "./lib/rowWatch/mutations";
-import { MAX_LINKED_PAGE, endTexJobHandler, grantTexJobHandler } from "./lib/texJobGrant";
+import { MAX_LINKED_PAGE, endTexJobHandler, grantTexJobHandler, type GrantedJob } from "./lib/texJobGrant";
+import { endedGrants, type HeldGrant } from "./lib/texJobs";
+import { grantRoutineRun } from "./lib/routines/runs";
 
 const job = v.union(v.literal("dream"), v.literal("heartbeat"), v.literal("housekeeping"));
 
+/** `routine`: the grant of a writer's claimed runs, in the workspace they are in; the other jobs find their person's own. */
 export const grantTexJob = internalMutation({
   args: {
     userId: v.id("users"),
-    job,
+    job: v.union(job, v.literal("routine")),
+    workspaceId: v.optional(v.id("workspaces")),
     token: v.object({ hashedAccessToken: v.string(), hashedRefreshToken: v.string() }),
     kind: v.optional(v.literal("attention")),
   },
   returns: v.union(
     v.null(),
-    v.object({ token: v.number(), workspaceId: v.id("workspaces"), timeZone: v.string(), phones: v.array(v.string()) }),
+    v.object({ grantId: v.id("oauthGrants"), fresh: v.boolean(), workspaceId: v.id("workspaces"), timeZone: v.string(), phones: v.array(v.string()) }),
+    v.object({ grantId: v.id("oauthGrants"), fresh: v.boolean() }),
   ),
-  handler: grantTexJobHandler,
+  handler: async (ctx, { job, workspaceId, ...args }): Promise<GrantedJob | HeldGrant | null> =>
+    job !== "routine" ? await grantTexJobHandler(ctx, { ...args, job }) : workspaceId === undefined ? null : await grantRoutineRun(ctx, { workspaceId, userId: args.userId, token: args.token }),
 });
 
 export const endTexJob = internalMutation({
   args: { userId: v.id("users"), job, hashedAccessToken: v.optional(v.string()), texted: v.optional(v.boolean()), kind: v.optional(v.literal("attention")) },
-  returns: v.union(v.literal("ended"), v.literal("unknown")),
+  returns: v.object({ status: v.union(v.literal("ended"), v.literal("unknown")), ended: endedGrants }),
   handler: endTexJobHandler,
 });
 

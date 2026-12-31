@@ -1,5 +1,5 @@
 import { noteHref, safeNotePath, slugFromSegment } from "./nav";
-import { environmentFromQuery } from "./files/folderPage/areas/environments";
+import { environmentFromQuery } from "./files/folderPage/bots/environments";
 
 /**
  * The link format a connected agent can hand a person.

@@ -162,6 +162,9 @@ export function humanEdits(
   return edits;
 }
 
+/** The one group with no day. */
+export const ALL_NOTES = "All notes";
+
 /** Context's own files, dot folders and the Archive: never a row on this page. */
 const offPage = (path: string) =>
   path.split("/").some((segment) => segment.startsWith(".")) || isUnlistedFile(path) || restoreTargetFor(path) !== null;
@@ -209,6 +212,7 @@ export function buildInbox({
   isMe,
   now,
   inbox = inboxFolderNow(),
+  undated = false,
 }: {
   notes: readonly HomeNote[];
   /** This person's pins; only the notes among them are drawn here. */
@@ -223,6 +227,8 @@ export function buildInbox({
   now: number;
   /** The folder doing the Inbox's job, whatever it is called (`inboxFolderNow`). */
   inbox?: string;
+  /** The notes carry no times, as on a Mac: the ones no day lists follow by name. */
+  undated?: boolean;
 }): Inbox {
   const byPath = new Map(notes.map((note) => [note.path, note]));
   const edits = humanEdits(entries, recents, isMe);
@@ -277,6 +283,12 @@ export function buildInbox({
     const drawn = { ...row(note), at };
     if (last?.label === label) last.notes.push(drawn);
     else groups.push({ label, notes: [drawn] });
+  }
+
+  if (undated) {
+    const dated = new Set(groups.flatMap((group) => group.notes.map((note) => note.path)));
+    const rest = notes.filter(({ path }) => !dated.has(path) && !pinnedPaths.has(path) && !offPage(path) && !isMail(path)).map(row);
+    if (rest.length > 0) groups.push({ label: ALL_NOTES, notes: rest.sort((a, b) => a.title.localeCompare(b.title)) });
   }
 
   const today = startOfDay(now);

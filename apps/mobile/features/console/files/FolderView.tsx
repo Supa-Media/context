@@ -99,7 +99,7 @@ import { documentMargin } from "../panes/browsePane/DocumentPage";
 import type { DragModifier } from "./dnd";
 import { FolderPage, type FolderPageHost } from "./folderPage/FolderPageEntry";
 import { DataFolderPage, isDataPage } from "./data/DataFolderPageEntry";
-import { areaTitle } from "./folderPage/areas/seat";
+import { areaTitle } from "./folderPage/noteLines";
 import { phoneSections, type PhoneRows } from "../home/folderRows";
 import { isArchiving, isCrossedOut } from "./crossedOut";
 import { FolderRow } from "./FolderRow";

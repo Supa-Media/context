@@ -1,7 +1,7 @@
 /**
  * The row half of emptying the trash where a workspace's notes live in its object: the object is the writer of its
  * rows (`docs/decisions/storage-and-credentials/object-row-writes.md`), so the due stamp folder is removed there, a
- * page at a time (`ws.write.erase`), and Convex's rows follow through the mirror. Each page's files are recorded for
+ * page at a time (`ws.write.erase`). Each page's files are recorded for
  * the bucket half (`./erase.ts`), which runs after as it always has. No mark is opened: the object is told first by
  * being the one that writes (`docs/decisions/storage-and-credentials/background-tree-writers.md`).
  */
@@ -14,7 +14,7 @@ import { stampTimeOf } from "./bin";
 
 /**
  * The object's erase, as `workspaceClient` (`apps/mcp/src/workspaceStore/api.js`) has it, and its word on what is due
- * (`ws.trash.due`), asked only once Convex's copy of the tree has stopped.
+ * (`ws.trash.due`).
  */
 export interface ObjectEraser {
   write: { erase: (body: { path: string }) => Promise<unknown> };
@@ -77,20 +77,12 @@ export function keysOf(files: readonly FileOut[]): string[] {
  * restore could still want. A refusal or a failed call stops the run; the next pass asks again.
  */
 export async function eraseInObject(ctx: ActionCtx, workspaceId: Id<"workspaces">, client: ObjectEraser, pages: number): Promise<number> {
-  // An erase an earlier run did not live to record, now that the mirror shows its folder gone (never once the copy has
-  // stopped: `settle` then answers 0).
-  await ctx.runMutation(internal.functions.trashObject.settle, { workspaceId });
   let taken = 0;
   let folder: string | null = null;
   let record: Id<"trashErasures"> | null = null;
   let files = 0;
   while (taken < pages) {
-    if (folder === null) {
-      // Once Convex's copy has stopped (SUPA-93), the object says what is due: the copy may name a folder restored
-      // since, and never one trashed after the stop.
-      const due = await ctx.runQuery(internal.functions.trashObject.dueFolder, { workspaceId, now: Date.now() });
-      folder = typeof due === "object" && due !== null ? await objectDue(client, workspaceId) : due;
-    }
+    folder ??= await objectDue(client, workspaceId);
     if (folder === null) break;
     record ??= await ctx.runMutation(internal.functions.trashObject.begin, { workspaceId, folder });
     let page: PageAnswer | null;
@@ -100,7 +92,7 @@ export async function eraseInObject(ctx: ActionCtx, workspaceId: Id<"workspaces"
       console.error("trash.object_erase_failed", { workspaceId, code: error instanceof Error ? error.name : "ERASE_FAILED" });
       break;
     }
-    // Refused, or not there: the mirror is behind the object (already erased) or the folder changed. The next pass asks again.
+    // Refused, or not there: already erased, or the folder changed. The next pass asks again.
     if (page === null) break;
     taken += 1;
     files += page.files.length;

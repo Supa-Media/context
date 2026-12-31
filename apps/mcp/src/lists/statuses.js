@@ -1,3 +1,4 @@
+import { KNOWN_WORDS, foldStatus } from "../../../../packages/shared/src/workWords.cjs";
 import { FRONT_NOTES } from "./grammar.js";
 
 /**
@@ -74,28 +75,11 @@ export const DEFAULT_STATUSES = Object.freeze({
   done: Object.freeze(["finished"]),
 });
 
-/**
- * Ordinary lifecycle words, placed in a group when a folder's list does not
- * hold them. The order within a group is the order their columns are drawn
- * in. Lower-cased.
- */
-export const KNOWN_WORDS = Object.freeze({
-  "not-started": Object.freeze(["not started", "idea", "next", "planned", "todo", "to do", "backlog"]),
-  "in-progress": Object.freeze([
-    "active", "in progress", "doing", "started", "review", "in review", "blocked", "waiting", "on hold", "paused",
-  ]),
-  done: Object.freeze([
-    "done", "finished", "complete", "completed", "shipped", "approved", "cancelled", "canceled", "archived",
-  ]),
-});
 
 const known = new Map();
 STATUS_GROUPS.forEach((group) => KNOWN_WORDS[group].forEach((word, index) => known.set(word, { group, index })));
 
-/** A status word as compared: trimmed, lower-cased. */
-export function foldStatus(word) {
-  return typeof word === "string" ? word.trim().toLowerCase() : "";
-}
+export { KNOWN_WORDS, foldStatus };
 
 function wordsOf(value) {
   const list = Array.isArray(value) ? value : typeof value === "string" && value.trim() !== "" ? [value] : [];

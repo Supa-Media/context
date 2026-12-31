@@ -2,7 +2,6 @@
 
 import { describe, expect, test } from "vitest";
 import { internal } from "../../_generated/api";
-import { resolvePersonalContextForIngestion } from "../../functions/lib/ingestionStore";
 import {
   createUser,
   createWorkspace,

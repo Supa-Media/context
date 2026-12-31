@@ -1,5 +1,5 @@
 // A finished project waits for whoever asked for it, and "can't" goes back to whoever passed it on (SUPA-493,
-// `src/projects/object/projectFinished.js`, `projectLimits.js`, `lifecycleAsks.js`). Fake values only.
+// `packages/projects/object/projectFinished.js`, `projectLimits.js`, `lifecycleAsks.js`). Fake values only.
 //
 // Sabotage: `asker === change.from` dropped → "its own owner" fails; the `row.accepted` compare dropped → "an accepted
 // line from before" fails; `why !== "cant"` dropped from `above` → "before anyone above them" fails; `kept.holder !==
@@ -9,12 +9,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { durableSqlite } from "./durableSqlite.mjs";
 import { appDb } from "../src/apps/objectDb.js";
-import { aboutSaved } from "../src/projects/object/projectSaved.js";
+import { aboutSaved } from "../src/projects/objectRules.js";
 import { askOf } from "../src/workspaceStore/mailRows/asks.js";
-import { lifecycleSteps } from "../src/projects/object/lifecycleAsks.js";
-import { projectFinished } from "../src/projects/object/projectFinished.js";
-import { projectHolders } from "../src/projects/object/projectHolders.js";
-import { LOOK_MS, projectLimits } from "../src/projects/object/projectLimits.js";
+import { lifecycleSteps } from "../src/projects/objectRules.js";
+import { projectFinished } from "../src/projects/objectRules.js";
+import { projectHolders } from "../src/projects/objectRules.js";
+import { LOOK_MS, projectLimits } from "../src/projects/objectRules.js";
 
 const T0 = Date.parse("2026-12-27T14:00:00Z");
 const PATH = "projects/p/about.md";
@@ -26,7 +26,7 @@ function world(props) {
   const now = () => w.clock;
   const isBot = (name) => BOTS.includes(name);
   const facts = { props: () => ({ props: [{ path: PATH, props: JSON.stringify({ properties: w.props }) }] }) };
-  const holders = projectHolders(appDb(sql), { facts, projectsRoot: () => "projects", nameOf: (name) => (isBot(name) ? name : null), now });
+  const holders = projectHolders(appDb(sql), { props: () => w.props, projectsRoot: () => "projects", nameOf: (name) => (isBot(name) ? name : null), now });
   const soon = (bot) => w.soon.push(bot);
   const limits = projectLimits(appDb(sql), {
     held: () => (w.props.status === "finished" ? [] : [{ noteId: "n1", path: PATH, holder: w.props.assignee }]),
@@ -37,7 +37,7 @@ function world(props) {
     pathOf: () => PATH, askerOf: (owner) => (isBot(owner) ? owner : owner ? `@${owner}` : null),
     accountOf: (handle) => (handle === "@nora" ? "acct-nora" : null), soon, now,
   });
-  const store = { facts, soon, projectHandoff: true, projectHolders: holders, projectLimits: limits, projectFinished: finished, rows: { byNoteId: () => ({ path: PATH }) }, lifecycleAsks: { treeChanged() {} } };
+  const store = { props: () => w.props, soon, projectHandoff: true, projectHolders: holders, projectLimits: limits, projectFinished: finished, rows: { byNoteId: () => ({ path: PATH }) }, lifecycleAsks: { treeChanged() {} } };
   const save = (change, by) => {
     w.clock += 1000;
     Object.assign(w.props, change);

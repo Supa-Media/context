@@ -8,7 +8,7 @@ import { withPower } from "../console/settings/organization/seatSettings";
 import type { SeatSettingsIO } from "../console/settings/organization/useSeatSettings";
 import { useColors } from "../design/theme";
 import { space } from "../design/tokens";
-import { BotLookupsScope } from "../console/files/folderPage/areas/botHealth";
+import { BotLookupsScope } from "../console/files/folderPage/bots/botHealth";
 import { useBotsFixtureHost, type FixtureCard } from "./BotsPageFixture";
 import { OFFICE_FIXTURE, OFFICE_NOW, OFFICE_PEOPLE, OFFICE_PLACE } from "./OfficeFixture";
 

@@ -84,6 +84,7 @@ jobs:
           paths: |
             .github/workflows/gateway-contracts.yml
             scripts/convex-gateway-reads.mjs
+            scripts/gatewayFolders.mjs
             scripts/deploy-plan.mjs
 
       # The detector self-tests, and fails when it finds nothing. A scan that

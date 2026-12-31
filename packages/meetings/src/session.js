@@ -38,6 +38,7 @@ import {
   WATCH_FLAG_LABEL_MAX,
   isMeetingId,
 } from "./protocol.js";
+import { normalizeProject } from "./project.js";
 import { mergeSegments } from "./transcript.js";
 
 /** @typedef {import("./protocol.js").MeetingSession} MeetingSession */
@@ -287,7 +288,7 @@ export function normalizeTranscription(value) {
  * A meeting's name, as every client must store it.
  *
  * Exported because the phone folds its own events until this package exports
- * `applyEvent` (`apps/mobile/features/meetings/session.ts` says so at length),
+ * `applyEvent` (`saving/projection.ts` says so at length),
  * and its `title` case has to agree with this one — a second copy of "what is
  * a title" is how the phone came to store a raw string while this stored a
  * normalized one.
@@ -340,6 +341,7 @@ export function createSession(input = {}) {
     notePath: typeof input.notePath === "string" ? input.notePath : null,
     failureReason: typeof input.failureReason === "string" ? input.failureReason : null,
     emptyReason: typeof input.emptyReason === "string" ? input.emptyReason : null,
+    ...(normalizeProject(input.project) === null ? {} : { project: normalizeProject(input.project) }),
     recordingSince: null,
     appliedAt: {},
   };
@@ -532,6 +534,11 @@ export function applyEvent(session, event) {
       if (typeof event.title !== "string") throw new MeetingEventError("title.title must be a string");
       return { ...session, title: normalizeTitle(event.title) };
     }
+
+    case "project":
+      // Passed over rather than refused: the words beside it are worth more than the project.
+      if (event.project !== null && normalizeProject(event.project) === null) return session;
+      return { ...session, project: normalizeProject(event.project) };
 
     case "attendee": {
       const attendee = normalizeAttendee(event.attendee);

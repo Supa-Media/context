@@ -8,7 +8,8 @@
  * with a home (`lib/textGroupHome.ts` `makeChatHome`): the home's row names exactly the chat's people, so a turn after
  * somebody left takes them off it, in the pinned workspace (production's report named a home's write, 2026-11-02). A
  * mutation cannot ask the object, so the gateway route asks here which workspaces a turn may touch and runs the turn
- * inside `objectFirst` (`lib/rowWatch/objectFirst.ts`) for each. A chat with neither runs as it is, with no wait added.
+ * inside `objectFirst` for each, once a first try without marks said it narrows something and undid itself
+ * (`lib/rowWatch/objectFirst.ts` `markedOnlyIfNarrowing`). A chat with neither runs as it is, with no wait added.
  */
 
 import { v } from "convex/values";

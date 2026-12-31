@@ -19,13 +19,16 @@ jest.mock("../features/console/map/live/ui/MapPage", () => ({ MapPage: function 
 jest.mock("../features/console/files/data/DataFolderPage", () => ({ DataFolderPage: function DataFolderPage() {} }));
 jest.mock("../features/console/files/ShareDialog", () => ({ ShareDialog: function ShareDialog() {} }));
 jest.mock("../features/console/files/ConflictResolver", () => ({ ConflictResolver: function ConflictResolver() {} }));
-jest.mock("../features/console/aside/MeetingsTab", () => ({ MeetingsTab: function MeetingsTab() {} }));
-jest.mock("../features/meetings/page/MeetingPage", () => ({ MeetingPage: function MeetingPage() {} }));
-jest.mock("../features/meetings/table/MeetingsTable", () => ({ MeetingsTable: function MeetingsTable() {} }));
-jest.mock("../features/meetings/MeetingsListScreen", () => ({ MeetingsListScreen: function MeetingsListScreen() {} }));
+jest.mock("../features/meetings/eitherViews", () => ({
+  MeetingsTab: function MeetingsTab() {},
+  MeetingPage: function MeetingPage() {},
+  MeetingsTable: function MeetingsTable() {},
+  MeetingsListScreen: function MeetingsListScreen() {},
+}));
 jest.mock("../features/tex/chat/TexChatTab", () => ({ TexChatTab: function TexChatTab() {} }));
 jest.mock("../features/agentSetup/AgentSetupOverlay", () => ({ AgentSetupOverlay: function AgentSetupOverlay() {} }));
 jest.mock("../features/kitSheet/ComponentSheet", () => ({ ComponentSheet: function ComponentSheet() {} }));
+jest.mock("../features/studio/CastStudio", () => ({ CastStudio: function CastStudio() {} }));
 jest.mock("../features/workspace/CreateWorkspaceScreen", () => ({ CreateWorkspaceScreen: function CreateWorkspaceScreen() {} }));
 
 jest.mock("../features/console/emoji/AddEmojiDialog", () => ({ AddEmojiDialog: function AddEmojiDialog() {} }));
@@ -56,17 +59,18 @@ import * as ShareDialogModule from "../features/console/files/ShareDialog";
 import * as ConflictResolverEntry from "../features/console/files/ConflictResolverEntry";
 import * as ConflictResolverModule from "../features/console/files/ConflictResolver";
 import * as MeetingsTabEntry from "../features/console/aside/MeetingsTabEntry";
-import * as MeetingsTabModule from "../features/console/aside/MeetingsTab";
+import * as VaultListEntry from "../features/console/vault/VaultListEntry";
+import * as VaultListModule from "../features/console/vault/VaultList";
+import * as MeetingViews from "../features/meetings/eitherViews";
 import * as MeetingViewsEntry from "../features/meetings/MeetingViewsEntry";
-import * as MeetingPageModule from "../features/meetings/page/MeetingPage";
-import * as MeetingsTableModule from "../features/meetings/table/MeetingsTable";
-import * as MeetingsListScreenModule from "../features/meetings/MeetingsListScreen";
 import * as TexChatTabEntry from "../features/tex/chat/TexChatTabEntry";
 import * as TexChatTabModule from "../features/tex/chat/TexChatTab";
 import * as AgentSetupOverlayEntry from "../features/agentSetup/AgentSetupOverlayEntry";
 import * as AgentSetupOverlayModule from "../features/agentSetup/AgentSetupOverlay";
 import * as ComponentSheetEntry from "../features/kitSheet/ComponentSheetEntry";
 import * as ComponentSheetModule from "../features/kitSheet/ComponentSheet";
+import * as CastStudioEntry from "../features/studio/CastStudioEntry";
+import * as CastStudioModule from "../features/studio/CastStudio";
 import * as CreateWorkspaceEntry from "../features/workspace/CreateWorkspaceEntry";
 import * as CreateWorkspaceModule from "../features/workspace/CreateWorkspaceScreen";
 
@@ -129,18 +133,26 @@ describe("code split entries with the flag off", () => {
   });
 
   it("hands the aside the same Meetings tab as before", () => {
-    expect(MeetingsTabEntry.MeetingsTab).toBe(MeetingsTabModule.MeetingsTab);
+    expect(MeetingsTabEntry.MeetingsTab).toBe(MeetingViews.MeetingsTab);
     expect(TexChatTabEntry.TexChatTab).toBe(TexChatTabModule.TexChatTab);
   });
 
+  it("hands the vault's page and tab the same key list as before", () => {
+    expect(VaultListEntry.VaultList).toBe(VaultListModule.VaultList);
+  });
+
   it("hands a meeting the same page and tables as before", () => {
-    expect(MeetingViewsEntry.MeetingPage).toBe(MeetingPageModule.MeetingPage);
-    expect(MeetingViewsEntry.MeetingsTable).toBe(MeetingsTableModule.MeetingsTable);
-    expect(MeetingViewsEntry.MeetingsListScreen).toBe(MeetingsListScreenModule.MeetingsListScreen);
+    expect(MeetingViewsEntry.MeetingPage).toBe(MeetingViews.MeetingPage);
+    expect(MeetingViewsEntry.MeetingsTable).toBe(MeetingViews.MeetingsTable);
+    expect(MeetingViewsEntry.MeetingsListScreen).toBe(MeetingViews.MeetingsListScreen);
   });
 
   it("hands the new workspace route the same pages as before", () => {
     expect(CreateWorkspaceEntry.CreateWorkspaceScreen).toBe(CreateWorkspaceModule.CreateWorkspaceScreen);
+  });
+
+  it("hands a demo note's play button the same studio as before", () => {
+    expect(CastStudioEntry.CastStudio).toBe(CastStudioModule.CastStudio);
   });
 
   it("hands the kit preview route the same component sheet as before", () => {

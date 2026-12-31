@@ -9,36 +9,19 @@
  */
 
 import { describe, expect, test } from "vitest";
+import { objectMoved } from "../rowEdits.helpers";
+import { nextFile } from "@context/shared/src/activity.cjs";
+import { keyAtPath } from "./keyedNotes.helpers";
 import { api } from "../../_generated/api";
 import { asUser } from "../fixtures.helpers";
 import { activitySince } from "../../functions/lib/filesFns/noteReads";
 import type { ActivityEntry } from "../../functions/lib/activity";
 import { fixture, share } from "./fixtures.helpers";
+import { setTier } from "../rowAccess.helpers";
 
 const BODY = `# Week\n\n${"a".repeat(600)}\n`;
 
 describe("listActivity for a replay", () => {
-  test("a console move's line says where the note came from, unforwarded", async () => {
-    const f = await fixture();
-    const owner = asUser(f.t, f.owner);
-    await owner.action(api.functions.files.writeNote, {
-      workspaceId: f.workspaceId,
-      path: "1-projects/week.md",
-      text: BODY,
-    });
-    await owner.action(api.functions.files.moveEntry, {
-      workspaceId: f.workspaceId,
-      from: "1-projects/week.md",
-      to: "2-areas/week.md",
-    });
-    const entries = await owner.action(api.functions.files.listActivity, {
-      workspaceId: f.workspaceId,
-    });
-    const moved = entries.find((entry) => entry.kind === "moved");
-    expect(moved?.moves).toEqual([["1-projects/week.md", "2-areas/week.md"]]);
-    // `paths` is still forwarded, as every reader has always had it.
-    expect(moved?.paths).toEqual(["2-areas/week.md", "2-areas/week.md"]);
-  });
 
   test("a member gets a pair only while both of its ends are visible to them", async () => {
     const f = await fixture();
@@ -47,11 +30,12 @@ describe("listActivity for a replay", () => {
     for (const path of ["1-projects/sub/x.md", "1-projects/sub/keep.md"]) {
       await owner.action(api.functions.files.writeNote, { workspaceId: f.workspaceId, path, text: BODY });
     }
-    await owner.action(api.functions.files.moveEntry, {
-      workspaceId: f.workspaceId,
-      from: "1-projects/sub/x.md",
-      to: "1-projects/x.md",
-    });
+    await objectMoved(f.t, f.workspaceId, f.owner, "1-projects/sub/x.md", "1-projects/x.md");
+    // The line the gateway writes for that move.
+    const log = (await keyAtPath(f, "activity.md"))!;
+    f.backend.seed(log, nextFile(f.backend.snapshot()[log]!, {
+      action: "file.move", paths: ["1-projects/sub/x.md", "1-projects/x.md"], details: { count: 1, team_visible: true }, actor: {}, at: new Date().toISOString(),
+    })!.text);
     const member = asUser(f.t, f.reader);
     const before = await member.action(api.functions.files.listActivity, { workspaceId: f.workspaceId });
     expect(before.find((entry) => entry.kind === "moved")?.moves).toEqual([
@@ -60,7 +44,7 @@ describe("listActivity for a replay", () => {
 
     // The folder the note left goes private. The line stays — the note it
     // points at is still shared — and the pair naming that folder goes.
-    await owner.action(api.functions.files.setDirectoryVisibility, {
+    await setTier(f.t, {
       workspaceId: f.workspaceId,
       path: "1-projects/sub",
       visibility: "private",

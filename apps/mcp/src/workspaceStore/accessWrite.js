@@ -12,8 +12,7 @@
  * plane" (`NOT_READY`, `NO_ROW`), never as a refusal:
  *
  * - `NOT_READY`: no access set held, a chunked move part way, or the set's last parity check against Convex's rules
- *   was not equal at the version held (an object whose own rendering was never shown equal never judges by it); or an
- *   owner's `team` tier in the pinned workspace.
+ *   was not equal at the version held (an object whose own rendering was never shown equal never judges by it).
  * - `NO_ROW`: a list change at a path with no live row, or a row of the other kind. A base on a path with no row is
  *   kept here as pending access (`writePending`) until `ws.write.adopt` or a push gives the path its row.
  *
@@ -64,7 +63,7 @@ export function touchesChatHomes(path) {
  * Whether an access change at `path` is refused to all but the chat homes' client, in every workspace: at or beneath
  * the homes folder, or a folder above it where `tex/groups` is there (`lib/nodes/sealedChats.ts` `sealedChange`).
  */
-function sealedHere(ctx, path) {
+export function sealedHere(ctx, path) {
   const folded = fold(path);
   const root = fold(CHAT_HOMES_FOLDER);
   if (folded === root || folded.startsWith(`${root}/`)) return true;
@@ -105,8 +104,7 @@ const sameList = (a, b) => {
 export const isBuiltIn = (grantee) => grantee.kind === "members" || grantee.kind === "accounts";
 
 /**
- * The base and list the tier `body.tier` leaves a row, as the app's own switch does (`noteVisibility.js`,
- * `membersPosition.ts`): the built-in grants go, everybody named stays, and a note is back to inheriting only when that
+ * The base and list the tier `body.tier` leaves a row, as the app's own switch does (`sharingWrite.js`): the built-in grants go, everybody named stays, and a note is back to inheriting only when that
  * is its tier anyway and nobody is named on it. An editor's `team` keeps the list, since a list is the owner's.
  */
 function tierChange(ctx, row, heldList, tier, actor) {
@@ -202,15 +200,13 @@ export function writeAccess(ctx, body) {
   // The caller read this path as `team`: written only while it still reads so, in the same step as the write.
   if (body.saw === "team" && readsAs(ctx, row?.path ?? body.path) !== "team") return refusal("CONFLICT", { version: set.version });
   if (row === null) return writePending(ctx, body, set, actor, asked);
+  // `newOnly`: closing a path for a note about to land there. A note already at the name keeps its own access.
+  if (body.newOnly === true) return refusal("TAKEN");
   if (body.kind !== undefined && row.kind !== body.kind) return refusal("NO_ROW");
 
   const listChanges = asked !== undefined || body.base === "inherit";
   if (actor.role === "member" || (listChanges && actor.role !== "owner")) return refusal("FORBIDDEN");
   if ((asked ?? []).some((grantee) => grantee.kind === "accounts" && (!set.accounts || grantee.role !== "view"))) return refusal("NOT_FOUND");
-
-  // An owner's `team` in the pinned workspace depends on Convex-only state (`nodesAccess.ts` `positionOf`), as in
-  // `noteVisibility.js`: the control plane's to decide.
-  if (body.tier === "team" && set.accounts === true && actor.role === "owner") return refusal("NOT_READY");
 
   const token = row.noteId ?? row.id;
   const held = set.rows.find((record) => record.token === token && record.kind === row.kind) ?? null;
@@ -280,7 +276,7 @@ export function commitAccess(ctx, set, row, next, actor = {}, differs = []) {
     rowId: row.id,
     baseChanged: nextBase !== heldBase,
     listChanged: added.length > 0 || removed.length > 0,
-    // Each with who gave it and when, so Convex records the same (`objectAccessMirror.ts` `accessGranteeValidator`).
+    // Each with who gave it and when, as this object keeps them.
     added,
     removed: removed.map(bareGrantee),
     noteId: row.noteId ?? null,

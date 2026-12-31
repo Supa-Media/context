@@ -18,9 +18,7 @@
 import { describe, expect, test } from "vitest";
 import { clearanceOf } from "../functions/lib/clearance";
 import { indexChangeOf } from "../functions/lib/filesFns/access";
-import { indexChangedNotes, maintainSearchIndex, movePath } from "../functions/lib/fileOps";
-import { attachQueueMove } from "../functions/lib/nodes/moveBarrier";
-import { sqliteProjection } from "./sqliteProjection.helpers";
+import { maintainSearchIndex } from "../functions/lib/fileOps";
 import { type KeyedBucket, keyedBucket } from "./fileOps/keyedFixture.fileops1.helpers";
 
 /**
@@ -41,24 +39,21 @@ async function indexed(): Promise<KeyedBucket> {
 
 const owner = clearanceOf("private");
 
-/**
- * The barrier's move seam with the search projection attached, as
- * `fileOperationBarrier.ts` attaches it: a keyed move follows the projection
- * inside the move (`settleRowMove`), and says it did not queue.
- */
-function moveWithProjection(f: KeyedBucket, database: ReturnType<typeof sqliteProjection>): void {
-  attachQueueMove(f.ctx, { workspaceId: f.workspaceId, scope: "private", operation: { kind: "move" } } as never, f.store, f.store, database.client as never);
-}
-
 describe("indexing on save", () => {
   test("folder-wide and read-only operations schedule nothing", () => {
     expect(indexChangeOf({ kind: "list", path: "2-areas" })).toBeNull();
     expect(indexChangeOf({ kind: "maintainIndex" })).toBeNull();
     expect(indexChangeOf({ kind: "indexNotes", written: ["a.md"], gone: [] })).toBeNull();
-    expect(indexChangeOf({ kind: "delete", path: "2-areas/older.md", confirmation: "x" })).toEqual({
+    expect(indexChangeOf({ kind: "removeNewFolder", path: "2-areas/older" })).toEqual({
       written: [],
-      gone: ["2-areas/older.md"],
+      gone: ["2-areas/older"],
     });
+  });
+
+  test("a plugin's rename and delete, and a note leaving for another workspace, are followed", () => {
+    expect(indexChangeOf({ kind: "pluginDelete", path: "a.md", expectedEtag: "e" })).toMatchObject({ written: [], gone: ["a.md"] });
+    expect(indexChangeOf({ kind: "pluginRename", from: "a.md", to: "b.md", expectedEtag: "e" })).toMatchObject({ moved: [["a.md", "b.md"]] });
+    expect(indexChangeOf({ kind: "contextMoveDelete", sources: [{ path: "a.md", etag: "e" }] }, { kind: "contextMoveRemoved", deleted: ["a.md"], conflicts: [] } as never)).toMatchObject({ gone: ["a.md"] });
   });
 });
 
@@ -75,43 +70,3 @@ describe("indexing on save", () => {
  * Sabotage: `indexChangedNotes` ignoring its projection fails the first two;
  * `movedBy` dropping its `queued` check fails the last.
  */
-describe("following a change into a ready fast search database", () => {
-  test("a renamed note leaves its old path and is projected at its new one", async () => {
-    const f = await indexed();
-    const database = sqliteProjection();
-    database.seed("2-areas/older.md", "# Older\n\nA narwhalist was here once.\n");
-    moveWithProjection(f, database);
-    const operation = { kind: "move" as const, from: "2-areas/older.md", to: "2-areas/renamed.md" };
-    const moved = await movePath(f.store, { from: operation.from, to: operation.to, clearance: owner, now: Date.now() });
-    // A keyed move has already followed the projection inside the move (`settleRowMove`), so the change
-    // says it is queued and nothing is followed twice. The projection below is what proves it followed.
-    const change = indexChangeOf(operation, { kind: "moved", ...moved });
-    expect(change?.queued).toBe(true);
-    await indexChangedNotes(f.store, change!, database.client);
-    expect(database.paths()).toEqual(["2-areas/renamed.md"]);
-  });
-
-  test("a moved folder's notes are renamed in place", async () => {
-    const f = await indexed();
-    await f.store.put("2-areas/trip/day.md", "# Day\n\nA narwhalist sighting.\n");
-    const database = sqliteProjection();
-    database.seed("2-areas/older.md", "# Older\n\nA narwhalist was here once.\n");
-    database.seed("2-areas/trip/day.md", "# Day\n\nA narwhalist sighting.\n");
-    moveWithProjection(f, database);
-    const operation = { kind: "move" as const, from: "2-areas/trip", to: "2-areas/journey" };
-    const moved = await movePath(f.store, { from: operation.from, to: operation.to, clearance: owner, now: Date.now() });
-    await indexChangedNotes(f.store, indexChangeOf(operation, { kind: "moved", ...moved })!, database.client);
-    expect(database.paths()).toEqual(["2-areas/journey/day.md", "2-areas/older.md"]);
-  });
-
-  test("a queued folder move is not followed until its copy lands", async () => {
-    const f = await indexed();
-    const database = sqliteProjection();
-    database.seed("2-areas/trip/day.md", "# Day\n\nA narwhalist sighting.\n");
-    const operation = { kind: "move" as const, from: "2-areas/trip", to: "2-areas/journey" };
-    const change = indexChangeOf(operation, { kind: "moved", from: "2-areas/trip", to: "2-areas/journey", paths: ["2-areas/journey"], queued: 1 });
-    expect(change?.queued).toBe(true);
-    await indexChangedNotes(f.store, change!, database.client);
-    expect(database.paths()).toEqual(["2-areas/trip/day.md"]);
-  });
-});

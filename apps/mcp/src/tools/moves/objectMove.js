@@ -4,10 +4,9 @@
  * transaction, with Convex mirrored behind it and never asked on the way
  * (`docs/decisions/storage-and-credentials/object-row-writes.md`, "Moves and renames in the object").
  *
- * `null` sends the move to the control plane exactly as before (`queuedFolder.js`): a workspace not served by its
- * object, a caller this request did not resolve (a system sweep that names its own scope), a move the object leaves
- * to the control plane (`DEFER`, `UNKEYED`), or an object that could not be reached or answered something unknown.
- * Nothing moved in any of those, so the control plane's answer is the only one.
+ * `null` is only a workspace not served by its object. Once the object is asked its answer is the
+ * only one: one it could not give (`NOT_READY`, `UNKEYED`, a code nobody knows) is refused as a step to try again
+ * (`NOT_NOW`), and a call that threw may have moved it, so it is answered as unconfirmed.
  *
  * The caller is judged by the scope, groups and user id this request's session resolved (`store.objectReading`),
  * never by anything the tool call names. A refusal is worded the way the control plane's is, and a name the caller
@@ -15,13 +14,14 @@
  *
  * What the control plane's row move did beside the rows is done here: each moved note's open editor is told where it
  * went, the change is recorded, and, behind the answer, the forwarding ledger and the folder icons follow. The links
- * follow in Convex when the mirror takes the move (`lib/nodes/mirrorTree.ts`).
+ * follow in Convex when it is told of the move (`functions/objectRowsMirror.ts` `tree`).
  */
 
 import { withoutOwnFolder } from "../../privacy/engine.js";
 import { recordChange } from "../../activity/record.js";
 import { phase, phaseTook } from "../../mcp/phase.js";
 import { recordForwarding } from "../../forwarding.js";
+import { followChangeAfterResponse } from "../../search/writeProjection.js";
 import { withActivityHint } from "../../live/activityHint.js";
 import { announceMoves } from "../../moves/keyedCollaboration.js";
 import { remapIcons } from "../../../../../packages/shared/src/folderIcons.cjs";
@@ -49,6 +49,12 @@ const REFUSALS = new Map([
   ["MOVE_VIEW_ONLY", "You can't move this, because you can only view the folder it's in."],
 ]);
 
+/** The object could not decide it just now; nothing moved. */
+export const NOT_NOW = "unavailable: the workspace could not make this move just now and nothing was moved; try again in a moment";
+/** A single move's call threw: it may have committed before its answer was lost. */
+export const UNCONFIRMED_MOVE =
+  "could not confirm the move: the workspace did not answer, and it may already have moved it; re-read the source before retrying";
+
 const refusalWords = (code, archiving) => (archiving ? ARCHIVE_REFUSALS[code] : undefined) ?? REFUSALS.get(code);
 
 /**
@@ -59,7 +65,7 @@ export const UNCONFIRMED_BATCH =
   "could not confirm the move: the workspace did not answer, and it may already have moved the whole list; re-read the sources before retrying";
 
 /** The line the keyed row move ends with: the links follow behind it. */
-const FOLLOWING_LINE = "\nreferences: updated in the background (old links forward to the new path meanwhile)";
+export const FOLLOWING_LINE = "\nreferences: updated in the background (old links forward to the new path meanwhile)";
 
 /**
  * What a move the object made needs beside its rows, done once for every move in `pairs`: each moved note's open
@@ -67,9 +73,11 @@ const FOLLOWING_LINE = "\nreferences: updated in the background (old links forwa
  * behind the answer, the forwarding ledger and the folder icons follow. One record per batch rather than per note: a
  * housekeeping run that moved dozens of notes one record each re-wrote `activity.md` and asked the search indexes
  * once per note, and the request died before its log was written (@seyi, 2026-11-09). `details` joins the record's own.
+ * `twins` are the Archive's own moves that went with it (`archiveTwinMoves.js`): their addresses, icons and search follow
+ * too, and nobody is told of them.
  * A pair that is not of `kind` says its own `kind` (a merge into Archive moves notes and folders).
  */
-export async function afterObjectMoves(store, scope, { action, kind, privacy, pairs, files, details = {} }) {
+export async function afterObjectMoves(store, scope, { action, kind, privacy, pairs, files, twins = [], details = {} }) {
   // Each step after the object's answer is timed on its own (`phase:move_*`), so a move over 0.1 s says where.
   await phase(store, "move_announce", () => announceMoves(store, files, privacy));
   const paths = pairs.flatMap((pair) => [pair.from, pair.to]);
@@ -81,10 +89,12 @@ export async function afterObjectMoves(store, scope, { action, kind, privacy, pa
       ...(kind === "folder" ? { count: files.length } : pairs.length > 1 ? { count: pairs.length } : {}),
     }),
   );
+  const every = [...pairs, ...twins];
   await phase(store, "move_behind", () => behind(store, async () => {
     await Promise.all([
-      recordForwarding(store, pairs.map((pair) => ({ from: pair.from, to: pair.to, kind: pair.kind ?? kind }))),
-      remapIcons(store, pairs),
+      ...(twins.length === 0 ? [] : [followChangeAfterResponse(store, { moved: twins.map((twin) => [twin.from, twin.to]) })]),
+      recordForwarding(store, every.map((pair) => ({ from: pair.from, to: pair.to, kind: pair.kind ?? kind }))),
+      remapIcons(store, every),
     ]);
   }));
 }
@@ -95,15 +105,14 @@ export async function afterObjectMoves(store, scope, { action, kind, privacy, pa
  * the bookkeeping beside the rows (`afterObjectMoves`) runs once for all of them, so thirty folders cost one trip and
  * one activity record rather than thirty.
  *
- * `null` sends the list the old way, item by item: the object does not serve this caller, has no batch op, or
- * answered that it left an item to the control plane (`DEFER`, `UNKEYED`); nothing moved in any of those. A refusal
+ * `null` sends the list the old way, item by item: the workspace is not served by its object, or has no batch op. A refusal
  * names its item and says nothing moved, because the object rolled every earlier item back with it. A call that throws
  * is never null: it may have committed, so it answers `UNCONFIRMED_BATCH`.
  *
  * @returns {Promise<object|null>} `{pairs, files}` once every item moved, a tool error, or null
  */
 export async function startObjectMoveBatch(store, scope, items, { kind, action, privacy, onCode }) {
-  const reading = objectFor(store, scope);
+  const reading = objectFor(store);
   if (reading === null || typeof reading.client.write.moveMany !== "function") return null;
   let answer;
   try {
@@ -114,9 +123,7 @@ export async function startObjectMoveBatch(store, scope, items, { kind, action, 
           ...(item.archive === undefined ? { to: item.destination } : { archive: item.archive }),
           ...(typeof item.expectedEtag === "string" && item.expectedEtag !== "" ? { expectedEtag: item.expectedEtag } : {}),
         })),
-        scope: reading.scope,
-        groups: [...(withoutOwnFolder(reading.names) ?? [])],
-        userId: reading.userId ?? null,
+        ...callerOf(reading, scope),
       }),
     );
   } catch (error) {
@@ -130,10 +137,10 @@ export async function startObjectMoveBatch(store, scope, items, { kind, action, 
     const item = Number.isInteger(answer?.index) ? items[answer.index] : undefined;
     const worded = item === undefined || typeof onCode !== "function" ? undefined : onCode(answer?.code, item);
     const words = refusalWords(answer?.code, item?.archive !== undefined);
-    const refusal = worded ?? (words === undefined ? undefined : toolError(words));
+    const refusal = worded ?? (typeof answer?.said === "string" ? toolError(answer.said) : words === undefined ? undefined : toolError(words));
     if (refusal === undefined || item === undefined) {
-      reading.log?.("workspace_object_move_passed", { workspaceId: reading.workspaceId, code: answer?.code ?? null, batch: items.length });
-      return null;
+      reading.log?.("workspace_object_move_refused", { workspaceId: reading.workspaceId, code: answer?.code ?? null, batch: items.length });
+      return toolError(NOT_NOW);
     }
     const why = (refusal.content ?? []).map((part) => part?.text ?? "").join("\n");
     return toolError(`nothing was moved: ${item.source} was refused (${why}); fix or drop it and send the list again`);
@@ -146,7 +153,7 @@ export async function startObjectMoveBatch(store, scope, items, { kind, action, 
   // forwarding row to `undefined`: the others keep their bookkeeping, and the answer names the one to re-read.
   const known = pairs.filter((pair) => landed(pair.to));
   const files = moved.flatMap((move, index) => (!landed(pairs[index].to) ? [] : Array.isArray(move?.files) ? move.files : [pairs[index]]));
-  if (known.length > 0) await afterObjectMoves(store, scope, { action, kind, privacy, pairs: known, files });
+  if (known.length > 0) await afterObjectMoves(store, scope, { action, kind, privacy, pairs: known, files, twins: moved.flatMap((move) => move?.twins ?? []) });
   if (known.length < pairs.length) {
     const lost = pairs.filter((pair) => !landed(pair.to)).map((pair) => pair.from);
     reading.log?.("workspace_object_move_unplaced", { workspaceId: reading.workspaceId, batch: items.length, unplaced: lost.length });
@@ -160,19 +167,30 @@ export async function startObjectMoveBatch(store, scope, items, { kind, action, 
 
 const landed = (path) => typeof path === "string" && path !== "";
 
-/** Whether this request's object would be asked a move for a caller of `scope` (it may still leave it to Convex). */
-export function objectServesMoves(store, scope) {
-  return objectFor(store, scope) !== null;
+/** Whether this request's workspace is served by its object, which then makes the move. */
+export function objectServesMoves(store) {
+  return objectFor(store) !== null;
 }
 
-/** This request's object, when it serves moves for a caller of `scope`; otherwise null. */
-function objectFor(store, scope) {
+/** This request's object, when it serves this workspace and the caller may write there; otherwise null. */
+function objectFor(store) {
   const reading = store?.objectReading ?? null;
   if (reading === null || reading.client === null || typeof reading.client?.write?.move !== "function") return null;
   if (reading.home !== "object" || reading.behind === true || reading.canWrite !== true) return null;
-  // A caller that names its own scope (a system sweep run as `private`) is not this session: the control plane decides.
-  if (reading.scope !== scope) return null;
   return reading;
+}
+
+/**
+ * Who the object judges a move by: this session's own scope, groups and user id, never anything wider a caller names.
+ * One that names `team` is held to it.
+ */
+function callerOf(reading, scope) {
+  return {
+    scope: scope === "team" ? "team" : reading.scope,
+    // The session's names are a Set (`grantedGroupsOf`): sent as a list.
+    groups: [...(withoutOwnFolder(reading.names) ?? [])],
+    userId: reading.userId ?? null,
+  };
 }
 
 /**
@@ -215,10 +233,10 @@ async function behind(store, work) {
  * `archive` (`{root, roots}`) in place of a destination asks the object to archive `source` where it decides, and
  * `onCode(code)` words a refusal only the caller can (`undefined` leaves it to the usual words).
  *
- * @returns {Promise<object|null>} a tool result, or null to send the move to the control plane
+ * @returns {Promise<object|null>} a tool result, or null where the workspace is not served by its object
  */
-export async function startObjectMove(store, scope, source, destination, expectedEtag, { kind, action, privacy, archive, onCode, quiet = false }) {
-  const reading = objectFor(store, scope);
+export async function startObjectMove(store, scope, source, destination, expectedEtag, { kind, action, privacy, archive, onCode }) {
+  const reading = objectFor(store);
   if (reading === null) return null;
   let answer;
   // A Worker's clock moves only across I/O, so the time read here is that of the last I/O, and the gateway's own work
@@ -236,26 +254,23 @@ export async function startObjectMove(store, scope, source, destination, expecte
       // An archive names no destination: the object names it (`moveWrites.js` `archiveTo`) and answers it as `to`.
       ...(archive === undefined ? { to: destination } : { archive }),
       ...(typeof expectedEtag === "string" && expectedEtag !== "" ? { expectedEtag } : {}),
-      scope: reading.scope,
-      // The session's names are a Set (`grantedGroupsOf`): sent as a list.
-      groups: [...(withoutOwnFolder(reading.names) ?? [])],
-      userId: reading.userId ?? null,
+      ...callerOf(reading, scope),
     });
     receivedAt = Date.now();
   } catch (error) {
     // The error's class only: a message can quote a path, and logs never carry note names.
     reading.log?.("workspace_object_move_failed", { workspaceId: reading.workspaceId, error: error?.name ?? "Error" });
-    return null;
+    return toolError(UNCONFIRMED_MOVE);
   }
   if (answer?.ok !== true) {
     // A code only the caller can word (an archive's `NO_ARCHIVE`, `ARCHIVED`, `HIDDEN_DESTINATION`).
     const worded = typeof onCode === "function" ? onCode(answer?.code) : undefined;
     if (worded !== undefined) return worded;
+    if (typeof answer?.said === "string") return toolError(answer.said);
     const refusal = refusalWords(answer?.code, archive !== undefined);
     if (refusal !== undefined) return toolError(refusal);
-    // `DEFER`, `UNKEYED` and anything else the object did not decide: nothing moved, so the control plane decides.
-    reading.log?.("workspace_object_move_passed", { workspaceId: reading.workspaceId, code: answer?.code ?? null });
-    return null;
+    reading.log?.("workspace_object_move_refused", { workspaceId: reading.workspaceId, code: answer?.code ?? null });
+    return toolError(NOT_NOW);
   }
 
   // The object's own time on the move and, of that, its wait for durable writes (`serveWrites.js`), beside the call's
@@ -266,10 +281,8 @@ export async function startObjectMove(store, scope, source, destination, expecte
   // The object's answer names where the move went (an archive's own choice); a move it made is never sent on.
   if (typeof answer.to === "string" && answer.to !== "") destination = answer.to;
   const files = Array.isArray(answer.files) ? answer.files : [{ from: source, to: destination }];
-  // A batch says what it moved once, for all its notes (`objectBatchMove`): `files` is what the caller passes on.
-  if (quiet) return { files, from: source, to: destination };
   const pair = [{ from: source, to: destination }];
-  await afterObjectMoves(store, scope, { action, kind, privacy, pairs: pair, files });
+  await afterObjectMoves(store, scope, { action, kind, privacy, pairs: pair, files, twins: answer.twins });
   const text =
     kind === "folder"
       ? `moved folder: ${source}/ → ${destination}/ (${files.length} objects)\nEvery app shows it at the new name now.`

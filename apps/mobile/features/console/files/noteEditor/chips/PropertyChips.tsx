@@ -1,4 +1,4 @@
-import { useContext, useEffect, useState, type ReactNode } from "react";
+import { Fragment, useContext, useEffect, useState, type ReactNode } from "react";
 import { StyleSheet, View, type ViewStyle } from "react-native";
 import { isolateForDisplay } from "@context/shared/src/displayText.cjs";
 import { Menu } from "../../../../design/components/Menu";
@@ -195,9 +195,10 @@ export function PropertyChips({
   const facts = noteFacts(text, now);
   const resume = useContext(NoteResume);
   const lastHidden = facts === null ? addable && !showAdd : !touch && !revealed;
-  const carryOn = resume === null ? [] : [resume.writing
+  const carryOn = resume === null ? [] : ["link" in resume ? <Fragment key="resume">{resume.link}</Fragment> : resume.writing
     ? <Text key="writing" style={styles.place} testID="meeting-writing">Writing the summary…</Text>
     : <TextLink key="resume" label="Resume" accessibilityLabel="Resume recording this meeting" onPress={resume.onResume} testID="meeting-resume" />];
+  const resumeFailed = resume === null ? null : "link" in resume ? resume.problem : resume.failed ? "Couldn't start recording. Check that the microphone is allowed, and try again." : null;
   const items: ReactNode[] = facts !== null ? [
     <Text key="meeting" style={styles.place} testID="note-meeting-facts">{facts}</Text>,
     ...carryOn,
@@ -289,11 +290,7 @@ export function PropertyChips({
         </View>
       )}
       {expanded ? carryOn : null}
-      {resume?.failed !== true ? null : (
-        <Text variant="rowSub" style={styles.failed} testID="meeting-resume-failed">
-          Couldn't start recording. Check that the microphone is allowed, and try again.
-        </Text>
-      )}
+      {resumeFailed === null ? null : <Text variant="rowSub" style={styles.failed} testID="meeting-resume-failed">{resumeFailed}</Text>}
       {open?.kind === "tags" ? (
         <TagPanel
           suggestions={[]}

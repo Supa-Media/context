@@ -1,10 +1,11 @@
-// What a check-in's lifecycle sweep reads (`src/projects/object/lifecycleAsks.js` `stale`): nothing until a sheet, an
+// What a check-in's lifecycle sweep reads (`packages/projects/object/lifecycleAsks.js` `stale`): nothing until a sheet, an
 // about.md or the routing rules change, and the projects root once a sweep (2026-12-16, @supa: about 110k rows a sweep,
 // named by the `stmt` meter). Fake values only.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { objectPeople } from "../src/apps/objectPeople.js";
 import { appDb } from "../src/apps/objectDb.js";
-import { lifecycleAsksWatch } from "../src/projects/object/lifecycleAsks.js";
+import { lifecycleAsksWatch } from "../src/projects/objectRules.js";
 import { SHEETS_INDEX } from "../src/workspaceStore/rows.js";
 import { botInbox } from "../src/workspaceStore/botInbox.js";
 
@@ -42,7 +43,7 @@ function world({ projectsRoot = () => null } = {}) {
   const facts = { props: () => ({ props: [] }) };
   const inbox = botInbox(sql, { rows, now: () => NOW });
   const flag = { pinned: false };
-  const watch = lifecycleAsksWatch(appDb(sql), { rows, facts, inbox: () => inbox, bots: () => bots, areasRoot: () => "areas", projectsRoot, pinned: () => flag.pinned, now: () => NOW });
+  const watch = lifecycleAsksWatch(appDb(sql), { rows, ...objectPeople({ facts, rows, bots: () => bots, areasRoot: () => "areas" }), inbox: () => inbox, bots: () => bots, areasRoot: () => "areas", projectsRoot, pinned: () => flag.pinned, now: () => NOW });
   const save = (text) => {
     if (rows.byPath(SHEET) === null) sql.exec("INSERT INTO ws_rows (id, note_id, path, kind, etag) VALUES ('r1', 'n1', ?, 'file', 'e1')", SHEET);
     return watch.saved({ path: SHEET, text });

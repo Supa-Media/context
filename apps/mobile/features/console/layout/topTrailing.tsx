@@ -2,7 +2,7 @@ import type { ComponentProps, RefObject } from "react";
 import { View } from "react-native";
 import { FrameIconButton } from "../../app/AppFrame";
 import { StagingPill } from "../../app/StagingNotice";
-import { ConsoleLiveMeeting } from "../ConsoleLiveMeeting";
+import { ConsoleLiveMeeting } from "../../meetings/host/RecordingPill";
 import { TierChip } from "../ConsoleShell";
 import { settingsHref } from "../nav";
 import type { ConsoleContext, ConsoleData } from "../types";

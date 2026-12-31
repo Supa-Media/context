@@ -12,7 +12,6 @@
 
 import { afterEach, vi } from "vitest";
 import { api } from "../_generated/api";
-import type { Id } from "../_generated/dataModel";
 import { PRIVACY_KEY } from "../functions/lib/privacy";
 import { renderPrivacyManifest } from "./seededRules.helpers";
 import { encryptSecret, requireKeyset } from "../functions/lib/crypto";
@@ -28,13 +27,9 @@ import {
   setupTest,
   type TestConvex,
 } from "./fixtures.helpers";
-import {
-  FORM_BLOCK,
-  FORM_NOTE,
-  RESPONSES,
-  type Fixture,
-} from "./forms.helpers";
+import { FORM_BLOCK, FORM_NOTE, type Fixture } from "./forms.helpers";
 import { nodeAt as treeNodeAt } from "../functions/lib/nodes/paths";
+import { setTier } from "./rowAccess.helpers";
 
 export { FORM_BLOCK, FORM_NOTE, RESPONSES, type Fixture, rewriteForm, submit } from "./forms.helpers";
 
@@ -101,7 +96,7 @@ export async function fixture(options: MemoryS3Options & { conditionalWrite?: bo
   // Key the seeded notes first; every write below is then the app's own, into a keyed workspace.
   await copyTree(t, workspaceId);
   // `1-projects` is team-visible: `canSee` decides whether a member can open the form's note at all.
-  await asUser(t, owner).action(api.functions.files.setDirectoryVisibility, {
+  await setTier(t, {
     workspaceId,
     path: "1-projects",
     visibility: "team",

@@ -13,12 +13,12 @@ import { canSee } from "../privacy/engine.js";
 import { parsedRules } from "./parsedRules.js";
 import { serveTexStore } from "../texStore/wire.js";
 import { HOMES, isWorkspaceObjectKey, MAX_READ_IDS } from "./api.js";
+import { AWAY } from "./hostingMark.js";
 import { ACCESS_HOMES, ACCESS_OPS, AccessRowRefused } from "./access.js";
 import { judgedReader } from "./members.js";
 import { serveThreads } from "./sharedThreads.js";
 import { membersTokensOf, setupHeldRules } from "./setupRules.js";
 import { AUDIENCES, WorkspaceRowRefused } from "./rows.js";
-import { mirrorInventory } from "./mirrorRecovery.js";
 import { changed, pathsTouched, renamedBy } from "./treeChanged.js";
 import { chatRulesFrom, chatTokens } from "./chatRules.js";
 import { isPersonCall, servePersonCall } from "./personServe.js";
@@ -33,6 +33,7 @@ import { ROW_PAGES } from "./manifest.js";
 import { trashAsk } from "./trashList.js";
 import { orientSurvey } from "./orientSurvey.js";
 import { settledGrep } from "./grepHere.js";
+import { searchSnippets } from "./searchAway.js";
 import { markTokens, waitForMarks, WorkspaceMarkRefused } from "./marks.js";
 import { BINDING_OPS, BindingRowRefused, serveBindingCall } from "./bindingRows.js";
 import { accessCall, accessOfPush, keepPushRows } from "./serveAccess.js";
@@ -67,7 +68,7 @@ import { OBLIGATION_LOG_OP, ORG_LIVE_OP, serveObligations, serveOrgLive } from "
 import { isRunFolderOp, serveRunFolder } from "./runFolders.js";
 import { DECISION_OPS, serveDecisionCall } from "./decisionLedger.js";
 import { rememberedSees } from "./rememberedSees.js";
-import { loggedPush, loggedRows, loggedSnapshot, watchPush } from "./moveLog.js";
+import { loggedPush, loggedRows, loggedSnapshot, moveLogKept, stateOf, updateMoveVis, watchPush } from "./moveLog.js";
 import { isLinkCall, serveMoveLinks } from "./moveLogCalls.js";
 
 export { parsedRules };
@@ -123,7 +124,7 @@ const READERS = new Set([...AUDIENCES, "chat"]);
  * The check every answer about a note goes through: the audience's rules (fail closed when none are held) and `canSee` over the row's path, with
  * the grant's scope and row tokens. A chat reads by the guest rules as its own names render them (`chatRules.js`); a chat with no names given sees nothing.
  */
-export function judgeFor(rows, { scope, groups, audience = "member", userId = null, chatNames = null, setupRead = false, seatRun = false }, members = null, access = null) {
+export function judgeFor(rows, { scope, groups, audience = "member", userId = null, chatNames = null, setupRead = false, seatRun = false, asPerson = false }, members = null, access = null) {
   if (!SCOPES.has(scope)) throw new WorkspaceRowRefused("a read needs its scope");
   if (!READERS.has(audience)) throw new WorkspaceRowRefused("not an audience");
   // Tex's setup read (`setupRules.js`): a member reading at `team` with no names, by the member rules narrowed to the
@@ -147,7 +148,7 @@ export function judgeFor(rows, { scope, groups, audience = "member", userId = nu
   // `judgedReader`): a member read that names nobody, or somebody who is not a member, sees nothing. A guest's or a
   // chat's reading is not a member's: it is judged by its own, narrower rules, for the reader the gateway resolved.
   if (audience === "member" && members !== null && members.home() === ACCESS_HOMES.OBJECT) {
-    reader = typeof userId === "string" ? judgedReader(members, { userId, scope, groups, seatRun: seatRun === true }) : null;
+    reader = typeof userId === "string" ? judgedReader(members, { userId, scope, groups, seatRun: seatRun === true, asPerson: asPerson === true }) : null;
   }
   const guestHeld = audience === "chat" ? rows.rules("guest") : null;
   const tokens = audience === "chat" ? chatTokens(chatNames) : null;
@@ -207,7 +208,10 @@ function lookUp(rows, fields, by, members = null, access = null) {
  * A reader's answer, once no change is coming (`marks.js`): it waits for an open mark's push, and says
  * `behind: true` when the push is still out, so the gateway asks the control plane instead.
  */
-async function settledAnswer(store, answer) {
+async function settledAnswer(store, answer, writing = false) {
+  // A writer's own look at the names around its change, with its own mark open: waiting for that mark is waiting for
+  // itself (`lib/nodes/objectTreeStore.ts` `writing`, in the control plane).
+  if (writing) return await answer();
   const behind = await waitForMarks(store.marks ?? null);
   const settled = await answer();
   return behind ? { ...settled, behind: true } : settled;
@@ -262,6 +266,11 @@ function readFacts(store, fields) {
   if ((fields.ask === "workspaceIndex" || fields.ask === "jobs" || fields.ask === "folderSurvey" || fields.ask === "forwarding" || fields.ask === "botCard" || fields.ask === "orgAreas") && judge.parsed === null) return { served: false };
   // The ledger is not a note fact: its copy is kept beside them (`forwardingRows.js`).
   if (fields.ask === "forwarding") return store.forwarding ? store.forwarding.answer(fields, sees, folderSees, judge) : { served: false };
+  // Judged note by note: it has no folder to be seen.
+  if (fields.ask === "queryNotes" && Object.hasOwn(fields, "offer")) return judge.parsed === null ? { served: false } : store.facts.queryOffer({ ...fields, stamp: store.rows.queryStamp(judge) }, sees);
+  // Every other question is about a folder, and says which.
+  if (fields.ask === "queryNotes" && (typeof fields.folder !== "string" || !fields.folder)) return { served: false };
+  if (fields.ask === "queryNotes" && fields.matched) return judge.parsed === null ? { served: false } : store.facts.queryMatched({ ...fields, stamp: store.rows.queryStamp(judge) }, sees, folderSees);
   if (fields.ask === "queryNotes" && fields.stamp !== store.rows.queryStamp(judge)) return { served: true, error: "retry_query" };
   return store.facts[fields.ask](fields, sees, folderSees);
 }
@@ -269,22 +278,27 @@ function readFacts(store, fields) {
 /**
  * One folder's listing for the control plane's own `list` (`ws.rows.listing`, through the door): at the clearance the
  * control plane already resolved (`scope`, its granted `groups`) and by the audience's rules, as the live tree socket
- * lists it (`treeSockets.js`). `{served: false}` where no rules are held for the audience: the control plane answers.
+ * lists it (`treeSockets.js`). `{served: false}` where no rules are held for the audience.
+ *
+ * With a `reader` (the app's own ask, `ws.rows.tree` with a folder), a built-in folder's default name nobody's folder has
+ * is carried to the folder doing that job, as the control plane carried it, and only where this reader may see that
+ * folder: the answer then names its real path, so carrying to a hidden one would tell its name.
  */
 function listingAnswer(store, fields, reader = null) {
   if (!SCOPES.has(fields.scope)) throw new WorkspaceRowRefused("a listing needs its scope");
   if (!READERS.has(fields.audience ?? "member") || fields.audience === "chat") throw new WorkspaceRowRefused("not an audience");
-  const folder = folderPathOf(fields.path);
+  let folder = folderPathOf(fields.path);
   if (folder === null) throw new WorkspaceRowRefused("not a folder path");
   const held = store.rows.rules(fields.audience ?? "member");
   if (held === null) return { served: false };
   const tree = treeRows(store.sql);
   const roots = tree.jobRows();
-  // A moved built-in folder must still be carried by the legacy job lens.
-  // Never pass a different (possibly hidden) folder name back as the answer.
+  const asked = folder;
   if (reader && folder !== "") {
     const jobs = folderJobs(roots.map(row => ({ path: row.path, name: row.path, top: !row.path.includes("/"), role: row.role })));
-    if (jobPath(jobs, folder) !== folder) return { served: false };
+    const at = jobPath(jobs, folder);
+    const parsed = at === folder ? null : parsedRules(held);
+    if (parsed !== null && folderVisibleAtScope(at, reader, parsed.rules, parsed.overrides)) folder = at;
   }
   const { rows: children, more } = tree.children(folder);
   const clearance = reader ?? { scope: fields.scope, names: new Set(Array.isArray(fields.groups) ? fields.groups.filter((group) => typeof group === "string") : []) };
@@ -293,7 +307,7 @@ function listingAnswer(store, fields, reader = null) {
   // A guessed missing path must look like a withheld sibling, even under
   // a sorted parent. Real folders keep their inherited sort.
   if (reader && !own && listing.entries.length === 0) delete listing.sort;
-  return { served: true, listing };
+  return { served: true, listing, ...(folder === asked ? {} : { carriedFrom: asked }) };
 }
 
 /**
@@ -302,6 +316,8 @@ function listingAnswer(store, fields, reader = null) {
  */
 export async function serveWorkspaceStore(store, request, timing = {}) {
   const op = opOf(request);
+  // Moving, or hosted on its owner's Mac: what is here is not to be changed (`hostingMove.js`).
+  if (typeof op === "string" && store.hosting?.refuses(op)) return Response.json({ error: "refused", message: AWAY }, { status: 422 });
   if (typeof op !== "string" || !(op.startsWith("ws.") || isPersonCall(op) || isIndexCall(op))) {
     // A note's text written or removed reaches the word index by its own triggers (`searchIndex.js`).
     return serveTexStore(store.objects, request);
@@ -396,7 +412,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
       return Response.json(serveThreads(store, fields, judgeFor(rows, fields, store.members ?? null)));
     }
     if (isBotRowsOp(op)) return Response.json(await settledAnswer(store, () => serveBotRows(store, op, fields, judgeFor(rows, fields, isOwnSpend(op, fields) ? null : store.members ?? null)))); // `botStores.js`, `botSpend.js`
-    // An area's routines and its bots' week (`areaRoutines.js`), each path judged as a read is.
+    // An area's routines and its bots' week (`routinesWatch.js`), each path judged as a read is.
     if (op === "ws.bots.state") {
       if (store.areaRoutines === undefined || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
       const judge = judgeFor(rows, fields, store.members ?? null);
@@ -469,7 +485,22 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
       let judge = null;
       return Response.json(answerOf(store.apps, fields, (path) => (judge ??= judgeFor(rows, fields, store.members ?? null)).sees({ path })));
     }
-    if (op === "ws.form.saved" && rows.home() === HOMES.OBJECT) appFacts.sheetSaved(store.apps, fields);
+    // A CSV file saved locked: none of its text comes, and the rows kept of it go (`sheetIndex.js`).
+    if (op === "ws.sheet.locked") {
+      if (rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
+      return Response.json({ served: true, ...store.sheets?.saved({ path: fields.path, etag: fields.etag, sealed: true }) });
+    }
+    // The files apps declared with rows left out, and why, of those this reader may open.
+    if (op === "ws.sheet.flagged") {
+      if (rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
+      const judge = judgeFor(rows, fields, store.members ?? null);
+      return Response.json({ served: true, files: store.sheets?.allFlagged((path) => judge.sees({ path })) ?? [] });
+    }
+    if (op === "ws.form.saved" && rows.home() === HOMES.OBJECT) {
+      // An app's own file, its rows kept first so an app told of the save can ask for them (`sheetIndex.js`).
+      store.sheets?.saved(fields);
+      appFacts.sheetSaved(store.apps, fields);
+    }
     // A sheet's save and a Tex session's mark, for form wakes (`formRows.js`): only on a workspace whose notes live here.
     if (op === "ws.form.saved" || op === "ws.form.own") {
       if (store.formRows === undefined || rows.home() !== HOMES.OBJECT) {
@@ -505,7 +536,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
       case "ws.rows.digest":
         return Response.json(await rows.digest());
       case "ws.rows.put": {
-        const rows = loggedRows(store);
+        const rows = loggedRows(store, fields.rulesVersion);
         const paths = Array.isArray(fields.rows) ? pathsTouched(rows, fields.rows.map((row) => row?.id), fields.rows) : [];
         const renamed = renamedBy(rows, fields.rows);
         const answer = rows.put(fields.rows);
@@ -514,7 +545,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
       }
       case "ws.rows.remove": {
         const paths = Array.isArray(fields.ids) ? pathsTouched(rows, fields.ids) : [];
-        const answer = loggedPush(store, { removed: fields.ids }, () => rows.remove(fields.ids, fields.at));
+        const answer = loggedPush(store, { removed: fields.ids }, () => rows.remove(fields.ids, fields.at), fields.rulesVersion);
         changed(store, { paths, rules: false });
         return Response.json(answer);
       }
@@ -533,6 +564,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
         const renamed = renamedBy(rows, fields.rows);
         const answer = run(() => {
           // Inside this call's own transaction, so the log lands with the rows (`moveLog.js`).
+          const beforeSeq = moveLogKept(store.sql) ? stateOf(store.sql, "seq") : 0;
           const { kept, removed, before } = watchPush(store.sql, fields, () => keepPushRows(store, fields));
           const rules = {};
           // Rules at or below a version this object minted were rendered before its own access write reached the control
@@ -542,6 +574,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
             rules[audience] = minted !== null && Number(held?.accessVersion) <= minted ? { kept: false, accessVersion: minted } : rows.putRules(held, audience);
           }
           const access = accessOfPush(store, fields, rules, before);
+          updateMoveVis(store.sql, beforeSeq + 1);
           const closed = closing.length > 0 ? store.marks.close(closing).closed : 0;
           return { kept, removed, rules, ...(access !== null ? { access } : {}), ...(closing.length > 0 ? { closed } : {}) };
         });
@@ -620,7 +653,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
         // The passage each note found by meaning matched, read beside its text; the gateway asks only for notes its
         // `canSee` already let through.
         if (!store.meaning || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
-        return Response.json({ served: true, snippets: store.meaning.snippets(fields.asks, fields.chars) });
+        return Response.json({ served: true, snippets: await searchSnippets(store.meaning, fields.asks, fields.chars, store.texAway?.()) });
       case "ws.forwarding.put":
         // The control plane's ledger, whole, at the version it moved to (`forwardingRows.js`), through the door.
         if (!store.forwarding) return Response.json({ kept: false });
@@ -640,7 +673,9 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
         if (op === "ws.rows.tree" && fields.folder !== undefined) {
           return Response.json(await settledAnswer(store, () => {
             const judge = judgeFor(rows, fields, store.members ?? null);
-            if (!judge.member || !fields.userId || fields.seatRun || fields.setupRead) return { served: false, denied: true };
+            // A member named by the gateway, or a guest (a reader of the pinned workspace), by the guest's own rules.
+            const reads = fields.audience === "guest" || (judge.member && fields.userId && !fields.seatRun);
+            if (!reads || fields.setupRead) return { served: false, denied: true };
             if (!store.sql || !judge.clearance) return { served: false };
             return listingAnswer(store, { ...fields, path: fields.folder }, judge.clearance);
           }));
@@ -669,7 +704,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
           const paths = page.rows.map((row) => row.path).filter((path) => !path.includes("/", prefix.length));
           const changed = paths.length && restampRowVersions(store.sql, rows, Date.now(), { paths });
           return { served: true, ...(changed ? rows.level(prefix, after, limit) : page) };
-        }));
+        }, fields.writing === true));
       }
       case "ws.rows.indexKeys": {
         // Service-only, like ws.rows.files. The projection has no member identity.
@@ -684,7 +719,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
           return { served: true, rows: paths.map(path => {
             const row = rows.byPath(path);
             if (!row) return { path, found: false };
-            return { path, found: true, kind: row.kind, noteId: row.noteId, etag: row.etag,
+            return { path, found: true, kind: row.kind, noteId: row.noteId, etag: row.etag, uploaded: row.uploaded ?? null,
               key: row.storageKey ?? (row.noteId ? `notes/${row.noteId}.md` : null) };
           }) };
         }));
@@ -693,18 +728,18 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
         // The control plane's tree reads, through the door: unjudged rows and the audience's rules from one call,
         // settled like a lookup, so a reader there falls back to its own rows only while this object is behind.
         if (rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
-        return Response.json(await settledAnswer(store, () => treeListing(store, fields)));
+        return Response.json(await settledAnswer(store, () => treeListing(store, fields), fields.writing === true));
       case "ws.rows.listing":
         if (rows.home() !== HOMES.OBJECT || !store.sql) return Response.json({ served: false });
         // This view exposes names and sort metadata only. Version repair belongs to file reads.
         return Response.json(await settledAnswer(store, () => listingAnswer(store, fields)));
-      case "ws.rows.mirrorInventory":
-        return Response.json(mirrorInventory(store, fields.copy));
       case "ws.rows.list":
         return Response.json(rows.list(fields));
       case "ws.rules.put": {
         const answer = rows.putRules(fields.rules, fields.audience ?? "member");
-        if (answer.kept) changed(store, { paths: null, rules: true });
+        if (answer.kept) {
+          changed(store, { paths: null, rules: true });
+        }
         return Response.json(answer);
       }
       case "ws.rules.get":

@@ -4,7 +4,7 @@ import type { AudioRecorder } from "expo-audio";
 import type { PcmFormat } from "../wav";
 import type { ActiveWav, AudioSpool } from "../spoolShared";
 import { ANDROID_RECORDING_OPTIONS, PCM_RECORDING_OPTIONS } from "./recordingFormat";
-import { discard } from "./recordingFiles";
+import { discard, openInputs } from "./recordingFiles";
 
 export interface DeviceState {
   continuous: boolean;
@@ -26,9 +26,9 @@ export interface DeviceState {
 }
 
 /**
- * Opening, starting and putting back the microphone. Moved out of
- * `audio.ts` whole; `onStatus` is handed in because what a failure means is
- * `interruptions.ts`'s question, not the device's.
+ * Opening, starting and putting back the microphone. `onStatus` is
+ * handed in because what a failure means is `expo.ts`'s question, not the
+ * device's.
  */
 export function createDevice(
   rec: DeviceState,
@@ -54,6 +54,7 @@ export function createDevice(
     );
     rec.statusSubscription = opened.addListener("recordingStatusUpdate", onStatus);
     rec.device = opened;
+    openInputs.add(opened);
     /*
       A new device writes a new file, so what this module knows about the old
       one is now wrong — and wrong in the direction that loses audio: a read
@@ -100,6 +101,7 @@ export function createDevice(
     }
     const leftover = open.uri;
     if (leftover !== null && !rec.inFlightUris.has(leftover)) discard(leftover);
+    openInputs.delete(open);
     open.release();
   }
 
@@ -147,7 +149,28 @@ export function createDevice(
     rec.chunkStartedAtMs = Date.now();
   }
 
-  return { openDevice, releaseDevice, openChunk };
+  /**
+   * Whether a fresh recorder really records right now, tried beside the one being kept.
+   *
+   * `record()` answers nothing when iOS refuses, as during a call, so the only proof is asking it afterwards.
+   */
+  async function freshStarts(): Promise<boolean> {
+    let probe: AudioRecorder | undefined;
+    try {
+      probe = new AudioModule.AudioRecorder(PCM_RECORDING_OPTIONS as never);
+      await probe.prepareToRecordAsync();
+      probe.record();
+      return probe.isRecording;
+    } catch {
+      return false;
+    } finally {
+      await probe?.stop().catch(() => {});
+      if (probe?.uri) discard(probe.uri);
+      probe?.release();
+    }
+  }
+
+  return { openDevice, releaseDevice, openChunk, freshStarts };
 }
 
 export type Device = ReturnType<typeof createDevice>;

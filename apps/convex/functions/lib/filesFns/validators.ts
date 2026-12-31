@@ -18,9 +18,7 @@ import { v } from "convex/values";
 /**
  * What a console caller may ASK for. Two-valued, and it stays that way.
  *
- * A rule naming a group reaches `privacy.md` from the console's own group
- * controls or a person's editor — never from `setNoteVisibility` or
- * `setFolderVisibility`, whose whole job is the two tiers. Widening this
+ * A group is named on a row's list, never here. Widening this
  * would make every path that takes a visibility a way to mint a rule, which
  * is the opposite of the gateway's position that no AI client can.
  */
@@ -189,9 +187,6 @@ export const manifestValidator = v.object({
   manifestUsable: v.boolean(),
   /** Where the keys came from: the Convex tree (`nodes`) or a walk of the bucket. `tree`, the retired D1 table, is no longer sent. */
   source: v.optional(v.union(v.literal("tree"), v.literal("nodes"))),
-  /** Where a catch-up after this walk starts. See `TreeChangesResult`. */
-  since: v.optional(v.number()),
-  privacy: v.optional(v.union(v.string(), v.null())),
 });
 
 /** One page of a folder List's notes from the Convex tree's facts. See `folderNotes.ts`. */
@@ -204,24 +199,9 @@ export const folderNotesValidator = v.object({
   fill: v.boolean(),
 });
 
-/** One page of what changed since a device's last sync. See `TreeChangesResult`. */
-export const treeChangesValidator = v.object({
-  kind: v.literal("treeChanges"),
-  full: v.boolean(),
-  entries: v.array(manifestEntryValidator),
-  folders: v.array(v.object({ path: v.string(), visibility: visibilityReadValidator })),
-  gone: v.array(v.string()),
-  goneFolders: v.array(v.string()),
-  since: v.number(),
-  after: v.string(),
-  more: v.boolean(),
-  privacy: v.union(v.string(), v.null()),
-  manifestUsable: v.boolean(),
-});
-
 /**
- * A batch read. Each note is `fileValidator` itself — the very shape
- * `readNote` returns — and a refusal is the code and message `readNote` would
+ * A batch read. Each note is `fileValidator` itself — the very shape a
+ * `read` returns — and a refusal is the code and message a `read` would
  * have thrown, so a hidden note and a missing one are the same row.
  */
 export const notesValidator = v.object({
@@ -269,12 +249,8 @@ export const movedValidator = v.object({
   to: v.string(),
   paths: v.array(v.string()),
   /**
-   * What the link rewrite did, and **optional on purpose**.
-   *
-   * `copyPath` shares this validator and rewrites nothing — a copy leaves every
-   * original where it was, so there is no reference to follow — and a move that
-   * found nothing to do reports zeroes rather than omitting the field. Required
-   * would force `copyEntry` to invent a shape describing work it never does.
+   * What the link rewrite did. A move that found nothing to do reports zeroes
+   * rather than omitting the field.
    */
   references: v.optional(
     v.object({ notes: v.number(), links: v.number(), capped: v.boolean() }),
@@ -285,16 +261,6 @@ export const movedValidator = v.object({
    * that note — see `movePath`.
    */
   etag: v.optional(v.string()),
-  /** Files a queued folder move carries; the bucket catches up behind the tree. See `movePath`. */
-  queued: v.optional(v.number()),
-  /**
-   * A keyed workspace's move: rows changed and no bytes moved (`lib/nodes/rowMoveStart.ts`), with each moved
-   * file's old and new path. Optional, because only that move reports them; without them in the validator a
-   * keyed rename through `moveEntry` failed validation after the rows had already moved.
-   */
-  rowed: v.optional(v.boolean()),
-  historyCarried: v.optional(v.boolean()),
-  moved: v.optional(v.array(v.object({ from: v.string(), to: v.string() }))),
 });
 
 export const deletedValidator = v.object({
@@ -430,13 +396,3 @@ export const chaosScoreValidator = v.object({
   longNotes: v.array(v.object({ path: v.string(), lines: v.number() })),
   folder: v.union(chaosFolderValidator, v.null()),
 });
-
-/**
- * The share dialog's built-in positions, beside a tier write (`setNoteVisibility`, `setDirectoryVisibility`;
- * `docs/decisions/privacy-and-sharing/all-context-users.md`). Rows mode only.
- *
- *  - `members`, with `private`: Members (every real member); in the pinned workspace written as its pin readers read
- *    it then (`nodesAccess.consoleAccess`).
- *  - `accounts`, with `team`: All Context users (every signed-in account). The pinned workspace only.
- */
-export const builtInGrantArgs = { members: v.optional(v.boolean()), accounts: v.optional(v.boolean()) };

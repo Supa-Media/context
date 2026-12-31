@@ -1,4 +1,4 @@
-// The project index behind the Projects List (src/projects/object/projectIndex.js; SUPA-310, the brief at
+// The project index behind the Projects List (packages/projects/object/projectIndex.js; SUPA-310, the brief at
 // projects/project-metadata-index/brief.md in @supa). Each case compares the indexed answer (`index: "serve"`) with the
 // old one (`index: "off"`, every note row read), so parity is what is pinned, not a copy of the expected list.
 //
@@ -19,6 +19,7 @@
 //   row at a path, `gone` rows let in. Asking per project again or looking for the sheets, failed "the projects alone".
 // - For the projects alone (`sheets: false`): returning every project whoever asks failed both "for a limited reader"
 //   cases; listing a project whose stored note is gone failed "whose stored note is gone".
+import { indexCatalog } from "../src/apps/indexCatalog.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
@@ -29,8 +30,8 @@ import { workspaceFacts } from "../src/workspaceStore/facts.js";
 import { serveWorkspaceStore } from "../src/workspaceStore/serve.js";
 import { workspaceClient, HOMES } from "../src/workspaceStore/api.js";
 import { isNotePath } from "../../../packages/shared/src/fileKinds.cjs";
-import { APPLY_BUDGET, MAX_TRIES } from "../src/workspaceStore/noteIndex.js";
-import { projectIndexMode } from "../src/projects/object/projectIndex.js";
+import { APPLY_BUDGET, DRAIN_KEYS, MAX_TRIES } from "../src/workspaceStore/noteIndex.js";
+import { projectIndexMode } from "../src/projects/objectRules.js";
 
 let DatabaseSync = null;
 try {
@@ -49,7 +50,7 @@ function durableSql() {
         return { toArray: () => [] };
       }
       const statement = db.prepare(query);
-      if (/^\s*SELECT/i.test(query)) {
+      if (/^\s*(SELECT|EXPLAIN)/i.test(query)) {
         const rows = statement.all(...binds);
         return { toArray: () => rows };
       }
@@ -244,13 +245,27 @@ test("losing the index loses nothing: it is built again and answers the old way 
   assert.deepEqual(await same(ws), before);
 });
 
+/** `many` notes, a third of them projects. */
+async function manyNotes(many, options) {
+  const made = world(options);
+  const rows = Array.from({ length: many }, (_, i) => ({ id: `m${i}`, noteId: ID(i + 1), path: `projects/p${i}.md`, kind: "file", created: i, at: i }));
+  for (let at = 0; at < many; at += 1_000) await made.ws.rows.put(rows.slice(at, at + 1_000));
+  await made.ws.rules.put(RULES);
+  for (let i = 0; i < many; i++) await made.ws.bodies.put(`notes/${ID(i + 1)}.md`, i % 3 === 0 ? `---\nid: SUPA-${i + 1}\n---\n# P\n` : "# Not one\n");
+  await made.ws.setHome(HOMES.OBJECT);
+  return made;
+}
+
+/** The same, every note's facts already read the old way, a budget a call. */
+async function factsKept(many) {
+  const made = await manyNotes(many);
+  for (let i = 0; i < 9 && (await list(made.ws, "off")).error; i++);
+  return made;
+}
+
 test("the backfill runs in bounded steps over a larger workspace", { skip }, async () => {
-  const { ws } = world();
   const many = 1_200;
-  await ws.rows.put(Array.from({ length: many }, (_, i) => ({ id: `m${i}`, noteId: ID(i + 1), path: `projects/p${i}.md`, kind: "file", created: i, at: i })));
-  await ws.rules.put(RULES);
-  for (let i = 0; i < many; i++) await ws.bodies.put(`notes/${ID(i + 1)}.md`, i % 3 === 0 ? `---\nid: SUPA-${i + 1}\n---\n# P\n` : "# Not one\n");
-  await ws.setHome(HOMES.OBJECT);
+  const { ws } = await manyNotes(many);
   let answered = [];
   for (let i = 0; i < 6; i++) answered.push((await list(ws, "serve")).index.answered);
   assert.equal(answered.at(-1), "index");
@@ -262,13 +277,8 @@ test("a first build over many pages finishes in a few reads, and a write's mark 
   // As production met it on 2026-12-23: an index added beside notes already stored, a few
   // keys marked by writes before the sweep came by. The sweep used to mark a full page while the drain applied one, so
   // those marks stayed dirty on every read and the build answered the old way until the last page.
-  const { sql, ws } = world({ wired: false });
   const many = 6_000;
-  const rows = Array.from({ length: many }, (_, i) => ({ id: `m${i}`, noteId: ID(i + 1), path: `projects/p${i}.md`, kind: "file", created: i, at: i }));
-  for (let at = 0; at < many; at += 1_000) await ws.rows.put(rows.slice(at, at + 1_000));
-  await ws.rules.put(RULES);
-  for (let i = 0; i < many; i++) await ws.bodies.put(`notes/${ID(i + 1)}.md`, i % 3 === 0 ? `---\nid: SUPA-${i + 1}\n---\n# P\n` : "# Not one\n");
-  await ws.setHome(HOMES.OBJECT);
+  const { sql, ws } = await manyNotes(many, { wired: false });
   // The old way has read every note's facts, a budget per read, as production's List opens had.
   // A partial holder set is never a usable list or safe counter floor.
   for (let i = 0; i < 2; i++) {
@@ -280,7 +290,8 @@ test("a first build over many pages finishes in a few reads, and a write's mark 
   sql.exec("CREATE TABLE IF NOT EXISTS ws_project_dirty (key TEXT PRIMARY KEY, tries INTEGER NOT NULL DEFAULT 0, next_at INTEGER NOT NULL DEFAULT 0)");
   for (let i = 0; i < 25; i++) sql.exec("INSERT INTO ws_project_dirty (key) VALUES (?)", `notes/${ID(many - i)}.md`);
   const reads = [];
-  for (let i = 0; i < 4; i++) {
+  // Each column offered as a filter takes an equal share of what one read applies (`noteIndex.js` `drainKeys`).
+  for (let i = 0; i < 4 * (1 + indexCatalog.filters.length + indexCatalog.values.length); i++) {
     const { index } = await list(ws, "serve");
     reads.push(index);
     if (index.answered === "index") break;
@@ -290,20 +301,43 @@ test("a first build over many pages finishes in a few reads, and a write's mark 
   await same(ws);
 });
 
+test("a note a write marked isn't counted twice, so a first build that fits in one read is done in one", { skip }, async () => {
+  // Every note marked as it was saved: the marks alone are over half of what one read applies.
+  const share = Math.floor(DRAIN_KEYS / (1 + indexCatalog.filters.length + indexCatalog.values.length));
+  const { sql, ws } = await factsKept(Math.floor(share * 0.6));
+  assert.equal(Number(sql.exec("SELECT count(*) AS c FROM ws_project_dirty").toArray()[0].c), Math.floor(share * 0.6));
+  const { index } = await list(ws, "serve");
+  assert.equal(index.answered, "index", JSON.stringify(index));
+  await same(ws);
+});
+
+test("a first build finishes over several reads with notes saved between them, and never marks more than it applies", { skip }, async () => {
+  const many = 5_000;
+  const { sql, ws } = await factsKept(many);
+  // As an index added beside notes already stored: none is marked, and those saved from now on are.
+  sql.exec("DELETE FROM ws_project_dirty");
+  const reads = [];
+  for (let i = 0; i < 20 && reads.at(-1)?.answered !== "index"; i++) {
+    // Ahead of the sweep, behind it, and one more project.
+    await ws.bodies.put(`notes/${ID(many - i)}.md`, `---\nid: SUPA-${9_000 + i}\n---\n# Changed\n`);
+    await ws.bodies.put(`notes/${ID(i + 2)}.md`, `# Changed ${i}\n`);
+    reads.push((await list(ws, "serve")).index);
+  }
+  assert.ok(reads.length > 1 && reads.length < 20, JSON.stringify(reads));
+  assert.ok(reads.every(({ dirty }) => dirty === 0), JSON.stringify(reads));
+  assert.equal(reads.at(-1).answered, "index");
+  await same(ws);
+});
+
 test("the backfill reads at most APPLY_BUDGET notes' text per list read; the rest waits, and the list answers the old way meanwhile", { skip }, async () => {
-  const { sql, ws } = world();
-  const many = 1_200;
-  const rows = Array.from({ length: many }, (_, i) => ({ id: `m${i}`, noteId: ID(i + 1), path: `projects/p${i}.md`, kind: "file", created: i, at: i }));
-  await ws.rows.put(rows);
-  await ws.rules.put(RULES);
-  for (let i = 0; i < many; i++) await ws.bodies.put(`notes/${ID(i + 1)}.md`, i % 3 === 0 ? `---\nid: SUPA-${i + 1}\n---\n# P\n` : "# Not one\n");
-  await ws.setHome(HOMES.OBJECT);
+  const { sql, ws } = await manyNotes(1_200);
   // No facts read yet: every apply reads its text.
   const first = await ws.facts({ ask: "projectList", label: "SUPA", index: "serve", ...owner });
   assert.equal(first.index.answered, "fallback");
   // The fallback itself reads facts, so the next read copies the rest from them.
   assert.ok(first.index.dirty > 0);
   assert.equal(Number(sql.exec("SELECT count(*) AS c FROM ws_project_index").toArray()[0].c), APPLY_BUDGET);
+  for (let i = 0; i < indexCatalog.values.length; i++) await list(ws, "serve");
   await same(ws);
 });
 
@@ -512,9 +546,58 @@ test("the backfill floor uses the index, including hidden old labels outside the
   statements.length = 0;
   const fallback = await ask();
   assert.equal(fallback.top, 70);
-  assert.equal(statements.filter(q => q.includes("r.path LIKE '%.md'")).length, 1, "fallback reuses the live note snapshot");
+  assert.equal(statements.filter(q => q.includes("r.path LIKE '%.md'")).length, 2, "the projects folders, then every note for the numbers elsewhere");
   assert.deepEqual(fallback.projects, result.projects);
   assert.ok(statements.some(q => q.includes("props LIKE")));
+});
+
+test("a workspace with more notes than one ask reads still lists and numbers its projects", { skip }, async () => {
+  const { sql, facts, ws } = await seeded();
+  await same(ws);
+  sql.exec("UPDATE ws_rows SET path = 'Archive/Projects/menu/about.md' WHERE path = 'projects/menu/about.md'");
+  sql.exec("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 20001) INSERT INTO ws_rows (id, kind, path, at, gone) SELECT 'm' || i, 'file', 'inbox/mail/m' || i || '.md', i, 0 FROM n");
+  const statements = traceSql(sql);
+  const projects = ["projects/quick.md", "projects/kitchen/about.md", "projects/kitchen/oven/about.md", "Archive/Projects/menu/about.md", "projects/secret/about.md"];
+  for (const purpose of ["preview", "list", "backfill"]) {
+    const answer = facts.projectIds({ purpose, label: "SUPA" }, () => true);
+    assert.deepEqual(answer.projects?.map(({ path }) => path), projects, purpose);
+    if (purpose === "backfill") assert.equal(answer.top, 12);
+  }
+  const walks = statements.filter(q => q.includes("r.path LIKE '%.md'"));
+  assert.equal(walks.length, 3);
+  for (const walk of walks) {
+    const plan = sql.exec(`EXPLAIN QUERY PLAN ${walk}`, "projects/", "projects0", "archive/projects/", "archive/projects0", ...Array((walk.match(/\?/g) ?? []).length - 4).fill("")).toArray().map(({ detail }) => detail);
+    assert.ok(plan.some(line => /ws_rows_path_folded/.test(line)) && !plan.some(line => /^SCAN r\b/.test(line)), plan.join("; "));
+  }
+  // A projects folder whose name SQLite can't fold is looked for among every note, which here are too many.
+  assert.equal(facts.projectIds({ purpose: "preview", roots: ["Projés"] }, () => true).error, "project_list_too_large");
+  sql.exec("DELETE FROM ws_rows WHERE path LIKE 'inbox/mail/%'");
+  sql.exec("UPDATE ws_rows SET path = 'PROJÉS/menu/about.md' WHERE path = 'Archive/Projects/menu/about.md'");
+  const found = facts.projectIds({ purpose: "preview", roots: ["Projés"] }, () => true);
+  assert.ok(found.projects?.some(({ path }) => path === "PROJÉS/menu/about.md"), JSON.stringify(found));
+});
+
+test("a projects folder with more notes than one ask reads is still refused", { skip }, async () => {
+  const { sql, facts } = await seeded();
+  sql.exec("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 20001) INSERT INTO ws_rows (id, kind, path, at, gone) SELECT 'm' || i, 'file', 'projects/kitchen/mail/m' || i || '.md', i, 0 FROM n");
+  assert.equal(facts.projectIds({ purpose: "preview" }, () => true).error, "project_list_too_large");
+});
+
+test("a pass that goes on to every note is charged for them once, whatever the projects folder is called", { skip }, async () => {
+  for (const root of ["projects", "Projés", "Work"]) {
+    const { sql, facts } = await seeded();
+    sql.exec("UPDATE ws_rows SET path = ? || substr(path, 9) WHERE path LIKE 'projects/%'", root);
+    sql.exec("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 11000) INSERT INTO ws_rows (id, kind, path, at, gone) SELECT 'm' || i, 'file', ? || '/kitchen/mail/m' || i || '.md', i, 0 FROM n", root);
+    facts.projectIds({ purpose: "backfill", label: "SUPA", roots: [root] }, () => true);
+    // The index can't answer, so the numbers in use are looked for in every note.
+    sql.exec("INSERT INTO ws_project_dirty (key, tries) VALUES ('notes/gone.md', 10)");
+    const statements = traceSql(sql);
+    const answer = facts.projectIds({ purpose: "backfill", label: "SUPA", roots: [root] }, () => true);
+    assert.equal(answer.error, undefined, root);
+    assert.equal(answer.top, 12, root);
+    assert.ok(answer.projects.some(({ path }) => path === `${root}/kitchen/about.md`), root);
+    assert.ok(statements.some(q => q.includes("props LIKE")), root);
+  }
 });
 
 test("a hidden project overflow stops before per-note reads or numbering", { skip }, () => {

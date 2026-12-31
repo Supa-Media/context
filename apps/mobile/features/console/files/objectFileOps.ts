@@ -7,18 +7,16 @@ import { ConvexError } from "convex/values";
  * under 100 ms instead of a round trip through Convex.
  *
  * The answer is one of three things, and the caller acts on each:
- *  - the moved result, the same shape the Convex action returns;
- *  - `null`: fall back to the Convex action, which is still correct for every
- *    workspace. That is the object not serving this workspace (`409 not_object`),
- *    a 5xx, a network failure or timeout, a mint that failed, a 401 that a
- *    re-mint did not cure, or an answer nobody listed here. All but the first also call `onUnanswered`: nobody said
- *    what the object holds, so Convex's "not there" may only be its stopped copy of the tree (`entryMoves.ts`);
- *  - a thrown `ConvexError` shaped like the file action's own refusal, so the
- *    console reads it the way it reads `trashEntry`'s: `FILE_NOT_FOUND`,
+ *  - the moved result;
+ *  - `null`: nothing answered it, and nothing is known to have moved: a workspace its object does not serve
+ *    (`409 not_object`), a 5xx, a network failure or timeout, a
+ *    mint that failed, a 401 that a re-mint did not cure, or an answer nobody listed here. The change is then reported as
+ *    not gone through (`entryMoves.ts`);
+ *  - a thrown `ConvexError` the console reads by its code: `FILE_NOT_FOUND`,
  *    `CONFLICT` (with `currentEtag`), `DESTINATION_EXISTS`, `PATH_INVALID`,
- *    `FORBIDDEN`, `ARCHIVE_UNAVAILABLE`, and `SYNCING` for a 503 `mirror_pending` (the object has the
- *    move and Convex is catching up; retry, never re-send). A refusal never
- *    falls back: the object has answered it.
+ *    `FORBIDDEN`, `COPY_NOT_ALLOWED`, `FOLDER_TOO_LARGE`, `ARCHIVE_UNAVAILABLE`, and `SYNCING` for a 503 `mirror_pending` (the object has the
+ *    move and Convex is catching up; retry, never re-send). A refusal that
+ *    brings its own words (`message`) shows those.
  *
  * The request mirrors `collaborationTransport` (`collaboration/transport.ts`):
  * the console grant as a bearer, JSON, and a deadline, so a hung connection
@@ -26,8 +24,10 @@ import { ConvexError } from "convex/values";
  * with the rejected token, as the collaboration controller does.
  */
 
-/** Long enough for a slow link; short enough that the Convex fallback is still quick. */
+/** Long enough for a slow link; short enough that a person is told. */
 export const OBJECT_FILE_OP_TIMEOUT_MS = 10_000;
+/** A copy writes every file it makes, up to 500 of them, before it answers; hanging up on it would stop it part way. */
+export const OBJECT_COPY_TIMEOUT_MS = 120_000;
 
 export interface ObjectMoved {
   kind: "moved";
@@ -39,7 +39,7 @@ export interface ObjectMoved {
 
 export interface ObjectMoveTarget {
   workspaceId: string;
-  /** The gateway's origin; `null` when the endpoint is not a URL, which falls back. */
+  /** The gateway's origin; `null` when the endpoint is not a URL. */
   origin: string | null;
   /**
    * The workspace's name, without its `@`, when the caller knows it: the request is addressed to the workspace
@@ -52,8 +52,6 @@ export interface ObjectMoveTarget {
   mint: (rejected?: string) => Promise<string>;
   /** Told what the gateway adds to an answer for the person: the change was made, and something beside it needs them. */
   onSaid?: (line: string) => void;
-  /** Told when nothing here learned what the object says: a `null` that is not its own `not_object`. */
-  onUnanswered?: () => void;
   timeoutMs?: number;
 }
 
@@ -71,7 +69,7 @@ export function objectRestore(target: ObjectMoveTarget, body: ObjectRestoreBody)
 /** `followHeading`: the note's first heading becomes its new name inside the move (`apps/mcp/src/live/moveFollow.js`). */
 export type ObjectMoveBody = { from: string; to: string; expectedEtag?: string; followHeading?: boolean };
 
-/** A move or rename. The object leaves some to Convex (`409 not_object`), which answer `null` like any fallback. */
+/** A move or rename. */
 export function objectMove(target: ObjectMoveTarget, body: ObjectMoveBody): Promise<ObjectMoved | null> {
   return sendObjectMove(target, "/files/move", body);
 }
@@ -91,14 +89,14 @@ export function objectArchive(target: ObjectMoveTarget, { path, expectedEtag }: 
 export type ObjectCopyBody = { from: string; to: string };
 export type ObjectDuplicateBody = { path: string };
 
-/** Copy one note (paste). A folder, or anything the gateway leaves to Convex, answers `null` like any fallback. */
+/** Copy one note, file or folder (paste). */
 export async function objectCopy(target: ObjectMoveTarget, body: ObjectCopyBody): Promise<ObjectMoved | null> {
-  return sendObjectMove(target, "/files/copy", body);
+  return sendObjectMove({ timeoutMs: OBJECT_COPY_TIMEOUT_MS, ...target }, "/files/copy", body);
 }
 
-/** Duplicate one note beside itself under a free "… copy" name. */
+/** Duplicate one note, file or folder beside itself under a free "… copy" name. */
 export async function objectDuplicate(target: ObjectMoveTarget, body: ObjectDuplicateBody): Promise<ObjectMoved | null> {
-  return sendObjectMove(target, "/files/duplicate", body);
+  return sendObjectMove({ timeoutMs: OBJECT_COPY_TIMEOUT_MS, ...target }, "/files/duplicate", body);
 }
 
 async function sendObjectMove(
@@ -108,9 +106,7 @@ async function sendObjectMove(
   refusals: Refusals = REFUSALS,
 ): Promise<ObjectMoved | null> {
   const answer = await sendObjectOp(target, path, body);
-  const moved = answer === null ? null : interpret(answer.status, answer.body, refusals);
-  if (moved === null && target.origin !== null && !(answer?.status === 409 && errorOf(answer.body) === "not_object")) target.onUnanswered?.();
-  return moved;
+  return answer === null ? null : interpret(answer.status, answer.body, refusals);
 }
 
 /**
@@ -183,22 +179,20 @@ function interpret(status: number, body: unknown, refusals: Refusals): ObjectMov
   const error = errorOf(body);
   if (status === 200) {
     const moved = movedOf(body);
-    // The object moved it; a body that does not say so cannot be re-sent as a
-    // Convex call (the path would be gone), so it is reported as an unknown failure.
+    // The object moved it, but the body does not say where to: reported as an unknown failure.
     if (moved === null) throw new ConvexError({ code: "UNKNOWN", message: "That did not work. Try again." });
     return moved;
   }
   if (status === 409 && error === "not_object") return null;
-  // The object has done the move and is still mirroring it to Convex, which will
-  // catch up on its own. A fallback would send the same move again against a path
-  // that is already gone, so this is a refusal the person can retry.
+  // The object has done the move and is still telling the control plane, which catches up on its own.
   if (status === 503 && error === "mirror_pending") {
     throw new ConvexError({ code: "SYNCING", message: "Still syncing. Try again in a moment." });
   }
   if (status >= 500) return null;
   const refusal = refusals[`${status}:${error ?? ""}`];
   if (refusal === undefined) return null;
-  const { code, message } = refusal;
+  const { code } = refusal;
+  const message = messageOf(body) ?? refusal.message;
   const currentEtag = status === 409 && error === "changed" ? currentEtagOf(body) : undefined;
   throw new ConvexError({ code, message, ...(currentEtag === undefined ? {} : { currentEtag }) });
 }
@@ -209,9 +203,13 @@ const REFUSALS: Refusals = {
   "404:not_found": { code: "FILE_NOT_FOUND", message: "That note is not there any more." },
   "409:changed": { code: "CONFLICT", message: "That changed somewhere else. Reload to see the version that is there now." },
   "409:taken": { code: "DESTINATION_EXISTS", message: "Something already exists there." },
+  "409:protected": { code: "PATH_INVALID", message: "That folder stays where it is." },
   "400:invalid_path": { code: "PATH_INVALID", message: "That path is not allowed." },
   "403:move_not_allowed": { code: "MOVE_NOT_ALLOWED", message: "You can't move this here, because some people here can't open it." },
   "403:move_view_only": { code: "MOVE_VIEW_ONLY", message: "You can't move this, because you can only view the folder it's in." },
+  "403:copy_not_allowed": { code: "COPY_NOT_ALLOWED", message: "You can't copy this here, because some people here can't open the original." },
+  "403:note_cap_reached": { code: "NOTE_CAP_REACHED", message: "This workspace has as many notes as its plan holds." },
+  "409:too_large": { code: "FOLDER_TOO_LARGE", message: "This folder has too many files to copy at once. Copy it in smaller pieces." },
   "403:forbidden": { code: "FORBIDDEN", message: "You cannot change that here." },
 };
 /** The same for an archive, whose person never named a place to move to, in the words the Convex action uses. */
@@ -231,6 +229,12 @@ function errorOf(body: unknown): string | undefined {
   if (body === null || typeof body !== "object") return undefined;
   const error = (body as { error?: unknown }).error;
   return typeof error === "string" ? error : undefined;
+}
+
+/** The words a refusal brought with it: why this one folder stays, or the name to use instead. */
+function messageOf(body: unknown): string | undefined {
+  const message = body !== null && typeof body === "object" ? (body as { message?: unknown }).message : undefined;
+  return typeof message === "string" && message !== "" ? message : undefined;
 }
 
 function saidOf(body: unknown): string | undefined {

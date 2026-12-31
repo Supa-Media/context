@@ -1,4 +1,4 @@
-// The project stall alert (`src/projects/object/projectSteps.js`, `projectStalls.js`; agent mail v2, change 10): a
+// The project stall alert (`packages/projects/rules/projectTimeline.js`, `projectStalls.js`; agent mail v2, change 10): a
 // project with no update before its next dated step alerts its owner, then that owner's principal's dead-letter owner,
 // never a person and never across principals. Fake values only.
 //
@@ -7,12 +7,17 @@
 // `mayRead` → "nobody is told of a project their person can't open" fails.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { objectPeople } from "../src/apps/objectPeople.js";
 import { appDb } from "../src/apps/objectDb.js";
-import { isResting, nextStepAfter, ownerWords, projectSteps, stalledStep } from "../src/projects/object/projectSteps.js";
+import { isResting, nextStepAfter, ownerWords, projectSteps, stalledStep } from "../src/projects/rules.js";
 import { parseDue } from "../src/workspaceStore/dueWords.js";
-import { projectStallWatch, STALL_ESCALATE_MS } from "../src/projects/object/projectStalls.js";
+import { projectStallWatch, STALL_ESCALATE_MS } from "../src/projects/objectRules.js";
+import { projectsOnHere } from "./helpers/projectsOn.mjs";
 import { appsOff } from "../src/workspaceStore/appsOff.js";
 import { botInbox } from "../src/workspaceStore/botInbox.js";
+
+/** The watch with the people its own bots and facts say. */
+const stallWatch = (db, given) => projectStallWatch(db, { ...given, people: objectPeople(given).people });
 
 let DatabaseSync = null;
 try {
@@ -83,6 +88,7 @@ function world({ readers = ["@nora", "@kim"] } = {}) {
   const told = [];
   let clock = LAUNCH;
   const { sql } = durableSqlite();
+  projectsOnHere(sql);
   const rows = {
     byNoteId: (id) => (notes.has(id) ? { noteId: id, path: notes.get(id).path, at: notes.get(id).at } : null),
     byPath: () => null,
@@ -90,7 +96,7 @@ function world({ readers = ["@nora", "@kim"] } = {}) {
   };
   const inbox = botInbox(sql, { rows, now: () => clock });
   const byName = (name) => CARDS[String(name).toLowerCase().replace(/\s+/g, "-")] ?? null;
-  const watch = projectStallWatch(appDb(sql), {
+  const watch = stallWatch(appDb(sql), {
     rows,
     noteText: (id) => notes.get(id)?.text ?? null,
     facts: { props: ({ paths }) => ({ props: paths.filter((path) => props.has(path)).map((path) => ({ path, sealed: false, props: JSON.stringify({ properties: props.get(path) }) })) }) },
@@ -168,8 +174,8 @@ test("off: nothing is read or sent, a project still has its holder, and back on 
   at(Date.parse("2026-12-06T13:01:00Z"));
   watch.run();
   assert.equal(told.length, 1);
-  assert.equal(apps.told(["projects"]), true);
-  assert.equal(apps.told(["projects"]), false, "the same again");
+  assert.deepEqual(apps.told(["projects"]), ["projects"]);
+  assert.deepEqual(apps.told(["projects"]), [], "the same again");
   assert.equal(watch.wake(), null);
   // An hour past the first alert and past the second project's step: no escalation and no new alert.
   at(Date.parse("2026-12-06T14:30:00Z"));
@@ -204,26 +210,26 @@ test("off and on again: an alert already sent still escalates", { skip }, () => 
   assert.deepEqual(told.map((each) => each.bot), ["ops-bot", "keeper"]);
 });
 
-test("an app nobody spoke of is on, and a list that is no list of names changes nothing", { skip }, () => {
+test("an app nobody spoke of is at its default, and a list that is no list of names changes nothing", { skip }, () => {
   const apps = appsOff(durableSqlite().sql);
-  assert.equal(apps.isOn("projects"), true);
+  assert.deepEqual([apps.isOn("projects"), apps.isOn("other")], [false, true]);
   for (const bad of [null, "projects", [1], ["Not A Name"], Array.from({ length: 101 }, () => "a")]) assert.equal(apps.told(bad), null);
-  assert.equal(apps.isOn("projects"), true);
+  assert.deepEqual([apps.isOn("projects"), apps.isOn("other")], [false, true]);
 });
 
 // Sabotage: keep `now()` for an app that was on all along → the first check fails; default to on in `isOn` → the second.
 test("told an app is on when it always was, no due work is passed over; an app that starts off is off until told", { skip }, () => {
   const { sql } = durableSqlite();
   const apps = appsOff(sql, { now: () => 500, offAtFirst: (app) => app === "quiet" });
-  assert.equal(apps.told([], ["projects"]), false, "nothing changed");
+  assert.deepEqual(apps.told([], ["projects"]), [], "nothing changed");
   assert.equal(apps.isOn("projects"), true);
   assert.equal(apps.onSince("projects"), 0);
   assert.equal(apps.isOn("quiet"), false);
-  assert.equal(apps.told(["quiet"], ["projects"]), false, "off already");
-  assert.equal(apps.told([], ["projects", "quiet"]), true);
+  assert.deepEqual(apps.told(["quiet"], ["projects"]), [], "off already");
+  assert.deepEqual(apps.told([], ["projects", "quiet"]), ["quiet"]);
   assert.deepEqual([apps.isOn("quiet"), apps.onSince("quiet")], [true, 500]);
-  assert.equal(apps.told(["projects"], ["quiet"]), true);
-  assert.equal(apps.told([], ["quiet", "projects"]), true);
+  assert.deepEqual(apps.told(["projects"], ["quiet"]), ["projects"]);
+  assert.deepEqual(apps.told([], ["quiet", "projects"]), ["projects"]);
   assert.equal(apps.onSince("projects"), 500);
   assert.equal(apps.told(["projects"], ["projects"]), null, "both at once is no answer");
   // Kept as told, whatever the default becomes: a workspace on before its app starts off stays on.

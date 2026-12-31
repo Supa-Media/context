@@ -14,7 +14,7 @@
  */
 
 import { readFolderIndex } from "../console/plugins/bundledApps";
-import { queryNotes, type NoteQueryInput } from "@context/sdk/operations";
+import { queryNotes, type NoteQueryInput, type OfferQueryInput } from "@context/sdk/operations";
 import { FRONT_NOTES } from "../../../mcp/src/lists/grammar.js";
 import { readNoteThroughGateway } from "../console/files/gatewayNoteRead";
 import type { IndexedLifecycle, ListNote, ListSource } from "../console/files/listBlock/model";
@@ -293,7 +293,7 @@ export async function peekNoteThroughGateway(options: {
   try {
     const note = await readNoteThroughGateway({ url: options.url, token: options.token, path: options.path, peek: true,
       ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}), ...(options.signal === undefined ? {} : { signal: options.signal }) });
-    return note === null ? null : { text: note.text, encrypted: note.encrypted };
+    return { text: note.text, encrypted: note.encrypted };
   } catch {
     return null;
   }
@@ -302,7 +302,7 @@ export async function peekNoteThroughGateway(options: {
 /** A structured query never falls back to a partial or unfiltered folder listing. */
 export function queryNotesThroughGateway(
   options: Pick<Parameters<typeof postWithGrant>[0], "token" | "fetchImpl" | "timeoutMs" | "signal"> & { mcpEndpoint: string },
-  input: NoteQueryInput,
+  input: NoteQueryInput | OfferQueryInput,
 ) {
   return queryNotes.call(async (path, body) => {
     const stopped = () => options.signal?.aborted === true;
@@ -312,7 +312,8 @@ export function queryNotesThroughGateway(
     const result = await postWithGrant({ ...options, retainDenial: true, url: url.href, body: JSON.stringify(body) });
     if (stopped()) throw new ReadCancelled();
     if (result?.status === 401 || result?.status === 403) throw new Error("folder_query_refused");
-    if (result?.status !== 200) throw new Error((result?.body as { error?: string })?.error ?? "note_query_unavailable");
+    if (result === null) throw new Error("note_query_unreached");
+    if (result.status !== 200) throw new Error((result.body as { error?: string })?.error ?? "note_query_unavailable");
     return result.body;
   }, input);
 }

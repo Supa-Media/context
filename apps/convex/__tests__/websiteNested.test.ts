@@ -30,6 +30,8 @@ import { asUser, copyTree } from "./fixtures.helpers";
 import { fixture, type Fixture } from "./website.helpers";
 import { nodeAt as treeNodeAt } from "../functions/lib/nodes/paths";
 import { parentRows } from "./nodes/treeRows.helpers";
+import { listFolderAs } from "./listing.helpers";
+import { setTier } from "./rowAccess.helpers";
 
 // Each test keys a workspace and runs its tree to the end, which takes longer than the default five seconds.
 vi.setConfig({ testTimeout: 30_000 });
@@ -54,10 +56,9 @@ async function nested(earlier = 0): Promise<Fixture> {
   f.backend.seed(`${ROOT}/held.md`, HELD);
   f.backend.seed("Work/plans.md", "# Plans\n");
   await copyTree(f.t, f.workspaceId);
-  const owner = asUser(f.t, f.owner);
   await copyTree(f.t, f.workspaceId);
-  await owner.action(api.functions.files.setDirectoryVisibility, { workspaceId: f.workspaceId, path: ROOT, visibility: "team" });
-  await owner.action(api.functions.files.setNoteVisibility, { workspaceId: f.workspaceId, path: `${ROOT}/held.md`, visibility: "private" });
+  await setTier(f.t, { workspaceId: f.workspaceId, path: ROOT, visibility: "team" });
+  await setTier(f.t, { workspaceId: f.workspaceId, path: `${ROOT}/held.md`, visibility: "private" });
   await f.t.run(async (ctx) => {
     const row = await treeNodeAt(ctx.db, f.workspaceId, ROOT);
     await ctx.db.patch(row!._id, { role: "website" });
@@ -76,7 +77,7 @@ async function nested(earlier = 0): Promise<Fixture> {
       updatedAt: Date.now(),
     });
   });
-  await owner.action(api.functions.websites.refreshRouteStatuses, { workspaceId: f.workspaceId });
+  await asUser(f.t, f.owner).action(api.functions.websites.refreshRouteStatuses, { workspaceId: f.workspaceId });
   return f;
 }
 
@@ -125,9 +126,9 @@ describe("a website nested in another folder", () => {
   test("its own listing says it is the website, for a page opened before its parent has listed", async () => {
     const f = await nested();
     const owner = asUser(f.t, f.owner);
-    const own = await owner.query(api.functions.nodesListing.listFolder, { workspaceId: f.workspaceId, path: ROOT });
+    const own = await listFolderAs(owner, { workspaceId: f.workspaceId, path: ROOT });
     expect(own?.role).toBe("website");
-    const parent = await owner.query(api.functions.nodesListing.listFolder, { workspaceId: f.workspaceId, path: "Work" });
+    const parent = await listFolderAs(owner, { workspaceId: f.workspaceId, path: "Work" });
     expect(parent?.role).toBeUndefined();
   }, 30_000);
 
@@ -148,7 +149,7 @@ describe("a website nested in another folder", () => {
   test("the real folder made private takes every page off the site", async () => {
     const f = await nested();
     await copyTree(f.t, f.workspaceId);
-    await asUser(f.t, f.owner).action(api.functions.files.setDirectoryVisibility, {
+    await setTier(f.t, {
       workspaceId: f.workspaceId,
       path: ROOT,
       visibility: "private",

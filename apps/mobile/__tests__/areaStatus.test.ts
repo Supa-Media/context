@@ -9,7 +9,7 @@
 
 import { describe, expect, test } from "@jest/globals";
 import { areaStatus } from "../features/console/files/folderPage/areas/areaStatus";
-import { verdictOf, type Verdict, type VerdictKind } from "../features/console/files/folderPage/areas/verdict";
+import { verdictOf, type Verdict, type VerdictKind } from "../features/console/files/data/verdict";
 
 const verdictFor = (kind: VerdictKind): Verdict => ({
   kind,

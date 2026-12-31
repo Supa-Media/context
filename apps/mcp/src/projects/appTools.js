@@ -1,5 +1,6 @@
-import { projectIdsToolDefinitions } from "./actions/schema.js";
 import { projectsApp } from "../../../../packages/projects/manifest.js";
+import { numberSchema } from "../../../../packages/projects/numberSchema.js";
+import { seatCheckSchema } from "../../../../packages/projects/seatCheck.js";
 import { createSchema } from "../../../../packages/projects/create.js";
 import { unreachedSchema } from "../../../../packages/projects/unreached.js";
 
@@ -11,8 +12,11 @@ export const projectTools = {
     create: {
       schema: createSchema,
     },
+    check: {
+      schema: seatCheckSchema,
+    },
     number: {
-      schema: () => projectIdsToolDefinitions()[0],
+      schema: numberSchema,
     },
     unreached: {
       schema: unreachedSchema,

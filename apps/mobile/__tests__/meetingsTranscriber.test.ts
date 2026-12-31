@@ -16,7 +16,7 @@ import {
   setTranscriptionClient,
   type ActionRunner,
   type TranscribeChunkArgs,
-} from "../features/meetings/capture/transcriber";
+} from "../features/recordings/transcriber";
 
 /**
  * The seam between "a chunk of audio" and "words", and the two promises it
@@ -209,7 +209,7 @@ describe("the cloud transcriber", () => {
    * field is not evidence that a room was quiet. Reading it the other way would
    * tell somebody no speech was heard during a meeting they are talking in.
    *
-   * SABOTAGE, each one edit to `capture/transcriber.ts`:
+   * SABOTAGE, each one edit to `recordings/transcriber.ts`:
    *   `refusedSegments` dropped from the answer          1 FAIL
    *   `readRefused` replaced by `Number(value) || 0`     1 FAIL
    */

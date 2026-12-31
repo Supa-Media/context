@@ -49,6 +49,7 @@ jest.mock("convex/react", () => {
   };
 });
 
+import "./gatewayActions";
 import { useFileBrowser } from "../features/console/files/useFileBrowser";
 
 const PATH = "projects/tex/new-tex-arch.excalidraw.md";

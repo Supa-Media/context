@@ -14,7 +14,9 @@ import {
 } from "../../../_generated/server";
 import { internal } from "../../../_generated/api";
 import type { Id } from "../../../_generated/dataModel";
-import { watchDb, type WorkspaceChange } from "./watch";
+import { ConvexError } from "convex/values";
+import { NEEDS_MARK } from "./markRules";
+import { watchDb, type RowWatch, type WorkspaceChange } from "./watch";
 import { flushAccessWrites } from "../accessHandOff/flush";
 
 /** The most rows one outbox entry names; a mutation that changes more is pushed whole (`all`). */
@@ -102,7 +104,12 @@ function definedAt(): string {
  * `mirror`: the write is a copy of a change the workspace object already took, so no outbox entry or push follows
  * (`internalMutationMirrored`).
  */
-type WatchOptions = { writeBehind: WriteBehind; mirror?: boolean };
+type WatchOptions = { writeBehind: WriteBehind; mirror?: boolean; refusable?: boolean };
+
+/** Whether anything a mutation wrote may take something from somebody: a tree or access row, or a place in a group. */
+function mayNarrow(watch: RowWatch): boolean {
+  return [...watch.changes.values()].some((change) => change.narrows) || watch.accessWrites.some((write) => write.table === "workspaceGroupMembers" && write.op === "before");
+}
 
 function watched<T>(definition: T, options: WatchOptions = { writeBehind: false }): T {
   const source = definedAt();
@@ -113,6 +120,10 @@ function watched<T>(definition: T, options: WatchOptions = { writeBehind: false 
     handler: async (ctx: MutationCtx, args: never) => {
       const watch = watchDb(ctx.db);
       const result = await handler({ ...ctx, db: watch.db }, args);
+      // Asked to run without a mark: a write that may narrow undoes the whole mutation, and the caller runs it marked.
+      if (options.refusable === true && (args as { unlessNarrows?: boolean }).unlessNarrows === true && mayNarrow(watch)) {
+        throw new ConvexError({ code: NEEDS_MARK });
+      }
       if (options.mirror !== true) await flushRowChanges(ctx, watch.changes, source);
       await flushAccessWrites(ctx, watch.accessWrites, options);
       return result;
@@ -128,6 +139,14 @@ export const internalMutation = ((definition: unknown) =>
   convexInternalMutation(watched(definition) as never)) as typeof convexInternalMutation;
 
 /**
+ * An `internalMutation` that takes `unlessNarrows: true`: run so, it commits nothing and throws `NEEDS_MARK` when any
+ * row it wrote may narrow what somebody sees (`./objectFirst.ts` `markedOnlyIfNarrowing`). Decided on the writes it
+ * made, in its own transaction, so no writer has to know beforehand and nothing can change in between.
+ */
+export const internalMutationUnlessNarrows = ((definition: unknown) =>
+  convexInternalMutation(watched(definition, { writeBehind: false, refusable: true }) as never)) as typeof convexInternalMutation;
+
+/**
  * An `internalMutation` that writes Convex's access tables behind an object that already took the change (the
  * gateway's mirror while a workspace is on `object`; the copy). Its access writes are
  * never refused and never pushed back to the object; `nodeAccess` holders are still sent their reach
@@ -137,8 +156,8 @@ export const internalMutationWriteBehind = ((definition: unknown) =>
   convexInternalMutation(watched(definition, { writeBehind: true }) as never)) as typeof convexInternalMutation;
 
 /**
- * An `internalMutation` that copies a row change the workspace object already took (`functions/objectRowsMirror.ts`,
- * the gateway's `POST /gateway/rows/mirror`). It is written behind like `internalMutationWriteBehind`, and it does NOT
+ * An `internalMutation` that copies an access change the workspace object already took (`functions/accessMirror.ts`).
+ * It is written behind like `internalMutationWriteBehind`, and it does NOT
  * open an outbox entry or schedule a push. The object already holds the change, so an entry here would send it back
  * to the object, and mark the workspace behind, on every save: a mirror that opened an outbox entry would bounce each
  * change back and never let the workspace read as settled.

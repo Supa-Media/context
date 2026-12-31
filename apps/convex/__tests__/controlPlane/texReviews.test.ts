@@ -85,8 +85,8 @@ async function review(t: TestConvex, body: Record<string, unknown>) {
 }
 
 async function notesIn(t: TestConvex, workspaceId: Id<"workspaces">): Promise<string[]> {
-  const result = await t.action(internal.functions.files.runFileOperation, { workspaceId, scope: "private", operation: { kind: "notePaths" } });
-  return result.kind === "notePaths" ? (result.paths ?? []) : [];
+  const result = await t.action(internal.functions.files.runFileOperation, { workspaceId, scope: "private", operation: { kind: "manifest" } });
+  return result.kind === "manifest" ? result.entries.map((entry) => entry.path) : [];
 }
 
 async function readNote(t: TestConvex, workspaceId: Id<"workspaces">, path: string): Promise<string> {

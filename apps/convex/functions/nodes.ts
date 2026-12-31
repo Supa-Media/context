@@ -170,8 +170,7 @@ export const served = internalQuery({
   returns: v.union(v.null(), v.object({ mirror: v.union(v.null(), mirrorValidator) })),
   handler: async (ctx, { workspaceId, audience, treeOnly }) => {
     if (!(await treeServesNow(ctx.db, workspaceId))) return null;
-    // Readers ask here when the object could not answer. Once Convex's copy has stopped for a workspace on its object,
-    // its rows are the stale side, so they are not served (SUPA-93).
+    // A workspace on its object that could not answer is not served: nothing falls back to Convex (SUPA-93).
     if (treeOnly !== true && (await copyStale(ctx, workspaceId))) return null;
     return { mirror: await readerMirror(ctx, workspaceId, audience ?? "member") };
   },

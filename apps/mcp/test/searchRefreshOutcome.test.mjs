@@ -61,25 +61,23 @@ test("a miss reports whether its refresh listed the bucket", async () => {
   assert.equal(found.hits.length, 1);
 });
 
-test("the gateway's timing row carries the refresh outcome to the control plane", async () => {
-  const { reportCountedSearch, searchTimingFields, holdSearchTiming } = await import("../src/search/quality.js");
-  // A plain timing: the outcome is passed on as it was given.
-  const plain = await searchTimingFields("ws-1", { answeredBy: "index", found: false, ms: 7, refresh: "listed" }, null);
-  assert.equal(plain.refresh, "listed");
+test("the gateway's timing point carries the refresh outcome and listing counts", async () => {
+  const { reportSearchTiming } = await import("../src/search/trace.js");
+  const { countSearchTiming } = await import("../src/observability/callCounts.js");
+  const points = [];
+  const env = { CALL_COUNTS: { writeDataPoint: (point) => points.push(point) } };
+  const store = {
+    actor: { clientId: "mcp_client_ai" },
+    reportSearchTiming: (row) => countSearchTiming(env, { workspaceId: "ws-1", ...row }),
+  };
+  const trace = { toJSON: () => ({ ms: { total: 7 } }) };
   const work = { touched: 2, removed: 0, pending: 0, truncated: false, pages: 3, objects: 41 };
-  const counted = await searchTimingFields("ws-1", { answeredBy: "index", found: false, ms: 7, refresh: "rechecked", refreshWork: work }, null);
-  assert.deepEqual([counted.refresh, counted.refreshWork], ["rechecked", work]);
-  // No outcome given (fast or scan answers): the row is the timing row it always was.
-  const fast = await searchTimingFields("ws-1", { answeredBy: "fast", found: true, ms: 7 }, null);
-  assert.equal("refresh" in fast, false);
-  // The counted row for a search that was held: the outcome is on it.
-  const sent = [];
-  const store = { searchRowPending: true, actor: undefined, searchSurface: "ai", reportSearchTiming: (row) => sent.push(row) };
-  holdSearchTiming(store, "index", 9, "found", work);
-  reportCountedSearch(store, []);
-  assert.equal(sent.length, 1);
-  assert.equal(sent[0].refresh, "found");
-  assert.equal(sent[0].answeredBy, "index");
-  // The listing's counts, pages and objects included, reach the row that is sent.
-  assert.deepEqual(sent[0].refreshWork, work);
+  reportSearchTiming(store, trace, "index", [], "rechecked", work);
+  assert.equal(points.length, 1);
+  assert.deepEqual(points[0].blobs, ["search", "ai", "index", "", "rechecked"]);
+  assert.deepEqual(points[0].doubles, [1, 7, 0, 2, 0, 0, 0, 3, 41]);
+  // No outcome given (fast or scan answers): the refresh blob is blank and the counts are zero.
+  reportSearchTiming(store, trace, "fast", [{ key: "a.md" }]);
+  assert.deepEqual(points[1].blobs, ["search", "ai", "fast", "", ""]);
+  assert.deepEqual(points[1].doubles, [1, 7, 1, 0, 0, 0, 0, 0, 0]);
 });

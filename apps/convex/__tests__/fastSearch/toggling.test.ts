@@ -1,21 +1,9 @@
 import { describe, expect, test } from "vitest";
 import { api, internal } from "../../_generated/api";
 import { storageMoved } from "../../functions/storage";
-import {
-  asUser,
-  errorCode,
-  setupTest,
-  type TestConvex,
-} from "../fixtures.helpers";
-import {
-  fastSearchActive,
-  fastSearchOptedIn,
-} from "../../functions/lib/fastSearch";
-import {
-  context,
-  bindingRow,
-  workspaceDoc,
-} from "./fixtures.helpers";
+import { asUser, setupTest, type TestConvex } from "../fixtures.helpers";
+import { fastSearchActive, fastSearchOptedIn } from "../../functions/lib/fastSearch";
+import { context, bindingRow, workspaceDoc } from "./fixtures.helpers";
 
 describe("turning it on", () => {
   test("writes one row, opted in, and reports preparing", async () => {
@@ -304,8 +292,8 @@ describe("turning it off", () => {
 
   test("with no database, the row is off immediately", async () => {
     // Nothing was ever created, so there is nothing to delete. The row stays
-    // at `off` rather than going away, so "on for everyone" does not turn it
-    // back on.
+    // at `off` rather than going away, so no background sweep turns it back
+    // on.
     const t = setupTest();
     const { owner, workspaceId } = await context(t, "off-early");
     await asUser(t, owner).mutation(api.functions.fastSearch.enable, {

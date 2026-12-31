@@ -139,9 +139,9 @@ describe("audio kept on the phone is said, on every surface that shows the meeti
     — a sentence nobody renders is not a sentence the person reads.
   */
   const { memorySpool, setAudioSpool } =
-    require("../../features/meetings/capture/spool") as typeof import("../../features/meetings/capture/spool");
+    require("../../features/recordings/spool") as typeof import("../../features/recordings/spool");
   const { setCaptureOffline } =
-    require("../../features/meetings/capture/connectivity") as typeof import("../../features/meetings/capture/connectivity");
+    require("../../features/recordings/connectivity") as typeof import("../../features/recordings/connectivity");
 
   function keepFor(spool: ReturnType<typeof memorySpool>, meetingId: string, count: number): void {
     for (let index = 0; index < count; index += 1) {

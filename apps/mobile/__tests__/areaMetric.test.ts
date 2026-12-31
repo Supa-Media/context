@@ -35,20 +35,13 @@ import { sheetOfText } from "../features/console/files/data/useData";
 import { periodTag } from "../features/console/files/data/words";
 import { rowsReader } from "../features/console/files/data/useDataWorkspace";
 import { workOut, type Sheet } from "../features/console/files/data/workOut";
-import {
-  areaReading,
-  metricOptions,
-  pickedEdit,
-  readingSource,
-  splitTarget,
-  targetHint,
-  targetWords,
-  workspaceMetricFor,
-  type WorkspaceMetrics,
-} from "../features/console/files/folderPage/areas/areaMetric";
+import { splitTarget, targetWords } from "../features/console/files/data/targets";
+import { workspaceMetricFor } from "../features/console/files/data/metrics";
+import { areaReading, metricOptions, pickedEdit, readingSource, targetHint, type WorkspaceMetrics } from "../features/console/files/folderPage/areas/areaMetric";
 import { headlineOf } from "../features/console/files/folderPage/areas/headline";
 import { readingFor, readingsOf } from "../features/console/files/folderPage/areas/readings";
-import { metricsOf, seatChanges, seatOf } from "../features/console/files/folderPage/areas/seat";
+import { metricsOf } from "../features/console/files/data/metricLines";
+import { seatChanges, seatOf } from "../features/console/files/folderPage/areas/seat";
 import { shortTarget } from "../features/console/files/folderPage/areas/shortTarget";
 
 const NOW = Date.parse("2026-11-24T11:00:00Z");

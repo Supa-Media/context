@@ -1,6 +1,7 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { defineAction } from "../packages/sdk/index.js";
+import { queryNotes } from "../packages/sdk/operations.js";
 import { translateV2Params } from "../apps/mcp/src/tools/v2/translate.js";
 import { validateArguments } from "../apps/mcp/src/toolArguments.js";
 import { authoritySchema } from "../apps/mcp/src/tools/schemas/projectAuthority.js";
@@ -236,4 +237,10 @@ test("strict website values that must be bare still normalize on an edit", () =>
   const input = '---\ndraft: "false"\nnav: "3"\nbase: on\n---\nBody';
   assert.deepEqual(propertyEdit.apply(input, [["draft", "false"], ["nav", "3"], ["base", "on"]]),
     { text: "---\ndraft: false\nnav: 3\nbase: on\n---\nBody" });
+});
+
+test("a folder query is the same one from the SDK's route and through an assistant's fetch", () => {
+  const input = { app: "demo", folder: "work/items", limit: 100, select: ["id", "owner"], diagnose: true, cursor: "1." + "a".repeat(64) };
+  const { params } = translateV2Params(queryNotes.mcp(input), { env: {} });
+  assert.deepEqual(params, { name: "list_notes", arguments: { prefix: "work/items", query: queryNotes.request(input).query } });
 });

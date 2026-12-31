@@ -11,7 +11,7 @@ import {
   transcriptionFor,
 } from "../features/meetings/session";
 import { fakeSegment } from "../features/meetings/capture/fake";
-import type { MeetingEvent, MeetingProjection, MeetingState } from "../features/meetings";
+import type { MeetingEvent, MeetingProjection, MeetingState } from "../features/meetings/protocol";
 
 /**
  * The fold from a meeting's event log onto the session the screens render.
@@ -35,7 +35,7 @@ import type { MeetingEvent, MeetingProjection, MeetingState } from "../features/
  *
  * ## This file is also a countdown
  *
- * `features/meetings/session.ts` is a copy of a fold that belongs in
+ * `packages/meetings/saving/projection.ts` is a copy of a fold that belongs in
  * `@context/meetings` — `protocol.js` names `applyEvent` in `session.js` as the
  * canonical one. The last test in this file **fails the day that export
  * appears**, and says to delete the local copy. A duplicate with no alarm on it
@@ -325,10 +325,10 @@ describe("the reducer refuses rather than guessing", () => {
    */
   test("acceptsTranscript reads the table, rather than agreeing with today's copy of it", () => {
     jest.isolateModules(() => {
-      jest.doMock("../features/meetings/protocol", () => {
+      jest.doMock("@context/meetings/protocol", () => {
         const actual =
-          jest.requireActual<typeof import("../features/meetings/protocol")>(
-            "../features/meetings/protocol",
+          jest.requireActual<typeof import("@context/meetings/protocol")>(
+            "@context/meetings/protocol",
           );
         return {
           ...actual,
@@ -354,7 +354,7 @@ describe("the reducer refuses rather than guessing", () => {
       expect(derived("recording")).toBe(true);
       expect(derived("complete")).toBe(false);
     });
-    jest.dontMock("../features/meetings/protocol");
+    jest.dontMock("@context/meetings/protocol");
   });
 
   test("resuming something already recording changes nothing about it", () => {
@@ -517,7 +517,7 @@ describe("what counts as live", () => {
 });
 
 describe("this local reducer is on a countdown", () => {
-  test("delete `features/meetings/session.ts` when the package exports `applyEvent`", async () => {
+  test("delete `packages/meetings/saving/projection.ts` when the package exports `applyEvent`", async () => {
     /*
       `protocol.js` names `applyEvent` in `session.js` as the canonical fold.
       This app carries a copy only because the package ships `protocol.js` and
@@ -525,7 +525,7 @@ describe("this local reducer is on a countdown", () => {
       forever and drifts.
 
       When this fails: import `applyEvent` from `@context/meetings`, delete
-      `features/meetings/session.ts` down to the helpers this app genuinely owns
+      `packages/meetings/saving/projection.ts` down to the helpers this app genuinely owns
       (`elapsedMs`, `isLive`), and delete this test.
     */
     let exports: Record<string, unknown> = {};

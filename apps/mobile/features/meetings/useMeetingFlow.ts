@@ -13,14 +13,13 @@ import { getDesktopBridge, type DesktopBridge, type ConnectionView } from "@cont
 import { ConnectRecorder } from "./components/ConnectRecorder";
 import { CallAudioPrimer } from "./components/CallAudioPrimer";
 import { MeetingRefusal } from "./components/MeetingRefusal";
-import { callAudioGivenUp, readCallAudioMemory } from "./capture";
 import { MeetingsController, meetings } from "./controller";
 import { automaticDestination, type DestinationContext, type MeetingDestination } from "./destination";
 import { joinStartInput } from "./join";
 import type { CalendarEvent } from "./protocol";
 import { meetingHref } from "./route";
 import { UNTITLED_MEETING } from "./session";
-import { needsTranscriptionConsent, useTranscriptionConsentGate } from "./useTranscriptionConsent";
+import { recordings } from "./recordings";
 
 /**
  * The one way into a recording from outside this feature.
@@ -167,7 +166,7 @@ export function useMeetingFlow(input: MeetingFlowInput): MeetingFlow {
     audio, before the share picker and before the microphone
     (docs/decisions/meetings/transcription-consent.md).
   */
-  const { gate: consentGate, sheet: consentSheet } = useTranscriptionConsentGate({ capture: snapshot.capture, visitor: input.visitor === true });
+  const { ask: consentGate, question: consentSheet } = recordings.consent.useConsent({ capability: snapshot.capture, visitor: input.visitor === true });
 
   /*
     One press, one meeting. `start()` is async — it mints an id and opens a
@@ -288,13 +287,11 @@ export function useMeetingFlow(input: MeetingFlowInput): MeetingFlow {
 
     const into = answer.destination;
     consentGate(() => {
-      const memory = readCallAudioMemory();
       // After Not now nothing is recorded, so there is no call audio to ask for.
       if (
-        !needsTranscriptionConsent(snapshot.capture) &&
+        !recordings.consent.needed(snapshot.capture) &&
         snapshot.capture.systemAudioNeedsPicker &&
-        !memory.worked &&
-        !callAudioGivenUp(memory)
+        recordings.callAudio.explainFirst()
       ) {
         setPrimer({ destination: into, ...(meeting === undefined ? {} : { meeting }) });
         return;

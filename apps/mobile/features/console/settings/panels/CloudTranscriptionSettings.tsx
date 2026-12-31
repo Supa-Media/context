@@ -5,12 +5,12 @@ import { TRANSCRIPTION_SETTINGS_COPY } from "@context/shared";
 
 import { Switch } from "../../../design/components/Switch";
 import { RowProblem, SettingsRow } from "../rows/SettingsRow";
-import { forgetSpooledAudio } from "../../../meetings/capture";
+import { forgetSpooledAudio } from "../../../recordings";
 import {
   useTranscriptionConsentAnswer,
   useTranscriptionConsentGate,
   withdrawHereFor,
-} from "../../../meetings/useTranscriptionConsent";
+} from "../../../recordings/useTranscriptionConsent";
 
 /** What the row says: a current yes, a no (or never asked), or a yes to an older disclosure. */
 export type CloudTranscriptionState = "on" | "off" | "outdated";

@@ -28,12 +28,16 @@ test("a display name with a tab produces usable Mac metadata on activation and r
 });
 
 test("one console approval pairs the existing workspace, never creating a cloud binding or exposing the device", async () => {
-  const { t, workspaceId, owner, approve, link, session } = await setup();
+  const { t, workspaceId, aliceWs, owner, approve, link, session } = await setup();
   const success = { ok: true, workspaceId, name: "Example", slug: "local-example" };
   await session(); // A warm grant cache must observe the hosting change.
   expect(await approve()).toEqual(success);
   expect(await link({ approval: "bb".repeat(32) })).toMatchObject({ ok: false });
+  // The people's own objects sign them in, and are told on the pairing itself.
+  await t.run((ctx) => ctx.db.insert("workspaceObjectHomes", { workspaceId: aliceWs, home: "bucket", since: 0, personAccess: "object" }));
   expect(await link()).toEqual(success);
+  const sent = await t.run((ctx) => ctx.db.query("accessObjectOutbox").collect());
+  expect(sent.filter((entry) => entry.workspaceId === aliceWs && entry.tables.includes("reach"))).toHaveLength(1);
   expect(await approve()).toEqual(success);
   expect(await link()).toEqual(success);
   expect(await link({ serverId: serverId.replace(/^a/, "b") })).toMatchObject({ ok: false });
@@ -93,31 +97,4 @@ test("only native OAuth can spend a current approval, and pairing consumes it", 
   expect(await approve()).toMatchObject({ ok: true });
   expect(await link()).toMatchObject({ ok: true });
   expect((await t.run(ctx => ctx.db.get(workspaceId)))!.localApproval).toBeUndefined();
-});
-
-test("a pending object switch excludes local pairing and can finish after a retry", async () => {
-  const { t, workspaceId, approve, link } = await setup();
-  expect(await approve()).toMatchObject({ ok: true });
-  const rows = internal.functions.workspaceObjectsRows;
-  const reserve = () => t.mutation(rows.recordHome, { workspaceId, home: "bucket", now: 1, reserve: true });
-  expect(await reserve()).toBeNull();
-  expect(await link()).toMatchObject({ ok: false });
-  expect(await t.query(rows.homeOf, { workspaceId })).toBe("bucket");
-  expect(await reserve()).toBeNull();
-  await t.mutation(rows.recordHome, { workspaceId, home: "dual", now: 2 });
-  expect(await reserve()).toBe("HOME_CHANGED");
-  expect(await t.query(rows.homeOf, { workspaceId })).toBe("dual");
-});
-
-test("an object switch stops before contacting the object once local pairing wins", async () => {
-  const { t, workspaceId, approve, link } = await setup();
-  expect(await approve()).toMatchObject({ ok: true });
-  expect(await link()).toMatchObject({ ok: true });
-  vi.stubEnv("STORAGE_MOVER_ORIGIN", "https://gateway.example.invalid");
-  const fetch = vi.fn().mockRejectedValue(new Error("unexpected object call"));
-  vi.stubGlobal("fetch", fetch);
-  expect(await t.action(internal.functions.workspaceObjects.setHome, { workspaceId, home: "dual" }))
-    .toEqual({ ok: false, reason: "LOCAL_HOSTING" });
-  expect(fetch).not.toHaveBeenCalled();
-  expect(await t.query(internal.functions.workspaceObjectsRows.recordFor, { workspaceId })).toBeNull();
 });

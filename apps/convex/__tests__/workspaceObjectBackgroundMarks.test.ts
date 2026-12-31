@@ -3,30 +3,26 @@
  * so the gateway can stop asking the control plane, beside every object read, whether the object is behind.
  *
  * Production's report of narrowing writes that opened no mark (`workspaceObjectMarks.report`, 2026-11-02, 72 hours)
- * named three writers: the fact fill's `nodeFacts.record` (43 writes), `bugNotes.shareWithTeam` (3) and
- * `nodeRowMoves.rowMove` (3, a restore out of the trash). Here: a fact fill is not a narrowing at all; the trash's
- * erasure is the object's own (`ws.write.erase`), and a stalled move's watchdog page opens a mark before its mutation commits; and a narrowing that still
+ * named the fact fill's `nodeFacts.record` (43 writes) and `bugNotes.shareWithTeam` (3). Here: a fact fill is not a narrowing at all; the trash's
+ * erasure is the object's own (`ws.write.erase`), and a narrowing that still
  * skipped the object is held to "behind" by the push that carries it, even when that push fails.
  *
  * Sabotage, each confirmed to fail a case here: put `sealed` back among the fields that place a row (the facts drop is
  * recorded as unmarked), let the trash's erasure claim rows in Convex again where the notes live in the object (the erase case sees no `ws.write.erase`),
- * page the watchdog's move straight from the mutation again (the page is unmarked), and drop the drain's cover for
+ * and drop the drain's cover for
  * unmarked entries (the object serves the old share with no behind while the push fails).
- *
- * The report after that deploy named one more `nodeRowMoves.rowMove`: a keyed move (`nodesMoveStart`,
- * `nodesMoveBatch`) returned from the barrier before the marked path, so it never opened its mark although its kind
- * is in `NARROWING_OPERATIONS`. Sabotage: run it unwrapped again, and the folder-move case records it as unmarked.
  */
 
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { api, internal } from "../_generated/api";
+import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
-import { asUser, drainScheduled, seedStorageBinding, seedTreeRows, type TestConvex } from "./fixtures.helpers";
-import { drain, outbox, setFolder, setHome, world } from "./workspaceObjectWorld.helpers";
+import { seedStorageBinding, seedTreeRows, type TestConvex } from "./fixtures.helpers";
+import { atHome, drain, outbox, setFolder, setHome, world } from "./workspaceObjectWorld.helpers";
 import { idKeyFor } from "../functions/lib/nodes/noteIds";
 import { ensureCopyRow } from "../functions/lib/noteIds/state";
 import { setAccessRow } from "../functions/lib/nodes/setAccess";
 import type { MutationCtx } from "../_generated/server";
+import { setList } from "./rowAccess.helpers";
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -54,6 +50,7 @@ async function inObject(paths: string[] = []) {
     await ctx.db.insert("workspaceObjectOutbox", { workspaceId, nodeIds: ids, access: true, at: Date.now() });
   });
   await drain(t, workspaceId);
+  atHome(w);
   expect(await w.lookup("plans/a.md", "team")).toMatchObject({ found: true });
   return w;
 }
@@ -84,7 +81,8 @@ describe("background writers tell the object first", () => {
 
   test("emptying the trash where the notes live in the object asks the object to erase, and opens no mark", async () => {
     const trashed = ".context/trash/2026-09-01T05-00-00-000Z/plans/old.md";
-    const { t, workspaceId, ops } = await inObject([trashed]);
+    const { t, workspaceId, ops, stores } = await inObject([trashed]);
+    stores.get(`workspace:${workspaceId}`)!.rows.setHome("object");
     const before = ops().length;
     await t.action(internal.functions.trashEmptying.eraseWorkspace, { workspaceId });
     // The object is the writer of its rows now (`lib/trash/objectErase.ts`): the control plane removes none itself
@@ -96,42 +94,6 @@ describe("background writers tell the object first", () => {
     expect(await liveAt(t, workspaceId, trashed)).toBe(true);
     expect(await unmarked(t)).toEqual([]);
     expect(await marks(t)).toEqual([]);
-  });
-
-  test("a stalled move's watchdog pages with a mark open, never from the mutation alone", async () => {
-    const { t, workspaceId, ops } = await inObject();
-    // A chunked move of `plans` whose request died after moving the folder itself.
-    const id = await t.run(async (ctx) => {
-      const root = await ctx.db.query("nodes").withIndex("by_workspace_path", (q) => q.eq("workspaceId", workspaceId).eq("path", "plans")).first();
-      await ctx.db.patch(root!._id, { path: "moved", name: "moved" });
-      // Only a keyed file moves by its row.
-      for (const name of ["a", "b"]) {
-        const file = await ctx.db.query("nodes").withIndex("by_workspace_path", (q) => q.eq("workspaceId", workspaceId).eq("path", `plans/${name}.md`)).first();
-        await ctx.db.patch(file!._id, { storageKey: `notes/${name}.md` });
-      }
-      return await ctx.db.insert("rowMoves", {
-        workspaceId,
-        from: "plans",
-        to: "moved",
-        trash: false,
-        state: "moving",
-        scope: "private",
-        grantedNames: [],
-        privacyEtag: null,
-        pass: 1,
-        moved: 1,
-        left: 0,
-        now: Date.now(),
-        createdAt: Date.now(),
-        updatedAt: 0,
-      });
-    });
-    const before = ops().length;
-    await t.mutation(internal.functions.nodeRowMoves.continueRowMove, { id });
-    await drainScheduled(t);
-    expect(await liveAt(t, workspaceId, "moved/a.md")).toBe(true);
-    expect(ops().slice(before)).toContain("ws.mark.open");
-    expect(await unmarked(t)).toEqual([]);
   });
 
   test("a new note brings back a gone row and clears a bare tombstone folder without a narrowing", async () => {
@@ -189,36 +151,11 @@ describe("background writers tell the object first", () => {
     expect(await lookup(path, "team")).toMatchObject({ found: false });
   });
 
-  test("a keyed folder move opens a mark before its rows move", async () => {
-    const { t, workspaceId, ops } = await inObject();
-    await t.run(async (ctx) => {
-      await ctx.db.insert("noteIdLayout", { paused: false, mode: "keys", updatedAt: 1, updatedBy: "test" });
-      await ctx.db.patch((await ensureCopyRow(ctx, workspaceId))._id, { keyedAt: 1 });
-    });
-    const noteId = "0190a000-0000-7000-8000-00000000000e";
-    const path = "drafts/one/x.md";
-    expect(await t.mutation(internal.functions.noteIdsKeyed.adoptKeyed, { workspaceId, path, noteId, key: idKeyFor(noteId, path), etag: "k-e", at: 100 })).toEqual({ adopted: true });
-    await t.run(async (ctx) => {
-      for (const row of await ctx.db.query("workspaceObjectUnmarked").collect()) await ctx.db.delete(row._id);
-    });
-    const before = ops().length;
-    const answer = await t.action(internal.functions.files.runFileOperation, {
-      workspaceId,
-      scope: "private",
-      grantedNames: [],
-      operation: { kind: "nodesMoveStart", from: "drafts", to: "plans/drafts" },
-    });
-    expect(answer).toMatchObject({ kind: "moveQueued" });
-    expect(await liveAt(t, workspaceId, "plans/drafts/one/x.md")).toBe(true);
-    expect(ops().slice(before)).toContain("ws.mark.open");
-    expect(await unmarked(t)).toEqual([]);
-  });
-
   test("a narrowing that skipped the object still says behind while its push fails, and the push closes it", { timeout: 60_000 }, async () => {
-    const { t, owner, workspaceId, lookup, fail } = await inObject();
+    const { t, workspaceId, lookup, fail } = await inObject();
     fail(["ws.apply"]);
     // The old app path: a public mutation, which cannot tell the object first.
-    expect(await asUser(t, owner).mutation(api.functions.nodesAccess.setGrantees, { workspaceId, path: "plans", grantees: [], base: "private" })).toMatchObject({ ok: true });
+    expect(await setList(t, { workspaceId, path: "plans", grantees: [], base: "private" })).toMatchObject({ ok: true });
     expect(await unmarked(t)).toHaveLength(1);
     await drain(t, workspaceId);
     expect(await lookup("plans/a.md", "team")).toMatchObject({ found: true, behind: true });

@@ -30,23 +30,20 @@ import { nodeAt } from "./lib/noteIds/state";
 import { isTexKeyFor, texHomesFor } from "./lib/noteIds/texHome";
 import { canonicalJobPath } from "./lib/nodes/folderJobs";
 import { copyStale } from "./lib/nodes/treeCopyStop";
-import { movingRowMoves, throughRowMoves } from "./lib/nodes/rowMoveChunks";
 import { markNestedSiteWrite } from "./lib/websites/routeChangeAt";
 import type { DatabaseReader } from "../_generated/server";
 import { located } from "./lib/nodes/paths";
 
 /**
  * The row a keyed path is looked up at: a built-in folder's default name reaches the folder doing that job
- * now (`folderJobs.ts`), and a name a chunked move is carrying reaches the row wherever it is mid-move
- * (`rowMoveChunks.ts`), so a note is found once at either name.
+ * now (`folderJobs.ts`).
  */
 export async function keyedPathOf(
   db: DatabaseReader,
   workspaceId: Id<"workspaces">,
   path: string,
-  moving?: Awaited<ReturnType<typeof movingRowMoves>>,
 ): Promise<string> {
-  return await throughRowMoves(db, workspaceId, await canonicalJobPath(db, workspaceId, path), moving);
+  return await canonicalJobPath(db, workspaceId, path);
 }
 
 const adoptResultValidator = v.union(
@@ -78,11 +75,10 @@ export const notesFor = internalQuery({
 export async function notesForPaths(ctx: QueryCtx, workspaceId: Id<"workspaces">, paths: string[]) {
   const notes: NoteEntry[] = [];
   const empty: Array<{ asked: string; path: string }> = [];
-  const moving = await movingRowMoves(ctx.db, workspaceId);
   for (const asked of [...new Set(paths)]) {
     // A built-in folder's default name reaches the folder doing that job now (`folderJobs.ts`),
     // answered under the path asked, which is the one the caller looks it up by.
-    const path = await keyedPathOf(ctx.db, workspaceId, asked, moving);
+    const path = await keyedPathOf(ctx.db, workspaceId, asked);
     const row = await nodeAt(ctx.db, workspaceId, path);
     const entry = row === null ? null : entryOf(row);
     if (entry !== null) notes.push({ ...entry, path: asked });
@@ -192,7 +188,7 @@ export const recordKeyed = internalMutation({
   handler: async (ctx, args) => await recordKeyedRow(ctx, args),
 });
 
-export type RecordKeyedArgs = {
+type RecordKeyedArgs = {
   workspaceId: Id<"workspaces">;
   path: string;
   key: string;
@@ -201,8 +197,7 @@ export type RecordKeyedArgs = {
   at: number;
 };
 
-/** `recordKeyed`'s body, run with the same ctx by another mutation (`objectRowsMirror.ts`). */
-export async function recordKeyedRow(
+async function recordKeyedRow(
   ctx: MutationCtx,
   { workspaceId, path: asked, key, etag, size, at }: RecordKeyedArgs,
 ): Promise<boolean> {

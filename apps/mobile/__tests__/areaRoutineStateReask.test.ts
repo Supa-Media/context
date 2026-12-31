@@ -2,7 +2,7 @@
  * @jest-environment jsdom
  */
 /**
- * AN OPEN BOTS PAGE ASKS AGAIN EVERY MINUTE (`areas/useAreaRoutineState.ts`). Dev, 2026-11-27: Muse checked in and the
+ * AN OPEN BOTS PAGE ASKS AGAIN EVERY MINUTE (`folderPage/useAreaRoutineState.ts`). Dev, 2026-11-27: Muse checked in and the
  * page still said "Not checking yet", because the state was asked once, when the page opened. A later ask that fails
  * keeps the last answer instead of blanking every bot's health.
  */
@@ -23,8 +23,8 @@ jest.mock("../features/console/ConsoleDataContext", () => {
   return { useOptionalConsoleData: () => data };
 });
 
-import { REASK_MS, useAreaRoutineState } from "../features/console/files/folderPage/areas/useAreaRoutineState";
-import type { RoutineStateNow } from "../features/console/files/folderPage/areas/areaRoutines";
+import { REASK_MS, useAreaRoutineState } from "../features/console/files/folderPage/useAreaRoutineState";
+import type { RoutineStateNow } from "../features/console/files/folderPage/routineState";
 
 type Reply = { status: number; json: () => Promise<unknown> };
 const reply = (status: number, body: unknown): Reply => ({ status, json: async () => body });

@@ -6,25 +6,18 @@
 import { describe, expect, test } from "@jest/globals";
 import { setNoteProperty } from "../../mcp/src/lists/setProperty.js";
 import {
-  MODES,
-  PEOPLE_ABOUT,
-  areaTree,
   cardChanges,
   cardOf,
   cardPath,
   cardSlug,
-  healthOf,
-  areaTitle,
-  kindCounts,
-  isArea,
   isBotCardPath,
-  metricLine,
-  parseMetric,
   reachLine,
-  seatChanges,
-  seatOf,
   type Card,
-} from "../features/console/files/folderPage/areas/seat";
+} from "../features/console/files/folderPage/cards";
+import { areaTitle } from "../features/console/files/folderPage/noteLines";
+import { MODES } from "../features/console/files/folderPage/areaSeat";
+import { metricLine, parseMetric } from "../features/console/files/data/metricLines";
+import { PEOPLE_ABOUT, areaTree, healthOf, kindCounts, isArea, seatChanges, seatOf } from "../features/console/files/folderPage/areas/seat";
 import type { ListNote } from "../features/console/files/listBlock/model";
 
 const ROOT = "areas";

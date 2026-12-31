@@ -155,13 +155,39 @@ export async function writeNoteThroughGateway(options: {
     throw new ConvexError({ code: "LINKED_REPEAT", message: "That note was already made." });
   }
   // A read-only memo the person may not post in (`mail/memo.js`): the control plane would refuse it the same way.
-  if (answer.status === 403 && fields.code === "MAIL_READ_ONLY" && typeof fields.message === "string") {
-    throw new ConvexError({ code: "MAIL_READ_ONLY", message: fields.message });
+  // Refused on the code alone: a message-less refusal still must never be handed to the control plane.
+  if (answer.status === 403 && fields.code === "MAIL_READ_ONLY") {
+    throw new ConvexError({
+      code: "MAIL_READ_ONLY",
+      message: typeof fields.message === "string" && fields.message !== ""
+        ? fields.message
+        : "refused: this mail is read-only (a memo), and only its area's owner or delegate can post here.",
+    });
   }
   // A position's record this person may not write (`positionMemorySave.js`, SUPA-235): refused, never handed to the
   // control plane, whose save does not read the org chart.
-  if (answer.status === 403 && fields.code === "POSITION_READ_ONLY" && typeof fields.message === "string") {
-    throw new ConvexError({ code: "POSITION_READ_ONLY", message: fields.message });
+  if (answer.status === 403 && fields.code === "POSITION_READ_ONLY") {
+    throw new ConvexError({
+      code: "POSITION_READ_ONLY",
+      message: typeof fields.message === "string" && fields.message !== ""
+        ? fields.message
+        : "refused: you may not change this position's records. Nothing was written.",
+    });
+  }
+  // Another person's delegate seat (`personSeat.js`, SUPA-194): refused here too, so the save is not sent on. The
+  // control plane's own save guards the seat as well (`lib/fileOps/personSeat.ts`); keeping the refusal here carries
+  // the gateway's exact sentence and code.
+  if (answer.status === 403 && fields.code === "SEAT_READ_ONLY") {
+    throw new ConvexError({
+      code: "SEAT_READ_ONLY",
+      message: typeof fields.message === "string" && fields.message !== ""
+        ? fields.message
+        : "refused: only a person may change their own delegate seat. Nothing was written.",
+    });
+  }
+  // A note shared with this person to view (`privacy/noteEdit.js`).
+  if (answer.status === 403 && fields.code === "VIEW_ONLY") {
+    throw new ConvexError({ code: "VIEW_ONLY", message: "You can view this note, but you can't change it. Ask its owner for edit access." });
   }
   if (answer.status === 503 && fields.code === "STORAGE_UNSAFE" && typeof fields.message === "string") {
     throw new ConvexError({ code: "STORAGE_UNSAFE", message: fields.message });
@@ -169,6 +195,11 @@ export async function writeNoteThroughGateway(options: {
   // A note over the inline-mock limit (`noteWriteRoute.js`): a refusal the same words every time, so the outbox does not resend it.
   if (answer.status === 422 && fields.code === "MOCK_TOO_LARGE" && typeof fields.message === "string") {
     throw new ConvexError({ code: "MOCK_TOO_LARGE", message: fields.message });
+  }
+  // A value an app's own CSV file can't hold (`sheetWrite.js`): the reason is the person's to read, and sending it again
+  // changes nothing.
+  if (answer.status === 422 && fields.code === "SHEET_VALUE" && typeof fields.message === "string") {
+    throw new ConvexError({ code: "SHEET_VALUE", message: fields.message });
   }
   // The gateway's word that the save is not its to make, or a refusal of the address or client before anything was
   // read: the control plane decides, and words it, as it always has.

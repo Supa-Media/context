@@ -1,9 +1,6 @@
 import { defineSchema } from "convex/server";
 import { supaAuthTables } from "@supa-media/convex/schema";
 import { workspaceTables } from "./functions/lib/schema/workspaces";
-import { collaborationFilingTables } from "./functions/lib/schema/collaborationFiling";
-import { treeParentsTables } from "./functions/lib/schema/treeParents";
-import { treeFlipsTables } from "./functions/lib/schema/treeFlips";
 import { linkRepairTables } from "./functions/lib/schema/linkRepairs";
 import { obsidianPluginTables } from "./functions/lib/schema/obsidianPlugins";
 import { membershipTables } from "./functions/lib/schema/membership";
@@ -80,7 +77,6 @@ import { workspaceObjectTables } from "./functions/lib/schema/workspaceObjects";
 import { workspaceObjectOutboxTables } from "./functions/lib/schema/workspaceObjectOutbox";
 import { accessObjectOutboxTables } from "./functions/lib/schema/accessObjectOutbox";
 import { texMachineTables } from "./functions/lib/schema/texMachines";
-import { storageMoveTables } from "./functions/lib/schema/storageMoves";
 
 /**
  * Control-plane schema for Context.
@@ -179,9 +175,6 @@ const schema = defineSchema({
   ...mcpToolFailureTables,
   ...searchTimingTables,
   ...trashTables,
-  ...collaborationFilingTables,
-  ...treeParentsTables,
-  ...treeFlipsTables,
   ...linkRepairTables,
   ...oldCopiesTables,
   ...meaningTables,
@@ -197,7 +190,6 @@ const schema = defineSchema({
   ...contentReportTables,
   ...workspaceObjectTables,
   ...texMachineTables,
-  ...storageMoveTables,
 });
 
 export default schema;

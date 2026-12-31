@@ -10,7 +10,7 @@
  * Everything is edited in place, with no pop-up (the owner, 2026-11-24: "why
  * cant I make changes inline?"): the metric's name and goal, then Owner and
  * Delegate (the one bot that acts for a person owner in this area) as
- * dropdowns, the modes, and the holder's phone and email (`PanelSeatFields.tsx`), the approval rules, the
+ * dropdowns, the modes, and the holder's phone and email, the approval rules (both handed in, `areaParts.ts`), the
  * sub-areas and the area's notes. Each change is the seat's own lines in its
  * `about.md`, or a holder's card, written through the same save the seat
  * pop-up uses, so it is drawn at once and taken back if refused.
@@ -29,7 +29,8 @@ import { headlineOf } from "./headline";
 import { PanelMail, type PanelMailTools } from "./PanelMail";
 import { PanelProjects, type PanelProjectsTools } from "./PanelProjects";
 import { PanelRoutines, type PanelRoutinesTools } from "./PanelRoutines";
-import { PanelNotes, PanelOwnerRows, PanelRules, type PanelSeatTools } from "./PanelSeatFields";
+import { PanelNotes } from "./PanelNotes";
+import type { AreaParts } from "./areaParts";
 import { PanelContribution } from "./PanelContribution";
 import { PanelGoal } from "./PanelGoal";
 import { areaStatus } from "./areaStatus";
@@ -37,7 +38,10 @@ import { StatusWords } from "../../../../design/components/StatusWords";
 import { PanelTrend } from "./PanelTrend";
 import type { Reading } from "./readings";
 import { readingSource, type AreaReading } from "./areaMetric";
-import { areaTitle, type AreaNode, type Card, type Seat, type SeatEdit } from "./seat";
+import type { Card } from "../cards";
+import type { PanelSeatTools } from "../holderTools";
+import { areaTitle } from "../noteLines";
+import type { AreaNode, Seat, SeatEdit } from "../areaSeat";
 
 export interface AreaPanelProps {
   node: AreaNode;
@@ -54,6 +58,8 @@ export interface AreaPanelProps {
   onSave: (seat: Seat, edit: SeatEdit, cards: readonly Card[]) => Promise<string | null>;
   /** The owner pickers' people, agents and cards. */
   tools: PanelSeatTools;
+  /** Who holds the area and what they may decide (`areaParts.ts`). */
+  parts: Pick<AreaParts, "Owner" | "Rules">;
   /** The area's mail, one note per sender; absent where there is none to show. */
   mail?: PanelMailTools;
   /** The projects serving this area, from the Projects folder; absent where that folder is not read. */
@@ -72,7 +78,7 @@ function editOf(seat: Seat, patch: Partial<SeatEdit>): SeatEdit {
   return { owner: seat.ownOwner, delegate: seat.delegate, modes: seat.modes, metrics: seat.metrics, approvals: seat.approvals, ...patch };
 }
 
-export function AreaPanel({ node, top, width, canEdit, faceOf, readingOf, onPick, onSave, tools, mail, projects, routines, onPeek, onOpen, onClose }: AreaPanelProps) {
+export function AreaPanel({ node, top, width, canEdit, faceOf, readingOf, onPick, onSave, tools, parts, mail, projects, routines, onPeek, onOpen, onClose }: AreaPanelProps) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
   const { seat } = node;
@@ -203,7 +209,7 @@ export function AreaPanel({ node, top, width, canEdit, faceOf, readingOf, onPick
 
 
       <Section title="Owner">
-        <PanelOwnerRows
+        <parts.Owner
           seat={seat}
           tools={tools}
           canEdit={canEdit}
@@ -243,7 +249,7 @@ export function AreaPanel({ node, top, width, canEdit, faceOf, readingOf, onPick
 
       {seat.approvals.length === 0 && !canEdit ? null : (
         <Section title="Needs approval">
-          <PanelRules seat={seat} canEdit={canEdit} write={(patch) => void write(patch)} />
+          <parts.Rules seat={seat} canEdit={canEdit} write={(patch) => void write(patch)} />
         </Section>
       )}
 

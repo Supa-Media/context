@@ -27,6 +27,7 @@ import { NOT_CACHED, cachedNotice } from "../../../offline/copy";
 import { findEntry } from "../tree";
 import type { OpenNote } from "../types";
 import { carriedDraft } from "./carriedDraft";
+import { openedAsFile } from "../device/openDeviceFile";
 import { openKept } from "./openKept";
 import type { FileBrowserOptions } from "./types";
 import { areOfAnother, withKeptWords } from "./keptWords";
@@ -44,7 +45,7 @@ import type { OfflineQueueValues } from "./useOfflineQueue";
 
 type OpenNoteDeps =
   & { options: Pick<FileBrowserOptions, "canEdit"> }
-  & Pick<FileActionsValues, "readNote" | "readNotesAction" | "workspaceId" | "workspaceGenerationRef">
+  & Pick<FileActionsValues, "openFile" | "readNote" | "readNotesAction" | "workspaceId" | "workspaceGenerationRef">
   & Pick<
     BrowserStateValues,
     | "pendingMoveTo"
@@ -76,7 +77,7 @@ const neverAnswered = (error: unknown): boolean => isServerRefusal(error) && !re
 
 export function useOpenNote(deps: OpenNoteDeps) {
   const {
-    autosave, collaborationPaths, dispatch, editorRef, ensureListing, listings, listingsRef, offlineRef, openRun, readNote, readNotesAction, refresh,
+    autosave, collaborationPaths, dispatch, editorRef, ensureListing, listings, listingsRef, offlineRef, openFile, openRun, readNote, readNotesAction, refresh,
     reportRefreshFailure, setNavigations, setNotice, setOpening, setSelectedPath, setUnreadable, setDidntOpen, setNotFound,
     settleOpening, workspaceId, workspaceGenerationRef, pendingMoveTo, pendingCreateTo, unsentCreates,
     saveLedger, options,
@@ -460,6 +461,8 @@ export function useOpenNote(deps: OpenNoteDeps) {
      * for a text and an etag the write had already returned.
      */
     (path: string, written?: OpenNote): boolean => {
+      // A file the editor cannot show leaves the note on screen alone.
+      if (openedAsFile(openFile, listings, path, setNotice)) return false;
       /*
         Write what is pending before anything moves.
 
@@ -633,7 +636,7 @@ export function useOpenNote(deps: OpenNoteDeps) {
       // this answer is not about. A caller only needs to know the guard let go.
       return true;
     },
-    [autosave, ensureListing, listings, openNote, refresh, reportRefreshFailure, settleOpening, workspaceId],
+    [autosave, ensureListing, listings, openFile, openNote, refresh, reportRefreshFailure, setNotice, settleOpening, workspaceId],
   );
 
   /**

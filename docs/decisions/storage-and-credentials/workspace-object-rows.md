@@ -12,8 +12,8 @@ holds a workspace at a time (a lease), reads the named rows as they stand (paths
 member and guest rules, and sends rows, removals and rules in one `ws.apply`, so a moved folder is never judged by
 the old rules. The object keeps a row only from a newer clock and rules only from a newer access version; an entry
 leaves the outbox only after the object took it. Actions that move, hide or narrow (app file operations, the
-gateway's `setAccess`, removals, moves) wait for the push before answering (`objectSettled`). Public mutations the
-app calls directly (`nodesAccess.setGrantees`) cannot wait, so the gap is closed on the read side: while any entry
+gateway's `setAccess`, removals, moves) wait for the push before answering (`objectSettled`). A public mutation the
+app calls directly cannot wait, so the gap is closed on the read side: while any entry
 waits, every binding the gateway opens carries `notesBehind`, and that request's lookups go to the control plane,
 which already has the change. A share taken back is never served from the object's older rows
 (`__tests__/workspaceObjectPush.test.ts`, "a share taken back by the app's own mutation…").
@@ -56,15 +56,13 @@ until then the object fails toward the control plane, never toward wider rows. W
 copy, a restore) or only change bytes take no mark: an object behind on those shows less, never more.
 
 Who opens marks: every narrowing file operation (the barrier in `lib/filesFns/fileOperationBarrier.ts`, `NARROWING_OPERATIONS`), the gateway's
-`setAccess`/`addGrantees` and removals, the console's visibility change, and the share dialog, which now calls the
-action `nodesAccessFirst.setGrantees` instead of the mutation. Any narrowing written with no mark open is still let
+`setAccess`/`addGrantees` and removals, and sharing a Tex bug note. The console's visibility change and the share dialog write to the object itself
+(`POST /files/visibility`); their Convex functions were deleted on 2026-12-31. Any narrowing written with no mark open is still let
 through and recorded with the module that defined its mutation (`workspaceObjectUnmarked`, reported by the "Workspace
 object marks" workflow); a new name there is a writer to move behind a mark, not a reason to ask Convex per read again.
 
 Writers with no request behind them go first too (2026-11-02, from the report's first 72 hours): the trash's erasure
-(`lib/trash/erase.ts`), a stalled chunked move's pages, which the watchdog now runs from an action
-(`nodeRowMovesMarked.ts`), the folder-numbers nudge, the Tex group migration's trashing, a restore out of the trash
-(`restoreTrash` is in `NARROWING_OPERATIONS`), and sharing a Tex bug report or review with the team (`bugNotes.ts`). A
+(`lib/trash/erase.ts`), and sharing a Tex bug report or review with the team (`bugNotes.ts`). A
 fact fill is not a narrowing: a row's `sealed` is a parsed fact (its text could not be read), not a rule, and the
 object's row does not carry it. A narrowing that still skips the object is covered by its push: the drain opens a mark
 before the round that carries an unmarked entry and closes it with those rows, so a push that fails leaves the object
@@ -81,14 +79,21 @@ gateway route asks which workspaces a turn may touch and runs the turn inside `o
 (`textGroupsMarked.ts`). A chat with a home is the other such turn: the home's row in the pinned workspace names
 exactly the chat's people (`makeChatHome`), so a turn after somebody left takes them off it, and the backfill that
 names every home again (named by the report once it ran, and removed since) was an action that wrote inside the
-pinned workspace's mark. A chat with neither writes no rule and runs with no mark. The same report named one more
-`nodeRowMoves.rowMove`: a keyed move (`nodesMoveStart`, `nodesMoveBatch`) was run by the barrier before its marked
-path, so it never opened the mark its kind is listed for; it now runs inside `markedIfNarrowing` too. After that
+pinned workspace's mark. A chat with neither writes no rule and runs with no mark. After that
 deploy the report still named `adoptKeyed`: a note born where access was asked for it before it existed takes
 that access in the same mutation (`lib/nodes/pendingAccess.ts`), a patch of the new row and of `nodeAccessState`.
 The row watch now treats a patch of a row inserted in the same mutation as no narrowing, and a `nodeAccessState`
 patch that only drops pending entries and appends snapshot entries for those born rows the same way; a private
 pending entry already closed the path for every reader.
+
+**A group text marks only when it narrows (2026-12-31).** Every group text of a chat with a home opened a mark in the
+pinned workspace and then waited for whatever else was on its way to that object, though nobody had left the chat. The
+turn, and the member list Tex sends by itself, now run first as `applyGroupTurn` with `unlessNarrows`: the row watch
+looks at what the mutation wrote, and if any of it may narrow, the mutation throws `needs_mark`, commits nothing, and
+runs again inside the marks (`objectFirst.ts` `markedOnlyIfNarrowing`, `mutations.ts` `internalMutationUnlessNarrows`).
+Decided on the writes, in their own transaction: asking beforehand whether anybody left would leave a gap between the
+question and the write, and a second list of what narrows to keep true. Tests: `textGroupsMarked.test.ts`,
+`textGroupHome.test.ts`.
 
 **The per-read behind check is gone (2026-11-02).** With the report empty after the background writers moved, the
 gateway stopped asking Convex `/gateway/objects/behind` beside every object lookup, resolve, manifest and facts call:

@@ -1,8 +1,8 @@
-// Lifecycle steps in the bots' inboxes (`src/projects/object/lifecycleAsks.js`, @supa projects/lifecycle-inbox-tasks,
+// Lifecycle steps in the bots' inboxes (`packages/projects/object/lifecycleAsks.js`, @supa projects/lifecycle-inbox-tasks,
 // signed off 2026-12-08): each open step of a project's lifecycle.csv is an ask in the inbox of whoever it waits on,
 // until the sheet moves it. Fake values only.
 //
-// Sabotage: drop `queue?.add?.(...)` from `lifecycleAsks.js` → "an approver's row" fails; drop the `delegateOfPrincipal`
+// Sabotage: drop `queue?.add?.(...)` from `lifecycleAsks.js` → "an approver's row" fails; drop the `people.botOf`
 // branch of `inboxOf` → "a person reaches their delegate" fails; drop the `ws_lifecycle_unknown` insert → "a name with
 // no inbox" fails; drop `NOT (${appAsks.keptWhere})` from `botInbox.js` `prune` → "survives 14 days" fails; drop
 // `!appAsks.isKept(row) &&` from `answeredIn`, or both the filter and the `NOT` in `close` → "a close does not clear it" fails.
@@ -14,14 +14,16 @@
 // "a close is refused" fails; drop the PINNED branch of `botCheck.js` `lifecycleLine` → "the unblock note" fails.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { objectPeople } from "../src/apps/objectPeople.js";
 import { appDb } from "../src/apps/objectDb.js";
-import { currentSteps, waitsOn, lifecycleAsksWatch, unblockNote, lifecycleSteps, noInboxWords, projectOfLifecycle } from "../src/projects/object/lifecycleAsks.js";
+import { currentSteps, waitsOn, lifecycleAsksWatch, unblockNote, lifecycleSteps, noInboxWords, projectOfLifecycle } from "../src/projects/objectRules.js";
 import { shortWords } from "../src/workspaceStore/shortWords.js";
 import { SHEETS_INDEX } from "../src/workspaceStore/rows.js";
 import { botInbox, BOT_INBOX_KEPT_MS, MAX_PER_BOT } from "../src/workspaceStore/botInbox.js";
 import { askStates, LOOP_LIMIT_MS, withAskStates } from "../src/workspaceStore/askStates.js";
 import { botCheckAnswer } from "../src/orient/botCheck.js";
-import { sweepLifecycles } from "../src/orient/lifecycleSweep.js";
+import { handOverUnread } from "../src/apps/unreadSheets.js";
+import { unreadLifecycles } from "../src/projects/rules.js";
 import { pinnedWords } from "../src/tools/notes/mailClose.js";
 import { noCard } from "./cardRead.mjs";
 
@@ -80,7 +82,7 @@ function world({ runner = {}, pinned = false, waitingOn = false } = {}) {
   const states = askStates(sql, { ...runner, bots: () => bots, facts, areasRoot: () => "areas", rows, now });
   const inbox = withAskStates(botInbox(sql, { rows, now }), states, sql, { rows, now });
   const flag = { pinned, waitingOn };
-  const watch = lifecycleAsksWatch(appDb(sql), { rows, facts, inbox: () => inbox, bots: () => bots, areasRoot: () => "areas", pinned: () => flag.pinned, waitingOn: () => flag.waitingOn, now });
+  const watch = lifecycleAsksWatch(appDb(sql), { rows, ...objectPeople({ facts, rows, bots: () => bots, areasRoot: () => "areas" }), inbox: () => inbox, bots: () => bots, areasRoot: () => "areas", pinned: () => flag.pinned, waitingOn: () => flag.waitingOn, now });
   let version = 0;
   const save = (text, path = SHEET) => {
     version += 1;
@@ -207,7 +209,7 @@ test("launch: every open step gets its row, and a check-in's sweep hands over th
     get: async (path) => (files.has(path) ? { text: async () => files.get(path) } : null),
     objectBots: { lifecycleStale: async () => watch.stale(), lifecycleSaved: async (path, text) => watch.saved({ path, text }) },
   };
-  assert.equal(await sweepLifecycles(store), 1);
+  assert.equal(await handOverUnread(store, unreadLifecycles), 1);
   assert.deepEqual(keys(inbox.check("workhorse")), ["lifecycle:brief"]);
   assert.deepEqual(watch.stale(), [], "read once, until its etag moves");
 });
@@ -369,13 +371,13 @@ test("an existing review request never dispatches a duplicate", () => {
 });
 
 test("named graph assignments stay executable in the runner without transferring the project", { skip }, async () => {
-  const { markHolders } = await import("../src/workspaceStore/serveBotCheck.js");
+  const { stepMarks } = await import("../src/projects/objectRules.js");
   const { save, properties, watch, inbox } = world();
   properties.set("projects/inbox-steps/about.md", { builder: "Workhorse", assignee: "Workhorse" });
-  const store = { apps: { holder: name => ({ assignee: "Workhorse", holds: name === "workhorse" }) } };
+  const mark = stepMarks({}, name => ({ assignee: "Workhorse", holds: name === "workhorse" }));
   async function task(bot) {
     const items = watch.describe(bot, inbox.check(bot));
-    markHolders(store, bot, items);
+    mark(bot, items);
     const answer = await botCheckAnswer({ treeFacts: noCard, objectBots: { check: async () => ({ items, cursor: 1, previousAt: null }) } },
       bot, async () => ({ content: [] }), NOW, async () => [{ bot, name: bot }], { work: true });
     return JSON.parse(answer.content[0].text).tasks[0];
@@ -406,7 +408,7 @@ test("a human decision reaches the person and delegate once, updates in place, t
   const [request] = open();
   assert.equal(request?.owed_by, "@ada");
   assert.equal(request.thread, "lifecycle:choice");
-  const { lifecycleRequest, queuedStep } = await import("../src/projects/object/ownSteps.js");
+  const { lifecycleRequest, queuedStep } = await import("../src/projects/objectRules.js");
   assert.equal(lifecycleRequest(appDb(sql), request).expects, "decision");
   assert.match(lifecycleRequest(appDb(sql), request).topic, /Which cover should we print\?/);
   assert.equal(lifecycleRequest(appDb(sql), { ...request, owed_by: "@kim" }), null);

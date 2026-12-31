@@ -4,7 +4,7 @@ import { StyleSheet, View } from "react-native";
 import { Text } from "../../../design/components/Text";
 import { useThemedStyles, type Colors, type Shadows } from "../../../design/theme";
 import { leading, motion, pointerType, radii, space } from "../../../design/tokens";
-import { Trend } from "../../files/folderPage/areas/Trend";
+import { Trend } from "../../files/data/Trend";
 import { areaIn, metricIn } from "../model";
 import { useOrg } from "../orgUi";
 import { hasNumber, STANDING_WORDS, standingOf, targetSaid } from "../readingWords";

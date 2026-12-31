@@ -11,7 +11,9 @@ import type { ListNote } from "../../listBlock/model";
 import { ABOUT_NOTE, baseName, parentPath } from "../../paths";
 import { useFolderNotes, type FolderPageHost } from "../useFolderPage";
 import { areaKey } from "./areaProjects";
-import { areaTitle, areaTree, isArea, type AreaNode } from "./seat";
+import { areaTitle } from "../noteLines";
+import type { AreaNode } from "../areaSeat";
+import { areaTree, isArea } from "./seat";
 
 export interface AreaChoices {
   readonly choices: readonly string[];

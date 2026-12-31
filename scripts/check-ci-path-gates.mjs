@@ -15,6 +15,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { assertUnitSlices, fullCheckSuites, jobBlock, stepBlocks } from "./lib/workflow-jobs.mjs";
 import { convexGatewayReads } from "./convex-gateway-reads.mjs";
+import { gatewayFolders } from "./gatewayFolders.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const INFRA_PATHS = [".npmrc", "package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "patches/**"];
@@ -239,7 +240,10 @@ export function guardRoots(script, root = ROOT) {
   // root the moment somebody removes it, and drops it **silently** — fewer
   // roots to cover is a guard that passes for the wrong reason, which is the
   // failure shape this whole file exists for.
-  const roots = [...block[1].matchAll(/^\s*"([^"]+)",?\s*$/gm)].map((match) => match[1]);
+  // `...gatewayFolders()` is the gateway's source and every app package's part of it, read from the tree.
+  const roots = [...block[1].matchAll(/^\s*(?:"([^"]+)"|\.\.\.(gatewayFolders)\(\)),?\s*$/gm)].flatMap(
+    ([, named, listed]) => (listed ? gatewayFolders(root) : [named]),
+  );
   if (roots.length === 0) throw new Error(`read no roots from ${script}; the reader is wrong`);
   return roots;
 }
@@ -437,6 +441,21 @@ export function check(root = ROOT) {
   if (!/\n    if: .*needs\.webkit_build\.outputs\.daily != 'true'/.test(editorJob)) {
     throw new Error("the note editor job no longer runs per push");
   }
+  // A called workflow sees its caller's event, so the event can't tell a full run by hand from the daily suite.
+  if (!scopeStep.includes("      daily: ${{ !inputs.called }}\n") || !/\n      called:\n(?:        .*\n)*        default: true\n/.test(browserTrigger)) {
+    throw new Error("a full run by hand on a branch takes the whole browser suite again; that is daily");
+  }
+  const full = readFileSync(join(root, ".github/workflows/full-checks.yml"), "utf8");
+  if (/\bcalled:/.test(full)) throw new Error("full-checks.yml must leave browser.yml's `called` at its default");
+  // The runner's Rust tests run only when it changed; its end-to-end run is never narrowed, because it runs the gateway.
+  const runnerPath = ".github/workflows/machine-runner.yml";
+  const runner = readFileSync(join(root, runnerPath), "utf8");
+  if (!jobBlock(full, "machine-runner").includes("base: ${{ needs.since.outputs.base }}") || !/\nenv:\n  CI_SCOPE_BASE: \$\{\{ inputs\.base \}\}\n/.test(runner)) {
+    throw new Error("machine-runner.yml is not scoped by the full run's base");
+  }
+  if (!jobBlock(runner, "test").includes('push-diff: "true"')) throw new Error("the runner's Rust tests run on every merge again");
+  assertScopedJob(runner, "test", runnerPath, ["apps/machine-runner/**", "packages/shared/src/machineProtocol.examples.json"]);
+  if (jobBlock(runner, "e2e").includes("ci-scope")) throw new Error("the runner's end-to-end run is narrowed, so a gateway change could skip it");
   const build = jobBlock(browser, "webkit_build");
   const shards = jobBlock(browser, "webkit_full");
   const summary = jobBlock(browser, "editor_webkit");
@@ -605,8 +624,10 @@ export function selfTest() {
   // Pinned rather than "more than zero": the reader above drops a root it
   // cannot parse, and dropping one is the direction that makes this guard
   // quietly weaker. A legitimate change to the list fails here and gets read.
-  if (guardRoots("scripts/check-worker-fetch-options.mjs").length !== 4) {
-    throw new Error("check-worker-fetch-options.mjs no longer declares the four roots read here");
+  const gateway = gatewayFolders();
+  const fetchRoots = guardRoots("scripts/check-worker-fetch-options.mjs");
+  if (gateway[0] !== "apps/mcp/src" || fetchRoots.length !== gateway.length + 3) {
+    throw new Error("check-worker-fetch-options.mjs no longer declares the roots read here");
   }
 
   /*

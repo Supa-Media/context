@@ -26,7 +26,7 @@ import { noteProperties } from "../lists/properties.js";
 import { setNoteProperty } from "../lists/setProperty.js";
 import { loadPrivacyState } from "../privacy/state.js";
 import { hasScope, SCOPE_READ, SCOPE_WRITE } from "../session.js";
-import { openNote } from "../tools/notes/setArea.js";
+import { openNote } from "../tools/notes/noteChange.js";
 import { toolWriteNote } from "../tools/notes/write.js";
 import { PROVIDERS, providerSteps, savedLogins } from "./chain.js";
 import { canChangeOf, environmentOfCard, sharedHarnessOn } from "../botRunner/sharedHarness.js";

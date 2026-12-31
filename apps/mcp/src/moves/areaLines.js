@@ -39,12 +39,56 @@ export function areaLineCandidates(keys, renames) {
 
 /** The folders an `area:` line or a `works_in` entry is followed for (`folderMovedTo`): their front note moved and kept its name. */
 export function movedAreaFolders(renames) {
-  const folders = new Set();
+  return movedAreas(renames).map((area) => area.from);
+}
+
+/** Where each moved area went: `{from, to, note}`, `note` its front note's new path. */
+export function movedAreas(renames) {
+  const areas = [];
   for (const from of renames.keys()) {
     const folder = from.slice(0, Math.max(0, from.lastIndexOf("/")));
-    if (folder !== "" && FRONT_NOTES.includes(baseName(from)) && folderMovedTo(folder, renames) !== null) folders.add(folder);
+    if (folder === "" || !FRONT_NOTES.includes(baseName(from))) continue;
+    const moved = folderMovedTo(folder, renames);
+    if (moved !== null) areas.push({ from: folder, to: moved.folder, note: moved.note });
   }
-  return [...folders];
+  return areas;
+}
+
+/** The area folders named in a note's front matter (`area:` line and `works_in` entries). */
+export function namedAreas(text) {
+  const named = new Set();
+  if (typeof text !== "string") return named;
+  const block = FRONT_MATTER.exec(text);
+  if (block === null) return named;
+  const area = AREA_LINE.exec(block[1]);
+  if (area !== null) {
+    const folder = area[3].trim().replace(/^\/+|\/+$/g, "");
+    if (folder !== "" && !/^(true|false)$/i.test(folder)) named.add(folder);
+  }
+  const key = WORKS_IN_KEY.exec(block[1]);
+  if (key !== null) {
+    const inline = key[1].trim();
+    const add = (entry) => {
+      const at = entry.indexOf(" · ");
+      const folder = (at === -1 ? entry : entry.slice(0, at)).trim().replace(/^\/+|\/+$/g, "");
+      if (folder !== "") named.add(folder);
+    };
+    if (inline.startsWith("[") && inline.endsWith("]")) {
+      for (const item of inline.slice(1, -1).split(",")) {
+        const match = /^(\s*)(["']?)(.*?)\2(\s*)$/.exec(item);
+        if (match) add(match[3]);
+      }
+    } else if (inline === "") {
+      const lines = block[1].split("\n");
+      const keyLine = block[1].slice(0, key.index).split("\n").length - 1;
+      for (let at = keyLine + 1; at < lines.length; at += 1) {
+        const item = LIST_ITEM.exec(lines[at].replace(/\r$/, ""));
+        if (item === null) break;
+        add(item[3]);
+      }
+    }
+  }
+  return named;
 }
 
 /** Where the folder `folder` went, if its front note moved with its name; otherwise null. */
@@ -101,7 +145,7 @@ function followedEntry(entry, renames, allow) {
 /**
  * `text` with a bot card's `works_in` entries pointed at where their areas went, or null when none moved (a
  * bug report, Dec 2: after a move_folder of an area, the bots' cards still named the old folder, so orient stopped
- * listing the area as theirs). The list is written as the card writes it (`tools/notes/setArea.js`): one `- ` line per
+ * listing the area as theirs). The list is written as the card writes it (`tools/notes/botSettings.js`): one `- ` line per
  * area, `"<area> · 20%"` with a cap; an inline `[a, b]` is followed too. Each entry follows its own area, the same rule
  * and the same privacy check as the `area:` line.
  *

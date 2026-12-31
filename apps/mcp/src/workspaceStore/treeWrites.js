@@ -10,9 +10,11 @@
  * itself beyond those: the gateway resolved them.
  */
 
-import { canSee, withoutOwnFolder } from "../privacy/engine.js";
+import { canSee, effectiveVisibility, withoutOwnFolder } from "../privacy/engine.js";
+import { namedForChange } from "../privacy/rowAccess.js";
 import { judgingSet } from "./accessWrite.js";
 import { judgeFor } from "./serve.js";
+import { updateMoveVis } from "./moveLog.js";
 import { noteErasedBots } from "./botStores.js";
 import { eraseThreads } from "./threadRetention.js";
 import { coverAbove, trashCovers } from "./trashCovers.js";
@@ -90,7 +92,8 @@ function trash(ctx, body) {
     now: ctx.now,
     expectedEtag: body.expectedEtag,
     plannedFiles: body.plannedFiles,
-    judge: (path) => judge.sees({ path }),
+    judge: (path) =>
+      judge.sees({ path }) && namedForChange(effectiveVisibility(path, judge.parsed.rules, judge.parsed.overrides), judge.clearance.scope, judge.clearance.names),
   });
   if (!result.ok) return refused(result);
   const { moved, folders, removed, count, to } = result;
@@ -143,6 +146,8 @@ function restore(ctx, body) {
   const set = judgingSet(ctx);
   const kept = keepRulesOfRestored(ctx, { from, to, rows }, set);
   const pinned = pinRestored(ctx, { path: to, as, lost }, set);
+  // The rules a restored thing is read by settle after its row moved: keep what they say on its log row.
+  if (result.logSeq > 0) updateMoveVis(ctx.sql, result.logSeq);
   if (ctx.rows.byPath(stamp) === null) trashCovers(ctx.sql).drop(stamp);
   // Thrown, so the move and its rules roll back together.
   const now = judgeOf(ctx, body);
@@ -157,7 +162,7 @@ function restore(ctx, body) {
   };
 }
 
-/** Rows one erase page removes: inside the mirror's 500 a change (`mirrorTree.ts` `MIRROR_TREE_MAX`), with room for the emptied folders above. */
+/** Rows one erase page removes, with room for the emptied folders above. */
 export const ERASE_PAGE = 400;
 
 /** What an erase may name: a stamp folder in the trash, or Context's old copies (all of them, or a name in them). */

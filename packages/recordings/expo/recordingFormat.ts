@@ -1,23 +1,9 @@
 import { RecordingPresets } from "expo-audio";
-import type { File } from "expo-file-system";
-import { SEGMENT_MS } from "../chunks.js";
-import type { SpooledChunk } from "../spoolShared";
 import { PCM_BIT_DEPTH, PCM_CHANNELS, PCM_SAMPLE_RATE } from "../wav";
 
 /**
- * AAC in an MPEG-4 container — `RecordingPresets.HIGH_QUALITY` writes `.m4a` on
- * iOS. `audio/mp4` is that file's real media type; it is passed through to the
- * transcriber so the service names the upload correctly rather than sniffing.
- *
- * **iOS no longer uses it.** See `PCM_RECORDING_OPTIONS`: a `.m4a` that is
- * still being written cannot be read, and reading one while it is written is
- * the whole of the fix for meetings that ended at the lock screen. It stays for
- * Android, which has no linear-PCM recorder to switch to.
- */
-export const CHUNK_MIME = "audio/mp4";
-
-/**
- * WHAT iOS RECORDS INTO NOW, AND WHY IT IS UNCOMPRESSED.
+ * WHAT iOS RECORDS INTO, AND WHY IT IS UNCOMPRESSED. Android has no linear-PCM
+ * recorder, so it keeps `.m4a`.
  *
  * `RecordingPresets.HIGH_QUALITY` writes AAC into an MPEG-4 container, which is
  * the right choice for a file somebody keeps and the wrong one for a file
@@ -117,44 +103,3 @@ export const ANDROID_RECORDING_OPTIONS = Object.freeze({
   ...RecordingPresets.HIGH_QUALITY,
   isMeteringEnabled: true,
 });
-
-/**
- * How much audio one slice may carry, as a multiple of the tick.
- *
- * A slice is sent every `SEGMENT_MS`, so one tick's worth is the normal case
- * and the headroom is for catching up: a tick that ran late, or a device that
- * flushed its buffer in a burst, leaves more than one interval of audio on
- * disk. **The file is the buffer** — bytes not taken this tick are still there
- * on the next one, which is the property the rotating recorder never had — so
- * this is a ceiling on one request rather than a limit on what survives.
- *
- * The ceiling exists because the gateway bounds a transcribe body at
- * `LIMITS.transcribeBodyChars` (1,404,096 characters of base64). Thirty seconds
- * of 16 kHz mono 16-bit is 960,000 bytes, which is 1,280,000 characters
- * encoded: inside the limit with room for the envelope around it.
- */
-export const MAX_SLICE_MS = SEGMENT_MS * 1.5;
-
-/**
- * What a send carries, which is one of two things with one difference.
- *
- * A **rotated chunk** is a file: the recorder finished it, the send reads it
- * and deletes it, and until it does `inFlightUris` keeps `releaseDevice` from
- * deleting it first. A **continuous slice** is bytes already in memory, cut out
- * of a recording that is still going and that this send does not own.
- *
- * Kept as one union rather than two send paths because the difference is
- * ownership and nothing else — the request, the retry, the reporting and the
- * backlog rule are identical — and a second copy of those is how the two
- * platforms would drift.
- */
-export type Payload =
-  | File
-  | { base64: string; mimeType: string }
-  /**
-   * A chunk already in the spool. It owns no file the device knows about — the
-   * spool does — and the send confirms it only once its words are delivered.
-   * `base64` is carried when the bytes are already in memory, so a slice that
-   * was just written is not read straight back off the disk.
-   */
-  | { spooled: SpooledChunk; base64: string | null };

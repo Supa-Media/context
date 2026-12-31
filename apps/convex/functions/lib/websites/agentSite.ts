@@ -17,7 +17,7 @@
  */
 
 import { ConvexError, v } from "convex/values";
-import { SITES_DOMAIN, parseWebsitePage, sitesDomainAddress } from "@context/shared";
+import { SITES_DOMAIN, parseWebsitePage } from "@context/shared";
 import { internal } from "../../../_generated/api";
 import type { Id } from "../../../_generated/dataModel";
 import type { ActionCtx, QueryCtx } from "../../../_generated/server";
@@ -175,9 +175,10 @@ export async function siteFactsHandler(
 }
 
 /**
- * Where visitors find the site: the app's `/@handle`, the sites domain where
- * this deployment is the one that serves it, and every custom domain that is
- * live. Built from the deployment's own origin, never guessed: one without
+ * Where visitors find the site: the app's `/@handle` first, then every custom
+ * domain that is live. `<handle>.ctxlc.site` serves the same pages and is never
+ * named here, because whatever is named here is what people are sent
+ * (docs/decisions/websites/sites-domain.md). Built from the deployment's own origin, never guessed: one without
  * `APP_ORIGIN` lists only what it can name.
  */
 export function siteAddresses(handle: string, customHostnames: string[]): string[] {
@@ -191,8 +192,6 @@ export function siteAddresses(handle: string, customHostnames: string[]): string
   }
   if (base !== null && base.protocol === "https:") {
     addresses.push(`${base.origin}/@${handle}`);
-    // `ctxlc.site` is served by production alone, the deployment at context.lc.
-    if (base.hostname === "context.lc") addresses.push(`https://${sitesDomainAddress(handle)}`);
   }
   for (const hostname of customHostnames) {
     if (!hostname.endsWith(`.${SITES_DOMAIN}`)) addresses.push(`https://${hostname}`);

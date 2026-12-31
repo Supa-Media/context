@@ -5,7 +5,7 @@ import { APPS, BOTS, CLOSED_IN_CROWD, CROWD_PATH, facePng, LEAVERS, mailNotes, M
 import { saveAll, sessionOf } from "./mail-shape-seed.mjs";
 import comments from "../../shared/src/comments.cjs";
 import { docAsks } from "../../../apps/mcp/src/workspaceStore/docAskLines.js";
-import { assigneeLine } from "../../../apps/mcp/src/projects/object/assigneeRoutes.js";
+import { assigneeLine } from "../../../apps/mcp/src/projects/objectRules.js";
 import { linesOf, rowsOf } from "../../../apps/mcp/src/workspaceStore/mailRows/shapes.js";
 
 const now = Date.UTC(2026, 11, 23, 1);

@@ -238,7 +238,7 @@ export function workspaceMembers(sql, { rowGrants = null } = {}) {
  *
  * @returns {{scope: "private"|"team", tokens: Set<string>}|null}
  */
-export function judgedReader(members, { userId, scope, groups, seatRun = false }) {
+export function judgedReader(members, { userId, scope, groups, seatRun = false, asPerson = false }) {
   const member = members.member(userId);
   if (member === null) return null;
   // A seat run (SUPA-254, Torvalds's review of #1796): Tex answering an ask to the person's assistant seat reads as a
@@ -248,5 +248,7 @@ export function judgedReader(members, { userId, scope, groups, seatRun = false }
   const own = members.groupTokens();
   const tokens = new Set((Array.isArray(groups) ? groups : []).filter((token) => typeof token === "string" && !own.has(token)));
   for (const group of member.groups) tokens.add(`@${group}`);
+  // A live socket that reads as the person: what the rows give them now, also what they were given since it opened.
+  if (asPerson === true) for (const name of members.rowGrants?.held?.(member)?.names ?? []) tokens.add(name);
   return { scope: member.role === "owner" && scope === "private" ? "private" : "team", tokens: members.rowGrants?.names(member, tokens) ?? tokens };
 }

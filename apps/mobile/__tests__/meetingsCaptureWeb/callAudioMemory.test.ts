@@ -7,17 +7,18 @@ import {
   STOP_ASKING_AFTER,
   askForCallAudioAgain,
   readCallAudioMemory,
-} from "../../features/meetings/capture/callAudioMemory";
-import { onRecorderSplit, type SplitLevel } from "../../features/meetings/capture/level";
+} from "../../features/recordings/callAudioMemory";
+import { onRecorderSplit, type SplitLevel } from "../../features/recordings/level";
 import {
   advance,
   harness,
   installAudioContext,
   installSharing,
   recordedStream,
-  resetWebBrowser,
-  teardownWebBrowser,
+  resetSignedInBrowser,
+  teardownSignedInBrowser,
   webState,
+  TEST_MEETING_ID,
 } from "./fixtures";
 
 /**
@@ -27,17 +28,17 @@ import {
  */
 
 beforeEach(() => {
-  resetWebBrowser();
+  resetSignedInBrowser();
 });
 
 afterEach(() => {
-  teardownWebBrowser();
+  teardownSignedInBrowser();
 });
 
 async function meeting(options: { systemAudio?: boolean } = {}) {
-  const run = harness({ systemAudio: true });
+  const run = await harness({ systemAudio: true });
   await run.recorder.start(
-    options.systemAudio === undefined ? undefined : { sessionId: "m", systemAudio: options.systemAudio },
+    options.systemAudio === undefined ? undefined : { sessionId: TEST_MEETING_ID, systemAudio: options.systemAudio },
   );
   return run;
 }
@@ -142,7 +143,7 @@ describe("the call is measured apart from the room", () => {
     webState.analyserAmplitude = 0.5;
     const seen: (SplitLevel | null)[] = [];
     const off = onRecorderSplit((level) => seen.push(level));
-    const run = harness();
+    const run = await harness();
     await run.recorder.start();
     await advance(300);
     off();

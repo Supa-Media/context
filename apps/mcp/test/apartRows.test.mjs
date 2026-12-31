@@ -481,7 +481,7 @@ test("what a record alone closes is left out of what a change is decided by", as
   await o.rename("areas/s2/a.md", "areas/s1/a.md", NOW + 1);
   const actor = { role: "owner", userId: "u1" };
   await o.write("ws.write.access", { path: "areas/s1/b.md", kind: "file", base: "private", tier: "private", actor }, NOW + 2);
-  await o.write("ws.write.noteVisibility", { path: "areas/s1/c.md", visibility: "private", actor }, NOW + 3);
+  await o.write("ws.write.sharing", { path: "areas/s1/c.md", kind: "file", visibility: "private", actor }, NOW + 3);
   const own = new Map(o.store.access.set().rows.map((each) => [each.token, each.base]));
   assert.deepEqual(ids.slice(0, 3).map((id) => own.get(id)), ["private", "private", "private"]);
   const adopt = { workspaceId: WS, path: "areas/s1/d.md", noteId: ids[3], key: `notes/${ids[3]}.md`, etag: "e", size: 1, at: NOW + 4, tier: "private" };

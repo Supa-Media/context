@@ -2,18 +2,19 @@
  * A shared workspace with folders open to the whole team, to named people and to owners alone, on the memory bucket
  * with a real workspace object beside it. Every value is fake.
  *
- * `openers` answers who can open a path, from the control plane's rows and from the workspace object, and fails where the
- * two disagree.
+ * `openers` answers who can open a path, from the app's own ask and from the workspace object, and fails where the two
+ * disagree.
  */
 
+import { moveRows } from "./rowEdits.helpers";
 import { vi } from "vitest";
-import { api, internal } from "../_generated/api";
+import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { serveWorkspaceStore } from "../../mcp/src/workspaceStore/serve.js";
-import { visibleGrantedPaths } from "../functions/lib/grants/outsider";
 import { addMember, asUser, copyTree, createUser, drainScheduled, seedStorageBinding, TEST_GATEWAY_SECRET } from "./fixtures.helpers";
 import { memoryS3 } from "./storeStub.helpers";
-import { drain, noteIdAt, setHome, world } from "./workspaceObjectWorld.helpers";
+import { atHome, drain, noteIdAt, setHome, world } from "./workspaceObjectWorld.helpers";
+import { setList } from "./rowAccess.helpers";
 
 const GATEWAY = "https://gateway.example.invalid";
 const BUCKET = "shared-folders";
@@ -67,7 +68,7 @@ export async function sharedFolders(extra: Record<string, string> = {}) {
 
   /** `names` may edit there, and `viewers` only view. */
   const share = async (path: string, base: "private" | "team", names: Person[] = [], viewers: Person[] = []) => {
-    const answer = await asUser(w.t, w.owner).mutation(api.functions.nodesAccess.setGrantees, {
+    const answer = await setList(w.t, {
       workspaceId: w.workspaceId,
       path,
       base,
@@ -98,6 +99,7 @@ export async function sharedFolders(extra: Record<string, string> = {}) {
   const settle = async () => {
     await drainScheduled(w.t);
     await drain(w.t, w.workspaceId);
+    atHome(w);
     await drainScheduled(w.t);
   };
 
@@ -131,8 +133,6 @@ export async function sharedFolders(extra: Record<string, string> = {}) {
       });
       if (seen.kind === "visiblePaths" && seen.paths.includes(path)) out.push(who);
     }
-    const outside = await w.t.run(async (ctx) => await visibleGrantedPaths(ctx, { userId: people.guest, workspaceId: w.workspaceId, paths: [path] }));
-    if (outside.includes(path)) out.push("guest");
     return out;
   };
   const inObject = async (path: string): Promise<Person[]> => {
@@ -153,24 +153,15 @@ export async function sharedFolders(extra: Record<string, string> = {}) {
   /** Who can open `path`, as both answer it. */
   const openers = async (path: string): Promise<Person[]> => {
     const [rows, object] = [await inConvex(path), await inObject(path)];
-    if (rows.join() !== object.join()) throw new Error(`${path}: the rows say ${rows.join()}, the object says ${object.join()}`);
-    return rows;
+    // The guest is no member, and only the object says what an outsider opens.
+    if (rows.join() !== object.filter((who) => who !== "guest").join()) throw new Error(`${path}: the rows say ${rows.join()}, the object says ${object.join()}`);
+    return object;
   };
   const as = (who: Person) => asUser(w.t, people[who]);
-  const copy = async (who: Person, from: string, to: string) => {
-    const answer = await as(who).action(api.functions.files.copyEntry, { workspaceId: w.workspaceId, from, to });
+  /** The rows as an owner's move leaves them. */
+  const moved = async (from: string, to: string) => {
+    await moveRows(w.t, w.workspaceId, from, to);
     await settle();
-    return answer;
-  };
-  const duplicate = async (who: Person, path: string) => {
-    const answer = await as(who).action(api.functions.files.duplicateEntry, { workspaceId: w.workspaceId, path });
-    await settle();
-    return answer;
-  };
-  const move = async (who: Person, from: string, to: string) => {
-    const answer = await as(who).action(api.functions.files.moveEntry, { workspaceId: w.workspaceId, from, to });
-    await settle();
-    return answer;
   };
   /** The live files under `folder`, sorted. */
   const filesUnder = async (folder: string): Promise<string[]> =>
@@ -180,5 +171,5 @@ export async function sharedFolders(extra: Record<string, string> = {}) {
     });
 
   await settle();
-  return { ...w, backend, people, share, settle, as, openers, copy, duplicate, move, filesUnder };
+  return { ...w, backend, people, share, settle, as, openers, moved, filesUnder };
 }

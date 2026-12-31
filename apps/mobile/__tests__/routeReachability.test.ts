@@ -421,10 +421,9 @@ describe("every route is reachable, or says why not", () => {
 
         // A layout wires screens together and draws none of them. A claim whose
         // control is one is a claim about plumbing, and plumbing is exactly
-        // what survived that change.
-        expect(
-          `${where}: control drawn in ${point.control.file.split("/")[0]}`,
-        ).toBe(`${where}: control drawn in features`);
+        // what survived that change. An app's own screens draw theirs in its package.
+        const drawnIn = /^\.\.\/\.\.\/packages\/[a-z-]+\/screens\//.test(point.control.file) ? "features" : point.control.file.split("/")[0];
+        expect(`${where}: control drawn in ${drawnIn}`).toBe(`${where}: control drawn in features`);
         const source = sourceOf(point.control.file);
         const pressable = PRESSABLE.some((needle) => source.includes(needle));
         expect(`${where}: pressable ${pressable}`).toBe(

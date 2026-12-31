@@ -467,9 +467,12 @@ async function openSessionStore(session, env, controlPlane) {
     writable: false,
     configurable: true,
   });
+  // Who a name or an account is, asked of the control plane for the app's share list (`live/noteVisibilityRoute.js`).
+  const resolveHandles = typeof controlAuthority?.resolveHandles === "function" ? controlAuthority.resolveHandles.bind(controlAuthority) : null;
+  Object.defineProperty(store, "resolveHandles", { value: resolveHandles, enumerable: false, writable: false, configurable: true });
   // Comments for the reader, a mention check, Subscribe and Mute, kept in its object (`store/objectComments.js`).
   Object.defineProperty(store, "objectComments", {
-    value: objectFirstComments(objectReading, { resolveHandles: typeof controlAuthority?.resolveHandles === "function" ? controlAuthority.resolveHandles.bind(controlAuthority) : null }),
+    value: objectFirstComments(objectReading, { resolveHandles }),
     enumerable: false,
     writable: false,
     configurable: true,
@@ -576,31 +579,9 @@ async function openSessionStore(session, env, controlPlane) {
   });
 
   /**
-   * Move a folder or a note through the control plane as rows (`tools/moves/queuedFolder.js`): the
-   * tree draws it at once, and the rows are the truth. Bound to this request's own session.
-   */
-  Object.defineProperty(store, "startQueuedMove", {
-    value: async (from, to, expectedEtag) =>
-      await controlPlane.startQueuedMove(session.accessToken, session.workspaceId, from, to, expectedEtag),
-    enumerable: false,
-    writable: false,
-    configurable: true,
-  });
-  /**
-   * Ask the control plane to make several note moves in a keyed workspace,
-   * whole or not at all (`tools/moves/queuedFolder.js`). Bound to this
-   * request's own session, as `startQueuedMove` is.
-   */
-  Object.defineProperty(store, "startMoveBatch", {
-    value: async (moves) => await controlPlane.startMoveBatch(session.accessToken, session.workspaceId, moves),
-    enumerable: false,
-    writable: false,
-    configurable: true,
-  });
-  /**
    * Move a note into another workspace through the control plane's engine
    * (`tools/moves/acrossKeyed.js`), from this request's workspace. Bound to
-   * this request's own session, as `startQueuedMove` is.
+   * this request's own session.
    */
   Object.defineProperty(store, "moveAcross", {
     value: async (destinationWorkspaceId, from, to) =>

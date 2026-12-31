@@ -9,7 +9,6 @@
 
 import { seedTreeRows } from "../fixtures.helpers";
 import type { convexTest } from "convex-test";
-import { internal } from "../../_generated/api";
 import type { Id } from "../../_generated/dataModel";
 import { setupTest } from "../fixtures.helpers";
 import { registerClient, seedConnectedClient, token } from "../controlPlane/fixtures.helpers";

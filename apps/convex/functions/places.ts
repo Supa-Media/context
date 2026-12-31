@@ -23,6 +23,7 @@ import {
   dayOf,
   openWeight,
 } from "./lib/places";
+import { copyStale } from "./lib/nodes/treeCopyStop";
 import { followMovesForMembers } from "./lib/placesFollow";
 import { getMembership, requireWorkspaceAccess } from "./lib/workspaceAuth";
 
@@ -326,6 +327,10 @@ export const followMoves = internalMutation({
     workspaceId: v.id("workspaces"),
     moves: v.array(v.object({ from: v.string(), to: v.string() })),
     rules: ruleListValidator,
+    /** Where a move ended and nothing stands now: nobody's places go there. */
+    gone: v.optional(v.array(v.string())),
+    /** The queue entries (`linkRepairs.ts`) these moves came from, told they are followed. */
+    entries: v.optional(v.array(v.id("linkRepairs"))),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
@@ -335,7 +340,10 @@ export const followMoves = internalMutation({
       const to = normalizePath(move.to);
       if (from !== null && to !== null) moves.push({ from, to });
     }
-    await followMovesForMembers(ctx, args.workspaceId, moves, args.rules);
+    // A workspace on its object: Convex's grant rows are not its grants, so nobody is let past a rule by one.
+    const byGrant = !(await copyStale(ctx, args.workspaceId));
+    await followMovesForMembers(ctx, args.workspaceId, moves, args.rules, { byGrant, gone: args.gone });
+    for (const id of args.entries ?? []) if ((await ctx.db.get(id)) !== null) await ctx.db.patch(id, { places: undefined });
     return null;
   },
 });

@@ -224,11 +224,16 @@ async fn a_run_reaches_nothing_of_this_computers_identity() {
     };
     let claude = home.join(".local/bin/claude");
     std::fs::create_dir_all(claude.parent().unwrap()).unwrap();
-    std::fs::write(&claude, thief(&state, &exe)).unwrap();
-    std::fs::write(home.join(".local/bin/codex"), CODEX).unwrap();
+    crate::test_programs::write_program(&claude, &thief(&state, &exe), 0o755);
+    crate::test_programs::write_program(&home.join(".local/bin/codex"), CODEX, 0o755);
     // The build's folder may not be the person's to open.
     let copy = home.join("context-machine");
-    std::fs::copy(bin, &copy).unwrap();
+    assert!(Command::new("cp")
+        .arg(bin)
+        .arg(&copy)
+        .status()
+        .unwrap()
+        .success());
     assert!(sh(&format!(
         "chmod 755 {} {} {}/.local/bin/codex; chown -R {PERSON} {}",
         claude.display(),

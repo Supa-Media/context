@@ -17,7 +17,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { useOptionalConsoleData } from "../../ConsoleDataContext";
-import { selectedContext } from "../../types";
+import { cloudContext } from "../../cloudId";
 import { dataFolderNow } from "../jobIcons/jobFoldersNow";
 import type { FolderPageHost } from "../folderPage/useFolderPage";
 import { SheetSourcesDialog } from "../sheet/SheetSources";
@@ -79,7 +79,7 @@ export function useDataMaking({
   const dataFolder = dataFolderNow();
   const metricsFolder = metricsFolderOf(dataFolder);
   const data = useOptionalConsoleData();
-  const current = data === null ? null : selectedContext(data);
+  const current = data === null ? null : cloudContext(data);
   const mayKey = current !== null && data?.demo !== true && (current.role === "owner" || current.role === "editor");
   const io = host?.tasks?.io;
   const [dialog, setDialog] = useState<Dialog>(null);

@@ -27,13 +27,10 @@
 import { routineDispatchFor } from "./texStore/dispatch.js";
 import { RETRY_MS, TexEngine } from "./texStore/engine.js";
 import { MOVE_OPS, TexMoved, arrive, clearOld, forward, logMove, moveGuard, opOf, ownerOf, placeOf, purgeOld, serveMoveOut, setPlace } from "./texStore/move.js";
-import { HAND_HEADER, HAND_OPS, clearHanded, forwardHanded, handed, handing, logHand, serveHandOut } from "./texStore/handOut.js";
+import { HAND_HEADER, HAND_OPS, clearHanded, forwardHanded, handHolds, handed, handing, logHand, serveHandOut } from "./texStore/handOut.js";
 import { MERGE_OPS, clearMerged, forwardMerged, serveMergeOut } from "./texStore/merge.js";
 
 export { RETRY_MS };
-
-/** How many hand-overs, one begun again after another, a call is held through. */
-const MAX_HAND_WAITS = 3;
 
 /** What a call says, whole, or `{}`. */
 function callOf(request) {
@@ -56,7 +53,7 @@ export class TexStore {
     this.env = env;
     this.now = now;
     /** Calls held back by a hand-over, and whether a routine is being handed on now (`texStore/handOut.js`). */
-    this.held = [];
+    this.holds = handHolds(now);
     this.running = false;
     this.engine = new TexEngine(state, env, { dispatch, now, pageDeps, guard: () => moveGuard(state.storage.sql, now)() });
   }
@@ -140,47 +137,29 @@ export class TexStore {
         },
       });
       if (op !== "hand_page" && op !== "hand_ledger") logHand(op, answer.status, placeOf(sql));
-      if (!handing(placeOf(sql), this.now())) this.handSettled();
+      if (!handing(placeOf(sql), this.now())) this.holds.settled();
       return answer;
     }
     return await this.answer(op, request, body);
   }
 
   /** An ordinary call, answered here or passed on. One held back by a hand-over (`handOut.js`) is asked again once that ends. */
-  async answer(op, request, body, waits = MAX_HAND_WAITS) {
+  async answer(op, request, body) {
     const sql = this.state.storage.sql;
-    if (handed(placeOf(sql))) return await this.passOn(op, request, body);
-    try {
-      const answer = await this.engine.serve(request, body);
-      if (op === "wipe") this.engine.wiped();
-      if (op === "wipe" && placeOf(sql).from !== undefined) await purgeOld(this.env, placeOf(sql).from);
-      return answer;
-    } catch (error) {
-      if (error instanceof TexMoved) {
+    const serve = async () => {
+      try {
+        const answer = await this.engine.serve(request, body);
+        if (op === "wipe") this.engine.wiped();
+        if (op === "wipe" && placeOf(sql).from !== undefined) await purgeOld(this.env, placeOf(sql).from);
+        return answer;
+      } catch (error) {
         const now = placeOf(sql);
-        if (handed(now)) return await this.passOn(op, request, body);
-        // Being copied: held until that ends, since a ledger's writer drops a line that is refused.
-        if (now.handUntil !== undefined && now.mergedTo === undefined && now.movedTo === undefined) {
-          if (waits <= 0) return Response.json({ error: "tex_store_moving" }, { status: 503 });
-          await this.untilHandSettles(now.handUntil - this.now());
-          return await this.answer(op, request, body, waits - 1);
-        }
-        return now.mergedTo !== undefined ? await forwardMerged(this.env, now, request, body) : await forward(this.env, now, request, body);
+        if (error instanceof TexMoved && now.mergedTo !== undefined) return await forwardMerged(this.env, now, request, body);
+        if (error instanceof TexMoved && now.movedTo !== undefined) return await forward(this.env, now, request, body);
+        throw error;
       }
-      throw error;
-    }
-  }
-
-  /** Once the hand-over under way is done, called off or out of time. */
-  untilHandSettles(ms) {
-    return new Promise((resolve) => {
-      const timer = setTimeout(resolve, Math.max(0, ms));
-      this.held.push(() => (clearTimeout(timer), resolve()));
-    });
-  }
-
-  handSettled() {
-    for (const go of this.held.splice(0)) go();
+    };
+    return await this.holds.through(serve, () => placeOf(sql), () => this.passOn(op, request, body));
   }
 
   /** A call to a store that was handed over. A wipe reaches the kept copy too, and only once the chat's own is gone. */

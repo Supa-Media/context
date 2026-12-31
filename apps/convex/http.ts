@@ -69,15 +69,12 @@ import { auth } from "./auth";
 import { api, internal } from "./_generated/api";
 import { httpAction } from "./_generated/server";
 import type { ActionCtx } from "./_generated/server";
-import { hashToken } from "./functions/lib/crypto";
 import { logIngest } from "./functions/lib/ingestLog";
 import { DEV_SIGN_IN_PATH, devSignInCodeHandler, devSignInRoute } from "./functions/lib/devSignInRoute";
 import { withOneSignInRoutes } from "./functions/lib/oneSignIn/routes";
 import {
   badRequest,
-  json,
-  randomOpaqueToken,
-  MAX_PRIVACY_REQUEST_BYTES,
+  json, MAX_PRIVACY_REQUEST_BYTES,
   readJsonBody,
   requestIsFromEmailWorker,
   requestIsFromGateway,
@@ -103,8 +100,6 @@ import { gatewayTreeManifestHandler } from "./functions/lib/nodes/gatewayManifes
 import { gatewayTreeFactsHandler } from "./functions/lib/nodes/gatewayFacts";
 import { gatewayNoteIdsAdoptHandler, gatewayNoteIdsLookupHandler, gatewayNoteIdsRemovedHandler, gatewayNoteIdsResolveHandler, gatewayNoteIdsWroteHandler } from "./functions/lib/noteIds/http";
 import { ingestNoteIdsAdoptHandler, ingestNoteIdsLookupHandler, ingestNoteIdsWroteHandler } from "./functions/lib/noteIds/ingestHttp";
-import { servedNoteCount } from "./functions/lib/nodes/servedCount";
-import * as moveRoutes from "./functions/lib/gatewayRoutes/moves";
 import { gatewayMoveAcrossHandler } from "./functions/lib/gatewayRoutes/moveAcross";
 import * as jobs from "./functions/lib/gatewayRoutes/jobs";
 import * as oauth from "./functions/lib/gatewayRoutes/oauth";
@@ -127,14 +122,12 @@ import * as feedback from "./functions/lib/gatewayRoutes/feedback";
 import * as flagConnections from "./functions/lib/gatewayRoutes/flagConnections";
 import * as texReview from "./functions/lib/gatewayRoutes/texReview";
 import * as agentTexts from "./functions/lib/gatewayRoutes/agentTexts";
-import * as agentTextMoves from "./functions/lib/gatewayRoutes/agentTextMoves";
 import * as agentTextGroups from "./functions/lib/gatewayRoutes/agentTextGroups";
 import * as textDecideMeter from "./functions/lib/gatewayRoutes/textDecideMeter";
 import * as textEngagement from "./functions/lib/gatewayRoutes/textEngagement";
 import * as texStyleRoutes from "./functions/lib/gatewayRoutes/texStyle";
 import * as texReviewSharing from "./functions/lib/gatewayRoutes/texReviewSharing";
 import { LAB_WHO_ROUTES, STAGING_LAB_ROUTES } from "./functions/lib/gatewayRoutes/labWho";
-import { retiredLinesExportHandler } from "./functions/lib/gatewayRoutes/retiredLines";
 import * as noteCard from "./functions/lib/gatewayRoutes/noteCard";
 import * as builtinModel from "./functions/lib/gatewayRoutes/builtinModel";
 import * as meetingSummary from "./functions/lib/gatewayRoutes/meetingSummary";
@@ -162,7 +155,6 @@ import { sheetRowsHandler, sheetSourceRoute } from "./functions/lib/sheetSourceR
 import { TEX_MACHINE_GATEWAY_ROUTES } from "./functions/lib/gatewayRoutes/texMachines";
 import { BOT_HELPER_GATEWAY_ROUTES } from "./functions/lib/gatewayRoutes/botHelpers";
 import { TEX_ONBOARDING_GATEWAY_ROUTES } from "./functions/lib/gatewayRoutes/texOnboarding";
-import { ingestEncryptionSiblings } from "./functions/lib/managedEncryptionFns/storeOption";
 import { addAuthHttpRoutes, withSecurityHeaders } from "./functions/lib/httpSecurityHeaders";
 
 const http = httpRouter();
@@ -360,7 +352,6 @@ export const gatewayActivity = gatewayRoute(signals.gatewayActivityHandler);
 export const gatewayMoves = gatewayRoute(signals.gatewayMovesHandler);
 
 /* 2b-quinquies. POST /gateway/moves/start — an AI client's folder move, queued */
-export const gatewayMoveStart = gatewayRoute(moveRoutes.gatewayMoveStartHandler);
 
 /* -------------------------------------------------------------------------- */
 /* 2b-tree. POST /gateway/tree — a context's file tree changed               */
@@ -747,8 +738,6 @@ http.route({ path: "/gateway/tool-failures", method: "POST", handler: gatewayRou
 http.route({ path: "/gateway/search-index/progress", method: "POST", handler: gatewaySearchIndexProgress });
 http.route({ path: "/gateway/activity", method: "POST", handler: gatewayActivity });
 http.route({ path: "/gateway/moves", method: "POST", handler: gatewayMoves });
-http.route({ path: "/gateway/moves/start", method: "POST", handler: gatewayMoveStart });
-http.route({ path: "/gateway/moves/batch", method: "POST", handler: gatewayRoute(moveRoutes.gatewayMoveBatchHandler) });
 http.route({ path: "/gateway/moves/across", method: "POST", handler: gatewayRoute(gatewayMoveAcrossHandler) });
 http.route({ path: "/gateway/tree", method: "POST", handler: gatewayTree });
 http.route({ path: "/gateway/tree/touch", method: "POST", handler: gatewayTreeTouch });
@@ -902,7 +891,7 @@ http.route({ path: "/gateway/workspaces/invitations", method: "POST", handler: g
 http.route({ path: "/gateway/workspaces/members", method: "POST", handler: gatewayRoute(workspaceRoutes.gatewayWorkspacesMembersHandler) }); // an owner's members, through an agent (`functions/gatewayMembers.ts`)
 http.route({ path: "/gateway/access/profiles", method: "POST", handler: gatewayRoute(workspaceRoutes.gatewayAccessProfilesHandler) }); // names for a workspace object's members (`functions/accessProfiles.ts`)
 http.route({ path: "/gateway/access/mirror", method: "POST", handler: gatewayRoute(workspaceRoutes.gatewayAccessMirrorHandler) }); // Convex written behind an object's access write (`functions/accessMirror.ts`)
-http.route({ path: "/gateway/rows/mirror", method: "POST", handler: gatewayRoute(workspaceRoutes.gatewayRowsMirrorHandler) }); // Convex written behind an object's note writes (`functions/objectRowsMirror.ts`)
+http.route({ path: "/gateway/rows/mirror", method: "POST", handler: gatewayRoute(workspaceRoutes.gatewayRowsMirrorHandler) }); // what the control plane keeps of an object's own changes (`functions/objectRowsMirror.ts`)
 export const gatewayDreamsStart = gatewayRoute(dreams.gatewayDreamsStartHandler); // Tex's dream now, for the owner's own agent (`lib/dreamNow.ts`)
 http.route({ path: "/gateway/dreams/start", method: "POST", handler: gatewayDreamsStart });
 for (const [path, handler] of texStyleRoutes.TEX_ROUTES) http.route({ path, method: "POST", handler: gatewayRoute(handler) }); // the agent's chat commands on its own grant, and the Tex page's two calls on the console's (`texCommands.ts`, `texPage.ts`)
@@ -957,23 +946,17 @@ http.route({ path: "/agent-texts/decide/usage", method: "POST", handler: agentWo
 /* A group chat's own short sign-in, its home alone, for the judge in Tex's Worker (`lib/textGroupHomeSession.ts`). */
 http.route({ path: "/agent-texts/group/home-session", method: "POST", handler: agentWorkerRoute(agentTextGroups.agentTextsGroupHomeSessionHandler, null, { simulatedGroupHome: true }) });
 http.route({ path: "/agent-texts/group/engagement", method: "POST", handler: agentWorkerRoute(textEngagement.agentTextsGroupEngagementHandler) });
-http.route({ path: "/agent-texts/style", method: "POST", handler: agentWorkerRoute(texStyleRoutes.agentTextsStyleHandler, "phone") });
 for (const [path, handler] of texStyleRoutes.AGENT_GROUP_ROUTES) http.route({ path, method: "POST", handler: agentWorkerRoute(handler) }); // a group's style, and its name for its home (`textGroupNames.ts`)
 /* Facts for a texted yes to sharing with the devs, which Tex keeps (`functions/texReviews.ts` `textsSharingFacts`). */
 http.route({ path: "/agent-texts/review-sharing", method: "POST", handler: agentWorkerRoute(texReviewSharing.agentTextsReviewSharingHandler, "phone") });
 /* The Lab in Tex's Worker asks who its caller is, their Tex page and the chats shared with developers (`labWho.ts`). */
 for (const [path, handler] of LAB_WHO_ROUTES) http.route({ path, method: "POST", handler: agentWorkerRoute(handler, STAGING_LAB_ROUTES.has(path) ? "accessToken" : null) });
-http.route({ path: "/agent-texts/lab-export", method: "POST", handler: agentWorkerRoute(retiredLinesExportHandler) }); // retired old-line rows, phones hashed (`retiredLines.ts`)
 export const agentTextsSetup = agentWorkerRoute(agentTexts.agentTextsSetupHandler); // never staging Tex's: it set fictional numbers up on production (Dev, 2026-12-07; docs/decisions/app-and-console/test-users.md)
 http.route({ path: "/agent-texts/setup", method: "POST", handler: agentTextsSetup });
 http.route({ path: "/agent-texts/ready", method: "POST", handler: agentWorkerRoute(agentTexts.agentTextsReadyHandler, "phone") });
 http.route({ path: "/agent-texts/gmail", method: "POST", handler: agentWorkerRoute(agentTexts.agentTextsGmailHandler, "phone") });
 for (const [path, handler] of vault.AGENT_CARRY_ON_ROUTES) http.route({ path, method: "POST", handler: agentWorkerRoute(handler) }); // a login saved, a browser handed back
 http.route({ path: "/agent-texts/phones", method: "POST", handler: agentWorkerRoute(agentTexts.agentTextsPhonesHandler) });
-http.route({ path: "/agent-texts/old-line", method: "POST", handler: agentWorkerRoute(agentTexts.agentTextsOldLineHandler) });
-// Staff moving chats to the new number one at a time (`functions/texChatMoves.ts`).
-http.route({ path: "/agent-texts/moves", method: "POST", handler: agentWorkerRoute(agentTextMoves.agentTextsMovesHandler) });
-http.route({ path: "/agent-texts/move-report", method: "POST", handler: agentWorkerRoute(agentTextMoves.agentTextsMoveReportHandler) });
 // The picture Tex texts beside a note's link (Tex's `worker/noteCards.ts`).
 http.route({ path: "/agent-texts/note-card", method: "POST", handler: agentWorkerRoute(noteCard.agentTextsNoteCardHandler) });
 

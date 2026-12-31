@@ -143,13 +143,6 @@ export const contextPluginsValidator = v.object({
   settingsError: v.union(v.string(), v.null()),
 });
 
-/** What `contextAppKeep` found, for one workspace, and whether its object was told (`apps/mcp/src/apps/keepOn.js`). */
-export const contextAppKeptValidator = v.object({
-  kind: v.literal("contextAppKept"),
-  outcome: v.union(v.literal("chosen"), v.literal("unreadable"), v.literal("unused"), v.literal("used"), v.literal("unanswered")),
-  told: v.boolean(),
-});
-
 export const pluginManagedValidator = v.object({
   kind: v.literal("pluginManaged"),
   pluginId: v.string(),

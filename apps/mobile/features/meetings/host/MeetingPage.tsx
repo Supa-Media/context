@@ -1,0 +1,87 @@
+import { useCallback, useRef, type ComponentProps } from "react";
+import { StyleSheet, View } from "react-native";
+import { useRouter } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+import { SAFE_AREA_MARK } from "../../app/Screen";
+import { Breadcrumb } from "../../console/files/Breadcrumb";
+import { noteHref } from "../../console/nav";
+import { PhoneKey } from "../../console/phoneShell/PhoneKeys";
+import { useKeyboardUp } from "../../console/phoneShell/useKeyboardUp";
+import { meetingScreens } from "../../console/plugins/bundledScreens";
+import { writeClipboard } from "../../design/clipboard";
+import { useKeyboardRoom } from "../../design/keyboardRoom";
+import { dismissKeyboard } from "../../design/keyboardSticky";
+import { useThemedStyles, type Colors } from "../../design/theme";
+import { meetings } from "../controller";
+import { INBOX_FOLDER } from "../destination";
+import { meetingsApp } from "../meetingsApp";
+import { renderMeetingNote } from "../note";
+import type { MeetingPage as Today } from "../page/MeetingPage";
+import { handPlaceTo } from "../page/keepsPlace";
+import { MEETINGS_RECORD_ROUTE } from "../route";
+import { computerBrowser, hearSound, hearWords, openMacApp } from "../screensHost";
+import { useShowsMeeting } from "../shownMeeting";
+import { useMeetingsAnswer } from "./useMeetingsAnswer";
+
+const NOWHERE = () => {};
+
+/** Context's part of a meeting's page: its place on the screen, the way back or the path over it, and the keyboard's room. */
+export function MeetingPage({ meetingId, wide = false, onBack, onNote, onFolder }: ComponentProps<typeof Today>) {
+  const { MeetingPage: Page } = meetingScreens();
+  const styles = useThemedStyles(makeStyles);
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const root = useRef<View | null>(null);
+  const room = useKeyboardRoom(root);
+  const typing = useKeyboardUp() || room > 0;
+  const meeting = useMeetingsAnswer((state) => state.meeting(meetingId));
+  const loading = useMeetingsAnswer((state) => state.device().status === "loading");
+  // Until its recorder has stopped, so the recording pill waits for that too.
+  const live = useMeetingsAnswer((state) => state.live()?.id === meetingId);
+  useShowsMeeting(live);
+
+  const { workspace = null, folder = INBOX_FOLDER } = meeting?.destination ?? {};
+  const path = meeting?.notePath ?? `${folder}/meeting.md`;
+  const leading = wide ? (
+    <View style={styles.path}>
+      <Breadcrumb path={path} quiet onSelectFolder={(at) => onFolder?.(at, workspace)} history={{ canBack: true, canForward: false, onBack, onForward: NOWHERE }} />
+    </View>
+  ) : (
+    <PhoneKey icon="chevronLeft" label="Back" onPress={onBack} testID="meeting-back" />
+  );
+  const copy = useCallback(async (id: string) => {
+    const record = meetings.getSnapshot().records.find((each) => each.session.id === id);
+    return record !== undefined && (await writeClipboard(renderMeetingNote(record.session)));
+  }, []);
+
+  return (
+    <View ref={root} {...(wide ? {} : SAFE_AREA_MARK)} style={[styles.page, { paddingBottom: Math.max(room, wide ? 0 : insets.bottom) }, !wide && { paddingTop: insets.top }]} testID={live ? "live-meeting" : meeting === null && loading ? "meeting-loading" : "meeting-note"}>
+      <Page
+        app={meetingsApp}
+        id={meetingId}
+        wide={wide}
+        leading={leading}
+        typing={typing}
+        onDoneTyping={dismissKeyboard}
+        hear={hearSound}
+        hearWords={hearWords}
+        browser={computerBrowser()}
+        onMacApp={openMacApp}
+        onNote={(note: { workspace: string; path: string }) => {
+          handPlaceTo(note.path, root);
+          onNote(noteHref(note.workspace, note.path), note.path, note.workspace);
+        }}
+        onGone={onBack}
+        onRecordAgain={() => router.push(MEETINGS_RECORD_ROUTE)}
+        onCopy={copy}
+      />
+    </View>
+  );
+}
+
+const makeStyles = (colors: Colors) =>
+  StyleSheet.create({
+    page: { flex: 1, minHeight: 0, backgroundColor: colors.noteSheet },
+    path: { flex: 1, minWidth: 0 },
+  });

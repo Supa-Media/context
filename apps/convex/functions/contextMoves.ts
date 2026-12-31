@@ -357,8 +357,8 @@ export const reopenMove = internalMutation({
       throw workspaceNotFound();
     }
     if (row.status !== "failed") return false;
-    // A guest chat's move into its home is the system's alone to resume (`lib/contextMoveChatHome.ts`): a person's
-    // roles never stand in for the chat, and the answer is the one a move that is not theirs gives.
+    // An old chat's move into its home was the system's alone: a person's roles never stand in for the chat, and the
+    // answer is the one a move that is not theirs gives.
     if (row.chatHome !== undefined) throw workspaceNotFound();
     await authorizeMove(ctx, {
       sourceWorkspaceId: row.sourceWorkspaceId,
@@ -569,17 +569,11 @@ export const advanceContextMove = internalAction({
       the commonest case there is, one person moving something between two
       contexts they own, with `not found` about their own folder.
     */
+    // A chat's move into its own home, from when those existed: nothing opens one now, and no person's role stands in.
+    if (row.chatHome !== undefined) return await stop("failed", ACCESS_GONE);
     let source: { scope: "private" | "team"; grantedNames: string[] };
     let destination: { scope: "private" | "team"; grantedNames: string[] };
-    if (row.chatHome !== undefined) {
-      // A guest chat's folder into its own home: no person's role stands in, the chat's row decides, every pass.
-      const held = await ctx.runQuery(internal.functions.texGuestRetire.chatHomeAccess, { moveId: args.moveId });
-      if (held === null) {
-        return await stop("failed", "This move stopped because it is no longer the chat's own folder going into the chat's own home.");
-      }
-      source = held.source;
-      destination = held.destination;
-    } else try {
+    try {
       source = await ctx.runQuery(internal.functions.files.authorizeFileAccess, {
         actorUserId: row.actorUserId,
         workspaceId: row.sourceWorkspaceId,
@@ -600,7 +594,7 @@ export const advanceContextMove = internalAction({
     // Batches carried through this deployment's own layer (`lib/contextMoveBatches.ts`): each end's
     // keyed layer answers for its own notes, so a keyed workspace needs no other path.
     try {
-      const pass = await carryHere(ctx, { row, source, destination, skipped, batches: BATCHES_PER_PASS, conflictsLeft, intoHome: row.chatHome !== undefined,
+      const pass = await carryHere(ctx, { row, source, destination, skipped, batches: BATCHES_PER_PASS, conflictsLeft,
         ...(args.freeName !== true ? {} : {
           onRename: async (name: string) => {
             to = name;
@@ -649,6 +643,7 @@ export const advanceContextMove = internalAction({
     try {
       await ctx.runAction(internal.functions.files.runFileOperation, {
         workspaceId: row.sourceWorkspaceId,
+        actorUserId: row.actorUserId,
         scope: source.scope,
         grantedNames: source.grantedNames,
         operation: {
@@ -657,8 +652,6 @@ export const advanceContextMove = internalAction({
           survivors: skipped.map((entry) => entry.path),
         },
       });
-      // The chat's folder is in its home: guest mode's fields and group go (`functions/texGuestRetire.ts`).
-      if (row.chatHome !== undefined) await ctx.runMutation(internal.functions.texGuestRetire.finishChat, { moveId: args.moveId });
     } catch (error) {
       return await stop("failed", messageOf(error));
     }

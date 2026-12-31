@@ -196,9 +196,6 @@ export function pluginEnabled(manifest, decisions) {
   return manifest.context?.defaultEnabled !== false;
 }
 
-/** Whether somebody chose on or off for this plugin, rather than leaving it at its default. */
-export const isDecided = (decisions, id) => decisions.enabled.includes(id) || decisions.disabled.includes(id);
-
 /** Apply one decision, dropping the id from whichever list it was in. */
 export function withDecision(decisions, id, enabled) {
   const base = decisions || noDecisions();
@@ -303,20 +300,22 @@ export class EnablementConflict extends Error {}
  * gets an unconditional one and is not refused: the failure mode there is a
  * lost *preference*, not lost content, which is the line `forms.md` draws when
  * it refuses a submission on the same stores.
- *
- * With `undecidedOnly` a choice already in the file stands and nothing is written.
  */
-export async function setPluginEnabled(store, id, enabled, { undecidedOnly = false } = {}) {
+export async function setPluginEnabled(store, id, enabled) {
   if (!contextPluginById(id)) throw new Error(`unknown Context plugin ${id}`);
   const state = await readEnablement(store);
   if (state.unreachable) throw new Error("this context's plugin settings could not be read");
   if (state.malformed) throw new Error("Repair plugin settings before changing them.");
-  if (undecidedOnly && isDecided(state.decisions, id)) return state.decisions;
   const parent = parentOfTools(id);
   if (parent && enabled && !pluginEnabled(contextPluginById(parent), state.decisions)) {
     throw new Error("Enable the app before turning on its tools.");
   }
   const next = withDecision(state.decisions, id, enabled);
+  return await save(store, state, next);
+}
+
+/** Write `next` over the file `state` was read from, conditional on its etag where the store can. */
+async function save(store, state, next) {
   const body = renderEnablement(next);
   if (body === renderEnablement(state.decisions)) return next;
   if (new TextEncoder().encode(body).length > MAX_ENABLEMENT_BYTES || parseEnablement(body).error) {
@@ -344,17 +343,34 @@ export async function setPluginEnabled(store, id, enabled, { undecidedOnly = fal
  * alternative — caching per workspace in an isolate that outlives a request —
  * is the cache key that this gateway's own session module refuses for
  * credentials, for a preference that is not worth the class of bug.
+ *
+ * `undecided` on the answer names those held back only because their app starts
+ * off and nobody has chosen here (`listedOff`).
  */
 export async function disabledToolNames(store) {
-  const { plugins, error } = await resolveContextPlugins(store);
+  const { plugins, decisions, error } = await resolveContextPlugins(store);
   // Settings that could not be read say nothing about what is off.
   if (error === null) tellOff(store, plugins.map(({ manifest, enabled }) => ({ id: manifest.id, enabled })));
-  const names = new Set();
+  const names = Object.assign(new Set(), { undecided: new Set() });
   for (const { manifest, enabled } of plugins) {
     if (enabled) continue;
-    for (const tool of manifest.context.tools) names.add(tool);
+    const chosen = { ...decisions, enabled: [...decisions.enabled, manifest.id, parentOfTools(manifest.id)] };
+    for (const tool of manifest.context.tools) {
+      names.add(tool);
+      if (pluginEnabled(manifest, chosen)) names.undecided.add(tool);
+    }
   }
   return names;
+}
+
+/**
+ * The tools a connection's list leaves out, of those `off` in its own workspace. A connection has one list and may reach
+ * several workspaces, so one that does keeps a tool nobody turned off here: its app may be on in another. The call is
+ * judged by the workspace it names (`callToolForSession`).
+ */
+export function listedOff(off, session) {
+  if (!off.undecided?.size || (session?.workspaces?.length ?? 0) < 2) return off;
+  return new Set([...off].filter((tool) => !off.undecided.has(tool)));
 }
 
 /**

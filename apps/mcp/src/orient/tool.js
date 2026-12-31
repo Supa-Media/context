@@ -37,7 +37,9 @@ import { connectedBlock, openOnce, surveyOf, surveyOtherContexts } from "./works
 import { orientMailSection, readMailHealth } from "../../../../packages/shared/src/texContract/mailHealth.cjs";
 import { phase } from "../mcp/phase.js";
 import { invitationsSection, readInvitations } from "./invitations.js";
-import { areaAnswer, areaSeatsSection, holderAnswer, policyReader, rosterAnswer, visibleEntries } from "./area.js";
+import { areaAnswer, areaSeatsSection, holderAnswer, rosterAnswer } from "./area.js";
+import { AREA_ORG, policyReader } from "./areaOrg.js";
+import { visibleEntries } from "./entries.js";
 import { POLICIES_ROOTS } from "../organization/policyPaths.js";
 import { withOneTreeListing } from "./treeOnce.js";
 import { texSeatLine } from "./texSeat.js";
@@ -45,6 +47,7 @@ import { orgAboutAnswer, orgGuideForConnection } from "./orgGuide.js";
 import { botCheckAnswer, recordCheckInSince, withHandovers, withLine } from "./botCheck.js";
 import { commentsOrientSection } from "../tools/commentsList.js";
 import { healthSections } from "../apps/notes.js";
+import { flaggedSheetsSection } from "./sheetsFlagged.js";
 import { obligationsAnswer } from "./obligationsAnswer.js";
 
 export { ORIENT_OTHER_WORKSPACE_WAIT_MS, surveyOtherContexts } from "./workspaces.js";
@@ -130,6 +133,8 @@ async function healthAnswer(store, scope, rules, overrides) {
     );
   }
   parts.push(...(await healthSections(store, scope, rules, overrides)));
+  const flagged = await flaggedSheetsSection(store).catch(() => null);
+  if (flagged) parts.push(flagged);
   return parts.join("\n\n");
 }
 
@@ -165,7 +170,7 @@ async function aboutAnswer(store, scope, rules, overrides, about) {
   // The org section alone (`orgGuide.js`): what a bot runner reads first on every run, cheaper than the whole overview.
   if (about === "org") return toolText(await orgAboutAnswer(store, { tex: await texSeatLine(store, scope, rules, overrides), scope, entries: () => visibleEntries(store, scope, rules, overrides, POLICIES_ROOTS), sees: (path) => canSee(path, scope, rules, overrides) }));
   if (about === "health") return toolText(await healthAnswer(store, scope, rules, overrides));
-  if (about === "roster") return await rosterAnswer(store, scope, rules, overrides);
+  if (about === "roster") return await rosterAnswer(store, scope, rules, overrides, AREA_ORG);
   // Each bot's obligations opened and fulfilled over 24h and 7d (`obligationsAnswer.js`, SUPA-255).
   if (about === "obligations") return toolText(await obligationsAnswer(store.objectBots));
   const found = findAction(about, scope, store);
@@ -209,7 +214,7 @@ async function overview(store, scope, rules, overrides) {
     // Their own mailboxes, said only when one needs them (`agent/mailHealth.js`); the control plane answers the owner alone.
     scope === "private" && currentEntryOf(store)?.kind !== "shared" ? timed("mail_health", () => readMailHealth(store)) : Promise.resolve([]),
     // Who holds each area and how to reach it, so an agent routes a problem to the area that owns it.
-    timed("area_seats", () => areaSeatsSection(tree, scope, rules, overrides)),
+    timed("area_seats", () => areaSeatsSection(tree, scope, rules, overrides, AREA_ORG)),
     // The workspaces the person was invited to (t116): theirs alone, so only on their own workspace.
     scope === "private" && currentEntryOf(store)?.kind !== "shared" ? timed("invitations", () => readInvitations(store)) : Promise.resolve([]),
     // The comments waiting for this person (or bound bot): the same counts the app's mail page reads (`tools/commentsList.js`).
@@ -330,13 +335,13 @@ export async function toolOrient(store, scope, rules, overrides, options = {}) {
   // One area, or every area one person or bot holds (the owner, 2026-11-25). Also
   // as `about: "area <path>"` and `about: "for @who"`, for an app that drops arguments it
   // was not told about when it connected.
-  if (typeof options.area === "string" && options.area.trim() !== "") return await areaAnswer(store, scope, rules, overrides, options.area, { all: options.all === true || options.all === "true" });
+  if (typeof options.area === "string" && options.area.trim() !== "") return await areaAnswer(store, scope, rules, overrides, options.area, { all: options.all === true || options.all === "true", org: AREA_ORG });
   // A bot's cheap check-in: one line, or what is new and where (`botCheck.js`), never the full holder answer.
   // `check` as the word "true" too: some apps send a flag as text.
   const checking = options.check === true || options.check === "true";
   if (checking && typeof options.for === "string" && options.for.trim() !== "") {
     const say = await contractWords(store);
-    const full = async (since = null) => said(await holderAnswer(store, scope, rules, overrides, options.for, { since }), say);
+    const full = async (since = null) => said(await holderAnswer(store, scope, rules, overrides, options.for, { since, org: AREA_ORG }), say);
     // The policy folders alone, to name a rule changed since; never the whole tree on a check-in. Not for a bot runner's
     // bot: it reads `about: "org"` first on every run, which names them, so its check-ins stay as cheap as they were.
     const runner = store.actor?.clientId?.startsWith("context_bot_runner_") === true;
@@ -351,7 +356,7 @@ export async function toolOrient(store, scope, rules, overrides, options = {}) {
   }
   const about = aboutOf(options);
   const asked = about === null ? null : /^(area|for)\s+(.+)$/i.exec(about);
-  if (asked && asked[1].toLowerCase() === "area") return await areaAnswer(store, scope, rules, overrides, asked[2].trim());
+  if (asked && asked[1].toLowerCase() === "area") return await areaAnswer(store, scope, rules, overrides, asked[2].trim(), { org: AREA_ORG });
   if (asked) {
     return await holderAfterCheck(store, scope, rules, overrides, asked[2].trim());
   }
@@ -424,7 +429,7 @@ const said = (result, say) =>
 /** The full holder answer for a bot that orients without `check`, its check-in's notices marked told once it shows them. */
 async function holderAfterCheck(store, scope, rules, overrides, bot) {
   const { previousAt, handovers, refused = null, told } = await recordCheckInSince(store, bot);
-  const answer = said(await holderAnswer(store, scope, rules, overrides, bot, { since: previousAt }), await contractWords(store));
+  const answer = said(await holderAnswer(store, scope, rules, overrides, bot, { since: previousAt, org: AREA_ORG }), await contractWords(store));
   const result = withLine(withHandovers(answer, handovers), refused);
   if (result?.isError !== true) await told();
   return result;

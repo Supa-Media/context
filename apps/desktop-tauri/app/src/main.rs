@@ -118,14 +118,12 @@ fn main() -> ExitCode {
         .invoke_handler(tauri::generate_handler![
             ipc::bridge,
             ipc::bridge_listen,
-            ipc::window_drag,
-            #[cfg(target_os = "macos")]
-            device::device_request
+            ipc::window_drag
         ])
         .setup(move |app| {
             let shell = Shell::start(app.handle(), flags, moved)?;
             #[cfg(target_os = "macos")]
-            device::install(&shell)?;
+            device::install(&shell);
             only.listen(shell);
             Ok(())
         })

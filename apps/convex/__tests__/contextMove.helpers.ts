@@ -8,6 +8,9 @@
  * `STORAGE_MOVER_ORIGIN` is set; a keyed move does not use the gateway's mover,
  * and `opened` records any page it did open, so a suite can show that.
  * Every bucket request made outside the mover is recorded in `outside`.
+ *
+ * What leaves the source goes through its workspace's object (`lib/nodes/objectMoves.ts`), which these worlds have not
+ * got: each suite swaps in `objectOnRows.helpers.ts`.
  */
 
 import { afterEach, vi } from "vitest";
@@ -32,6 +35,7 @@ import { encryptSecret, requireKeyset } from "../functions/lib/crypto";
 import { PRIVACY_KEY } from "../functions/lib/privacy";
 import { renderPrivacyManifestForFolders } from "./seededRules.helpers";
 import { nodeAt as treeNodeAt } from "../functions/lib/nodes/paths";
+import { objectOnRowsOf } from "./objectOnRows.helpers";
 import { rowsAsRead } from "./nodes/treeRows.helpers";
 
 export const MOVER = "https://mover.example.invalid";
@@ -136,6 +140,7 @@ export async function pair(
   options: { notes?: number; into?: "shared" | "own"; mover?: boolean } = {},
 ): Promise<Pair> {
   const t = setupTest();
+  objectOnRowsOf(t);
   const mover = await createUser(t, "mover@example.invalid");
   const other = await createUser(t, "other@example.invalid");
   const from = await createWorkspace(t, mover, "ada-context");

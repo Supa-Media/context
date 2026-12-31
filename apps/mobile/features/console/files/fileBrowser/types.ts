@@ -4,6 +4,7 @@
  * argument, given a name so each part can take the fields it reads.
  */
 import type { MoveDestination } from "../browser";
+import type { LocalNotes } from "@context/desktop-bridge";
 import type { FolderListing } from "../types";
 import type { VisibilityTier } from "../../visibility";
 
@@ -11,6 +12,12 @@ export type Listings = Record<string, FolderListing | undefined>;
 
 export interface FileBrowserOptions {
   workspaceId: string | null;
+  /**
+   * The door to a workspace kept on its owner's Mac: the Mac app's own there, the relay's on another device. With it the browser asks nothing of the
+   * cloud about the workspace: its file actions are `deviceFiles`, and every part that would call the control plane
+   * or the gateway sees no workspace (`cloudWorkspace`).
+   */
+  device?: LocalNotes;
   canEdit: boolean;
   readOnlyReason?: string;
   /**
@@ -49,6 +56,11 @@ export interface FileBrowserOptions {
    */
   conditionalWrite?: boolean;
   /**
+   * Where the notes live, once the server has said so today: never from a remembered list, which a move can have
+   * outdated. `elsewhere`: on a Mac this window has no way to.
+   */
+  livesIn?: "cloud" | "mac" | "elsewhere";
+  /**
    * The other contexts this person could move something into.
    *
    * Passed in rather than queried here, because the console already holds the
@@ -59,6 +71,11 @@ export interface FileBrowserOptions {
    * rather than trusting the caller to have done both.
    */
   destinations?: readonly MoveDestination[];
+}
+
+/** The workspace to name to the cloud: none for one kept on a Mac, whose names and words stay there. */
+export function cloudWorkspace(options: Pick<FileBrowserOptions, "device" | "workspaceId">): string | null {
+  return options.device === undefined ? options.workspaceId : null;
 }
 
 /** One step of a batch — see `runBatch`. */

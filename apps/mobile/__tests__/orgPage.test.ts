@@ -21,9 +21,10 @@ import { orgFromQuery, routeOrg } from "../features/console/orgPage/OrgRouteCont
 import { holderOf, orgTrees, seatCounts, seatLabel, type OrgNode } from "../features/console/orgPage/orgTree";
 import { positionsFrom, type OrgChartState } from "../features/console/orgPage/useOrgChart";
 import { areasByPosition } from "../features/console/orgPage/orgAreas";
-import type { Seat } from "../features/console/files/folderPage/areas/seat";
+import type { Seat } from "../features/console/files/folderPage/areaSeat";
+import { AREA_CHART } from "../features/console/files/folderPage/areaChartHere";
 import { headlineOf } from "../features/console/files/folderPage/areas/headline";
-import { forgetFolds } from "../features/console/files/folderPage/areas/foldMemory";
+import { forgetFolds } from "../features/console/files/folderPage/foldMemory";
 import type { ListNote, ListSource } from "../features/console/files/listBlock/model";
 import type { FolderPageHost } from "../features/console/files/folderPage/useFolderPage";
 import { OrgPage } from "../features/console/orgPage/OrgPage";
@@ -151,7 +152,7 @@ const HELD = ORG.map((position) => (position.id === "pos-3" ? { ...position, are
 
 describe("the areas under each position", () => {
   test("a position holds the areas the chart gives it, and a folder that is not an area is on neither", () => {
-    const { heldBy } = areasByPosition(HELD, "areas", AREA_NOTES);
+    const { heldBy } = areasByPosition(HELD, "areas", AREA_NOTES, AREA_CHART);
     expect(heldBy.get("pos-3")!.map((area) => area.folder)).toEqual(["areas/devops", "areas/devops/Deploys"]);
   });
 
@@ -163,20 +164,20 @@ describe("the areas under each position", () => {
       { path: "areas/product/bot/New/about.md", properties: { position: "pos-6" } },
     ];
     const scout = ORG.map((position) => (position.id === "pos-6" ? { ...position, areas: ["product/bot", "product/bot/New", "product/bot/Search"] } : position));
-    const { heldBy, unheld } = areasByPosition(scout, "areas", notes);
+    const { heldBy, unheld } = areasByPosition(scout, "areas", notes, AREA_CHART);
     expect(heldBy.get("pos-6")!.map((area) => area.folder)).toEqual(["areas/product/bot/New", "areas/product/bot/Search"]);
     expect(unheld.map((area) => area.folder)).toEqual(["areas/product"]);
   });
 
   test("an area no position names is held by nobody, whoever its owner line says", () => {
-    const { heldBy, unheld } = areasByPosition(HELD, "areas", AREA_NOTES);
+    const { heldBy, unheld } = areasByPosition(HELD, "areas", AREA_NOTES, AREA_CHART);
     expect(unheld.map((area) => area.folder)).toEqual(["areas/growth"]);
     expect(heldBy.get("pos-2")).toBeUndefined();
   });
 
   test("the workspace's own metric is the one top position's, and nobody's when there are two", () => {
-    expect(areasByPosition(HELD, "areas", AREA_NOTES).heldBy.get("pos-1")!.map((area) => area.folder)).toEqual(["areas"]);
-    const two = areasByPosition([...HELD, seat("pos-9", "Another top", null, "@b")], "areas", AREA_NOTES);
+    expect(areasByPosition(HELD, "areas", AREA_NOTES, AREA_CHART).heldBy.get("pos-1")!.map((area) => area.folder)).toEqual(["areas"]);
+    const two = areasByPosition([...HELD, seat("pos-9", "Another top", null, "@b")], "areas", AREA_NOTES, AREA_CHART);
     expect(two.unheld.map((area) => area.folder)).toEqual(["areas", "areas/growth"]);
   });
 });
@@ -238,7 +239,8 @@ describe("the page", () => {
   test("an area draws its metric under its position, opens its page, and further metrics fold", () => {
     const onArea = jest.fn<(folder: string) => void>();
     const areas = {
-      ...areasByPosition(HELD, "areas", AREA_NOTES),
+      ...AREA_CHART!,
+      ...areasByPosition(HELD, "areas", AREA_NOTES, AREA_CHART),
       headline: (area: Seat, metric: Seat["metrics"][number]) => headlineOf({ ...area, metrics: [metric] }, { value: "486", date: "", series: [486] }),
     };
     const p = page({ kind: "ready", positions: HELD, version: 1 }, undefined, { areas, onArea });

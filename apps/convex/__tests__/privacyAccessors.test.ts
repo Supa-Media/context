@@ -26,6 +26,7 @@
 
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { gatewayFolders } from "../../../scripts/gatewayFolders.mjs";
 import { describe, expect, test } from "vitest";
 
 const ROOT = join(__dirname, "..", "..", "..");
@@ -49,7 +50,7 @@ const FILES = [
   "apps/convex/functions/lib/privacy.ts",
   "apps/convex/functions/lib/fileOps.ts",
   ...FILE_OPS_MODULES,
-  "apps/mcp/src",
+  ...gatewayFolders(),
 ];
 
 function sourcesAt(relative: string): string[] {

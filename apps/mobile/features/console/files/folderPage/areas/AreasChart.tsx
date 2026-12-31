@@ -26,7 +26,7 @@
  * so it takes every lookup and action as a prop.
  */
 
-import { MailCounts, useBotMail } from "./botHealth";
+import { MailCounts, useBotMail } from "../bots/botHealth";
 import { useState } from "react";
 import { Platform, Pressable, StyleSheet, View, type GestureResponderEvent } from "react-native";
 import { Path, Svg } from "react-native-svg";
@@ -40,12 +40,13 @@ import { useRightClick } from "../../rightClick";
 import { pressPoint } from "./pressPoint";
 import type { Reading } from "./readings";
 import { headlineOf } from "./headline";
-import { ChartColumn, ChartRow, ChartSub } from "./ChartLines";
+import { ChartColumn, ChartRow, ChartSub } from "../ChartLines";
 import { ChartMetric } from "./ChartMetric";
 import { ObjectiveBar } from "./ObjectiveBar";
-import { areaTitle, type AreaNode, type Seat } from "./seat";
+import { areaTitle } from "../noteLines";
+import type { AreaNode, Seat } from "../areaSeat";
 import type { AreaProjects } from "./areaProjects";
-import { useFolds, type FoldHome } from "./foldMemory";
+import { useFolds, type FoldHome } from "../foldMemory";
 import { radii } from "../../../../design/tokens/radii";
 
 export interface AreasChartProps {

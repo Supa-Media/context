@@ -9,6 +9,7 @@
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { gatewayFolders } from "../../../scripts/gatewayFolders.mjs";
 import { parseJsonc, previewSection, SOURCES } from "./config.mjs";
 import { PREVIEW_WORKFLOWS, WORKER_DIRS } from "./cleanup.mjs";
 import { apiFamily, registryProblems, USED_BINDINGS } from "./resources.mjs";
@@ -16,7 +17,7 @@ import { apiFamily, registryProblems, USED_BINDINGS } from "./resources.mjs";
 const REPO = fileURLToPath(new URL("../../..", import.meta.url));
 
 /** Code a preview runs, where a Cloudflare API call could create something. */
-export const SCANNED = ["apps/convex/functions", "apps/mcp/src", "infra/router/src", "packages/sandbox/src"];
+export const SCANNED = ["apps/convex/functions", ...gatewayFolders(), "infra/router/src", "packages/sandbox/src"];
 const CODE = /\.(?:m?js|ts)$/;
 const SKIP = /(?:^|\/)(?:node_modules|_generated|__tests__|dist)(?:\/|$)|\.test\.|\.spec\./;
 

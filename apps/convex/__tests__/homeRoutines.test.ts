@@ -3,7 +3,7 @@ import { api, internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { asUser, createUser, createWorkspace, gatewayPost } from "./fixtures.helpers";
-import { chainAt, standFolders } from "../functions/lib/nodes/rowMove";
+import { chainAt, standFolders } from "../functions/lib/nodes/standFolders";
 import { setAccessRow } from "../functions/lib/nodes/setAccess";
 import { CHAT_HOMES_CLIENT_ID } from "../functions/lib/nodes/sealedChats";
 import { migrate, pinnedWorld, type PinnedWorld } from "./pinnedReaders.helpers";

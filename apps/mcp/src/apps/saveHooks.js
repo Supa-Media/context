@@ -41,9 +41,12 @@ export function savePipeline(stages, host = {}) {
       }
       return { content, afterCommit: saved => delivery ??= deliver(saved) };
     },
+    /** Whether every app kept what it adds after the save: an app answers false when it could not. */
     async afterSheetSave([store, ...authority], save, saved) {
       const scoped = boundedStore(store);
-      for (const { run } of stages.sheetSaved) await run([scoped, ...authority], save, saved);
+      let kept = true;
+      for (const { run } of stages.sheetSaved) if (await run([scoped, ...authority], save, saved) === false) kept = false;
+      return kept;
     },
   };
 }

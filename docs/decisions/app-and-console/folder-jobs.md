@@ -194,8 +194,8 @@ beside every project archived before it, and no longer under a folder named
 for the millisecond (`Archive/2026-10-15T22-16-49-545Z/...`).
 
 - **One destination rule** (`packages/shared/src/archiveMirror.cjs`
-  `archiveDestination`), used by the console's archive
-  (`lib/fileOps/archiving.ts`), the gateway's `archive_note` and the
+  `archiveDestination`), used by the object's archive
+  (`workspaceStore/moveWrites.js`, for the app and `archive_note` alike) and the
   restore path (`restoreTarget`, which still reads a leading date folder on
   an old archive).
 - **Nothing is overwritten.** A folder whose name is already in Archive is
@@ -204,27 +204,25 @@ for the millisecond (`Archive/2026-10-15T22-16-49-545Z/...`).
   caller cannot see exists in Archive, the same disclosure the date folder's
   suffix made.
 - **Built-in folders have marked twins.** The folder in Archive standing for
-  a built-in one (`Archive/Projects`) carries `nodes.archiveOf`, the job's
-  original name, set when something is archived into it
-  (`lib/nodes/archiveTwins.ts`). When the built-in folder is renamed or moved,
+  a built-in one is the one at the same path inside Archive
+  (`Archive/Projects`). When the built-in folder is renamed or moved,
   its twin moves the same way inside Archive, keeping its id (folder onto
-  folder merges; `lib/nodes/archiveFollow.ts`, run after the keyed move at the
-  owner's clearance, its files added to the move's answer so links follow).
+  folder merges), in the same transaction as the move
+  (`apps/mcp/src/workspaceStore/archiveTwinMoves.js`). Whatever in it would open to
+  somebody new there is kept to the owners, since nobody was asked.
   An ordinary folder renamed after its things were archived keeps its old
   name in Archive. The app draws a twin as its job's drawing in grey with a
   small Archive badge, and offers it neither Restore nor Archive.
 - **Archive stays at the top level** and can be renamed, never nested
   (`archive_stays`); **a built-in folder, or a folder holding one, never goes
   into Archive** (`built_in_archived`); what is inside them can.
-- **A one-time tidy** (`functions/archiveTidy.ts`, hourly over keyed
-  workspaces) empties each old date folder into the matching place, one date
-  folder a pass, merging and numbering the same way. Nothing is deleted.
+- The one-time tidy that emptied the old date folders was deleted on
+  2026-12-31, its work done.
 
 What a "simplification" would cost: dropping the twin follow strands a
 renamed Projects' archived projects under the old name, so Restore puts them
 back into a folder that no longer exists; letting a built-in folder into
-Archive archives everybody's mail. `apps/convex/__tests__/nodes/archiveMirror.test.ts`,
-`apps/convex/__tests__/files/archiveTidy.test.ts`,
+Archive archives everybody's mail. `apps/mcp/test/objectMove.test.mjs`,
 `apps/mcp/test/archiveMirror.test.mjs` and
 `apps/mcp/test/archiveNoteMirror.test.mjs` fail if either goes.
 
@@ -245,14 +243,9 @@ workspaces we aren't adding that").
   capture paths of email, iMessage, Google Chat, calendar and contacts all
   read. The console already showed these folders without their numbers
   (`withoutSortPrefix`), so nothing a person sees changes.
-- **Existing workspaces** are renamed once by `functions/folderNumbers:run`
-  from the `Folder names without numbers` workflow (`dry_run` first), as the
-  console's rename at the owner's clearance: rows, ids, rules and jobs are
-  kept, Archive twins and the settings naming the folder follow. A folder
-  whose plain name a sibling already has is left alone and counted, an
-  unkeyed workspace is left alone (its rename would be a byte move), and only
-  root folders and folders doing a job are renamed — a numbered folder deeper
-  down is somebody's own.
+- **Existing workspaces** were renamed once by a job deleted on 2026-12-31. A
+  folder whose plain name a sibling already had was left alone, and so was a
+  numbered folder deeper down: it is somebody's own.
 - **Old spellings keep working.** A job's name still matches with any number
   in front (`folderRole`), so a writer that names `0-inbox/...` — an older
   desktop app, a saved prompt, a link — lands in the folder doing the Inbox
@@ -272,6 +265,6 @@ workspaces we aren't adding that").
 **What a "simplification" costs.** Dropping the old spellings from the
 readers breaks every workspace not yet renamed and every client still
 writing them; renaming without the twin check merges two folders. The tests
-that fail: `apps/convex/__tests__/nodes/folderNumbers.test.ts`,
+that fail:
 `packages/communications/test/paths.test.mjs` (legacy section) and
 `apps/mcp/test/folderRoles.test.mjs`.

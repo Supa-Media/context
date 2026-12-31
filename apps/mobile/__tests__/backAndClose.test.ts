@@ -16,6 +16,7 @@ import { act, createElement, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { BackButton } from "../features/design/components/BackButton";
 import { CloseButton } from "../features/design/components/CloseButton";
+import { appScreens } from "./appScreens";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -82,6 +83,6 @@ test("no screen types its own ‹ for a way back", () => {
     }
   };
   walk(join(__dirname, "../features"));
-  walk(join(__dirname, "../../../packages/projects/screens"));
+  appScreens.forEach(walk);
   expect(typed).toEqual([]);
 });

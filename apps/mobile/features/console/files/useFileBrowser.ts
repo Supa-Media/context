@@ -31,6 +31,7 @@ import { useWritesAndImages } from "./fileBrowser/useWritesAndImages";
 import { useOfflineQueue } from "./fileBrowser/useOfflineQueue";
 import { useNoteReads } from "./fileBrowser/useNoteReads";
 import { useListings } from "./fileBrowser/useListings";
+import { useMacLive } from "./fileBrowser/useMacLive";
 import { useFollowMoves } from "./fileBrowser/useFollowMoves";
 import { useOpenNote } from "./fileBrowser/useOpenNote";
 import { useTrashedNote } from "./fileBrowser/useTrashedNote";
@@ -49,6 +50,7 @@ import { useContextMoves } from "./fileBrowser/useContextMoves";
 import { useRowCommands } from "./fileBrowser/useRowCommands";
 import { useBatch } from "./fileBrowser/useBatch";
 import { useDevicePictures } from "./fileBrowser/useDevicePictures";
+import { useMacSharing } from "./fileBrowser/useMacSharing";
 import { useVisibility } from "./fileBrowser/useVisibility";
 import { useShares } from "./fileBrowser/useShares";
 import { useShareScope } from "./fileBrowser/useShareScope";
@@ -94,6 +96,8 @@ export function useFileBrowser(options: FileBrowserOptions): FileBrowser {
   const withOpenNote = { ...withBuiltInFolders, ...useOpenNote(withBuiltInFolders) };
   // The open note in the trash, kept on screen with Restore.
   const withTrashed = { ...withOpenNote, ...useTrashedNote(withOpenNote) };
+  // A workspace on a Mac, read again when it changes: it sends no listings of its own.
+  useMacLive(withTrashed);
   // A move of the open note made anywhere else: the editor follows it.
   useFollowMoves(withTrashed);
   // The peek's loan of the editor; its `select` and `deselect` replace the ones above for every part after.
@@ -113,7 +117,7 @@ export function useFileBrowser(options: FileBrowserOptions): FileBrowser {
   const withContextMoves = { ...withNoteCreate, ...useContextMoves(withNoteCreate) };
   const withRowCommands = { ...withContextMoves, ...useRowCommands(withContextMoves) };
   const withBatch = { ...withRowCommands, ...useBatch(withRowCommands) };
-  const withVisibility = { ...withBatch, ...useVisibility(withBatch) };
+  const withVisibility = { ...withBatch, ...useVisibility(withBatch), ...useMacSharing(withBatch) };
   const withShares = { ...withVisibility, ...useShares(withVisibility) };
   const withShareScope = { ...withShares, ...useShareScope(withShares) };
   const withPendingOps = { ...withShareScope, ...usePendingOps(withShareScope) };

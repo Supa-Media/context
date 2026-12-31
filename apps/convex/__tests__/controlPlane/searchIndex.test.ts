@@ -5,16 +5,9 @@ import {
   TEST_GATEWAY_SECRET,
   addMember,
   gatewayPost,
-  seedAppSecret,
-  seedStorageBinding,
-  type TestConvex,
+  seedAppSecret, type TestConvex,
 } from "../fixtures.helpers";
-import {
-  token,
-  ACCESS_A,
-  twoConnectedTenants,
-  bodyOf,
-} from "./fixtures.helpers";
+import { ACCESS_A, twoConnectedTenants, bodyOf } from "./fixtures.helpers";
 
 /* 3b. /gateway/binding — the search-index credential beside it               */
 /* -------------------------------------------------------------------------- */

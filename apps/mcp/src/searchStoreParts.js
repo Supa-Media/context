@@ -201,7 +201,7 @@ export function grepChunksOf(text, maxChars = GREP_CHUNK_CHARS, overlap = GREP_C
 const SCOPES = new Set(["private", "team"]);
 const READERS = new Set(["member", "guest", "chat"]);
 /** Names a row grant is reached by (`workspaceStore/rowNames.js` `ROW_NAME`). */
-const ROW_TOKEN = /^@#[a-z0-9-]{8,64}(!edit)?$/;
+const ROW_TOKEN = /^@#[a-z0-9_-]{8,64}(!edit)?$/;
 
 /**
  * Builds the copied-rules candidate pre-filter for `reader` (design.md R1).

@@ -25,7 +25,7 @@ const MEASURED: Measurements = {
   textLength: 120,
 };
 
-function fakeBrowser(options: { pageHeight?: number; failOn?: number } = {}) {
+function fakeBrowser(options: { pageHeight?: number; failOn?: number; slowOn?: number; blank?: boolean; loads?: () => Promise<void> } = {}) {
   const calls: string[] = [];
   let opened = 0;
   let closed = false;
@@ -40,9 +40,16 @@ function fakeBrowser(options: { pageHeight?: number; failOn?: number } = {}) {
         },
         async goto(url) {
           calls.push(`goto ${url}`);
-          if (options.failOn === index) throw new Error("Navigation timeout of 25000 ms exceeded");
+          await options.loads?.();
+          if (options.failOn === index) throw new Error("net::ERR_FAILED");
+          if (options.slowOn === index) throw new Error("Navigation timeout of 10000 ms exceeded");
         },
-        async waitForSelector() {},
+        async waitForSelector() {
+          if (options.blank) throw new Error("Waiting for selector failed");
+        },
+        async bringToFront() {
+          calls.push(`front ${index}`);
+        },
         async evaluate<T>(source: string) {
           if (source === MEASURE_SOURCE) return MEASURED as T;
           // Like the app: content as tall as the page, laid out to the screen.
@@ -143,7 +150,8 @@ describe("photographing a page", () => {
     expect(result.shots[0]!.jpeg).toBe(btoa(String.fromCharCode(0xff, 0xd8, 0xff)));
     // Measured at the visitor's screen, then the screen grown to the content
     // (never the page restyled, which collapses the app), and every page closed.
-    expect(fake.calls.slice(0, 4)).toEqual(["viewport 390x844", "goto https://context.lc/@atlas", "viewport 390x1500", "page closed"]);
+    const own = fake.calls.filter((call) => /390x|front 0/.test(call));
+    expect(own).toEqual(["viewport 390x844", "front 0", "viewport 390x1500"]);
     expect(fake.calls.filter((call) => call === "page closed")).toHaveLength(2);
     expect(fake.closed()).toBe(true);
   });
@@ -158,8 +166,31 @@ describe("photographing a page", () => {
     const fake = fakeBrowser({ failOn: 1 });
     const result = await shoot(fake.browser, { url: "https://context.lc/@atlas", sizes: ["phone", "tablet", "desktop"] });
     expect(result.shots.map((shot) => shot.size)).toEqual(["phone", "desktop"]);
-    expect(result.failures).toEqual([{ size: "tablet", reason: "Navigation timeout of 25000 ms exceeded" }]);
+    expect(result.failures).toEqual([{ size: "tablet", reason: "net::ERR_FAILED" }]);
     expect(fake.closed()).toBe(true);
+  });
+
+  it("loads every width at once, then photographs them one at a time with its own tab in front", async () => {
+    let loading = 0;
+    let most = 0;
+    const loads = async () => {
+      most = Math.max(most, ++loading);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      loading -= 1;
+    };
+    const fake = fakeBrowser({ loads });
+    await shoot(fake.browser, { url: "https://context.lc/@atlas", sizes: ["phone", "tablet", "desktop"] });
+    expect(most).toBe(3);
+    const after = fake.calls.slice(fake.calls.indexOf("front 0")).filter((call) => /front|closed/.test(call));
+    expect(after).toEqual(["front 0", "page closed", "front 1", "page closed", "front 2", "page closed"]);
+  });
+
+  it("a page still loading at the limit is photographed as it stands, and says so; one still blank fails", async () => {
+    const drawn = await shoot(fakeBrowser({ slowOn: 0 }).browser, { url: "https://context.lc/@atlas", sizes: ["phone"] });
+    expect(drawn.failures).toEqual([]);
+    expect(drawn.shots[0]!.errors.join()).toContain("still loading after 10 seconds");
+    const blank = await shoot(fakeBrowser({ slowOn: 0, blank: true }).browser, { url: "https://context.lc/@atlas", sizes: ["phone"] });
+    expect(blank).toMatchObject({ shots: [], failures: [{ size: "phone", reason: "Navigation timeout of 10000 ms exceeded" }] });
   });
 
   it("the measuring script is a string, so the bundler cannot wrap it in helpers the page lacks", () => {

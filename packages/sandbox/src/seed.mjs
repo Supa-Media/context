@@ -34,6 +34,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { ConvexHttpClient } from 'convex/browser';
 import { makeFunctionReference } from 'convex/server';
+import { gatewayLister, gatewayNoteReader, gatewaySharer } from '../../../scripts/gateway-read-note.mjs';
 import { stagingNotes } from '../../../scripts/fixtures/staging-notes.mjs';
 
 export const PERSONAS = ['alpha', 'beta', 'gamma', 'delta', 'epsilon'];
@@ -85,7 +86,7 @@ export async function writeSetupNotes(client, { workspaceId, notes }) {
   let same = 0;
   for (const { path, text } of notes) {
     let existing;
-    try { existing = await client.action(ref('functions/files:readNote'), { workspaceId, path }); }
+    try { existing = await client.readNote({ workspaceId, path }); }
     catch (error) { if (error?.data?.code !== 'FILE_NOT_FOUND') throw error; }
     if (existing && existing.text === text) {
       same++;
@@ -93,7 +94,7 @@ export async function writeSetupNotes(client, { workspaceId, notes }) {
       await client.action(ref('functions/files:writeNote'), { workspaceId, path, text, ...(existing ? { expectedEtag: existing.etag } : {}) });
       written++;
     }
-    await client.action(ref('functions/files:setNoteVisibility'), { workspaceId, path, visibility: 'team' });
+    await client.setTier({ workspaceId, kind: 'file', path, visibility: 'team' });
   }
   return { written, same };
 }
@@ -106,18 +107,17 @@ export async function writeSetupNotes(client, { workspaceId, notes }) {
  * yet (ai/agents) is skipped.
  */
 export async function setSetupFolders(client, { workspaceId, log = () => {} }) {
-  const listed = await client.action(ref('functions/files:notePaths'), { workspaceId });
-  const paths = [...(listed?.paths ?? []), ...(listed?.pathChunks ?? []).flat()].filter((path) => isSetupPath(path));
+  const paths = (await client.notePaths({ workspaceId })).filter((path) => isSetupPath(path));
   for (const path of SETUP_FOLDERS) {
     try {
-      await client.action(ref('functions/files:setDirectoryVisibility'), { workspaceId, path, visibility: 'team', accounts: true });
+      await client.setTier({ workspaceId, kind: 'folder', path, visibility: 'team', accounts: true });
       log(`context-lc: ${path}/ is shared with all Context users.`);
     } catch (error) {
       log(`context-lc: ${path}/ left as it is (${error?.data?.code ?? 'refused'}).`);
     }
   }
   for (const path of paths) {
-    await client.action(ref('functions/files:setNoteVisibility'), { workspaceId, path, visibility: 'team', accounts: true });
+    await client.setTier({ workspaceId, kind: 'file', path, visibility: 'team', accounts: true });
   }
   log(`context-lc: ${paths.length} setup notes shared with all Context users.`);
 }
@@ -125,7 +125,7 @@ export async function setSetupFolders(client, { workspaceId, log = () => {} }) {
 /** Whether the pin already holds Tex's setup. */
 export async function hasSetup(client, workspaceId) {
   try {
-    await client.action(ref('functions/files:readNote'), { workspaceId, path: SETUP_MARKER });
+    await client.readNote({ workspaceId, path: SETUP_MARKER });
     return true;
   } catch (error) {
     if (error?.data?.code === 'FILE_NOT_FOUND') return false;
@@ -380,14 +380,14 @@ export function writerFor(memberships) {
 export async function writeFixtureNote(client, { workspaceId, path, text }) {
   let existing;
   let written;
-  try { existing = await client.action(ref('functions/files:readNote'), { workspaceId, path }); }
+  try { existing = await client.readNote({ workspaceId, path }); }
   catch (error) { if (error?.data?.code !== 'FILE_NOT_FOUND') throw error; }
   if (!existing || (path === 'index.md' && !existing.text.includes('staging-personas-v1'))) {
     try {
       written = await client.action(ref('functions/files:writeNote'), { workspaceId, path, text, ...(existing ? { expectedEtag: existing.etag } : {}) });
     } catch (error) {
       if (error?.data?.code !== 'CONFLICT' || existing) throw error;
-      const reread = await client.action(ref('functions/files:readNote'), { workspaceId, path });
+      const reread = await client.readNote({ workspaceId, path });
       if (path === 'index.md' && !reread.text.includes('staging-personas-v1')) {
         written = await client.action(ref('functions/files:writeNote'), { workspaceId, path, text, expectedEtag: reread.etag });
       } else {
@@ -405,6 +405,13 @@ async function signIn(url, deployment, deployKey, name) {
   const result = await client.action(ref('auth:signIn'), { provider: 'email', params: { email, code } });
   if (!result.tokens?.token) throw new Error(`${name}: sign-in failed.`);
   client.setAuth(result.tokens.token);
+  // Notes are read, listed and shared as the app does it, through the preview's own gateway.
+  const read = gatewayNoteReader(process.env.PREVIEW_MCP_ORIGIN);
+  client.readNote = (args) => read(client, args);
+  const list = gatewayLister(process.env.PREVIEW_MCP_ORIGIN);
+  client.notePaths = (args) => list.paths(client, args);
+  const share = gatewaySharer(process.env.PREVIEW_MCP_ORIGIN);
+  client.setTier = (args) => share.tier(client, args);
   return client;
 }
 
@@ -493,7 +500,7 @@ export async function seedPreview(env = process.env, { log = console.log } = {})
     if (owner) await client.mutation(ref('functions/meaningSearch:set'), { workspaceId, on: true });
 
     let index;
-    try { index = await client.action(ref('functions/files:readNote'), { workspaceId, path: 'index.md' }); }
+    try { index = await client.readNote({ workspaceId, path: 'index.md' }); }
     catch (error) { if (error?.data?.code !== 'FILE_NOT_FOUND') throw error; }
     // The production mirror: storage only, so group chat homes can be made in it. No scaffold, no notes.
     if (!seedPlan(slug).notes) {
@@ -529,7 +536,7 @@ export async function seedPreview(env = process.env, { log = console.log } = {})
       // template made (`projects/`) and answers with that path, so the visibility goes to the path it reports.
       const notePath = written?.path ?? existing?.path ?? path;
       try {
-        await client.action(ref('functions/files:setNoteVisibility'), { workspaceId, path: notePath, visibility: visibilityFor(slug, path) });
+        await client.setTier({ workspaceId, kind: 'file', path: notePath, visibility: visibilityFor(slug, path) });
       } catch (error) {
         // Fixture slugs and paths are fake and safe to print; the error's own code says what refused it.
         throw new Error(`${slug}/${path}: setting visibility on ${notePath} failed (${error?.data?.code ?? 'unknown'}).`);
@@ -548,7 +555,7 @@ export async function seedPreview(env = process.env, { log = console.log } = {})
   // One read proves the seed landed: alpha's own front page.
   const alpha = bySlug.get('alpha');
   if (!alpha) throw new Error('alpha has no workspace to read.');
-  const front = await clients.alpha.action(ref('functions/files:readNote'), { workspaceId: alpha.workspaceId, path: 'index.md' });
+  const front = await clients.alpha.readNote({ workspaceId: alpha.workspaceId, path: 'index.md' });
   if (!front.text.includes('staging-personas-v1')) throw new Error('The seeded front page did not read back.');
 
   for (const client of Object.values(clients)) await client.action(ref('auth:signOut'), {});

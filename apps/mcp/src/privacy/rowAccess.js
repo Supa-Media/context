@@ -68,17 +68,27 @@ export function editNameFor(noteId) {
 
 /**
  * A row token as a rule carries it: `@#` and the note's id, as `rowAccess` renders it. Ids are lowercase
- * (`noteIds.ts`, and Convex ids are lowercase alphanumerics), so the pattern takes nothing else. Only
+ * (`noteIds.ts`, and Convex ids are lowercase alphanumerics; a folder made in the object is `o_<hex>`), so the pattern
+ * takes nothing else. Only
  * rendered rules hold one; `GROUP_SCOPE_PATTERN` still refuses it in file text.
  */
-export const ROW_TOKEN_PATTERN = /^@#[a-z0-9-]{8,64}$/;
+export const ROW_TOKEN_PATTERN = /^@#[a-z0-9_-]{8,64}$/;
 
 /**
  * A grant name the control plane sends for a row, without its `@` (`grantedNamesFor` strips it): the token's
  * `#` and id, and `!edit` for an edit grant. Accepted beside a group name at the grant boundary
  * (`session.js`), and nowhere else.
  */
-export const ROW_NAME_PATTERN = /^#[a-z0-9-]{8,64}(?:!edit)?$/;
+export const ROW_NAME_PATTERN = /^#[a-z0-9_-]{8,64}(?:!edit)?$/;
+
+/**
+ * Whether a reader holding `names` may change what `visibility` holds: a row given to named people is changed by those
+ * named to edit it, whatever their role. Everything else is their role's to answer, as an owner's private reading is.
+ */
+export function namedForChange(visibility, scope, names) {
+  if (scope === "private" || !ROW_TOKEN_PATTERN.test(visibility)) return true;
+  return names?.has(`${visibility}!edit`) === true;
+}
 
 /** Whether any rule in these held rules names a row token. */
 export function hasRowToken(rules) {

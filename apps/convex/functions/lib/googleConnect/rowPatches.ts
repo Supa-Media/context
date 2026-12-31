@@ -21,9 +21,8 @@ import { defaultGoogleDestinationFolder } from "./validation";
  * pass. A Chat pass re-renders every day the contribution store still holds —
  * up to a year — so editing that constant rewrites a year of somebody's
  * conversations at new keys, with no action by them. Relocating notes is a
- * privacy operation in this product: `remapPrivacy` and `copyPrivacy` in
- * `lib/fileOps.ts` carry a note's `note_overrides` exception across a move and
- * across a copy, because an override names one exact path. A re-render goes
+ * privacy operation in this product: a move and a
+ * copy carry a note's `note_overrides` exception with it, because an override names one exact path. A re-render goes
  * through neither, so a day its owner had marked `private` reappears under
  * whatever its new folder defaults to. Pinning is what keeps the folder a fact
  * about the connection rather than a value a deploy can change underneath it.

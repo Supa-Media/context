@@ -16,8 +16,6 @@ import type {
   ContextMoveObject,
   FileContents,
   ProjectionPass,
-  ManifestEntry,
-  ManifestFolder,
   SyncManifest,
 } from "../fileOps";
 import type { FormAction, FormAnswer, FormResult, FormSeedResult } from "../formOps";
@@ -26,7 +24,7 @@ import type { StorageLayoutState } from "../storageLayout";
 import type { WorkspaceGraphResult } from "../fileOps/graph";
 import type { Visibility } from "../privacy";
 import type { WorkspaceRole } from "../workspaceAuth";
-import type { HidePass, OldCopyText } from "../oldCopies/hiding";
+import type { OldCopyText } from "../oldCopies/hiding";
 import type { LinkRepairResult } from "../nodes/linkRepair";
 import type { ContextPluginRow, ManagedInstalls, PluginInventory } from "./pluginValidators";
 
@@ -89,7 +87,6 @@ export type FileOperation =
       /** Only these pages; absent deletes the whole release. */
       pageIds?: string[];
     }
-  | { kind: "notePaths"; withSheets?: boolean }
   | { kind: "workspaceGraph"; compact?: boolean }
   | { kind: "visiblePaths"; paths: string[] }
   | { kind: "maintainIndex"; passes?: number }
@@ -107,10 +104,6 @@ export type FileOperation =
   | { kind: "pruneIndex"; passes?: number }
   /** The Convex tree's facts fill (`lib/nodes/run.ts`): scheduled only, never sent by a client. */
   | { kind: "nodesFactFill"; passes?: number }
-  /** A queued folder move (`lib/nodes/moveStart.ts`, `moveWork.ts`): started for the gateway, worked by the scheduler. */
-  | { kind: "nodesMoveStart"; from: string; to: string; expectedEtag?: string }
-  /** A batch of note moves in a keyed workspace, made whole or not at all (`lib/nodes/rowMoveBatch.ts`). */
-  | { kind: "nodesMoveBatch"; moves: { from: string; to: string; expectedEtag?: string }[] }
   /** Write `privacy.md` from the rules held as the authority (`nodesPrivacy.ts`). */
   /** Import the icons, emoji and forwarding files once, then write them from Convex (`lib/smallData/sync.ts`). */
   | { kind: "nodesSmallData" }
@@ -134,22 +127,12 @@ export type FileOperation =
   | { kind: "createFolder"; path: string }
   /** Undo of a new folder, only while it holds nothing but its placeholder (`removeNewFolder`). */
   | { kind: "removeNewFolder"; path: string }
-  | { kind: "move"; from: string; to: string; expectedEtag?: string; followHeading?: boolean }
-  | { kind: "copy"; from: string; to: string; intoShared?: boolean; workspaceSlug?: string }
   | { kind: "contextMoveExport"; from: string; to: string; skip: string[] }
   | { kind: "contextMoveImport"; objects: ContextMoveObject[]; root?: string }
   | { kind: "contextMoveDelete"; sources: Array<{ path: string; etag: string }> }
   | { kind: "contextMoveFinish"; from: string; survivors: string[] }
-  | { kind: "duplicate"; path: string; intoShared?: boolean; workspaceSlug?: string }
-  | { kind: "archive"; path: string; expectedEtag?: string }
-  /** The one-time tidy of Archive's date folders into its matching places (`fileOps/archiving.ts`); owner only. */
-  | { kind: "archiveTidy" }
-  | { kind: "trash"; path: string; expectedEtag?: string }
-  | { kind: "restoreTrash"; from: string; to: string }
   /** A trashed note's text, read-only, at the key its trail names (`fileOps/trashedReading.ts`); run by the barrier. */
   | { kind: "readTrashed"; path: string; trash: string; key?: string }
-  /** One pass hiding the copies Context made of mail and the rest (`lib/oldCopies/hiding.ts`); run by the barrier. */
-  | { kind: "hideOldCopies"; cursor?: string }
   /** Hidden old copies' text for the owner's Download as folders (`lib/oldCopies/hiding.ts`); run by the barrier. */
   | { kind: "readOldCopies"; paths: string[] }
   /** A page of the Messages backup's log for the owner's Download as folders (`lib/messagesBackup/exportLog.ts`); run by the barrier. */
@@ -160,7 +143,6 @@ export type FileOperation =
   | { kind: "readMessagesReads" }
   /** A queued move's links followed (`lib/nodes/linkRepair.ts`); run by the barrier. */
   | { kind: "repairLinks"; pairs: { from: string; to: string }[]; only?: string[]; inbound?: true; queued?: string[]; movedOn?: string[]; queuedAt?: number; expire?: true }
-  | { kind: "delete"; path: string; confirmation: string }
   /**
    * Rows mode: the activity line a tier change records on the file path, for a change written to the rows
    * (`visibility.ts`). Not a privacy write: it touches `activity.md` only.
@@ -185,7 +167,6 @@ export type FileOperation =
   | { kind: "pluginManagedList" }
   | { kind: "contextPlugins" }
   | { kind: "contextPluginSet"; pluginId: string; enabled: boolean }
-  | { kind: "contextAppKeep"; appId: string; dryRun: boolean }
   | {
       kind: "pluginManagedInstall";
       pluginId: string;
@@ -281,7 +262,6 @@ export type OperationResult =
   | ({ kind: "pluginInventory" } & PluginInventory)
   | ({ kind: "pluginManagedInstalls" } & ManagedInstalls)
   | { kind: "contextPlugins"; plugins: ContextPluginRow[]; settingsError: string | null }
-  | { kind: "contextAppKept"; outcome: "chosen" | "unreadable" | "unused" | "used" | "unanswered"; told: boolean }
   | { kind: "pluginSettings"; json: string; etag: string | null }
   | { kind: "pluginManaged"; pluginId: string; version: string }
   | {
@@ -293,7 +273,6 @@ export type OperationResult =
       mainJs: string;
       stylesCss: string | null;
     }
-  | { kind: "notePaths"; paths: string[] | null; pathChunks?: string[][] }
   | ({ kind: "workspaceGraph" } & WorkspaceGraphResult)
   | { kind: "visiblePaths"; paths: string[] }
   | {
@@ -351,27 +330,17 @@ export type OperationResult =
   | ({
       kind: "manifest";
       source?: "tree" | "nodes";
-      /** Where a catch-up after this walk starts, by the table's clock. First page of a table walk only. */
-      since?: number;
-      /** The `privacy.md` version the walk was judged by, read before it started. */
-      privacy?: string | null;
     } & SyncManifest)
   | { kind: "nodesKept"; complete: boolean }
   /** `pruneIndex`: rows removed, and whether the bucket and database were both reached. */
   | { kind: "indexPruned"; deleted: number; checked: boolean }
   /** `readTrashed`: the note's text where the trash holds it, never anything to save over. */
   | { kind: "trashedText"; path: string; text: string; encrypted: boolean }
-  | HidePass
   | LinkRepairResult
   | { kind: "oldCopyTexts"; results: OldCopyText[] }
   | MessagesLogPage
   | MessagesErasedPage
   | MessagesReadsPage
-  /** `nodesMoveStart`: whether the move was queued; `false` with no `error` sends the caller the old way. */
-  | { kind: "moveQueued"; queued: boolean; count?: number; rowed?: boolean; historyCarried?: boolean; moved?: { from: string; to: string }[]; error?: string; message?: string }
-  /** `nodesMoveBatch`: every move made (`ok`, with each old and new name), or none (`error` and `message`). */
-  | { kind: "moveBatch"; ok: boolean; moves?: { from: string; to: string }[]; error?: string; message?: string }
-  | TreeChangesResult
   | FolderNotesResult
   | ChaosScoreResult
   | {
@@ -422,27 +391,3 @@ export type OperationResult =
   | { kind: "emojiStored"; name: string; leaf: string }
   | { kind: "emojiRemoved" };
 
-/**
- * One page of what changed since a device's last sync (`treeChanges.ts`).
- * `full` means it cannot be answered that way: walk the manifest instead.
- */
-export interface TreeChangesResult {
-  kind: "treeChanges";
-  full: boolean;
-  /** Keys this caller may see that appeared or changed version. */
-  entries: ManifestEntry[];
-  /** Folders those keys live under, and folders still held that a removal touched. */
-  folders: ManifestFolder[];
-  /** Keys that left, of those this caller could see before they left. */
-  gone: string[];
-  /** Folders of those keys that nothing is under any more. */
-  goneFolders: string[];
-  /** Ask again from here. */
-  since: number;
-  after: string;
-  /** This page was full: there is more after `since`/`after`. */
-  more: boolean;
-  /** The `privacy.md` version this page was judged by. */
-  privacy: string | null;
-  manifestUsable: boolean;
-}

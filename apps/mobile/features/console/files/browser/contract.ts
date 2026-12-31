@@ -47,6 +47,9 @@ import type { AppliedPluginNoteWrite } from "../../plugins/runtime";
 import type { BesideEditing, SearchAnswer, MoveDestination, ContextMoveProgress, NoteRename, TrashedEditing, NotePathProbe } from "./supportingTypes";
 import type { TitleEdit } from "../fileBrowser/useLinkedTitle";
 import type { OpeningNotice } from "../fileBrowser/openingNotice";
+import type { MacAsleep } from "../device/macAsleep";
+import type { MacReach } from "../device/relayedNotes";
+import type { MacSharingDoor } from "../fileBrowser/useMacSharing";
 import type { ArchiveHow, OpeningNoticeValues } from "../fileBrowser/useOpeningNotice";
 
 export type { BesideEditing, SearchAnswer, MoveDestination, ContextMoveProgress, NoteRename } from "./supportingTypes";
@@ -62,6 +65,14 @@ export interface FileBrowser extends BesideEditing, TrashedEditing, Downloads {
   canEdit: boolean;
   /** Why not. Shown once, plainly, rather than on every disabled control. */
   readOnlyReason?: string;
+  /** The notes are on their owner's Mac, and this browser reads them there: at that Mac, or from another device. */
+  onAMac?: boolean;
+  /** This window is on that Mac. */
+  onThisMac?: boolean;
+  /** Set while the notes are read from another device and their Mac is asleep or offline. A fresh listing asks it again. */
+  macAsleep?: MacAsleep;
+  /** What the last answer said of that Mac, from another device; absent on the Mac itself. */
+  macReach?: MacReach;
 
   /**
    * The context every other field here is *about*, or `null` before any.
@@ -256,6 +267,7 @@ export interface FileBrowser extends BesideEditing, TrashedEditing, Downloads {
     status: "offline" | "storing" | "local" | "syncing" | "saved" | "error" | "unavailable" | "revoked";
     pending: number;
     unsynced?: "refused" | "revoked";
+    refusal?: string;
     recovery?: { baseline: string; desired: string; baseEtag?: string | null };
     legacyAdopted?: { path: string; text: string; baseEtag: string };
   }) => void;
@@ -474,7 +486,7 @@ export interface FileBrowser extends BesideEditing, TrashedEditing, Downloads {
    */
   createLinkedNote?: (folder: string, name: string, opened: (path: string) => void) => Promise<void>;
   /** Every note path the server lets this person see, read now; `null` when it can't say. */
-  readNotePaths?: () => Promise<readonly string[] | null>;
+  readNotePaths?: (waitMs?: number) => Promise<readonly string[] | null>;
   /**
    * New drawing, by the name a person would say rather than the file it becomes.
    *
@@ -585,22 +597,6 @@ export interface FileBrowser extends BesideEditing, TrashedEditing, Downloads {
   /** `destroy` for several paths: one trip to the trash, one Undo. */
   destroyMany: (paths: readonly string[]) => void;
   setVisibility: (path: string, kind: "file" | "folder", visibility: SettableVisibility) => void;
-  /**
-   * Point one note **or folder** at a group or a person, by name.
-   *
-   * Beside `setVisibility` rather than a third value on it: that setter takes
-   * the two tiers and stays that way, because widening it would make every
-   * caller of it a way to mint a rule.
-   *
-   * **`kind` is not optional, and that is the whole repair.** This took a path
-   * and a name, and sent both to the note action — so sharing a FOLDER with a
-   * group answered "Only markdown notes can have their own visibility", from
-   * the bottom of the stack, with advice naming a control that cannot express
-   * a group. The dialog knew the kind the whole time and the callback threw it
-   * away. Required rather than defaulted, so a new call site has to say which
-   * it means instead of quietly getting the note path again.
-   */
-  shareWithGroup: (path: string, kind: "file" | "folder", group: string) => void;
   /**
    * Move an entry between the three positions of the visibility control —
    * private, team, and a link anybody who has it can open.
@@ -738,6 +734,12 @@ export interface FileBrowser extends BesideEditing, TrashedEditing, Downloads {
    * what this menu says.
    */
   canShare: boolean;
+
+  /**
+   * Who a place in a workspace on a Mac is open to, for its owner. Set, it is what Share reads and writes, and there
+   * are no links to copy: nothing the cloud holds can open those notes.
+   */
+  macSharing?: MacSharingDoor;
 
   /**
    * Send one filled-in ```form block on the open note.

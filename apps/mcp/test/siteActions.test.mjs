@@ -35,7 +35,7 @@ const STATUS = {
   draft: DRAFT,
   publishedRevision: 4,
   publishedAt: Date.UTC(2026, 9, 3, 7, 30),
-  addresses: ["https://context.lc/@studio", "https://studio.ctxlc.site"],
+  addresses: ["https://context.lc/@studio", "https://studio.example.com"],
   pages: [
     { path: "website/index.md", address: "/", status: "live", audience: "public", role: null, changed: false, problems: [] },
     { path: "website/about.md", address: "/about", status: "live", audience: "public", role: null, changed: true, problems: [] },
@@ -185,7 +185,7 @@ export async function runSiteActionChecks(check) {
     check("an editor's status names the draft, the published revision and the addresses", !status.isError &&
       status.text.includes(`draft ${DRAFT}`) &&
       status.text.includes("published revision 4 (2026-10-03 07:30 UTC)") &&
-      status.text.includes("https://studio.ctxlc.site"));
+      status.text.includes("https://studio.example.com"));
     check("...what changed and what publishing takes down",
       status.text.includes("website/about.md → /about") &&
       status.text.includes("website/layout.html.md") &&
@@ -369,7 +369,7 @@ export async function runSiteActionChecks(check) {
     check("publish passes the checked draft through and answers with the revision and live addresses",
       !published.isError && sent()?.draft === DRAFT && sent()?.action === "publish" &&
       published.text.includes(`published draft ${DRAFT} as revision 5`) &&
-      published.text.includes("live at: https://context.lc/@studio, https://studio.ctxlc.site"));
+      published.text.includes("live at: https://context.lc/@studio, https://studio.example.com"));
 
     answer = { action: "publish", published: false, conflict: true, draft: NEWER, revision: 4, addresses: [], problems: [] };
     const conflict = await call(env, EDITOR_TOKEN, { path: "website/index.md", site: { action: "publish", draft: DRAFT } });
@@ -399,7 +399,7 @@ export async function runSiteActionChecks(check) {
       oneCall.text.includes("published revision 5.") &&
       oneCall.text.includes("now live (2): /about, website/layout.html.md") &&
       oneCall.text.includes("taken down (1): /old") &&
-      oneCall.text.includes("live at: https://context.lc/@studio, https://studio.ctxlc.site"));
+      oneCall.text.includes("live at: https://context.lc/@studio, https://studio.example.com"));
 
     asked.length = 0;
     let conflicts = 1;

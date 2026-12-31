@@ -7,7 +7,7 @@ import { loadPrivacyState } from "./privacyState";
 import { folderVisibleAtScope } from "./listing";
 import { renderNewFolderAbout } from "./folders";
 import { namesListing } from "./walk";
-import { trashKeyedRows, type DeleteResult } from "./deleting";
+import { trashInObject } from "./moving";
 
 /**
  * Take back a folder that was just made: the Undo on "Created Hiring in Team"
@@ -24,13 +24,13 @@ import { trashKeyedRows, type DeleteResult } from "./deleting";
  * The refusal names nothing inside the folder, so it tells a caller only what
  * the folder they made seconds ago now holds *something*, never what.
  *
- * The folder is trashed as its rows (`trashKeyedRows`): the same emptiness
+ * The folder is trashed in the workspace's object (`trashInObject`): the same emptiness
  * check, made on the tree's names, and a folder that is restorable rather than gone.
  */
 export async function removeNewFolder(
   store: FileStore,
   options: { path: string; clearance: Clearance },
-): Promise<DeleteResult> {
+): Promise<{ paths: string[] }> {
   const folder = requirePath(options.path);
   if (isPlumbing(folder)) {
     throw new FileOpError("PATH_INVALID", "Paths beginning with a dot are reserved for history and audit.");
@@ -55,5 +55,9 @@ export async function removeNewFolder(
   const note = await store.get(about);
   if (note === null) throw notFound();
   if ((await note.text()) !== renderNewFolderAbout(folder)) throw kept;
-  return await trashKeyedRows(store, { path: folder, clearance: options.clearance, now: Date.now() });
+  // Trashed only while the about note is still all it holds: a note filed since the check above keeps the folder.
+  await trashInObject(store, { path: folder, clearance: options.clearance, plannedFiles: [about] }).catch((error) => {
+    throw error instanceof FileOpError && error.code === "CONFLICT" ? kept : error;
+  });
+  return { paths: [folder] };
 }

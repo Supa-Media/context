@@ -14,6 +14,13 @@ const manifest = () => ({
   views: [{ id: "list" }],
 });
 
+test("an action stays offered while its app is off only when it says true", () => {
+  const said = value => ({ ...manifest(), actions: [{ ...manifest().actions[0], whenOff: value }] });
+  assert.equal(defineApp(said(true)).actions[0].whenOff, true);
+  assert.ok(!Object.hasOwn(defineApp(manifest()).actions[0], "whenOff"));
+  for (const value of [false, undefined, "yes", 1]) assert.throws(() => defineApp(said(value)), /whenOff/);
+});
+
 test("defineApp takes a deeply immutable, serializable snapshot and leaves the caller's data alone", () => {
   const input = manifest();
   const app = defineApp(input);
@@ -155,4 +162,8 @@ test("manifest save stages and MCP routes are bounded data with explicit permiss
   for (const mcp of [{ family: "write" }, { tier: "team" }, { family: "manage", carrier: "write_note" }]) {
     assert.throws(() => defineApp({ ...input, actions: [{ ...input.actions[0], mcp: { tool: "read", ...mcp } }] }), TypeError);
   }
+  // A read may sit with the reading tools. A change may not hide there.
+  const fetches = permission => ({ ...input, actions: [{ id: "list_ids", permission, mcp: { tool: "read", family: "fetch" } }] });
+  assert.equal(defineApp(fetches("notes.read")).actions[0].mcp.family, "fetch");
+  assert.throws(() => defineApp(fetches("notes.write")), /tool family/);
 });

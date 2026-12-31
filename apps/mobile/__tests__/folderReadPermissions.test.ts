@@ -167,7 +167,7 @@ describe("folder permissions under the queue (SUPA-528)", () => {
       openMirror: async () => null,
       needed: async () => () => new Set<string>(),
       io: {
-        folderNotes: async (folder, _subfolders, _cursor, depth) => {
+        folderNotes: async (folder, _subfolders, _cursor) => {
           if (folder === fixture.target) {
             targetCalls += 1;
             if (targetCalls === 1) {

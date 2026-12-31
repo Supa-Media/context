@@ -1,18 +1,18 @@
 import { CLOUD_TRANSCRIPTION_CONSENT_VERSION } from "@context/shared";
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
 import { IDBFactory } from "fake-indexeddb";
-import { createDeviceSpool } from "../features/meetings/capture/spoolDevice.web";
+import { createDeviceSpool } from "../features/recordings/spoolDevice.web";
 import { currentTypingEpoch } from "../features/offline/epoch";
 import { memoryStore, type KeyValueStore } from "../features/offline/memory";
 import { MeetingsController } from "../features/meetings/controller";
 import { fakeGateway, type FakeGateway } from "../features/meetings/fakeGateway";
 import { fakeRecorder, fakeSegment, type FakeRecorder } from "../features/meetings/capture/fake";
-import { memorySpool, setAudioSpool } from "../features/meetings/capture/spool";
-import { resetSpoolDrain } from "../features/meetings/capture/spoolDrain";
-import { setCaptureOffline } from "../features/meetings/capture/connectivity";
+import { memorySpool, setAudioSpool } from "../features/recordings/spool";
+import { resetSpoolDrain } from "../features/recordings/spoolDrain";
+import { setCaptureOffline } from "../features/recordings/connectivity";
 import { chunkIdFor } from "@context/recordings/chunks";
-import { setTranscriber, setTranscriptionConsent, fakeTranscriber } from "../features/meetings/capture/transcriber";
-import type { TranscribeChunkArgs } from "../features/meetings/capture/transcriber";
+import { setTranscriber, setTranscriptionConsent, fakeTranscriber } from "../features/recordings/transcriber";
+import type { TranscribeChunkArgs } from "../features/recordings/transcriber";
 import { FINALIZE_TIMEOUT_MS } from "../features/meetings/recovery";
 import { forgetLocalCopies } from "../features/offline/forget";
 import {
@@ -26,7 +26,7 @@ import {
 /**
  * A meeting recorded without signal, from the controller's side.
  *
- * The recorder keeps what it cannot send (`meetingsCapture.test.ts`), and the
+ * The recorder keeps what it cannot send (`recordingsLive/phone.test.ts`), and the
  * drain sends it later (`meetingsSpoolDrain.test.ts`). What is checked here is
  * the part between them that decides whether the meeting's note is whole: the
  * note waits for its audio, the words that come back land in the right

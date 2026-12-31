@@ -1,5 +1,4 @@
-// A bot's folder moved inside `bots/` by the workspace object itself, with no call to the control plane (a
-// folder directly inside a job's folder moves in the object at ~180 ms instead of through `/gateway/moves/start`).
+// A bot's folder moved inside `bots/` by the workspace object itself, with no call to the control plane.
 // Through the real object (`workspaceStore.js`), after `ws.write.move` of `bots/<bot>/` to `bots/<owner>/<bot>/`:
 //   (a) a new mail line in a note in the moved folder tells the bot, named by its card, at the note's new path, and
 //       the bot's check-in finds it there;
@@ -10,9 +9,8 @@
 // with a two-second memo the tree change clears), so this proves the move tells the object's watchers.
 //
 // Sabotage, confirmed to fail here (2026-11-29): `treeChanged(store, result)` dropped from `serveWrites.js` fails the
-// rename case (the routine goes to the old mail name); `bots.forget()` dropped from `areaRoutines.js` `treeChanged`
-// fails it the same way; restoring the old rule (`jobs.includes(parentOf(from))` deferring every folder directly
-// inside a job's folder) fails both cases with DEFER. Fake values only.
+// rename case (the routine goes to the old mail name); `bots.forget()` dropped from `routinesWatch.js` `treeChanged`
+// fails it the same way. Fake values only.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import mail from "../../../packages/shared/src/mail.cjs";

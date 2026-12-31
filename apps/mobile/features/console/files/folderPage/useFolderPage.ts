@@ -23,9 +23,9 @@
  * `setProperty` reads, changes one line and writes against the version read.
  */
 
-import type { SeatIO } from "./areas/DelegateBar";
-import type { BotsOnTex } from "./areas/TexFirst";
-import type { BotRunIO } from "./areas/useBotRunIO";
+import type { SeatIO } from "./organization/DelegateBar";
+import type { BotsOnTex } from "./bots/TexFirst";
+import type { BotRunIO } from "./bots/useBotRunIO";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FolderListSource, ListNote, ListSource, PropertyValue } from "../listBlock/model";
 import { isProjectsFolder, rowsAreProjects } from "./model";
@@ -41,9 +41,9 @@ import type { LeadChartRead } from "./appHost/useLeadChartRead";
 /** What a folder page is handed to read and change properties with. */
 export interface FolderPageHost {
   readonly source: FolderListSource;
-  /** The reader's delegate seat, for the bots page's bar (`areas/DelegateBar.tsx`); absent where the gateway can't be asked. */
+  /** The reader's delegate seat, for the bots page's bar (`organization/DelegateBar.tsx`); absent where the gateway can't be asked. */
   readonly seat?: SeatIO;
-  /** The bot runner's IO (`areas/useBotRunIO.ts`); the panel draws Run and Spend only when the gateway says the runner is on. */
+  /** The bot runner's IO (`bots/useBotRunIO.ts`); the panel draws Run and Spend only when the gateway says the runner is on. */
   readonly botRun?: BotRunIO;
   /** One kind of bot on the bots page (SUPA-367); absent for a visitor. */
   readonly botsOnTex?: BotsOnTex;

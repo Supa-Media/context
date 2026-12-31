@@ -9,33 +9,32 @@
  * then draws its own folder alone: a workspace whose notes are not in its object yet, one behind on a change, a reader
  * the object cannot judge.
  *
- * Only the workspace's own ids are listed (its label, `projects/object/projectIdFacts.js`): `id: ENG-42` copied from
+ * Only the workspace's own ids are listed (its label, `packages/projects/object/projectIdFacts.js`): `id: ENG-42` copied from
  * somebody else's tracker makes no project here.
  *
  * Opening the list never numbers notes. The owner explicitly runs manage.project_ids
  * to migrate notes that predate stable IDs.
  *
  * The object answers from its project index or by reading every note row, by `CONTEXT_PROJECT_INDEX`, read on every
- * request (`projects/object/projectIndex.js` `projectIndexMode`; SUPA-310's rollback switch, on by default as shadow).
+ * request and read there (`packages/projects/object/projectIndex.js` `projectIndexMode`; SUPA-310's rollback switch, on by default as shadow).
  *
  * Served from the index, a project also carries its lifecycle where the index can tell it for certain
- * (`projects/object/projectSheets.js`): `{path, own, etag, text}`, the sheet that governs it, as the List draws it, at the
+ * (`packages/projects/object/projectSheets.js`): `{path, own, etag, text}`, the sheet that governs it, as the List draws it, at the
  * version the sheet row holds now. A project without one is read by the app as before. In shadow, the object hands over
  * a few lifecycles it would have served (`lifecycleCheck`); each is read here from the sheet as stored and compared,
  * and the result counted in the object (`projectIndexParity`). A sheet saved since is not compared.
  *
  * Who may see each note is judged twice, as the folder notes route judges it: by the object, which names only what the
- * reader may see (`projects/object/projectIdFacts.js`), and here again with `canSee` over the rules the session reads.
+ * reader may see (`packages/projects/object/projectIdFacts.js`), and here again with `canSee` over the rules the session reads.
  */
 
 import { canSee, isPlumbing } from "../privacy/engine.js";
 import { json } from "../http/responses.js";
 import { hasScope, SCOPE_READ } from "../session.js";
-import { PROJECT_PAGE, PROJECT_BYTES, projectSize } from "../projects/limits.js";
-import { projectIdPrefix } from "../projects/projectPaths.js";
+import { INDEX_BYTES, INDEX_ROWS } from "../../../../packages/sdk/workspaceIndex.js";
+import { workspaceIdPrefix } from "../lists/projectId.js";
 import { loadPrivacyState } from "../privacy/state.js";
 import { objectReader } from "../store/objectLookup.js";
-import { projectIndexMode } from "../projects/object/projectIndex.js";
 import { checkLifecycles, indexSaid } from "./indexHealth.js";
 export { indexSaid };
 import { propsAsking } from "./folderNotesRoute.js";
@@ -44,7 +43,8 @@ import { isNotePath } from "../../../../packages/shared/src/fileKinds.cjs";
 export const PROJECT_LIST_PATH = "/files/projects";
 
 /** Projects one answer carries at most. */
-export const PROJECT_LIST_NOTES = PROJECT_PAGE;
+export const PROJECT_LIST_NOTES = INDEX_ROWS;
+const sizeOf = (value) => new TextEncoder().encode(JSON.stringify(value)).length;
 const notServed = () => json({ error: "not_object" }, 409);
 const oversized = () => json({ error: "project_list_too_large" }, 413);
 function refusal(error) {
@@ -62,11 +62,11 @@ export async function handleProjectList(request, store, session, now = Date.now(
   const reader = objectReader(store?.objectReading ?? {});
   if (reader === null || typeof reader.client.facts !== "function") return notServed();
   const { client, judged, settledBehind } = reader;
-  const label = projectIdPrefix(store?.actor?.workspaceSlug ?? session?.workspaceSlug);
+  const label = workspaceIdPrefix(store?.actor?.workspaceSlug ?? session?.workspaceSlug);
   // No implicit retries or background backfill: a retry is a new, metered request.
   const deadline = Date.now() + 20_000;
   const [privacy, listed] = await Promise.all([loadPrivacyState(store),
-    client.facts({ ask: "projectList", surface: "app", label, index: projectIndexMode(indexSwitch), ...judged }).catch(() => null)]);
+    client.facts({ ask: "projectList", surface: "app", label, index: indexSwitch, ...judged }).catch(() => null)]);
   if (privacy.error || !listed) return refusal("unavailable");
   if (listed.error) return refusal(listed.error);
   if (settledBehind(listed) || listed.served !== true || !Array.isArray(listed.projects)) return notServed();
@@ -79,13 +79,13 @@ export async function handleProjectList(request, store, session, now = Date.now(
   let metadata = 0;
   for (const project of listed.projects) {
     if (!visible(project?.path) || !isNotePath(project.path)) continue;
-    if (project.lifecycle?.text?.length > PROJECT_BYTES || (metadata += projectSize(project)) > PROJECT_BYTES) return oversized();
+    if (project.lifecycle?.text?.length > INDEX_BYTES || (metadata += sizeOf(project)) > INDEX_BYTES) return oversized();
     allowed.set(project.path, project);
   }
   const paths = [...allowed.keys()];
   const { perAsk, inFlight } = propsAsking(store);
   const notes = [];
-  let size = projectSize(envelope([]));
+  let size = sizeOf(envelope([]));
   try {
     for (let start = 0; start < paths.length; start += perAsk * inFlight) {
       if (Date.now() >= deadline) return refusal("query_budget_exceeded");
@@ -105,12 +105,12 @@ export async function handleProjectList(request, store, session, now = Date.now(
           allowed.delete(row.path);
           if (row.sealed === true) continue;
           if (typeof row.props !== "string") return notServed();
-          if (row.props.length > PROJECT_BYTES) return oversized();
+          if (row.props.length > INDEX_BYTES) return oversized();
           const note = { path: row.path, ...(row.noteId ? { noteId: row.noteId } : {}),
             ...(Number.isFinite(project.updatedAt) ? { updatedAt: project.updatedAt } : {}), props: row.props,
             ...(visible(project.lifecycle?.path) ? { lifecycle: project.lifecycle } : {}) };
-          size += projectSize(note) + (notes.length ? 1 : 0);
-          if (size > PROJECT_BYTES) return oversized();
+          size += sizeOf(note) + (notes.length ? 1 : 0);
+          if (size > INDEX_BYTES) return oversized();
           notes.push(note);
         }
         if (requested[i].size) return refusal("incomplete_properties");

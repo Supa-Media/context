@@ -29,9 +29,7 @@
  */
 
 import { afterEach, describe, expect, test, vi } from "vitest";
-
-// Each test builds a workspace with a bucket and a copied tree, which takes longer than the default five seconds.
-vi.setConfig({ testTimeout: 30_000 });
+import { objectTrashed } from "./rowEdits.helpers";
 import { api } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { PRIVACY_KEY } from "../functions/lib/privacy";
@@ -49,6 +47,12 @@ import {
   type TestConvex,
 } from "./fixtures.helpers";
 import { renderPrivacyManifest } from "./seededRules.helpers";
+import { readNoteAs } from "./readNoteAs.helpers";
+import { listFolderAs } from "./listing.helpers";
+import { setTier } from "./rowAccess.helpers";
+
+// Each test builds a workspace with a bucket and a copied tree, which takes longer than the default five seconds.
+vi.setConfig({ testTimeout: 30_000 });
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -140,7 +144,7 @@ async function fixture(options: MemoryS3Options = {}): Promise<Fixture> {
 
   // `1-projects` is what a share can reach; `2-areas` stays private.
   await copyTree(t, workspaceId);
-  await asUser(t, owner).action(api.functions.files.setDirectoryVisibility, {
+  await setTier(t, {
     workspaceId,
     path: "1-projects",
     visibility: "team",
@@ -163,8 +167,7 @@ async function shareEntry(f: Fixture, path: string = ENTRY): Promise<string> {
  * the bucket's path objects are frozen copies nothing reads again.
  */
 async function writeNote(f: Fixture, path: string, text: string): Promise<void> {
-  const current = await asUser(f.t, f.owner)
-    .action(api.functions.files.readNote, { workspaceId: f.workspaceId, path })
+  const current = await readNoteAs(asUser(f.t, f.owner), { workspaceId: f.workspaceId, path })
     .catch(() => null);
   await asUser(f.t, f.owner).action(api.functions.files.writeNote, {
     workspaceId: f.workspaceId,
@@ -293,7 +296,7 @@ describe("a note shared with a named person opens wherever it lives", () => {
     const token = await shareEntry(f);
     expect((await read(f, f.lk, token)).path).toBe(ENTRY);
 
-    await asUser(f.t, f.owner).action(api.functions.files.setNoteVisibility, {
+    await setTier(f.t, {
       workspaceId: f.workspaceId,
       path: ENTRY,
       visibility: "private",
@@ -466,7 +469,7 @@ describe("who may read", () => {
     await shareEntry(f);
 
     const error = await captureError(() =>
-      asUser(f.t, f.lk).action(api.functions.files.readNote, {
+      readNoteAs(asUser(f.t, f.lk), {
         workspaceId: f.workspaceId,
         path: ENTRY,
       }),
@@ -479,7 +482,7 @@ describe("who may read", () => {
     await shareEntry(f);
 
     const error = await captureError(() =>
-      asUser(f.t, f.lk).action(api.functions.files.listFiles, {
+      listFolderAs(asUser(f.t, f.lk), {
         workspaceId: f.workspaceId,
         path: "1-projects",
       }),
@@ -493,10 +496,7 @@ describe("a deleted note, and a broken bucket, are different answers", () => {
     const f = await fixture();
     const token = await shareEntry(f);
 
-    await asUser(f.t, f.owner).action(api.functions.files.trashEntry, {
-      workspaceId: f.workspaceId,
-      path: ENTRY,
-    });
+    await objectTrashed(f.t, f.workspaceId, f.owner, ENTRY);
 
     const error = await captureError(() => read(f, f.lk, token));
     expect(errorCode(error)).toBe("SHARE_UNAVAILABLE");

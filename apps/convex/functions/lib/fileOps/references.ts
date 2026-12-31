@@ -67,7 +67,7 @@ export interface ReferenceRewrite {
  * Three things here are decisions rather than mechanics, and each is the
  * gateway's:
  *
- *   - **Only what this caller can see.** `keysUnder` already withholds what
+ *   - **Only what this caller can see.** The folder walk already withholds what
  *     `canSee` refuses and the manifest bookkeeping is built on that; a rewrite
  *     that reached further would be the one operation in this file that acts
  *     outside the caller's surface, and its *count* would be an inference
@@ -78,7 +78,7 @@ export interface ReferenceRewrite {
  *   - **Names resolve as they were before the move**, because a bare
  *     `[[overview]]` was written against the bucket as it was.
  *
- * It runs after `remapPrivacy`, so the visibility of every destination is
+ * It runs after the move, so the visibility of every destination is
  * already settled and `canSee` below is asking about the bucket as it now is.
  * A failure to walk is reported, never thrown: the move has landed and must not
  * be undone because its bookkeeping could not finish.
@@ -171,7 +171,7 @@ export async function rewriteReferences(
       withAreaLine(rewriteLinks(text, { fromPath, toPath: key, renames, byName, names, inbound }), text, renames);
     if (linksOf(ahead) === null) continue;
     if (options.inbound?.names !== undefined) {
-      const changed = await options.inbound.names.save(key, linksOf).catch(() => null);
+      const changed = await options.inbound.names.save(key, linksOf, { names, renames }).catch(() => null);
       if (changed === null) failed.push(key);
       else if (changed > 0) {
         notes += 1;
@@ -424,7 +424,7 @@ function readAhead(store: FileStore, keys: readonly string[], depth: number) {
  * Every note this caller can see, or `null` if the walk ran out of pages
  * before reaching the end.
  *
- * `null` rather than a short list, for the reason `keysUnder` gives about its
+ * `null` rather than a short list, for the reason the folder walk gives about its
  * own `complete` flag: a truncated walk reads exactly like a finished one, and
  * the caller here would then rewrite part of a bucket and report a total.
  *
@@ -455,7 +455,7 @@ async function visibleNoteKeys(
     }
     const next = listing.cursor;
     // A page that reports more and hands back no way to ask for it is the
-    // shape `keysUnder` documents: ending the walk here would return a short
+    // shape the folder walk documents: ending the walk here would return a short
     // list that reads like a complete one.
     if (!next || next === cursor) return null;
     cursor = next;

@@ -4,7 +4,7 @@
 
 import { beforeEach, describe, expect, jest, test } from "@jest/globals";
 import { act, createElement } from "react";
-import { publishPreview } from "../../features/meetings/capture/preview";
+import { publishPreview } from "../../features/recordings/preview";
 
 /* -------------------------------------------------------------------------- */
 /*                                   mocks                                    */
@@ -379,7 +379,7 @@ describe("the live screen is a notepad with a recorder attached", () => {
    *
    * The last link in the chain the desktop bridge's `notice` field opened. The
    * shell raises `CAPTURE_NOTICES.refused` — "this meeting is not being
-   * transcribed" — `desktop.ts` reports it as a recorder error, the controller
+   * transcribed" — the recorder reports it as a recorder error, the controller
    * puts it on `captureError`, and *this* is where somebody actually reads it.
    * A field nothing displayed would repeat the original defect one layer up:
    * for a whole day the only place an empty transcript announced itself was the
@@ -471,7 +471,7 @@ describe("the live screen is a notepad with a recorder attached", () => {
 
       `end()` stops the recorder before anything about the session moves, and
       stopping drains the last chunk so the end of the meeting lands in the
-      note — a deliberate trade `capture/audio.ts` calls "a spinner rather than
+      note — a deliberate trade, "a spinner rather than
       a microphone". The spinner was never drawn. The session stayed
       `recording`, this screen went on ticking, and the owner pressed End and
       watched nothing happen: *"it literally takes, like, five seconds with no

@@ -15,9 +15,10 @@
  * is a test failure rather than a coincidence.
  */
 
+import { trashRows } from "../rowEdits.helpers";
 import { seedTreeRows } from "../fixtures.helpers";
 import { vi } from "vitest";
-import { api, internal } from "../../_generated/api";
+import { api } from "../../_generated/api";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { encryptSecret, requireKeyset } from "../../functions/lib/crypto";
@@ -34,6 +35,7 @@ import {
   type TestConvex,
 } from "../fixtures.helpers";
 import { nodeAt as treeNodeAt } from "../../functions/lib/nodes/paths";
+import { setList } from "../rowAccess.helpers";
 
 export const PLAN = "1-projects/plan.md";
 export const SECRET = "1-projects/private/secret.md";
@@ -202,7 +204,7 @@ export async function grantUser(w: World, path: string, userId: Id<"users">, wor
 
 /** Name an address the owner typed: the public write, the one an outsider is named by. */
 export async function grantEmail(w: World, path: string, email: string, workspace = w.ws): Promise<void> {
-  const answer = await asUser(w.t, w.owner).mutation(api.functions.nodesAccess.setGrantees, {
+  const answer = await setList(w.t, {
     workspaceId: workspace,
     path,
     grantees: [{ email, role: "view" }] as never,
@@ -215,14 +217,9 @@ export async function revokeAll(w: World, path: string, workspace = w.ws): Promi
   await setListFor(w, path, [], workspace);
 }
 
-/** Trash a note through the same barrier the console uses. */
+/** Put a note in the trash, as its owner does. */
 export async function trashNote(w: World, path: string, workspace = w.ws): Promise<void> {
-  const node = await nodeOf(w, path, workspace);
-  await w.t.action(internal.functions.files.runFileOperation, {
-    workspaceId: workspace,
-    scope: "private",
-    operation: { kind: "trash", path, expectedEtag: node.etag as string },
-  });
+  await trashRows(w.t, workspace, path);
 }
 
 /** The outsider's read, addressed by the grant's stable id. */

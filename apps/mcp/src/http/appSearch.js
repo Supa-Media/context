@@ -60,7 +60,8 @@ export async function handleAppSearch(request, store, session) {
   const offset = Number(body.cursor ?? 0);
   const end = offset + 10;
   store.contexts = contextsFor(session);
-  // The app's own bar, for the search timing log: a surface of its own, with no searcher id (`search/quality.js`).
+  // The app's own bar, for the search timing point: a surface of its own, with no searcher id (`search/trace.js`,
+  // `observability/callCounts.js`).
   store.searchSurface = "app";
   const privacy = await loadPrivacyState(store);
   // Fail closed, as a tool call does.

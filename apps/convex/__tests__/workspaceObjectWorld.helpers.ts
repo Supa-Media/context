@@ -9,6 +9,7 @@ import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { handleWorkspaceStoreDoor } from "../../mcp/src/workspaceStore/door.js";
 import { serveWorkspaceStore } from "../../mcp/src/workspaceStore/serve.js";
+import { workspaceFacts } from "../../mcp/src/workspaceStore/facts.js";
 import { workspaceRows } from "../../mcp/src/workspaceStore/rows.js";
 import { phoneIndexClient } from "../../mcp/src/workspaceStore/phoneIndex.js";
 import { personRows } from "../../mcp/src/workspaceStore/personRows.js";
@@ -55,7 +56,7 @@ type ObjectStore = {
   transact: <T>(work: () => T) => T;
 };
 
-function opOf(init: RequestInit): string {
+export function opOf(init: RequestInit): string {
   const headers = new Headers(init.headers);
   try {
     return (JSON.parse(decodeURIComponent(headers.get("x-tex-call") ?? "null")) as { op?: string } | null)?.op ?? "";
@@ -150,6 +151,24 @@ export async function setHome(t: TestConvex, workspaceId: Id<"workspaces">, home
     if (held === null) await ctx.db.insert("workspaceObjectHomes", { workspaceId, home, since: Date.now() });
     else await ctx.db.patch(held._id, { home });
   });
+}
+
+/** Move a workspace onto its object as the real move does: the whole tree and access pushed, then both sides at home `object`. */
+export async function moveOnto(w: Pick<Awaited<ReturnType<typeof world>>, "t" | "workspaceId" | "stores">) {
+  await setHome(w.t, w.workspaceId, "object");
+  await w.t.run(async (ctx) => {
+    await ctx.db.insert("workspaceObjectOutbox", { workspaceId: w.workspaceId, nodeIds: [], all: true, access: true, at: Date.now() });
+  });
+  await drain(w.t, w.workspaceId);
+  atHome(w);
+}
+
+/** The workspace's object says its notes live in it, and keeps their facts, as a real one does from then on. */
+export function atHome({ stores, workspaceId }: Pick<Awaited<ReturnType<typeof world>>, "workspaceId" | "stores">) {
+  const held = stores.get(`workspace:${workspaceId}`)!;
+  held.rows.setHome("object");
+  const kept = held as { facts?: unknown };
+  kept.facts ??= workspaceFacts(held.sql, held.objects);
 }
 
 export const outbox = (t: TestConvex, workspaceId: Id<"workspaces">) =>

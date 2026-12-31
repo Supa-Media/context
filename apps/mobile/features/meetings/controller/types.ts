@@ -9,7 +9,7 @@
  */
 import type { MeetingDestination } from "../destination";
 import type { KeyValueStore } from "../../offline/memory";
-import type { MeetingRecorder, SpooledAudioCounts } from "../capture";
+import type { AppRecorder, UnsentCount } from "@context/sdk/recordings";
 import type { MeetingsGateway } from "../gateway";
 import type { RandomBytes } from "../ids";
 import type { MeetingContinuation, MeetingRecord } from "../record";
@@ -36,11 +36,10 @@ export interface MeetingsSnapshot {
    *
    * **This exists because `end()` is slow and was silent.** The press runs
    * `recorder.stop()`, which closes the last chunk, releases the device and
-   * then *waits on `drainSends()`* — and `capture/audio.ts` says in its own
-   * words what that wait buys and what it costs: "the device is already back,
-   * so waiting here costs a spinner rather than a microphone. What it buys is
-   * the last few seconds of the meeting — usually the decision — landing in
-   * the note." It is the right trade. The spinner was never drawn.
+   * then *waits for the last words*. The device is
+   * already back, so the wait costs a spinner rather than a microphone, and it
+   * buys the last few seconds of the meeting, usually the decision, landing in
+   * the note. It is the right trade. The spinner was never drawn.
    *
    * So for as long as the final chunk takes to transcribe — seconds on a good
    * connection, longer on a bad one — the session was still `recording`, every
@@ -80,7 +79,7 @@ export interface MeetingsSnapshot {
    */
   transcribing: string | null;
   /** What capture this build can do. Straight off the recorder. */
-  capture: MeetingRecorder["capability"];
+  capture: AppRecorder["capability"];
   /**
    * Why audio is not being captured for the meeting in progress, or `null`.
    *
@@ -129,7 +128,7 @@ export interface MeetingsSnapshot {
    * transcriber refused on their own merits and the drain has stopped trying
    * (`spoolDrain.ts`) — still on the device, still the person's, and said so.
    */
-  audio: Readonly<Record<string, SpooledAudioCounts>>;
+  audio: Readonly<Record<string, UnsentCount>>;
   /**
    * The reachability hook's answer, mirrored in by `useMeetingsSetup`. Only an
    * explicit "offline" is `true`; unknown is `false`, as it is everywhere else.
@@ -150,7 +149,7 @@ export interface ConfigureInput {
   workspaceId: string;
   store: KeyValueStore;
   gateway: MeetingsGateway;
-  recorder: MeetingRecorder;
+  recorder: AppRecorder;
   device: MeetingDevice;
   /**
    * The name of the person holding this device, read when a meeting starts.
@@ -234,6 +233,9 @@ export interface ContinueInput {
   destination: MeetingDestination | null;
 }
 
+/** What `start` throws when another tab of this browser holds the microphone. */
+export const RECORDING_ELSEWHERE = "A meeting is recording in another tab.";
+
 /** How long typing waits before it is written to the device. */
 export const PERSIST_DEBOUNCE_MS = 800;
 
@@ -286,7 +288,7 @@ export const INTERRUPTED_RECORDING_REASON =
 export const INTERRUPTED_EMPTY_REASON =
   "This device restarted before anything was captured, so there is nothing to save from this one.";
 
-export const NO_CAPTURE: MeetingRecorder["capability"] = {
+export const NO_CAPTURE: AppRecorder["capability"] = {
   audio: false,
   systemAudio: false,
   systemAudioNeedsPicker: false,

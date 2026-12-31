@@ -106,6 +106,16 @@ describe("gatewayHandles.resolve", () => {
     expect(await resolveIn(w.t, w.acme, ["@goneperson"])).toEqual([{ handle: "@goneperson", grantee: null }]);
   });
 
+  test("an account id is answered only for a member of this workspace", async () => {
+    const w = await world();
+    const users = [w.owner, w.thatUser, "not-an-id"];
+    expect(await w.t.query(internal.functions.gatewayHandles.resolve, { workspaceId: w.acme, handles: [], users })).toEqual([
+      { handle: w.owner, grantee: { kind: "user", id: w.owner } },
+      { handle: w.thatUser, grantee: null },
+      { handle: "not-an-id", grantee: null },
+    ]);
+  });
+
   test("more than 100 handles: only the first 100 are answered", async () => {
     const w = await world();
     // A claimed name at index 0 and at index 100: the one past the cap must not be answered.
@@ -115,4 +125,15 @@ describe("gatewayHandles.resolve", () => {
     expect(answered.map((row) => row.handle)).toEqual(handles.slice(0, 100));
     expect(answered[0]).toEqual({ handle: "@thatname", grantee: { kind: "user", id: w.thatUser } });
   });
+});
+
+/** Sabotage: `accountForEmail` answered without `isMember` → "nobody else's" fails; the `membersOnly` check gone → "an editor" fails. */
+test("a member's own address is answered as the member, to an owner; nobody else's is", async () => {
+  const { t, acme, owner, thatUser } = await world();
+  const ask = async (membersOnly: boolean) =>
+    await t.query(internal.functions.gatewayHandles.resolve, { workspaceId: acme, handles: [], users: ["Owner@example.test", "thatperson@example.test", "nobody@example.test"], membersOnly });
+  expect((await ask(false)).map((entry) => entry.grantee)).toEqual([{ kind: "user", id: owner }, null, null]);
+  await t.run(async (ctx) => { await ctx.db.insert("workspaceMembers", { workspaceId: acme, userId: thatUser, role: "member", joinedAt: 1 } as never); });
+  expect((await ask(false)).map((entry) => entry.grantee)).toEqual([{ kind: "user", id: owner }, { kind: "user", id: thatUser }, null]);
+  expect((await ask(true)).map((entry) => entry.grantee)).toEqual([null, null, null]);
 });

@@ -6,7 +6,7 @@ import { Icon } from "../../design/components/Icon";
 import { Text } from "../../design/components/Text";
 import { fonts, layout, space, pointerType, touchType } from "../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../design/theme";
-import { useMeetingPreview } from "../capture";
+import { recordings } from "../recordings";
 import { clock, duration } from "../format";
 import { transcriptIncompleteLine } from "../keptAudio";
 import type { MeetingRecord } from "../record";
@@ -23,7 +23,7 @@ export function MeetingTranscript({ record, live }: { record: MeetingRecord; liv
   const snapshot = useMeetingsSnapshot();
   const [open, setOpen] = useState(false);
   const segments = record.session.transcript;
-  const preview = useMeetingPreview(live ? record.session.id : "");
+  const preview = recordings.live.usePreview(live ? record.session.id : "");
   // Sound still on this device means these words are not the whole meeting yet.
   const incomplete = transcriptIncompleteLine(snapshot.audio[record.session.id]);
   const wide = densityFor(useWindowDimensions().width) !== "compact";

@@ -56,8 +56,7 @@ pub fn report(shell: &Arc<Shell>) {
         }
         let page = ask_the_page(&shell).await;
         #[cfg(target_os = "macos")]
-        if load && std::env::var_os("CONTEXT_SMOKE_DEVICE").is_some() && !device_check(&shell).await
-        {
+        if load && std::env::var_os("CONTEXT_SMOKE_DEVICE").is_some() && !device_check(&shell) {
             end(1, "the packaged device workspace failed its write check");
         }
         let held = shell.clone();
@@ -164,59 +163,27 @@ fn judge(shell: &Arc<Shell>, load: bool, page: &Value) {
     );
 }
 
-/// Exercise the signed bundle with a fresh, synthetic profile before publishing.
+/// The signed app can make, write and read a workspace on this Mac. In a fresh, synthetic profile only.
 #[cfg(target_os = "macos")]
-async fn device_check(shell: &Arc<Shell>) -> bool {
-    if !shell.flags.custom_data_dir
-        || !shell.flags.fake
-        || shell.data_dir.join("device-workspaces").exists()
-    {
+fn device_check(shell: &Shell) -> bool {
+    use serde_json::json;
+    let root = shell.data_dir.join("device-workspaces");
+    if !shell.flags.custom_data_dir || !shell.flags.fake || root.exists() {
         return false;
     }
-    let held = shell.clone();
-    if shell
-        .app
-        .run_on_main_thread(move || crate::device::show(&held))
-        .is_err()
-    {
-        return false;
-    }
-    let mut last = None;
-    let started = Instant::now();
-    while started.elapsed() < Duration::from_secs(18) {
-        tokio::time::sleep(Duration::from_millis(150)).await;
-        let Some(view) = shell.app.get_webview_window("device-workspaces") else {
-            continue;
-        };
-        let result=window::ask(&view,r#"(() => {
-            if (window.deviceCheck !== undefined) return window.deviceCheck;
-            if (!document.querySelector("dialog[open]")) return {
-                local: location.href === "tauri://localhost/",
-                desktop: !!window.contextLocalDesktop,
-                bridge: !!window.__TAURI_INTERNALS__,
-                script: !!document.querySelector("script[src]"),
-                rendered: !!document.querySelector('#root > *'),
-                error: !!document.querySelector('[role="alert"]'),
-            };
-            window.deviceCheck = {writing:true};
-            const call = (op,args) => window.__TAURI_INTERNALS__.invoke("device_request", {op,args});
-            (async () => {
-                const {id} = await call("create",{name:"Verification"});
-                const exec=command=>call("execute",{id,command});
-                const note=await exec({op:"create",kind:"note",name:"Test.md",markdown:"first"});
-                await exec({op:"save",id:note.id,expected:note.version,markdown:"second"});
-                const read=await exec({op:"read",id:note.id});
-                window.deviceCheck=read.markdown==="second";
-            })().catch(()=>{window.deviceCheck=false});
-            return null;
-        })()"#).await;
-        if result != last {
-            println!("[smoke] device {result:?}");
-            last = result;
-        }
-        if let Some(Value::Bool(ok)) = &last {
-            return *ok;
-        }
-    }
-    false
+    let mut device = context_engine::device::Device::new(root);
+    let mut written = || -> context_engine::Result<bool> {
+        let id = device.create("Verification", None)?;
+        let note = device.execute(
+            &id,
+            json!({"op":"create","kind":"note","name":"Test.md","markdown":"first"}),
+        )?;
+        device.execute(
+            &id,
+            json!({"op":"save","id":note["id"],"expected":note["version"],"markdown":"second"}),
+        )?;
+        let read = device.execute(&id, json!({"op":"read","id":note["id"]}))?;
+        Ok(read["markdown"] == "second")
+    };
+    written().unwrap_or(false)
 }

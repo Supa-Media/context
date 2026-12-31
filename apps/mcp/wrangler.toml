@@ -123,9 +123,9 @@ CONTEXT_BUG_ROUTING = "on"
 # repository's revert-red-main.yml, by its GitHub run token, may have the bots that merged told. Production only;
 # anything but "on" closes the door. Self-hosting: leave it out.
 CONTEXT_RED_MAIN_MAIL = "on"
-# Pinned lifecycle asks (`src/projects/object/lifecycleAsks.js`, context#540): on since Seyi's yes (2026-12-09).
+# Pinned lifecycle asks (`packages/projects/object/lifecycleAsks.js`, context#540): on since Seyi's yes (2026-12-09).
 CONTEXT_LIFECYCLE_PINNED = "on"
-# Waiting on (`src/projects/object/lifecycleAsks.js`, context#703, SUPA-207): a step's `waiting_on` moves it from its owner to who it waits on. On since Seyi's "turn that on asap" (2026-12-11). Below it, planning closes itself once about.md has its facts (`src/projects/planningClose.js`, SUPA-357).
+# Waiting on (`packages/projects/object/lifecycleAsks.js`, context#703, SUPA-207): a step's `waiting_on` moves it from its owner to who it waits on. On since Seyi's "turn that on asap" (2026-12-11). Below it, planning closes itself once about.md has its facts (`src/projects/planningClose.js`, SUPA-357).
 CONTEXT_LIFECYCLE_WAITING_ON = "on"
 CONTEXT_PLANNING_CLOSES = "on"
 
@@ -152,11 +152,10 @@ CONTEXT_KEEP_COMMENTS = "on"
 # Tex works the mail of a position it holds (SUPA-367, `src/workspaceStore/texInbox.js`): "on" or a list of workspace
 # names, under CONTEXT_ORG_CORE. @supa first, as the pilot; "off" rolls it back.
 CONTEXT_TEX_INBOX = "@supa"
-# Project index (SUPA-310, src/projects/object/projectIndex.js): the Projects List's rollback switch, read on every
-# request. "shadow" answers the old way, builds the index and logs any difference (event project_index_parity);
-# "serve" answers from the index, the old way whenever it cannot answer for certain; "off" reads every note row as
-# before. Serve since 2026-12-23: zero list and lifecycle differences over 100+ compared loads in shadow (SUPA-310). Remove by 2026-12-30.
+# Project index (SUPA-310, packages/projects/object/projectIndex.js): "serve" is the index; "shadow" logs differences; "off" reads every note.
 CONTEXT_PROJECT_INDEX = "serve"
+# Projects reads lifecycle steps from the row index of CSV files (SUPA-542, `app-sheets.md`); "off" is its own copy, still kept.
+CONTEXT_LIFECYCLE_ROWS = "on"
 
 # SUPA-228 Step 0 (src/workspaceStore/positionMail.js `orgRouting`): CONTEXT_ORG_CORE_HOLD, a list of position ids
 # whose subtree keeps today's route, is left out: every org is on the new routing at Dev2's word (2026-12-16).
@@ -264,10 +263,10 @@ name = "TEX_CHAT"
 class_name = "TexChat"
 script_name = "context-agent"
 
-# The root the search quality log's keyed hashes are derived from (src/search/qualityKeyObject.js): one object, one
-# random key it makes the first time it is asked. Only this Worker reaches it, so the control plane, which holds
-# GATEWAY_SECRET, can never compute the hashes it stores. Self-hosting on the free tier: leave it out, and the
-# admin console's search log carries timing only.
+# The root the gateway's keyed identifiers derive from (src/search/qualityKeyObject.js): one object, one random key
+# it makes the first time it is asked. Only this Worker reaches it, so the control plane, which holds
+# GATEWAY_SECRET, can never compute the hashes it stores. Self-hosting on the free tier: leave it out, and usage
+# person ids are not marked.
 [[durable_objects.bindings]]
 name = "SEARCH_QUALITY_KEY"
 class_name = "SearchQualityKey"
@@ -628,6 +627,7 @@ name = "context-mcp-staging"
 workers_dev = true
 
 [env.staging.vars]
+CONTEXT_LIFECYCLE_ROWS = "on"
 CONTEXT_AUTHORITY_PREVIEW_WORKSPACE = "*"
 CONTEXT_GREP_INDEX = "on"
 CONTEXT_SEARCH_OUTBOX = "off"
@@ -670,9 +670,9 @@ CONTEXT_FORMS_SITE_SWITCH = "on"
 # Bug report routing: each report goes to its area's holder's mailbox (`src/data/sync/bugRouting.js`), as in
 # production.
 CONTEXT_BUG_ROUTING = "on"
-# Pinned lifecycle asks (`src/projects/object/lifecycleAsks.js`, context#540): on since Seyi's yes (2026-12-09).
+# Pinned lifecycle asks (`packages/projects/object/lifecycleAsks.js`, context#540): on since Seyi's yes (2026-12-09).
 CONTEXT_LIFECYCLE_PINNED = "on"
-# Waiting on (`src/projects/object/lifecycleAsks.js`, context#703, SUPA-207): a step's `waiting_on` moves it from its owner to who it waits on. On since Seyi's "turn that on asap" (2026-12-11). Below it, planning closes itself once about.md has its facts (`src/projects/planningClose.js`, SUPA-357).
+# Waiting on (`packages/projects/object/lifecycleAsks.js`, context#703, SUPA-207): a step's `waiting_on` moves it from its owner to who it waits on. On since Seyi's "turn that on asap" (2026-12-11). Below it, planning closes itself once about.md has its facts (`src/projects/planningClose.js`, SUPA-357).
 CONTEXT_LIFECYCLE_WAITING_ON = "on"
 CONTEXT_PLANNING_CLOSES = "on"
 # SUPA-180: the binding refresh behind a stale serve is spaced (`src/store/bindingRefresh.js`), as in production.
@@ -861,10 +861,10 @@ ALLOWED_ORIGINS = "https://context-router-__PREVIEW__.__WORKERS_DEV__"
 APP_ORIGIN = "https://context-router-__PREVIEW__.__WORKERS_DEV__"
 SEARCH_SUBREQUEST_BUDGET = "600"
 SEARCH_TEST_SET_RUNS = "off"
-# Waiting on (`src/projects/object/lifecycleAsks.js`, context#703, SUPA-207): on in previews so it can be tried. Below it, planning closes itself once about.md has its facts (`src/projects/planningClose.js`, SUPA-357).
+# Waiting on (`packages/projects/object/lifecycleAsks.js`, context#703, SUPA-207): on in previews so it can be tried. Below it, planning closes itself once about.md has its facts (`src/projects/planningClose.js`, SUPA-357).
 CONTEXT_LIFECYCLE_WAITING_ON = "on"
 CONTEXT_PLANNING_CLOSES = "on"
-# Pinned lifecycle asks (`src/projects/object/lifecycleAsks.js`), as in production.
+# Pinned lifecycle asks (`packages/projects/object/lifecycleAsks.js`), as in production.
 CONTEXT_LIFECYCLE_PINNED = "on"
 # Batched object reads (`src/http/batchReads.js`): `/files/read-many` as one lookup and one read. On in previews so
 # they can be tried; off in staging and production until it is turned on for @supa first.
@@ -895,9 +895,9 @@ CONTEXT_COMMENT_ROLES = "on"
 CONTEXT_KEEP_COMMENTS = "on"
 # Tex works the mail of a position it holds (SUPA-367, `src/workspaceStore/texInbox.js`). On in previews so it can be tried.
 CONTEXT_TEX_INBOX = "on"
-# Project index (SUPA-310, `src/projects/object/projectIndex.js`): served, as production does, so a preview shows the
-# Projects List people get. Unset it was shadow here. Remove with production's by 2026-12-30.
+# Project index and lifecycle steps from their indexes (SUPA-310, SUPA-542), as production does.
 CONTEXT_PROJECT_INDEX = "serve"
+CONTEXT_LIFECYCLE_ROWS = "on"
 [[env.preview.durable_objects.bindings]]
 name = "PRESENCE_ROOM"
 class_name = "PresenceRoom"

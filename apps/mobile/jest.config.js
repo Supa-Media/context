@@ -30,8 +30,15 @@ module.exports = {
   ...(boxedTestWorkers() === undefined ? {} : { workerIdleMemoryLimit: "1GB" }),
   testEnvironment: "node",
   // An app's own screens are tested in its package, by this app's jest: it has the renderer and the SDK's host files.
-  // The whole package and the SDK, because jest finds the tests a change reaches only through files in these folders.
-  roots: ["<rootDir>", "<rootDir>/../../packages/projects", "<rootDir>/../../packages/sdk"],
+  // Whole packages, and those with rules this app's tests hold, because jest finds the tests a change reaches only
+  // through files in these folders. `scripts/precheck-tests.test.mjs` fails when one is missing.
+  roots: [
+    "<rootDir>",
+    "<rootDir>/../../packages/meetings",
+    "<rootDir>/../../packages/projects",
+    "<rootDir>/../../packages/sdk",
+    "<rootDir>/../../packages/shared",
+  ],
   testMatch: ["**/__tests__/**/*.test.js", "**/__tests__/**/*.test.ts", "**/packages/*/tests/**/*.test.ts"],
   // See jest.setup.js: `jest-environment-jsdom` has no `TextEncoder`/
   // `TextDecoder`, which every real engine this app ships to already does.

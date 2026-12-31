@@ -21,25 +21,6 @@ export function routinePathsTouched(operation: FileOperation, result: OperationR
 }
 
 /**
- * Whether the operation moves or removes something, so a folder that holds a
- * routine root (or Tex's folder) may have left. The caller reads where Tex's
- * folder is before the operation runs, because a trashed one is no longer
- * anywhere afterwards.
- */
-export function mayRelocateRoutines(operation: FileOperation): boolean {
-  switch (operation.kind) {
-    case "move":
-    case "trash":
-    case "delete":
-    case "archive":
-    case "restoreTrash":
-      return true;
-    default:
-      return false;
-  }
-}
-
-/**
  * Whether the operation touched a path with a `routines` folder below the
  * top: a routine in a Tex folder nested somewhere else, so the caller should
  * ask where Tex's folder is and call `routinePathsTouched` with it. Cheap and
@@ -59,16 +40,7 @@ function pathsTouched(operation: FileOperation, result: OperationResult): string
   switch (operation.kind) {
     case "write":
     case "removeEncryption":
-    case "delete":
-    case "archive":
-    case "trash":
-    case "duplicate":
       candidates.push(operation.path);
-      break;
-    case "move":
-    case "copy":
-    case "restoreTrash":
-      candidates.push(operation.from, operation.to);
       break;
     case "importVault":
       for (const file of operation.files) candidates.push(file.path);

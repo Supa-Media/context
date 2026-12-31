@@ -25,6 +25,12 @@
  * whose every grant naming the reader (by account or by a confirmed address) was written by one of them gives up its
  * view and edit names; a row anyone else also named them on stays, and a grant that records no writer is kept.
  *
+ * `ws.grants.list` `{userId, emails, blocked?, rows: [{token, kind}]}` → `{served: false}` or `{served: true, items}`:
+ * which of the rows the reader was told of (`grantInbox.js`) name them still, for "Shared with me". Judged exactly as
+ * `ws.grants.view` judges each, and listed only where the row itself names them: a note reached through a folder that
+ * is shared is the folder's to show. Each item is `{token, kind, path, noteId, sharedBy, sharedAt}`, the last two from
+ * the grant naming them, `null` where it says neither.
+ *
  * The path is judged twice, and seen only where both agree: by the guest rules this object holds (what every other
  * read here is judged by) and by the guest rules it renders from its own grant rows (`accessRows.js`). The names are
  * taken from the grant rows. Either set alone can only narrow, never widen.
@@ -38,7 +44,10 @@ import { waitForMarks } from "./marks.js";
 import { WorkspaceRowRefused } from "./rows.js";
 import { treeRows } from "./treeRows.js";
 
-export const GRANT_OPS = Object.freeze({ VIEW: "ws.grants.view" });
+export const GRANT_OPS = Object.freeze({ VIEW: "ws.grants.view", LIST: "ws.grants.list" });
+
+/** The most rows one `ws.grants.list` judges (`grantInbox.js` `MAX_GRANTS_TOLD`). */
+const MAX_LISTED = 200;
 
 /** The most confirmed addresses one reader brings (`signInEmails.ts` keeps a person's few). */
 const MAX_EMAILS = 20;
@@ -48,7 +57,8 @@ const MAX_BLOCKED = 500;
 const MAX_PATH = 4096;
 
 const KEY = /^[A-Za-z0-9_-]{1,64}$/;
-const NOTE_ID = /^[a-z0-9-]{1,64}$/;
+/** A note's id, or a folder's own row id where it has none (`o_…` for one made here). */
+const NOTE_ID = /^[a-z0-9_-]{1,64}$/;
 
 /** Held rules as `canSee` takes them (`serve.js` `parsedRules`, written out here so the two files do not import each other). */
 function heldRules(held) {
@@ -80,7 +90,7 @@ function governingRowOf(judged, path) {
   return folder;
 }
 
-function checkFields(fields) {
+function checkReader(fields) {
   if (!text(fields.userId, 64) || !KEY.test(fields.userId)) throw new WorkspaceRowRefused("a grant view names its reader");
   if (!Array.isArray(fields.emails) || fields.emails.length > MAX_EMAILS || !fields.emails.every((email) => text(email, 320))) {
     throw new WorkspaceRowRefused("a grant view carries the reader's confirmed addresses");
@@ -88,6 +98,10 @@ function checkFields(fields) {
   if (fields.blocked !== undefined && (!Array.isArray(fields.blocked) || fields.blocked.length > MAX_BLOCKED || !fields.blocked.every((id) => text(id, 64) && KEY.test(id)))) {
     throw new WorkspaceRowRefused("a grant view's blocked list is account ids");
   }
+}
+
+function checkFields(fields) {
+  checkReader(fields);
   const byId = fields.noteId !== undefined && fields.noteId !== null;
   const byPath = fields.path !== undefined && fields.path !== null;
   if (byId === byPath) throw new WorkspaceRowRefused("a grant view names one note id or one path");
@@ -96,11 +110,13 @@ function checkFields(fields) {
   if (fields.list !== undefined && fields.list !== true) throw new WorkspaceRowRefused("list is true or left out");
 }
 
-/** The one live row the locator names, or null: a note id two live rows hold names neither. */
+/** The one live row the locator names, or null: a note id two live rows hold names neither. A folder with no note id is named by its row's. */
 function rowFor(rows, fields) {
   if (typeof fields.noteId === "string") {
     const live = [...rows.liveByNoteId(fields.noteId, "file"), ...rows.liveByNoteId(fields.noteId, "folder")];
-    return live.length === 1 ? live[0] : null;
+    if (live.length > 0) return live.length === 1 ? live[0] : null;
+    const [own] = rows.get([fields.noteId]);
+    return own !== undefined && own.kind === "folder" && (own.noteId ?? null) === null ? own : null;
   }
   return rows.byPath(fields.path);
 }
@@ -156,15 +172,17 @@ function guestView(store, fields, now) {
   return { served: true, view: { names, sees, judged } };
 }
 
+/** Whether this object may judge a grant now: its notes and access live here, and no narrowing is still landing. */
+async function judges(store) {
+  if (store.rows.home() !== HOMES.OBJECT || !store.members || store.members.home() !== ACCESS_HOMES.OBJECT || !store.access || !store.sql) return false;
+  return !(await waitForMarks(store.marks ?? null));
+}
+
 /** The answer to `ws.grants.view` (see the header). */
 export async function grantViewAnswer(store, fields, now = Date.now()) {
   checkFields(fields);
   const { rows } = store;
-  if (rows.home() !== HOMES.OBJECT || !store.members || store.members.home() !== ACCESS_HOMES.OBJECT || !store.access || !store.sql) {
-    return { served: false };
-  }
-  // A narrowing Convex took and this object has not: Convex's rows are the newer, so it judges.
-  if (await waitForMarks(store.marks ?? null)) return { served: false };
+  if (!(await judges(store))) return { served: false };
   // A member reads as a member. Answered as every other refusal, after the same work.
   const member = store.members.member(fields.userId) !== null;
   const guest = guestView(store, fields, now);
@@ -183,8 +201,45 @@ export async function grantViewAnswer(store, fields, now = Date.now()) {
   return { served: true, view: { ...view, entries, more } };
 }
 
-/** `ws.grants.view`, or null for any other op. */
+/** The newest grant on `row` that names the reader and that no one they blocked wrote. */
+function grantTo(row, { userId, emails }, blocked) {
+  const addresses = new Set(emails.map((email) => email.trim().toLowerCase()));
+  return row.grantees
+    .filter((grantee) => (grantee.kind === "user" && grantee.id === userId) || (grantee.kind === "email" && addresses.has(grantee.id.trim().toLowerCase())))
+    .filter((grantee) => grantee.grantedBy === undefined || !blocked.has(grantee.grantedBy))
+    .sort((a, b) => (b.grantedAt ?? 0) - (a.grantedAt ?? 0))[0];
+}
+
+/** The answer to `ws.grants.list` (see the header). */
+export async function grantListAnswer(store, fields, now = Date.now()) {
+  checkReader(fields);
+  const asked = fields.rows;
+  if (!Array.isArray(asked) || asked.length > MAX_LISTED || !asked.every((row) => row && text(row.token, 128) && (row.kind === "file" || row.kind === "folder"))) {
+    throw new WorkspaceRowRefused("a grant list names its rows");
+  }
+  if (!(await judges(store))) return { served: false };
+  const guest = guestView(store, fields, now);
+  if (guest.served !== true) return { served: false };
+  if (guest.view === null || store.members.member(fields.userId) !== null) return { served: true, items: [] };
+  const { names, sees, judged } = guest.view;
+  const blocked = new Set(fields.blocked ?? []);
+  const held = new Map(judged.map((row) => [`${row.kind}:${row.noteId}`, row]));
+  const items = [];
+  for (const key of new Set(asked.map((row) => `${row.kind}:${row.token}`))) {
+    const row = held.get(key);
+    if (row === undefined || !names.includes(viewNameFor(row.noteId))) continue;
+    const live = rowFor(store.rows, { noteId: row.noteId });
+    if (live === null || live.kind !== row.kind || !sees(live.path)) continue;
+    const grant = grantTo(row, fields, blocked);
+    if (grant === undefined) continue;
+    items.push({ token: row.noteId, kind: live.kind, path: live.path, noteId: live.noteId ?? null, sharedBy: grant.grantedBy ?? null, sharedAt: grant.grantedAt ?? null });
+  }
+  return { served: true, items };
+}
+
+/** `ws.grants.view` and `ws.grants.list`, or null for any other op. */
 export async function grantCall(store, op, fields) {
+  if (op === GRANT_OPS.LIST) return Response.json(await grantListAnswer(store, fields));
   if (op !== GRANT_OPS.VIEW) return null;
   return Response.json(await grantViewAnswer(store, fields));
 }

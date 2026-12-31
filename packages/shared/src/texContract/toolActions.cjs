@@ -142,19 +142,6 @@ const ACTIONS = {
     vote: { tool: "vote_form", summary: "Upvote, or take back a vote on, a form answer.", take: (call) => withNote(call) },
     save_session: { tool: "save_context", summary: "Save what mattered from this session before it ends.", take: (call) => withNote(call) },
     ...appRoutes("write"),
-    seat_check: {
-      tool: "write_note",
-      summary:
-        "Have a fresh subagent check a project step of type 'subagent approval' as the seat its lifecycle.csv names: args { op: start, project, step, version } answers a brief for the subagent, " +
-        "which calls { op: open, ticket } and { op: verdict, ticket, result (pass or fail), reasons }; the verdict sets the row and is mailed to whoever ran it.",
-      take: (call) => {
-        const args = call.args && typeof call.args === "object" && !Array.isArray(call.args) ? call.args : {};
-        const folder = typeof args.project === "string" ? args.project.trim().replace(/\/(about\.md|lifecycle\.csv)?$/, "") : "";
-        // write_note's path is required; the handler reads the project's own sheet from `project`.
-        const known = /^[A-Za-z0-9][\w ./-]*$/.test(folder) && !folder.includes("..");
-        return { path: `${known ? (folder.includes("/") ? folder : `projects/${folder}`) : "projects/project"}/lifecycle.csv`, seat_check: args };
-      },
-    },
     ask_lead: {
       tool: "write_note",
       summary:

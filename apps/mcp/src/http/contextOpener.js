@@ -26,6 +26,8 @@
 import { actorFor, contextsFor, stampedActor } from "../context/identity.js";
 import { attachLinkCalls } from "./routing.js";
 import { sessionForContext } from "../session.js";
+import { shareHeldNames } from "../store/heldNames.js";
+import { HostedOnMac, hostedOnMac } from "./ownMac.js";
 import { attachChangeReporters } from "../controlPlane/changeReporters.js";
 import { searchBudgetFor } from "../search/budget.js";
 import { toolSuggestDestination } from "../routing/suggestDestination.js";
@@ -44,19 +46,22 @@ const PEEK_BYTE_LIMIT = 256 * 1024;
  */
 export function onceEach(openStore) {
   const opened = new Map();
-  return (target) => {
+  const once = (target) => {
     const key = target?.workspaceId;
     if (typeof key !== "string" || key === "") return openStore(target);
     if (!opened.has(key)) {
       const opening = openStore(target);
-      opened.set(key, opening);
+      opened.set(key, { opening, target });
       // Also marks a prefetch nobody awaits as handled.
       opening.catch(() => {
-        if (opened.get(key) === opening) opened.delete(key);
+        if (opened.get(key)?.opening === opening) opened.delete(key);
       });
     }
-    return opened.get(key);
+    return opened.get(key).opening;
   };
+  // The session a workspace was opened with, which the open laid the rows' names on (`shareHeldNames`).
+  once.sessionOf = (target) => opened.get(target?.workspaceId)?.target ?? target;
+  return once;
 }
 
 /**
@@ -111,7 +116,7 @@ export function prefetchNamedContexts(session, names, openOnce) {
     } catch {
       continue;
     }
-    if (target === session || target.workspaceId === session.workspaceId) continue;
+    if (target === session || target.workspaceId === session.workspaceId || hostedOnMac(session, target.workspaceId)) continue;
     openOnce(target);
   }
 }
@@ -160,6 +165,7 @@ export function attachContextOpener(store, session, { env, controlPlane, origin,
     // and a turn lays its setup's search settings (`agent/route.js`) and holds its
     // index passes (`search/heldPasses.js`) after it may already have opened one.
     followParent(targetStore, store, "searchSettings");
+    followParent(targetStore, store, "searchSurface");
     followParent(targetStore, store, "holdSearchPass");
     followParent(targetStore, store, "searchConfig");
     followParent(targetStore, store, "waitsForRerank");
@@ -180,9 +186,8 @@ export function attachContextOpener(store, session, { env, controlPlane, origin,
     targetStore.presenceRooms = store.presenceRooms;
     // Its tree hint and activity dot go to the context written into: the
     // people watching `@theirs` are the ones whose console must move.
-    // The search quality key is the connection's (the Worker's env), so a search or an open made in another context
-    // is reported with the same keyed actor as one in the caller's own. Not `env` itself: that would also hand this
-    // store the caller's routine alarms.
+    // The Worker's env (not `env` itself, which would also hand this store the caller's routine alarms) is the
+    // Analytics Engine binding for a search made in another context, so its timing point lands in the same dataset.
     attachChangeReporters(targetStore, target.workspaceId, controlPlane, { searchEnv: env });
     // Stamped as the caller's is (`context/identity.js` `stampedActor`): a staging write into another context is staging's too.
     targetStore.actor = stampedActor(actorFor(target), store.actor?.deployment);
@@ -223,9 +228,16 @@ export function attachContextOpener(store, session, { env, controlPlane, origin,
   store.openContext = async (name) => {
     const target = sessionForContext(session, name);
     if (target === session) return { session, store };
+    // Its notes are on a Mac, not in any store: the caller asks the Mac, or says so (`tools/localWorkspace.js`).
+    if (hostedOnMac(session, target.workspaceId)) throw new HostedOnMac(env, session, target);
     const key = target.workspaceId;
     if (!decorated.has(key)) {
-      const opening = openOnce(target).then((targetStore) => decorate(target, targetStore));
+      const opened = openOnce(target);
+      const openedWith = openOnce.sessionOf?.(target) ?? target;
+      const opening = opened.then((targetStore) => {
+        shareHeldNames(openedWith, target);
+        return decorate(target, targetStore);
+      });
       decorated.set(key, opening);
       opening.catch(() => {
         if (decorated.get(key) === opening) decorated.delete(key);

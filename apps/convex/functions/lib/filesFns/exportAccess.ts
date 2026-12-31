@@ -1,47 +1,35 @@
 /**
- * The notes and the `access.md` a "Download as folders" archive is made from,
- * in rows mode (`nodeMigration.accessSource` = `rows`).
+ * The `access.md` a "Download as folders" archive carries: who can see what, from the settings on the workspace
+ * object's own rows (`ws.share.settings`). The notes themselves are listed and read through the gateway by the app
+ * (`prepareArchive.ts`); until 2026-12-31 they were picked here too, by Convex's copy of the rows, which stopped
+ * following on 2026-12-26 (SUPA-93).
  *
- * ## Why the note list is filtered again here
- *
- * `notePaths` lists the tree's rows and judges them by the privacy mirror the
- * tree keeps, which is the `privacy.md` the rules were last written to. In
- * rows mode a setting changed on a row never reaches that mirror, so `notePaths`
- * can name a note the rows hold back. An archive must not carry it. So the
- * list is read again here, judged by the same rules a member's listing is
- * judged by in rows mode (`exportAccessRows.ts`), and only what both allow goes
- * in. That can only remove a path, never add one, so a stale mirror can make an
- * archive short but never wider.
- *
- * In file mode the answer is `{ mode: "file" }` and the caller makes the
- * archive exactly as it did before this existed.
+ * A member's copy names only what they can see: a note they may open, and a folder they may open or that holds one with
+ * a setting of its own. An object that cannot answer fails the download, never an archive with a wrong or missing list.
  */
 
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { internal } from "../../../_generated/api";
 import type { Id } from "../../../_generated/dataModel";
 import type { ActionCtx } from "../../../_generated/server";
 import { clearanceOf } from "../clearance";
-import { canSee, type PrivacyRule, type Visibility } from "../privacy";
-import { renderAccessMarkdown } from "../nodes/exportAccess";
-import { NOTE_PATHS_CHUNK } from "../fileOps/search";
+import { renderAccess, type AccessRow } from "../nodes/rowAccess";
+import { audienceOfNames } from "../pinnedReaders";
+import { canSee } from "../privacy";
+import { renderAccessMarkdown, type ExportAccessLine } from "../nodes/exportAccess";
+import { consoleWorkspaceClient } from "../workspaceObjects/door";
 import { callerId } from "./access";
-import { notePathsHandler } from "./search";
 
-export const exportAccessValidator = v.union(
-  v.object({ mode: v.literal("file") }),
-  v.object({
-    mode: v.literal("rows"),
-    /** The notes to put in the archive, in chunks; `null` when the tree is not listed yet. */
-    chunks: v.union(v.null(), v.array(v.array(v.string()))),
-    /** The `access.md` for this folder. */
-    access: v.string(),
-  }),
-);
+export const exportAccessValidator = v.object({ access: v.string() });
 
 export type ExportAccessAnswer = typeof exportAccessValidator.type;
 
-/** See `files.exportAccess`. */
+/** A row's setting as the object sends it. */
+type Setting = Omit<AccessRow, "base"> & { base: "private" | "team" | null };
+
+const unavailable = () => new ConvexError({ code: "STORAGE_FAILED", message: "Could not read who can see what. Try again." });
+
+/** See `functions/exportAccess.ts`. */
 export async function exportAccessHandler(
   ctx: ActionCtx,
   args: { workspaceId: Id<"workspaces">; folder: string },
@@ -52,33 +40,30 @@ export async function exportAccessHandler(
     workspaceId: args.workspaceId,
     minimum: "member",
   });
-  const state = await ctx.runQuery(internal.functions.nodesAccess.exportAccessState, { workspaceId: args.workspaceId });
-  if (state === null) return { mode: "file" };
+  const client = consoleWorkspaceClient(ctx, args.workspaceId, { caller: "exportAccess" });
+  const answer = (await client?.shares.settings().catch(() => null)) as { served?: boolean; rows?: Setting[] } | null | undefined;
+  if (answer?.served !== true || !Array.isArray(answer.rows)) throw unavailable();
 
+  const rules = renderAccess(
+    answer.rows.map(({ base, ...row }) => ({ ...row, ...(base === null ? {} : { base }) })),
+    audienceOfNames(grantedNames),
+  );
   const clearance = clearanceOf(scope, grantedNames);
-  const rules = state.rules as PrivacyRule[];
-  const overrides = new Map(state.overrides as [string, Visibility][]);
   const folder = args.folder === "/" ? "" : args.folder;
   const within = (path: string) => folder === "" || path === folder || path.startsWith(`${folder}/`);
-  const visible = (path: string) => canSee(path, clearance.scope, rules, overrides, clearance.names);
+  const visible = (path: string) => canSee(path, clearance.scope, rules.rules, rules.overrides, clearance.names);
+  const inside = answer.rows.filter((row) => row.sealed !== true && within(row.path));
+  const seen = inside.filter((row) => visible(row.path));
+  const shown = inside.filter((row) => visible(row.path) || (row.kind === "folder" && seen.some((one) => one.path.startsWith(`${row.path}/`))));
 
-  const answer = await notePathsHandler(ctx, { workspaceId: args.workspaceId, withSheets: true });
-  const listed = answer.paths ?? (answer.pathChunks === undefined ? null : answer.pathChunks.flat());
-  if (listed === null) return { mode: "rows", chunks: null, access: "" };
-
-  const notes = listed.filter((path) => within(path) && visible(path));
-  const lines = state.lines.filter((line) => {
-    if (!within(line.path)) return false;
-    if (line.kind === "file") return visible(line.path);
-    return notes.some((path) => path.startsWith(`${line.path}/`));
+  const names = role === "owner";
+  const lines: ExportAccessLine[] = await ctx.runQuery(internal.functions.nodesAccess.exportAccessState, {
+    lines: shown.map(({ path, kind, base, grantees }) => ({
+      path,
+      kind,
+      ...(base === null ? {} : { base }),
+      grantees: grantees.map((grantee) => ({ kind: grantee.kind, id: grantee.id, role: grantee.role })),
+    })),
   });
-  const chunks: string[][] = [];
-  for (let start = 0; start < notes.length; start += NOTE_PATHS_CHUNK) {
-    chunks.push(notes.slice(start, start + NOTE_PATHS_CHUNK));
-  }
-  return {
-    mode: "rows",
-    chunks,
-    access: renderAccessMarkdown(lines, { names: role === "owner" }),
-  };
+  return { access: renderAccessMarkdown(lines, { names }) };
 }

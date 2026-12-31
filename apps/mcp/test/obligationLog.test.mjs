@@ -11,6 +11,7 @@
 // `at >= ?` made `at > ?`; `own` made always false; `own` made `bot !== null`; `paths.has(noteId)` made always false.
 // Sabotage, where a note is now (each applied, run, "by where it is now" failing, reverted): every note given the first
 // remembered path; `row.source_path` used ahead of `pathNow`.
+import { objectPeople } from "../src/apps/objectPeople.js";
 import { appDb } from "../src/apps/objectDb.js";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -26,8 +27,8 @@ const durableSqlite = skip ? null : (await import("./durableSqlite.mjs")).durabl
 const { obligationLog, serveObligationLog, OBLIGATION_KINDS } = await import("../src/workspaceStore/obligationLog.js");
 const { obligations, ROLE_MAIL_DUE_MS } = await import("../src/workspaceStore/obligations.js");
 const { botInbox, BOT_INBOX_KEPT_MS } = await import("../src/workspaceStore/botInbox.js");
-const { lifecycleAsksWatch } = await import("../src/projects/object/lifecycleAsks.js");
-const { projectHolders } = await import("../src/projects/object/projectHolders.js");
+const { lifecycleAsksWatch } = await import("../src/projects/objectRules.js");
+const { projectHolders } = await import("../src/projects/objectRules.js");
 
 const NOW = Date.parse("2026-12-18T15:00:00.000Z");
 const HOUR = 60 * 60 * 1000;
@@ -63,8 +64,8 @@ function world() {
   const inbox = botInbox(sql, { rows, now });
   const owed = obligations(sql);
   const log = obligationLog(sql, { now });
-  const lifecycle = lifecycleAsksWatch(appDb(sql), { rows, facts, inbox: () => inbox, bots: () => bots, areasRoot: () => "areas", now });
-  const holders = projectHolders(appDb(sql), { facts, nameOf: (name) => (bots.cardOf(name) ? bots.cardOf(name).slug : null), now });
+  const lifecycle = lifecycleAsksWatch(appDb(sql), { rows, ...objectPeople({ facts, rows, bots: () => bots, areasRoot: () => "areas" }), inbox: () => inbox, bots: () => bots, areasRoot: () => "areas", now });
+  const holders = projectHolders(appDb(sql), { props: objectPeople({ facts }).props, nameOf: (name) => (bots.cardOf(name) ? bots.cardOf(name).slug : null), now });
   return { sql, rows, inbox, owed, log, lifecycle, holders, note, properties, now, tick: (ms) => (clock += ms), set: (at) => (clock = at) };
 }
 

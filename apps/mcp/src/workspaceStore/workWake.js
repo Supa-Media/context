@@ -46,7 +46,6 @@ import { WORKING_IDLE_MS } from "./obligations.js";
 import { botCommentItems } from "./serveComments.js";
 import { kindOf, planOf } from "./wakePlan.js";
 import { serveTexLimit } from "./texLimits.js";
-import { markHolders } from "./serveBotCheck.js";
 
 const { runSettings } = botRunner;
 const { cardOwner } = botFolders;
@@ -297,7 +296,7 @@ export async function workTasksNow(store, bot, card, at, { reader = handleReader
   const inbox = store.areaRoutines.inbox;
   const queued = inbox.list(bot, sees, at, true);
   let items = [...botCommentItems(store, bot, sees), ...(store.apps?.describe(bot, queued) ?? queued)];
-  markHolders(store, bot, items, sees);
+  store.apps?.mark(bot, items, sees);
   // The asks on whoever this bot assists are its to go through too, until it closes or leaves each one.
   let forPeople = [];
   if (store.mailRows) ({ items, forPeople } = listedOnce(store, bot, { sees: (row) => sees(row?.path) }, items, { now: at }));

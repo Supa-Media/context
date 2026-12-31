@@ -8,7 +8,7 @@ to do with projects.
 
 | Folder in `apps/mcp/src` | Owner | Holds |
 |---|---|---|
-| `projects/` | Projects | Creating, numbering, save rules, lifecycle steps, and reading or writing an approval into `lifecycle.csv`. `projects/object/` is what runs inside the workspace object |
+| `projects/` | Projects | Creating, numbering, save rules, lifecycle steps, and reading or writing an approval into `lifecycle.csv`. Only the wiring: the rules are in `packages/projects`, and what runs inside the workspace object is `packages/projects/object/` |
 | `organization/` | Organization | Positions, the chart, assistants' powers, policy paths, the simulator |
 | `approvals/` | Shared | Approval policies, votes, quorum, routing and the decision record |
 | `asks/` | Shared | Rules about asks, and the sheet that keeps `ask_lead` answers |
@@ -20,12 +20,17 @@ to do with projects.
   chart, the inbox and position reviews carry on.
 - **The gateway's own tools never name an app.** Reading a note by its id,
   mail to a project, orient's health, converting a page and changing a sheet's
-  rows ask `apps/notes.js`, which asks each app in `apps/bindings/notes.js`. A
+  rows ask `apps/notes.js`, as does a bot's check-in for what an app hands the
+  object first (`beforeCheckIn`), which asks each app in `apps/bindings/notes.js`. A
   folder query asks `apps/bindings/query.js`. With no app there, an id is not
   found and the rest treat the note as any other. An app answers with words
   and paths, never access: the tool still opens the note under its own checks.
-  `tools/notes/seatCheck.js` still imports Projects, because checking a step is
-  Projects' own tool and moves there with its other actions.
+- **An app's gateway folder only passes calls through.** Projects' folder imports
+  nothing from the gateway but `apps/`, and each of its files has its reason in
+  `appFolders.test.mjs`: a new one fails until it has one. A rule goes in the
+  package. What any app could use goes in `apps/`, and the app declares its part:
+  which sheets its object has not read (`apps/unreadSheets.js`), and which line of
+  a folder's front matter says who hears its mail (`apps/folderMail.js`).
 - **A read only an app's screens need is declared, not routed.** The app's
   manifest names it (`agent` in place of `mcp`) with the tool call that gives
   an agent the same answer, and `POST /files/app-action` serves every such
@@ -48,8 +53,13 @@ second app then breaks the first.
 ## The workspace object's files, by owner
 
 `apps/mcp/src/workspaceStore` holds nothing of Projects': its 27 files there moved
-to `projects/object/`, and the object reaches them only through the lists in
-`apps/bindings/`. The labels say who owns the files of other apps still in it.
+to `packages/projects/object/`, and the object reaches them only through the lists in
+`apps/bindings/`. They import nothing of the gateway's, as nothing in an app
+package may, and the object hands them all they use ("What an app is handed in
+the object", below). Both SQL guards (`check-do-sqlite-scans.mjs`,
+`check-note-walks.mjs`), and every other guard over the gateway's source, read each
+`packages/*/object/` too (`scripts/gatewayFolders.mjs`).
+The labels say who owns the files of other apps still in it.
 
 | Owner | Files |
 |---|---|
@@ -57,14 +67,18 @@ to `projects/object/`, and the object reaches them only through the lists in
 | Shared approvals and obligations | `decisionLedger`, `obligations`, `obligationLog` |
 | Areas | `areaRoutines` |
 | Bots | `bot*`, `darkRelay`, `serveBotCheck` |
+| Shared by Areas and Bots | `routinesWatch` |
 | Mail | `mail*`, `texInbox`, `threadMail`, `privateOwnerMail` |
 
 What mail, bots and asks also use is in a file of its own, not in a Projects
 one: how an `area:` line is compared (`lists/areaKey`), due times (`dueWords`), short lines (`shortWords`), names in a line
 (`lineNames`), an ask's read allowance (`readLimit`), and whether a status word
 says finished (`lists/finishedStatus`). `appFolders.test.mjs` fails when a file of the
-object's reads one of Projects', or one of them comes back here. Three routes in
-`live/` that serve the Projects List still read `projects/object/` themselves.
+object's reads one of Projects', or one of them comes back here. Only
+`apps/bindings/` reaches into `projects/` at all. The routes in `live/` that
+serve the Projects List ask the object by name. With no Projects here it serves
+no such ask, so the List answers `not_object` and a folder page reads each
+sheet itself.
 
 ## How an app does work inside the workspace object
 
@@ -72,7 +86,7 @@ The object names no app. It runs what `apps/bindings/object.js` lists: an app
 there gives its timed jobs and a `start` that returns what it does when a note
 is stored, once its text has changed, and when the tree changes
 (`apps/objectApps.js` has the contract). Projects registers
-`projects/object/projectObject.js`.
+`packages/projects/object/projectObject.js`.
 
 - An app's hook that throws is logged as `object_app_failed` with the app and
   the hook. It never fails the save or stops another app's.
@@ -117,7 +131,8 @@ whether only a save of the note moves it on. No rule and no age closes one.
 
 **Mail inside an app's own folder** is listed in `apps/bindings/mail.js`
 (contract: `apps/folderMail.js`): which note holds it and who answers it, for
-Projects `mail.md` and the first bot its `owner:` names. The thread list still
+Projects `mail.md` and its `owner:` line. That the first bot named there with a
+card hears it is Context's rule, the same for every app. The thread list still
 calls the folder a thread belongs to its `project`, which is that API's word.
 
 **What bot runs used** (`runUse.js`) is Bots': a run names what it is for, and
@@ -142,14 +157,84 @@ is `projectIndex.js`.
   or includes something more needs an app to offer it (`lists`); with none
   offering it, the answer is `unknown_index`.
 
-## What an app is handed there
+## How an app's action reads and saves notes
+
+Outside the object an app's action gets `notesAs(...)` (`apps/callerNotes.js`):
+notes as the person or bot who asked may use them. It is a handful of calls,
+`read`, `stored`, `save`, `taken`, `sees` and `seenAlike`, and each runs the
+gateway's own read or save. So access, the etag, the audit line and every save
+rule hold without the app knowing them.
+
+- **No session, scope, store or key reaches the app.** The binding makes
+  `notesAs`, and what is special about an action's saves (`own`) is the
+  binding's to say. Passing the gateway's functions through one by one would
+  have kept every app tied to their arguments.
+- A note the caller can't open and one that isn't there both read as `null`,
+  so an app can't tell somebody that a hidden note exists. `taken` is the one
+  call that counts hidden notes, because two notes can't share a name; its
+  answer is for refusing a name, checked against `sees` before it is said.
+- `conflict` is a flag. An app that wants to try again must not read the
+  sentence written for people.
+- A drawing is named as one, with no text, so nothing an app saves can write
+  over it. `stored` does the same for a sealed note. `read` opens one the
+  caller may open, as `read_note` does, and says `sealed`, so an app doesn't
+  copy it into a plain note.
+
+`callerNotes.test.mjs` holds each of these. Reversing it means every app
+imports the gateway's read and save files again.
+
+**Work that follows a save, or an owner's pass, has no caller.** It gets
+`workspaceNotes(...)` (`apps/workspaceNotes.js`): notes' properties, a note as
+its history has it, a save over exactly that version, the writer's name, a log
+line and a step in the trace. It can't read as somebody or say who sees a note.
+
+- `beside(target, note)` is its one call about access: a new file is seen as
+  the note it sits by, or isn't made. The gateway judges that, never the app,
+  and nobody new sees the words copied into it.
+- An app puts no question to the workspace object itself. Its binding hands it
+  its own ones by name (`projects/workspace.js`), so it can't ask for another
+  app's or Context's.
+- A row's tier is written before the text it covers, so a private note's
+  neighbour is never briefly the team's.
+
+`workspaceNotes.test.mjs` holds these.
+
+**Work done in somebody's own name behind their call** gets
+`sessionNotes(...)` (`apps/sessionNotes.js`): an approval written into a
+lifecycle, or the planning step closed after a save. Its save is that session's
+own tool call, so a hold, a limit and the history are the ones any call has.
+
+- `inPerson()` answers whether this is a signed-in person's own live grant. A
+  helper's session, a chat's, a test's, or one whose store is another's says
+  no. An app may only refuse on it, never learn who it is.
+- A save counts only when the answer says that note was written. Anything else
+  is a conflict or a refusal.
+
+`sessionNotes.test.mjs` holds these.
+
+`seatsAs(...)` (`apps/seats.js`): a seat's title, who is starting a check, who
+sees a folder's mail, the one-time ticket and its answer. The rules are the
+ones `ask_lead` uses, so a ticket still belongs to the computer run that took
+it (`apps/seatRun.js`). `seatCheck.test.mjs` holds these.
+
+**Projects' folder takes nothing else from the gateway** (2026-12-31, from 51
+files the day before). It imports `apps/` and packages alone, and
+`appFolders.test.mjs` fails on anything more. What an app needs next is a
+helper here for every app, or a rule in its own package.
+
+## What an app is handed in the object
 
 An app never holds the object or its database. `start` gets what
 `apps/objectHost.js` and `apps/objectDb.js` make for it:
 
 - **Readers:** a note's text, places, front matter and the folder jobs, the
-  bots and people here, a reader for one person, and a bot's work list. None
-  of them writes a note, moves one or says who can open it.
+  bots here, a reader for one person, and a bot's work list. None of them
+  writes a note, moves one or says who can open it.
+- **People** (`apps/objectPeople.js`): who a written name is, whose a bot is,
+  and which bot goes through a person's asks. Whose bot may answer for whom
+  stays the object's rule, so an app can't send one person's asks to another
+  person's bot by reading a card itself. `people.once()` is the same for a
+  pass over a list: finding the areas folder reads every folder.
 - **The database:** `exec` for the app's own statements, and the object's
   helpers already bound: asks and their log, seats, numbers nobody is given
   twice, whether an app is on. Those write tables every app shares, and
@@ -161,8 +246,7 @@ An app never holds the object or its database. `start` gets what
   keeps nothing on the object.
 
 `appFolders.test.mjs` fails when Projects' part names the object or its
-database, or imports a function of the object's that isn't on a list that only
-shrinks. A statement of the app's own can still name any table.
+database, or imports anything of the object's. A statement of the app's own can still name any table.
 
 **This stops mistakes in reviewed, bundled apps. It is no wall against hostile
 code.** An app from outside would need one, such as an isolate and a store of
@@ -216,5 +300,10 @@ is how one change tells somebody once.
 The number counter, `ws_project_ids`, is the object's and not in the sixteen.
 Notes hold the numbers in use, not one whose note was deleted, so a rebuilt
 counter could give a number out twice.
+
+The object's own code names none of the sixteen (`appFolders.test.mjs`). What it
+needs of them it asks every app: who waits on what (`waiting`, `describe`,
+`mark`), which work some words name, and where that work is (`named`, `places`,
+`apps/mcp/src/apps/objectApps.js`).
 
 Reversing this means taking an app out needs edits in the object itself.

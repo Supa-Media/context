@@ -2,18 +2,20 @@ import { useEffect, useMemo } from "react";
 import { useAction, type ReactAction } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
+import type { ReadNotes } from "../files/useReadNotes";
 import { forgetDepartedContexts } from "../../offline/forget";
 import { useBackgroundDrain } from "../../offline/useBackgroundDrain";
 import { useSendClosedNotes } from "../collaboration/useSendClosedNotes";
 import { MCP_ENDPOINT } from "../placeholderData";
-import { useMirrorSync } from "../../offline/useMirrorSync";
+import type { BatchRead } from "../../offline/mirrorSync";
+import { useMirrorSync, type MirrorActions } from "../../offline/useMirrorSync";
 import { useNodeFeed } from "../../offline/useNodeFeed";
 import { useMirrorStatuses } from "../../offline/mirrorStatus";
-import { mirrorActionsFor } from "./mirrorActions";
 import { useSendWaitingMail } from "./useSendWaitingMail";
-import { useConsoleGrant } from "../../agent/useConsoleGrant";
 import { changesThroughGateway, treeThroughGateway, treeUrl } from "../../offline/gatewayTree";
-import { useReadNote } from "../files/useReadNote";
+import { throughReach, type ReadAddress } from "../files/pinnedReach";
+import { useReach } from "../files/useReach";
+import { noGateway, useReadNote } from "../files/useReadNote";
 import { useEntryMoves } from "../files/useEntryMoves";
 import { queuedOpSender, storedNoteReader, queuedWriteSender, linkedReader } from "../files/queuedWrite";
 import type { WorkspaceSummary } from "./summaries";
@@ -25,19 +27,17 @@ import type { WorkspaceSummary } from "./summaries";
  *
  * A contiguous run of `useLiveConsoleData`'s body, moved verbatim and called
  * at the same point, so its hooks run in the same order with the same
- * dependency lists. The three actions are the handles that hook already
+ * dependency lists. The actions are the handles that hook already
  * held, passed in rather than taken twice.
  */
 export function useOfflineUpkeep({
   writeNoteAction,
-  syncManifestAction,
   readNotesAction,
   selectedContextId,
   liveWorkspaces,
 }: {
   writeNoteAction: ReactAction<typeof api.functions.files.writeNote>;
-  syncManifestAction: ReactAction<typeof api.functions.files.syncManifest>;
-  readNotesAction: ReactAction<typeof api.functions.files.readNotes>;
+  readNotesAction: ReadNotes;
   selectedContextId: Id<"workspaces"> | null;
   liveWorkspaces: WorkspaceSummary[] | undefined;
 }) {
@@ -59,11 +59,8 @@ export function useOfflineUpkeep({
   */
   const sendQueuedTo = useMemo(() => queuedWriteSender(writeNoteAction), [writeNoteAction]);
   const createDirectoryAction = useAction(api.functions.files.createDirectory);
-  // Each context's own object is asked first, as the file list's moves are; Convex has never heard of a note made
-  // since its copy of the tree stopped.
-  const entryMoves = useEntryMoves(
-    useAction(api.functions.files.moveEntry), useAction(api.functions.files.trashEntry), useAction(api.functions.files.archiveEntry),
-  );
+  // Each context's own object makes them, as it does the file list's moves.
+  const entryMoves = useEntryMoves();
   const sendQueuedOpTo = useMemo(
     () =>
       queuedOpSender({
@@ -89,33 +86,34 @@ export function useOfflineUpkeep({
     memory, and a sync *prunes* — driving it from a memory that aged a live
     context out would delete that context's notes at the one moment they are
     earning their keep.
-
-    The two actions are bound in `mirrorActions.ts`, which says why every
-    argument must be passed on.
   */
-  const syncTreeChangesAction = useAction(api.functions.treeChanges.syncTreeChanges);
-  // A browser tab's tree from the workspace's object, through the gateway, with the console grant (`gatewayTree.ts`).
-  const mintGrant = useConsoleGrant();
-  const mirrorActions = useMemo(() => {
-    const url = treeUrl(MCP_ENDPOINT);
-    const tokenFor = (workspaceId: string) => async (refresh: false | { rejected: string }) =>
-      (await mintGrant({ workspaceId: workspaceId as Id<"workspaces"> }, refresh)).accessToken;
+  // Each list and what changed since, from the workspace's object through the gateway, and from nowhere else (SUPA-93).
+  const reach = useReach();
+  const mirrorActions = useMemo<MirrorActions>(() => {
+    const ask = async <T,>(workspaceId: string, read: (at: { url: string; token: ReadAddress["token"] }) => Promise<T>) =>
+      await throughReach(reach, { workspaceId, slug: null }, async ({ slug, token }) => {
+        const url = treeUrl(MCP_ENDPOINT, slug);
+        if (url === null) throw noGateway();
+        return await read({ url, token });
+      });
     return {
-      ...mirrorActionsFor({ syncManifestAction, readNotesAction, syncTreeChangesAction }),
-      ...(url === null
-        ? {}
-        : {
-            gatewayTree: ({ workspaceId, cursor, known }: { workspaceId: string; cursor?: string; known?: string }) =>
-              treeThroughGateway({ url, cursor, known, token: tokenFor(workspaceId) }),
-            gatewayChanges: ({ workspaceId, marker }: { workspaceId: string; marker: string }) =>
-              changesThroughGateway({ url, marker, token: tokenFor(workspaceId) }),
-          }),
+      gatewayTree: ({ workspaceId, cursor, known }) => ask(workspaceId, (at) => treeThroughGateway({ ...at, cursor, known })),
+      gatewayChanges: ({ workspaceId, marker }) => ask(workspaceId, (at) => changesThroughGateway({ ...at, marker })),
+      // The reads' own types say `visibility` is a string where the console's `Visibility` is the narrower template.
+      readNotes: async ({ workspaceId, paths, plain }) =>
+        (await readNotesAction({
+          workspaceId: workspaceId as Id<"workspaces">,
+          paths,
+          ...(plain === true ? { plain: true } : {}),
+        })) as unknown as { results: BatchRead[] },
     };
-  }, [mintGrant, readNotesAction, syncManifestAction, syncTreeChangesAction]);
-  // Each context's live head in the tree's change log: a change lands, the copy catches up.
-  const feed = useNodeFeed(liveWorkspaces?.map((workspace) => workspace.workspaceId));
+  }, [reach, readNotesAction]);
+  // Each context's live head from its object: a change lands, the copy catches up.
+  // A workspace hosted on a Mac has no copy to keep: its notes are on that Mac, and its owner's app reads them there.
+  const cloudWorkspaces = useMemo(() => liveWorkspaces?.filter((workspace) => workspace.hosting !== "local"), [liveWorkspaces]);
+  const feed = useNodeFeed(cloudWorkspaces?.map((workspace) => workspace.workspaceId));
   useMirrorSync({
-    contexts: liveWorkspaces?.map((workspace) => ({
+    contexts: cloudWorkspaces?.map((workspace) => ({
       workspaceId: workspace.workspaceId,
       role: workspace.role,
     })),

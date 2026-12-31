@@ -327,6 +327,11 @@ export function workspaceAccess(sql) {
       const held = JSON.parse(header);
       return held.sealsChats === true && held.chatHomes && typeof held.chatHomes === "object" ? held.chatHomes : null;
     },
+    /** Whether a grant to every account counts here (the pinned workspace). */
+    honoursAccounts() {
+      const header = meta("access:set");
+      return header !== null && JSON.parse(header).accounts === true;
+    },
     /** Whether this workspace holds the chat homes (the pinned workspace), or `null` before the first set. */
     sealsChats() {
       const header = meta("access:set");
@@ -421,6 +426,10 @@ export function workspaceAccess(sql) {
       const live = livePaths();
       return (row) => live(row) ?? row.path;
     },
+    /** Where one held record's row stands now, or where it was sent. */
+    standsAt(row) {
+      return livePath(row) ?? row.path;
+    },
     /** The held records whose row stands somewhere else than the path they were sent with: `[{kind, sent, live}]`. */
     moved() {
       const live = livePaths();
@@ -462,16 +471,17 @@ export function workspaceAccess(sql) {
     /**
      * A row born at `path`: the access waiting for it becomes the row's own record, and the entry goes, in the caller's
      * transaction (`lib/nodes/pendingAccess.ts` `applyPendingAccess`). The version does not move: the rules said this
-     * already. Returns the base taken, or null when none was waiting.
+     * already. Returns the base taken, or null when none was waiting. `late`: what is born was judged private by rules
+     * that may still show an entry that has run out since, so a private one is taken all the same, never dropped.
      */
-    takePending(path, kind, token, now) {
+    takePending(path, kind, token, now, { late = false } = {}) {
       const header = meta("access:set");
       if (header === null) return null;
       const set = JSON.parse(header);
       const entry = (set.pending ?? []).find((item) => item.path === path && item.kind === kind);
       if (entry === undefined) return null;
       setMeta("access:set", JSON.stringify({ ...set, pending: set.pending.filter((item) => item !== entry) }));
-      if (entry.at < now - PENDING_TTL_MS) return null;
+      if (entry.at < now - PENDING_TTL_MS && !(late && entry.base === "private")) return null;
       const existing = all(sql.exec("SELECT base, grantees FROM ws_access WHERE token = ? AND kind = ?", token, kind))[0];
       if (existing !== undefined) {
         sql.exec("UPDATE ws_access SET base = ?, path = ? WHERE token = ? AND kind = ?", entry.base, path, token, kind);

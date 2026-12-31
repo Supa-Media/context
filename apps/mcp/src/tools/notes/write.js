@@ -67,6 +67,9 @@ export async function toolWriteNote(writer, scope, rules, overrides, args, optio
     const result = await writeNote(writer, scope, rules, overrides, args, options, speculation);
     if (!speculation.used || speculation.wrote || result?.isError !== true) return result;
   } catch (error) {
+    // The workspace object's own memo or delegate-seat refusal on create (`workspaceStore/memoCheck.js`,
+    // `seatCheck.js`): answered in its sentence rather than escaping as a tool failure.
+    if (error?.code === "MAIL_READ_ONLY" || error?.code === "SEAT_READ_ONLY") return toolError(String(error.message));
     if (!(error instanceof CheckedCreateDeclined)) throw error;
   }
   return await writeNote(writer, scope, rules, overrides, args, options, { allowed: false, used: false, wrote: false });
@@ -351,7 +354,7 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
     return { existing: opened, storedBody: opened ? await opened.text() : null };
   });
   const checked = await checkNoteSave(store, {
-    path, content, sheet, options,
+    path, content, sheet, options, switchOf: options.switchOf, sealed: storedBody !== null && isEncryptedNote(storedBody),
     previous: storedBody !== null && !isEncryptedNote(storedBody) ? storedBody : null,
   });
   if (checked.refusal) return toolError(checked.refusal);
@@ -436,6 +439,8 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
   // Only the person may move their own delegate seat (`personSeat.js`, SUPA-194).
   const seatRefused = await seatChangeRefusal(store, path, content, storedBody);
   if (seatRefused) return toolError(seatRefused);
+  // Every refusal is above, and nothing is written yet: a caller may ask only for that (`approvals/recordAnswer.js`).
+  if (options.checkOnly) return existing && expectedEtag && existing.etag !== expectedEtag ? toolError("conflict: note changed since you read it") : toolText("checked");
   if (attached.images.length) await storeNoteImages(store, attached.images);
   const collaborationEligibleExisting = Boolean(
     existing && collaborationSupported(store) && collaborationEligible(path, storedBody),
@@ -471,7 +476,8 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
       );
     } catch (error) {
       if (error?.code === "WRITE_BUDGET_EXCEEDED") return toolError("write_budget_exceeded: wait a minute and refresh before editing.");
-      if (error?.code === "MAIL_READ_ONLY") return toolError(String(error.message)); // The object's memo check.
+      // The object's memo or delegate-seat check (`workspaceStore/memoCheck.js`, `seatCheck.js`).
+      if (error?.code === "MAIL_READ_ONLY" || error?.code === "SEAT_READ_ONLY") return toolError(String(error.message));
       if (error?.code === "CONFLICT") return toolError(await conflictRefusal(store, path, { mailOwn: options.mailOwn === true }));
       // A supported ordinary note has one write authority: the collaboration
       // engine. Do not fall back to the legacy raw put after a merge failure.
@@ -620,9 +626,10 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
   // A bot's login is named as its bot (`live/activityBot.js`), worked out behind the response; the console is a person.
   const byConsole = isConsoleActor(store.actor);
   const caretActor = (byConsole ? presenceActor(store.actor) : writerActor(store, { path, mailbox: args?.mailbox ?? null, as: options.as ?? null })).catch(() => null);
-  if (sheet) await afterSheetSave([writer, scope, rules, overrides], toolWriteNote, {
-    path, previous: storedBody, next: body, visibility: savedVisibility, actor: caretActor,
+  const kept = !sheet || await afterSheetSave([writer, scope, rules, overrides], toolWriteNote, {
+    path, previous: storedBody, next: body, visibility: savedVisibility, actor: caretActor, eventId: options.eventId,
   });
+  options.onSheetSaved?.(kept !== false);
   if (collaborationResult) {
     await announceCommittedToPresence(store, path, collaborationResult, byConsole ? null : caretActor);
   } else {

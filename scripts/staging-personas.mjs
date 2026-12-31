@@ -7,6 +7,10 @@ import { CONTEXT_LC_IMAGE_LEAF } from './fixtures/staging-context-lc.mjs';
 import { stagingNotes } from './fixtures/staging-notes.mjs';
 import { stagingSignInCode } from './staging-sign-in-code.mjs';
 import { ruleAChecks } from './staging-rule-a.mjs';
+import { gatewayNoteReader, gatewaySharer } from "./gateway-read-note.mjs";
+
+const readGatewayNote = gatewayNoteReader("https://mcp-staging.context.lc");
+const share = gatewaySharer("https://mcp-staging.context.lc");
 
 const deployment = process.env.STAGING_CONVEX_DEPLOYMENT;
 assert.equal(process.env.APP_ENV, 'staging');
@@ -48,7 +52,7 @@ function describeMiss(slug, workspaceId, path) {
   };
   const home = run('functions/workspaceObjectsRows:notesOf', { workspaceId });
   const rows = run('functions/noteIdsKeyed:notesFor', { workspaceId, paths: [path] });
-  console.log(`${slug}/${path}: setNoteVisibility missed; home ${home?.home ?? '?'}, keyed ${rows?.keyed ?? '?'}, control-plane row ${rows ? rows.notes.some((note) => note.path === path) : '?'}`);
+  console.log(`${slug}/${path}: sharing missed; home ${home?.home ?? '?'}, keyed ${rows?.keyed ?? '?'}, control-plane row ${rows ? rows.notes.some((note) => note.path === path) : '?'}`);
 }
 for (const { slug, workspaceId, owner } of workspaces) {
   const client = clients[owner];
@@ -64,7 +68,7 @@ for (const { slug, workspaceId, owner } of workspaces) {
   assert.ok(ready, `${slug}: storage did not become ready`);
   // Only new buckets need the ordinary onboarding scaffold.
   let index;
-  try { index = await client.action(ref('functions/files:readNote'), { workspaceId, path: 'index.md' }); }
+  try { index = await readGatewayNote(client, { workspaceId, path: 'index.md' }); }
   catch (error) { if (error?.data?.code !== "FILE_NOT_FOUND") throw error; }
   // A workspace whose layout was written once but whose index.md is gone (a reset, or a note deleted by hand) refuses a
   // second layout; the fixture loop below writes index.md itself, so that is not a failure.
@@ -75,7 +79,7 @@ for (const { slug, workspaceId, owner } of workspaces) {
   }
   if (!index && slug !== 'context-lc' && !laidOut) {
     for (let attempt = 0; attempt < 60; attempt++) {
-      try { index = await client.action(ref('functions/files:readNote'), { workspaceId, path: 'index.md' }); break; }
+      try { index = await readGatewayNote(client, { workspaceId, path: 'index.md' }); break; }
       catch (error) { if (error?.data?.code !== "FILE_NOT_FOUND") throw error; }
       await pause(2000);
     }
@@ -83,11 +87,12 @@ for (const { slug, workspaceId, owner } of workspaces) {
   }
   for (const [path, text] of Object.entries(stagingNotes[slug])) {
     let existing;
-    try { existing = await client.action(ref('functions/files:readNote'), { workspaceId, path }); }
+    let written;
+    try { existing = await readGatewayNote(client, { workspaceId, path }); }
     catch (error) { if (error?.data?.code !== "FILE_NOT_FOUND") throw error; }
     const exactProductionMirror = slug === 'context-lc';
     if (!existing || reset || (exactProductionMirror && existing.text !== text) || (path === 'index.md' && !existing.text.includes('staging-personas-v1'))) {
-      const written = await client.action(ref('functions/files:writeNote'), { workspaceId, path, text, ...(existing ? { expectedEtag: existing.etag } : {}) });
+      written = await client.action(ref('functions/files:writeNote'), { workspaceId, path, text, ...(existing ? { expectedEtag: existing.etag } : {}) });
       // Names only, never the text: a note written under a renamed built-in folder lands at its new name.
       if (written?.path !== path) console.log(`${slug}/${path}: written as ${written?.path ?? 'nothing'}`);
     }
@@ -95,9 +100,10 @@ for (const { slug, workspaceId, owner } of workspaces) {
     // (`team` plus every account); Tex's setup under `ai/` stays staff-only `team`, read only through the setup read.
     const forEveryAccount = slug === 'context-lc' && !path.startsWith('ai/');
     const access = ['alpha','delta'].includes(slug) || path.includes('/leadership/') ? { visibility: 'private' } : { visibility: 'team', ...(forEveryAccount ? { accounts: true } : {}) };
-    try { await client.action(ref('functions/files:setNoteVisibility'), { workspaceId, path, ...access }); }
-    catch (error) { if (error?.data?.code === 'FILE_NOT_FOUND') describeMiss(slug, workspaceId, path); throw error; }
-    const read = await client.action(ref('functions/files:readNote'), { workspaceId, path });
+    const at = written?.path ?? existing?.path ?? path;
+    try { await share.tier(client, { workspaceId, path: at, kind: 'file', ...access }); }
+    catch (error) { if (error?.data?.code === 'FILE_NOT_FOUND') describeMiss(slug, workspaceId, at); throw error; }
+    const read = await readGatewayNote(client, { workspaceId, path: at });
     if (reset) assert.equal(read.text, text, `${slug}/${path}: readback differs`);
     noteCount++;
   }
@@ -145,14 +151,14 @@ for (const [persona, roles] of Object.entries(expected)) {
       const pinned = (await client.query(ref('functions/workspaces:listMyWorkspaces'), {})).find(w => w.slug === slug);
       assert.equal(pinned?.role, roles[slug] ?? 'member');
       assert.equal(pinned?.pinned, roles[slug] ? undefined : true);
-      const read = await client.action(ref('functions/files:readNote'), { workspaceId, path: 'index.md' });
+      const read = await readGatewayNote(client, { workspaceId, path: 'index.md' });
       assert.ok(read.text.includes('staging-context-lc-v1'));
     } else if (!roles[slug]) {
-      await assert.rejects(client.action(ref('functions/files:readNote'), { workspaceId, path: 'index.md' }), error => error?.data?.code === "WORKSPACE_NOT_FOUND");
+      await assert.rejects(readGatewayNote(client, { workspaceId, path: 'index.md' }), error => error?.data?.code === "WORKSPACE_NOT_FOUND");
     } else {
-      const read = await client.action(ref('functions/files:readNote'), { workspaceId, path: 'index.md' });
+      const read = await readGatewayNote(client, { workspaceId, path: 'index.md' });
       assert.ok(read.text.includes('staging-personas-v1'));
-      if (roles[slug] !== 'owner') await assert.rejects(client.action(ref('functions/files:readNote'), { workspaceId, path: '2-areas/leadership/private-plan.md' }), error => error?.data?.code === "FILE_NOT_FOUND");
+      if (roles[slug] !== 'owner') await assert.rejects(readGatewayNote(client, { workspaceId, path: '2-areas/leadership/private-plan.md' }), error => error?.data?.code === "FILE_NOT_FOUND");
     }
   }
   console.log(`${persona}: exact workspace roles and isolation verified.`);
@@ -164,7 +170,7 @@ await assert.rejects(clients.gamma.action(ref('functions/files:writeNote'), { wo
 await assert.rejects(clients.gamma.action(ref('functions/files:writeNote'), { workspaceId: ws['context-lc'], path: 'should-not-exist.md', text: 'Must be refused.' }), error => error?.data?.code === "WORKSPACE_NOT_FOUND");
 // Prove that a shared-only editor can save using ordinary permissions.
 const editorPath = '1-projects/pulse-launch/roadmap.md';
-const editorNote = await clients.beta.action(ref('functions/files:readNote'), { workspaceId: ws.lumio, path: editorPath });
+const editorNote = await readGatewayNote(clients.beta, { workspaceId: ws.lumio, path: editorPath });
 await clients.beta.action(ref('functions/files:writeNote'), { workspaceId: ws.lumio, path: editorPath, text: editorNote.text, expectedEtag: editorNote.etag });
 const invites = await clients.epsilon.query(ref('functions/invitations:listMyInvitations'), {});
 assert.equal(invites.length, 1);

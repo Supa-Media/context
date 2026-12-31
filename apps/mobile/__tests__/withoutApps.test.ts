@@ -18,7 +18,7 @@ jest.mock("../features/console/plugins/bundledScreens", () => jest.requireActual
 
 const plugins = "../features/console/plugins/";
 
-test.each([["bundledApps", "noApps"], ["bundledScreens", "noScreens"]])("%s and its plain version name the same things", (real, plain) => {
+test.each([["bundledApps", "noApps"], ["bundledScreens", "noScreens"], ["bundledEverywhere", "noEverywhere"]])("%s and its plain version name the same things", (real, plain) => {
   expect(Object.keys(jest.requireActual<object>(plugins + plain)).sort()).toEqual(Object.keys(jest.requireActual<object>(plugins + real)).sort());
 });
 

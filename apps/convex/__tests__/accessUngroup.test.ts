@@ -32,7 +32,8 @@ import { addMember, asUser, createUser, createWorkspace, errorCode, setupTest, t
 
 type Mode = "working" | "refuse";
 type Call = { workspaceId: string; op: string; keys: string[] };
-type Put = { userId: string; groups: string[] };
+/** A member row sent: its groups by name, and by id only where the two disagree in number. */
+type Put = { userId: string; groups: string[]; groupIds?: string[] };
 
 /** The object's side of an ungroup: records every call and every member row put, and answers `{ error }` while refusing. */
 function fakeObjects() {
@@ -49,7 +50,7 @@ function fakeObjects() {
       put: async (rows: unknown[]) => {
         const named = rows as Put[];
         const answered = answer(workspaceId, "members.put", named.map((row) => row.userId), { kept: named.length });
-        if (mode === "working") puts.push(...named.map((row) => ({ userId: row.userId, groups: row.groups })));
+        if (mode === "working") puts.push(...named.map((row) => ({ userId: row.userId, groups: row.groups, ...(row.groupIds?.length === row.groups.length ? {} : { groupIds: row.groupIds }) })));
         return answered;
       },
     },
@@ -127,6 +128,29 @@ describe("leaving a group where the workspace is not on object", () => {
 });
 
 describe("leaving a group at object", () => {
+  test("a member's row sent for another reason, while the leave waits, is sent without the group", async () => {
+    const w = await world();
+    const crew = await makeGroup(w, "crew");
+    const readers = await makeGroup(w, "readers");
+    for (const group of [crew, readers]) await joinGroup(w, group.groupId, w.guest);
+    await joinGroup(w, crew.groupId, w.editor);
+    await setHomes(w.t, w.shared, { access: "object" });
+    const sent = async () => {
+      const rows = (await w.t.query(internal.functions.accessObjectPush.addRows, { workspaceId: w.shared, userIds: [String(w.guest), String(w.editor)], inviteIds: [], now: Date.now() })) as { members: { groupIds: string[] }[] };
+      return rows.members.map((row) => row.groupIds);
+    };
+    const [both, one] = [sorted([String(crew.groupId), String(readers.groupId)]), [String(crew.groupId)]];
+    expect(await sent()).toEqual([both, one]);
+    await leaveGroup(w, crew.groupId, w.guest);
+    expect(await sent()).toEqual([[String(readers.groupId)], one]);
+    // Wanted in it again before the leave ran: back on the row.
+    await joinGroup(w, crew.groupId, w.guest);
+    expect(await sent()).toEqual([both, one]);
+    // The whole group going takes everyone off.
+    await asUser(w.t, w.owner).mutation(api.functions.groups.deleteGroup, { workspaceId: w.shared, groupId: crew.groupId });
+    expect(await sent()).toEqual([[String(readers.groupId)], []]);
+  });
+
   test("queues one ungroup job; the run puts the row without that group and keeps the other", async () => {
     const w = await world();
     const crew = await makeGroup(w, "crew");

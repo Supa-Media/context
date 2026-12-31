@@ -128,7 +128,7 @@ const mockDirectoryClass = class MockDirectory {
   }
 };
 
-jest.mock("../features/meetings/capture/appleSpeech", () => ({
+jest.mock("../features/recordings/appleSpeech", () => ({
   linkWav(source: string, destination: string) {
     const audio = mockFiles.get(source);
     if (!audio) return false;
@@ -151,7 +151,7 @@ jest.mock("expo-file-system", () => ({
 /* eslint-disable @typescript-eslint/no-require-imports */
 const { createExpoSpool } = require("@context/recordings/expo/spool") as typeof import("@context/recordings/expo/spool");
 const { createDeviceSpool } =
-  require("../features/meetings/capture/spoolDevice.ts") as typeof import("../features/meetings/capture/spoolDevice");
+  require("../features/recordings/spoolDevice.ts") as typeof import("../features/recordings/spoolDevice");
 /* eslint-enable @typescript-eslint/no-require-imports */
 
 const ONE = `mtg_${"a".repeat(20)}`;
@@ -187,7 +187,7 @@ describe("where a chunk goes", () => {
     expect(chunk!.key).toBe(`file:///documents/meeting-audio/${ONE}/2_40000_20000.wav`);
     expect(chunk!.chunkId).toBe(chunkIdFor(ONE, 2));
     expect(chunk!.mimeType).toBe(WAV);
-    // Never the cache, which the OS may empty and `audio.ts` sweeps.
+    // Never the cache, which the OS may empty.
     expect([...mockFiles.keys()].every((uri) => uri.startsWith("file:///documents/"))).toBe(true);
   });
 
@@ -436,8 +436,8 @@ jest.mock("expo-crypto", () => ({
   randomUUID: () => "00000000-0000-4000-8000-000000000001",
 }));
 jest.mock("@context/recordings/expo/apple", () => ({
-  linkWav: jest.requireMock<typeof import("../features/meetings/capture/appleSpeech")>(
-    "../features/meetings/capture/appleSpeech").linkWav,
+  linkWav: jest.requireMock<typeof import("../features/recordings/appleSpeech")>(
+    "../features/recordings/appleSpeech").linkWav,
   speechHost: () => ({ authorizeSpeech: async () => true, recognizeMeeting: async () => "spoken" }),
 }));
 jest.mock("expo-audio", () => ({
@@ -462,7 +462,7 @@ jest.mock("expo-audio", () => ({
 
 // Node does not apply Metro's .native.ts resolution.
 jest.mock("@context/sdk/recordingPlatform", () => jest.requireActual("@context/sdk/recordingPlatform.native"));
-jest.mock("../features/meetings/capture/spoolDevice", () => jest.requireActual("../features/meetings/capture/spoolDevice.ts"));
+jest.mock("../features/recordings/spoolDevice", () => jest.requireActual("../features/recordings/spoolDevice.ts"));
 
 test("the Expo SDK persists text from the final half second with no app journal", async () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -485,8 +485,8 @@ test("the production iPhone adapter saves each device slice to the note before r
   setCurrentAccount("phone");
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const { sdkRecorder } = require("../features/meetings/capture/sdkRecorder") as typeof import("../features/meetings/capture/sdkRecorder");
-    const recorder = await sdkRecorder("work");
+    const { appRecorder } = require("../features/recordings/appRecorder") as typeof import("../features/recordings/appRecorder");
+    const recorder = await appRecorder("work");
     const writes: string[] = [];
     recorder.onSegment(row => writes.push(row.id));
     await recorder.start({ sessionId: ONE, systemAudio: false, persistTranscript: async () => {

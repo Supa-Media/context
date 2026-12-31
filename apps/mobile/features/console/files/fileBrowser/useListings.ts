@@ -21,7 +21,8 @@ import { isServerRefusal, toFileError } from "../browser";
 import { onMirrorListed, requestMirrorRefresh } from "../../../offline/mirrorEvents";
 import type { MirroredTree } from "../../../offline/mirror";
 import type { FolderListing } from "../types";
-import type { Listings } from "./types";
+import { cloudWorkspace, type FileBrowserOptions, type Listings } from "./types";
+import { couldNotFinish, retryUnfinishedRead } from "./retryRead";
 import { adoptMirroredTree, stampLiveFolders, wantsLiveListing } from "./liveListing";
 import { useLiveTree } from "./useLiveTree";
 import type { BrowserStateValues } from "./useBrowserState";
@@ -34,6 +35,7 @@ import { raceTimeout } from "../../storage/timeout";
 const NOTE_PATHS_RETRY_MS: readonly number[] = [500, 1_500];
 
 type ListingsDeps =
+  & { options: FileBrowserOptions }
   & Pick<FileActionsValues, "listFiles" | "notePathsAction" | "searchContext" | "workspaceId" | "workspaceGenerationRef">
   & Pick<
     BrowserStateValues,
@@ -62,7 +64,7 @@ export function useListings(deps: ListingsDeps) {
   const {
     confirmOnlineMoves, setBusy, setToasts, renamingRef, dispatch, expanded, selectedPath, listFiles, listedAtRef, nextListingStamp, listings, notePathsAction, offlineRef, openRun,
     searchContext, setClipboard, setExpanded, setIndexedPaths, setListings, setLoading, setNotice,
-    setOpening, setSelectedPath, workspaceId, workspaceGenerationRef,
+    setOpening, setSelectedPath, workspaceId, workspaceGenerationRef, options,
   } = deps;
 
   // Record accepted live answers inside the listing updater, then settle
@@ -73,6 +75,14 @@ export function useListings(deps: ListingsDeps) {
   }>());
   const epoch = workspaceGenerationRef.current.epoch;
   const isCurrent = useCallback(() => workspaceGenerationRef.current.epoch === epoch, [epoch]);
+  /** One folder from the gateway, asked again for a few seconds while it is too busy to answer. */
+  const askListing = useCallback(
+    (path: string) => {
+      const ask = async () => await listFiles({ workspaceId: workspaceId!, path });
+      return retryUnfinishedRead({ first: ask(), again: ask, current: isCurrent });
+    },
+    [isCurrent, listFiles, workspaceId],
+  );
   useEffect(() => {
     const accepted = [...liveConfirmations.current];
     liveConfirmations.current.clear();
@@ -191,7 +201,7 @@ export function useListings(deps: ListingsDeps) {
             return;
           }
           try {
-            const page = await listFiles({ workspaceId, path: folder });
+            const page = await askListing(folder);
             if (!isCurrent()) return;
             offline.rememberListing(page);
             commit(folder, page, true);
@@ -212,6 +222,8 @@ export function useListings(deps: ListingsDeps) {
             // failure may fall back. And a listing already on screen — drawn
             // from the device's tree before anybody asked — goes with it, for
             // the same reason.
+            // Too busy to answer withholds nothing: what is drawn stays.
+            if (couldNotFinish(error)) throw error;
             if (isServerRefusal(error)) {
               commit(folder, null, true, true);
               throw error;
@@ -227,7 +239,7 @@ export function useListings(deps: ListingsDeps) {
       );
       return { servedFromCache, pages: fetched };
     },
-    [isCurrent, landPage, listFiles, nextListingStamp, workspaceId],
+    [askListing, isCurrent, landPage, nextListingStamp, workspaceId],
   );
 
   /**
@@ -401,7 +413,7 @@ export function useListings(deps: ListingsDeps) {
           takeRootListing(cached.value, started);
           return;
         }
-        const page = await listFiles({ workspaceId, path: "" });
+        const page = await askListing("");
         if (cancelled || !isCurrent()) return;
         offline.rememberListing(page);
         takeRootListing(page, started, true);
@@ -412,7 +424,8 @@ export function useListings(deps: ListingsDeps) {
         // server's own sentence instead of a root listing it just declined
         // to give them, and whatever the device's tree had already drawn is
         // taken down with it.
-        if (isServerRefusal(error)) {
+        // One the server was too busy to give is neither: what is drawn stays.
+        if (isServerRefusal(error) && !couldNotFinish(error)) {
           root.refused = true;
           // Root refusal removes the entire visible tree, so discard every
           // online overlay before clearing its underlying listings.
@@ -433,7 +446,7 @@ export function useListings(deps: ListingsDeps) {
     return () => {
       cancelled = true;
     };
-  }, [adoptTree, isCurrent, listFiles, nextListingStamp, takeRootListing, workspaceId]);
+  }, [adoptTree, askListing, isCurrent, nextListingStamp, takeRootListing, workspaceId]);
 
   /*
     Redraw from the device's tree whenever the mirror commits a new listing of
@@ -478,8 +491,10 @@ export function useListings(deps: ListingsDeps) {
     vanishListeners.current.add(listener);
     return () => void vanishListeners.current.delete(listener);
   }, []);
+  // A workspace on this Mac has no tree in the cloud to follow.
+  const followed = cloudWorkspace(options) as typeof workspaceId;
   useLiveTree({
-    workspaceId,
+    workspaceId: followed,
     expanded,
     selectedPath,
     listings,
@@ -493,14 +508,14 @@ export function useListings(deps: ListingsDeps) {
     a meeting, an import — pushed over the Convex connection the console
     already holds (`functions/treeSignals.ts`). It carries a timestamp and
     nothing else, filtered to the audiences this person belongs to, so a new
-    value means only "walk again": the walk is `syncManifest`, and what it
+    value means only "walk again": the walk is the gateway's list (`gatewayTree.ts`), and what it
     commits is what redraws the tree above. The first value is not a change —
     the entry effect already asked for a walk — so only a value that differs
     from one this context already answered is.
   */
   const treeSignal = useQuery(
     api.functions.treeSignals.treeSignal,
-    workspaceId !== null ? { workspaceId } : "skip",
+    followed !== null ? { workspaceId: followed } : "skip",
   );
   const seenSignal = useRef<{ workspaceId: string | null; value: number | null | undefined }>({
     workspaceId: null,
@@ -545,7 +560,7 @@ export function useListings(deps: ListingsDeps) {
     void (async () => {
       try {
         const found = await notePathsAction({ workspaceId });
-        if (!cancelled && isCurrent()) setIndexedPaths(found.pathChunks?.flat() ?? found.paths);
+        if (!cancelled && isCurrent()) setIndexedPaths(found.paths);
       } catch {
         if (!cancelled && isCurrent()) setIndexedPaths([]);
         // Best-effort: a failed or refused fetch leaves link resolution at
@@ -560,16 +575,16 @@ export function useListings(deps: ListingsDeps) {
   }, [isCurrent, notePathsAction, workspaceId]);
 
   /** The same list read for one question (`useLinkedNote.ts`): `null` for offline, refused or too slow, never a guess. */
-  const readNotePaths = useCallback(async (): Promise<readonly string[] | null> => {
+  const readNotePaths = useCallback(async (waitMs: number = NOTE_PATHS_WAIT_MS): Promise<readonly string[] | null> => {
     if (workspaceId === null || offlineRef.current.reachability === "offline") return null;
     for (const delay of [...NOTE_PATHS_RETRY_MS, null]) {
       const read = await raceTimeout(notePathsAction({ workspaceId }), {
-        ms: NOTE_PATHS_WAIT_MS,
+        ms: waitMs,
         schedule: (fn, ms) => setTimeout(fn, ms),
         cancel: (handle) => clearTimeout(handle),
       });
       if (!isCurrent()) return null;
-      if (read.kind === "value") return read.value.pathChunks?.flat() ?? read.value.paths;
+      if (read.kind === "value") return read.value.paths;
       // The server can't list the notes while a rename settles, and says to try again (SUPA-341). Anything else is its answer.
       if (delay === null || read.kind === "timeout" || toFileError(read.error).code !== "STORAGE_FAILED") return null;
       await new Promise((resolve) => setTimeout(resolve, delay));
@@ -602,7 +617,7 @@ export function useListings(deps: ListingsDeps) {
   const search = searchContext;
 
   return {
-    refresh, reportRefreshFailure, ensureListing, contextId, toggleFolder, collapseAll, search, openSearchResult, subscribeVanished, readNotePaths,
+    refresh, reportRefreshFailure, ensureListing, contextId, toggleFolder, collapseAll, search, openSearchResult, subscribeVanished, readNotePaths, landPage, onVanished,
   };
 }
 

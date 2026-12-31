@@ -1,14 +1,12 @@
 # Durable decisions
 
-Things argued through once and not to be silently reversed. Each names what a
-"simplification" of it would cost, and most name the test that fails if so.
+Things argued through once and not to be silently reversed. Each names what a "simplification" of it would cost, and most name the test that fails if so.
 
 These lived in `CLAUDE.md` until it passed 2,700 lines, and moved here verbatim. `CLAUDE.md` stays short enough to be read every session and links here. **Read the file covering the area you are touching before you change behaviour in it**, and add to it when a durable decision lands.
 
 Code comments and tests across the repo cite these by title — `see CLAUDE.md, "A guard nobody has checked is not a guard"`. The titles are unchanged, so those citations still resolve; look for them here rather than in `CLAUDE.md`.
 
 ## [Storage, credentials, and the control plane](./storage-and-credentials.md)
-
 - The gateway is a Cloudflare Worker, not Convex
 - Credential retrieval takes two independent proofs
 - Never cache a decrypted credential across requests
@@ -51,6 +49,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Every row write reaches the workspace object](./storage-and-credentials/workspace-object-rows.md) (2026-11-01)
 - [Tree writes go to the workspace object first](./storage-and-credentials/object-row-writes.md) (2026-11-02)
 - [Notes' facts live in the workspace object](./storage-and-credentials/facts-in-objects.md) (2026-11-02)
+- [Moving a workspace between Context Cloud and a Mac](./storage-and-credentials/hosting-moves.md) (2026-12-31); [it opens in the main window](./app-and-console/one-window-on-the-mac.md)
 - [An object-home workspace's access rules are judged from its object](./storage-and-credentials/privacy-from-the-object.md) (2026-12-22)
 - [Background tree writers, once the object writes the tree](./storage-and-credentials/background-tree-writers.md) (2026-11-03)
 - [The control plane's tree reads come from the workspace object](./storage-and-credentials/object-tree-reads.md) (2026-11-03)
@@ -80,7 +79,6 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - Every use of Jev goes through Jev smarts
 
 ## [Customer-owned collaboration](./collaboration.md)
-
 - Markdown and essential editing history stay in customer storage
 - One Yjs merge implementation for people, agents, and offline devices
 - Live delivery is independent of saving
@@ -99,7 +97,6 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - `activity.md` keeps no editing history
 
 ## [Premium, Stripe, and the promise money may not touch](./billing.md)
-
 - A plan belongs to a workspace, never to a person
 - Two entitlements, one price
 - One plan: Upgrade is the whole choice
@@ -116,7 +113,6 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - Founding Premium: the first 100 accounts
 
 ## [Identity, grants, invitations, and ingestion](./identity-and-access.md)
-
 - [No per-account address is advertised](./identity-and-access/ingestion.md#no-per-account-address-is-advertised-dev-2026-12-01)
 - Ingestion is on the apex, which makes the reserved-name list a security control
 - Mail lands in a personal context and nowhere else
@@ -162,7 +158,6 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Dev sign-in on previews and staging: Cloudflare Access, then a persona code](./identity-and-access/dev-sign-in.md)
 
 ## [Privacy, visibility, and sharing](./privacy-and-sharing.md)
-
 - Link previews reveal nothing about a context
 - A share link's preview may carry a title; nothing else's may
 - A folder link may also name two or three things inside it
@@ -210,7 +205,6 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [An AI connection reads what was shared with its person, as the app does](./privacy-and-sharing/ai-connection-names.md) (2026-11-03)
 
 ## [Per-note encryption](./encryption.md)
-
 - Encryption is confidentiality, and it is not access control
 - The threat model, written as a list of names
 - What we can still read, and saying so
@@ -231,7 +225,6 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - What Phase 2a adds
 
 ## [The MCP gateway: protocol, transport, orientation](./gateway-protocol.md)
-
 - Two MCP eras, two lists, and they must never be merged
 - Authority is decided once, never per protocol era
 - An absent `Origin` is allowed; `null` is not
@@ -275,11 +268,10 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [What an AI client reads is kept, in the customer's bucket](./gateway-protocol/stored-reads.md)
 - [An agent reads part of a long note, and never saves that part as the whole note](./gateway-protocol/section-reads.md)
 - [A field left blank is not given](./gateway-protocol/blank-fields.md)
-- [What a bot's check-in costs](./gateway-protocol/check-in-reads-once.md)
-- [A handover notice is told only once an answer shows it](./gateway-protocol/handover-told-after.md)
+- [What a bot's check-in costs](./gateway-protocol/check-in-reads-once.md); [a handover notice is told only once an answer shows it](./gateway-protocol/handover-told-after.md)
+- [A workspace on a Mac is reached through that Mac, by its owner and by whoever it is shared with](./gateway-protocol/local-workspace-reach.md)
 
 ## [Markdown forms](./forms.md)
-
 - Responses live in a sister file, not on the form's own page
 - The block declares the path, never the visibility
 - Layout is declared, not derived
@@ -300,7 +292,6 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [A collect link nearing its cap tells its creator, once](./forms/collect-cap-alert.md) (2026-12-04)
 
 ## [Folder lists](./folder-lists.md)
-
 - [Sheets: one `.csv` per sheet, types in its header, saved and shared like a note](./sheets.md) (2026-11-23)
 - [File kinds: one list says what a path is, never a hard-coded `.md`](./file-kinds.md) (2026-11-25)
 - Nothing about it is website-specific
@@ -328,7 +319,6 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - Agents are a list the workspace writes, each optionally somebody's
 
 ## [The chaos score](./chaos-score.md)
-
 - It is one opinion, on purpose
 - It reports; it never tidies
 - Writes do not answer with the score
@@ -337,20 +327,16 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - A derivative, like every index
 
 ## [The side panel](./side-panel.md)
-
 - Any row opens beside the list (amended: editable, through the same editing session)
 
 ## [One List view](./one-list-view.md)
-
 - Notes and List are one view, and its dot and face are its controls
 - In a projects folder, everything is a project item
 
 ## [A project folder fetches its own notes](./project-folder-fetch.md)
-
 - A project folder fetches its own notes
 
 ## [Comments on notes](./comments.md)
-
 - Comments are in the note, never beside it
 - The log is append-only
 - [A whole save keeps every comment](./comments.md#a-whole-save-keeps-every-comment) (2026-12-25)
@@ -363,7 +349,6 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [A comment asks a position, not its holder](./comments.md#a-comment-asks-a-position-not-its-holder) (2026-12-24)
 
 ## [Mail between agents on a note](./note-mail.md)
-
 - The mail is in the note, at its end
 - Mailboxes are per connection, in the control plane
 - The lead sets the rhythm
@@ -383,7 +368,6 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [A bot answers another bot in 30 minutes](./ask-rules.md#a-bot-answers-another-bot-in-30-minutes-seyi-2026-12-24) (2026-12-24)
 
 ## [Bucket-backed websites](./websites.md)
-
 - `privacy.md` decides what a website publishes
 - A scan while a folder move is queued reads the tree's names
 - An edit is a candidate; the last complete release is the fallback
@@ -403,8 +387,12 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - A page's emoji travel with the page
 - [A website's design is code notes](./websites/code-notes.md)
 - [A site draws its own forms, and answers go through the form's collect link](./websites/site-forms.md)
+- [A site can draw Spotify's player, and no other frame](./websites/spotify-player.md)
 - [A site page reads its address's query, but never draws it as text](./websites/url-params.md)
 - [A lagging row is read before a page is left out](./websites/lagging-facts.md)
+- [A site on its workspace object asks the object, never Convex's rows](./websites/object-sites.md)
+- [A site's page is asked for with its document](./websites/load-speed.md)
+- [A public page is sent finished, without the app](./websites/finished-pages.md)
 - [A page the scan could not read is not a page that left the site](./websites/scan-read-errors.md)
 - [Publish keeps a site's look; a visit never rebuilds it into "no design"](./websites/kept-design.md)
 - [A page's large pictures have their own address](./websites/picture-addresses.md)
@@ -417,7 +405,6 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [The website folder can be nested](./websites/nested-folder.md)
 
 ## [Release communication](./release-communication.md)
-
 - The public devlog is the canonical source; plans and code history are inputs
 - Production evidence is automatic; publication is a review decision
 - GitHub Release synchronization is downstream, draft-only, and off by default
@@ -426,7 +413,6 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - What's new reads the published page and remembers only a number
 
 ## [Search and the derived index](./search.md)
-
 - Search answers from a derived index, and the index is budgeted, filtered, and disposable
 - A search reads a ready index, and never builds one
 - A write indexes its own note, and only a listing decides what is gone
@@ -472,14 +458,13 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - Across workspaces, word hits are scored on one scale (and a workspace can be weighed by its evidence)
 
 ## [The mobile app and the console](./app-and-console.md)
-
 - [Search and answer engines are recognised by name, and only real pages are offered to them](./app-and-console/crawler-surface.md#search-and-answer-engines-are-recognised-by-name-and-only-real-pages-are-offered-to-them-2026-11-26) (2026-11-26)
 - [The MCP endpoint is on a page of its own](./app-and-console/crawler-surface.md#the-mcp-endpoint-is-on-a-page-of-its-own-2026-11-27) (2026-11-27)
 - [Search data is read from the page, never written beside it](./app-and-console/crawler-surface.md#search-data-is-read-from-the-page-never-written-beside-it-dev2-2026-12-30) (Dev2, 2026-12-30)
 - [Each production deploy tells IndexNow which pages changed](./app-and-console/crawler-surface.md#each-production-deploy-tells-indexnow-which-pages-changed-dev2-2026-12-30) (Dev2, 2026-12-30)
 - [The plain public pages share one design](./app-and-console/crawler-surface.md#the-plain-public-pages-share-one-design-dev2-2026-12-29) (2026-12-29)
 - [Staff see each account's last 30 days by name, as counts](./app-and-console/people-activity.md#staff-see-each-accounts-last-30-days-by-name-as-counts-2026-11-28) (2026-11-28)
-- [Each app's gateway code has its own folder](./app-and-console/gateway-app-folders.md) (2026-12-30)
+- [Each app's gateway code has its own folder](./app-and-console/gateway-app-folders.md) (2026-12-30); [CSV files as an app's tables](./app-and-console/app-sheets.md) (2026-12-31)
 - [The Projects List is the approved mock's table](./app-and-console/projects-list.md#the-projects-list-is-the-approved-mocks-table-2026-12-06) (2026-12-06)
 - [Finished projects stay on the List; only the oldest past 30 are archived](./app-and-console/projects-list.md#finished-projects-stay-on-the-list-only-the-oldest-past-30-are-archived-seyi-2026-12-09) (2026-12-09)
 - [Every check-in lists the bot's unfinished projects](./app-and-console/bot-presence.md#every-check-in-lists-the-bots-unfinished-projects-seyi-2026-12-09) (2026-12-09)
@@ -571,7 +556,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Context fills a note's date created and date modified itself](./app-and-console/date-properties.md) (2026-11-10)
 - [Every project has a stable id, `<WORKSPACE>-<n>`](./app-and-console/project-ids.md) (2026-12-07)
 - [Context builds without an optional app](./app-and-console/app-removal.md) (2026-12-30)
-- [An app's screens draw with the SDK's controls](./app-and-console/app-screens.md) (2026-12-30)
+- [An app's screens draw with the SDK's controls](./app-and-console/app-screens.md) (2026-12-30); [Areas, Organization and Bots apart](./app-and-console/areas-apart.md) (2026-12-31)
 - [The planning step closes itself once the project note has the facts](./app-and-console/planning-closes-itself.md) (2026-12-24)
 - [Each folder has a Sort setting, shared by everyone in the workspace](./app-and-console/folder-sort.md) (2026-11-04)
 - [Areas are seats: the Areas folder is a List and a Chart of who holds what](./app-and-console/areas-as-seats.md) (2026-11-23); [Sheet sources: a key adds rows to one sheet from anything that can send an HTTP request](./app-and-console/sheet-sources.md) (2026-11-24); [Bots hold areas: a Grok bot is an owner you can pick, prompt and talk to](./app-and-console/area-bots.md) (2026-11-25); [An area's routines and its bot's budget are the area's, and Context keeps the clock](./app-and-console/area-routines.md) (2026-11-25); [A bot's helpers are its visible sub-agents, never a bare "Claude"](./app-and-console/bot-helpers.md) (2026-11-27); [Bots are grouped by whose they are: `bots/<owner>/<bot>/`, and a mail name on the card](./app-and-console/bots-by-owner.md) (2026-11-28); [A bot's mail keeps its history: asked, read, answered, closed](./app-and-console/bot-mail-history.md) (2026-12-01); [Every bug report becomes a named ask to its area's holder](./app-and-console/bug-report-routing.md) (2026-12-04); [An agent's work shows its bot, never its app](./app-and-console/agent-identity.md) (2026-12-04); [The workspace board, and a project that stalls says so](./app-and-console/mail-board-and-stalls.md) (2026-12-05); [Agent Mail shows a press within 0.2 seconds, 95 times in 100](./app-and-console/agent-mail-speed.md) (2026-12-23); [The org chart shows each position's areas and their metrics](./app-and-console/org-chart-areas.md) (2026-12-24); [The Organization app: one chart, areas as pills, and changes kept back until Publish](./app-and-console/organization-app.md) (2026-12-25)
@@ -695,7 +680,6 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Mocks look like the app, at device sizes, and full screen covers the window](./app-and-console/live-mocks.md#mocks-look-like-the-app-at-device-sizes-and-full-screen-covers-the-window-2026-12-04)
 
 ## [Meetings](./meetings.md)
-
 - One file per meeting, and `read_meeting` is what that costs
 - A meeting note is a note, and `privacy.md` decides it with no bypass
 - Nothing joins the call
@@ -740,7 +724,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
   were one build
 - A resumed meeting is a new part spliced into the note it already has
 - A homepage visitor can record a two-minute demo meeting, into their tab
-- The Tauri desktop app records meetings in Rust ([native-recorder](./meetings/native-recorder.md))
+- The Tauri desktop app records meetings in Rust ([native-recorder](./meetings/native-recorder.md)); recording as a service apps are offered ([recording-for-apps](./meetings/recording-for-apps.md))
 - A meeting summary is plain Markdown the model never writes ([summaries](./meetings/summaries.md))
 - Same for all plans, under a daily ceiling
 - A summary is started by opening the note, never by a timer
@@ -749,7 +733,6 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - No audio goes to cloud transcription without the account's current yes ([transcription-consent](./meetings/transcription-consent.md))
 
 ## [Communications](./communications.md)
-
 - A channel lands in `0-inbox`, and there is no second inbox root
 - There are no `YYYY/MM/` folders, and the date is the filename
 - The mailbox is a folder because a folder is what `privacy.md` can name
@@ -801,7 +784,6 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - AI reads Google through its own OAuth client, and never falls back to the person's (2026-10-28)
 
 ## [The desktop shell](./desktop.md)
-
 - The shell loads the hosted console, and keeps a mirror of the last good load
 - Sign-in stays in the page, the grant stays in the main process, and they are not the same credential
 - The bridge is a package, it is versioned, and the gateway may never import it
@@ -835,7 +817,6 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - The Mac app draws the console in WebKit
 
 ## [Updating the Mac without shipping a Mac](./desktop-updates.md)
-
 - The binary is a permission envelope, and a code signature does not seal what V8 evaluates later
 - The line the signature actually draws, and the seven things on the far side of it
 - A missing usage string kills the process, which is why over-declaring is nearly free and under-declaring is permanent
@@ -850,7 +831,6 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - What is deliberately not built
 
 ## [Plugins](./plugins.md)
-
 - A Context plugin is Obsidian's manifest with one extra key, and no bundle
 - The switch lives in the bucket, in two lists rather than one
 - A switch removes a capability and never a protection
@@ -901,7 +881,6 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - The section is hidden, the machinery is not
 
 ## [Testing and guards](./testing.md)
-
 - A guard nobody has checked is not a guard
 - A fake models the platform only where somebody has already been surprised by it
 - Two offline claims rest on stores no test in this repository has ever talked to
@@ -931,7 +910,6 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [A red main mails the bots that must act](./testing/red-main-mail.md)
 
 ## [Vocabulary and the workspace model](./vocabulary-and-workspaces.md)
-
 - Vocabulary
 - "Brain" is retired, and stays reserved
 - [LLM, agent and bot](./vocabulary-and-workspaces.md#llm-agent-and-bot) (2026-11-27)
@@ -940,7 +918,6 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - Deliberately not yet
 
 ## [This repository is public, and review is self-review](./repository-and-review.md)
-
 - This repository is public and MIT licensed
 - Every package this org publishes is `@supa-media/*`, through the framework's pipeline
 - No handwritten file over 1,000 lines, and the allowance only shrinks
@@ -953,7 +930,6 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - Small, medium and large lanes (trial, Dec 24 to Dec 30, 2026)
 
 ## [Routines](./routines.md)
-
 - A routine is a note, and the folder it sits in says how often
 - Routines live in Tex's own folder, and the old folder keeps running
 - A one-off reminder is a routine in `routines/once/`, marked `done:` when it has run
@@ -966,7 +942,6 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - A routine's schedule is read from the tree's front matter, never the note
 
 ## [Data and metrics](./data-and-metrics.md)
-
 - The model (2026-11-24)
 - A formula is a small language, worked out when it is read
 - Sources sync without a model, in their own object
@@ -992,7 +967,6 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Search Console: one Google sign-in, read-only, on a data client of its own](./data-and-metrics/search-console.md) (2026-11-29)
 
 ## [Connectors](./connectors.md)
-
 - A connector is a token Tex calls the app's API with, and nothing is copied into notes (2026-10-21)
 - Who a connection acts as follows from the workspace's kind
 - A post waits for the person's yes; a read or a reaction does not

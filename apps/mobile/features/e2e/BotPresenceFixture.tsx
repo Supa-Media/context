@@ -1,7 +1,7 @@
 import { ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
-import { BotsPage } from "../console/files/folderPage/areas/BotsPage";
-import type { RoutineState } from "../console/files/folderPage/areas/areaRoutines";
-import type { HookRow } from "../console/files/folderPage/areas/PanelBotHook";
+import { BotsPage } from "../console/files/folderPage/bots/BotsPage";
+import type { RoutineState } from "../console/files/folderPage/routineState";
+import type { HookRow } from "../console/files/folderPage/bots/PanelBotHook";
 import type { Face } from "../console/files/folderPage/Glyphs";
 import type { ListNote } from "../console/files/listBlock/model";
 import { useColors } from "../design/theme";

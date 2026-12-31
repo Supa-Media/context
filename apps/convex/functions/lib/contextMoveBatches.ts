@@ -62,6 +62,8 @@ function isTaken(error: unknown): boolean {
 const NAME_TAKEN = "Something there already has that name.";
 
 type MoveRow = {
+  /** Whose move it is: the workspace's object judges each end as them, and refuses nobody by name. */
+  actorUserId: Id<"users">;
   sourceWorkspaceId: Id<"workspaces">;
   destinationWorkspaceId: Id<"workspaces">;
   from: string;
@@ -82,11 +84,6 @@ export async function carryHere(
     batches: number;
     conflictsLeft: number;
     /**
-     * The destination folder is a chat's home that already stands (`lib/contextMoveChatHome.ts`): the first batch
-     * does not ask that it be free, since the home is made before the move and its path is the one thing allowed in.
-     */
-    intoHome?: boolean;
-    /**
      * A person moved it by dropping it in a folder, so a name already used there is not theirs to sort out: the move
      * takes the next free one (`plan-2.md`) and this records it before anything lands. Absent for a caller that
      * named the exact path it wants, which is refused as before.
@@ -101,6 +98,7 @@ export async function carryHere(
   for (let batch = 0; batch < input.batches && pass.remaining; batch += 1) {
     const exported = await ctx.runAction(internal.functions.files.runFileOperation, {
       workspaceId: row.sourceWorkspaceId,
+      actorUserId: row.actorUserId,
       scope: source.scope,
       grantedNames: source.grantedNames,
       operation: {
@@ -145,11 +143,12 @@ export async function carryHere(
       break;
     }
 
-    const first = row.movedObjects + pass.movedObjects === 0 && input.intoHome !== true;
+    const first = row.movedObjects + pass.movedObjects === 0;
     let landed;
     try {
       landed = await ctx.runAction(internal.functions.files.runFileOperation, {
         workspaceId: row.destinationWorkspaceId,
+        actorUserId: row.actorUserId,
         scope: destination.scope,
         grantedNames: destination.grantedNames,
         operation: {
@@ -185,6 +184,7 @@ export async function carryHere(
       );
       const removed = await ctx.runAction(internal.functions.files.runFileOperation, {
         workspaceId: row.sourceWorkspaceId,
+        actorUserId: row.actorUserId,
         scope: source.scope,
         grantedNames: source.grantedNames,
         operation: {
@@ -217,6 +217,7 @@ export async function carryHere(
         const takenBack = await ctx
           .runAction(internal.functions.files.runFileOperation, {
             workspaceId: row.destinationWorkspaceId,
+            actorUserId: row.actorUserId,
             scope: destination.scope,
             grantedNames: destination.grantedNames,
             // The same conditional-delete operation the source half uses,
@@ -246,7 +247,7 @@ export async function carryHere(
         ...pass,
         failed:
         landed.failure.code === "DESTINATION_EXISTS"
-          ? "Something is already at that path in the other context, so the move stopped. Pick a name nothing there is using and run it again."
+          ? `${landed.failure.destination} is already there in the other workspace, so the move stopped. Pick a name nothing there is using and run it again.`
           : landed.failure.message,
       };
     }

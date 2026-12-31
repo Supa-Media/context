@@ -67,45 +67,26 @@
  * the build report.
  */
 
-import { settledAfter } from "./workspaceObjectPush";
 import { v } from "convex/values";
 import { action, internalAction, internalQuery, query } from "../_generated/server";
 import { internalMutation, mutation } from "./lib/rowWatch/mutations";
 import type { Doc } from "../_generated/dataModel";
-import {
-  DELETE_CONFIRMATION,
-} from "./lib/fileOps";
-import {
-  type ActivityEntry,
-} from "./lib/activity";
+import { type ActivityEntry } from "./lib/activity";
 import {
   activityEntryValidator,
-  fileValidator,
-  folderCreatedValidator,
-  listingValidator,
-  manifestValidator,
-  movedValidator,
-  notesValidator,
-  storageMigrationResultValidator,
+  folderCreatedValidator, storageMigrationResultValidator,
   vaultImportJobStatusValidator,
-  visibilityResultValidator,
-  visibilityValidator,
-  builtInGrantArgs,
-  writtenValidator,
+  writtenValidator
 } from "./lib/filesFns/validators";
 import {
   pluginInventoryValidator,
   pluginManagedInstallsValidator,
 } from "./lib/filesFns/pluginValidators";
-import { notePathsValidator, workspaceGraphValidator } from "./lib/filesFns/searchValidators";
+import { workspaceGraphValidator } from "./lib/filesFns/searchValidators";
 import { operationResultValidator, operationValidator } from "./lib/filesFns/operationValidators";
-import {
-  type OperationResult,
-} from "./lib/filesFns/operationTypes";
+import { type OperationResult } from "./lib/filesFns/operationTypes";
 import { resolveFileAccess, resolveFileRole } from "./lib/filesFns/access";
-import {
-  type VaultImportJobStatus,
-} from "./lib/filesFns/vaultImportPlan";
+import { type VaultImportJobStatus } from "./lib/filesFns/vaultImportPlan";
 import {
   latestVaultImportJobHandler,
   pauseVaultImportHandler,
@@ -113,27 +94,14 @@ import {
   recordVaultImportBatchHandler,
   startVaultImportHandler,
 } from "./lib/filesFns/vaultImportJobs";
-import { namedAudienceHandler } from "./lib/filesFns/namedAudience";
 import {
   activityLastSeenHandler,
   markActivitySeenHandler,
   markWorkspaceActivityHandler,
 } from "./lib/filesFns/activityMarks";
 import {
-  archiveEntryHandler,
-  copyEntryHandler,
   createDirectoryHandler,
-  duplicateEntryHandler,
-  moveEntryHandler,
-  restoreTrashEntryHandler,
-  trashEntryHandler,
 } from "./lib/filesFns/entries";
-import {
-  setDirectoryVisibilityHandler,
-  setFolderGroupHandler,
-  setNoteGroupHandler,
-  setNoteVisibilityHandler,
-} from "./lib/filesFns/visibility";
 import {
   readNoteImageHandler,
   readRemoteImageHandler,
@@ -141,34 +109,19 @@ import {
   storeNoteImageHandler,
   workspaceIconPhotoHandler,
 } from "./lib/filesFns/images";
-import {
-  listActivityHandler,
-  listFilesHandler,
-  readNoteHandler,
-  readNotesHandler,
-  syncManifestHandler,
-} from "./lib/filesFns/noteReads";
-import {
-  listManagedPluginsHandler,
-  listObsidianPluginsHandler,
-} from "./lib/filesFns/pluginReads";
-import {
-  removeNoteEncryptionHandler,
-  writeNoteHandler,
-} from "./lib/filesFns/noteWrites";
+import { listActivityHandler } from "./lib/filesFns/noteReads";
+import { listManagedPluginsHandler, listObsidianPluginsHandler } from "./lib/filesFns/pluginReads";
+import { removeNoteEncryptionHandler, writeNoteHandler } from "./lib/filesFns/noteWrites";
 import { clearVaultImportBatchHandler, importVaultJobBatchHandler } from "./lib/filesFns/vaultImportBatches";
 import {
   runStorageLayoutMigrationHandler,
   updateStorageLayoutHandler,
 } from "./lib/filesFns/storageLayout";
-import { notePathsHandler, workspaceGraphHandler } from "./lib/filesFns/search";
-import {
-  runFileOperationHandler,
-} from "./lib/filesFns/fileOperationBarrier";
+import { workspaceGraphHandler } from "./lib/filesFns/search";
+import { runFileOperationHandler } from "./lib/filesFns/fileOperationBarrier";
 export { scopeForRole, resolveFileAccess, resolveFileRole, callerId } from "./lib/filesFns/access";
 export { executeOperation } from "./lib/filesFns/executeOperation";
 
-export { DELETE_CONFIRMATION };
 
 /* -------------------------------------------------------------------------- */
 /*                               authorization                                */
@@ -191,8 +144,8 @@ export { DELETE_CONFIRMATION };
  *
  * **The `minimum` is what makes this safe, and it is worth being explicit about
  * why.** Every caller states the least role its operation needs, and the ones
- * that ask for `member` are exactly the reads: `listFiles`, `readNote`,
- * `syncManifest`, `readNotes`, `notePaths` and `workspaceGraph`.
+ * that ask for `member` are exactly the reads: `listFiles`,
+ * `syncManifest`, `notePaths` and `workspaceGraph`.
  * Everything that changes a byte asks for `editor` or `owner` and therefore
  * goes to `requireWorkspaceRole`, which knows nothing about the pin and throws
  * `WORKSPACE_NOT_FOUND` for somebody with no row — so a pinned reader is
@@ -213,16 +166,10 @@ export const authorizeFileAccess = internalQuery({
     minimum: v.union(v.literal("member"), v.literal("editor"), v.literal("owner")),
     // A body write a member may make through an edit grant (`lib/filesFns/memberWrite.ts`).
     memberWrite: v.optional(v.object({ path: v.string(), formBlocks: v.boolean() })),
-    // A copy: answers `copiesIntoShared` too.
-    copying: v.optional(v.boolean()),
   },
   returns: v.object({
     role: v.union(v.literal("owner"), v.literal("editor"), v.literal("member")),
     scope: v.union(v.literal("private"), v.literal("team")),
-    /** Whether `files.copy-into-shared` is on for them; answered only when `copying`. */
-    copiesIntoShared: v.optional(v.boolean()),
-    /** The workspace's own name; answered only when `copying`. */
-    workspaceSlug: v.optional(v.string()),
     /**
      * The `@name` rules this caller reaches, from live membership.
      *
@@ -333,13 +280,6 @@ export const runStorageLayoutMigration = internalAction({
 /*                              the public surface                            */
 /* -------------------------------------------------------------------------- */
 
-/** One folder's contents. Any member may read. */
-export const listFiles = action({
-  args: { workspaceId: v.id("workspaces"), path: v.string() },
-  returns: listingValidator,
-  handler: async (ctx, args): Promise<Extract<OperationResult, { kind: "listing" }>> => await listFilesHandler(ctx, args),
-});
-
 /** See `listObsidianPluginsHandler` in `lib/filesFns/pluginReads.ts`. */
 export const listObsidianPlugins = action({
   args: { workspaceId: v.id("workspaces") },
@@ -352,34 +292,6 @@ export const listManagedPlugins = action({
   args: { workspaceId: v.id("workspaces") },
   returns: pluginManagedInstallsValidator,
   handler: async (ctx, args): Promise<Extract<OperationResult, { kind: "pluginManagedInstalls" }>> => await listManagedPluginsHandler(ctx, args),
-});
-
-/** One note's markdown. Any member may read what their scope can see. */
-export const readNote = action({
-  args: { workspaceId: v.id("workspaces"), path: v.string() },
-  returns: fileValidator,
-  handler: async (ctx, args): Promise<Extract<OperationResult, { kind: "file" }>> => await readNoteHandler(ctx, args),
-});
-
-/** See `syncManifestHandler` in `lib/filesFns/noteReads.ts`. */
-export const syncManifest = action({
-  args: { workspaceId: v.id("workspaces"), cursor: v.optional(v.string()), folder: v.optional(v.string()), source: v.optional(v.literal("tree")) },
-  returns: manifestValidator,
-  handler: async (ctx, args): Promise<Extract<OperationResult, { kind: "manifest" }>> => await syncManifestHandler(ctx, args),
-});
-
-/** See `readNotesHandler` in `lib/filesFns/noteReads.ts`. */
-export const readNotes = action({
-  args: { workspaceId: v.id("workspaces"), paths: v.array(v.string()), plain: v.optional(v.boolean()) },
-  returns: notesValidator,
-  handler: async (ctx, args): Promise<Extract<OperationResult, { kind: "notes" }>> => await readNotesHandler(ctx, args),
-});
-
-/** See `notePathsHandler` in `lib/filesFns/search.ts`. */
-export const notePaths = action({
-  args: { workspaceId: v.id("workspaces"), withSheets: v.optional(v.boolean()) },
-  returns: notePathsValidator,
-  handler: async (ctx, args): Promise<Extract<OperationResult, { kind: "notePaths" }>> => await notePathsHandler(ctx, args),
 });
 
 /** See `workspaceGraphHandler` in `lib/filesFns/search.ts`. */
@@ -570,129 +482,6 @@ export const createDirectory = action({
   args: { workspaceId: v.id("workspaces"), path: v.string() },
   returns: folderCreatedValidator,
   handler: async (ctx, args): Promise<Extract<OperationResult, { kind: "folderCreated" }>> => await createDirectoryHandler(ctx, args),
-});
-
-/** Move or rename a file or folder. Requires `editor`. */
-export const moveEntry = action({
-  args: {
-    workspaceId: v.id("workspaces"),
-    from: v.string(),
-    to: v.string(),
-    /**
-     * The version of the note this move was asked about. The offline queue
-     * sends it, so a rename typed on a train is refused with `CONFLICT` if the
-     * note changed meanwhile rather than carrying somebody's newer text under
-     * a name chosen for something else. See `movePath`.
-     */
-    expectedEtag: v.optional(v.string()),
-    /**
-     * A single note's first heading becomes its new name as part of the move,
-     * against the version the move produced (`lib/fileOps/followHeading.ts`).
-     */
-    followHeading: v.optional(v.boolean()),
-  },
-  returns: movedValidator,
-  handler: async (ctx, args): Promise<Extract<OperationResult, { kind: "moved" }>> => await settledAfter(ctx, args.workspaceId, await moveEntryHandler(ctx, args)),
-});
-
-/** Paste a copy at an explicit destination. Requires `editor`. */
-export const copyEntry = action({
-  args: { workspaceId: v.id("workspaces"), from: v.string(), to: v.string() },
-  returns: movedValidator,
-  handler: async (ctx, args): Promise<Extract<OperationResult, { kind: "moved" }>> => await settledAfter(ctx, args.workspaceId, await copyEntryHandler(ctx, args)),
-});
-
-/** Copy beside itself under a free "… copy" name. Requires `editor`. */
-export const duplicateEntry = action({
-  args: { workspaceId: v.id("workspaces"), path: v.string() },
-  returns: movedValidator,
-  handler: async (ctx, args): Promise<Extract<OperationResult, { kind: "moved" }>> => await settledAfter(ctx, args.workspaceId, await duplicateEntryHandler(ctx, args)),
-});
-
-/** See `archiveEntryHandler` in `lib/filesFns/entries.ts`. */
-export const archiveEntry = action({
-  args: {
-    workspaceId: v.id("workspaces"),
-    path: v.string(),
-    /** The version this archive was asked about. See `moveEntry`. */
-    expectedEtag: v.optional(v.string()),
-  },
-  returns: movedValidator,
-  handler: async (ctx, args): Promise<Extract<OperationResult, { kind: "moved" }>> => await settledAfter(ctx, args.workspaceId, await archiveEntryHandler(ctx, args)),
-});
-
-/** Move an entry into hidden, recoverable trash. Requires `editor`. */
-export const trashEntry = action({
-  args: {
-    workspaceId: v.id("workspaces"),
-    path: v.string(),
-    /** The version this delete was asked about. See `moveEntry`. */
-    expectedEtag: v.optional(v.string()),
-  },
-  returns: movedValidator,
-  handler: async (ctx, args): Promise<Extract<OperationResult, { kind: "moved" }>> => await settledAfter(ctx, args.workspaceId, await trashEntryHandler(ctx, args)),
-});
-
-/** Restore the exact entry returned by `trashEntry`. Requires `editor`. */
-export const restoreTrashEntry = action({
-  args: { workspaceId: v.id("workspaces"), from: v.string(), to: v.string() },
-  returns: movedValidator,
-  handler: async (ctx, args): Promise<Extract<OperationResult, { kind: "moved" }>> => await settledAfter(ctx, args.workspaceId, await restoreTrashEntryHandler(ctx, args)),
-});
-
-/** See `setNoteVisibilityHandler` in `lib/filesFns/visibility.ts`. */
-export const setNoteVisibility = action({
-  args: {
-    workspaceId: v.id("workspaces"),
-    path: v.string(),
-    visibility: visibilityValidator,
-    ...builtInGrantArgs,
-  },
-  returns: visibilityResultValidator,
-  handler: async (ctx, args): Promise<Extract<OperationResult, { kind: "visibility" }>> => await settledAfter(ctx, args.workspaceId, await setNoteVisibilityHandler(ctx, args)),
-});
-
-/** See `setNoteGroupHandler` in `lib/filesFns/visibility.ts`. */
-export const setNoteGroup = action({
-  args: {
-    workspaceId: v.id("workspaces"),
-    path: v.string(),
-    /** The group's full name, with or without its leading `@`. */
-    group: v.string(),
-  },
-  returns: visibilityResultValidator,
-  handler: async (ctx, args): Promise<Extract<OperationResult, { kind: "visibility" }>> => await settledAfter(ctx, args.workspaceId, await setNoteGroupHandler(ctx, args)),
-});
-
-/** See `namedAudienceHandler` in `lib/filesFns/namedAudience.ts`. */
-export const namedAudience = internalQuery({
-  args: { workspaceId: v.id("workspaces"), name: v.string() },
-  returns: v.union(v.string(), v.null()),
-  handler: async (ctx, args) => await namedAudienceHandler(ctx, args),
-});
-
-/** See `setFolderGroupHandler` in `lib/filesFns/visibility.ts`. */
-export const setFolderGroup = action({
-  args: {
-    workspaceId: v.id("workspaces"),
-    path: v.string(),
-    /** The full name, with or without its leading `@`. */
-    group: v.string(),
-  },
-  returns: visibilityResultValidator,
-  handler: async (ctx, args): Promise<Extract<OperationResult, { kind: "visibility" }>> => await setFolderGroupHandler(ctx, args),
-});
-
-/** See `setDirectoryVisibilityHandler` in `lib/filesFns/visibility.ts`. */
-export const setDirectoryVisibility = action({
-  args: {
-    workspaceId: v.id("workspaces"),
-    path: v.string(),
-    visibility: visibilityValidator,
-    ...builtInGrantArgs,
-  },
-  returns: visibilityResultValidator,
-  handler: async (ctx, args): Promise<Extract<OperationResult, { kind: "visibility" }>> => await setDirectoryVisibilityHandler(ctx, args),
 });
 
 /** See `updateStorageLayoutHandler` in `lib/filesFns/storageLayout.ts`. */

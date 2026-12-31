@@ -1,3 +1,4 @@
+import { recordings } from "./recordings";
 import type { MeetingsControllerShape } from "./controller/shape";
 import type { MeetingProjection } from "./session";
 import { elapsedMs } from "./session";
@@ -116,6 +117,9 @@ export class MeetingsController {
   /** A context switch asked for while a meeting records; applied once it ends. */
   deferredConfigure: ConfigureInput | null = null;
   stoppingDiscard: Promise<void> | null = null;
+  draining: Promise<unknown> | null = null;
+  removalTimer: ReturnType<typeof setTimeout> | null = null;
+  removalTries = 0;
   discards = new Set<string>();
   removalIds = new Map<string, { workspace: string; account?: string | null }>();
   pendingRemoval: MeetingsControllerShape["pendingRemoval"] = new Map();
@@ -209,6 +213,8 @@ applyMixins(MeetingsController, [LifecycleMixin, FinalizeRecoveryMixin, Snapshot
  */
 export const meetings = new MeetingsController();
 onAccountLeaving((options) => meetings.leaveAccount(options));
+// A meeting has the microphone from Start to End, paused included. Dictation waits for it without asking Meetings.
+meetings.subscribe(() => recordings.microphone.busy(meetings.getSnapshot().live !== null));
 
 /** Elapsed time for a record, re-exported so screens need one import. */
 export function recordElapsedMs(record: MeetingRecord, now: number): number {

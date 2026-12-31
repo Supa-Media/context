@@ -13,6 +13,7 @@ import { TextLink } from "../../../design/components/TextLink";
 import { space } from "../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../design/theme";
 import { capabilitiesForRole } from "../../capabilities";
+import { cloudIdOf } from "../../cloudId";
 import { useOptionalConsoleData } from "../../ConsoleDataContext";
 import { ConflictResolver } from "../../files/ConflictResolverEntry";
 import { useFolderLists } from "../../../offline/useFolderLists";
@@ -61,7 +62,7 @@ export function LivePage({ page, onHead, onOpen, presence }: { page: PageLink; o
   const data = useOptionalConsoleData();
   const links = useNoteLinks();
   const here = data?.contexts.find((each) => each.id === data.selectedContextId);
-  const device = useFolderLists(data?.folderLists === undefined ? here?.id : undefined, here?.role);
+  const device = useFolderLists(data?.folderLists === undefined ? (cloudIdOf(here) ?? undefined) : undefined, here?.role);
   const texInNote = useNoteComments(data, here, data?.folderLists ?? device);
   const there = workspaceOf(page.href);
   const elsewhere = there !== null && here !== undefined && there !== here.slug.toLowerCase();

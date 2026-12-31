@@ -1,10 +1,6 @@
-// The contract between every meeting client and the gateway.
-//
-// Three clients capture meetings — the phone, the desktop app, and (soon) the
-// watch — and one gateway writes them into the customer's own bucket. This file
-// is the only place that says what a meeting *is*, so a change here is a change
-// every surface has to agree to. Implementations live in sibling modules; the
-// types, the wire shapes and the endpoint names live here.
+// The contract between every meeting client (phone, desktop, watch) and the one gateway that writes their notes. This is
+// the only place that says what a meeting *is*: the types, the wire shapes and the endpoint names. A change here is one
+// every surface has to agree to.
 //
 // Plain ESM with JSDoc types rather than TypeScript: the gateway is a
 // dependency-free Workers bundle and imports this directly, and Metro and
@@ -192,6 +188,7 @@ export const DEVICE_PLATFORMS = Object.freeze([
  *   `empty` is that nothing was ever there to write — no transcript and no
  *   typed notes — so the two need their own field rather than one that means
  *   two different things depending on which state it is read beside.
+ * @property {string|null} [project] The ID of the project it belongs to, such as `SUPA-12`. Absent when nobody set one.
  * @property {string|null} [recordingSince] The open recording span: when the
  *   current stretch of capture began, or null when nothing is running. Derived
  *   state — a holder that loses it rebuilds it by replaying the log — and the
@@ -306,6 +303,7 @@ export const MEETING_TRANSITIONS = Object.freeze({
  *   | {type:"flag", at:number, label?:string}
  *   | {type:"notes", markdown:string}
  *   | {type:"title", title:string}
+ *   | {type:"project", project:string|null}
  *   | {type:"attendee", attendee:Attendee}
  *   | {type:"source", source:MeetingSource}
  *   | {type:"end", at:string}
@@ -344,6 +342,7 @@ export const CLIENT_EVENT_TYPES = Object.freeze([
   "flag",
   "notes",
   "title",
+  "project",
   "attendee",
   "source",
   "end",
@@ -403,8 +402,8 @@ export function isMeetingId(value) {
  * records against a gateway the session key **is the meeting id**:
  * `segmentId(sessionId, index)` in the desktop's transcriber,
  * `chunkIdFor(`${sessionId}-${channel}`, index)` fed through `segmentIdFor` on
- * the cloud path, and `chunkIdFor(sessionId, index)` in the phone's two
- * recorders (`capture/audio.ts`, `capture/audio.web.ts`). So the id carries, in
+ * the cloud path, and `chunkIdFor(sessionId, index)` in the app's
+ * recorder (`features/recordings/appRecorder.ts`). So the id carries, in
  * its own first token, the answer to "whose words are these" — independently
  * of whatever envelope is wrapped around the batch.
  *

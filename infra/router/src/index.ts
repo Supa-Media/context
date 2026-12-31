@@ -10,12 +10,14 @@
  */
 import { GENERIC_PREVIEW, NOTE_LINK_PREVIEW, previewFor, previewForNote, previewForShortLink, previewForShare, renderPreviewHtml, SHORT_CARD_PREFIX } from "./preview";
 import { isSitePictureRequest, sitePictureResponse } from "./sitePictures"; // and its pictures
-import { isSitePageRequest, sitePageResponse } from "./sitePages"; // any site's page, kept per Publish
+import { isSitePageRequest, SITE_REVISION_PATH, sitePageResponse, siteRevisionResponse } from "./sitePages"; // any site's page, kept per Publish
 import { downloadResponse, route, type RouteDecision } from "./route";
 import { isPlatformHost } from "./site";
 import { checkPublishedCleanSite, shortLinkSlugIn } from "./cleanUrls";
+import { finishedPageResponse } from "./finishedPage"; // a public page, drawn here
 import { isCleanUrlsEnvOn } from "@context/shared/src/cleanUrls.cjs";
 import { siteResponse } from "./siteWorker";
+import { withPageAhead } from "./pageAhead";
 import { homePagePreviewResponse, siteCardResponse, sitePreviewResponse } from "./siteCards";
 import { noteCardResponse, signedNotePreviewResponse } from "./noteLinkCards";
 import { homeSiteHandle, isHomeDocument, retiredHomePageRedirect, withHomeSite } from "./homeSite";
@@ -95,6 +97,7 @@ async function platformResponse(request: Request, url: URL, env: Env, ctx: Execu
     if (card !== null) return card;
     if (isSitePageRequest(url)) return await sitePageResponse(request, url, readOrigin(env.CONVEX_ORIGIN), ctx);
     if (isSitePictureRequest(url)) return await sitePictureResponse(request, url, readOrigin(env.CONVEX_ORIGIN), ctx);
+    if (url.pathname === SITE_REVISION_PATH) return await siteRevisionResponse(request, url, readOrigin(env.CONVEX_ORIGIN));
     const decision = route(
       url,
       request.headers.get("User-Agent"),
@@ -313,25 +316,21 @@ async function respond(
         return await pageViewerResponse(request, new URL(request.url), env);
 
       case "clean-site": {
-        const published = await checkPublishedCleanSite(
-          decision.handle,
-          decision.routePath,
-          readOrigin(env.CONVEX_ORIGIN),
-        );
+        const origin = readOrigin(env.CONVEX_ORIGIN);
+        const { page, revision, designed } = await checkPublishedCleanSite(decision.handle, decision.routePath, origin);
         // Only a definite "no" is a 404; a check that could not be answered
         // serves the app, which decides for itself (`checkPublishedCleanSite`).
         // So does a path that may be a short link's name: `/@seyi/intake` is
         // redirected here, is no page of the site, and 404'd every short link
         // from 2026-12-19. The app opens the link, or says "Nothing here".
-        if (published === "missing" && shortLinkSlugIn(decision.routePath) === null) {
+        if (page === "missing" && shortLinkSlugIn(decision.routePath) === null) {
           return notFoundResponse();
         }
-        return await respond(
-          { kind: "proxy", upstream: "expo", path: decision.path },
-          request,
-          env,
-          ctx,
-        );
+        const ask = { handle: decision.handle, routePath: decision.routePath, legacySlug: shortLinkSlugIn(decision.routePath) };
+        const finished = page === "published" && designed ? await finishedPageResponse(request, ask, origin, ctx, revision, "platform") : null;
+        if (finished !== null) return finished;
+        const shell = await respond({ kind: "proxy", upstream: "expo", path: decision.path }, request, env, ctx);
+        return withPageAhead(shell, ask);
       }
 
       case "proxy": {

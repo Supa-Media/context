@@ -1,4 +1,4 @@
-// A check-in's projects come from the projects table (`src/projects/object/projectStalls.js` `fromTable`, SUPA-474), and
+// A check-in's projects come from the projects table (`packages/projects/object/projectStalls.js` `fromTable`, SUPA-474), and
 // are the same as the ones worked out from the notes. Over the real workspace object; fake values only.
 //
 // Sabotage, confirmed (applied, run, named case failing, reverted):
@@ -15,6 +15,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { WorkspaceStore } from "../src/workspaceStore.js";
+import { projectsOnHere } from "./helpers/projectsOn.mjs";
 import { durableSqlite } from "./durableSqlite.mjs";
 
 const NOW = Date.UTC(2026, 11, 26, 15);
@@ -46,6 +47,7 @@ async function world() {
   };
   const store = new WorkspaceStore(state, { CONTEXT_ORG_CORE: "on", CONTEXT_POSITION_NUMBERS: "on", CONTEXT_PROJECT_INDEX: "serve" }).ready();
   store.rows.pinWorkspace("ws_table");
+  projectsOnHere(store.sql);
   store.rows.setHome("object");
   store.rows.setEncryption("none");
   store.rows.markBackfilled(1);

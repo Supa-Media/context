@@ -4,6 +4,7 @@
  * site whose route index has been built once.
  */
 
+import { objectTrashed } from "./rowEdits.helpers";
 import { vi } from "vitest";
 import { api } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
@@ -24,6 +25,8 @@ import {
 } from "./fixtures.helpers";
 import { renderPrivacyManifest } from "./seededRules.helpers";
 import { nodeAt as treeNodeAt } from "../functions/lib/nodes/paths";
+import { readNoteAs } from "./readNoteAs.helpers";
+import { setTier } from "./rowAccess.helpers";
 
 export interface Fixture {
   t: TestConvex;
@@ -68,7 +71,7 @@ export async function publishWebsiteFolder(
     treeNodeAt(ctx.db, workspaceId, "website"),
   );
   if (folder === null) return;
-  await asUser(t, owner).action(api.functions.files.setDirectoryVisibility, {
+  await setTier(t, {
     workspaceId,
     path: "website",
     visibility: "team",
@@ -124,8 +127,7 @@ export async function writeNote(
   text: string,
   as: Id<"users"> = f.owner,
 ): Promise<string> {
-  const current = await asUser(f.t, as)
-    .action(api.functions.files.readNote, { workspaceId: f.workspaceId, path })
+  const current = await readNoteAs(asUser(f.t, as), { workspaceId: f.workspaceId, path })
     .catch(() => null);
   const written = await asUser(f.t, as).action(api.functions.files.writeNote, {
     workspaceId: f.workspaceId,
@@ -144,10 +146,7 @@ export async function trashNote(
   path: string,
   as: Id<"users"> = f.owner,
 ): Promise<void> {
-  await asUser(f.t, as).action(api.functions.files.trashEntry, {
-    workspaceId: f.workspaceId,
-    path,
-  });
+  await objectTrashed(f.t, f.workspaceId, as, path);
   await drainDueScheduled(f.t);
 }
 
@@ -156,7 +155,7 @@ export async function readNoteText(
   f: Pick<Fixture, "t" | "owner" | "workspaceId">,
   path: string,
 ): Promise<string> {
-  const file = await asUser(f.t, f.owner).action(api.functions.files.readNote, {
+  const file = await readNoteAs(asUser(f.t, f.owner), {
     workspaceId: f.workspaceId,
     path,
   });

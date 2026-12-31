@@ -18,7 +18,7 @@
 import { describe, expect, test } from "vitest";
 import { api, internal } from "../../_generated/api";
 import { readTrashedText } from "../../functions/lib/fileOps/trashedReading";
-import { startRowTrash } from "../../functions/lib/nodes/rowTrash";
+import { trashRows } from "../rowEdits.helpers";
 import { keyedFixture } from "./keyedFixture.helpers";
 import { fixture, OWNER, TEAM, type Fixture } from "./moveFixture.helpers";
 
@@ -48,7 +48,7 @@ describe("asking where the open note went", () => {
     const path = "1-projects/launch/brief.md";
     // The note's own setting goes to the trash with it, and is what a member is judged by there (`rulesAsTrashed`).
     await f.t.mutation(internal.functions.nodesAccess.setOperationTier, { workspaceId: f.ws, path, base: "team" });
-    const { to } = await startRowTrash(f.ctx, { workspaceId: f.ws, store: f.store, path, clearance: OWNER, now: Date.now() });
+    const to = await trashRows(f.t, f.ws, path);
     await trashed(f, f.ownerId, path, to);
     const answer = await f.member.query(api.functions.trashedNotes.trashedNote, { workspaceId: f.ws, path });
     expect(answer).toMatchObject({ trash: to, byYou: false });
@@ -142,7 +142,7 @@ describe("reading the text of a note in the trash", () => {
     f.t.query(internal.functions.trashedNotes.trashedNoteFor, { actorUserId, workspaceId: f.ws, path });
 
   async function trashRow(f: Fixture, path: string) {
-    const { to } = await startRowTrash(f.ctx, { workspaceId: f.ws, store: f.store, path, clearance: OWNER, now: Date.now() });
+    const to = await trashRows(f.t, f.ws, path);
     await trashed(f, f.ownerId, path, to);
     return to;
   }

@@ -40,10 +40,15 @@ type Options = {
    * ticket expires.
    */
   ticketAhead?: (settled: Promise<void>) => void;
+  /** Give a call up sooner than `CALL_TIMEOUT_MS`, for a caller somebody waits on. */
+  timeoutMs?: number;
 };
 /** Who in the control plane is calling, a fixed label the gateway counts (`apps/mcp/src/observability/callCounts.js`). */
 const callerLabel = (caller: string | undefined) => (typeof caller === "string" && /^[a-z][a-zA-Z0-9:._-]{0,47}$/.test(caller) ? caller : "convex");
 
+
+/** Whether this deployment has a way to the gateway, where the objects are. */
+export const gatewayReachable = (env: Record<string, string | undefined> = process.env): boolean => storageMoverOrigin(env) !== null && !!env[GATEWAY_SECRET_ENV_VAR];
 
 /** The client for `workspaceId`'s object, or `null` when this deployment cannot reach the gateway. */
 export function consoleWorkspaceClient(ctx: ActionCtx, workspaceId: Id<"workspaces">, options: Options = {}): WorkspaceObjectClient | null {
@@ -77,7 +82,7 @@ export function consoleWorkspaceClient(ctx: ActionCtx, workspaceId: Id<"workspac
   const stub = {
     async fetch(request: Request): Promise<Response> {
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), CALL_TIMEOUT_MS);
+      const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? CALL_TIMEOUT_MS);
       try {
         return await doFetch(`${origin}${DOOR_PATH}`, {
           method: "POST",

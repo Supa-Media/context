@@ -1,6 +1,5 @@
 import { describe, expect, test } from "vitest";
 import { api, internal } from "../../_generated/api";
-import { decryptSecret } from "../../functions/lib/crypto";
 import {
   FAKE_STORAGE,
   asUser,
@@ -11,10 +10,7 @@ import {
   errorCode,
   setupTest,
 } from "../fixtures.helpers";
-import {
-  asS3,
-  boundWorkspace,
-} from "./fixtures.helpers";
+import { asS3, boundWorkspace } from "./fixtures.helpers";
 
 describe("bindStorage", () => {
   test("stores the secret encrypted, never in the clear", async () => {

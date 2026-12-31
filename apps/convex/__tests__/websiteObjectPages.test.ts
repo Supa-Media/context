@@ -1,0 +1,128 @@
+/**
+ * A website over a workspace whose notes live in its object. Convex's rows of such a workspace stopped when it moved,
+ * so a page made since has no row there: the site must find it, judge it and publish it by the object's word.
+ *
+ * SABOTAGE (temporary local edits, reverted): drop `SERVICE_READS` from `consoleLayer.ts` → "a page made after"
+ * fails; make `publishedNotes` ask `nodeFacts.publishedRows` whatever the home → the served, private and unanswered
+ * cases fail; make `siteLens` guess `website` when nobody can say → the "never reading as an empty site" case fails;
+ * drop the `canSee` filter in `heldNotes` → the private case fails.
+ */
+
+import { afterEach, describe, expect, test, vi } from "vitest";
+import type { ActionCtx } from "../_generated/server";
+import { scanWebsiteRoutes } from "../functions/lib/websites/routes";
+import { formSiteStartFor, publishedNotes, visibleSiteNotes } from "../functions/lib/websites/siteNotes";
+import { PUBLICATION_CLEARANCE } from "../functions/lib/websites/publication";
+import { objectHomeWorkspace, holdsAll } from "./objectHomeWorkspace.helpers";
+
+vi.setConfig({ testTimeout: 60_000 });
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
+
+type World = Awaited<ReturnType<typeof objectHomeWorkspace>>;
+const NEW = "---\ntitle: Briefings\nnav: 2\n---\n\nNew words\n";
+
+/** The convex-test world as an action's `ctx`. */
+const ctxOf = (w: World): ActionCtx => {
+  type Run = (fn: unknown, args: unknown) => Promise<unknown>;
+  const { query, mutation, action } = w.t as unknown as { query: Run; mutation: Run; action: Run };
+  return { runQuery: query, runMutation: mutation, runAction: action } as unknown as ActionCtx;
+};
+
+async function site() {
+  const w = await objectHomeWorkspace();
+  await holdsAll(w);
+  const held = w.stores.get(`workspace:${w.workspaceId}`)!;
+  let at = 0;
+  /** A note made after the move: in the object only, as every note since Dec 26 is. */
+  const make = async (path: string, text: string) => {
+    at += 1;
+    const noteId = `01905000-0000-7000-8000-00000000000${at}`;
+    const key = `notes/${noteId}.md`;
+    const { etag } = (await held.objects.put(key, text)) as { etag: string };
+    held.rows.put([{ id: `new-${at}`, noteId, path, kind: "file", at: Date.now(), storageKey: key, etag }] as never);
+  };
+  let version = 1_000;
+  const rules = (notes: { path: string; visibility: string }[] = []) => {
+    version += 1;
+    held.rows.putRules({ accessVersion: version, folders: [{ prefix: "website", visibility: "team" }], notes } as never, "member");
+  };
+  held.rows.put([{ id: "site-folder", path: "website", kind: "folder", at: Date.now() }] as never);
+  rules();
+  return { ...w, ctx: ctxOf(w), make, rules, held };
+}
+
+describe("a site over notes that live in the workspace's object", () => {
+  test("a page made after the move is scanned, with the pages beside it", async () => {
+    const w = await site();
+    await w.make("website/index.md", "---\ntitle: Home\n---\n\nHome\n");
+    await w.make("website/briefings.md", NEW);
+    const scan = await scanWebsiteRoutes(w.ctx, w.workspaceId, PUBLICATION_CLEARANCE, { publication: true });
+    expect(scan.statuses.map((status) => status.routePath).sort()).toEqual(["/", "/briefings"]);
+  });
+
+  test("its front matter and version are the object's, so it is served", async () => {
+    const w = await site();
+    await w.make("website/briefings.md", NEW);
+    const [row] = (await publishedNotes(w.ctx, w.workspaceId, ["website/briefings.md"]))!;
+    expect(row).toMatchObject({ path: "website/briefings.md", at: "website/briefings.md", current: true, sealed: false });
+    expect(JSON.parse(row!.props!).properties.title).toBe("Briefings");
+    expect(await visibleSiteNotes(w.ctx, w.workspaceId, ["website/briefings.md", "website/none.md"], { scope: "private", names: new Set() })).toEqual(["website/briefings.md"]);
+  });
+
+  test("a page made private since leaves the site, whatever Convex's old rules say", async () => {
+    const w = await site();
+    await w.make("website/briefings.md", NEW);
+    w.rules([{ path: "website/briefings.md", visibility: "private" }]);
+    expect(await publishedNotes(w.ctx, w.workspaceId, ["website/briefings.md"])).toEqual([]);
+    const scan = await scanWebsiteRoutes(w.ctx, w.workspaceId, PUBLICATION_CLEARANCE, { publication: true });
+    expect(scan.statuses).toEqual([]);
+  });
+
+  test("a site folder moved since is followed, under the names the site uses", async () => {
+    const w = await site();
+    w.held.rows.put([
+      { id: "site-folder", path: "Work/site", kind: "folder", at: Date.now() + 1, role: "website" },
+    ] as never);
+    w.held.rows.putRules({ accessVersion: 5_000, folders: [{ prefix: "Work/site", visibility: "team" }], notes: [] } as never, "member");
+    await w.make("Work/site/briefings.md", NEW);
+    expect(await publishedNotes(w.ctx, w.workspaceId, ["website/briefings.md"])).toMatchObject([{ path: "website/briefings.md", at: "Work/site/briefings.md" }]);
+    const scan = await scanWebsiteRoutes(w.ctx, w.workspaceId, PUBLICATION_CLEARANCE, { publication: true });
+    expect(scan.statuses.map((status) => status.objectKey)).toEqual(["website/briefings.md"]);
+  });
+
+  test("a moved site whose folder nobody can name fails the scan, never reading as an empty site", async () => {
+    const w = await site();
+    w.held.rows.put([{ id: "site-folder", path: "Work/site", kind: "folder", at: Date.now() + 1, role: "website" }] as never);
+    w.held.rows.putRules({ accessVersion: 5_000, folders: [{ prefix: "Work/site", visibility: "team" }], notes: [] } as never, "member");
+    await w.make("Work/site/briefings.md", NEW);
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    let first = true;
+    w.onCall(async (op) => {
+      if (op !== "ws.facts.rows" || !first) return;
+      first = false;
+      throw new Error("one failed call");
+    });
+    await expect(scanWebsiteRoutes(w.ctx, w.workspaceId, PUBLICATION_CLEARANCE, { publication: true })).rejects.toThrow();
+  });
+
+  test("an object that does not answer says nothing, and the old rows are never asked", async () => {
+    const w = await site();
+    await w.make("website/briefings.md", NEW);
+    w.fail(["ws.rows.indexKeys"]);
+    expect(await publishedNotes(w.ctx, w.workspaceId, ["website/briefings.md"])).toBeNull();
+    expect(await visibleSiteNotes(w.ctx, w.workspaceId, ["website/briefings.md"], { scope: "team", names: new Set() })).toBeNull();
+    await expect(scanWebsiteRoutes(w.ctx, w.workspaceId, PUBLICATION_CLEARANCE)).rejects.toThrow();
+  });
+
+  test("turning a site on for a form counts the notes beside it by the object", async () => {
+    const w = await site();
+    await w.make("website/sign-up.md", "---\ntitle: Sign up\n---\n");
+    expect(await formSiteStartFor(w.ctx, w.workspaceId, "website/sign-up.md")).toEqual({ formFound: true, others: 0 });
+    await w.make("website/briefings.md", NEW);
+    expect(await formSiteStartFor(w.ctx, w.workspaceId, "website/sign-up.md")).toMatchObject({ formFound: true, others: 1 });
+    expect(await formSiteStartFor(w.ctx, w.workspaceId, "website/none.md")).toMatchObject({ formFound: false });
+  });
+});

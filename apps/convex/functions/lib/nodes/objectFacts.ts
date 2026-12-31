@@ -24,7 +24,7 @@ import { servedKeys } from "./manifestStore";
 
 type Ctx = ActionCtx;
 export type FactRows = (request: {
-  ask: "props" | "links" | "chaos" | "candidates" | "linking" | "neighborRows" | "moveLinks";
+  ask: "props" | "links" | "chaos" | "candidates" | "linking" | "neighborRows" | "jobs" | "moveLinks";
   path?: string;
   paths?: string[];
   sources?: string[];
@@ -40,6 +40,25 @@ export async function objectFactRows(ctx: Ctx, workspaceId: Id<"workspaces">): P
   const client = consoleWorkspaceClient(ctx, workspaceId, { caller: "facts" });
   if (client === null) return null;
   return async (request) => (await client.factRows(request)) as Record<string, unknown>;
+}
+
+/**
+ * Every live file under these folders as the object holds them, with the key of its text, unjudged: for a reader that
+ * decides by the path alone. Throws where the object does not answer, for its caller to try again.
+ */
+export async function objectFileKeys(ctx: Ctx, workspaceId: Id<"workspaces">, roots: readonly string[]): Promise<Map<string, string | null>> {
+  const client = consoleWorkspaceClient(ctx, workspaceId, { caller: "files" });
+  const found = new Map<string, string | null>();
+  for (const root of new Set(roots)) {
+    for (let after: string | null = null; ; ) {
+      const page = (await client?.rows.files({ root, after })) as { served?: boolean; behind?: boolean; rows?: { path: string; storageKey?: string | null }[]; cursor?: string | null } | undefined;
+      if (page?.served !== true || page.behind === true || !Array.isArray(page.rows)) throw new Error("the workspace object did not answer its files");
+      for (const row of page.rows) found.set(row.path, row.storageKey ?? null);
+      after = page.cursor ?? null;
+      if (after === null) break;
+    }
+  }
+  return found;
 }
 
 /** Each note's props from the object; the paths it does not answer, from `fallback`. */

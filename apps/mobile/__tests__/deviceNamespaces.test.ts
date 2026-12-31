@@ -30,6 +30,7 @@ import { join } from "node:path";
 import { filedKey, filedStore } from "../features/offline/filed";
 import { keyFor } from "../features/offline/keys";
 import type { KeyValueStore } from "../features/offline/memory";
+import { appScreens } from "./appScreens";
 
 let mockOpened: KeyValueStore;
 
@@ -182,7 +183,7 @@ function namespacesInSource(): Map<string, string[]> {
   };
   walk(join(__dirname, "..", "features"));
   walk(join(__dirname, "..", "app"));
-  walk(join(__dirname, "../../../packages/projects/screens"));
+  appScreens.forEach(walk);
   return found;
 }
 

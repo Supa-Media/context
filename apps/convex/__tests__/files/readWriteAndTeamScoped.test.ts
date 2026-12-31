@@ -1,16 +1,11 @@
 import { describe, expect, test } from "vitest";
 import { api } from "../../_generated/api";
-import {
-  asUser,
-  captureError,
-  errorCode,
-} from "../fixtures.helpers";
-import {
-  fixture,
-  share,
-  errorShape,
-} from "./fixtures.helpers";
+import { asUser, captureError, errorCode } from "../fixtures.helpers";
+import { fixture, share, errorShape } from "./fixtures.helpers";
 import { bodyAtPath, noteBodies } from "./keyedNotes.helpers";
+import { readNoteAs } from "../readNoteAs.helpers";
+import { listFolderAs } from "../listing.helpers";
+import { setTier } from "../rowAccess.helpers";
 
 /* -------------------------------------------------------------------------- */
 /*                                   roles                                    */
@@ -20,13 +15,13 @@ describe("read access and write access are different grants", { timeout: 60_000 
   test("a read-only member may list and read what is shared", async () => {
     const f = await fixture();
     await share(f);
-    const listing = await asUser(f.t, f.reader).action(api.functions.files.listFiles, {
+    const listing = await listFolderAs(asUser(f.t, f.reader), {
       workspaceId: f.workspaceId,
       path: "1-projects",
     });
     expect(listing.entries.map((entry) => entry.name)).toContain("shared.md");
     expect(
-      await asUser(f.t, f.reader).action(api.functions.files.readNote, {
+      await readNoteAs(asUser(f.t, f.reader), {
         workspaceId: f.workspaceId,
         path: "1-projects/shared.md",
       }),
@@ -59,86 +54,19 @@ describe("read access and write access are different grants", { timeout: 60_000 
    *
    * Every write action's clearance lives in one `minimum:` line in
    * `functions/files.ts`, and this list is the only thing holding those lines.
-   * Mutating each of the ten in turn — `editor` to `member`, `owner` to
-   * `editor` — found **four that produced zero failures across all 1123
-   * checks**: `copyEntry`, `duplicateEntry`, `archiveEntry` and `resetPrivacy`.
-   * All four were added after this list was written and never added to it.
-   *
-   * **They are not the same kind of hole, and the difference is measured rather
-   * than assumed.** With its bar lowered to `member`:
-   *
-   *  - `copyEntry` and `duplicateEntry` **resolve**, and the key lands
-   *    (`1-projects/copied.md`, `1-projects/shared copy.md`). The role gate is
-   *    the only thing between a read tier and a write.
-   *  - `archiveEntry` is refused `ARCHIVE_UNAVAILABLE` — by `archivePath`'s own
-   *    scope gate, because `4-archive` is private by default and a team-scope
-   *    caller cannot write into a folder they cannot see. Its role gate is
-   *    load-bearing only where the owner has shared `4-archive`, which is why
-   *    this test now shares it: with that done, the archive key lands too.
-   *  - `resetPrivacy` is refused `PRIVACY_MANIFEST_READ_ONLY` by the module —
-   *    the belt-and-braces CLAUDE.md states deliberately, "checked at the action
-   *    (`minimum: "owner"`) and again in the module a test can drive without a
-   *    session". The braces held it; only the belt was unheld.
-   *
-   * An earlier version of this comment said the first three were "the only
-   * thing standing between a read-only member and a write". That was true of
-   * two of them. Getting it wrong here is worse than elsewhere, because the
-   * distinction it missed is the one the same comment draws for `resetPrivacy`
-   * two paragraphs down.
+   * With an action's bar lowered to `member`, the role gate is the only thing
+   * between a read tier and a write, so an action added there is added here.
    */
-  test("a read-only member cannot delete, move, or change visibility either", async () => {
+  test("a read-only member cannot add a folder either", async () => {
     const f = await fixture();
     await share(f);
-    // `4-archive` shared too, so `archiveEntry`'s destination is reachable at
-    // team scope and its role gate becomes the only remaining bar. Without it
-    // the archive is refused by `archivePath` whatever its clearance says, and
-    // both the third clause of the assertion below and the claim above would be
-    // untestable. Verified by lowering all three bars: the three keys land.
-    // The folder has to exist first: a rule is a row's access in rows mode, and a path with no row is not found.
-    await asUser(f.t, f.owner).action(api.functions.files.createDirectory, {
-      workspaceId: f.workspaceId,
-      path: "4-archive",
-    });
-    await asUser(f.t, f.owner).action(api.functions.files.setDirectoryVisibility, {
-      workspaceId: f.workspaceId,
-      path: "4-archive",
-      visibility: "team",
-    });
     const as = asUser(f.t, f.reader);
     const before = noteBodies(f.backend);
     for (const call of [
       () =>
-        as.action(api.functions.files.moveEntry, {
-          workspaceId: f.workspaceId,
-          from: "1-projects/shared.md",
-          to: "1-projects/moved.md",
-        }),
-      () =>
-        as.action(api.functions.files.setNoteVisibility, {
-          workspaceId: f.workspaceId,
-          path: "1-projects/shared.md",
-          visibility: "private",
-        }),
-      () =>
         as.action(api.functions.files.createDirectory, {
           workspaceId: f.workspaceId,
           path: "1-projects/new-folder",
-        }),
-      () =>
-        as.action(api.functions.files.copyEntry, {
-          workspaceId: f.workspaceId,
-          from: "1-projects/shared.md",
-          to: "1-projects/copied.md",
-        }),
-      () =>
-        as.action(api.functions.files.duplicateEntry, {
-          workspaceId: f.workspaceId,
-          path: "1-projects/shared.md",
-        }),
-      () =>
-        as.action(api.functions.files.archiveEntry, {
-          workspaceId: f.workspaceId,
-          path: "1-projects/shared.md",
         }),
     ]) {
       expect(errorCode(await captureError(call))).toBe("INSUFFICIENT_ROLE");
@@ -146,8 +74,7 @@ describe("read access and write access are different grants", { timeout: 60_000 
     expect(await bodyAtPath(f, "1-projects/shared.md")).toBe("# Shared\n");
     // Nothing arrived anywhere either — a refusal that still wrote the
     // destination would pass every assertion above. Every note body in the
-    // bucket is compared, so a copy, a duplicate or an archive that landed under
-    // a fresh key is caught too.
+    // bucket is compared, so one that landed under a fresh key is caught too.
     expect(noteBodies(f.backend)).toEqual(before);
   });
 
@@ -206,29 +133,6 @@ describe("read access and write access are different grants", { timeout: 60_000 
     expect(await bodyAtPath(f, "1-projects/locked.md")).toBe(locked);
   });
 
-  test("an editor cannot rewrite the access map — the action's own bar, not the module's", async () => {
-    // `resetPrivacy` is guarded twice on purpose: `minimum: "owner"` at the
-    // action, and `scope !== "private"` inside `resetPrivacyManifest`. Dropping
-    // the action's bar to `editor` failed nothing, because the module caught it
-    // — so this asserts the code the ACTION produces, which is the one the
-    // module never emits.
-    const f = await fixture();
-    await share(f);
-    await f.t.run(async (ctx) => {
-      const membership = await ctx.db
-        .query("workspaceMembers")
-        .withIndex("by_workspace", (q) => q.eq("workspaceId", f.workspaceId))
-        .collect();
-      const reader = membership.find((row) => row.userId === f.reader);
-      if (reader !== undefined) await ctx.db.patch(reader._id, { role: "editor" });
-    });
-
-    const error = await captureError(() =>
-      asUser(f.t, f.reader).action(api.functions.files.setDirectoryVisibility, { workspaceId: f.workspaceId, path: "1-projects", visibility: "private" }),
-    );
-    expect(errorCode(error)).toBe("INSUFFICIENT_ROLE");
-  });
-
   test("an editor may write", async () => {
     const f = await fixture();
     await share(f);
@@ -254,7 +158,7 @@ describe("a team-scoped caller cannot read, list, or infer a private note", { ti
   test("a member does not see a private folder at all", async () => {
     const f = await fixture();
     await share(f);
-    const listing = await asUser(f.t, f.reader).action(api.functions.files.listFiles, {
+    const listing = await listFolderAs(asUser(f.t, f.reader), {
       workspaceId: f.workspaceId,
       path: "",
     });
@@ -267,13 +171,13 @@ describe("a team-scoped caller cannot read, list, or infer a private note", { ti
     const as = asUser(f.t, f.reader);
 
     const hidden = await captureError(() =>
-      as.action(api.functions.files.readNote, {
+      readNoteAs(as, {
         workspaceId: f.workspaceId,
         path: "2-areas/private-note.md",
       }),
     );
     const absent = await captureError(() =>
-      as.action(api.functions.files.readNote, {
+      readNoteAs(as, {
         workspaceId: f.workspaceId,
         path: "2-areas/no-such-note.md",
       }),
@@ -296,11 +200,11 @@ describe("a team-scoped caller cannot read, list, or infer a private note", { ti
     const f = await fixture();
     await share(f);
     const as = asUser(f.t, f.reader);
-    const hidden = await as.action(api.functions.files.listFiles, {
+    const hidden = await listFolderAs(as, {
       workspaceId: f.workspaceId,
       path: "2-areas",
     });
-    const absent = await as.action(api.functions.files.listFiles, {
+    const absent = await listFolderAs(as, {
       workspaceId: f.workspaceId,
       path: "9-imaginary",
     });
@@ -329,7 +233,7 @@ describe("a team-scoped caller cannot read, list, or infer a private note", { ti
       path: "1-projects/secret-client/brief.md",
       text: "# Brief\n",
     });
-    await owner.action(api.functions.files.setDirectoryVisibility, {
+    await setTier(f.t, {
       workspaceId: f.workspaceId,
       path: "1-projects/secret-client",
       visibility: "private",
@@ -339,7 +243,7 @@ describe("a team-scoped caller cannot read, list, or infer a private note", { ti
     // folder having stopped existing.
     expect(
       (
-        await owner.action(api.functions.files.listFiles, {
+        await listFolderAs(owner, {
           workspaceId: f.workspaceId,
           path: "1-projects/secret-client",
         })
@@ -347,11 +251,11 @@ describe("a team-scoped caller cannot read, list, or infer a private note", { ti
     ).toEqual(["brief.md"]);
 
     const as = asUser(f.t, f.reader);
-    const hidden = await as.action(api.functions.files.listFiles, {
+    const hidden = await listFolderAs(as, {
       workspaceId: f.workspaceId,
       path: "1-projects/secret-client",
     });
-    const absent = await as.action(api.functions.files.listFiles, {
+    const absent = await listFolderAs(as, {
       workspaceId: f.workspaceId,
       path: "1-projects/never-existed",
     });
@@ -378,7 +282,7 @@ describe("a team-scoped caller cannot read, list, or infer a private note", { ti
   test("the owner still sees everything", async () => {
     const f = await fixture();
     await share(f);
-    const listing = await asUser(f.t, f.owner).action(api.functions.files.listFiles, {
+    const listing = await listFolderAs(asUser(f.t, f.owner), {
       workspaceId: f.workspaceId,
       path: "2-areas",
     });

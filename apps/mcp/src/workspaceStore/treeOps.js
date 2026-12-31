@@ -21,6 +21,7 @@
  */
 
 import folderRoles from "../../../../packages/shared/src/folderRoles.cjs";
+import { twinsAlong } from "../../../../packages/shared/src/archiveMirror.cjs";
 import { newNoteId } from "../store/noteIdKeys.js";
 import { logMove } from "./moveLog.js";
 
@@ -221,6 +222,16 @@ export function treeOps(sql, { mintId = objectRowId, keepsFolder = () => false }
   const fileInChain = (path) => chainOf(path).some((folder) => liveAt(folder)?.kind === "file");
 
   const ops = {
+    /** The live rows directly in `folder`, by name: `{path, kind}`. */
+    children(folder) {
+      return all(
+        sql.exec(
+          "SELECT path, kind FROM ws_rows WHERE gone = 0 AND path >= ? || '/' AND path < ? || '0' AND instr(substr(path, length(?) + 2), '/') = 0 ORDER BY path",
+          folder, folder, folder,
+        ),
+      );
+    },
+
     /** The folders doing a job now (the Inbox, Tex, the archive, ...), by path. */
     jobFolders() {
       return Object.values(jobsNow().jobs).filter((path) => typeof path === "string");
@@ -280,7 +291,7 @@ export function treeOps(sql, { mintId = objectRowId, keepsFolder = () => false }
       if (check) return { ok: true, kind: root.kind, rows: rows.map((row) => ({ path: row.path, kind: row.kind, role: row.role ?? null })) };
 
       // Writes. Nothing above wrote, so every refusal left the rows as they were.
-      // A built-in folder writes its job down before its name changes, so the job goes with it (`claimJobBeforeMove`).
+      // A built-in folder writes its job down before its name changes, so the job goes with it.
       let role = root.role ?? null;
       if (!trash && root.kind === "folder" && role === null) {
         role = jobAt(jobs, root.path) ?? (meetingsPath === root.path && jobs.jobs.meetings === null ? "meetings" : null);
@@ -295,11 +306,12 @@ export function treeOps(sql, { mintId = objectRowId, keepsFolder = () => false }
         claim(row.id, ["path"], at);
       }
       // One row for the whole move, read by whatever follows a link through it (`moveLog.js`).
-      logMove(sql, { from, to, at: now });
+      const logSeq = logMove(sql, { from, to, at: now });
       const removed = retireEmptied(parentOf(from), now);
       return {
         ok: true,
         kind: root.kind,
+        logSeq,
         count: rows.length,
         files: files.map((row) => ({ from: row.path, to: `${to}${row.path.slice(from.length)}` })),
         ...(root.kind === "file" && root.etag !== null ? { etag: root.etag } : {}),
@@ -309,6 +321,21 @@ export function treeOps(sql, { mintId = objectRowId, keepsFolder = () => false }
         moved: { id: root.id, kind: root.kind, from, to, at: rootAt },
         folders: changedRows(written),
       };
+    },
+
+    /**
+     * Marks each folder on the way to `path`, just put in the Archive, that mirrors a built-in folder
+     * (`Archive/Projects`), so it is drawn as that folder's twin and follows its renames. One marked already keeps its mark.
+     */
+    markTwins(path, now) {
+      const jobs = jobsNow();
+      for (const twin of twinsAlong(jobs, jobs.jobs.archive, path)) {
+        const row = liveAt(twin.path);
+        if (row === null || row.kind !== "folder" || (row.archive_of ?? null) !== null) continue;
+        const at = stamp(row, now);
+        sql.exec("UPDATE ws_rows SET archive_of = ?, at = ? WHERE id = ?", twin.role, at, row.id);
+        claim(row.id, ["archiveOf"], at);
+      }
     },
 
     /**

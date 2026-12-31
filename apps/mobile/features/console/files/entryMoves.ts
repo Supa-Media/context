@@ -1,30 +1,18 @@
 import { ConvexError } from "convex/values";
-import { toFileError } from "./browser";
 import type { ObjectMoved, ObjectMoveTarget } from "./objectFileOps";
 
 /**
- * One move, copy, archive, trash or restore: the workspace's object first, through the gateway, and the Convex action where
- * the object leaves it there.
- *
- * Convex's copy of the file tree is stopped (`files.tree-copy-stopped`), so its "that file does not exist" about a note
- * made since says nothing. Where the object handed the change over, that is the answer there is. Where nobody could ask
- * the object (no network, a restart), it is not: the change is reported as not gone through, so a person can press again
- * and the offline queue sends it later instead of setting it aside (Dev2, 2026-12-30).
+ * One move, archive, trash, restore, copy or duplicate: the workspace's object makes it, through the gateway, or it is not made. An
+ * object nobody could ask (no network, a restart) is reported as a change that did not go through, never as a note
+ * that is gone, so a person can press again and the offline queue sends it later instead of setting it aside.
  */
-export async function throughObject<T>(
+export async function throughObject(
   target: ObjectMoveTarget,
   ask: (target: ObjectMoveTarget) => Promise<ObjectMoved | null>,
-  otherwise: () => Promise<T>,
-): Promise<ObjectMoved | T> {
-  let unanswered = false;
-  const moved = await ask({ ...target, onUnanswered: () => { unanswered = true; } });
-  if (moved !== null) return moved;
-  try {
-    return await otherwise();
-  } catch (error) {
-    if (unanswered && toFileError(error).code === "FILE_NOT_FOUND") {
-      throw new ConvexError({ code: "UNKNOWN", message: "That did not work. Try again." });
-    }
-    throw error;
-  }
+): Promise<ObjectMoved> {
+  const moved = await ask(target);
+  if (moved === null) throw notDone();
+  return moved;
 }
+
+const notDone = () => new ConvexError({ code: "UNKNOWN", message: "That did not work. Try again." });

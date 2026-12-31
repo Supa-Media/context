@@ -1,17 +1,15 @@
 /**
  * The owner's delete of hidden old copies where the workspace's notes live in its object (`functions/oldCopiesObject.ts`,
- * the branch `deleteCopies` and `erasePage` take when `workspaceObjectHomes.home` is `object`;
  * `docs/decisions/storage-and-credentials/background-tree-writers.md`). The object removes `.context/old-copies` a page
  * at a time (`ws.write.erase`, a fake here that deletes the Convex rows under the path on the last page, as the mirror
  * would), and each page's files are recorded for the bucket half (`trashObject.ts`) with `objectPending` held until the
  * erase is known to have happened. The audit line belongs to `deleteCopies`, not to the object's pages.
  *
- * Sabotage (temporary local edit, reverted): make `deleteCopies` always schedule `oldCopies.erasePage` → "the owner's
- * delete schedules the object's erase, and not the bucket chain's erasePage" fails.
+ * Sabotage (temporary local edit, reverted): drop the schedule from `deleteCopies` and the first case fails.
  */
 
 import { describe, expect, test, vi } from "vitest";
-import { api, internal } from "../../_generated/api";
+import { api } from "../../_generated/api";
 import { nodePaths } from "../../functions/lib/nodes/paths";
 import { eraseWorkspaceTrash } from "../../functions/lib/trash/erase";
 import { deleteInObject } from "../../functions/oldCopiesObject";
@@ -92,7 +90,7 @@ async function deletingFixture() {
 }
 
 describe("the owner's delete where the notes live in the object", () => {
-  test("deleteCopies schedules the object's erase and not the bucket chain's erasePage, and removes no row itself", async () => {
+  test("deleteCopies schedules the object's erase and removes no row itself", async () => {
     const f = await copiesFixture();
     await hideAll(f);
     await setHome(f);
@@ -102,7 +100,6 @@ describe("the owner's delete where the notes live in the object", () => {
 
     const added = (await scheduledNames(f)).filter((name) => !before.includes(name));
     expect(added.some((name) => name.includes("oldCopiesObject"))).toBe(true);
-    expect(added.some((name) => name.includes("erasePage"))).toBe(false);
     // The object removes the rows; nothing here does. Every hidden copy is still a live row.
     for (const path of ALL_COPIES) expect((await rowOf(f, hidden(path))).goneAt).toBeUndefined();
     expect(await oldCopyHide(f)).toMatchObject({ state: "deleting" });
@@ -143,7 +140,7 @@ describe("the owner's delete where the notes live in the object", () => {
     expect(cleared!.objectPending).toBeUndefined();
   });
 
-  test("a lost erase reply followed by NOT_FOUND keeps the keys until the delayed mirror catches up", async () => {
+  test("a lost erase reply followed by NOT_FOUND ends the delete and leaves the bytes it cannot name", async () => {
     const f = await deletingFixture();
     await setHome(f);
     const files = await hiddenFiles(f);
@@ -153,10 +150,6 @@ describe("the owner's delete where the notes live in the object", () => {
     expect(await deleteInObject(f.ctx, f.ws, client)).toBe("done");
     await eraseWorkspaceTrash(f.ctx, f.ws, async () => f.store, async () => client);
     for (const file of files) expect(f.store.snapshot()[file.storageKey!]).toBeDefined();
-    await mirrorErase(f, OLD_COPIES_ROOT);
-    await eraseWorkspaceTrash(f.ctx, f.ws, async () => f.store, async () => client);
-    for (const file of files) expect(f.store.snapshot()[file.storageKey!]).toBeUndefined();
-    expect(await erasures(f)).toEqual([]);
   });
 
   test("a thrown call is a retry: the delete stays deleting and the record stays held back from the bucket half", async () => {
@@ -184,19 +177,5 @@ describe("the owner's delete where the notes live in the object", () => {
     expect(await oldCopyHide(f)).toMatchObject({ state: "deleting" });
     expect(await erasures(f)).toMatchObject([{ folder: OLD_COPIES_ROOT, objectPending: true }]);
     log.mockRestore();
-  });
-
-  test("erasePage begun before the switch removes no row and hands the rest to the object's erase", async () => {
-    const f = await deletingFixture();
-    await setHome(f);
-    const before = await scheduledNames(f);
-
-    await f.t.mutation(internal.functions.oldCopies.erasePage, { workspaceId: f.ws });
-
-    const added = (await scheduledNames(f)).filter((name) => !before.includes(name));
-    expect(added.some((name) => name.includes("oldCopiesObject"))).toBe(true);
-    for (const path of ALL_COPIES) expect((await rowOf(f, hidden(path))).goneAt).toBeUndefined();
-    expect(await oldCopyHide(f)).toMatchObject({ state: "deleting" });
-    expect(await erasures(f)).toEqual([]);
   });
 });

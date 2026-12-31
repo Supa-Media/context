@@ -14,12 +14,13 @@
  * removed; only an `object` scope makes the deletion wait for the queue.
  */
 
+import type { ObjectIdentity } from "../workspaces/aliases";
 import type { Doc, Id } from "../../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../../_generated/server";
 import { accessHomeOf, type AccessHome } from "../accessObjects/home";
 import { personalWorkspaceOf } from "../faces/people";
 import { soleOwnerOf } from "../account/soleOwner";
-import { CONVEX_ONLY_CLIENTS } from "./record";
+import { NEVER_HELD_CLIENTS } from "./record";
 import { bookTry } from "./tries";
 
 export type TakeAwayTarget =
@@ -36,7 +37,7 @@ export type TakeAwayStep =
       userIds: string[];
       inviteIds: string[];
       /** Member rows to put first (a fold's account moved into, members leaving a group), with the workspace's name. */
-      puts?: { rows: Record<string, unknown>[]; workspace: { slug: string; kind: string; aliases?: string[] } };
+      puts?: { rows: Record<string, unknown>[]; workspace: ObjectIdentity };
     }
   | { scope: "person"; workspaceId: Id<"workspaces">; home: AccessHome; grantIds: string[]; /** Try again until the object has held each: a mint may still be on its way there. */ mustHold?: true; /** Whose phones stop getting alerts: one sign-in's, or all of them. */ phones?: { signIn: string } | { all: true } };
 
@@ -53,7 +54,7 @@ async function wholeWorkspace(ctx: QueryCtx, workspaceId: Id<"workspaces">): Pro
   return { userIds: members.map((member) => member.userId), inviteIds: invites.map((invite) => String(invite._id)) };
 }
 
-const heldByObject = (grant: Doc<"oauthGrants">) => grant.status === "active" && grant.texGroup === undefined && !CONVEX_ONLY_CLIENTS.has(grant.clientId);
+const heldByObject = (grant: Doc<"oauthGrants">) => grant.status === "active" && grant.texGroup === undefined && !NEVER_HELD_CLIENTS.has(grant.clientId);
 
 /**
  * The object steps a deletion needs, with each scope's home. Grants made at a

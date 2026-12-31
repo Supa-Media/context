@@ -29,29 +29,6 @@ export const LIST_PAGE_CAP = 100;
 export const FOLDER_OPERATION_CAP = 500;
 /** Attempts at the compare-and-swap that rewrites `privacy.md`. */
 export const MANIFEST_CAS_ATTEMPTS = 5;
-
-/**
- * Legacy only. Nothing writes a `.history/` snapshot any more — versioning is
- * the customer's to enable at their provider — but buckets connected before
- * that change are full of them, so `deletePath` still purges what it finds.
- */
-
-/**
- * Where the one copy this product still keeps for somebody goes.
- *
- * `.context/` is ours the way `.audit/` is: a dot-prefixed segment, so every
- * `isPlumbing` check in both engines already refuses it without being told,
- * and `.context-probe/` is a different segment that no prefix test collides
- * with. `recover/` under it is for a file we replaced that the owner may want
- * back — today only the unreadable `privacy.md` that `resetPrivacyManifest`
- * repairs, whose other forty lines are their record of what was shared.
- *
- * This is deliberately not a general history. It is owner-triggered, one file
- * per repair, and it exists because that file is not recoverable from anywhere
- * else — not from versioning the customer may not have enabled, and not from
- * the notes, which is the test for whether anything else belongs here.
- */
-export const RECOVER_PREFIX = ".context/recover/";
 export const TRASH_ROOT = ".context/trash";
 /**
  * Copies of mail, calendar, chat, contacts and iMessage that Context made

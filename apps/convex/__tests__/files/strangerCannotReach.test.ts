@@ -2,12 +2,10 @@ import { describe, expect, test } from "vitest";
 import * as fileFunctions from "../../functions/files";
 import { api } from "../../_generated/api";
 import { type Id } from "../../_generated/dataModel";
-import {
-  asUser,
-  captureError,
-  errorCode,
-} from "../fixtures.helpers";
+import { asUser, captureError, errorCode } from "../fixtures.helpers";
 import { fixture, errorShape, danglingWorkspaceId } from "./fixtures.helpers";
+import { readNoteAs, readNotesAs } from "../readNoteAs.helpers";
+import { listFolderAs, walkAs } from "../listing.helpers";
 
 /* -------------------------------------------------------------------------- */
 /*                              tenant isolation                              */
@@ -38,7 +36,7 @@ describe("a stranger cannot reach another workspace's files", () => {
     );
 
     const calls: Array<(workspaceId: Id<"workspaces">) => Promise<unknown>> = [
-      (workspaceId) => as.action(api.functions.files.listFiles, { workspaceId, path: "" }),
+      (workspaceId) => listFolderAs(as, { workspaceId, path: "" }),
       // `.obsidian/` is outside the privacy manifest entirely, so the plugin
       // inventory must establish ownership before its fixed read path opens.
       (workspaceId) =>
@@ -49,12 +47,12 @@ describe("a stranger cannot reach another workspace's files", () => {
       (workspaceId) =>
         as.action(api.functions.files.listManagedPlugins, { workspaceId }),
       (workspaceId) =>
-        as.action(api.functions.files.readNote, { workspaceId, path: "1-projects/shared.md" }),
+        readNoteAs(as, { workspaceId, path: "1-projects/shared.md" }),
       // The offline mirror's two reads. A manifest that answered an empty list
       // for another tenant's context, instead of this refusal, would be an
       // oracle of a different shape: "empty" for a real context and "not
       // found" for an invented one.
-      (workspaceId) => as.action(api.functions.files.syncManifest, { workspaceId }),
+      (workspaceId) => walkAs(as, { workspaceId }),
       // The activity file's three doors. Reading the list is a bucket read;
       // the other two only touch the membership row, and refuse in the same
       // shape rather than answering `null` for somebody else's context.
@@ -63,7 +61,7 @@ describe("a stranger cannot reach another workspace's files", () => {
       (workspaceId) =>
         as.mutation(api.functions.files.markActivitySeen, { workspaceId }),
       (workspaceId) =>
-        as.action(api.functions.files.readNotes, {
+        readNotesAs(as, {
           workspaceId,
           paths: ["1-projects/shared.md"],
         }),
@@ -115,68 +113,11 @@ describe("a stranger cannot reach another workspace's files", () => {
           sourceFingerprint: "vault-isolation",
         }),
       (workspaceId) =>
-        as.action(api.functions.files.moveEntry, { workspaceId, from: "a.md", to: "b.md" }),
-      (workspaceId) =>
-        as.action(api.functions.files.copyEntry, { workspaceId, from: "a.md", to: "b.md" }),
-      (workspaceId) =>
-        as.action(api.functions.files.duplicateEntry, { workspaceId, path: "a.md" }),
-      (workspaceId) =>
-        as.action(api.functions.files.archiveEntry, { workspaceId, path: "a.md" }),
-      (workspaceId) =>
-        as.action(api.functions.files.trashEntry, { workspaceId, path: "a.md" }),
-      (workspaceId) =>
-        as.action(api.functions.files.restoreTrashEntry, {
-          workspaceId,
-          from: ".context/trash/stamp/a.md",
-          to: "a.md",
-        }),
-      (workspaceId) =>
         as.action(api.functions.files.createDirectory, { workspaceId, path: "a" }),
-      (workspaceId) =>
-        as.action(api.functions.files.setNoteVisibility, {
-          workspaceId,
-          path: "a.md",
-          visibility: "team",
-        }),
-      (workspaceId) =>
-        as.action(api.functions.files.setDirectoryVisibility, {
-          workspaceId,
-          path: "a",
-          visibility: "team",
-        }),
-      // A stranger asking for another workspace's note
-      // paths must get `WORKSPACE_NOT_FOUND`, never a real (even empty) list.
-      (workspaceId) => as.action(api.functions.files.notePaths, { workspaceId }),
-      // The console map reads the same docmap plus every shard's links: a
+      // The console map reads every note path and link: a
       // stranger must be refused, never handed an empty (or any) graph.
       (workspaceId) => as.action(api.functions.files.workspaceGraph, { workspaceId }),
-      // Owner-only, and absent here since it was written. The one exit from a
-      // broken `privacy.md`, so reaching it across tenants would rewrite
-      // somebody else's access map to all-private.
-      (workspaceId) => as.action(api.functions.files.setDirectoryVisibility, { workspaceId, path: "1-projects", visibility: "private" }),
       (workspaceId) => as.action(api.functions.files.updateStorageLayout, { workspaceId }),
-      // Owner-only, and a writer of `privacy.md` like the two visibility
-      // setters beside it. The group name resolves against the workspace the
-      // caller names, so reaching this across tenants would point somebody
-      // else's note at a group — and the refusal has to come from the
-      // workspace check ahead of that resolution, not from the group lookup,
-      // or a stranger learns which names exist by the shape of the error.
-      (workspaceId) =>
-        as.action(api.functions.files.setNoteGroup, {
-          workspaceId,
-          path: "1-projects/shared.md",
-          group: "@supa-leads",
-        }),
-      // The folder-shaped sibling, on the same terms. It resolves a name
-      // against this workspace too — and now resolves a PERSON's handle as
-      // well as a group, so the refusal ahead of that resolution is also what
-      // stops a stranger asking whether a given handle is a member here.
-      (workspaceId) =>
-        as.action(api.functions.files.setFolderGroup, {
-          workspaceId,
-          path: "1-projects",
-          group: "@supa-leads",
-        }),
       /*
         Pasting an image into somebody else's bucket. Editor-level, so what a
         stranger meets is the membership refusal — and the key is derived from
@@ -318,7 +259,7 @@ describe("a stranger cannot reach another workspace's files", () => {
   test("a signed-out caller is turned away before anything else happens", async () => {
     const f = await fixture();
     const error = await captureError(() =>
-      f.t.action(api.functions.files.listFiles, { workspaceId: f.workspaceId, path: "" }),
+      listFolderAs(f.t, { workspaceId: f.workspaceId, path: "" }),
     );
     expect(errorCode(error)).toBe("NOT_AUTHENTICATED");
   });

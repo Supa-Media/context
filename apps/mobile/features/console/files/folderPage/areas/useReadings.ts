@@ -23,7 +23,7 @@ import { isReadCancelled, type FolderReadOptions } from "../../folderReadQueue";
 import { pageCacheGeneration, tabKeyOfBody } from "../pageCache";
 import { keepSection, keptSection } from "../pageCacheTab";
 import { METRICS_SHEET, readingsOf, type Reading, type Readings } from "./readings";
-import type { AreaNode } from "./seat";
+import type { AreaNode } from "../areaSeat";
 
 export type ReadBody = (path: string, options?: FolderReadOptions) => Promise<{ text: string; encrypted: boolean } | null>;
 

@@ -71,6 +71,7 @@ jest.mock("convex/react", () => {
 });
 
 // Imported after the mock, which `jest.mock` hoists above it anyway.
+import "./gatewayActions";
 import {
   OPERATION_TIMEOUT_MS,
   useFileBrowser,
@@ -281,14 +282,6 @@ describe("a file operation that never comes back", () => {
 
     expect(browser.busy).toBe(false);
     expect(browser.notice).toBe("There is already a copy.");
-  });
-
-  test("Convex's \"does not exist\" is not believed when nobody could ask the workspace's object", async () => {
-    // Convex has no row for a note made since its copy of the tree stopped. No grant here, so the gateway never answers.
-    await startDuplicate(NOTE_PATH);
-    act(() => pending!.reject(new ConvexError({ code: "FILE_NOT_FOUND", message: "That file does not exist." })));
-    await settle();
-    expect(browser.notice).toBe("That did not work. Try again.");
   });
 });
 

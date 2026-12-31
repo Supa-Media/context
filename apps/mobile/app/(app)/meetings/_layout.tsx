@@ -29,7 +29,7 @@ import { useColors } from "../../../features/design/theme";
  * exactly when the new entry point needs it.
  *
  * **It does not install the transcription client either**, for the reason
- * above; `useTranscriptionClient` is called beside the pill, in
+ * above; `useRecordingsHost` is called beside the pill, in
  * `app/(app)/_layout.tsx`.
  *
  * **It does not mount the recording pill.** It used to, which made a recording

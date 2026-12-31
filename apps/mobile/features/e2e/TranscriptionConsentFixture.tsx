@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { ScrollView, View } from "react-native";
 import { useColors } from "../design/theme";
-import { TranscriptionConsent } from "../meetings/components/TranscriptionConsent";
-import { CONSENT_NOT_SAVED } from "../meetings/useTranscriptionConsent";
+import { TranscriptionConsent } from "../recordings/TranscriptionConsent";
+import { CONSENT_NOT_SAVED } from "../recordings/useTranscriptionConsent";
 import {
   CloudTranscriptionView,
   type CloudTranscriptionState,

@@ -20,6 +20,8 @@ import {
   setupTest,
 } from "./fixtures.helpers";
 import { renderPrivacyManifest } from "./seededRules.helpers";
+import { readNoteAs } from "./readNoteAs.helpers";
+import { setTier } from "./rowAccess.helpers";
 
 export const FORM_NOTE = "1-projects/feedback.md";
 export const RESPONSES = "1-projects/feedback-responses.md";
@@ -124,7 +126,7 @@ export async function fixture(options: MemoryS3Options & { conditionalWrite?: bo
     they cannot answer. The PARA scaffold makes every folder private, so this
     is the step a person setting up a shared bug tracker takes too.
   */
-  await asUser(t, owner).action(api.functions.files.setDirectoryVisibility, {
+  await setTier(t, {
     workspaceId,
     path: "1-projects",
     visibility: "team",
@@ -148,7 +150,7 @@ export async function fixture(options: MemoryS3Options & { conditionalWrite?: bo
  * something to work around with a flag.
  */
 export async function rewriteForm(f: Fixture, text: string): Promise<void> {
-  const read = await asUser(f.t, f.editor).action(api.functions.files.readNote, {
+  const read = await readNoteAs(asUser(f.t, f.editor), {
     workspaceId: f.workspaceId,
     path: FORM_NOTE,
   });

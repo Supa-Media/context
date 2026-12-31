@@ -28,6 +28,7 @@ import { createHostBridge, themeVars } from "../features/console/files/webview/h
 import { mountGuest } from "../features/console/files/webview/guest";
 import { darkColors } from "../features/design/tokens";
 import type { ToGuest } from "../features/console/files/webview/protocol";
+import { appScreensHere } from "./appScreens";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -120,7 +121,7 @@ describe("a sheet cell", () => {
   });
 });
 
-const ROOTS = ["features", "../../packages/projects/screens"].map((root) => path.join(__dirname, "..", root));
+const ROOTS = ["features", ...appScreensHere].map((root) => path.join(__dirname, "..", root));
 
 /** Every JSX element under `features/` and an app's own screens, with its tag and the names of its attributes. */
 function elements(): { at: string; tag: string; attributes: Map<string, string> }[] {

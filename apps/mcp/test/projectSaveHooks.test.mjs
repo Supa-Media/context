@@ -1,7 +1,7 @@
+import { ENABLEMENT_KEY, projectsOnFile } from "./helpers/projectsOn.mjs";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { checkProjectSave, prepareProjectSave, afterProjectEdit } from "../../../packages/projects/save.js";
 import { prepareNoteSave } from "../src/apps/saveHooks.js";
 
 test("writers keep their authority checks and do not dispatch Projects internals directly", () => {
@@ -12,33 +12,6 @@ test("writers keep their authority checks and do not dispatch Projects internals
   }
 });
 
-test("migration precedes lifecycle gates and the first refusal stops all further work", async () => {
-  const seen = [];
-  const input = { path: "projects/p/lifecycle.csv", sheet: true, previous: "old", content: "new" };
-  const checks = {
-    migrate: text => text + " + comments",
-    evidence: text => { seen.push(text); return "missing evidence"; },
-    seatStep: () => assert.fail("seat step check after refusal"),
-    inbox: () => assert.fail("mail lookup after refusal"),
-  };
-  assert.deepEqual(await checkProjectSave(input, checks), { refusal: "missing evidence" });
-  assert.deepEqual(seen, ["new + comments"]);
-  assert.match((await checkProjectSave(input, { ...checks, migrate: () => null })).refusal, /commented/);
-  assert.deepEqual(seen, ["new + comments"]);
-});
-
-test("project preparation preserves the submitted text separately from the numbered one", async () => {
-  const prepared = await prepareProjectSave("original", {
-    assignId: text => text + ":id",
-    fillOwner: (asked, content) => {
-      assert.equal(asked, "original");
-      assert.equal(content, "original:id");
-      return { newProject: true, content: content + ":owner" };
-    },
-  });
-  assert.deepEqual(prepared, { content: "original:id:owner", startLifecycle: true });
-});
-
 test("the gateway binds lifecycle creation only after a successful save and delivers once", async () => {
   const phases = [];
   const reads = [];
@@ -46,7 +19,7 @@ test("the gateway binds lifecycle creation only after a successful save and deli
     actor: { workspaceSlug: "demo" },
     phase: (name, run) => { phases.push(name); return run(); },
     objectFacts: async ({ ask }) => { reads.push(ask); return { n: 12 }; },
-    get: async () => { reads.push("get"); return null; },
+    get: async (key) => { reads.push("get"); return key === ENABLEMENT_KEY ? { etag: "on", text: async () => projectsOnFile() } : null; },
     put: async () => { reads.push("put"); return null; },
   };
   const prepared = await prepareNoteSave(store, {
@@ -74,23 +47,6 @@ test("existing notes, sheets and selected cells have no follow-up lifecycle writ
     assert.equal(prepared.content, text);
     assert.equal(prepared.afterCommit, undefined);
     assert.deepEqual(calls, []);
-  }
-});
-
-test("only a whole app save stamps IDs. Planning watches changed text including collaboration", () => {
-  for (const [mode, changed, expected] of [
-    ["whole", true, ["id", "plan"]],
-    ["whole", false, ["id"]],
-    ["selected", true, ["plan"]],
-    ["selected", false, []],
-    ["collaboration", true, ["plan"]],
-  ]) {
-    const calls = [];
-    afterProjectEdit({ mode, changed }, {
-      stampId: () => calls.push("id"),
-      closePlanning: () => calls.push("plan"),
-    });
-    assert.deepEqual(calls, expected);
   }
 });
 

@@ -4,7 +4,7 @@
  * A row's `etag` is the version every listing reports (`ws.rows.files`, `ws.rows.listing`, the manifest), and a reader
  * compares it with the version a read returns. Rows copied in from the control plane carry the bucket's etag, and a
  * body copied in carries this object's own (`texStore/objects.js` hashes the bytes; the bucket does not hash them the
- * same way, `apps/convex/functions/lib/workspaceObjects/repair.ts`). Until a note is written again, the two never
+ * same way). Until a note is written again, the two never
  * match, so a reader that keeps a copy (the app's offline mirror, `apps/mobile/features/offline/mirrorSync.ts`) takes
  * every untouched note as changed and reads it again on every pass: on 2026-11-06 that was 3,000 to 6,000 reads every
  * ten minutes per workspace (`docs/decisions/observability/call-counts.md`).

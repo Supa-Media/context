@@ -1,9 +1,9 @@
 /**
  * The search try-out, `op: "try"` on `/tex-lab/bench` (`route.js`; Dev2, 2026-11-21: a Lab draft's search config next
  * to main's, run by the Lab's Search page and by `tex_dev`). One query runs twice, as the person: once on main's search
- * config and once on a draft's, each through `findNotes` with `record: false`, so a try-out is never a real search and
- * writes no counted row. The person's own store and session only: the caller's own grant, opened the way the MCP
- * door opens it, never another person's.
+ * config and once on a draft's, each through `findNotes` with the store's timing reporter off, so a try-out is never a
+ * real search and writes no timing point. The person's own store and session only: the caller's own grant, opened the
+ * way the MCP door opens it, never another person's.
  *
  * Search is Context's, so its try-out is too: the Lab (in Supa-Media/tex) sends the draft's graph, or its search
  * config, and this answers. Nothing here is Tex's code.
@@ -92,8 +92,9 @@ export function changedSettings(draft, main = SEARCH_CONFIG) {
 }
 
 /**
- * The try-out's answer for one person's store. Main and the draft run in parallel, both unrecorded. `config` is the
- * draft's search config (`draftSearchOf`), null when there is none to run.
+ * The try-out's answer for one person's store. Main and the draft run in parallel, both unrecorded: the store's search
+ * timing reporter is taken off for the call so a try-out writes no timing point either. `config` is the draft's search
+ * config (`draftSearchOf`), null when there is none to run.
  */
 export async function searchAnswer({ store, scope, rules, overrides, query, only = null, boost = null, config = null }) {
   const mainSteps = [];
@@ -101,16 +102,22 @@ export async function searchAnswer({ store, scope, rules, overrides, query, only
   const logTo = (rows) => (row) => rows.push(row);
   // What a model that picked the leader read, or why none did: without it, a pick that never ran scores as one that changed nothing.
   let picked = null;
-  const [main, draft] = await Promise.all([
-    findNotes(store, scope, rules, overrides, query, "", { only, boost, record: false, log: logTo(mainSteps) }),
-    config === null ? null : findNotes(store, scope, rules, overrides, query, "", { only, boost, record: false, config, log: logTo(draftSteps), onPick: (judged) => (picked = judged) }),
-  ]);
-  return {
-    query,
-    main: answerOf(main, stepsOf(mainSteps)),
-    draft: draft === null ? null : { ...answerOf(draft, stepsOf(draftSteps)), ...(picked ? { picked } : {}) },
-    changed: config === null ? [] : changedSettings(config),
-  };
+  const reportTiming = store.reportSearchTiming;
+  store.reportSearchTiming = undefined;
+  try {
+    const [main, draft] = await Promise.all([
+      findNotes(store, scope, rules, overrides, query, "", { only, boost, log: logTo(mainSteps) }),
+      config === null ? null : findNotes(store, scope, rules, overrides, query, "", { only, boost, config, log: logTo(draftSteps), onPick: (judged) => (picked = judged) }),
+    ]);
+    return {
+      query,
+      main: answerOf(main, stepsOf(mainSteps)),
+      draft: draft === null ? null : { ...answerOf(draft, stepsOf(draftSteps)), ...(picked ? { picked } : {}) },
+      changed: config === null ? [] : changedSettings(config),
+    };
+  } finally {
+    store.reportSearchTiming = reportTiming;
+  }
 }
 
 /**
@@ -156,7 +163,7 @@ export async function searchForPerson({ env, controlPlane, token, origin, refuse
   const openOnce = onceEach((target) => storeForSession(target, env, controlPlane));
   attachContextOpener(store, session, { env, controlPlane, origin, openOnce, pinnedName: PINNED_CONTEXT_NAME });
   attachPinnedDoors(store, session, (sibling) => storeForSession(sibling, env, controlPlane), (o, sibling) => attachLinkCalls(o, sibling, controlPlane, env));
-  // A try-out writes no timing row either, not only no counted one: the store's own reporter is taken off for this request.
+  // A try-out writes no timing point either: the store's own reporter is taken off for this request.
   store.reportSearchTiming = undefined;
   store.contexts = contextsFor(session);
   const privacy = await loadPrivacyState(store);

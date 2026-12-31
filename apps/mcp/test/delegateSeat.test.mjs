@@ -228,6 +228,21 @@ test("@ana may change her own seat with a plain write", async () => {
   assert.equal(done.isError, undefined, said(done));
 });
 
+test("the object's delegate-seat refusal on create is answered in its sentence, never thrown as a failure", async () => {
+  const { store, text } = await world({ as: "@ana" });
+  const before = await text("areas/people/ana.md");
+  const message = "refused: delegate on areas/people/ana.md says who @ana's executive assistant and missed-asks bot are, and only @ana may change it. Leave that line as it is, then try again. Nothing was written.";
+  const put = store.put.bind(store);
+  store.put = async (path, ...rest) => {
+    if (path === "areas/people/ana.md") throw Object.assign(new Error(message), { code: "SEAT_READ_ONLY" });
+    return await put(path, ...rest);
+  };
+  const refused = await write(store, "areas/people/ana.md", before.replace("delegate: Quill", "delegate: Rex"));
+  assert.equal(refused.isError, true, said(refused));
+  assert.match(said(refused), /only @ana may change it/);
+  assert.equal(await text("areas/people/ana.md"), before);
+});
+
 test("with the seat off, a person card is written as before", async () => {
   const { store, text } = await world({ seat: false, as: "@ben" });
   const before = await text("areas/people/ana.md");
@@ -249,9 +264,10 @@ test("orient's area lines name the seat as the executive assistant in an area @a
   const { store, base } = await world();
   await base.put("areas/people/ana.md", "---\nkind: person\nholder: \"@ana\"\ndelegate: Rex\n---\n\n# Ana\n");
   const { areaAnswer, holderAnswer } = await import("../src/orient/area.js");
-  const one = said(await areaAnswer(store, "team", RULES, new PrivacyOverrides(), "areas/devops"));
+  const { AREA_ORG } = await import("../src/orient/areaOrg.js");
+  const one = said(await areaAnswer(store, "team", RULES, new PrivacyOverrides(), "areas/devops", { org: AREA_ORG }));
   assert.match(one, /Executive assistant: Rex/);
-  const forRex = said(await holderAnswer(store, "team", RULES, new PrivacyOverrides(), "Rex"));
+  const forRex = said(await holderAnswer(store, "team", RULES, new PrivacyOverrides(), "Rex", { org: AREA_ORG }));
   assert.match(forRex, /areas\/devops\/`\) — executive assistant, acting for @ana/);
 });
 

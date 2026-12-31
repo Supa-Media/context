@@ -5,6 +5,9 @@ use std::fs;
 struct Snapshot {
     format: u32,
     entries: Vec<Entry>,
+    /// What notes name beside the tree, each a file of its own name in `attachments/`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    attachments: Vec<String>,
 }
 #[derive(Serialize, Deserialize)]
 struct Entry {
@@ -22,6 +25,13 @@ impl Engine {
             let mut revisions = Vec::new();
             if node.kind == "folder" {
                 pending.extend(tree::list(&tx, Some(&node.id), Role::Owner)?);
+            } else if node.kind == "file" {
+                let dir = dest.join(&node.id);
+                fs::create_dir(&dir)?;
+                for (v, hash) in files::versions(&tx, &node.id)? {
+                    fs::write(dir.join(format!("{v}.file")), self.blobs.whole(&hash)?)?;
+                    revisions.push(v);
+                }
             } else {
                 let dir = dest.join(&node.id);
                 fs::create_dir(&dir)?;
@@ -37,12 +47,27 @@ impl Engine {
             }
             entries.push(Entry { node, revisions });
         }
+        let mut attachments = vec![];
+        for (name, hash, _) in files::attachments(&tx)? {
+            if attachments.is_empty() {
+                fs::create_dir(dest.join("attachments"))?;
+            }
+            fs::write(
+                dest.join("attachments").join(&name),
+                self.blobs.whole(&hash)?,
+            )?;
+            attachments.push(name);
+        }
         tx.commit()?;
         let count = entries.len();
         fs::write(
             dest.join("manifest.json"),
-            serde_json::to_vec_pretty(&Snapshot { format: 1, entries })
-                .map_err(|_| Error::Invalid("cannot serialize snapshot".into()))?,
+            serde_json::to_vec_pretty(&Snapshot {
+                format: 1,
+                entries,
+                attachments,
+            })
+            .map_err(|_| Error::Invalid("cannot serialize snapshot".into()))?,
         )?;
         Ok(json!({"exported":count}))
     }
@@ -75,7 +100,10 @@ impl Engine {
             {
                 return Err(invalid());
             }
-            let created = tree::create(&tx, n.parent.as_deref(), &n.name, &n.kind, n.private)?;
+            if !matches!(n.kind.as_str(), "note" | "folder" | "file") {
+                return Err(invalid());
+            }
+            let created = tree::insert(&tx, n.parent.as_deref(), &n.name, &n.kind, n.private)?;
             if created.path != n.path {
                 return Err(invalid());
             }
@@ -89,9 +117,20 @@ impl Engine {
                     return Err(invalid());
                 }
                 let dir = src.join(&n.id);
-                let file = dir.join(format!("{v}.md"));
+                let end = if n.kind == "file" { "file" } else { "md" };
+                let file = dir.join(format!("{v}.{end}"));
                 if !dir.symlink_metadata()?.is_dir() || !file.symlink_metadata()?.is_file() {
                     return Err(invalid());
+                }
+                if n.kind == "file" {
+                    let (hash, size) = self.blobs.add(&fs::read(file)?)?;
+                    let at = Node {
+                        version: v,
+                        ..n.clone()
+                    };
+                    files::record(&tx, &at, &hash, size)?;
+                    prev = v;
+                    continue;
                 }
                 let md = fs::read_to_string(file)?;
                 tx.execute(
@@ -103,6 +142,15 @@ impl Engine {
             if n.kind == "note" {
                 index::import(&tx, &n.id, &body(&tx, &n.id, None)?)?;
             }
+        }
+        for name in snapshot.attachments {
+            files::attachment_name(&name)?;
+            let file = src.join("attachments").join(&name);
+            if !file.symlink_metadata()?.is_file() {
+                return Err(invalid());
+            }
+            let (hash, size) = self.blobs.add(&fs::read(file)?)?;
+            files::attach(&tx, &name, &hash, size)?;
         }
         tx.commit()?;
         Ok(json!({"imported":count}))

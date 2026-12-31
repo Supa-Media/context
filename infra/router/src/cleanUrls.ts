@@ -21,7 +21,7 @@ import {
   normalizeWorkspaceSlug,
 } from "@context/shared/src/cleanUrls.cjs";
 import { SHORT_LINK_SLUG } from "./preview/shortLinks";
-import { parseSitePreview, siteRoutePath } from "./preview/sites";
+import { siteRoutePath } from "./preview/sites";
 
 const CONSOLE_APP_SECTIONS = new Set(["search", "map", "connections", "shared"]);
 const STATIC_ROOT_FILE =
@@ -34,7 +34,8 @@ const STATIC_ROOT_FILE =
  */
 const SPELLING_DICTIONARY_FILE = /^\/spelling\/[a-z]{2}-[A-Z]{2}\.(?:aff|dic|license\.txt)$/;
 const MESSAGE_ANCHOR_SUFFIX = /#(msg-[0-9a-f]{16})$/i;
-const SITE_CHECK_TIMEOUT_MS = 2_000;
+/** One database read, usually about 0.25 s; a visitor sees nothing until it answers. */
+const SITE_CHECK_TIMEOUT_MS = 1_000;
 
 function safeDecodeSegment(raw: string): string | null {
   if (/%(?:2f|5c)/i.test(raw)) return null;
@@ -281,24 +282,35 @@ export function shortLinkSlugIn(routePath: string): string | null {
 /** What the published-site check learned about a clean site address. */
 export type CleanSiteCheck = "published" | "missing" | "unknown";
 
+/** That, and the site's revision when the control plane said one. */
+export interface CleanSiteStanding {
+  page: CleanSiteCheck;
+  revision: string | null;
+  /** The site's own design draws it, so it may be sent finished (`finishedPage.ts`). */
+  designed: boolean;
+}
+
+const UNKNOWN: CleanSiteStanding = { page: "unknown", revision: null, designed: false };
+
 /** One ask of the control plane; `unknown` when it could not answer (timeout, error, non-200). */
-async function askPublishedCleanSite(
+export async function askPublishedCleanSite(
   handle: string,
   routePath: string,
   convexOrigin: string,
-): Promise<CleanSiteCheck> {
+): Promise<CleanSiteStanding> {
   try {
-    const response = await fetch(`${convexOrigin}/site/preview`, {
+    const response = await fetch(`${convexOrigin}/site/revision`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ handle, routePath }),
       signal: AbortSignal.timeout(SITE_CHECK_TIMEOUT_MS),
     });
-    if (!response.ok) return "unknown";
-    const answer = parseSitePreview(await response.json());
-    return answer.siteName !== null ? "published" : "missing";
+    if (!response.ok) return UNKNOWN;
+    const said = (await response.json()) as { page?: unknown; revision?: unknown; designed?: unknown } | null;
+    const revision = typeof said?.revision === "string" && said.revision.length <= 200 ? said.revision : null;
+    return said?.page === "published" || said?.page === "missing" ? { page: said.page, revision, designed: said.designed === true } : { ...UNKNOWN, revision };
   } catch {
-    return "unknown";
+    return UNKNOWN;
   }
 }
 
@@ -314,14 +326,20 @@ async function askPublishedCleanSite(
  * of 6 requests at 02:00Z. On `unknown` the Worker serves the app, which asks
  * for the site itself and draws "Nothing here" for one that is not published,
  * so an unpublished workspace still never reaches the editor.
+ *
+ * Asked of `/site/revision`, which reads the site's published rows and nothing
+ * else. It was `/site/preview` until 2026-12-31: that reads the note and its
+ * card's picture, took about as long as its 2 s limit, was then asked again,
+ * and so held every visit's first byte for 2 to 4 s. The page's words are
+ * still judged from the live note, by `/site/page`; this answer carries none.
  */
 export async function checkPublishedCleanSite(
   handle: string,
   routePath: string,
   convexOrigin: string | null,
-): Promise<CleanSiteCheck> {
-  if (convexOrigin === null) return "missing";
+): Promise<CleanSiteStanding> {
+  if (convexOrigin === null) return { page: "missing", revision: null, designed: false };
   const first = await askPublishedCleanSite(handle, routePath, convexOrigin);
-  if (first !== "unknown") return first;
+  if (first.page !== "unknown") return first;
   return await askPublishedCleanSite(handle, routePath, convexOrigin);
 }

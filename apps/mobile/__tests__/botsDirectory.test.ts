@@ -14,8 +14,8 @@ jest.mock("convex/react", () => ({
   useConvex: () => ({}),
   useConvexAuth: () => ({ isLoading: false, isAuthenticated: true }),
 }));
-// The app's note read (`useReadNote`) is Convex's `files.readNote` with the reads flag off: answered by this test's own
-// `useAction` for it.
+// The app's note read (`useReadNote`) goes to the gateway: here it is answered by this test's own `useAction`, under the
+// name `files.readNote`.
 jest.mock("../features/console/files/useReadNote", () => ({
   useReadNote: () =>
     (jest.requireMock("convex/react") as { useAction: (ref: unknown) => unknown }).useAction(
@@ -34,11 +34,11 @@ import { CARD, fakeIO, status } from "./botRunner/fixtures";
 import type { NotePage, NoteQueryInput, NoteRow } from "@context/sdk";
 import { all, entry, host, mount, one, press, strip, type as typeText, key, unmountAll, windowOf } from "./projectPage/fixtures";
 import type { FolderListing } from "../features/console/files/types";
-import { addBotAnswered, addBotAsked, askToAddBot } from "../features/console/files/folderPage/areas/addBotMemory";
-import { refreshAll } from "../features/console/files/folderPage/areas/RefreshAll";
-import { botsOf } from "../features/console/files/folderPage/areas/bots";
+import { addBotAnswered, addBotAsked, askToAddBot } from "../features/console/files/folderPage/bots/addBotMemory";
+import { refreshAll } from "../features/console/files/folderPage/bots/RefreshAll";
+import { botsOf } from "../features/console/files/folderPage/bots/bots";
 import type { ListNote } from "../features/console/files/listBlock/model";
-import { directoryRows } from "../features/console/files/folderPage/areas/botDirectory";
+import { directoryRows } from "../features/console/files/folderPage/bots/botDirectory";
 import { FLAGS } from "@context/shared/src/flags.cjs";
 
 const card = (folder: string, holder: string, owner: string): NoteRow => ({

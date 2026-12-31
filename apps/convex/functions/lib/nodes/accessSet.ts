@@ -11,7 +11,6 @@ import { pinnedContextWorkspace } from "../pinnedContext";
 import { accessStateOf, accessVersionOf, settingRowsOf } from "./accessRows";
 import { livePending } from "./pendingAccess";
 import type { Grantee } from "./rowAccess";
-import { movingRowMoves } from "./rowMoveChunks";
 import { sealsChatHomes } from "./sealedChats";
 
 export interface ObjectAccessSet {
@@ -28,7 +27,7 @@ export interface ObjectAccessSet {
    * Convex). Words two chats share are left out, as `chatKeyOfHome` answers none for them.
    */
   chatHomes?: Record<string, string>;
-  /** Chunked moves part way through, while which the rules name both paths (`withMovingAccess`). */
+  /** Always 0: no move is made here part way any more. The object still reads the field. */
   moving: number;
   /**
    * Every `user` and `email` grantee carries its `grantedBy` when its grant has one: the rows came from the scan, or
@@ -43,7 +42,7 @@ export interface ObjectAccessSet {
   dated: boolean;
 }
 
-export async function objectAccessSet(ctx: QueryCtx, workspaceId: Id<"workspaces">, options?: { requireComplete: boolean }): Promise<ObjectAccessSet> {
+export async function objectAccessSet(ctx: QueryCtx, workspaceId: Id<"workspaces">): Promise<ObjectAccessSet> {
   const state = await accessStateOf(ctx, workspaceId);
   const rows = await settingRowsOf(ctx, workspaceId, state);
   const pinned = await pinnedContextWorkspace(ctx);
@@ -66,8 +65,8 @@ export async function objectAccessSet(ctx: QueryCtx, workspaceId: Id<"workspaces
     pending: livePending(state?.pending, Date.now()).map((entry) => ({ path: entry.path, kind: entry.kind, base: entry.base, at: entry.at })),
     accounts: pinned !== null && pinned._id === workspaceId,
     sealsChats: seals,
-    ...(seals ? { chatHomes: await chatHomeKeys(ctx, options?.requireComplete) } : {}),
-    moving: (await movingRowMoves(ctx.db, workspaceId)).length,
+    ...(seals ? { chatHomes: await chatHomeKeys(ctx) } : {}),
+    moving: 0,
     // `settingRowsOf` scans when no snapshot is stored, and the scan reads every grant's `grantedBy`.
     granters: state?.snapshot === undefined || state.snapshotGranters === true,
     dated: state?.snapshot === undefined || state.snapshotDates === true,
@@ -80,16 +79,13 @@ const HOME_WORDS = /^[a-z]+(?:-[a-z]+){2}$/;
 const CHAT_KEY = /^[0-9a-f]{64}$/;
 
 /** Every chat home's key by its words, as `chatKeyOfHome` would answer each: words two chats name answer none. */
-export async function chatHomeKeys(ctx: QueryCtx, requireComplete = false): Promise<Record<string, string>> {
+export async function chatHomeKeys(ctx: QueryCtx): Promise<Record<string, string>> {
   const chats = await ctx.db
     .query("textGroups")
     .withIndex("by_home_words", (q) => q.gt("homeWords", ""))
     .take(CHAT_HOMES_SENT + 1);
   // More than the object takes: none, so every home is asked of the control plane, as before.
-  if (chats.length > CHAT_HOMES_SENT) {
-    if (requireComplete) throw new Error("Chat home inventory exceeds limit");
-    return {};
-  }
+  if (chats.length > CHAT_HOMES_SENT) return {};
   const keys = new Map<string, string | null>();
   for (const chat of chats) {
     const words = chat.homeWords;

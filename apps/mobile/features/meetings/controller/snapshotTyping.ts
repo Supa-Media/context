@@ -8,7 +8,7 @@
  * guarantee (no behaviour change, only file location).
  */
 import type { MeetingsControllerShape } from "./shape";
-import { emptyAck, type MeetingRecord } from "../record";
+import { emptyAck, standingRefusal, type MeetingRecord } from "../record";
 import { type MeetingEvent, foreignSegmentSessions } from "../protocol";
 import { applyMeetingEvent, isLive } from "../session";
 import { type MeetingsSnapshot, type ConfigureInput } from "./types";
@@ -51,6 +51,10 @@ export class SnapshotTypingMixin {
   setTitle(this: MeetingsControllerShape, meetingId: string, title: string): void {
     this.apply(meetingId, { type: "title", title });
     this.updateMeetingActivity(meetingId);
+  }
+
+  setProject(this: MeetingsControllerShape, meetingId: string, project: string | null): void {
+    this.apply(meetingId, { type: "project", project });
   }
 
   /** Mirror the controller's truth into optional native lock-screen chrome. */
@@ -163,12 +167,19 @@ export class SnapshotTypingMixin {
       // at a fresh path after a rename. `saveAsYouGo.test.ts` fails if this goes.
       ...(existing?.checkpoint === undefined ? {} : { checkpoint: existing.checkpoint }),
       ...(existing?.noteChecked === true ? { noteChecked: true as const } : {}),
+      // The `written` that finishes a note without some of its words must not forget which ones.
+      ...(existing?.leftOver === undefined ? {} : { leftOver: existing.leftOver }),
+      ...(existing?.reopened === true ? { reopened: true as const } : {}),
       acked: existing?.acked ?? emptyAck(),
       runningSince: after.runningSince,
       updatedAt: config.now?.() ?? Date.now(),
-      attempts: existing?.attempts ?? 0,
-      rejection: existing?.rejection,
-      lastError: existing?.lastError,
+      // A refusal for having nothing in it is lifted by the first words.
+      ...standingRefusal({
+        session: after.session,
+        attempts: existing?.attempts ?? 0,
+        rejection: existing?.rejection,
+        lastError: existing?.lastError,
+      }),
     };
     // A state change is written through; typing is debounced. See the header.
     this.put(record, { immediate: event.type !== "notes" && event.type !== "title" });

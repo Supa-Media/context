@@ -126,7 +126,7 @@ export const recordEvent = internalMutation({
  *    commit that closed `paths`, which is the revisit its old entry asked
  *    for; and
  *    `file.move`, `file.copy`, `file.duplicate` and `file.archive` report
- *    `{ files: result.paths.length }`, which `keysUnder` expands at the
+ *    `{ files: result.paths.length }`, which the folder walk expands at the
  *    *actor's* clearance. An owner archiving a `team` folder holding three
  *    team notes and three private ones writes `files: 6` where the member can
  *    list three. Both are the exact subtraction `getStorageBinding` withholds
@@ -154,8 +154,8 @@ export const recordEvent = internalMutation({
  *    default -- is something a member watching that folder already learns
  *    first-hand the instant their own `listFiles` on it changes. Publishing
  *    it a second time through the trail teaches a member nothing beyond what
- *    the folder itself already showed them. Both setters
- *    (`setNoteVisibility`, `setDirectoryVisibility`) are `owner`-only, so a
+ *    the folder itself already showed them. Both changes
+ *    are `owner`-only (`apps/mcp/src/workspaceStore/accessWrite.js`), so a
  *    member is never either row's actor -- keeping one and dropping the
  *    other costs a legitimate reader nothing about their own work either way.
  *
@@ -222,7 +222,7 @@ export const MEMBER_VISIBLE_DETAIL_ACTIONS: ReadonlySet<string> = new Set([
  * strongest sound under-approximation of `canSee`: **a path is released only
  * when the reader demonstrably already had it.** The owner had it by
  * clearance. The actor had it by having typed it -- and a row's `paths` are
- * expanded by `keysUnder` at the *actor's* clearance, so a member's own row
+ * expanded by the folder walk at the *actor's* clearance, so a member's own row
  * can only ever name what the member could already list.
  *
  * **The actor leg is past-tense clearance, not current** -- worth saying

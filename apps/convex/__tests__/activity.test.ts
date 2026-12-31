@@ -24,6 +24,7 @@
  */
 
 import { afterEach, describe, expect, test, vi } from "vitest";
+import { objectMoved } from "./rowEdits.helpers";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { ACTIVITY_PATH, parseFile, renderFile } from "@context/shared/src/activity.cjs";
@@ -44,6 +45,8 @@ import {
 import { renderPrivacyManifest } from "./seededRules.helpers";
 import { nodeAt as treeNodeAt } from "../functions/lib/nodes/paths";
 import { activityRowOf, activityStampsOf, type ActivityStamps } from "../functions/lib/workspaces/activityStamps";
+import { readNoteAs } from "./readNoteAs.helpers";
+import { setTier } from "./rowAccess.helpers";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -146,7 +149,7 @@ async function entriesIn(f: Fixture) {
 describe("a person editing in the console", { timeout: 60_000 }, () => {
   test("lands in activity.md under their own name, with no client", async () => {
     const f = await fixture();
-    await asUser(f.t, f.owner).action(api.functions.files.setDirectoryVisibility, {
+    await setTier(f.t, {
       workspaceId: f.workspaceId,
       path: "1-projects",
       visibility: "team",
@@ -157,10 +160,8 @@ describe("a person editing in the console", { timeout: 60_000 }, () => {
       text: BODY,
     });
 
-    // Two lines: sharing the folder is activity too, and it happened first.
     const entries = await entriesIn(f);
-    expect(entries).toHaveLength(2);
-    expect(entries[1]).toMatchObject({ kind: "published", paths: ["1-projects"] });
+    expect(entries).toHaveLength(1);
     expect(entries[0]).toMatchObject({
       kind: "added",
       paths: ["1-projects/week-one.md"],
@@ -183,7 +184,7 @@ describe("a person editing in the console", { timeout: 60_000 }, () => {
     // Private by inheritance: a file at the root of the context is private
     // unless the owner says otherwise, so no member may read the trail.
     await expect(
-      asUser(f.t, f.member).action(api.functions.files.readNote, {
+      readNoteAs(asUser(f.t, f.member), {
         workspaceId: f.workspaceId,
         path: ACTIVITY_PATH,
       }),
@@ -216,7 +217,7 @@ describe("a person editing in the console", { timeout: 60_000 }, () => {
     );
     expect(row?.access).toEqual({ base: "private" });
     await expect(
-      asUser(f.t, f.member).action(api.functions.files.readNote, {
+      readNoteAs(asUser(f.t, f.member), {
         workspaceId: f.workspaceId,
         path: ACTIVITY_PATH,
       }),
@@ -246,7 +247,7 @@ describe("a person editing in the console", { timeout: 60_000 }, () => {
 
   test("records a private note privately, and shows a member nothing of it", async () => {
     const f = await fixture();
-    await asUser(f.t, f.owner).action(api.functions.files.setDirectoryVisibility, {
+    await setTier(f.t, {
       workspaceId: f.workspaceId,
       path: "1-projects",
       visibility: "team",
@@ -262,11 +263,10 @@ describe("a person editing in the console", { timeout: 60_000 }, () => {
       text: BODY,
     });
 
-    // Three: the folder publish, the shared note, and the private one.
+    // Two: the shared note, and the private one.
     const stored = await entriesIn(f);
     expect(stored.map((entry) => entry.vis).sort()).toEqual([
       "private",
-      "team",
       "team",
     ]);
 
@@ -274,23 +274,22 @@ describe("a person editing in the console", { timeout: 60_000 }, () => {
       api.functions.files.listActivity,
       { workspaceId: f.workspaceId },
     );
-    // The shared note and the folder that was shared — and nothing of the
+    // The shared note, and nothing of the
     // private note, with no gap where it would have been.
     expect(asMember.map((entry) => entry.paths[0])).toEqual([
       "1-projects/shared.md",
-      "1-projects",
     ]);
 
     const asOwner = await asUser(f.t, f.owner).action(
       api.functions.files.listActivity,
       { workspaceId: f.workspaceId },
     );
-    expect(asOwner).toHaveLength(3);
+    expect(asOwner).toHaveLength(2);
   });
 
   test("drops a note out of the member's view when it is taken back", async () => {
     const f = await fixture();
-    await asUser(f.t, f.owner).action(api.functions.files.setDirectoryVisibility, {
+    await setTier(f.t, {
       workspaceId: f.workspaceId,
       path: "1-projects",
       visibility: "team",
@@ -308,7 +307,7 @@ describe("a person editing in the console", { timeout: 60_000 }, () => {
       ).map((entry) => entry.paths[0]),
     ).toContain("1-projects/shared.md");
 
-    await asUser(f.t, f.owner).action(api.functions.files.setNoteVisibility, {
+    await setTier(f.t, {
       workspaceId: f.workspaceId,
       path: "1-projects/shared.md",
       visibility: "private",
@@ -335,11 +334,7 @@ describe("a line follows its note", () => {
       path: "1-projects/week-one.md",
       text: BODY,
     });
-    await asUser(f.t, f.owner).action(api.functions.files.moveEntry, {
-      workspaceId: f.workspaceId,
-      from: "1-projects/week-one.md",
-      to: "1-projects/week-one-renamed.md",
-    });
+    await objectMoved(f.t, f.workspaceId, f.owner, "1-projects/week-one.md", "1-projects/week-one-renamed.md");
 
     const entries = await asUser(f.t, f.owner).action(
       api.functions.files.listActivity,
@@ -517,7 +512,7 @@ describe("the dot on another context's mark", () => {
 
   test("and a team change reaches both", async () => {
     const f = await fixture();
-    await asUser(f.t, f.owner).action(api.functions.files.setDirectoryVisibility, {
+    await setTier(f.t, {
       workspaceId: f.workspaceId,
       path: "1-projects",
       visibility: "team",
@@ -538,7 +533,7 @@ describe("the dot on another context's mark", () => {
 
   test("and the private write does not move the team stamp it sits after", async () => {
     const f = await fixture();
-    await asUser(f.t, f.owner).action(api.functions.files.setDirectoryVisibility, {
+    await setTier(f.t, {
       workspaceId: f.workspaceId,
       path: "1-projects",
       visibility: "team",
@@ -642,7 +637,7 @@ describe("what never reaches the file", () => {
       text: BODY,
     });
     const before = await fileAt(f, ACTIVITY_PATH);
-    await asUser(f.t, f.owner).action(api.functions.files.readNote, {
+    await readNoteAs(asUser(f.t, f.owner), {
       workspaceId: f.workspaceId,
       path: "1-projects/week-one.md",
     });

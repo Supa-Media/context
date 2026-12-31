@@ -6,9 +6,9 @@
  */
 
 import { describe, expect, test } from "@jest/globals";
-import { detailRows, feedbackCounts, feedbackIn, headline, readFeedback, readScorecards, spanWords } from "../features/console/files/folderPage/areas/botScorecard";
-import { readRoutineState } from "../features/console/files/folderPage/areas/areaRoutines";
-import { botLookups } from "../features/console/files/folderPage/areas/botHealth";
+import { detailRows, feedbackCounts, feedbackIn, headline, readFeedback, readScorecards, spanWords } from "../features/console/files/folderPage/bots/botScorecard";
+import { readRoutineState } from "../features/console/files/folderPage/routineState";
+import { botLookups } from "../features/console/files/folderPage/bots/botHealth";
 
 const MIN = 60_000;
 const NOW = Date.UTC(2026, 11, 1, 17, 0);

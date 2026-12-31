@@ -11,7 +11,7 @@
  * from the tree's entries and facts at this connection's clearance, like the
  * overview: a folder it cannot see answers exactly as one that does not exist.
  * What a mode asks of its holder is said in the words the app's Copy prompt
- * uses (`packages/shared/src/areaBots.cjs`).
+ * uses (`packages/shared/src/areaBots.cjs`). What the org chart adds is handed in as `org` (`areaOrg.js`).
  */
 
 import areaBots from "../../../../packages/shared/src/areaBots.cjs";
@@ -19,6 +19,7 @@ import areaRoutines from "../../../../packages/shared/src/areaRoutines.cjs";
 import { normalizePath } from "../notes/paths.js";
 import { factJobs, factProps } from "../tree/facts.js";
 import { toolError, toolText } from "../tools/results.js";
+import { visibleEntries } from "./entries.js";
 import { relativeAge } from "./render.js";
 import { isVisibleTextFile } from "./survey.js";
 import { areaMailSummaries, areaThreadsSection, filedLines } from "./mailThreads.js";
@@ -26,18 +27,10 @@ import { areaWorkSections, botOfSeat, botsState, capsFor, holderWorkLines, other
 import { areaContextSections } from "./areaContext.js";
 import { attachedProjects, projectLines } from "./areaProjects.js";
 import { actingWords, assistantsOf, assists, personCards } from "./assistants.js";
-import { authorityPreview } from "./authorityPreview.js";
 import { botMailRulesText } from "./botMailRules.js";
-import { texSeatLine } from "./texSeat.js";
-import { seatNames } from "../tools/notes/personSeat.js";
-import { botsNamed, orgGuideSection } from "./orgGuide.js";
-import { POLICIES_ROOTS } from "../organization/policyPaths.js";
 import { folderEntries, objectLists } from "../tree/level.js";
 
 const { botsHome } = areaRoutines;
-
-/** Orient's area seats and a bot's check-in list only the folders they read (`visibleEntries`); `off` is the rollback. */
-export const ORIENT_NARROW_LISTING_FLAG = "mcp.orient-narrow-listing";
 
 const { MODE_MEANINGS, knownModes, modeLines } = areaBots;
 
@@ -47,6 +40,9 @@ const AREA_NOTES_SHOWN = 25;
 const HOLDER_AREAS_SHOWN = 40;
 /** The folder in an area that holds its mail, one note per sender. */
 export const AREA_MAIL_FOLDER = "mail";
+
+/** `areaOrg.js`'s answers with no Organization here. Passed by name, never assumed: a call that forgot it would drop who sits for an owner. */
+export const WITHOUT_ORG = { folders: [], seatNames: async () => new Map(), authorityPreview: async () => null, guide: async () => "", texSeatLine: async () => "" };
 
 const SEAT_KEYS = ["owner", "delegate", "helper", "modes", "metrics", "metric", "approvals"];
 
@@ -97,34 +93,6 @@ function isPerson(word) {
 }
 
 const same = (a, b) => String(a ?? "").trim().replace(/^@+/, "").toLowerCase() === String(b ?? "").trim().replace(/^@+/, "").toLowerCase();
-
-/**
- * The entries this connection may see: the whole tree, or with `folders` only those folders' subtrees where the
- * listing can read them alone (`treeEntriesUnder`, flag `mcp.orient-narrow-listing`). A caller passes `folders` only
- * when it reads nothing outside them.
- */
-export async function visibleEntries(store, scope, rules, overrides, folders = null) {
-  if (typeof store?.treeEntries !== "function") return null;
-  try {
-    const narrow = Array.isArray(folders) && typeof store.treeEntriesUnder === "function";
-    const entries = narrow ? await store.treeEntriesUnder(folders) : await store.treeEntries();
-    return entries.filter(({ key }) => isVisibleTextFile(key, scope, rules, overrides));
-  } catch {
-    return null;
-  }
-}
-
-/**
- * The policy notes this reader sees, for a check-in to name one changed since: each folder is its own small ask of the
- * workspace's object, with no flag, because `orient` over MCP is handed no session flags and so never has
- * `treeEntriesUnder` there. Null where only the whole tree could answer, which a check-in never reads.
- */
-export function policyReader(store, scope, rules, overrides) {
-  if (objectLists(store)) {
-    return async () => (await Promise.all(POLICIES_ROOTS.map((root) => folderEntries(store, root)))).flat().filter(({ key }) => isVisibleTextFile(key, scope, rules, overrides));
-  }
-  return typeof store?.treeEntriesUnder === "function" ? () => visibleEntries(store, scope, rules, overrides, POLICIES_ROOTS) : null;
-}
 
 /**
  * The entries the seats are read from: each area's `about.md` and the person cards (`<areas>/people/<handle>.md`).
@@ -200,7 +168,7 @@ async function areaEntries(store, scope, rules, overrides, area, jobs) {
  * `orient { area }`: one area's seat, what its modes ask, its notes and
  * sub-areas, its mail and attached projects, and where to write.
  */
-export async function areaAnswer(store, scope, rules, overrides, rawArea, { all = false } = {}) {
+export async function areaAnswer(store, scope, rules, overrides, rawArea, { all = false, org }) {
   const area = normalizePath(String(rawArea ?? "").replace(/\/+$/, ""));
   if (!area) return toolError('invalid: area must be an area\'s folder path, e.g. "areas/finance"');
   const jobs = await factJobs(store);
@@ -216,7 +184,7 @@ export async function areaAnswer(store, scope, rules, overrides, rawArea, { all 
   const areasRoot = jobs?.jobs?.areas ?? area.split("/")[0];
   const props = await propsOf(store, [`${area}/about.md`, ...visibleAbove, ...personCards(entries, areasRoot)]);
   const assistants = assistantsOf(props, areasRoot);
-  const seat = seatOf(props.get(`${area}/about.md`)?.properties, await seatNames(store, [text(props.get(`${area}/about.md`)?.properties?.owner)]), assistants);
+  const seat = seatOf(props.get(`${area}/about.md`)?.properties, await org.seatNames(store, [text(props.get(`${area}/about.md`)?.properties?.owner)]), assistants);
   let inheritedFrom = null;
   if (seat.owner === null) {
     for (const path of visibleAbove) {
@@ -250,7 +218,7 @@ export async function areaAnswer(store, scope, rules, overrides, rawArea, { all 
   const parts = [`# Area: ${titleOf(area)} (\`${area}/\`)`];
   if (lede) parts.push(lede);
   parts.push(`## The seat\n${seatLines(seat, inheritedFrom).join("\n")}`);
-  const preview = await authorityPreview(store, entries, area, areasRoot);
+  const preview = await org.authorityPreview(store, entries, area, areasRoot);
   if (preview) parts.push(preview);
   // "leave it to @seyi": only a person is named; the reader may be the bot that owns it.
   const modes = modeLines(seat.modes, seat.owner?.startsWith("@") ? seat.owner : "");
@@ -305,24 +273,22 @@ export async function areaAnswer(store, scope, rules, overrides, rawArea, { all 
  * `orient { for: "@seyi" }`: every area the person (or bot) owns or is the
  * executive assistant (or other acting bot) of, with its modes, metric and rules.
  */
-export async function holderAnswer(store, scope, rules, overrides, rawHolder, { since = null } = {}) {
+export async function holderAnswer(store, scope, rules, overrides, rawHolder, { since = null, org }) {
   const holder = String(rawHolder ?? "").trim();
   if (!holder || holder.length > 80) return toolError('invalid: for must be the person or bot an area names as its owner, e.g. "@seyi"');
   const jobs = await factJobs(store);
   const areasRoot = jobs?.jobs?.areas ?? "areas";
   // What this answer reads from the tree: area notes and older bot cards under the areas folder, bot cards, and the
   // policies (`orgGuide.js` `policiesOf`), so a narrow listing reads those folders, never the whole tree.
-  const entries = await visibleEntries(store, scope, rules, overrides, [areasRoot, botsHome(areasRoot), ...POLICIES_ROOTS]);
+  const entries = await visibleEntries(store, scope, rules, overrides, [areasRoot, botsHome(areasRoot), ...org.folders]);
   if (entries === null) return toolError("This workspace's map cannot be read just now; try again shortly.");
-  // A bot's place in the published org chart and the house rules, read now (`orgGuide.js`); "" with no chart.
-  const org = isPerson(holder)
-    ? ""
-    : await orgGuideSection(store, { bots: await botsNamed(store, holder), who: holder, entries, since, scope, sees: (path) => isVisibleTextFile(path, scope, rules, overrides) });
+  // A bot's place in the published org chart and the house rules (`areaOrg.js`); "" with no chart.
+  const place = isPerson(holder) ? "" : await org.guide(store, holder, { entries, since, scope, sees: (path) => isVisibleTextFile(path, scope, rules, overrides) });
   const abouts = entries.map(({ key }) => key).filter((key) => key.startsWith(`${areasRoot}/`) && key.endsWith("/about.md"));
   const props = await propsOf(store, [...abouts, ...personCards(entries, areasRoot)]);
   const assistants = assistantsOf(props, areasRoot);
   const held = [];
-  const seats = await seatNames(store, abouts.map((path) => text(props.get(path)?.properties?.owner)), props);
+  const seats = await org.seatNames(store, abouts.map((path) => text(props.get(path)?.properties?.owner)), props);
   // Which areas each bot holds, for "Other bots here".
   const byBot = new Map();
   for (const path of abouts.sort()) {
@@ -340,11 +306,11 @@ export async function holderAnswer(store, scope, rules, overrides, rawHolder, { 
   const parts = [`# Areas ${holder} holds`];
   if (held.length === 0) {
     parts.push(`No area this connection can see names ${holder} as its owner or as the bot acting for its owner. Those are the \`owner:\` and \`delegate:\` lines of its about.md in \`${areasRoot}/\`.`);
-    if (org) parts.push(org);
+    if (place) parts.push(place);
     return toolText(parts.join("\n\n"));
   }
   // Its place in the organization first: what changed and the positions it holds outrank any one area.
-  if (org) parts.push(org);
+  if (place) parts.push(place);
   // Each area's open asks and longest wait, from its mail threads (`mailThreads.js`): the org view.
   const mailByArea = await areaMailSummaries(store, held.slice(0, HOLDER_AREAS_SHOWN).map(({ area }) => area));
   for (const { area, seat, role } of held.slice(0, HOLDER_AREAS_SHOWN)) {
@@ -375,7 +341,7 @@ const SEATS_SHOWN = 30;
  * connection can see are read, so an area it cannot see is never named. ""
  * when no area names an owner, or the map cannot be read.
  */
-export async function areaSeatsSection(store, scope, rules, overrides) {
+export async function areaSeatsSection(store, scope, rules, overrides, org) {
   try {
     const jobs = await factJobs(store);
     const areasRoot = jobs?.jobs?.areas ?? "areas";
@@ -388,7 +354,7 @@ export async function areaSeatsSection(store, scope, rules, overrides) {
     const props = await propsOf(store, [...abouts, ...personCards(entries, areasRoot)]);
     const assistants = assistantsOf(props, areasRoot);
     const seats = [];
-    const personSeats = await seatNames(store, abouts.map((path) => text(props.get(path)?.properties?.owner)), props);
+    const personSeats = await org.seatNames(store, abouts.map((path) => text(props.get(path)?.properties?.owner)), props);
     for (const path of abouts) {
       const seat = seatOf(props.get(path)?.properties, personSeats, assistants);
       if (seat.owner === null) continue;
@@ -432,7 +398,7 @@ async function rosterEntries(store, scope, rules, overrides, areasRoot) {
  * charter flow, and mailing flow" and asked to send work to a bot it had to search for). The same lines the overview
  * and `orient { for }` give, read the same way: only about.md notes and bot cards this connection can see.
  */
-export async function rosterAnswer(store, scope, rules, overrides) {
+export async function rosterAnswer(store, scope, rules, overrides, org) {
   const jobs = await factJobs(store);
   const areasRoot = jobs?.jobs?.areas ?? "areas";
   const entries = await rosterEntries(store, scope, rules, overrides, areasRoot);
@@ -444,15 +410,15 @@ export async function rosterAnswer(store, scope, rules, overrides) {
     const bot = botOfSeat(props.get(path)?.properties);
     if (bot !== null) byBot.set(bot.toLowerCase(), [...(byBot.get(bot.toLowerCase()) ?? []), path.slice(0, -"/about.md".length)]);
   }
-  const [tex, seats] = await Promise.all([texSeatLine(store, scope, rules, overrides), areaSeatsSection(store, scope, rules, overrides)]);
+  const [tex, seats] = await Promise.all([org.texSeatLine(store, scope, rules, overrides), areaSeatsSection(store, scope, rules, overrides, org)]);
   const bots = await otherBotsSection(store, entries, areasRoot, null, byBot, await botsState(store));
   // The org view of the mail (draft 3 §3): every seated area's open asks, its longest wait and what moved today.
   const seated = abouts.filter((path) => seatOf(props.get(path)?.properties).owner !== null).map((path) => path.slice(0, -"/about.md".length));
   const mail = await areaMailSummaries(store, seated);
   const mailLines = seated.filter((area) => mail.has(area)).map((area) => `- \`${area}/\` — ${mail.get(area)}`);
-  const org = mailLines.length ? `Mail by area, open asks and the longest wait:\n${mailLines.join("\n")}` : "";
+  const mailByArea = mailLines.length ? `Mail by area, open asks and the longest wait:\n${mailLines.join("\n")}` : "";
   // Every bot's lines in agent mail and how many launch would refuse (draft 3 §5, the dry run).
   const filed = (await filedLines(store)).join("\n");
   // Tex first: its own turns keep only the start of this answer.
-  return toolText([tex, seats || "No area here names an owner yet.", org, filed, bots].filter(Boolean).join("\n\n"));
+  return toolText([tex, seats || "No area here names an owner yet.", mailByArea, filed, bots].filter(Boolean).join("\n\n"));
 }

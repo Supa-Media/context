@@ -11,7 +11,7 @@
  */
 
 import { withoutTextExtension } from "@context/shared/src/fileKinds.cjs";
-import { cardSlug } from "../files/folderPage/areas/seat";
+import { cardSlug } from "../files/folderPage/cards";
 import { isMe, isPersonName, nameOf, sideName, type Conversation } from "./model";
 
 const leaf = (path: string) => path.slice(path.lastIndexOf("/") + 1);

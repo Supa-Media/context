@@ -32,6 +32,7 @@ import { setAccessRow } from "../functions/lib/nodes/setAccess";
 import { recordAudit } from "../functions/lib/audit";
 import { memoryS3 } from "./storeStub.helpers";
 import { addMember, asUser, captureError, copyTree, createUser, createWorkspace, errorCode, seedStorageBinding, setupTest, type TestConvex } from "./fixtures.helpers";
+import { listFolderAs } from "./listing.helpers";
 vi.setConfig({ testTimeout: 60_000 });
 
 afterEach(() => {
@@ -144,9 +145,9 @@ describe("a chat's notes in a workspace that keeps no homes", () => {
   test("are not in the listing", async () => {
     const w = await world();
     for (const user of [w.owner, w.ceo, w.staffer, w.outsider]) {
-      const tex = await asUser(w.t, user).query(api.functions.nodesListing.listFolder, { workspaceId: w.ws, path: "tex" });
+      const tex = await listFolderAs(asUser(w.t, user), { workspaceId: w.ws, path: "tex" });
       expect((tex?.entries ?? []).map((entry) => entry.name)).toEqual([]);
-      const groups = await asUser(w.t, user).query(api.functions.nodesListing.listFolder, { workspaceId: w.ws, path: "tex/groups" });
+      const groups = await listFolderAs(asUser(w.t, user), { workspaceId: w.ws, path: "tex/groups" });
       expect((groups?.entries ?? []).map((entry) => entry.name)).toEqual([]);
     }
   });

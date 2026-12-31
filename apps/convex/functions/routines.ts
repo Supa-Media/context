@@ -25,6 +25,7 @@ import {
   takeRoutineWritersHandler,
   type RoutineTaken,
 } from "./lib/routines/sync";
+import { endedGrants } from "./lib/texJobs";
 import { claimDueRoutinesHandler, recordRoutineResultHandler } from "./lib/routines/runs";
 import { homeRoutineFiles as homeRoutineFilesOf } from "./lib/routines/homes";
 
@@ -99,9 +100,9 @@ export const commitRoutines = internalMutation({
 
 /** The pinned workspace's home routines, from the tree's rows, with the chat each answers into (`lib/routines/homes.ts`). */
 export const homeRoutineFiles = internalQuery({
-  args: { workspaceId: v.id("workspaces") },
+  args: { workspaceId: v.id("workspaces"), held: v.optional(v.array(v.string())) },
   returns: v.object({ files: v.array(v.object({ path: v.string(), chat: v.string() })), complete: v.boolean() }),
-  handler: async (ctx, { workspaceId }) => await homeRoutineFilesOf(ctx, workspaceId),
+  handler: async (ctx, { workspaceId, held }) => await homeRoutineFilesOf(ctx, workspaceId, held),
 });
 
 export const reconcileRoutines = internalAction({
@@ -122,13 +123,13 @@ export const sweepRoutineWorkspaces = internalMutation({
 export const claimDueRoutines = internalMutation({
   args: {
     runIds: v.array(v.string()),
-    tokens: v.array(v.object({ hashedAccessToken: v.string(), hashedRefreshToken: v.string() })),
     scope: v.optional(v.object({ workspaceId: v.string(), path: v.string() })),
   },
   returns: v.array(
     v.object({
       runId: v.string(),
-      token: v.optional(v.number()),
+      writer: v.optional(v.id("users")),
+      workspaceId: v.optional(v.id("workspaces")),
       path: v.string(),
       timeZone: v.string(),
       send: sendValidator,
@@ -144,8 +145,11 @@ export const claimDueRoutines = internalMutation({
 });
 
 export const recordRoutineResult = internalMutation({
-  args: { runId: v.string(), outcome: v.string() },
-  returns: v.union(v.literal("recorded"), v.literal("unknown")),
+  args: { runId: v.string(), outcome: v.string(), notStarted: v.optional(v.boolean()) },
+  returns: v.object({
+    status: v.union(v.literal("recorded"), v.literal("unknown")),
+    ended: v.optional(v.object({ userId: v.id("users"), grants: endedGrants })),
+  }),
   handler: recordRoutineResultHandler,
 });
 

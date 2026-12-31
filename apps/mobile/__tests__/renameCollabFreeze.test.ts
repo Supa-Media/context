@@ -25,6 +25,7 @@ import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globa
 import * as Y from "yjs";
 import type { FileBrowser } from "../features/console/files/browser";
 import type { FolderListing, OpenNote } from "../features/console/files/types";
+import "./gatewayActions";
 import { ConsoleGrantCache, type ConsoleGrant, type GrantRefresh } from "../features/agent/consoleGrantCache";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

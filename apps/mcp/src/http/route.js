@@ -45,6 +45,7 @@ import {
   StorageUnavailable,
   storeForSession,
 } from "../session.js";
+import { noStorageWords } from "./ownMac.js";
 import { corsResponse, json, RETRY_AFTER } from "./responses.js";
 import { createControlPlane } from "../controlPlane.js";
 import { enforceOrigin, isTransportPath } from "../origin.js";
@@ -60,6 +61,7 @@ import { APP_TIMINGS_PATH, handleAppTimings } from "../observability/appTimings.
 import { handleTexPageLive, TEX_PAGE_SOCKET_PATH } from "./texPage/live.js";
 import { ACCESS_SOCKET_PATH, handleAccess, handleAgentActivity, handlePresence, handleTree, TREE_SOCKET_PATH } from "../live/presenceRoute.js";
 import { handleCollaboration } from "../live/collaborationRoute.js";
+import { recordPersonSheetRead } from "../data/sync/sheetReads.js";
 import { handleNoteRead, NOTE_READ_PATH } from "../live/noteReadRoute.js";
 import { handleNoteReadMany, NOTE_READ_MANY_PATH } from "../live/noteReadManyRoute.js";
 import { handleNoteWrite, NOTE_WRITE_PATH } from "../live/noteWriteRoute.js";
@@ -232,7 +234,7 @@ export async function route(request, env, ctx) {
       // `/.well-known/oauth-protected-resource/@seyi/mcp` before the root form,
       // so the slug can arrive in the prefix or in the suffix. Either way it
       // describes the same resource.
-      const resourcePath = ["/mcp/device", "/mcp/chatgpt/v2", "/mcp/chatgpt"].find(
+      const resourcePath = ["/mcp/chatgpt/v2", "/mcp/chatgpt"].find(
         (resource) => path === "/.well-known/oauth-protected-resource" + resource
       ) ?? null;
       return protectedResourceMetadata(origin, slug || wellKnown.slug, resourcePath);
@@ -420,7 +422,8 @@ export async function route(request, env, ctx) {
       // connection's default workspace may clamp the person to `member` where
       // they are an `editor` in the one they asked to write into. Clamping
       // the route here would 403 them there, and they could never approve it.
-      const needed = summaryRoute || messagesBackupRoute || fileOpRoute || noteWriteRoute || noteVisibilityRoute
+      // `/files/write` needs only read here: a member named to edit one note saves that one (`privacy/noteEdit.js`).
+      const needed = summaryRoute || messagesBackupRoute || fileOpRoute || noteVisibilityRoute
         ? SCOPE_WRITE
         : appRoute
         ? SCOPE_READ
@@ -482,8 +485,7 @@ export async function route(request, env, ctx) {
         return json(
           {
             error: "storage_unavailable",
-            error_description:
-              "This context has no reachable storage. Reconnect it from the dashboard.",
+            error_description: noStorageWords(session),
           },
           503,
           RETRY_AFTER,
@@ -502,7 +504,11 @@ export async function route(request, env, ctx) {
         return handleFileOp(request, path, store, session);
       }
       if (noteVisibilityRoute) return handleNoteVisibility(request, store, session);
-      if (noteReadRoute) return handleNoteRead(request, store, session);
+      if (noteReadRoute) {
+        // A Shopify source's sheet keeps a log of who opened it (`data/sync/sheetReads.js`).
+        store.actor = actorFor(session);
+        return handleNoteRead(request, store, session, { onRead: recordPersonSheetRead });
+      }
       if (noteReadManyRoute) return handleNoteReadMany(request, store, session);
       if (folderNotesRoute) return handleFolderNotes(request, store, session, env?.CONTEXT_PROJECT_INDEX);
       if (projectListRoute) {

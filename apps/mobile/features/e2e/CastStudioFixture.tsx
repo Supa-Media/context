@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { PresenceMember } from "../console/presence/protocol";
 import { setCastPace } from "@context/shared";
 import { setNoteProperty } from "../../../mcp/src/lists.js";
-import { CastStudio } from "../studio/CastStudio";
+import { CastStudio } from "../studio/CastStudioEntry";
 import { SOUNDS_PROPERTY } from "../studio/sounds/castSounds";
 
 /**

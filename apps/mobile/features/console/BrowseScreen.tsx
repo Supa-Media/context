@@ -45,8 +45,10 @@ export function BrowseScreen({ data, slug, note, anchor }: {
     capability the surface does not have is not passed, rather than passed and
     refused.
   */
+  // A workspace on a Mac has no room, and its words are not sent to one: nothing about its open note leaves here.
+  const cloudContextId = viewedContext?.hosting === "local" ? null : data.selectedContextId;
   const { presence, drawingCollaboration } = useNoteRoom({
-    workspaceId: data.selectedContextId,
+    workspaceId: cloudContextId,
     endpoint: data.endpoint,
     // None for a note in the trash: read-only, and its room is not joined (`roomPathOf`).
     notePath: roomPathOf(data.files),
@@ -98,7 +100,7 @@ export function BrowseScreen({ data, slug, note, anchor }: {
     never the landing page's demo. Visitors on the homepage have no gateway.
   */
   const summary = useMeetingSummary({
-    workspaceId: data.visitor === undefined ? data.selectedContextId : null,
+    workspaceId: data.visitor === undefined ? cloudContextId : null,
     endpoint: data.visitor === undefined ? data.endpoint : null,
     path: data.files.editor.path,
     text: presence?.collaboration?.text ?? data.files.editor.draft,

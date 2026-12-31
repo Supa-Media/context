@@ -2,8 +2,9 @@ import { expect, test } from "@jest/globals";
 import { renderMeetingNote } from "@context/meetings/note";
 import { fakeSegment } from "../features/meetings/capture/fake";
 import { parseCheckpoint } from "../features/meetings/checkpoint";
-import { liveBatch, liveReceipt } from "../features/meetings/liveReceipt";
-import { PROTOCOL_VERSION, type MeetingSession } from "../features/meetings/protocol";
+import { asGatewayError } from "../features/meetings/writeRefusals";
+import { createNoteSplicer } from "../features/meetings/noteSplice";
+import { liveBatch, liveReceipt, PROTOCOL_VERSION, receiptHolds, type MeetingSession } from "../features/meetings/protocol";
 import { seedSession } from "../features/meetings/session";
 
 const a = fakeSegment("a", 0, "opening");
@@ -63,4 +64,34 @@ test("a late flag is added once, including within a saved turn", () => {
   expect(() => liveBatch(note, marked, acknowledged, true)).toThrow();
   const done = liveReceipt(renderMeetingNote(marked), marked);
   expect(liveBatch(done, marked, known)?.session.flags).toEqual([]);
+});
+
+const trying = { workspaceId: "ws-1", etag: "c2.note.1", text: "sent", segmentIds: [a.id, b.id], segmentWords: [a.text, b.text], flagOffsets: [] };
+
+test("an unanswered save survives the device, and one that cannot be read still unsettles the last", () => {
+  expect(parseCheckpoint({ ...known, settled: true })).toEqual({ ...known, settled: true });
+  expect(parseCheckpoint({ ...known, trying })).toEqual({ ...known, trying });
+  expect(parseCheckpoint({ ...known, settled: true, trying })).toEqual({ ...known, trying });
+  expect(parseCheckpoint({ ...known, settled: true, trying: { workspaceId: 4 } })).toEqual(known);
+});
+
+test("a save sent to one workspace is never sent again to another", async () => {
+  const sent: string[] = [];
+  const { settle } = createNoteSplicer({
+    readNote: async ({ workspaceId }) => { sent.push(workspaceId); throw Error("not asked"); },
+    writeNote: async ({ workspaceId, path }) => { sent.push(workspaceId); return { path }; },
+    workspaceFor: () => "ws-2", now: () => "2026-09-05T19:00:00.000Z", pathFor: () => legacy.path,
+    codeOf: () => "UNKNOWN", asGatewayError,
+  });
+  expect(await settle("ws-2", session, { ...known, trying })).toEqual(known);
+  expect(sent).toEqual([]);
+});
+
+test("a receipt answers for a save only when it names every phrase and every mark", () => {
+  const flagged = { ...first, flags: [{ at: 1000 }] } as MeetingSession;
+  const note = liveReceipt(renderMeetingNote(flagged), flagged);
+  expect(receiptHolds(note, session, { segmentIds: [a.id], flagOffsets: [1000] })).toBe(true);
+  expect(receiptHolds(note, session, { segmentIds: [a.id, b.id], flagOffsets: [1000] })).toBe(false);
+  expect(receiptHolds(note, session, { segmentIds: [a.id], flagOffsets: [1000, 2000] })).toBe(false);
+  expect(receiptHolds(renderMeetingNote(flagged), session, { segmentIds: [], flagOffsets: [] })).toBe(false);
 });

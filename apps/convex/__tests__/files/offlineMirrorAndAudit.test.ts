@@ -1,6 +1,5 @@
 import { describe, expect, test } from "vitest";
 import { api } from "../../_generated/api";
-import { ACTIVITY_PATH } from "@context/shared/src/activity.cjs";
 import {
   asUser,
   captureError,
@@ -12,6 +11,9 @@ import {
   fixture,
   share,
 } from "./fixtures.helpers";
+import { readNoteAs, readNotesAs } from "../readNoteAs.helpers";
+import { listFolderAs, walkAs } from "../listing.helpers";
+import { setTier } from "../rowAccess.helpers";
 
 /* -------------------------------------------------------------------------- */
 /*                         what the offline mirror is fed                     */
@@ -28,25 +30,19 @@ describe("the offline mirror sees exactly what its reader may", { timeout: 60_00
   test("an owner's manifest and a member's differ by exactly the private half", async () => {
     const f = await fixture();
     await share(f);
-    const owner = await asUser(f.t, f.owner).action(api.functions.files.syncManifest, {
+    const owner = await walkAs(asUser(f.t, f.owner), {
       workspaceId: f.workspaceId,
     });
-    const member = await asUser(f.t, f.reader).action(api.functions.files.syncManifest, {
+    const member = await walkAs(asUser(f.t, f.reader), {
       workspaceId: f.workspaceId,
     });
 
     expect(owner.entries.map((entry) => entry.path).sort()).toEqual(
-      // `activity.md` is here because the writes above produced one, and it is
-      // the owner's: it is a note at the root of their own bucket, so the
-      // mirror carries it and the activity page works on a plane. The member's
-      // manifest below is the other half of that — it is private, so it is
-      // absent there, with no gap where it would have been.
       [
         "1-projects/README.md",
         "1-projects/shared.md",
         "2-areas/README.md",
         "2-areas/private-note.md",
-        ACTIVITY_PATH,
         "index.md",
       ].sort(),
     );
@@ -67,9 +63,9 @@ describe("the offline mirror sees exactly what its reader may", { timeout: 60_00
     const f = await fixture();
     await share(f);
     const as = asUser(f.t, f.reader);
-    const manifest = await as.action(api.functions.files.syncManifest, { workspaceId: f.workspaceId });
+    const manifest = await walkAs(as, { workspaceId: f.workspaceId });
     for (const entry of manifest.entries) {
-      const read = await as.action(api.functions.files.readNote, {
+      const read = await readNoteAs(as, {
         workspaceId: f.workspaceId,
         path: entry.path,
       });
@@ -83,7 +79,7 @@ describe("the offline mirror sees exactly what its reader may", { timeout: 60_00
     const f = await fixture();
     await share(f);
     const as = asUser(f.t, f.reader);
-    const batch = await as.action(api.functions.files.readNotes, {
+    const batch = await readNotesAs(as, {
       workspaceId: f.workspaceId,
       paths: ["1-projects/shared.md", "2-areas/private-note.md", "2-areas/no-such-note.md"],
     });
@@ -91,7 +87,7 @@ describe("the offline mirror sees exactly what its reader may", { timeout: 60_00
     expect(batch.results[0]).toEqual({
       path: "1-projects/shared.md",
       outcome: "read",
-      note: await as.action(api.functions.files.readNote, {
+      note: await readNoteAs(as, {
         workspaceId: f.workspaceId,
         path: "1-projects/shared.md",
       }),
@@ -103,7 +99,7 @@ describe("the offline mirror sees exactly what its reader may", { timeout: 60_00
 
     // And word for word what readNote throws for the same path.
     const single = await captureError(() =>
-      as.action(api.functions.files.readNote, {
+      readNoteAs(as, {
         workspaceId: f.workspaceId,
         path: "2-areas/private-note.md",
       }),
@@ -118,7 +114,7 @@ describe("the offline mirror sees exactly what its reader may", { timeout: 60_00
   test("the owner's batch reads the note the member's was refused", async () => {
     const f = await fixture();
     await share(f);
-    const batch = await asUser(f.t, f.owner).action(api.functions.files.readNotes, {
+    const batch = await readNotesAs(asUser(f.t, f.owner), {
       workspaceId: f.workspaceId,
       paths: ["2-areas/private-note.md"],
     });
@@ -130,7 +126,7 @@ describe("the offline mirror sees exactly what its reader may", { timeout: 60_00
     const f = await fixture();
     const before = f.backend.requests.length;
     const error = await captureError(() =>
-      asUser(f.t, f.reader).action(api.functions.files.readNotes, {
+      readNotesAs(asUser(f.t, f.reader), {
         workspaceId: f.workspaceId,
         paths: Array.from({ length: 51 }, (_, index) => `1-projects/n${index}.md`),
       }),
@@ -178,7 +174,7 @@ describe("a member cannot recover a hidden path out of the audit trail", { timeo
       path: SIBLING,
       text: "# Terms\n",
     });
-    await owner.action(api.functions.files.setNoteVisibility, {
+    await setTier(f.t, {
       workspaceId: f.workspaceId,
       path: HIDDEN,
       visibility: "private",
@@ -199,9 +195,7 @@ describe("a member cannot recover a hidden path out of the audit trail", { timeo
    */
   test("the member's own listing of that folder is empty", async () => {
     const f = await attackFixture();
-    const listing = await asUser(f.t, f.reader).action(
-      api.functions.files.listFiles,
-      { workspaceId: f.workspaceId, path: "2-areas" },
+    const listing = await listFolderAs(asUser(f.t, f.reader), { workspaceId: f.workspaceId, path: "2-areas" },
     );
     expect(listing.entries).toEqual([]);
   });
@@ -214,26 +208,6 @@ describe("a member cannot recover a hidden path out of the audit trail", { timeo
   test("the trail does not hand over the path it was created under", async () => {
     const f = await attackFixture();
     expect(await memberSees(f)).not.toContain(HIDDEN);
-  });
-
-  /**
-   * The worst of the three. `deleteEntry` on a folder records
-   * `keysUnder(...)` expanded at the *actor's* clearance, so an owner deleting
-   * a private folder used to write every private note in it onto a row the
-   * member reads.
-   */
-  test("nor every private sibling out of a folder trash", async () => {
-    const f = await attackFixture();
-    // A keyed workspace takes nothing permanently, so the folder goes to the
-    // trash, which records the same paths the delete used to.
-    await asUser(f.t, f.owner).action(api.functions.files.trashEntry, {
-      workspaceId: f.workspaceId,
-      // A subfolder: `2-areas` itself is built in and cannot be trashed.
-      path: "2-areas/deals",
-    });
-    const dump = await memberSees(f);
-    expect(dump).not.toContain(HIDDEN);
-    expect(dump).not.toContain(SIBLING);
   });
 
   /**

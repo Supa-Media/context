@@ -11,8 +11,6 @@
  *  - treat a props row at another version as fresh and the "edit the facts
  *    missed" case fails (no fill is asked for); read the note again instead
  *    and it fails too (the new front matter appears, and the bucket is read);
- *  - drop the queued-move fold in `workspaceGraph` and the moved-link case
- *    fails (the link's source is drawn at a key the map does not hold);
  *  - read link completion from the docmap on a served store and the
  *    "exact now" case fails.
  */
@@ -20,7 +18,6 @@
 import { describe, expect, test, vi } from "vitest";
 import { clearanceOf, type Clearance } from "../../functions/lib/clearance";
 import { type FileStore, listFolder } from "../../functions/lib/fileOps";
-import { notePathIndex } from "../../functions/lib/fileOps/search";
 import { workspaceGraph } from "../../functions/lib/fileOps/graph";
 import { attachLinkTable, convexLinkRows, type LinkTable } from "../../functions/lib/nodes/linkTable";
 import { folderNotesFromNodes, type PropSource } from "../../functions/lib/filesFns/folderNotes";
@@ -28,16 +25,9 @@ import { factPropSource } from "../../functions/lib/nodes/factSources";
 import { propsOf } from "../../../mcp/src/tree/props.js";
 import { factCtx, fillAll, observeBucket, tester, workspace as convexWorkspace } from "./facts.helpers";
 import { PRIVACY_KEY } from "../../functions/lib/privacy";
-import {
-  foldedPages,
-  isServedStore,
-  nodesPagedStore,
-  servedMoves,
-  type NodePage,
-} from "../../functions/lib/nodes/manifestStore";
+import { nodesPagedStore, type NodePage } from "../../functions/lib/nodes/manifestStore";
 import { privacyMirrorOf } from "../privacyMirrorOf.helpers";
 import { compareKeys } from "../../functions/lib/nodes/table";
-import type { PendingMove } from "../../functions/lib/nodes/moveOverlay";
 import type { NodeRow, PrivacyMirror } from "../../functions/lib/nodes/table";
 import { memoryStore, type MemoryStore } from "../storeStub.helpers";
 import { renderPrivacyManifest, setExactVisibility, setFolderVisibility, setVisibility } from "../seededRules.helpers";
@@ -94,12 +84,11 @@ function pages(rows: readonly NodeRow[], size: number): NodePage {
 
 async function servedOf(
   bucket: Store,
-  options: { mirror?: PrivacyMirror | null; moves?: PendingMove[]; rows?: NodeRow[]; pageSize?: number } = {},
+  options: { mirror?: PrivacyMirror | null; rows?: NodeRow[]; pageSize?: number } = {},
 ) {
   const mirror = options.mirror === undefined ? await privacyMirrorOf(bucket) : options.mirror;
   const listed = pages(options.rows ?? (await rowsOf(bucket)), options.pageSize ?? 3);
-  const moves = options.moves ?? [];
-  return nodesPagedStore(bucket, moves.length === 0 ? listed : foldedPages(listed, moves), mirror, moves);
+  return nodesPagedStore(bucket, listed, mirror);
 }
 
 /** The Convex tree mirroring `bucket`, its facts filled: what a List and the map read. */
@@ -153,19 +142,6 @@ function factsTable(bucket: Store, links: () => Promise<string[][]>, unparsed = 
   };
 }
 
-describe("a served store says what it is", () => {
-  test("the tree's store is marked and carries its moves; the bucket is not", async () => {
-    const bucket = await workspace();
-    const moves = [{ from: "1-projects/alpha", to: "2-areas/alpha" }];
-    const served = await servedOf(bucket, { moves });
-    expect(isServedStore(served)).toBe(true);
-    expect(servedMoves(served)).toEqual(moves);
-    expect(isServedStore(bucket)).toBe(false);
-    expect(servedMoves(bucket)).toEqual([]);
-    // Nothing that walks the store carries the marks out.
-    expect(Object.keys(served)).not.toContain("nodesServed");
-  });
-});
 
 describe("one folder, and the folder picker", () => {
   test("a one-folder listing from the rows is the bucket's, at every clearance", async () => {
@@ -179,26 +155,6 @@ describe("one folder, and the folder picker", () => {
         expect(fromTree.entries.map((entry) => entry.visibility)).toEqual(fromBucket.entries.map((entry) => entry.visibility));
       }
     }
-  });
-
-});
-
-describe("link completion", () => {
-  test("from the rows, exact now, and filtered by the caller's clearance", async () => {
-    const bucket = await workspace();
-    // No search index at all: the docmap could not answer.
-    const served = await servedOf(bucket);
-    const owner = await notePathIndex(served, OWNER);
-    expect(owner?.paths).toContain("1-projects/pay.md");
-    expect(owner?.paths).not.toContain("3-resources/picture.png");
-    expect(owner?.paths.some((path) => path.includes("/.hidden/"))).toBe(false);
-    const team = await notePathIndex(served, TEAM);
-    expect(team?.paths).toContain("1-projects/alpha/overview.md");
-    expect(team?.paths).not.toContain("1-projects/pay.md");
-    expect(team?.paths).not.toContain("1-projects/private/plan.md");
-    expect(team?.paths).not.toContain("3-resources/r05.md");
-    // The bucket store still reads the index, which this bucket has none of.
-    expect(await notePathIndex(bucket, OWNER)).toBeNull();
   });
 });
 
@@ -224,47 +180,6 @@ async function allPages(
   }
   throw new Error("the List did not end");
 }
-
-describe("a folder's List while a folder move is pending", () => {
-  /*
-   * The rows are drawn at the folder's new name at once; the bucket, and the
-   * front matter filed under bucket keys, catch up behind. Before, any
-   * pending move anywhere sent every List to the D1 table, at bucket keys
-   * judged by the old names' rules: a team folder moved somewhere private
-   * kept its notes' front matter, headings and first lines in team members'
-   * Lists for as long as the copy ran.
-   *
-   * Sabotage: look front matter up at the drawn name only and the moved
-   * notes come back without their properties (read again at a key the
-   * bucket does not hold yet).
-   */
-  const byPath = (result: Awaited<ReturnType<typeof folderNotesFromNodes>>) =>
-    Object.fromEntries(result.notes.map((note) => [note.path, JSON.parse(note.props)]));
-  const moves = [{ from: "1-projects/alpha", to: "2-areas/alpha" }];
-
-  test("lists the moving notes at their new name, with the front matter filed at the old one", async () => {
-    const bucket = await workspace();
-    const { source } = await withFacts(bucket);
-    const served = await servedOf(bucket, { moves });
-    const owner = await allPages(served, source, { folder: "2-areas/alpha", subfolders: true }, OWNER);
-    expect(owner.available).toBe(true);
-    const notes = byPath(owner);
-    expect(Object.keys(notes).sort()).toEqual(["2-areas/alpha/overview.md", "2-areas/alpha/task-one.md"]);
-    expect(notes["2-areas/alpha/overview.md"]?.properties).toEqual({ status: "doing" });
-    expect(notes["2-areas/alpha/task-one.md"]?.properties).toEqual({ status: "done" });
-  });
-
-  test("a team member's List of the old folder no longer holds what moved somewhere private", async () => {
-    const bucket = await workspace();
-    const { source } = await withFacts(bucket);
-    const served = await servedOf(bucket, { moves });
-    const team = byPath(await allPages(served, source, { folder: "1-projects", subfolders: true }, TEAM));
-    expect(Object.keys(team).some((path) => path.includes("alpha"))).toBe(false);
-    expect(Object.keys(team)).toContain("1-projects/beta/overview.md");
-    const there = await allPages(served, source, { folder: "2-areas", subfolders: true }, TEAM);
-    expect(there.notes).toEqual([]);
-  });
-});
 
 describe("a folder's List from the Convex facts", () => {
   const byPath = (result: Awaited<ReturnType<typeof folderNotesFromNodes>>) =>
@@ -364,20 +279,6 @@ describe("the map from the rows", () => {
       expect(drawn.nodes.includes("1-projects/pay.md")).toBe(clearance === OWNER);
       expect(drawn.nodes.includes("3-resources/r05.md")).toBe(clearance !== TEAM);
     }
-  });
-
-  test("draws a moving folder at its new name, links included, before a byte is copied", async () => {
-    const bucket = await workspace();
-    const { links } = await withFacts(bucket);
-    const moves = [{ from: "1-projects/alpha", to: "2-areas/alpha" }];
-    const graph = await workspaceGraph(attachLinkTable(await servedOf(bucket, { moves }), factsTable(bucket, links)), OWNER);
-    const { nodes, edges } = named(graph);
-    expect(nodes).toContain("2-areas/alpha/overview.md");
-    expect(nodes).not.toContain("1-projects/alpha/overview.md");
-    // The link out of the moved note, and the link into it, both follow it.
-    expect(edges).toContain("2-areas/alpha/overview.md > 1-projects/beta/overview.md");
-    expect(edges).toContain("1-projects/beta/overview.md > 2-areas/alpha/overview.md");
-    expect(edges).toContain("2-areas/alpha/overview.md > 2-areas/alpha/task-one.md");
   });
 
   test("a note the link table has not met yet is still drawn, from the rows", async () => {

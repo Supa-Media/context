@@ -16,7 +16,6 @@ import { loadPrivacyState } from "../src/privacy/state.js";
 import { toolConvertPages } from "../src/tools/convertPages.js";
 import { toolReadNote } from "../src/tools/notes/read.js";
 import { toolWriteNote } from "../src/tools/notes/write.js";
-import { workspaceClient } from "../src/workspaceStore/api.js";
 import { pageCopies } from "../src/workspaceStore/pageCopies.js";
 import { actWorld } from "./mailActWorld.mjs";
 
@@ -41,16 +40,6 @@ globalThis.fetch = async (input, init) => {
     const held = team.forwarding.held();
     if (Array.isArray(forwarding)) team.forwarding.put({ version: held.version + 1, entries: addForwarding(held, forwarding).entries });
     return Response.json({ ok: true });
-  }
-  // A rename the object left to the control plane: the row moves, the old name forwards, and a repair is queued.
-  if (path === "/gateway/moves/start") {
-    const { from, to } = await request.json();
-    const moved = await team.move({ from, to, scope: "private", groups: [], userId: "unora" });
-    if (moved.ok !== true) return Response.json({ move: { error: "CONFLICT", message: moved.code } });
-    const held = team.forwarding.held();
-    team.forwarding.put({ version: held.version + 1, entries: addForwarding(held, [{ from, to, kind: "note" }]).entries });
-    team.repairs.push({ from, to });
-    return Response.json({ move: { queued: true, count: 1, rowed: true, moved: [{ from, to }] } });
   }
   return await away(input, init);
 };
@@ -91,15 +80,17 @@ export async function world(pages = { [DINNER]: page("Dinner") }, settings = ON)
     const saved = await toolWriteNote(store, session.scope, rules, overrides, { path, content, expected_etag: etag }, { pageAsWritten: true });
     assert.notEqual(saved.isError, true, saved.content[0].text);
   });
-  /** From here on the object answers `DEFER` to every rename, as it does to one it leaves to the control plane. */
-  const deferRenames = () => {
+  /** From here on each rename the object makes queues a link repair, as the control plane queues one when told of it. */
+  const queueRepairs = () => {
     const object = w.env.WORKSPACE_STORE.get(w.env.WORKSPACE_STORE.idFromName("workspace:wTeam"));
     const asked = object.fetch.bind(object);
-    const plain = { ...w.env, WORKSPACE_STORE: { idFromName: (name) => name, get: () => ({ fetch: asked }) } };
-    team.move = workspaceClient(plain, "wTeam").write.move;
     object.fetch = async (input, init) => {
       const request = new Request(input, init);
-      return new URL(request.url).pathname === "/ws.write.move" ? Response.json({ ok: false, code: "DEFER" }) : await asked(request);
+      if (new URL(request.url).pathname !== "/ws.write.move") return await asked(request);
+      const { from, to } = await request.clone().json();
+      const answer = await asked(request);
+      if ((await answer.clone().json()).ok === true) team.repairs.push({ from, to });
+      return answer;
     };
   };
   const paths = () => {
@@ -134,5 +125,5 @@ export async function world(pages = { [DINNER]: page("Dinner") }, settings = ON)
     }
     return changed;
   };
-  return { ...w, convert, read, hide, direct, save, deferRenames, repair };
+  return { ...w, convert, read, hide, direct, save, queueRepairs, repair };
 }

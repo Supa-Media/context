@@ -342,8 +342,11 @@ On 2026-10-15 about six threads were landing at once, and the gateway's
 and a branch with a conflict gets no CI until someone merges `main` back in.
 That file and `docs/decisions/README.md` were each touched by 11 of the last
 50 merges. The test list now lives in `apps/mcp/test/unit.list`, one path per
-line, and both files carry `merge=union` in `.gitattributes`, so a local
+line, and these files carry `merge=union` in `.gitattributes`, so a local
 `git merge origin/main` keeps both sides' new lines without stopping.
+At 1,000 lines (2026-12-31) the older 599 moved to `unit.earlier.list` beside it:
+new tests still go in `unit.list`, and the guard that every test is listed stays
+there, so it fails if the other file is lost.
 
 The cost of a union merge is that it never refuses: two edits to the same
 line both survive. That is fine for an index of titles and for a list of test

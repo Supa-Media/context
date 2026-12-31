@@ -5,8 +5,6 @@
  * the rules every operation keeps.
  */
 
-import { canSee, isPlumbing } from "../privacy";
-import { type Clearance } from "../clearance";
 // The gateway's search, imported rather than ported — see `searchNotes` below.
 // `apps/mcp` targets the Workers runtime, which is Convex's runtime too, so
 // these run here unmodified over the same store `provisioning.ts` already
@@ -14,12 +12,10 @@ import { type Clearance } from "../clearance";
 import { createSearchBudget } from "../../../../mcp/src/search/maintain.js";
 import { syncShardedIndex } from "../../../../mcp/src/search/shards.js";
 import { isIndexableNote } from "../../../../mcp/src/search/indexable.js";
-import { isSheetPath } from "../../../../mcp/src/sheets/csv.js";
 import { followChange } from "../../../../mcp/src/search/d1/follow.js";
 import { effectiveVisibility } from "../privacy";
 import type { FileStore } from "./store";
 import { loadPrivacyState } from "./privacyState";
-import { isServedStore, servedKeys } from "../nodes/manifestStore";
 
 /**
  * Store operations one background maintenance pass may spend.
@@ -33,68 +29,6 @@ import { isServedStore, servedKeys } from "../nodes/manifestStore";
  * cold workspace converges in a handful of passes rather than dozens.
  */
 const INDEX_SYNC_BUDGET = 600;
-
-/**
- * Every note path this scope may see, for link resolution in the editor —
- * `docs/decisions/app-and-console.md`, "L1".
- *
- * A bare `[[name]]` and the `[[` completion both need the whole workspace's
- * note paths, and the console's file tree only knows the folders somebody has
- * expanded. This reads the Convex tree's rows, which hold every note's name
- * (decided by the owner, 2026-10-13; it read the search index's docmap from
- * the bucket before).
- *
- * **Filtered through the caller's own `canSee`.** The rows hold every note in
- * the workspace regardless of who asks, so skipping this filter would leak a
- * private note's *existence* — its path — to a team member who could not
- * open it, through a completion list rather than a listing. That is exactly
- * the existence oracle rule #2 at the top of this file exists to prevent,
- * reached through a different door.
- *
- * `withSheets` adds the `.csv` sheets to the list, for the one reader that
- * needs them: a folder's archive (`exportAccess`, and the app's folder
- * download). Links, quick open and the map never ask for it, and
- * `isIndexableNote` is unchanged for all of them.
- *
- * `null` for a store that is not the tree's, and deliberately not a partial
- * or wrong answer instead: a link that stays undrawn is dishonest about
- * *timing*, never about *destination*.
- */
-export async function notePathIndex(
-  store: FileStore,
-  clearance: Clearance,
-  withSheets = false,
-): Promise<{ paths: string[] } | null> {
-  const state = await loadPrivacyState(store);
-  const isVisible = (path: string) =>
-    canSee(path, clearance.scope, state.rules, state.overrides, clearance.names);
-  // The Convex tree's rows are the paths (folded through pending moves),
-  // exact now. Any other store answers `null`, "not indexed yet": the search
-  // index's docmap is no longer read for this (decided by the owner,
-  // 2026-10-13), and the app only ever asks with the tree's store.
-  if (!isServedStore(store)) return null;
-  const paths = (await servedKeys(store)).filter((path) => isIndexableNote(path) || (withSheets && isSheetPath(path)));
-  return { paths: paths.filter((path) => isVisible(path) && !isPlumbing(path)) };
-}
-
-/**
- * Convex refuses an array over 8,192 items in a function's return value, so a
- * workspace of eleven thousand notes failed every `notePaths` call outright.
- * Past `NOTE_PATHS_CHUNK` the paths go out in chunks, the way the map's graph
- * already sends them, and `paths` is `null`: a client from before the chunks
- * reads that as "not indexed yet", which leaves its links to the file tree
- * rather than failing.
- */
-export const NOTE_PATHS_CHUNK = 8_000;
-
-export function notePathsAnswer(paths: string[] | null): { paths: string[] | null; pathChunks?: string[][] } {
-  if (paths === null || paths.length <= NOTE_PATHS_CHUNK) return { paths };
-  const pathChunks: string[][] = [];
-  for (let start = 0; start < paths.length; start += NOTE_PATHS_CHUNK) {
-    pathChunks.push(paths.slice(start, start + NOTE_PATHS_CHUNK));
-  }
-  return { paths: null, pathChunks };
-}
 
 /**
  * One pass of the R2 shard index, over a budget the caller owns.

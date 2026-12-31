@@ -43,8 +43,8 @@ stage relies on it:
    before anything builds a path from them.
 4. Rows stop storing `path`; paths are built on read, and a move or rename is
    one row patch. The link table points at note ids then, since it has no path
-   to point at. The paged-move machinery (`rowMoves`, `drawnMoves`,
-   `throughRowMoves`) goes with it.
+   to point at. (The paged-move machinery went on 2026-12-31, when moves left
+   the control plane.)
 
 What a "simplification" would cost: storing any path as truth again brings
 back a write per descendant on every folder move, and a cap on how big a
@@ -70,11 +70,9 @@ folder may be before its move is paged or refused.
   read or move carries it again. A path head made for another note id is never
   taken. An id-less one (made before heads recorded ids) is, and `load.js`
   proves it is this note's (`adoptUnstampedHead`) before using it.
-- **The backfill** (`fileHeadsByNote`, run per workspace by
-  `functions/collaborationFiling.ts` from a half-hour cron) lists the bucket's
-  path heads a page at a time and files each the same way, recording its
-  position so a stopped pass resumes. The `Collaboration filing` workflow
-  reports production's totals as counts.
+- **The backfill** (`fileHeadsByNote`, run per workspace; finished, its job
+  removed 2026-12-31) listed the bucket's path heads a page at a time and
+  filed each the same way.
 - **A document records its note** (`documents/<documentId>/note.json`). An
   editor that typed at the old name before it heard of a move sends its update
   there with its document id; the collaboration route finds that note's
@@ -82,7 +80,7 @@ folder may be before its move is paged or refused.
   judged by `canSee` like any destination. A name the member cannot see is a
   404, as a hidden moved head always was.
 - **The move carry is now one read per note, and usually nothing else.** The
-  gateway (`moves/keyedCollaboration.js`) and the console (`rowHistory.ts`)
+  gateway (`moves/keyedCollaboration.js`) and the console
   call `renameDocument` only where the old name still holds a live path head
   (`pathHeadLive`, one read, no lookup). `renameDocument` does nothing when
   both names file to the same head, so a stale name can never fence the note's
@@ -94,18 +92,14 @@ folder may be before its move is paged or refused.
 **The carry is gone** (2026-10-25, after the backfill reported every keyed
 workspace done in production): a move calls no `renameDocument`, and the
 gateway only tells the rooms of a small move where their notes went
-(`announceMoves`). A trash and a restore still carry a head left at a path
-(`rowHistory.ts`): a note trashed before this stage has its history at its
-trash name, and Restore brings it back.
+(`announceMoves`).
 
 What a "simplification" would cost: filing heads by path again makes every
 move carry each note's history and strands an offline editor whenever the
 carry fails. `packages/collaboration/test/noteHeads.mjs` fails for each part
 (the move, the first-read filing, another note's head, the stale-name rename,
 the erase, the backfill), `apps/mcp/test/collaborationByNoteId.test.mjs` for
-the route's forward and its `canSee`, and
-`apps/convex/__tests__/collaborationFiling.test.ts` for the backfill's lease,
-position and report.
+the route's forward and its `canSee`.
 
 ## Links follow a move in the background
 
@@ -192,8 +186,7 @@ lease and attempts, `inboundLinks.test.ts` for a looked-up pass that lists,
 
 ## Every row's parent and name are its path
 
-*Stage 3, built 2026-10-25* (`apps/convex/functions/treeParents.ts`,
-`functions/lib/nodes/parentCheck.ts`).
+*Stage 3, built 2026-10-25; its check has no cron any more and was removed 2026-12-31.*
 
 - Stage 4 builds a row's path from its parent and its name, so before then
   every live row of every keyed workspace must already say, through them,
@@ -220,10 +213,7 @@ lease and attempts, `inboundLinks.test.ts` for a looked-up pass that lists,
 
 What a "simplification" would cost: building paths from parents before this
 is done shows a note at a path it is not at, or not at all, and a move then
-moves the wrong rows. `apps/convex/__tests__/nodes/treeParents.test.ts` fails
-for a walk marked done after a repair, a duplicate path pointed at as if it
-were right, an orphan pointed at a gone folder, and two chains on one
-workspace.
+moves the wrong rows.
 
 ## Paths built from parents: the switch
 
@@ -234,10 +224,11 @@ workspace.
   remembering the folders one request has walked. A chain that loops, leaves
   the workspace, or reaches a missing parent has no path, never a wrong one.
   Every reader that leaves the stored `path` goes through it.
-- **Why one switch per workspace, not reader by reader.** While stored paths
-  are read, a folder bigger than one transaction moves its root first and
+- **Why one switch per workspace, not reader by reader.** (Moves were paged in
+  the control plane then; they left it on 2026-12-31.) While stored paths
+  were read, a folder bigger than one transaction moves its root first and
   its rows a page at a time, and readers and writers fold names through the
-  move in flight (`throughRowMoves`, `moveOverlay.ts`). A writer that found
+  move in flight. A writer that found
   rows by built path during such a move would make a second folder row at a
   name whose old row has not moved yet. So the readers and writers that use
   built paths run together, behind a per-workspace switch flipped only with
@@ -278,53 +269,22 @@ flips. Running the suite with `CONTEXT_TREE_PATHS=built` fails for each.
 
 ## A folder move is one row change
 
-*Stage 4c, built 2026-10-25* (`apps/convex/functions/lib/nodes/builtMove.ts`).
+*Stage 4c, built 2026-10-25, for the control plane's rows; since 2026-12-31 only the workspace object moves rows
+([object-row-writes](./object-row-writes.md))).*
 
 - On built paths a move patches the moved row's parent and name and writes no
   row beneath it, in one transaction, whatever the folder holds: no cap, no
   pages, no move in flight. Only the root's name can be taken at the
   destination, since everything beneath keeps its name beneath it.
-- **A folder of up to `ROW_MOVE_MAX` rows is still read**, and what followed
-  each file follows it at once: the caller judges each file and the mutation
-  checks the files it judged, link facts follow, and the change log names
-  each file at both names. Reading a small folder is cheap, and it keeps the
-  exact per-file judgement and the device feed's small catch-ups.
-- **A bigger folder is not read at all.**
-  - The caller judges it from the rules: the settings beneath it that hide
-    what they cover from this caller (`hiddenBeneath`), counted only where a
-    live row still stands (`builtJudge.ts`, `nodeRowMoves.liveAmong`). With
-    the folder itself visible, a file beneath it is hidden only where such a
-    setting hides it. A hidden empty folder refuses too, which the per-file
-    check let through; that is the safer side.
-  - Its links follow in the background: one `linkRepairs` entry names the
-    moved row and where it was, and each pass turns the next page of the
-    files now beneath that row into pairs for the rewrite, moving their link
-    facts in the same transaction (`folderLinks.ts`). The row is followed by
-    id, so a folder moved again first sends its old links to the newest name.
-  - The change log writes nothing. `nodeTrees.folderMoves` counts these moves
-    and the feed token carries it, so a device walks after one, as it did
-    after a paged move.
-  - A trash leaves links where they were, as before, and the search index
-    follows the folder itself into the trash.
-- A file still read at its path (no key; written by path after keying, such
-  as a mail pass's attachment list) refuses a move that would carry it, big
-  folder or small, since its bytes would stay behind. A big folder finds
-  such files by key rather than by reading itself: there are few, and past
-  `UNKEYED_ASKED` of them in the workspace the move refuses.
 
 What a "simplification" would cost: reading every row of a big folder again
 brings back a move whose time grows with the folder, which is what the owner
-asked to be rid of; judging it by rules without asking which settings still
-name a live row refuses moves over names nothing holds.
-`apps/convex/__tests__/nodes/builtFolderMove.test.ts` fails for the feed
-count dropped, the link entry dropped and the rules check dropped, and checks
-that no row beneath the root changes and that links follow a folder moved
-twice to its newest name.
+asked to be rid of.
 
 ## The flip
 
-*Stage 4d, built 2026-10-25* (`apps/convex/functions/treeFlips.ts`,
-`functions/lib/nodes/flipCheck.ts`).
+*Stage 4d, built 2026-10-25; its walk has no cron any more and was removed
+2026-12-31.*
 
 - A keyed workspace builds its paths from parents once a walk of its rows,
   in stored-path order a page at a time, finds every live row at the path
@@ -352,5 +312,3 @@ What a "simplification" would cost: flipping on the parent check alone
 trusts a check that never asked whether the tree finds the row it checked,
 so one of two live rows at a name vanishes; flipping with a move in flight
 leaves its last pages at the old name.
-`apps/convex/__tests__/nodes/treeFlips.test.ts` fails for a flip after a
-mismatch, after two live rows at a name, and with a row move in flight.

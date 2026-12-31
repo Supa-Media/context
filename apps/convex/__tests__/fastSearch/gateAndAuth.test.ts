@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { api, internal } from "../../_generated/api";
+import { api } from "../../_generated/api";
 import type { Doc } from "../../_generated/dataModel";
 import {
   addMember,
@@ -19,12 +19,7 @@ import {
   fastSearchState,
   searchProjectionState,
 } from "../../functions/lib/fastSearch";
-import {
-  context,
-  bindingRow,
-  workspaceDoc,
-  bindingDoc,
-} from "./fixtures.helpers";
+import { context, bindingRow, workspaceDoc, bindingDoc } from "./fixtures.helpers";
 
 describe("the two conditions", () => {
   test("both are required, and neither alone is enough", () => {

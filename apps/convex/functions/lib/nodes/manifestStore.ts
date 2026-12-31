@@ -19,7 +19,6 @@ import { internal } from "../../../_generated/api";
 import type { Id } from "../../../_generated/dataModel";
 import type { ActionCtx } from "../../../_generated/server";
 import type { FileStore } from "../fileOps/store";
-import { foldRows, type PendingMove } from "./moveOverlay";
 import { objectServedStore } from "./objectTreeStore";
 import { mirrorFile } from "./privacyMirror";
 import { NODE_PRIVACY_KEY, type NodeRow, type PrivacyMirror } from "./table";
@@ -65,14 +64,12 @@ export function nodesPagedStore(
   base: FileStore,
   page: NodePage,
   mirror: PrivacyMirror | null,
-  moves: readonly PendingMove[] = [],
   level?: NodePage,
 ): FileStore {
   const store = Object.create(base) as FileStore;
   // Non-enumerable, as the meaning index is attached: readers that list
   // differently from the tree ask these, and nothing walking the store carries them out.
   Object.defineProperty(store, SERVED, { value: true, enumerable: false });
-  Object.defineProperty(store, MOVES, { value: moves, enumerable: false });
   if (level) {
     store.listLevel = async (options) => {
       const prefix = options?.prefix ?? "";
@@ -134,17 +131,10 @@ export function nodesPagedStore(
 
 /** Marks a store whose listings are the tree's (`isServedStore`). */
 const SERVED = Symbol("nodesServed");
-const MOVES = Symbol("nodesPendingMoves");
 
 /** Whether `store` lists the Convex tree's rows rather than the bucket. */
 export function isServedStore(store: FileStore): boolean {
   return (store as unknown as Record<symbol, unknown>)[SERVED] === true;
-}
-
-/** The pending moves a served store's rows are folded through; `[]` for any other store. */
-export function servedMoves(store: FileStore): readonly PendingMove[] {
-  const moves = (store as unknown as Record<symbol, unknown>)[MOVES];
-  return Array.isArray(moves) ? (moves as PendingMove[]) : [];
 }
 
 /** Every key a served store lists, in key order: one read of the rows. */
@@ -211,9 +201,10 @@ export async function servedNodesStore(
   base: FileStore,
   audience: Audience = "member",
   caller?: string,
+  writing = false,
 ): Promise<FileStore | null> {
-  // A workspace on its object is read there, Convex's rows only while the object cannot be the whole answer.
-  const fromObject = await objectServedStore(ctx, workspaceId, base, audience, caller === undefined ? {} : { caller });
+  // A workspace on its object is read there, and nowhere else.
+  const fromObject = await objectServedStore(ctx, workspaceId, base, audience, { writing, ...(caller === undefined ? {} : { caller }) });
   if (fromObject !== null) return fromObject;
   const served = await ctx.runQuery(internal.functions.nodes.served, { workspaceId, audience });
   if (served === null) return null;
@@ -235,15 +226,13 @@ export async function servedNodesStore(
       cursor: result.cursor,
     };
   };
-  const moves = await ctx.runQuery(internal.functions.nodeRowMoves.drawn, { workspaceId });
-  return nodesPagedStore(base, moves.length === 0 ? listed : foldedPages(listed, moves), served.mirror, moves);
+  return nodesPagedStore(base, listed, served.mirror);
 }
 
 /**
  * Like `servedNodesStore`, over only the live notes written after `since`: a check-in's "what changed",
  * read from the change index (`nodes.listChangedSince`) and judged by the same rules. `null` where the
- * tree does not serve, too much changed to list that way, or moves are being drawn over the rows: the
- * caller walks the whole tree, as before.
+ * tree does not serve or too much changed to list that way: the caller walks the whole tree, as before.
  */
 export async function changedNodesStore(
   ctx: ActionCtx,
@@ -253,8 +242,6 @@ export async function changedNodesStore(
 ): Promise<FileStore | null> {
   const served = await ctx.runQuery(internal.functions.nodes.served, { workspaceId, audience });
   if (served === null) return null;
-  const moves = await ctx.runQuery(internal.functions.nodeRowMoves.drawn, { workspaceId });
-  if (moves.length > 0) return null;
   const changed = await ctx.runQuery(internal.functions.nodes.listChangedSince, { workspaceId, since });
   if (!changed.complete) return null;
   return nodesPagedStore(NO_BUCKET, pagesOf(changed.rows), served.mirror);
@@ -270,39 +257,5 @@ function pagesOf(rows: readonly NodeRow[]): NodePage {
   };
 }
 
-/** Rows one read of the whole tree takes per page while moves are pending. */
+/** Rows one read of the whole tree takes per page. */
 const FOLD_PAGE = 2_000;
-
-/**
- * Pages of the tree as drawn while moves are pending (`moveOverlay.ts`).
- * Folding renames keys out of order, so the rows are read once, folded and
- * sorted, and paged from that; the cursor is still the last path handed out.
- */
-export function foldedPages(listed: NodePage, moves: readonly PendingMove[]): NodePage {
-  let all: Promise<NodeRow[]> | null = null;
-  const readAll = async () => {
-    const seen = new Set<string>();
-    const rows: NodeRow[] = [];
-    let after: string | undefined;
-    for (;;) {
-      const page = await listed(after, FOLD_PAGE);
-      rows.push(...foldRows(page.rows, moves, seen));
-      if (page.cursor === null || page.cursor === after || page.rows.length === 0) break;
-      after = page.cursor;
-    }
-    return rows.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
-  };
-  return async (after, limit) => {
-    all ??= readAll();
-    const rows = await all;
-    let low = 0;
-    let high = rows.length;
-    while (after !== undefined && low < high) {
-      const middle = (low + high) >> 1;
-      if (rows[middle]!.path <= after) low = middle + 1;
-      else high = middle;
-    }
-    const slice = rows.slice(low, low + limit);
-    return { rows: slice, cursor: low + limit >= rows.length || slice.length === 0 ? null : slice[slice.length - 1]!.path };
-  };
-}

@@ -9,8 +9,8 @@ import { useColors } from "../../features/design/theme";
 import { SpeechContext } from "../../features/voice/phone/speechPort";
 import { useLiveSpeech } from "../../features/voice/phone/useAccountSpeech";
 import { bindDraftSpeech } from "../../features/voice/messageDictation";
-import { FloatingRecordingPill } from "../../features/meetings/components/RecordingPill";
-import { StrandedBar } from "../../features/meetings/components/StrandedBar";
+import { FloatingRecordingPill } from "../../features/meetings/host/RecordingPill";
+import { StrandedBar } from "../../features/meetings/host/StrandedBar";
 import { FeedbackHost } from "../../features/feedback/FeedbackHost";
 import { useSignupChannel } from "../../features/auth/useSignupChannel";
 import { AlertsHost } from "../../features/notifications/alerts/AlertsHost";
@@ -29,8 +29,8 @@ import { AccountSetupScreen } from "../../features/auth/AccountSetupScreen";
 import { setupNeeded, type SetupAnswer } from "../../features/auth/accountSetupModel";
 import { MessagesProvider } from "../../features/messages/MessagesProvider";
 import { accountAnswer, readsFrom } from "../../features/messages/rules";
-import { useMeetingsSetup, useTranscriptionClient } from "../../features/meetings/useMeetings";
-import { useTranscriptionConsentSync } from "../../features/meetings/useTranscriptionConsent";
+import { useMeetingsSetup } from "../../features/meetings/useMeetings";
+import { useRecordingsHost } from "../../features/recordings/useRecordingsHost";
 import { useKeptDictationNo } from "../../features/voice/dictationAnswer";
 import { useScheduledMeetingsSource } from "../../features/meetings/scheduled";
 import { useMeetingJoinPreferencesSource } from "../../features/meetings/joinPreferences";
@@ -100,12 +100,12 @@ import {
  * `zIndex` set inside the stack would mean nothing out here
  * (`docs/decisions/app-and-console.md`).
  *
- * `useTranscriptionClient` is here for exactly the same reason, and it was not:
+ * `useRecordingsHost` is here for exactly the same reason, and it was not:
  * it lived in `useMeetingsSetup`, in the meetings navigator, which unmounts the
  * moment somebody leaves that section — so leaving mid-meeting switched
  * transcription off for the rest of it while the pill went on drawing a live
  * timer. A recording that is visible from anywhere has to be *working* from
- * anywhere. See `features/meetings/useMeetings.ts`.
+ * anywhere. See `features/recordings/useRecordingsHost.ts`.
  *
  * ## Why `useQueries` and not two `useQuery` calls
  *
@@ -188,10 +188,7 @@ export default function AppLayout() {
   // Above the early returns below, like every other hook here: this layout's
   // job is to gate, and a hook that ran only on the happy path would install
   // transcription a render late on a cold start into a running meeting.
-  useTranscriptionClient();
-  // And the account's yes to cloud transcription beside it: without it the
-  // client above is never used (docs/decisions/meetings/transcription-consent.md).
-  useTranscriptionConsentSync(authed);
+  useRecordingsHost(authed);
   // A no to speaking a message that never reached the account goes now.
   useKeptDictationNo(authed);
   /*
@@ -200,7 +197,7 @@ export default function AppLayout() {
     It used to be mounted by the meetings navigator, which is the half of the
     app that unmounts the moment somebody leaves `/meetings`. That was already
     the wrong half for a recording that outlives the screen that started it —
-    the argument this file makes about `useTranscriptionClient` two paragraphs
+    the argument this file makes about `useRecordingsHost` two paragraphs
     up. It is now also the wrong half because the console's microphone key can
     start a meeting without `/meetings` ever having been mounted: the
     controller has to be pointed at the signed-in person before the key is

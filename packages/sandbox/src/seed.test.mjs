@@ -203,6 +203,18 @@ function fakeFixtureClient(handlers) {
       if (!handler) throw new Error(`unexpected call ${name}`);
       return handler(args);
     },
+    // The gateway's read (`scripts/gateway-read-note.mjs`), which the seed's sign-in puts on its clients.
+    readNote: async (args) => {
+      calls.push("readNote");
+      if (!handlers.readNote) throw new Error("unexpected read");
+      return handlers.readNote(args);
+    },
+    notePaths: async (args) => handlers.notePaths(args),
+    setTier: async (args) => {
+      calls.push("setTier");
+      if (!handlers.setTier) throw new Error("unexpected share");
+      return handlers.setTier(args);
+    },
   };
 }
 
@@ -215,7 +227,7 @@ test("a fixture create that hits CONFLICT is read back, so the note counts as ex
   let reads = 0;
   const note = { path: "projects/plan.md", text: "# Plan", etag: "e-plan" };
   const client = fakeFixtureClient({
-    "functions/files:readNote": () => {
+    "readNote": () => {
       reads += 1;
       if (reads === 1) throw convexError("FILE_NOT_FOUND");
       return note;
@@ -224,31 +236,31 @@ test("a fixture create that hits CONFLICT is read back, so the note counts as ex
   });
   const result = await writeFixtureNote(client, { workspaceId: "ws1", path: "projects/plan.md", text: "# Plan" });
   assert.deepEqual(result, { existing: note, written: undefined });
-  assert.deepEqual(client.calls, ["functions/files:readNote", "functions/files:writeNote", "functions/files:readNote"]);
+  assert.deepEqual(client.calls, ["readNote", "functions/files:writeNote", "readNote"]);
 });
 
 test("a fixture write that fails for another reason is rethrown", async () => {
   const client = fakeFixtureClient({
-    "functions/files:readNote": () => { throw convexError("FILE_NOT_FOUND"); },
+    "readNote": () => { throw convexError("FILE_NOT_FOUND"); },
     "functions/files:writeNote": () => { throw convexError("STORAGE_UNAVAILABLE"); },
   });
   await assert.rejects(
     writeFixtureNote(client, { workspaceId: "ws1", path: "projects/plan.md", text: "# Plan" }),
     (error) => error.data.code === "STORAGE_UNAVAILABLE",
   );
-  assert.deepEqual(client.calls, ["functions/files:readNote", "functions/files:writeNote"], "no reread after a non-conflict error");
+  assert.deepEqual(client.calls, ["readNote", "functions/files:writeNote"], "no reread after a non-conflict error");
 });
 
 test("a CONFLICT on a write that passed an etag is a real conflict and is rethrown", async () => {
   const client = fakeFixtureClient({
-    "functions/files:readNote": () => ({ path: "index.md", text: "# Old front page", etag: "e-old" }),
+    "readNote": () => ({ path: "index.md", text: "# Old front page", etag: "e-old" }),
     "functions/files:writeNote": () => { throw convexError("CONFLICT"); },
   });
   await assert.rejects(
     writeFixtureNote(client, { workspaceId: "ws1", path: "index.md", text: "# New front page staging-personas-v1" }),
     (error) => error.data.code === "CONFLICT",
   );
-  assert.deepEqual(client.calls, ["functions/files:readNote", "functions/files:writeNote"], "an etag conflict is not retried by reading again");
+  assert.deepEqual(client.calls, ["readNote", "functions/files:writeNote"], "an etag conflict is not retried by reading again");
 });
 
 // Tex's setup in a preview's pin (t_t3le, 2026-12-08): only ai/production/ and ai/agents/, as team notes.
@@ -276,9 +288,9 @@ test("the setup is written where missing or changed, and every note is made team
   const writes = [];
   const visibility = [];
   const client = fakeFixtureClient({
-    "functions/files:readNote": ({ path }) => { if (!stored[path]) throw convexError("FILE_NOT_FOUND"); return stored[path]; },
+    "readNote": ({ path }) => { if (!stored[path]) throw convexError("FILE_NOT_FOUND"); return stored[path]; },
     "functions/files:writeNote": (args) => { writes.push(args); return { path: args.path }; },
-    "functions/files:setNoteVisibility": (args) => { visibility.push(args); return null; },
+    setTier: (args) => { visibility.push(args); return null; },
   });
   const result = await writeSetupNotes(client, { workspaceId: "pin", notes: SETUP.notes });
   assert.deepEqual(result, { written: 1, same: 1 });
@@ -287,22 +299,21 @@ test("the setup is written where missing or changed, and every note is made team
 });
 
 test("hasSetup reads the texting-assistant setup and rethrows anything but a missing note", async () => {
-  assert.equal(await hasSetup(fakeFixtureClient({ "functions/files:readNote": () => ({ text: "x" }) }), "pin"), true);
-  assert.equal(await hasSetup(fakeFixtureClient({ "functions/files:readNote": () => { throw convexError("FILE_NOT_FOUND"); } }), "pin"), false);
-  await assert.rejects(hasSetup(fakeFixtureClient({ "functions/files:readNote": () => { throw convexError("STORAGE_UNAVAILABLE"); } }), "pin"));
+  assert.equal(await hasSetup(fakeFixtureClient({ "readNote": () => ({ text: "x" }) }), "pin"), true);
+  assert.equal(await hasSetup(fakeFixtureClient({ "readNote": () => { throw convexError("FILE_NOT_FOUND"); } }), "pin"), false);
+  await assert.rejects(hasSetup(fakeFixtureClient({ "readNote": () => { throw convexError("STORAGE_UNAVAILABLE"); } }), "pin"));
 });
 
 test("the setup folders and notes are shared with all Context users as production's are; nothing else, and an empty folder is skipped", async () => {
   const folders = [];
   const notes = [];
   const client = fakeFixtureClient({
-    "functions/files:notePaths": () => ({ kind: "notePaths", paths: ["ai/production/texting-assistant.md", "people/fixture-person.md"], pathChunks: [["ai/production/skills/onboarding.md"]] }),
-    "functions/files:setDirectoryVisibility": (args) => {
+    notePaths: () => ["ai/production/texting-assistant.md", "people/fixture-person.md", "ai/production/skills/onboarding.md"],
+    setTier: (args) => {
       if (args.path === "ai/agents") throw convexError("FILE_NOT_FOUND");
-      folders.push([args.path, args.visibility, args.accounts]);
+      (args.kind === "folder" ? folders : notes).push([args.path, args.visibility, args.accounts]);
       return null;
     },
-    "functions/files:setNoteVisibility": (args) => (notes.push([args.path, args.visibility, args.accounts]), null),
   });
   const lines = [];
   await setSetupFolders(client, { workspaceId: "pin", log: (line) => lines.push(line) });

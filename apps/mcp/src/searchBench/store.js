@@ -40,11 +40,6 @@ export class BenchStore extends WorkspaceStore {
     super(state, benchEnvOf(env));
   }
 
-  /** A bench world's person may hold a check-in's, a night's or a routine's grant itself (`personRows.js`). */
-  personOptions() {
-    return { worldClients: true };
-  }
-
   /** The bench's own facts about this copy: its workspace, how many notes it wants, where it clones from. */
   meta() {
     const sql = this.state.storage.sql;

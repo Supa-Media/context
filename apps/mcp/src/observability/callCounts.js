@@ -20,6 +20,11 @@
  *   Tex acting for them), indexed by their account id, so the staff console's People page can say who uses Context
  *   the most (`apps/convex/.../peopleActivity.ts`). Never the note's name, path or id.
  *
+ * - The gateway writes `search` for every search it answers, one point per workspace searched: the surface, which
+ *   index answered, who searched (`tex`, `ai` or blank for the app), the refresh outcome and its listing counts,
+ *   indexed by workspace id. Written here since 2026-12-31 instead of posting search telemetry to Convex (SUPA-93).
+ *   Never the query, a path, a title, a snippet or a searcher's id.
+ *
  * - The door writes `door` for every control-plane call it lets through: the op and the caller's own fixed label
  *   (`x-door-caller`: `file:<operation>`, `tree`, `facts`, or the calling module's name), indexed by workspace.
  *   doubles = [1, the request's bytes as the caller sent them, the response's bytes as the caller got them]
@@ -330,6 +335,52 @@ export function countPersonUse(env, actor, kind, what, n = 1) {
     });
   } catch {
     // Counting never fails a call.
+  }
+}
+
+const SEARCH_ANSWERED_BY = new Set(["fast", "index", "scan", "none", "failed"]);
+const SEARCH_REFRESH = new Set(["none", "listed", "rechecked", "found", "failed"]);
+const SEARCH_WORKSPACE = /^[a-zA-Z0-9_-]{1,128}$/;
+const nonNegativeInt = (value) => (Number.isSafeInteger(value) && value >= 0 ? value : 0);
+
+/**
+ * The gateway's point for one search's time, written by the Worker instead of posting search telemetry to Convex
+ * (SUPA-93, 2026-12-31). indexes = [workspace id]; blobs = ["search", surface, answeredBy, who, refresh]; doubles =
+ * [1, milliseconds, found, touched, removed, pending, truncated, pages, objects]. `who` is "tex" or "ai" on an AI
+ * surface and blank on the app's own; `refresh` is blank unless an index search refreshed. Never the query, a path,
+ * a title, a snippet or a searcher's id. Missing binding or malformed fields write nothing.
+ */
+export function countSearchTiming(env, timing) {
+  try {
+    if (env?.DISABLE_GATEWAY_COUNTERS === "1") return;
+    const dataset = env?.CALL_COUNTS;
+    if (!dataset || typeof dataset.writeDataPoint !== "function") return;
+    const workspaceId = timing?.workspaceId;
+    const answeredBy = timing?.answeredBy;
+    if (typeof workspaceId !== "string" || !SEARCH_WORKSPACE.test(workspaceId)) return;
+    if (typeof answeredBy !== "string" || !SEARCH_ANSWERED_BY.has(answeredBy)) return;
+    if (typeof timing.found !== "boolean" || typeof timing.ms !== "number" || !Number.isFinite(timing.ms) || timing.ms < 0) return;
+    const surface = timing.surface === "app" ? "app" : "ai";
+    const who = surface === "ai" && (timing.who === "tex" || timing.who === "ai") ? timing.who : "";
+    const refresh = typeof timing.refresh === "string" && SEARCH_REFRESH.has(timing.refresh) ? timing.refresh : "";
+    const work = timing.refreshWork && typeof timing.refreshWork === "object" ? timing.refreshWork : {};
+    dataset.writeDataPoint({
+      indexes: [workspaceId],
+      blobs: ["search", surface, answeredBy, who, refresh],
+      doubles: [
+        1,
+        Math.round(timing.ms),
+        timing.found ? 1 : 0,
+        nonNegativeInt(work.touched),
+        nonNegativeInt(work.removed),
+        nonNegativeInt(work.pending),
+        work.truncated === true ? 1 : 0,
+        nonNegativeInt(work.pages),
+        nonNegativeInt(work.objects),
+      ],
+    });
+  } catch {
+    // A timing never fails a search.
   }
 }
 

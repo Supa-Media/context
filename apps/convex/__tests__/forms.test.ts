@@ -42,6 +42,8 @@ import { memoryStore, type MemoryStore } from "./storeStub.helpers";
 import { FORM_BLOCK, FORM_NOTE, RESPONSES, type Fixture, bodyOf, fixture, keyOf, rewriteForm, submit } from "./keyedFixture.forms.helpers";
 import { asUser, captureError, errorCode } from "./fixtures.helpers";
 import { renderPrivacyManifest } from "./seededRules.helpers";
+import { readNoteAs } from "./readNoteAs.helpers";
+import { setTier } from "./rowAccess.helpers";
 
 /** The response file, parsed back through the format that wrote it. */
 async function responses(f: Fixture): Promise<Array<{ id: string; by: string; values: Record<string, string>; votes: string[] }>> {
@@ -277,10 +279,7 @@ describe("what a submission can be aimed at", () => {
       path: "1-projects/notes.md",
       text: "# Notes\n\nkeep me\n",
     });
-    const read = await asUser(f.t, f.editor).action(api.functions.files.readNote, {
-      workspaceId: f.workspaceId,
-      path: FORM_NOTE,
-    });
+    const read = await readNoteAs(asUser(f.t, f.editor), { workspaceId: f.workspaceId, path: FORM_NOTE });
     const result = await asUser(f.t, f.editor).action(api.functions.files.writeNote, {
       workspaceId: f.workspaceId,
       path: FORM_NOTE,
@@ -616,11 +615,7 @@ describe("what the caller's role lets them see", () => {
   */
   test("a form on a private note is answerable by the owner and invisible to a member", async () => {
     const f = await fixture();
-    await asUser(f.t, f.owner).action(api.functions.files.setNoteVisibility, {
-      workspaceId: f.workspaceId,
-      path: FORM_NOTE,
-      visibility: "private",
-    });
+    await setTier(f.t, { workspaceId: f.workspaceId, path: FORM_NOTE, visibility: "private" });
 
     const hidden = await captureError(() => submit(f, f.member, { summary: "Mine" }));
     expect(errorCode(hidden)).toBe("FILE_NOT_FOUND");

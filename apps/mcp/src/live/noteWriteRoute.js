@@ -52,10 +52,12 @@ import { projectWrittenNoteAfterResponse } from "../search/writeProjection.js";
 import { frontMatterChanged } from "../activity/changes.js";
 import { recordChange } from "../activity/record.js";
 import { stampAfterQuiet } from "../notes/dateStamp.js";
+import { writeSheet } from "./sheetWrite.js";
 import { afterAppSave } from "../apps/editHooks.js";
 import { callToolForSession } from "../tools/session.js";
 import { memoGate, memoWho } from "../mail/memo.js";
-import { isNotePath } from "../../../../packages/shared/src/fileKinds.cjs";
+import { isNotePath, isSheetPath } from "../../../../packages/shared/src/fileKinds.cjs";
+import { mayEditNote, namedToEdit, VIEW_ONLY } from "../privacy/noteEdit.js";
 import { touchesBotsTotal } from "../tools/botsTotalGuard.js";
 import { inlineMockRefusal } from "../../../../packages/shared/src/htmlMocks.cjs";
 
@@ -85,6 +87,9 @@ const UNSAFE_CODES = new Set(["UNSUPPORTED_STORAGE", "STORAGE_WRITE_FAILED", "CO
 /** A save that posts in a memo, or changes one, from someone who may not: the app shows the words. */
 const refusedMemo = (message) => json({ error: "forbidden", code: "MAIL_READ_ONLY", message }, 403);
 const refusedSeat = (message) => json({ error: "forbidden", code: "SEAT_READ_ONLY", message }, 403);
+/** A value an app's own CSV file can't hold (`sheetWrite.js`): said, never handed to the control plane, which doesn't check. */
+const refusedSheet = (message) => json({ error: "invalid_request", code: "SHEET_VALUE", message }, 422);
+const refusedView = () => json(VIEW_ONLY, 403);
 const refusedPosition = (message) => json({ error: "forbidden", code: POSITION_READ_ONLY, message }, 403);
 
 const conflict = (reason, currentEtag) =>
@@ -142,7 +147,6 @@ export async function handleNoteWrite(request, store, session) {
   if (session?.actorClientId !== CONSOLE_CLIENT_ID) {
     return json({ error: "forbidden", error_description: "Only the Context app saves here; an AI client saves with write_note." }, 403);
   }
-  if (!hasScope(session, SCOPE_WRITE)) return json({ error: "forbidden" }, 403);
   const body = await readBody(request);
   if (body === null) return json({ error: "invalid_request" }, 400);
   const asked = parse(body);
@@ -153,6 +157,12 @@ export async function handleNoteWrite(request, store, session) {
 
   const { path, expectedEtag } = asked;
   let { text } = asked;
+  // Without the write scope, only what somebody named this person to edit (`noteEdit.js`), before anything else is read.
+  if (!hasScope(session, SCOPE_WRITE)) {
+    if (!namedToEdit(session)) return json({ error: "forbidden" }, 403);
+    const held = await loadPrivacyState(store);
+    if (held.error || !canSee(path, session.scope, held.rules, held.overrides, session.grantedGroups) || !mayEditNote(session, path, held.rules, held.overrides)) return json({ error: "forbidden" }, 403);
+  }
   if (touchesBotsTotal(path) && session.role !== "owner") {
     return json({ error: "forbidden", code: "OWNER_ONLY", message: "Only a workspace owner can change the bots' daily total." }, 403);
   }
@@ -169,8 +179,16 @@ export async function handleNoteWrite(request, store, session) {
   if (memory?.refusal) return refusedPosition(memory.refusal);
   if (memory) text = memory.sign(text);
   if (asked.onlyCurrent && text !== asked.text) return conflict("changed");
-  // Markdown only: pictures, sheets and the old access file stay with the control plane's save.
-  if (!path.endsWith(".md") || path.toLowerCase() === PRIVACY_KEY) return notServed(store, "not_markdown");
+  const privacy = await loadPrivacyState(store);
+  if (privacy.error) return json({ error: "unavailable" }, 503);
+  const { rules, overrides } = privacy;
+  // Judged on the path alone, before anything about the note is looked up: held back and missing answer alike.
+  const visible = canSee(path, session.scope, rules, overrides, session.grantedGroups);
+  // Said before any answer that hands the save to the control plane, which doesn't ask who was named to edit.
+  if (visible && !mayEditNote(session, path, rules, overrides)) return refusedView();
+  // Markdown and sheets: pictures and the old access file stay with the control plane's save.
+  const sheet = isSheetPath(path) && !asked.onlyCurrent && asked.pressedAt === undefined;
+  if ((!sheet && !path.endsWith(".md")) || path.toLowerCase() === PRIVACY_KEY) return notServed(store, "not_markdown");
   // Tex's notes live in Tex's store, and a chat's home is sealed: both are the control plane's to route for now.
   if (/^tex\//i.test(path) || inChatHome(store, path)) return notServed(store, "tex");
   if (isEncryptedNote(text)) return notServed(store, "envelope");
@@ -178,11 +196,9 @@ export async function handleNoteWrite(request, store, session) {
   // A form's response file is seeded by the control plane's save (`fileOps` `ensureFormResponseFiles`).
   if (parseFormBlocks(text).length > 0) return notServed(store, "form");
 
-  const privacy = await loadPrivacyState(store);
-  if (privacy.error) return json({ error: "unavailable" }, 503);
-  const { rules, overrides } = privacy;
-  // Judged on the path alone, before anything about the note is looked up: held back and missing answer alike.
-  if (!canSee(path, session.scope, rules, overrides, session.grantedGroups)) return notServed(store, "hidden");
+  if (!visible) return notServed(store, "hidden");
+
+  if (sheet) return await writeSheet(store, session, rules, overrides, { path, text, expectedEtag }, { conflict, notServed, written, refusedSheet });
 
   // Before anything about the name is looked up: a repeat is answered alike whatever became of the note.
   if (asked.pressedAt !== undefined) return await createLinked(store, session, rules, overrides, { path, text, sentPath: asked.sentPath, pressedAt: asked.pressedAt });
@@ -278,6 +294,7 @@ async function create(store, session, rules, overrides, { path, text, expectedEt
     put = await store.put(path, text, { onlyIf: { absent: true }, tier: inherited });
   } catch (error) {
     if (error?.code === "MAIL_READ_ONLY") return refusedMemo(String(error.message));
+    if (error?.code === "SEAT_READ_ONLY") return refusedSeat(String(error.message));
     if (error?.name === "NoteCreateRaced") return conflict("exists", typeof error.currentEtag === "string" ? error.currentEtag : undefined);
     // The free plan's cap refuses before anything is put: the control plane's save says so in its own words.
     if (error?.name === "NoteCapReached") return notServed(store, "note_cap");
@@ -310,7 +327,9 @@ async function createLinked(store, session, rules, overrides, { path, text, sent
   }
   if (answer?.outcome === "repeat") return json({ error: "linked_repeat", code: "LINKED_REPEAT" }, 409);
   if (answer?.outcome === "taken") return conflict("exists", answer.etag);
-  if (answer?.outcome === "refused") return refusedMemo(String(answer.message));
+  if (answer?.outcome === "refused") {
+    return answer.code === "SEAT_READ_ONLY" ? refusedSeat(String(answer.message)) : refusedMemo(String(answer.message));
+  }
   if (answer?.outcome === "twin") return notServed(store, "name_twin");
   if (answer?.outcome !== "created") return notServed(store, "linked_retry");
   return await created(store, session, rules, overrides, path, text, { etag: answer.etag, noteId: answer.noteId });

@@ -9,7 +9,7 @@ import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 
 import { knownAvatar, readAvatar, readPicture, themedCardKey, type FacePicture } from "../faces/botPictures";
 import { useScheme } from "../../design/theme";
 import type { Face } from "../files/folderPage/Glyphs";
-import { cardSlug } from "../files/folderPage/areas/seat";
+import { cardSlug } from "../files/folderPage/cards";
 import { avatarOf, botCardOf, isPersonName, type Conversation } from "./model";
 import { botIdentityFor, botsVersion, isAppName, shownAgentName, subscribeBots } from "../faces/botIdentity";
 import { isContextSender } from "../faces/ContextFace";

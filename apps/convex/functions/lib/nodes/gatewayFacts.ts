@@ -60,8 +60,7 @@ import { clearanceOf } from "../clearance";
 import { folderVisibleAtScope } from "../fileOps/listing";
 import { GATEWAY_PATH_LENGTH } from "./gatewayManifest";
 import { MOVE_RENAMES_CAP, PROPS_AT_PATHS, dayOf } from "./facts";
-import { NO_BUCKET, servedKeys, servedMoves, servedNodesStore } from "./manifestStore";
-import { logicalPath as queuedLogicalPath } from "./movePaths";
+import { NO_BUCKET, servedKeys, servedNodesStore } from "./manifestStore";
 import { namesFor } from "./gatewayNames";
 import { resolveNeighbors } from "./neighbors";
 import { isIndexableNote } from "../../../../mcp/src/search/indexable.js";
@@ -145,34 +144,14 @@ async function factsFor(ctx: ActionCtx, body: Record<string, unknown>): Promise<
     if (body.ask === "neighbors") {
       const rows = (await objectNeighborRows(objectRows, seed)) ?? (await ctx.runQuery(internal.functions.nodeFacts.neighbors, { workspaceId: reader.workspaceId, path: seed }));
       if (rows === null) return { served: true, neighbors: null };
-      // Link rows name the keys they were read at, and a queued move shows those notes elsewhere
-      // already (`moveOverlay.ts`): every key at the name the tree shows now, as the map draws it.
-      const queued = servedMoves(served);
-      const logical = (path: string) => (queued.length === 0 ? path : queuedLogicalPath(path, queued));
       // Asked either way, so a hidden seed costs what a visible one does.
       const notes = new Set<string>();
       for (const key of await servedKeys(served)) {
-        if (isIndexableNote(key) && !isPlumbing(key) && visible(key) && visible(logical(key))) notes.add(logical(key));
+        if (isIndexableNote(key) && !isPlumbing(key) && visible(key)) notes.add(key);
       }
       if (!notes.has(seed)) return { served: true, neighbors: { links: [], backlinks: [], complete: true } };
-      // Short only where a move touches the seed or a note this reader sees: a move anywhere else
-      // in the workspace, a private folder's included, must not change their answer.
-      const touched = (path: string) => logical(path) !== path && notes.has(logical(path));
-      const moving =
-        !rows.present ||
-        [...rows.byPath, ...rows.byName].some(touched) ||
-        rows.links.some((link) => link.kind === "path" && touched(link.target));
-      const found = resolveNeighbors(
-        seed,
-        {
-          links: rows.links.map((link) => (link.kind === "path" ? { ...link, target: logical(link.target) } : link)),
-          byPath: rows.byPath.map(logical),
-          byName: rows.byName.map(logical),
-        },
-        notes,
-      );
-      // Only the seed's own state and moves among notes this reader may see.
-      return { served: true, neighbors: { ...found, complete: rows.current && !moving } };
+      const found = resolveNeighbors(seed, { links: rows.links, byPath: rows.byPath, byName: rows.byName }, notes);
+      return { served: true, neighbors: { ...found, complete: rows.current && rows.present } };
     }
 
     if (body.ask === "forwarding") {

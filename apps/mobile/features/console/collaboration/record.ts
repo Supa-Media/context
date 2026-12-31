@@ -10,6 +10,11 @@ export interface Persisted {
   snapshot: string;
   pending: { id: string; update: string }[];
   recovery?: Recovery;
+  /**
+   * A live-edit batch the server refused for what it changes (a delegate seat), and its sentence. While the
+   * document still reads as this text, the batch is not sent again automatically; a new local edit clears it.
+   */
+  refusedPending?: { text: string; sentence: string };
 }
 
 export function validRecord(value: unknown): value is Persisted {

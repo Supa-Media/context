@@ -30,8 +30,6 @@ After building, run `node engine/local/console/smoke.cjs` with Playwright Chromi
 
 To test a private import, close other viewers and run `node engine/local/console/writable-smoke.cjs "/path/to/Supa"` after building. The test creates a temporary writable snapshot, edits a new note, restarts, searches for that edit, checks the original checksum and removes the test snapshot. Allow at least the size of the original database in free temporary storage.
 
-## How a real device workspace would become reachable
+## Other people and devices
 
-The packaged context-machine process already pairs with the workspace object and reconnects its signed outbound WebSocket (apps/machine-runner/src/conn.rs). Its current ServerMsg in src/protocol.rs has no workspace read command. Do not run notes requests as jobs or give a bot implicit access. Add a distinct, revocable workspace-host capability and typed request and reply frames on that existing connection. A paired runner must not imply opt-in.
-
-Local reads and writes always take the direct path. After opt-in, expose workspace identity and availability to authorized accounts in the directory. Authenticate the caller at the existing web, mobile or MCP entry point and authorize each operation against current workspace permissions at the host. Never use an owner token for guest calls. Disconnect, sleep or a revoked grant must stop remote reads, invalidate outstanding work and show the host as unavailable. Reconnection requires a valid current grant. A device-only workspace must stay unregistered. Cache policy, metadata disclosure, backup, key recovery and concurrent writes need explicit decisions before deployment.
+This browser console stays on one computer. A workspace kept on a Mac is reached from elsewhere through the gateway: [local-workspace-reach](../../../docs/decisions/gateway-protocol/local-workspace-reach.md).

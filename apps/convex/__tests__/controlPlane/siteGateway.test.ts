@@ -38,7 +38,7 @@ const STRANGER = token("site_stranger");
 const CLIENT = "mcp_client_site";
 
 async function siteFixture() {
-  // Production's origin, the one deployment that also serves `ctxlc.site`.
+  // Production's origin.
   vi.stubEnv("APP_ORIGIN", "https://context.lc");
   const f = await fixture();
   const editor = await createUser(f.t, "atlas-editor@example.invalid");
@@ -95,7 +95,7 @@ describe("/gateway/site", () => {
     const f = await siteFixture();
     const before = await site(f, EDITOR, { action: "status" });
     expect(before).toMatchObject({ enabled: true, handle: "atlas" });
-    expect(before!.addresses).toEqual(["https://context.lc/@atlas", "https://atlas.ctxlc.site"]);
+    expect(before!.addresses).toEqual(["https://context.lc/@atlas"]);
     expect(before!.draft).toMatch(/^[0-9a-f]{16}$/);
     expect(before!.pages.filter((page) => page.changed)).toEqual([]);
 
@@ -135,7 +135,7 @@ describe("/gateway/site", () => {
     const fresh = await site(f, EDITOR, { action: "publish", draft: stale!.draft });
     expect(fresh).toMatchObject({ published: true, draft: stale!.draft, problems: [] });
     expect(typeof fresh!.revision).toBe("number");
-    expect(fresh!.addresses).toContain("https://atlas.ctxlc.site");
+    expect(fresh!.addresses).toEqual(["https://context.lc/@atlas"]);
     expect(await aboutText(f)).toBe("Third words\n");
     const status = await site(f, EDITOR, { action: "status" });
     expect(status!.publishedRevision).toBe(fresh!.revision);

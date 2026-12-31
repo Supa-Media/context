@@ -94,6 +94,14 @@ test("a reader who may see the note is told which thread changed; one who may no
   assert.equal(mailOf(lin).length, 1);
 });
 
+test("a page that reads as its person is told of a note the rows name them on, and another page of theirs isn't", () => {
+  const w = world();
+  w.store.members.rowGrants = { held: (member) => ({ names: member.userId === "lin" ? ["@hr"] : [], unsure: [] }), names: (_member, tokens) => tokens };
+  const [asLin, bare, odd] = [w.open("lin", { asPerson: true }), w.open("lin"), w.open("lin", { asPerson: "yes" })];
+  w.tell({ ...HELD_BACK, what: "state" });
+  assert.deepEqual([asLin, bare, odd].map((ws) => mailOf(ws).length), [1, 0, 0]);
+});
+
 test("a line in two bots' older note names the chat the page shows it in, for the reader it is told to", () => {
   const w = world();
   const olderNote = "0199b000-0000-7000-8000-0000000000a3";
@@ -294,9 +302,9 @@ test("frames read the same on both sides", () => {
 /* -------------------------------- the gateway's route -------------------------------- */
 
 const TOKEN = "cat_mail_route_token_000000000000";
-const session = ({ names = ["design"], scopes = ["context:read"] } = {}) => ({
+const session = ({ names = ["design"], scopes = ["context:read"], clientId = "context_console" } = {}) => ({
   grantId: "grant_1",
-  clientId: "context_console",
+  clientId,
   actorUserId: "user_a",
   scopes,
   defaultWorkspaceId: "w1",
@@ -334,6 +342,10 @@ test("the route opens the grant's own workspace, with a reader it wrote itself a
   const reader = JSON.parse(forwarded[0].request.headers.get(MAIL_READER_HEADER));
   assert.deepEqual([reader.scope, reader.groups], ["team", ["@design"]]);
   assert.deepEqual([reader.userId, reader.grantId, reader.handles], ["user_a", "grant_1", ["@nora", "@nor"]], "whose asks to count");
+  assert.equal(reader.asPerson, true, "with what the object's rows give them");
+  const routines = routeWorld(session({ clientId: "context_routines" }));
+  await routines.ask();
+  for (const { request } of routines.forwarded) assert.equal(JSON.parse(request.headers.get(MAIL_READER_HEADER)).asPerson, undefined, "a client that holds no names");
   assert.ok(reader.deadline <= Date.now() + 5 * 60_000);
   assert.equal(forwarded[0].request.headers.get("Sec-WebSocket-Protocol"), null, "the ticket never reaches the object");
 });

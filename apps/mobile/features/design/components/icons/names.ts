@@ -351,6 +351,10 @@ export const ICON_NAMES = [
   "phone",
   /** Your devices — a laptop, because that is the only machine that captures. */
   "laptop",
+  /** A workspace kept in Context Cloud, beside `laptop` for one kept on a computer: the bare cloud, with nothing to say about a save. */
+  "cloud",
+  /** A Mac that is asleep, on the page that says so. */
+  "moon",
   /**
    * Appearance, as a sun.
    *

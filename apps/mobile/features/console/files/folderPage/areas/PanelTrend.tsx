@@ -16,23 +16,10 @@ import { Circle, Line, Polyline, Svg } from "react-native-svg";
 import { Text } from "../../../../design/components/Text";
 import { radii, space } from "../../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
-import type { TrendGeometry } from "./Trend";
-import type { TrendPoint } from "./trendPoints";
+import type { TrendGeometry } from "../../data/Trend";
+import { hitStrips, type TrendPoint } from "../../data/trendPoints";
 
 const TIP_WIDTH = 132;
-
-/**
- * Each point's hover strip, `{ left, width }`: from halfway to the point
- * before it to halfway to the one after, the first from the chart's left edge
- * and the last to its right, so the strips tile the whole width.
- */
-export function hitStrips(xs: readonly number[], width: number): { left: number; width: number }[] {
-  return xs.map((x, i) => {
-    const left = i === 0 ? 0 : (xs[i - 1]! + x) / 2;
-    const right = i === xs.length - 1 ? width : (x + xs[i + 1]!) / 2;
-    return { left, width: Math.max(0, right - left) };
-  });
-}
 
 export function PanelTrend({ geometry, points, ink, width, height }: { geometry: TrendGeometry; points: readonly TrendPoint[]; ink: string; width: number; height: number }) {
   const styles = useThemedStyles(makeStyles);

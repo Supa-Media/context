@@ -25,30 +25,43 @@ import type {
 export type Colors = Readonly<Record<
   | "text" | "text2" | "muted" | "chromeMuted" | "noteLink" | "ink"
   | "line" | "lineStrong" | "chipFill" | "rowSelected" | "pickWash" | "pickInk"
-  | "surface2" | "surface3" | "cardSurface" | "chromeSurface"
+  | "surface2" | "surface3" | "cardSurface" | "menuSurface" | "chrome" | "chromeSurface" | "noteSheet"
   | "accent" | "accentText" | "ok" | "okText" | "warn" | "warnText" | "crit" | "critText" | "statusWarn",
   string
 >>;
 
 export const space: Readonly<Record<"x1" | "x2" | "x3" | "x4" | "x5" | "x6" | "x7" | "x8", number>>;
-export const radii: Readonly<Record<"sm" | "md" | "lg" | "card" | "tile" | "control" | "pill", number>>;
+export const radii: Readonly<Record<"sm" | "md" | "lg" | "card" | "tile" | "control" | "floating" | "popup" | "pill", number>>;
+/** The interface's face, and the one for a page's own words. `undefined` on a phone, which has its system face for both. */
+export const fonts: Readonly<Record<"body" | "reading", string | undefined>>;
 /** Font sizes on a pointer. */
-export const pointerType: Readonly<Record<"label" | "meta" | "ui" | "lede" | "body" | "h3" | "h2" | "title", number>>;
+export const pointerType: Readonly<Record<"label" | "meta" | "ui" | "lede" | "body" | "h3" | "h2" | "title" | "noteTitle", number>>;
+/** The same under a finger. */
+export const touchType: typeof pointerType;
 /** The size of a value in a dense table. */
 export const areasType: Readonly<Record<"value", number>>;
-export const layout: Readonly<Record<"minTouchTarget", number>>;
+export const layout: Readonly<Record<
+  | "minTouchTarget" | "phoneRowSub" | "phoneRowMeta" | "phoneTopBar"
+  // A page that stands where a note would: its bar, its column, and the air either side.
+  | "noteBarHeight" | "noteColumn" | "notePadX" | "readingMargin",
+  number
+>>;
 
 export function useColors(): Colors;
 /** Styles built from the colours in force. Pass one module-level function, since the result is kept per function. */
 export function useThemedStyles<T>(factory: (colors: Colors) => T): T;
+/** What lies over the page, and nothing else, casts one. */
+export function useShadows(): Readonly<Record<"floating" | "glassKey", string>>;
+/** What a `TextInput` of an app's own adds last to its style, given its size: a phone's browser zooms the page for a field under 16. */
+export function useFieldFont(size?: number): { fontSize: number } | undefined;
 /** A browser's own tooltip. A phone has none, so say the same in the accessible name. */
 export function useHoverTitle(ref: RefObject<View | null>, title: string | null): void;
 
 // ---- Words ----
 
 export type TextVariant =
-  | "body" | "meta" | "tree" | "treeTouch" | "treeMeta" | "rowTitle" | "railHead" | "eyebrow"
-  | "paneTitle" | "paneSub" | "pageTitle" | "statValue" | "pill" | "error";
+  | "body" | "meta" | "rowSub" | "mono" | "tree" | "treeTouch" | "treeMeta" | "rowTitle" | "railHead" | "eyebrow"
+  | "paneTitle" | "paneSub" | "foot" | "pageTitle" | "statValue" | "pill" | "error";
 export function Text(props: TextProps & { variant?: TextVariant }): ReactElement;
 export function PageTitle(props: {
   children: ReactNode;
@@ -74,10 +87,13 @@ export function StatusWords(props: {
 
 // ---- Marks ----
 
+/** The phone's glass, behind what a floating key carries: put it first inside a box that has a place of its own. */
+export function Glass(props: { radius: number; /** One of `useShadows`. */ shadow?: string }): ReactElement;
+
 /** The icons an app may use. The host has more; add one here when a screen needs it. */
 export type IconName =
-  | "arrowUp" | "check" | "chevronDown" | "chevronRight" | "chevronUp" | "close" | "file" | "folder"
-  | "laptop" | "mail" | "minus" | "more" | "person" | "plus" | "search" | "touch";
+  | "arrowUp" | "bell" | "bulletList" | "check" | "checkCircle" | "chevronDown" | "chevronLeft" | "chevronRight" | "chevronUp" | "close"
+  | "copy" | "file" | "folder" | "laptop" | "mail" | "mic" | "minus" | "more" | "pause" | "person" | "play" | "plus" | "search" | "touch" | "trash";
 export function Icon(props: { name: IconName; size?: number; color?: string; bold?: boolean; style?: ViewStyle }): ReactElement;
 export function ProgressRing(props: { fraction: number; seed: string; label: string; detail: string; testID?: string }): ReactElement;
 export function FocusRing(props: { visible: boolean; radius: number; inside?: boolean }): ReactElement | null;
@@ -93,6 +109,8 @@ export function PickedName(props: {
 
 // ---- Waiting, and nothing to show ----
 
+/** The # writing itself, small: a button's `leading` while what it does is being done. Its words say what that is. */
+export function Busy(props: { size?: number; testID?: string }): ReactElement;
 export function Loading(props: {
   words: string;
   place?: "pane" | "line";
@@ -146,6 +164,17 @@ export function BackButton(props: {
   label?: string;
   testID?: string;
 }): ReactElement;
+/** Shuts a panel, a sheet or a notice, on its right. Leaving a page is `BackButton`; a screen has one or the other. */
+export function CloseButton(props: {
+  onPress: () => void;
+  /** What a screen reader hears: "Close details". */
+  label?: string;
+  /** The size a finger needs. */
+  touch?: boolean;
+  /** Only `sm`, in a row of small tools; `touch` decides otherwise. */
+  size?: "sm" | "md" | "lg";
+  testID?: string;
+}): ReactElement;
 export function TextLink(props: {
   label: string;
   onPress: () => void;
@@ -184,6 +213,44 @@ export function SwipeChoice(props: {
   disabled?: boolean;
   testID?: string;
 }): ReactElement;
+export interface ViewSwitchOption<Value extends string = string> {
+  value: Value;
+  label: string;
+  /** A number after the words, such as an unread count; `null` draws none. */
+  count?: number | null;
+  leading?: ReactNode;
+  accessibilityLabel?: string;
+}
+/** One of a few views, or one answer of two or three: the words in a row, the current one marked. */
+export function ViewSwitch<Value extends string>(props: {
+  options: ReadonlyArray<ViewSwitchOption<Value>>;
+  /** `null` when the current view is none of these. */
+  value: Value | null;
+  onChange: (value: Value) => void;
+  /** What is being chosen, for a screen reader. */
+  label: string;
+  /** `tablist` when the words switch what is shown, `radiogroup` when they answer a question. */
+  role?: "tablist" | "radiogroup";
+  disabled?: boolean;
+  /** Let the words take a second line rather than shrink. */
+  wrap?: boolean;
+  style?: StyleProp<ViewStyle>;
+  testID?: string;
+  /** Each word's test id; `${testID}-${value}` otherwise. */
+  optionTestID?: (value: Value) => string | undefined;
+  minOptionHeight?: number;
+}): ReactElement;
+/** One thing, on or off, changed in place. The words beside it say what it is. */
+export function Switch(props: {
+  value: boolean;
+  onValueChange: (next: boolean) => void;
+  /** What it turns on, for a screen reader. Not "on" or "off", which is read out with it. */
+  label: string;
+  disabled?: boolean;
+  style?: ViewStyle;
+  ref?: Ref<View>;
+  testID?: string;
+}): ReactElement;
 export function TextField(props: TextInputProps & {
   label: string;
   labelHidden?: boolean;
@@ -210,7 +277,22 @@ export interface MenuItem<Id extends string = string> {
   detail?: string;
   checked?: boolean;
   disabled?: boolean;
+  /** Drawn before the words, such as an `Icon`. */
+  leading?: ReactNode;
+  /** A line over it, before what is not like the rest. */
+  separatorBefore?: boolean;
+  testID?: string;
 }
+/** The three dots at a page's top right, or beside a row, holding what is not needed at a glance. */
+export function MoreMenu<Id extends string>(props: {
+  items: MenuItem<Id>[];
+  onSelect: (id: Id) => void;
+  /** What a screen reader hears: "Meeting actions". */
+  label?: string;
+  /** The size a finger needs. */
+  touch?: boolean;
+  testID: string;
+}): ReactElement;
 export function Menu<Id extends string = string>(props: {
   items: MenuItem<Id>[];
   anchor?: Anchor;
@@ -218,6 +300,115 @@ export function Menu<Id extends string = string>(props: {
   titleDetail?: string;
   onSelect: (id: Id) => void;
   onDismiss: () => void;
+}): ReactElement;
+
+// ---- Over the page, and notices on it ----
+
+/** A small box under the thing pressed, for what is more than a list of acts: a search, a short form. `Menu` is for acts. */
+export function Popover(props: {
+  /** What a screen reader calls it. */
+  name: string;
+  /** What was pressed, in the window. `null` puts it near the top as a card. */
+  anchor: Anchor | null;
+  width: number;
+  maxHeight?: number;
+  /** Escape, or a press outside it. */
+  onDismiss: () => void;
+  /** Stays in sight while the rest scrolls: a search field. */
+  head?: ReactNode;
+  /** Stays in sight under what scrolls: the button that does it. */
+  foot?: ReactNode;
+  children: ReactNode;
+  testID?: string;
+}): ReactElement;
+
+/** A question or a form over the page: one card in the middle, on a phone and a computer. Its buttons go in `DialogActions`. */
+export function Dialog(props: {
+  title: string;
+  children: ReactNode;
+  onClose: () => void;
+  /** The card's name for a screen reader, when it is not the title. */
+  accessibleName?: string;
+  /** The id of the words read out after the name, for a dialog that is a question. */
+  describedBy?: string;
+  /** An × beside the title, for a dialog whose only button is its own action. */
+  closable?: boolean;
+  /** Off for one that must be answered with its own buttons. */
+  dismissable?: boolean;
+  /** About something that cannot be undone. */
+  alert?: boolean;
+  width?: number;
+  titleTestID?: string;
+  testID?: string;
+}): ReactElement;
+/** A dialog's buttons, quiet then primary. It sizes them for a pointer or a thumb. */
+export function DialogActions(props: {
+  children: ReactNode;
+  /** On a phone, one above the other: for labels too long to share a row. */
+  stacked?: boolean;
+}): ReactElement;
+/** A notice on the page, with one action at most. The box never changes colour: a status is said by its title. */
+export function Banner(props: {
+  /** The title is a status, drawn as `StatusWords`. */
+  status?: "ok" | "waiting" | "blocked" | "done";
+  /** Leads the title where it is not a status. */
+  icon?: (props: { size: number; color: string }) => ReactNode;
+  title?: string;
+  children?: ReactNode;
+  /** A `TextLink`, or a quiet `Button` at `sm`. */
+  action?: ReactNode;
+  /** A phone's measure: the action goes under the words. */
+  compact?: boolean;
+  role?: "note" | "status" | "alert";
+  testID?: string;
+  titleTestID?: string;
+  style?: StyleProp<ViewStyle>;
+}): ReactElement;
+
+// ---- Settings ----
+// The host draws the settings page and its title. An app draws the groups on it.
+
+/** A bold name over rows, with a line between each two. */
+export function SettingsGroup(props: { title?: string; aside?: string; children: ReactNode; testID?: string }): ReactElement;
+/** One setting: its name, its value in a line, and one control. What must be read before a choice goes in a `RowDetail`. */
+export function SettingsRow(props: {
+  title: string;
+  /** The setting as it stands ("3 people"), never a sentence about it. */
+  value?: string | null;
+  icon?: "bell" | "bug" | "device" | "folder";
+  /** Another company's mark, in place of the icon. */
+  logo?: "google";
+  /** A `RowButton`, a `Switch` or a `PickMenu`. */
+  control?: ReactNode;
+  /** For a value that must be read whole. */
+  wrap?: boolean;
+  testID?: string;
+  valueTestID?: string;
+}): ReactElement;
+/** A row's button, at the one width that lines a column of them up. */
+export function RowButton(props: {
+  label: string;
+  onPress: () => void;
+  accessibilityLabel?: string;
+  expanded?: boolean;
+  disabled?: boolean;
+  testID?: string;
+}): ReactElement;
+/** What a row opens under itself. */
+export function RowDetail(props: { children: ReactNode; testID?: string }): ReactElement;
+/** Words to read before a choice, in a `RowDetail`. */
+export function RowNote(props: { children: ReactNode; testID?: string }): ReactElement;
+/** Why something did not work, under its row. */
+export function RowProblem(props: { children: ReactNode; testID?: string }): ReactElement;
+/** One of a few, picked from a menu under the button. */
+export function PickMenu<Key extends string>(props: {
+  label: string;
+  options: readonly { key: Key; label: string }[];
+  selected?: Key | null;
+  onPick: (key: Key) => void;
+  accessibilityLabel: string;
+  disabled?: boolean;
+  testID: string;
 }): ReactElement;
 
 // ---- Lists and tables ----
@@ -243,6 +434,8 @@ export function ListRow(props: {
   testID?: string;
 }): ReactElement;
 export function ListGroup(props: { title?: string; aside?: ReactNode; children: ReactNode; testID?: string }): ReactElement;
+/** A group's name over a list or a table that `ListGroup` does not draw. */
+export function GroupHeading(props: { children: ReactNode; aside?: ReactNode; testID?: string }): ReactElement;
 export function RowFact(props: { children: ReactNode; wrap?: boolean; testID?: string }): ReactElement;
 
 export interface Column {
@@ -267,6 +460,19 @@ export function TableHead(props: {
   plain?: boolean;
   testID?: string;
   sortTestID?: string;
+}): ReactElement;
+/** A table's row: a cell for each column, words or something drawn. Given `onPress`, the whole row is one button. */
+export function TableRow(props: {
+  columns: readonly Column[];
+  cells: readonly ReactNode[];
+  last?: boolean;
+  onPress?: () => void;
+  /** The row's name for a screen reader. */
+  label?: string;
+  /** A row that opens in place: whether it is open. */
+  expanded?: boolean;
+  inset?: number;
+  testID?: string;
 }): ReactElement;
 export function nextSort(sorted: Sorted | null, key: string, first?: Sorted["dir"]): Sorted;
 export function columnBox(column: Column | undefined): ViewStyle;

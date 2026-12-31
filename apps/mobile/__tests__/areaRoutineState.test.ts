@@ -1,5 +1,5 @@
 /**
- * THE AREA PANEL ASKS HOW ROUTINES RAN AT `POST /@slug/files/area-routines` (`areas/useAreaRoutineState.ts`).
+ * THE AREA PANEL ASKS HOW ROUTINES RAN AT `POST /@slug/files/area-routines` (`folderPage/useAreaRoutineState.ts`).
  *
  * The console's own grant, the session's own workspace named in the body, as the data sync asks
  * (`data/dataSync.ts`). Anything but a served answer is no state: the rows are drawn without run lines.
@@ -10,7 +10,7 @@ import { describe, expect, jest, test } from "@jest/globals";
 jest.mock("../features/agent/useConsoleGrant", () => ({ useConsoleGrant: () => async () => ({ accessToken: "t" }) }));
 jest.mock("convex/react", () => ({ useQuery: () => undefined, useMutation: () => async () => null, useAction: () => async () => null, useConvex: () => ({}) }));
 
-import { areaRoutinesUrl, askAreaRoutines, runAreaRoutine } from "../features/console/files/folderPage/areas/useAreaRoutineState";
+import { areaRoutinesUrl, askAreaRoutines, runAreaRoutine } from "../features/console/files/folderPage/useAreaRoutineState";
 
 const URL_ = "https://gateway.example/@acme/files/area-routines";
 

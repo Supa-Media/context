@@ -312,6 +312,8 @@ export interface RememberedContext {
   meetingsFolder?: string;
   structureTemplate?: string;
   pinned?: boolean;
+  /** Kept on a Mac. Remembered, or it would open offline as a cloud workspace somebody could type into. */
+  hosting?: "local";
 }
 
 /**
@@ -398,6 +400,7 @@ function validContext(value: unknown): RememberedContext | null {
   for (const field of ["meetingsFolder", "structureTemplate"]) {
     if (row[field] !== undefined && typeof row[field] !== "string") return null;
   }
+  if (row.hosting !== undefined && row.hosting !== "local") return null;
   if (row.pinned !== undefined && typeof row.pinned !== "boolean") return null;
   return {
     workspaceId: row.workspaceId as string,
@@ -410,6 +413,7 @@ function validContext(value: unknown): RememberedContext | null {
       ? { structureTemplate: row.structureTemplate }
       : {}),
     ...(typeof row.pinned === "boolean" ? { pinned: row.pinned } : {}),
+    ...(row.hosting === "local" ? { hosting: "local" as const } : {}),
   };
 }
 

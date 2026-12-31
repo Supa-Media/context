@@ -6,7 +6,8 @@
  * - An area taken off the chart keeps its folder and every note in it: its `about.md` says `area: false`, so putting it
  *   back is one line. A renamed or moved area is its folder, renamed or moved.
  */
-import { AREA_KEY, metricLine } from "../files/folderPage/areas/seat";
+import { AREA_KEY } from "../files/folderPage/areaSeat";
+import { metricLine } from "../files/data/metricLines";
 import { ABOUT_NOTE } from "../files/paths";
 import { setNoteProperty } from "../../../../mcp/src/lists.js";
 import { metricSaid, type OrgArea, type OrgMetric, type OrgModel, type OrgSeat } from "./model";

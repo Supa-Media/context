@@ -16,7 +16,7 @@
  *
  * An owner's row that isn't open to the team stays private to owners in a folder that is; `kept` marks a copy of one, so
  * the owner can be told. `refused` marks what will be
- * refused (`moveOutcome` in `landing.js`, `copyAccess.ts`), so nobody is asked to confirm it: such a row there by
+ * refused (`moveOutcome` in `landing.js`, `copyPlan.js`), so nobody is asked to confirm it: such a row there by
  * anybody else, and anything out of a group chat's folder (`chat`). `viewersRefused`: only to somebody who may just
  * view it where it is.
  *

@@ -68,7 +68,7 @@ jest.mock("expo-router", () => ({
 const { SwitcherMenu } =
   require("../features/console/SwitcherMenu") as typeof import("../features/console/SwitcherMenu");
 const { FloatingRecordingPill } =
-  require("../features/meetings/components/RecordingPill") as typeof import("../features/meetings/components/RecordingPill");
+  require("../features/meetings/host/RecordingPill") as typeof import("../features/meetings/host/RecordingPill");
 const { MEETINGS_ROUTE } =
   require("../features/meetings/route") as typeof import("../features/meetings/route");
 const { MeetingsListScreen } =

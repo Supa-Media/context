@@ -4,7 +4,7 @@ import { Circle, Line, Path, Svg, Text as SvgText } from "react-native-svg";
 import { Text } from "../../../design/components/Text";
 import { useColors, useThemedStyles, type Colors, type Shadows } from "../../../design/theme";
 import { fonts, pointerType, radii, space } from "../../../design/tokens";
-import { hitStrips } from "../../files/folderPage/areas/PanelTrend";
+import { hitStrips } from "../../files/data/trendPoints";
 import type { OrgMetric } from "../model";
 import { barOf, type Reading } from "../readingWords";
 import { datesShown, historyOf, shortDate } from "./historyScale";

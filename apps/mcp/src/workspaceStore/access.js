@@ -77,6 +77,8 @@ export const ACCESS_OPS = Object.freeze({
   MEMBERS_REMOVE: "ws.members.remove",
   MEMBERS_LIST: "ws.members.list",
   MEMBER_GET: "ws.members.get",
+  /** `{userIds}` → `{people: [{userId, role, names?, unsure?}]}`: what the rows give each member (`bindingRows.js`). */
+  MEMBERS_NAMES: "ws.members.names",
   /** `{rows: InviteRow[]}` / `{ids, at}` / `{}` → `{rows}`. */
   INVITES_PUT: "ws.invites.put",
   INVITES_REMOVE: "ws.invites.remove",
@@ -233,7 +235,7 @@ const refuse = (message) => {
 /** The most row names one reach row holds: one person named on this many notes in one workspace is far past any real one. */
 export const MAX_ROW_NAMES = 1000;
 /** A row grant's name as the control plane sends it, without its `@` (`privacy/rowAccess.js` `ROW_NAME_PATTERN`). */
-const ROW_NAME = /^#[a-z0-9-]{8,64}(?:!edit)?$/;
+const ROW_NAME = /^#[a-z0-9_-]{8,64}(?:!edit)?$/;
 /** The most former names one workspace keeps: a username changes twice in a lifetime (`apps/convex/functions/lib/usernameChange.ts`). */
 export const MAX_ALIASES = 8;
 const ALIAS = /^[a-z0-9][a-z0-9-]{0,63}$/;
@@ -252,6 +254,8 @@ const rowNames = (value) => Array.isArray(value) && value.length <= MAX_ROW_NAME
  * The app's own client and every AI connection are given them, as its groups (`personRows.js` `sessionFor`). Left out when there are none.
  * `aliases` are the workspace's former names, still its own (a changed username, `MAX_ALIASES` at most), which a
  * call may address it by (`session.js` `sessionForContext`). Left out when there are none.
+ * `hosting: "local"` says its notes are on its owner's Mac, so a call is answered there (`http/ownMac.js`). Left out for
+ * one in Context Cloud.
  */
 export function checkReachRow(row) {
   if (!row || typeof row !== "object") refuse("not a reach row");
@@ -262,6 +266,7 @@ export function checkReachRow(row) {
   if (!names(row.groups ?? [])) refuse("not a list of names");
   if (!rowNames(row.rowNames ?? [])) refuse("not a list of row names");
   if (!aliasList(row.aliases ?? [])) refuse("not a list of former names");
+  if (row.hosting !== undefined && row.hosting !== "local") refuse("a workspace is on a Mac or says nothing");
   if (row.pinned !== undefined && typeof row.pinned !== "boolean") refuse("pinned is true or false");
   if (!clock(row.at)) refuse("a row needs its writer's clock");
   const held = [...new Set(row.rowNames ?? [])];
@@ -274,6 +279,7 @@ export function checkReachRow(row) {
     groups: [...(row.groups ?? [])],
     ...(held.length > 0 ? { rowNames: held } : {}),
     ...(aliases.length > 0 ? { aliases } : {}),
+    ...(row.hosting === "local" ? { hosting: "local" } : {}),
     pinned: row.pinned === true,
     at: row.at,
   };
@@ -336,8 +342,7 @@ export const sharedKey = (row) => `${row.fromWorkspaceId}:${row.noteId !== undef
  * grant was made) and `machine` (the Context desktop app on the person's computer, as the control plane's
  * `isDesktopShellClient` decided when it copied the row; null when not known) are carried as the control plane gave
  * them. `createdAt` is display only; `machine` marks `clientDesktopShell` on this object's session (`personRows.js`
- * `sessionFor`), which is the only client allowed to host a local workspace (`/device-workspace/audience` and
- * `/device-workspace/socket`).
+ * `sessionFor`), which is the only client allowed to host a local workspace (`/device-workspace/socket`).
  */
 export function checkConnectionRow(row) {
   if (!row || typeof row !== "object") refuse("not a connection");
@@ -386,8 +391,10 @@ export function checkMemberRow(row) {
   if (!id(row.personalWorkspaceId)) refuse("a member names their person object");
   if (!ROLES.includes(row.role)) refuse("not a role");
   if (!names(row.groups ?? [])) refuse("not a list of names");
+  if (row.groupIds !== undefined && !(Array.isArray(row.groupIds) && row.groupIds.length <= 100 && row.groupIds.every(id))) refuse("not a list of group ids");
   if (!clock(row.at)) refuse("a row needs its writer's clock");
-  return { userId: row.userId, personalWorkspaceId: row.personalWorkspaceId, role: row.role, groups: [...(row.groups ?? [])], at: row.at };
+  // `groupIds`: the same groups by id, as a grant names one. A name can pass to another group, an id can't.
+  return { userId: row.userId, personalWorkspaceId: row.personalWorkspaceId, role: row.role, groups: [...(row.groups ?? [])], ...(row.groupIds === undefined ? {} : { groupIds: [...new Set(row.groupIds)].sort() }), at: row.at };
 }
 
 /**

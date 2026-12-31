@@ -8,8 +8,8 @@ and on 2026-10-14, after a day of renames and deletes that disagreed with the
 sidebar: "literally everything including file name and frontmatter should be
 going through the tree, except note content".
 
-So every question about a *name* is asked of the Convex tree, folded through
-pending moves (`lib/nodes/moveOverlay.ts`): listing a folder, whether something
+So every question about a *name* is asked of the tree (the workspace object's since
+2026-12-26): listing a folder, whether something
 already sits at a path (rename, move, new note, new folder, duplicate, archive,
 trash and restore destinations, name twins), whether a path is a file or a
 folder, picking a free name, and a note's front matter. Storage is opened for
@@ -42,19 +42,18 @@ write; by then the editor had moved to the new name and the device's own owed
 renames were still running, so two writers rewrote one heading and the
 collaborative merge kept both ("kkingsngs-6", 2026-10-14).
 
-The heading step is now part of the move (`lib/fileOps/followHeading.ts`,
-asked for with `followHeading` on `moveEntry`), run against the exact version
+The heading step is now part of the move (asked for with `followHeading`), run against the exact version
 the move produced: if anything wrote to the note since, the heading is left
 alone. The console asks for it only when the note on screen holds no typing the
 move must carry. One rule for both sides lives in
 `packages/shared/src/linkedHeading.cjs`.
 
-Where the workspace's object serves the app, the gateway makes the move and the
+The gateway makes the move and the
 heading step (`apps/mcp/src/live/moveFollow.js`, `followHeading` on
 `POST /files/move`, 2026-12-30): the text is read before the move, and written
 after it only if nothing was saved in between. Until then every rename went to
 the control plane for its heading. Once its copy of the tree stopped
-(`files.tree-copy-stopped`) it had never heard of a note made since, so naming
+(2026-12-26) it had never heard of a note made since, so naming
 a new note was refused as "That file does not exist." and it stayed
 `untitled-<date>`. A rename that came from the title has its heading already,
 and does not ask. What is recorded after the move is judged by the rules the
@@ -63,6 +62,5 @@ to read. Sending renames back to the control plane brings that bug
 back; `untitledTitleAdoption.test.ts` ("the object renames it") and
 `apps/mcp/test/fileOpsRename.test.mjs` fail.
 
-Tests: `apps/convex/__tests__/fileOps/followHeading.test.ts` (a later write
-wins), `apps/mobile/__tests__/linkedTitleRename.test.ts` (no second heading
+Tests: `apps/mobile/__tests__/linkedTitleRename.test.ts` (no second heading
 write from the console).

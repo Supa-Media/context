@@ -67,6 +67,8 @@ import {
   setupTest,
 } from "./fixtures.helpers";
 import { nodeAt as treeNodeAt } from "../functions/lib/nodes/paths";
+import { readNoteAs } from "./readNoteAs.helpers";
+import { listFolderAs } from "./listing.helpers";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -241,7 +243,7 @@ async function grantsAt(f: Fixture, path: string): Promise<{ groupId?: string; u
 
 /** The names in a folder listing, for the caller given. */
 async function listing(f: Fixture, who: Id<"users">, path: string): Promise<string[]> {
-  const result = await asUser(f.t, who).action(api.functions.files.listFiles, {
+  const result = await listFolderAs(asUser(f.t, who), {
     workspaceId: f.workspaceId,
     path,
   });
@@ -260,7 +262,7 @@ describe("a folder named to a group is readable by that group", () => {
 
   test("a member of the group can read a note in it", async () => {
     const f = await fixture({ folder: "2-areas", name: "@atlas-leads" });
-    const note = await asUser(f.t, f.insider).action(api.functions.files.readNote, {
+    const note = await readNoteAs(asUser(f.t, f.insider), {
       workspaceId: f.workspaceId,
       path: "2-areas/hr.md",
     });
@@ -306,7 +308,7 @@ describe("a member outside the named set reaches nothing", () => {
   test("the note is not found, not forbidden", async () => {
     const f = await fixture({ folder: "2-areas", name: "@atlas-leads" });
     const refused = await captureError(() =>
-      asUser(f.t, f.outsider).action(api.functions.files.readNote, {
+      readNoteAs(asUser(f.t, f.outsider), {
         workspaceId: f.workspaceId,
         path: "2-areas/hr.md",
       }),
@@ -344,7 +346,7 @@ describe("a member outside the named set reaches nothing", () => {
       path: "2-areas/allowed.md",
       text: "# Allowed\n",
     });
-    const note = await asUser(f.t, f.editorInside).action(api.functions.files.readNote, {
+    const note = await readNoteAs(asUser(f.t, f.editorInside), {
       workspaceId: f.workspaceId,
       path: "2-areas/allowed.md",
     });
@@ -414,7 +416,7 @@ describe("a granted name is intersected with live membership", () => {
     expect(stale.length).toBe(1);
 
     const refused = await captureError(() =>
-      asUser(f.t, f.insider).action(api.functions.files.listFiles, {
+      listFolderAs(asUser(f.t, f.insider), {
         workspaceId: f.workspaceId,
         path: "2-areas",
       }),
@@ -461,8 +463,8 @@ describe("a granted name is intersected with live membership", () => {
     expect(theirs.name).toBe("elsewhere-leads");
 
     /*
-      THE ATTACK, IN ROWS. The writer refuses a group that is not this workspace's (`consoleAccess` resolves every
-      name against the workspace first), so the grant an attacker needs is written past it, straight into the rows
+      THE ATTACK, IN ROWS. The writer refuses a group that is not this workspace's (`setAccessRow` checks
+      every group against the workspace first), so the grant an attacker needs is written past it, straight into the rows
       of the folder, and the snapshot is refreshed so the reader sees exactly what was written. Without the
       workspace check in `grantedNamesFor`, `outsider` reads the folder through the other workspace's group.
     */
@@ -485,7 +487,7 @@ describe("a granted name is intersected with live membership", () => {
 
     expect(await listing(f, f.outsider, "2-areas")).toEqual([]);
     const refused = await captureError(() =>
-      asUser(f.t, f.outsider).action(api.functions.files.readNote, {
+      readNoteAs(asUser(f.t, f.outsider), {
         workspaceId: f.workspaceId,
         path: "2-areas/hr.md",
       }),

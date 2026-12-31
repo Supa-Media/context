@@ -2,7 +2,7 @@ import type { ComponentProps, ComponentType } from "react";
 import { lazyView } from "../../app/lazyView";
 import { workspaceViewsNow } from "../files/workspaceViewsNow";
 
-type MeetingsTabComponent = typeof import("./MeetingsTab").MeetingsTab;
+type MeetingsTabComponent = typeof import("../../meetings/eitherViews").MeetingsTab;
 
 /**
  * The aside's Meetings tab.
@@ -20,4 +20,4 @@ export const MeetingsTab: ComponentType<ComponentProps<MeetingsTabComponent>> =
   process.env.EXPO_PUBLIC_CODE_SPLIT === "1"
     ? lazyView(() => import("../files/workspaceViews").then((m) => m.MeetingsTab), undefined, () => workspaceViewsNow()?.MeetingsTab ?? null)
     : // eslint-disable-next-line @typescript-eslint/no-require-imports
-      require("./MeetingsTab").MeetingsTab;
+      require("../../meetings/eitherViews").MeetingsTab;

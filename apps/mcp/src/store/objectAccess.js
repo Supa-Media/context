@@ -45,11 +45,13 @@ export function objectFirstSetAccess(controlSetAccess, { client = null, home = n
         ...(typeof change.expectedVersion === "number" ? { expectedVersion: change.expectedVersion } : {}),
         ...(typeof change.expectedRow === "string" ? { expectedRow: change.expectedRow } : {}),
         ...(change.saw === "team" ? { saw: "team" } : {}),
+        ...(change.newOnly === true ? { newOnly: true } : {}),
         actor,
       });
     } catch (error) {
       // The error's class only: a message can quote a path, and logs never carry note names.
       log("workspace_object_access_failed", { workspaceId, error: error?.name ?? "Error" });
+      if (change.newOnly === true) throw error;
       return await controlSetAccess(change);
     }
     if (answer?.ok === true && Number.isFinite(answer.version)) return { ok: true, version: answer.version };
@@ -57,6 +59,8 @@ export function objectFirstSetAccess(controlSetAccess, { client = null, home = n
     if (answer?.ok === false && REFUSED.has(answer.code)) {
       return { ok: false, code: answer.code, ...(Number.isFinite(answer.version) ? { version: answer.version } : {}) };
     }
+    // Whether a path is free is the object's alone to say, so this one is never passed on.
+    if (change.newOnly === true) return { ok: false, code: answer?.code ?? "FORBIDDEN" };
     // NOT_READY, NO_ROW, or anything the object did not decide: the control plane, as before.
     log("workspace_object_access_passed", { workspaceId, code: answer?.code ?? null });
     return await controlSetAccess(change);
@@ -94,6 +98,16 @@ export function objectFirstAddGrantees(controlAddGrantees, controlResolveHandles
         grantees.push({ kind: "email", id: email.toLowerCase(), role: entry.role });
       } else {
         handles.push({ handle, role: entry.role });
+      }
+    }
+    // A member's own address names the member, who opens it as themself; anybody else's stays an address, as does one
+    // the control plane did not answer for.
+    if (grantees.length > 0) {
+      const asked = await Promise.resolve(controlResolveHandles([], grantees.map((grantee) => grantee.id))).catch(() => null);
+      const members = new Map((asked?.ok === true && Array.isArray(asked.resolved) ? asked.resolved : []).map((entry) => [entry.handle, entry.grantee]));
+      for (const grantee of grantees) {
+        const member = members.get(grantee.id);
+        if (member?.kind === "user") Object.assign(grantee, { kind: "user", id: member.id });
       }
     }
     const actor = { role, ...(userId ? { userId } : {}), ...(clientId ? { clientId } : {}) };

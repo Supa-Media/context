@@ -24,6 +24,10 @@ import { useTrashRoute } from "./trash/TrashRouteContext";
 import { useMailRoute } from "./mailPage/MailRouteContext";
 import { useOrgRoute } from "./orgPage/OrgRouteContext";
 import { useVaultRoute } from "./vault/route";
+import { useOnThisMac } from "./files/device/useLocalNotes";
+import { placeLine, tellsPlaces } from "./storage/macHost";
+import { PlaceIcon } from "./storage/PlaceIcon";
+import { canHostLocally } from "./storage/useLocalHosting";
 import { selectedContext, type ConsoleData } from "./types";
 import { useWorkspaceIcons } from "./useWorkspaceIcons";
 import { WorkspaceMark } from "./WorkspaceMark";
@@ -106,6 +110,7 @@ export function SwitcherMenu({
   onClaimContext,
   onNewWorkspace,
   onOpenSettings,
+  onOpenHosting,
   onInviteFriends,
   inviteDetail,
   onLeaveContext,
@@ -134,6 +139,8 @@ export function SwitcherMenu({
   onClaimContext?: () => void;
   onNewWorkspace?: () => void;
   onOpenSettings?: () => void;
+  /** Settings, Hosting for the workspace you are in: where it lives, and the way to move it (SUPA-544). */
+  onOpenHosting?: () => void;
   /**
    * Invite friends past the waitlist, from the referrals artboard
    * (2026-09-29). The community's join link was here too until Dev2 took it
@@ -243,6 +250,13 @@ export function SwitcherMenu({
     action. `glyph` stays the one switch, so an icon can come back in one place.
   */
   const glyph = (_name: Parameters<typeof Icon>[0]["name"]): undefined => undefined;
+  // Where each one lives, once one of them lives somewhere else: with all of them in the cloud it is noise.
+  const placesTold = tellsPlaces(data.contexts);
+  const heldHere = useOnThisMac(data.contexts);
+  const onThisMac = (context: (typeof data.contexts)[number]) => (context.id === current?.id ? data.files.onThisMac === true : heldHere(context.id));
+  const place = (context: (typeof data.contexts)[number]) => placeLine(context, onThisMac(context), context.id === current?.id ? data.macHost : undefined);
+  // The phone's foot is where somebody away from the Mac sees which one it is, and whether it is awake.
+  const footLine = current?.hosting === "local" ? place(current) : phoneFoot;
   const workspaces: AccountCardRow[] = [
     /*
       The claim entry takes the **pinned top slot**, which is `railGroup`'s own
@@ -258,16 +272,19 @@ export function SwitcherMenu({
         Said, not just drawn: a dot only sighted people get is the failure
         `ContextStrip`'s own rule names.
       */
-      accessibilityLabel:
-        context.hasNewActivity && context.slug !== current?.slug
-          ? `${atName(context.slug)}, which has changed`
-          : undefined,
+      accessibilityLabel: [
+        atName(context.slug),
+        ...(context.hasNewActivity && context.slug !== current?.slug ? ["which has changed"] : []),
+        ...(placesTold ? [place(context)] : []),
+      ].join(", "),
       /*
         `isOwnWorkspace` rather than `pinned`: `pinned` is the read-only demo
         workspace the control plane appends, and "yours" belongs on the
         personal workspace you own.
       */
       detail: isOwnWorkspace(context) ? "yours" : undefined,
+      // A picture, not a second line: the words made every row twice as tall (Dev2, 2026-12-31).
+      trailing: placesTold ? <PlaceIcon local={context.hosting === "local"} words={place(context)} /> : undefined,
       /*
         Something new in a workspace you are not in: its name is bold, not
         dotted (guide section 4). Where you are is never news.
@@ -325,6 +342,9 @@ export function SwitcherMenu({
       Settings heads the group (Dev2, 2026-10-18): it is the row people come
       to this card for most.
     */
+    ...(onOpenHosting && current?.kind === "shared" && (placesTold || canHostLocally())
+      ? [{ id: "hosting", label: `Where ${atName(current.slug)} lives`, leading: glyph("laptop"), testID: "switcher-hosting" }]
+      : []),
     ...(onOpenSettings
       ? [{ id: "settings", label: "Settings", leading: glyph("gear"), testID: "switcher-settings" }]
       : []),
@@ -454,6 +474,7 @@ export function SwitcherMenu({
     else if (id === "claim") onClaimContext?.();
     else if (id === "new") onNewWorkspace?.();
     else if (id === "settings") onOpenSettings?.();
+    else if (id === "hosting") onOpenHosting?.();
     else if (id === "trash") trash?.openTrash();
     else if (id === "mail") mail?.openMail();
     else if (id === "org") org?.openOrg();
@@ -529,7 +550,7 @@ export function SwitcherMenu({
                 <Text style={styles.phoneName} numberOfLines={1} testID="account-menu-name">
                   {current!.displayName ?? atName(current!.slug)}
                 </Text>
-                {phoneFoot === "" ? null : <Text variant="meta" numberOfLines={1}>{phoneFoot}</Text>}
+                {footLine === "" ? null : <Text variant="meta" numberOfLines={1}>{footLine}</Text>}
               </View>
               <Icon name="chevronDown" size={16} color={colors.muted} />
             </>

@@ -27,7 +27,7 @@ import { useThemedStyles, type Colors } from "../../../design/theme";
 import { edgeOrigin } from "../../../site/edgeAddress";
 import { PLATFORM_ORIGIN } from "../../../site/host";
 import { useOptionalConsoleData } from "../../ConsoleDataContext";
-import { selectedContext } from "../../types";
+import { cloudContext } from "../../cloudId";
 import { Loading } from "../../../design/components/Loading";
 
 /** Where rows are sent: this page's own origin when the router serves it, else the platform's. */
@@ -50,7 +50,7 @@ export function sourceCurl(endpoint: string, key: string, columns: readonly stri
 export function SheetSourcesButton({ path, columns }: { path: string; columns: readonly string[] }): JSX.Element | null {
   const data = useOptionalConsoleData();
   const [open, setOpen] = useState(false);
-  const current = data === null ? null : selectedContext(data);
+  const current = data === null ? null : cloudContext(data);
   if (data === null || data.demo === true || current === null || (current.role !== "owner" && current.role !== "editor")) return null;
   return (
     <>

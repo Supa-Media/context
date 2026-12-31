@@ -27,7 +27,8 @@ export function opensToSomebodyNew(was, there, rows) {
  *    (`opening.js`; Seyi, 2026-12-24).
  *  - `"narrow"`: it goes from a narrower place into a folder open to the whole team, and stays private to owners.
  *  - `"MOVE_NOT_ALLOWED"`: the same, moved by somebody who isn't an owner, who would lose it.
- *  - `"MOVE_VIEW_ONLY"`: it would open to somebody new, and its mover may only view the folder it is in.
+ *  - `"MOVE_VIEW_ONLY"`: its mover may only view the folder it is in, and it would open to somebody new, or go where
+ *    the mover may edit: a move is no way round being held to view.
  *
  * `names` are the access names the mover holds: the `!edit` one beside a row's token says they may edit there
  * (`editNameFor`).
@@ -36,5 +37,5 @@ export function moveOutcome(was, there, rows, { owner, names }) {
   if (was === "team" || was === there) return null;
   if (there === "team") return owner ? "narrow" : "MOVE_NOT_ALLOWED";
   if (owner || names.has(`${was}!edit`)) return null;
-  return opensToSomebodyNew(was, there, rows) ? "MOVE_VIEW_ONLY" : null;
+  return names.has(`${there}!edit`) || opensToSomebodyNew(was, there, rows) ? "MOVE_VIEW_ONLY" : null;
 }

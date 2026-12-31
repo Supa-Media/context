@@ -17,7 +17,7 @@ function checkAnswerOf(answer) {
   const forPeople = Array.isArray(answer.forPeople) && answer.forPeople.length > 0 ? { forPeople: answer.forPeople } : {};
   // What it asked that closes for want of a reply (`workspaceStore/asks/unanswered.js`).
   const unanswered = Array.isArray(answer.unanswered?.asks) ? { unanswered: answer.unanswered } : {};
-  // The unfinished projects it owns or builds (`projects/object/ownedProjects.js`).
+  // The unfinished projects it owns or builds (`packages/projects/rules/ownedProjects.js`).
   const projects = Array.isArray(answer.projects) && answer.projects.length > 0 ? { projects: answer.projects } : {};
   // Asks about finished projects that this check-in closes (`workspaceStore/asks/finishedAsks.js`).
   const finished = Array.isArray(answer.finished) && answer.finished.length > 0 ? { finished: answer.finished } : {};
@@ -128,6 +128,17 @@ export function objectFirstBots(options) {
       try {
         const answer = await client.lifecycle.unknown({ ...judged });
         return answer?.served === true && Array.isArray(answer.unknown) ? answer.unknown : null;
+      } catch (error) {
+        log("workspace_object_bots_failed", { workspaceId, error: error?.name ?? "Error" });
+        return null;
+      }
+    },
+    /** The CSV files apps declared with rows left out, in files this reader may open: `[{path, state, bad}]`, or null where unserved. */
+    async sheetsFlagged() {
+      if (typeof client.form?.flagged !== "function") return null;
+      try {
+        const answer = await client.form.flagged({ ...judged });
+        return answer?.served === true && Array.isArray(answer.files) ? answer.files : null;
       } catch (error) {
         log("workspace_object_bots_failed", { workspaceId, error: error?.name ?? "Error" });
         return null;

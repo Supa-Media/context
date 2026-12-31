@@ -27,8 +27,9 @@
  * The sweep walks the note keys (`notes/`) in order, marking any key whose stored etag differs from the index's (or which the
  * index lacks, or which no longer exists): this is the backfill on a new or rebuilt index (up to `BACKFILL_KEYS` per list
  * read), and afterwards the scheduled reconciliation that catches a write no mark saw (`SWEEP_KEYS` per read). It marks
- * no more than the drain after it can apply (`DRAIN_KEYS` less what is already waiting), stopping at the last key it
- * marked, so a list read ends with nothing dirty unless an apply failed or writes outran it. Before this bound the sweep
+ * no more than the drain after it can apply (`DRAIN_KEYS` less what is already waiting; a key waiting already is not
+ * counted twice), stopping at the last key it marked, so a list read ends with nothing dirty unless an apply failed or
+ * writes outran it. Before this bound the sweep
  * marked a full page while the drain applied a page, so a key a write had marked was carried over on every read and the
  * first build never answered in a workspace larger than a few pages (@seyi, @kingdomcity-nyc, 2026-12-23).
  *
@@ -38,6 +39,7 @@
 
 import { INDEX_ROWS } from "../../../../packages/sdk/workspaceIndex.js";
 import { noteMatches } from "./noteMatches.js";
+import { GONE, UNTOLD, VALUES_AT, noteValues } from "./noteValues.js";
 import { ReadLimit } from "./readLimit.js";
 import { propsOf } from "../tree/props.js";
 import { isWorkspaceObjectKey } from "./api.js";
@@ -145,12 +147,14 @@ function declared(apps) {
  *   `unread` (`moveLinks.js`) keeps the notes looked at while no live row named them, whose facts are not read here.
  *   `objects` is the object's key store (`texStore/objects.js`); `read` is `facts.js`'s own: it reads a live note's text again and keeps its facts, which the index then copies.
  */
-export function noteIndex({ sql, objects, read, filters = [], unread = null, apps = [], work, now = Date.now }) {
+export function noteIndex({ sql, objects, read, filters = [], values = [], unread = null, apps = [], work, now = Date.now }) {
   const postings = noteMatches(sql, filters);
+  // The notes holding each value of a column an app offers as a filter.
+  const held = noteValues(sql, values);
   // The warm ID-only path keeps its existing allowance. Additional
   // selectors divide that allowance across the possible posting updates.
-  const drainKeys = Math.floor(DRAIN_KEYS / (1 + filters.length));
-  const columnTypes = declared(apps);
+  const drainKeys = Math.floor(DRAIN_KEYS / (1 + filters.length + values.length));
+  const columnTypes = [...declared(apps), ...(values.length ? [[VALUES_AT, "TEXT"]] : [])];
   const names = columnTypes.map(([name]) => name);
   const idReader = apps.find((app) => app.idOf)?.idOf ?? null;
   const readId = idReader ?? (() => null);
@@ -158,9 +162,12 @@ export function noteIndex({ sql, objects, read, filters = [], unread = null, app
   const KEEP = `INSERT INTO ws_project_index (${[...OWN_COLUMNS, ...names].join(", ")}) VALUES (${[...OWN_COLUMNS, ...names].map(() => "?").join(", ")})
     ON CONFLICT(key) DO UPDATE SET ${["id", "etag", ...names].map((name) => `${name} = excluded.${name}`).join(", ")}`;
   let ready = false;
+  // The first use may be a save that is taken back, and the tables with it. A question looks again, once.
+  let confirmed = !values.length;
   function schema() {
     if (ready) return;
     for (const statement of SCHEMA) sql.exec(statement);
+    held.schema();
     if (postings) postings.schema();
     else if (hasTable(sql, "ws_note_build")) {
       // The last property selector was removed. Reinstalling it must
@@ -176,12 +183,27 @@ export function noteIndex({ sql, objects, read, filters = [], unread = null, app
     // Rows written while no app reads ids hold none, at etags that look current. Once one is back, all are read again.
     if (idReader === null) {
       if (state("ids") !== "none") setState("ids", "none");
-    } else if (state("ids") === "none") clear();
+    } else if (state("ids") === "none") {
+      clear();
+      setState("asks", "none");
+    }
     ready = true;
   }
 
   const state = (k) => all(sql.exec("SELECT v FROM ws_project_index_state WHERE k = ?", k))[0]?.v ?? null;
   const setState = (k, v) => sql.exec("INSERT INTO ws_project_index_state (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v", k, String(v));
+
+  // In a build with no app here. Marked as the object wakes, since a bot's queue may lose an app's rows with no note saved.
+  if (idReader === null && hasTable(sql, "ws_project_index_state")) {
+    for (const k of ["ids", "asks"]) if (state(k) !== "none") setState(k, "none");
+  }
+  /** Whether a build without the app ran since this was last asked: what it kept in others' lists may be gone. True once. */
+  function returned() {
+    schema();
+    if (state("asks") !== "none") return false;
+    sql.exec("DELETE FROM ws_project_index_state WHERE k = 'asks'");
+    return true;
+  }
 
   /** A key whose text changed (or went): read again at the next list read. Never throws into a write. */
   function noted(key) {
@@ -235,6 +257,7 @@ export function noteIndex({ sql, objects, read, filters = [], unread = null, app
     const object = indexed(key) ? all(sql.exec("SELECT etag FROM objects WHERE key = ?", key))[0] : undefined;
     if (object === undefined) {
       postings?.update(key, null);
+      held.update(key, GONE);
       sql.exec("DELETE FROM ws_project_index WHERE key = ?", key);
       unread?.drop(key);
       return false;
@@ -242,7 +265,9 @@ export function noteIndex({ sql, objects, read, filters = [], unread = null, app
     const note = liveNote(key);
     let id = null;
     let json = null;
-    const columns = {};
+    // Facts that didn't fit or couldn't be read, and not those of a note that holds none.
+    let untold = true;
+    const columns = { [VALUES_AT]: held.stamp(object.etag) };
     let readText = false;
     if (note !== null) {
       // A live note: its facts, read again as every facts ask reads them when they are behind, and the id copied from them.
@@ -253,7 +278,7 @@ export function noteIndex({ sql, objects, read, filters = [], unread = null, app
         readText = true;
         facts = all(sql.exec("SELECT etag, props, whole FROM ws_facts WHERE key = ?", key))[0];
       }
-      if (current(facts) && Number(facts.whole) === 1) json = facts.props;
+      if (current(facts) && Number(facts.whole) === 1) [json, untold] = [facts.props, false];
       id = idOf(json);
       if (current(facts)) {
         // An app's columns may open the text once more: not counted, since only its own notes' are.
@@ -264,10 +289,23 @@ export function noteIndex({ sql, objects, read, filters = [], unread = null, app
       // Not listed now (trashed, or not a note row yet): kept, so a restore that writes no text finds its id.
       const props = propsOf(textOf(key));
       json = props === null ? null : JSON.stringify(props);
-      if (json !== null && json.length > PROPS_BYTES) json = null;
+      untold = json !== null && json.length > PROPS_BYTES;
+      if (untold) json = null;
       id = idOf(json);
     }
     postings?.update(key, json);
+    // Kept by value even where its facts didn't fit: a note nothing is known of is looked at by every question.
+    if (untold && values.length) {
+      readText = true;
+      let known = UNTOLD;
+      try {
+        const props = propsOf(textOf(key));
+        known = props === null ? null : JSON.stringify({ properties: props.properties });
+      } catch (error) {
+        if (error instanceof ReadLimit) throw error;
+      }
+      held.update(key, known);
+    } else held.update(key, untold ? UNTOLD : json);
     sql.exec(KEEP, key, id, object.etag, ...names.map((name) => columns[name] ?? null));
     if (note === null) unread?.add(key);
     else unread?.drop(key);
@@ -297,8 +335,9 @@ export function noteIndex({ sql, objects, read, filters = [], unread = null, app
 
   /**
    * One page of the sweep: up to `keys` object keys after `after`, and the index rows between, the ones that differ
-   * marked in key order until `budget` are. `{cursor, marked}`: `cursor` is the last key looked at (every key up to it
-   * compared), or null when the page reached the end of the keys.
+   * marked in key order until `budget` more are waiting than before.
+   * `{cursor, marked}`: `cursor` is the last key looked at (every key up to it compared), or null when the page reached
+   * the end of the keys; `marked` counts those that were not waiting already.
    */
   function sweepPage(after, keys, budget) {
     const from = after < FROM ? FROM : after;
@@ -324,15 +363,19 @@ export function noteIndex({ sql, objects, read, filters = [], unread = null, app
     }
     // Index rows of keys no longer stored.
     for (const key of kept.keys()) if (indexed(key)) differ.push(key);
-    if (differ.length > budget) {
-      differ.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
-      const marked = differ.slice(0, budget);
-      for (const key of marked) noted(key);
+    differ.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+    // A key a write had marked already is among those the drain was counted for, so it takes none of the budget.
+    const already = differ.length === 0 ? new Set() : new Set(all(sql.exec(
+      "SELECT key FROM ws_project_dirty WHERE key > ? AND key <= ? ORDER BY key LIMIT ?", after, differ.at(-1), keys,
+    )).map((row) => row.key));
+    let marked = 0;
+    for (const [at, key] of differ.entries()) {
       // Every key up to the last one marked is compared; the rest of the page is looked at again next read.
-      return { cursor: budget === 0 ? after : marked[marked.length - 1], marked: marked.length };
+      if (!already.has(key) && marked === budget) return { cursor: at === 0 ? after : differ[at - 1], marked };
+      noted(key);
+      if (!already.has(key)) marked += 1;
     }
-    for (const key of differ) noted(key);
-    return { cursor: last, marked: differ.length };
+    return { cursor: last, marked };
   }
 
   /**
@@ -399,7 +442,9 @@ export function noteIndex({ sql, objects, read, filters = [], unread = null, app
 
   /** Whether the index holds every note as it is now, once this call's share of the sweep (`keys`) and the marks are applied. */
   function settled(keys) {
+    if (!confirmed) ready = false;
     schema();
+    confirmed = true;
     dropOutside();
     // No more marked than this read's drain can apply, so what a write marked is not carried over read after read.
     const share = state("ready") === "1" ? keys : BACKFILL_KEYS;
@@ -437,6 +482,9 @@ export function noteIndex({ sql, objects, read, filters = [], unread = null, app
     postings.build(apply);
     return liveRows(all(sql.exec(MATCHED, selector)), true);
   }
+
+  /** Where the notes that may hold this value are, those of `folder` among them, or every one for null, `[{path, noteId}]`, or null when the index can't say for certain. */
+  const valued = (folder, field, value) => (values.length > 0 && settled(0) ? held.find(folder, field, value, apply) : null);
 
   function liveRows(rows, withKeys) {
     const found = [];
@@ -476,7 +524,8 @@ export function noteIndex({ sql, objects, read, filters = [], unread = null, app
     sql.exec("DELETE FROM ws_project_dirty");
     sql.exec("DELETE FROM ws_project_index_state");
     if (postings) sql.exec("UPDATE ws_note_build SET cursor = NULL WHERE id = 1");
+    held.forget();
   }
 
-  return { noted, notedAt, holders, heldIds, selected, settled, liveNote, apply, health, count, counted, forget };
+  return { noted, notedAt, holders, heldIds, selected, valued, settled, liveNote, apply, health, count, counted, forget, returned };
 }

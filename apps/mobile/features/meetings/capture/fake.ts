@@ -46,7 +46,7 @@ export interface FakeRecorder extends MeetingRecorder {
    *
    * The real recorders' `stop()` is the slowest call in this feature and is
    * slow on purpose: it drains the last chunk so the end of the meeting reaches
-   * the note (`capture/audio.ts`, "a spinner rather than a microphone"). That
+   * the note. That
    * wait is a *state a person is looking at* — `MeetingsSnapshot.ending`, and
    * the screens that draw it — and a fake whose `stop()` resolves on the next
    * tick makes that state unobservable, so a test against it would pass whether
@@ -177,7 +177,7 @@ export function fakeRecorder(
       calls.push("stop");
       /*
         Awaited *before* the state moves, which is the order the real recorders
-        use: `audio.ts` releases the device and then waits on `drainSends()`, so
+        use: the device is released and then the last words are waited for, so
         for the whole of that wait the meeting has not ended yet. A fake that
         moved first would let a test pass against a controller that published
         `ending` after the drain, which is the version that shows nothing.

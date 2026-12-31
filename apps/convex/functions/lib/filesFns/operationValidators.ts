@@ -23,7 +23,6 @@ import {
   emojiStoredValidator,
   listingValidator,
   manifestValidator,
-  treeChangesValidator,
   folderNotesValidator,
   chaosScoreValidator,
   movedValidator,
@@ -34,11 +33,9 @@ import {
   vaultImportResultValidator,
   visibilityResultValidator,
   activityRecordedValidator,
-  visibilityValidator,
   writtenValidator,
 } from "./validators";
 import {
-  contextAppKeptValidator,
   contextPluginsValidator,
   pluginBundleValidator,
   pluginInventoryValidator,
@@ -55,7 +52,6 @@ import {
 import {
   indexMaintainedValidator,
   indexProjectedValidator,
-  notePathsValidator,
   workspaceGraphValidator,
   visiblePathsValidator,
 } from "./searchValidators";
@@ -73,17 +69,6 @@ export const operationResultValidator = v.union(
   v.object({ kind: v.literal("indexPruned"), deleted: v.number(), checked: v.boolean() }),
   v.object({ kind: v.literal("trashedText"), path: v.string(), text: v.string(), encrypted: v.boolean() }),
   v.object({ kind: v.literal("linksRepaired"), notes: v.number(), links: v.number(), capped: v.boolean(), failed: v.array(v.string()), waiting: v.optional(v.number()), behind: v.optional(v.literal(true)) }),
-  v.object({
-    kind: v.literal("oldCopiesHidden"),
-    cursor: v.union(v.string(), v.null()),
-    days: v.number(),
-    contacts: v.number(),
-    files: v.number(),
-    firstDay: v.optional(v.string()),
-    lastDay: v.optional(v.string()),
-    stopped: v.optional(v.string()),
-    looked: v.optional(v.object({ rows: v.number(), unread: v.number(), theirs: v.number() })),
-  }),
   v.object({ kind: v.literal("messagesErased"), deleted: v.number(), next: v.union(v.null(), v.string()) }),
   v.object({ kind: v.literal("messagesReads"), reads: v.array(v.object({ at: v.number(), who: v.string(), how: v.string() })) }),
   v.object({
@@ -100,24 +85,6 @@ export const operationResultValidator = v.union(
       ),
     ),
   }),
-  v.object({
-    kind: v.literal("moveQueued"),
-    queued: v.boolean(),
-    count: v.optional(v.number()),
-    rowed: v.optional(v.boolean()),
-    historyCarried: v.optional(v.boolean()),
-    moved: v.optional(v.array(v.object({ from: v.string(), to: v.string() }))),
-    error: v.optional(v.string()),
-    message: v.optional(v.string()),
-  }),
-  v.object({
-    kind: v.literal("moveBatch"),
-    ok: v.boolean(),
-    moves: v.optional(v.array(v.object({ from: v.string(), to: v.string() }))),
-    error: v.optional(v.string()),
-    message: v.optional(v.string()),
-  }),
-  treeChangesValidator,
   folderNotesValidator,
   chaosScoreValidator,
   v.object({
@@ -157,7 +124,6 @@ export const operationResultValidator = v.union(
   emojiRemovedValidator,
   pluginInventoryValidator,
   pluginManagedInstallsValidator,
-  contextAppKeptValidator,
   contextPluginsValidator,
   pluginSettingsValidator,
   pluginManagedValidator,
@@ -165,7 +131,6 @@ export const operationResultValidator = v.union(
   formNotifyReadValidator,
   vaultImportResultValidator,
   vaultClearResultValidator,
-  notePathsValidator,
   workspaceGraphValidator,
   visiblePathsValidator,
   indexMaintainedValidator,
@@ -219,12 +184,6 @@ export const operationValidator = v.union(
     releaseId: v.string(),
     pageIds: v.optional(v.array(v.string())),
   }),
-  /**
-   * Every note path this scope may see, for the editor's link resolution.
-   * See `notePathIndex` in `lib/fileOps.ts` and "L1" in
-   * `docs/decisions/app-and-console.md`.
-   */
-  v.object({ kind: v.literal("notePaths"), withSheets: v.optional(v.boolean()) }),
   /** The console map's notes and links. See `workspaceGraph` in `lib/fileOps/graph.ts`. */
   v.object({ kind: v.literal("workspaceGraph"), compact: v.optional(v.boolean()) }),
   /** The subset of these this scope may see now. See `lib/fileOps/visiblePaths.ts`. */
@@ -268,11 +227,6 @@ export const operationValidator = v.union(
   v.object({ kind: v.literal("pruneIndex"), passes: v.optional(v.number()) }),
   /** The Convex tree's facts fill (`lib/nodes/run.ts`); scheduled only. */
   v.object({ kind: v.literal("nodesFactFill"), passes: v.optional(v.number()) }),
-  v.object({ kind: v.literal("nodesMoveStart"), from: v.string(), to: v.string(), expectedEtag: v.optional(v.string()) }),
-  v.object({
-    kind: v.literal("nodesMoveBatch"),
-    moves: v.array(v.object({ from: v.string(), to: v.string(), expectedEtag: v.optional(v.string()) })),
-  }),
   v.object({ kind: v.literal("nodesSmallData") }),
   /** A folder List's notes from the Convex tree's facts (`folderNotes.ts`). */
   v.object({ kind: v.literal("folderNotes"), folder: v.string(), subfolders: v.boolean(), cursor: v.optional(v.string()) }),
@@ -355,8 +309,6 @@ export const operationValidator = v.union(
     pluginId: v.string(),
     enabled: v.boolean(),
   }),
-  // Records "on" for an app a workspace already uses (`apps/mcp/src/apps/keepOn.js`). Sent by `scripts/keep-app-on.mjs` only.
-  v.object({ kind: v.literal("contextAppKeep"), appId: v.string(), dryRun: v.boolean() }),
   v.object({
     kind: v.literal("pluginManagedInstall"),
     pluginId: v.string(),
@@ -398,20 +350,6 @@ export const operationValidator = v.union(
     expectedEtag: v.union(v.string(), v.null()),
   }),
   /*
-    `expectedEtag` on these three is the version a queued rename, move or
-    delete was asked about — see `movePath`. Optional, and absent is the online
-    press it always was.
-  */
-  v.object({
-    kind: v.literal("move"),
-    from: v.string(),
-    to: v.string(),
-    expectedEtag: v.optional(v.string()),
-    /** Rewrite a single note's first heading to its new name, inside the move (`followHeading.ts`). */
-    followHeading: v.optional(v.boolean()),
-  }),
-  v.object({ kind: v.literal("copy"), from: v.string(), to: v.string(), intoShared: v.optional(v.boolean()), workspaceSlug: v.optional(v.string()) }),
-  /*
     THE THREE HALVES OF A MOVE INTO ANOTHER CONTEXT.
 
     Three operations rather than one because they run against three different
@@ -451,15 +389,8 @@ export const operationValidator = v.union(
     from: v.string(),
     survivors: v.array(v.string()),
   }),
-  v.object({ kind: v.literal("duplicate"), path: v.string(), intoShared: v.optional(v.boolean()), workspaceSlug: v.optional(v.string()) }),
-  v.object({ kind: v.literal("archive"), path: v.string(), expectedEtag: v.optional(v.string()) }),
-  v.object({ kind: v.literal("archiveTidy") }),
-  v.object({ kind: v.literal("trash"), path: v.string(), expectedEtag: v.optional(v.string()) }),
-  v.object({ kind: v.literal("restoreTrash"), from: v.string(), to: v.string() }),
   /** Sent only by `trashedNotes.readTrashedNote`, with the key the audit trail named. */
   v.object({ kind: v.literal("readTrashed"), path: v.string(), trash: v.string(), key: v.optional(v.string()) }),
-  /** Sent only by `oldCopies.hideWorkspace`. */
-  v.object({ kind: v.literal("hideOldCopies"), cursor: v.optional(v.string()) }),
   /** Sent only by `oldCopies.readForExport`, for an owner. */
   v.object({ kind: v.literal("readOldCopies"), paths: v.array(v.string()) }),
   /** Sent only by `messagesExport.readLogForExport`, for an owner. */
@@ -478,11 +409,6 @@ export const operationValidator = v.union(
     movedOn: v.optional(v.array(v.string())),
     queuedAt: v.optional(v.number()),
     expire: v.optional(v.literal(true)),
-  }),
-  v.object({
-    kind: v.literal("delete"),
-    path: v.string(),
-    confirmation: v.string(),
   }),
   v.object({
     kind: v.literal("visibilityLine"),

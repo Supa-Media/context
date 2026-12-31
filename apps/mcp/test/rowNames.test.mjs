@@ -211,7 +211,7 @@ test("an emptied list with one person added is read by that person, by path and 
     };
     await reads(at, "ada", names(PLAN), true);
     assert.equal(await byId("ada"), true);
-    if (visibility === "private") await call("ws.write.noteVisibility", { visibility: "private" });
+    if (visibility === "private") await call("ws.write.sharing", { kind: "file", visibility: "private" });
     await call("ws.write.access", { grantees: [] });
     await reads(at, "ada", names(PLAN), false);
     await call("ws.write.access", { grantees: [user("ben")], mode: "add" });

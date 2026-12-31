@@ -74,19 +74,21 @@ const mockConvex = { query: async () => undefined, mutation: async () => null };
 const mockAction = async () => {
   throw new Error("not used in this test");
 };
+/** An owner can use the controls once the access check has answered an empty list: answered in the same turn, so it has. */
+const mockShareListNow = (args: { path?: string }) => {
+  const entries = Object.values(mockData().files?.listings ?? {}).flatMap(list => list?.entries ?? []);
+  const entry = entries.find(item => item.path === args.path);
+  const list = { version: 1, kind: entry?.kind ?? "file", base: null, tier: entry?.visibility ?? "team", from: null, domains: [], grantees: [] };
+  return { then: (land: (answer: unknown) => void) => (land({ list }), Promise.resolve()) };
+};
 jest.mock("convex/react", () => ({
   useQueries: () => ({}),
-  // An owner can use the controls once the access check has returned an empty list.
-  useQuery: (ref: never, args: "skip" | { path?: string }) => {
-    if (args === "skip" || !jest.requireActual<typeof import("convex/server")>("convex/server").getFunctionName(ref).endsWith(":shareList")) return undefined;
-    const entries = Object.values(mockData().files?.listings ?? {}).flatMap(list => list?.entries ?? []);
-    const entry = entries.find(item => item.path === args.path);
-    return { version: 1, kind: entry?.kind ?? "file", base: null, tier: entry?.visibility ?? "team", from: null, domains: [], grantees: [] };
-  },
+  useQuery: () => undefined,
   useMutation: () => async () => ({ ok: true, version: 1 }),
   // An owner picker searches through the client; nothing here opens one.
   useConvex: () => mockConvex,
-  useAction: () => mockAction,
+  useAction: (ref: never) =>
+    jest.requireActual<typeof import("convex/server")>("convex/server").getFunctionName(ref).endsWith(":shareListNow") ? mockShareListNow : mockAction,
 }));
 
 jest.mock("react-native-safe-area-context", () => ({

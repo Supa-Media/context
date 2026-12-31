@@ -1,20 +1,9 @@
 import { describe, expect, test, vi } from "vitest";
 import { api, internal } from "../../_generated/api";
 import type { Doc } from "../../_generated/dataModel";
-import {
-  asUser,
-  errorCode,
-  seedAppSecret,
-  setupTest,
-  type TestConvex,
-} from "../fixtures.helpers";
-import {
-  FAST_SEARCH_GENERATION,
-} from "../../functions/lib/fastSearch";
-import {
-  context,
-  bindingRow,
-} from "./fixtures.helpers";
+import { asUser, seedAppSecret, setupTest, type TestConvex } from "../fixtures.helpers";
+import { FAST_SEARCH_GENERATION } from "../../functions/lib/fastSearch";
+import { context, bindingRow } from "./fixtures.helpers";
 
 describe("opting out while provisioning is in flight", () => {
   test("a result for an opted-out row does not start it serving", async () => {

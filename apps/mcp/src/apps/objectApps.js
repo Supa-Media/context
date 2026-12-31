@@ -12,6 +12,9 @@
  *    `noted(key, change)`, inside the write that stored `key`: only mark what to do, never read or write a note there;
  *    `saved({noteId, path}, change)`, after every other watcher, once a note's text changed;
  *    `treeChanged(change)`, once rows moved, landed or went;
+ *    `rowsChanged({sheet, noteId, path, rebuilt, added, changed, removed})`, once a save changed the rows of a CSV file
+ *    the app declared (`workspaceStore/sheetIndex.js`). `rebuilt` rows were read for the first time or again: announce
+ *    nothing about them;
  *    `switched()`, once an app was turned on or off here (`workspaceStore/appsOff.js`).
  *
  * An app's failure in one of those is a code in the log and never fails the save, the move or another app's hook.
@@ -20,10 +23,17 @@
  * failure is the caller's to handle, since a list that left work out would read as complete:
  *    `work(bot, sees, at)`: the app's own rows for the bot, only from notes `sees` lets the reader open;
  *    `describe(bot, items)`: the bot's queued items, with what the app knows of its own added;
- *    `holder(bot, path)`: `{assignee, holds}` where one holder has the work the note sits in, else null;
+ *    `mark(bot, items, sees)`: writes on its own items who has the work now and how urgent it is, only from notes `sees`
+ *    lets the reader open;
+ *    `waiting(bot?)`: the bots with something of the app's in their queue that waits on them now, or only `bot`;
  *    `refused(bot, on)`: who a block on the bot's own work would leave it with, or null when the block may stand;
  *    `pinned(bot, noteId)`: the bot's items on the note that no reply closes;
  *    `atRest(bot, paths)`: the bot was woken twice and moved none of these.
+ *
+ * And what somebody's words are about (`workspaceStore/asks/finishedWork.js`, `asks/list.js`), both optional:
+ *    `named(words)`: `{ids, notes}`, the IDs of its work and the notes the words name, each once, seen or not;
+ *    `places(ids, sees)`: `{found: [{id, path, updatedAt}], whole}`, the notes holding those IDs that the reader may
+ *    open. `whole` says it answered with everything it has, so the same reader need not ask again.
  */
 
 import { appHost } from "./objectHost.js";
@@ -35,14 +45,15 @@ export function objectApps(apps, log = (line) => console.log(JSON.stringify(line
   /** What an app's `start` returned, or null before the object started it. */
   const of = (id) => started.find((app) => app.id === id)?.hooks ?? null;
 
-  const each = (hook) => (...said) => {
-    for (const { id, hooks } of started) {
-      try {
-        hooks?.[hook]?.(...said);
-      } catch (error) {
-        log({ event: "object_app_failed", app: id, hook, reason: String(error?.name ?? "Error") });
-      }
+  const tell = ({ id, hooks }, hook, said) => {
+    try {
+      hooks?.[hook]?.(...said);
+    } catch (error) {
+      log({ event: "object_app_failed", app: id, hook, reason: String(error?.name ?? "Error") });
     }
+  };
+  const each = (hook) => (...said) => {
+    for (const app of started) tell(app, hook, said);
   };
 
   /** The first app's answer that isn't null. */
@@ -76,11 +87,27 @@ export function objectApps(apps, log = (line) => console.log(JSON.stringify(line
     onMove: Object.freeze(jobs.filter((job) => job.onMove === true).map((job) => job.kind)),
     work: (bot, sees, at) => started.flatMap(({ hooks }) => hooks?.work?.(bot, sees, at) ?? []),
     describe: (bot, items) => started.reduce((said, { hooks }) => hooks?.describe?.(bot, said) ?? said, items),
-    holder: first("holder"),
+    mark(bot, items, sees) {
+      for (const { hooks } of started) hooks?.mark?.(bot, items, sees);
+    },
+    waiting: (bot = null) => [...new Set(started.flatMap(({ hooks }) => hooks?.waiting?.(bot) ?? []))],
+    named(words) {
+      const said = started.map(({ hooks }) => hooks?.named?.(words) ?? {});
+      return { ids: [...new Set(said.flatMap(({ ids = [] }) => ids))], notes: [...new Set(said.flatMap(({ notes = [] }) => notes))] };
+    },
+    places(ids, sees) {
+      const said = started.flatMap(({ hooks }) => hooks?.places?.(ids, sees) ?? []);
+      return { found: said.flatMap(({ found }) => found), whole: said.every(({ whole }) => whole === true) };
+    },
     refused: first("refused"),
     pinned: (bot, noteId) => started.flatMap(({ hooks }) => hooks?.pinned?.(bot, noteId) ?? []),
     atRest(bot, paths) {
       for (const { hooks } of started) hooks?.atRest?.(bot, paths);
+    },
+    /** Told to the app whose file it is, and to no other. */
+    rowsChanged(id, change) {
+      const app = started.find((each) => each.id === id);
+      if (app) tell(app, "rowsChanged", [change]);
     },
     switched: each("switched"),
     noted: each("noted"),

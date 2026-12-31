@@ -4,10 +4,10 @@
  * the old-copies checks (`functions/oldCopies.ts`).
  */
 
-import { internal } from "../../_generated/api";
-import { hideOldCopiesPass } from "../../functions/lib/oldCopies/hiding";
 import { fixture, type Fixture } from "../nodes/moveFixture.helpers";
 import { rowOf } from "../nodes/keyedFixture.helpers";
+import { moveRows } from "../rowEdits.helpers";
+import { OLD_COPIES_ROOT } from "../../functions/lib/fileOps/store";
 import { seedTreeFromStore } from "../fixtures.helpers";
 
 const day = (origin: string, date: string) =>
@@ -62,30 +62,10 @@ export async function copiesFixture(): Promise<Fixture> {
   return f;
 }
 
-/** Every pass, as `hideWorkspace` makes them, until the end; answers the summed pass. */
-export async function hideAll(f: Fixture) {
-  let cursor: string | null = null;
-  const total = { days: 0, contacts: 0, files: 0 };
-  for (let pass = 0; pass < 50; pass += 1) {
-    const begun = await f.t.mutation(internal.functions.oldCopies.beginPass, { workspaceId: f.ws, now: Date.now() });
-    if (begun === false) return total;
-    cursor = begun;
-    const made = await hideOldCopiesPass(f.ctx, f.ws, f.store, null, cursor);
-    total.days += made.days;
-    total.contacts += made.contacts;
-    total.files += made.files;
-    await f.t.mutation(internal.functions.oldCopies.recordPass, {
-      workspaceId: f.ws,
-      cursor: made.cursor,
-      stopped: made.stopped !== undefined,
-      days: made.days,
-      contacts: made.contacts,
-      files: made.files,
-      ...(made.firstDay === undefined ? {} : { firstDay: made.firstDay }),
-      ...(made.lastDay === undefined ? {} : { lastDay: made.lastDay }),
-      now: Date.now(),
-    });
-    if (made.stopped !== undefined) return total;
-  }
-  throw new Error("the passes did not finish");
+/** The copies as the finished hide left them: each at its hidden name, and the count the page shows. */
+export async function hideAll(f: Fixture): Promise<void> {
+  for (const path of [...COPIES.days, ...COPIES.contacts, ...COPIES.files]) await moveRows(f.t, f.ws, path, `${OLD_COPIES_ROOT}/${path}`);
+  await f.t.run(async (ctx) => {
+    await ctx.db.insert("oldCopyHides", { workspaceId: f.ws, state: "hidden", days: 4, contacts: 1, files: 1, firstDay: "2026-09-01", lastDay: "2026-10-20", startedAt: 1, hiddenAt: 2 });
+  });
 }

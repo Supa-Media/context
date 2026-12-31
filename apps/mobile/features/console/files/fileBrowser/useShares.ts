@@ -49,6 +49,12 @@ export function useShares(deps: SharesDeps) {
   });
 
   /**
+   * Links and shares by path are the cloud's, so none is read, made or copied for notes on a Mac: they are shared
+   * through `macSharing`, by id.
+   */
+  const mayLink = mayShare && options.device === undefined;
+
+  /**
    * `"skip"` unless this console may share, and that is not an optimisation.
    *
    * `listShares` is `minimum: "owner"`, so subscribing as an editor throws — and
@@ -58,7 +64,7 @@ export function useShares(deps: SharesDeps) {
    */
   const shares = useQueryWhileSignedIn(
     api.functions.shares.listShares,
-    mayShare && workspaceId !== null ? { workspaceId } : "skip",
+    mayLink && workspaceId !== null ? { workspaceId } : "skip",
   ) as readonly NoteShare[] | undefined;
   /*
     The live rows, where a sequence that is already running can reach them.
@@ -88,7 +94,7 @@ export function useShares(deps: SharesDeps) {
       // sequence and must not carry on past a refusal — see `stepsTo`. A
       // caller that only wants the notice can ignore it, which every existing
       // one does.
-      if (!mayShare || workspaceId === null) return false;
+      if (!mayLink || workspaceId === null) return false;
       try {
         await work();
         if (done !== null) setNotice(done, "done");
@@ -98,7 +104,7 @@ export function useShares(deps: SharesDeps) {
         return false;
       }
     },
-    [mayShare, workspaceId],
+    [mayLink, workspaceId],
   );
 
   const share = useCallback(
@@ -187,7 +193,7 @@ export function useShares(deps: SharesDeps) {
       };
       const produce = async (): Promise<string | null> => {
         if (target.kind === "share") return target.url;
-        if (!mayShare || workspaceId === null || slug === null) return null;
+        if (!mayLink || workspaceId === null || slug === null) return null;
 
         /*
           "Create link" may still be running, or its link may not be in the list the caller chose from. Wait for it,
@@ -271,7 +277,7 @@ export function useShares(deps: SharesDeps) {
       const message = ok ? null : `Couldn't reach the clipboard. The link is ${text}`;
       return { ok, message };
     },
-    [cleanUrls, createLinkShareAction, createTeamShareMutation, linkPaths, listings, mayShare, publications, slug, workspaceId],
+    [cleanUrls, createLinkShareAction, createTeamShareMutation, linkPaths, listings, mayLink, publications, slug, workspaceId],
   );
 
   const setShareSlugMutation = useMutation(api.functions.shares.setShareSlug);

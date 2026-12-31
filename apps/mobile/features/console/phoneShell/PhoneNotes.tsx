@@ -1,6 +1,6 @@
 import { isPastMeeting } from "../../meetings/pastMeetings";
-import { useEffect, useMemo, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Platform, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { isSheetPath } from "@context/shared/src/fileKinds.cjs";
 import { Button } from "../../design/components/Button";
@@ -9,7 +9,7 @@ import { Text } from "../../design/components/Text";
 import { layout, radii, space } from "../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../design/theme";
 import { buildHome, type HomeOpened, type HomePin, type HomeRecent } from "../home/homeModel";
-import { buildInbox, type Inbox, type InboxActivity, type InboxNote } from "../home/inboxModel";
+import { ALL_NOTES, buildInbox, type Inbox, type InboxActivity, type InboxNote } from "../home/inboxModel";
 import { baseName } from "../files/paths";
 import { showSelectBar, type BulkActions } from "../files/selectActions";
 import type { FileEntry } from "../files/types";
@@ -25,6 +25,8 @@ import { BusyPart } from "../../observability/timing/busy";
 
 /** The days behind this week and this month, in the mock's words; a month keeps its own name. */
 const EARLIER: Record<string, string> = { "Previous 7 Days": "Earlier this week", "Previous 30 Days": "Earlier this month" };
+/** How many of a list with no days are drawn at once. */
+const MORE = 50;
 
 const NONE: ReadonlySet<string> = new Set();
 
@@ -59,6 +61,7 @@ export function PhoneNotes({
   onRecord,
   countMeetings = true,
   recording = null,
+  place,
 }: {
   source: HomeSource;
   pins: readonly HomePin[];
@@ -82,17 +85,39 @@ export function PhoneNotes({
   countMeetings?: boolean;
   /** The meeting recording now, which has no note yet: it leads Today. */
   recording?: { title: string; paused: boolean; onOpen: () => void } | null;
+  /** Where the workspace lives, when that is a Mac: "On Dana's MacBook Pro, awake". */
+  place?: string;
 }) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const sort = useNotesSort();
+  const [shown, setShown] = useState(MORE);
+  const allNotes = useRef<View>(null);
+  const showMore = () => setShown(shown + MORE);
+  // The keyboard goes to the first note that came, since the last press takes the button away (UI guide, section 11).
+  useEffect(() => {
+    if (shown === MORE || Platform.OS !== "web") return;
+    const rows = (allNotes.current as unknown as HTMLElement | null)?.querySelectorAll<HTMLElement>('[data-testid="phone-note-row"]');
+    rows?.[shown - MORE]?.focus();
+  }, [shown]);
+  // An answer takes "Try again" away with the keyboard on it: that goes to the first note instead.
+  const unanswered = source.retry !== undefined;
+  const page = useRef<View>(null);
+  const was = useRef(unanswered);
+  useEffect(() => {
+    const answered = was.current && !unanswered;
+    was.current = unanswered;
+    if (!answered || Platform.OS !== "web" || document.activeElement !== document.body) return;
+    const here = page.current as unknown as HTMLElement | null;
+    (here?.querySelector<HTMLElement>('[data-testid="phone-note-row"]') ?? here?.querySelector<HTMLElement>('[data-testid="phone-meetings-row"]'))?.focus();
+  }, [unanswered]);
   // The scroller holds its content clear of the keys; the list's own ground runs up under them, so the page is one colour.
   const under = insets.top + layout.phoneTopBar;
   const [now] = useState(() => Date.now());
   const list = useMemo(() => {
     const home = buildHome({ ...source, pins: [], opened, recents: null, tag: null, now });
-    return buildInbox({ notes: source.notes, pins, recents, home, entries, isMe, now });
+    return buildInbox({ notes: source.notes, pins, recents, home, entries, isMe, now, undated: source.undated });
   }, [source, pins, recents, opened, entries, isMe, now]);
   const named = useMemo(() => (sort === "name" ? byName(list) : null), [sort, list]);
   const paths = useMemo(() => [...list.pinned, ...(named ?? list.groups.flatMap((group) => group.notes))].map((note) => note.path), [list, named]);
@@ -146,8 +171,13 @@ export function PhoneNotes({
     );
   const empty = recordingRow === null && list.pinned.length === 0 && list.groups.length === 0;
   return (
-    <View style={[styles.root, { marginTop: -under, paddingTop: under, paddingBottom: barRoomFor(insets.bottom) }]} testID="phone-notes">
+    <View ref={page} style={[styles.root, { marginTop: -under, paddingTop: under, paddingBottom: barRoomFor(insets.bottom) }]} testID="phone-notes">
       <PhoneTitle>{!selecting ? HOME_LABEL : picked.length === 0 ? "Select notes" : `${picked.length} selected`}</PhoneTitle>
+      {place === undefined || selecting || unanswered ? null : (
+        <Text variant="meta" numberOfLines={1} style={styles.place} testID="phone-notes-place">
+          {place}
+        </Text>
+      )}
       {!meetingsRow ? null : (
         <View style={styles.meetings}>
           <View style={styles.history}>
@@ -187,16 +217,26 @@ export function PhoneNotes({
         </>
       )}
       {(named === null ? list.groups : []).map((group, at) => (
-        <View key={group.label}>
+        <View key={group.label} ref={group.label === ALL_NOTES ? allNotes : undefined}>
           <PhoneSection>{EARLIER[group.label] ?? group.label}</PhoneSection>
           {at === 0 && today ? recordingRow : null}
-          {group.notes.map(row(underDay))}
+          {(group.label === ALL_NOTES ? group.notes.slice(0, shown) : group.notes).map(row(underDay))}
+          {group.label !== ALL_NOTES || group.notes.length <= shown ? null : (
+            <View style={styles.more}>
+              <Button kind="quiet" size="lg" label="Show more" onPress={showMore} testID="phone-notes-show-more" />
+            </View>
+          )}
         </View>
       ))}
       {!empty ? null : ready ? (
         <Text style={styles.none} testID="phone-notes-empty">
           Nothing here yet. The plus starts a note.
         </Text>
+      ) : source.retry !== undefined ? (
+        <View style={styles.more} testID="phone-notes-unanswered">
+          <Text style={styles.unanswered}>The Mac didn’t answer, so its notes can’t be listed.</Text>
+          <Button kind="quiet" size="lg" label={source.asking === true ? "Trying again…" : "Try again"} onPress={source.asking === true ? () => {} : source.retry} testID="phone-notes-retry" />
+        </View>
       ) : (
         <View style={styles.waiting} testID="phone-notes-loading">
           <BusyPart id="phone-notes-loading" />
@@ -214,6 +254,9 @@ const makeStyles = (colors: Colors) =>
     root: { flexGrow: 1, backgroundColor: colors.ground },
     meetings: { flexDirection: "row", alignItems: "center", paddingRight: space.x4 },
     history: { flex: 1, minWidth: 0 },
+    place: { paddingHorizontal: space.x4, paddingBottom: space.x3, color: colors.muted },
+    more: { alignItems: "flex-start", paddingHorizontal: space.x4, paddingTop: space.x3, gap: space.x3 },
+    unanswered: { color: colors.muted },
     none: { paddingHorizontal: space.x4, paddingTop: space.x4, color: colors.muted },
     waiting: { paddingHorizontal: space.x4, paddingTop: space.x5, gap: space.x5 },
     /** The same ring the tick is drawn in, empty. */

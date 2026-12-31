@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globa
 import { ConvexError } from "convex/values";
 
 import {
+  OBJECT_COPY_TIMEOUT_MS,
   OBJECT_FILE_OP_TIMEOUT_MS,
   objectArchive,
   objectMove,
@@ -196,19 +197,6 @@ describe("trash through the gateway", () => {
     await expect(objectArchive(target(), { path: "1-projects/a.md" })).resolves.toEqual(MOVED);
   });
 
-  test("a change nobody could ask the object about says so; one it handed to Convex does not", async () => {
-    const unanswered = jest.fn();
-    replies = [{ status: 409, body: { error: "not_object" } }];
-    await objectTrash(target({ onUnanswered: unanswered }), { path: "a.md" });
-    await objectTrash(target({ onUnanswered: unanswered, origin: null }), { path: "a.md" });
-    expect(unanswered).not.toHaveBeenCalled();
-    replies = ["network", { status: 503, body: { error: "unavailable" } }, { status: 401 }, { status: 401 }];
-    await objectTrash(target({ onUnanswered: unanswered }), { path: "a.md" });
-    await objectTrash(target({ onUnanswered: unanswered }), { path: "a.md" });
-    await objectTrash(target({ onUnanswered: unanswered }), { path: "a.md" });
-    expect(unanswered).toHaveBeenCalledTimes(3);
-  });
-
   test("a workspace with no gateway origin never calls fetch", async () => {
     await expect(objectTrash(target({ origin: null }), { path: "1-projects/a.md" })).resolves.toBeNull();
     expect(globalThis.fetch).not.toHaveBeenCalled();
@@ -299,9 +287,9 @@ describe("archive through the gateway", () => {
     expect(refusal.data.message).toMatch(words);
   });
 
-  test("a folder doing a job (409 protected) is left to Convex, which says why", async () => {
+  test("a folder doing a job (409 protected) is refused in the object's words", async () => {
     replies = [{ status: 409, body: { error: "protected" } }];
-    await expect(objectArchive(target(), { path: "1-projects" })).resolves.toBeNull();
+    await expect(objectArchive(target(), { path: "1-projects" })).rejects.toBeInstanceOf(ConvexError);
   });
 });
 
@@ -372,8 +360,36 @@ describe("copies and duplicates through the gateway", () => {
     await expect(objectDuplicate(target(), { path: "a.md" })).resolves.toBeNull();
   });
 
-  test("the gateway is asked with the live tree's socket closed too, and its `not_object` hands the copy to Convex", async () => {
-    // Skipped, a copy of a new note went to Convex while the socket reconnected and was told it does not exist.
+  test("a copy some may not make, and a folder too big to copy at once, say so in the gateway's words", async () => {
+    replies = [{ status: 403, body: { error: "copy_not_allowed", message: "Not from this chat." } }, { status: 403, body: { error: "copy_not_allowed" } }, { status: 409, body: { error: "too_large" } }];
+    const chat = await refusalOf(objectCopy(target(), { from: "a.md", to: "b.md" }));
+    expect(chat.data).toMatchObject({ code: "COPY_NOT_ALLOWED", message: "Not from this chat." });
+    expect((await refusalOf(objectDuplicate(target(), { path: "a.md" }))).data.message).toMatch(/can't copy this here/);
+    expect((await refusalOf(objectCopy(target(), { from: "big", to: "big 2" }))).data.code).toBe("FOLDER_TOO_LARGE");
+  });
+
+  test("a copy refused at the plan's note cap says so, and never to try again", async () => {
+    replies = [{ status: 403, body: { error: "note_cap_reached", message: "This workspace is full." } }];
+    expect((await refusalOf(objectDuplicate(target(), { path: "a.md" }))).data).toMatchObject({ code: "NOTE_CAP_REACHED", message: "This workspace is full." });
+  });
+
+  test("a copy is waited for longer than a move: it writes every file before it answers", async () => {
+    jest.useFakeTimers();
+    try {
+      replies = ["hang"];
+      let answer: unknown = "waiting";
+      const asked = objectCopy(target(), { from: "big", to: "big 2" }).then((value) => { answer = value; });
+      await jest.advanceTimersByTimeAsync(OBJECT_COPY_TIMEOUT_MS - 1);
+      expect(answer).toBe("waiting");
+      await jest.advanceTimersByTimeAsync(1);
+      await asked;
+      expect(answer).toBeNull();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  test("the gateway is asked with the live tree's socket closed too", async () => {
     setObjectServes(WS, false);
     replies = [{ status: 200, body: { kind: "moved", from: "a.md", to: "b.md", paths: ["b.md"] } }, { status: 409, body: { error: "not_object" } }];
     await expect(objectCopy(target(), { from: "a.md", to: "b.md" })).resolves.toMatchObject({ to: "b.md" });

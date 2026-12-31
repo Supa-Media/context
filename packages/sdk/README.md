@@ -29,7 +29,7 @@ Use a lowercase letter followed by up to 31 lowercase letters, digits, hyphens o
 
 ### Register server actions and save hooks
 
-Declare each action's ID, permission and MCP route once. The [Projects declarations](../shared/src/texContract/appActions.cjs) serve both the manifest and the Tex client. A dedicated tool can require `tier: "private"`. An action carried by `write_note` uses `family: "write"` and the existing note write gate. The gateway checks the target workspace's switches, the caller's authority and workspace admission before the app runs.
+Declare each action's ID, permission and MCP route once. The [Projects declarations](../projects/actions.cjs) serve both the manifest and the Tex client: how a call becomes each action is beside them in [`contract.cjs`](../projects/contract.cjs), and `node scripts/app-contracts.mjs --write` copies both into the contract Tex installs. A pull request check fails while the copies are out of date. A dedicated tool can require `tier: "private"`. An action carried by `write_note` uses `family: "write"` and the existing note write gate. The gateway checks the target workspace's switches, the caller's authority and workspace admission before the app runs.
 
 Keep the [catalog](../../apps/mcp/src/apps/bindings/catalog.js) safe for Convex. Bind schemas there and executable code separately in [server bindings](../../apps/mcp/src/apps/bindings). Missing and undeclared handlers fail registration. Only bundled code can subscribe to a save. The optional `hooks` array accepts `checkSave`, `prepareSave`, `sheetSaved`, `appSaved`, `toolSaved` and `noteCopied`. These require `notes.write`. Up to eight handlers run per stage in catalog order. A refusal stops validation. `noteCopied` sees the text of a note being copied before the copy is stored, a batch at a time, and answers what each copy holds. Prepared follow-up work runs once per confirmed save, and integrity checks continue when the UI or tools are hidden.
 
@@ -82,6 +82,45 @@ An app with a job in a folder answers a [contract](folder/app.d.ts) in three par
 
 The app reads the page's notes from `@context/sdk/folder` and takes the page's own rows and faces from `@context/sdk/folder/parts`. The host supplies both, as it does the controls. Keep code that only reads clear of `parts`, so reading a folder never loads a screen.
 
+### Show another app's things
+
+An app may show what another app keeps, and never needs it. If it is there it is drawn. If it isn't, nothing is.
+
+```tsx
+import { IfAction, IfFolder, IfRows } from "@context/sdk/together"
+
+<IfRows folder="projects" where={{ meeting: note.id }} select={["title", "status"]} limit={5}>
+  {(rows, more) => <Projects rows={rows} more={more} />}
+</IfRows>
+<IfAction id="projects.create" from={note} />
+```
+
+`IfFolder` and `IfRows` read notes, so they work while the other app is off. `folder` is the folder's job, so a renamed folder is still found. `IfAction` draws the other app's own button, and only while that app is on: the page chooses the place and says which note it is on, and the button brings its words, its form and what pressing it does. Each part takes `otherwise` for what to draw instead.
+
+A missing folder, no rows, no access, an app that is off, a failed read and a section that broke all look the same, so write no checks of your own. While rows are being read nothing is drawn. Only a fault reaches the host's `onFault`, and it never names what the reader may not see. A page's questions go out together, each is for one folder layer, and a change in that folder asks once more.
+
+Notes filed across many folders, such as meetings by month, come from the owning app's index instead of a folder. Give its public name, and expect rows only while that app is on. Each row's `title` is the note's own, or else its heading. A row edited in this window is read again at once. Anything else arrives with the next background sync.
+
+```tsx
+<IfRows index="meetings.notes" where={{ project: project.id }} sort={{ started: "desc" }} select={["title", "started"]} limit={5}>
+  {(rows) => <Meetings rows={rows} />}
+</IfRows>
+```
+
+**Offer something.** List it in the manifest, then run `node scripts/sdk-offers.mjs --write`, which updates [offered.json](offered.json). The parts accept only names on that list, so a wrong one doesn't compile.
+
+```js
+offers: [
+  { id: "projects.make", permission: "notes.write", was: ["projects.create"] },
+  { folder: "projects", columns: { title: "text", owners: "list", meeting: "text" }, filter: ["meeting"] },
+  { index: "notes", columns: { title: "text", started: "text", project: "text" }, filter: ["project"] },
+]
+```
+
+An offer is a promise, and the check compares the list with main. An action's public name is not its manifest action's `id`, so the app may rename its own. To rename the public one, keep the old name in `was`: it goes on working, and code that still says it stops compiling. A column can't be renamed or retyped, because people's notes hold it. Offer a new one beside it. `filter` names the text columns a list may find its rows by. An offered index is one of the app's own with `scope: "workspace"`, chosen by a property. Its public name is the app's ID and the index's, so that ID stays. Every `IfRows` gives the exact value of one, or it doesn't compile: a list drawn on every page can't ask for a whole folder.
+
+**Use something.** List it under `uses: [{ id: "projects.create" }, { folder: "projects" }, { index: "meetings.notes" }]`, and draw each of your pages in the package's `tests` with every host from `togetherCases` (`@context/sdk/togetherCases`): each used thing missing, all missing, and all there. The check fails when `uses` and the screens disagree, or when nothing draws them.
+
 ### Upgrade an installation
 
 `installationRecord(app, saved)` from `@context/sdk/installation.js` validates a saved record and returns the current record. A new install starts on the current schema. To add declared surfaces to an older installation, increment `schemaVersion` and declare the binding step. Projects uses this upgrade.
@@ -121,6 +160,24 @@ const take = await recordings.start({
   sources: ["microphone"], locale: "en-US", transcription: { mode: "local-only" }
 })
 ```
+
+## Record as an app
+
+`createRecordings` above is the device layer. The host uses it. An app with its own screens is handed an
+`AppRecordings` (types in `@context/sdk/recordings`), made by the host for that app by name. It covers:
+
+| Part | For |
+|---|---|
+| `recorder` | A recorder for one workspace. The app gives the recording its id and gets words and plain trouble back |
+| `unsent` | Audio kept because its words are not stored yet: how much, send it, forget it after a confirmed discard |
+| `consent` | Whether audio may leave the device. The question is Context's own; the app only says where to draw it |
+| `live` | Loudness and the words being heard now, for drawing |
+| `tabs` | Which recordings another tab of the browser is making |
+| `microphone` | Say the app has the microphone, so dictation waits |
+
+An app reaches only its own recordings. Another app's id answers as if there were no such recording. It never gets audio,
+a clip, a token, who else has the microphone, or which consent words the person agreed to. Resolve `deliver` and
+`persistTranscript` only once the words are stored, because the audio is deleted next.
 
 ## Dictate a message
 
@@ -370,7 +427,7 @@ of up to 128 keys per request. Until complete, it withholds the entire
 answer. Retry later. A warm request fetches the selected notes’ cached metadata
 in batches of up to 32 after checking candidate visibility.
 
-Projects is bundled and on by default. Removing it hides the folder views,
+Projects is bundled and off until an owner turns it on. Turning it off hides the folder views,
 workspace index and declared MCP tools. It preserves files, settings, prior
 tool opt-outs and save-time integrity checks. Reinstall checks the saved
 schema and index versions. An incompatible version requires a migration

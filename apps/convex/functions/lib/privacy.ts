@@ -546,7 +546,7 @@ export function readsAsGuest(names: ReadonlySet<string> | undefined): boolean {
 export const SEALED = "@#sealed-chats";
 
 /** A row's token, as `nodes/rowAccess.ts` renders it: the only visibility that opens anything under a sealed rule. */
-const ROW_TOKEN = /^@#[a-z0-9-]{8,64}$/;
+const ROW_TOKEN = /^@#[a-z0-9_-]{8,64}$/;
 
 /**
  * Whether `key` is under a sealed rule (`SEALED`), compared folded, so no spelling of a path slips out from under it.
@@ -628,39 +628,5 @@ export function nextOverrides(
   const next = new Map(overrides);
   if (visibility === visibilityOf(path, rules)) next.delete(path);
   else next.set(path, visibility);
-  return next;
-}
-
-/**
- * Carry a note's exception with it when the note moves.
- *
- * Without this, moving a private note into a `team` folder silently publishes
- * it to everyone the owner has granted team access — the manifest still names
- * the old path, which no longer exists. Re-evaluated against the destination,
- * so a note moved into a folder that already defaults to its visibility loses
- * a now-redundant exception instead of accumulating one.
- */
-export function movedOverrides(
-  from: string,
-  to: string,
-  rules: readonly PrivacyRule[],
-  overrides: ReadonlyMap<string, Visibility>,
-): Map<string, Visibility> {
-  const existing = overrideFor(overrides, from);
-  const next = new Map(overrides);
-  next.delete(from);
-  if (existing === undefined) return next;
-  // The note kept its *effective* visibility, so re-derive whether that is
-  // still an exception at the destination.
-  return nextOverrides(to, existing, rules, next);
-}
-
-/** Drop a note's exception. Used when the note itself is gone. */
-export function clearedOverrides(
-  path: string,
-  overrides: ReadonlyMap<string, Visibility>,
-): Map<string, Visibility> {
-  const next = new Map(overrides);
-  next.delete(path);
   return next;
 }

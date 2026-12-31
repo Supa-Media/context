@@ -2,12 +2,12 @@ import { defineTable } from "convex/server";
 import { v } from "convex/values";
 
 /**
- * Where each workspace's note bodies and rows are read from while they move
- * into its workspace object (decided by the owner, 2026-11-01;
- * `docs/decisions/storage-and-credentials/workspace-objects.md`). One row per
- * workspace that has started; no row means `bucket`. The object holds the
- * same switch (`ws.home`), set by the same flip (`functions/workspaceObjects.ts`
- * `setHome`), so the control plane knows it without a call.
+ * Where each workspace's note bodies and rows are read from (decided by the owner, 2026-11-01;
+ * `docs/decisions/storage-and-credentials/workspace-objects.md`). One row per workspace with storage, written `object`
+ * with its first binding (`lib/noteIds/born.ts`); no row means `bucket`. The object holds the same word (`ws.home`),
+ * set as it is opened (`functions/workspaceObjectsMove.ts`).
+ *
+ * The parity, digest and copy-time fields are unused: they are what the older workspaces' moves left.
  *
  * Counts, times and digests only: never a key, a path or a body.
  */
@@ -17,7 +17,7 @@ export const workspaceObjectTables = {
     home: v.union(v.literal("bucket"), v.literal("dual"), v.literal("object")),
     /** When `home` was last set. */
     since: v.number(),
-    /** First stopped tree/access mirror. Remains set until verified recovery, independent of flag and membership. */
+    /** Unused since Convex keeps no copy of a workspace on its object; older records still hold it. */
     treeCopyStoppedAt: v.optional(v.number()),
     /** When every body and the rows were last copied whole. */
     backfilledAt: v.optional(v.number()),

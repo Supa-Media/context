@@ -9,8 +9,7 @@ import { createUser, createWorkspace, gatewayPost, setupTest } from "./fixtures.
  * workspace object that judges it (`apps/mcp/src/workspaceStore/grantView.js`). Proves: a grantee names its person,
  * their confirmed addresses and no unconfirmed one, whether they have blocked anybody and who, whether they are the
  * reserved reviewer, and whether the workspace asked about exists; an unknown account names nobody; and no gateway
- * route answers this (`/gateway/grant-reader` was removed, SUPA-93). By address, and what the arguments refuse:
- * `grantsParity.test.ts`.
+ * route answers this (`/gateway/grant-reader` was removed, SUPA-93).
  *
  * Sabotage record (each broken by hand, the named test failed, then restored):
  *  - `blocks: blocked.size > 0` → `blocks: false` → "a reader who blocked somebody says so, and names who".

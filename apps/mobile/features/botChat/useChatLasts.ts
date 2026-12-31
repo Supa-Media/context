@@ -9,7 +9,7 @@
 import { useEffect, useState } from "react";
 import { parseMail, SILENT_KINDS } from "@context/shared/src/mail.cjs";
 import type { ListNote } from "../console/files/listBlock/model";
-import { botMailNote, type Bot } from "../console/files/folderPage/areas/bots";
+import { botMailNote, type Bot } from "../console/files/folderPage/bots/bots";
 import type { ChatListItem } from "./botChatModel";
 
 export const MAX_READS = 30;

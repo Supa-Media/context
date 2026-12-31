@@ -8,7 +8,9 @@ import { test } from "node:test";
 
 import { objectBindings } from "../src/apps/bindings/object.js";
 import { objectApps } from "../src/apps/objectApps.js";
-import { areaRoutinesWatch } from "../src/workspaceStore/areaRoutines.js";
+import { compileSheets } from "../src/apps/sheetCatalog.js";
+import { defineApp } from "../../../packages/sdk/app.js";
+import { areaRoutinesWatch } from "../src/workspaceStore/routinesWatch.js";
 import { dueTimes } from "../src/workspaceStore/dueTimes.js";
 import { durableSqlite } from "./durableSqlite.mjs";
 import { objectOf } from "./texBotsWorld.mjs";
@@ -60,16 +62,22 @@ test("a job keeps its own time and event name, and two of one name are refused",
   assert.throws(() => apps.kinds({ first: {} }), /Two jobs named first/);
 });
 
-test("a bot's work list is asked of every app: rows are joined, the first holder answers, and a failure is the caller's", () => {
+test("a bot's work list is asked of every app: rows are joined, and a failure is the caller's", () => {
   const left = [];
-  const one = { work: (bot, sees, at) => [{ path: `${bot}/${at}`, seen: sees("a") }], describe: (_bot, items) => items.map((item) => ({ ...item, one: true })), holder: () => null, pinned: () => ["x"], atRest: (...said) => left.push(["one", ...said]) };
-  const two = { work: () => [{ path: "two" }], describe: (_bot, items) => items.map((item) => ({ ...item, two: true })), holder: () => ({ assignee: "Ann", holds: false }), refused: () => "ann", pinned: () => ["y"], atRest: (...said) => left.push(["two", ...said]) };
+  const one = { work: (bot, sees, at) => [{ path: `${bot}/${at}`, seen: sees("a") }], describe: (_bot, items) => items.map((item) => ({ ...item, one: true })), mark: (bot, items, sees) => items.forEach((item) => Object.assign(item, { [bot]: sees(item.id) })), waiting: (bot) => (bot === null ? ["ann", "bo"] : []), named: (words) => ({ ids: [words, "A-1"], notes: [] }), places: (ids) => ({ found: ids.map((id) => ({ id, path: "one" })), whole: false }), pinned: () => ["x"], atRest: (...said) => left.push(["one", ...said]) };
+  const two = { work: () => [{ path: "two" }], describe: (_bot, items) => items.map((item) => ({ ...item, two: true })), waiting: () => ["bo"], named: () => ({ ids: ["A-1"], notes: ["n.md"] }), places: () => ({ found: [{ id: "B-1", path: "two" }], whole: true }), refused: () => "ann", pinned: () => ["y"], atRest: (...said) => left.push(["two", ...said]) };
   const apps = objectApps([{ id: "one", start: () => one }, { id: "none", start() {} }, { id: "two", start: () => two }]);
-  assert.deepEqual([apps.work("b", () => true, 1), apps.describe("b", [{}]), apps.holder("b", "n"), apps.refused("b", "ann"), apps.pinned("b", "n")], [[], [{}], null, null, []], "nothing before the apps start");
+  assert.deepEqual([apps.work("b", () => true, 1), apps.describe("b", [{}]), apps.refused("b", "ann"), apps.pinned("b", "n"), apps.waiting(), apps.named("w")], [[], [{}], null, [], [], { ids: [], notes: [] }], "nothing before the apps start");
   apps.start(BARE, {});
   assert.deepEqual(apps.work("b", () => false, 7), [{ path: "b/7", seen: false }, { path: "two" }]);
   assert.deepEqual(apps.describe("b", [{ id: 1 }]), [{ id: 1, one: true, two: true }]);
-  assert.deepEqual([apps.holder("b", "n"), apps.refused("b", "ann"), apps.pinned("b", "n")], [{ assignee: "Ann", holds: false }, "ann", ["x", "y"]]);
+  assert.deepEqual([apps.refused("b", "ann"), apps.pinned("b", "n")], ["ann", ["x", "y"]]);
+  const items = [{ id: "seen" }, { id: "hidden" }];
+  apps.mark("b", items, (id) => id === "seen");
+  assert.deepEqual(items, [{ id: "seen", b: true }, { id: "hidden", b: false }]);
+  assert.deepEqual([apps.waiting(), apps.waiting("bo")], [["ann", "bo"], ["bo"]]);
+  assert.deepEqual(apps.named("w"), { ids: ["w", "A-1"], notes: ["n.md"] });
+  assert.deepEqual(apps.places(["A-1"], () => true), { found: [{ id: "A-1", path: "one" }, { id: "B-1", path: "two" }], whole: false }, "whole only when every app gave all it has");
   apps.atRest("b", ["p"]);
   assert.deepEqual(left, [["one", "b", ["p"]], ["two", "b", ["p"]]]);
   const broken = objectApps([{ id: "broken", start: () => ({ work: () => { throw new RangeError("late"); } }) }]);
@@ -87,9 +95,38 @@ test("a move asks again only the jobs that say so, and every app hears a switch"
   dueAt = 1;
   store.onTreeChange({ paths: ["a"] });
   assert.deepEqual([store.due.isDue("moved"), store.due.isDue("still")], [true, false]);
-  await call("ws.facts", { ask: "appsOff", off: ["projects"], scope: "private" });
-  await call("ws.facts", { ask: "appsOff", off: ["projects"], scope: "private" });
+  await call("ws.facts", { ask: "appsOff", off: [], on: ["projects"], scope: "private" });
+  await call("ws.facts", { ask: "appsOff", off: [], on: ["projects"], scope: "private" });
   assert.deepEqual(heard, ["switched"], "told once, when it changed");
+});
+
+test("an app's own CSV file reaches it as rows, through the object's own calls, and no other app hears of it", async () => {
+  const declares = (id, file) => defineApp({ id, name: "Fake", version: "0.1.0", schemaVersion: 1, permissions: ["notes.read"], indexes: [], actions: [], views: [], sheets: [{ id: "beds", version: 1, file, key: "id", columns: [{ name: "id", type: "text", required: true }, { name: "state", type: "text", values: ["sown", "grown"], lookup: true }] }] });
+  const heard = [];
+  let host = null;
+  const garden = { id: "garden", start: (given) => ((host = given), { rowsChanged: (change) => heard.push(["garden", change.rebuilt, change.added.length, change.changed.length, host.sheetRows("beds", { where: { state: "grown" } }, () => true).rows.length]) }) };
+  const park = { id: "park", start: () => ({ rowsChanged: () => heard.push(["park"]) }) };
+  const { store, call } = await objectOf("ws_fake", { apps: [park, garden], sheetCatalog: compileSheets([declares("garden", "beds.csv"), declares("park", "trees.csv")]) });
+  const save = async (etag, text) => {
+    store.rows.put([{ id: "row-beds", noteId: "n-beds", path: "areas/beds.csv", kind: "file", etag, at: Number(etag.slice(1)) }]);
+    store.onTreeChange({ paths: ["areas/beds.csv"] });
+    await call("ws.form.saved", { path: "areas/beds.csv", etag, text });
+  };
+  await save("e10", "id,state\na,sown\n");
+  await save("e11", "id,state\na,grown\nb,eaten\n");
+  assert.deepEqual(heard, [["garden", true, 1, 0, 0], ["garden", false, 0, 1, 1]], "its rows are already the new ones when it is told");
+  assert.deepEqual(host.sheetFlags("beds", () => true).map((file) => file.bad[0].why), ['row 2, state: "eaten" isn\'t one of sown, grown']);
+  assert.throws(() => host.sheetRows("trees", {}, () => true), /No such sheet/);
+  // Saved locked: the object is told so alone, and keeps nothing of its text.
+  store.rows.put([{ id: "row-beds", noteId: "n-beds", path: "areas/beds.csv", kind: "file", etag: "e12", at: 12 }]);
+  await call("ws.sheet.locked", { path: "areas/beds.csv", etag: "e12" });
+  assert.deepEqual([host.sheetRows("beds", {}, () => true).rows, host.sheetFlags("beds", () => true).map((file) => file.state)], [[], ["locked"]]);
+  assert.equal(store.sql.exec("SELECT COUNT(*) AS n FROM ws_sheet_rows").toArray()[0].n, 0);
+  await save("e13", "id,state\na,grown\n");
+  await call("ws.facts", { ask: "appsOff", off: ["garden"], scope: "private" });
+  assert.deepEqual([host.sheetRows("beds", {}, () => true).rows, store.sheets.stale()], [[], []]);
+  await call("ws.facts", { ask: "appsOff", off: [], on: ["garden"], scope: "private" });
+  assert.equal(host.sheetRows("beds", {}, () => true).rows.length, 1);
 });
 
 /** Areas' real routines, registered the way Projects is, so the contract is not shaped to one app. */

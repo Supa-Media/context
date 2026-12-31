@@ -65,7 +65,8 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
  *   },
  */
 const FLAGS = Object.freeze({
-  "projects.rebuilt-pages": { label: "Rebuilt Projects pages", description: "Draws each Projects page that has been rebuilt inside the Projects app in place of its old version. They look and work the same; off returns to the old version.", added: "2026-12-31", expires: "2027-01-07", defaultOn: false, staff: true },
+  "meetings.rebuilt-pages": { label: "Rebuilt Meetings pages", description: "Draws each Meetings page from the Meetings app in place of its old version. Recording and saving are the same code either way; off returns to the old pages.", added: "2026-12-31", expires: "2027-01-07", defaultOn: false, staff: true },
+  "projects.rebuilt-pages": { label: "Rebuilt Projects pages", description: "Draws each Projects page that has been rebuilt inside the Projects app in place of its old version. They look and work the same; off returns to the old version.", added: "2026-12-31", expires: "2027-01-07", defaultOn: true },
   "bots.shared-harness": { guarded: true, label: "Bot harness on shared logins", description: "A bot that only uses its environment's shared logins can test and change its main provider (Claude, Codex, Google) in Setup, behind the off rollback flag. Off returns Setup to today's own-sign-in path.", added: "2026-12-30", expires: "2027-01-06", defaultOn: false },
   "mobile.small-page-fixes": { label: "Small page fixes", description: "Show the empty Mail message and align the Notes and welcome card layouts. Off returns to the previous layouts.", added: "2026-12-26", expires: "2027-01-02", defaultOn: false },
   // Kept until staff can read its console setting (2026-12-24, SUPA-369); then launched or removed.
@@ -104,30 +105,6 @@ const FLAGS = Object.freeze({
     added: "2026-11-29",
     expires: "2027-01-15",
     defaultOn: true,
-    staff: true,
-  },
-  "files.copy-into-shared": {
-    guarded: true,
-    label: "Copy into shared folders", description: "People on a folder's list can copy and duplicate notes there. Off: only the workspace owner can.",
-    added: "2026-12-30",
-    expires: "2027-01-06",
-    defaultOn: true,
-  },
-  "files.tree-copy-stopped": {
-    guarded: true,
-    label: "Tree copy stopped",
-    description: "Convex stops copying a workspace's tree and access rows from its workspace object (audit lines are still written). Only for a workspace whose every member has the flag.",
-    added: "2026-12-09",
-    expires: "2027-01-20",
-  },
-  "files.privacy-from-object": {
-    guarded: true,
-    label: "Privacy judged from the workspace object",
-    description: "When the gateway opens a workspace on its object and already holds the reader's access rules from that object, Convex no longer renders the same rules from its own copy. Only for a workspace whose every member has the flag, or everyone.",
-    added: "2026-12-23",
-    expires: "2026-12-30",
-    // Kept until staff can read its console setting (2026-12-24, SUPA-369); then launched or removed.
-    longLived: true,
     staff: true,
   },
   "tex.invite-confirm": {

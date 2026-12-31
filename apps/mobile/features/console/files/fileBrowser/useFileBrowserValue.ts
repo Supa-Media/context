@@ -7,6 +7,7 @@
  * earlier one arrives in `deps`, and is the same value the code closed over
  * before.
  */
+import { useMacAsleep, useMacReach } from "../device/useLocalNotes";
 import type { FileBrowser } from "../browser";
 import { useMemo } from "react";
 import type { ToastSpec } from "../../../design/components/Toast";
@@ -15,6 +16,7 @@ import { opensAsDocument } from "../paths";
 import { noticeLine } from "../quietLines";
 import { localPathOf, opsOf } from "../../../offline/outbox";
 import { canSetVisibility } from "../../capabilities";
+import type { useMacSharing } from "./useMacSharing";
 import { describeOp } from "../pendingMarks";
 import type { FileBrowserOptions } from "./types";
 import type { FolderIconsValues } from "./useFolderIcons";
@@ -129,6 +131,7 @@ type FileBrowserValueDeps =
   >
   & Pick<BatchValues, "archiveMany" | "copyManyTo" | "destroyMany" | "moveMany" | "restoreMany">
   & Pick<VisibilityValues, "setVisibility" | "updateStorageLayout">
+  & ReturnType<typeof useMacSharing>
   & Pick<
     SharesValues,
     | "copyShareLink"
@@ -142,7 +145,7 @@ type FileBrowserValueDeps =
     | "share"
     | "shares"
   >
-  & Pick<ShareScopeValues, "setScope" | "setSharePreviewTitle" | "shareWithGroup">
+  & Pick<ShareScopeValues, "setScope" | "setSharePreviewTitle">
   & Pick<PendingOpsValues, "answerOp" | "pending">
   & Pick<OlderEditsValues, "olderEdits">
   & Pick<FolderIconsValues, "iconOf" | "setIcon" | "suggestIcon">
@@ -168,7 +171,7 @@ export function useFileBrowserValue(deps: FileBrowserValueDeps): FileBrowser {
     selectedPath, setClipboard, setCollaborationDraft, setCollaborationOwned,
     setCollaborationState, setDraft, focusTitle, setTitleCaret, titleEdit, titleFocus, setScope,
     setShareCollecting, setSharePreviewTitle,
-    setShareSlug, setVisibility, share, shareWithGroup, shares, said, stayingLine, storeImage, submitForm, toasts,
+    setShareSlug, setVisibility, macSharing, share, shares, said, stayingLine, storeImage, submitForm, toasts,
     toggleFolder, updateFormResponse, updateStorageLayout, useTheirs, voteForm, iconOf, setIcon, suggestIcon,
     addBuiltInFolder, folderJobs, setFolderJob, prefetch, prefetchShown, left, leaving, landed, trashed, restoreTrashed, restoringTrashed, keptOpen, moveFolder,
     placeFolder, setFolderSort, archiveOpens, checkingOpening, mayMove, openingNotice,
@@ -187,9 +190,15 @@ export function useFileBrowserValue(deps: FileBrowserValueDeps): FileBrowser {
     return now.length > 0 || stayingLine === null ? now : [stayingLine];
   }, [checkingOpening, said, selectedPath, stayingLine, toasts]);
 
+  const macAsleep = useMacAsleep(options.device);
+  const macReach = useMacReach(options.device);
   return useMemo(
     () => ({
       canEdit: options.canEdit,
+      onThisMac: options.device !== undefined && !("asleep" in options.device),
+      onAMac: options.device !== undefined,
+      macAsleep,
+      macReach,
       iconOf,
       setIcon,
       suggestIcon,
@@ -313,12 +322,12 @@ export function useFileBrowserValue(deps: FileBrowserValueDeps): FileBrowser {
       restoreMany,
       destroyMany,
       setVisibility,
-      shareWithGroup,
+     
       setScope,
       openLinkPaths,
       linkPaths,
       notePathsIndexed,
-      updateStorageLayout: options.isOwner === true ? updateStorageLayout : undefined,
+      updateStorageLayout: options.isOwner === true && options.device === undefined ? updateStorageLayout : undefined,
       // A control that cannot work is a control that is not drawn. All three
       // have to hold: the manifest is broken, this is the owner, and this
       // console can act.
@@ -331,6 +340,7 @@ export function useFileBrowserValue(deps: FileBrowserValueDeps): FileBrowser {
         isOwner: options.isOwner === true,
       }),
       canShare: mayShare,
+      macSharing,
       // A real console always has one. See `canDownload` in `browser.ts` for
       // why this is a capability rather than a permission.
       canDownload: true,
@@ -350,6 +360,10 @@ export function useFileBrowserValue(deps: FileBrowserValueDeps): FileBrowser {
       focusTitle,
     }),
     [
+      options.device,
+      macSharing,
+      macAsleep,
+      macReach,
       titleEdit,
       setTitleCaret,
       titleFocus,
@@ -450,7 +464,7 @@ export function useFileBrowserValue(deps: FileBrowserValueDeps): FileBrowser {
       setCollaborationOwned,
       setCollaborationDraft,
       setVisibility,
-      shareWithGroup,
+     
       setScope,
       openLinkPaths,
       share,

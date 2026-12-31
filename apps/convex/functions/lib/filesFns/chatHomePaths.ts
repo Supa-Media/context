@@ -27,8 +27,6 @@ export function chatHomePaths(operation: Operation): string[] {
   }
   let paths: unknown[] = [];
   if (operation.kind === "read" || operation.kind === "write") paths = [operation.path];
-  else if (operation.kind === "copy") paths = [operation.from, operation.to];
-  else if (operation.kind === "duplicate") paths = [operation.path];
   else if (operation.kind === "readMany") paths = Array.isArray(operation.paths) ? operation.paths : [];
   return paths.filter((path): path is string => typeof path === "string" && path.startsWith(HOMES));
 }

@@ -86,13 +86,14 @@ jest.mock("convex/react", () => {
     useQueries: () => ({}),
     useAction: (ref: never) => {
       const name = getFunctionName(ref);
+      // An owner can use the controls once the access check has answered an empty list.
+      if (name.endsWith(":shareListNow")) {
+        bound[name] ??= async () => ({ list: { version: 1, kind: "file", base: null, tier: "team", from: null, domains: [], grantees: [] } });
+      }
       bound[name] ??= (args: never) => actions[name]!(args);
       return bound[name];
     },
-    // An owner can use the controls once the access check has returned an empty list.
-    useQuery: (ref: never, args: unknown) => args !== "skip" && getFunctionName(ref).endsWith(":shareList")
-      ? { version: 1, kind: "file", base: null, tier: "team", from: null, domains: [], grantees: [] }
-      : undefined,
+    useQuery: () => undefined,
     useConvex: () => ({ query: async () => undefined }),
     useMutation: () => async () => undefined,
   };
@@ -101,6 +102,7 @@ jest.mock("convex/react", () => {
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { ConvexError } from "convex/values";
+import "./gatewayActions";
 import { BrowsePane } from "../features/console/panes/BrowsePane";
 import type { ConsoleData } from "../features/console/types";
 import type { FileBrowser } from "../features/console/files/browser";
@@ -287,6 +289,7 @@ async function settle(turns = 6) {
 async function lockWith(passphrase: string): Promise<void> {
   press(document.body, "browse-share");
   // Encryption is a rare act, so it sits in the share dialog's header menu.
+  await act(async () => {});
   press(document.body, "share-more");
   // The trigger measures itself on a zero-delay timer; the shared `Menu` opens
   // at its rect once that has run.

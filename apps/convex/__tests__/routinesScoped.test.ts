@@ -10,7 +10,7 @@
  */
 
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { DAILY, DAILY_TEXT, agentPost, due, makeDue, routineFixture, signal, stubBuckets, type DueRun, type RoutineFixture } from "./routines.helpers";
+import { DAILY, DAILY_TEXT, agentPost, due, makeDue, routineFixture, signal, type DueRun, type RoutineFixture } from "./routines.helpers";
 
 const OTHER = "routines/daily/lunch.md";
 

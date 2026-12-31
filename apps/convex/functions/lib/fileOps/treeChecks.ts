@@ -1,34 +1,18 @@
 /**
- * Whether a name is free, asked of the Convex tree, and the write that makes
- * the answer true where storage can.
+ * Whether a name is free, asked of the Convex tree.
  *
  * Step 3 of the convex-only plan (owner, 2026-10-13: "the only thing that
  * should be reading from storage directly should be actually opening and
- * editing a note"). A move's or a copy's destination, an archive's free name,
- * a duplicate's, a new folder, a restored note and a routine's run log used to
- * learn whether a name was taken by GETting it or listing its folder. They ask
- * the tree now (`lib/nodes/treeNames.ts`, `lib/nodes/treeTaken.ts`), through
- * pending moves, and the bucket is opened only for the notes being written.
- *
- * **The tree can be a few seconds behind** (a gateway write re-checks it a
- * second or so later; a file written past us waits for the next sweep). So
- * the answer is an early refusal, and the truth is the write:
- *
- * - on storage that enforces a create (`conditionalCreate`: R2, S3), every
- *   destination is written `onlyIf: { absent: true }` (`createAbsent`), and a
- *   name the tree missed is refused there, never overwritten;
- * - on storage that cannot (B2, Wasabi, and anything the connect probe found
- *   without it), the tree's answer is the only one. A file written past the
- *   app in the seconds before it hears of it can be overwritten by a move or
- *   copy onto that exact name. That is the honest degradation; the connect
- *   screen already names such storage as without safe writes.
+ * editing a note"). A new folder, a landing from another workspace and a
+ * routine's run log used to learn whether a name was taken by GETting it. They
+ * ask the tree now (`lib/nodes/treeNames.ts`, `lib/nodes/treeTaken.ts`),
+ * through pending moves.
  *
  * Every store the console and the move worker hand an operation has one
  * (`fileOperationBarrier.ts`, `moveBarrier.ts`); a store without one is refused
  * (`attachedTree`), never answered from its own listing.
  */
 
-import { FileOpError } from "./errors";
 import { attachedTree } from "./walk";
 import type { FileStore } from "./store";
 
@@ -75,7 +59,7 @@ export async function treeJobs(store: FileStore): Promise<TreeJobs | null> {
 }
 
 /** Which of `paths` the tree draws a note or file at. Unfiltered: the caller decides what to say. */
-export async function filesInTree(store: FileStore, paths: readonly string[]): Promise<Set<string>> {
+async function filesInTree(store: FileStore, paths: readonly string[]): Promise<Set<string>> {
   if (paths.length === 0) return new Set();
   const tree = attachedTree<TreeNames>(store);
   const found = new Set<string>();
@@ -92,24 +76,3 @@ export async function fileInTree(store: FileStore, path: string): Promise<boolea
 
 /** Names one `taken` ask carries (`TAKEN_PATHS` in `lib/nodes/treeTaken.ts`). */
 const TAKEN_BATCH = 100;
-
-/**
- * Write `key` only if nothing is there, where the store can hold a write to
- * that (`conditionalCreate`); `DESTINATION_EXISTS` when something is. On a
- * store that cannot, the write is plain: the tree's answer, asked before, was
- * the check (see the header).
- */
-export async function createAbsent(
-  store: FileStore,
-  key: string,
-  body: Parameters<FileStore["put"]>[1],
-  options: { contentType?: string } = {},
-): Promise<Awaited<ReturnType<FileStore["put"]>>> {
-  const guarded = store.capabilities?.conditionalCreate === true;
-  const put = await store.put(key, body, {
-    ...(options.contentType === undefined ? {} : { contentType: options.contentType }),
-    ...(guarded ? { onlyIf: { absent: true } } : {}),
-  } as Parameters<FileStore["put"]>[2]);
-  if (put === null) throw new FileOpError("DESTINATION_EXISTS", `Something already exists at ${key}.`);
-  return put;
-}

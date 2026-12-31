@@ -23,7 +23,8 @@ import type { ListNote } from "../../listBlock/model";
 import { baseName, folderLabel } from "../../paths";
 import { summarizeFolder } from "../model";
 import { folderStatuses, groupOfStatus, type StatusGroup } from "../statuses";
-import { AREA_KEY, areaTitle } from "./seat";
+import { areaTitle } from "../noteLines";
+import { AREA_KEY } from "../areaSeat";
 
 export interface AreaProject {
   /** The project's folder, `projects/stripe-sync`. */

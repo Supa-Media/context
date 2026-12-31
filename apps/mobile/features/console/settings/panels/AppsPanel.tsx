@@ -4,10 +4,12 @@ import { FormError } from "../../../design/components/Input";
 import { Loading } from "../../../design/components/Loading";
 import { Switch } from "../../../design/components/Switch";
 import { atName } from "../../format";
+import { appsWaiting, type AppsWaiting, type ForWorkspace } from "../../plugins/appsWaiting";
 import { appsAndTools, contextCountLabel, settingsErrorNote, type AppSwitches, type ContextPlugin, type ContextPluginsView } from "../../plugins/contextPlugins";
 import { RowButton, RowButtons, RowDetail, RowNote, RowProblem, SettingsGroup, SettingsPage, SettingsRow } from "../rows/SettingsRow";
 import { SETTINGS_ICONS, type SettingsIconName } from "../rows/settingsDrawings";
 import { settingsSectionLabel } from "../sections";
+import { AppWaiting, type WaitingOnDevice } from "./AppWaiting";
 
 /**
  * Context's own apps in one workspace, and their switches (Dev2, 2026-12-30:
@@ -19,7 +21,7 @@ import { settingsSectionLabel } from "../sections";
  * group only decides what connected assistants can use, so those switches act
  * at once. A member reads On or Off and is shown no control.
  */
-export function AppsPanel({ view, workspace }: { view: ContextPluginsView; workspace: string | null }) {
+export function AppsPanel({ view, workspace, forHere, waiting = appsWaiting }: { view: ContextPluginsView; workspace: string | null; forHere: ForWorkspace; waiting?: AppsWaiting }) {
   const here = workspace === null ? "this workspace" : atName(workspace);
   return (
     <SettingsPage title={settingsSectionLabel("workspaceApps")}>
@@ -29,7 +31,7 @@ export function AppsPanel({ view, workspace }: { view: ContextPluginsView; works
         <FormError headline="Couldn't read this workspace's apps" next={`${view.reason} Nothing was changed.`} />
       ) : (
         // Keyed by workspace, so a question left open never carries over to another one.
-        <Switches key={here} view={view} here={here} />
+        <Switches key={here} view={view} here={here} forHere={forHere} waiting={waiting} />
       )}
     </SettingsPage>
   );
@@ -37,7 +39,7 @@ export function AppsPanel({ view, workspace }: { view: ContextPluginsView; works
 
 type Ready = Extract<ContextPluginsView, { state: "ready" }>;
 
-function Switches({ view, here }: { view: Ready; here: string }) {
+function Switches({ view, here, forHere, waiting }: { view: Ready; here: string; forHere: ForWorkspace; waiting: AppsWaiting }) {
   const { apps, tools } = appsAndTools(view.plugins);
   const unread = settingsErrorNote(view.settingsError);
   return (
@@ -46,7 +48,10 @@ function Switches({ view, here }: { view: Ready; here: string }) {
       {apps.length === 0 ? null : (
         <SettingsGroup title={`In ${here}`} aside={view.canManage ? contextCountLabel(apps.map(({ app }) => app)) : "Owners can change these"} testID="apps-installed">
           {apps.map((entry) => (
-            <AppRow key={entry.app.id} entry={entry} view={view} here={here} />
+            <Fragment key={entry.app.id}>
+              <AppRow entry={entry} view={view} here={here} />
+              {entry.app.enabled || waiting[entry.app.id] === undefined ? null : <StillWaiting forHere={forHere} useWaiting={waiting[entry.app.id]!} />}
+            </Fragment>
           ))}
         </SettingsGroup>
       )}
@@ -65,6 +70,11 @@ function Switches({ view, here }: { view: Ready; here: string }) {
       </SettingsGroup>
     </>
   );
+}
+
+/** What an app that is off still has on this device. It is this device's, so a member sees it too. */
+function StillWaiting({ forHere, useWaiting }: { forHere: ForWorkspace; useWaiting: (here: ForWorkspace) => readonly WaitingOnDevice[] }) {
+  return useWaiting(forHere).map((each) => <AppWaiting key={each.id} waiting={each} />);
 }
 
 function AppRow({ entry: { app, assistants }, view, here }: { entry: AppSwitches; view: Ready; here: string }) {

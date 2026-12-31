@@ -132,8 +132,7 @@ export function createConsoleCapture(ctx: MainContext): Pick<MainActions, "shell
    *
    * A refusal throws a sentence rather than a code. `createConsoleBridge` turns
    * it into `{ ok: false, message }` and the preload rethrows exactly that
-   * string, which `capture/desktop.ts` shows: *"the shell's own sentence when
-   * it gave one"*.
+   * string, which the page shows as the shell's own sentence.
    */
   async function startFromConsole(request: StartCaptureRequest): Promise<CaptureStarted> {
     if (controller.recording) throw new Error(CONSOLE_NOTICES.alreadyRecording);

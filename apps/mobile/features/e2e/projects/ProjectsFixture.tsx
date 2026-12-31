@@ -83,7 +83,7 @@ export function ProjectsFixture({
   member = false,
   slowBodies = 0,
   redesign = false,
-  rebuilt = false,
+  rebuilt = true,
   leads = false,
   comments = false,
   lifecycle = false,
@@ -96,7 +96,7 @@ export function ProjectsFixture({
   member?: boolean;
   slowBodies?: number;
   redesign?: boolean;
-  /** `rebuilt=1`: the pages rebuilt inside the Projects app, in place of their old versions. */
+  /** `rebuilt=0`: the old versions of the pages rebuilt inside the Projects app. */
   rebuilt?: boolean;
   /** `leads=1`, with `redesign=1`: a workspace with an org chart. */
   leads?: boolean;

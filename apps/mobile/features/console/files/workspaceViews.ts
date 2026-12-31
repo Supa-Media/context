@@ -23,14 +23,17 @@ export { OrgViews } from "../orgPage/OrgViews";
 export { OrgApp } from "../orgApp/OrgApp";
 // The Tex chat, for the right panel and Agent Mail's Tex tile alike (`TexChatTabEntry`).
 export { TexChatTab } from "../../tex/chat/TexChatTab";
+// The Tex page draws the same parts as its chat.
+export { TexPageBody } from "../../tex/page/TexPageBody";
 // A meeting where a note would be, the table of them, and the panel's Meetings tab (`../../meetings/MeetingViewsEntry.tsx`).
-export { MeetingPage } from "../../meetings/page/MeetingPage";
-export { MeetingsTable } from "../../meetings/table/MeetingsTable";
-export { MeetingsListScreen } from "../../meetings/MeetingsListScreen";
-export { MeetingsTab } from "../aside/MeetingsTab";
+export { MeetingPage, MeetingsListScreen, MeetingsTab, MeetingsTable } from "../../meetings/eitherViews";
+// The rebuilt Meetings pages' parts in the first load's places, whose switch waits for them (`../../meetings/rebuiltViews.tsx`).
+export * as meetingViews from "../../meetings/eitherViews";
 // Not a view: what sends mail that waited, over the page's own calls, loaded only when some is waiting.
 export { liveSender } from "../agentMail/live/mailSender";
 // The drawer beside a note, which opens on nothing else (`../phoneShell/PhoneToolsEntry.tsx`).
 export { PhoneTools } from "../phoneShell/PhoneTools";
 // The older Mail page, for a person without the Agent Mail app (`../mailPage/MailPageEntry.tsx`).
 export { MailPage } from "../mailPage/MailPage";
+// A workspace's keys, on the vault's page and in the panel's Vault tab (`../vault/VaultListEntry.tsx`).
+export { VaultList } from "../vault/VaultList";

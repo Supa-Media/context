@@ -180,7 +180,6 @@ describe("authority answers exactly as before, from fewer reads", () => {
       expect(newReads.bytes).toBeLessThan(oldReads.bytes);
       expect(newReads.calls.nodeAccessVersions).toBe(1);
       expect(newReads.calls.nodeAccess ?? 0).toBe(oldReads.calls.nodeAccess === undefined ? 0 : 1);
-      expect(newReads.calls.rowMoves).toBe(1);
       // Every table is read no more often than it was.
       for (const [table, calls] of Object.entries(newReads.calls)) expect([table, calls <= (oldReads.calls[table] ?? 0)]).toEqual([table, true]);
     }

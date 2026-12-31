@@ -10,6 +10,8 @@ import {
   type Draft,
 } from "./cache";
 import { moveNewDraft } from "./newNoteDraft";
+import type { NotesSide } from "./otherSide";
+import { takeOtherSide } from "./otherSideEntry";
 import { openStore } from "./store";
 import { currentEpoch, currentTypingEpoch } from "./epoch";
 import { maySend, unfiledCounts } from "./filed";
@@ -118,6 +120,15 @@ export function useOfflineNotes(options: {
    * note and listing cache off — see the file comment.
    */
   tier: VisibilityTier;
+  /** The notes are on this device already (a workspace hosted on this Mac), so a lost connection stops nothing. */
+  alwaysReachable?: boolean;
+  /**
+   * Where the workspace's notes live, and its own id, once that is known for sure: what was typed while they lived on
+   * the other side is then taken into this queue (`otherSide.ts`).
+   */
+  livesIn?: { workspaceId: string; side: NotesSide };
+  /** The notes are on a Mac this window has no way to: what waits is kept, and sent nowhere. */
+  held?: boolean;
   /** Performs one queued write against the control plane. */
   write: (write: PendingWrite) => Promise<WriteOutcome>;
   /** Keep legacy full-file writes parked while durable collaboration owns a note. */
@@ -144,8 +155,9 @@ export function useOfflineNotes(options: {
    */
   folderDefaultFor?: (path: string) => Visibility;
 }): OfflineNotes {
-  const { tier, workspaceId } = options;
-  const reachability = useReachability();
+  const { tier, workspaceId, held = false } = options;
+  const network = useReachability();
+  const reachability = options.alwaysReachable === true ? "online" : network;
   const browserCopy = useBrowserCopy();
   const singleSend = useFlagOnceKnown("files.offline-single-send");
 
@@ -449,7 +461,7 @@ export function useOfflineNotes(options: {
   /** See `drainLiveQueue`. */
   const drain = useCallback(() => {
       // Held until the flag is known, so the first send is made the right way.
-      if (singleSend === undefined) return;
+      if (singleSend === undefined || held) return;
       drainLiveQueue({
         singleSend,
         store,
@@ -476,7 +488,7 @@ export function useOfflineNotes(options: {
         collaborationOwnedRef,
       });
     },
-    [commit, mine, moved, rememberCreated, rememberOpDone, rememberSent, singleSend, store, typing, workspaceId],
+    [commit, held, mine, moved, rememberCreated, rememberOpDone, rememberSent, singleSend, store, typing, workspaceId],
   );
 
   /* `drainAll` let this queue go: take in what it did, then send what is left. */
@@ -499,6 +511,22 @@ export function useOfflineNotes(options: {
     if (!ready || reachability === "offline") return;
     drain();
   }, [drain, reachability, ready]);
+
+  /* Once per workspace and side: what was typed before the workspace moved here. */
+  const drainRef = useRef(drain);
+  drainRef.current = drain;
+  const reachableRef = useRef(reachability !== "offline");
+  reachableRef.current = reachability !== "offline";
+  const movedId = options.livesIn?.workspaceId;
+  const side = options.livesIn?.side;
+  useEffect(() => {
+    if (!ready || movedId === undefined || side === undefined) return;
+    void takeOtherSide(store, movedId, side, {
+      now: () => outboxRef.current,
+      commit: (next) => commit(next, true),
+      mine: () => typing() && maySend(store),
+    }).then(() => { if (reachableRef.current) drainRef.current(); }).catch(() => {});
+  }, [commit, movedId, ready, side, store, typing]);
 
   // A press still being sent is not shown as waiting; the queue itself holds it (`linkedCreate.ts`).
   const shown = useMemo(

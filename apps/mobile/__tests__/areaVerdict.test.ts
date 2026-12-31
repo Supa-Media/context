@@ -11,7 +11,7 @@
  */
 
 import { describe, expect, test } from "@jest/globals";
-import { goalDate, goalWords, verdictOf } from "../features/console/files/folderPage/areas/verdict";
+import { goalDate, goalWords, verdictOf } from "../features/console/files/data/verdict";
 
 const NOW = Date.UTC(2026, 10, 26, 12);
 const kind = (value: string, target: string, start: { value: number; at: number } | null = null) => verdictOf(value, target, start, NOW)?.kind ?? null;

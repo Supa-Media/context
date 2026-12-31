@@ -31,6 +31,7 @@ import { folderPathOf, folderVisibleAtScope } from "./listing.js";
 import { isWorkspaceObjectKey } from "./api.js";
 import { PERSON_TEX_KEY } from "./changeLog.js";
 import { TEX_TABLES, texObjects } from "../texStore/objects.js";
+import { isAway } from "./texAway.js";
 import { isNotePath } from "../../../../packages/shared/src/fileKinds.cjs";
 import { isEncryptedNote } from "../encryption.js";
 import { isArchived } from "../search/priors.js";
@@ -291,7 +292,8 @@ async function listFor(store, judge, ask, yieldTo, most = Number.POSITIVE_INFINI
 
 async function readCandidates(store, { rest, total, before }, limit, matcher, yieldTo) {
     let texHeld = null;
-    const texNotes = () => (texHeld ??= texObjects(store.sql, { tables: TEX_TABLES }));
+    // Notes that live in Tex's own object have no text here (`texAway.js`); the search copy, which serves first, has it.
+    const texNotes = () => (texHeld ??= isAway(store.sql) ? { get: () => null } : texObjects(store.sql, { tables: TEX_TABLES }));
     const notes = [];
     let lines = 0;
     let bytes = 0;

@@ -3,7 +3,7 @@
 //
 // Sabotage, confirmed (applied, run, named case failing, reverted):
 //  1. `canSee` dropped from `handleProjectList` → "the gateway judges the reader itself…" fails.
-//  2. `own(id)` dropped from `projectList` (`projects/object/projectIdFacts.js`) → "an id'd note in an area…" lists
+//  2. `own(id)` dropped from `projectList` (`packages/projects/object/projectIdFacts.js`) → "an id'd note in an area…" lists
 //     `areas/ticket.md` and fails.
 //  3. Numbering on a list open fails "opening Projects never gives a project an id".
 import { test } from "node:test";
@@ -27,6 +27,7 @@ import { PROJECT_LIST_PATH, handleProjectList } from "../src/live/projectListRou
 import { PRE_PARSED_RULES, PrivacyOverrides } from "../src/privacy/engine.js";
 import { renderEncryptedNote } from "../src/encryption/format.js";
 import { splitWorkspacePath } from "../src/workspacePath.js";
+import { projectsOnFile } from "./helpers/projectsOn.mjs";
 import { createWorkerCtx } from "./workerCtx.mjs";
 
 let DatabaseSync = null;
@@ -306,7 +307,7 @@ test("served lifecycles reach the app only where the gateway lets the reader see
 });
 
 test("shadow: the gateway reads each handed-over sheet as stored, compares it, and counts the result; a sheet saved since is not compared", async () => {
-  const { drawnSheet } = await import("../src/projects/object/projectSheets.js");
+  const { drawnSheet } = await import("../src/projects/objectRules.js");
   const SHEET = "id,step,type,owner,state\nbrief,Write the brief,blocking,Forge,active\n";
   const counted = [];
   const client = {
@@ -340,6 +341,26 @@ test("shadow: the gateway reads each handed-over sheet as stored, compares it, a
   const { notes } = await response.json();
   assert.equal(notes[0].lifecycle, undefined);
   assert.deepEqual(counted, [{ same: false, paths: ["areas/b.lifecycle.csv"] }]);
+});
+
+test("with no Projects in this build the List is handed back to its own folder, and a sheet is never counted as differing", async (t) => {
+  const { noteBindings } = await import("../src/apps/bindings/notes.js");
+  const { checkLifecycles } = await import("../src/live/indexHealth.js");
+  const { projects } = noteBindings;
+  t.after(() => { noteBindings.projects = projects; });
+  delete noteBindings.projects;
+  const asked = [];
+  // What an object with no such app answers a project's ask.
+  const client = { facts: async (ask) => (asked.push(ask.ask), { served: false }) };
+  const store = {
+    objectReading: { client, home: "object", behind: false, scope: "team", names: [], workspaceId: "w1" },
+    get: RULES_STORE(() => ({ etag: "x", text: async () => "id,step\na,A\n" })),
+  };
+  const request = new Request(`https://gateway.test${PROJECT_LIST_PATH}`, { method: "POST", body: "{}" });
+  const response = await handleProjectList(request, store, { scope: "team", scopes: ["context:read"], grantedGroups: new Set() });
+  assert.deepEqual([response.status, await response.json()], [409, { error: "not_object" }]);
+  await checkLifecycles(store, client, {}, [{ path: "areas/a.lifecycle.csv", etag: "x", text: "" }]);
+  assert.deepEqual(asked, ["projectList"]);
 });
 
 test("each List open the index took part in says how it answered and its parity counts, never a path", async () => {
@@ -428,7 +449,7 @@ test("the projects' facts are asked together, not one hundred after another", as
 
 test("the declared workspace index and legacy project list serve the same authorized rows", { skip }, async t => {
   // The fixture stores note data in SQLite and workspace settings in its bucket.
-  const settings = t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 404 }));
+  const settings = t.mock.method(globalThis, "fetch", async () => new Response(projectsOnFile(), { status: 200, headers: { etag: '"on"' } }));
   const w = await world();
   const body = { app: "projects", index: "workspace", version: 1 };
   for (const role of ["owner", "member"]) {

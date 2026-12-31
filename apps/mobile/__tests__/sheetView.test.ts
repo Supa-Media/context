@@ -18,6 +18,7 @@
 import { afterEach, describe, expect, test } from "@jest/globals";
 import { act, createElement, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { openNoteHeld, openNoteReplaced } from "../features/console/files/openEdits";
 import { SheetView } from "../features/console/files/sheet/SheetView";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -283,6 +284,25 @@ describe("the gaps found on 2026-11-24", () => {
     expect(changes.at(-1)).toBe(SHEET);
     key(cell(0, 0), "z", { metaKey: true, shiftKey: true });
     expect(changes.at(-1)).toContain("\n,2026-12-01,$15,true\n");
+  });
+
+  test("a newer version waits while a cell is typed in, and once it is in, Cmd+Z never takes it back", () => {
+    const { changes } = mount();
+    press(cell(0, 0));
+    expect(openNoteHeld()).toBe(false);
+    key($('[data-testid="sheet-grid"]')!, "x");
+    expect(openNoteHeld()).toBe(true);
+    unmount?.();
+    unmount = null;
+    expect(openNoteHeld()).toBe(false);
+    const after = mount();
+    press(cell(0, 0));
+    key($('[data-testid="sheet-grid"]')!, "Delete");
+    expect(after.changes).toHaveLength(1);
+    openNoteReplaced();
+    key($('[data-testid="sheet-grid"]')!, "z", { metaKey: true });
+    expect(after.changes).toHaveLength(1);
+    expect(changes).toHaveLength(0);
   });
 
   test("a pasted block fills cells right and down from the selection", () => {

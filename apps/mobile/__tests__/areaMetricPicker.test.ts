@@ -43,7 +43,7 @@ jest.mock("../features/agent/useConsoleGrant", () => ({
 import type { FolderListSource, ListNote } from "../features/console/files/listBlock/model";
 import type { FileEntry, FolderListing } from "../features/console/files/types";
 import type { FolderPageHost } from "../features/console/files/folderPage/useFolderPage";
-import { AreasView, type AreasViewProps } from "../features/console/files/folderPage/areas/AreasView";
+import { AreasPage, type AreasPageProps } from "../features/console/files/folderPage/AreasPage";
 import { setJobFoldersNow } from "../features/console/files/jobIcons/jobFoldersNow";
 import { forgetPageCache } from "../features/console/files/folderPage/pageCache";
 import { all, one, press, strip } from "./projectPage/fixtures";
@@ -127,8 +127,8 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-async function render(w: ReturnType<typeof world>, overrides: Partial<AreasViewProps> = {}) {
-  const props: AreasViewProps = {
+async function render(w: ReturnType<typeof world>, overrides: Partial<AreasPageProps> = {}) {
+  const props: AreasPageProps = {
     folder: "areas",
     root: "areas",
     rootName: "Supa",
@@ -155,7 +155,7 @@ async function render(w: ReturnType<typeof world>, overrides: Partial<AreasViewP
   document.body.appendChild(container);
   root = createRoot(container, { onUncaughtError: () => {}, onCaughtError: () => {} });
   await act(async () => {
-    root!.render(createElement(AreasView, props));
+    root!.render(createElement(AreasPage, props));
   });
   for (let i = 0; i < 8; i += 1) {
     await act(async () => {

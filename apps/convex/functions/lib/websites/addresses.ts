@@ -153,6 +153,8 @@ export async function resolveWebsiteAddressAs(
   ctx: ActionCtx,
   args: { handle: string; routePath: string; legacySlug?: string },
   actorUserId: Id<"users"> | null,
+  /** What draws a page every check has passed (`resolveWebsitePageAs`). */
+  render?: Parameters<typeof resolveWebsitePageAs>[3],
 ): Promise<ResolvedWebsiteAddress> {
   const plan = await ctx.runQuery(
     internal.functions.websites.websiteAddressPlan,
@@ -160,7 +162,7 @@ export async function resolveWebsiteAddressAs(
   );
   const pageArgs = { handle: args.handle, routePath: args.routePath };
   if (plan.kind === "website") {
-    return await resolveWebsitePageAs(ctx, pageArgs, actorUserId);
+    return await resolveWebsitePageAs(ctx, pageArgs, actorUserId, render);
   }
   if (plan.kind === "legacy_short_link") {
     const token = await ctx.runQuery(internal.functions.shares.shortLinkToken, {
@@ -169,5 +171,5 @@ export async function resolveWebsiteAddressAs(
     });
     if (token !== null) return plan;
   }
-  return await resolveWebsitePageAs(ctx, pageArgs, actorUserId);
+  return await resolveWebsitePageAs(ctx, pageArgs, actorUserId, render);
 }

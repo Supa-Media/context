@@ -30,10 +30,10 @@ jest.mock("../features/agent/useConsoleGrant", () => ({
   },
 }));
 
-import { BotsPage } from "../features/console/files/folderPage/areas/BotsPage";
-import { runEdit, runOfCard, spendOf, type RunStatus } from "../features/console/files/folderPage/areas/runSetup";
-import { botRunIOOver, runStatusOf, setupTimeout } from "../features/console/files/folderPage/areas/useBotRunIO";
-import { forgetOpenRouterModels } from "../features/console/files/folderPage/areas/OpenRouterPicker";
+import { BotsPage } from "../features/console/files/folderPage/bots/BotsPage";
+import { runEdit, runOfCard, spendOf, type RunStatus } from "../features/console/files/folderPage/bots/runSetup";
+import { botRunIOOver, runStatusOf, setupTimeout } from "../features/console/files/folderPage/bots/useBotRunIO";
+import { forgetOpenRouterModels } from "../features/console/files/folderPage/bots/OpenRouterPicker";
 import type { PropertyChanges } from "../features/console/files/folderPage/useFolderPage";
 import { CARD, fakeIO, notesWith, page, panel, render, status } from "./botRunner/fixtures";
 import { runSettings } from "@context/shared/src/botRunner.cjs";
@@ -569,8 +569,8 @@ describe("Add a bot in the panel", () => {
 
 describe("Add a bot keeps its created step across a reload", () => {
   test("remembers the step without the secret, and forgets it on close", () => {
-    const { addMemoryOf, rememberAdd } = require("../features/console/files/folderPage/areas/addBotMemory");
-    const { START_DRAFT } = require("../features/console/files/folderPage/areas/runSetup");
+    const { addMemoryOf, rememberAdd } = require("../features/console/files/folderPage/bots/addBotMemory");
+    const { START_DRAFT } = require("../features/console/files/folderPage/bots/runSetup");
     rememberAdd("bots", { open: true });
     rememberAdd("bots", { draft: { ...START_DRAFT, name: "Scout", secret: "sk-test-not-real" }, done: { mail: "scout", connected: true, problem: null } });
     expect(addMemoryOf("bots").done?.mail).toBe("scout");
@@ -589,7 +589,7 @@ test("Google setup keeps an unfamiliar server ID across the heading, test, and u
   const {container,writes}=await panel({props,run:{
     ...fakeIO(status("idle",0)),
     managed:async data=>{
-      if(data.op==="status")return {revision:"r",current,active,accountRef:"example",configuredAccount:"example",models:[{id:current.model,label:"Example"}]} as unknown as import("../features/console/files/folderPage/areas/useBotRunIO").SetupAnswer;
+      if(data.op==="status")return {revision:"r",current,active,accountRef:"example",configuredAccount:"example",models:[{id:current.model,label:"Example"}]} as unknown as import("../features/console/files/folderPage/bots/useBotRunIO").SetupAnswer;
       tested.push(data.model);
       return {testId:"demo",revision:"r"};
     },

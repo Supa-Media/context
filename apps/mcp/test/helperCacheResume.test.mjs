@@ -112,35 +112,45 @@ test("a turn, missing session, late deadline or part 200 keeps the terminal cach
   assert.deepEqual(max.w.machines.run(m.runId).cacheStop, { calls: 15, percent: 0 });
 });
 
-test("cache-stop resumes at most twice per job, then the next stop is terminal", async () => {
+test("a third and fourth cache-stopped part in one job keep continuing in fresh parts with a bounded recap", async () => {
   const s = await setup();
-  const fields = { jobId: "thread_cap", system: "Who you are.", brief: "Finish the task." };
+  const brief = "Finish the task.";
+  const fields = { jobId: "thread_cap", system: "Who you are.", brief };
   let said = await start(s, { ...fields, part: 1 });
   await session(s, said.runId, "s1");
   await stopAgent(track(s, said.runId).store, said.runId);
   await ended(s, said.runId);
-  assert.equal(s.w.machines.run(said.runId).result.outcome, "limit");
+  const first = s.w.machines.run(said.runId);
+  assert.equal(first.result.outcome, "limit");
+  assert.equal(first.result.session, "s1");
 
-  said = await start(s, { ...fields, part: 2, resumeSession: "s1" });
-  await session(s, said.runId, "s2");
-  assert.ok(track(s, said.runId).answer);
-  assert.ok(s.w.machines.run(said.runId).cacheStopped);
-  await stopAgent(track(s, said.runId, 0).store, said.runId);
-  await ended(s, said.runId);
-  assert.equal(s.w.machines.run(said.runId).result.outcome, "limit");
+  // A job may keep tripping the cache guard; the 3rd and 4th stops used to be terminal.
+  for (const [part, priorSession, nextSession] of [[2, "s1", "s2"], [3, "s2", "s3"], [4, "s3", "s4"]]) {
+    said = await start(s, { ...fields, part, resumeSession: priorSession });
+    const frame = s.sent().at(-1);
+    assert.equal(frame.type, "assign");
+    assert.equal(frame.resumeSession, undefined);
+    assert.ok(frame.brief.startsWith(`${brief}\n\n`));
+    assert.match(frame.brief, /Context stopped the earlier part for low prompt cache use after 15 calls \(0% cached over the last 10 calls\)\./);
+    assert.ok(frame.brief.length <= 32_000);
+    assert.equal(protocol.parseServerFrame(JSON.stringify(frame)).ok, true);
 
-  said = await start(s, { ...fields, part: 3, resumeSession: "s2" });
-  await session(s, said.runId, "s3");
-  assert.ok(track(s, said.runId).answer);
-  const terminal = s.w.machines.run(said.runId);
-  assert.equal(terminal.cacheStopped, undefined);
-  assert.deepEqual(terminal.cacheStop, { calls: 15, percent: 0 });
-  await stopAgent(track(s, said.runId, 0).store, said.runId);
-  await ended(s, said.runId);
-  assert.equal(s.w.machines.run(said.runId).result.outcome, "cancelled");
-  const { run } = await s.ask("run", { workspaceId: WS, runId: said.runId });
-  assert.deepEqual(run.cacheStop, { calls: 15, percent: 0 });
-  assert.equal(run.cacheStopped, undefined);
+    await session(s, said.runId, nextSession);
+    const { store, answer } = track(s, said.runId);
+    assert.deepEqual(answer, { calls: 15, percent: 0 });
+    const stopped = s.w.machines.run(said.runId);
+    assert.deepEqual(stopped.cacheStopped, { calls: 15, percent: 0, at: s.w.clock.at });
+    assert.equal(stopped.cacheStop, undefined);
+    const { lines } = await logged(() => stopAgent(store, said.runId));
+    const stopLine = lines.map((line) => JSON.parse(line)).find((line) => line.event === "helper_cache_stop");
+    assert.deepEqual([stopLine?.calls, stopLine?.percent], [15, 0]);
+    assert.deepEqual(s.sent().at(-1), { type: "cancel", runId: said.runId, reason: "stopped" });
+    await ended(s, said.runId);
+    const run = s.w.machines.run(said.runId);
+    assert.equal(run.state, "ended");
+    assert.equal(run.result.outcome, "limit");
+    assert.equal(run.result.session, nextSession);
+  }
 });
 
 test("the next helper part drops resumeSession and appends a bounded saved-work recap", async () => {

@@ -61,7 +61,12 @@ jobs:
   email-worker:
     uses: ./.github/workflows/email-worker.yml
   machine-runner:
+    needs: since
+    # Still runs when `since` fails; an empty base runs all of it.
+    if: ${{ !cancelled() }}
     uses: ./.github/workflows/machine-runner.yml
+    with:
+      base: ${{ needs.since.outputs.base }}
   cli:
     uses: ./.github/workflows/cli.yml
   editor-bundle:

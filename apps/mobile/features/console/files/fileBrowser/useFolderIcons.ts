@@ -17,7 +17,8 @@ import { useAction } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { iconFor, iconMapOf, movedIcons, removedIcons, shownIcon, withIcon, type IconMap } from "../folderIcons";
-import type { FileBrowserOptions } from "./types";
+import { NOT_ON_THIS_MAC } from "../device/deviceWords";
+import { cloudWorkspace, type FileBrowserOptions } from "./types";
 
 /** Suggestions kept for the session, oldest dropped first. */
 const SUGGESTIONS_KEPT = 200;
@@ -43,7 +44,7 @@ export interface FolderIconsValues {
 }
 
 export function useFolderIcons(options: FileBrowserOptions): FolderIconsValues {
-  const workspaceId = options.workspaceId as Id<"workspaces"> | null;
+  const workspaceId = cloudWorkspace(options) as Id<"workspaces"> | null;
   const listIcons = useAction(api.functions.folderIcons.list);
   const setIconAction = useAction(api.functions.folderIcons.set);
   const suggestAction = useAction(api.functions.folderIcons.suggest);
@@ -77,6 +78,7 @@ export function useFolderIcons(options: FileBrowserOptions): FolderIconsValues {
 
   const setIcon = useCallback(
     async (path: string, icon: string | null) => {
+      if (options.device !== undefined) throw new Error(NOT_ON_THIS_MAC);
       if (workspaceId === null) return;
       const mine = scope.current;
       const before = iconFor(current.current, path);
@@ -89,7 +91,7 @@ export function useFolderIcons(options: FileBrowserOptions): FolderIconsValues {
         throw error;
       }
     },
-    [apply, setIconAction, workspaceId],
+    [apply, options.device, setIconAction, workspaceId],
   );
 
   const moved = useCallback(

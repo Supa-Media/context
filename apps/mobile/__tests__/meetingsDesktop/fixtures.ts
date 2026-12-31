@@ -53,33 +53,14 @@ import type { FakeDesktopBridge } from "@context/desktop-bridge/fake";
  *
  *   `ThisMachineCard` rendering with no bridge                               20
  *   the sheet drawing the switch whether or not it is offered                18
- *   `resolveRecorder` ignoring the bridge, so a shell gets the browser path   9
+ *   the recorder ignoring the bridge, so a shell gets the browser path   9
  *   `capabilitiesFrom` skipped, so a shell answering rubbish is believed      2
  *   detection reading `window.desktop` instead of `getDesktopBridge()`        1
- *   `desktopRecorder` not detaching on stop                                   4
- *   `attach()` not detaching the previous subscriptions first                 1
- *   only the segment subscription released, not the capture-state one         4
- *   `startCapture` sending what the build can do rather than what was asked   1
- *   the mic-only report dropped when the shell grants less than was asked     1
- *   `resume` allowed after a stop                                             1
  *   the controller not passing the meeting id to `start`                      1
- *   the `ending` flag dropped, so every End reports a failure                 1
- *   the platform half of detection dropped, so a phone with a shell uses it   1
- *   a native-resolved capture module importing `./desktop`                    1
  *   `meetingsWriterFor` returning the fallback inside a shell                 3
  *   `desktopGateway.finalize` acking a queued write as written                1
  *   the destination dropped instead of refused when the slug is unroutable    1
  *   `createDesktopGateway` sending the shell's bodies, not the protocol's      1
- *
- * The last two were added by review, because the first of them measured **0**
- * against the suite as written: *"a phone asked of the web module is still a
- * phone"* runs with no shell on the page, so deleting `platform !== "web"` from
- * `resolveRecorder` changed nothing it could see. The rule is
- * `Platform.OS === "web" && getDesktopBridge() !== null` and both halves are
- * load-bearing — `window.desktop` is a web-only concept by construction — so
- * the phone case now runs with a real, valid shell installed, and the import
- * boundary that keeps `capture/desktop.ts` out of the iOS bundle is read off
- * the source, which is the only place a bundling rule is visible.
  *
  * Two of those numbers are large for a reason worth reading. **20** and **18**
  * are not this file being thorough: they are the rest of the suite falling over
@@ -113,7 +94,7 @@ import type { FakeDesktopBridge } from "@context/desktop-bridge/fake";
  * Just enough browser for `browserCanRecord()` to say yes.
  *
  * Installed as real globals rather than mocked modules, the same way
- * `meetingsCaptureWeb.test.ts` does it: the capability probe reads globals, so
+ * `meetingsCaptureWeb/` does it: the capability probe reads globals, so
  * a test that stubbed a module would exercise nothing.
  */
 export const desktopState = {
@@ -143,6 +124,7 @@ export function installBrowser(): void {
     }
     stop(): void {
       this.state = "inactive";
+      this.ondataavailable?.({ data: new Blob(["sound"]) });
       this.onstop?.();
     }
   }
@@ -193,14 +175,15 @@ export const has = (container: HTMLElement, testId: string): boolean =>
   container.querySelector(`[data-testid="${testId}"]`) !== null;
 
 /* eslint-disable @typescript-eslint/no-require-imports */
-export const { resolveRecorder } =
-  require("../../features/meetings/capture/audio.web") as typeof import("../../features/meetings/capture/audio.web");
-export const { DESKTOP_MESSAGES } =
-  require("../../features/meetings/capture/desktop") as typeof import("../../features/meetings/capture/desktop");
+const { recordings } =
+  require("../../features/meetings/recordings") as typeof import("../../features/meetings/recordings");
+const { setCurrentAccount } = require("../../features/offline/account") as typeof import("../../features/offline/account");
+const { memorySpool, setAudioSpool } = require("../../features/recordings/spool") as typeof import("../../features/recordings/spool");
+export const resolveRecorder = () => recordings.recorder("work");
 export const { fakeRecorder } =
   require("../../features/meetings/capture/fake") as typeof import("../../features/meetings/capture/fake");
 export const { setTranscriber, setTranscriptionConsent, fakeTranscriber } =
-  require("../../features/meetings/capture/transcriber") as typeof import("../../features/meetings/capture/transcriber");
+  require("../../features/recordings/transcriber") as typeof import("../../features/recordings/transcriber");
 export const { MeetingsController } =
   require("../../features/meetings/controller") as typeof import("../../features/meetings/controller");
 export const { memoryStore } =
@@ -224,6 +207,8 @@ export function resetDesktop(): void {
   desktopState.getUserMediaCalls = 0;
   installBrowser();
   removeShell();
+  setCurrentAccount("alice");
+  setAudioSpool(memorySpool());
   setTranscriber(fakeTranscriber());
   setTranscriptionConsent(CLOUD_TRANSCRIPTION_CONSENT_VERSION);
 }
@@ -231,6 +216,8 @@ export function resetDesktop(): void {
 /** The `afterEach` every file in this folder runs. */
 export function teardownDesktop(): void {
   removeShell();
+  setCurrentAccount(null);
+  setAudioSpool(undefined);
   setTranscriber(null);
   setTranscriptionConsent(null);
 }

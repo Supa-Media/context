@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { gatewayFolders } from "../../../scripts/gatewayFolders.mjs";
 import { describe, expect, test } from "vitest";
 import { holdsGrantedNames } from "../functions/lib/controlPlane/liveGrants";
 import { holdsGrantedNames as objectHolds } from "../../mcp/src/workspaceStore/personRows.js";
@@ -21,7 +22,7 @@ function sources(dir: string, out: string[] = []): string[] {
   return out;
 }
 
-const ROOTS = [join(__dirname, "../functions"), join(__dirname, "../../mcp/src")];
+const ROOTS = ["apps/convex/functions", ...gatewayFolders()].map((folder) => join(__dirname, "../../..", folder));
 const constants = ROOTS.flatMap((root) => sources(root)).flatMap((path) =>
   [...readFileSync(path, "utf8").matchAll(/\b([A-Z_]+_CLIENT_ID)\s*(?::\s*string\s*)?=\s*"([^"]+)"/g)].map((match) => ({ path, name: match[1], id: match[2] })),
 );

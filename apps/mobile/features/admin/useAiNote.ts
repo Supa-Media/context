@@ -7,8 +7,6 @@
  */
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { useAction } from "convex/react";
-import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { useEntryMoves } from "../console/files/useEntryMoves";
 import { useReadNote } from "../console/files/useReadNote";
@@ -34,7 +32,7 @@ export function useIo(): AiNoteIo {
   const readNote = useReadNote();
   // Through the gateway, the control plane when the gateway hands it back (`useWriteNote`).
   const writeNote = useWriteNote();
-  const { moveEntry, trashEntry } = useEntryMoves(useAction(api.functions.files.moveEntry), useAction(api.functions.files.trashEntry));
+  const { moveEntry, trashEntry } = useEntryMoves();
   return useMemo(() => provided ?? { readNote, writeNote, moveEntry, trashEntry }, [provided, readNote, writeNote, moveEntry, trashEntry]);
 }
 

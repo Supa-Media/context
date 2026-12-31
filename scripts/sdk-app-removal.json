@@ -3,7 +3,6 @@
     "apps/convex/__tests__/meetingTranscribe/budgetAndPrivacy.test.ts",
     "apps/convex/functions/lib/fileOps/writing.ts",
     "apps/convex/functions/lib/nodes/folderJobs.ts",
-    "apps/convex/functions/lib/workspaces/meetingMonths.ts",
     "apps/convex/functions/meetingCalendar.ts",
     "apps/desktop/package.json",
     "apps/desktop/src/core/calendar/upcoming.ts",
@@ -54,15 +53,12 @@
     "apps/mobile/features/meetings/components/OpenCallButton.tsx",
     "apps/mobile/features/meetings/convexGateway.ts",
     "apps/mobile/features/meetings/join.ts",
-    "apps/mobile/features/meetings/liveReceipt.ts",
     "apps/mobile/features/meetings/note.ts",
-    "apps/mobile/features/meetings/noteSplice.ts",
     "apps/mobile/features/meetings/page/meetingFacts.ts",
     "apps/mobile/features/meetings/pastMeetings.ts",
     "apps/mobile/features/meetings/protocol.ts",
     "apps/mobile/features/meetings/recovery.ts",
     "apps/mobile/features/meetings/scheduled.ts",
-    "apps/mobile/features/meetings/session.ts",
     "apps/mobile/features/meetings/summaryRequest.ts",
     "apps/mobile/features/meetings/table/meetingRows.ts",
     "apps/mobile/features/meetings/useMeetingSummary.ts",
@@ -73,21 +69,5 @@
     "packages/desktop-bridge/src/contract.ts",
     "scripts/sdkNoteDirectory.test.mjs"
   ],
-  "projects": [
-    "apps/mcp/src/projects/actions/create.js",
-    "apps/mcp/src/projects/appTools.js",
-    "apps/mcp/src/projects/editHooks.js",
-    "apps/mcp/src/projects/lifecycleOnCreate.js",
-    "apps/mcp/src/projects/projectIds.js",
-    "apps/mcp/src/projects/queryAdapter.js",
-    "apps/mcp/src/projects/saveHooks.js",
-    "apps/mcp/test/projectSaveHooks.test.mjs",
-    "apps/mcp/test/projectSheets.test.mjs",
-    "apps/mcp/test/projectsApp.test.mjs",
-    "apps/mcp/test/workspaceIndex.test.mjs",
-    "scripts/sdkPreferences.test.mjs",
-    "scripts/sdkProjectController.test.mjs",
-    "scripts/sdkProjectDiagnosis.test.mjs",
-    "scripts/sdkProjectDirectory.test.mjs"
-  ]
+  "projects": []
 }

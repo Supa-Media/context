@@ -198,15 +198,13 @@ async fn driven(
     cancel: bool,
 ) -> (crate::protocol::Outcome, bool, bool) {
     use crate::drive::{drive, Driver, Start};
-    use std::os::unix::fs::PermissionsExt;
     let d = tempfile::tempdir().unwrap();
     let exe = d.path().join("claude");
-    std::fs::write(
+    crate::test_programs::write_program(
         &exe,
-        format!("#!/bin/bash\necho \"$HTTPS_PROXY\" > proxy\n{script}\n"),
-    )
-    .unwrap();
-    std::fs::set_permissions(&exe, std::fs::Permissions::from_mode(0o755)).unwrap();
+        &format!("#!/bin/bash\necho \"$HTTPS_PROXY\" > proxy\n{script}\n"),
+        0o755,
+    );
     let forwarder = crate::forwarder::open(crate::forwarder::Spec {
         machine_id: "m_test".into(),
         machine_grant: "cmg_made-up".into(),

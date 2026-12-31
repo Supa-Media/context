@@ -14,7 +14,7 @@
     "apps/mcp/src/workspaceStore/mailThreadsOp.js": 1,
     "apps/mcp/src/workspaceStore/manifest.js": 1,
     "apps/mcp/src/workspaceStore/meaningIndex.js": 1,
-    "apps/mcp/src/projects/object/projectIdFacts.js": 1,
+    "packages/projects/object/projectIdFacts.js": 1,
     "apps/mcp/src/workspaceStore/searchAuthorize.js": 1,
     "apps/mcp/src/workspaceStore/treeHead.js": 1
   }

@@ -1,10 +1,11 @@
-// A check-in's lifecycle sweep with flag `mcp.check-sweep-behind` (`src/orient/lifecycleSweep.js`): the check-in waits
+// A check-in's lifecycle sweep with flag `mcp.check-sweep-behind` (`src/apps/unreadSheets.js`): the check-in waits
 // only `holdMs` for its stale sheets, and the reads still on their way finish behind the answer (`store.defer`), so
 // their hand-overs land for the next check-in. Production, run 51387082716 (2026-12-23): the sweep's lookup took p50
 // 6.2 s in 21% of orient calls, each of which waited the whole 3 s budget. Fake values only.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { sweepLifecycles } from "../src/orient/lifecycleSweep.js";
+import { handOverUnread } from "../src/apps/unreadSheets.js";
+import { unreadLifecycles } from "../src/projects/rules.js";
 
 const SHEETS = ["projects/a/lifecycle.csv", "projects/b/lifecycle.csv"];
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -35,11 +36,11 @@ function world({ lookupMs, sweepBehind = false, withDefer = true }) {
   return { store, handed, deferred };
 }
 
-// Sabotage: drop `store.sweepBehind` from the hold in `sweepLifecycles` → the check-in waits for the slow lookup.
+// Sabotage: drop `store.sweepBehind` from the hold in `handOverUnread` → the check-in waits for the slow lookup.
 test("with the flag on, a slow sweep holds the check-in only briefly and its hand-overs finish behind the answer", async () => {
   const { store, handed, deferred } = world({ lookupMs: 400, sweepBehind: true });
   const started = Date.now();
-  const now = await sweepLifecycles(store, { holdMs: 30, budgetMs: 3000 });
+  const now = await handOverUnread(store, unreadLifecycles, { holdMs: 30, budgetMs: 3000 });
   const took = Date.now() - started;
   assert.ok(took < 250, `held ${took} ms`);
   assert.equal(now, 0, "nothing handed over yet");
@@ -51,20 +52,20 @@ test("with the flag on, a slow sweep holds the check-in only briefly and its han
 
 test("with the flag on, a fast sweep is still in this check-in's answer and nothing is deferred", async () => {
   const { store, handed, deferred } = world({ lookupMs: 0, sweepBehind: true });
-  assert.equal(await sweepLifecycles(store, { holdMs: 200 }), 2);
+  assert.equal(await handOverUnread(store, unreadLifecycles, { holdMs: 200 }), 2);
   assert.equal(handed.length, 2);
   assert.equal(deferred.length, 0);
 });
 
 test("with the flag off, the check-in waits for the sweep up to the budget, as before", async () => {
   const { store, handed, deferred } = world({ lookupMs: 120, sweepBehind: false });
-  assert.equal(await sweepLifecycles(store, { holdMs: 10, budgetMs: 3000 }), 2);
+  assert.equal(await handOverUnread(store, unreadLifecycles, { holdMs: 10, budgetMs: 3000 }), 2);
   assert.equal(handed.length, 2);
   assert.equal(deferred.length, 0);
 });
 
 test("without a way to finish behind the answer, the full budget is kept so nothing is dropped", async () => {
   const { store, handed } = world({ lookupMs: 120, sweepBehind: true, withDefer: false });
-  assert.equal(await sweepLifecycles(store, { holdMs: 10, budgetMs: 3000 }), 2);
+  assert.equal(await handOverUnread(store, unreadLifecycles, { holdMs: 10, budgetMs: 3000 }), 2);
   assert.equal(handed.length, 2);
 });

@@ -39,7 +39,8 @@ before a deploy:
 
 - tests past precheck's caps (100 gateway, 150 mobile, 60 Convex files), and
   tests that depend on a file by a computed path;
-- lint, and the size of the web app's first load;
+- lint of files the change doesn't touch, and the size of the web app's first
+  load;
 - the iPhone and Android bundles, the Mac app starting, the Messages extension,
   and the editor and plugin sandbox in Safari's engine;
 - the edge and email Workers, the desktop app, the CLI, the machine runner and
@@ -50,6 +51,10 @@ types, so a wrong type in a Convex test (#1887) passed the merge check, turned
 main red and held every deploy after it. It adds no wait to a check that has
 main's saved result, because the tests beside it take longer
 (`scripts/precheck-convex.mjs`; `precheck-tests.test.mjs` fails if it is dropped).
+
+Lint left the list on 2026-12-31, after unused names turned main red twice in one
+night (#2729, #2912). `pnpm check` lints the app files a change touches, a few seconds,
+and the whole app only when the lint setup changed (`scripts/precheck-lint.mjs`).
 
 So main is sometimes red, and the answer is to undo the merge. The red run lists
 the merges since the last green one. Nothing deploys until main is green again.
@@ -76,6 +81,10 @@ nothing opened. The same workflow mails the bots that must act
 ([red-main-mail](./red-main-mail.md)).
 A change that wants the full set first can run it on its branch:
 `gh workflow run full-checks.yml --ref <branch>`.
+
+It is the set main runs, so a real browser tests the note editor there and only
+when the editor changed. The whole browser suite runs daily; for a branch that
+needs it, run that one: `gh workflow run browser.yml --ref <branch>`.
 
 **What got stricter.** Production used to read `ci.yml` alone, so a red gateway,
 browser or Worker suite on main did not stop a deploy. Now any red suite does.
@@ -131,6 +140,34 @@ unchecked.
 
 Sections below that say what runs "on a pull request" describe the jobs as they
 were before this; the jobs are the same and run in the full set.
+
+## The machine runner's tests run when the runner changed
+
+_Decided by the owner (Dev2, 2026-12-31): "Can we just cut the fluff on the full
+suite"._ Two parts of the full set ran without proving anything about the change:
+
+- **The whole browser suite on a full run by hand.** GitHub gives a called
+  workflow its caller's event, so `browser.yml` took a hand-started full run for a
+  hand-started browser run. Of 260 full runs on Dec 30 and 31, its first half was
+  cut off at its 12 minute limit in 15, all on branches, and each of those had to
+  be run again. `full-checks.yml` now says it is the caller (`inputs.called`), and
+  a hand-started full run is narrowed against main's last green run, as main is.
+- **The machine runner's Rust tests on every merge.** They took about 9 of a run's
+  91 runner minutes, were at times the last to finish, and failed in none of those
+  260 runs. They now do their work only when `apps/machine-runner` or the protocol
+  examples it is built with changed since the last green run.
+
+The jobs still start and report, so the last job's rule on skips is unchanged, and
+a base that can't be found runs everything. The runner's end-to-end run is not
+narrowed: it runs the gateway, whose code comes from many packages by relative
+path, and a scope that named only `@context/mcp` skipped a change to the protocol
+both sides speak (found in review).
+
+What this gives up: a browser fault outside the editor is seen by the daily run
+instead of on the branch, a new Rust release that breaks the runner's lint shows on
+the next runner change, and a red Mac test, which never held a deploy, shows once
+instead of on every run. `check-ci-path-gates.mjs` and
+`ci-change-scope.mjs --self-test` fail if either is undone.
 
 ## Pull-request checks report broadly and work narrowly
 

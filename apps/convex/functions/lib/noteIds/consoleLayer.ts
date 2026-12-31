@@ -21,6 +21,8 @@ import { audienceOfNames } from "../pinnedReaders";
 import type { ConsoleWorkspaceRouting } from "../rowWatch/consoleRouting";
 import { ObjectLacksCall } from "../rowWatch/objectDoor";
 import { objectFirst } from "../rowWatch/objectFirst";
+import { objectCarry } from "../filesFns/jobLens";
+import { consoleWorkspaceClient } from "../workspaceObjects/door";
 import { internal } from "../../../_generated/api";
 import type { Id } from "../../../_generated/dataModel";
 import type { ActionCtx } from "../../../_generated/server";
@@ -40,34 +42,40 @@ type ReadRoute = {
   routing: Pick<ConsoleWorkspaceRouting, "home" | "lookupRows" | "indexKeys">;
   readiness: { notesHome?: "object" | "dual"; notesBehind?: true; notesBackfilledAt?: number };
   args: { scope: "private" | "team"; actorUserId?: Id<"users">; grantedNames?: string[]; operation: { kind: string } };
-  moves: Promise<readonly unknown[]> | (() => Promise<readonly unknown[]>);
 };
 
 /** A user's note opens, after the job and website path lenses. The object's own reader
  * judges each path. A miss is final, including a private note and a revoked share.
- * The private projection uses a separate workspace-wide metadata call, never the viewer lookup.
+ * The private projection, and a move to another workspace (its export judges each path itself, and its import asks
+ * whether a name is free whoever may see it), use a separate workspace-wide metadata call, never the viewer lookup.
+ * So does a read nobody signed in asked for (a website's scan, a share, a routine): the rules the store holds judge it
+ * afterwards. Asked of the old rows, a note made since they stopped was missing, and a new page never reached its site.
  * Writes and other service operations use the original lookup to place creates and chat homes. */
+const VIEWS = new Set(["read", "readMany", "pluginRename", "pluginDelete", "removeNewFolder"]);
+const SERVICE_READS = new Set(["read", "readMany"]);
+const MOVING_ACROSS = new Set(["contextMoveExport", "contextMoveImport", "contextMoveDelete"]);
+
 function objectRead(route: ReadRoute | undefined, ordinary: Lookup, guarded: Lookup): Lookup {
   if (!route) return ordinary;
-  const { args, routing, readiness, moves } = route;
+  const { args, routing, readiness } = route;
   const { kind } = args.operation;
-  const indexing = kind === "projectIndex" && args.scope === "private" &&
-    args.actorUserId === undefined && !args.grantedNames?.length;
-  const viewing = args.actorUserId && (kind === "read" || kind === "readMany");
+  // The rules a service read is judged by wait out a push themselves (`storeAuthority.ts`), so one waiting refuses nothing here.
+  const service = kind === "writeWebsiteRelease" || (SERVICE_READS.has(kind) && args.actorUserId === undefined);
+  const indexing = MOVING_ACROSS.has(kind) || service ||
+    (kind === "projectIndex" && args.scope === "private" && args.actorUserId === undefined && !args.grantedNames?.length);
+  const viewing = args.actorUserId && VIEWS.has(kind);
   if (!indexing && !viewing) return ordinary;
   const { lookupRows, indexKeys } = routing;
   if (routing.home !== "object" || !lookupRows || (indexing && !indexKeys) || readiness.notesHome !== "object" ||
-      readiness.notesBehind || readiness.notesBackfilledAt === undefined) return guarded;
+      (readiness.notesBehind && !service) || readiness.notesBackfilledAt === undefined) return guarded;
   const groups = [...clearanceOf(args.scope, args.grantedNames).names];
   if (groups.includes(READS_AS_CHAT)) return guarded;
   const audience = audienceOfNames(groups);
   const reader = { scope: args.scope, groups, audience, ...(audience === "member" ? { userId: args.actorUserId } : {}) };
   let oldGateway = false;
-  let overlay: Promise<readonly unknown[]> | undefined;
   return async (paths) => {
     if (!paths.length) return { keyed: true, notes: {}, texHomes: {} };
-    overlay ??= typeof moves === "function" ? moves() : moves;
-    if (oldGateway || (await overlay).length) return guarded(paths);
+    if (oldGateway) return guarded(paths);
     const busy = () => new Error("Workspace is updating. Try again shortly.");
     let answer: { served?: boolean; behind?: boolean; rows?: Record<string, unknown>[] } | null;
     try {
@@ -98,6 +106,31 @@ function objectRead(route: ReadRoute | undefined, ordinary: Lookup, guarded: Loo
   };
 }
 
+type Adopt = ConsoleIdLayoutHooks["adopt"];
+
+/**
+ * A landed note's row, made in the object at once: made in Convex and pushed, the object would be behind until the push
+ * landed, and refuse the next note of the same batch. The path was carried to the folder doing a built-in folder's job
+ * before anything was planned (`../filesFns/jobLens.ts`), so a default name still here is an ordinary new folder.
+ * Asked again when no answer came: the object answers the same adoption twice the same way. Anything the object will
+ * not take stops the landing.
+ */
+async function adoptLanding(ctx: ActionCtx, workspaceId: Id<"workspaces">, note: Parameters<Adopt>[0] & { tier?: string }): ReturnType<Adopt> {
+  const client = consoleWorkspaceClient(ctx, workspaceId, { caller: "file:contextMoveImport" });
+  if (client === null) throw new Error("the workspace object cannot be reached");
+  const workspaceKind = await ctx.runQuery(internal.functions.vaultPeople.workspaceKind, { workspaceId });
+  const ask = async (fields: Record<string, unknown>) => {
+    const once = async () => (await client.write.adopt({ ...note, tier: note.tier ?? "private", workspaceKind, noTwin: true, ...fields })) as { adopted?: boolean; reason?: string };
+    return await once().catch(() => once().catch((error) => { throw Object.assign(new Error("The move could not be confirmed. Check the other workspace before you try again."), { mayHaveLanded: true, cause: error }); }));
+  };
+  let answer = await ask({});
+  if (answer.reason === "job_folder" && (await objectCarry(ctx, workspaceId, [note.path]))[0] === note.path) answer = await ask({ firstLayout: true });
+  if (answer.adopted === true) return { adopted: true, taken: null };
+  if (answer.reason === "taken") return { adopted: false, taken: null };
+  console.warn(JSON.stringify({ event: "landing_adopt_refused", workspaceId, reason: answer.reason ?? null }));
+  throw new Error("Workspace is updating. Try again shortly.");
+}
+
 /**
  * The hooks for this workspace's store. Every workspace is keyed
  * (`notes-by-id.md`), so there is no store without them.
@@ -113,9 +146,12 @@ export function consoleIdLayoutHooks(ctx: ActionCtx, workspaceId: Id<"workspaces
       texHomes: Object.fromEntries(noted.texHomes.map(({ path, owner }) => [path, owner])),
     };
   };
+  const read = parallelReads(objectRead(route, lookup, (paths) => lookup(paths, true)));
+  // A landing from another workspace is written where the object says the name is free, and its row is the object's.
+  const landing = route?.args.operation.kind === "contextMoveImport" && route.routing.home === "object";
   return {
-    lookup: (paths) => lookup(paths),
-    lookupRead: parallelReads(objectRead(route, lookup, (paths) => lookup(paths, true))),
+    lookup: landing ? async (paths) => ({ ...(await read(paths)), texHomes: (await lookup(paths)).texHomes }) : (paths) => lookup(paths),
+    lookupRead: read,
     wrote: async (record) =>
       await ctx.runMutation(internal.functions.noteIdsKeyed.recordKeyed, {
         workspaceId,
@@ -125,7 +161,7 @@ export function consoleIdLayoutHooks(ctx: ActionCtx, workspaceId: Id<"workspaces
         ...(record.size === undefined ? {} : { size: record.size }),
         at: record.at ?? Date.now(),
       }),
-    adopt: async (note) =>
+    adopt: landing ? (note) => adoptLanding(ctx, workspaceId, note) : async (note) =>
       await ctx.runMutation(internal.functions.noteIdsKeyed.adoptKeyed, {
         workspaceId,
         path: note.path,

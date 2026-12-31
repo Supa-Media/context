@@ -344,7 +344,7 @@ describe("a refusal is classified so the queue does the right thing with it", ()
     const failure = await gateway.finalize(null, session()).catch((error: unknown) => error);
     expect((failure as { code: string }).code).toBe(ERRORS.unavailable);
     expect((failure as { message: string }).message).toBe(MEETING_WRITE_SENTENCES.noWorkspaceYet);
-    expect((failure as { message: string }).message).not.toContain("context this meeting");
+    expect((failure as { message: string }).message).not.toContain("workspace this meeting");
   });
 
   test("a bucket that is not connected keeps the meeting, and says which", async () => {

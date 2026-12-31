@@ -10,10 +10,12 @@
  */
 
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { api, internal } from "../_generated/api";
+import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
-import { asUser, seedStorageBinding, seedTreeRows, type TestConvex } from "./fixtures.helpers";
+import { seedStorageBinding, seedTreeRows, type TestConvex } from "./fixtures.helpers";
 import { drain, outbox, setFolder, setHome, world } from "./workspaceObjectWorld.helpers";
+import { objectFirst } from "../functions/lib/rowWatch/objectFirst";
+import { setList } from "./rowAccess.helpers";
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -41,7 +43,11 @@ async function teamFolderInObject() {
 }
 
 const takeBack = (t: TestConvex, owner: Id<"users">, workspaceId: Id<"workspaces">) =>
-  asUser(t, owner).action(api.functions.nodesAccessFirst.setGrantees, { workspaceId, path: "plans", grantees: [], base: "private" });
+  t.action(async (ctx) =>
+    await objectFirst(ctx, workspaceId, () =>
+      ctx.runMutation(internal.functions.nodesAccess.setAccess, { workspaceId, path: "plans", grantees: [], base: "private", actor: { userId: owner, role: "owner" } }),
+    ),
+  );
 
 describe("narrowing writes tell the object first", () => {
   test("the mark is open in the object before Convex takes the change, and closed once the object has it", async () => {
@@ -94,17 +100,8 @@ describe("narrowing writes tell the object first", () => {
     expect(await outbox(t, workspaceId)).toEqual([]);
     expect(await marks(t)).toEqual([]);
     expect(await lookup("plans/a.md", "team")).toMatchObject({ found: true });
-    expect(await asUser(t, owner).query(api.functions.nodesAccess.shareList, { workspaceId, path: "plans" })).toMatchObject({ base: "team" });
-  });
-
-  test("someone who does not own the workspace opens nothing in its object", async () => {
-    const { t, workspaceId, ops } = await teamFolderInObject();
-    const stranger = await t.run(async (ctx) => await ctx.db.insert("users", { email: "stranger@example.com" }));
-    const before = ops().length;
-    const answer = await asUser(t, stranger).action(api.functions.nodesAccessFirst.setGrantees, { workspaceId, path: "plans", grantees: [], base: "private" }).catch(() => null);
-    expect(answer === null || answer.ok === false).toBe(true);
-    expect(ops().slice(before)).not.toContain("ws.mark.open");
-    expect(await marks(t)).toEqual([]);
+    const row = await t.run(async (ctx) => await ctx.db.query("nodes").withIndex("by_workspace_path", (q) => q.eq("workspaceId", workspaceId).eq("path", "plans")).first());
+    expect(row?.access?.base).toBe("team");
   });
 
   test("a workspace still on the bucket opens no mark and never calls its object", async () => {
@@ -118,9 +115,9 @@ describe("narrowing writes tell the object first", () => {
   });
 
   test("a narrowing that skipped the object is recorded with where its mutation lives, and reported", async () => {
-    const { t, owner, workspaceId } = await teamFolderInObject();
-    // The old app path: the public mutation, which cannot tell the object first.
-    expect(await asUser(t, owner).mutation(api.functions.nodesAccess.setGrantees, { workspaceId, path: "plans", grantees: [], base: "private" })).toMatchObject({ ok: true });
+    const { t, workspaceId } = await teamFolderInObject();
+    // The mutation run by itself, which cannot tell the object first.
+    expect(await setList(t, { workspaceId, path: "plans", grantees: [], base: "private" })).toMatchObject({ ok: true });
     const recorded = await unmarked(t);
     expect(recorded).toHaveLength(1);
     expect(recorded[0].source).toMatch(/nodesAccess/);

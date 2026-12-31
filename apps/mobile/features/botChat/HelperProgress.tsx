@@ -10,7 +10,7 @@ import { Icon } from "../design/components/Icon";
 import { Text } from "../design/components/Text";
 import { space } from "../design/tokens";
 import { useThemedStyles, type Colors } from "../design/theme";
-import { progressWords, type HelperStep } from "../console/files/folderPage/areas/botHelpers";
+import { progressWords, type HelperStep } from "../console/files/folderPage/bots/botHelpers";
 
 export function HelperProgress({ steps }: { steps: readonly HelperStep[] }) {
   const styles = useThemedStyles(makeStyles);

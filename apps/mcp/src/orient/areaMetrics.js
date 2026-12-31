@@ -29,7 +29,7 @@ const word = (value) => (typeof value === "string" ? value.trim() : Array.isArra
 
 /**
  * `Monthly cost · target under $600` → `{name: "Monthly cost", target: "under $600"}`. A target not agreed yet,
- * `· proposed target 200`, adds `proposed: true` (the app draws it with no verdict: `areas/seat.ts` `parseMetric`).
+ * `· proposed target 200`, adds `proposed: true` (the app draws it with no verdict: `data/metricLines.ts` `parseMetric`).
  */
 export function metricOfLine(line) {
   const text = word(line);

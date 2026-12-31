@@ -21,7 +21,7 @@
  */
 
 import { describe, expect, test, vi } from "vitest";
-import { api, internal } from "../_generated/api";
+import { internal } from "../_generated/api";
 import { managedBucketName } from "../functions/lib/managedStorage";
 import { asUser, drainScheduled } from "./fixtures.helpers";
 import {
@@ -36,6 +36,7 @@ import {
 } from "./managedEncryption.helpers";
 import { memoryS3, type MemoryS3 } from "./storeStub.helpers";
 import { keyOf, keyedFixture } from "./keyedFixture.encrypt.helpers";
+import { readNoteAs } from "./readNoteAs.helpers";
 
 resetAfterEach();
 
@@ -98,7 +99,7 @@ describe("catch-up after switching back", () => {
     await t.action(internal.functions.moveCatchUp.runMoveCatchUp, { ...catchUp!, since: 0 });
 
     expect(isSealed(backend.bytesOf(lateKey))).toBe(true);
-    const note = await asUser(t, staff).action(api.functions.files.readNote, {
+    const note = await readNoteAs(asUser(t, staff), {
       workspaceId: ours,
       path: "0-inbox/late.md",
     });

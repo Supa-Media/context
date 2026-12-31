@@ -11,9 +11,11 @@
  *
  * A push that fails leaves its entries; the lease is let go and the drain is tried again (`RETRY_MS`), and the
  * minute sweep picks up any object whose entries wait longer than that. While Convex decides (`dual`), a late push
- * lets nobody in: the object's copy is not read for a decision until the switch, which needs a clean parity check.
+ * lets nobody in: the object's copy is not read for a decision until the switch, which finds nothing waiting here
+ * (`accessObjects.ts` `accessOntoObject`, which holds this lease while it copies).
  */
 
+import type { ObjectIdentity } from "./lib/workspaces/aliases";
 import { RETRY_MS as ROW_RETRY_MS } from "./lib/rowWatch/drain";
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
@@ -191,7 +193,7 @@ export const addRows = internalQuery({
 
 /** The calls a round of joins and invitations makes on a workspace object: the gateway's own client. */
 export interface AddsObject {
-  members: { put(rows: unknown[], extra: { workspace: { slug: string; kind: string; aliases?: string[] } }): Promise<unknown> };
+  members: { put(rows: unknown[], extra: { workspace: ObjectIdentity }): Promise<unknown> };
   invites: { put(rows: unknown[]): Promise<unknown>; remove(ids: string[], at: number): Promise<unknown> };
   grantFacts: { put(rows: unknown[], at: number): Promise<unknown> };
 }
@@ -203,7 +205,7 @@ const refusedAnswer = (answer: unknown) => answer === null || typeof answer !== 
 async function pushAdds(ctx: ActionCtx, workspaceId: Id<"workspaces">, adds: { userIds: string[]; inviteIds: string[] }, open: OpenAdds): Promise<void> {
   const now = Date.now();
   const rows = (await ctx.runQuery(internal.functions.accessObjectPush.addRows, { workspaceId, ...adds, now })) as {
-    workspace: { slug: string; kind: string; aliases?: string[] };
+    workspace: ObjectIdentity;
     members: unknown[];
     invites: unknown[];
     gone: string[];

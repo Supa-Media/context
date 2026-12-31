@@ -26,6 +26,7 @@ import botFolders from "../../../../../packages/shared/src/botFolders.cjs";
 import mailRoles from "../../../../../packages/shared/src/mailRoles.cjs";
 import { factProps } from "../../tree/facts.js";
 import { noteProperties } from "../../lists/properties.js";
+import { personCardHandle } from "../../orient/assistants.js";
 import { toolError, toolText } from "../results.js";
 import { areasRootOf, lookUpBot, speakerOf, speakersOf } from "./botCards.js";
 import { cutOverSeat, mailAssistants } from "../../organization/assistantSeat.js";
@@ -39,7 +40,7 @@ const { seatOn } = mailRoles;
 export const SEAT_FIELDS = Object.freeze(["delegate", "dead_letter"]);
 /**
  * Flag `mcp.orient-batched-reads`: one orient call reads bot cards and the assistants' cards once, looks up area
- * owners' seats a few at a time, and hands over stale lifecycle sheets in one lookup (`orient/lifecycleSweep.js`).
+ * owners' seats a few at a time, and hands over stale lifecycle sheets in one lookup (`apps/unreadSheets.js`).
  * Production, run 51229616254 (2026-12-23): `obj:ws.rows.lookup` p50 8.5 s in 27% of orient calls and area seats
  * p50 2.3 s in 19%, each from reads made one after another.
  */
@@ -61,15 +62,6 @@ const bareHandle = (handle) => {
 export function personCardPath(root, handle) {
   const bare = bareHandle(handle);
   return bare === null || typeof root !== "string" || root === "" ? null : `${root.replace(/\/+$/, "")}/people/${bare}.md`;
-}
-
-/** The handle whose person card `path` is (`areas/people/seyi.md` → `@seyi`), or null for any other note. */
-export function personCardHandle(root, path) {
-  const prefix = `${String(root ?? "").replace(/\/+$/, "")}/people/`;
-  if (typeof path !== "string" || !path.toLowerCase().startsWith(prefix.toLowerCase())) return null;
-  const rest = path.slice(prefix.length);
-  const match = /^([a-z0-9][a-z0-9._-]{0,63})\.md$/i.exec(rest);
-  return match === null ? null : `@${match[1].toLowerCase()}`;
 }
 
 /**

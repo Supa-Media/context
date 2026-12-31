@@ -10,6 +10,7 @@ export * from "./session.js";
 export * from "./transcript.js";
 export * from "./paths.js";
 export * from "./note.js";
+export * from "./project.js";
 export * from "./detect.js";
 export * from "./enhance.js";
 export * from "./recovery.js";

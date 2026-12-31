@@ -10,7 +10,6 @@ import { ConvexError } from "convex/values";
 import { internal } from "../../../_generated/api";
 import type { Doc, Id } from "../../../_generated/dataModel";
 import type { MutationCtx } from "../../../_generated/server";
-import { workspaceArchived } from "../archivedWorkspaces";
 import { recordAudit } from "../audit";
 import { requireWorkspaceRole } from "../workspaceAuth";
 import {
@@ -63,31 +62,6 @@ export async function enableHandler(
     action: "search.fast_enabled",
   });
   return { state: "preparing" };
-}
-
-/**
- * "On for everyone" asking for one workspace (decided by the owner,
- * 2026-10-08). Since 2026-10-20 there is no switch ("fast search on by
- * default for everyone", the owner): an owner's earlier `off` is turned back
- * on too, once its release has finished. A row that is on, being built, or
- * still releasing is left alone. Returns whether it scheduled a provision.
- */
-export async function autoEnableHandler(
-  ctx: MutationCtx,
-  args: { workspaceId: Id<"workspaces">; rollout?: boolean },
-): Promise<{ scheduled: boolean }> {
-  const existing = await bindingFor(ctx, args.workspaceId);
-  // A row from the retired generation never serves; a finished `off` is no
-  // longer anybody's lasting choice.
-  const legacy = existing !== null && existing.generation !== FAST_SEARCH_GENERATION;
-  const off = existing !== null && existing.optedIn !== true && existing.status === "off";
-  if (existing !== null && !legacy && !off) return { scheduled: false };
-  // Settled rows need no workspace or account reads on the 15-minute walk.
-  const workspace = await ctx.db.get(args.workspaceId);
-  if (workspace === null || !fastSearchEntitled(workspace)) return { scheduled: false };
-  if (args.rollout && await workspaceArchived(ctx.db, workspace)) return { scheduled: false };
-  await turnOn(ctx, args.workspaceId, existing, undefined);
-  return { scheduled: true };
 }
 
 /**
@@ -167,14 +141,12 @@ async function turnOn(
  * a repair onto the same bucket keeps what it has, or rotating an access key
  * would cost a re-provision every time.
  *
- * ## It switches off, and the rollout switches it back on
+ * ## It switches off too
  *
  * `releaseIndex` refuses a row that is still `optedIn`, correctly: a release in
  * flight must not delete a database the provisioner is rebuilding. So a release
- * means switching off, and the row goes when the database does, so "on for
- * everyone" picks the workspace up again once it reconnects storage. An
- * owner's `off` is the exception: it is their decision, not the bucket's, and
- * it stays.
+ * means switching off, and the row goes when the database does. An owner's
+ * `off` is the exception: it is their decision, not the bucket's, and it stays.
  *
  * Internal, and no role check of its own: both callers are owner-gated
  * mutations that have already established who is asking. The audit line is
@@ -213,9 +185,8 @@ export async function releaseForStorageHandler(
 }
 
 /**
- * The owner's off. The database is deleted and the row stays, ending at `off`,
- * so "on for everyone" never turns it back on; only the owner can. Off before
- * the rollout reached this workspace is recorded the same way.
+ * The owner's off. The database is deleted and the row stays, ending at `off`;
+ * no background sweep turns it back on, only the owner can.
  */
 export async function disableHandler(
   ctx: MutationCtx,

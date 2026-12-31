@@ -105,10 +105,6 @@ describe("nodes: tenant isolation", () => {
     expect(rowsOf(await t.query(internal.functions.nodes.listLive, { workspaceId: beta, limit: 100 }))).toEqual([
       "secret/beta.md",
     ]);
-    // Rules are the rows now: beta's version is the one its own `secret/` row makes, and alpha's is not it.
-    const betaVersion = await t.query(internal.functions.nodesAccess.privacyEtagNow, { workspaceId: beta });
-    expect(betaVersion).toMatch(/^rows:/);
-    expect(betaVersion).not.toBe(await t.query(internal.functions.nodesAccess.privacyEtagNow, { workspaceId: alpha }));
   });
 
   test("patch and remove refuse a row that belongs to another workspace", async () => {

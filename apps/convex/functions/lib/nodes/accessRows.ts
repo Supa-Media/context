@@ -15,7 +15,6 @@ import { pinnedContextWorkspace } from "../pinnedContext";
 import { withPendingPrivate } from "./pendingAccess";
 import { withSealedChats } from "./sealedChats";
 import type { AccessRow, Grantee } from "./rowAccess";
-import { movingRowMoves, withMovingAccess } from "./rowMoveChunks";
 import { located, nodePaths } from "./paths";
 
 function granteeOf(grant: Doc<"nodeAccess">): Grantee | null {
@@ -167,15 +166,11 @@ export async function accessVersionOf(ctx: QueryCtx, workspaceId: Id<"workspaces
 export async function accessRowsOf(
   ctx: QueryCtx,
   workspaceId: Id<"workspaces">,
-  movingNow?: Doc<"rowMoves">[],
 ): Promise<AccessRow[]> {
   const state = await accessStateOf(ctx, workspaceId);
   const rows = await settingRowsOf(ctx, workspaceId, state);
-  // A folder moving in pages is judged by the same rules at both its names (`rowMoveChunks.ts`). A query that has
-  // read the moves still moving already (`movingRowMoves`) hands them in, so they are not read twice.
-  const moving = withMovingAccess(rows, movingNow ?? (await movingRowMoves(ctx.db, workspaceId)));
   // A private access waiting for its row closes the path before the row exists (`pendingAccess.ts`).
-  const pending = withPendingPrivate(moving, state?.pending, Date.now());
+  const pending = withPendingPrivate(rows, state?.pending, Date.now());
   const honoured = await withAccountsHonoured(ctx, workspaceId, pending);
   // Group Tex's chat homes, sealed from every role in the pinned workspace (`withSealedChats`).
   return await withSealedChats(ctx, workspaceId, honoured);

@@ -1,6 +1,7 @@
 import { useNavigation, useRouter } from "expo-router";
 import { useCallback, useRef } from "react";
 import { Platform } from "react-native";
+import { isLocalSlug, noteFragment, noteInFragment } from "./localAddress";
 import { browseHref, noteHref } from "./nav";
 import type { CleanPathIndex } from "@context/shared/src/cleanUrls.cjs";
 
@@ -15,7 +16,8 @@ type AddressParams = Readonly<Record<string, string | string[] | undefined>>;
 const NOTE_PARAMS: ReadonlySet<string> = new Set(["note", "slug", "comment", "t", "k"]);
 
 export function onlyNamesNote(params: AddressParams): boolean {
-  return Object.keys(params).every((key) => NOTE_PARAMS.has(key));
+  // A local workspace names its note after the `#` (`localAddress.ts`), and one cleared from there is left `undefined`.
+  return Object.entries(params).every(([key, value]) => NOTE_PARAMS.has(key) || (key === "#" && (value === undefined || noteInFragment(value) !== undefined)));
 }
 
 /** The parameters beside the note, as a query string: a string, so it is the same value on every render. */
@@ -182,7 +184,7 @@ export function useNoteUrl(
     two calls.
   */
   const navigation = useNavigation<{
-    setParams: (params: { note?: string }) => void;
+    setParams: (params: { note?: string; "#"?: string }) => void;
     replaceParams: (params: AddressParams) => void;
   }>();
   const router = useRouter();
@@ -194,7 +196,12 @@ export function useNoteUrl(
   paramsRef.current = params;
   return useCallback(
     (note: string | null, mode: "push" | "replace") => {
-      if (cleanUrls && Platform.OS === "web" && slug !== null) {
+      const local = Platform.OS === "web" && slug !== null && isLocalSlug(slug);
+      if (local && !(mode === "push" && pushable)) {
+        navigation.setParams({ note: undefined, "#": note === null ? undefined : noteFragment(note) });
+        return;
+      }
+      if (!local && cleanUrls && Platform.OS === "web" && slug !== null) {
         const href =
           note === null
             ? browseHref(slug, { cleanUrls: true })

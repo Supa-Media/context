@@ -235,113 +235,36 @@ export async function runUsageReportingChecks(check) {
     );
   }
 
-  // -- search timings ------------------------------------------------------
+  // -- search telemetry moved off Convex (SUPA-93, 2026-12-31) ------------
   //
-  // The admin console's Search tab (`apps/convex/functions/searchTimings.ts`):
-  // one report per search, with how long it took and which index answered.
-  // Held to the same bar as the counters: an exact key set, no words.
+  // The gateway writes search timing to Analytics Engine (`searchTelemetry.test.mjs` covers the point shape); it
+  // must send neither `/gateway/search-timing` nor `/gateway/search-open` to the control plane any more.
 
   controlPlane.calls.length = 0;
   {
     await call("search_notes", { query: "my private diagnosis and the password hunter2" });
-    const timings = controlPlane.calls.filter((c) => c.path === "/gateway/search-timing").map((c) => c.body);
-    // A search covers every workspace the person can reach (the default since
-    // 2026-10-10), and each workspace's index reports its own timing: one
-    // for this workspace, and one per other workspace the session reaches.
-    const own = timings.filter((timing) => timing?.workspaceId === WS);
-    check("a search reports one timing for the workspace it was asked in", own.length === 1);
-    check("every timing is one workspace's, never two in one", new Set(timings.map((timing) => timing?.workspaceId)).size === timings.length);
-    const [timing] = own;
-    // The asked-in workspace's row is the counted one: it also carries the searcher (`who`, an AI client here),
-    // the hashed actor and the hashed hits (`search/quality.js`). A cross-workspace fan-out row is timing only.
     check(
-      "a timing carries a workspace, which index answered, whether it found anything and a time, and nothing else (a refresh outcome is one of five words)",
-      timings.every((entry) => {
-        // `refresh` is the one optional word an index search may add (none, listed, rechecked, found or failed),
-        // and `refreshWork` its listing's counts: touched, removed, pending, truncated, and pages and objects
-        // read (the last two optional, as older rows lack them). Both are optional and checked where they are sent.
-        const { refresh, refreshWork, ...rest } = entry;
-        const keys = Object.keys(rest).sort().join(",");
-        const timingOnly = keys === "answeredBy,found,ms,workspaceId";
-        const counted = keys === "actor,answeredBy,found,hits,ms,who,workspaceId";
-        const workKeys = refreshWork === undefined ? "" : Object.keys(refreshWork).sort().join(",");
-        const workKeysOk = workKeys === "pending,removed,touched,truncated" || workKeys === "objects,pages,pending,removed,touched,truncated";
-        return (
-          (timingOnly || counted) &&
-          (refresh === undefined || ["none", "listed", "rechecked", "found", "failed"].includes(refresh)) &&
-          (refreshWork === undefined ||
-            (workKeysOk &&
-              ["touched", "removed", "pending", "pages", "objects"].every(
-                (k) => refreshWork[k] === undefined || (Number.isInteger(refreshWork[k]) && refreshWork[k] >= 0),
-              ) &&
-              typeof refreshWork.truncated === "boolean")) &&
-          ["fast", "index", "scan"].includes(entry.answeredBy) &&
-          typeof entry.found === "boolean" &&
-          typeof entry.ms === "number" &&
-          entry.ms >= 0 &&
-          (!counted || (entry.who === "ai" && /^[0-9a-f]{16}$/.test(entry.actor) && entry.hits.every((hit) => /^[0-9a-f]{16}$/.test(hit)) && entry.hits.length <= 10))
-        );
-      }) && timing !== undefined,
+      "a search sends no timing or open call to the control plane",
+      !controlPlane.calls.some((c) => c.path === "/gateway/search-timing" || c.path === "/gateway/search-open"),
     );
-    const serialized = JSON.stringify(timings);
-    check(
-      "and the query never leaves the gateway in it",
-      !serialized.includes("diagnosis") && !serialized.includes("hunter2"),
-    );
+    check("and the search still answers and is counted", JSON.stringify(usageBodies(controlPlane)).includes("search.query"));
   }
 
   controlPlane.calls.length = 0;
   {
-    await call("list_notes", {});
+    await call("read_note", { path: "index.md" });
     check(
-      "a call that is not a search reports no timing",
-      !controlPlane.calls.some((c) => c.path === "/gateway/search-timing"),
+      "reading a note sends no search-open call to the control plane",
+      !controlPlane.calls.some((c) => c.path === "/gateway/search-open"),
     );
   }
 
   controlPlane.calls.length = 0;
   {
     await call("search_notes", { query: "quokkas", context: "@other" });
-    const timings = controlPlane.calls.filter((c) => c.path === "/gateway/search-timing").map((c) => c.body);
-    // Its first timing is the asked-in workspace's. (A scoped search is one search of one workspace; the wide
-    // fallback that used to run after it was removed, 2026-11-19.)
     check(
-      "a cross-context search is timed against the context it searched",
-      timings.length >= 1 && timings[0].workspaceId === "ws_other",
-    );
-  }
-
-  controlPlane.calls.length = 0;
-  {
-    const originalHandle = globalThis.fetch;
-    globalThis.fetch = async (input, init) => {
-      const url = typeof input === "string" ? input : input.url;
-      if (url.endsWith("/gateway/search-timing")) throw new Error("network down");
-      return originalHandle(input, init);
-    };
-    const response = await call("search_notes", { query: "quokkas" });
-    globalThis.fetch = originalHandle;
-    const body = await response.json();
-    check(
-      "a timing that cannot be sent leaves the search's answer alone",
-      response.status === 200 && JSON.stringify(body.result).includes("index.md"),
-    );
-  }
-
-  {
-    controlPlane.calls.length = 0;
-    await worker.fetch(
-      mcpRequest({
-        jsonrpc: "2.0",
-        id: 1,
-        method: "tools/call",
-        params: { name: "search_notes", arguments: { query: "quokkas" } },
-      }),
-      env(),
-    );
-    check(
-      "a host that cannot defer sends no timing",
-      !controlPlane.calls.some((c) => c.path === "/gateway/search-timing"),
+      "a cross-context search sends no timing or open call to the control plane",
+      !controlPlane.calls.some((c) => c.path === "/gateway/search-timing" || c.path === "/gateway/search-open"),
     );
   }
 

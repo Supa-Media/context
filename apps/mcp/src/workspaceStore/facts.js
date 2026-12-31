@@ -24,12 +24,14 @@
 
 import { etagHex } from "../../../../packages/shared/src/texContract/objectEtag.cjs";
 import { queryFolderFacts } from "./noteQuery.js";
+import { matchedQuery } from "./matchedQuery.js";
+import { offerQuery } from "./offerQuery.js";
 import { linkRowsOf } from "../tree/links.js";
 import { bareNameOf } from "../tree/links.js";
 import { isRelativeKey, linkCounts } from "../moves/linkReplay.js";
 import { propsOf } from "../tree/props.js";
 import { resolveNeighbors } from "../tree/neighbors.js";
-import { indexableText } from "../encryption/format.js";
+import { indexableText, isEncryptedNote } from "../encryption/format.js";
 import { isIndexableNote } from "../search/indexable.js";
 import { isWorkspaceObjectKey } from "./api.js";
 import { chaosExtraOf } from "../tree/chaosExtra.js";
@@ -42,7 +44,9 @@ import { appFacts } from "../apps/bindings/facts.js";
 import { appDb } from "../apps/objectDb.js";
 import { notePropertiesOf } from "./noteProperties.js";
 import { readBudget, sizeOf } from "./readBudget.js";
+import { folderRanges } from "./folderRanges.js";
 import { ReadLimit } from "./readLimit.js";
+import { underHiddenRoot } from "./treeOps.js";
 import { positionNumberAsks } from "./positionNumbers.js";
 import { SWEEP_KEYS, noteIndex } from "./noteIndex.js";
 import { moveLinks, unreadNotes } from "./moveLinks.js";
@@ -150,6 +154,15 @@ export function workspaceFacts(sql, objects, { followsMoves = false, catalog = i
     const byPath = new Map();
     for (const note of found) byPath.set(note.path, note);
     return byPath;
+  }
+
+  /** The live notes under these folders, or every one where a folder's name can't be looked up; counted against the ask's allowance. */
+  function notesUnder(folders) {
+    const under = folderRanges(folders);
+    work.scan(under);
+    if (under !== null) return notes(under.where, ...under.binds);
+    // note-walk-ok: A folder whose name SQLite can't fold has no index to be found by; `work.scan` refuses it past the ask's allowance.
+    return notes();
   }
 
   const local = (note) => typeof note.key === "string" && isWorkspaceObjectKey(note.key) && typeof note.etag === "string";
@@ -307,17 +320,20 @@ export function workspaceFacts(sql, objects, { followsMoves = false, catalog = i
   const jobsFor = (folderSees) => heldFolderJobs(sql, folderSees);
 
   // What each app answers here and keeps in the index (`apps/objectFacts.js`).
-  const started = apps.start({ db: appDb(sql), notes, parsed, stale, read, propertiesOf: notePropertiesOf({ sql, stale, parsed, read, preview }), work, jobs: () => jobsFor(() => true).jobs });
+  const started = apps.start({ db: appDb(sql), notes, notesUnder, parsed, stale, read, propertiesOf: notePropertiesOf({ sql, stale, parsed, read, preview }), work, jobs: () => jobsFor(() => true).jobs, isHidden: underHiddenRoot, isSealed: isEncryptedNote, tooMuch: (code) => new ReadLimit(code) });
   // Which notes hold an id, and each app's columns, kept as they change (`noteIndex.js`, SUPA-310, SUPA-474).
   const unread = unreadNotes(sql);
-  const index = noteIndex({ sql, objects, read, unread, apps: started.indexes, work, filters: catalog.filters });
+  const index = noteIndex({ sql, objects, read, unread, apps: started.indexes, work, filters: catalog.filters, values: catalog.values });
   const { served, lists, answersOf } = started.serve(index);
   const linksOfMove = moveLinks({ sql, index, unread, read, sweep: SWEEP_KEYS });
 
+  const folderQuery = (anywhere = false) => queryFolderFacts({ anywhere, sql, key: KEY, read, stale, parsed, sources: started.sources, uncached, repairLimit: 2 * LINK_ROWS });
+
   return work.guard({
-    queryNotes: queryFolderFacts({ sql, key: KEY, read, stale, parsed, sources: started.sources,
-      uncached, repairLimit: 2 * LINK_ROWS,
-    }),
+    queryNotes: folderQuery(),
+    // Its own reading of facts: the one above keeps a single folder's order, which a short list would push out.
+    queryMatched: matchedQuery({ index, columns: catalog.values ?? [], queryNotes: folderQuery() }),
+    queryOffer: offerQuery({ index, catalog, queryNotes: folderQuery(true) }),
     /** Called inside the body transaction, never from the private Tex store. */
     bodySaved(key, saved) {
       if (!key.startsWith("notes/") || !isWorkspaceObjectKey(key)) return;

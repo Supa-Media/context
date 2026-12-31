@@ -17,7 +17,7 @@ import { loadPrivacyState } from "../privacy/state.js";
 import { factProps } from "../tree/facts.js";
 import { areasRootOf, botCards, speakerOf } from "../tools/notes/botCards.js";
 import { personCardPath, seatsOn, texSeated, toolSetSeat } from "../tools/notes/personSeat.js";
-import { change } from "../tools/notes/setArea.js";
+import { change } from "../tools/notes/noteChange.js";
 import { listed } from "../tools/notes/mailRoleTo.js";
 
 const { cardMailName, cardName, cardOwner } = botFolders;

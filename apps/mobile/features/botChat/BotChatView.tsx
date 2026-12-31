@@ -30,7 +30,7 @@ import { dayLabels } from "../tex/chat/appChatDays";
 import type { AppChatRow } from "../tex/chat/appChatGateway";
 import { TexChatComposer, type ReplyTarget } from "../tex/chat/TexChatComposer";
 import { TexChatRow } from "../tex/chat/TexChatRow";
-import type { HelperStep } from "../console/files/folderPage/areas/botHelpers";
+import type { HelperStep } from "../console/files/folderPage/bots/botHelpers";
 import { HelperProgress } from "./HelperProgress";
 import { deliveryOf, deliveryWords, emptyWords, headerWords, lastMine, slowWake, type BotChatEntry, type BotReach } from "./botChatModel";
 

@@ -8,10 +8,9 @@
  * same block rule (parity run 51500817774: 98 workspaces, 109 pairs, 0 differ). Only the source moves.
  *
  * - A workspace not on its object: Convex's `authorizeGrant`.
- * - On its object: the object's answer. `served: false` (it does not hold the access set yet, a narrowing is still landing, or
- *   the reader blocked somebody and the held set does not name each grant's writer) asks Convex, as before.
- * - The tree copy stopped (`copyStale`): the object's answer alone, and `served: false` refuses, because
- *   the copy is then the stale side. Convex's rows are never read for that workspace.
+ * - On its object: the object's answer alone, and `served: false` (it does not hold the access set yet, a narrowing is
+ *   still landing, or the reader blocked somebody and the held set does not name each grant's writer) refuses. Convex's
+ *   rows are never read for that workspace.
  * - An object that cannot be reached throws (`ObjectUnreachable`): the read fails, as an outage does, and opens
  *   nothing. It is not told apart from a revoked grant, nor answered from the copy.
  */
@@ -20,20 +19,18 @@ import { internal } from "../../../_generated/api";
 import type { Id } from "../../../_generated/dataModel";
 import type { ActionCtx, QueryCtx } from "../../../_generated/server";
 import { normalizePath } from "../fileOps";
-import { objectHomeNow } from "../nodes/listing";
 import { copyStale } from "../nodes/treeCopyStop";
 import { objectDoor, ObjectUnreachable } from "../rowWatch/objectDoor";
 
 /** The object's grant view refuses a locator outside these at its door (`grantView.js` `checkFields`). */
-const NOTE_ID = /^[a-z0-9-]{1,64}$/;
+const NOTE_ID = /^[a-z0-9_-]{1,64}$/;
 const MAX_PATH = 4096;
 
-/** Who judges this workspace's grants: Convex's copy, the object (Convex when it declines), or the object alone. */
-export type GrantJudge = "convex" | "object" | "object-only";
+/** Who judges this workspace's grants: Convex's rows, or the object alone. */
+export type GrantJudge = "convex" | "object";
 
 export async function grantJudgeOf(ctx: Pick<QueryCtx, "db">, workspaceId: Id<"workspaces">): Promise<GrantJudge> {
-  if (!(await objectHomeNow(ctx.db, workspaceId))) return "convex";
-  return (await copyStale(ctx, workspaceId)) ? "object-only" : "object";
+  return (await copyStale(ctx, workspaceId)) ? "object" : "convex";
 }
 
 /** A grant as `authorizeGrant` answers it, and, for a folder listed by the object, the entry paths it lets the reader see. */
@@ -104,7 +101,7 @@ export async function resolveGrant(
     ...where,
     ...(list ? { list: true } : {}),
   });
-  if (!answer.served) return judge === "object-only" ? null : await fromConvex();
+  if (!answer.served) return null;
   const view = answer.view;
   if (view === null || (view.kind !== "file" && view.kind !== "folder")) return null;
   const visible = list && view.kind === "folder" ? new Set((view.entries ?? []).map((entry) => entry.path)) : null;
@@ -119,7 +116,7 @@ export async function resolveGrant(
  * Each grant is asked of the object by its note id (`ws.grants.view`), as the granted read asks it, so the list never
  * shows a grant the read would refuse. Only narrows: a note id not given is never kept.
  * - `view: null`: dropped (the owner took it back in the object, or it is held back there).
- * - `served: false`: kept where Convex still judges behind the object (`object`), dropped once the copy has stopped.
+ * - `served: false`: dropped.
  * - An object that cannot be reached: every grant in that workspace is dropped for this answer, never read from the
  *   copy. The list asks again on its next change.
  */
@@ -153,7 +150,7 @@ export async function grantsTheObjectKeeps(
       ),
     );
     answers.forEach((answer, index) => {
-      if (!answer.served ? judge === "object" : answer.view !== null) kept.add(asked[index]);
+      if (answer.served && answer.view !== null) kept.add(asked[index]);
     });
   } catch (error) {
     if (error instanceof ObjectUnreachable) return new Set();

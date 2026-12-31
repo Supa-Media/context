@@ -10,7 +10,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toFileError } from "../console/files/browser/errors";
 import type { ReplyTarget } from "../tex/chat/TexChatComposer";
-import type { BotRunIO } from "../console/files/folderPage/areas/useBotRunIO";
+import type { BotRunIO } from "../console/files/folderPage/bots/useBotRunIO";
 import { previewUrlOf, revokeUrl } from "../tex/chat/appChatPictures";
 import { chatEntriesOf, lastMine, withChatLine, withPicturesText, type BotChatEntry, type BotReach } from "./botChatModel";
 import type { BotChatViewModel } from "./BotChatView";

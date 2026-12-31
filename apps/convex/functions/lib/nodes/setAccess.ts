@@ -25,14 +25,12 @@ import { normalizeEmail } from "@context/shared";
 import type { Doc, Id } from "../../../_generated/dataModel";
 import type { MutationCtx } from "../../../_generated/server";
 import { recordAudit } from "../audit";
-import type { MoveRefusal } from "../fileOps/refusals";
-import { effectiveVisibility, visibilityOf } from "../privacy";
-import { moveOutcome } from "../../../../mcp/src/privacy/landing.js";
+import { effectiveVisibility } from "../privacy";
 import { putAccessVersion, refreshSnapshot } from "./accessBackfill";
 import { pinnedContextWorkspace } from "../pinnedContext";
 import { scanAccessRows } from "./accessRows";
 import { livePending, PENDING_MAX } from "./pendingAccess";
-import { renderAccess, type Grantee } from "./rowAccess";
+import { renderAccess } from "./rowAccess";
 import { recordRouteChangeAtHandler } from "../websites/routeChangeAt";
 import { treeAudiences } from "../treeAudiences";
 import { stampTreeAudiences } from "../../treeSignals";
@@ -130,8 +128,6 @@ export interface Wanted {
   granteeGroupId?: Id<"workspaceGroups">;
   granteeEmail?: string;
   role: Role;
-  /** Who gave it and when, where the caller knows (the object's mirror). Otherwise `writeRowAccess` decides. */
-  given?: { by?: Id<"users">; at: number };
 }
 
 /**
@@ -143,7 +139,7 @@ export interface Wanted {
  * setting that publishes a note to anyone who signs up, which non-negotiable #5 rules out, so it resolves to
  * nothing there and the whole write is refused (`docs/decisions/privacy-and-sharing/all-context-users.md`).
  */
-export async function wantedOf(ctx: MutationCtx, workspaceId: Id<"workspaces">, grantees: GranteeInput[]): Promise<Wanted[] | null> {
+async function wantedOf(ctx: MutationCtx, workspaceId: Id<"workspaces">, grantees: GranteeInput[]): Promise<Wanted[] | null> {
   const out: Wanted[] = [];
   const seen = new Set<string>();
   for (const grantee of grantees) {
@@ -216,25 +212,6 @@ async function setPendingAccess(
   else await ctx.db.patch(state._id, { version: nextVersion, pending: next });
   await putAccessVersion(ctx, workspaceId, nextVersion);
   return { ok: true, version: nextVersion };
-}
-
-/**
- * Keep notes about to arrive private, in rows mode: a move from another workspace lands each note at a path with no
- * row yet, and its row is born private (`pendingAccess.ts`). A path that already has a row is left alone, since the
- * landing refuses it. `false` when the pending list is full: the caller must not land anything then.
- */
-export async function pendPrivateArrivals(ctx: MutationCtx, workspaceId: Id<"workspaces">, paths: readonly string[]): Promise<boolean> {
-  for (const path of paths) {
-    const row = await nodeAt(ctx.db, workspaceId, path);
-    if (row !== null) continue;
-    const state = await ctx.db
-      .query("nodeAccessState")
-      .withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId))
-      .unique();
-    const answer = await setPendingAccess(ctx, { workspaceId, path, base: "private", kind: "file" } as SetAccessArgs, state);
-    if (!answer.ok) return false;
-  }
-  return true;
 }
 
 /** The token a grant is audited by: its kind, its id and its role. An email is audited only as its SHA-256. */
@@ -335,8 +312,8 @@ export function listDiffers(grants: readonly Doc<"nodeAccess">[], wanted: readon
   return before !== after;
 }
 
-/** One row's access write, decided by the caller (`setAccessRow`, or the object's mirror in `objectAccessMirror.ts`). */
-export interface RowAccessWrite {
+/** One row's access write, decided by `setAccessRow`. */
+interface RowAccessWrite {
   workspaceId: Id<"workspaces">;
   path: string;
   row: Doc<"nodes">;
@@ -359,7 +336,7 @@ export interface RowAccessWrite {
  * list changed, and the readers' side effects. A grant the change leaves as it was keeps who gave it and when; a new
  * one, or one at another role, takes this actor and the time now. Returns the `nodeAccessState.version` `refreshSnapshot` wrote.
  */
-export async function writeRowAccess(ctx: MutationCtx, write: RowAccessWrite): Promise<number> {
+async function writeRowAccess(ctx: MutationCtx, write: RowAccessWrite): Promise<number> {
   const { workspaceId, path, row, state, base, replaces, wanted, actorUserId, actorClientId } = write;
   const held = write.grants.filter((grant) => grant.source !== "share");
   // A row stands at the path now: an access still waiting for it is answered by the row's own base from here on.
@@ -380,7 +357,7 @@ export async function writeRowAccess(ctx: MutationCtx, write: RowAccessWrite): P
   const before = new Map<string, { by?: Id<"users">; at: number }>();
   for (const grant of held) if (!before.has(keyOf(grant))) before.set(keyOf(grant), { by: grant.grantedBy, at: grant.at });
   for (const grant of wanted) {
-    const given = grant.given ?? before.get(keyOf({ ...grant, granteeKind: grant.kind })) ?? { by: actorUserId, at: now };
+    const given = before.get(keyOf({ ...grant, granteeKind: grant.kind })) ?? { by: actorUserId, at: now };
     await ctx.db.insert("nodeAccess", {
       workspaceId,
       nodeId: row._id,
@@ -435,46 +412,3 @@ export async function writeRowAccess(ctx: MutationCtx, write: RowAccessWrite): P
   return version;
 }
 
-/**
- * A note or folder moved from a narrower place into a folder open to the whole
- * team keeps its narrowing (`movePrivacy.ts`,
- * `carriedRules`): the moved row itself gets base `private`, which the file
- * carried as a private rule at the new name. Written at the old path, before the rows move,
- * so the move carries it; an undone move keeps it, which is only ever narrower.
- *
- * Nothing else is rewritten: a row with its own base keeps it, as the file
- * kept an explicit exception, and a child that inherits follows its parent.
- *
- * Each move in turn, in one transaction. The rows are read once and read again only after a move narrowed one, so each
- * is judged by the rules the moves before it left, without a scan of the workspace's rows per note (a batch of 20 read
- * them 20 times, 2026-10-26). What each does is `moveOutcome` (`apps/mcp/src/privacy/landing.js`): one its mover may
- * not make answers its code, with nothing written.
- */
-export async function narrowRowsForMoves(
-  ctx: MutationCtx,
-  workspaceId: Id<"workspaces">,
-  moves: readonly { from: string; to: string }[],
-  mover: { owner: boolean; names: ReadonlySet<string> },
-): Promise<MoveRefusal | null> {
-  let judged: (ReturnType<typeof renderAccess> & { lists: { token: string; grantees: Grantee[] }[] }) | null = null;
-  for (const { from, to } of moves) {
-    if (judged === null) {
-      const rows = await scanAccessRows(ctx, workspaceId);
-      judged = { ...renderAccess(rows, "member"), lists: rows.map((row) => ({ token: row.noteId, grantees: row.grantees })) };
-    }
-    const { rules, overrides, lists } = judged;
-    const was = effectiveVisibility(from, rules, overrides);
-    const there = visibilityOf(to, rules);
-    const outcome = moveOutcome(was, there, lists, mover);
-    if (outcome === null) continue;
-    const row = await nodeAt(ctx.db, workspaceId, from);
-    // Its own access goes with it, so nobody is refused it; one with a list and no base is still written down as private.
-    if (row === null || row.access?.base === "private" || (outcome !== "narrow" && was === `@#${row.noteId}`)) continue;
-    // The first row that needs it stops the rest, so nothing has been written.
-    if (outcome !== "narrow") return outcome;
-    await ctx.db.patch(row._id, { access: { base: "private" } });
-    await refreshSnapshot(ctx, workspaceId);
-    judged = null;
-  }
-  return null;
-}

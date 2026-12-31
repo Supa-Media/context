@@ -88,19 +88,14 @@ export const jobTables = {
      */
     dismissedAt: v.optional(v.number()),
     /**
-     * A guest chat's own folder moving into that chat's own home (`lib/contextMoveChatHome.ts`, owner-approved
-     * 2026-10-31). Written only by `openChatHomeMove`, an internal mutation; no public mutation and no gateway route
-     * can set it. While it is set, every pass re-derives from the chat's row that the source, `from`, the destination
-     * and `to` are that chat's, and the role checks are replaced by that. `oldNote`: one of the chat's own old notes
-     * (its memory or voice under `tex/groups/` of another workspace) moving into its home instead (Sayo, 2026-11-30;
-     * `functions/chatNotesMove.ts`).
+     * A chat's own folder or old note that moved into that chat's home (2026-10-31, 2026-11-30). Both moves are finished
+     * and nothing sets this any more; finished rows still carry it, and a row that does is never run or resumed.
      */
     chatHome: v.optional(v.object({ groupId: v.id("textGroups"), oldNote: v.optional(v.boolean()) })),
   })
     .index("by_source_updatedAt", ["sourceWorkspaceId", "updatedAt"])
     .index("by_destination_updatedAt", ["destinationWorkspaceId", "updatedAt"])
-    .index("by_actor_updatedAt", ["actorUserId", "updatedAt"])
-    .index("by_chat_home", ["chatHome.groupId"]),
+    .index("by_actor_updatedAt", ["actorUserId", "updatedAt"]),
 
   /**
    * Durable gateway work, never note content.
@@ -306,51 +301,4 @@ export const jobTables = {
   })
     .index("by_hashed_ticket", ["hashedTicket"])
     .index("by_workspace", ["workspaceId"]),
-
-  /**
-   * The splice scan's tickets (`functions/splicedScan.ts`): one page of one workspace's notes, handed to the
-   * gateway's scan door. Its own table, never `moverTickets` (Reviewer, 2026-12-02): a mover ticket must open nothing
-   * at the scan's door and a scan ticket nothing at the mover's. Hashed, minutes long, deleted when read. `cursor` is
-   * the gateway's own sealed cursor, which nothing here can read.
-   */
-  scanTickets: defineTable({
-    hashedTicket: v.string(),
-    workspaceId: v.id("workspaces"),
-    /** The binding row the page was handed out for; spending the ticket checks that row's own workspace. */
-    bindingId: v.id("storageBindings"),
-    /** What the door may count for this page, the run's own; the request never names it. */
-    scope: v.union(v.literal("activity"), v.literal("full")),
-    purpose: v.literal("spliced_scan"),
-    cursor: v.optional(v.string()),
-    createdAt: v.number(),
-    expiresAt: v.number(),
-  })
-    .index("by_hashed_ticket", ["hashedTicket"])
-    .index("by_workspace", ["workspaceId"]),
-
-  /**
-   * The splice scan's one run: who started it, how far it got, and its totals. Counts only: no workspace is named
-   * here beyond the cursor of where to start next and the ids of the workspaces that failed, and the per-workspace
-   * result is kept only as a histogram bucket.
-   */
-  splicedScanRuns: defineTable({
-    status: v.union(v.literal("running"), v.literal("done")),
-    /** `activity` (activity.md alone) or `full`, fixed when the run starts; every call carries it on. */
-    scope: v.union(v.literal("activity"), v.literal("full")),
-    actorUserId: v.id("users"),
-    startedAt: v.number(),
-    heartbeatAt: v.number(),
-    finishedAt: v.optional(v.number()),
-    /** When the last scanned workspace's storage was bound; the next call starts after it. */
-    afterBoundAt: v.optional(v.number()),
-    workspacesScanned: v.number(),
-    workspacesFailed: v.number(),
-    totals: v.record(v.string(), v.number()),
-    /** Workspaces per bucket of spliced lines found in each (`HISTOGRAM_BUCKETS`): none, one, twoToFive, sixToFifty, overFifty. */
-    histogram: v.record(v.string(), v.number()),
-    /** Failed workspaces per reason code (`FAILURE_REASONS`); absent on a run from before reasons were kept. */
-    failedByReason: v.optional(v.record(v.string(), v.number())),
-    /** The failed workspaces' ids, nothing else about them, so a later run could retry only those; printed only sealed. */
-    failedWorkspaceIds: v.optional(v.array(v.id("workspaces"))),
-  }).index("by_status", ["status"]),
 };
