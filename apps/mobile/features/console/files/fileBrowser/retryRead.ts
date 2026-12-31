@@ -1,4 +1,5 @@
 import { isServerRefusal, refusesOpen } from "../browser";
+import { NotReadAhead } from "./notePrefetch";
 
 /**
  * How long an open waits before each new try of a read the server could not finish. Four tries over about fifteen
@@ -26,7 +27,11 @@ export async function retryUnfinishedRead<T>(options: {
   wait?: (ms: number) => Promise<void>;
 }): Promise<T> {
   const { first, again, current, delays = READ_RETRY_DELAYS_MS, wait = (ms) => new Promise<void>((done) => setTimeout(done, ms)) } = options;
-  let reading = first;
+  // A list's read that was still out when the note was opened, and had nothing for it.
+  let reading = first.catch((error) => {
+    if (!(error instanceof NotReadAhead) || !current()) throw error;
+    return again();
+  });
   for (const delay of delays) {
     try {
       return await reading;

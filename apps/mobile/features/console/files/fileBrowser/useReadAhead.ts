@@ -73,7 +73,10 @@ export function useReadAhead(deps: ReadAheadDeps) {
       const reads = splitBatch(sources, async (asked) => {
         const answer = await readNotesAction({ workspaceId, paths: [...asked] });
         const read = new Map<string, NoteRead>();
-        for (const result of answer.results as readonly { path: string; outcome: string; note?: unknown }[]) {
+        for (const result of answer.results as readonly { path: string; outcome: string; note?: unknown; unbegun?: boolean }[]) {
+          // On somebody's computer a list begins no shared document. Opened from this read, the note would be typed in
+          // alone: no room, no cursors, and saves every couple of seconds. Only a read of its own begins one.
+          if (result.unbegun === true) continue;
           if (result.outcome === "read" && result.note !== undefined) read.set(result.path, result.note as NoteRead);
         }
         return read;

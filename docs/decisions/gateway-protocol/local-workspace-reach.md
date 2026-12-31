@@ -148,9 +148,14 @@ see cursors, super important"). The editor, the room and the merging are the clo
 - **A device keeps only what that computer doesn't have yet** (`collaboration/localNote.ts`), and drops it once sent.
 - The kept version is replaced while the same people type on for five minutes, so a sentence is not fifty versions.
 - An older app on the computer keeps no document, and its notes are saved whole as before.
+- **A refusal to begin falls back to plain saves without a word on screen**, so the gateway logs `local_typing_refused`
+  with the status alone. On 2026-12-31 the owner's own door (`engine/src/device.rs`) refused these two commands in every
+  released app, and nothing said so: that list now names every command, so a new one does not build until it is settled.
+- **A list begins no shared document**, so its early read marks a note without one (`unbegun`) and opening asks again.
 
 Held by `apps/mcp/test/localTyping.test.mjs`, `packages/collaboration/test/oneNote.mjs`,
-`engine/src/together/tests.rs` and `apps/mobile/__tests__/typingOnAComputer.test.ts`.
+`engine/src/together/tests.rs`, `engine/src/device.rs` (the owner's door), `apps/mobile/__tests__/typingOnAComputer.test.ts`
+and, in two real browsers, `apps/mcp/test/browser/localCursors.mjs`.
 
 ## Limits, on purpose
 

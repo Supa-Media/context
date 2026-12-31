@@ -144,6 +144,12 @@ test("the file actions give the shared version, save over it, and keep it throug
   expect((await files.readNote({ path: "map.excalidraw.md" })).etag).not.toMatch(/^c2\./);
   const { results } = await files.readNotesAction({ paths: ["other.md"] });
   expect((results[0] as any).note.etag).not.toMatch(/^c2\./);
+  // And says so, or the note opened from that list would be typed in alone.
+  expect(results[0]).toMatchObject({ unbegun: true });
+  await files.readNote({ path: "other.md" });
+  const again = await files.readNotesAction({ paths: ["other.md", "map.excalidraw.md"] });
+  expect((again.results[0] as any).note.etag).toMatch(/^c2\./);
+  for (const result of again.results) expect(result).not.toHaveProperty("unbegun");
 });
 
 test("a computer whose app is older keeps its plain saves", async () => {

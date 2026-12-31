@@ -58,7 +58,11 @@ export async function handleLocalCollaboration(request, env, session, ctx) {
     if (before !== undefined) await announceLocalNote(env, session.workspaceId, node.id, result, ctx);
     return json(result, 200, { "Cache-Control": "no-store" });
   } catch (error) {
-    if (error instanceof Answered) return error.response;
+    if (error instanceof Answered) {
+      // The app falls back to plain saves and says nothing, so it is said here. The status alone: never whose, or which note.
+      console.warn(JSON.stringify({ event: "local_typing_refused", status: error.response.status, typing: asked.isUpdate }));
+      return error.response;
+    }
     if (error?.code === "INELIGIBLE_DOCUMENT") return json({ error: "unsupported_note" }, 409);
     return collaborationErrorResponse(error);
   }

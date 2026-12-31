@@ -192,12 +192,14 @@ export function deviceFiles(workspace: string, localNotes: NotesDoor, owner = tr
   }
   const read = async (path: string) => (await look(path)).note;
 
+  const canBegin = (path: string) => localNotes.together !== undefined && isNotePath(path) && !isDrawingPath(path);
+
   /** `read`, with its shared document begun, so whoever opens the note next types in the same one. */
   async function readTogether(path: string): Promise<OpenNote> {
     const { note, unbegun } = await look(path);
-    if (!unbegun || localNotes.together === undefined || !isNotePath(path) || isDrawingPath(path)) return note;
+    if (!unbegun || !canBegin(path)) return note;
     try {
-      const { text, etag } = await localNotes.together(workspace, { path });
+      const { text, etag } = await localNotes.together!(workspace, { path });
       return { ...note, text, etag };
     } catch {
       return note; // It is edited as it always was.
@@ -345,7 +347,8 @@ export function deviceFiles(workspace: string, localNotes: NotesDoor, owner = tr
       kind: "notes" as const,
       results: await inTurns(paths, AT_ONCE, async (path) => {
         try {
-          return { path, outcome: "read" as const, note: await read(path) };
+          const { note, unbegun } = await look(path);
+          return { path, outcome: "read" as const, note, ...(unbegun && canBegin(path) ? { unbegun } : {}) };
         } catch (error) {
           return { path, outcome: "error" as const, ...(error as ConvexError<{ code: string; message: string }>).data };
         }

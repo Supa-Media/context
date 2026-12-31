@@ -419,21 +419,25 @@ impl Device {
     pub fn execute(&mut self, id: &str, request: Value) -> Result<Value> {
         let command: Command = serde_json::from_value(request)
             .map_err(|_| Error::Invalid("Invalid command".into()))?;
-        if !matches!(
-            command,
+        // Each named, with no "anything else": a command added to the engine does not build until it is settled here.
+        match command {
             Command::Read { .. }
-                | Command::Find { .. }
-                | Command::List { .. }
-                | Command::Query { .. }
-                | Command::Create { .. }
-                | Command::Save { .. }
-                | Command::Move { .. }
-                | Command::History { .. }
-                | Command::FileRead { .. }
-                | Command::FilePiece { .. }
-                | Command::FileKeep { .. }
-        ) {
-            return Err(Error::Forbidden);
+            | Command::Find { .. }
+            | Command::List { .. }
+            | Command::Query { .. }
+            | Command::Create { .. }
+            | Command::Save { .. }
+            | Command::Move { .. }
+            | Command::History { .. }
+            | Command::TogetherRead { .. }
+            | Command::TogetherSave { .. }
+            | Command::FileRead { .. }
+            | Command::FilePiece { .. }
+            | Command::FileKeep { .. } => {}
+            Command::Patch { .. }
+            | Command::Delete { .. }
+            | Command::Restore { .. }
+            | Command::Reindex => return Err(Error::Forbidden),
         }
         self.writer(id)?
             .lock()
@@ -493,6 +497,35 @@ mod hosting_tests {
         }
         device.account(Some("b")).unwrap();
         assert!(device.execute_hosted("ws_a", list).is_err());
+    }
+
+    /// The owner types through this door too. Refused here, every window of theirs quietly kept plain saves and no
+    /// cursors, while the engine's own tests, which never pass this door, were green.
+    #[test]
+    fn an_owner_types_in_a_note_with_others_through_the_consoles_door() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut device = Device::new(dir.path().into());
+        device.account(Some("a")).unwrap();
+        let server = device.reserve("ws_a").unwrap();
+        device.host("ws_a", &server, "Team", "team").unwrap();
+        let mut run = |command: Value| device.execute_hosted("ws_a", command).unwrap();
+        let note = run(json!({"op":"create","kind":"note","name":"plan.md","markdown":"one"}));
+        let read = run(json!({"op":"together_read","path":"plan.md"}));
+        assert_eq!(
+            (&read["markdown"], &read["from"]),
+            (&json!("one"), &json!(0))
+        );
+        run(
+            json!({"op":"together_save","id":note["id"],"expected":1,"from":0,"etag":"c2.doc.r1",
+            "document":"doc","record":"{}","markdown":"one two"}),
+        );
+        let read = run(json!({"op":"read","id":note["id"]}));
+        assert_eq!(
+            (&read["markdown"], &read["together"]),
+            (&json!("one two"), &json!("c2.doc.r1"))
+        );
+        let brief = run(json!({"op":"together_read","id":note["id"],"brief":true}));
+        assert_eq!(brief["document"], "doc");
     }
 
     /// The console and AI apps tell the owner that notes here are private to them, so nothing done here opens one.

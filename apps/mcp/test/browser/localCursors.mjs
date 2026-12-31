@@ -54,6 +54,7 @@ await w.connect();
 const made = async (command) => (await (await w.app(command)).json()).result;
 const folder = await made({ op: "create", kind: "folder", name: "team" });
 await made({ op: "create", kind: "note", name: "plan.md", parent: folder.id, markdown: "# Plan\n\none two three four five\n\nanother line\n" });
+await made({ op: "create", kind: "note", name: "other.md", parent: folder.id, markdown: "# Other\n" });
 await w.app({ op: "share", id: folder.id, kind: "folder", base: "team", people: [], expected: 0 });
 
 const rooms = new Map();
@@ -144,8 +145,13 @@ try {
     const context = await browser.newContext({ ...devices["iPhone 15"] });
     const page = await context.newPage();
     page.on("pageerror", (error) => console.log(user, "page error", error.message));
-    await page.goto(`${PAGES}/e2e-fixture?screen=collaboration&place=computer&user=${user}&note=team%2Fplan.md`);
+    await page.goto(`${PAGES}/e2e-fixture?screen=collaboration&place=computer&user=${user}&note=team%2Fother.md`);
     await page.locator(".cm-content").waitFor({ timeout: 20_000 });
+    // Opened the way a person does: the list with the note in it is on screen first, and reads it ahead.
+    await page.evaluate(() => window.fixture.files.prefetchShown(["team/plan.md"]));
+    await page.waitForTimeout(1_000);
+    await page.evaluate(() => { window.fixture.files.select("team/plan.md"); });
+    await page.getByText("one two three").waitFor({ timeout: 15_000 });
     await page.waitForFunction(() => window.fixture?.presence.phase === "live", {}, { timeout: 15_000 }).catch(() => {});
     return page;
   };
