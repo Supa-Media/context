@@ -8,7 +8,7 @@
  * months ago, that is a miss on the one question search exists to answer, and
  * an honest message about it does not make it less of a miss.
  *
- * This asks `functions/files.searchContext`, which runs the gateway's own
+ * This asks the Cloudflare gateway at `/app/search`, which runs its own
  * indexed search over the customer's bucket. Five consequences worth knowing:
  *
  *  - **It costs a round trip and touches storage**, so the query is debounced
@@ -26,9 +26,7 @@
  *  - **Answers can arrive out of order.** Each request records the query it
  *    was for and a later answer for an earlier query is dropped, so a fast
  *    reply to "ike" cannot overwrite the results for "ikenna".
- *  - **It can fail to arrive at all**, and that has to end. `searchContext` is
- *    a Convex action, and `ConvexReactClient.action()` has no client-side
- *    timeout — the same property `features/offline` exists around — so a
+ *  - **It can fail to arrive at all**, and that has to end. A
  *    request lost to a dead uplink leaves "Searching the rest of this
  *    context…" on screen with nothing behind it and no way out but retyping.
  *    A spinner that cannot stop is the one state a person cannot act on.
@@ -67,6 +65,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { SearchAnswer } from "./browser";
 import type { PaletteItem } from "./palette";
 import { displayPath, parentPath } from "./paths";
+import { SearchDenied } from "../search/gatewaySearch";
 import { raceTimeout } from "../storage/timeout";
 import type { Reachability } from "../../offline/copy";
 import {
@@ -123,6 +122,7 @@ export interface ContextSearch {
   reducedRecallNotes: readonly string[];
   /** Who answered what is on screen — the bucket's index, or the copy on this device. */
   source: "server" | "device";
+  hideLocal?: boolean;
   /**
    * A sentence for above the list, or `null`. Set for every answer from the
    * device (see the file comment) and for an offline search on a browser that
@@ -237,6 +237,7 @@ interface Shown {
   state: SearchState;
   reducedRecallNotes: readonly string[];
   source: "server" | "device";
+  hideLocal?: boolean;
   notice: string | null;
   heading?: string;
   emptyMessage?: string;
@@ -376,6 +377,10 @@ export function useContextSearch(
             source: "server",
             notice: null,
           });
+          return;
+        }
+        if (settled.kind === "failed" && settled.error instanceof SearchDenied) {
+          setShown({ ...IDLE, state: "failed", hideLocal: true });
           return;
         }
         // The bucket did not answer. Where the device holds a copy, that is

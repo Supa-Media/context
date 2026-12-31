@@ -14,10 +14,9 @@
    it. What it reports here is refs, state setters and `dispatch` that now
    arrive through `deps` instead of from a `useRef`, `useState` or `useReducer`
    in the same function, so the rule can no longer see they are stable. */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useQuery } from "convex/react";
 import { api } from "@context/convex/_generated/api";
-import type { Id } from "@context/convex/_generated/dataModel";
 import { isServerRefusal, toFileError } from "../browser";
 import { onMirrorListed, requestMirrorRefresh } from "../../../offline/mirrorEvents";
 import type { MirroredTree } from "../../../offline/mirror";
@@ -29,14 +28,13 @@ import type { BrowserStateValues } from "./useBrowserState";
 import type { FileActionsValues } from "./useFileActions";
 import type { OfflineQueueValues } from "./useOfflineQueue";
 import { NOTE_PATHS_WAIT_MS, settleNotePaths } from "../../../urls/cleanUrls";
-import { createSearchOpenReporter } from "../searchOpenReport";
 import { raceTimeout } from "../../storage/timeout";
 
 /** How long a pressed link waits before each new try of a note list the server could not finish. */
 const NOTE_PATHS_RETRY_MS: readonly number[] = [500, 1_500];
 
 type ListingsDeps =
-  & Pick<FileActionsValues, "listFiles" | "notePathsAction" | "searchContext" | "reportSearchScreen" | "reportSearchOpen" | "reportSearchAgain" | "workspaceId" | "workspaceGenerationRef">
+  & Pick<FileActionsValues, "listFiles" | "notePathsAction" | "searchContext" | "workspaceId" | "workspaceGenerationRef">
   & Pick<
     BrowserStateValues,
     | "confirmOnlineMoves"
@@ -63,7 +61,7 @@ type ListingsDeps =
 export function useListings(deps: ListingsDeps) {
   const {
     confirmOnlineMoves, setBusy, setToasts, renamingRef, dispatch, expanded, selectedPath, listFiles, listedAtRef, nextListingStamp, listings, notePathsAction, offlineRef, openRun,
-    searchContext, reportSearchScreen, reportSearchOpen, reportSearchAgain, setClipboard, setExpanded, setIndexedPaths, setListings, setLoading, setNotice,
+    searchContext, setClipboard, setExpanded, setIndexedPaths, setListings, setLoading, setNotice,
     setOpening, setSelectedPath, workspaceId, workspaceGenerationRef,
   } = deps;
 
@@ -523,13 +521,9 @@ export function useListings(deps: ListingsDeps) {
    * The note-path index, fetched once per context — best-effort, and never
    * blocking the editor on it.
    *
-   * A separate effect from the root listing above rather than folded into
-   * it: this is decoration for link resolution, not something a note or
-   * folder needs on screen, so a slow or failed answer here must not touch
-   * `loading` or `notice`. Offline is skipped outright — `notePaths` is a
-   * Convex action with no client-side timeout, so calling it with no
-   * connection would never settle rather than answering `null` quickly the
-   * way the honest "not indexed yet" state does.
+   * Link resolution asks Cloudflare for the visible paths. Keep this
+   * separate from the root listing so a slow response cannot delay the
+   * file browser. Offline, rely on folders already listed on the device.
    */
   useEffect(() => {
     setIndexedPaths(null);
@@ -542,11 +536,9 @@ export function useListings(deps: ListingsDeps) {
       return;
     }
     let cancelled = false;
-    // A clean note address waits for this index (`notePathsIndexed`), and the
-    // action has no timeout of its own: a slow or stuck answer left the note
-    // on its loading skeleton for good. After NOTE_PATHS_WAIT_MS the index
-    // settles empty, so the address opens as given; a late answer still
-    // replaces it.
+    // A clean note address waits for this index (`notePathsIndexed`).
+    // After NOTE_PATHS_WAIT_MS open it as given. A late answer still
+    // replaces the empty list.
     const giveUp = setTimeout(() => {
       if (!cancelled && isCurrent()) setIndexedPaths(settleNotePaths);
     }, NOTE_PATHS_WAIT_MS);
@@ -604,63 +596,10 @@ export function useListings(deps: ListingsDeps) {
 
   const collapseAll = useCallback(() => setExpanded(new Set()), []);
 
-  /**
-   * Ask the bucket, through the control plane's `searchContext`.
-   *
-   * Not routed through `run`: that is the mutation pipeline — it refuses when
-   * `canEdit` is false, sets `busy`, and writes to `notice`. A search changes
-   * nothing, a `member` must be able to run one, and a failure belongs to the
-   * palette that asked rather than to the console's notice bar.
-   */
-  /*
-    One per workspace: each search's row is paired on this device with the first result opened in it, and with the
-    next search (`searchOpenReport.ts`). The rows are the control plane's own ids; nothing identifies the person.
-  */
-  const searchOpen = useMemo(
-    () =>
-      createSearchOpenReporter({
-        reportOpen: (row, position) => reportSearchOpen({ row: row as Id<"searchTimings">, position }),
-        reportAgain: (row, refined) => reportSearchAgain({ row: row as Id<"searchTimings">, ...(refined ? { refined } : {}) }),
-      }),
-    [reportSearchAgain, reportSearchOpen],
-  );
-  const openSearchResult = useCallback((position: number) => searchOpen.opened(position), [searchOpen]);
-
-  const search = useCallback(
-    async (query: string, prefix?: string) => {
-      // What the person waited, from asking to the answer on this device: the
-      // figure the admin console's Search tab leads with. Sent behind the
-      // answer and never awaited — a timing must not slow or fail a search.
-      const started = Date.now();
-      const answered = searchOpen.searchStarted(started, query);
-      const found = await searchContext({
-        workspaceId: workspaceId as Id<"workspaces">,
-        query,
-        ...(prefix === undefined ? {} : { prefix }),
-      });
-      try {
-        void Promise.resolve(
-          reportSearchScreen({
-            workspaceId: workspaceId as Id<"workspaces">,
-            ms: Date.now() - started,
-            found: found.hits.length > 0,
-          }),
-        )
-          .then((reported) => answered(reported.row))
-          .catch(() => {});
-      } catch {
-        // See above: never the reason a search fails.
-      }
-      return {
-        hits: found.hits,
-        indexMissing: found.indexMissing,
-        indexIncomplete: found.indexIncomplete,
-        reducedRecall: found.reducedRecall,
-        reducedRecallNotes: found.reducedRecallNotes,
-      };
-    },
-    [searchContext, reportSearchScreen, searchOpen, workspaceId],
-  );
+  // Keep the browser interface for existing callers. The gateway measures
+  // its own search requests and no longer produces client timing row IDs.
+  const openSearchResult = useCallback((_position: number) => {}, []);
+  const search = searchContext;
 
   return {
     refresh, reportRefreshFailure, ensureListing, contextId, toggleFolder, collapseAll, search, openSearchResult, subscribeVanished, readNotePaths,

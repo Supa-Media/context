@@ -39,6 +39,9 @@ import type { FolderListing, OpenNote } from "../features/console/files/types";
 const actions: Record<string, (args: never) => Promise<unknown>> = {};
 const bound: Record<string, (args: never) => Promise<unknown>> = {};
 
+// This stand-in serves the legacy bucket tree through the actions below.
+jest.mock("../features/console/files/fileBrowser/visibleNotePaths", () => ({ visibleNotePaths: async () => null }));
+
 jest.mock("convex/react", () => {
   const { getFunctionName } = require("convex/server") as typeof import("convex/server");
   const record = (ref: never) => {

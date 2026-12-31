@@ -300,6 +300,19 @@ const snippetsStep = perWorkspace(async (ws, _input, io) => {
  */
 async function codeStep(input, io) {
   const out = await perWorkspace((ws) => ({ name: ws.name, here: ws.here, found: answerHits(ws.found, ws.entries, { query: ruleQuery(input) ?? undefined, meaning: ws.meaning }), meaningBusy: ws.meaningBusy === true }))(input, io);
+  // Only the app asks for individual statuses. Keep them out of graph logs
+  // and derive counts after the permission and visibility filters.
+  if (io.ctx.page) {
+    io.ctx.page.sources = out.workspaces.map(({ name, found, meaningBusy }) => ({
+      workspace: name,
+      state: found.busy ? "failed" : (found.indexIncomplete || meaningBusy) ? "indexing" : "ok",
+      matchCount: Number(found.matchCount) || 0,
+      matchCountIsFloor: found.matchCountIsFloor === true,
+    }));
+    for (const workspace of out.unreached) {
+      io.ctx.page.sources.push({ workspace, state: "failed", matchCount: 0, matchCountIsFloor: false });
+    }
+  }
   return { ...out, to: input.several ? "several" : "one" };
 }
 
@@ -308,6 +321,7 @@ function answerStep(input, io) {
   // `from`, where the merge says each hit lives, and the notes past its list were for "Rerank": never part of the answer.
   if (input.answer) {
     const { spare: _spare, ...answer } = input.answer;
+    if (io.ctx.page) io.ctx.page.origins = answer.hits.map(hit => hit.from);
     const hits = answer.hits.map(({ from: _from, ...hit }) => hit);
     return { answer: { ...answer, hits, crossWorkspace: hits.some((hit) => hit.key.startsWith("@")) } };
   }
@@ -371,7 +385,9 @@ function fuseStep(input, io) {
     found.hits.map((hit) => markPrivate({ ...hit, ...(found.evidence?.[hit.key] ?? {}), key: here ? hit.key : `${name}/${hit.key}`, from: { name, path: hit.key } }, hit.key, io?.ctx?.opened?.get(name)));
   const extraNotes = draft && typeof io.node?.settings?.extraNotes === "number" ? io.node.settings.extraNotes : searchSettingsOf(store).extraNotes;
   const ranked = fuseEverywhere(workspaces.map(annotated), ranking.hits + SPARE_NOTES, { extraNotes, query, boost: boosted, ranking, wordStats: workspaces.map(({ found }) => found.wordStats ?? null), staff: staffCaller(store), askerFirstPerson });
-  const hits = ranked.slice(0, ranking.hits);
+  // The app pages through the already bounded rerank pool.
+  const shown = io.ctx.page ? ranked.length : ranking.hits;
+  const hits = ranked.slice(0, shown);
   const hereOne = workspaces.find((w) => w.here);
   const elsewhere = workspaces.filter((w) => !w.here);
   const base = hereOne?.found ?? { hits: [], matchCount: 0, matchCountIsFloor: false };
@@ -381,7 +397,7 @@ function fuseStep(input, io) {
     answer: {
       ...base,
       hits,
-      spare: ranked.slice(ranking.hits),
+      spare: ranked.slice(shown),
       matchCount: elsewhere.reduce((total, { found }) => total + found.matchCount, base.matchCount),
       matchCountIsFloor: base.matchCountIsFloor || elsewhere.some(({ found }) => found.matchCountIsFloor),
       crossWorkspace: hits.some((hit) => hit.key.startsWith("@")),
@@ -469,14 +485,14 @@ function graphFor(config, log) {
  * draft that names a setting out of bounds is refused, never half-used). `log` receives each step's run (the Lab
  * shows them). Answers what `findNotes` has always answered.
  */
-export async function runSearch({ store, scope, rules, overrides, query, prefix = "", only = null, boost = null, askerFirstPerson = false, config = SEARCH_CONFIG, log = null, leaves = undefined, onPick = undefined }) {
+export async function runSearch({ store, scope, rules, overrides, query, prefix = "", only = null, boost = null, askerFirstPerson = false, config = SEARCH_CONFIG, log = null, leaves = undefined, page = undefined, onPick = undefined }) {
   const draft = config !== SEARCH_CONFIG;
   if (draft) searchConfigOf(config);
   const input = { query, prefix, ...(Array.isArray(only) ? { only } : {}), ...(typeof boost === "string" ? { boost } : {}), ...(askerFirstPerson === true ? { askerFirstPerson: true } : {}) };
   // "Merge across workspaces" scoring every word hit on one scale needs each workspace's word statistics, which the
   // word search asks for only then (`../sharedWords.js`): a search that will not use them never pays for them.
   const sharedWords = config.nodes?.find((node) => node.id === "fuse")?.settings?.sharedWords >= 1;
-  const ctx = { store, scope, rules, overrides, draft, sharedWords, leaves, onPick };
+  const ctx = { store, scope, rules, overrides, draft, sharedWords, leaves, page, onPick };
   try {
     const { outputs } = await graphFor(config, log).run("search", input, ctx);
     return outputs.answer?.answer ?? { ...NOTHING };
