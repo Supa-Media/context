@@ -262,7 +262,8 @@ export function NoteEditor({
    */
   const [openedAt] = useState(() => Date.now());
   const button = saveButton(state);
-  const compact = densityFor(useWindowDimensions().width) === "compact";
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const compact = densityFor(windowWidth) === "compact";
   // A collaborative binding owns the whole Y.Text, including frontmatter.
   // Slicing its display or prefixing an edit would change shared coordinates.
   const bodyOnly = compact && presence?.collaboration === undefined;
@@ -428,7 +429,7 @@ export function NoteEditor({
    */
   const scroller = useRef<ScrollView | null>(null);
   const offset = useRef(0);
-  const { noteScroll, onNoteHeight } = useNoteScroll(pageReturn, state, scroller, compact);
+  const { noteScroll, onNoteHeight } = useNoteScroll(pageReturn, state, scroller, compact, windowHeight);
   /*
     The note's find bar, into Escape's reach.
 

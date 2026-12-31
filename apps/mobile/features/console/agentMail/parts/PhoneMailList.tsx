@@ -197,6 +197,8 @@ export function PhoneMailList({
         onEndReached={onMore}
         scrollEventThrottle={64}
         onScroll={(event) => {
+          // A scroll reported after the list unmounted (react-native-web's scroll-end timer) is not the reader's.
+          if (listRef.current === null) return;
           if (!restoring.current) scroll?.keep(Math.max(0, event.nativeEvent.contentOffset.y));
         }}
         contentContainerStyle={{ paddingTop: layout.phoneTopBar, paddingBottom: barRoomFor(insets.bottom) }}

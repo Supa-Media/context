@@ -83,11 +83,22 @@ export function notePageReturn(
     : null;
 }
 
+/**
+ * One handle per scoped key while its epoch and forgotten-round stand still.
+ *
+ * Callers hold the handle in memoized effects and hooks: a new object on every read would re-run them (and re-arm a
+ * pending scroll restore) on ordinary re-renders. A clear ends the handle by bumping its round or the session epoch,
+ * so the next call builds a fresh one and the old one still writes nothing.
+ */
+const handles = new Map<string, { epoch: number; round: number; handle: PageReturn }>();
+
 export function pageReturnFor(workspaceId: string, scope: CacheScope, me: string): PageReturn {
   const key = keyOf(workspaceId, scope, me);
   const epoch = currentEpoch();
   const round = forgotten.get(key) ?? 0;
   forgotten.set(key, round);
+  const held = handles.get(key);
+  if (held !== undefined && held.epoch === epoch && held.round === round) return held.handle;
   const over = (): boolean => currentEpoch() !== epoch || (forgotten.get(key) ?? 0) !== round;
   const here = (make: boolean): Kept | undefined => {
     if (over()) return undefined;
@@ -103,7 +114,7 @@ export function pageReturnFor(workspaceId: string, scope: CacheScope, me: string
     }
     return entry;
   };
-  return {
+  const handle: PageReturn = {
     scroll(scroller, stamp) {
       const entry = here(false);
       const found = entry?.scroll.get(scroller);
@@ -142,11 +153,14 @@ export function pageReturnFor(workspaceId: string, scope: CacheScope, me: string
       if (entry !== undefined && wholeAddress(address)) entry.address = { ...address };
     },
   };
+  handles.set(key, { epoch, round, handle });
+  return handle;
 }
 
 function forget(taken: (key: string) => boolean): void {
   for (const key of [...kept.keys()]) if (taken(key)) kept.delete(key);
   for (const [key, round] of [...forgotten]) if (taken(key)) forgotten.set(key, round + 1);
+  for (const key of [...handles.keys()]) if (taken(key)) handles.delete(key);
 }
 
 const startsWith = (workspaceId: string) => (key: string) => key.startsWith(`${workspaceId}${SEP}`);

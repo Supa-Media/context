@@ -49,8 +49,24 @@ test("a scroll offset is kept per scroller and content stamp, and a stale stamp 
   expect(page.scroll("note:a.md", "e2")).toBeNull();
 });
 
+test("a cleared handle is replaced on the next call and the old one writes nothing", () => {
+  const before = pageReturnFor("w-id", "private", "@ada");
+  before.keepScroll("note:a.md", 100, "e1");
+  forgetPageReturnOf("w-id");
+  const after = pageReturnFor("w-id", "private", "@ada");
+  expect(after).not.toBe(before);
+  expect(after.scroll("note:a.md", "e1")).toBeNull();
+  before.keepScroll("note:a.md", 200, "e1");
+  expect(after.scroll("note:a.md", "e1")).toBeNull();
+  after.keepScroll("note:a.md", 150, "e1");
+  expect(after.scroll("note:a.md", "e1")).toBe(150);
+});
+
 test("mail drafts and the last Mail address belong to one workspace, clearance and reader alone", () => {
   const page = pageReturnFor("w2", "private", "@ada");
+  // Asking again for the same scope returns the same handle until a clear ends it.
+  expect(pageReturnFor("w2", "private", "@ada")).toBe(page);
+  expect(pageReturnFor("w2", "team", "@ada")).not.toBe(page);
   page.keepDrafts({ "chat:c1": { subject: "", words: "half written" } });
   const last: MailAddress = { ...MAIL_HOME, note: "inbox/mail/direct/x.md", thread: "t_1" };
   page.keepAddress(last);

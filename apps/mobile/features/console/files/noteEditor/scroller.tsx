@@ -77,9 +77,11 @@ export function noteScroller(view: NoteView, flow: ReactNode) {
         */
         onScrollBeginDrag={() => {
           moving.current = true;
+          noteScroll?.release?.();
         }}
         onMomentumScrollBegin={() => {
           moving.current = true;
+          noteScroll?.release?.();
         }}
         onScrollEndDrag={() => {
           moving.current = false;
@@ -91,6 +93,12 @@ export function noteScroller(view: NoteView, flow: ReactNode) {
         }}
         onContentSizeChange={(_width, height) => onNoteHeight?.(height)}
         onScroll={(event) => {
+          /*
+            A scroll reported after this scroller unmounted is not the reader's: on the web react-native-web's
+            scroll-end timer still calls `onScroll` with the detached node's offset (0), which would wipe the
+            offset kept for the return. The ref is null once the scroller is gone.
+          */
+          if (scroller.current === null) return;
           settledAt.current = Date.now();
           // Where `onScrollBy` adds its delta. Read defensively because the
           // web's forwarded scroll event carries a synthesised

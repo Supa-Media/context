@@ -215,6 +215,8 @@ export function MailList({
         showsVerticalScrollIndicator={!faces}
         scrollEventThrottle={64}
         onScroll={(event) => {
+          // A scroll reported after the list unmounted (react-native-web's scroll-end timer) is not the reader's.
+          if (listRef.current === null) return;
           resting.current = Math.max(0, event.nativeEvent.contentOffset.y);
           if (!restoring.current) scroll?.keep(resting.current);
           if (resting.current > 0) onHold(true);
