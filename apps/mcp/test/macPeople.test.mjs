@@ -202,6 +202,19 @@ test("back in the cloud, its rules say what the owner shared and closed on the M
   assert.equal((await w.app({ op: "list" }, "editor")).status, 503);
 });
 
+test("a group the cloud's own list keeps by id alone can stay on it, and no other nameless one can be added", async () => {
+  const w = await moved();
+  const { raw } = w.m.w;
+  const plans = w.id["projects/plans"];
+  const judged = raw.access.judged;
+  raw.access.judged = () => [{ noteId: plans, kind: "folder", base: "private", grantees: [{ kind: "group", id: "g1", role: "view" }] }];
+  const group = (id) => ({ kind: "group", id, role: "edit" });
+  assert.equal((await w.share(plans, "private", [group("g9")])).status, 400);
+  assert.equal((await w.share(plans, "team", [group("g1")])).status, 200);
+  raw.access.judged = judged;
+  assert.deepEqual(raw.macPeople.kept().map(({ id, people }) => [id, people.map((held) => held.id)]), [[plans, ["g1"]]]);
+});
+
 test("back in the cloud, what was shared and then moved out of reach on the Mac stays closed", async () => {
   const w = await moved();
   const { m } = w;

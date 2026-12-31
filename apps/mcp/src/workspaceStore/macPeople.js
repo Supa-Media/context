@@ -137,12 +137,14 @@ export function macPeople(sql, store) {
   /** An owner's new setting, checked and not kept yet: `{next, before, tell}`, or a word for why not. */
   function shared({ id, kind, base, people, expected }) {
     if (!text(id, 256) || (kind !== "note" && kind !== "folder") || (base !== TEAM && base !== "private") || !Array.isArray(people) || people.length > MOST_PEOPLE) return "invalid";
-    const list = people.map(granteeOf);
+    // Somebody new has to be in the workspace. Whoever the cloud's list already named stays on it for the way back.
+    const named = new Set(access([id]).people.map((held) => `${held.kind}:${held.id}`));
+    // The cloud's own list keeps a group by id alone. It is told its name here; one with none left lets nobody in.
+    const nameless = (held) => held?.kind === "group" && held.name === undefined && named.has(`group:${held.id}`);
+    const list = people.map((held) => granteeOf(nameless(held) ? { ...held, name: store.grantFacts?.of("group", held.id) || "?" } : held));
     if (list.includes(null)) return "invalid";
     const before = one(id);
     if ((before?.version ?? 0) !== expected) return "conflict";
-    // Somebody new has to be in the workspace. Whoever the cloud's list already named stays on it for the way back.
-    const named = new Set(access([id]).people.map((held) => `${held.kind}:${held.id}`));
     const here = store.members.home() === ACCESS_HOMES.OBJECT;
     if (list.some((held) => !named.has(`${held.kind}:${held.id}`) && (held.kind === "email" || (here && held.kind === "user" && store.members.member(held.id) === null)))) return "invalid";
     const own = new Set([...ruled().map(([held]) => held), ...kept().map((held) => held.id)]);
