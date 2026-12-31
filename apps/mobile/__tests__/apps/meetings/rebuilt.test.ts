@@ -27,11 +27,13 @@ jest.mock("expo-router", () => ({
 }));
 
 import { act, createElement as h, type ReactElement } from "react";
+import { fakeDesktopBridge } from "@context/desktop-bridge/fake";
 import { AllMeetings, MeetingsTab as RebuiltTab, PhoneMeetings } from "@context/meetings/screens";
 import { MeetingsTab } from "../../../features/console/aside/MeetingsTab";
 import { MeetingRouteProvider } from "../../../features/console/meetingPage/MeetingRouteContext";
 import { noteHref } from "../../../features/console/nav";
 import { publishRecorderSplit } from "../../../features/meetings/capture";
+import { publishRecorderLevel } from "../../../features/meetings/capture/level";
 import { meetingsApp } from "../../../features/meetings/meetingsApp";
 import { meetingHref } from "../../../features/meetings/route";
 import { meetings } from "../../../features/meetings/controller";
@@ -39,7 +41,7 @@ import { computerBrowser, hearSound, openMacApp } from "../../../features/meetin
 import { ShowsMeeting } from "../../../features/meetings/shownMeeting";
 import { MeetingsTable } from "../../../features/meetings/table/MeetingsTable";
 import { close, draw, server } from "./draw";
-import { ASKS_TO_SHARE, CLOUD, device, filed, FROM, ID, listed, NOTE, NOW, over, planned, record } from "./madeUp";
+import { ASKS_TO_SHARE, CLOUD, device, filed, FROM, ID, listed, NOTE, NOW, over, planned, record, VOICE_ONLY } from "./madeUp";
 import { SCREENS, type Screen, type State } from "./states";
 
 const nothing = () => {};
@@ -178,6 +180,30 @@ test("the tab gives a meeting picked back up its whole length", async () => {
   expect((await pressed({}, device([whole]), [])).box.textContent).toContain("36 min");
 });
 
+test("in the Mac app the meter moves with what the app hears", async () => {
+  const shell = fakeDesktopBridge({ capabilities: { mic: true } });
+  const scope = window as unknown as { desktop?: unknown };
+  scope.desktop = shell.bridge;
+  try {
+    const { box } = await pressed({}, device([record({ state: "recording" })]), []);
+    const level = (systemAudio: number) => {
+      act(() => shell.emitLevel({ mic: 0, systemAudio }));
+      return Math.max(...[...box.querySelector('[data-testid="aside-live-level-you"]')!.children].map((bar) => Number.parseInt((bar as HTMLElement).style.height, 10)));
+    };
+    const quiet = level(0);
+    expect(level(1)).toBeGreaterThan(quiet);
+  } finally {
+    close();
+    delete scope.desktop;
+  }
+});
+
+test("a browser that can't hear calls leads to the Mac app", async () => {
+  const asked: string[] = [];
+  await pressed({ browser: { name: null, mac: false }, onMacApp: () => void asked.push("mac app") }, device([record({ state: "recording" })], { capture: VOICE_ONLY }), ["aside-call-audio-warning-mac-app"]);
+  expect(asked).toEqual(["mac app"]);
+});
+
 /** What the tab does when it is pressed, and what it is told by. */
 const tab = (more: object = {}) => () =>
   h(RebuiltTab, {
@@ -221,6 +247,10 @@ test("the meter moves with the louder of the voice and the call, and only while 
   // A call that is not being recorded says nothing about this recording.
   const voiceOnly = device([record({ state: "recording" })], { callAudioWarning: "Only your voice is being recorded." });
   expect(await hears(voiceOnly, { you: 0, call: 1 })).toEqual(await hears(recording, { you: 0, call: 0 }));
+  // A phone has one number, the microphone's.
+  const phone = await pressed({}, recording, []);
+  act(() => publishRecorderLevel(1));
+  expect(heights(phone.box)).toEqual(loud);
   expect(new Set(await hears(device([record({ state: "paused" })]), { you: 1, call: 1 }))).toEqual(new Set(["2px"]));
 });
 
