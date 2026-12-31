@@ -46,6 +46,9 @@ afterAll(async () => {
   await jobsEnded(500, realSetTimeout);
   cancelTimers();
   forgetBackends();
+  // Workspace ids and bucket names repeat from file to file, so one file's stores would answer for the next one's.
+  delete (globalThis as { __factStores?: unknown }).__factStores;
+  delete (globalThis as { __latestS3?: unknown }).__latestS3;
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
