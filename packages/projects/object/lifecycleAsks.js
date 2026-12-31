@@ -53,14 +53,12 @@ import areaBots from "../../shared/src/areaBots.cjs";
 import { plainName, sameName } from "../../shared/src/plainWords.cjs";
 import { currentSteps, isFailedVerification, isLifecycleSheetPath, LIFECYCLE_FILE, lifecycleSteps, namesIn, projectOfLifecycle, RELAY_THREAD, relayLine, unblockNote, waitsOn } from "../rules/lifecycleSteps.js";
 import { DEFAULT_PROJECT_ROOTS } from "../rules/projectPlace.js";
-import { keepOwnSteps, STEP_REQUESTS } from "./ownSteps.js";
+import { keepOwnSteps, LIFECYCLE_THREAD, STEP_REQUESTS } from "./ownSteps.js";
 
 const { mailJoinName } = areaBots;
 
 // How a sheet reads, which the rest of this folder takes from here.
-export { currentSteps, isFailedVerification, LIFECYCLE_FILE, lifecycleSteps, plainName, projectOfLifecycle, unblockNote, waitsOn };
-/** The queue's thread key prefix for a step's row (`botInbox.js` exempts these from its age and size limits). */
-export const LIFECYCLE_THREAD = "lifecycle:";
+export { LIFECYCLE_THREAD, currentSteps, isFailedVerification, LIFECYCLE_FILE, lifecycleSteps, plainName, projectOfLifecycle, unblockNote, waitsOn };
 
 /** A folder project's own about.md controls delivery of its lifecycle asks. */
 export function lifecycleProjectParked(props, path) {
@@ -152,12 +150,15 @@ export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned 
       relay?.forget(noteId, each.step, each.bot);
       dropped += 1;
     }
-    // A handover can change the recipient without changing the watch's original assignment.
+    // A handover can change the recipient without changing the watch's original assignment, so a step nobody is asked
+    // any more leaves every queue it is in, or the bot it was handed to would keep it, and its start with it.
+    // Open too: one whose name reaches no inbox now, which only the bot it was handed to can still answer.
+    const open = new Set([...wanted.values(), ...unknown].map(({ step }) => step.id));
     const failedSteps = new Set(steps.filter(isFailedVerification).map(({ id }) => id));
-    if ((projectParked || failedSteps.size > 0) && queue) {
+    if (queue) {
       for (const each of all(db.exec("SELECT bot, thread_key FROM ws_bot_asks WHERE note_key = ? AND kind = 'doc' AND thread_key LIKE 'lifecycle:%'", noteId))) {
         const step = String(each.thread_key).slice(LIFECYCLE_THREAD.length);
-        if (!projectParked && (!failedSteps.has(step) || wanted.has(`${step}\u0000${each.bot}`))) continue;
+        if (open.has(step) && (!failedSteps.has(step) || wanted.has(`${step}\u0000${each.bot}`))) continue;
         queue.dropDoc?.(each.bot, where, each.thread_key);
         queue.states?.settle?.(each.bot, where);
         dropped += 1;
@@ -207,6 +208,7 @@ export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned 
       at,
       retired ? "project-archived" : projectParked ? "project-parked" : modeNow(),
     );
+    carry(noteId, project.path);
     check.kept(noteId, project.path, projectParked);
     changed(project.path); // In the same run its open steps are written: the project's row reads them (`projectIndex.js`).
     if (added + dropped + unknown.length > 0) console.log(JSON.stringify({ event: "lifecycle_asks", noteId, open: wanted.size, added, dropped, unknown: unknown.length }));
@@ -220,8 +222,14 @@ export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned 
     return true;
   }
 
+  /** When each open step began waiting, said on the asks themselves, which keep it without these tables. */
+  function carry(noteId, path) {
+    const starts = new Map(all(db.exec("SELECT step, since FROM ws_lifecycle_asks WHERE note_id = ?", noteId)).map(({ step, since }) => [`${LIFECYCLE_THREAD}${step}`, Number(since)]));
+    inbox()?.waits?.({ noteId, note: path }, starts);
+  }
+
   // Beside these tables, the same answers from the sheet's rows in the row index, counted where they differ.
-  const check = stepsKept({ db, rows, sheets, routing, resting: () => {
+  const check = stepsKept({ db, rows, sheets, routing, inbox, carry, resting: () => {
     const under = roots();
     return (path) => projectOfLifecycle(path, under) === null || lifecycleProjectParked(propsAt, path);
   }, rules: modeNow, enabled, now });

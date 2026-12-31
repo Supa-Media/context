@@ -10,14 +10,12 @@
  */
 
 import { stepsOfRows } from "../rules/lifecycleSteps.js";
-import { stepInteraction } from "./ownSteps.js";
+import { LIFECYCLE_THREAD, stepInteraction } from "./ownSteps.js";
 import { PROJECT_META } from "./lifecycleAskSchema.js";
 import { askOf } from "./stepRouting.js";
 
 const LOOKED_AT = 10;
 const AGAIN_MS = 6 * 60 * 60_000;
-/** A step first seen and its ask opened are written in one save, a moment apart. */
-const SINCE_MS = 60_000;
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 const key = (...parts) => parts.map(told).join("\u0000");
 
@@ -39,12 +37,13 @@ function compared(kept, found, columns) {
 const ASK = ["step_name", "roles", "via", "due", "owner", "state", "done_when", "prompt", "step_assigned", "expects"];
 
 /**
+ * `carry` says on a sheet's asks when each step began waiting, for one not saved since they kept that.
  * `rules()` names the rules a sheet is read under now, as `ws_lifecycle_files.mode` keeps them. `resting()` says which sheets ask nobody: a parked project's, or one that is no project's any more.
  *
- * @param {{db: any, rows: any, sheets: ((noteIds: string[]) => Map<string, {etag: string, rows: any[]}>) | null, routing: any,
+ * @param {{db: any, rows: any, sheets: ((noteIds: string[]) => Map<string, {etag: string, rows: any[]}>) | null, routing: any, inbox: () => any, carry: (noteId: string, path: string) => void,
  *   resting: () => (path: string) => boolean, rules: () => string, enabled: () => boolean, now: () => number}} deps
  */
-export function stepsKept({ db, rows, sheets, routing, resting, rules, enabled, now }) {
+export function stepsKept({ db, rows, sheets, routing, inbox, carry, resting, rules, enabled, now }) {
   /** `{asks, unknown, own}` of the sheet at `path`, from its rows, or null where they can't answer for its newest save. */
   function fromRows(noteId, path, rests) {
     const kept = sheets([noteId]).get(noteId);
@@ -54,14 +53,8 @@ export function stepsKept({ db, rows, sheets, routing, resting, rules, enabled, 
     const graph = Object.hasOwn(has, "assignee") && Object.hasOwn(has, "depends_on");
     const steps = rests ? [] : routing.stepsOf(path, graph, (builder, position) => stepsOfRows(kept.rows, builder, position));
     const { wanted, unknown, own } = routing.routed(path, steps);
-    const log = db.askLog();
-    // A step is asked of several at once, and one asked later waits as long as the step has.
-    const seen = new Map();
-    for (const { step, bot } of wanted.values()) {
-      const at = log.openedAt(db.askId("lifecycle", noteId, step.id, bot));
-      if (at !== null) seen.set(step.id, Math.min(at, seen.get(step.id) ?? at));
-    }
-    return { unknown, own, asks: [...wanted.values()].map((each) => ({ ...askOf(each), since: routing.sinceOf(steps, each.step, seen.get(each.step.id) ?? Infinity) })) };
+    const starts = inbox()?.waitedSince?.({ noteId, note: path }) ?? new Map();
+    return { unknown, own, asks: [...wanted.values()].map((each) => ({ ...askOf(each), since: starts.get(`${LIFECYCLE_THREAD}${each.step.id}`) ?? null })) };
   }
 
   /** What differs for one sheet: `{same, unsure}` or each list's counts. */
@@ -72,7 +65,7 @@ export function stepsKept({ db, rows, sheets, routing, resting, rules, enabled, 
     const kept = byAsk(all(db.exec("SELECT * FROM ws_lifecycle_asks WHERE note_id = ?", noteId)));
     const next = byAsk(found.asks);
     const asks = compared(kept, next, ASK);
-    const since = [...kept].filter(([id, row]) => next.has(id) && !(Math.abs(Number(row.since) - next.get(id).since) <= SINCE_MS)).length;
+    const since = [...kept].filter(([id, row]) => next.has(id) && Number(row.since) !== next.get(id).since).length;
     const unknown = compared(
       new Map(all(db.exec("SELECT step, name FROM ws_lifecycle_unknown WHERE note_id = ?", noteId)).map((row) => [key(row.step, row.name), row])),
       new Map(found.unknown.slice(0, 20).map(({ step, name }) => [key(step.id, name.slice(0, 80)), {}])),
@@ -136,6 +129,8 @@ export function stepsKept({ db, rows, sheets, routing, resting, rules, enabled, 
           const resting = rests(path);
           if (resting ? !mode.startsWith("project-") : mode !== rules()) continue;
           const found = compare(noteId, path, resting);
+          // After it, so a start its ask lost is counted once before it is said again.
+          carry(noteId, path);
           count.sheets += 1;
           if (found.same) count.same += 1;
           else if (found.unsure) count.unsure += 1;

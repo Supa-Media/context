@@ -91,11 +91,9 @@ bytes are answered from Projects' copy either way, so nobody loses sight of a st
 Those last are being worked out from the rows too, beside the tables that answer (`stepsKept.js`): after each save of a
 sheet, and over every sheet, ten a check-in and then not for six hours, which also shows where who has which inbox moved since the
 save. The log event `lifecycle_steps_check` counts what differs and names columns, never a word of the sheet;
-`lifecycle_steps_looked` sums up a whole look. When a step began waiting comes from when its ask was first owed
-(`obligationLog.js` `openedAt`), which is Context's own record.
-`since` is expected to differ where a step was handed to somebody else (the table keeps its start, the new ask's is later),
-where the step before was given its time only afterwards, and for an ask older than that record. That needs an answer before
-anybody is told the start from the rows. Nobody is answered from it yet.
+`lifecycle_steps_looked` sums up a whole look. When a step began waiting is not in a sheet (a step handed to somebody
+else keeps its start), so it is said on the step's own row in the bots' queue (`botInbox.js` `waits`): at each save, and by
+the look for sheets not saved since. Nobody is answered from any of it yet.
 
 So no table can go yet: `ws_project_sheets` still answers for the sheets above, and the `ws_lifecycle_*` ones are untouched.
 A sheet above many projects is read once an answer. A list of 192 projects with 61 three-step sheets reads 5,137 rows from the index and 4,908 from Projects' copy: a row a step
