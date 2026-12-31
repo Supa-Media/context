@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Animated, Pressable, StyleSheet, type ViewStyle } from "react-native";
+import { useState, type Ref } from "react";
+import { Animated, Pressable, StyleSheet, type View, type ViewStyle } from "react-native";
 import { radii } from "../tokens";
 import { motion } from "../tokens/motion";
 import { useColors, useThemedStyles, type Colors } from "../theme";
@@ -63,6 +63,7 @@ export function Switch({
   label,
   disabled = false,
   style,
+  ref,
   testID,
 }: {
   value: boolean;
@@ -76,6 +77,8 @@ export function Switch({
   label: string;
   disabled?: boolean;
   style?: ViewStyle;
+  /** For the keyboard to come back to, after a question this switch opened is answered. */
+  ref?: Ref<View>;
   testID?: string;
 }) {
   const styles = useThemedStyles(makeStyles);
@@ -86,6 +89,7 @@ export function Switch({
 
   return (
     <Pressable
+      ref={ref}
       role="switch"
       accessibilityState={{ checked: value, disabled }}
       /*

@@ -37,7 +37,7 @@ test("a failed app switch says so, keeps the switches and can be pressed again",
     expect(appInstalled(view, "projects")).toBe(false);
     expect(view.state === "ready" && view.plugins.map(p => p.id)).toEqual(["context-app-projects"]);
     await enable();
-    expect(view.state === "ready" && view.changeError).toBe("Try again in a moment.");
+    expect(view.state === "ready" && view.changeError).toEqual({ id: "context-app-projects", words: "Try again in a moment." });
     expect(appInstalled(view, "projects")).toBe(false);
     expect(mockWrites).toBe(1);
     await enable();

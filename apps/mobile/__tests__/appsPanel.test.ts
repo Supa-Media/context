@@ -25,7 +25,7 @@ afterEach(() => {
 
 const row = (id: string, name: string, over: Partial<ContextPlugin> = {}): ContextPlugin => ({
   id, name, description: `${name} in words`, version: "1.0.0", author: "Context", enabled: true, defaultEnabled: true,
-  tools: [], surfaces: [], offMeans: `${name} notes stay.`, ...over,
+  tools: [], surfaces: [], offMeans: `${name} shows as files. Its notes stay.`, ...over,
 });
 const LEDGER = row("context-app-ledger", "Ledger");
 const LEDGER_TOOLS = row("context-ledger", "Ledger tools", { description: "Assistants can add entries" });
@@ -74,12 +74,16 @@ describe("an owner", () => {
     press("app-switch-context-app-ledger");
     expect(sent).toEqual([]);
     expect(at("app-switch-context-app-ledger")!.getAttribute("aria-checked")).toBe("true");
-    expect(text()).toContain("Turn off Ledger for everyone in @fixture? Ledger notes stay.");
+    expect(text()).toContain("Turn off Ledger for everyone in @fixture?Ledger shows as files. Its notes stay.");
+    act(() => at("app-turn-off-no-context-app-ledger")!.focus());
     press("app-turn-off-no-context-app-ledger");
+    expect(document.activeElement).toBe(at("app-switch-context-app-ledger"));
     expect(at("app-turn-off-context-app-ledger")).toBeNull();
     expect(sent).toEqual([]);
     press("app-switch-context-app-ledger");
+    act(() => at("app-turn-off-yes-context-app-ledger")!.focus());
     press("app-turn-off-yes-context-app-ledger");
+    expect(document.activeElement).toBe(at("app-switch-context-app-ledger"));
     expect(sent).toEqual([["context-app-ledger", false]]);
     expect(at("app-turn-off-context-app-ledger")).toBeNull();
   });
@@ -88,6 +92,7 @@ describe("an owner", () => {
     const { sent, view } = recorded();
     const { at, press } = page(view({ plugins: [FORMS, MEETINGS, { ...LEDGER, enabled: false }] }));
     expect(at("app-open-context-app-ledger")).toBeNull();
+    expect(at("app-row-context-app-ledger")!.textContent).toBe("LedgerOff. Ledger shows as files");
     press("app-switch-context-app-ledger");
     press("app-switch-context-forms");
     press("app-switch-context-meetings");
@@ -115,9 +120,15 @@ describe("an owner", () => {
   });
 
   test("is told when a change wasn't saved, and when the settings can't be read", () => {
-    const failed = page(ready({ changeError: "Storage said no" }));
-    expect(failed.text()).toContain("That change wasn't saved");
-    expect(failed.text()).toContain("Storage said no");
+    const failed = page(ready({ changeError: { id: "context-forms", words: "Storage said no." } }));
+    expect(failed.at("app-not-saved-context-forms")!.textContent).toBe("That change wasn't saved. Storage said no.");
+    expect(failed.at("app-switch-row-context-forms")!.nextElementSibling).toBe(failed.at("app-not-saved-context-forms"));
+    for (const id of ["context-app-ledger", "context-ledger"]) {
+      const app = page(ready({ changeError: { id, words: "Storage said no." } }));
+      if (id === "context-ledger") app.press("app-open-context-app-ledger");
+      expect(app.host.querySelectorAll('[data-testid^="app-not-saved-"]')).toHaveLength(1);
+      expect(app.at(`app-not-saved-${id}`)).not.toBeNull();
+    }
     expect(failed.at("app-switch-context-forms")).not.toBeNull();
     expect(page(ready({ settingsError: "not valid JSON" })).text()).toContain("not valid JSON");
     expect(page({ state: "failed", reason: "storage: 403." }).text()).toContain("storage: 403. Nothing was changed.");

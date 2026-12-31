@@ -47,8 +47,8 @@ export type ContextPluginsView =
       actions?: { setEnabled: (id: string, enabled: boolean) => void };
       /** The row currently being written, if any. */
       pending?: string;
-      /** Why the last change was not saved. The switches still show what the workspace says. */
-      changeError?: string;
+      /** The switch whose last change was not saved, and why. It still shows what the workspace says. */
+      changeError?: { id: string; words: string };
     };
 
 /* -------------------------------------------------------------------------- */

@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { Fragment, useRef, useState, type Ref } from "react";
+import type { View } from "react-native";
 import { FormError } from "../../../design/components/Input";
 import { Switch } from "../../../design/components/Switch";
 import { atName } from "../../format";
 import { appsAndTools, contextCountLabel, settingsErrorNote, type AppSwitches, type ContextPlugin, type ContextPluginsView } from "../../plugins/contextPlugins";
-import { RowButton, RowButtons, RowDetail, RowNote, SettingsGroup, SettingsPage, SettingsRow } from "../rows/SettingsRow";
+import { RowButton, RowButtons, RowDetail, RowNote, RowProblem, SettingsGroup, SettingsPage, SettingsRow } from "../rows/SettingsRow";
 import { SETTINGS_ICONS, type SettingsIconName } from "../rows/settingsDrawings";
 import { settingsSectionLabel } from "../sections";
 
@@ -41,7 +42,6 @@ function Switches({ view, here }: { view: Ready; here: string }) {
   return (
     <>
       {unread === null ? null : <FormError headline="These are showing their defaults" next={unread} />}
-      {view.changeError === undefined ? null : <FormError headline="That change wasn't saved" next={view.changeError} />}
       {apps.length === 0 ? null : (
         <SettingsGroup title={`In ${here}`} aside={view.canManage ? contextCountLabel(apps.map(({ app }) => app)) : "Owners can change these"} testID="apps-installed">
           {apps.map((entry) => (
@@ -51,13 +51,15 @@ function Switches({ view, here }: { view: Ready; here: string }) {
       )}
       <SettingsGroup title="What assistants can use" aside={contextCountLabel(tools)} testID="apps-assistants">
         {tools.map((tool) => (
-          <SettingsRow
-            key={tool.id}
-            icon={TOOL_ICONS[tool.id] ?? "plugin"}
-            title={tool.name}
-            control={<Toggle plugin={tool} label={tool.name} view={view} />}
-            testID={`app-switch-row-${tool.id}`}
-          />
+          <Fragment key={tool.id}>
+            <SettingsRow
+              icon={TOOL_ICONS[tool.id] ?? "plugin"}
+              title={tool.name}
+              control={<Toggle plugin={tool} label={tool.name} view={view} />}
+              testID={`app-switch-row-${tool.id}`}
+            />
+            <NotSaved plugin={tool} view={view} />
+          </Fragment>
         ))}
       </SettingsGroup>
     </>
@@ -67,7 +69,13 @@ function Switches({ view, here }: { view: Ready; here: string }) {
 function AppRow({ entry: { app, assistants }, view, here }: { entry: AppSwitches; view: Ready; here: string }) {
   const [open, setOpen] = useState(false);
   const [asking, setAsking] = useState(false);
+  const appSwitch = useRef<View>(null);
   const set = view.actions?.setEnabled;
+  // The answered question leaves the page, so the keyboard goes back to the switch that asked it.
+  const answered = () => {
+    setAsking(false);
+    appSwitch.current?.focus();
+  };
   const hasMore = app.enabled && assistants !== null;
   return (
     <>
@@ -75,14 +83,16 @@ function AppRow({ entry: { app, assistants }, view, here }: { entry: AppSwitches
         icon={iconOf(app)}
         title={app.name}
         // A member reads Off where the switch would be, so it is not said twice.
-        value={app.enabled || !view.canManage ? app.description : "Off"}
+        value={app.enabled || !view.canManage ? app.description : `Off. ${firstSentence(app.offMeans)}`}
         disclosure={hasMore ? { open: open && !asking, label: `${app.name} settings`, onToggle: () => { setAsking(false); setOpen(asking || !open); }, testID: `app-open-${app.id}` } : undefined}
-        control={<Toggle plugin={app} label={app.name} view={view} onPress={app.enabled ? () => setAsking(!asking) : undefined} />}
+        control={<Toggle plugin={app} label={app.name} view={view} switchRef={appSwitch} onPress={app.enabled ? () => setAsking(!asking) : undefined} />}
         testID={`app-row-${app.id}`}
       />
+      <NotSaved plugin={app} view={view} />
       {asking && app.enabled ? (
         <RowDetail testID={`app-turn-off-${app.id}`}>
-          <RowNote>{`Turn off ${app.name} for everyone in ${here}? ${app.offMeans}`}</RowNote>
+          <RowNote strong>{`Turn off ${app.name} for everyone in ${here}?`}</RowNote>
+          <RowNote>{app.offMeans}</RowNote>
           <RowButtons>
             <RowButton
               label="Turn off"
@@ -90,28 +100,32 @@ function AppRow({ entry: { app, assistants }, view, here }: { entry: AppSwitches
               kind="primary"
               disabled={set === undefined}
               onPress={() => {
-                setAsking(false);
+                answered();
                 setOpen(false);
                 set?.(app.id, false);
               }}
               testID={`app-turn-off-yes-${app.id}`}
             />
-            <RowButton label="Keep on" accessibilityLabel={`Keep ${app.name} on`} onPress={() => setAsking(false)} testID={`app-turn-off-no-${app.id}`} />
+            <RowButton label="Keep on" accessibilityLabel={`Keep ${app.name} on`} onPress={answered} testID={`app-turn-off-no-${app.id}`} />
           </RowButtons>
         </RowDetail>
       ) : hasMore && open ? (
-        <SettingsRow nested title={assistants.description} control={<Toggle plugin={assistants} label={assistants.description} view={view} />} testID={`app-switch-row-${assistants.id}`} />
+        <>
+          <SettingsRow nested title={assistants.description} control={<Toggle plugin={assistants} label={assistants.description} view={view} />} testID={`app-switch-row-${assistants.id}`} />
+          <NotSaved plugin={assistants} view={view} />
+        </>
       ) : null}
     </>
   );
 }
 
 /** The switch, or the state in words for somebody who can't change it. Off while a change is being saved. */
-function Toggle({ plugin, label, view, onPress }: { plugin: ContextPlugin; label: string; view: Ready; onPress?: () => void }) {
+function Toggle({ plugin, label, view, switchRef, onPress }: { plugin: ContextPlugin; label: string; view: Ready; switchRef?: Ref<View>; onPress?: () => void }) {
   if (!view.canManage) return <RowNote small>{plugin.enabled ? "On" : "Off"}</RowNote>;
   const set = view.actions?.setEnabled;
   return (
     <Switch
+      ref={switchRef}
       value={plugin.enabled}
       label={view.pending === plugin.id ? `${label}, saving…` : label}
       disabled={set === undefined}
@@ -120,6 +134,15 @@ function Toggle({ plugin, label, view, onPress }: { plugin: ContextPlugin; label
     />
   );
 }
+
+/** Under the switch it is about, which still shows what the workspace says. */
+function NotSaved({ plugin, view }: { plugin: ContextPlugin; view: Ready }) {
+  if (view.changeError?.id !== plugin.id) return null;
+  return <RowProblem testID={`app-not-saved-${plugin.id}`}>{`That change wasn't saved. ${view.changeError.words}`}</RowProblem>;
+}
+
+/** What an app's `offMeans` leads with: what becomes of its notes. */
+const firstSentence = (words: string) => words.split(/\.(?:\s|$)/, 1)[0];
 
 const TOOL_ICONS: Readonly<Record<string, SettingsIconName>> = {
   "context-forms": "note",

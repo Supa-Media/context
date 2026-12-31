@@ -295,7 +295,7 @@ export async function runContextPluginChecks(check) {
   check(
     "the refusal names the plugin and where to undo it",
     disabledToolRefusal("read_meeting")?.includes("Meetings") === true &&
-      disabledToolRefusal("read_meeting")?.includes("Plugins") === true
+      disabledToolRefusal("read_meeting")?.includes("Settings → Apps") === true
   );
   check("a tool no plugin owns has no such refusal", disabledToolRefusal("read_note") === null);
 

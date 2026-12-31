@@ -20,6 +20,12 @@ test("Projects is turned off after a question, and on in one press", async ({ pa
   const box = (await question.boundingBox())!;
   expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width);
 
+  // Answered from a keyboard, the question gives the keyboard back to its switch.
+  await page.getByTestId("app-turn-off-no-context-app-projects").press("Enter");
+  await expect(question).toHaveCount(0);
+  await expect(projects).toBeFocused();
+  await projects.tap();
+
   await page.getByTestId("app-turn-off-yes-context-app-projects").tap();
   await expect(question).toHaveCount(0);
   await expect(projects).toHaveAttribute("aria-checked", "false");

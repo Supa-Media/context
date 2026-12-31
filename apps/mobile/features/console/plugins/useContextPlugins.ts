@@ -119,7 +119,7 @@ export function useContextPlugins(options: {
           apply(result);
         } catch (error) {
           if (ticket !== requested.current) return;
-          const changeError = whyNotSaved(error);
+          const changeError = { id: pluginId, words: whyNotSaved(error) };
           // Nothing was saved, so the switches stay as the workspace has them and can be pressed again.
           setView((last) => (last.state === "ready" ? { ...last, changeError } : last));
         } finally {

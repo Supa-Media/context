@@ -9,7 +9,7 @@ export const projectsPresentation = {
   actions: projectActions,
   ui: {
     description: "Lists, boards and lifecycles",
-    offMeans: "Projects will show as ordinary files. New ones get no ID or lifecycle, assistants can't create them, and stall alerts stop. Your notes, IDs and approvals stay.",
+    offMeans: "Projects show as ordinary files. New ones get no ID or lifecycle, assistants can't create them, and stall alerts stop. Your notes, IDs and approvals stay.",
     tools: {
       description: "Assistants can create projects",
       offMeans: "Assistants lose the create and number tools. Projects, ordinary note editing and existing files stay available.",
