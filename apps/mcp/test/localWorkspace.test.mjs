@@ -141,6 +141,12 @@ test("a note's earlier versions are listed, read and put back, by its owner alon
   assert.match(put.text, /^restored \S+-1 as a new version\.\nwritten: projects\/plan\/launch\.md \(etag @studio\S*-3\)/);
   assert.ok((await w.fetch(PLAN)).text.endsWith(TEXT));
   assert.match((await w.save({ path: PLAN, restore: first[1], content: "x" })).text, /restore takes only path/);
+  // A move is a new version with no new words.
+  await w.move({ source: PLAN, destination: "projects/plan/later.md" });
+  const etag = etagIn(await w.fetch("projects/plan/later.md"));
+  assert.match((await w.fetch("projects/plan/later.md", { versions: true })).text, /-4 · .* · current\n/);
+  assert.ok((await w.fetch("projects/plan/later.md", { version: etag })).text.endsWith(TEXT));
+  await w.move({ source: "projects/plan/later.md", destination: PLAN });
   // An editor's read may open the note, and its old words may be from before it was open to them.
   const { id } = w.mac.asked.find(({ command }) => command.op === "versions").command;
   const before = w.mac.asked.length;
@@ -154,7 +160,10 @@ test("a note's earlier versions are listed, read and put back, by its owner alon
   // An app from before this refuses the command.
   const { localNotes } = w.mac;
   w.mac.localNotes = async (space, command) => (command.op === "versions" ? { ok: false, status: 400 } : await localNotes(space, command));
-  assert.match((await w.fetch(PLAN, { versions: true })).text, /newer Context app/);
+  assert.match((await w.fetch(PLAN, { versions: true })).text, /newest Context app/);
+  // What the computer says of the save is told as that, not as an old app.
+  w.mac.localNotes = async (space, command) => (command.op === "save" ? { ok: false, status: 400 } : await localNotes(space, command));
+  assert.match((await w.save({ path: PLAN, restore: first[1].replace(/-1$/, "-2") })).text, /properties at the top/);
 });
 
 test("a comment is added, answered, resolved and taken back as anywhere, and its people's edits are kept", async () => {

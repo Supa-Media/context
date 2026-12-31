@@ -154,10 +154,12 @@ const visibilityLine = (overrides, path) => `visibility: ${overrideFor(overrides
 async function versionsOf(mac, target, run) {
   // They may be from before the note was opened to anybody else, so the computer tells them to its owner alone.
   if (mac.role !== "owner") refuse("only the owner can see or restore a note's earlier versions in a workspace kept on a computer. Nothing was changed.");
-  return await overStore(mac, target, run).catch((error) => {
-    if (error instanceof MacSaidNo && error.code === "invalid_request") refuse("that needs a newer Context app on your computer: update it there and try again. Nothing was changed.");
+  const versions = async (which) => await mac.ask({ op: "versions", ...which }).catch((error) => {
+    // An older app, a second owner whose computer it isn't, or a connection without the private notes: all one answer.
+    if (error instanceof MacSaidNo && error.code === "invalid_request") refuse("earlier versions are shown only to the person whose computer this is, over a connection that reaches their private notes, and need the newest Context app on that computer. Nothing was changed.");
     throw error;
   });
+  return await overStore({ ...mac, versions }, target, run);
 }
 
 async function restoreNote(mac, args, { target }) {
