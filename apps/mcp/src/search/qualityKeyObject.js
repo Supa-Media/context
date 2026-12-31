@@ -1,18 +1,19 @@
 /**
- * The root the search quality key is derived from (`search/quality.js`), kept in a Durable Object of its own so
- * that only this gateway ever holds it.
+ * The root the gateway's keyed identifiers derive from (`search/quality.js`), kept in a Durable Object of its own so
+ * that only this gateway ever holds it. The Context usage source's person ids (`usage/person.js`) are the caller
+ * left after the gateway stopped reporting search timing and quality to the control plane (SUPA-93, 2026-12-31).
  *
- * Every identifier the search quality log carries is an HMAC under a key the control plane must not be able to
- * compute: a plain hash of a grant id or a path is reversible by anyone who can read the log. The gateway's only
- * secret, `GATEWAY_SECRET`, is the bearer the control plane checks on every call, so Convex holds it too and a key
- * derived from it is a key Convex can derive. This object makes 32 random bytes the first time it is asked and keeps
- * them; a Durable Object answers only to Workers in its own account, so the control plane never reaches it, and no
- * person adds a secret anywhere.
+ * Every identifier it carries is an HMAC under a key the control plane must not be able to compute: a plain hash
+ * of an account id is reversible by anyone who can read the rows. The gateway's only secret, `GATEWAY_SECRET`, is
+ * the bearer the control plane checks on every call, so Convex holds it too and a key derived from it is a key
+ * Convex can derive. This object makes 32 random bytes the first time it is asked and keeps them; a Durable
+ * Object answers only to Workers in its own account, so the control plane never reaches it, and no person adds a
+ * secret anywhere.
  *
- * One object, one key. Losing or deleting it rotates the key, which costs nothing: a search and its open are only
- * paired for 15 minutes, so the next pair is made under the new key.
+ * One object, one key. Losing or deleting it rotates the key, which costs nothing: the next use is under the new
+ * key.
  *
- * Self-hosting on the free tier: leave the `SEARCH_QUALITY_KEY` binding out, and the search log carries timing only.
+ * Self-hosting on the free tier: leave the `SEARCH_QUALITY_KEY` binding out, and nothing is marked.
  */
 
 import { objectByName } from "../objectPlace.js";

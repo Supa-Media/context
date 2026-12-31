@@ -9,7 +9,6 @@ import { searchVisibleNotes } from "../search/visibleNotes.js";
 import { MEANING_ONLY_LABEL, searchBothWays } from "../search/meaning/serve.js";
 import { toolError, toolText } from "./results.js";
 import { SEARCH_BUSY_MESSAGE } from "../workspaceStore/searchOutbox.js";
-import { reportCountedSearch } from "../search/quality.js";
 import { runSearch } from "../search/config/nodes.js";
 import { phaseSpent } from "../mcp/phase.js";
 import { isCodeResult, markedSearch, UNTRUSTED_LINE } from "../privacy/strangerNotes.js";
@@ -36,9 +35,6 @@ export { AS_ONE_OF_SEVERAL, searchOne } from "../search/config/nodes.js";
  *
  * `config` is a Lab draft's search config, to search on it instead of main's.
  *
- * `record`, false from the Lab's try-outs, answers the same and writes no counted row (`reportCountedSearch`): a
- * try-out is not a real search, so it does not count in the search-quality numbers.
- *
  * `onPick` is told what a language model that picked the leader read, or why none did, as counts (`search/topPick.js`).
  * `leaves` names, by its path in its workspace, a note this search leaves out though the person may see it (a bot
  * position's records); it goes with the notes they may not see, before the ranking.
@@ -60,32 +56,24 @@ export function searchStepPhase(node) {
   return `search_${String(node).replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`)}`;
 }
 
-export async function findNotes(store, scope, rules, overrides, query, prefix = "", { only = null, boost = null, askerFirstPerson = false, config = undefined, log = null, record = true, leaves = undefined, page = undefined, onPick = undefined } = {}) {
-  store.lastSearch = null;
-  // The one counted row for this search is written from here, after the answer is fused (`search/quality.js`).
-  store.searchRowPending = true;
-  try {
-    // Each step's start and time, one line per search (`step_times`): where a live search's time goes, step by step,
-    // with no word of the query or of a note in it.
-    const steps = [];
-    const keep = (row) => {
-      if (row && typeof row.node === "string" && typeof row.ms === "number") {
-        steps.push(row);
-        // The same step's time in the MCP entry point too, as `phase:search_<step>`, so a slow search's tail splits by step (embed, words, rerank, snippets...) in
-        // `mcp_entry`, which the timings workflow reads, and not only in a log line nobody aggregates.
-        if (row.ok !== false) phaseSpent(store, searchStepPhase(row.node), row.ms);
-      }
-      if (log) log(row);
-    };
-    // A bench run's draft (`search/config/benchDraft.js`) when no config is named.
-    const chosen = config ?? store.searchConfig
-    const answer = await runSearch({ store, scope, rules, overrides, query, prefix, only, boost, askerFirstPerson, leaves, page, onPick, ...(chosen ? { config: chosen } : {}), log: keep });
-    logStepTimes(steps);
-    if (record) reportCountedSearch(store, answer.hits.map((hit) => hit.key));
-    return answer;
-  } finally {
-    store.searchRowPending = false;
-  }
+export async function findNotes(store, scope, rules, overrides, query, prefix = "", { only = null, boost = null, askerFirstPerson = false, config = undefined, log = null, leaves = undefined, page = undefined, onPick = undefined } = {}) {
+  // Each step's start and time, one line per search (`step_times`): where a live search's time goes, step by step,
+  // with no word of the query or of a note in it.
+  const steps = [];
+  const keep = (row) => {
+    if (row && typeof row.node === "string" && typeof row.ms === "number") {
+      steps.push(row);
+      // The same step's time in the MCP entry point too, as `phase:search_<step>`, so a slow search's tail splits by step (embed, words, rerank, snippets...) in
+      // `mcp_entry`, which the timings workflow reads, and not only in a log line nobody aggregates.
+      if (row.ok !== false) phaseSpent(store, searchStepPhase(row.node), row.ms);
+    }
+    if (log) log(row);
+  };
+  // A bench run's draft (`search/config/benchDraft.js`) when no config is named.
+  const chosen = config ?? store.searchConfig
+  const answer = await runSearch({ store, scope, rules, overrides, query, prefix, only, boost, askerFirstPerson, leaves, page, onPick, ...(chosen ? { config: chosen } : {}), log: keep });
+  logStepTimes(steps);
+  return answer;
 }
 
 
@@ -211,23 +199,14 @@ export async function toolOpenAiSearch(store, scope, rules, overrides, query, pr
   const memory = await positionMemorySearch(store, asked);
   if (memory.refusal) return toolError(memory.refusal);
   const { prefix, keep } = memory;
-  store.lastSearch = null;
-  store.searchRowPending = true;
-  let found;
-  try {
-    found = await searchBothWays(
-      store,
-      () => searchVisibleNotes(store, scope, rules, overrides, query, prefix),
-      { query, scope, isVisible: (path) => canSee(path, scope, rules, overrides) && (!prefix || path === prefix || path.startsWith(`${prefix}/`)) },
-    );
-    if (found.busy === true) return toolError(found.error ?? SEARCH_BUSY_MESSAGE);
-    if (found.meaningBusy === true && found.hits.length === 0) return toolError(SEARCH_BUSY_MESSAGE);
-    const keptHits = found.hits.filter((hit) => keep(hit.key));
-    found = { ...found, hits: keptHits };
-    reportCountedSearch(store, keptHits.map((hit) => hit.key));
-  } finally {
-    store.searchRowPending = false;
-  }
+  let found = await searchBothWays(
+    store,
+    () => searchVisibleNotes(store, scope, rules, overrides, query, prefix),
+    { query, scope, isVisible: (path) => canSee(path, scope, rules, overrides) && (!prefix || path === prefix || path.startsWith(`${prefix}/`)) },
+  );
+  if (found.busy === true) return toolError(found.error ?? SEARCH_BUSY_MESSAGE);
+  if (found.meaningBusy === true && found.hits.length === 0) return toolError(SEARCH_BUSY_MESSAGE);
+  found = { ...found, hits: found.hits.filter((hit) => keep(hit.key)) };
   const hits = found.hits;
   // Titles come from the text already fetched for the snippets, so a result
   // costs no read of its own. This used to spend a second GET per hit, which

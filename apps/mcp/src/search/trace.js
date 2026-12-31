@@ -1,5 +1,3 @@
-import { holdSearchTiming } from "./quality.js";
-
 /**
  * What one search actually spent, and where.
  *
@@ -97,47 +95,5 @@ export function logSearchTrace(trace) {
   } catch {
     // A field that will not serialize is a bug in the caller, not a reason to
     // fail somebody's search.
-  }
-}
-
-/**
- * Hand one search's time to the control plane's search timing log
- * (`apps/convex/functions/searchTimings.ts`), where the admin console reads it.
- *
- * The log line above stays the detailed record; this is the one number and
- * the one word an average is built from. `total` carries the clock caveat in
- * this file's header: it is the time spent waiting on storage and D1, which
- * for a search is nearly all of it, and CPU reads as nothing. Never throws:
- * a store without a reporter (a test, a host that cannot defer) simply does
- * not report.
- *
- * A timing row carries no quality fields. While an entry point is collecting
- * its counted row (`store.searchRowPending`), the time is held for that row
- * instead (`search/quality.js`), so one search writes one row.
- *
- * @param {object} store
- * @param {"fast" | "index" | "scan"} answeredBy
- * @param {{key: string}[]} hits
- * @param {"none" | "listed" | "rechecked" | "found" | "failed"} [refresh] what a miss's refresh did (index searches only)
- * @param {{touched: number, removed: number, pending: number, truncated: boolean, pages: number, objects: number}} [refreshWork] the listing's counts
- */
-export function reportSearchTiming(store, trace, answeredBy, hits, refresh, refreshWork) {
-  try {
-    const ms = trace.toJSON().ms.total;
-    if (store?.searchRowPending === true) {
-      holdSearchTiming(store, answeredBy, ms, refresh, refreshWork);
-      return;
-    }
-    if (typeof store?.reportSearchTiming !== "function") return;
-    const list = Array.isArray(hits) ? hits : [];
-    store.reportSearchTiming({
-      answeredBy,
-      found: list.length > 0,
-      ms,
-      ...(refresh === undefined ? {} : { refresh }),
-      ...(refreshWork === undefined ? {} : { refreshWork }),
-    });
-  } catch {
-    // Instrumentation must never be how a search fails.
   }
 }

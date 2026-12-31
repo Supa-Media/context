@@ -3,7 +3,8 @@
  * lowercase hex of HMAC-SHA-256 over `usage-person:<account id>`, under a key derived (HKDF info
  * `context-usage-person-v1`) from the root the gateway's `SEARCH_QUALITY_KEY` object keeps. The control plane never
  * reaches that root (`search/qualityKeyObject.js`), so the rows it keeps and the sheets the usage run writes name
- * no account, and nobody who reads them can turn one back into a person. The same person has the same id on every
+ * no account, and nobody who reads them can turn one back into a person. The binding keeps its
+ * `SEARCH_QUALITY_KEY` name. The same person has the same id on every
  * surface and every day, which is what lets a sheet count them once.
  *
  * Without the binding (self-hosting on the free tier) there is no key, and nothing is marked.

@@ -2,7 +2,6 @@
 // config run next to main's, unrecorded). Fake ids, words and workspaces only.
 //
 // Sabotage (temporary local edits, reverted, 2026-11-21):
-//   dropping `record: false` from the draft run              "a try-out writes no counted row" fails
 //   skipping draftSearchOf's problems check                  "a draft out of bounds is refused before any store opens" fails
 //   answering `changed` from the draft against itself        "the settings that differ are named" fails
 //   letting GitHub's workflow token `try` (no person)        "a try-out takes a developer's own grant" fails
@@ -216,10 +215,6 @@ function homeStore() {
     ),
     { rules: { etag: "rows-v1", accessVersion: 1, folders: [], notes: [] } },
   );
-  home.reportSearchTiming = async (fields) => {
-    home.rows.push(fields);
-  };
-  home.rows = [];
   return home;
 }
 
@@ -242,7 +237,6 @@ test("a try-out answers main and the draft, ranked, with each step's time, and n
   assert.equal(answer.draft.hits.length, 2, "the draft's hits setting is the most it shows");
   assert.deepEqual(answer.draft.hits.map((h) => h.key), answer.main.hits.slice(0, 2).map((h) => h.key));
   assert.deepEqual(answer.changed, ["fuse.hits"]);
-  assert.equal(store.rows.length, 0, "a try-out writes no counted row, nor a timing row");
 });
 
 test("a try-out says what the pick read, or why it read nothing, and main picks nothing", async () => {
@@ -281,5 +275,4 @@ test("a draft with no search config answers draft null and changes nothing", asy
   assert.equal(answer.draft, null);
   assert.deepEqual(answer.changed, []);
   assert.ok(answer.main.hits.length > 0);
-  assert.equal(store.rows.length, 0);
 });
