@@ -449,6 +449,29 @@ entry points at someone who no longer exists and grants nobody. Entries are kept
 re-claimed by someone new is resolved afresh within it, and a group resolves only within its own workspace. The
 tests are `accessHandles.test.mjs`, `objectAddGrantees.test.mjs` and `apps/convex/__tests__/gatewayHandles.test.ts`.
 
+## The app changes who can see something in the object (2026-12-31)
+
+The app's visibility menus and share dialog go to `POST /files/visibility` (`apps/mcp/src/live/noteVisibilityRoute.js`),
+for a note, any other file's list, and a folder, and `ws.write.sharing` (`workspaceStore/sharingWrite.js`) decides and
+commits the change through `writeAccess`. They went to Convex until now, whose rows stopped on 2026-12-26: a file or
+folder made since then has no row there, so sharing it, or changing who could see it, was refused as not found.
+
+- **Nothing falls back.** A workspace its object does not answer for is `unavailable`, and nothing was changed.
+- **The owner only, from the app only,** and the actor is the session's, never the body's.
+- **A name the object can't place is asked for once** (`RESOLVE`), with nothing written. By account id, only a member or
+  a person some list there already names is taken.
+- **A list is written over the row the dialog read** (`expectedRow`). A change made meanwhile is `CONFLICT`, and the
+  dialog reads the list again.
+- **Convex is told for its audit line,** the activity line, the website's index and the search retier
+  (`functions/objectAccessMirror.ts`). An address is audited as its SHA-256.
+
+Two switches stay registered and on, `notes.app-visibility-in-objects` and `files.share-cards-in-objects`, though the
+app no longer asks them: installed apps from before this still do, and without them would write to Convex.
+
+What a simplification would cost: a fallback to Convex's functions would answer from rows five days old, or refuse
+everything made since. Tests: `apps/mcp/test/sharingOp.test.mjs`, `noteVisibilityRoute.test.mjs`,
+`apps/mobile/__tests__/objectNoteVisibility.test.ts` and `useShareGrants.test.ts`.
+
 ## Convex keeps no copy (2026-12-31)
 
 Decided by the owner, 2026-12-30: take an axe to everything in Convex except sign-in, with no fallback to it kept. The

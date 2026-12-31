@@ -1,41 +1,29 @@
 /**
  * @jest-environment jsdom
  *
- * The share dialog's list (`features/console/files/shareDialog/useShareGrants.ts`). Behind `files.share-cards-in-objects`
- * the list is one non-live ask of the workspace's object per path, asked again after each saved write; the live
- * `nodesAccess.shareList` query runs only with the flag off, after an unavailable object or after a timeout. Flag off is the live query alone, and the object is never asked.
+ * The share dialog's list (`features/console/files/shareDialog/useShareGrants.ts`): one ask of the workspace's object
+ * per path, asked again after each saved write, and each write sent to the object through the gateway. Convex holds no
+ * copy of either, so an object that can't be asked is a list that is unavailable, never an older one.
  *
- * Regression checks: starting a parallel query fails the served and denial cases.
- * A late refusal must win even after a timeout opened the fallback.
+ * Sabotage: keep an answer for another workspace, or write without `expectedRow`, and a case here fails.
  */
 
 import { afterEach, describe, expect, jest, test } from "@jest/globals";
 
-const mockAnswers = new Map<string, unknown>();
 const mockAskAnswers = new Map<string, unknown>();
 let mockAsks: string[] = [];
-let mockLiveArgs: unknown[] = [];
-let mockFlags: string[] = [];
 let mockSaveArgs: unknown[] = [];
+let mockSaveAnswer: string | null = null;
+let mockSaves = 0;
 
 jest.mock("convex/react", () => {
   const { getFunctionName } = jest.requireActual<typeof import("convex/server")>("convex/server");
   return {
     useConvex: () => ({}),
-    useQuery: (reference: never, args: unknown) => {
-      const name = getFunctionName(reference);
-      if (name === LIVE) mockLiveArgs.push(args);
-      if (args === "skip") return undefined;
-      return mockAnswers.get(name);
-    },
     useAction: (reference: never) => {
       const name = getFunctionName(reference);
       return (args: unknown) => {
         mockAsks.push(name);
-        if (name === SAVE) {
-          mockSaveArgs.push(args);
-          return Promise.resolve(mockAnswers.get(name));
-        }
         const answer = mockAskAnswers.get(`${name}#${mockAsks.filter((n) => n === name).length}`) ?? mockAskAnswers.get(name);
         if (answer === "never") return new Promise(() => {});
         void args;
@@ -45,18 +33,23 @@ jest.mock("convex/react", () => {
   };
 });
 
-jest.mock("../features/flags/useFlag", () => ({ useFlag: (id: string) => mockFlags.includes(id) }));
+jest.mock("../features/console/files/useObjectMoves", () => {
+  const shareList = (workspaceId: string, body: unknown) => {
+    mockSaves += 1;
+    mockSaveArgs.push({ workspaceId, ...(body as object) });
+    return Promise.resolve(mockSaveAnswer);
+  };
+  return { useObjectMoves: () => ({ shareList }) };
+});
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { LiveShareDialog } from "../features/console/files/shareDialog/LiveShareDialog";
-import { SHARE_CARDS_FROM_OBJECTS_FLAG, useShareGrants, type ShareGrants } from "../features/console/files/shareDialog/useShareGrants";
+import { useShareGrants, type ShareGrants } from "../features/console/files/shareDialog/useShareGrants";
 
-const LIVE = "functions/nodesAccess:shareList";
 const ASK = "functions/nodesAccessObjects:shareListNow";
-const SAVE = "functions/nodesAccessFirst:setGrantees";
 const WS = "ws_acme";
 const PATH = "1-projects/plan.md";
 
@@ -101,39 +94,27 @@ const asksOf = (name: string) => mockAsks.filter((n) => n === name).length;
 afterEach(() => {
   while (unmounts.length > 0) unmounts.pop()!();
   jest.useRealTimers();
-  mockAnswers.clear();
   mockAskAnswers.clear();
   mockAsks = [];
-  mockLiveArgs = [];
-  mockFlags = [];
   mockSaveArgs = [];
+  mockSaveAnswer = null;
+  mockSaves = 0;
   seen = "unset";
 });
 
 describe("the share dialog's list", () => {
-  test("flag off: the live query alone, with the path, and the object is never asked", async () => {
-    mockAnswers.set(LIVE, list("live@example.test"));
-    mockAskAnswers.set(ASK, { served: true, list: list("ask@example.test") });
-    mount();
-    await settle();
-    expect(emailsOf()).toEqual(["live@example.test"]);
-    expect(asksOf(ASK)).toBe(0);
-    expect(mockLiveArgs.every((args) => JSON.stringify(args) === JSON.stringify({ workspaceId: WS, path: PATH }))).toBe(true);
-  });
-
-  test("flag on, served: the object alone answers without ever subscribing to the live query", async () => {
-    mockFlags = [SHARE_CARDS_FROM_OBJECTS_FLAG];
-    mockAnswers.set(LIVE, list("live@example.test"));
+  test("the object is asked once for the path", async () => {
     mockAskAnswers.set(ASK, { served: true, list: list("object@example.test") });
-    mount();
+    const rerender = mount();
+    expect(seen).toBeUndefined();
+    await settle();
+    rerender();
     await settle();
     expect(emailsOf()).toEqual(["object@example.test"]);
     expect(asksOf(ASK)).toBe(1);
-    expect(mockLiveArgs.every(args => args === "skip")).toBe(true);
   });
 
   test("a delayed answer for a different workspace cannot replace an owner denial", async () => {
-    mockFlags = [SHARE_CARDS_FROM_OBJECTS_FLAG];
     let resolve!: (value: unknown) => void;
     mockAskAnswers.set(ASK + "#1", new Promise(done => { resolve = done; }));
     mockAskAnswers.set(ASK + "#2", { served: true, list: null });
@@ -144,70 +125,35 @@ describe("the share dialog's list", () => {
     await settle();
     expect(asksOf(ASK)).toBe(2);
     expect(seen).toBeNull();
-    expect(mockLiveArgs.every(args => args === "skip")).toBe(true);
   });
 
-  test("a served denial never opens a live fallback", async () => {
-    mockFlags = [SHARE_CARDS_FROM_OBJECTS_FLAG];
-    mockAnswers.set(LIVE, list("stale@example.test"));
-    mockAskAnswers.set(ASK, { served: true, list: null });
-    mount();
-    await settle();
-    expect(seen).toBeNull();
-    expect(mockLiveArgs.every(args => args === "skip")).toBe(true);
+  test("a denial, an object that can't answer and an ask that fails are all unavailable", async () => {
+    for (const answer of [{ served: true, list: null }, { served: false, list: null }, new Error("down")]) {
+      mockAskAnswers.set(ASK, answer);
+      mount();
+      await settle();
+      expect(seen).toBeNull();
+    }
   });
 
-  test("flag on, before the first answer: only a timeout opens the fallback", async () => {
+  test("a slow object is unavailable after the wait, and a late answer still shows", async () => {
     jest.useFakeTimers();
-    mockFlags = [SHARE_CARDS_FROM_OBJECTS_FLAG];
-    mockAnswers.set(LIVE, list("live@example.test"));
     let resolve!: (value: unknown) => void;
     mockAskAnswers.set(ASK, new Promise(done => { resolve = done; }));
     mount();
     await settle();
     expect(seen).toBeUndefined();
-    expect(mockLiveArgs.every(args => args === "skip")).toBe(true);
     act(() => { jest.advanceTimersByTime(4000); });
-    expect(emailsOf()).toEqual(["live@example.test"]);
-    expect(mockLiveArgs[mockLiveArgs.length - 1]).toEqual({ workspaceId: WS, path: PATH });
-    resolve({ served: true, list: null });
-    await settle();
     expect(seen).toBeNull();
-    expect(mockLiveArgs[mockLiveArgs.length - 1]).toBe("skip");
+    resolve({ served: true, list: list("late@example.test") });
+    await settle();
+    expect(emailsOf()).toEqual(["late@example.test"]);
   });
 
-  test("flag on, the object does not serve: the live list comes back, and the ask is not repeated", async () => {
-    mockFlags = [SHARE_CARDS_FROM_OBJECTS_FLAG];
-    mockAnswers.set(LIVE, list("live@example.test"));
-    mockAskAnswers.set(ASK, { served: false, list: null });
-    const rerender = mount();
-    await settle();
-    rerender();
-    await settle();
-    expect(emailsOf()).toEqual(["live@example.test"]);
-    expect(asksOf(ASK)).toBe(1);
-    expect(mockLiveArgs[mockLiveArgs.length - 1]).toEqual({ workspaceId: WS, path: PATH });
-  });
-
-  test("flag on, the ask rejects: the live list comes back", async () => {
-    mockFlags = [SHARE_CARDS_FROM_OBJECTS_FLAG];
-    mockAnswers.set(LIVE, list("live@example.test"));
-    mockAskAnswers.set(ASK, new Error("down"));
-    mount();
-    await settle();
-    expect(emailsOf()).toEqual(["live@example.test"]);
-    expect(mockLiveArgs[mockLiveArgs.length - 1]).toEqual({ workspaceId: WS, path: PATH });
-  });
-
-  test("flag on: a saved write asks the object again for the new version", async () => {
-    mockFlags = [SHARE_CARDS_FROM_OBJECTS_FLAG];
-    mockAnswers.set(LIVE, list("live@example.test"));
-    mockAnswers.set(SAVE, { ok: true, version: 2 });
+  test("a saved write asks the object again", async () => {
     mockAskAnswers.set(ASK, { served: true, list: list("object@example.test", 1) });
     mount();
     await settle();
-    expect(asksOf(ASK)).toBe(1);
-
     mockAskAnswers.set(ASK, { served: true, list: list("object@example.test", 2) });
     let result: string | null | undefined;
     await act(async () => {
@@ -217,41 +163,42 @@ describe("the share dialog's list", () => {
     expect(result).toBeNull();
     expect(asksOf(ASK)).toBe(2);
     expect((seen as ShareGrants).list.version).toBe(2);
-    expect(mockLiveArgs.every(args => args === "skip")).toBe(true);
   });
 
-  test("a save sends the row's fingerprint as expectedRow, and none when the list had none", async () => {
-    mockAnswers.set(LIVE, { ...list("live@example.test", 3), row: "r1:00000000000000aa" });
-    mockAnswers.set(SAVE, { ok: true, version: 4 });
-    mount();
-    await act(async () => {
-      await (seen as ShareGrants).save({ base: "private", grantees: [] }, 3, "r1:00000000000000aa");
-    });
-    expect(mockSaveArgs[0]).toEqual({ workspaceId: WS, path: PATH, base: "private", grantees: [], expectedVersion: 3, expectedRow: "r1:00000000000000aa" });
-    await act(async () => {
-      await (seen as ShareGrants).save({ base: "private", grantees: [] }, 3);
-    });
-    expect(mockSaveArgs[1]).toEqual({ workspaceId: WS, path: PATH, base: "private", grantees: [], expectedVersion: 3 });
-  });
-
-  test("flag on: a refused write asks nothing more", async () => {
-    mockFlags = [SHARE_CARDS_FROM_OBJECTS_FLAG];
-    mockAnswers.set(LIVE, list("live@example.test"));
-    mockAnswers.set(SAVE, { ok: false, code: "CONFLICT" });
-    mockAskAnswers.set(ASK, { served: true, list: list("object@example.test") });
+  test("a save names the row it read, its kind and the whole list, and never the control plane's version", async () => {
+    mockAskAnswers.set(ASK, { served: true, list: { ...list("object@example.test", 3), kind: "folder" } });
     mount();
     await settle();
     await act(async () => {
-      await (seen as ShareGrants).save({ base: "private", grantees: [] }, 1);
+      await (seen as ShareGrants).save({ base: "private", grantees: [] }, 3, "r1:00000000000000aa");
     });
+    expect(mockSaveArgs).toEqual([{ workspaceId: WS, path: PATH, kind: "folder", base: "private", grantees: [], expectedRow: "r1:00000000000000aa" }]);
+  });
+
+  test("a refused write says why; a conflict shows the list there now without closing the one on screen", async () => {
+    mockAskAnswers.set(ASK, { served: true, list: list("object@example.test") });
+    mount();
+    await settle();
+    const save = async () => {
+      let said: string | null = null;
+      await act(async () => {
+        said = await (seen as ShareGrants).save({ base: "private", grantees: [] }, 1);
+      });
+      return said;
+    };
+    mockSaveAnswer = "GRANTEE_NOT_FOUND";
+    expect(await save()).toContain("Nobody goes by that name");
     expect(asksOf(ASK)).toBe(1);
+    mockSaveAnswer = "CONFLICT";
+    mockAskAnswers.set(ASK, { served: true, list: list("theirs@example.test") });
+    expect(await save()).toContain("changed somewhere else");
+    expect(emailsOf()).toEqual(["theirs@example.test"]);
+    expect(asksOf(ASK)).toBe(2);
   });
 });
 
 test("an owner cannot mint a legacy share before a list, during refresh or after refusal", async () => {
-  mockFlags = [SHARE_CARDS_FROM_OBJECTS_FLAG];
   mockAskAnswers.set(ASK, "never");
-  mockAnswers.set(SAVE, { ok: true, version: 2 });
   const onShare = jest.fn();
   const root = createRoot(document.createElement("div"));
   unmounts.push(() => act(() => root.unmount()));
@@ -282,7 +229,7 @@ test("an owner cannot mint a legacy share before a list, during refresh or after
   press("share-suggest-u2");
   press("share-submit");
   await settle();
-  expect(asksOf(SAVE)).toBe(1);
+  expect(mockSaves).toBe(1);
   expect(asksOf(ASK)).toBe(3);
   expect(field()).toBeNull();
   expect(document.body.textContent).not.toContain("General access");

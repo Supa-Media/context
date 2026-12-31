@@ -6,7 +6,7 @@
  * `shares.shared-with-me-in-objects` flag, the rows come from one non-live ask per change of the person's object's
  * `shared_to_me` rows, and fall back to the live query whenever that path is not served.
  *
- * Sabotage (temporary local edits, reverted): `the grant filter` returning `items` → "a grant the object judging its workspace refuses" fails. `withObjectTitles` returning `items` unchanged → "the object's title is
+ * Sabotage (temporary local edits, reverted): `withFoundGrants` keeping every listed grant → "the object's row replaces" fails; `keys` null for an empty list → "what the objects hold is added" fails. `the grant filter` returning `items` → "a grant the object judging its workspace refuses" fails. `withObjectTitles` returning `items` unchanged → "the object's title is
  * shown over the list's own" fails. `signal` ignoring the flag (`on` forced true) → "flag off" fails.
  */
 
@@ -194,12 +194,34 @@ describe("@shared's titles from the workspace objects", () => {
     expect(mockAsks).toBe(1);
   });
 
-  test("an empty inbox needs no title or grant lookups", async () => {
+  test("an empty list shows as empty at once, and what the objects hold is added when it comes", async () => {
     mockAnswers.set(LIST, []);
+    mockAnswers.set(TITLES, { titles: [], hidden: [], allowed: [], found: [grant("new", "Trip budget")] });
+    mount();
+    expect(seen).toEqual([]);
+    await settle();
+    expect(titlesOf()).toEqual(["Trip budget"]);
+    expect(mockLast?.listed).toEqual(seen);
+    expect(mockAsks).toBe(1);
+  });
+
+  test("an empty list stays empty when the ask fails", async () => {
+    mockAnswers.set(LIST, []);
+    mockAnswers.set(TITLES, new Error("down"));
     mount();
     await settle();
     expect(seen).toEqual([]);
-    expect(mockAsks).toBe(0);
+  });
+
+  test("the object's row replaces the list's own copy of a grant, sorts by its date, and never replaces a share", async () => {
+    mockAnswers.set(LIST, [share("plan.md", "Plan"), grant("moved", "Old name"), grant("kept", "Kept")]);
+    mockAnswers.set(TITLES, {
+      titles: [], hidden: [], allowed: [{ workspaceId: "ws_b", noteId: "moved" }, { workspaceId: "ws_b", noteId: "kept" }],
+      found: [{ ...grant("moved", "New name"), entryPath: "elsewhere.md", createdAt: 9 }],
+    });
+    mount();
+    await settle();
+    expect(titlesOf()).toEqual(["New name", "Plan", "Kept"]);
   });
 
   test("a failed ask keeps the list's own titles", async () => {

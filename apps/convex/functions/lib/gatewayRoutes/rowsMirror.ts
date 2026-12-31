@@ -43,7 +43,9 @@ async function record(ctx: ActionCtx, workspaceId: Id<"workspaces">, op: unknown
   }
   if (op === "access") {
     if (change.audit === undefined) return;
-    await ctx.runMutation(internal.functions.objectAccessMirror.access, { workspaceId, path: change.path, change: change.audit } as never);
+    const { added, removed, rowId: nodeId } = change;
+    const lists = fieldsOf(change.audit).action === "access.list" ? { added, removed, nodeId } : {};
+    await ctx.runMutation(internal.functions.objectAccessMirror.access, { workspaceId, path: change.path, change: change.audit, ...lists } as never);
   } else if (op === "tree") {
     const moves = (Array.isArray(change.moves) ? change.moves : []).map(fieldsOf);
     // Nothing moved: nothing to say.

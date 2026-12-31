@@ -47,9 +47,6 @@ import { pageCopies } from "./workspaceStore/pageCopies.js";
 import { ACCESS_HOMES } from "./workspaceStore/access.js";
 import { workspaceAccess } from "./workspaceStore/accessRows.js";
 import { allOrNone, texObjects } from "./texStore/objects.js";
-import { TexObjectRefused } from "./texStore/objects.js";
-import { callTexStore } from "./texStore/wire.js";
-import { workspaceStub } from "./workspaceStore/api.js";
 import { workspaceMembers } from "./workspaceStore/members.js";
 import { grantFacts } from "./workspaceStore/grantFacts.js";
 import { memberRowGrants } from "./workspaceStore/rowNames.js";
@@ -67,6 +64,9 @@ import { isRedMainCall } from "./workspaceStore/redMainIndex.js";
 import { phoneAlertWatch } from "./workspaceStore/phoneAlertWatch.js";
 import { phoneIndexClient } from "./workspaceStore/phoneIndex.js";
 import { phoneAlertsOn, phoneSender } from "./workspaceStore/phoneSend.js";
+import { grantInboxes, isGrantInboxCall } from "./workspaceStore/grantInbox.js";
+import { grantNews } from "./workspaceStore/grantNews.js";
+import { reachClient } from "./workspaceStore/reachClient.js";
 import { shareIndexClient } from "./workspaceStore/shareIndex.js";
 import { workspaceShareTokens } from "./workspaceStore/shareTokens.js";
 import { serveWorkspaceStore } from "./workspaceStore/serve.js";
@@ -296,6 +296,7 @@ export class WorkspaceStore {
     const facts = grantFacts(sql);
     const log = (event, fields) => console.log(JSON.stringify({ event, ...fields }));
     let decisions;
+    const inboxes = grantInboxes(this.env);
     const store = {
       // Whether the notes here are the live ones, or its owner's Mac holds them (`workspaceStore/hostingMove.js`).
       hosting,
@@ -326,6 +327,9 @@ export class WorkspaceStore {
       pageCopies: pageCopies(sql),
       // Share links with only their token's hash (`workspaceStore/shareTokens.js`).
       shareTokens: workspaceShareTokens(sql),
+      // The people this workspace's rows name, told so (`workspaceStore/grantNews.js`), and what others told this person.
+      grantNews: grantNews(sql, { inboxes, workspaceId: () => rows.workspaceId(), transact: (work) => this.state.storage.transactionSync(work) }),
+      inboxes,
       // Every old link it keeps is findable from its hash alone (`workspaceStore/shareIndex.js`).
       indexShare: async (hash, workspaceId) => await shareIndexClient(this.env, hash)?.set(workspaceId),
       handles: workspaceHandles(sql),
@@ -342,22 +346,8 @@ export class WorkspaceStore {
       indexRefresh: async (hash, personalWorkspaceId) => await tokenIndexClient(this.env, hash)?.set(personalWorkspaceId),
       members: workspaceMembers(sql, { rowGrants: memberRowGrants(sql, access, rows, facts) }),
       grantFacts: facts,
-      // A person's own object (`workspace:<personalWorkspaceId>`), told of a member change (`serveMembers.js`).
-      reach: (personalWorkspaceId) => {
-        const stub = workspaceStub(this.env, personalWorkspaceId);
-        if (stub === null) return null;
-        return {
-          call: async (op, body) => {
-            try {
-              return await (await callTexStore(stub, op, {}, new TextEncoder().encode(JSON.stringify(body)))).json();
-            } catch (error) {
-              // A 422 is a write the person object will never keep: sending it again would be refused again.
-              if (error instanceof TexObjectRefused) error.refused = true;
-              throw error;
-            }
-          },
-        };
-      },
+      // A person's own object, told of a member change (`workspaceStore/reachClient.js`).
+      reach: reachClient(this.env),
       retryLater: async () => {
         // A failed send waits 30 s, then twice as long each time it fails again, up to 5 minutes (`retry` below).
         const at = retry.failed(Date.now());
@@ -443,6 +433,8 @@ export class WorkspaceStore {
         botlogins: { wake: () => store.botLogins?.wake() ?? null },
         // New messages waiting to alert a person's phone (`workspaceStore/phoneAlertWatch.js`); never due while off.
         phonealerts: { wake: () => store.phoneAlerts?.wake() ?? null },
+        // People to tell of a row that names them, or no longer does (`workspaceStore/grantNews.js`).
+        grantnews: { always: true, wake: () => store.grantNews.wake() },
         // A person's phones whose time is up, deleted (`workspaceStore/personPhones.js`).
         phonesgone: { wake: () => store.person.phones.clearAt() },
         // The stores of bots whose cards were deleted for good, to empty (`workspaceStore/botStores.js`).
@@ -763,7 +755,7 @@ export class WorkspaceStore {
     // An old refresh token's index object holds two rows and is never a workspace, so none of a workspace's tables are
     // made for it: they were about 255 rows written for each new token (SUPA-399).
     // The red-main mail's object is the same (`redMainIndex.js`).
-    if (isTokenIndexCall(opOf(request)) || isRedMainCall(opOf(request))) return await serveWorkspaceStore({ sql: this.sql() }, request);
+    if (isTokenIndexCall(opOf(request)) || isRedMainCall(opOf(request)) || isGrantInboxCall(opOf(request))) return await serveWorkspaceStore({ sql: this.sql() }, request);
     const store = this.ready();
     if (new URL(request.url).pathname === MOVE_PATH) return await answerHostingMove(store, request);
     if (new URL(request.url).pathname === DEVICE_PATH) return await this.devices.fetch(request);
@@ -783,6 +775,7 @@ export class WorkspaceStore {
     // Whether this is the first call this instance answers: a woken object, for the gateway's log line.
     const cold = this.answered !== true;
     this.answered = true;
+    if (cold) store.grantNews.started(() => this.armFor("grantnews"), (work) => this.state.waitUntil?.(work));
     // `alarmsBefore`/`alarmsNow`: whether an alarm began while this call was here (one the call's own write armed).
     const alarmsBefore = this.alarmStarts ?? 0;
     const served = await serveWorkspaceStore(store, request, { arrived, cold, alarm: this.alarmRunning === true, alarmsBefore, alarmsNow: () => this.alarmStarts ?? 0 });
@@ -878,6 +871,7 @@ export class WorkspaceStore {
     await runIfDue("botlogins", "bot_logins_failed", () => store.botLogins.clear());
     await runIfDue("phonealerts", "phone_alerts_failed", () => store.phoneAlerts?.run());
     await runIfDue("phonesgone", "phones_gone_failed", () => store.person.phones.clear());
+    await runIfDue("grantnews", "grant_news_failed", () => store.grantNews.run());
     await runIfDue("botstores", "bot_stores_failed", () => store.erasedBotStores.run());
     // First, so what a computer never took waits again before what waits is tried.
     await runIfDue("acceptwait", "accept_wait_failed", () => store.machineSockets.giveUp());

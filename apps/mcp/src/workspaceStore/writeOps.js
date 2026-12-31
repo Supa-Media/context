@@ -10,7 +10,7 @@ import { meetingMonths } from "./meetingMonths.js";
 import { writeAccess } from "./accessWrite.js";
 import { dropGrantee } from "./accessDrop.js";
 import { narrowMoves } from "./accessMove.js";
-import { writeNoteVisibility } from "./noteVisibility.js";
+import { SHARING_OP, writeSharing } from "./sharingWrite.js";
 import { TREE_WRITE_OPS } from "./treeWrites.js";
 import { FOLDER_JOB_WRITE_OPS } from "./folderJobWrites.js";
 import { ARRANGE_WRITE_OPS } from "./arrangeWrites.js";
@@ -189,7 +189,7 @@ export const WRITE_OPS = Object.freeze({
   "ws.write.dropGrantee": dropGrantee,
   "ws.write.narrowMoves": narrowMoves,
   "ws.write.adopt": adopt,
-  "ws.write.noteVisibility": writeNoteVisibility,
+  [SHARING_OP]: writeSharing,
   ...TREE_WRITE_OPS,
   ...MOVE_WRITE_OPS,
   ...MOVE_MANY_WRITE_OPS,

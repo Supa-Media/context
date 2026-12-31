@@ -20,6 +20,23 @@ function tableCall(op) {
   return match === null ? null : { table: TABLE_OF[match[1]], verb: match[2] };
 }
 
+/**
+ * `{userId, emails}` → `{workspaces: [{workspaceId, at, grants}]}`: where rows were shared with this person by name, from
+ * the inboxes of their account and of each address the control plane says they have confirmed (`grantInbox.js`). One
+ * entry a workspace and inbox, only a suggestion: each workspace's own object judges its rows (`ws.grants.list`).
+ */
+export const SHARED_FIND = "person.shared.find";
+const MAX_ADDRESSES = 20;
+
+async function sharedFound(store, { userId, emails }) {
+  if (typeof userId !== "string" || userId === "" || (store.person.person() ?? userId) !== userId) throw new AccessRowRefused("this object is another person's");
+  if (!Array.isArray(emails) || emails.length > MAX_ADDRESSES || !emails.every((email) => typeof email === "string" && email !== "")) throw new AccessRowRefused("a person's confirmed addresses");
+  const inboxes = store.inboxes ?? null;
+  if (inboxes === null) return { workspaces: [] };
+  const found = await Promise.all([{ kind: "user", id: userId }, ...emails.map((id) => ({ kind: "email", id }))].map((who) => inboxes.list(who)));
+  return { workspaces: found.flat() };
+}
+
 export const isPersonCall = (op) => typeof op === "string" && op.startsWith("person.");
 
 /**
@@ -85,6 +102,8 @@ export async function servePersonCall(store, op, fields, now = Date.now()) {
       case PHONES_OPS.SIGNED_OUT:
       case PHONES_OPS.ALERT:
         return Response.json(await servePhones(store, op, fields, now, PHONES_OPS));
+      case SHARED_FIND:
+        return Response.json(await sharedFound(store, fields));
       case ACCESS_OPS.PERSON_STATE:
         return Response.json({ home: person.home(), person: person.person() });
       default:

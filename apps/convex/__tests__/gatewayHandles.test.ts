@@ -106,6 +106,16 @@ describe("gatewayHandles.resolve", () => {
     expect(await resolveIn(w.t, w.acme, ["@goneperson"])).toEqual([{ handle: "@goneperson", grantee: null }]);
   });
 
+  test("an account id is answered only for a member of this workspace", async () => {
+    const w = await world();
+    const users = [w.owner, w.thatUser, "not-an-id"];
+    expect(await w.t.query(internal.functions.gatewayHandles.resolve, { workspaceId: w.acme, handles: [], users })).toEqual([
+      { handle: w.owner, grantee: { kind: "user", id: w.owner } },
+      { handle: w.thatUser, grantee: null },
+      { handle: "not-an-id", grantee: null },
+    ]);
+  });
+
   test("more than 100 handles: only the first 100 are answered", async () => {
     const w = await world();
     // A claimed name at index 0 and at index 100: the one past the cap must not be answered.

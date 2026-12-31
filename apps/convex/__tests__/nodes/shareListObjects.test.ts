@@ -1,14 +1,12 @@
 /**
- * The share dialog's list read from the workspace object (`functions/nodesAccessObjects.ts`, behind
- * `files.share-cards-in-objects`). The object's answer is composed exactly as `nodesAccess.shareList` composes Convex's
- * rows, so with the flag on the same workspace gives the same list; with the flag off the object is never asked.
+ * The share dialog's list read from the workspace object (`functions/nodesAccessObjects.ts`). The object's answer is
+ * composed exactly as `nodesAccess.shareList` composes Convex's rows, so the same workspace gives the same list.
  *
  * The object is stood in for by `objectTreeClient`, so these tests need no gateway: each case says what the object
  * answers, and the list the owner is given is compared with the live query's on the equivalent Convex rows.
  *
- * Sabotage (run by hand, each must fail a case here): ignore the flag in `shareListFrame` (`on` forced true) → "flag
- * off" fails; drop the `behind` check in `shareListNow` → "behind" fails; pick the folder's setting over the row's own
- * in `governingOfObject` → "own setting" fails.
+ * Sabotage (run by hand, each must fail a case here): drop the `behind` check in `shareListNow` → "behind" fails; pick
+ * the folder's setting over the row's own in `governingOfObject` → "own setting" fails.
  */
 
 import { afterEach, describe, expect, test, vi } from "vitest";
@@ -18,7 +16,6 @@ import schema from "../../schema";
 import { convexTest } from "convex-test";
 import { modules } from "../../test.setup";
 import { asUser, addMember, createWorkspace } from "../fixtures.helpers";
-import { turnOnFlagFor } from "../featureFlags.helpers";
 import { putOnObject } from "../treeCopyStop.helpers";
 import { parentRows } from "./treeRows.helpers";
 
@@ -38,7 +35,6 @@ vi.mock("../../functions/lib/nodes/objectTreeStore", async (importOriginal) => {
   };
 });
 
-const FLAG = "files.share-cards-in-objects";
 const makeTest = () => convexTest(schema, modules);
 type T = ReturnType<typeof makeTest>;
 
@@ -118,7 +114,6 @@ afterEach(() => {
 describe("the share list from the workspace object", () => {
   test("an object owner cannot fall back to revoked grantees in a stopped copy", async () => {
     const w = await world();
-    await turnOnFlagFor(w.t, FLAG, w.owner);
     await setRow(w, PLAN, "private", [{ granteeKind: "user", granteeUserId: w.kola, role: "edit" }]);
     expect((await list(w, w.owner, PLAN))?.grantees).toHaveLength(1);
     await putOnObject(w.t, w.ws);
@@ -126,15 +121,7 @@ describe("the share list from the workspace object", () => {
     expect(await list(w, w.owner, PLAN)).toBeNull();
   });
 
-  test("flag off: the answer is not served, and the object is never asked", async () => {
-    const w = await world();
-    await w.t.run((ctx) => ctx.db.insert("featureFlags", { flagId: FLAG, mode: "off", updatedAt: 0, updatedBy: w.owner }));
-    objectState.client = clientAnswering({ served: true, row: { kind: "file" }, own: null, inherited: null });
-    expect(await askNow(w, w.owner, PLAN)).toEqual({ served: false, list: null });
-    expect(objectState.asks).toBe(0);
-  });
-
-  test("flag on, own setting: the same list as the live query gives for the equivalent Convex rows", async () => {
+  test("own setting: the same list as the live query gives for the equivalent Convex rows", async () => {
     const w = await world();
     await setRow(w, PLAN, "private", [
       { granteeKind: "group", granteeGroupId: w.leads, role: "edit" },
@@ -145,7 +132,6 @@ describe("the share list from the workspace object", () => {
     const live = await list(w, w.owner, PLAN);
     expect(live?.grantees.map((entry) => entry.kind)).toEqual(["group", "user", "email", "members"]);
 
-    await turnOnFlagFor(w.t, FLAG, w.owner);
     objectState.client = clientAnswering({
       served: true,
       row: { kind: "file" },
@@ -164,13 +150,12 @@ describe("the share list from the workspace object", () => {
     expect(objectState.asks).toBe(1);
   });
 
-  test("flag on, a note that follows its folder: from is the folder, and the list is the folder's", async () => {
+  test("a note that follows its folder: from is the folder, and the list is the folder's", async () => {
     const w = await world();
     await setRow(w, FOLDER, "team", [{ granteeKind: "user", granteeUserId: w.kola, role: "edit" }]);
     const live = await list(w, w.owner, DEEP);
     expect(live).toMatchObject({ base: null, tier: "team", from: FOLDER });
 
-    await turnOnFlagFor(w.t, FLAG, w.owner);
     objectState.client = clientAnswering({
       served: true,
       row: { kind: "file" },
@@ -182,9 +167,8 @@ describe("the share list from the workspace object", () => {
     expect(answer.list?.from).toBe(FOLDER);
   });
 
-  test("flag on, a folder's list with no base: the list alone is private and names the folder", async () => {
+  test("a folder's list with no base: the list alone is private and names the folder", async () => {
     const w = await world();
-    await turnOnFlagFor(w.t, FLAG, w.owner);
     objectState.client = clientAnswering({
       served: true,
       row: { kind: "file" },
@@ -194,46 +178,39 @@ describe("the share list from the workspace object", () => {
     expect((await askNow(w, w.owner, PLAN)).list).toMatchObject({ base: null, tier: "private", from: FOLDER, grantees: [] });
   });
 
-  test("flag on, nothing set above: private, from null, no grantees", async () => {
+  test("nothing set above: private, from null, no grantees", async () => {
     const w = await world();
-    await turnOnFlagFor(w.t, FLAG, w.owner);
     objectState.client = clientAnswering({ served: true, row: { kind: "file" }, own: null, inherited: null });
     expect((await askNow(w, w.owner, PLAN)).list).toMatchObject({ kind: "file", base: null, tier: "private", from: null, grantees: [] });
   });
 
-  test("flag on, a non-owner: no list, and the object is not asked", async () => {
+  test("a non-owner: no list, and the object is not asked", async () => {
     const w = await world();
-    await turnOnFlagFor(w.t, FLAG, w.member);
-    await turnOnFlagFor(w.t, FLAG, w.owner);
     objectState.client = clientAnswering({ served: true, row: { kind: "file" }, own: null, inherited: null });
     expect(await askNow(w, w.member, PLAN)).toEqual({ served: true, list: null });
     expect(objectState.asks).toBe(0);
   });
 
-  test("flag on, the object does not serve: not served, so the app keeps the live query", async () => {
+  test("the object does not serve: not served", async () => {
     const w = await world();
-    await turnOnFlagFor(w.t, FLAG, w.owner);
     objectState.client = clientAnswering({ served: false });
     expect(await askNow(w, w.owner, PLAN)).toEqual({ served: false, list: null });
   });
 
-  test("flag on, the object is behind: not served", async () => {
+  test("the object is behind: not served", async () => {
     const w = await world();
-    await turnOnFlagFor(w.t, FLAG, w.owner);
     objectState.client = clientAnswering({ served: true, behind: true, row: null });
     expect(await askNow(w, w.owner, PLAN)).toEqual({ served: false, list: null });
   });
 
-  test("flag on, the object is not reachable: not served", async () => {
+  test("the object is not reachable: not served", async () => {
     const w = await world();
-    await turnOnFlagFor(w.t, FLAG, w.owner);
     objectState.client = null;
     expect(await askNow(w, w.owner, PLAN)).toEqual({ served: false, list: null });
   });
 
-  test("flag on, the ask throws: not served", async () => {
+  test("the ask throws: not served", async () => {
     const w = await world();
-    await turnOnFlagFor(w.t, FLAG, w.owner);
     objectState.client = {
       shares: {
         list: async () => {
@@ -244,9 +221,8 @@ describe("the share list from the workspace object", () => {
     expect(await askNow(w, w.owner, PLAN)).toEqual({ served: false, list: null });
   });
 
-  test("flag on, the row is not in the object: served, and no list", async () => {
+  test("the row is not in the object: served, and no list", async () => {
     const w = await world();
-    await turnOnFlagFor(w.t, FLAG, w.owner);
     objectState.client = clientAnswering({ served: true, row: null });
     expect(await askNow(w, w.owner, "9-none/none.md")).toEqual({ served: true, list: null });
   });

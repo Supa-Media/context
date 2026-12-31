@@ -7,6 +7,7 @@
  * by hand…"), the trash check dropped from `tree` ("a trash leaves…"), and the bad change stopping the batch.
  */
 
+import { hashToken } from "../functions/lib/crypto";
 import { describe, expect, test, vi } from "vitest";
 import { getFunctionName } from "convex/server";
 import type { Id } from "../_generated/dataModel";
@@ -144,6 +145,28 @@ describe("a change of access", () => {
       { workspaceId: w.ws, scope: "private", operation: { kind: "indexNotes", written: [], gone: [], retiered: ["a.md"] } },
       { workspaceId: w.ws, scope: "private", actorName: "@audit-owner", operation: { kind: "visibilityLine", action: "visibility.note", path: "a.md", to: "private", teamVisible: true } },
     ]);
+  });
+
+  test("a folder's tier is told as the folder's, with a line and no exception", async () => {
+    const w = await world();
+    await post(w, [{ seq: 1, op: "access", objectAt: 5, record: { path: "plans", kind: "folder", rowId: "row-1", audit: { actorUserId: w.owner, action: "visibility.folder", to: "team", visibility: "team" } } }]);
+    expect(await audits(w)).toEqual([{ workspaceId: w.ws, actorUserId: w.owner, action: "visibility.folder", paths: ["plans"], details: { visibility: "team" } }]);
+    expect((await jobs(w)).map((job) => (job.args as { operation: object }).operation)).toContainEqual({ kind: "visibilityLine", action: "visibility.folder", path: "plans", to: "team", teamVisible: true });
+  });
+
+  test("a list is told by who came and went, an address only as its digest, with no activity line", async () => {
+    const w = await world();
+    const list = (record: object) => ({ seq: 1, op: "access", objectAt: 5, record: { path: "a.md", rowId: "row-1", audit: { actorUserId: w.owner, action: "access.list" }, added: [], removed: [], ...record } });
+    await post(w, [
+      list({ added: [{ kind: "email", id: "Ada@example.com", role: "edit", grantedBy: w.owner, grantedAt: 4 }], removed: [{ kind: "group", id: "g1", role: "view" }] }),
+      list({ baseChanged: true }),
+    ]);
+    const digest = await hashToken("ada@example.com");
+    expect(await audits(w)).toEqual([
+      { workspaceId: w.ws, actorUserId: w.owner, action: "access.list", paths: [], details: { nodeId: "row-1", addedCount: 1, removedCount: 1, added: `email:${digest}:edit`, removed: "group:g1:view" } },
+    ]);
+    expect(JSON.stringify(await audits(w))).not.toContain("example.com");
+    expect((await jobs(w)).map((job) => (job.args as { operation: { kind: string } }).operation.kind)).toEqual(["indexNotes", "indexNotes"]);
   });
 
   test("a removed account's grants are told with how many went; ids that name nobody are not", async () => {

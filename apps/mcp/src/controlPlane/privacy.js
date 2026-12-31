@@ -50,10 +50,11 @@ export function createPrivacyMethods({ post }) {
          */
         /**
          * Handles to who holds them (`gatewayHandles.ts`), for the workspace object's cache of names: read only,
-         * owner only. `{ok: true, resolved: [{handle, grantee: {kind, id} | null}]}`.
+         * owner only. `users` are account ids, each answered under itself if they are a member here.
+         * `{ok: true, resolved: [{handle, grantee: {kind, id} | null}]}`.
          */
-        async resolveHandles(handles) {
-          return await post("/gateway/privacy", { ...credential, expectedWorkspaceId, op: "resolveHandles", handles }, { timeoutMs: CONTROL_PLANE_WRITE_TIMEOUT_MS });
+        async resolveHandles(handles, users = []) {
+          return await post("/gateway/privacy", { ...credential, expectedWorkspaceId, op: "resolveHandles", handles, ...(users.length > 0 ? { users } : {}) }, { timeoutMs: CONTROL_PLANE_WRITE_TIMEOUT_MS });
         },
         /**
          * Who a move or an archive would newly open something to (`lib/nodes/opening.ts`): read only.
