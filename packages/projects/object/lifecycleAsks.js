@@ -257,7 +257,8 @@ export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned 
     firstOpen: answered.firstOpen,
     treeChanged({ paths } = {}) {
       if (paths === null || (Array.isArray(paths) && paths.some(touchesLifecycle))) sweepDue = true;
-      if (!Array.isArray(paths)) stepsHere.allChanged();
+      if (Array.isArray(paths)) stepsHere.moved();
+      else stepsHere.allChanged();
       if (!enabled() || !Array.isArray(paths)) return;
       for (const path of paths) {
         const about = path.endsWith("/about.md");
@@ -326,19 +327,21 @@ export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned 
     /** A check-in's items, each lifecycle row given what its line says: project, step, roles, for whom, since. */
     describe(bot, items) {
       const name = mailJoinName(bot ?? "");
+      const read = new Map(); // Each sheet once, however many of its steps are listed.
+      const asksOf = (noteId) => read.get(noteId) ?? read.set(noteId, answered.of(noteId)).get(noteId);
       return items.map((item) => {
         if (item?.kind === "doc" && typeof item.thread === "string" && item.thread.startsWith(RELAY_THREAD)) {
           const [step, ...rest] = item.thread.slice(RELAY_THREAD.length).split(":");
           const dark = rest.join(":");
           const noteId = rows.byPath?.(item.note)?.noteId ?? null;
-          const held = noteId === null ? undefined : answered.of(noteId).find((ask) => ask.step === step && ask.bot === dark);
+          const held = noteId === null ? undefined : asksOf(noteId).find((ask) => ask.step === step && ask.bot === dark);
           return { ...item, relay: relayLine({ bot: dark, step, stepName: held?.step_name ?? "", project: held?.project ?? "", thread: `${LIFECYCLE_THREAD}${step}`, note: item.note }) };
         }
         if (item?.kind !== "doc" || typeof item.thread !== "string" || !item.thread.startsWith(LIFECYCLE_THREAD)) return item;
         const noteId = rows.byPath?.(item.note)?.noteId ?? null;
         const step = item.thread.slice(LIFECYCLE_THREAD.length);
         // Its own row, else the one it was handed over from (`botHandover.js`).
-        const asks = noteId === null ? [] : answered.of(noteId).filter((ask) => ask.step === step);
+        const asks = noteId === null ? [] : asksOf(noteId).filter((ask) => ask.step === step);
         const held = asks.find((ask) => ask.bot === name) ?? asks[0];
         if (held === undefined) return item;
         const roles = String(held.roles).split(",").filter(Boolean);
@@ -368,9 +371,8 @@ export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned 
       if (name === "") return [];
       const path = rows.byNoteId?.(noteId)?.path;
       if (typeof path === "string" && lifecycleProjectParked(propsAt, path)) return [];
-      const queued = new Set(all(db.exec("SELECT thread_key FROM ws_bot_asks WHERE bot = ? AND note_key = ? AND kind = 'doc' AND thread_key LIKE 'lifecycle:%'", name, noteId)).map((row) => String(row.thread_key).slice(LIFECYCLE_THREAD.length)));
-      return answered.of(noteId)
-        .filter((held) => held.bot === name && queued.has(held.step))
+      const queued = all(db.exec("SELECT thread_key, handed_from FROM ws_bot_asks WHERE bot = ? AND note_key = ? AND kind = 'doc' AND thread_key LIKE 'lifecycle:%'", name, noteId));
+      return answered.onBot(noteId, name, queued)
         .map((held) => ({ project: held.project, step: held.step, stepName: held.step_name, roles: String(held.roles).split(",").filter(Boolean) }));
     },
     /**

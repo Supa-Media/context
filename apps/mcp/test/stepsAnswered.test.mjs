@@ -4,11 +4,15 @@
  * Fake values only.
  *
  * Sabotage, confirmed, each caught here: answer from the tables with the switch on, or from the rows with it off; keep
- * what a sheet said past its save, or past its project being parked; tell of a sheet whose rows can't answer as if it asked nobody.
+ * what a sheet said past its save, its project being parked, a move, new rules or a renamed projects folder; tell of a
+ * sheet whose rows can't answer as if it asked nobody; leave a step to nobody when its owner's delegate changed; wake a
+ * bot for a step handed over to it; take the first step for the soonest due or the longest waiting; leave a project's
+ * row on the tables.
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { stepsNow } from "../src/projects/objectRules.js";
 import { A, B, GRAPH, OWNERS, world } from "./stepsWorld.mjs";
 
 const TABLES = ["ws_lifecycle_asks", "ws_lifecycle_unknown"];
@@ -63,7 +67,7 @@ test("with the switch off the tables answer alone", async (t) => {
   assert.deepEqual([now.waiting, now.due, now.open, now.unknown, now.pinned.flat(2)], [[], [null, null], [null, null], [], []]);
 });
 
-test("a save, a parked project and a move are told at once", async (t) => {
+test("a save and a parked project are told at once", async (t) => {
   const w = await both(t);
   told(w);
   await w.save(A, OWNERS.replace("2026-12-08", "2026-12-09").replace("Nobody Here", "Someone Else"), "a2");
@@ -97,4 +101,64 @@ test("asked again, a sheet's rows aren't read again", async (t) => {
   forget(w);
   assert.deepEqual(w.lifecycleAsks.unknown().map(({ name }) => name), ["Nobody Here"]);
   assert.equal(w.lifecycleAsks.nextDue(A).due, DUE);
+});
+
+test("a step whose owner's delegate changed waits on the one asked until its next save, and one handed over on nobody new", async (t) => {
+  for (const env of [{ CONTEXT_LIFECYCLE_ROWS: "on" }, {}]) {
+    const w = await both(t, env);
+    const id = w.store.rows.byPath(A).noteId;
+    await w.put(12, "areas/people/nora.md", "---\nkind: person\nname: Nora Quill\ndelegate: Keeper\n---\n");
+    // Its project saved, so the sheet is read again.
+    await w.put(15, "projects/a/about.md", "---\nstatus: in progress\nupdated: 2026-12-08\n---\n");
+    await w.settle();
+    assert.deepEqual([w.lifecycleAsks.waiting("aide"), w.lifecycleAsks.pinnedIn("aide", id).map(({ step }) => step)], [["aide"], ["qa"]]);
+    w.change("DELETE FROM ws_bot_asks WHERE bot = 'keeper'");
+    w.change("UPDATE ws_bot_asks SET bot = 'other', handed_from = 'aide' WHERE bot = 'aide'");
+    assert.deepEqual([w.lifecycleAsks.waiting("other"), w.lifecycleAsks.pinnedIn("other", id)], [[], []]);
+  }
+});
+
+test("of several open steps, the soonest due and the longest waiting", async (t) => {
+  const w = await both(t);
+  await w.save(B, "id,step,type,assignee,depends_on,state,instructions,done_when,evidence,due\na,Later,manual,Aide,,pending,,,,2026-12-20T15:00:00Z\nb,Sooner,manual,Aide,,pending,,,,2026-12-10T15:00:00Z\n", "b2");
+  w.change("UPDATE ws_bot_asks SET since = 5 WHERE thread_key = 'lifecycle:b'");
+  forget(w);
+  assert.deepEqual([w.lifecycleAsks.nextDue(B).step_name, w.lifecycleAsks.firstOpen(B).step_name], ["Sooner", "Sooner"]);
+});
+
+test("a project's row takes its next step from the rows", async (t) => {
+  const w = await both(t);
+  forget(w);
+  // Filled at its first listing, when the tables have nothing to say.
+  await w.call("ws.facts", { ask: "projectList", label: "SUPA", index: "serve", scope: "private", groups: [], audience: "member" });
+  assert.equal(w.kept("ws_project_index").find((row) => row.next_step === "Check, twice")?.step_due, DUE);
+});
+
+test("what a sheet said is dropped when it moves, the rules change or the projects folder does, and by nothing else", () => {
+  const at = { path: "projects/a/lifecycle.csv", roots: ["projects"], rules: "one" };
+  let read = 0;
+  const steps = stepsNow({
+    rows: { byNoteId: () => ({ path: at.path, etag: "e" }), byPath: () => ({ etag: "e" }) },
+    sheets: () => new Map([["n", { etag: "e", rows: [{ id: "a", line: 2, values: {} }] }]]),
+    routing: { stepsOf: () => [{ id: "a", step: "Do it" }], routed: (_path, list) => (read += 1, { wanted: new Map(), own: [], unknown: list.map((step) => ({ step, name: "Nobody" })) }) },
+    inbox: () => null, files: () => [{ note_id: "n", path: at.path }], roots: () => at.roots, parked: () => false, rules: () => at.rules, now: () => 1,
+  });
+  const names = () => steps.unreached(() => []).map(({ path, project }) => `${path} ${project}`);
+  assert.deepEqual([names(), names(), read], [["projects/a/lifecycle.csv a"], ["projects/a/lifecycle.csv a"], 1]);
+  at.path = "work/a/lifecycle.csv";
+  steps.changed("n");
+  assert.deepEqual(names(), [], "in no projects folder, it asks nobody");
+  at.roots = ["work"];
+  steps.moved();
+  steps.changed("n");
+  assert.deepEqual([names(), read], [["work/a/lifecycle.csv a"], 3]);
+  at.path = "work/b/lifecycle.csv";
+  steps.asks("n");
+  assert.equal(read, 4);
+  at.rules = "two";
+  steps.asks("n");
+  steps.asks("n");
+  assert.equal(read, 5);
+  steps.allChanged();
+  assert.deepEqual([names(), read], [["work/b/lifecycle.csv b"], 6]);
 });

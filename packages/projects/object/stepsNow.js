@@ -110,6 +110,10 @@ export function stepsNow({ rows, sheets, routing, inbox, files, roots, parked, r
       held.delete(noteId);
       if (names !== null) again.add(noteId);
     },
+    /** Something moved, perhaps the projects folder: it is looked for again. */
+    moved() {
+      folders = { at: -Infinity, list: [] };
+    },
     /** Anything may have. */
     allChanged() {
       held.clear();
