@@ -68,7 +68,7 @@ function world() {
     facts.projectSheetRows((noteIds, withRows) => store.sheets.whole("projects", "lifecycle", noteIds, withRows));
   }
   // The object's part of Projects, with nothing running in it but the index above.
-  const part = { app: { facts, rows, sheetsBehind: () => [], sheetRead: () => ({ served: true }), sheetRows: () => ({ rows: [], behind: true }), lifecycleAsks: { stale: () => [], unreached: () => [], unknown: () => [], saved: () => ({ watched: false }), treeChanged() {} } } };
+  const part = { app: { facts, rows, sheetsBehind: () => [], sheetRead: () => ({ served: true }), sheetRows: () => ({ rows: [], behind: true }), lifecycleAsks: { stale: () => [], checkSome() {}, unreached: () => [], unknown: () => [], saved: () => ({ watched: false }), treeChanged() {} } } };
   store.apps = { of: () => part };
   const env = { WORKSPACE_STORE: { idFromName: (name) => ({ name }), get: () => ({ fetch: (request) => serveWorkspaceStore(store, request) }) } };
   return { sql, store, ws: workspaceClient(env, "ws_one") };
@@ -233,7 +233,7 @@ test("project-index backfill finds old and changed sheets, respects visibility a
 
 test("the inbox sweep hands an old sheet to the project index even when routing is already current", { skip }, async () => {
   const { ws, store } = await seeded();
-  store.apps.of("projects").app.lifecycleAsks = { stale: () => [], saved: () => ({ watched: true }) };
+  store.apps.of("projects").app.lifecycleAsks = { stale: () => [], checkSome() {}, saved: () => ({ watched: true }) };
   await sheetRow(ws, "projects/menu/lifecycle.csv", "m1", 700);
   assert.deepEqual((await ws.lifecycle.stale(owner)).paths, ["projects/menu/lifecycle.csv"]);
   await ws.lifecycle.saved({ path: "projects/menu/lifecycle.csv", text: SHEET("active"), etag: "m1", ...owner });
