@@ -281,9 +281,9 @@ export function forwardPath(state, path) {
     const next = forwardOnce(state.entries, current, after);
     if (next === null) return current;
     if (next.path === null) return null;
-    // A path moved back where it started (a split's displaced-then-restored visible content) ends at the start;
-    // returning the intermediate aside path would send old links to a path that does not exist.
-    if (seen.has(next.path)) return next.path;
+    // A cycle ends at the start path (a split's displaced-then-restored visible content returns there); returning
+    // an intermediate aside path would send old links to a path that does not exist.
+    if (seen.has(next.path)) return start;
     seen.add(next.path);
     current = next.path;
     after = next.index;

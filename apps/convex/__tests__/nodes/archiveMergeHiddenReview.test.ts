@@ -477,4 +477,66 @@ describe("Sensitive 333dd6e0 review fixes", () => {
     expect(await liveAt(f, "9-archive/1-projects/pack/sub/v0.md")).toBe(true);
     expect(await liveAt(f, "9-archive/1-projects/pack/sub (2)/h0.md")).toBe(true);
   });
+
+  test("hidden and visible file siblings carried from a hidden source folder keep case-folded names apart in an empty destination", async () => {
+    const f = await keyedFixture();
+    await withArchiveFolder(f);
+    await bigFolder(f, "1-projects/pack", 0, 1000);
+    await childFolder(f, "1-projects/pack/secret", 0, 1100);
+    await namedFile(f, "1-projects/pack/secret", "a.md", 1200);
+    await namedFile(f, "1-projects/pack/secret", "A.md", 1210);
+    await bigFolder(f, "9-archive/1-projects/pack", 0, 3000);
+    await childFolder(f, "9-archive/1-projects/pack/secret", 0, 3100);
+    await setFolderVisibility(f.store, { path: "1-projects/pack/secret", visibility: "private" });
+    await setVisibility(f.store, { path: "1-projects/pack/secret/a.md", visibility: "team" });
+    const access = (path: string, kind: "folder" | "note", tier: "private" | "team") =>
+      f.t.mutation(internal.functions.nodesAccess.consoleAccess, { workspaceId: f.ws, actorUserId: f.ownerId, path, kind, tier });
+    await access("9-archive", "folder", "team");
+    await access("1-projects/pack/secret", "folder", "private");
+    await access("1-projects/pack/secret/a.md", "note", "team");
+    const archive = archiveIn(f);
+
+    const made = await archive("1-projects/pack");
+
+    expect(made.paths).toContain("9-archive/1-projects/pack/secret/a.md");
+    expect(await liveAt(f, "9-archive/1-projects/pack/secret/a.md")).toBe(true);
+    expect(await liveAt(f, "9-archive/1-projects/pack/secret/A.md")).toBe(false);
+    expect(await liveAt(f, "9-archive/1-projects/pack/secret/A (2).md")).toBe(true);
+    const { judged } = await rowsJudged(f);
+    expect(canSee("9-archive/1-projects/pack/secret/a.md", "team", judged.rules, judged.overrides, new Set())).toBe(true);
+    expect(canSee("9-archive/1-projects/pack/secret/A (2).md", "team", judged.rules, judged.overrides, new Set())).toBe(false);
+    expect(canSee("9-archive/1-projects/pack/secret/A (2).md", "private", judged.rules, judged.overrides, new Set())).toBe(true);
+  });
+
+  test("hidden and visible file siblings carried from a hidden source folder stay off the visible numbered path when the destination holds the visible name", async () => {
+    const f = await keyedFixture();
+    await withArchiveFolder(f);
+    await bigFolder(f, "1-projects/pack", 0, 1000);
+    await childFolder(f, "1-projects/pack/secret", 0, 1100);
+    await namedFile(f, "1-projects/pack/secret", "a.md", 1200);
+    await namedFile(f, "1-projects/pack/secret", "A.md", 1210);
+    await bigFolder(f, "9-archive/1-projects/pack", 0, 3000);
+    await childFolder(f, "9-archive/1-projects/pack/secret", 0, 3100);
+    await namedFile(f, "9-archive/1-projects/pack/secret", "a.md", 3200);
+    await setFolderVisibility(f.store, { path: "1-projects/pack/secret", visibility: "private" });
+    await setVisibility(f.store, { path: "1-projects/pack/secret/a.md", visibility: "team" });
+    await setVisibility(f.store, { path: "9-archive/1-projects/pack/secret/a.md", visibility: "team" });
+    const access = (path: string, kind: "folder" | "note", tier: "private" | "team") =>
+      f.t.mutation(internal.functions.nodesAccess.consoleAccess, { workspaceId: f.ws, actorUserId: f.ownerId, path, kind, tier });
+    await access("9-archive", "folder", "team");
+    await access("1-projects/pack/secret", "folder", "private");
+    await access("1-projects/pack/secret/a.md", "note", "team");
+    await access("9-archive/1-projects/pack/secret/a.md", "note", "team");
+    const archive = archiveIn(f);
+
+    const made = await archive("1-projects/pack");
+
+    expect(made.paths).toContain("9-archive/1-projects/pack/secret/a (2).md");
+    expect(await liveAt(f, "9-archive/1-projects/pack/secret/a (2).md")).toBe(true);
+    expect(await liveAt(f, "9-archive/1-projects/pack/secret/A (2).md")).toBe(false);
+    expect(await liveAt(f, "9-archive/1-projects/pack/secret/A (2) (2).md")).toBe(true);
+    const { judged } = await rowsJudged(f);
+    expect(canSee("9-archive/1-projects/pack/secret/a (2).md", "team", judged.rules, judged.overrides, new Set())).toBe(true);
+    expect(canSee("9-archive/1-projects/pack/secret/A (2) (2).md", "team", judged.rules, judged.overrides, new Set())).toBe(false);
+  });
 });
