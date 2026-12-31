@@ -120,6 +120,7 @@ mobile:
   - 'packages/sdk/**'
   - 'packages/obsidian-runtime/**'
   - 'plugins/context/skills/sync/SKILL.md'
+  - 'scripts/app-screens.cjs'
   - 'scripts/build-plugin-sandbox.mjs'
   - 'scripts/eas-build-artifact.cjs'
   - 'scripts/test-workers.cjs'
