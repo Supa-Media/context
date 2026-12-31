@@ -152,7 +152,8 @@ export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned 
     }
     // A handover can change the recipient without changing the watch's original assignment, so a step nobody is asked
     // any more leaves every queue it is in, or the bot it was handed to would keep it, and its start with it.
-    const open = new Set([...wanted.values()].map(({ step }) => step.id));
+    // Open too: one whose name reaches no inbox now, which only the bot it was handed to can still answer.
+    const open = new Set([...wanted.values(), ...unknown].map(({ step }) => step.id));
     const failedSteps = new Set(steps.filter(isFailedVerification).map(({ id }) => id));
     if (queue) {
       for (const each of all(db.exec("SELECT bot, thread_key FROM ws_bot_asks WHERE note_key = ? AND kind = 'doc' AND thread_key LIKE 'lifecycle:%'", noteId))) {

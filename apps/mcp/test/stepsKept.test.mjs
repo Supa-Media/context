@@ -126,8 +126,11 @@ test("the look says on asks from before it was kept there when their step began 
   w.change("UPDATE ws_bot_asks SET bot = 'other' WHERE bot = 'aide'");
   w.change("DELETE FROM ws_bot_asks WHERE bot = 'keeper'");
   assert.deepEqual([...inbox.waitedSince({ noteId })], [["lifecycle:qa", done]]);
+  // Its names reach nobody any more, it is still open: the bot it was handed to keeps it.
+  await w.save(A, OWNERS.replace("Nora Quill,Keeper; Nobody Here", "Nobody Here,"), "a2");
+  assert.deepEqual(starts(), [["other", done]]);
   // The step closed, it leaves whoever has it, so asked again it starts again.
-  await w.save(A, OWNERS.replace("Keeper; Nobody Here,,active", "Keeper; Nobody Here,,done"), "a2");
+  await w.save(A, OWNERS.replace("Keeper; Nobody Here,,active", "Keeper; Nobody Here,,done"), "a3");
   assert.deepEqual(starts(), []);
   assert.deepEqual([...inbox.waitedSince({ noteId })], []);
 });
