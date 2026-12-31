@@ -302,7 +302,7 @@ test("starting a check is held to an app call's limits, and what plans a verdict
   const [store, scope, rules, overrides] = world().access;
   const host = seatCheckHost({ store, scope, rules, overrides, args: { seat_check: { op: "verdict" } }, recordAnswer: (ask, planned) => planned(null, [boundedStore(boundedStore(store), readOnly), scope, rules, overrides]) });
   const current = await host.readSheet(SHEET_PATH);
-  const saved = host.record({}, (_, look) => look.save({ path: SHEET_PATH, content: `${current.text}x,,,,,,,,,,\n`, etag: current.etag }));
+  const saved = host.record({}, (_, look) => look.save({ path: SHEET_PATH, content: `${current.text}x,Another step,,,,,,,,,\n`, etag: current.etag }));
   await assert.rejects(saved, { code: "WRITE_BUDGET_EXCEEDED" });
 });
 

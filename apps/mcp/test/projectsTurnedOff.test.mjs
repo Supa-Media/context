@@ -134,15 +134,16 @@ fields,Planning and assignment,blocking,Forge,"Estimate, priority and builder ar
 code,Code complete,blocking,Forge,every PR is merged,waiting,,,,,
 `;
 
-test("planning closes by itself only while Projects is on; one save asks the switch once", { skip }, async () => {
+test("planning closes by itself only while Projects is on; a save asks the switch once", { skip }, async () => {
   for (const on of [true, false]) {
     await inSwitched({ [ABOUT]: project("Orbit", "status: to do") }, async (w) => {
       if (!on) await w.turn(false);
       await w.write({ path: SHEET, content: PLAN });
-      // This save numbers the project and closes its planning, before and after it lands: still one read.
+      // This save numbers the project and closes its planning, before and after it lands: still one read. The
+      // sheet that closes is a second save, of a file Projects declares, and asks for itself.
       const text = await w.read(ABOUT);
       const etag = text.match(/^etag: (\S+)/m)[1];
-      assert.equal(await w.reads(() => w.write({ path: ABOUT, content: project("Orbit", FACTS), expected_etag: etag })), 1);
+      assert.equal(await w.reads(() => w.write({ path: ABOUT, content: project("Orbit", FACTS), expected_etag: etag })), on ? 2 : 1);
       assert.match(w.sheet(), on ? /^fields,.*,done,Context,/m : /^fields,.*,waiting,,/m);
       assert.equal(idIn(await w.read(ABOUT)), on ? "ALICE-1" : null);
     });

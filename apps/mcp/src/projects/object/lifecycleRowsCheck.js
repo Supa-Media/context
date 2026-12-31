@@ -1,0 +1,51 @@
+/**
+ * The row index beside today's own reading of a lifecycle (SUPA-542, step 3 of the CSV design): each time a sheet is
+ * handed over, the steps in its text are held against the rows the index answers with. Projects still answers from its
+ * own tables. Everything those keep is worked out from these cells, so equal cells give equal answers.
+ *
+ * Counted by what differs, never by what a cell says: the log names a note's ID, columns and numbers.
+ */
+import { parseCsvRecords } from "../../../../../packages/shared/src/sheetCsv.cjs";
+
+/** `{steps, twice, missing, extra, moved, columns}`: steps whose ID an earlier step has, which the index leaves out and marks
+ * the file for, steps only the text has, only the rows have, out of order, and the columns that differ. */
+export function compareRows(text, rows, columnNames) {
+  const [head = [], ...body] = parseCsvRecords(String(text ?? "")).records.map((record) => record.cells);
+  // As `lifecycleSteps` and `drawnSheet` read a header: the name as spelt, its type left off. The index also takes
+  // `waiting on` for `waiting_on`, which today's reading misses, so that shows here as a difference.
+  const names = head.map((cell) => cell.trim().toLowerCase().replace(/:[a-z]+$/, ""));
+  const at = new Map(columnNames.map((name) => [name, names.findIndex((each) => each === name || (name === "done_when" && each === "done when"))]));
+  const cell = (cells, name) => (at.get(name) < 0 ? "" : String(cells[at.get(name)] ?? "").trim());
+  const steps = body.filter((cells) => cell(cells, "id") !== "" && cell(cells, "step") !== "");
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  const columns = new Set();
+  const found = new Set();
+  const ids = new Set();
+  let twice = 0;
+  let missing = 0;
+  for (const cells of steps) {
+    const id = cell(cells, "id");
+    const row = byId.get(id);
+    if (ids.has(id)) {
+      twice += 1;
+      continue;
+    }
+    ids.add(id);
+    if (row === undefined) {
+      missing += 1;
+      continue;
+    }
+    found.add(row);
+    for (const name of columnNames) if (cell(cells, name) !== (row.values[name] ?? "")) columns.add(name);
+  }
+  const lines = [...found].map((row) => row.line);
+  const moved = lines.some((line, each) => each > 0 && line < lines[each - 1]);
+  return { steps: steps.length, twice, missing, extra: rows.length - found.size, moved, columns: [...columns].sort() };
+}
+
+/** `state` is how the index read the file (`sheetFlags`). One it keeps no rows of, being locked or too large, is only named. */
+export function logRowsCheck(noteId, text, rows, columnNames, state = "ok") {
+  const found = state === "ok" || state === "columns" ? compareRows(text, rows, columnNames) : null;
+  const same = found !== null && !found.moved && found.twice + found.missing + found.extra + found.columns.length === 0;
+  console.log(JSON.stringify({ event: "lifecycle_rows_check", noteId, state, same, ...found }));
+}

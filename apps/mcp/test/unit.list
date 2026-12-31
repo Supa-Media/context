@@ -843,6 +843,7 @@ test/checkInCardNames.test.mjs
 test/askBlockers.test.mjs
 test/lifecycleActivity.test.mjs
 test/lifecycleOwners.test.mjs
+test/lifecycleRowsCheck.test.mjs
 test/lifecycleSweepCost.test.mjs
 test/lifecycleSheetsIndex.test.mjs
 test/checkSweepBehind.test.mjs
