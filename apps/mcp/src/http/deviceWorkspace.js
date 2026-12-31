@@ -6,14 +6,17 @@
  * grant can carry `context:write context:private`, so the scopes alone do not
  * prove the caller is the Mac app that holds local consent. A named reader can
  * also use MCP when explicitly allowed.
+ * The owner's own devices use `/device-workspace/own`, over a connection the Mac
+ * dials for the owner alone (`ownMac.js`).
  * No bearer, URL, command or answer is logged or stored on the object.
  */
 import { serveDeviceMcp } from "../mcp/device.js";
 import { createControlPlane } from "../controlPlane.js";
 import { forbiddenResponse, unauthorizedResponse } from "../oauth.js";
 import { SCOPE_PRIVATE, SCOPE_READ, SCOPE_WRITE, SessionRefusal } from "../session.js";
-import { workspaceStub } from "../workspaceStore/api.js";
-import { DEVICE_PATH, DEVICE_HEADER, LEASE_MS, validId, validCommand } from "../workspaceStore/deviceRelay.js";
+import { LEASE_MS, validId, validCommand } from "../workspaceStore/deviceRelay.js";
+import { macNameOf, OWN_COMMAND_BYTES } from "../workspaceStore/ownMac.js";
+import { askOwnMac, forward, ownIdentity } from "./ownMac.js";
 import { resolvePresentedSession } from "./presentedToken.js";
 import { json } from "./responses.js";
 
@@ -24,8 +27,9 @@ const audience = "/device-workspace/audience";
 const list = "/device-workspace/list";
 const read = "/device-workspace/read";
 const write = "/device-workspace/write";
+const own = "/device-workspace/own";
 const mcp = "/mcp/device";
-export const DEVICE_PATHS = new Set([approve, host, socket, audience, list, read, write, mcp]);
+export const DEVICE_PATHS = new Set([approve, host, socket, audience, list, read, write, own, mcp]);
 
 const reply = (value, status = 200) => json(value, status, { "Cache-Control": "no-store" });
 const forbidden = () => reply({ error: "forbidden" }, 403);
@@ -36,7 +40,7 @@ function membershipClock(value) {
   return Number.isSafeInteger(stamp) && stamp >= 0 && String(stamp) === value ? stamp : null;
 }
 
-async function readBody(request) {
+async function readBody(request, limit = 68 * 1024) {
   const stream = request.body?.getReader();
   if (!stream) return null;
   const decoder = new TextDecoder("utf-8", { fatal: true });
@@ -47,7 +51,7 @@ async function readBody(request) {
       const { done, value } = await stream.read();
       if (done) break;
       bytes += value.length;
-      if (bytes > 68 * 1024) {
+      if (bytes > limit) {
         await stream.cancel();
         return null;
       }
@@ -57,16 +61,6 @@ async function readBody(request) {
   } catch {
     return null;
   }
-}
-
-/** Only trusted routing fields cross the binding. No original headers or caller-supplied actor. */
-async function forward(env, identity, operation, extra = {}) {
-  const stub = workspaceStub(env, identity.workspace);
-  if (!stub) return offline();
-  const headers = { [DEVICE_HEADER]: JSON.stringify({ ...identity, operation }) };
-  if (operation === "socket") headers.Upgrade = "websocket";
-  const init = operation === "socket" ? { headers } : { method: "POST", headers, body: JSON.stringify(extra) };
-  return await stub.fetch(new Request("https://workspace-store.internal" + DEVICE_PATH, init));
 }
 
 async function choices(env, workspaces, actor, grantId) {
@@ -147,11 +141,23 @@ export async function handleDeviceWorkspace(request, env, { path, slug, origin }
     }
     if (path === audience) return await choices(env, workspaces, actor, grantId);
     if (path === mcp) return await serveDeviceMcp(request, session, workspaces, writable, access);
+    if (path === own) {
+      // JSON may escape every character of a note, so the body may be larger than the command it carries.
+      const body = await readBody(request, OWN_COMMAND_BYTES * 2 + 4096);
+      return validId(body?.workspaceId) ? await askOwnMac(env, session, body.workspaceId, body.command) : invalid();
+    }
     if (!hosting) return await access(path === list ? "list" : path === write ? "write" : "read", await readBody(request));
     const workspace = request.headers.get("x-workspace-id");
     const row = workspaces.find((w) => w.workspaceId === workspace);
     if (!row || row.role !== "owner" || !Number.isFinite(expiresAt)) return forbidden();
     const machine = request.headers.get("x-device-id");
+    if (request.headers.get("x-device-access") === "own") {
+      const identity = ownIdentity(session, workspace);
+      const share = request.headers.get("x-share-id");
+      if (identity === null) return forbidden();
+      if (![machine, share].every(validId)) return invalid();
+      return await forward(env, { ...identity, machine, share, grantId, deadline: Math.min(Date.now() + LEASE_MS, expiresAt), name: macNameOf(request.headers.get("x-device-name")) }, "socket");
+    }
     const reader = request.headers.get("x-reader-id");
     const share = request.headers.get("x-share-id");
     if (![machine, reader, share].every(validId) || actor === reader) return invalid();

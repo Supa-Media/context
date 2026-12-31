@@ -28,9 +28,22 @@ export function wantsPart(args) {
 }
 
 export async function toolReadNotePart(store, scope, rules, overrides, args) {
-  const asked = PART_ARGS.filter((key) => args[key] !== undefined && args[key] !== false && args[key] !== null);
-  if (asked.length > 1) return toolError(`pass one of ${asked.join(", ")}, not ${asked.length}: call it again with only the one you need.`);
-  const whole = await toolReadNote(store, scope, rules, overrides, args.path);
+  const tooMany = partArgsRefusal(args);
+  if (tooMany) return toolError(tooMany);
+  return cutPart(await toolReadNote(store, scope, rules, overrides, args.path), args);
+}
+
+const askedOf = (args) => PART_ARGS.filter((key) => args[key] !== undefined && args[key] !== false && args[key] !== null);
+
+/** The refusal for a read that asks for two kinds of part, or null. Said before the note is read. */
+export function partArgsRefusal(args) {
+  const asked = askedOf(args);
+  return asked.length > 1 ? `pass one of ${asked.join(", ")}, not ${asked.length}: call it again with only the one you need.` : null;
+}
+
+/** The part `args` names, cut from a whole read, wherever that read came from. */
+export function cutPart(whole, args) {
+  const asked = askedOf(args);
   if (whole.isError) return whole;
   const cut = cuttable(whole);
   if (cut.error) return toolError(cut.error);

@@ -26,6 +26,7 @@
 import { actorFor, contextsFor, stampedActor } from "../context/identity.js";
 import { attachLinkCalls } from "./routing.js";
 import { sessionForContext } from "../session.js";
+import { HostedOnMac, hostedOnMac } from "./ownMac.js";
 import { attachChangeReporters } from "../controlPlane/changeReporters.js";
 import { searchBudgetFor } from "../search/budget.js";
 import { toolSuggestDestination } from "../routing/suggestDestination.js";
@@ -111,7 +112,7 @@ export function prefetchNamedContexts(session, names, openOnce) {
     } catch {
       continue;
     }
-    if (target === session || target.workspaceId === session.workspaceId) continue;
+    if (target === session || target.workspaceId === session.workspaceId || hostedOnMac(session, target.workspaceId)) continue;
     openOnce(target);
   }
 }
@@ -223,6 +224,8 @@ export function attachContextOpener(store, session, { env, controlPlane, origin,
   store.openContext = async (name) => {
     const target = sessionForContext(session, name);
     if (target === session) return { session, store };
+    // Its notes are on a Mac, not in any store: the caller asks the Mac, or says so (`tools/localWorkspace.js`).
+    if (hostedOnMac(session, target.workspaceId)) throw new HostedOnMac(env, session, target);
     const key = target.workspaceId;
     if (!decorated.has(key)) {
       const opening = openOnce(target).then((targetStore) => decorate(target, targetStore));

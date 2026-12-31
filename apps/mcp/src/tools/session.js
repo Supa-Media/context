@@ -31,6 +31,8 @@ import { FOLDER_BATCH_TOOL, fansOut, moveItems } from "./v2/moveItems.js";
 import { readNotesAcross, readsAcross } from "./readNotesAcross.js";
 import { checkEtagPlaces, etagRefusalByName, noteOwnWorkspace, placeAnswerEtags } from "./etagPlace.js";
 import { addressByPath } from "./pathAddress.js";
+import { callOnMac, moveAcrossMacWords } from "./localWorkspace.js";
+import { HostedOnMac } from "../http/ownMac.js";
 import { disabledToolNames, disabledToolRefusal } from "../plugins/enablement.js";
 import {
   FORM_TOOLS,
@@ -566,6 +568,11 @@ async function routeToolCall(params, store, session, routed, options = {}) {
       if (error instanceof SessionRefusal) {
         return toolError("this connection has no access to that context; call orient to see the ones it reaches");
       }
+      // Kept on a Mac: the owner's call is answered there, with the same tools (`localWorkspace.js`).
+      if (error instanceof HostedOnMac) {
+        routed.workspaceId = error.target.workspaceId;
+        return await callOnMac(error, { name: params?.name, args, supplied, fetchCap: options.fetchCap === true });
+      }
       // Reachable, and its bucket is not. Said plainly, because it is the one
       // failure here the person can fix — and said WITHOUT the reason, because
       // `StorageUnavailable`'s own doc comment reserves that for this gateway's
@@ -627,6 +634,7 @@ async function routeToolCall(params, store, session, routed, options = {}) {
       if (error instanceof SessionRefusal) {
         return toolError("this connection has no access to that context; call orient to see the ones it reaches");
       }
+      if (error instanceof HostedOnMac) return toolError(moveAcrossMacWords(error));
       if (error instanceof StorageUnavailable) {
         return toolError(
           "one of those contexts has no reachable storage right now; its owner can reconnect it from their dashboard. Tell the person, and try again later.",

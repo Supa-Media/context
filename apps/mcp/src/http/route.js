@@ -45,6 +45,7 @@ import {
   StorageUnavailable,
   storeForSession,
 } from "../session.js";
+import { noStorageWords } from "./ownMac.js";
 import { corsResponse, json, RETRY_AFTER } from "./responses.js";
 import { createControlPlane } from "../controlPlane.js";
 import { enforceOrigin, isTransportPath } from "../origin.js";
@@ -482,8 +483,7 @@ export async function route(request, env, ctx) {
         return json(
           {
             error: "storage_unavailable",
-            error_description:
-              "This context has no reachable storage. Reconnect it from the dashboard.",
+            error_description: noStorageWords(session),
           },
           503,
           RETRY_AFTER,

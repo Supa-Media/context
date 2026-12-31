@@ -3,9 +3,13 @@
  * Attachments hold routing and authorization facts only. An answer lives
  * in memory until the corresponding HTTP call completes or times out.
  * This is separate from machine jobs and the personal Messages socket.
+ *
+ * An owner's own connection (`own`) is the same socket under other rules: it reaches the whole workspace, it answers
+ * only the account that dialled it, and it is authorized by the gateway's session alone (`ownMac.js`).
  */
 import { ACCESS_HOMES, ACCESS_OPS } from "./access.js";
 import { json } from "../http/responses.js";
+import { changesNotes, macNames, macTooLarge, macUncertain, OWN_STALE_MS, OWN_TIMEOUT_MS, ownTooLarge, validOwnCommand } from "./ownMac.js";
 
 export const DEVICE_PATH = "/device-workspace";
 export const DEVICE_HEADER = "x-device-route";
@@ -58,6 +62,7 @@ export function deviceRelay(state, store, profilesFor, deps = {}) {
   const waiting = new Map();
   const open = () => state.getWebSockets(TAG).filter((ws) => ws.readyState === 1);
   const { members } = store;
+  const names = macNames(state.storage);
   const shared = () => members.home() === ACCESS_HOMES.OBJECT && members.getMeta("identity")?.kind === "shared";
   const owner = (id) => shared() && members.member(id)?.role === "owner";
 
@@ -88,6 +93,8 @@ export function deviceRelay(state, store, profilesFor, deps = {}) {
     if (!held || held.retired || ws.readyState !== 1) return false;
     if (held.deadline <= now()) return close(ws, 4410);
     if (now() - held.seen > STALE_MS) return close(ws, 4410);
+    // The gateway decided this account owns the workspace, on the dial and again on every request.
+    if (held.own === true) return now() - held.seen <= OWN_STALE_MS || close(ws, 4410);
     const invited = members.member(held.reader);
     if (!invited || (held.editable && !editor(held.reader)) || !owner(held.actor) || members.member(held.actor)?.at !== held.ownerAt || invited.at !== held.readerAt) return close(ws);
     return true;
@@ -95,11 +102,11 @@ export function deviceRelay(state, store, profilesFor, deps = {}) {
 
   // The Mac's OAuth grant is owned by a different object. A grant that this
   // object cannot positively verify must neither appear nor serve a read.
-  async function liveGrant({ actor, grantId }) {
-    const personId = members.member(actor)?.personalWorkspaceId;
+  async function liveGrant({ actor, grantId, own, person }) {
+    const personId = own === true ? person : members.member(actor)?.personalWorkspaceId;
     if (!personId || !grantId) return false;
-    const person = store.reach(personId);
-    const answer = await person?.call(ACCESS_OPS.CONNECTIONS_ENDED, { personalWorkspaceId: personId, grantIds: [grantId] });
+    const home = store.reach(personId);
+    const answer = await home?.call(ACCESS_OPS.CONNECTIONS_ENDED, { personalWorkspaceId: personId, grantIds: [grantId] });
     return answer?.all === true && answer.live?.includes(grantId) === true;
   }
 
@@ -107,6 +114,39 @@ export function deviceRelay(state, store, profilesFor, deps = {}) {
     if (!current(ws)) return false;
     if (!(await liveGrant(facts(ws)))) return close(ws);
     return current(ws);
+  }
+
+  /** Take the owner's own Mac: one per account, the newest one. */
+  async function acceptOwn(route) {
+    const { workspace, actor, person, machine, share, grantId, deadline, name } = route;
+    if (![machine, share, person].every(validId) || !Number.isFinite(deadline)) return invalid();
+    if (!(await liveGrant(route)) || deadline <= now()) return refused();
+    for (const ws of open()) {
+      const held = facts(ws);
+      if (held.own === true && held.actor === actor) close(ws);
+    }
+    if (open().length >= MAX_SOCKETS) return result({ error: "busy" }, 429);
+    if (typeof name === "string") await names.keep(actor, name);
+    return joined({ own: true, tag: TAG, workspace, actor, reader: actor, person, machine, share, grantId, deadline: Math.min(deadline, now() + LEASE_MS), seen: now() },
+      { type: "ready", share, own: true });
+  }
+
+  /** One command from the owner to their own Mac. */
+  async function askOwn(route, command) {
+    if (!validOwnCommand(command)) return invalid();
+    if (ownTooLarge(command)) return macTooLarge();
+    const ws = open().find((held) => facts(held).own === true && facts(held).reader === route.actor && current(held));
+    if (!ws || !(await allowed(ws))) return await names.asleep(route.actor);
+    if (waiting.size >= MAX_WAITING) return result({ error: "busy" }, 429);
+    const response = await ask(ws, facts(ws), command, "own", deps.timeoutMs ?? OWN_TIMEOUT_MS);
+    // Sent, and nothing came back: a read can be asked again, a change may have landed.
+    if (response.status === 503) {
+      // Asleep with its socket still open. Later calls are told at once, and the Mac dials again when it wakes.
+      close(ws, 4410);
+      return changesNotes(command) ? macUncertain() : await names.asleep(route.actor);
+    }
+    if (await allowed(ws)) return response;
+    return changesNotes(command) ? macUncertain() : await names.asleep(route.actor);
   }
 
   async function accept(route) {
@@ -123,19 +163,23 @@ export function deviceRelay(state, store, profilesFor, deps = {}) {
     for (const ws of open()) {
       if (!current(ws)) continue;
       const held = facts(ws);
-      if (held.share !== share) continue;
+      if (held.own === true || held.share !== share) continue;
       if (actor !== held.actor || machine !== held.machine) return refused();
       close(ws);
     }
     if (open().length >= MAX_SOCKETS) return result({ error: "busy" }, 429);
+    return joined({
+      editable, mcp, tag: TAG, workspace: route.workspace, actor, reader, machine, share, grantId,
+      ownerAt, readerAt, deadline: Math.min(deadline, now() + LEASE_MS), seen: now(),
+    }, { type: "ready", share, editable, mcp });
+  }
+
+  function joined(held, ready) {
     const pair = deps.pair?.() ?? new WebSocketPair();
     const server = pair[1];
     state.acceptWebSocket(server, [TAG]);
-    server.serializeAttachment({
-      editable, mcp, tag: TAG, workspace: route.workspace, actor, reader, machine, share, grantId,
-      ownerAt, readerAt, deadline: Math.min(deadline, now() + LEASE_MS), seen: now(),
-    });
-    server.send(JSON.stringify({ type: "ready", share, editable, mcp }));
+    server.serializeAttachment(held);
+    server.send(JSON.stringify(ready));
     return deps.upgraded?.(pair[0]) ?? new Response(null, { status: 101, webSocket: pair[0] });
   }
 
@@ -156,10 +200,10 @@ export function deviceRelay(state, store, profilesFor, deps = {}) {
     return result({ id: workspace, ownerAt, name: "@" + members.getMeta("identity").slug, readers });
   }
 
-  function ask(ws, held, command, type) {
+  function ask(ws, held, command, type, timeoutMs = deps.timeoutMs ?? 20_000) {
     const id = crypto.randomUUID();
     return new Promise((resolve) => {
-      const timer = setTimeout(() => finish(offline()), deps.timeoutMs ?? 20_000);
+      const timer = setTimeout(() => finish(offline()), timeoutMs);
       function finish(reply) {
         clearTimeout(timer);
         waiting.delete(id);
@@ -185,13 +229,20 @@ export function deviceRelay(state, store, profilesFor, deps = {}) {
       }
       return result({ ok: true });
     }
+    if (route.own === true) {
+      // An object nothing was ever kept in names no workspace yet. One that does must be this one.
+      const pinned = store.rows.workspaceId();
+      if (pinned !== null && pinned !== route.workspace) return refused();
+      if (route.operation === "socket" && request.headers.get("Upgrade")?.toLowerCase() === "websocket") return await acceptOwn(route);
+      return route.operation === "own" && request.method === "POST" ? await askOwn(route, (await request.json()).command) : invalid();
+    }
     if (route.workspace !== store.rows.workspaceId()) return refused();
     if (route.operation === "socket" && request.headers.get("Upgrade")?.toLowerCase() === "websocket") return await accept(route);
     if (request.method !== "POST") return invalid();
     if (route.operation === "audience") return await audience(route);
     if (!shared() || !members.member(route.actor)) return refused();
     const writable = (ws) => route.canWrite === true && facts(ws).editable === true && editor(route.actor);
-    const invited = open().filter((ws) => current(ws) && facts(ws).reader === route.actor && (!route.viaMcp || facts(ws).mcp === true));
+    const invited = open().filter((ws) => current(ws) && facts(ws).own !== true && facts(ws).reader === route.actor && (!route.viaMcp || facts(ws).mcp === true));
     if (route.operation === "list") {
       const ready = await Promise.all(invited.map(async (ws) => await allowed(ws) ? ws : null));
       const shares = ready.filter((ws) => ws && current(ws)).map((ws) => ({ shareId: facts(ws).share, deviceId: facts(ws).machine, editable: writable(ws) }));
@@ -233,7 +284,8 @@ export function deviceRelay(state, store, profilesFor, deps = {}) {
     else if (answer.status === 409) pending.finish(result({ error: "conflict" }, 409));
     else if (answer.status === 413) pending.finish(result({ error: "too_large" }, 413));
     else if (answer.status === 400) pending.finish(invalid());
-    else pending.finish(offline());
+    // The owner is told their Mac is on and could not do it. A reader learns nothing about it.
+    else pending.finish(facts(ws).own === true ? result({ error: "mac_failed" }, 502) : offline());
   }
   return { fetch, owns: (ws) => facts(ws) !== null, message, closed };
 }
