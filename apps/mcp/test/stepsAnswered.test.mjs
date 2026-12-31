@@ -170,6 +170,7 @@ test("a finished project taken up again asks whom it asked before, at the next s
       await w.put(15, "projects/a/about.md", `---\nstatus: ${status}\nupdated: 2026-12-0${day}\n---\n`);
       await w.put(16, "projects/b/about.md", `---\nstatus: ${status}\nassignee: Aide\nupdated: 2026-12-0${day}\n---\n`);
     };
+    const queued = () => w.kept("ws_bot_asks").filter((row) => row.kind === "doc").map((row) => `${row.bot} ${row.thread_key}`).sort();
     // Each sweep as a check-in runs it: what it names is handed over, until it names nothing.
     const sweeps = async () => {
       await w.settle();
@@ -183,14 +184,17 @@ test("a finished project taken up again asks whom it asked before, at the next s
       return assert.fail("handed over at every sweep");
     };
     await about("done", 8);
+    await w.settle();
+    told(w);
     await sweeps();
+    const rests = queued();
     await about("in progress", 9);
     await sweeps();
-    return { again: w.lifecycleAsks.waiting().sort(), queued: w.kept("ws_bot_asks").filter((row) => row.kind === "doc").map((row) => `${row.bot} ${row.thread_key}`).sort() };
+    return { again: w.lifecycleAsks.waiting().sort(), queued: queued(), rests };
   };
   const [on, steps] = [await answer({ CONTEXT_LIFECYCLE_ROWS: "on" }), await answer({})];
   assert.deepEqual([steps.again, steps.queued], [on.again, on.queued]);
-  assert.ok(steps.queued.length > 1);
+  assert.ok(steps.rests.length < steps.queued.length, "the finished one asked nobody meanwhile");
 });
 
 test("a delegate taken away and given back is asked again, and a header the rows read otherwise is handed over once", async (t) => {
