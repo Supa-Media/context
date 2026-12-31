@@ -463,8 +463,8 @@ describe("a granted name is intersected with live membership", () => {
     expect(theirs.name).toBe("elsewhere-leads");
 
     /*
-      THE ATTACK, IN ROWS. The writer refuses a group that is not this workspace's (`consoleAccess` resolves every
-      name against the workspace first), so the grant an attacker needs is written past it, straight into the rows
+      THE ATTACK, IN ROWS. The writer refuses a group that is not this workspace's (`setAccessRow` checks
+      every group against the workspace first), so the grant an attacker needs is written past it, straight into the rows
       of the folder, and the snapshot is refreshed so the reader sees exactly what was written. Without the
       workspace check in `grantedNamesFor`, `outsider` reads the folder through the other workspace's group.
     */

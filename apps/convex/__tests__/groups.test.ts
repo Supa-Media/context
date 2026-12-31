@@ -49,6 +49,7 @@ import {
   joinViaInvitation,
   setupTest,
 } from "./fixtures.helpers";
+import { setNamed } from "./rowAccess.helpers";
 
 async function workspace() {
   const t = setupTest();
@@ -397,8 +398,7 @@ describe("deleting a group releases its name and touches no bucket", () => {
 /**
  * Pointing one note at a group — the share dialog's verb.
  *
- * `setNoteVisibility` takes the two tiers and stays that way, so this is its
- * own action. What is NEW here is the resolution: group names are globally
+ * What is checked here is the resolution: group names are globally
  * unique, but a name belonging to somebody else's context has to be as
  * unusable here as one that exists nowhere. That check runs before any file
  * operation, which is why these tests need no bucket.
@@ -417,7 +417,7 @@ describe("handing one note to a group", () => {
    * customer's manifest that no owner of this context can account for.
    */
   test("a group belonging to another context is refused, like one that does not exist", async () => {
-    const { t, owner, outsider, workspaceId } = await workspace();
+    const { t, outsider, workspaceId } = await workspace();
     const otherWorkspace = await createWorkspace(t, outsider, "other", { kind: "shared" });
     await asUser(t, outsider).mutation(api.functions.groups.createGroup, {
       workspaceId: otherWorkspace,
@@ -425,41 +425,23 @@ describe("handing one note to a group", () => {
     });
 
     const borrowed = await captureError(() =>
-      asUser(t, owner).action(api.functions.files.setNoteGroup, {
+      setNamed(t, {
         workspaceId,
         path: "1-projects/rates.md",
         group: "@other-leads",
       }),
     );
     const invented = await captureError(() =>
-      asUser(t, owner).action(api.functions.files.setNoteGroup, {
+      setNamed(t, {
         workspaceId,
         path: "1-projects/rates.md",
         group: "@supa-nothing",
       }),
     );
-    expect(String(borrowed)).toMatch(/GROUP_NOT_FOUND/);
-    expect(String(invented)).toMatch(/GROUP_NOT_FOUND/);
+    expect(String(borrowed)).toMatch(/GRANTEE_NOT_FOUND/);
+    expect(String(invented)).toMatch(/GRANTEE_NOT_FOUND/);
     // Byte-identical, so a caller cannot use the refusal to discover that a
     // name exists in a context they are not in.
     expect(String(borrowed)).toBe(String(invented));
-  });
-
-  test("an editor cannot point a note at a group", async () => {
-    const { t, owner, editor, workspaceId } = await workspace();
-    await asUser(t, owner).mutation(api.functions.groups.createGroup, {
-      workspaceId,
-      label: "leads",
-    });
-    const refused = await captureError(() =>
-      asUser(t, editor).action(api.functions.files.setNoteGroup, {
-        workspaceId,
-        path: "1-projects/rates.md",
-        group: "@supa-leads",
-      }),
-    );
-    expect(refused).not.toBeNull();
-    // Refused for the role, before the group is even looked up.
-    expect(String(refused)).not.toMatch(/GROUP_NOT_FOUND/);
   });
 });

@@ -106,8 +106,6 @@ export function deviceActions(
     resumeContextMoveAction: refuse,
     dismissContextMoveMutation: refuse,
     setNoteVisibility: setTier,
-    setNoteGroupAction: refuse,
-    setFolderGroupAction: refuse,
     setDirectoryVisibility: setTier,
     updateStorageLayoutAction: refuse,
   } satisfies Record<keyof DeviceActions, unknown>;

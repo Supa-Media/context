@@ -10,7 +10,8 @@
  */
 
 import { describe, expect, test, vi } from "vitest";
-import { internal } from "../../_generated/api";
+import { api, internal } from "../../_generated/api";
+import { asUser, createWorkspace } from "../fixtures.helpers";
 import { noteIdOf, PLAN, PLAN_MARKER, readByNoteId, setListFor, world, attachEmail } from "./outsider.helpers";
 import { nodeAt as treeNodeAt } from "../../functions/lib/nodes/paths";
 
@@ -105,6 +106,34 @@ describe("an AI client adds people to one note, after the person's yes", () => {
       actor: { userId: w.owner, role: "owner" },
     });
     expect(answer).toEqual({ ok: false, code: "GRANTEE_NOT_FOUND" });
+    expect(await grantsOn(w, PLAN)).toHaveLength(0);
+  });
+
+  test("every way a name can fail gives one identical refusal, and nothing is written", async () => {
+    const w = await world();
+    const elsewhere = await createWorkspace(w.t, w.bob, "initech", { kind: "shared" });
+    const { groupId } = await asUser(w.t, w.bob).mutation(api.functions.groups.createGroup, { workspaceId: elsewhere, label: "crew" });
+    await w.t.run(async (ctx) => {
+      const gone = await ctx.db.insert("users", { email: "gone@example.invalid", emailVerificationTime: 1 } as never);
+      await ctx.db.insert("names", { name: "gone", kind: "user", userId: gone, claimedBy: gone, claimedAt: 1 });
+      await ctx.db.delete(gone);
+    });
+    const answers = [];
+    for (const entry of [
+      { groupId },
+      { handle: "@initech-crew" },
+      { handle: "initech" },
+      { handle: "@gone" },
+      { groupId: "not-an-id" },
+      { email: "not an email" },
+      { email: "" },
+    ]) {
+      const entries = [{ ...entry, role: "view" as const }];
+      answers.push(await w.t.mutation(internal.functions.nodesAccess.addGrantees, { workspaceId: w.ws, path: PLAN, entries, actor: { userId: w.owner, role: "owner" } }));
+    }
+    // Byte for byte the same, so an id or an address is no oracle.
+    expect(new Set(answers.map((answer) => JSON.stringify(answer))).size).toBe(1);
+    expect(answers[0]).toEqual({ ok: false, code: "GRANTEE_NOT_FOUND" });
     expect(await grantsOn(w, PLAN)).toHaveLength(0);
   });
 });

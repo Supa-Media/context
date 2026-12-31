@@ -14,8 +14,9 @@
 
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "../_generated/api";
-import { asUser, readIntoTree } from "./fixtures.helpers";
+import { readIntoTree } from "./fixtures.helpers";
 import { fixture, publish, trashNote, type Fixture, writeNote } from "./website.helpers";
+import { setTier } from "./rowAccess.helpers";
 
 // Each test keys a workspace and runs its tree to the end, which takes longer than the default five seconds.
 vi.setConfig({ testTimeout: 30_000 });
@@ -141,7 +142,7 @@ describe("a restriction lands even while another page is broken", () => {
     await publishAgain(f);
 
     await writeNote(f, "website/draft.md", BROKEN);
-    await asUser(f.t, f.owner).action(api.functions.files.setNoteVisibility, {
+    await setTier(f.t, {
       workspaceId: f.workspaceId,
       path: "website/about.md",
       visibility: "private",

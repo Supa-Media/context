@@ -26,6 +26,7 @@ import {
 import { renderPrivacyManifest } from "./seededRules.helpers";
 import { nodeAt as treeNodeAt } from "../functions/lib/nodes/paths";
 import { readNoteAs } from "./readNoteAs.helpers";
+import { setTier } from "./rowAccess.helpers";
 
 export interface Fixture {
   t: TestConvex;
@@ -70,7 +71,7 @@ export async function publishWebsiteFolder(
     treeNodeAt(ctx.db, workspaceId, "website"),
   );
   if (folder === null) return;
-  await asUser(t, owner).action(api.functions.files.setDirectoryVisibility, {
+  await setTier(t, {
     workspaceId,
     path: "website",
     visibility: "team",

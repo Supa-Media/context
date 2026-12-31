@@ -19,8 +19,7 @@
  */
 
 import { describe, expect, test, vi } from "vitest";
-import { api } from "../_generated/api";
-import { asUser } from "./fixtures.helpers";
+import { internal } from "../_generated/api";
 import { fixture, writeNote } from "./website.helpers";
 import { indexChangedNotes } from "../functions/lib/fileOps";
 import { sqliteProjection } from "./sqliteProjection.helpers";
@@ -50,10 +49,10 @@ describe("an access change follows into fast search", () => {
     const f = await fixture();
     await writeNote(f, "2-areas/zap synthetic note.md", "# zap synthetic note\n\nquokka\n");
     const before = await f.t.run(async (ctx) => (await ctx.db.system.query("_scheduled_functions").collect()).length);
-    await asUser(f.t, f.owner).action(api.functions.files.setNoteVisibility, {
+    await f.t.mutation(internal.functions.objectAccessMirror.access, {
       workspaceId: f.workspaceId,
       path: "2-areas/zap synthetic note.md",
-      visibility: "team",
+      change: { actorUserId: f.owner, to: "team", visibility: "team" },
     });
     const jobs = await f.t.run(async (ctx) => (await ctx.db.system.query("_scheduled_functions").collect()).slice(before));
     const follows = jobs

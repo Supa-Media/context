@@ -5,6 +5,7 @@ import { fixture, share, errorShape } from "./fixtures.helpers";
 import { bodyAtPath, noteBodies } from "./keyedNotes.helpers";
 import { readNoteAs } from "../readNoteAs.helpers";
 import { listFolderAs } from "../listing.helpers";
+import { setTier } from "../rowAccess.helpers";
 
 /* -------------------------------------------------------------------------- */
 /*                                   roles                                    */
@@ -56,18 +57,12 @@ describe("read access and write access are different grants", { timeout: 60_000 
    * With an action's bar lowered to `member`, the role gate is the only thing
    * between a read tier and a write, so an action added there is added here.
    */
-  test("a read-only member cannot add a folder or change visibility either", async () => {
+  test("a read-only member cannot add a folder either", async () => {
     const f = await fixture();
     await share(f);
     const as = asUser(f.t, f.reader);
     const before = noteBodies(f.backend);
     for (const call of [
-      () =>
-        as.action(api.functions.files.setNoteVisibility, {
-          workspaceId: f.workspaceId,
-          path: "1-projects/shared.md",
-          visibility: "private",
-        }),
       () =>
         as.action(api.functions.files.createDirectory, {
           workspaceId: f.workspaceId,
@@ -136,29 +131,6 @@ describe("read access and write access are different grants", { timeout: 60_000 
 
     expect(errorCode(error)).toBe("INSUFFICIENT_ROLE");
     expect(await bodyAtPath(f, "1-projects/locked.md")).toBe(locked);
-  });
-
-  test("an editor cannot rewrite the access map — the action's own bar, not the module's", async () => {
-    // `resetPrivacy` is guarded twice on purpose: `minimum: "owner"` at the
-    // action, and `scope !== "private"` inside `resetPrivacyManifest`. Dropping
-    // the action's bar to `editor` failed nothing, because the module caught it
-    // — so this asserts the code the ACTION produces, which is the one the
-    // module never emits.
-    const f = await fixture();
-    await share(f);
-    await f.t.run(async (ctx) => {
-      const membership = await ctx.db
-        .query("workspaceMembers")
-        .withIndex("by_workspace", (q) => q.eq("workspaceId", f.workspaceId))
-        .collect();
-      const reader = membership.find((row) => row.userId === f.reader);
-      if (reader !== undefined) await ctx.db.patch(reader._id, { role: "editor" });
-    });
-
-    const error = await captureError(() =>
-      asUser(f.t, f.reader).action(api.functions.files.setDirectoryVisibility, { workspaceId: f.workspaceId, path: "1-projects", visibility: "private" }),
-    );
-    expect(errorCode(error)).toBe("INSUFFICIENT_ROLE");
   });
 
   test("an editor may write", async () => {
@@ -261,7 +233,7 @@ describe("a team-scoped caller cannot read, list, or infer a private note", { ti
       path: "1-projects/secret-client/brief.md",
       text: "# Brief\n",
     });
-    await owner.action(api.functions.files.setDirectoryVisibility, {
+    await setTier(f.t, {
       workspaceId: f.workspaceId,
       path: "1-projects/secret-client",
       visibility: "private",

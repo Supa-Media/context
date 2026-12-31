@@ -154,8 +154,8 @@ export const recordEvent = internalMutation({
  *    default -- is something a member watching that folder already learns
  *    first-hand the instant their own `listFiles` on it changes. Publishing
  *    it a second time through the trail teaches a member nothing beyond what
- *    the folder itself already showed them. Both setters
- *    (`setNoteVisibility`, `setDirectoryVisibility`) are `owner`-only, so a
+ *    the folder itself already showed them. Both changes
+ *    are `owner`-only (`apps/mcp/src/workspaceStore/accessWrite.js`), so a
  *    member is never either row's actor -- keeping one and dropping the
  *    other costs a legitimate reader nothing about their own work either way.
  *

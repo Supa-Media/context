@@ -39,6 +39,7 @@ import {
 } from "./fixtures.helpers";
 import { renderPrivacyManifestForFolders } from "./seededRules.helpers";
 import { readNoteAs } from "./readNoteAs.helpers";
+import { setTier } from "./rowAccess.helpers";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -218,7 +219,7 @@ describe("the console's writes move the right hints", { timeout: 60_000 }, () =>
 
   test("making a shared note private tells the member it went", async () => {
     const f = await fixture();
-    await asUser(f.t, f.owner).action(api.functions.files.setNoteVisibility, {
+    await setTier(f.t, {
       workspaceId: f.workspaceId,
       path: "1-projects/plan.md",
       visibility: "private",

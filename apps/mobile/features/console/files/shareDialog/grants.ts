@@ -1,9 +1,9 @@
 /**
  * The people, groups and emails one note or folder is shared with, as the share dialog edits them.
  *
- * The server keeps one list per row (`nodesAccess.shareList`), and a row that sets nothing follows the nearest
- * folder that does. The dialog always writes a whole list and its base together (`nodesAccess.setGrantees` with
- * `base`), so adding a person to a note in a team folder never shuts the rest of the workspace out by accident: the
+ * The server keeps one list per row (`nodesAccessObjects.shareListNow`), and a row that sets nothing follows the nearest
+ * folder that does. The dialog always writes a whole list and its base together (`POST /files/visibility`,
+ * `objectNoteVisibility.ts`), so adding a person to a note in a team folder never shuts the rest of the workspace out by accident: the
  * base written is the one the note already had.
  *
  * Pure, so what each press writes is pinned by tests rather than found by clicking.
@@ -11,7 +11,7 @@
 
 export type GrantRole = "view" | "edit";
 
-/** One entry on a row's list, as `nodesAccess.shareList` answers it. */
+/** One entry on a row's list, as `nodesAccessObjects.shareListNow` answers it. */
 export type GrantEntry =
   | { kind: "user"; userId: string; label: string; detail?: string; member: boolean; role: GrantRole }
   | { kind: "group"; groupId: string; name: string; label: string; /** Absent while who is in it is not known. */ count?: number; role: GrantRole }

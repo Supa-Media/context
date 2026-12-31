@@ -14,14 +14,15 @@
  */
 
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { api, internal } from "../_generated/api";
+import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
-import { asUser, seedStorageBinding, seedTreeRows, type TestConvex } from "./fixtures.helpers";
+import { seedStorageBinding, seedTreeRows, type TestConvex } from "./fixtures.helpers";
 import { atHome, drain, outbox, setFolder, setHome, world } from "./workspaceObjectWorld.helpers";
 import { idKeyFor } from "../functions/lib/nodes/noteIds";
 import { ensureCopyRow } from "../functions/lib/noteIds/state";
 import { setAccessRow } from "../functions/lib/nodes/setAccess";
 import type { MutationCtx } from "../_generated/server";
+import { setList } from "./rowAccess.helpers";
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -151,10 +152,10 @@ describe("background writers tell the object first", () => {
   });
 
   test("a narrowing that skipped the object still says behind while its push fails, and the push closes it", { timeout: 60_000 }, async () => {
-    const { t, owner, workspaceId, lookup, fail } = await inObject();
+    const { t, workspaceId, lookup, fail } = await inObject();
     fail(["ws.apply"]);
     // The old app path: a public mutation, which cannot tell the object first.
-    expect(await asUser(t, owner).mutation(api.functions.nodesAccess.setGrantees, { workspaceId, path: "plans", grantees: [], base: "private" })).toMatchObject({ ok: true });
+    expect(await setList(t, { workspaceId, path: "plans", grantees: [], base: "private" })).toMatchObject({ ok: true });
     expect(await unmarked(t)).toHaveLength(1);
     await drain(t, workspaceId);
     expect(await lookup("plans/a.md", "team")).toMatchObject({ found: true, behind: true });

@@ -252,8 +252,6 @@ function useCloudFileActions(deps: FileActionsDeps) {
     ({ workspaceId: id, ...tier }: TierArgs) => objectMoves.visibility(id, { ...tier, kind: "folder" }),
     [objectMoves],
   );
-  const setNoteGroupAction = useAction(api.functions.files.setNoteGroup);
-  const setFolderGroupAction = useAction(api.functions.files.setFolderGroup);
   const updateStorageLayoutAction = useAction(api.functions.files.updateStorageLayout);
 
   return {
@@ -263,7 +261,7 @@ function useCloudFileActions(deps: FileActionsDeps) {
     voteFormAction, updateSubmissionAction, retractSubmissionAction, createDirectory, undoNewFolder, moveEntry,
     startContextMoveAction, resumeContextMoveAction, dismissContextMoveMutation,
     copyEntry, duplicateEntry, archiveEntry, trashEntry, restoreTrashEntry, setNoteVisibility,
-    setNoteGroupAction, setFolderGroupAction, setDirectoryVisibility,
+    setDirectoryVisibility,
     updateStorageLayoutAction,
     /** Opens a file that is not text, and says what became of it. Only a workspace on a Mac can, so far. */
     openFile: undefined as ((path: string) => Promise<string>) | undefined,

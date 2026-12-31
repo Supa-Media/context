@@ -169,7 +169,7 @@ describe("the Members position", () => {
 });
 
 describe("the pinned workspace's moves", () => {
-  /** What the server writes for each step there once the pin readers read as guests (`nodesAccess.consoleAccess`). */
+  /** What the server writes for each step there once the pin readers read as guests. */
   test("every move ends where it asked, in the pinned workspace", () => {
     const scopes: NoteScope[] = ["private", "members", "team", "anyone"];
     for (const from of scopes) {

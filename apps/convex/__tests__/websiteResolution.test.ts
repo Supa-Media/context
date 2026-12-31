@@ -8,6 +8,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import { asUser, copyTree, readIntoTree } from "./fixtures.helpers";
 import { fixture, pressPublish, publish, writeNote } from "./website.helpers";
+import { setTier } from "./rowAccess.helpers";
 
 // Each test keys a workspace and runs the tree to its end, which takes longer than the default five seconds.
 vi.setConfig({ testTimeout: 30_000 });
@@ -121,22 +122,20 @@ describe("public website resolution", () => {
     f.backend.seed("1-projects/shared.md", "# Shared\n");
     f.backend.seed("1-projects/private.md", "# Private\n");
     await copyTree(f.t, f.workspaceId);
-    await asUser(f.t, f.owner).action(
-      api.functions.files.setDirectoryVisibility,
-      {
+    await setTier(f.t, {
         workspaceId: f.workspaceId,
         path: "1-projects",
         visibility: "team",
       },
     );
     await copyTree(f.t, f.workspaceId);
-    await asUser(f.t, f.owner).action(api.functions.files.setNoteVisibility, {
+    await setTier(f.t, {
       workspaceId: f.workspaceId,
       path: "1-projects/private.md",
       visibility: "private",
     });
     await copyTree(f.t, f.workspaceId);
-    await asUser(f.t, f.owner).action(api.functions.files.setNoteVisibility, {
+    await setTier(f.t, {
       workspaceId: f.workspaceId,
       path: "website/draft.md",
       visibility: "team",
@@ -165,7 +164,7 @@ describe("public website resolution", () => {
       ].join("\n"),
     });
 
-    await asUser(f.t, f.owner).action(api.functions.files.setNoteVisibility, {
+    await setTier(f.t, {
       workspaceId: f.workspaceId,
       path: "1-projects/shared.md",
       visibility: "private",
@@ -221,11 +220,9 @@ describe("public website resolution", () => {
       "---\ntitle: Private project\n---\n\nPrivate\n",
     );
     await copyTree(f.t, f.workspaceId);
-    await asUser(f.t, f.owner).action(
-      api.functions.files.setDirectoryVisibility,
-      { workspaceId: f.workspaceId, path: "1-projects", visibility: "team" },
+    await setTier(f.t, { workspaceId: f.workspaceId, path: "1-projects", visibility: "team" },
     );
-    await asUser(f.t, f.owner).action(api.functions.files.setNoteVisibility, {
+    await setTier(f.t, {
       workspaceId: f.workspaceId,
       path: "1-projects/private.md",
       visibility: "private",
@@ -269,9 +266,7 @@ describe("public website resolution", () => {
       "---\ntitle: Shared project\n---\n\nShared\n",
     );
     await copyTree(f.t, f.workspaceId);
-    await asUser(f.t, f.owner).action(
-      api.functions.files.setDirectoryVisibility,
-      { workspaceId: f.workspaceId, path: "1-projects", visibility: "team" },
+    await setTier(f.t, { workspaceId: f.workspaceId, path: "1-projects", visibility: "team" },
     );
     const { token } = await asUser(f.t, f.owner).action(
       api.functions.shares.createLinkShare,

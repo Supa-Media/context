@@ -3,23 +3,20 @@
  * `rows`): the writes that replace the rules' `privacy.md` for an owner, and
  * the switch's answer to the callers that ask whether rows are the truth.
  *
- * Internal, except one public mutation, `setGrantees` (the owner's own list,
- * checked there in `lib/nodes/setGrantees.ts`). The console reaches
- * `consoleAccess` through its own handlers (`lib/filesFns/visibility.ts`), which
- * keep their owner check; the gateway reaches `setAccess` through
- * `/gateway/privacy`, which checks the person's grant first. Nothing here
+ * All internal. People change who can see something in the workspace's object
+ * (`apps/mcp/src/workspaceStore/accessWrite.js`); the gateway reaches `setAccess`
+ * through `/gateway/privacy`, which checks the person's grant first. Nothing here
  * answers outside rows mode with a write: that would leave rows the rules do
  * not read.
  */
 
 import { v } from "convex/values";
 import { internalQuery, query, type MutationCtx } from "../_generated/server";
-import { internalMutation, mutation } from "./lib/rowWatch/mutations";
+import { internalMutation } from "./lib/rowWatch/mutations";
 import type { Doc, Id } from "../_generated/dataModel";
 import { addGranteesHandler } from "./lib/nodes/addGrantees";
-import { granteeRequestValidator, setGranteesAnswerValidator, setGranteesHandler } from "./lib/nodes/setGrantees";
-import { shareListHandler, shareListValidator } from "./lib/nodes/shareList";
-import { refreshSnapshot, resolveHandle } from "./lib/nodes/accessBackfill";
+import { granteeRequestValidator, setGranteesAnswerValidator } from "./lib/nodes/setGrantees";
+import { refreshSnapshot } from "./lib/nodes/accessBackfill";
 import { ACTIVITY_PATH } from "@context/shared/src/activity.cjs";
 import { scanAccessRows } from "./lib/nodes/accessRows";
 import { livePending } from "./lib/nodes/pendingAccess";
@@ -28,10 +25,9 @@ import { listForTier, type BuiltIn } from "./lib/nodes/membersPosition";
 import { pinnedContextWorkspace } from "./lib/pinnedContext";
 import { pinReadersAreGuests } from "./lib/pinnedReaders";
 import { renderAccess } from "./lib/nodes/rowAccess";
-import { visibilityOf, type Visibility } from "./lib/privacy";
+import { visibilityOf } from "./lib/privacy";
 import { exportLineValidator, labelledLines, settingValidator } from "./lib/nodes/exportAccessRows";
 import { nodeAt } from "./lib/nodes/paths";
-import { canonicalJobPath } from "./lib/nodes/folderJobs";
 
 const roleValidator = v.union(v.literal("view"), v.literal("edit"));
 type RawGrantee =
@@ -197,105 +193,14 @@ export const keepActivityPrivate = internalMutation({
 });
 
 /**
- * The console's share verbs in rows mode. A tier (`tier`) on a note goes back
- * to inheriting when it is what the note would have anyway, as an exception
- * is removed in the rules; a folder's tier is always written. A group or a
- * person (`group`, a name) replaces the row's list with that one grant, at
- * base `private`, which is how a rule names somebody.
- *
- * `accounts` with tier `team` is the dialog's All Context users position in
- * the pinned workspace: base `team` plus the built-in accounts grant. Members
- * there is plain `team`; `members` (base `private` plus the built-in members
- * grant) is how it was written before, and is still taken. Any other tier
- * clears both built-in grants (`lib/nodes/membersPosition.ts`), so Restricted
- * means owners and the people named, and nothing hidden. Everybody else on the
- * list is kept.
+ * The base and built-in grant a tier means (`lib/nodes/membersPosition.ts`). `team` in the pinned workspace is Members:
+ * plain `team` once the pin readers read as guests, the old position (base `private` plus the members grant) until then.
  */
-export const consoleAccess = internalMutation({
-  args: {
-    workspaceId: v.id("workspaces"),
-    actorUserId: v.id("users"),
-    path: v.string(),
-    kind: v.union(v.literal("note"), v.literal("folder")),
-    tier: v.optional(v.union(v.literal("private"), v.literal("team"))),
-    group: v.optional(v.string()),
-    members: v.optional(v.boolean()),
-    accounts: v.optional(v.boolean()),
-  },
-  returns: v.union(
-    v.object({ ok: v.literal(true), path: v.string(), visibility: v.string(), inherited: v.string(), exception: v.boolean() }),
-    v.object({ ok: v.literal(false), code: v.union(v.literal("NOT_FOUND"), v.literal("GROUP_NOT_FOUND")) }),
-  ),
-  handler: async (ctx, args) => {
-    // A note under a built-in folder's default name (`1-projects/x.md`) is the note in the folder doing that job now, as
-    // a read and a write of the same path find it (`noteIdsKeyed.ts` `keyedPathOf`); without it a note just written
-    // there "does not exist" here. Only a note: a folder is changed by its own name, so a setting for a default name
-    // that has no folder (a scaffold's `projects` beside `1-projects`) never lands on another folder.
-    const path = args.kind === "note" ? await canonicalJobPath(ctx.db, args.workspaceId, args.path) : args.path;
-    // The console changes what is in the tree: a path with no row does not exist, so nothing waits for one.
-    const exists = await nodeAt(ctx.db, args.workspaceId, path);
-    if (exists === null)
-      return { ok: false as const, code: "NOT_FOUND" as const };
-    const rules = renderAccess(
-      await scanAccessRows(ctx, args.workspaceId),
-      "member",
-    );
-    const inherited = visibilityOf(path, rules.rules) as string;
-    const actor = { userId: args.actorUserId, role: "owner" as const };
-
-    let visibility: string;
-    let base: "private" | "team" | "inherit";
-    // A tier leaves the owner's list alone (`grantees` omitted); a group replaces it with that one grant.
-    let grantees: GranteeInput[] | undefined;
-    if (args.group !== undefined) {
-      const grant = await resolveHandle(ctx as MutationCtx, args.workspaceId, `@${args.group}` as Visibility, new Map());
-      if (grant === null) return { ok: false as const, code: "GROUP_NOT_FOUND" as const };
-      visibility = `@${args.group}`;
-      base = "private";
-      grantees =
-        grant.kind === "group"
-          ? [{ kind: "group", groupId: grant.groupId, role: "view" }]
-          : [{ kind: "user", userId: grant.userId, role: "view" }];
-    } else {
-      const position = await positionOf(ctx, args);
-      const tier = position.tier;
-      visibility = tier;
-      ({ base, grantees } = await tierWrite(ctx, exists, position, inherited));
-    }
-
-    const answer = await setAccessRow(ctx, { workspaceId: args.workspaceId, path, base, grantees, actor });
-    if (!answer.ok) return { ok: false as const, code: "NOT_FOUND" as const };
-    const exception = args.kind === "note" ? visibility !== inherited : false;
-    return {
-      ok: true as const,
-      path,
-      visibility,
-      inherited: args.kind === "folder" ? visibility : inherited,
-      exception,
-    };
-  },
-});
-
-/**
- * The tier and built-in grant a console tier write means (`lib/nodes/membersPosition.ts`). `accounts` is All Context
- * users: base `team` plus the accounts grant, refused by the write outside the pinned workspace. `members` is the
- * old Members request, base `private` plus the members grant, still taken from an app that sends it; in the pinned
- * workspace it is written as plain `team` once the pin readers read as guests. A plain `team` in the pinned workspace
- * is Members now, written the old way until then.
- */
-async function positionOf(
-  ctx: MutationCtx,
-  args: { workspaceId: Id<"workspaces">; tier?: "private" | "team"; members?: boolean; accounts?: boolean },
-): Promise<{ tier: "private" | "team"; builtIn: BuiltIn }> {
-  if (args.accounts === true) return { tier: "team", builtIn: "accounts" };
-  const tier = args.tier ?? "private";
-  if (args.members !== true && tier !== "team") return { tier, builtIn: null };
+async function positionOf(ctx: MutationCtx, args: { workspaceId: Id<"workspaces">; tier: "private" | "team" }): Promise<{ tier: "private" | "team"; builtIn: BuiltIn }> {
+  if (args.tier !== "team") return { tier: args.tier, builtIn: null };
   const pinned = await pinnedContextWorkspace(ctx);
-  const here = pinned !== null && pinned._id === args.workspaceId;
-  // In the pinned workspace both spellings of Members end up the same, as the pin readers read now: plain `team`
-  // once they are guests (an older app still sends `members`), the old position until then.
-  if (here) return (await pinReadersAreGuests(ctx.db)) ? { tier: "team", builtIn: null } : { tier: "private", builtIn: "members" };
-  return args.members === true ? { tier: "private", builtIn: "members" } : { tier, builtIn: null };
+  if (pinned === null || pinned._id !== args.workspaceId || (await pinReadersAreGuests(ctx.db))) return { tier: "team", builtIn: null };
+  return { tier: "private", builtIn: "members" };
 }
 
 /**
@@ -342,31 +247,14 @@ export const ensureFolderDefault = internalMutation({
 });
 
 /**
- * The owner's list on one row, named by handles, group ids and emails (`lib/nodes/setGrantees.ts`). Owner only:
- * a member gets `FORBIDDEN`, a non-member the same `NOT_FOUND` as a path that does not exist. Replaces the list;
- * the row's base is kept unless `base` is given, which the share dialog sends with every list.
- */
-export const setGrantees = mutation({
-  args: {
-    workspaceId: v.id("workspaces"),
-    path: v.string(),
-    grantees: v.array(granteeRequestValidator),
-    base: v.optional(v.union(v.literal("private"), v.literal("team"), v.literal("inherit"))),
-    expectedVersion: v.optional(v.number()),
-    expectedRow: v.optional(v.string()),
-  },
-  returns: setGranteesAnswerValidator,
-  handler: async (ctx, args) => await setGranteesHandler(ctx, args),
-});
-
-/**
- * Who one row is shared with, for its owner's share dialog (`lib/nodes/shareList.ts`): its own list, or the folder
- * list it follows. `null` for anyone but an owner, outside rows mode, and for a path with no row.
+ * The share dialog of an app from before 2026-12-31 asks this when its workspace's object is slow, and a missing
+ * function would throw as it draws. `null` is what it has answered every workspace on its object. Goes with the next
+ * release of the app.
  */
 export const shareList = query({
   args: { workspaceId: v.id("workspaces"), path: v.string() },
-  returns: shareListValidator,
-  handler: async (ctx, args) => await shareListHandler(ctx, args),
+  returns: v.null(),
+  handler: () => null,
 });
 
 /**

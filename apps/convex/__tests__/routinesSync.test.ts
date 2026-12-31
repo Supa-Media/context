@@ -23,6 +23,7 @@ import type { Id } from "../_generated/dataModel";
 import { routinePathsTouched } from "../functions/lib/routines/changes";
 import type { FileOperation, OperationResult } from "../functions/lib/filesFns/operationTypes";
 import { nodeAt as treeNodeAt } from "../functions/lib/nodes/paths";
+import { setTier } from "./rowAccess.helpers";
 
 /**
  * ROUTINES: KEEPING THE CONTROL PLANE'S ROWS A DESCRIPTION OF THE BUCKET.
@@ -241,7 +242,7 @@ describe("who a routine runs as", () => {
     f.backend.seed("routines/loose.md", "Not in a schedule folder.\n");
     // Keyed like every workspace: the console write lands as a row at its id key.
     await copyTree(f.t, f.workspaceId);
-    await asUser(f.t, f.owner).action(api.functions.files.setDirectoryVisibility, {
+    await setTier(f.t, {
       workspaceId: f.workspaceId,
       path: "routines",
       visibility: "team",

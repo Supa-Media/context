@@ -1,6 +1,6 @@
 /**
  * The share dialog's built-in positions on the rows: the grants a tier write sets or takes away
- * (`nodesAccess.consoleAccess`). Everybody else on the list is kept either way.
+ * (`nodesAccess.setAccess`). Everybody else on the list is kept either way.
  *
  *  - **All Context users** (pinned workspace only): base `team` plus the built-in `accounts` grantee, which every
  *    signed-in account holds (`rowAccess.ts`).

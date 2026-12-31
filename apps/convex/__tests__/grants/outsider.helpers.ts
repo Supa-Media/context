@@ -35,6 +35,7 @@ import {
   type TestConvex,
 } from "../fixtures.helpers";
 import { nodeAt as treeNodeAt } from "../../functions/lib/nodes/paths";
+import { setList } from "../rowAccess.helpers";
 
 export const PLAN = "1-projects/plan.md";
 export const SECRET = "1-projects/private/secret.md";
@@ -203,7 +204,7 @@ export async function grantUser(w: World, path: string, userId: Id<"users">, wor
 
 /** Name an address the owner typed: the public write, the one an outsider is named by. */
 export async function grantEmail(w: World, path: string, email: string, workspace = w.ws): Promise<void> {
-  const answer = await asUser(w.t, w.owner).mutation(api.functions.nodesAccess.setGrantees, {
+  const answer = await setList(w.t, {
     workspaceId: workspace,
     path,
     grantees: [{ email, role: "view" }] as never,
