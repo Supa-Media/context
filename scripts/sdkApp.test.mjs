@@ -162,4 +162,8 @@ test("manifest save stages and MCP routes are bounded data with explicit permiss
   for (const mcp of [{ family: "write" }, { tier: "team" }, { family: "manage", carrier: "write_note" }]) {
     assert.throws(() => defineApp({ ...input, actions: [{ ...input.actions[0], mcp: { tool: "read", ...mcp } }] }), TypeError);
   }
+  // A read may sit with the reading tools. A change may not hide there.
+  const fetches = permission => ({ ...input, actions: [{ id: "list_ids", permission, mcp: { tool: "read", family: "fetch" } }] });
+  assert.equal(defineApp(fetches("notes.read")).actions[0].mcp.family, "fetch");
+  assert.throws(() => defineApp(fetches("notes.write")), /tool family/);
 });

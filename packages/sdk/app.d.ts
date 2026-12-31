@@ -40,7 +40,7 @@ export type AppMigration = Readonly<{ from: number; to: number }> & (
 /** An action connected assistants call as a tool. */
 export type AppTool = Readonly<{
   id: string;
-  mcp: Readonly<{ tool: string; family?: "write" | "manage"; carrier?: "write_note"; tier?: "private" }>;
+  mcp: Readonly<{ tool: string; family?: "fetch" | "write" | "manage"; carrier?: "write_note"; tier?: "private" }>;
   permission: AppPermission;
   /** Still offered while the app is switched off. Leave it out: only a step other work waits on needs it. */
   whenOff?: true;
