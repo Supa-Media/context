@@ -18,7 +18,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { readDocument, replaceText } from "@context/collaboration";
+import { readDocument, replaceText, tombstoneDocument } from "@context/collaboration";
 import { texObjects } from "../src/texStore/objects.js";
 import { texBucket } from "../src/texStore/wire.js";
 import { R2Store } from "../src/store/r2.js";
@@ -27,6 +27,7 @@ import { withIdLayout } from "../src/store/idLayout.js";
 import { workspaceRows } from "../src/workspaceStore/rows.js";
 import { serveWorkspaceStore } from "../src/workspaceStore/serve.js";
 import { serveCollabRead } from "../src/workspaceStore/collabRead.js";
+import { engineStore } from "../src/workspaceStore/collabReplace.js";
 import { workspaceFacts } from "../src/workspaceStore/facts.js";
 import { toolReadNote } from "../src/tools/notes/read.js";
 import { toolOpenAiFetch } from "../src/tools/notes/openAiFetch.js";
@@ -319,4 +320,43 @@ test("with batched reads on, a read's date lines come from its one object call",
     assert.equal(asked, batchReads ? 0 : 1, String(batchReads));
     assert.deepEqual(ops(calls).filter((op) => op !== "head"), ["ws.collab.read"], String(batchReads));
   }
+});
+
+test("a peek writes nothing: a save cut off between its two writes is left for a read that can back it up", async () => {
+  const { store } = objectSide();
+  await store.objects.put(KEY, "# Plan\n\nOne\n");
+  // A note nothing has edited together is its Markdown.
+  const plain = await serveCollabRead(store, { path: PATH, byPath: true, peek: true });
+  assert.equal(plain.markdown.text, "# Plan\n\nOne\n");
+  assert.equal(plain.collaboration, null);
+
+  await serveCollabRead(store, { path: PATH, byPath: true, start: true });
+  assert.equal((await serveCollabRead(store, { path: PATH, byPath: true, peek: true })).collaboration.text, "# Plan\n\nOne\n");
+
+  // The save reaches the history and dies before the note.
+  const real = store.objects.put;
+  const cut = { ...store, objects: { ...store.objects, put: async (key, ...rest) => { if (key === KEY) throw new Error("cut off"); return await real.call(store.objects, key, ...rest); } } };
+  const engine = engineStore(cut.objects, { path: PATH, key: KEY, noteId: NOTE_ID });
+  const base = await readDocument(engine.store, PATH);
+  await assert.rejects(replaceText(engine.store, PATH, { text: "---\ndraft: true\n---\n# Plan\n", expectedEtag: base.etag }));
+
+  const before = store.objects.get(KEY).etag;
+  const peeked = await serveCollabRead(store, { path: PATH, byPath: true, peek: true });
+  assert.deepEqual([peeked.served, peeked.reason], [false, "unfinished"]);
+  assert.equal(store.objects.get(KEY).etag, before);
+  const finished = await serveCollabRead(store, { path: PATH, byPath: true });
+  assert.match(finished.markdown.text, /draft: true/);
+  assert.ok(finished.writes.length > 0);
+});
+
+test("a peek removes nothing: a delete cut off before the note went is left for a read that can finish it", async () => {
+  const { store } = objectSide();
+  await store.objects.put(KEY, "# Plan\n\nOne\n");
+  const engine = engineStore(store.objects, { path: PATH, key: KEY, noteId: NOTE_ID });
+  await readDocument(engine.store, PATH);
+  engine.store.capabilities = { ...engine.store.capabilities, conditionalDelete: true };
+  engine.store.delete = async () => { throw new Error("cut off"); };
+  await assert.rejects(tombstoneDocument(engine.store, PATH));
+  assert.equal((await serveCollabRead(store, { path: PATH, byPath: true, peek: true })).reason, "unfinished");
+  assert.ok(store.objects.get(KEY), "the note is still there");
 });

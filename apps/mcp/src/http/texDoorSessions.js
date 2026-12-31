@@ -49,7 +49,7 @@ const SESSION_FIELDS = [
   "grantId", "clientId", "clientName", "clientDesktopShell", "actorUserId", "scopes", "workspaces", "defaultWorkspaceId", "expiresAt",
   "toolsListedAt", "flags", "helper", "seatRun", "texChatId", "texTaggerId", "texTaggerStaff", "texterIdentity", "texLivePersona", "texStagingChat", "texLabChat",
 ];
-const WORKSPACE_FIELDS = ["workspaceId", "slug", "aliases", "role", "kind", "grantedNames", "setupOnly", "homeOnly", "chatHome", "askerOwn", "people", "roomRoles", "askerRole"];
+const WORKSPACE_FIELDS = ["workspaceId", "slug", "aliases", "role", "kind", "grantedNames", "setupOnly", "homeOnly", "chatHome", "askerOwn", "people", "readers", "roomRoles", "askerRole"];
 
 /** Whether every field `from` holds is one of `names`; a field set to undefined is no field. */
 const knows = (from, names) => Object.keys(from).every((name) => names.includes(name) || from[name] === undefined);

@@ -38,6 +38,7 @@ import { readableSharePaths } from "./shareReadability";
 import { folderListFor, folderPagesUnder, routeStatusKey, type FolderPage } from "./folders";
 import { pageDesign } from "./bakedDesign";
 import { siteDesignsAllowed, type DesignNote } from "./design";
+import { siteNoteNow } from "./siteNotes";
 
 type SiteShell = {
   siteName: string;
@@ -378,7 +379,7 @@ export async function resolveWebsitePageAs(
   // publishes is not found here, which is the restriction branch below.
   let result;
   try {
-    result = await ctx.runAction(internal.functions.files.runFileOperation, {
+    result = (await siteNoteNow(ctx, plan.workspaceId, plan.objectKey, plan.sourceEtag)) ?? await ctx.runAction(internal.functions.files.runFileOperation, {
       workspaceId: plan.workspaceId,
       ...PUBLICATION_CLEARANCE,
       operation: { kind: "read", path: plan.objectKey, forward: "never" },
