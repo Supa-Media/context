@@ -42,13 +42,16 @@ function durableSql() {
 function namespace() {
   const objects = new Map();
   const calls = [];
+  const sqls = new Map();
   const self = {
     calls,
+    sqlOf: (name) => sqls.get(name),
     names: () => [...objects.keys()],
     idFromName: (name) => ({ name }),
     get(id) {
       if (!objects.has(id.name)) {
         const sql = durableSql();
+        sqls.set(id.name, sql);
         const store = {
           objects: texObjects(sql),
           rows: workspaceRows(sql),
@@ -316,6 +319,12 @@ test("a reach row kept or sent with row names brings none of them: a workspace s
   const { checkReachRow } = await import("../src/workspaceStore/access.js");
   const base = { workspaceId: "ws1", slug: "team", kind: "shared", role: "member", groups: [], at: 1 };
   assert.deepEqual(checkReachRow({ ...base, rowNames: ["#abcdefgh", "#abcdefgh!edit"] }), checkReachRow(base));
+  // One stored before they were dropped, as it lies in the table.
+  const env = { WORKSPACE_STORE: namespace() };
+  const { client, token } = await person(env, { pwid: "pN", userId: "uN", grantId: "gN", secret: SECRET("n"), clientId: "context_console", shared: ["wsN"] });
+  env.WORKSPACE_STORE.sqlOf("workspace:pN").exec("UPDATE access_rows SET row = json_set(row, '$.rowNames', json('[\"#abcdefgh\"]')) WHERE tbl = 'reach'");
+  const session = await client.session(await sha256Hex(token));
+  assert.deepEqual(session.workspaces.find((entry) => entry.workspaceId === "wsN").grantedNames, ["leads", "un"]);
 });
 
 test("while dual, the object holds the copy and answers no session", { skip }, async () => {
