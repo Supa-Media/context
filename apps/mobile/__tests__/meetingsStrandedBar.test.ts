@@ -49,17 +49,6 @@ let mockRecords: unknown[] = [];
 const mockCalls: { name: string; args: unknown[] }[] = [];
 let mockPathname = "/console/@nora";
 
-jest.mock("../features/meetings/useMeetings", () => ({
-  useMeetingsSnapshot: () => ({
-    live: mockLive,
-    records: mockRecords,
-    ending: null,
-    audio: {},
-    offline: false,
-  }),
-  useTick: () => 0,
-}));
-
 const pushed: string[] = [];
 jest.mock("expo-router", () => ({
   usePathname: () => mockPathname,
@@ -76,8 +65,20 @@ jest.mock("../features/meetings/controller", () => {
     mockCalls.push({ name, args });
     return Promise.resolve();
   };
+  const actual = jest.requireActual<typeof import("../features/meetings/controller")>("../features/meetings/controller");
+  let last: { live: unknown; given: unknown } | null = null;
+  const getSnapshot = () => {
+    if (last === null || last.live !== mockLive || last.given !== mockRecords) {
+      const records = mockLive === null ? mockRecords : [...mockRecords, mockLive];
+      last = { ...actual.meetings.getSnapshot(), live: mockLive, records, given: mockRecords } as { live: unknown; given: unknown };
+    }
+    return last;
+  };
   return {
+    ...actual,
     meetings: {
+      subscribe: () => () => {},
+      getSnapshot,
       retry: record("retry"),
       retryFinalize: record("retryFinalize"),
       dismissNotice: (...args: unknown[]) => {
@@ -91,7 +92,7 @@ jest.mock("../features/meetings/controller", () => {
 
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
-import { StrandedBar } from "../features/meetings/components/StrandedBar";
+import { StrandedBar } from "../features/meetings/host/StrandedBar";
 import { ERRORS } from "../features/meetings/protocol";
 import { landingKey, meetingLanding } from "../features/meetings/landing";
 

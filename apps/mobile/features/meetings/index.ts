@@ -72,7 +72,7 @@ export {
 export { AUDIO_SENTENCE, MIC_ONLY_SENTENCE } from "./disclosure";
 
 export { MeetingPage, MeetingsListScreen } from "./MeetingViewsEntry";
-export { FloatingRecordingPill } from "./components/RecordingPill";
+export { FloatingRecordingPill } from "./host/RecordingPill";
 export { NotesPad } from "./components/NotesPad";
 export { Waveform, waveformProfile } from "./components/Waveform";
 export { LiveWaveform } from "./components/LiveWaveform";
