@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { diagnoseProject } from "../packages/projects/diagnoseProject.js";
+import { diagnoseProject } from "../diagnoseProject.js";
 
 const sheet = (rows) => ["id,step,type,state,estimate_min,link,owner,due,waiting_on,block_reason,seat", ...rows].join("\n");
 const code = "code,Build,blocking,done,45,https://github.com/example/site/pull/12,builder";

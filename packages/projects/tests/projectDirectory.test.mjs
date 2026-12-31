@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { queryNotes } from "../packages/sdk/operations.js";
-import { projectsApp } from "../packages/projects/index.js";
-import { queryProjects } from "../packages/projects/projectDirectory.js";
-import { translateV2Params } from "../apps/mcp/src/tools/v2/translate.js";
+import { queryNotes } from "../../sdk/operations.js";
+import { projectsApp } from "../index.js";
+import { queryProjects } from "../projectDirectory.js";
 
 const folder = "work/projects";
 const direct = { path: folder + "/site.md", noteId: "site", properties: { id: "TEST-3", owner: ["Pat", "Tao"] } };
@@ -45,8 +44,9 @@ test("Projects uses the same narrow notes.query on each SDK and MCP page, includ
   assert.deepEqual(rows, [direct, child]); // Shared front matter id does not collapse distinct notes.
   let index = 0;
   const mcp = await queryProjects(async input => {
-    const { params } = translateV2Params(queryNotes.mcp(input), { env: {} });
-    assert.deepEqual(params, { name: "list_notes", arguments: { prefix: folder, query: sdk[index].query } });
+    const { name, arguments: asked } = queryNotes.mcp(input);
+    assert.equal(name, "fetch");
+    assert.deepEqual(asked, { id: folder + "/", args: { query: sdk[index].query } });
     return pages[index++];
   }, folder);
   assert.deepEqual(mcp, rows);
@@ -121,8 +121,7 @@ test("the list asks SDK and MCP for the same display fields, without diagnosis, 
   const pages = [page([direct], next), page([child])];
   let index = 0;
   const rows = await queryProjects(input => queryNotes.call(async (_, body) => {
-    const { params } = translateV2Params(queryNotes.mcp(input), { env: {} });
-    assert.deepEqual(params.arguments.query, body.query);
+    assert.deepEqual(queryNotes.mcp(input).arguments.args.query, body.query);
     assert.equal(body.query.diagnose, undefined);
     assert.equal(body.query.cursor, index ? next : undefined);
     for (const field of ["id", "owner", "assignee", "size", "estimate"]) assert.ok(body.query.select.includes(field));
