@@ -28,6 +28,7 @@ import { PRIVACY_KEY } from "../../functions/lib/privacy";
 import { readerView, rulesForReaders } from "../../functions/lib/nodes/readerRules";
 import { PRE_PARSED_RULES } from "../../../mcp/src/privacy/engine.js";
 import type { QueryCtx } from "../../_generated/server";
+import { factsFrom } from "../factsStandIn.helpers";
 import { memoryStore, type MemoryStore } from "../storeStub.helpers";
 import { bridge } from "../nodes/moveFixture.helpers";
 import { setupTest, createUser, seedTreeFromStore, type TestConvex } from "../fixtures.helpers";
@@ -155,6 +156,7 @@ export async function keyedBucket(
   const raw = memoryStore({ conditional: true, ignoreIfMatchOnDelete: false } as never) as MemoryStore;
   raw.seed(PRIVACY_KEY, options.manifest ?? renderPrivacyManifest("para"));
   const ctx = bridge(t);
+  factsFrom(workspaceId, raw);
   // The tree must be served before the seams answer: a served tree for the empty bucket.
   await seedTreeFromStore(t, workspaceId, raw);
 

@@ -13,7 +13,7 @@
  *    loading, and staff's Pause changes nothing;
  *  - a folder narrows the answer to its subtree, and pages carry on by the
  *    last path returned;
- *  - `changedSince` ignored: the whole tree is answered as if it were what changed
+ *  - `changedSince` is refused, never answered with the whole tree
  *
  * Sabotage (temporary local edits, reverted):
  *  - `gatewayReadClearance` reading every grant as `private`: the member and

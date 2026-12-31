@@ -24,7 +24,8 @@ resolved (2026-11-03).
 **Convex's rows are no reader's fallback (2026-12-31, SUPA-93).** The queries that listed them
 (`nodesListing.listServed`, `nodes.served`, `nodes.listLive`, `nodes.listChangedSince`, `nodesGateway.taken` and
 `nodesGateway.folderJobs`) are deleted. A workspace is on its object from the transaction that gives it storage, so
-where the object cannot answer, the read is refused. The Convex tests whose worlds have no object read the rows
+where the object cannot answer, the read is refused. A deployment that names no gateway has no object, and serves
+no file reads. The Convex tests whose worlds have no object read the rows
 through a stand-in (`apps/convex/__tests__/standIn/`).
 
 The gateway's facts ask `jobs` (which folder does each built-in job, and the root folders a reader may see) is

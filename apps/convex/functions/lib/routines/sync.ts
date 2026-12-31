@@ -195,7 +195,7 @@ export async function scanRoutines(
   let complete = true;
   const files: string[] = [];
   // `tex/routines` is listed where Tex's folder is now (owner, 2026-10-18).
-  // Where the notes live in their object, it alone knows the folders, the routines in them and where their text is:
+  // Where the notes live in their object, it alone knows the folders, the routines in them and where their text is.
   const objectRows = await objectFactRows(ctx, workspaceId);
   const tex = (await objectJobs(objectRows)).jobs.tex ?? null;
   const there = (path: string) => (tex !== null && (path === TEX_FOLDER || path.startsWith(`${TEX_FOLDER}/`)) ? `${tex}${path.slice(TEX_FOLDER.length)}` : path);

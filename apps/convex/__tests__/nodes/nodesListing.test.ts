@@ -15,8 +15,6 @@
  *  - hand `listFolder` a mirror-less store and the team cases fail;
  *  - drop the `objectHomeNow` gate and the on-its-object case fails; make it gate on `dual` too and the same case
  *    fails on its `dual` line.
- *  - drop the `copyStale` gate in `listServed` or `nodes.served` and the stopped-copy case fails; make `copyStale`
- *    ignore the home and its `dual` line fails.
  */
 
 import { applyTreeObservation, seedTreeRows, type TestConvex } from "../fixtures.helpers";
@@ -154,27 +152,6 @@ describe("when the tree answers", () => {
     });
     await expect(ask()).rejects.toThrow("STORAGE_NOT_CONNECTED");
     expect(await t.query(internal.functions.testRows.served, { workspaceId: ws })).toBeNull();
-  });
-
-  // Off Convex (SUPA-93): the barrier's fallbacks (`listServed`, `nodes.served`) answer not served for a workspace on
-  // its object, whose rows Convex no longer holds. `dual` answers.
-  test("the barrier's fallbacks refuse a workspace on its object, and only then", async () => {
-    const { t, ws } = await fixture();
-    const listServed = () => t.query(internal.functions.testRows.listServed, { workspaceId: ws, path: "", scope: "private" });
-    const served = () => t.query(internal.functions.testRows.served, { workspaceId: ws });
-    const setHome = (home: "dual" | "object") =>
-      t.run(async (ctx) => {
-        const held = await ctx.db.query("workspaceObjectHomes").withIndex("by_workspace", (q) => q.eq("workspaceId", ws)).unique();
-        if (held === null) await ctx.db.insert("workspaceObjectHomes", { workspaceId: ws, home, since: 0 });
-        else await ctx.db.patch(held._id, { home });
-      });
-    await setHome("object");
-    expect(await listServed()).toBeNull();
-    expect(await served()).toBeNull();
-    // `dual` still keeps Convex's rows current.
-    await setHome("dual");
-    expect(await listServed()).not.toBeNull();
-    expect(await served()).not.toBeNull();
   });
 
   test("a re-sweep of a finished copy keeps serving the rows it has", async () => {

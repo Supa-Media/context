@@ -129,6 +129,17 @@ describe("the control plane's tree reads come from the workspace object", () => 
     expect(await texFolderOf(actionCtx(t), workspaceId)).toBe("helper");
   });
 
+  // Sabotage: answer "nothing taken" or no jobs where the object fails, and this fails.
+  test("an object that fails says nothing is free and names no job", async () => {
+    const { t, workspaceId, fail } = await pushedWorld();
+    const store = Object.create(NO_BUCKET) as typeof NO_BUCKET;
+    attachTreeListing(actionCtx(t), workspaceId, store);
+    fail(["ws.rows.names", "ws.facts.rows"]);
+    await expect(fileInTree(store, "plans/a.md")).rejects.toMatchObject({ data: { code: "NOT_SERVED" } });
+    await expect(treeJobs(store)).rejects.toThrow();
+    expect(await texFolderOf(actionCtx(t), workspaceId)).toBeNull();
+  });
+
   test("single levels skip descendants and unrelated pages, including across a folder cursor", async () => {
     const { t, workspaceId, stores, ops } = await pushedWorld();
     const held = stores.get(`workspace:${workspaceId}`)!;

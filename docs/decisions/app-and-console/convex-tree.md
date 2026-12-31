@@ -102,7 +102,7 @@ fallbacks ... everything should be on convex"). This replaces every "else the
 bucket" below.
 
 - **The tree answers once its first copy has finished**, whatever its parity
-  check says (`treeReadiness` in `lib/nodes/listing.ts`: `served` for a
+  check says (until 2026-12-31 `treeReadiness` in `lib/nodes/listing.ts`: `served` for a
   `ready` tree, `loading` before, `unsupported` for a store no sweep can
   copy). Parity is a staff alarm: admin › Search › Indexes still shows
   matches and differs, and a difference marks the tree dirty so the next
