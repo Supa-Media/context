@@ -10,9 +10,11 @@
  */
 
 import { isEncryptedNote } from "../noteEncryption";
-import { isPlumbing } from "../privacy";
+import { canSee, effectiveVisibility, isPlumbing, narrowerVisibility } from "../privacy";
+import type { Clearance } from "../clearance";
+import type { PrivacyState } from "../fileOps/privacyState";
 import type { LinksInObject, MoveRow } from "./movedLinks";
-import { linkCounts, linkState, moveReplay, readFrom, recordFromWire, recordToWire, settleNote, under } from "../../../../mcp/src/moves/linkReplay.js";
+import { linkCounts, linkState, moveReplay, readFrom, readerReaches, recordFromWire, recordToWire, settleNote, under } from "../../../../mcp/src/moves/linkReplay.js";
 
 export type Pair = { from: string; to: string };
 type Rewrite = (text: string) => { text: string; changed: number } | null;
@@ -119,7 +121,51 @@ export function pairsNow(pairs: readonly Pair[], movedOn: readonly string[], que
 }
 
 /** Saves a note's rewritten names through the object, or not at all when anything it was judged by has changed. */
-export function saveNames(links: LinksInObject, pairs: ReturnType<typeof pairsNow>, onRewritten?: (path: string) => void): SaveNames {
+export function saveNames(links: LinksInObject, pairs: ReturnType<typeof pairsNow>, onRewritten?: (path: string) => void, privacy: { clearance?: Clearance; rules?: () => Promise<PrivacyState> } = {}): SaveNames {
+  const ruleAtFor = (ruleVis: { kind: string; path: string; rv: number; vis: string; active?: number }[] | undefined) => {
+    if (!Array.isArray(ruleVis)) return null;
+    return (path: string, rv: number): { vis: string; rv: number } | null => {
+      const folded = path.normalize("NFC").toLowerCase();
+      let tombstone = 0;
+      const latest = new Map<string, { vis: string; rv: number; active: boolean }>();
+      for (const row of ruleVis) {
+        if (row.rv > rv || row.kind !== "note" || row.path.normalize("NFC").toLowerCase() !== folded) continue;
+        const held = latest.get(row.path);
+        if (held === undefined || row.rv > held.rv) latest.set(row.path, { vis: row.vis, rv: row.rv, active: row.active !== 0 });
+      }
+      let exact: { vis: string; rv: number } | null = null;
+      let narrow: string | null = null;
+      let activeRv = 0;
+      for (const [notePath, row] of latest) {
+        if (!row.active) { tombstone = Math.max(tombstone, row.rv); continue; }
+        if (notePath === path) exact = { vis: row.vis, rv: row.rv };
+        if (row.vis === "team") continue;
+        narrow = narrow === null ? row.vis : (narrowerVisibility(narrow as never, row.vis as never) as string);
+        activeRv = Math.max(activeRv, row.rv);
+      }
+      if (exact !== null || narrow !== null) {
+        let effective: string;
+        if (exact?.vis === "private") effective = "private";
+        else if (narrow === null) effective = exact!.vis;
+        else if (exact === null || exact.vis === "team") effective = narrow;
+        else effective = (narrowerVisibility(narrow as never, exact.vis as never) as string);
+        return { vis: effective, rv: Math.max(activeRv, exact === null ? 0 : exact.rv, tombstone) };
+      }
+      const folders = new Map<string, { vis: string; rv: number; active: boolean }>();
+      for (const row of ruleVis) {
+        if (row.rv > rv || row.kind !== "folder") continue;
+        if (path !== row.path && !path.startsWith(`${row.path}/`)) continue;
+        const held = folders.get(row.path);
+        if (held === undefined || row.rv > held.rv) folders.set(row.path, { vis: row.vis, rv: row.rv, active: row.active !== 0 });
+      }
+      for (const [folderPath, row] of [...folders.entries()].sort((a, b) => b[0].length - a[0].length)) {
+        if (row.active) return { vis: row.vis, rv: Math.max(tombstone, row.rv) };
+        tombstone = Math.max(tombstone, row.rv);
+        void folderPath;
+      }
+      return { vis: "private", rv: tombstone };
+    };
+  };
   return async (path, rewrite) => {
     for (let attempt = 0; attempt < TRIES; attempt += 1) {
       const page = await links.waiting({ of: [path], since: pairs.since() });
@@ -132,7 +178,26 @@ export function saveNames(links: LinksInObject, pairs: ReturnType<typeof pairsNo
       if (next === null) return 0;
 
       let waits = false;
-      const settled = settleNote({ place: note.path, note: recordFromWire(note.record as never), text: note.text, replay: moveReplay(page.rows as never), tip: page.tip, live: () => ((waits = true), false) });
+      const pageRules = page as { rulesVersion?: number | null; ruleVis?: { kind: string; path: string; rv: number; vis: string; active?: number }[] };
+      let reaches: (target: string, seen?: unknown) => boolean = () => true;
+      if (privacy.clearance && typeof privacy.rules === "function") {
+        const state = await privacy.rules();
+        if (state.invalid) return null;
+        const sees = (target: string) => canSee(target, privacy.clearance!.scope, state.rules, state.overrides, privacy.clearance!.names);
+        const visibility = (target: string) => effectiveVisibility(target, state.rules, state.overrides);
+        reaches = (target, seen) => sees(target) && readerReaches(visibility(note.path), visibility(target), typeof seen === "string" ? seen : null);
+      }
+      const settled = settleNote({
+        place: note.path,
+        note: recordFromWire(note.record as never),
+        text: note.text,
+        replay: moveReplay(page.rows as never),
+        tip: page.tip,
+        live: () => ((waits = true), false),
+        reaches,
+        rulesVersion: pageRules.rulesVersion ?? null,
+        ruleAt: ruleAtFor(pageRules.ruleVis),
+      });
       // A path in it waits too, for a move made just now: that is followed first.
       if (waits) return null;
       const before = linkCounts(note.text);

@@ -43,7 +43,7 @@ const TABLES = [
   "CREATE TABLE IF NOT EXISTS ws_link_state (key TEXT NOT NULL, link TEXT NOT NULL, since INTEGER, mark INTEGER NOT NULL DEFAULT 0, pin TEXT, PRIMARY KEY (key, link)) WITHOUT ROWID",
   "CREATE INDEX IF NOT EXISTS ws_link_state_pin ON ws_link_state (pin) WHERE pin IS NOT NULL",
   // Move rows written before their final rules arrived (a rows push whose rules follow): refreshed by seq, never history.
-  "CREATE TABLE IF NOT EXISTS ws_move_dirty (seq INTEGER PRIMARY KEY)",
+  "CREATE TABLE IF NOT EXISTS ws_move_dirty (seq INTEGER PRIMARY KEY, tainted INTEGER NOT NULL DEFAULT 0)",
   // Visibility rule changes in order: a target made private (or opened) by rules between moves is judged at the note's
   // own move (rule 8).
   "CREATE TABLE IF NOT EXISTS ws_rule_vis (kind TEXT NOT NULL, path TEXT NOT NULL, rv INTEGER NOT NULL, vis TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1, PRIMARY KEY (kind, path, rv)) WITHOUT ROWID",
@@ -121,6 +121,7 @@ export function prepareMoveLog(sql, { on, ledger = null, moves = [], now = Date.
   try { sql.exec("ALTER TABLE ws_move_log ADD COLUMN rv INTEGER"); } catch { /* already there */ }
   try { sql.exec("ALTER TABLE ws_move_log ADD COLUMN vis_map TEXT"); } catch { /* already there */ }
   try { sql.exec("ALTER TABLE ws_rule_vis ADD COLUMN active INTEGER NOT NULL DEFAULT 1"); } catch { /* already there */ }
+  try { sql.exec("ALTER TABLE ws_move_dirty ADD COLUMN tainted INTEGER NOT NULL DEFAULT 0"); } catch { /* already there */ }
   seedRuleVis(sql);
   if (started) {
     if (!hadHistory) setState(sql, "history", 0);
@@ -537,13 +538,12 @@ export function refreshDirtyVis(sql, apply = true) {
           }
         }
       }
-      // A dirty row's move was written under the rules version arriving now: its rv is that version even when the
-      // recorded visibility itself did not narrow.
-      rv = next.rv;
-      if (changed) sql.exec("UPDATE ws_move_log SET vis = ?, rv = ?, vis_map = ? WHERE seq = ?", vis, rv, map === null ? null : JSON.stringify(map), Number(row.seq));
+      // A pending row takes this rules version only when no earlier non-narrowing rules push intervened.
+      if (Number(dirty.tainted) === 0) rv = next.rv;
+      if (changed || Number(dirty.tainted) === 0) sql.exec("UPDATE ws_move_log SET vis = ?, rv = ?, vis_map = ? WHERE seq = ?", vis, rv, map === null ? null : JSON.stringify(map), Number(row.seq));
     }
   }
-  if (held !== null && apply) sql.exec("DELETE FROM ws_move_dirty");
+  if (held !== null) sql.exec("DELETE FROM ws_move_dirty");
 }
 
 /** `watchPush` in a storage transaction of its own. */
