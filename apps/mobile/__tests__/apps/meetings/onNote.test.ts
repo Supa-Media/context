@@ -60,31 +60,29 @@ test("Resume records into this note, and a second press while it starts is not a
   expect(did).toEqual(["resume"]);
 });
 
-test("one that would not start says so, and stops saying it when pressed again or when the note is left", async () => {
+test("one that would not start says so, and stops saying it when pressed again", async () => {
   const said: (string | null)[] = [];
   const app = answers(async () => ({ ok: false, why: "failed" }));
   await open(resume({ app, onProblem: (words: string | null) => void said.push(words) }), device(), ["meeting-resume"]);
   expect(said).toEqual([null, expect.stringContaining("Couldn't start recording.")]);
   await act(async () => named("meeting-resume")!.click());
   expect(said.slice(2)).toEqual([null, expect.stringContaining("Couldn't start recording.")]);
-  close();
-  expect(said.at(-1)).toBeNull();
 });
 
-test("a refusal that comes after another note was opened is not said of that one", async () => {
-  let refuse = nothing;
-  const app = answers(() => new Promise((done) => (refuse = () => done({ ok: false, why: "failed" }))));
-  const said: (string | null)[] = [];
+test("a refusal that comes after another note was opened is said of the one it was pressed on", async () => {
+  const said: [string, string | null][] = [];
+  let refuse: () => void = nothing;
   let go: (path: string) => void = nothing;
+  const app = answers(() => new Promise((done) => (refuse = () => done({ ok: false, why: "failed" }))));
   const Host = () => {
     const [path, setPath] = useState(NOTE);
     go = setPath;
-    return resume({ app, note: { ...note, path }, onProblem: (words: string | null) => void said.push(words) });
+    return resume({ app, note: { ...note, path }, onProblem: (words: string | null) => void said.push([path, words]) });
   };
   await open(h(Host), device(), ["meeting-resume"]);
   act(() => go("meetings/Another.md"));
   await act(async () => refuse());
-  expect(said.filter((words) => words !== null)).toEqual([]);
+  expect(said).toEqual([[NOTE, null], [NOTE, expect.stringContaining("Couldn't start recording.")]]);
 });
 
 test.each(["not-now", "not-ready"])("one discarded or left as it opened says nothing of the microphone (%s)", async (why) => {

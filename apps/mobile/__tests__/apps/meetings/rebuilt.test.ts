@@ -104,8 +104,9 @@ const PAIRS: readonly Pair[] = [
     screen: named("a meeting's note"),
     old: named("a meeting's note").draw,
     rebuilt: (wide) => h(RecorderOnNote, { app: meetingsApp, note: { workspace: "@harbor", path: NOTE }, wide, hear: hearSound, takesPlace: () => false }),
-    inside: (box) => [box.firstElementChild!.lastElementChild!].filter((place) => place.childElementCount > 0),
-    drawn: (box) => [...box.children],
+    // The strip it stands in, over the note's foot, is the host's: `hostedNoteWhole.test.ts`.
+    inside: (box) => [...box.firstElementChild!.lastElementChild!.children],
+    drawn: (box) => [...box.children].flatMap((each) => [...each.children]),
   },
   {
     screen: named("the recording pill"),
