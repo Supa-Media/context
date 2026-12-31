@@ -5,20 +5,17 @@ export { nextWindow };
 
 /** A helper stopped this far before its deadline leaves Tex time to read the limit and start part + 1 (30 s tick, >60 s read check). */
 const RESUME_DEADLINE_MS = 180 * 1000;
-/** At most this many earlier cache-stopped parts in a job; the next stop stays today's terminal cache-stop notice. */
-const MAX_RESUMES = 2;
 /** Tex's MAX_PARTS; past it Tex does not continue a thread. */
 const MAX_PARTS = 200;
 /** The Assign schema's brief limit (`machineProtocol.schema.json`). */
 const BRIEF_MAX = 32_000;
 
 /** Whether a cache-stopped helper run may be continued by Tex in a fresh part with saved work. */
-function resumable(store, run, at, helper) {
+function resumable(run, at, helper) {
   if (!helper || typeof run.session !== "string" || run.session === "") return false;
   if (!Number.isSafeInteger(run.part) || run.part >= MAX_PARTS) return false;
   if (!Number.isSafeInteger(run.deadline) || run.deadline - at <= RESUME_DEADLINE_MS) return false;
-  const earlier = store.machines.runsOfJob(run.jobId).filter((other) => other.runId !== run.runId && other.cacheStopped);
-  return earlier.length < MAX_RESUMES;
+  return true;
 }
 
 // Called once on the pending -> settled transition. Closing login admission and
@@ -35,7 +32,7 @@ export function trackAgent(store, runId, use) {
   if (patch.cacheStop) {
     const at = machines.now();
     patch.stoppedAt = at;
-    if (resumable(store, run, at, helper)) {
+    if (resumable(run, at, helper)) {
       patch.cacheStopped = { ...patch.cacheStop, at };
       delete patch.cacheStop;
     }
