@@ -56,8 +56,8 @@ say who owns the files that name an app, so the database work sorts them once.
 What mail, bots and asks also use is in a file of its own, not in a Projects
 one: due times (`dueWords`), short lines (`shortWords`), names in a line
 (`lineNames`), an ask's read allowance (`readLimit`), and whether a status word
-says finished (`lists/finishedStatus`). `appFolders.test.mjs` lists the files outside
-Projects' that still read one of its files here. That list only shrinks.
+says finished (`lists/finishedStatus`). `appFolders.test.mjs` fails when a file outside
+Projects' reads one of its files here.
 
 ## How an app does work inside the workspace object
 
@@ -95,6 +95,28 @@ as before and never name the app.
   position numbers through the same contract with Projects left out.
 - Position numbers are Organization's (`positionNumbers.js`). Their counter
   stays in `ws_project_ids`, so no number is handed out twice.
+
+**Asks an app keeps on its own notes** are listed in `apps/bindings/asks.js`
+(contract: `apps/objectAsks.js`), by the thread its rows are kept under:
+`assignee`, `finished` and `lifecycle:` are Projects'. Mail, Needs you and a
+bot's queue ask it what such an ask says, whether closing it accepts it, and
+whether only a save of the note moves it on. No rule and no age closes one.
+
+- With no app registered, rows left under those threads are ordinary asks on a
+  page: listed by the page's title, and anybody they wait on can close them.
+- It is apart from `bindings/object.js` because mail reads it. What an app
+  registers there loads nothing that reads mail, or the modules would load in
+  a circle.
+
+**Mail inside an app's own folder** is listed in `apps/bindings/mail.js`
+(contract: `apps/folderMail.js`): which note holds it and who answers it, for
+Projects `mail.md` and the first bot its `owner:` names. The thread list still
+calls the folder a thread belongs to its `project`, which is that API's word.
+
+**What bot runs used** (`runUse.js`) is Bots': a run names what it is for, and
+the ledger keeps the id. The app that numbers folders answers which id a named
+folder has (`idsOfFolders`, from its `serve`). With none, such a run is counted
+under no id. The table keeps its name, `ws_project_use`.
 
 **What an app keeps in the note index.** `workspaceStore/noteIndex.js` keeps
 one row a note: the id its front matter holds, plus the columns apps declare.

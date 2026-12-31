@@ -65,17 +65,14 @@ const idsOf = (value) => (Array.isArray(value) ? once(value.filter((each) => eac
 
 /**
  * The ids of the projects a start names by id or by folder, each once, with anything else left out: a bad name never
- * refuses the run. `facts` are the object's own; nobody is answered with what it finds here.
+ * refuses the run. `facts` are the object's own, where the app that numbers such folders answers `idsOfFolders`; nobody
+ * is shown what it finds here.
  */
 export function projectsOf(facts, value) {
   const named = Array.isArray(value) ? once(value.filter((each) => typeof each === "string" && (ID.test(each) || SLUG.test(each)))) : [];
   const slugs = named.filter((each) => !ID.test(each));
   if (slugs.length === 0) return named;
-  const all = () => true;
-  const root = facts.jobs({}, null, all)?.jobs?.projects ?? "projects";
-  const pages = new Map(slugs.flatMap((slug) => ["", "archive/"].flatMap((at) => ["", "backlog/"].map((in_) => [`${at}${root}/${in_}${slug}/about.md`, slug]))));
-  const ids = new Map();
-  for (const { path, id } of facts.projectRowsFor({ paths: [...pages.keys()] }, all) ?? []) if (ID.test(id ?? "")) ids.set(pages.get(path), id);
+  const ids = new Map((facts.idsOfFolders?.(slugs) ?? []).filter(([, id]) => ID.test(id ?? "")));
   return once(named.map((each) => (ID.test(each) ? each : (ids.get(each) ?? UNNUMBERED))));
 }
 

@@ -6,7 +6,7 @@
  * - `ws.botspend.check {bot, handles, run?, total?, ...reader}` → `{served, bot, usd, limitUsd, until, over, total}`; `total` is
  *   what all the bots together may still spend (`botsTotal.js`), or null
  * - `ws.botspend.add {bot, handles, microUsd, key?, use?, ...reader}` → `{served, bot, usd}`: the same `key` counts once;
- *   `use`, the gateway's own alone, is what one answer used and for which projects (`projectUse.js`)
+ *   `use`, the gateway's own alone, is what one answer used and for which projects (`runUse.js`)
  *
  * `bot` is the mail name of the bot whose run is asking, read from its grant by the gateway, and answered as its id, or
  * null when it is not that person's bot (`botStores.js` `openStore`). Asking also writes the bot down as one that has run
@@ -18,7 +18,7 @@
 import botRunner from "../../../../packages/shared/src/botRunner.cjs";
 import { cardOnOurModels } from "../botRunner/onTex.js";
 import { HOMES } from "./api.js";
-import { addRun, addUse, isUse, projectsOf } from "./projectUse.js";
+import { addRun, addUse, isUse, projectsOf } from "./runUse.js";
 import { isBotStoreOp, openStore, serveBotStores } from "./botStores.js";
 import { addToTotal, allBotsPaid, paidBotIds, totalToday } from "./botsTotal.js";
 import { stopAgent } from "./helperCache.js";
