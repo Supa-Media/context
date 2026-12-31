@@ -40,27 +40,19 @@ export function retryDue(plan: Pick<Doc<"workspacePlans">, "managedProvisioning"
   return now - at >= wait;
 }
 
-/** No retry or stale warning is due for the first ten minutes. The index
- * skips those rows and their workspace and binding reads for the timer.
- * Keep them in the operator count, including non-retryable failures. */
+/** Plans of the last week a pass reads: stalled ones, and failed ones (every reason, or only `RETRYABLE` ones). */
 async function plansToRead(ctx: QueryCtx, now: number, retryableOnly: boolean) {
   const since = now - 7 * 24 * 60 * MINUTE;
   const running = await ctx.db
     .query("workspacePlans")
-    .withIndex("by_managed_provisioning", (q) => {
-      const span = q.eq("managedProvisioning", "running").gte("managedProvisioningAt", since);
-      return retryableOnly ? span.lte("managedProvisioningAt", now - 10 * MINUTE) : span;
-    })
+    .withIndex("by_managed_provisioning", (q) => q.eq("managedProvisioning", "running").gte("managedProvisioningAt", since))
     .take(500);
   // The retry keeps only fixable reasons before it takes a page, so failures it cannot fix never fill its page (Pass
   // 19 F-14). A filter on the state index, not an index of its own: the billing table is leaving Convex, and nothing
   // new is added to it (docs/decisions/storage-and-credentials/convex-auth-only.md).
   const failed = await ctx.db
     .query("workspacePlans")
-    .withIndex("by_managed_provisioning", (q) => {
-      const span = q.eq("managedProvisioning", "failed").gte("managedProvisioningAt", since);
-      return retryableOnly ? span.lte("managedProvisioningAt", now - 10 * MINUTE) : span;
-    })
+    .withIndex("by_managed_provisioning", (q) => q.eq("managedProvisioning", "failed").gte("managedProvisioningAt", since))
     .filter((q) => (retryableOnly ? q.or(...[...RETRYABLE].map((reason) => q.eq(q.field("managedProvisioningError"), reason))) : true))
     .take(500);
   return [...failed, ...running];

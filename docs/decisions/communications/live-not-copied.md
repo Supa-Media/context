@@ -2,7 +2,7 @@
 
 ### Mail, calendar, chat, contacts and iMessage are read from their source, not copied into notes
 
-_Mail comes back into notes for people with the `mail.in-notes` feature flag (owner, 2026-11-08): a verified Cloudflare push wakes one mailbox and every five minutes `mailCopy.startFlagged` checks for due connections missed by push (`lib/googleSync/mailCopy.ts`), the pass asks the flag again before it opens a credential, and a pass that wrote mail brings their check-in forward. Nobody else's mail is copied; `__tests__/googleSyncLoop/mailInNotes.test.ts` and `copiesStopped.test.ts` fail otherwise._
+_Mail comes back into notes for people with the `mail.in-notes` feature flag (owner, 2026-11-08): each minute `mailCopy.startFlagged` starts a Gmail-only pass on their due connections (`lib/googleSync/mailCopy.ts`), the pass asks the flag again before it opens a credential, and a pass that wrote mail brings their check-in forward. Nobody else's mail is copied; `__tests__/googleSyncLoop/mailInNotes.test.ts` and `copiesStopped.test.ts` fail otherwise._
 
 _Since 2026-11-28 a Gmail push on the gateway also pulls a flagged person's check-in forward with nothing copied, beside this timer until a test email proves it; then the timer and the day notes go ([gmail-push-cloudflare](./gmail-push-cloudflare.md))._
 

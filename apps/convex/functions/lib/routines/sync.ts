@@ -511,21 +511,9 @@ export async function confirmRoutines(ctx: ActionCtx, workspaceId: Id<"workspace
 export async function sweepRoutineWorkspacesHandler(ctx: MutationCtx): Promise<number> {
   const workspaces = new Set<Id<"workspaces">>();
   for (const row of await ctx.db.query("routineReconciles").take(200)) workspaces.add(row.workspaceId);
-  // The index groups all paths of a workspace together. Once we see a
-  // workspace, seek past the rest of its paths instead of loading up to
-  // 4,000 routine definitions to discover which workspaces need a check.
-  let after: Id<"workspaces"> | undefined;
-  while (workspaces.size < 200) {
-    const cursor: Id<"workspaces"> | undefined = after;
-    const page: Doc<"routines">[] = await ctx.db.query("routines")
-      .withIndex("by_workspace_path", q => cursor === undefined ? q : q.gt("workspaceId", cursor))
-      .take(8);
-    for (const row of page) {
-      workspaces.add(row.workspaceId);
-      if (workspaces.size === 200) break;
-    }
-    if (page.length < 8) break;
-    after = page[page.length - 1]!.workspaceId;
+  for (const row of await ctx.db.query("routines").withIndex("by_workspace_path").take(4000)) {
+    if (workspaces.size >= 200) break;
+    workspaces.add(row.workspaceId);
   }
   let index = 0;
   for (const workspaceId of workspaces) {

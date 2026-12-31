@@ -97,26 +97,6 @@ workspace on the slow path forever; forcing the switch without the parity
 check lets a cut-short copy answer as if whole. Tests:
 `apps/convex/__tests__/workspaceObjectsMove.test.ts`.
 
-### Recovery checks during migration (SUPA-93)
-
-The hourly move sweep checks the existing home record before reading a binding
-or any members. A lease, retry delay or fully moved home can settle that
-decision alone. A personal workspace still needs both its person access and
-texting on Cloudflare to take the shortcut. The census and actual move steps
-still use the full facts and the same comparisons.
-
-Signup still lays out folders immediately. Verification that finds an empty
-or unrecognised layout schedules a check of that workspace after one hour.
-A daily scan in pages of 50 catches missed checks and reaches older bindings.
-Recovery can therefore take a day after an interrupted check. A stale tree,
-a live personal note or a full page of trashed rows cannot establish that a
-workspace has no notes. None of these authorises creating folders.
-
-The backup retry uses the existing plan index to skip attempts younger than
-ten minutes. Its pending count is for that scan. The operator count includes
-recent attempts too. Tests cover recovery in `workspaceObjectsMove.test.ts`,
-`relayMissingLayouts.test.ts` and `managedProvisioning/backupPending.test.ts`.
-
 ## A bucket of the workspace's own moves onto its object too
 
 Decided by the owner, 2026-11-22, choosing "Full object, their bucket as copy"

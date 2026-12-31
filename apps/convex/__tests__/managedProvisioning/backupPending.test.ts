@@ -103,14 +103,3 @@ describe("the backup retry", () => {
     expect(await retries(t)).toHaveLength(0);
   });
 });
-
-test("recent attempts stay visible to operators but out of the retry scan", async () => {
-  const t = setupTest();
-  const { workspaceId } = await failedPlan(t, "fresh", "CLOUDFLARE_REFUSED");
-  await t.run(async ctx => {
-    const plan = await ctx.db.query("workspacePlans").withIndex("by_workspace", q => q.eq("workspaceId", workspaceId)).unique();
-    await ctx.db.patch(plan!._id, { managedProvisioningAt: Date.now() - MIN });
-  });
-  expect(await t.mutation(internal.functions.backupPending.retryPendingBackups, {})).toEqual({ queued: 0, pending: 0 });
-  expect((await t.query(internal.functions.backupPending.pendingBackups, {})).total).toBe(1);
-});

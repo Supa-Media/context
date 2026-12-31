@@ -7,7 +7,7 @@
  * the `staffOnly` check from `setPaused` and the stranger case fails.
  */
 
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { convexTest } from "convex-test";
 import { api, internal } from "../../_generated/api";
 import type { Id } from "../../_generated/dataModel";
@@ -15,8 +15,6 @@ import schema from "../../schema";
 import { modules } from "../../test.setup";
 import { ADMIN_EMAILS_ENV_VAR } from "../../functions/lib/admin";
 import { PROPS_VERSION } from "../../functions/lib/nodes/facts";
-import * as archived from "../../functions/lib/archivedWorkspaces";
-import * as listing from "../../functions/lib/nodes/listing";
 import { seedTreeRows } from "../fixtures.helpers";
 import { withSession } from "../session.helpers";
 
@@ -130,52 +128,3 @@ describe("keeping every copy current", () => {
   });
 });
 
-
-describe("migration recovery reads", () => {
-  test("a settled object needs no tree or account checks", async () => {
-    const t = convexTest(schema, modules);
-    const workspaceId = await boundWorkspace(t, "settled");
-    await t.run(async (ctx) => {
-      await ctx.db.insert("workspaceObjectHomes", { workspaceId, home: "object", since: 1 });
-      await ctx.db.insert("smallDataState", {
-        workspaceId, importedAt: 1, iconsVersion: 2, iconsExported: 2, forwardingVersion: 1, forwardingExported: 1,
-      });
-    });
-    const accounts = vi.spyOn(archived, "workspaceArchived");
-    const trees = vi.spyOn(listing, "treeServesNow");
-    try {
-      await t.mutation(internal.functions.nodesMigration.keepCurrent, {});
-      expect(accounts).not.toHaveBeenCalled();
-      expect(trees).not.toHaveBeenCalled();
-    } finally {
-      accounts.mockRestore();
-      trees.mockRestore();
-    }
-  });
-
-  test("while paused, only the live workspace with an expired lease gets a retry", async () => {
-    const t = convexTest(schema, modules);
-    const retry = await boundWorkspace(t, "retry");
-    const busy = await boundWorkspace(t, "busy");
-    const gone = await boundWorkspace(t, "gone");
-    const admin = await user(t, ADMIN);
-    await withSession(t, admin).mutation(api.functions.nodesMigration.setPaused, { paused: true });
-    await seedTreeRows(t, retry, [{ path: "a.md", etag: "e1" }]);
-    await t.run(async (ctx) => {
-      const creator = (await ctx.db.get(gone))!.createdBy;
-      await ctx.db.insert("archivedAccounts", { userId: creator, archivedBy: admin, archivedAt: Date.now() });
-      for (const workspaceId of [busy, retry]) {
-        await ctx.db.insert("smallDataState", {
-          workspaceId, importedAt: 1, iconsVersion: 2, iconsExported: 1, forwardingVersion: 1, forwardingExported: 1,
-          syncAt: workspaceId === busy ? Date.now() : 1,
-        });
-      }
-    });
-    await t.mutation(internal.functions.nodesMigration.keepCurrent, {});
-    await t.mutation(internal.functions.nodesMigration.keepCurrent, {});
-    const jobs = await t.run(async (ctx) => (await ctx.db.system.query("_scheduled_functions").collect())
-      .map(job => job.args[0] as { workspaceId?: string; operation?: { kind?: string } })
-      .filter(args => args?.operation?.kind === "nodesSmallData" || args?.operation?.kind === "nodesFactFill"));
-    expect(jobs).toMatchObject([{ workspaceId: retry, operation: { kind: "nodesSmallData" } }]);
-  });
-});

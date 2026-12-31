@@ -15,7 +15,7 @@
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
-import { query, type QueryCtx } from "../_generated/server";
+import { query, type MutationCtx, type QueryCtx } from "../_generated/server";
 import { internalMutation, mutation } from "./lib/rowWatch/mutations";
 import { requireAdmin } from "./lib/admin";
 import { toConvexError } from "./lib/adminFns/errors";
@@ -23,7 +23,7 @@ import { workspaceArchived } from "./lib/archivedWorkspaces";
 import { FACT_LEASE_MS, factStateRow, factsDue } from "./lib/nodes/facts";
 import { treeServesNow } from "./lib/nodes/listing";
 import { migrationPaused } from "./lib/nodes/pause";
-import { planSmallDataSync } from "./lib/smallData/state";
+import { requestSmallDataSync } from "./lib/smallData/state";
 import { startIfDue } from "./pinnedAccounts";
 
 /**
@@ -171,25 +171,33 @@ export const keepCurrent = internalMutation({
   args: {},
   returns: v.null(),
   handler: async (ctx) => {
-    const paused = await migrationPaused(ctx.db);
-    if (!paused) await startIfDue(ctx);
-    const now = Date.now();
-    // The binding walk proves storage exists in this mutation. Only inspect
-    // accounts for actual work. A settled object has no facts left here.
-    for (const workspaceId of (await boundWorkspaces(ctx)).ids) {
-      const sync = await planSmallDataSync(ctx, workspaceId, now);
-      const fill = !paused && await factsDue(ctx.db, workspaceId, now) && await treeServesNow(ctx.db, workspaceId);
-      if (!sync && !fill) continue;
-      if (await workspaceArchived(ctx.db, workspaceId)) continue;
-      if (sync) await sync();
-      if (fill) {
-        await ctx.scheduler.runAfter(0, internal.functions.files.runFileOperation, {
-          workspaceId,
-          scope: "private",
-          operation: { kind: "nodesFactFill" },
-        });
-      }
-    }
+    // Each workspace's icons, emoji and forwarding: imported once, and their files written where owed.
+    // Both passes share this mutation's snapshot. Scan storage bindings and archived accounts only once.
+    const ids = await liveBoundWorkspaces(ctx);
+    for (const workspaceId of ids) await requestSmallDataSync(ctx, workspaceId);
+    if (await migrationPaused(ctx.db)) return null;
+    // The pinned workspace's one-off move to "team means members", started here after a deploy (`pinnedAccounts.ts`).
+    await startIfDue(ctx);
+    await startDueFactFills(ctx, ids);
     return null;
   },
 });
+
+/**
+ * Start the facts fill (`lib/nodes/facts.ts`) wherever a served tree's links
+ * and front matter are behind it and no pass holds them: a backstop for the
+ * fills each change schedules, and the first fill of every tree
+ * served before the facts existed.
+ */
+async function startDueFactFills(ctx: MutationCtx, ids: Id<"workspaces">[]): Promise<void> {
+  const now = Date.now();
+  for (const workspaceId of ids) {
+    if (!(await treeServesNow(ctx.db, workspaceId))) continue;
+    if (!(await factsDue(ctx.db, workspaceId, now))) continue;
+    await ctx.scheduler.runAfter(0, internal.functions.files.runFileOperation, {
+      workspaceId,
+      scope: "private",
+      operation: { kind: "nodesFactFill" },
+    });
+  }
+}

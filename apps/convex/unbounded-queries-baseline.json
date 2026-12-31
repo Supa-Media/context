@@ -142,6 +142,7 @@
     "empty the trash",
     "finish erasing deleted workspaces",
     "fold past usage counter shards",
+    "grant founding Premium",
     "keep the Convex copy of each file tree current",
     "lay out starting folders that never landed",
     "move workspaces onto their objects",
@@ -178,6 +179,8 @@
     "sweep sign-in devices not seen for 90 days",
     "sweep spent image upload tickets",
     "sweep text setups nobody finished",
+    "sweep tool failures past their retention",
+    "sweep usage person-days past their retention",
     "tidy Archive"
   ]
 }

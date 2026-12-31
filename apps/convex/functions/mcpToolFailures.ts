@@ -1,4 +1,3 @@
-import type { MutationCtx } from "../_generated/server";
 /**
  * WHY CONTEXT'S TOOL CALLS FAIL: one anonymous row per failed call to one of
  * Context's own MCP tools, for the admin console's "Why tools fail" and the
@@ -104,15 +103,13 @@ export const recordToolFailures = internalMutation({
 export const purgeOldToolFailures = internalMutation({
   args: {},
   returns: v.null(),
-  handler: async (ctx) => await pruneFailures(ctx, Date.now()),
+  handler: async (ctx) => {
+    const before = Date.now() - TOOL_FAILURE_RETENTION_MS;
+    const old = await ctx.db
+      .query("mcpToolFailures")
+      .withIndex("by_at", (q) => q.lt("at", before))
+      .take(500);
+    for (const row of old) await ctx.db.delete(row._id);
+    return null;
+  },
 });
-
-export async function pruneFailures(ctx: MutationCtx, now: number) {
-  const before = now - TOOL_FAILURE_RETENTION_MS;
-  const old = await ctx.db
-    .query("mcpToolFailures")
-    .withIndex("by_at", (q) => q.lt("at", before))
-    .take(500);
-  for (const row of old) await ctx.db.delete(row._id);
-  return null;
-}
