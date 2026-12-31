@@ -180,6 +180,7 @@ test/dependencyReplay.test.mjs
 test/routingMetrics.test.mjs
 test/routingReplay.test.mjs
 test/appFolders.test.mjs
+test/appHandovers.test.mjs
 test/declaredSheets.test.mjs
 test/sheetIndex.test.mjs
 test/sheetsFlagged.test.mjs

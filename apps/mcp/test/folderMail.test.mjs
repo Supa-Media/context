@@ -24,6 +24,16 @@ test("a project's mail is its folder's, answered by the first bot its owner line
   assert.equal(botOfArea(props({ owner: "@ana" }), bots), "helper", "an area keeps its own rule");
 });
 
+test("a person, a role and Tex are never the bot that hears it, card or not", () => {
+  const everybody = { cardOfMail: () => ({}), mailOf: (name) => name.toLowerCase() };
+  const heard = (owner) => folderMail([projectFolderMail]).holder({ id: "FAKE-7", owner }, everybody);
+  assert.equal(heard("role:pos-1; Tex; Ledger"), "Ledger");
+  assert.equal(heard("role: pos-1"), null);
+  assert.equal(heard("tex"), null);
+  assert.equal(heard(["Ledger", "Notetaker"]), "Ledger");
+  assert.equal(heard(undefined), null);
+});
+
 test("a second app's folder answers beside Projects', and no folder does with no app", () => {
   const both = folderMail([projectFolderMail, meetings]);
   assert.deepEqual(["projects/launch/mail.md", "meetings/monday/thread.md", "notes/mail.md"].map(both.folderOf), ["projects/launch", "meetings/monday", null]);

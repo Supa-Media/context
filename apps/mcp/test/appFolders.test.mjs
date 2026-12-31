@@ -103,7 +103,10 @@ const WIRING = {
 };
 
 test("every file in Projects' gateway folder says why it is there", () => {
-  assert.deepEqual(files.filter((name) => name.startsWith("projects/")).map((name) => name.slice("projects/".length)).sort(), Object.keys(WIRING).sort());
+  const FOLDER = new URL("projects/", SRC);
+  const there = readdirSync(FOLDER, { recursive: true, withFileTypes: true }).filter((each) => each.isFile())
+    .map((each) => `${each.parentPath}/${each.name}`.replaceAll("\\", "/").split("/src/projects/")[1].replace(/^\/+/, ""));
+  assert.deepEqual(there.sort(), Object.keys(WIRING).sort());
 });
 
 // The workspace object holds nothing about projects: what Projects does inside it is `packages/projects/object/`.
