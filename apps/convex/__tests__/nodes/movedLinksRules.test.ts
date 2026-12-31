@@ -453,6 +453,34 @@ describe("the save of a note's rewritten names", () => {
     expect(calls.saved).toEqual([]);
   });
 
+  test("a bare name in a note decrypted after moving while sealed is judged by rule history at its move", async () => {
+    const moved = [row(1, "p/x.md", "p/y.md", "team", 5), row(2, "a/foo.md", "b/bar.md", "team", 6)];
+    const ruleVis = [
+      { kind: "folder", path: "a", rv: 5, vis: "private", active: 1 },
+      { kind: "folder", path: "a", rv: 6, vis: "team", active: 1 },
+    ];
+    const unsealed = note("p/y.md", "[[foo]]", { record: { saved: 3, flag: 0, links: [["i./other.md", { mark: true }]] } });
+    const { links, calls } = object([unsealed], { rows: moved, rulesVersion: 6, ruleVis });
+    const pairs = pairsNow([{ from: "a/foo.md", to: "b/bar.md" }], []);
+    pairs.follow({ moved, base: 0, tip: 2 });
+    const save = saveNames(links, pairs, undefined, privacy);
+    expect(await save("p/y.md", realRewrite("a/foo.md", "b/bar.md", ["p/y.md", "b/bar.md"]), { names: indexByName(["p/y.md", "b/bar.md"], []) })).toBe(0);
+    expect(calls.saved).toEqual([]);
+  });
+
+  test("a works_in entry moved while private is not rewritten after the area folder opens", async () => {
+    const moved = [row(1, "a/finance", "a/secret", "private", 5)];
+    const notePath = "a/bot/about.md";
+    const held = note(notePath, "---\nworks_in:\n  - a/finance\n---\n");
+    const { links, calls } = object([held], { rows: moved });
+    const pairs = pairsNow([{ from: "a/finance/about.md", to: "a/secret/about.md" }], []);
+    pairs.follow({ moved, base: 0, tip: 1 });
+    const save = saveNames(links, pairs, undefined, privacy);
+    const rewrite = (text: string) => ({ text: text.replace("a/finance", "a/secret"), changed: 1 });
+    expect(await save(notePath, rewrite, { renames: new Map([["a/finance/about.md", "a/secret/about.md"]]) })).toBe(0);
+    expect(calls.saved).toEqual([]);
+  });
+
   test("rule history at the linking note's move is judged even after the record is saved at the log tip", async () => {
     const moved = [row(1, "p/x.md", "p/y.md", "team", 5), row(2, "a/foo.md", "b/bar.md", "team", 6)];
     const ruleVis = [

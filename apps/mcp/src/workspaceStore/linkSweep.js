@@ -150,7 +150,7 @@ export function linkSweep(sql, { objects, numbers, current, busy, now = Date.now
     sql.exec("INSERT OR IGNORE INTO ws_move_old (seq, src, dst, lost, at, vis, rv, vis_map) SELECT seq, src, dst, 1, at, NULL, NULL, NULL FROM ws_move_lost"); // full-scan-ok: whole lost list, once when the log empties
     sql.exec("DELETE FROM ws_move_log");
     sql.exec("DELETE FROM ws_move_lost");
-    sql.exec("DELETE FROM ws_move_dirty");
+    // Pending dirty rows stay pending: their seq now lives in ws_move_old, and refreshDirtyVis settles them there.
     // Bound the emptied history: older than the log's own week, or past twice its row cap. Once a row is let go,
     // a move missing from the history is unknown, and the repair falls back to the queue time against the start.
     const hi = Number(all(sql.exec("SELECT MAX(seq) AS hi FROM ws_move_old"))[0]?.hi ?? 0);

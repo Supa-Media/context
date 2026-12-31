@@ -647,3 +647,46 @@ test("a names page returns only rows on the note's lineage, and marks a cut", as
   assert.equal(cut.rowsCut, true);
   assert.equal(cut.rows.length, 500);
 });
+
+test("a note moved while plaintext to another folder and sealed before repair keeps its relative link on the old folder", async () => {
+  for (const between of ["nothing", "a repair"]) {
+    const w = await world({
+      "projects/a/n.md": "[in](./k.md)\n",
+      "projects/a/k.md": "K\n",
+      "projects/c/k.md": "not the one\n",
+      "projects/c/keep.md": "C\n",
+      "projects/d/keep.md": "D\n",
+    });
+    const k = w.idAt("projects/a/k.md");
+    const sealed = "---\ncontext_encryption: v1\n---\n\n```context-encrypted\n\"opaque-ciphertext\"\n```\n";
+    const saveText = async (path, text) => await w.raw.objects.put(w.keyOf(w.idAt(path)), text);
+    await w.move("projects/a/n.md", "projects/c/n.md");
+    await saveText("projects/c/n.md", sealed);
+    if (between === "a repair") await w.repair();
+    await saveText("projects/c/n.md", "[in](./k.md)\n");
+    assert.deepEqual(w.opens("projects/c/n.md"), [k], `${between}: decryption follows the move it made while plaintext`);
+    await w.repair();
+    assert.deepEqual(w.opens("projects/c/n.md"), [k], `${between}: and stays on the old folder's note`);
+  }
+});
+
+test("a pending dirty row still narrows after the log is emptied into history", async () => {
+  const w = await world({ "projects/a/n.md": "[t](/inbox/t.md)\n", "inbox/t.md": "T\n", "vault/keep.md": "K\n" }, { rules: { vault: "team" } });
+  const sql = w.raw.sql;
+  await w.push([["inbox/t.md", "vault/t.md"]], { op: "ws.rows.put", rulesVersion: 6 });
+  // Empty the log alone (as a sweep/repair can before the companion rules push arrives): the row moves to history.
+  await w.client.links.expire();
+  for (let n = 0; n < 40 && w.stats().rows > 0; n += 1) {
+    const wake = w.raw.moveLinks.wake();
+    if (wake === null) break;
+    await new Promise((resolve) => setTimeout(resolve, Math.max(0, wake - Date.now())));
+    w.raw.moveLinks.run();
+  }
+  assert.equal(w.stats().rows, 0, "the log emptied");
+  const oldRow = () => sql.exec("SELECT vis, rv FROM ws_move_old WHERE src = 'inbox/t.md' AND dst = 'vault/t.md'").toArray()[0];
+  assert.deepEqual([oldRow().vis, Number(oldRow().rv)], ["team", 5]);
+  assert.equal(Number(sql.exec("SELECT COUNT(*) AS n FROM ws_move_dirty").toArray()[0].n), 1, "the dirty mark survives the empty");
+  await w.setRules({ projects: "team", inbox: "team", archive: "team", vault: "private" }, 6);
+  assert.deepEqual([oldRow().vis, Number(oldRow().rv)], ["private", 6], "the companion narrows the emptied-history row");
+  assert.equal(Number(sql.exec("SELECT COUNT(*) AS n FROM ws_move_dirty").toArray()[0].n), 0);
+});

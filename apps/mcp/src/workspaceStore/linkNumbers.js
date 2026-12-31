@@ -11,7 +11,7 @@
  * a thousand links reads the lines that changed (`recordAfterEdit`) and writes the link that did. A link left alone stays so until its text leaves the note.
  */
 
-import { linkCounts, linkState, meaningOf, moveReplay, readerReaches, readFrom, recordOf, settleNote } from "../moves/linkReplay.js";
+import { UNSURE, linkCounts, linkState, meaningOf, moveReplay, readerReaches, readFrom, recordOf, settleNote } from "../moves/linkReplay.js";
 import { codeRanges } from "../links.js";
 import { isEncryptedNote } from "../encryption/format.js";
 import { bumpState, flagNote, rowsPast, ruleVisAt, stateOf } from "./moveLog.js";
@@ -293,6 +293,10 @@ export function linkNumbers(sql, { coming = () => false, store = null } = {}) {
     const moved = old !== null && sealedOld && movedSince(sql, key, held.saved);
     const marked = [...held.links.values()].some((state) => state.mark === true || typeof state.pin === "string");
     const unsealed = sealedOld && !sealedNew && (moved || held.flag > 0 || marked);
+    // Encrypting a note whose own move is still waiting (it moved while plaintext before any repair): remember where
+    // each path link pointed from the place it was written, as a pin at that target, so decryption still follows the
+    // move after the sealed save advances `saved` past it.
+    const pendingSeal = old !== null && !sealedOld && sealedNew && movedSince(sql, key, held.saved);
     let record;
     let replacement = null;
     if (sealedNew) {
@@ -300,7 +304,25 @@ export function linkNumbers(sql, { coming = () => false, store = null } = {}) {
       // there, so keep the note's links left alone for a later decryption even as this save advances `saved` past it.
       // Leave-alone marks and pins already kept stay too.
       const keep = new Map([...held.links].filter(([, state]) => state.mark === true || typeof state.pin === "string"));
-      record = { saved: tip, flag: moved ? 2 : held.flag, links: moved ? new Map() : keep };
+      let links = moved ? new Map() : keep;
+      let flag = moved ? 2 : held.flag;
+      if (pendingSeal) {
+        const place = placeOf(sql, key);
+        const then = place === null ? null : replayNow().back(place, held.saved);
+        if (place === null || then === null || then === UNSURE) {
+          // Where the note stood when its links were numbered cannot be told: fail closed like a sealed move.
+          links = new Map();
+          flag = 2;
+        } else {
+          links = new Map(keep);
+          for (const linkKey of linkCounts(decode(old.whole())).keys()) {
+            if (links.has(linkKey)) continue;
+            const target = readFrom(linkKey, then);
+            if (typeof target === "string") links.set(linkKey, { since: held.saved, pin: target });
+          }
+        }
+      }
+      record = { saved: tip, flag, links };
     } else if (unsealed) {
       const text = after();
       const base = recordAfterUnseal(text, tip, held, moved);

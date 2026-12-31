@@ -554,7 +554,12 @@ export function refreshDirtyVis(sql) {
     // version (old control plane) or whose companion was skipped narrows only, and advances rv only for the version
     // that actually narrowed it. Nothing here ever widens vis/visMap.
     const companion = expected !== null && version === expected;
-    const row = all(sql.exec("SELECT seq, dst, vis, rv, vis_map FROM ws_move_log WHERE seq = ?", Number(dirty.seq)))[0];
+    let table = "ws_move_log";
+    let row = all(sql.exec("SELECT seq, dst, vis, rv, vis_map FROM ws_move_log WHERE seq = ?", Number(dirty.seq)))[0];
+    if (row === undefined) {
+      table = "ws_move_old";
+      row = all(sql.exec("SELECT seq, dst, vis, rv, vis_map FROM ws_move_old WHERE seq = ?", Number(dirty.seq)))[0];
+    }
     sql.exec("DELETE FROM ws_move_dirty WHERE seq = ?", Number(dirty.seq));
     if (row === undefined) continue;
     const next = destinationInfo(sql, row.dst, held);
@@ -583,7 +588,7 @@ export function refreshDirtyVis(sql) {
     }
     if (companion) rv = next.rv;
     else if (narrowed && next.rv !== null) rv = next.rv;
-    sql.exec("UPDATE ws_move_log SET vis = ?, rv = ?, vis_map = ? WHERE seq = ?", vis, rv, map === null ? null : JSON.stringify(map), Number(row.seq));
+    sql.exec(`UPDATE ${table} SET vis = ?, rv = ?, vis_map = ? WHERE seq = ?`, vis, rv, map === null ? null : JSON.stringify(map), Number(row.seq));
   }
 }
 /** `watchPush` in a storage transaction of its own. */
