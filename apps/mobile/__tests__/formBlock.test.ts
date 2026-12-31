@@ -550,7 +550,7 @@ describe("submitting", () => {
     form.button.click();
     await settle();
 
-    // Ours, never the runtime's words (`features/console/files/browser/errorWords.ts`).
+    // Ours, never the runtime's words (`packages/shared/src/errorWords.ts`).
     expect(form.status.textContent).toBe("That didn’t send.");
     expect(form.button.disabled).toBe(false);
   });

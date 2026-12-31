@@ -287,7 +287,7 @@ export function normalizeTranscription(value) {
  * A meeting's name, as every client must store it.
  *
  * Exported because the phone folds its own events until this package exports
- * `applyEvent` (`apps/mobile/features/meetings/session.ts` says so at length),
+ * `applyEvent` (`saving/projection.ts` says so at length),
  * and its `title` case has to agree with this one — a second copy of "what is
  * a title" is how the phone came to store a raw string while this stored a
  * normalized one.
