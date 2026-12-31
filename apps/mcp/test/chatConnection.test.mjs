@@ -3,13 +3,15 @@
 // tokens stand side by side; and nothing is kept that a chat may not hold.
 //
 // Sabotage, each confirmed to fail here: the person's own `reach` read for a chat; the row keyed by its grant; `paused`
-// not asked; the sixteen minutes, the home first, the setup row, the names elsewhere or the readers not checked.
+// not asked; the sixteen minutes, the one home, the names elsewhere or the readers not checked; a chat put again not taking.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { chatSessionFor, checkChatConnection } from "../src/workspaceStore/chatConnection.js";
 import { personRows, sessionFor } from "../src/workspaceStore/personRows.js";
 import { sessionForContext, sessionFromPayload } from "../src/session.js";
+import { keptSession } from "../src/http/texDoorSessions.js";
+import { personAccessTopics } from "../src/workspaceStore/personTopics.js";
 import { normalizeSession } from "../src/sessionPayload.js";
 import { durableSqlite } from "./durableSqlite.mjs";
 
@@ -18,6 +20,7 @@ const KEY = "c".repeat(64);
 const HOME = { workspaceId: "ws_pin", slug: "pin", role: "editor", kind: "shared", grantedNames: ["reads-as-chat", `#${HOME_NOTE}`, `#${HOME_NOTE}!edit`], chatHome: "tex/groups/blue-harbour", homeOnly: true };
 const TEAM = { workspaceId: "ws_team", slug: "team", role: "member", kind: "shared", people: [{ userId: "u_ada", role: "editor", tier: "team", grantedNames: ["crew"] }, { userId: "u_bo", role: "member", tier: "team", grantedNames: [] }], roomRoles: [{ person: "Ada", role: "editor" }, { person: "Bo", role: "member" }], askerRole: "editor" };
 const GUESTS = { workspaceId: "ws_guests", slug: "guests", role: "member", kind: "shared", readers: ["u_ada", "u_bo"] };
+const SETUP = { ...HOME, homeOnly: undefined, setupOnly: true };
 const OWN = { workspaceId: "ws_ada", slug: "ada", role: "member", kind: "personal", askerOwn: true };
 
 const row = (seed, { chat = {}, ...more } = {}) => ({
@@ -85,6 +88,32 @@ test("texting paused, or the turn ended, ends it at once; a full copy of the per
   assert.equal(JSON.stringify(other.list("connections")).includes("blue-harbour"), false, "a list says nothing of the chat");
 });
 
+test("a chat put again under the same token is read anew, and one put ended reads nothing", () => {
+  const people = ada();
+  people.put("connections", [row("a")]);
+  people.put("connections", [row("a", { at: 2, chat: { workspaces: [HOME] } })]);
+  assert.deepEqual(sessionFor(people, "a".repeat(64)).workspaces, [HOME]);
+  people.put("connections", [row("a", { at: 3, status: "revoked" })]);
+  assert.equal(sessionFor(people, "a".repeat(64)), null);
+  people.put("connections", [row("a", { at: 2 })]);
+  assert.equal(sessionFor(people, "a".repeat(64)), null, "an older word");
+});
+
+test("a chat that works on one workspace keeps it, with its setup row", () => {
+  const people = ada();
+  people.put("connections", [row("a", { workspaceId: "ws_guests", chat: { workspaces: [GUESTS, SETUP] } })]);
+  const session = normalizeSession(sessionFor(people, "a".repeat(64)));
+  assert.deepEqual([session.defaultWorkspaceId, session.workspaces.length, session.setupReach.chatHome], ["ws_guests", 1, HOME.chatHome]);
+});
+
+test("the app's list of connections, and Tex, are told nothing of who a chat reads for", async () => {
+  const people = ada();
+  people.put("connections", [row("a")]);
+  assert.deepEqual(personAccessTopics({ person: people }).topics.connections.rows(), []);
+  assert.notEqual(keptSession(sessionFor(people, "a".repeat(64))), null);
+  assert.notEqual(keptSession(chatSessionFor(checkChatConnection(row("b", { chat: { workspaces: [HOME, GUESTS] } })), "u_ada")), null, "the door keeps it");
+});
+
 test("what a chat may not hold is refused", () => {
   const refused = {
     "another client's": row("a", { clientId: "context_texts" }),
@@ -93,11 +122,11 @@ test("what a chat may not hold is refused", () => {
     "private notes": row("a", { scopes: ["context:read", "context:private"] }),
     "no chat": { ...row("a"), chat: undefined },
     "no key": row("a", { chat: { key: "blue" } }),
-    "no home": row("a", { chat: { workspaces: [TEAM] } }),
-    "home not first": row("a", { chat: { workspaces: [TEAM, HOME] } }),
-    "home elsewhere": row("a", { workspaceId: "ws_team" }),
-    "setup row": row("a", { chat: { workspaces: [HOME, { ...HOME, workspaceId: "ws_x", homeOnly: undefined, setupOnly: true }] } }),
+    "made at a workspace it doesn't reach": row("a", { chat: { workspaces: [TEAM] } }),
+    "a home with no folder": row("a", { chat: { workspaces: [{ ...HOME, chatHome: undefined }] } }),
+    "a home and a setup": row("a", { chat: { workspaces: [HOME, { ...SETUP, workspaceId: "ws_x" }] } }),
     "home twice": row("a", { chat: { workspaces: [HOME, HOME] } }),
+    "two homes": row("a", { chat: { workspaces: [HOME, { ...HOME, workspaceId: "ws_x" }] } }),
     "names elsewhere": row("a", { chat: { workspaces: [HOME, { ...TEAM, grantedNames: ["crew"] }] } }),
     "a personal workspace as its owner": row("a", { chat: { workspaces: [HOME, { ...OWN, role: "owner" }] } }),
     "somebody's personal workspace": row("a", { chat: { workspaces: [HOME, { ...OWN, askerOwn: undefined }] } }),

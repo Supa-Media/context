@@ -93,13 +93,15 @@ needs no second list of workspaces. The person's own `reach` is never read for i
 
 - One row a token, gone after its fifteen minutes. A job's report mints while the
   turn that asked still runs, and neither changes what the other reads.
-- What a chat reaches is fixed for those minutes; who is still a member is not. Each
-  workspace answers for the row's `people`, or its `readers` where a guest is in the
-  chat, as it is opened, and closes when one left or lost the role the row was given.
-- Fixed for those minutes and no longer asked on every call: a guest's invitation by
-  number taken back, and the chat muted. Texting paused by the person the turn acts
-  as ends it at once.
-- The object holds a row to a chat's shape: read and write at most, its home first, no
+- Who is still a member is asked at every open. Each workspace answers for the row's
+  `people`, or its `readers` where a guest is in the chat, and closes when one left or
+  is below the role the row was given.
+- What only the control plane knows (who is in the chat, that it is muted, that
+  somebody in it paused texting) is put again by it as it changes, under the same key:
+  the turn then reads less, or ends. Texting paused by the person the turn acts as
+  also ends it here at once. A guest's invitation by number taken back is not asked
+  again within those minutes.
+- The object holds a row to a chat's shape: read and write at most, one home, no
   names outside it, never a personal workspace as its owner.
 
 The gateway half ships first; the control plane starts minting these after it is live.

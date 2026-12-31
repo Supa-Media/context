@@ -5,8 +5,9 @@
  * home in the pinned workspace and each workspace it reaches, with the people it is judged by. The person's own `reach`
  * is never read for it.
  *
- * What it reaches is fixed for the token's fifteen minutes. Who is still a member is not: each workspace answers for the
- * row's `people` or `readers` as it is opened (`store/heldNames.js`), and somebody who left closes it.
+ * What it reaches is as the control plane last put it, for the token's fifteen minutes at most: a chat somebody joined or
+ * left, or that was muted, is put again under the same key, read anew or ended. Who is still a member is asked at every
+ * open: each workspace answers for the row's `people` or `readers` (`store/heldNames.js`), and somebody who left closes it.
  *
  * One row a token, not one a grant: a job's report mints while the turn that asked still runs, and neither may cut the
  * other off or change what it reads.
@@ -51,8 +52,9 @@ export function chatSessionFor(connection, actorUserId, flags = []) {
 
 /**
  * A chat connection as it is kept, or refused. Read once by the rules every session is (`normalizeSession`), so what
- * this object keeps is what a request would be served with, and then held to a chat's own shape: its home first, and
- * beyond it only shared workspaces and the asker's own, never one held as its owner by a personal row.
+ * this object keeps is what a request would be served with, and then held to a chat's own shape: it holds
+ * names only in its home, or in the setup row of a chat that works on one workspace, and beyond those reaches only shared
+ * workspaces and the asker's own.
  */
 export function checkChatConnection(row, now = Date.now()) {
   const checked = checkConnectionRow(row);
@@ -79,13 +81,15 @@ export function checkChatConnection(row, now = Date.now()) {
     refuse("not a chat's session");
   }
   if (session.texChatId === undefined || (taggerId !== undefined && session.texTaggerId === undefined)) refuse("a chat's connection names its chat");
-  const [home, ...others] = session.workspaces;
-  if (home.homeOnly !== true || home.chatHome === undefined || home.workspaceId !== checked.workspaceId) refuse("a chat's connection starts at its home");
-  for (const other of others) {
-    if (other.workspaceId === home.workspaceId || other.homeOnly === true || other.chatHome !== undefined || other.grantedNames.length > 0) refuse("a chat reads its home once, and holds no names elsewhere");
+  if (!session.workspaces.some((entry) => entry.workspaceId === checked.workspaceId)) refuse("a chat's connection reaches the workspace it was made at");
+  if (new Set(workspaces.map((entry) => entry.workspaceId)).size !== workspaces.length) refuse("a chat reaches a workspace once");
+  const homes = session.workspaces.filter((entry) => entry.homeOnly === true);
+  if (homes.length + workspaces.length - session.workspaces.length > 1) refuse("a chat has one home");
+  if (homes.some((home) => home.chatHome === undefined)) refuse("a chat's home names its folder");
+  for (const other of session.workspaces) {
+    if (other.homeOnly === true) continue;
+    if (other.chatHome !== undefined || other.grantedNames.length > 0) refuse("a chat holds no names outside its home");
     if (other.askerOwn !== true && (other.kind !== "shared" || (other.people === undefined && other.readers === undefined))) refuse("a workspace a chat reads says who it is read for");
   }
-  // Nothing left out quietly: a setup row would be read by other rules (`sessionPayload.js`).
-  if (session.workspaces.length !== workspaces.length) refuse("a chat's connection carries no setup");
   return { ...checked, chat };
 }

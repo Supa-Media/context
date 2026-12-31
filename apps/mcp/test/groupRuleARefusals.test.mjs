@@ -200,4 +200,7 @@ test("Tex is told roles, never each person's names", async () => {
   assert.deepEqual(row.roomRoles, roomRoles);
   assert.equal(row.askerRole, "owner");
   assert.equal(answer.structuredContent.session.room, undefined);
+  const guests = sessionFromPayload(payload(undefined, { extra: { readers: ["u-ana", "u-cal"] } }), null, TOKEN);
+  assert.deepEqual(guests.workspaces[0].readers, ["u-ana", "u-cal"]);
+  assert.equal((await texSessionAction({}, guests, {})).structuredContent.session.workspaces[0].readers, undefined);
 });

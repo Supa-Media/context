@@ -341,6 +341,7 @@ test("a chat with a guest opens a workspace only while everybody it is read for 
   const opened = async (readers, role, change) => {
     const { store } = object();
     if (change === "left") store.members.remove("members", ["ben"], 9);
+    if (change === "stepped down") store.members.put("members", [{ userId: "olu", personalWorkspaceId: "pOlu", role: "editor", groups: [], at: 9 }]);
     if (change === "demoted") store.members.put("members", [{ userId: "ben", personalWorkspaceId: "pBen", role: "member", groups: [], at: 9 }]);
     return (await opens(store, chatWithGuest(readers, role), "notes/plan.md", PLAN)) !== null;
   };
@@ -349,6 +350,8 @@ test("a chat with a guest opens a workspace only while everybody it is read for 
   assert.equal(await opened(["ada", "zoe"]), false);
   assert.equal(await opened(["ben", "olu"], "editor"), true);
   assert.equal(await opened(["ben", "olu"], "editor", "demoted"), false);
+  assert.equal(await opened(["olu"], "owner"), true);
+  assert.equal(await opened(["olu"], "owner", "stepped down"), false, "an owner no more");
   for (const readers of [[], "ada", [1]]) assert.throws(() => chatWithGuest(readers));
 });
 

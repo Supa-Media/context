@@ -73,9 +73,10 @@ export function roomAsked(session) {
 }
 
 /** Whether everybody a row is read for is a member still, and none of them now below the role the row was given. */
+const RANK = { member: 0, editor: 1, owner: 2 };
 function readersStand(row, answer) {
   if (!Array.isArray(answer) || answer.length !== row.readers.length) return false;
-  return row.readers.every((userId, at) => answer[at]?.userId === userId && typeof answer[at].role === "string" && (row.role === "member" || answer[at].role !== "member"));
+  return row.readers.every((userId, at) => answer[at]?.userId === userId && RANK[answer[at].role] >= RANK[row.role]);
 }
 
 /**
