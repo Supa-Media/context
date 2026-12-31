@@ -162,6 +162,19 @@ describe("saying which accounts are short", () => {
 });
 
 describe("targeted layout recovery and its daily backstop", () => {
+  test("verification before a layout choice or with a custom layout queues no repair", async () => {
+    const t = setupTest();
+    const undecided = await newAccount(t, "undecided");
+    await t.run(ctx => ctx.db.patch(undecided, { structureTemplate: undefined }));
+    for (const workspaceId of [undecided, await newAccount(t, "custom", "custom")]) {
+      await t.mutation(internal.functions.storage.recordVerification, {
+        workspaceId, ok: true, scaffoldReason: "empty",
+      });
+    }
+    const scheduled = await t.run(ctx => ctx.db.system.query("_scheduled_functions").collect());
+    expect(scheduled.filter(job => job.name.includes("relayMissingLayouts"))).toEqual([]);
+  });
+
   test("a verification wakes only its workspace and rechecks it before laying out folders", async () => {
     const t = setupTest();
     const workspaceId = await newAccount(t, "target");

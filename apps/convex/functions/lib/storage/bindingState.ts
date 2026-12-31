@@ -172,9 +172,14 @@ export async function recordVerificationHandler(
   if (args.ok && (reason === "empty" || reason === "existing-context") &&
       (binding.status !== "connected" || binding.scaffoldReason !== reason ||
         binding.lastVerifiedAt === undefined)) {
-    await ctx.scheduler.runAfter(60 * 60_000, internal.functions.layoutHeal.relayMissingLayouts, {
-      workspaceId: args.workspaceId,
-    });
+    // Initial storage verification can precede the person's layout choice.
+    // Only the standard personal layout is eligible for this repair.
+    const workspace = await ctx.db.get(args.workspaceId);
+    if (workspace?.kind === "personal" && workspace.structureTemplate === "para") {
+      await ctx.scheduler.runAfter(60 * 60_000, internal.functions.layoutHeal.relayMissingLayouts, {
+        workspaceId: args.workspaceId,
+      });
+    }
   }
 
   // A managed bucket is not delivered when its row is written; it is
