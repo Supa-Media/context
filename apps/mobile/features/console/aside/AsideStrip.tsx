@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { AccessoryGlyph, type AccessoryGlyphName } from "../files/AccessoryGlyph";
 import { Dot } from "../../design/components/Dot";
@@ -14,6 +14,7 @@ import { useOrgRoute } from "../orgPage/OrgRouteContext";
 import { useNewMail } from "../mailPage/useNewMail";
 import { NextUpCard, useNextUpCard } from "../../meetings/components/NextUpCard";
 import type { CalendarEvent } from "../../meetings/protocol";
+import { useRebuiltViews } from "../../meetings/rebuiltViews";
 
 /**
  * The rail's drawing for each tab that has one; Tex draws its own figure
@@ -85,7 +86,10 @@ export function AsideStrip({
   const mailRoute = useMailRoute();
   const orgRoute = useOrgRoute();
   const nextUp = useNextUpCard();
-  const cardUp = onJoin !== null && nextUp !== null && !(open && showing === "meetings");
+  const rebuilt = useRebuiltViews();
+  const [rebuiltUp, setRebuiltUp] = useState(false);
+  const cardHidden = open && showing === "meetings";
+  const cardUp = onJoin !== null && (rebuilt !== null ? rebuiltUp : nextUp !== null && !cardHidden);
   // The full-page apps above the rule, each only where the console provides it.
   const pageButtons: Record<RailPageApp, ReactNode> = {
     search:
@@ -208,7 +212,8 @@ export function AsideStrip({
           return tab.key === "meetings" ? (
             <View key={tab.key} style={styles.anchor}>
               {button}
-              {cardUp && nextUp !== null && onJoin !== null ? <NextUpCard meeting={nextUp} onJoin={onJoin} /> : null}
+              {rebuilt !== null && onJoin !== null ? <rebuilt.NextUp hidden={cardHidden} onJoin={onJoin} onUp={setRebuiltUp} /> : null}
+              {rebuilt === null && cardUp && nextUp !== null && onJoin !== null ? <NextUpCard meeting={nextUp} onJoin={onJoin} /> : null}
             </View>
           ) : (
             button
