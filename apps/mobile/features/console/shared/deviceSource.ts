@@ -170,8 +170,9 @@ export async function approveHost(endpoint: string, workspaceId: string, approva
   const timer = setTimeout(() => controller.abort(), 15000);
   try {
     const reply = await deviceRequest(url, workspaceId, "approve", access, { approval }, controller.signal, globalThis.fetch);
-    if (reply.status === 409) throw new Error("already_hosted");
-    if (reply.status === 403) throw new Error("owner_required");
+    if (reply.status === 409 || reply.status === 403) {
+      throw Object.assign(new Error("Hosting unavailable"), { hostingStatus: reply.status });
+    }
     if (!reply.ok || (await reply.json()).workspaceId !== workspaceId) throw new Error("Hosting unavailable");
   } finally {
     clearTimeout(timer);

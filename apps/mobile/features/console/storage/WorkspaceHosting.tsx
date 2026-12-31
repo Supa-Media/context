@@ -71,9 +71,9 @@ function ExistingChoice({ workspaceId, cloud, message }: {
     try {
       await host(workspaceId);
     } catch (error) {
-      const reason = error instanceof Error ? error.message : "";
-      fail(reason === "already_hosted" ? "Only an empty workspace without a cloud plan or existing storage can move here." :
-        reason === "owner_required" ? "The primary owner must set up this Mac." :
+      const status = error instanceof Error && "hostingStatus" in error && error.hostingStatus;
+      fail(status === 409 ? "Only an empty workspace without a cloud plan or existing storage can move here." :
+        status === 403 ? "The primary owner must set up this Mac." :
         "Couldn’t start Local Server. Check your connection and sign in to the same account on this Mac.");
     } finally {
       running.current = false;
