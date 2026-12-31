@@ -53,7 +53,8 @@ function memoryBucket() {
 export async function moving(notes = { "projects/a.md": "# A\n", "projects/plans/b.md": "# B\n", "hr/pay.md": "secret\n" }) {
   const w = await world(notes, { rules: { hr: "private" } });
   const person = (userId, role) => ({ userId, personalWorkspaceId: `ws_${userId}`, role, groups: [], at: 1 });
-  await w.client.members.put([person("owner", "owner"), person("editor", "editor")], { workspace: { slug: "team", kind: "shared" } });
+  // As a workspace starts: its members arrive whole, and no member's change has named its kind yet (`accessObjects.ts`).
+  await w.client.members.snapshot({ epoch: "born", rows: [person("owner", "owner"), person("editor", "editor")], last: true, mode: "replace" });
   await w.client.members.setHome("object");
   // A sent change is the control plane's; here nobody is listening.
   let time = Date.now();

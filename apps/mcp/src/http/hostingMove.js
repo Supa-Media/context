@@ -48,7 +48,7 @@ export async function handleHostingMove(env, session, controlPlane, workspaces, 
   const stub = workspaceStub(env, workspace);
   if (!stub) return reply({ error: "offline" }, 503);
   const step = async (fields) => {
-    const answer = await stub.fetch(hostingMoveRequest({ workspace, actor: session.actorUserId }, fields));
+    const answer = await stub.fetch(hostingMoveRequest({ workspace, actor: session.actorUserId, kind: row.kind }, fields));
     if (!answer.ok) throw new Error("unavailable");
     return await answer.json();
   };

@@ -437,10 +437,11 @@ export async function answerHostingMove(store, request) {
  * One step, for the workspace's owner on their own Mac app: the gateway has checked the client, and this checks the
  * person against the object's own members.
  */
-export async function serveHostingMove(store, { workspace, actor }, body) {
+export async function serveHostingMove(store, { workspace, actor, kind }, body) {
   if (store.rows.home() !== HOMES.OBJECT || store.members.home() !== ACCESS_HOMES.OBJECT || typeof store.rows.backfilledAt() !== "number") return refuse("NOT_READY");
   if (store.members.member(actor)?.role !== "owner") return refuse("FORBIDDEN");
-  if (store.members.getMeta("identity")?.kind !== "shared") return refuse("FORBIDDEN");
+  // The gateway says the kind. The object's own note of it comes with the first member's change, so a workspace nobody has joined has none.
+  if (kind !== "shared" || (store.members.getMeta("identity") ?? { kind }).kind !== "shared") return refuse("FORBIDDEN");
   switch (body?.action) {
     case "survey": return survey(store, actor, body);
     case "list": return list(store, actor, body);
