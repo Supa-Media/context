@@ -110,19 +110,8 @@ export function deviceSource(
       const url = new URL(endpoint);
       if (url.protocol !== "https:") return failed;
       const route = target?.route ?? "list";
-      const post = (access: string) =>
-        send(`${url.origin}/device-workspace/${route}`, {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${access}`,
-            "Content-Type": "application/json",
-          },
-          cache: "no-store",
-          credentials: "omit",
-          redirect: "error",
-          body: JSON.stringify({ workspaceId, shareId: target?.shareId, command: target?.command }),
-          signal,
-        });
+      const post = (access: string) => deviceRequest(url, workspaceId, route, access,
+        { shareId: target?.shareId, command: target?.command }, signal, send);
       const refresh = !write && rejected ? { rejected } : false;
       const access = await token(refresh);
       if (refresh && refresh.rejected === rejected) rejected = undefined;
@@ -161,4 +150,30 @@ export function deviceSource(
     write: (shareId: string, command: DeviceChange, signal: AbortSignal) => ask(signal, { route: "write", shareId, command }),
     read: (shareId: string, command: DeviceCommand, signal: AbortSignal) => ask(signal, { route: "read", shareId, command }),
   };
+}
+
+
+// Hosting approval uses the same pinned gateway and no-store transport as shared notes.
+function deviceRequest(origin: URL, workspaceId: string, route: "list" | "read" | "write" | "approve",
+  access: string, fields: Record<string, unknown>, signal: AbortSignal, send: typeof fetch) {
+  return send(`${origin.origin}/device-workspace/${route}`, {
+    method: "POST", redirect: "error", credentials: "omit", cache: "no-store", signal,
+    headers: { Authorization: "Bearer " + access, "Content-Type": "application/json" },
+    body: JSON.stringify({ workspaceId, ...fields }),
+  });
+}
+
+export async function approveHost(endpoint: string, workspaceId: string, approval: string, access: string) {
+  const url = new URL(endpoint);
+  if (url.protocol !== "https:" || !id(workspaceId)) throw new Error("Invalid workspace");
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 15000);
+  try {
+    const reply = await deviceRequest(url, workspaceId, "approve", access, { approval }, controller.signal, globalThis.fetch);
+    if (reply.status === 409) throw new Error("already_hosted");
+    if (reply.status === 403) throw new Error("owner_required");
+    if (!reply.ok || (await reply.json()).workspaceId !== workspaceId) throw new Error("Hosting unavailable");
+  } finally {
+    clearTimeout(timer);
+  }
 }

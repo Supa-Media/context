@@ -1,3 +1,4 @@
+import { normalizeSession } from "../src/sessionPayload.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setImmediate } from "node:timers/promises";
@@ -191,4 +192,18 @@ test("hosting requires separate console approval and Mac channels, owner identit
   assert.equal((await request("approve", { grant: consoleGrant, body })).status, 200);
   assert.deepEqual(await parse(request("host", { grant: mac, body })), { workspaceId: "ws_team", name: "Team", slug: "team" });
   assert.deepEqual(requests, [{ hosting: "approve", approval: body.approval }, { hosting: "local", ...body }]);
+});
+
+test("session normalization preserves only the public local hosting marker", () => {
+  const row = { workspaceId: "ws_team", slug: "team", role: "owner", kind: "shared" };
+  const session = normalizeSession({
+    grantId: "grant", actorUserId: "owner", clientId: "context_console", scopes: ["context:read"],
+    defaultWorkspaceId: row.workspaceId, workspaces: [
+      { ...row, hosting: "local", localServerHash: "private" },
+      { ...row, workspaceId: "ws_cloud", hosting: "other" },
+    ],
+  });
+  assert.equal(session.workspaces[0].hosting, "local");
+  assert.equal(session.workspaces[0].localServerHash, undefined);
+  assert.equal(session.workspaces[1].hosting, undefined);
 });

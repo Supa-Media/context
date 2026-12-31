@@ -30,10 +30,10 @@ impl Owner {
         }
     }
 
-    /// A non-identifying partition for local account data. Legacy grants
-    /// that lack an account remain isolated to their own registration.
-    pub fn local_partition(&self) -> &str {
-        self.account.as_deref().unwrap_or(&self.connection)
+    /// Hosting must survive token refresh and re-registration. Wait for the
+    /// gateway to identify the account before reserving any local server ID.
+    pub fn local_partition(&self) -> Option<&str> {
+        self.account.as_deref()
     }
 
     /// Whether both are certainly one person. A doubt is a no.
@@ -82,6 +82,17 @@ mod tests {
         assert!(!of("one", None).is(&of("two", None)));
         // The same name on another gateway is somebody else.
         assert!(!first.is(&Owner::new("https://b.example", "one", Some("ana"))));
+    }
+
+    #[test]
+    fn hosting_waits_for_a_stable_account_partition() {
+        let grant = |client, account| Owner::new("https://a.example", client, account);
+        let legacy = grant("old", None);
+        assert_eq!(legacy.local_partition(), None);
+        let refreshed = legacy.learned(&grant("old", Some("ana"))).unwrap();
+        let partition = refreshed.local_partition().unwrap();
+        assert_eq!(grant("new", Some("ana")).local_partition(), Some(partition));
+        assert_ne!(grant("new", Some("ben")).local_partition(), Some(partition));
     }
 
     #[test]

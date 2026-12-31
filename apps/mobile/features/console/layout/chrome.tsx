@@ -57,10 +57,12 @@ export function StorageChip({
   // connected" about it is a warn pill on somebody's own bucket, and
   // `data.loading` does not cover it — see `ConsoleData.storage`.
   if (data.loading || data.storage !== null) return null;
+  const current = selectedContext(data);
+  if (current && (current.role !== "owner" || data.members?.actions?.iAmOwner === false)) return null;
 
   const pill = (
     <Pill tone="warn">
-      {selectedContext(data)?.hosting === "local" ? "Local Server" : "Choose hosting"}
+      {current?.hosting === "local" ? "Local Server" : "Choose hosting"}
     </Pill>
   );
 

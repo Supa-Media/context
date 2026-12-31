@@ -98,7 +98,7 @@ export function SettingsPane({
       <SettingsPage title={settingsSectionLabel("storage")}>
       {current?.kind === "shared" && (current.hosting === "local" || (storage === null && !data.loading)) ? (
         <WorkspaceHosting key={current.id} workspaceId={current.id} contextName={`@${current.slug}`}
-          owner={!data.demo && current.role === "owner" && actions?.workspaceId === current.id}
+          owner={!data.demo && current.role === "owner" && data.members?.actions?.iAmOwner !== false && actions?.workspaceId === current.id}
           local={current.hosting === "local"} />
       ) : storage === null || storage === undefined ? (
         // `undefined` is the binding still in flight, which is what the

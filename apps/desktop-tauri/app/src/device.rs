@@ -25,8 +25,7 @@ pub fn account_changed(shell: &Arc<Shell>) {
     let current = shell.connection.owner();
     let changed = {
         let mut previous = state.inner().0.lock().unwrap();
-        let changed = previous.as_ref().map(|o| o.local_partition())
-            != current.as_ref().map(|o| o.local_partition());
+        let changed = *previous != current;
         *previous = current;
         changed
     };
@@ -146,7 +145,7 @@ pub async fn device_request(
             let mut device = state.lock().map_err(|_| 503u16)?;
             let owner = shell.connection.owner().ok_or(401u16)?;
             device
-                .account(Some(owner.local_partition()))
+                .account(owner.local_partition())
                 .map_err(|_| 403u16)?;
             let db = device
                 .share_writer(&selection.id, &selection.workspace)
@@ -182,7 +181,7 @@ pub async fn device_request(
         let mut device = state.lock().map_err(|_| 503u16)?;
         let owner = shell.connection.owner();
         device
-            .account(owner.as_ref().map(|o| o.local_partition()))
+            .account(owner.as_ref().and_then(|o| o.local_partition()))
             .map_err(|_| 403u16)?;
         let reply = match op.as_str() {
             "catalog" => device.catalog(),

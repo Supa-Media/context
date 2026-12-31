@@ -34,7 +34,7 @@ fn publish(
         return Err(403);
     }
     device
-        .account(Some(owner.local_partition()))
+        .account(Some(owner.local_partition().ok_or(401u16)?))
         .map_err(|_| 403u16)?;
     device
         .host(expected, server, &reply.name, &reply.slug)
@@ -62,7 +62,7 @@ pub async fn host_workspace(
             return Err(403);
         }
         device
-            .account(Some(held.owner.local_partition()))
+            .account(Some(held.owner.local_partition().ok_or(401u16)?))
             .map_err(|_| 403u16)?;
         device.reserve(&request.workspace_id).map_err(|_| 400u16)?
     };
@@ -119,7 +119,7 @@ mod tests {
         assert_eq!(host_workspace(&tokens, &device, injected).await, Err(400));
         let server = {
             let mut db = device.lock().unwrap();
-            db.account(Some(owner.local_partition())).unwrap();
+            db.account(owner.local_partition()).unwrap();
             db.reserve("ws_one").unwrap()
         };
         let bind = |id: &str| {

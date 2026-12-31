@@ -1,5 +1,4 @@
 import { useState, type ReactNode } from "react";
-import { getDesktopBridge } from "@context/desktop-bridge";
 import { useRouter } from "expo-router";
 import { backOrConsole } from "../app/backOr";
 import { browseHref, settingsHref } from "../console/nav";
@@ -32,7 +31,6 @@ export function CreateWorkspaceScreen() {
         value={location}
         onChange={setLocation}
         onContinue={() => setNaming(true)}
-        deviceSharing={getDesktopBridge()?.deviceSharing === true}
       />
     );
   }

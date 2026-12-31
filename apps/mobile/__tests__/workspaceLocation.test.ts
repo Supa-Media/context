@@ -154,9 +154,9 @@ test("a sharing-capable Mac explains exactly when others can connect", async () 
   expect(container.textContent).not.toContain("Others can access");
   await press("workspace-location-mac");
   expect(container.textContent).toContain(
-    "Others can access shared notes only while this Mac is awake, online, and running Context with the local window open. You can always work offline.",
+    "this Mac must be on, awake, connected to the internet, and running Context with the local window open.",
   );
-  expect(container.textContent).not.toContain("Sharing isn’t available yet");
+  expect(container.textContent).toContain("Sharing isn’t available yet");
   expect(mockMutation).not.toHaveBeenCalled();
   expect(mockAvailability).not.toHaveBeenCalled();
 });

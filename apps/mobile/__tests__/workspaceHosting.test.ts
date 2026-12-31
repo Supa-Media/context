@@ -43,7 +43,10 @@ test("the owner pairs the existing ID once without starting cloud provisioning",
   const request = jest.fn(async (_url: unknown, _init?: RequestInit) =>
     ({ ok: true, json: async () => ({ workspaceId: "existing" }) }) as Response);
   globalThis.fetch = request;
-  const button = render()!;
+  render();
+  await act(async () => container.querySelector<HTMLElement>('[data-testid="workspace-location-mac"]')!.click());
+  expect(container.textContent).toContain("this Mac must be on, awake");
+  const button = container.querySelector<HTMLElement>('[data-testid="workspace-location-continue"]')!;
   expect(container.textContent).toContain("Context Cloud");
   expect(container.textContent).not.toMatch(/bucket|S3/i);
   await act(async () => { button.click(); button.click(); });
@@ -69,5 +72,6 @@ test("a mismatched approval never reaches the native host", async () => {
 test.each([[false, true], [true, false]])("owner %s and Mac %s cannot pair alone", (owner, mac) => {
   mockMac = mac;
   expect(render(owner)).toBeNull();
+  expect(container.querySelector('[data-testid="workspace-location-mac"]')).toBeNull();
   expect(mockMint).not.toHaveBeenCalled();
 });

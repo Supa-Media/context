@@ -16,7 +16,7 @@ const places = [
 ] as const;
 
 const question = "Where should your notes live?";
-const offlineOnly = "Sharing isn’t available yet. Remote access will require this Mac to be awake and online with Context open.";
+const offlineOnly = "Sharing isn’t available yet. For others to connect, this Mac must be on, awake, connected to the internet, and running Context with the local window open.";
 
 // Reuse the homepage's torn paper, dry brush and grain inside the desktop shell.
 const css = `
@@ -29,27 +29,23 @@ const css = `
 .ws-location-foot aside { flex:1 1 18rem; font-size:${t.lede}px; line-height:1.45 }
 `;
 
-export function WorkspaceLocation({ value, onChange, onContinue, onLeave, deviceSharing }: LocationProps) {
+export function WorkspaceLocation({ value, onChange, onContinue, onLeave, embedded, busy, action, message }: LocationProps) {
   const local = value === "mac";
   const c = useColors();
   const ink = useMemo(locationInk, []);
-  const availability = deviceSharing
-    ? "Others can access shared notes only while this Mac is awake, online, and running Context with the local window open. You can always work offline."
-    : offlineOnly;
-
-  return (
-    <ScreenScroll style={{ backgroundColor: c.noteSheet }} contentContainerStyle={{ flexGrow: 1 }}>
+  const content = (
+    <>
       <style>{css}</style>
-      <div className="ws-location-grain" aria-hidden />
-      <FlowTop back={{ label: "Back", onPress: onLeave }} />
-      <section className="ws-location" style={{ fontFamily: fonts.body, color: c.text }}>
+      {!embedded && <div className="ws-location-grain" aria-hidden />}
+      {onLeave && <FlowTop back={{ label: "Back", onPress: onLeave }} />}
+      <section className="ws-location" style={{ ...(embedded ? { margin: "0 auto", width: "100%" } : {}), fontFamily: fonts.body, color: c.text }}>
         <PageTitle style={{ fontSize: t.display, lineHeight: leading(t.display, 1.12) }}>{question}</PageTitle>
         <IllustratedChoice
           label="Workspace location"
           options={places}
           value={value}
           testID="workspace-location"
-          onChange={onChange}
+          onChange={busy ? () => {} : onChange}
           illustration={(id, selected, filterId) => {
             const canvas = selected ? homeColors.blue : c.noteSheet;
             return (
@@ -77,16 +73,22 @@ export function WorkspaceLocation({ value, onChange, onContinue, onLeave, device
           }}
         />
         <div className="ws-location-foot">
-          <aside aria-live="polite" style={{ color: c.muted }}>{local ? availability : null}</aside>
+          <aside aria-live="polite" style={{ color: c.muted }}>{message ?? (local ? offlineOnly : null)}</aside>
           <Button
             kind="primary"
             size="lg"
-            label="Continue"
+            label={action ?? "Continue"}
+            disabled={busy}
             onPress={onContinue}
             testID="workspace-location-continue"
           />
         </div>
       </section>
+    </>
+  );
+  return embedded ? content : (
+    <ScreenScroll style={{ backgroundColor: c.noteSheet }} contentContainerStyle={{ flexGrow: 1 }}>
+      {content}
     </ScreenScroll>
   );
 }

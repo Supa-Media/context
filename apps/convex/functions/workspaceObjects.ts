@@ -179,7 +179,12 @@ async function setHomeFor(ctx: ActionCtx, workspaceId: Id<"workspaces">, home: N
   const record = await ctx.runQuery(internal.functions.workspaceObjectsRows.recordFor, { workspaceId });
   const decision = cutoverDecision(record, home, force);
   if (decision) return decision;
-  await client.setHome(home, record?.home ?? "bucket");
+  const current = record?.home ?? "bucket";
+  const refusal = await ctx.runMutation(internal.functions.workspaceObjectsRows.recordHome, {
+    workspaceId, home: current, now: Date.now(), reserve: true,
+  });
+  if (refusal !== null) return { ok: false, reason: refusal };
+  await client.setHome(home, current);
   await ctx.runMutation(internal.functions.workspaceObjectsRows.recordHome, { workspaceId, home, now: Date.now() });
   // Flipping to the object: one last merge of Convex's rows, so a change Convex took just before the flip lands,
   // while anything the object wrote since keeps its newer clock.

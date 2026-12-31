@@ -20,12 +20,13 @@ export function LocalHostingRow({ workspaceId, local }: { workspaceId: string; l
     }
   };
   const busy = state === "opening";
+  const offline = "To work offline, choose Workspaces on This Mac from the Context menu on the host Mac.";
   return (
     <SettingsRow
       icon="device" title="Local Server" wrap
       value={state === "failed"
-        ? "Couldn’t open this workspace. Check that this Mac is connected to the owner’s account and try again on the original host."
-        : "Keep notes on this Mac and work offline. Sharing isn’t available yet. Remote access will require this Mac to be awake and online with Context open."}
+        ? `Couldn’t open this workspace. Reconnect the owner’s account and try again. ${offline}`
+        : `Keep notes on this Mac. ${offline} Sharing isn’t available yet. For others to connect, this Mac must be on, awake, connected to the internet, and running Context with the local window open.`}
       control={<RowButton testID="host-on-mac" disabled={busy} onPress={open}
         label={busy ? "Opening…" : state === "failed" ? "Try again" : local || state === "opened" ? "Open" : "Use this Mac"} />}
     />

@@ -449,7 +449,7 @@ export function BrowsePane({
       layingOut={layingOut}
       noStorage={noStorage ? {
         local: current?.hosting === "local",
-        onConnect: current?.role === "owner" && onOpenSettings ? () => onOpenSettings("storage") : undefined,
+        onConnect: current?.role === "owner" && data.members?.actions?.iAmOwner !== false && onOpenSettings ? () => onOpenSettings("storage") : undefined,
       } : null}
       onNavigate={onNavigate}
       holding={holding}

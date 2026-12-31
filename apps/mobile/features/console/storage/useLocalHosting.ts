@@ -1,3 +1,4 @@
+import { approveHost } from "../shared/deviceSource";
 import { useCallback } from "react";
 import { Platform } from "react-native";
 import { getDesktopBridge } from "@context/desktop-bridge";
@@ -24,12 +25,7 @@ export function useLocalHosting() {
     const approval = Array.from(globalThis.crypto.getRandomValues(new Uint8Array(32)),
       byte => byte.toString(16).padStart(2, "0")).join("");
     const { accessToken } = await mint({ workspaceId: workspaceId as Id<"workspaces"> });
-    const reply = await fetch(origin.origin + "/device-workspace/approve", {
-      method: "POST", redirect: "error", credentials: "omit", cache: "no-store",
-      headers: { Authorization: "Bearer " + accessToken, "Content-Type": "application/json" },
-      body: JSON.stringify({ workspaceId, approval }),
-    });
-    if (!reply.ok || (await reply.json()).workspaceId !== workspaceId) throw new Error("Hosting unavailable");
+    await approveHost(MCP_ENDPOINT, workspaceId, approval, accessToken);
     await host(workspaceId, approval);
   }, [mint]);
 }
