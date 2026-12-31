@@ -1,4 +1,4 @@
-import { projectActions } from "../shared/src/texContract/appActions.cjs";
+import { projectActions } from "./actions.cjs";
 
 // The console only needs the presentation portion of the app manifest on
 // startup. Its note queries and server hooks stay on their existing paths.
