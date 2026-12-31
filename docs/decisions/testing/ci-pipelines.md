@@ -197,7 +197,8 @@ runs at once change:
 - **A newer run can go red while an older one still goes.** The revert tool waits for
   the older one, since its pass narrows the suspects, so it also runs after a pass.
   Without that, a red newer run whose older neighbour passed would get no revert.
-  The first mail doesn't wait, and may name a merge the older run then clears.
+  The first mail doesn't wait, and may name a merge the older run then clears. A run
+  cancelled by hand wakes nothing: `gh workflow run revert-red-main.yml --ref main`.
 - **More machines at once.** A run is about 55 jobs and 90 machine minutes, and the
   account runs about 60 jobs. One lane per commit would let a burst of merges hold
   every machine while pull requests wait for theirs.

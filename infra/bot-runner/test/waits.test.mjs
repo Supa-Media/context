@@ -94,6 +94,10 @@ test("live: a finished production deploy that has the merge, or the deploy or ma
   const oldDeploy = run("completed", "success", "2026-12-28T01:00:00Z");
   assert.equal(await said({ deploys: [oldDeploy], full: [run("completed", "failure", "2026-12-28T02:40:00Z")] }), "failed");
   assert.equal(await said({ deploys: [oldDeploy], full: [run("completed", "success")] }), undefined, "the deploy has not started yet");
+  const newerRed = run("completed", "failure", "2026-12-28T02:40:00Z");
+  assert.equal(await said({ deploys: [oldDeploy], full: [newerRed, run("in_progress", null)] }), undefined, "an older full run with the merge is still going");
+  assert.equal(await said({ deploys: [oldDeploy], full: [newerRed, run("completed", "success")] }), undefined, "an older one passed, so its deploy is coming");
+  assert.equal(await said({ deploys: [oldDeploy], full: [newerRed, run("completed", "failure")] }), "failed", "every one failed");
   assert.equal(await said({ work: [], full: [run("completed", "failure")] }), undefined, "a repository with no production deploy workflow stays not known");
   // A separate OTA upload workflow is not itself the backend deploy: its success must not say the merge is live.
   assert.equal(await said({ work: [...WORKFLOWS.workflows, { id: 103, name: "Publish production OTA", path: ".github/workflows/deploy-production-ota.yml" }], deploys: [], extra: { "/repos/acme/app/actions/workflows/103/runs": { workflow_runs: [run("completed", "success")] } } }), undefined, "an OTA success is not the deploy");

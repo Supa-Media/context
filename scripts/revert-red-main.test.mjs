@@ -269,7 +269,7 @@ test("git gets the token in its environment only, never in its arguments", () =>
   assert.equal(seen.options.env.GIT_CONFIG_KEY_0, "http.https://github.com/.extraheader");
 });
 
-test("the workflow runs main's copy after a failed full run on main, holds the key only there, and can't push main", () => {
+test("the workflow runs main's copy after a full run on main that passed or failed, holds the key only there, and can't push main", () => {
   const text = readFileSync(new URL("../.github/workflows/revert-red-main.yml", import.meta.url), "utf8");
   assert.match(text, /workflow_run:\n    workflows: \["Full checks"\]\n    types: \[completed\]/);
   assert.doesNotMatch(text, /^\s+pull_request/m);
