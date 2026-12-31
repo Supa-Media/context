@@ -13,6 +13,7 @@ import { CloseButton } from "../design/components/CloseButton";
 import { Dialog, DialogActions } from "../design/components/Dialog";
 import { EmptyState } from "../design/components/EmptyState";
 import { FocusRing } from "../design/components/FocusRing";
+import { Glass } from "../design/components/Glass";
 import { Icon } from "../design/components/Icon";
 import { TextField } from "../design/components/Input";
 import { GroupHeading, ListGroup, ListRow, ROW_FACE, RowFact } from "../design/components/ListRow";
@@ -50,6 +51,7 @@ export {
   EmptyState,
   FocusRing,
   fonts,
+  Glass,
   GroupHeading,
   Icon,
   ListGroup,

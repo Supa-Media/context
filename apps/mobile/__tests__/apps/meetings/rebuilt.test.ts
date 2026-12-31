@@ -28,7 +28,7 @@ jest.mock("expo-router", () => ({
 
 import { act, createElement as h, type ReactElement } from "react";
 import { fakeDesktopBridge } from "@context/desktop-bridge/fake";
-import { AllMeetings, MeetingPage as RebuiltPage, MeetingsTab as RebuiltTab, PhoneMeetings, RecorderOnNote } from "@context/meetings/screens";
+import { AllMeetings, MeetingPage as RebuiltPage, MeetingsTab as RebuiltTab, NextMeetingCard, NotSavedNotice, PhoneMeetings, RecorderOnNote, RecordingPill } from "@context/meetings/screens";
 import { MeetingsTab } from "../../../features/console/aside/MeetingsTab";
 import { MeetingRouteProvider } from "../../../features/console/meetingPage/MeetingRouteContext";
 import { noteHref } from "../../../features/console/nav";
@@ -106,6 +106,28 @@ const PAIRS: readonly Pair[] = [
     inside: (box) => [box.firstElementChild!.lastElementChild!].filter((place) => place.childElementCount > 0),
     drawn: (box) => [...box.children],
   },
+  {
+    screen: named("the recording pill"),
+    old: named("the recording pill").draw,
+    rebuilt: () => h(RecordingPill, { app: meetingsApp, hear: hearSound, place: "floating", onOpen: ({ id }) => go.onMeeting(id) }),
+    // Where it floats is the host's.
+    inside: (box) => [...(box.firstElementChild?.children ?? [])],
+    drawn: (box) => [...box.children],
+  },
+  {
+    screen: named("the not saved notice"),
+    old: named("the not saved notice").draw,
+    rebuilt: () => h(NotSavedNotice, { app: meetingsApp, showing: null, onOpen: go.onMeeting }),
+    inside: (box) => [...(box.firstElementChild?.children ?? [])],
+    drawn: (box) => [...box.children],
+  },
+  {
+    screen: named("the next meeting card"),
+    old: named("the next meeting card").draw,
+    rebuilt: (_wide, { name }) => h(NextMeetingCard, { app: meetingsApp, today: [name === "started, with no call" ? planned("a", "Leadership weekly", 0, null) : planned("a", "Leadership weekly", 1)], hidden: false, onJoin: nothing, onUp: nothing }),
+    inside: (box) => [...box.children],
+    drawn: (box) => [...box.children],
+  },
 ];
 /** The bar without what the host puts at its left. */
 function barless([bar, ...rest]: Element[]): Element[] {
@@ -133,16 +155,18 @@ afterEach(() => {
 
 /**
  * Said another way on purpose: a length read aloud in the words it is written in, one box round
- * the meter and not two, the recorder's strip placed by a class, and the meter's bars rounded by the shared token, which looks the same at their width.
+ * the meter and not two, the recorder's strip placed by a class, a
+ * shadow and a quiet colour set where the old page set the other way round, and the meter's bars rounded by the shared token, which looks the same at their width.
  */
 const inOldWords = (html: string) => html
   .replace(/<div class="css-view-g5y9jx" data-testid="([a-z-]+-level)">(<div[^>]*) data-testid="\1-you">((?:<div[^>]*><\/div>)*)<\/div><\/div>/g, '$2 data-testid="$1">$3</div>').replace(/(aria-label="Open the note for [^"]*?, \d+) min/g, "$1m")
-  .replace('class="css-view-g5y9jx r-marginTop-7bp80j r-pointerEvents-12vffkv r-zIndex-136ojw6"', 'class="css-view-g5y9jx" style="margin-top: -88px; z-index: 2; pointer-events: box-none;"').replaceAll("r-borderRadius-cpet4d r-width-utjkjw", "r-borderRadius-1jkafct r-width-utjkjw");
+  .replace('class="css-view-g5y9jx r-marginTop-7bp80j r-pointerEvents-12vffkv r-zIndex-136ojw6"', 'class="css-view-g5y9jx" style="margin-top: -88px; z-index: 2; pointer-events: box-none;"')
+  .replaceAll(/class="([^"]*)" style="box-shadow: 0 6px 20px -6px rgba\(16,16,28,0\.18\), 0 1px 3px rgba\(16,16,28,0\.10\);"/g, 'class="$1 r-boxShadow-1rmb0z6"').replaceAll(/class="([^"]*)" style="color: rgb\(99, 92, 82\);"/g, 'class="$1 r-color-kkvf2t"').replaceAll("r-borderRadius-cpet4d r-width-utjkjw", "r-borderRadius-1jkafct r-width-utjkjw");
 
 /** One element a line, so a failure names the one that differs. React's own ids count what was drawn before. */
 const lines = (parts: readonly Element[]) => inOldWords(parts.map((each) => each.outerHTML).join("\n")).replaceAll("><", ">\n<").replaceAll(/[:«]r[0-9a-z]+[:»]/g, "id").replaceAll(/class="([^"]*)"/g, (_all, names: string) => `class="${names.split(" ").sort().join(" ")}"`).split("\n");
 
-const ROWS = '[data-testid="meetings-row"], [data-testid="meetings-row"] [role="button"], [data-testid^="aside-past-note-"], [data-testid^="aside-meeting-row-"], [data-testid="aside-live-open"]';
+const ROWS = '[data-testid="meetings-row"], [data-testid="meetings-row"] [role="button"], [data-testid^="aside-past-note-"], [data-testid^="aside-meeting-row-"], [data-testid="aside-live-open"], [data-testid="stranded-bar-open"]';
 /** Where each row leads. */
 function opened(parts: readonly Element[]): string[] {
   mockWent.length = 0;

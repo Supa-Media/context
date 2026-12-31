@@ -25,7 +25,7 @@ const QUIET = 0.3;
 const heightOf = (part: number, size: number, live: boolean, level: number | null) =>
   Math.max(2, Math.round(size * (!live ? OFF : level === null ? part : QUIET + (1 - QUIET) * Math.min(1, Math.max(0, level)) * part)));
 
-export function SoundMeter({ app, hear, live, size = TALL, testID }: { app: MeetingsApp; hear: HearSound; live: boolean; /** The tallest bar. */ size?: number; testID: string }) {
+export function SoundMeter({ app, hear, live, size = TALL, testID }: { app: MeetingsApp; hear: HearSound; live: boolean; /** The tallest bar. */ size?: number; testID?: string }) {
   const colors = useColors();
   // Where the call is not being recorded, a sound from it says nothing about this recording.
   const callHeard = useMeetings(app.state, (state) => state.notices().callAudio === null && state.notices().callAudioNote === null);
