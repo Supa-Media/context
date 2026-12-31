@@ -1,5 +1,5 @@
 import { expect, test } from "@jest/globals";
-import { releaseRecordingLease } from "../../features/meetings/recordingLease";
+import { releaseRecordingLease } from "../../features/recordings/recordingLease";
 import { DEVICE, harness, memoryStore, settle } from "./fixtures";
 
 test("a quota fallback during remount cannot redirect deletion to a temporary store", async () => {

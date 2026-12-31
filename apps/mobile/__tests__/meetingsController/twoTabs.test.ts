@@ -2,7 +2,7 @@ import { forgetAllMeetings } from "../../features/meetings/local";
 import { resumeRowFor } from "../../features/meetings/resume";
 import { afterEach, beforeEach, describe, expect, test } from "@jest/globals";
 import { fakeSegment } from "../../features/meetings/capture/fake";
-import { releaseRecordingLease } from "../../features/meetings/recordingLease";
+import { releaseRecordingLease } from "../../features/recordings/recordingLease";
 import { DEVICE, MeetingsController, fakeGateway, fakeRecorder, harness, memoryStore, settle } from "./fixtures";
 
 /**

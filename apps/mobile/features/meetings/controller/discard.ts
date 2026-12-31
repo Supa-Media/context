@@ -3,7 +3,7 @@ import { discardLocalQueue } from "./localQueue";
 import { currentTypingEpoch } from "../../offline/epoch";
 import { forgetMeetingAudio } from "../capture";
 import { forgetMeeting, saveMeeting } from "../local";
-import { releaseRecordingLease } from "../recordingLease";
+import { releaseRecordingLease } from "../../recordings";
 import { applyMeetingEvent, isLive } from "../session";
 import type { MeetingsControllerShape } from "./shape";
 
