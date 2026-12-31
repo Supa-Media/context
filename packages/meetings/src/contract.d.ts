@@ -80,6 +80,8 @@ export interface MeetingView {
   /** Where it is going, or `null` for the recorder's own Meetings folder. */
   readonly destination: { readonly workspace: string; readonly folder: string } | null;
   readonly notePath: string | null;
+  /** The ID of the project it was put in, such as `SUPA-12`. The note's own `project` property says it once it is saved. */
+  readonly project: string | null;
   readonly summary: string | null;
   /** For a discarded one, set once only its saved note is left to move to the trash. `null` while it records normally and once its note is written, unless this device's copy then turns out to differ. */
   readonly outcome: MeetingOutcome | null;
@@ -217,6 +219,11 @@ export interface MeetingsActions {
   setNotes(id: string, markdown: string): boolean;
   /** `false` once it has ended or when it adds to a note: that title is the note's. */
   setTitle(id: string, title: string): boolean;
+  /**
+   * Put it in a project by its ID, or `null` for none. `false` for anything that is not an ID, and when `setTitle` would
+   * be: from then on it is a property of the note, changed there.
+   */
+  setProject(id: string, project: string | null): boolean;
   /** Destroys the recording, the words and the notes. Ask first. */
   discard(id: string): Promise<Done>;
   /** Try saving again, whatever kind of trouble it was in. Refused with `not-now` when `outcome.retry` is false. */

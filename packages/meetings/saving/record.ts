@@ -233,6 +233,7 @@ export function metadataFingerprint(session: MeetingSession): MetadataFingerprin
     session.source,
     session.attendees,
     session.device,
+    ...(session.project === undefined ? [] : [session.project]),
   ]);
 }
 

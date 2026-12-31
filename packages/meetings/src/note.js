@@ -19,6 +19,7 @@
 //    summary.
 
 import { isMeetingNotePath } from "./paths.js";
+import { projectLines } from "./project.js";
 import { TRANSCRIPTION_ENGINES } from "./protocol.js";
 import { DEFAULT_TITLE } from "./session.js";
 import { UNKNOWN_SPEAKER, formatClock, labelledTurns } from "./transcript.js";
@@ -325,11 +326,10 @@ export function renderMeetingNote(session, options = {}) {
     // before this key existed" read as the same sentence to a client that
     // does not know about calendar matching at all. Set once, by
     // `docs/decisions/communications.md`'s "The link lives in a frontmatter
-    // key, not a new section" — never by this renderer, which only ever
-    // carries forward whatever `session.event` already says.
+    // key, not a new section" — never by this renderer, which only carries it.
     event: yamlScalar(session.event ?? ""),
   };
-  const frontmatter = FRONTMATTER_KEYS.map((key) => `${key}: ${values[key]}`);
+  const frontmatter = [...FRONTMATTER_KEYS.map((key) => `${key}: ${values[key]}`), ...projectLines(session)];
 
   const summary = typeof session.enhanced === "string" && session.enhanced.trim() ? session.enhanced : SUMMARY_PLACEHOLDER;
   // Verbatim. The one field in this file nothing is allowed to touch.
