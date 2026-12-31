@@ -290,7 +290,8 @@ export async function readSitePage(
       if (await stillStands(ask, convexOrigin, revision, answer.kind)) {
         await markChecked(cache, ask, revision);
         // What the page names besides itself (a list, a linked share, its look) is judged again behind this visit.
-        // If that fails, this copy is not served again: the next visit waits for the whole answer.
+        // If that fails, this copy is not served again: the next visit waits for the whole answer. (A look that could
+        // not be read is not a failure: `stale` keeps the copy, see `KEPT_SECONDS`.)
         const drop = () => cache.delete(pageKey(ask, revision)).then(() => undefined, () => undefined);
         ctx.waitUntil(askSitePage(ask, convexOrigin, ctx).then((made) => (made === null ? drop() : undefined), drop));
         return answer;

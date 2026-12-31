@@ -15,7 +15,7 @@ of text. The router now sends the page itself (`infra/router/src/finishedPage.ts
   again, reads the live note, and draws nothing. So a page taken back with no signal is gone within five minutes, as
   before, and at once when the site's revision moves. A linked note, list or picture narrowed with no signal can be
   shown on one more visit; that visit makes the copy again, and a copy that could not be made again is not served
-  twice. HTML and pictures are kept under the copy's own name (a hash of it), so they go when it changes.
+  twice. The one exception is as before: while the site's look cannot be read, the copy made under the same revision stays. HTML and pictures are kept under the copy's own name (a hash of it), so they go when it changes.
 - **An open page takes itself down.** One small script, allowed by its hash, asks for the site's revision every 30
   seconds while the page is looked at, when its tab is shown and when Back restores it, and loads the page again when it
   moved. No other script runs.
