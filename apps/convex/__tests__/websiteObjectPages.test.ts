@@ -9,11 +9,14 @@
  */
 
 import { afterEach, describe, expect, test, vi } from "vitest";
+import { internal } from "../_generated/api";
 import type { ActionCtx } from "../_generated/server";
 import { scanWebsiteRoutes } from "../functions/lib/websites/routes";
-import { formSiteStartFor, publishedNotes, visibleSiteNotes } from "../functions/lib/websites/siteNotes";
+import { formSiteStartFor, publishedNotes, siteNoteNow, visibleSiteNotes } from "../functions/lib/websites/siteNotes";
 import { noteStillPublishes } from "../functions/lib/websites/treeFacts";
 import { PUBLICATION_CLEARANCE } from "../functions/lib/websites/publication";
+import { readDocument, replaceText } from "@context/collaboration";
+import { engineStore } from "../../mcp/src/workspaceStore/collabReplace.js";
 import { objectHomeWorkspace, holdsAll } from "./objectHomeWorkspace.helpers";
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -173,6 +176,63 @@ describe("a site over notes that live in the workspace's object", () => {
     w.held.rows.put([{ id: "site-folder", path: "Work/site", kind: "folder", at: Date.now() + 1, role: "website" }] as never);
     await w.make("website/briefings.md", NEW);
     expect(await noteStillPublishes(w.ctx, w.workspaceId, "website/briefings.md", 10_000)).toBe(false);
+  });
+
+  // The words of a page, in one call: what the ordinary read says at the same clearance, or nothing.
+  test("a page's note read in one call is the note the ordinary read gives", async () => {
+    const w = await site();
+    await w.make("website/briefings.md", NEW);
+    const long = async () =>
+      (await w.ctx.runAction(internal.functions.files.runFileOperation, {
+        workspaceId: w.workspaceId,
+        ...PUBLICATION_CLEARANCE,
+        operation: { kind: "read", path: "website/briefings.md", forward: "never" },
+      })) as { text: string; etag: string; encrypted: boolean };
+    const [row] = (await publishedNotes(w.ctx, w.workspaceId, ["website/briefings.md"]))!;
+    const now = async (published = row!.etag!) => await siteNoteNow(w.ctx, w.workspaceId, "website/briefings.md", published);
+    expect(await now()).toEqual({ kind: "file", text: NEW, etag: row!.etag, encrypted: false });
+    // The ordinary read starts the note's editing history: the same words, and still the version Publish recorded.
+    const before = await long();
+    expect(before.text).toBe(NEW);
+    expect(await now()).toMatchObject({ text: NEW, etag: row!.etag });
+    expect(await now(before.etag)).toMatchObject({ text: NEW, etag: before.etag });
+    expect((await now("another version"))!.etag).not.toBe("another version");
+
+    w.rules([{ path: "website/briefings.md", visibility: "private" }]);
+    expect(await now()).toBeNull();
+    w.rules();
+    expect(await now()).not.toBeNull();
+    expect(await siteNoteNow(w.ctx, w.workspaceId, "website/none.md", "x")).toBeNull();
+    expect(await siteNoteNow(w.ctx, w.workspaceId, "1-projects/plan.md", "x")).toBeNull();
+  });
+
+  test("a page's note is not read in one call past a save cut off halfway, nor once storage is disconnected", async () => {
+    const w = await site();
+    await w.make("website/briefings.md", NEW);
+    const noteId = "01905000-0000-7000-8000-000000000001";
+    const key = `notes/${noteId}.md`;
+    const now = async () => await siteNoteNow(w.ctx, w.workspaceId, "website/briefings.md", "x");
+    // The save reaches the note's history and dies before the note: only the ordinary read may finish it, and back it up.
+    const objects = w.held.objects as unknown as { put: (...args: unknown[]) => Promise<unknown>; get: (key: string) => { etag: string } };
+    const cut = Object.create(objects, {
+      put: { value: async (at: string, ...rest: unknown[]) => (at === key ? Promise.reject(new Error("cut off")) : await objects.put(at, ...rest)) },
+    });
+    const { store } = engineStore(cut, { path: "website/briefings.md", key, noteId }) as unknown as { store: never };
+    const base = await readDocument(store, "website/briefings.md");
+    expect(await now()).toMatchObject({ text: NEW });
+    await expect(replaceText(store, "website/briefings.md", { text: NEW.replace("nav: 2", "draft: true"), expectedEtag: base.etag })).rejects.toThrow();
+    const before = objects.get(key).etag;
+    expect(await now()).toBeNull();
+    expect(objects.get(key).etag).toBe(before);
+
+    await w.make("website/other.md", NEW);
+    const other = async () => await siteNoteNow(w.ctx, w.workspaceId, "website/other.md", "x");
+    expect(await other()).not.toBeNull();
+    await w.t.run(async (ctx) => {
+      const row = await ctx.db.query("storageBindings").withIndex("by_workspace", (q) => q.eq("workspaceId", w.workspaceId)).first();
+      await ctx.db.delete(row!._id);
+    });
+    expect(await other()).toBeNull();
   });
 
   test("turning a site on for a form counts the notes beside it by the object", async () => {
