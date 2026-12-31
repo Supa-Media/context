@@ -20,7 +20,7 @@
  */
 
 import { describe, expect, test } from "vitest";
-import { api, internal } from "../../_generated/api";
+import { internal } from "../../_generated/api";
 import type { Id } from "../../_generated/dataModel";
 import { rulesForReaders } from "../../functions/lib/nodes/readerRules";
 import { canSee } from "../../functions/lib/privacy";
@@ -30,6 +30,7 @@ import { ROW_MOVE_PAGE } from "../../functions/lib/nodes/rowMoveChunks";
 import { nodeAt as treeNodeAt } from "../../functions/lib/nodes/paths";
 import { storedPathsOnly } from "./treeRows.helpers";
 import { drainScheduled } from "../fixtures.helpers";
+import { listFolderAs } from "../listing.helpers";
 
 // Paged moves and the parent check that sets parents from stored paths exist only on stored paths.
 storedPathsOnly();
@@ -121,7 +122,7 @@ const records = (f: Fixture) => f.t.run(async (ctx) => await ctx.db.query("rowMo
 /** Every file the tree draws under `folder`, through every subfolder, as the owner lists it. */
 async function listedDeep(f: Fixture, folder: string): Promise<string[]> {
   const found: string[] = [];
-  for (const entry of await f.owner.query(api.functions.nodesListing.listFolder, { workspaceId: f.ws, path: folder }).then((l) => l!.entries)) {
+  for (const entry of await listFolderAs(f.owner, { workspaceId: f.ws, path: folder }).then((l) => l!.entries)) {
     if (entry.kind === "folder") found.push(...(await listedDeep(f, entry.path)));
     else found.push(entry.path);
   }

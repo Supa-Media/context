@@ -21,16 +21,11 @@ test("export keeps asking for sheets through the last page", async () => {
   expect(requests).toEqual([{ paths: "notesAndSheets" }, { paths: "notesAndSheets", cursor: "a.md" }]);
 });
 
-test("only a first-page handoff goes to the previous reader", async () => {
-  const legacy = { status: 409, body: { error: "legacy_tree" } };
-  const { requests, options } = client(legacy);
-  expect(await visibleNotePaths(options)).toBeNull();
-  expect(requests).toEqual([{ paths: "notes" }]);
-  for (const failed of [{ status: 409, body: { error: "not_object" } }, { status: 400, body: { error: "invalid_request" } }]) {
+test("an answer that is not the whole list is a refusal, on the first page or a later one", async () => {
+  for (const failed of [{ status: 409, body: { error: "legacy_tree" } }, { status: 400, body: { error: "invalid_request" } }, { status: 503, body: {} }, { status: 200, body: { ...first.body, paths: [42] } }]) {
     await expect(visibleNotePaths(client(failed).options)).rejects.toMatchObject({ data: { code: "STORAGE_FAILED" } });
-  }
-  for (const failed of [legacy, first, { status: 503, body: {} }, { status: 200, body: { ...first.body, paths: [42] } }]) {
     await expect(visibleNotePaths(client(first, failed).options)).rejects.toMatchObject({ data: { code: "STORAGE_FAILED" } });
   }
+  await expect(visibleNotePaths(client(first, first).options)).rejects.toMatchObject({ data: { code: "STORAGE_FAILED" } });
   await expect(visibleNotePaths(client({ status: 403, body: {} }).options)).rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
 });

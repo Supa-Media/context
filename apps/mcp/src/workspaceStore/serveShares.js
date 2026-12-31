@@ -9,6 +9,8 @@
  *   grant record when that has a setting, else the nearest folder above it that has one. Mirrors `lib/nodes/shareList.ts`.
  * - `ws.share.opening` `{action, items, owner}` → `{served, pairs, leaves}`: the settings a copy, move or archive would take
  *   each item between (`../privacy/opening.js`), before anything is written. An archive names no `to`.
+ * - `ws.share.settings` `{}` → `{served, rows}`: every live row with a setting of its own, with the
+ *   note id a caller's names are matched by, and the sealed chat homes, for the `access.md` of a "Download as folders" archive (`lib/filesFns/exportAccess.ts`).
  *
  * Served only once the notes live here (home `object`); before that the control plane's own rows answer.
  */
@@ -18,9 +20,10 @@ import { archiveRoot } from "../privacy/engine.js";
 import { openingLeaves, openingPairs } from "../privacy/opening.js";
 import { HOMES } from "./api.js";
 import { folderJobsAnswer } from "./jobsAnswer.js";
+import { waitForMarks } from "./marks.js";
 import { WorkspaceRowRefused } from "./rows.js";
 
-export const SHARE_OPS = Object.freeze({ ENTRY: "ws.share.entry", LIST: "ws.share.list", OPENING: "ws.share.opening" });
+export const SHARE_OPS = Object.freeze({ ENTRY: "ws.share.entry", LIST: "ws.share.list", OPENING: "ws.share.opening", SETTINGS: "ws.share.settings" });
 
 const KINDS = new Set(["file", "folder"]);
 
@@ -90,10 +93,20 @@ function openingAnswer(store, { action, items, owner }) {
   return { served: true, pairs: openingPairs(rows, { action, owner, items: placed }), leaves: openingLeaves(rows, { action, items: placed }) };
 }
 
+async function settingsAnswer(store) {
+  // Never while a change to who can see what is still landing.
+  if (await waitForMarks(store.marks ?? null)) return { served: false, behind: true };
+  const rows = typeof store.access?.judged === "function" ? store.access.judged() : null;
+  if (rows === null) return { served: false };
+  const live = rows.filter((row) => row.sealed === true || store.rows.byPath(row.path)?.kind === row.kind);
+  return { served: true, rows: live.map((row) => ({ noteId: row.noteId, kind: row.kind, ...(row.sealed === true ? { sealed: true } : {}), ...grantOf({ base: row.base ?? null, grantees: row.grantees }, row.path) })) };
+}
+
 /** One of the share reads above, or null for any other op. */
 export function shareCall(store, op, fields) {
   if (!Object.values(SHARE_OPS).includes(op)) return null;
   if (store.rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
   if (op === SHARE_OPS.OPENING) return Response.json(openingAnswer(store, fields));
+  if (op === SHARE_OPS.SETTINGS) return settingsAnswer(store).then((answer) => Response.json(answer));
   return Response.json(op === SHARE_OPS.ENTRY ? entryAnswer(store.rows, fields) : listAnswer(store, fields));
 }

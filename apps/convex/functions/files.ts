@@ -81,8 +81,6 @@ import {
 import {
   activityEntryValidator,
   folderCreatedValidator,
-  listingValidator,
-  manifestValidator,
   movedValidator,
   storageMigrationResultValidator,
   vaultImportJobStatusValidator,
@@ -95,7 +93,7 @@ import {
   pluginInventoryValidator,
   pluginManagedInstallsValidator,
 } from "./lib/filesFns/pluginValidators";
-import { notePathsValidator, workspaceGraphValidator } from "./lib/filesFns/searchValidators";
+import { workspaceGraphValidator } from "./lib/filesFns/searchValidators";
 import { operationResultValidator, operationValidator } from "./lib/filesFns/operationValidators";
 import {
   type OperationResult,
@@ -141,8 +139,6 @@ import {
 } from "./lib/filesFns/images";
 import {
   listActivityHandler,
-  listFilesHandler,
-  syncManifestHandler,
 } from "./lib/filesFns/noteReads";
 import {
   listManagedPluginsHandler,
@@ -157,7 +153,7 @@ import {
   runStorageLayoutMigrationHandler,
   updateStorageLayoutHandler,
 } from "./lib/filesFns/storageLayout";
-import { notePathsHandler, workspaceGraphHandler } from "./lib/filesFns/search";
+import { workspaceGraphHandler } from "./lib/filesFns/search";
 import {
   runFileOperationHandler,
 } from "./lib/filesFns/fileOperationBarrier";
@@ -329,13 +325,6 @@ export const runStorageLayoutMigration = internalAction({
 /*                              the public surface                            */
 /* -------------------------------------------------------------------------- */
 
-/** One folder's contents. Any member may read. */
-export const listFiles = action({
-  args: { workspaceId: v.id("workspaces"), path: v.string() },
-  returns: listingValidator,
-  handler: async (ctx, args): Promise<Extract<OperationResult, { kind: "listing" }>> => await listFilesHandler(ctx, args),
-});
-
 /** See `listObsidianPluginsHandler` in `lib/filesFns/pluginReads.ts`. */
 export const listObsidianPlugins = action({
   args: { workspaceId: v.id("workspaces") },
@@ -348,20 +337,6 @@ export const listManagedPlugins = action({
   args: { workspaceId: v.id("workspaces") },
   returns: pluginManagedInstallsValidator,
   handler: async (ctx, args): Promise<Extract<OperationResult, { kind: "pluginManagedInstalls" }>> => await listManagedPluginsHandler(ctx, args),
-});
-
-/** See `syncManifestHandler` in `lib/filesFns/noteReads.ts`. */
-export const syncManifest = action({
-  args: { workspaceId: v.id("workspaces"), cursor: v.optional(v.string()), folder: v.optional(v.string()), source: v.optional(v.literal("tree")) },
-  returns: manifestValidator,
-  handler: async (ctx, args): Promise<Extract<OperationResult, { kind: "manifest" }>> => await syncManifestHandler(ctx, args),
-});
-
-/** See `notePathsHandler` in `lib/filesFns/search.ts`. */
-export const notePaths = action({
-  args: { workspaceId: v.id("workspaces"), withSheets: v.optional(v.boolean()) },
-  returns: notePathsValidator,
-  handler: async (ctx, args): Promise<Extract<OperationResult, { kind: "notePaths" }>> => await notePathsHandler(ctx, args),
 });
 
 /** See `workspaceGraphHandler` in `lib/filesFns/search.ts`. */

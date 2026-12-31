@@ -189,9 +189,6 @@ export const manifestValidator = v.object({
   manifestUsable: v.boolean(),
   /** Where the keys came from: the Convex tree (`nodes`) or a walk of the bucket. `tree`, the retired D1 table, is no longer sent. */
   source: v.optional(v.union(v.literal("tree"), v.literal("nodes"))),
-  /** Where a catch-up after this walk starts. See `TreeChangesResult`. */
-  since: v.optional(v.number()),
-  privacy: v.optional(v.union(v.string(), v.null())),
 });
 
 /** One page of a folder List's notes from the Convex tree's facts. See `folderNotes.ts`. */
@@ -202,21 +199,6 @@ export const folderNotesValidator = v.object({
   cursor: v.union(v.string(), v.null()),
   missing: v.array(v.string()),
   fill: v.boolean(),
-});
-
-/** One page of what changed since a device's last sync. See `TreeChangesResult`. */
-export const treeChangesValidator = v.object({
-  kind: v.literal("treeChanges"),
-  full: v.boolean(),
-  entries: v.array(manifestEntryValidator),
-  folders: v.array(v.object({ path: v.string(), visibility: visibilityReadValidator })),
-  gone: v.array(v.string()),
-  goneFolders: v.array(v.string()),
-  since: v.number(),
-  after: v.string(),
-  more: v.boolean(),
-  privacy: v.union(v.string(), v.null()),
-  manifestUsable: v.boolean(),
 });
 
 /**

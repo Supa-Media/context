@@ -1,7 +1,7 @@
 // The preview seed's and staging checks' note read (`gateway-read-note.mjs`).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { gatewayNoteReader } from "./gateway-read-note.mjs";
+import { gatewayLister, gatewayNoteReader } from "./gateway-read-note.mjs";
 
 function world(statuses) {
   const sent = [];
@@ -48,4 +48,17 @@ test("a persona outside the pinned workspace reads it with their own grant, by i
   await w.read(client, { workspaceId: "pin", path: "index.md" });
   assert.deepEqual(w.sent[0].slice(0, 2), ["https://gateway.test/@context-lc/files/read", "Bearer tOwn"]);
   await assert.rejects(w.read(client, { workspaceId: "other", path: "index.md" }), (error) => error === refused);
+});
+
+test("a folder and every note's path come from the gateway's tree, page after page, with one grant", async () => {
+  const { client, minted } = world([]);
+  const asked = [];
+  const answers = [{ entries: [{ name: "projects" }] }, { paths: ["a.md"], cursor: "a.md" }, { paths: ["b.md"], cursor: null }];
+  const list = gatewayLister("https://gateway.test", {
+    fetchImpl: async (url, init) => (asked.push([url, JSON.parse(init.body)]), { status: 200, json: async () => answers.shift() }),
+  });
+  assert.deepEqual(await list.folder(client, { workspaceId: "ws1", path: "" }), [{ name: "projects" }]);
+  assert.deepEqual(await list.paths(client, { workspaceId: "ws1" }), ["a.md", "b.md"]);
+  assert.deepEqual(asked, [{ folder: "" }, { paths: "notes" }, { paths: "notes", cursor: "a.md" }].map((body) => ["https://gateway.test/files/tree", body]));
+  assert.equal(minted(), 1);
 });

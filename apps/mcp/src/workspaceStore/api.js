@@ -263,6 +263,7 @@ export function workspaceClient(env, workspaceId, slug = null) {
     shares: {
       entry: async ({ noteId, kind }) => await ask("ws.share.entry", { noteId, kind }),
       list: async ({ path }) => await ask("ws.share.list", { path }),
+      settings: async () => await ask("ws.share.settings"),
       opening: async ({ action, items, owner }) => await ask("ws.share.opening", { action, items, owner }),
     },
     // Share links with only their token's hash (`shareTokens.js`): the copy Convex sends, a revoke, and an open.

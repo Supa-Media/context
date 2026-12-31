@@ -23,7 +23,6 @@ import {
   emojiStoredValidator,
   listingValidator,
   manifestValidator,
-  treeChangesValidator,
   folderNotesValidator,
   chaosScoreValidator,
   movedValidator,
@@ -34,7 +33,6 @@ import {
   vaultImportResultValidator,
   visibilityResultValidator,
   activityRecordedValidator,
-  visibilityValidator,
   writtenValidator,
 } from "./validators";
 import {
@@ -54,7 +52,6 @@ import {
 import {
   indexMaintainedValidator,
   indexProjectedValidator,
-  notePathsValidator,
   workspaceGraphValidator,
   visiblePathsValidator,
 } from "./searchValidators";
@@ -116,7 +113,6 @@ export const operationResultValidator = v.union(
     error: v.optional(v.string()),
     message: v.optional(v.string()),
   }),
-  treeChangesValidator,
   folderNotesValidator,
   chaosScoreValidator,
   v.object({
@@ -163,7 +159,6 @@ export const operationResultValidator = v.union(
   formNotifyReadValidator,
   vaultImportResultValidator,
   vaultClearResultValidator,
-  notePathsValidator,
   workspaceGraphValidator,
   visiblePathsValidator,
   indexMaintainedValidator,
@@ -217,12 +212,6 @@ export const operationValidator = v.union(
     releaseId: v.string(),
     pageIds: v.optional(v.array(v.string())),
   }),
-  /**
-   * Every note path this scope may see, for the editor's link resolution.
-   * See `notePathIndex` in `lib/fileOps.ts` and "L1" in
-   * `docs/decisions/app-and-console.md`.
-   */
-  v.object({ kind: v.literal("notePaths"), withSheets: v.optional(v.boolean()) }),
   /** The console map's notes and links. See `workspaceGraph` in `lib/fileOps/graph.ts`. */
   v.object({ kind: v.literal("workspaceGraph"), compact: v.optional(v.boolean()) }),
   /** The subset of these this scope may see now. See `lib/fileOps/visiblePaths.ts`. */

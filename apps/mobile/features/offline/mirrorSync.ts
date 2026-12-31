@@ -22,7 +22,7 @@ export { MAX_MANIFEST_PAGES, listContext, listForSync, type ContextListing } fro
  *
  * Per context, at the clearance this person has in it:
  *
- *  1. **Page `syncManifest`** until its cursor is `null`. Every entry is a
+ *  1. **Page the list** until its cursor is `null`. Every entry is a
  *     path the server's `canSee` kept at this clearance, with the version the
  *     store listed. A key ending in `/` is a folder marker somebody's tool
  *     made, and is skipped.

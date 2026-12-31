@@ -53,6 +53,7 @@ import {
   type World,
 } from "./outsider.helpers";
 import { nodeAt as treeNodeAt } from "../../functions/lib/nodes/paths";
+import { listFolderAs } from "../listing.helpers";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -222,7 +223,7 @@ describe("a folder grant reaches its subtree, and nothing the subtree holds back
     const listing = await listByPath(w, w.kola, "1-projects");
     expect(listing.entries.map((entry) => entry.name)).not.toContain("team-note.md");
     // And a member still reads it, through the member path, which is unchanged.
-    const member = await asUser(w.t, w.bob).query(api.functions.nodesListing.listFolder, { workspaceId: w.ws, path: "1-projects" });
+    const member = await listFolderAs(asUser(w.t, w.bob), { workspaceId: w.ws, path: "1-projects" });
     expect((member?.entries ?? []).map((entry) => entry.path)).toContain(TEAM_NOTE);
   });
 

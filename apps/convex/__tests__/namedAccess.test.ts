@@ -68,6 +68,7 @@ import {
 } from "./fixtures.helpers";
 import { nodeAt as treeNodeAt } from "../functions/lib/nodes/paths";
 import { readNoteAs } from "./readNoteAs.helpers";
+import { listFolderAs } from "./listing.helpers";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -242,7 +243,7 @@ async function grantsAt(f: Fixture, path: string): Promise<{ groupId?: string; u
 
 /** The names in a folder listing, for the caller given. */
 async function listing(f: Fixture, who: Id<"users">, path: string): Promise<string[]> {
-  const result = await asUser(f.t, who).action(api.functions.files.listFiles, {
+  const result = await listFolderAs(asUser(f.t, who), {
     workspaceId: f.workspaceId,
     path,
   });
@@ -415,7 +416,7 @@ describe("a granted name is intersected with live membership", () => {
     expect(stale.length).toBe(1);
 
     const refused = await captureError(() =>
-      asUser(f.t, f.insider).action(api.functions.files.listFiles, {
+      listFolderAs(asUser(f.t, f.insider), {
         workspaceId: f.workspaceId,
         path: "2-areas",
       }),

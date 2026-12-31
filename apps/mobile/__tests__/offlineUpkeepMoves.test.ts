@@ -65,7 +65,7 @@ beforeEach(() => {
   }) as unknown as typeof fetch;
   const action = (async () => null) as never;
   const Probe = () => {
-    useOfflineUpkeep({ writeNoteAction: action, syncManifestAction: action, readNotesAction: action, selectedContextId: "w-open" as never, liveWorkspaces: undefined });
+    useOfflineUpkeep({ writeNoteAction: action, readNotesAction: action, selectedContextId: "w-open" as never, liveWorkspaces: undefined });
     return null;
   };
   root = createRoot(document.createElement("div"));

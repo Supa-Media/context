@@ -7,19 +7,20 @@
  * this client. Everything it leads to is still judged by the gateway for this reader.
  */
 
+import { isNotMember } from "../../offline/folderTransport";
 import type { MyWorkspace } from "./readRoute";
 
 type Refresh = false | { rejected: string };
 export type Mint = (workspaceId: string, refresh: Refresh) => Promise<string>;
 export type ReadAddress = { slug: string | null; token: (refresh: Refresh) => Promise<string> };
+/** `key` is the client a found reach is remembered for. */
+export type ReachDeps = { key: object | null | undefined; mint: Mint; workspaces: () => Promise<MyWorkspace[]> };
 type Reach = { workspaceId: string; slug: string; through: string };
 
 const held = new WeakMap<object, Reach>();
 
-const notHere = (error: unknown) => (error as { data?: { code?: unknown } } | null)?.data?.code === "WORKSPACE_NOT_FOUND";
-
 export async function throughReach<T>(
-  deps: { key: object | null | undefined; mint: Mint; workspaces: () => Promise<MyWorkspace[]> },
+  deps: ReachDeps,
   at: { workspaceId: string; slug: string | null },
   read: (address: ReadAddress) => Promise<T>,
 ): Promise<T> {
@@ -29,7 +30,7 @@ export async function throughReach<T>(
     try {
       return await by(known);
     } catch (error) {
-      if (!notHere(error)) throw error;
+      if (!isNotMember(error)) throw error;
       // Somebody else has signed in since.
       held.delete(deps.key!);
     }
@@ -37,7 +38,7 @@ export async function throughReach<T>(
   try {
     return await read({ slug: at.slug, token: (refresh) => deps.mint(at.workspaceId, refresh) });
   } catch (error) {
-    if (!notHere(error)) throw error;
+    if (!isNotMember(error)) throw error;
     const all = await deps.workspaces().catch(() => []);
     const pin = all.find((one) => one.workspaceId === at.workspaceId && one.pinned === true);
     const own = all.find((one) => one.pinned !== true && one.kind === "personal") ?? all.find((one) => one.pinned !== true);

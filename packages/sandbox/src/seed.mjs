@@ -34,7 +34,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { ConvexHttpClient } from 'convex/browser';
 import { makeFunctionReference } from 'convex/server';
-import { gatewayNoteReader } from '../../../scripts/gateway-read-note.mjs';
+import { gatewayLister, gatewayNoteReader } from '../../../scripts/gateway-read-note.mjs';
 import { stagingNotes } from '../../../scripts/fixtures/staging-notes.mjs';
 
 export const PERSONAS = ['alpha', 'beta', 'gamma', 'delta', 'epsilon'];
@@ -107,8 +107,7 @@ export async function writeSetupNotes(client, { workspaceId, notes }) {
  * yet (ai/agents) is skipped.
  */
 export async function setSetupFolders(client, { workspaceId, log = () => {} }) {
-  const listed = await client.action(ref('functions/files:notePaths'), { workspaceId });
-  const paths = [...(listed?.paths ?? []), ...(listed?.pathChunks ?? []).flat()].filter((path) => isSetupPath(path));
+  const paths = (await client.notePaths({ workspaceId })).filter((path) => isSetupPath(path));
   for (const path of SETUP_FOLDERS) {
     try {
       await client.action(ref('functions/files:setDirectoryVisibility'), { workspaceId, path, visibility: 'team', accounts: true });
@@ -409,6 +408,8 @@ async function signIn(url, deployment, deployKey, name) {
   // Notes are read as the app reads them, through the preview's own gateway.
   const read = gatewayNoteReader(process.env.PREVIEW_MCP_ORIGIN);
   client.readNote = (args) => read(client, args);
+  const list = gatewayLister(process.env.PREVIEW_MCP_ORIGIN);
+  client.notePaths = (args) => list.paths(client, args);
   return client;
 }
 

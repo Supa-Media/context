@@ -15,7 +15,7 @@ export function readFolderListing(
   folder: string,
   send: (request: { folder: string }) => Promise<{ status: number; body: unknown } | null>,
 ): Promise<null | {
-  kind: "listing"; path: string; folderDefault: Visibility; manifestUsable: true; truncated: boolean; role?: string; sort?: string;
+  kind: "listing"; path: string; folderDefault: Visibility; manifestUsable: true; truncated: boolean; role?: string; sort?: string; carriedFrom?: string;
   entries: Array<{
     kind: "file" | "folder"; path: string; name: string; visibility: Visibility; inherited: Visibility;
     exception: boolean; readOnly: boolean; size?: number; updatedAt?: number;

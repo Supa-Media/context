@@ -12,35 +12,6 @@ import { callerId } from "./access";
 import type { OperationResult } from "./operationTypes";
 
 /**
- * Every note path this member's scope may see, for the editor's link
- * resolution — `[[name]]` following and the `[[` completion.
- *
- * Read-only, and deliberately schedules nothing. See `docs/decisions/app-and-console.md`, "L1".
- */
-export async function notePathsHandler(
-  ctx: ActionCtx,
-  args: {
-    workspaceId: Id<"workspaces">;
-    /** The `.csv` sheets too, for an archive; see `notePathIndex`. */
-    withSheets?: boolean;
-  },
-): Promise<Extract<OperationResult, { kind: "notePaths" }>> {
-  const actorUserId = await callerId(ctx);
-  const { scope, grantedNames } = await ctx.runQuery(internal.functions.files.authorizeFileAccess, {
-    actorUserId,
-    workspaceId: args.workspaceId,
-    minimum: "member",
-  });
-  const result = await ctx.runAction(internal.functions.files.runFileOperation, {
-    workspaceId: args.workspaceId,
-    scope,
-    grantedNames,
-    operation: args.withSheets === true ? { kind: "notePaths", withSheets: true } : { kind: "notePaths" },
-  });
-  return result as Extract<OperationResult, { kind: "notePaths" }>;
-}
-
-/**
  * The console map's graph of one workspace: every note this member's scope may
  * see, and the links between them, both ends visible. See `workspaceGraph` in
  * `lib/fileOps/graph.ts` and `docs/decisions/search.md`.

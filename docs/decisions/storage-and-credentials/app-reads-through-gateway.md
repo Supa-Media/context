@@ -56,6 +56,24 @@ Putting a second reader back is how the app once closed a note under the person 
 ([collaboration](../collaboration.md)). The checks are the cases named below, and "a renamed note's old address opens it
 where it is now, and only for a reader who may see it there".
 
+## No listing goes to Convex (2026-12-31)
+
+`files.listFiles`, `files.syncManifest`, `files.notePaths`, `nodesListing.listFolder`, `nodesFeed` and
+`treeChanges` are deleted. The sidebar, folder pages, link targets, the offline copy and exports list through the
+gateway's `/files/tree`, and nothing else.
+
+- **Those functions read Convex's tree rows, which stopped changing on 2026-12-26** for every workspace on its object.
+  A fallback was a stale tree and stale access, never a safe one. "Download as folders" was filtering its notes and
+  writing `access.md` from those rows; both now come from the object (`ws.share.settings`,
+  `lib/filesFns/exportAccess.ts`).
+- **A list that cannot be read is said to be unread.** A busy answer is `STORAGE_UNSAFE`, as for a note: the sidebar
+  keeps what is drawn, the folder is asked again for about fifteen seconds and a whole walk every minute. An export stops
+  rather than leave notes out.
+- **`access.md` waits for a change that is still landing** (`marks.js`), and fails rather than name what was just hidden.
+
+The checks: `apps/mcp/test/treeManifestRoute.test.mjs`, `apps/mcp/test/shareReads.test.mjs`,
+`apps/convex/__tests__/exportAccess.test.ts` and `apps/mobile/__tests__/workspaceExport.test.ts`.
+
 ## What a "simplification" would cost
 
 Reading the batch with `start: true` starts an editing history for every note the offline copy touches. Answering a

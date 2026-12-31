@@ -9,6 +9,7 @@ import {
 } from "../fixtures.helpers";
 import { fixture, errorShape, danglingWorkspaceId } from "./fixtures.helpers";
 import { readNoteAs, readNotesAs } from "../readNoteAs.helpers";
+import { listFolderAs, walkAs } from "../listing.helpers";
 
 /* -------------------------------------------------------------------------- */
 /*                              tenant isolation                              */
@@ -39,7 +40,7 @@ describe("a stranger cannot reach another workspace's files", () => {
     );
 
     const calls: Array<(workspaceId: Id<"workspaces">) => Promise<unknown>> = [
-      (workspaceId) => as.action(api.functions.files.listFiles, { workspaceId, path: "" }),
+      (workspaceId) => listFolderAs(as, { workspaceId, path: "" }),
       // `.obsidian/` is outside the privacy manifest entirely, so the plugin
       // inventory must establish ownership before its fixed read path opens.
       (workspaceId) =>
@@ -55,7 +56,7 @@ describe("a stranger cannot reach another workspace's files", () => {
       // for another tenant's context, instead of this refusal, would be an
       // oracle of a different shape: "empty" for a real context and "not
       // found" for an invented one.
-      (workspaceId) => as.action(api.functions.files.syncManifest, { workspaceId }),
+      (workspaceId) => walkAs(as, { workspaceId }),
       // The activity file's three doors. Reading the list is a bucket read;
       // the other two only touch the membership row, and refuse in the same
       // shape rather than answering `null` for somebody else's context.
@@ -145,10 +146,7 @@ describe("a stranger cannot reach another workspace's files", () => {
           path: "a",
           visibility: "team",
         }),
-      // A stranger asking for another workspace's note
-      // paths must get `WORKSPACE_NOT_FOUND`, never a real (even empty) list.
-      (workspaceId) => as.action(api.functions.files.notePaths, { workspaceId }),
-      // The console map reads the same docmap plus every shard's links: a
+      // The console map reads every note path and link: a
       // stranger must be refused, never handed an empty (or any) graph.
       (workspaceId) => as.action(api.functions.files.workspaceGraph, { workspaceId }),
       // Owner-only, and absent here since it was written. The one exit from a
@@ -319,7 +317,7 @@ describe("a stranger cannot reach another workspace's files", () => {
   test("a signed-out caller is turned away before anything else happens", async () => {
     const f = await fixture();
     const error = await captureError(() =>
-      f.t.action(api.functions.files.listFiles, { workspaceId: f.workspaceId, path: "" }),
+      listFolderAs(f.t, { workspaceId: f.workspaceId, path: "" }),
     );
     expect(errorCode(error)).toBe("NOT_AUTHENTICATED");
   });

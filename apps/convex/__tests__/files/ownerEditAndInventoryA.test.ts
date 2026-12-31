@@ -15,6 +15,7 @@ import {
 } from "./fixtures.helpers";
 import { bodyAtPath } from "./keyedNotes.helpers";
 import { readNoteAs } from "../readNoteAs.helpers";
+import { listFolderAs } from "../listing.helpers";
 
 describe("an owner can edit their context", { timeout: 60_000 }, () => {
   test("migrates only reserved system objects and leaves notes untouched", async () => {
@@ -161,7 +162,7 @@ describe("an owner can edit their context", { timeout: 60_000 }, () => {
 
   test("lists a folder", async () => {
     const f = await fixture();
-    const listing = await asUser(f.t, f.owner).action(api.functions.files.listFiles, {
+    const listing = await listFolderAs(asUser(f.t, f.owner), {
       workspaceId: f.workspaceId,
       path: "",
     });

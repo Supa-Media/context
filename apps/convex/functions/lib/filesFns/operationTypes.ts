@@ -16,8 +16,6 @@ import type {
   ContextMoveObject,
   FileContents,
   ProjectionPass,
-  ManifestEntry,
-  ManifestFolder,
   SyncManifest,
 } from "../fileOps";
 import type { FormAction, FormAnswer, FormResult, FormSeedResult } from "../formOps";
@@ -89,7 +87,6 @@ export type FileOperation =
       /** Only these pages; absent deletes the whole release. */
       pageIds?: string[];
     }
-  | { kind: "notePaths"; withSheets?: boolean }
   | { kind: "workspaceGraph"; compact?: boolean }
   | { kind: "visiblePaths"; paths: string[] }
   | { kind: "maintainIndex"; passes?: number }
@@ -291,7 +288,6 @@ export type OperationResult =
       mainJs: string;
       stylesCss: string | null;
     }
-  | { kind: "notePaths"; paths: string[] | null; pathChunks?: string[][] }
   | ({ kind: "workspaceGraph" } & WorkspaceGraphResult)
   | { kind: "visiblePaths"; paths: string[] }
   | {
@@ -349,10 +345,6 @@ export type OperationResult =
   | ({
       kind: "manifest";
       source?: "tree" | "nodes";
-      /** Where a catch-up after this walk starts, by the table's clock. First page of a table walk only. */
-      since?: number;
-      /** The `privacy.md` version the walk was judged by, read before it started. */
-      privacy?: string | null;
     } & SyncManifest)
   | { kind: "nodesKept"; complete: boolean }
   /** `pruneIndex`: rows removed, and whether the bucket and database were both reached. */
@@ -369,7 +361,6 @@ export type OperationResult =
   | { kind: "moveQueued"; queued: boolean; count?: number; rowed?: boolean; historyCarried?: boolean; moved?: { from: string; to: string }[]; error?: string; message?: string }
   /** `nodesMoveBatch`: every move made (`ok`, with each old and new name), or none (`error` and `message`). */
   | { kind: "moveBatch"; ok: boolean; moves?: { from: string; to: string }[]; error?: string; message?: string }
-  | TreeChangesResult
   | FolderNotesResult
   | ChaosScoreResult
   | {
@@ -420,27 +411,3 @@ export type OperationResult =
   | { kind: "emojiStored"; name: string; leaf: string }
   | { kind: "emojiRemoved" };
 
-/**
- * One page of what changed since a device's last sync (`treeChanges.ts`).
- * `full` means it cannot be answered that way: walk the manifest instead.
- */
-export interface TreeChangesResult {
-  kind: "treeChanges";
-  full: boolean;
-  /** Keys this caller may see that appeared or changed version. */
-  entries: ManifestEntry[];
-  /** Folders those keys live under, and folders still held that a removal touched. */
-  folders: ManifestFolder[];
-  /** Keys that left, of those this caller could see before they left. */
-  gone: string[];
-  /** Folders of those keys that nothing is under any more. */
-  goneFolders: string[];
-  /** Ask again from here. */
-  since: number;
-  after: string;
-  /** This page was full: there is more after `since`/`after`. */
-  more: boolean;
-  /** The `privacy.md` version this page was judged by. */
-  privacy: string | null;
-  manifestUsable: boolean;
-}

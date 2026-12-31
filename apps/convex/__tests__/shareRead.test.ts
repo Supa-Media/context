@@ -50,6 +50,7 @@ import {
 } from "./fixtures.helpers";
 import { renderPrivacyManifest } from "./seededRules.helpers";
 import { readNoteAs } from "./readNoteAs.helpers";
+import { listFolderAs } from "./listing.helpers";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -479,7 +480,7 @@ describe("who may read", () => {
     await shareEntry(f);
 
     const error = await captureError(() =>
-      asUser(f.t, f.lk).action(api.functions.files.listFiles, {
+      listFolderAs(asUser(f.t, f.lk), {
         workspaceId: f.workspaceId,
         path: "1-projects",
       }),

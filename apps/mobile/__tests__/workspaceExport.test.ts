@@ -88,7 +88,8 @@ test("notes and images are independent archives and only images use the attachme
   const image = jest.fn(async () => new Blob(["image data"], { type: "image/png" }));
   const old = jest.fn(async () => []);
   const reads = {
-    exportAccessAction: async () => ({ mode: "rows", chunks: [["a.md", "b.md"]], access: "access rules" }),
+    notePathsAction: async () => ({ kind: "notePaths", paths: ["a.md", "b.md"] }),
+    exportAccessAction: async () => ({ access: "access rules" }),
     readNotesAction: async () => ({ results: [
       { path: "a.md", outcome: "read", note: { text: "note text ![[x.png]]" } },
       { path: "b.md", outcome: "error" },
@@ -121,7 +122,7 @@ test("an image scan with no matching uploads sends no empty ZIP", async () => {
   const job = new WorkspaceExport();
   const send = jest.fn(() => true);
   const reads = {
-    exportAccessAction: async () => ({ mode: "rows", chunks: [[]], access: null }),
+    notePathsAction: async () => ({ kind: "notePaths", paths: [] }),
     exportImageReader: () => async () => null,
   } as unknown as Parameters<typeof prepareImageArchive>[0];
   job.start("empty-images.zip", (signal, report) =>

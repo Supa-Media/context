@@ -39,6 +39,7 @@ import { recordAudit } from "../functions/lib/audit";
 import { READS_AS_GUEST_NAME } from "../functions/lib/pinnedReaders";
 import { asUser, captureError, errorCode } from "./fixtures.helpers";
 import { WORD, clearanceOf, migrate, pinnedWorld, type PinnedWorld } from "./pinnedReaders.helpers";
+import { listFolderAs } from "./listing.helpers";
 
 vi.setConfig({ testTimeout: 60_000 });
 
@@ -107,9 +108,9 @@ describe("an owner of the pinned workspace", () => {
   test("does not see the homes in the listing", async () => {
     const w = await homeWorld();
     const staff = asUser(w.t, w.staff);
-    const tex = await staff.query(api.functions.nodesListing.listFolder, { workspaceId: w.pinned, path: "tex" });
+    const tex = await listFolderAs(staff, { workspaceId: w.pinned, path: "tex" });
     expect((tex?.entries ?? []).map((entry) => entry.name)).toEqual([]);
-    const groups = await staff.query(api.functions.nodesListing.listFolder, { workspaceId: w.pinned, path: "tex/groups" });
+    const groups = await listFolderAs(staff, { workspaceId: w.pinned, path: "tex/groups" });
     expect((groups?.entries ?? []).map((entry) => entry.name)).toEqual([]);
   });
 

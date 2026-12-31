@@ -201,10 +201,7 @@ export const nodeTables = {
      * names, so a move patches the moved row alone; absent, the stored `path`. Flipped with no row move in flight.
      */
     paths: v.optional(v.literal("built")),
-    /**
-     * Folder moves made on built paths. A device's feed token carries it (`nodesFeed.ts`): such a move renames
-     * everything beneath the folder with no change-log row, so a device walks after one.
-     */
+    /** Unused since 2026-12-31 (it counted folder moves for the devices' old change feed); stored rows still carry it. */
     folderMoves: v.optional(v.number()),
     /** The last parity check: how many paths disagreed with the bucket, over every clearance checked. */
     parity: v.optional(
@@ -255,9 +252,8 @@ export const nodeTables = {
 
   /**
    * The tree's change log (phase 6): one row per change to a file row, in
-   * commit order, so the desktop and phone apps catch up on what changed
-   * since their last sync instead of walking the whole tree
-   * (`lib/nodes/log.ts`, `functions/nodesFeed.ts`).
+   * commit order (`lib/nodes/log.ts`). Devices no longer catch up from it:
+   * they ask the workspace's object (2026-12-31).
    *
    * `seq` orders the rows: each append reads the workspace's last row, so two
    * appends conflict and commit one after the other, and a later commit

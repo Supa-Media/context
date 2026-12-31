@@ -1,8 +1,8 @@
 // The file panel's whole tree through the gateway (`live/treeManifestRoute.js`), from the workspace object
 // (`workspaceStore/manifest.js` `treePage`, held to the control plane's `syncManifest` by
 // `apps/convex/__tests__/workspaceObjectTree.test.ts`). These cases hold the gateway's own half: it judges every name
-// again with the rules it holds, takes its reader from the session alone, and hands back to the control plane
-// whatever the object does not answer.
+// again with the rules it holds, takes its reader from the session alone, and says 503 to whatever the object does not
+// answer: nothing else lists a workspace (SUPA-93).
 //
 // Sabotage (each run alone, reverted): the gateway's `canSee` removed fails "an entry the object should not have
 // named is dropped"; its `folderVisibleAtScope` removed fails "a folder the object should not have named is dropped";
@@ -82,22 +82,22 @@ test("a folder the object should not have named is dropped by the gateway's own 
   assert.deepEqual(body.folders.map((each) => each.path), ["", "areas"]);
 });
 
-test("a workspace whose notes are not in its object yet is handed to the control plane, its object never asked", async () => {
+test("a workspace whose notes are not in its object yet is unavailable, its object never asked", async () => {
   for (const home of ["bucket", "dual", null]) {
     const { store, asked } = handlerStore(served([entry("areas/a.md")]), { home });
-    assert.equal((await handleTreeManifest(request({}), store, TEAM)).status, 409);
+    assert.equal((await handleTreeManifest(request({}), store, TEAM)).status, 503);
     assert.equal(asked.length, 0);
   }
 });
 
-test("an object behind on a change, or one that does not serve the page, hands it to the control plane", async () => {
+test("an object behind on a change, or one that does not serve the page, is unavailable, never an empty tree", async () => {
   for (const page of [{ behind: true }, { served: false }, { served: true, entries: [] }, { served: true, entries: [], folders: [], cursor: 3 }]) {
     const { store } = handlerStore(page);
-    assert.equal((await handleTreeManifest(request({}), store, TEAM)).status, 409, JSON.stringify(page));
+    assert.equal((await handleTreeManifest(request({}), store, TEAM)).status, 503, JSON.stringify(page));
   }
   const behind = handlerStore(served([]));
   behind.store.objectReading.behind = true;
-  assert.equal((await handleTreeManifest(request({}), behind.store, TEAM)).status, 409);
+  assert.equal((await handleTreeManifest(request({}), behind.store, TEAM)).status, 503);
   assert.equal(behind.asked.length, 0);
 });
 
@@ -243,17 +243,43 @@ test("one folder on the app tree transport uses the authenticated reader, never 
   store.objectReading.behind = true;
   assert.equal((await ask()).status, 503);
   store.objectReading.behind = false;
-  store.objectReading.names = ["@#reads-as-guest"];
-  assert.equal((await ask()).status, 409);
-  store.objectReading.names = [];
   store.objectReading.seatRun = true;
   assert.equal((await ask()).status, 403);
   assert.equal(asked.length, 2);
 });
 
-test("one folder rejects stale answers and distinguishes a removed member from a legacy object", async () => {
-  for (const [page, status] of [[{ served: false, denied: true }, 403], [{ served: false }, 409],
-      [{ served: true, behind: true }, 503], [served([]), 409],
+// A reader of the pinned workspace who is no member of it. Its own rules, a guest's, are the ones held here.
+test("one folder answers a guest by the guest's rules, and never a group chat", async () => {
+  const listing = { path: "areas", entries: [{ ...entry("areas/a.md"), name: "a.md", kind: "file" }], folderDefault: "team", manifestUsable: true, truncated: false };
+  const { store, asked } = handlerStore({ served: true, listing });
+  store.objectReading.names = ["@#reads-as-guest"];
+  const ask = () => handleTreeManifest(request({ folder: "areas" }), store, TEAM);
+  assert.deepEqual(await (await ask()).json(), { kind: "listing", ...listing });
+  assert.equal(asked[0].audience, "guest");
+  listing.entries.push({ ...entry("areas/secret.md"), name: "secret.md", kind: "file" });
+  store.get = async () => ({ [PRE_PARSED_RULES]: { rules: [{ prefix: "areas", vis: "team" }], overrides: new PrivacyOverrides([["areas/secret.md", "private"]]) } });
+  assert.equal((await ask()).status, 403, "a name the gateway's rules hold back is refused, whatever the object said");
+  store.objectReading.names = ["@#reads-as-chat"];
+  store.objectReading.chatNames = [];
+  assert.equal((await ask()).status, 403);
+  assert.equal(asked.length, 2);
+});
+
+test("a built-in folder asked for by its default name is answered as the folder doing that job, if this reader may see it", async () => {
+  const listing = { path: "1-areas", entries: [{ ...entry("1-areas/a.md"), name: "a.md", kind: "file" }], folderDefault: "team", manifestUsable: true, truncated: false };
+  const ask = async (page, vis) => await handleTreeManifest(request({ folder: "areas" }), handlerStore(page, { rules: [{ prefix: "1-areas", vis }] }).store, TEAM);
+  const carried = await ask({ served: true, listing, carriedFrom: "areas" }, "team");
+  assert.deepEqual(await carried.json(), { kind: "listing", ...listing, carriedFrom: "areas" });
+  for (const [page, vis] of [[{ served: true, listing, carriedFrom: "areas" }, "private"], [{ served: true, listing }, "team"], [{ served: true, listing, carriedFrom: "other" }, "team"]]) {
+    const refused = await ask(page, vis);
+    assert.equal(refused.status, 503);
+    assert.doesNotMatch(await refused.text(), /1-areas/);
+  }
+});
+
+test("one folder rejects stale answers and distinguishes a removed member from an object that cannot answer", async () => {
+  for (const [page, status] of [[{ served: false, denied: true }, 403], [{ served: false }, 503],
+      [{ served: true, behind: true }, 503], [served([]), 503],
       [{}, 503], [{ error: "failed" }, 503], [{ served: false, error: "failed" }, 503],
       [{ served: true, listing: null }, 503], [{ served: true }, 503]]) {
     const { store } = handlerStore(page);
@@ -303,14 +329,13 @@ test("a privacy disagreement or incomplete page gives no paths and no cursor", a
   }
 });
 
-test("only a confirmed legacy home without a pending permission change can use the previous path reader", async () => {
+test("note names are unavailable, never handed to another reader, for a workspace not on its object or behind", async () => {
   for (const home of ["bucket", "dual", null, "object"]) {
     for (const behind of [false, true]) {
       const { store } = handlerStore(served([]), { home });
       store.objectReading.behind = behind;
       const response = await handleTreeManifest(request({ paths: "notes" }), store, TEAM);
-      const legacy = (home === "bucket" || home === "dual") && !behind;
-      assert.equal((await response.json()).error === "legacy_tree", legacy);
+      assert.equal(response.status, home === "object" && !behind ? 200 : 503, `${home} ${behind}`);
     }
   }
 });
