@@ -8,7 +8,8 @@
  * sheet whose rows can't answer as if it asked nobody; leave a step to nobody, or its sheet unread, when its owner's
  * delegate changed; read one again for a step handed over; lose a name with its folder; take the first step for the
  * soonest due or the longest waiting; leave a project's row, what Needs you tells, or who the last save asked, on the
- * tables, or never read the tables for the last; the same of which save a sweep has seen; forget when an ask was due, or its start.
+ * tables, or never read the tables for the last; the same of which save a sweep has seen; trust the record where
+ * an older gateway wrote the table alone; forget when an ask was due, or its start.
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -314,6 +315,24 @@ test("after a gateway without Projects every sheet it may have let go is read ag
     read.again();
     assert.deepEqual([read.of(a).mode, read.of(b).mode, read.all().get(a).mode], ["", "project-parked", ""]);
   }
+});
+
+test("a sheet a gateway older than the record saved, or let go of, is read again, and its next save goes by the table", async (t) => {
+  const w = await both(t);
+  const id = w.store.rows.byPath(A).noteId;
+  const stale = () => (w.lifecycleAsks.treeChanged({ paths: null }), w.lifecycleAsks.stale());
+  // Let go while its project was parked, which it no longer is; then blanked, as after a gateway without Projects.
+  for (const mode of ["project-parked", ""]) {
+    w.change(`UPDATE ws_lifecycle_files SET mode = '${mode}' WHERE note_id = '${id}'`);
+    assert.deepEqual(stale(), [A], mode);
+    await w.save(A, OWNERS, "a1");
+    assert.deepEqual(stale(), []);
+  }
+  // Saved by it, and its steps began then.
+  w.change(`UPDATE ws_lifecycle_files SET etag = 'a2' WHERE note_id = '${id}'`);
+  w.change(`UPDATE ws_lifecycle_asks SET since = 7 WHERE note_id = '${id}'`);
+  await w.save(A, OWNERS, "a3");
+  assert.deepEqual(w.kept("ws_last_asked").filter((row) => row.note_id === id).map(({ since }) => since), [7, 7]);
 });
 
 test("with the switch off a sweep reads the table's, whatever the record says", async (t) => {

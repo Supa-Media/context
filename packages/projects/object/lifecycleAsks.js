@@ -246,7 +246,7 @@ export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned 
       sweepDue = true;
     },
     parked: (path) => lifecycleProjectParked(propsAt, path), rules: modeNow, now });
-  const answered = stepsAnswered({ db, rows, steps: stepsHere, on });
+  const answered = stepsAnswered({ db, rows, steps: stepsHere, on, behind: read.behind });
 
   // Beside these tables, the same answers from the sheet's rows in the row index, counted where they differ.
   const check = stepsKept({ db, rows, steps: sheets === null ? null : stepsHere, carry: (noteId) => {

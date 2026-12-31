@@ -19,8 +19,8 @@ export const lastAsks = (db, noteId) =>
     return { step: thread.slice(LIFECYCLE_THREAD.length), bot, since, state, roles, due };
   });
 
-/** Without `steps`, the tables alone. @param {{db: any, rows?: any, steps?: any, on?: () => boolean}} deps */
-export function stepsAnswered({ db, rows, steps = null, on = () => false }) {
+/** Without `steps`, the tables alone. @param {{db: any, rows?: any, steps?: any, on?: () => boolean, behind?: (noteId: string) => boolean}} deps `behind`: whether the table is newer than what is kept beside it (`sheetsRead.js`). */
+export function stepsAnswered({ db, rows, steps = null, on = () => false, behind = () => false }) {
   const kept = (noteId) => all(db.exec("SELECT * FROM ws_lifecycle_asks WHERE note_id = ? ORDER BY step, bot", noteId));
   const of = (noteId) => (on() ? steps.asks(noteId) : null) ?? kept(noteId);
   const at = (path) => {
@@ -41,9 +41,9 @@ export function stepsAnswered({ db, rows, steps = null, on = () => false }) {
   return {
     /** The asks of the sheet `noteId`, by step and bot. */
     of,
-    /** What the sheet `noteId` asked at its last save, `{step, bot, since, state, roles, due}`; the table's where that isn't kept yet. */
+    /** What the sheet `noteId` asked at its last save, `{step, bot, since, state, roles, due}`; the table's where that isn't kept yet, or is older. */
     last(noteId) {
-      const asks = on() ? lastAsks(db, noteId) : [];
+      const asks = on() && !behind(noteId) ? lastAsks(db, noteId) : [];
       return asks.length > 0 ? asks : kept(noteId);
     },
     /** The bots with a step in their queue that waits on them now, or only `only`. */

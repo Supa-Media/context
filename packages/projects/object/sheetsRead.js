@@ -4,7 +4,8 @@
  *
  * Kept twice at every save: in `ws_lifecycle_files`, and in the record Context keeps for any app
  * (`workspaceStore/lastRead.js`). With `CONTEXT_LIFECYCLE_ROWS = "steps"` the record answers, and the table for a sheet
- * the record has not got yet.
+ * the record has not got yet. Where the two differ, a gateway older than the record saved or let go of the sheet, so it is
+ * read again, whichever is right.
  */
 
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
@@ -19,15 +20,25 @@ export function readHere(db, noteId) {
 /** @param {{db: any, on: () => boolean}} deps `on`: whether the record answers. */
 export function sheetsRead({ db, on }) {
   const tabled = (noteId) => all(db.exec("SELECT etag, mode FROM ws_lifecycle_files WHERE note_id = ?", noteId))[0];
+  /** What is known of a sheet by both: the one there is, or no save at all where they differ. */
+  const agreed = (here, there) => {
+    if (here === undefined || there === undefined) return here ?? there;
+    return here.etag === there.etag && here.mode === there.mode ? here : { etag: null, mode: "" };
+  };
   const record = (noteId, { etag, mode }) => db.lastRead().keep(READER, noteId, { etag, said: mode });
   return {
     /** `{etag, mode}` of a sheet, or undefined for one never read. */
-    of: (noteId) => (on() ? readHere(db, noteId) : undefined) ?? tabled(noteId),
+    of: (noteId) => agreed(on() ? readHere(db, noteId) : undefined, tabled(noteId)),
+    /** Whether a gateway older than the record wrote the table since, so what else it keeps of a sheet is older too. */
+    behind(noteId) {
+      const [here, there] = [readHere(db, noteId), tabled(noteId)];
+      return there !== undefined && agreed(here, there) !== here;
+    },
     /** The same of every sheet, a Map by note ID. */
     all() {
       // full-scan-ok: one row a sheet, and only in a sweep something flagged.
       const held = new Map(all(db.exec("SELECT note_id, etag, mode FROM ws_lifecycle_files")).map(({ note_id: noteId, etag, mode }) => [noteId, { etag, mode }]));
-      if (on()) for (const { note_id: noteId, etag, said } of db.lastRead().all(READER)) held.set(noteId, { etag, mode: said });
+      if (on()) for (const { note_id: noteId, etag, said } of db.lastRead().all(READER)) held.set(noteId, agreed({ etag, mode: said }, held.get(noteId)));
       return held;
     },
     kept(noteId, { path, etag, mode, at }) {
