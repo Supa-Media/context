@@ -211,15 +211,17 @@ export function saveChip(facts: SaveFacts): StatusSegment | null {
     if (editor.unsynced === "refused") {
       return { id: "save", text: "Queued", tone: "warn", detail: "Sync isn't available right now. Your words are saved on this device." };
     }
-    if (editor.unsynced === "offline" || editor.unsynced === "unstored") {
-      return {
-        id: "save",
-        text: "Not saved",
-        tone: "crit",
-        detail: editor.unsynced === "unstored"
-          ? "Saved in memory; local storage or sync failed, so keep this note open until it recovers."
-          : "Saved on this device; waiting for a connection.",
-      };
+    if (editor.unsynced === "discarded") {
+      return { id: "save", text: "Not saved", tone: "crit", detail: "You can no longer change this note. Your early typing was not kept." };
+    }
+    if (editor.unsynced === "offline" || editor.unsynced === "unstored" || editor.unsynced === "unavailable" || editor.unsynced === "error") {
+      const detail = {
+        offline: "Saved on this device; waiting for a connection.",
+        unstored: "Saved in memory; local storage or sync failed, so keep this note open until it recovers.",
+        unavailable: "Note unavailable; your changes are kept on this device.",
+        error: "Saved on this device; sync failed, so keep this note open until it recovers.",
+      }[editor.unsynced];
+      return { id: "save", text: "Not saved", tone: "crit", detail };
     }
     return { id: "save", text: "Not saved", tone: "crit", detail: "You can no longer change this note. Your words are kept on this device." };
   }

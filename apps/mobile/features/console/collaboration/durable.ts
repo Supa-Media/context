@@ -72,6 +72,9 @@ export class DurableCollaborationController {
   private refusedBase: string | null = null;
   /** Whether early typing has been enabled for this controller, on construction or when the flag answered. */
   private earlyTyping = false;
+  /** Draft made this opening while online before authorization, and whether early typing was refused and discarded. */
+  private draftedEarly = false;
+  private discarded = false;
 
   constructor(options: DurableControllerOptions) {
     this.options = options;
@@ -89,21 +92,41 @@ export class DurableCollaborationController {
       this.record = { ...this.record, documentId: documentIdOf(legacy.baseEtag) ?? documentIdOf(sharedEtag), recovery: legacy };
       this.unseen.shows(legacy.desired);
     }
-    if (legacy !== undefined || (options.draftWaitMs === 0 && this.mayDraft())) this.draftable = true;
+    if (legacy !== undefined || ((options.draftWaitMs === 0 || options.dropEarlyDraftOnRevoked === true) && this.mayDraft())) this.draftable = true;
     this.earlyTyping = options.dropEarlyDraftOnRevoked === true;
   }
 
-  /**
-   * `notes.keep-early-typing` turned on after this controller was built: take typing now instead of waiting out the
-   * first-read window. Applied in place, so a flag answer or flip never rebuilds the controller or drops queued typing.
-   */
+  /** `notes.keep-early-typing` turned on after construction: take typing in place, never rebuilding the controller. */
   enableEarlyTyping(): void {
     if (this.stopped || this.earlyTyping) return;
     this.earlyTyping = true;
     this.options = { ...this.options, dropEarlyDraftOnRevoked: true };
+    if (this.statusState === "revoked") {
+      // Refusal beat the flag answer: drop this opening's early draft, or a stored early one, now.
+      void this.dropEarlyDraft().then(() => { if (!this.stopped) this.emit("revoked"); });
+      return;
+    }
+    const kept = this.record.recovery;
+    if (kept !== undefined && kept.early !== true && this.draftedEarly && this.options.online?.() !== false) {
+      this.record.recovery = { ...kept, early: true };
+      void this.persist();
+    }
     const before = this.drafting();
     this.armDraft(true);
     if (!before && this.drafting()) this.emit(this.statusState);
+  }
+
+  /** Flag turned off while open: wait read-only for the connection as before. */
+  disableEarlyTyping(): void {
+    if (this.stopped || !this.earlyTyping) return;
+    this.earlyTyping = false;
+    this.options = { ...this.options, dropEarlyDraftOnRevoked: false };
+    if (this.readyState || this.record.recovery !== undefined || this.options.draftWaitMs === 0 || !this.draftable) return;
+    this.draftable = false;
+    if (this.draftTimer !== null) clearTimeout(this.draftTimer);
+    this.draftTimer = null;
+    this.armDraft(false);
+    this.emit(this.statusState);
   }
 
   get state(): DurableCollaboration {
@@ -401,15 +424,19 @@ export class DurableCollaborationController {
   }
 
   /**
-   * The server refused this person's right to edit the note (`401`/`403`): nothing typed before the note was
-   * authorized is kept on the device or shown as its text. Only when the caller asked for it (`notes.keep-early-typing`).
+   * On `401`/`403`, drop early typing from this opening or a stored early draft when the flag asked for it;
+   * older offline, review and legacy drafts keep the existing revoked behaviour.
    */
   private async dropEarlyDraft(): Promise<void> {
-    if (this.options.dropEarlyDraftOnRevoked !== true || this.record.recovery === undefined) return;
+    if (this.stopped || this.options.dropEarlyDraftOnRevoked !== true) return;
+    const recovery = this.record.recovery;
+    if (recovery === undefined || this.readyState || (recovery.early !== true && !this.draftedEarly)) return;
     this.statusState = "revoked";
-    const base = this.record.recovery.baseline;
+    const base = recovery.baseline;
     this.record.recovery = undefined;
     this.late = null;
+    this.draftedEarly = false;
+    this.discarded = true;
     this.refusedBase = base;
     this.unseen.shows(base);
     this.options.onText(base);
@@ -423,13 +450,15 @@ export class DurableCollaborationController {
 
   /** Set only while there are words to speak of; `refused` only while they are on the device and will go. */
   private unsynced(): { unsynced?: Unsynced } {
+    if (this.discarded) return { unsynced: "discarded" };
     if (this.record.recovery === undefined && this.record.pending.length === 0) return {};
     if (this.statusState === "revoked" || this.options.canWrite?.() === false) return { unsynced: "revoked" };
     if (this.earlyTyping && !this.readyState && this.record.recovery !== undefined) {
-      // An early-typing draft that could not be stored, or is waiting offline, says "Not saved" rather than
-      // "Saving soon": nothing has reached the bucket and, for `unstored`, the device does not hold it either.
-      if (this.persistFailed || this.statusState === "error") return { unsynced: "unstored" };
+      // Early typing that cannot reach the bucket says "Not saved", not "Saving soon".
+      if (this.persistFailed) return { unsynced: "unstored" };
+      if (this.statusState === "error") return { unsynced: "error" };
       if (!(this.refused && this.options.online?.() !== false) && this.statusState === "offline") return { unsynced: "offline" };
+      if (this.statusState === "unavailable") return { unsynced: "unavailable" };
     }
     return this.refused && !this.persistFailed && this.options.online?.() !== false ? { unsynced: "refused" } : {};
   }
@@ -485,7 +514,12 @@ export class DurableCollaborationController {
     const documentId = documentIdOf(baseEtag) ?? (kept === undefined ? null : this.record.documentId);
     if (documentId === null) return;
     this.record.documentId ??= documentId;
-    this.record.recovery = kept === undefined ? { baseline: base!.text, desired: text, baseEtag, offline: true } : { ...kept, desired: text };
+    const online = this.options.online?.() !== false;
+    if (kept === undefined) this.draftedEarly = online;
+    const early = this.earlyTyping && online;
+    this.record.recovery = kept === undefined
+      ? { baseline: base!.text, desired: text, baseEtag, offline: true, ...(early ? { early: true as const } : {}) }
+      : { ...kept, desired: text };
     const persisted = this.persist();
     this.emit("storing");
     this.options.onText(text);
@@ -627,6 +661,7 @@ export class DurableCollaborationController {
         return;
       }
       this.record.recovery = undefined;
+      this.draftedEarly = false;
       this.readyState = true;
       this.options.onText(this.doc.markdown());
       if (!(await this.persist())) return;
@@ -858,7 +893,10 @@ export class DurableCollaborationController {
       this.emit(this.record.pending.length > 0 ? "syncing" : "saved");
       if (this.record.pending.length > 0) this.scheduleFlush();
     } catch (error) {
-      this.emit(isRevoked(error) ? "revoked" : isUnavailable(error) ? "unavailable" : isRetryable(error) || this.refused ? "offline" : "error");
+      if (isRevoked(error)) {
+        await this.dropEarlyDraft();
+        this.emit("revoked");
+      } else this.emit(isUnavailable(error) ? "unavailable" : isRetryable(error) || this.refused ? "offline" : "error");
       if (isRetryable(error)) this.scheduleFlush(1500);
     } finally {
       this.flushing = false;

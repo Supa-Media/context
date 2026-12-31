@@ -143,10 +143,11 @@ export interface EditorState {
   keptInSync?: true;
   /**
    * The draft is kept on this device and not on its way: sync is turning requests away (`refused`), this person
-   * can no longer write the note (`revoked`), an early-typing draft waits offline (`offline`), or the device could
-   * not store it (`unstored`). The save mark says so, never "Saving soon" or "Saved".
+   * can no longer write the note (`revoked`), an early-typing draft waits offline (`offline`), is unavailable
+   * (`unavailable`), errored (`error`), could not be stored (`unstored`), or was refused and discarded (`discarded`).
+   * The save mark says so, never "Saving soon" or "Saved".
    */
-  unsynced?: "refused" | "revoked" | "offline" | "unstored";
+  unsynced?: "refused" | "revoked" | "offline" | "unstored" | "unavailable" | "error" | "discarded";
   /** How the last successful save checked for conflicts. */
   conflictCheck?: ConflictCheck;
   /**
@@ -265,7 +266,7 @@ export type EditorAction =
       etag: string | null;
       status: "offline" | "storing" | "local" | "syncing" | "saved" | "error" | "unavailable" | "revoked";
     pending: number;
-    unsynced?: "refused" | "revoked" | "offline" | "unstored";
+    unsynced?: "refused" | "revoked" | "offline" | "unstored" | "unavailable" | "error" | "discarded";
     recovery?: { baseline: string; desired: string; baseEtag?: string | null };
     legacyAdopted?: { path: string; text: string; baseEtag: string };
     }

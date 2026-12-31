@@ -237,6 +237,30 @@ describe("SUPA-392: the real editor and controller while a note connects", () =>
     });
   });
 
+  test("a refused early draft says Not saved and that the early typing was not kept", () => {
+    const editor = { ...stateFor(), status: "clean" as const, unsynced: "discarded" as const };
+    expect(saveChip({ editor, now: 0 })).toMatchObject({
+      text: "Not saved",
+      tone: "crit",
+      detail: "You can no longer change this note. Your early typing was not kept.",
+    });
+  });
+
+  test("unavailable and non-storage error early drafts say Not saved with their own detail", () => {
+    const unavailable = { ...stateFor(), status: "dirty" as const, draft: `${OPENED}hello`, unsynced: "unavailable" as const };
+    expect(saveChip({ editor: unavailable, now: 0 })).toMatchObject({
+      text: "Not saved",
+      tone: "crit",
+      detail: "Note unavailable; your changes are kept on this device.",
+    });
+    const errored = { ...stateFor(), status: "dirty" as const, draft: `${OPENED}hello`, unsynced: "error" as const };
+    expect(saveChip({ editor: errored, now: 0 })).toMatchObject({
+      text: "Not saved",
+      tone: "crit",
+      detail: "Saved on this device; sync failed, so keep this note open until it recovers.",
+    });
+  });
+
   test("a storage failure while typing early says Not saved and shows the failure at pointer width", async () => {
     mockFlags = [KEEP_EARLY_TYPING_FLAG];
     globalThis.fetch = hang;

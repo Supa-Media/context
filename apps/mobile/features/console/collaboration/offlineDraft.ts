@@ -42,6 +42,11 @@ export interface Recovery {
   /** Typed here before the shared document arrived; see this file. Absent on an older legacy draft. */
   offline?: true;
   /**
+   * Typed while a note was connecting under `notes.keep-early-typing`, before the note was authorized;
+   * discarded if the server refuses edits (`401`/`403`). Absent on offline, review and legacy drafts.
+   */
+  early?: true;
+  /**
    * The editor's own draft this one started from (`legacyDraftFor`), as it was
    * typed before the note was shared: what clears that draft and its queued
    * write once this lands, whatever was typed on top of it since.

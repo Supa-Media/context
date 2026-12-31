@@ -59,7 +59,15 @@ export function recordAfter(previous: Persisted, shown: string, now: NoteNow, ty
     ...emptyRecord(),
     documentId: now.documentId,
     etag: now.etag,
-    ...(carry ? { recovery: { baseline: now.text, desired: shown, baseEtag: now.etag, ...(typeOn ? { offline: true as const } : {}) } } : {}),
+    ...(carry ? {
+      recovery: {
+        baseline: now.text,
+        desired: shown,
+        baseEtag: now.etag,
+        ...(typeOn ? { offline: true as const } : {}),
+        ...(previous.recovery?.early === true ? { early: true as const } : {}),
+      },
+    } : {}),
   };
 }
 

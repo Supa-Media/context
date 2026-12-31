@@ -22,12 +22,12 @@ export type DurableStatus =
   | "revoked";
 
 /**
- * Why words kept on this device are not on their way: sync is turning requests
- * away (`refused`) and they go once it is back, this person can no longer
- * write the note (`revoked`) and they do not go, an early-typing draft is
- * waiting offline (`offline`), or the device could not store it (`unstored`).
+ * Why words are not on their way: sync is turning requests away (`refused`) and they go once it is back,
+ * this person can no longer write the note (`revoked`) and their kept draft stays on the device, an early
+ * draft waits offline (`offline`), the note is unavailable (`unavailable`), sync failed (`error`), the
+ * device could not store it (`unstored`), or early typing was refused and discarded (`discarded`).
  */
-export type Unsynced = "refused" | "revoked" | "offline" | "unstored";
+export type Unsynced = "refused" | "revoked" | "offline" | "unstored" | "unavailable" | "error" | "discarded";
 
 export interface DurableCollaboration {
   mode: "durable";
@@ -94,9 +94,9 @@ export interface DurableControllerOptions {
   /** How long the first read may take before typing is taken as a draft; `DRAFT_WAIT_MS`. */
   draftWaitMs?: number;
   /**
-   * When the gateway refuses this person's right to edit the note (`401`/`403`), throw away a draft typed before the
-   * note was authorized instead of keeping it on the device and showing it as the note's text (`notes.keep-early-typing`,
-   * SUPA-392).
+   * When the gateway refuses this person's right to edit the note (`401`/`403`), throw away early typing created
+   * before the note was authorized (`Recovery.early` or this opening's connecting draft), keeping older offline,
+   * review and legacy drafts as before (`notes.keep-early-typing`, SUPA-392).
    */
   dropEarlyDraftOnRevoked?: boolean;
   legacyDraft?: { baseline: string; desired: string; baseEtag?: string | null };

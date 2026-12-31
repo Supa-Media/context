@@ -315,6 +315,174 @@ describe("SUPA-392: a refusal throws away words typed before the note was author
     server.server.destroy();
   });
 
+  test.each([
+    ["offline draft", { baseline: OPENED, desired: `${OPENED}offline draft`, baseEtag: "c2.doc-1.r1", offline: true as const }],
+    ["review draft", { baseline: OPENED, desired: `${OPENED}needs review`, baseEtag: "c2.doc-1.r1" }],
+  ])("with the flag on, a pre-existing %s is kept on 403", async (_label, recovery) => {
+    const store = memoryStore();
+    await store.set(key, JSON.stringify({
+      version: 1, documentId: "doc-1", etag: "c2.doc-1.r1", snapshot: "", pending: [], recovery,
+    }));
+    const controller = new DurableCollaborationController({
+      workspaceId: "workspace",
+      path: "notes/a.md",
+      scope: "private",
+      initialText: OPENED,
+      base: () => ({ text: OPENED, etag: "c2.doc-1.r1" }),
+      draftWaitMs: 0,
+      dropEarlyDraftOnRevoked: true,
+      transport: {
+        mint: async () => "grant",
+        request: async () => { throw new Error("403"); },
+      },
+      store,
+      onText: () => {},
+      onState: () => {},
+    });
+    await controller.start();
+    expect(controller.state.status).toBe("revoked");
+    expect(controller.state.recovery?.desired).toBe(recovery.desired);
+    expect(controller.state.text).toBe(recovery.desired);
+    expect(controller.state.unsynced).toBe("revoked");
+    expect(JSON.parse((await store.get(key))!).recovery.desired).toBe(recovery.desired);
+    controller.stop();
+  });
+
+  test("with the flag on, a stored early draft is dropped on 403", async () => {
+    const store = memoryStore();
+    await store.set(key, JSON.stringify({
+      version: 1, documentId: "doc-1", etag: "c2.doc-1.r1", snapshot: "", pending: [],
+      recovery: { baseline: OPENED, desired: `${OPENED}early words`, baseEtag: "c2.doc-1.r1", offline: true, early: true },
+    }));
+    const controller = new DurableCollaborationController({
+      workspaceId: "workspace",
+      path: "notes/a.md",
+      scope: "private",
+      initialText: OPENED,
+      base: () => ({ text: OPENED, etag: "c2.doc-1.r1" }),
+      draftWaitMs: 0,
+      dropEarlyDraftOnRevoked: true,
+      transport: {
+        mint: async () => "grant",
+        request: async () => { throw new Error("403"); },
+      },
+      store,
+      onText: () => {},
+      onState: () => {},
+    });
+    await controller.start();
+    expect(controller.state.status).toBe("revoked");
+    expect(controller.state.recovery).toBeUndefined();
+    expect(controller.state.text).toBe(OPENED);
+    expect(controller.state.unsynced).toBe("discarded");
+    expect(await store.get(key)).not.toContain("early words");
+    controller.stop();
+  });
+
+  test("a flag answer after the refusal drops the early draft the refusal kept", async () => {
+    let refuseRead: (() => void) | null = null;
+    const store = memoryStore();
+    const controller = new DurableCollaborationController({
+      workspaceId: "workspace",
+      path: "notes/a.md",
+      scope: "private",
+      initialText: OPENED,
+      base: () => ({ text: OPENED, etag: "c2.doc-1.r1" }),
+      draftWaitMs: 0,
+      transport: {
+        mint: async () => "grant",
+        request: async () => await new Promise<CollaborationResponse>((_resolve, reject) => {
+          refuseRead = () => reject(new Error("403"));
+        }),
+      },
+      store,
+      onText: () => {},
+      onState: () => {},
+    });
+    const started = controller.start();
+    for (let i = 0; i < 50 && refuseRead === null; i += 1) await Promise.resolve();
+    controller.changeForHook(`${OPENED}hello`);
+    refuseRead!();
+    await started;
+    expect(controller.state.status).toBe("revoked");
+    expect(controller.state.recovery?.desired).toBe(`${OPENED}hello`);
+    expect(controller.state.unsynced).toBe("revoked");
+    controller.enableEarlyTyping();
+    await until(() => controller.state.recovery === undefined);
+    expect(controller.state.status).toBe("revoked");
+    expect(controller.state.text).toBe(OPENED);
+    expect(controller.state.unsynced).toBe("discarded");
+    expect(await store.get(key)).not.toContain("hello");
+    controller.stop();
+  });
+
+  test("a stored early draft is dropped when the flag answers after the refusal", async () => {
+    const store = memoryStore();
+    await store.set(key, JSON.stringify({
+      version: 1, documentId: "doc-1", etag: "c2.doc-1.r1", snapshot: "", pending: [],
+      recovery: { baseline: OPENED, desired: `${OPENED}early words`, baseEtag: "c2.doc-1.r1", offline: true, early: true },
+    }));
+    const controller = new DurableCollaborationController({
+      workspaceId: "workspace",
+      path: "notes/a.md",
+      scope: "private",
+      initialText: OPENED,
+      base: () => ({ text: OPENED, etag: "c2.doc-1.r1" }),
+      transport: {
+        mint: async () => "grant",
+        request: async () => { throw new Error("403"); },
+      },
+      store,
+      onText: () => {},
+      onState: () => {},
+    });
+    await controller.start();
+    expect(controller.state.status).toBe("revoked");
+    expect(controller.state.recovery?.desired).toBe(`${OPENED}early words`);
+    controller.enableEarlyTyping();
+    await until(() => controller.state.recovery === undefined);
+    expect(controller.state.status).toBe("revoked");
+    expect(controller.state.text).toBe(OPENED);
+    expect(controller.state.unsynced).toBe("discarded");
+    expect(await store.get(key)).not.toContain("early words");
+    controller.stop();
+  });
+
+  test("an early draft on an unavailable or errored note is reported as Not saved", async () => {
+    for (const [code, status, unsynced] of [["404", "unavailable", "unavailable"], ["400", "error", "error"]] as const) {
+      let refuseRead: (() => void) | null = null;
+      const store = memoryStore();
+      const controller = new DurableCollaborationController({
+        workspaceId: "workspace",
+        path: "notes/a.md",
+        scope: "private",
+        initialText: OPENED,
+        base: () => ({ text: OPENED, etag: "c2.doc-1.r1" }),
+        draftWaitMs: 0,
+        dropEarlyDraftOnRevoked: true,
+        transport: {
+          mint: async () => "grant",
+          request: async () => await new Promise<CollaborationResponse>((_resolve, reject) => {
+            refuseRead = () => reject(new Error(code));
+          }),
+        },
+        store,
+        onText: () => {},
+        onState: () => {},
+      });
+      const started = controller.start();
+      for (let i = 0; i < 50 && refuseRead === null; i += 1) await Promise.resolve();
+      controller.changeForHook(`${OPENED}hello`);
+      refuseRead!();
+      await started;
+      expect(controller.state.status).toBe(status);
+      expect(controller.state.unsynced).toBe(unsynced);
+      expect(controller.state.recovery?.desired).toBe(`${OPENED}hello`);
+      expect(await store.get(key)).toContain("hello");
+      controller.stop();
+    }
+  });
+
   test("with the flag off, a 403 keeps the draft as it did before", async () => {
     let refuseRead: (() => void) | null = null;
     const store = memoryStore();
@@ -435,6 +603,45 @@ describe("SUPA-392: the hook takes early letters at once when the flag is on", (
     expect(latest?.recovery).toBeUndefined();
     expect(latest?.text).toBe(OPENED);
     expect(texts.at(-1)).toBe(OPENED);
+    expect(latest?.unsynced).toBe("discarded");
+    expect(latest?.message).toBe("You can no longer change this note. Your early typing was not kept.");
+  });
+
+  test("a flag answer after a refusal drops the early draft the refusal kept", async () => {
+    let refuseRead: (() => void) | null = null;
+    const fetcher = (async () => await new Promise<Response>((resolve) => {
+      refuseRead = () => resolve({ ok: false, status: 403, json: async () => ({ error: "forbidden" }) } as Response);
+    })) as typeof fetch;
+    await open([], fetcher);
+    await until(() => latest?.drafting === true, 2500);
+    act(() => latest!.onChange(`${OPENED}hello`));
+    for (let i = 0; i < 50 && refuseRead === null; i += 1) await Promise.resolve();
+    expect(refuseRead).not.toBeNull();
+    await act(async () => {
+      refuseRead!();
+      for (let i = 0; i < 50 && latest?.status !== "revoked"; i += 1) await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(latest?.status).toBe("revoked");
+    expect(latest?.recovery?.desired).toBe(`${OPENED}hello`);
+    expect(latest?.unsynced).toBe("revoked");
+    await act(async () => {
+      pushFlags([KEEP_EARLY_TYPING_FLAG]);
+      for (let i = 0; i < 50 && latest?.recovery !== undefined; i += 1) await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(latest?.recovery).toBeUndefined();
+    expect(latest?.text).toBe(OPENED);
+    expect(latest?.unsynced).toBe("discarded");
+    expect(latest?.message).toBe("You can no longer change this note. Your early typing was not kept.");
+  });
+
+  test("turning the flag off while connecting waits read-only again", async () => {
+    await open([KEEP_EARLY_TYPING_FLAG]);
+    expect(latest?.drafting).toBe(true);
+    await act(async () => {
+      pushFlags([]);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(latest?.drafting).toBe(false);
   });
 
   test("a flag answer or live flip after the note connected does not rebuild the controller or lose typing", async () => {
