@@ -19,7 +19,10 @@ export function meaningCheckpoint(store: FileStore) {
     failed = true;
     const onlyIf = etag ? { etagMatches: etag } : { absent: true as const };
     const saved = await store.put(MEANING_STATE_KEY, pending, { onlyIf });
-    if (!saved) throw new Error("meaning_checkpoint_conflict");
+    if (!saved) {
+      await invalidateConflicts(store, pending);
+      throw new Error("meaning_checkpoint_conflict");
+    }
     pending = undefined;
     writes = 0;
     failed = false;
@@ -50,4 +53,31 @@ export function meaningCheckpoint(store: FileStore) {
     },
   };
   return { view, flush };
+}
+
+// Vectorize upserts precede the map write. If another action saved a
+// newer map in the meantime, our late vectors might still have won.
+// Retain the winner's generation and paths, but invalidate conflicting
+// versions so a fresh listing re-embeds them or removes vanished notes.
+async function invalidateConflicts(store: FileStore, pending: string) {
+  const ours = JSON.parse(pending);
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const current = await store.get(MEANING_STATE_KEY);
+    if (!current?.etag) return;
+    const latest = JSON.parse(await current.text());
+    if (latest?.generation !== ours.generation || latest.v !== ours.v ||
+        !latest.notes || typeof latest.notes !== "object" || Array.isArray(latest.notes)) return;
+    const notes = new Map(Object.entries(latest.notes));
+    let changed = false;
+    for (const key of new Set([...Object.keys(ours.notes), ...notes.keys()])) {
+      if (notes.get(key) === ours.notes[key] && latest.paths?.[key] === ours.paths?.[key]) continue;
+      // An impossible listing version keeps the key visible to the
+      // removal pass even if the winning map had already dropped it.
+      notes.set(key, "\u0000");
+      changed = true;
+    }
+    if (!changed) return;
+    const value = JSON.stringify({ ...latest, notes: Object.fromEntries(notes) });
+    if (await store.put(MEANING_STATE_KEY, value, { onlyIf: { etagMatches: current.etag } })) return;
+  }
 }

@@ -316,3 +316,9 @@ A daily refresh can wait for an activity refresh already scheduled within
 five minutes. Leave its progress unchanged until it runs. After fifteen
 minutes overdue, recover it even if more activity arrived. A stalled build
 or failed index retains its own retry.
+
+Vector writes can finish in a different order from the map saves. After
+a conflict, keep the winning map and mark disagreements within that
+generation for another pass. This includes keys only one pass saw, so
+removals remain recoverable. A failed comparison retries against the new
+version up to three times. A later generation keeps its own map.

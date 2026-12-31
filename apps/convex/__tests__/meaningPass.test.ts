@@ -28,9 +28,9 @@ import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import { freshenMeaningAfterActivity, MEANING_FRESHEN_MS, MEANING_REFRESH_MS } from "../functions/lib/meaningFns/rows";
 import { D1_ACCOUNT_SECRET, D1_TOKEN_SECRET } from "../functions/lib/d1";
-import { MEANING_CENSUS_MS, projectMeaningIndex } from "../functions/lib/fileOps/meaningProjection";
+import { projectMeaningIndex } from "../functions/lib/fileOps/meaningProjection";
 import { effectiveVisibility, PRIVACY_KEY } from "../functions/lib/privacy";
-import { loadPrivacyState, type PrivacyState } from "../functions/lib/fileOps/privacyState";
+import { loadPrivacyState } from "../functions/lib/fileOps/privacyState";
 import type { FileStore } from "../functions/lib/fileOps";
 import { meaningTierFor } from "../../mcp/src/search/meaning/project.js";
 import { MEANING_PASS_NOTE_CAP, MEANING_STATE_KEY } from "../../mcp/src/search/meaning/catchup.js";
@@ -46,7 +46,7 @@ import {
   type TestConvex,
 } from "./fixtures.helpers";
 import { memoryS3, memoryStore, type MemoryStore } from "./storeStub.helpers";
-import { renderPrivacyManifest } from "./seededRules.helpers";
+import { seedNotes } from "./meaningProgress.helpers";
 
 const DIMENSIONS = 1024;
 const deployments: TestConvex[] = [];
@@ -110,13 +110,6 @@ function cloudflare(next: (input: URL | RequestInfo, init?: RequestInit) => Prom
     },
   };
   return state;
-}
-
-function seedNotes(seed: (key: string, body: string) => void, count: number) {
-  seed(PRIVACY_KEY, renderPrivacyManifest("para"));
-  seed("index.md", "# Context\n");
-  seed("2-areas/README.md", "# Areas\n");
-  for (let n = 0; n < count; n += 1) seed(`1-projects/note-${n}.md`, `# Note ${n}\n\nWe are hiring two engineers.\n`);
 }
 
 async function workspace(
@@ -287,116 +280,6 @@ describe("the census is a listing, not the bucket's search index", () => {
     expect(last.notesIndexed).toBe(62);
     expect(upserted.size).toBe(62);
     expect(Object.keys(store.snapshot()).some((key) => key.startsWith(".context/search/v2/"))).toBe(false);
-  });
-});
-
-describe("one listing serves a run of passes", () => {
-  // After a big move on 2026-12-26 a chain of passes listed one workspace's every file once for each 100 notes.
-  const plain = async (texts: string[]) => texts.map(() => new Array(DIMENSIONS).fill(0.5));
-  async function run(clock: () => number, embed = plain, rules?: () => Promise<PrivacyState>, store = memoryStore({ conditional: true }) as MemoryStore & FileStore) {
-    const writes = vi.spyOn(store, "put");
-    seedNotes((key, body) => store.seed(key, body), 20);
-    const { treeListing } = store as unknown as { treeListing: FileStore };
-    let listings = 0;
-    Object.defineProperty(store, "treeListing", {
-      configurable: true,
-      value: { ...treeListing, list: async (options: { prefix?: string }) => {
-        // A listing asks for each folder in turn; the top of the tree is asked for once.
-        if (!options.prefix) listings += 1;
-        return await treeListing.list(options);
-      } },
-    });
-    const tiers: string[] = [];
-    const client = {
-      upsert: async (vectors: unknown[]) => {
-        tiers.push(...(vectors as { metadata: { tier: string } }[]).map((vector) => vector.metadata.tier));
-        return vectors.length;
-      },
-      deleteByIds: async (ids: string[]) => ids.length,
-      existingIds: async () => new Set<string>(),
-      getByIds: async () => [],
-    };
-    const link = async () => await projectMeaningIndex(store, { client, embed, generation: "g1" }, { noteCap: 5, now: clock, ...(rules ? { rules } : {}) });
-    const pass = await link();
-    const again = async () => ({ embedded: (await link()).embedded, listings });
-    return { pass, listings, tiers, again, writes, store };
-  }
-
-  test("five passes share two durable progress writes and a repeat does no work", async () => {
-    const { pass, again, writes, store } = await run(() => 0);
-    expect(pass.ready).toBe(true);
-    expect(writes).toHaveBeenCalledTimes(2);
-    expect(Object.keys(JSON.parse(store.snapshot()[MEANING_STATE_KEY]).notes)).toHaveLength(22);
-    expect((await again()).embedded).toBe(0);
-    expect(writes).toHaveBeenCalledTimes(2);
-  });
-
-  test("a failed last checkpoint cannot report ready and a retry resumes at the last successful save", async () => {
-    let count = 0;
-    const store = memoryStore({ conditional: true, refuseWrite: key => key === MEANING_STATE_KEY && ++count === 2 });
-    const { pass, again } = await run(() => 0, plain, undefined, store);
-    expect(pass).toMatchObject({ failure: "STORE_FAILED", ready: false });
-    expect(Object.keys(JSON.parse(store.snapshot()[MEANING_STATE_KEY]).notes)).toHaveLength(20);
-    expect((await again()).embedded).toBe(2);
-  });
-
-  test("a concurrent replacement wins over this run's progress", async () => {
-    let calls = 0;
-    const store = memoryStore({ conditional: true });
-    const { pass } = await run(() => 0, async texts => {
-      if (++calls === 6) store.seed(MEANING_STATE_KEY, "replacement");
-      return plain(texts);
-    }, undefined, store);
-    expect(store.snapshot()[MEANING_STATE_KEY]).toBe("replacement");
-    expect(pass).toMatchObject({ failure: "STORE_FAILED", ready: false });
-  });
-
-  test("an adapter without conditional writes still checkpoints each pass", async () => {
-    const { pass, writes } = await run(() => 0, plain, undefined, memoryStore({ ignoreIfMatch: true }));
-    expect(pass.ready).toBe(true);
-    expect(writes).toHaveBeenCalledTimes(5);
-  });
-
-  test("until nothing is left, counting what every pass did", async () => {
-    const { pass, listings } = await run(() => 0);
-    expect(pass).toMatchObject({ embedded: 22, ready: true, moved: true, notesPending: 0, notesIndexed: 22, failure: null });
-    expect(listings).toBe(1);
-  });
-
-  test("until its time is up, and the next link of the chain lists again", async () => {
-    let at = 0;
-    const { pass, listings, again } = await run(() => (at += MEANING_CENSUS_MS / 2));
-    expect(pass).toMatchObject({ embedded: 10, ready: false, moved: true, notesPending: 12 });
-    expect(listings).toBe(1);
-    // The next link is a run of its own, over a listing of its own.
-    expect(pass.stuck).toBe(false);
-    expect(await again()).toEqual({ embedded: 10, listings: 2 });
-  });
-
-  const projects = (vis: "team" | "private"): PrivacyState => ({ rules: [{ prefix: "1-projects", vis }], overrides: new Map(), text: null, etag: "r", invalid: false });
-
-  test("rules changed during a run are the ones its next pass writes by", async () => {
-    let reads = 0;
-    const { tiers } = await run(() => 0, plain, async () => projects((reads += 1) === 1 ? "team" : "private"));
-    expect(tiers).toEqual([...new Array(5).fill("team"), ...new Array(17).fill("private")]);
-  });
-
-  test("rules that cannot be read again end the run with what it did", async () => {
-    let reads = 0;
-    const { pass } = await run(() => 0, plain, async () => {
-      if ((reads += 1) > 1) throw new Error("away");
-      return projects("team");
-    });
-    expect(pass).toMatchObject({ embedded: 5, moved: true, ready: false, failure: null, notesPending: 17 });
-  });
-
-  test("a failure ends the run with what the passes before it did", async () => {
-    let calls = 0;
-    const { pass } = await run(() => 0, async (texts) => {
-      if ((calls += 1) > 5) throw new Error("away");
-      return texts.map(() => new Array(DIMENSIONS).fill(0.5));
-    });
-    expect(pass).toMatchObject({ embedded: 5, moved: true, ready: false, failure: "REFUSED" });
   });
 });
 
