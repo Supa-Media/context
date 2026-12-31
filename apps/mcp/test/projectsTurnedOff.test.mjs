@@ -204,7 +204,7 @@ test("off and on again: notes, IDs, permissions, other switches and the count al
     assert.equal(idIn(await w.read("projects/bare/about.md")), "ALICE-5");
   }));
 
-/** The switches as the object has them, and an `orient` a quarter of an hour on: the file is read behind one at most every ten minutes. */
+/** The switches as the object has them, and an `orient` eleven minutes on: the file is read behind one at most every ten minutes. */
 let ahead = 0;
 async function inToldLater(work) {
   const real = Date.now;
@@ -213,12 +213,12 @@ async function inToldLater(work) {
   try {
     await inSwitched({}, async (w) => {
       const isOn = () => appsOff(w.store.sql).isOn("projects");
-      ahead += 15 * 60_000;
+      ahead += 11 * 60_000;
       await work(w, {
         isOn,
         due: () => w.store.sql.exec("SELECT at FROM ws_due WHERE kind = 'stalls'").toArray()[0]?.at ?? null,
         oriented: async () => {
-          ahead += 15 * 60_000;
+          ahead += 11 * 60_000;
           assert.equal((await w.tool("orient", {})).isError, false);
           await w.settled();
           return isOn();
@@ -258,3 +258,17 @@ test("a switch that reached the object late or out of order is put right by the 
     assert.equal(await oriented(), false);
     assert.equal(rows(), before);
   }));
+
+test("a tell that failed is tried at the next read, not ten minutes later", async () => {
+  const { tellOff } = await import("../src/apps/tellOff.js");
+  const asked = [];
+  let down = true;
+  const store = { actor: { workspaceId: "ws_told_again" }, objectFacts: async ({ off }) => { asked.push(off); if (down) throw new Error("not reached"); return { served: true }; } };
+  const off = [{ id: "context-app-projects", enabled: false }, { id: "context-forms", enabled: false }];
+  const tell = async () => { tellOff(store, off, 1_000); await new Promise((resolve) => setImmediate(resolve)); };
+  await tell();
+  down = false;
+  await tell();
+  await tell();
+  assert.deepEqual(asked, [["projects"], ["projects"]]);
+});

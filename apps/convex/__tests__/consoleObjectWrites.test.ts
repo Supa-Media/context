@@ -89,6 +89,20 @@ test("turning an app off or on is told to the workspace's object, which can't re
   };
   await turn(false);
   expect(isOff()).toBe(1);
+  // Settings that could not be read back say nothing: another switch changes, and Projects stays off here.
+  const reach = globalThis.fetch;
+  let saved = false;
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const request = input instanceof Request ? input : null;
+    const about = `${init?.method ?? request?.method ?? "GET"} ${request?.url ?? String(input)}`;
+    if (about.includes("enabled.json") && about.startsWith("PUT")) saved = true;
+    else if (saved && about.includes("enabled.json")) return new Response("", { status: 500 });
+    return await reach(input as never, init);
+  });
+  const answer = await asUser(f.t, f.owner).action(api.functions.contextPlugins.setPluginEnabled, { workspaceId: f.workspaceId, pluginId: "context-meetings", enabled: false });
+  expect(answer.settingsError).not.toBeNull();
+  expect(isOff()).toBe(1);
+  vi.stubGlobal("fetch", reach);
   await turn(true);
   expect(isOff()).toBe(0);
 });
