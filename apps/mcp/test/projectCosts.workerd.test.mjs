@@ -38,7 +38,7 @@ const STEPS = {
   "the projects page, first": { read: 4_700, written: 0, says: /^172 projects/ },
   "the projects page, warm": { read: 2_400, written: 0, says: /^172 projects/ },
   "the list's columns": { read: 2_100, written: 0, says: /^172 projects/ },
-  "open a project": { read: 11_500, written: 280, says: /opened project: projects\/fresh/ },
+  "open a project": { read: 3_400, written: 280, says: /opened project: projects\/fresh/ },
   "the alarm after it, every job due": { read: 35_500, written: 1_450, says: /^ran/ },
   "the stall alerts": { read: 6_000, written: 10, says: /^0 told/ },
   "the index after a save": { read: 5_500, written: 10, says: /^174 projects/ },
