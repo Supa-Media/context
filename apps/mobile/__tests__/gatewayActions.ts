@@ -14,10 +14,10 @@ type Token = (() => Promise<string>) & { workspaceId: string };
 /** The test's own action of that name, by its mock of `useAction`, which is no hook there. */
 function mockAction(name: string): Action {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const { useAction } = require("convex/react") as { useAction: (ref: unknown) => Action };
+  const { useAction: actionOf } = require("convex/react") as { useAction: (ref: unknown) => Action };
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { makeFunctionReference } = require("convex/server") as typeof import("convex/server");
-  return useAction(makeFunctionReference<"action">(name));
+  return actionOf(makeFunctionReference<"action">(name));
 }
 
 jest.mock("../features/console/files/pinnedReach", () => ({
