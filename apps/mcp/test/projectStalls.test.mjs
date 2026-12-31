@@ -1,4 +1,4 @@
-// The project stall alert (`src/workspaceStore/projectSteps.js`, `projectStalls.js`; agent mail v2, change 10): a
+// The project stall alert (`src/projects/object/projectSteps.js`, `projectStalls.js`; agent mail v2, change 10): a
 // project with no update before its next dated step alerts its owner, then that owner's principal's dead-letter owner,
 // never a person and never across principals. Fake values only.
 //
@@ -7,9 +7,9 @@
 // `mayRead` → "nobody is told of a project their person can't open" fails.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { isResting, nextStepAfter, ownerWords, projectSteps, stalledStep } from "../src/workspaceStore/projectSteps.js";
+import { isResting, nextStepAfter, ownerWords, projectSteps, stalledStep } from "../src/projects/object/projectSteps.js";
 import { parseDue } from "../src/workspaceStore/dueWords.js";
-import { projectStallWatch, STALL_ESCALATE_MS } from "../src/workspaceStore/projectStalls.js";
+import { projectStallWatch, STALL_ESCALATE_MS } from "../src/projects/object/projectStalls.js";
 import { appsOff } from "../src/workspaceStore/appsOff.js";
 import { botInbox } from "../src/workspaceStore/botInbox.js";
 

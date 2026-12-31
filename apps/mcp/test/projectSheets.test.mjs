@@ -1,4 +1,4 @@
-// The project index's lifecycle part (src/workspaceStore/projectSheets.js; SUPA-310, the brief at
+// The project index's lifecycle part (src/projects/object/projectSheets.js; SUPA-310, the brief at
 // projects/project-metadata-index/brief.md in @supa). A project's lifecycle is served only at the version its sheet row
 // holds now, from the sheet the app would read; anything else is left out, so the app reads it as before.
 //
@@ -15,10 +15,10 @@ import { workspaceRows } from "../src/workspaceStore/rows.js";
 import { workspaceMembers } from "../src/workspaceStore/members.js";
 import { workspaceFacts } from "../src/workspaceStore/facts.js";
 import { serveWorkspaceStore } from "../src/workspaceStore/serve.js";
-import { lifecycleSteps } from "../src/workspaceStore/lifecycleAsks.js";
+import { lifecycleSteps } from "../src/projects/object/lifecycleAsks.js";
 import { workspaceClient, HOMES } from "../src/workspaceStore/api.js";
-import { lifecycleCandidatesOf, projectSheets, drawnSheet } from "../src/workspaceStore/projectSheets.js";
-import { LIFECYCLE_CHECKS } from "../src/workspaceStore/projectIdFacts.js";
+import { lifecycleCandidatesOf, projectSheets, drawnSheet } from "../src/projects/object/projectSheets.js";
+import { LIFECYCLE_CHECKS } from "../src/projects/object/projectIdFacts.js";
 import { MARKER_KEY } from "../src/encryption/primitives.js";
 
 let DatabaseSync = null;

@@ -1,11 +1,11 @@
 /**
- * The asks Projects keeps on its notes (`../apps/objectAsks.js`): a project given to a person (`assigneeRoutes.js`), a
+ * The asks Projects keeps on its notes (`../../apps/objectAsks.js`): a project given to a person (`assigneeRoutes.js`), a
  * finished one its asker has not accepted (`projectFinished.js`) and a lifecycle step (`lifecycleAsks.js`). Mail reads
  * this, so it loads nothing that reads mail.
  */
 
 import { lifecycleRequest, queuedStep } from "./ownSteps.js";
-import { shortWords } from "./shortWords.js";
+import { shortWords } from "../../workspaceStore/shortWords.js";
 
 /** The thread of a person's ask to accept a finished project, as `assignee` is the one of a project given to them. */
 export const FINISHED = "finished";

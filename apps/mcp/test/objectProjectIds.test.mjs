@@ -1,5 +1,5 @@
 // A workspace's project id counter and its projects, answered by the workspace object
-// (src/workspaceStore/projectIdFacts.js; docs/decisions/app-and-console/project-ids.md, asked for by Dev 2026-12-07).
+// (src/projects/object/projectIdFacts.js; docs/decisions/app-and-console/project-ids.md, asked for by Dev 2026-12-07).
 //
 // Sabotage record, each confirmed to fail a case here:
 // - Raising the counter with an await between its read and its write (`const v = last(); await null; set(v + 1)`,

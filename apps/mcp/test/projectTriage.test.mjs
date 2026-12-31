@@ -1,4 +1,4 @@
-// A project nobody holds is in its lowest owner's inbox, to assign (`src/workspaceStore/ownedProjects.js`, SUPA-473), with
+// A project nobody holds is in its lowest owner's inbox, to assign (`src/projects/object/ownedProjects.js`, SUPA-473), with
 // the bots that have room (`projectRoom.js`). Seyi, 2026-12-25: "if something doesnt have an assignee, we tell the owner to
 // assign it based on the lifecycle steps", and "lets limit to 1.5x helper count". Made-up bots and projects.
 //
@@ -16,9 +16,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { durableSqlite } from "./durableSqlite.mjs";
 import { workTasks } from "../src/orient/workList.js";
-import { ownedProjects, triageAsk } from "../src/workspaceStore/ownedProjects.js";
-import { roomNow } from "../src/workspaceStore/projectRoom.js";
-import { CHAIN_MS, projectStallWatch } from "../src/workspaceStore/projectStalls.js";
+import { ownedProjects, triageAsk } from "../src/projects/object/ownedProjects.js";
+import { roomNow } from "../src/projects/object/projectRoom.js";
+import { CHAIN_MS, projectStallWatch } from "../src/projects/object/projectStalls.js";
 import { kindOf, planOf } from "../src/workspaceStore/wakePlan.js";
 import { movable } from "../src/workspaceStore/workWake.js";
 

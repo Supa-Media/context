@@ -47,27 +47,27 @@
  * when it is set to anything else. A parked step is not closed: it does not count toward done.
  */
 
-import areaBots from "../../../../packages/shared/src/areaBots.cjs";
-import mailRoles from "../../../../packages/shared/src/mailRoles.cjs";
-import botFolders from "../../../../packages/shared/src/botFolders.cjs";
-import { parseCsvRecords } from "../../../../packages/shared/src/sheetCsv.cjs";
-import { isCantLifecycleState, isHistoricalBrief, normalizeLifecycleState, splitLifecycleApprovers } from "../../../../packages/shared/src/lifecycleCells.cjs";
-import { DEFAULT_PROJECT_ROOTS, projectPlace } from "../projects/projectPaths.js";
-import { graphAsks, graphStep } from "../projects/graphSteps.js";
-import { positionHolderBot } from "./positionRoutines.js";
+import areaBots from "../../../../../packages/shared/src/areaBots.cjs";
+import mailRoles from "../../../../../packages/shared/src/mailRoles.cjs";
+import botFolders from "../../../../../packages/shared/src/botFolders.cjs";
+import { parseCsvRecords } from "../../../../../packages/shared/src/sheetCsv.cjs";
+import { isCantLifecycleState, isHistoricalBrief, normalizeLifecycleState, splitLifecycleApprovers } from "../../../../../packages/shared/src/lifecycleCells.cjs";
+import { DEFAULT_PROJECT_ROOTS, projectPlace } from "../projectPaths.js";
+import { graphAsks, graphStep } from "../graphSteps.js";
+import { positionHolderBot } from "../../workspaceStore/positionRoutines.js";
 import { isFinished, assigneeOf } from "./ownedProjects.js";
-import { seatActorAt } from "./orgChart.js";
-import { runsSeatCheck, seatStepNote, seatStepPrompt } from "../projects/seatSteps.js";
-import { propsOf } from "./commentReach.js";
-import { personNamed, plainName, sameName } from "./personNamed.js";
-import { delegateOfPrincipal } from "./principals.js";
+import { seatActorAt } from "../../workspaceStore/orgChart.js";
+import { runsSeatCheck, seatStepNote, seatStepPrompt } from "../seatSteps.js";
+import { propsOf } from "../../workspaceStore/commentReach.js";
+import { personNamed, plainName, sameName } from "../../workspaceStore/personNamed.js";
+import { delegateOfPrincipal } from "../../workspaceStore/principals.js";
 import { keepOwnSteps, STEP_REQUESTS, stepInteraction } from "./ownSteps.js";
-import { parseDue } from "./dueWords.js";
+import { parseDue } from "../../workspaceStore/dueWords.js";
 import { ASKS_BY_SHEET } from "./projectSteps.js";
-import { obligationLog } from "./obligationLog.js";
-import { obligationId } from "./obligations.js";
-import { shortWords } from "./shortWords.js";
-import { darkRelay, relayLine, RELAY_THREAD } from "./darkRelay.js";
+import { obligationLog } from "../../workspaceStore/obligationLog.js";
+import { obligationId } from "../../workspaceStore/obligations.js";
+import { shortWords } from "../../workspaceStore/shortWords.js";
+import { darkRelay, relayLine, RELAY_THREAD } from "../../workspaceStore/darkRelay.js";
 
 const { mailJoinName } = areaBots;
 const { cardMailName } = botFolders;

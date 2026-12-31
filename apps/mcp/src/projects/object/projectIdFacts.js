@@ -48,17 +48,17 @@
  *  - `{ask: "projectIndexParity", same, paths}` → `{}`: that comparison's result, counted in the index's health.
  */
 
-import { ReadLimit } from "./readLimit.js";
-import { PROJECT_PAGE, PROJECT_BYTES, projectSize } from "../projects/limits.js";
+import { ReadLimit } from "../../workspaceStore/readLimit.js";
+import { PROJECT_PAGE, PROJECT_BYTES, projectSize } from "../limits.js";
 import { projectHealth, projectIndexMode, projectParity } from "./projectIndex.js";
-import { areaKey } from "../areas/areaKey.js";
+import { areaKey } from "../../lists/areaKey.js";
 import { lifecycleCandidatesOf } from "./projectSheets.js";
-import { notePropertiesOf } from "./noteProperties.js";
-import { frontNoteOf, isProjectId, placeIsProject, projectIdLabel, projectIdNumber, projectPlace, projectRoots, PROJECT_ID_KEY } from "../projects/projectPaths.js";
+import { notePropertiesOf } from "../../workspaceStore/noteProperties.js";
+import { frontNoteOf, isProjectId, placeIsProject, projectIdLabel, projectIdNumber, projectPlace, projectRoots, PROJECT_ID_KEY } from "../projectPaths.js";
 
 import { projectsOff } from "./projectsOff.js";
-import { atomicCounters } from "./atomicCounters.js";
-import { underHiddenRoot } from "./treeOps.js";
+import { atomicCounters } from "../../workspaceStore/atomicCounters.js";
+import { underHiddenRoot } from "../../workspaceStore/treeOps.js";
 const MAX_ROOTS = 8;
 /** Labels kept as the workspace's own, at most; a label is the workspace's name, so there are only a few. */
 const MAX_LABELS = 32;

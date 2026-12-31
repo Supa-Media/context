@@ -32,7 +32,7 @@ option: a pinned note first, not a screen of its own.
   in a save is read, not only the newest. The bot's own line in that thread
   answers it.
 
-**The stall alert** (`workspaceStore/projectSteps.js`, `projectStalls.js`).
+**The stall alert** (`projects/object/projectSteps.js`, `projectStalls.js`).
 A project is `<projects>/<name>/about.md`; its dated steps are the `due`
 column of the csv under its `## Timeline`, read in Eastern Time. When its next
 dated step after its last update (any save, or its `updated:` words) passes:

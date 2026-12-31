@@ -19,12 +19,12 @@
  * **Who may see a project** is asked of `sees` for each row, on every call, and kept nowhere.
  */
 
-import { projectIdNumber } from "../projects/projectPaths.js";
-import { isNotePath } from "../../../../packages/shared/src/fileKinds.cjs";
+import { projectIdNumber } from "../projectPaths.js";
+import { isNotePath } from "../../../../../packages/shared/src/fileKinds.cjs";
 import { isFinished } from "./ownedProjects.js";
 import { PROJECT_COLUMNS, filledAt } from "./projectColumns.js";
 import { lifecycleCandidatesOf } from "./projectSheets.js";
-import { IS_ABOUT } from "./rows.js";
+import { IS_ABOUT } from "../../workspaceStore/rows.js";
 
 /** Rows one call reads again from their notes at most: a first fill is spread over calls, never one heavy one. */
 export const FILL_ROWS = 40;

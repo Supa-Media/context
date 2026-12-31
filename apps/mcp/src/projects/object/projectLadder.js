@@ -17,13 +17,12 @@
  * No role or area has a rule of its own.
  */
 
-import areaBots from "../../../../packages/shared/src/areaBots.cjs";
-import { positionByIdOrAlias } from "../organization/positionIds.js";
-import { cardsIn } from "./asks/looks.js";
-import { handleReader, propsOf } from "./commentReach.js";
-import { seatsFromNotes } from "./orgChart.js";
-import { namesIn } from "./lineNames.js";
-import { deadLetterOwnerOf, delegateOfPrincipal, principalOf } from "./principals.js";
+import areaBots from "../../../../../packages/shared/src/areaBots.cjs";
+import { cardsIn } from "../../workspaceStore/asks/looks.js";
+import { handleReader, propsOf } from "../../workspaceStore/commentReach.js";
+import { positionByIdOrAlias, seatsFromNotes } from "../../workspaceStore/orgChart.js";
+import { namesIn } from "../../workspaceStore/lineNames.js";
+import { deadLetterOwnerOf, delegateOfPrincipal, principalOf } from "../../workspaceStore/principals.js";
 import { botNamed } from "./projectHandoff.js";
 
 const { mailJoinName } = areaBots;

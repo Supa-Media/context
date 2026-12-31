@@ -1,4 +1,4 @@
-// Lifecycle steps in the bots' inboxes (`src/workspaceStore/lifecycleAsks.js`, @supa projects/lifecycle-inbox-tasks,
+// Lifecycle steps in the bots' inboxes (`src/projects/object/lifecycleAsks.js`, @supa projects/lifecycle-inbox-tasks,
 // signed off 2026-12-08): each open step of a project's lifecycle.csv is an ask in the inbox of whoever it waits on,
 // until the sheet moves it. Fake values only.
 //
@@ -14,7 +14,7 @@
 // "a close is refused" fails; drop the PINNED branch of `botCheck.js` `lifecycleLine` → "the unblock note" fails.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { currentSteps, waitsOn, lifecycleAsksWatch, unblockNote, lifecycleSteps, noInboxWords, projectOfLifecycle } from "../src/workspaceStore/lifecycleAsks.js";
+import { currentSteps, waitsOn, lifecycleAsksWatch, unblockNote, lifecycleSteps, noInboxWords, projectOfLifecycle } from "../src/projects/object/lifecycleAsks.js";
 import { shortWords } from "../src/workspaceStore/shortWords.js";
 import { SHEETS_INDEX } from "../src/workspaceStore/rows.js";
 import { botInbox, BOT_INBOX_KEPT_MS, MAX_PER_BOT } from "../src/workspaceStore/botInbox.js";
@@ -405,7 +405,7 @@ test("a human decision reaches the person and delegate once, updates in place, t
   const [request] = open();
   assert.equal(request?.owed_by, "@ada");
   assert.equal(request.thread, "lifecycle:choice");
-  const { lifecycleRequest, queuedStep } = await import("../src/workspaceStore/ownSteps.js");
+  const { lifecycleRequest, queuedStep } = await import("../src/projects/object/ownSteps.js");
   assert.equal(lifecycleRequest(sql, request).expects, "decision");
   assert.match(lifecycleRequest(sql, request).topic, /Which cover should we print\?/);
   assert.equal(lifecycleRequest(sql, { ...request, owed_by: "@kim" }), null);
