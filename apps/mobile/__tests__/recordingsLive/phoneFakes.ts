@@ -17,9 +17,11 @@ export const mockPhone = {
   busy: false,
   /** An iPhone call or Siri: the module pauses every recorder and tells nobody. See `startCall`. */
   inCall: false,
-  /** The paused recorder never starts again, whatever it is told; a new one does. */
+  /** The paused recorder never starts again, whatever it is told; a new one does. It is the first one made. */
   deaf: false,
   onScreen: true,
+  /** This build is refused background audio, so a meeting records only while on the screen. */
+  foregroundOnly: false,
   /** `null` is a phone with no speech recognition of its own; a function answers for one clip. */
   speech: null as (() => Promise<string>) | null,
   devices: [] as MockMicrophone[],
@@ -73,13 +75,12 @@ export class MockMicrophone {
   async prepareToRecordAsync() {
     if (mockPhone.busy || mockPhone.inCall) throw Error("AVAudioSession error 561017449");
     mockDisk.set(this.uri, header());
-    mockPhone.deaf = false;
   }
   /** As `AudioRecorder.swift`: it starts only from prepared or paused, and believes it started even when it did not. */
   record() {
     if (this.believes === "recording") return;
     this.believes = "recording";
-    if (mockPhone.inCall || mockPhone.deaf) return;
+    if (mockPhone.inCall || (mockPhone.deaf && this === mockPhone.devices[0])) return;
     this.open = true;
     this.since = Date.now();
   }
@@ -179,7 +180,9 @@ export const mockDirectory = class MockDirectory {
 export const mockAudioModule = {
   RecordingPresets: { HIGH_QUALITY: {} },
   AudioModule: { AudioRecorder: MockMicrophone },
-  setAudioModeAsync: async () => {},
+  setAudioModeAsync: async (mode: { allowsBackgroundRecording?: boolean }) => {
+    if (mockPhone.foregroundOnly && mode.allowsBackgroundRecording) throw Error("No background audio");
+  },
   getRecordingPermissionsAsync: async () => {
     mockPhone.asked.push("read");
     return { granted: mockPhone.granted };
@@ -207,7 +210,7 @@ export const mockLinkWav = (source: string, destination: string) => {
 export function resetPhone(os: "android" | "ios") {
   mockDisk.clear();
   mockFolders.clear();
-  Object.assign(mockPhone, { os, granted: true, asked: [], busy: false, inCall: false, deaf: false, onScreen: true, speech: null, devices: [] });
+  Object.assign(mockPhone, { os, granted: true, asked: [], busy: false, inCall: false, deaf: false, onScreen: true, foregroundOnly: false, speech: null, devices: [] });
 }
 
 /** `AudioModule.swift`, `handleInterruptionBegan`. */

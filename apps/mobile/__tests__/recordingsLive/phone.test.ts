@@ -332,7 +332,7 @@ describe("a call on an iPhone, while a meeting is recording", () => {
 
   test.each([
     ["iOS starts it again", { mayResume: true, onScreen: false }],
-    ["iOS does not, and the phone is locked", { mayResume: false, onScreen: false }],
+    ["iOS does not, and the locked phone lets the app run on", { mayResume: false, onScreen: false }],
     ["iOS does not, and the app is on the screen", { mayResume: false, onScreen: true }],
   ])("%s: the rest is recorded, once, at the right times", async (_, options) => {
     const { rows } = await call(options);
@@ -371,6 +371,50 @@ describe("a call on an iPhone, while a meeting is recording", () => {
     mockPhone.devices[0]!.stopHearing();
     await advance(3_000);
     expect(openMicrophones()).toBe(1);
+    await recorder.stop();
+  });
+
+  test("back in the app during the call and away again: the recorder iOS can start is still there", async () => {
+    const { recorder, start, rows } = await open("ios");
+    await start();
+    await advance(5_200);
+    startCall();
+    await advance(25_000);
+    mockPhone.onScreen = false;
+    jest.setSystemTime(Date.now() + 10_000);
+    endCall(true);
+    expect(openMicrophones()).toBe(1);
+    await advance(5_000);
+    await recorder.stop();
+    await recorder.drain?.();
+    about(rows.at(-1)!.endMs, 45_200);
+  });
+
+  test("without background audio, a locked phone is left alone and says nothing false", async () => {
+    const meeting = await open("ios");
+    mockPhone.foregroundOnly = true;
+    await meeting.start();
+    await advance(5_000);
+    mockPhone.onScreen = false;
+    mockPhone.devices[0]!.pause();
+    await advance(20_000);
+    expect(openMicrophones()).toBe(0);
+    expect(meeting.errors.map((error) => error.kind)).toEqual(["background-unavailable"]);
+    mockPhone.onScreen = true;
+    await advance(3_000);
+    expect(openMicrophones()).toBe(1);
+    await meeting.recorder.stop();
+  });
+
+  test("a recorder that fails, then Pause and Resume: the sentence goes", async () => {
+    const { recorder, start, errors } = await open("ios");
+    await start();
+    await advance(5_000);
+    mockPhone.devices[0]!.fails();
+    await advance(500);
+    await recorder.pause();
+    await recorder.resume();
+    expect(errors.at(-1)!.kind).toBe("capture-back");
     await recorder.stop();
   });
 

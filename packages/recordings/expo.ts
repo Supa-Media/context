@@ -68,7 +68,8 @@ export async function connectNativeDriver(scope: RecordingScope) {
       if (!(await getRecordingPermissionsAsync()).granted && !(await requestRecordingPermissionsAsync()).granted) {
         throw microphoneRefused();
       }
-      if (!await configureAudioSession(ios ? "ios" : "android")) scope.onInput?.("background");
+      const background = await configureAudioSession(ios ? "ios" : "android");
+      if (!background) scope.onInput?.("background");
       await store.begin(recording);
       const state: DeviceState = {
         continuous: ios, device: null, statusSubscription: null, pcmFormat: null, pcmRead: 0,
@@ -83,10 +84,19 @@ export async function connectNativeDriver(scope: RecordingScope) {
         clearInterval(meter);
         scope.onLevel?.(null, null, state.chunkStartOffsetMs);
       }
-      function interrupt(interruptedAt = Date.now()) {
+      let taken = false;
+      function sayTaken() {
+        taken = true;
+        scope.onInput?.("interrupted");
+      }
+      function sayBack() {
+        if (taken) scope.onInput?.("back");
+        taken = false;
+      }
+      function interrupt(interruptedAt = Date.now(), wait = 2000) {
         if (ending || recovering) return;
         recovering = true;
-        scope.onInput?.("interrupted");
+        sayTaken();
         stopMeter();
         rotation = rotation.then(async () => {
           if (ending) return;
@@ -109,9 +119,8 @@ export async function connectNativeDriver(scope: RecordingScope) {
                   throw error;
                 }
                 recovering = false;
-                scope.onInput?.("back");
-              }).catch(retryInput);
-            }, 2000);
+              }).catch(() => { wait = 2000; retryInput(); });
+            }, wait);
           }
           retryInput();
         });
@@ -192,7 +201,8 @@ export async function connectNativeDriver(scope: RecordingScope) {
       let openedAtOffset = 0;
       const pauses = createPauseWatch({
         input: () => state.device,
-        onScreen: () => AppState?.currentState === "active",
+        allowed: () => background || AppState?.currentState === "active",
+        freshStarts: async () => AppState?.currentState === "active" && await driver.freshStarts(),
         flush: () => slice(true),
         /** The recorder's file has no gap in it, so what it writes next is moved to where the clock is. */
         catchUp() {
@@ -205,9 +215,9 @@ export async function connectNativeDriver(scope: RecordingScope) {
           state.chunkStartOffsetMs = Math.max(state.chunkStartOffsetMs, clock);
           state.activeWav?.advance(state.chunkIndex, state.chunkStartOffsetMs, state.pcmRead);
         },
-        told: () => scope.onInput?.("interrupted"),
-        back: () => scope.onInput?.("back"),
-        reopen: interrupt,
+        told: sayTaken,
+        back: sayBack,
+        reopen: pausedAt => interrupt(pausedAt, 0),
       });
       async function open() {
         openedAtOffset = state.chunkStartOffsetMs;
@@ -215,6 +225,7 @@ export async function connectNativeDriver(scope: RecordingScope) {
         await driver.openDevice();
         await driver.openChunk();
         pauses.reset();
+        if (state.device?.isRecording !== false) sayBack();
         if (state.sessionWarning) sink.warning("storage");
         if (scope.onLevel) meter = setInterval(() => {
           try {
@@ -280,7 +291,7 @@ export async function connectNativeDriver(scope: RecordingScope) {
               await driver.releaseDevice();
               return;
             }
-            if (ios) { if (pauses.poll()) slice(false); }
+            if (ios) { if (await pauses.poll()) slice(false); }
             else {
               await seal();
               if (!ending && !recovering && store.isCurrent()) await open();
