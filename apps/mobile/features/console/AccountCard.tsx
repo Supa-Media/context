@@ -7,6 +7,7 @@ import { MARGIN } from "../design/components/popoverPlacement";
 import { leading, radii, space, touchType } from "../design/tokens";
 import { useThemedStyles, type Colors, type Shadows } from "../design/theme";
 import { densityFor } from "../app/frame";
+import { useShellTitleBandPx } from "../app/ShellTitleBandView";
 import { HereMark } from "../design/components/HereMark";
 import { useMenuKeys } from "../design/components/menuKeys";
 
@@ -37,6 +38,8 @@ export interface AccountCardRow {
   line?: string;
   /** A workspace's mark, or an icon. */
   leading?: ReactNode;
+  /** A small picture at the row's far edge, after `detail`: where a workspace lives. Say it in `accessibilityLabel` too. */
+  trailing?: ReactNode;
   /**
    * The workspace you are in: a blue highlighter swipe behind its name, in
    * place of a tick (guide section 4, "Where you are").
@@ -89,16 +92,20 @@ export type CardBox =
  * window) opens it downward instead, because a card that rose from there would
  * have nowhere to go.
  *
+ * `topInset` is the Mac window's own buttons, which the system draws over
+ * anything under them: a long list stops below them and scrolls.
+ *
  * Pure so it can be checked without a renderer: every branch is a window edge.
  */
 export function cardPlacement(
   anchor: AccountCardAnchor,
   view: { width: number; height: number },
+  topInset = 0,
 ): CardBox {
   const width = Math.min(Math.max(CARD_MIN_WIDTH, anchor.width), view.width - MARGIN * 2);
   const left = Math.max(MARGIN, Math.min(anchor.x, view.width - MARGIN - width));
   const room = (space: number) => Math.max(0, space - LIFT - MARGIN);
-  const above = room(anchor.y);
+  const above = room(anchor.y - topInset);
   const below = room(view.height - anchor.y - anchor.height);
   if (above >= below) {
     return { left, width, maxHeight: above, bottom: view.height - anchor.y + LIFT };
@@ -127,7 +134,7 @@ export function AccountCard({
 }) {
   const styles = useThemedStyles(makeStyles);
   const view = useWindowDimensions();
-  const box = cardPlacement(anchor, view);
+  const box = cardPlacement(anchor, view, useShellTitleBandPx());
   const card = useRef<View | null>(null);
   useMenuKeys(card);
   // A phone's page steps back behind an open menu, as it does behind the shared one.
@@ -207,6 +214,9 @@ export function AccountCard({
                           {row.detail}
                         </Text>
                       )}
+                      {row.trailing === undefined ? null : (
+                        <View style={row.detail === undefined ? styles.trailing : null}>{row.trailing}</View>
+                      )}
                     </PressRow>
                   );
                 })}
@@ -241,9 +251,9 @@ const makeStyles = (colors: Colors, shadows: Shadows) =>
       flexDirection: "row",
       alignItems: "center",
       gap: 10,
-      minHeight: 32,
+      minHeight: 28,
       paddingHorizontal: space.x2,
-      paddingVertical: 6,
+      paddingVertical: space.x1,
     },
     /** Menu's touch floor (PR 661): a thumb lands where it aims. */
     rowTouch: { minHeight: 44 },
@@ -262,4 +272,5 @@ const makeStyles = (colors: Colors, shadows: Shadows) =>
     danger: { color: colors.critText },
     /** "yours", "3 left": at the row's far edge, as the mock has it. */
     detail: { marginLeft: "auto", paddingLeft: space.x2 },
+    trailing: { marginLeft: "auto" },
   });

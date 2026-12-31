@@ -103,6 +103,7 @@ const OWN: Partial<Record<IconName, readonly Mark[]>> = {
   mailOpen: [L(14, 44, 50, 14, 86, 44, 86, 84, 14, 84, 14, 42), L(14, 46, 50, 68, 86, 46)],
   info: [circle(50, 50, 36), L(50, 48, 50, 69), D(49.5, 32)],
   sliders: [L(12, 32, 54, 32), sc(66, 32, 11), L(78, 32, 88, 32), L(12, 70, 22, 70), sc(34, 70, 11), L(46, 70, 88, 70)],
+  cloud: [CLOUD],
   cloudCheck: [CLOUD, L(38, 55, 48, 64, 64, 46)],
   cloudUp: [CLOUD, L(50, 88, 50, 53), L(38, 63, 50, 51, 62, 63)],
   bellOff: [...ICONS.bell, L(16, 16, 86, 86)],

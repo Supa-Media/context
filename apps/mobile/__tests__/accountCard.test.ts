@@ -49,6 +49,7 @@ function data(contexts: ConsoleContext[], selectedSlug: string | null): ConsoleD
     viewer: { name: "@ada", initial: "A" },
     contexts,
     selectedContextId: contexts.find((c) => c.slug === selectedSlug)?.id ?? null,
+    files: {},
   } as unknown as ConsoleData;
 }
 
@@ -216,6 +217,11 @@ describe("cardPlacement: the card stays inside the window", () => {
     expect(box.left + box.width).toBeLessThanOrEqual(view.width - 8);
   });
 
+  test("on the Mac a long list stops below the window's own buttons", () => {
+    const box = cardPlacement({ x: 0, y: 700, width: 260, height: 52 }, view, 45);
+    expect("bottom" in box && view.height - box.bottom - box.maxHeight).toBe(45 + 8);
+  });
+
   test("from the top of the window it opens downward", () => {
     const box = cardPlacement({ x: 0, y: 10, width: 260, height: 40 }, view);
     expect("top" in box && box.top).toBe(56);
@@ -244,6 +250,32 @@ describe("the card is the shared menu's box", () => {
     expect(["", "rgba(0, 0, 0, 0)"]).toContain(drawn(1440).scrim.backgroundColor);
     while (live.length > 0) live.pop()!();
     expect(["", "rgba(0, 0, 0, 0)"]).not.toContain(drawn(390).scrim.backgroundColor);
+  });
+});
+
+describe("where each workspace lives", () => {
+  const open = (contexts: ConsoleContext[]) => {
+    const ui = mount(createElement(SwitcherMenu, { data: data(contexts, "supa"), label: "@supa", onOpenContext: () => {} }));
+    ui.press("account-switcher");
+    const row = (slug: string) => ui.find(`switcher-context-${slug}`)!;
+    return { row, icon: (slug: string) => row(slug).querySelector<HTMLElement>('[data-icon="cloud"], [data-icon="laptop"]') };
+  };
+
+  test("is a cloud or a laptop on the row, with the words only said and shown on hover", () => {
+    const { row, icon } = open([ada, supa, ctx("cabin", { role: "owner", hosting: "local", hasNewActivity: true })]);
+    expect(icon("supa")!.dataset.icon).toBe("cloud");
+    expect(icon("cabin")!.dataset.icon).toBe("laptop");
+    expect(row("supa").textContent).toBe("@supa");
+    expect(row("cabin").textContent).toBe("@cabin");
+    expect(row("supa").getAttribute("aria-label")).toBe("@supa, Context Cloud");
+    expect(row("cabin").getAttribute("aria-label")).toBe("@cabin, which has changed, On your Mac");
+    expect(icon("cabin")!.parentElement!.title).toBe("On your Mac");
+  });
+
+  test("is not drawn while every one is in the cloud", () => {
+    const { row, icon } = open([ada, supa]);
+    expect(icon("supa")).toBeNull();
+    expect(row("supa").getAttribute("aria-label")).toBe("@supa");
   });
 });
 

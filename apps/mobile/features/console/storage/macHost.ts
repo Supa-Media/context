@@ -34,7 +34,7 @@ export interface MacHosting {
 export const macName = (host: MacHost | undefined, owner: boolean): string => host?.name ?? (owner ? "your Mac" : "its owner’s Mac");
 
 /**
- * Where a workspace lives, on one short line under its name.
+ * Where a workspace lives, in a few words: under its name at the phone's foot, and said by its icon in the account menu.
  * `here`: this window reads it from the Mac it is on.
  */
 export function placeLine(context: Pick<ConsoleContext, "hosting" | "role">, here: boolean, host?: MacHost): string {
