@@ -221,6 +221,15 @@ function prepare(store, actor, { token, digest, server }) {
   return { ok: true };
 }
 
+/** New storage for the workspace a Mac was born with: from its first note on, only that Mac brings it up to date. */
+function adopt(store, { server }) {
+  const mark = store.hosting.get();
+  if (mark !== null) return mark.place === "mac" && mark.server === server ? { ok: true } : refuse("ANOTHER_MAC");
+  store.hosting.set({ place: "mac", server, until: store.hosting.now() + SWITCH_MS });
+  store.binding.clear();
+  return { ok: true };
+}
+
 function settle(store, { place, server }) {
   const mark = store.hosting.get();
   if (place === "cloud") {
@@ -371,6 +380,7 @@ export async function serveHostingMove(store, { workspace, actor }, body) {
     case "hold": return hold(store, body);
     case "release": return release(store, body);
     case "prepare": return prepare(store, actor, body);
+    case "adopt": return adopt(store, body);
     case "settle": return settle(store, body);
     case "apply": return await apply(store, actor, workspace, body);
     case "matches": return matches(store, actor, body);

@@ -228,7 +228,7 @@ export const recordHome = internalMutation({
   handler: async (ctx, { workspaceId, home, now, markPriorStop, reserve }) => {
     const record = await recordOf(ctx.db, workspaceId);
     const workspace = await ctx.db.get(workspaceId);
-    if (workspace?.localServerHash !== undefined) return "LOCAL_HOSTING" as const;
+    if (workspace?.localServerHash !== undefined && workspace.localCloudAt === undefined) return "LOCAL_HOSTING" as const;
     if (reserve) {
       // A first switch and chooseLocalHosting contend on this same row. Keep the
       // old read home even on a lost reply so retrying the switch stays safe.

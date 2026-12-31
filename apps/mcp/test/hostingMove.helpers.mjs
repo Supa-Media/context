@@ -22,13 +22,15 @@ export async function moving(notes = { "projects/a.md": "# A\n", "projects/plans
   let time = Date.now();
   w.raw.hosting.now = () => time;
   const plane = { local: null, returned: null, approved: null, answers: "yes", asked: [] };
-  const layoutWorkspace = async (_token, id, { hosting, move, approval, serverId }) => {
+  const layoutWorkspace = async (_token, id, { hosting, move, approval, serverId, notes, start }) => {
     plane.asked.push(hosting);
+    if (hosting === "room" || (hosting === "check" && notes !== undefined)) plane.told = { notes, start };
     if (plane.answers === "lost before") throw new Error("offline");
     if (plane.blocked) return { ok: false, message: plane.blocked };
     const answer = () => {
       const named = { ok: true, workspaceId: id, name: "Team", slug: "team" };
-      if (hosting === "check") return (move === "mac") === (plane.local === null) ? named : { ok: false, message: "elsewhere" };
+      if (hosting === "room") return plane.local === serverId ? { ...named, ready: plane.ready !== false } : { ok: false, message: "another Mac" };
+      if (hosting === "check") return (move === "mac") === (plane.local === null) ? { ...named, people: 1 } : { ok: false, message: "elsewhere" };
       if (hosting === "approve") return (plane.approved = `${move} ${approval}`), named;
       if (hosting === "local" && plane.local === serverId) return named;
       if (hosting === "cloud" && plane.local === null && plane.returned === serverId) return named;

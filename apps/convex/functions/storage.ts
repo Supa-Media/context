@@ -513,7 +513,7 @@ export const getBindingRow = internalQuery({
  * anywhere durable.
  */
 export const getBindingForGateway = internalAction({
-  args: { workspaceId: v.id("workspaces") },
+  args: { workspaceId: v.id("workspaces"), settingUp: v.optional(v.boolean()) },
   returns: validators.getBindingForGatewayReturns,
   handler: credentialOpening.getBindingForGatewayHandler,
 });

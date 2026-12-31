@@ -13,11 +13,14 @@ import { requirePrimaryOwner } from "./primaryOwner";
  * an empty workspace, which never takes one with notes.
  */
 export const hostingRequest = v.object({
-  hosting: v.union(v.literal("approve"), v.literal("local"), v.literal("cloud"), v.literal("check")),
+  hosting: v.union(v.literal("approve"), v.literal("local"), v.literal("cloud"), v.literal("check"), v.literal("room")),
   move: v.optional(v.union(v.literal("mac"), v.literal("cloud"))),
   tokenHash: v.string(),
   approvalHash: v.string(),
   serverHash: v.optional(v.string()),
+  /** With `check` and `room`: how many notes would move in, and whether a failed try is begun again. */
+  notes: v.optional(v.number()),
+  start: v.optional(v.boolean()),
 });
 
 export function requireCloudHosting(workspace: Doc<"workspaces">) {
@@ -51,7 +54,7 @@ export async function chooseLocalHosting(
   if (!live || live.grant.userId !== userId || !live.grant.scopes.includes("context:write")) return null;
   const client = live.grant.clientId;
   if (request.move !== undefined) return await moveHosting(ctx, workspaceId, userId, client, { ...request, move: request.move });
-  if (request.hosting === "cloud" || request.hosting === "check") return null;
+  if (request.hosting === "cloud" || request.hosting === "check" || request.hosting === "room") return null;
   if (request.hosting === "approve" ? client !== CONSOLE_CLIENT_ID : !client.startsWith("mcp_")) return null;
   const { workspace } = await requirePrimaryOwner(ctx, workspaceId, userId);
   if (workspace.kind !== "shared") {

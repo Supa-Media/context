@@ -5,6 +5,7 @@ import { internal } from "../../../_generated/api";
 import { CONSOLE_CLIENT_ID } from "../../agentGrant";
 import { recordAudit } from "../audit";
 import { refreshSnapshot } from "../nodes/accessBackfill";
+import { cloudRoom, hasCloudCopy, requireRoomFor } from "./cloudRoom";
 import { requirePrimaryOwner } from "./primaryOwner";
 
 /**
@@ -16,10 +17,12 @@ import { requirePrimaryOwner } from "./primaryOwner";
  * for either switch. Nothing here deletes anything.
  */
 export type MoveRequest = {
-  hosting: "approve" | "local" | "cloud" | "check";
+  hosting: "approve" | "local" | "cloud" | "check" | "room";
   move: "mac" | "cloud";
   approvalHash: string;
   serverHash?: string;
+  notes?: number;
+  start?: boolean;
 };
 
 const refuse = (code: string, message: string) => new ConvexError({ code, message });
@@ -37,12 +40,9 @@ async function requireMovable(ctx: MutationCtx, workspaceId: Id<"workspaces">) {
   }
 }
 
-/** A workspace that has always been on its Mac has no cloud copy to catch up. */
-async function requireCloudCopy(ctx: MutationCtx, workspaceId: Id<"workspaces">) {
-  const home = await ctx.db.query("workspaceObjectHomes").withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId)).unique();
-  if (home?.home !== "object" || home.backfilledAt === undefined) {
-    throw refuse("NO_CLOUD_COPY", "This workspace has only ever been on your Mac, so it has no storage in Context Cloud to move into yet.");
-  }
+/** One born on its Mac switches only into storage that has been made for it (`cloudRoom.ts`). */
+async function requireCloudCopy(ctx: MutationCtx, workspace: Doc<"workspaces">) {
+  if (!(await hasCloudCopy(ctx, workspace))) throw refuse("NO_CLOUD_COPY", "Its storage in Context Cloud isn't ready yet. Try again in a few minutes.");
 }
 
 function requireApproval(workspace: Doc<"workspaces">, userId: Id<"users">, request: MoveRequest) {
@@ -59,7 +59,7 @@ export async function moveHosting(
   const { hosting, move, serverHash } = request;
   // The console approves; only the Mac's own client checks and switches. Each switch goes one way.
   if (hosting === "approve" ? client !== CONSOLE_CLIENT_ID : !client.startsWith("mcp_")) return null;
-  if ((hosting === "local" && move !== "mac") || (hosting === "cloud" && move !== "cloud")) return null;
+  if ((hosting === "local" && move !== "mac") || ((hosting === "cloud" || hosting === "room") && move !== "cloud")) return null;
   const { workspace } = await requirePrimaryOwner(ctx, workspaceId, userId);
   if (workspace.kind !== "shared") throw refuse("SHARED_ONLY", "Your own workspace stays in Context Cloud. Only shared workspaces can move to a Mac.");
   const result = { workspaceId, name: workspace.displayName.replace(/\p{Cc}/gu, " ").trim() || workspace.slug, slug: workspace.slug };
@@ -79,9 +79,17 @@ export async function moveHosting(
     await requireMovable(ctx, workspaceId);
   } else {
     if (workspace.localServerHash === undefined) throw refuse("NOT_LOCAL", "This workspace is already in Context Cloud.");
-    await requireCloudCopy(ctx, workspaceId);
+    if (hosting === "room") {
+      if (serverHash !== workspace.localServerHash) throw refuse("ANOTHER_MAC", "This workspace is on another Mac.");
+      return { ...result, ready: await cloudRoom(ctx, workspace, userId, request) };
+    }
+    if (hosting === "check") await requireRoomFor(ctx, workspace, request.notes ?? 0);
+    else await requireCloudCopy(ctx, workspace);
   }
-  if (hosting === "check") return result;
+  if (hosting === "check") {
+    const members = await ctx.db.query("workspaceMembers").withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId)).take(200);
+    return { ...result, people: members.length - 1 };
+  }
 
   const now = Date.now();
   if (hosting === "approve") {
@@ -97,7 +105,7 @@ export async function moveHosting(
   } else {
     if (serverHash !== workspace.localServerHash) throw refuse("ANOTHER_MAC", "This workspace is on another Mac.");
     await ctx.db.patch(workspaceId, {
-      localApproval: undefined, localServerHash: undefined, localSince: undefined, localReturnedFrom: serverHash, updatedAt: now,
+      localApproval: undefined, localServerHash: undefined, localSince: undefined, localCloudAt: undefined, localReturnedFrom: serverHash, updatedAt: now,
     });
     // What the Mac sent went into the workspace object alone while no binding opened: its bucket copy catches up now.
     await ctx.scheduler.runAfter(60_000, internal.functions.workspaceObjectsRepair.repairRecent, {

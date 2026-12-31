@@ -10,7 +10,7 @@ import type { ObjectType } from "convex/values";
 import type { QueryCtx } from "../../../_generated/server";
 import { capabilitiesValidator } from "./shapes";
 
-export const getBindingRowArgs = { workspaceId: v.id("workspaces") };
+export const getBindingRowArgs = { workspaceId: v.id("workspaces"), /** Only the jobs making a Mac workspace its first storage. */ settingUp: v.optional(v.boolean()) };
 
 export const getBindingRowReturns = v.union(
   v.null(),
@@ -50,7 +50,9 @@ export async function getBindingRowHandler(
   if (binding === null) return null;
   // Hosted on a Mac: what is here is a backup copy, so nothing opens it as the live workspace and no background job
   // changes or empties it (`docs/decisions/storage-and-credentials/hosting-moves.md`).
-  if ((await ctx.db.get(args.workspaceId))?.localServerHash !== undefined) return null;
+  const workspace = await ctx.db.get(args.workspaceId);
+  // The one exception names itself: a job making the first storage of a workspace that was born on its Mac.
+  if (workspace?.localServerHash !== undefined && !(args.settingUp === true && workspace.localCloudAt !== undefined)) return null;
   return {
     provider: binding.provider,
     endpoint: binding.endpoint,

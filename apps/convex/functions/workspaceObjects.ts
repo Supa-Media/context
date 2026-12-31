@@ -83,7 +83,7 @@ export const sleep = (ms: number): Promise<void> => new Promise((resolve) => set
 
 /** The bucket alone, decrypted, logical-delete view; no workspace routing (no `workspaceStore` passed). `null` without a binding. */
 export async function openBucket(ctx: ActionCtx, workspaceId: Id<"workspaces">): Promise<BodyStore | null> {
-  const credential = (await ctx.runAction(internal.functions.storage.getBindingForGateway, { workspaceId })) as GatewayCredential | null;
+  const credential = (await ctx.runAction(internal.functions.storage.getBindingForGateway, { workspaceId, settingUp: true })) as GatewayCredential | null;
   if (credential === null) return null;
   const managedEncryption = await managedEncryptionOption(ctx, workspaceId);
   const store = storeForBinding({ ...credential, workspaceId: String(workspaceId) }, undefined, {

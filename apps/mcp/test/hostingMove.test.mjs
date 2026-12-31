@@ -34,12 +34,53 @@ test("a workspace that cannot be carried whole says why, in words, and nothing i
   }
 });
 
-test("a workspace with no copy in the cloud says so, and nothing can be sent into it", async () => {
-  const m = await moving();
+test("a workspace born on its Mac gets a place here, closed to all but that Mac, before a note is sent", async () => {
+  const m = await moving({});
+  m.plane.local = SERVER;
   m.raw.rows.setHome("bucket");
-  m.plane.blocked = "This workspace has only ever been on your Mac.";
-  assert.match((await m.step({ action: "survey", to: "cloud" })).blocked, /only ever/);
+  const room = (extra = {}) => m.step({ action: "room", serverId: SERVER, notes: 2, ...extra });
+  assert.deepEqual(await m.step({ action: "survey", to: "cloud", notes: 2 }), { status: 200, ok: true, notes: 0, files: 0, bytes: 0, people: 1 });
+  assert.equal(m.plane.told.notes, 2);
+  // Being made, then made here but not whole yet: nothing can be sent, and nothing is marked.
+  m.plane.ready = false;
+  assert.deepEqual(await room({ start: true }), { status: 200, ok: true, ready: false });
+  assert.deepEqual(m.plane.told, { notes: 2, start: true });
+  m.plane.ready = true;
+  assert.equal((await room()).ready, false);
+  assert.equal(m.plane.told.start, false);
   assert.equal((await m.apply([{ op: "folder", path: "x" }])).code, "NOT_READY");
+  m.raw.rows.setHome("object");
+  assert.notEqual((await m.apply([{ op: "folder", path: "x" }])).ok, true); // Nor before it is this Mac's.
+  assert.equal(m.mark(), "cloud");
+  assert.equal((await room()).ready, true);
+  assert.equal((await room()).ready, true); // Asked twice, a lost answer costs nothing.
+  assert.equal(m.mark(), "mac");
+  assert.equal((await m.step({ action: "hold", token: TOKEN })).code, "ALREADY_LOCAL");
+  assert.equal((await m.apply([{ op: "folder", path: "x" }], { serverId: OTHER })).code, "ANOTHER_MAC");
+  const text = "# Born here\n";
+  assert.deepEqual((await m.apply([{ op: "folder", path: "plans" }, { op: "create", id: NEW(1), path: "plans/a.md", text, team: true }])).results, [{ ok: true }, { ok: true }]);
+  await m.approve("cloud");
+  const local = [{ id: NEW(1), path: "plans/a.md", kind: "note", etag: etag(text), team: true }];
+  assert.equal((await m.back([{ ...local[0], etag: etag("other") }])).code, "CHANGED");
+  assert.equal(m.plane.local, SERVER);
+  assert.equal((await m.back(local)).ok, true);
+  assert.equal(m.plane.local, null);
+  assert.equal(m.mark(), "cloud");
+});
+
+test("no place here is said in words, and only the Mac that has the notes can ask for one", async () => {
+  const m = await moving({});
+  m.plane.local = SERVER;
+  assert.equal((await m.step({ action: "room", serverId: OTHER, start: true })).code, "NO_ROOM");
+  assert.equal((await m.step({ action: "room", serverId: "no" })).code, "BAD_CALL");
+  // `adopt` is ordered by the gateway after the control plane has answered, never asked for.
+  assert.equal((await m.step({ action: "adopt", serverId: OTHER })).code, "BAD_CALL");
+  assert.equal(m.mark(), "cloud");
+  m.plane.blocked = "The free plan in Context Cloud holds 1,000 notes.";
+  assert.match((await m.step({ action: "room", serverId: SERVER, start: true })).message, /holds 1,000/);
+  m.raw.rows.setHome("bucket");
+  assert.match((await m.step({ action: "survey", to: "cloud", notes: 1001 })).blocked, /holds 1,000/);
+  assert.equal(m.mark(), "cloud");
 });
 
 test("a copy keeps ids, places and exact text, and marks private what the team cannot read", async () => {

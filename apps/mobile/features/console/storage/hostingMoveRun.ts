@@ -108,7 +108,7 @@ export function hostingMoveRun(workspaceId: string, first: MoveDoors): HostingMo
         if (at.step === "done") return say({ kind: "done", to });
         if (stopping) return await stop(to);
         if (at.step !== "copying" && at.step !== "checking" && at.step !== "switching") return await failed({ ok: false, status: 503 }, to);
-        say({ kind: "moving", to, step: at.step, done: count(at.done), total: count(at.total) });
+        say({ kind: "moving", to, step: at.step, done: count(at.done), total: count(at.total), ...(at.preparing === true ? { preparing: true as const } : {}) });
         if (at.step !== "switching") continue;
         approvals += 1;
         if (approvals > 3) return await failed({ ok: false, status: 409 }, to);

@@ -142,6 +142,8 @@ test("a move says where the notes are, and can't be cancelled while it switches"
   expect(show({ onClose, state: { kind: "moving", to: "mac", step: "checking", done: 146, total: 214 } })).toContain("146 of 214 match");
   expect(container.textContent).toContain("@field-notes stays in the cloud until every note is checked.");
   expect(container.querySelector('[role="progressbar"]')!.getAttribute("aria-valuenow")).toBe("84");
+  expect(show({ onClose, state: { kind: "moving", to: "cloud", step: "copying", done: 0, total: 214, preparing: true } })).toContain("Getting storage ready in Context Cloud. This takes about 5 minutes.");
+  show({ onClose, state: { kind: "moving", to: "mac", step: "checking", done: 146, total: 214 } });
   pressWords("Cancel move");
   expect(calls.cancel).toHaveBeenCalledTimes(1);
   press("hosting-keep-writing");

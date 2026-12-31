@@ -34,6 +34,10 @@ struct State {
     /// Runs before the nth call: somebody else editing meanwhile.
     meanwhile: HashMap<usize, fn(&mut State)>,
     refuse: Option<&'static str>,
+    /// Born on the Mac: no storage here until it was asked for, and then not at once.
+    unborn: Option<u8>,
+    broken: bool,
+    starts: Vec<bool>,
 }
 struct Cloud(Mutex<State>);
 
@@ -224,6 +228,17 @@ impl State {
                 (self.on_mac, self.held, self.returned) = (server, None, None);
                 Ok(json!({"ok":true,"name":"Team","slug":"team"}))
             }
+            "room" if self.on_mac != server => no("NO_ROOM"),
+            "room" if self.broken => {
+                self.broken = false;
+                no("NO_ROOM")
+            }
+            "room" => {
+                let left = self.unborn.unwrap_or(0);
+                self.unborn = left.checked_sub(1).filter(|n| *n > 0);
+                Ok(json!({"ok":true,"ready":left == 0}))
+            }
+            "apply" | "return" if self.unborn.is_some() => no("NOT_READY"),
             "apply" if self.on_mac != server => no("ANOTHER_MAC"),
             "apply" => {
                 let results: Vec<Value> = body["ops"]
@@ -278,6 +293,9 @@ impl Door for Cloud {
     async fn ask(&self, body: Value) -> Result<Value, No> {
         let mut state = self.0.lock().unwrap();
         let n = state.calls.len();
+        if body["action"] == "room" {
+            state.starts.push(body["start"] == true);
+        }
         state.calls.push(body["action"].as_str().unwrap().into());
         if let Some(edit) = state.meanwhile.remove(&n) {
             // Held or handed over, nobody else's write gets in.
@@ -360,6 +378,28 @@ impl Mac {
         }
         panic!("never ready");
     }
+    /// A workspace made here, with notes of its own, that the cloud knows by name only.
+    fn hosts(&self) -> String {
+        let mut device = self.device.lock().unwrap();
+        device
+            .account(self.tokens.owner().unwrap().local_partition())
+            .unwrap();
+        let server = device.reserve("ws_one").unwrap();
+        device.host("ws_one", &server, "Team", "team").unwrap();
+        drop(device);
+        let plans = self
+            .run(json!({"op":"create","kind":"folder","name":"projects"}))
+            .unwrap();
+        for (name, private) in [("a.md", false), ("mine.md", true)] {
+            self.run(json!({"op":"create","kind":"note","name":name,"parent":plans["id"],"private":private,"markdown":"# é\n"})).unwrap();
+        }
+        self.run(json!({"op":"create","kind":"note","name":"top.md","markdown":""}))
+            .unwrap();
+        server
+    }
+    fn born(&self, cloud: &Cloud) {
+        cloud.0.lock().unwrap().on_mac = Some(self.hosts());
+    }
     fn run(&self, command: Value) -> Result<Value, String> {
         let mut device = self.device.lock().unwrap();
         device
@@ -426,6 +466,46 @@ fn filled() -> Cloud {
     state.put(4, "readme.md", "---\nx: [\n---\nhi", true);
     state.put(5, "plans/deep/c.md", "", true);
     Cloud(Mutex::new(state))
+}
+
+/// Storage that is made only once a move asks for it, and is ready on the fourth look.
+fn unborn() -> Cloud {
+    Cloud(Mutex::new(State {
+        unborn: Some(3),
+        ..State::default()
+    }))
+}
+
+#[tokio::test]
+async fn one_born_here_waits_for_its_storage_then_moves_whole() {
+    let (mac, cloud) = (Mac::new(), unborn());
+    mac.born(&cloud);
+    let here = mac.texts();
+    let plan = mac.say(&cloud, json!({"action":"plan","to":"cloud"})).await;
+    assert_eq!(
+        (&plan["value"]["notes"], &plan["value"]["bytes"]),
+        (&json!(3), &json!(10))
+    );
+    // Storage that could not be made: said, and it is all still here to change.
+    cloud.0.lock().unwrap().broken = true;
+    let step = json!({"action":"step","to":"cloud"});
+    assert_eq!(mac.say(&cloud, step.clone()).await["status"], 409);
+    mac.run(json!({"op":"create","kind":"note","name":"new.md","markdown":""}))
+        .unwrap();
+    for _ in 0..3 {
+        assert_eq!(
+            mac.say(&cloud, step.clone()).await["value"],
+            json!({"step":"copying","done":0,"total":4,"preparing":true})
+        );
+    }
+    assert!(cloud.0.lock().unwrap().texts().is_empty());
+    assert_eq!(mac.go(&cloud, "cloud").await["value"]["step"], "done");
+    let there = cloud.0.lock().unwrap().texts();
+    assert_eq!(there.len(), here.len() + 1);
+    assert!(here.iter().all(|note| there.contains(note)));
+    // The first look of a try may begin again after a failure. The rest only look.
+    let started: Vec<bool> = cloud.0.lock().unwrap().starts.clone();
+    assert_eq!(started, [true, true, false, false, false]);
 }
 
 #[tokio::test]
@@ -548,321 +628,6 @@ async fn there_and_back_loses_nothing_and_lands_every_change() {
     assert_eq!(mac.texts(), cloud.0.lock().unwrap().texts());
 }
 
-/// Fails every call of a whole move in turn, both ways a line can fail, with and without the app quitting.
-#[tokio::test]
-async fn a_failure_at_any_call_leaves_one_whole_workspace_and_can_be_carried_on() {
-    for to in ["mac", "cloud"] {
-        let calls = {
-            let (mac, cloud) = (Mac::new(), filled());
-            assert_eq!(prepared(&mac, &cloud, to).await["ok"], true);
-            let start = cloud.0.lock().unwrap().calls.len();
-            assert_eq!(mac.go(&cloud, to).await["ok"], true);
-            let end = cloud.0.lock().unwrap().calls.len();
-            start..end
-        };
-        assert!(calls.len() > 8);
-        for n in calls {
-            for how in [Lost::Before, Lost::After] {
-                for quit in [false, true] {
-                    let (mut mac, cloud) = (Mac::new(), filled());
-                    prepared(&mac, &cloud, to).await;
-                    let expected = if to == "mac" {
-                        cloud.0.lock().unwrap().texts()
-                    } else {
-                        mac.texts()
-                    };
-                    cloud.0.lock().unwrap().lose = Some((n, how));
-                    let said = mac.go(&cloud, to).await;
-                    let case = format!("{to} {n} {how:?} {quit} {said}");
-                    if quit {
-                        mac.restart();
-                    }
-                    let pending = mac.say(&cloud, json!({"action":"status"})).await["value"]
-                        ["pending"]
-                        .clone();
-                    if said["ok"] != true {
-                        let switched = cloud.0.lock().unwrap().on_mac.is_some() == (to == "mac");
-                        assert!(
-                            !switched || pending == to,
-                            "{case}: a switch nobody would ask about again"
-                        );
-                        // Where it was, whole. Nobody may change a note while the answer is out.
-                        if to == "mac" {
-                            assert_eq!(cloud.0.lock().unwrap().texts(), expected, "{case}");
-                            assert!(mac.run(json!({"op":"list"})).is_err(), "{case}");
-                        } else {
-                            assert_eq!(mac.texts(), expected, "{case}");
-                            let write = mac.run(
-                                json!({"op":"create","kind":"note","name":"late.md","markdown":""}),
-                            );
-                            assert_eq!(write.is_err(), pending == "cloud", "{case}");
-                        }
-                    }
-                    let expected = if to == "cloud" && said["ok"] != true {
-                        mac.texts()
-                    } else {
-                        expected
-                    };
-                    let mut last = said;
-                    for _ in 0..3 {
-                        if last["ok"] == true {
-                            break;
-                        }
-                        last = mac.go(&cloud, to).await;
-                    }
-                    assert_eq!(last["ok"], true, "{case}");
-                    let there = cloud.0.lock().unwrap().texts();
-                    assert_eq!(there, expected, "{case}");
-                    if to == "mac" {
-                        assert_eq!(mac.texts(), expected, "{case}");
-                    }
-                    assert!(cloud.0.lock().unwrap().held.is_none(), "{case}");
-                }
-            }
-        }
-    }
-}
-
-/// For a move back: the workspace is here, with a few changes made.
-async fn prepared(mac: &Mac, cloud: &Cloud, to: &str) -> Value {
-    if to == "mac" {
-        return json!({"ok":true});
-    }
-    let said = mac.go(cloud, "mac").await;
-    let (a, v) = mac.id_at("plans/a.md");
-    mac.run(json!({"op":"save","id":a,"expected":v,"markdown":"# A two"}))
-        .unwrap();
-    let (deep, dv) = mac.folder_at("plans/deep");
-    mac.run(json!({"op":"move","id":deep,"expected":dv,"parent":null,"name":"deeper"}))
-        .unwrap();
-    let new = mac
-        .run(json!({"op":"create","kind":"folder","name":"new"}))
-        .unwrap();
-    mac.run(json!({"op":"create","kind":"note","name":"n.md","parent":new["id"],"markdown":"new"}))
-        .unwrap();
-    said
-}
-
-#[tokio::test]
-async fn edits_made_during_the_copy_arrive_whenever_they_are_made() {
-    let calls = {
-        let (mac, cloud) = (Mac::new(), filled());
-        mac.go(&cloud, "mac").await;
-        let calls = cloud.0.lock().unwrap().calls.len();
-        calls
-    };
-    let edits: [fn(&mut State); 3] = [
-        |s| s.put(1, "plans/a.md", "typed meanwhile", true),
-        |s| {
-            s.notes.remove(&id(2));
-            s.put(6, "plans/b.md", "another in its place", true);
-        },
-        |s| {
-            s.apply(&json!({"op":"move","id":"folder-plans","path":"moved"}))
-                .unwrap();
-            s.notes.get_mut(&id(1)).unwrap().team = false;
-        },
-    ];
-    for n in 0..calls {
-        for (e, edit) in edits.iter().enumerate() {
-            let (mac, cloud) = (Mac::new(), filled());
-            cloud.0.lock().unwrap().meanwhile.insert(n, *edit);
-            assert_eq!(mac.go(&cloud, "mac").await["ok"], true, "{n} {e}");
-            assert_eq!(mac.texts(), cloud.0.lock().unwrap().texts(), "{n} {e}");
-        }
-    }
-}
-
-#[tokio::test]
-async fn an_edit_on_the_mac_before_the_switch_goes_with_it() {
-    let (mac, cloud) = (Mac::new(), filled());
-    mac.go(&cloud, "mac").await;
-    mac.ready(&cloud, "cloud").await;
-    let (a, v) = mac.id_at("plans/a.md");
-    mac.run(json!({"op":"save","id":a,"expected":v,"markdown":"at the last moment"}))
-        .unwrap();
-    cloud.0.lock().unwrap().approved = Some("cloud");
-    let done = mac
-        .say(&cloud, json!({"action":"step","to":"cloud","approval":YES}))
-        .await;
-    assert_eq!(done["value"]["step"], "done");
-    assert_eq!(
-        cloud.0.lock().unwrap().notes[&id(1)].text.as_deref(),
-        Some("at the last moment")
-    );
-}
-
-#[tokio::test]
-async fn a_refused_switch_and_a_cancel_leave_it_where_it_was_and_changeable() {
-    for to in ["mac", "cloud"] {
-        let (mac, cloud) = (Mac::new(), filled());
-        prepared(&mac, &cloud, to).await;
-        cloud.0.lock().unwrap().refuse = Some("NOT_SWITCHED");
-        assert_eq!(mac.go(&cloud, to).await["status"], 409);
-        assert_eq!(
-            mac.say(&cloud, json!({"action":"status"})).await["value"]["pending"],
-            Value::Null
-        );
-        assert!(cloud.0.lock().unwrap().held.is_none());
-        assert_eq!(cloud.0.lock().unwrap().on_mac.is_some(), to == "cloud");
-        // An approval nobody gave is no approval.
-        {
-            let mut state = cloud.0.lock().unwrap();
-            (state.refuse, state.approved) = (None, None);
-        }
-        mac.ready(&cloud, to).await;
-        assert_eq!(
-            mac.say(&cloud, json!({"action":"step","to":to,"approval":YES}))
-                .await["status"],
-            409
-        );
-        assert_eq!(
-            mac.say(&cloud, json!({"action":"cancel"})).await,
-            json!({"ok":true,"value":null})
-        );
-        if to == "cloud" {
-            let (a, v) = mac.id_at("plans/a.md");
-            mac.run(json!({"op":"save","id":a,"expected":v,"markdown":"still mine"}))
-                .unwrap();
-        } else {
-            let host = std::fs::read_dir(mac.dir.path())
-                .unwrap()
-                .next()
-                .unwrap()
-                .unwrap()
-                .path();
-            let kept = std::fs::read_dir(host)
-                .unwrap()
-                .next()
-                .unwrap()
-                .unwrap()
-                .path();
-            assert!(!kept.join("moving").exists());
-        }
-        assert_eq!(mac.go(&cloud, to).await["ok"], true);
-    }
-}
-
-#[tokio::test]
-async fn an_unanswered_switch_cannot_be_cancelled_and_is_settled_by_asking_again() {
-    let (mut mac, cloud) = (Mac::new(), filled());
-    mac.ready(&cloud, "mac").await;
-    {
-        let mut state = cloud.0.lock().unwrap();
-        state.approved = Some("mac");
-        // hold, four pages of the list, hold, then the switch.
-        let pages = state.notes.len().div_ceil(2);
-        state.lose = Some((state.calls.len() + 2 + pages, Lost::After));
-    }
-    assert_eq!(
-        mac.say(&cloud, json!({"action":"step","to":"mac","approval":YES}))
-            .await["status"],
-        503
-    );
-    assert_eq!(cloud.0.lock().unwrap().calls.last().unwrap(), "commit");
-    assert_eq!(
-        mac.say(&cloud, json!({"action":"cancel"})).await["status"],
-        409
-    );
-    mac.restart();
-    assert_eq!(
-        mac.say(&cloud, json!({"action":"status"})).await["value"]["pending"],
-        "mac"
-    );
-    assert_eq!(
-        mac.say(&cloud, json!({"action":"step","to":"mac"})).await["value"]["step"],
-        "done"
-    );
-    assert_eq!(mac.texts(), cloud.0.lock().unwrap().texts());
-
-    // Asked for and never heard at all: asking again says so, and the notes here can change again.
-    {
-        let mut state = cloud.0.lock().unwrap();
-        state.lose = Some((state.calls.len() + 4, Lost::Before));
-    }
-    let list = cloud.0.lock().unwrap().notes.len().div_ceil(2);
-    assert_eq!(list, 4);
-    let said = mac
-        .say(&cloud, json!({"action":"step","to":"cloud","approval":YES}))
-        .await;
-    assert_eq!(
-        (
-            &said["status"],
-            cloud.0.lock().unwrap().calls.last().unwrap().as_str()
-        ),
-        (&json!(503), "return")
-    );
-    let new = json!({"op":"create","kind":"note","name":"late.md","markdown":""});
-    assert!(mac.run(new.clone()).is_err());
-    assert_eq!(
-        mac.say(&cloud, json!({"action":"step","to":"cloud"})).await,
-        json!({"ok":true,"value":{"step":"copying","done":0,"total":0}})
-    );
-    assert_eq!(
-        mac.say(&cloud, json!({"action":"status"})).await["value"]["pending"],
-        Value::Null
-    );
-    assert!(mac.run(new).is_ok());
-}
-
-#[tokio::test]
-async fn a_text_that_cannot_be_read_or_arrives_bent_is_named_and_never_kept() {
-    for (text, status, items) in [
-        ("\u{FFFD}", 422, json!(["plans/a.md"])),
-        ("bent", 503, Value::Null),
-    ] {
-        let (mac, cloud) = (Mac::new(), filled());
-        cloud.0.lock().unwrap().put(1, "plans/a.md", text, true);
-        let said = mac.go(&cloud, "mac").await;
-        assert_eq!((&said["status"], &said["items"]), (&json!(status), &items));
-        assert!(cloud.0.lock().unwrap().on_mac.is_none());
-    }
-}
-
-#[tokio::test]
-async fn another_account_another_mac_and_odd_requests_get_nothing() {
-    let (mac, cloud) = (Mac::new(), filled());
-    for bad in [
-        json!({"action":"step"}),
-        json!({"action":"plan"}),
-        json!({"action":"cancel","to":"mac"}),
-        json!({"action":"erase"}),
-        json!({"action":"step","to":"mac","approval":"yes"}),
-        json!({"action":"step","to":"mac","serverId":"chosen"}),
-    ] {
-        assert_eq!(mac.say(&cloud, bad).await["status"], 400);
-    }
-    assert!(cloud.0.lock().unwrap().calls.is_empty());
-    // The pinned gateway only: this account's own address is not it, so nothing is sent.
-    let away = json!({"workspaceId":"ws_one","action":"plan","to":"mac"});
-    assert_eq!(
-        mac.moves
-            .answer(&mac.tokens, &mac.device, away.clone())
-            .await["status"],
-        403
-    );
-
-    mac.go(&cloud, "mac").await;
-    // A second Mac cannot take what this one holds, in either direction.
-    let other = Mac::new();
-    assert_eq!(other.go(&cloud, "mac").await["status"], 409);
-    assert_eq!(other.go(&cloud, "cloud").await["ok"], false);
-    // Signed out, or switched while a step was in hand.
-    mac.tokens.0.store(false, Ordering::Release);
-    assert_eq!(
-        mac.moves.answer(&mac.tokens, &mac.device, away).await["status"],
-        401
-    );
-    assert_eq!(
-        mac.say(&cloud, json!({"action":"step","to":"cloud"})).await["status"],
-        403
-    );
-    assert_eq!(
-        mac.say(&cloud, json!({"action":"status"})).await["status"],
-        403
-    );
-}
-
 #[test]
 fn only_a_named_refusal_counts_as_one() {
     assert!(heard(true, json!({"ok":true})).is_ok());
@@ -880,4 +645,5 @@ fn only_a_named_refusal_counts_as_one() {
     }
 }
 
+mod interrupted;
 mod real;

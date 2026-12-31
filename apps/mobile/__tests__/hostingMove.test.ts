@@ -49,6 +49,22 @@ function driven(app: ReturnType<typeof macApp>, approve = jest.fn(async () => YE
   return { run, seen, approve };
 }
 
+test("a wait for storage in the cloud is said as one, then the copy goes on", async () => {
+  const app = macApp({ place: "mac" });
+  const { run, approve } = driven(app);
+  run.plan("cloud");
+  await settle();
+  const said: unknown[] = [];
+  run.onChange(() => said.push(run.get()));
+  app.next = [{ ok: true, value: { step: "copying", done: 0, total: 2, preparing: true } }];
+  run.start();
+  await settle();
+  expect(said).toContainEqual({ kind: "moving", to: "cloud", step: "copying", done: 0, total: 2, preparing: true });
+  expect(said).toContainEqual({ kind: "moving", to: "cloud", step: "copying", done: 1, total: 2 });
+  expect(run.get()).toEqual({ kind: "done", to: "cloud" });
+  expect(approve).toHaveBeenCalledTimes(1);
+});
+
 test("a move is reviewed, copied, approved once and done", async () => {
   const app = macApp();
   const { run, seen, approve } = driven(app);

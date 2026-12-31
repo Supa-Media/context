@@ -28,6 +28,18 @@ Back to the cloud, the Mac lists what the cloud has, sends what differs, and rep
 send. With the approval it stops changes on the Mac, sends the last ones, and the switch happens only if both digests
 match. The Mac's copy is then renamed to `backup-<n>` and is not listed.
 
+**One born on a Mac gets its storage first.** A workspace made on a Mac never had any here. The first step of its move
+asks for the storage every new shared workspace gets, from the same jobs: the free managed bucket, then the workspace
+object (`functions/lib/workspaces/cloudRoom.ts`). That takes about 5 minutes, most of it waiting, and the move says so.
+Nothing is ever bought: a workspace over the free plan's 1,000 notes (while pricing is on), or on a deployment that
+offers no free storage, is told so in the review and stays on the Mac. Looking at the review makes nothing.
+
+While it is being made the notes are live on the Mac, so `getBindingRow` still answers nothing. Only the jobs that make
+the storage may open it: they pass `settingUp`, which works only once `workspaces.localCloudAt` says the owner started a
+move. The gateway, the members and every other reader never pass it. When the storage is whole and its own key has
+answered, the object is marked as held by that Mac (`adopt`), and the move goes on as any return: the same sending,
+digest, approval and switch. If a job fails, the move says so, and only the owner's next press begins it again.
+
 **A failure leaves it where it was.** Before the switch the original is untouched and usable. The unfinished copy is
 kept so that a retry copies only what is missing; Cancel removes it.
 
@@ -57,8 +69,11 @@ workspace object.
 
 ### Limits
 
-- A workspace that was made on a Mac and never lived in Context Cloud has no storage there to move into, so it cannot
-  move yet.
+- New storage opens no folder to the team, and a move never does either. A workspace born on a Mac arrives readable by
+  its owner alone, until the owner opens its folders in the cloud.
+- Storage made for a workspace whose move is then cancelled stays, empty, and the next try uses it.
+- A workspace born on a Mac that is over the free plan's cap cannot move yet: the move offers no Premium, and storage
+  bought for a workspace on a Mac is not made for it.
 - Each return leaves one full backup on the Mac's disk.
 - If a return stops halfway, the cloud's backup is partly newer than it was. Nobody opens it, and the next try finishes
   it.
@@ -67,10 +82,11 @@ workspace object.
 
 ### The tests that fail if this is reversed
 
-- `crates/device-link/src/moves/tests.rs` fails every call of a move in turn, both before it lands and after, with and
+- `crates/device-link/src/moves/tests/interrupted.rs` fails every call of a move in turn, both before it lands and after, with and
   without the app quitting, and checks one whole workspace each time. It also edits the cloud at every point of a copy.
 - `tests/real.rs`, ignored by default, runs the Mac's code against the gateway's own route and workspace object:
   `cargo test -p context-device-link real -- --ignored`.
 - `engine/src/moves.rs` and `apps/mcp/test/hostingMove.test.mjs` hold the same digest, to the letter.
 - `apps/convex/__tests__/controlPlane/hostingMoves.test.ts`: another owner, member, client or Mac, a spent or
-  other-way approval, and a blocked workspace all switch nothing.
+  other-way approval, and a blocked workspace all switch nothing. It also plays the making of
+  storage for a workspace born on its Mac: closed to the gateway throughout, over the cap, failed and begun again.

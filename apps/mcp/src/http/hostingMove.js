@@ -7,8 +7,8 @@
  * owner against its members and keeps everyone else's writes out while the two copies are compared. Only the control
  * plane switches, on an approval the console asked for, and it is asked only once the object says both copies match.
  *
- * What the steps need of each other is ordered here, so a Mac cannot skip one: `prepare` and `settle` are never the
- * caller's to name.
+ * What the steps need of each other is ordered here, so a Mac cannot skip one: `prepare`, `adopt` and `settle` are
+ * never the caller's to name.
  */
 import { workspaceStub } from "../workspaceStore/api.js";
 import { hostingMoveRequest } from "../workspaceStore/hostingMove.js";
@@ -19,6 +19,8 @@ export const MOVE_BODY = 32 * 1024 * 1024;
 const SERVER = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const HEX64 = /^[a-f0-9]{64}$/;
 const DIGEST = /^[a-f0-9]{32}$/;
+/** What the Mac says it would bring, for the plan's limit. */
+const count = (notes) => (Number.isSafeInteger(notes) && notes >= 0 ? { notes } : {});
 const PASSED = new Set(["list", "read", "hold"]);
 
 const reply = (value, status = 200) => json(value, status, { "Cache-Control": "no-store" });
@@ -58,9 +60,10 @@ export async function handleHostingMove(env, session, controlPlane, workspaces, 
     if (body.to !== "mac" && body.to !== "cloud") return refused("BAD_CALL");
     const found = await step({ action });
     if (found.ok !== true && found.code !== "NOT_READY") return say(found);
-    const allowed = await ask("check", body.to);
+    const allowed = await ask("check", body.to, count(body.notes));
     if (allowed === null) return refused("FORBIDDEN");
     // Coming back, what cannot be kept on a Mac is no bar: it never left.
+    if (body.to === "cloud" && found.ok !== true) return reply({ ok: true, notes: 0, files: 0, bytes: 0, people: allowed.people ?? 0, ...(allowed.ok === true ? {} : { blocked: allowed.message }) });
     const { blocked, ...counts } = found.ok === true ? found : { ok: true, notes: 0, files: 0, bytes: 0, people: 0, blocked: "This workspace is still being set up in Context Cloud. Try again in an hour." };
     const why = allowed.ok !== true ? allowed.message : body.to === "mac" ? blocked : undefined;
     return reply({ ...counts, ...(typeof why === "string" ? { blocked: why } : {}) });
@@ -75,6 +78,15 @@ export async function handleHostingMove(env, session, controlPlane, workspaces, 
 
   if (typeof body.serverId !== "string" || !SERVER.test(body.serverId)) return refused("BAD_CALL");
   const server = await serverHash(body.serverId);
+  if (action === "room") {
+    // A workspace born on its Mac gets its first storage here. Nothing switches, and the Mac asks until it is ready.
+    const room = await ask("room", "cloud", { serverId: body.serverId, ...count(body.notes), start: body.start === true });
+    if (room?.ok !== true) return room === null ? refused("FORBIDDEN") : refused("NO_ROOM", room.message);
+    if (room.ready !== true) return reply({ ok: true, ready: false });
+    // The control plane named this Mac as the one with the notes, so what is here is closed to everyone else.
+    const held = await step({ action: "adopt", server });
+    return held.ok === true || held.code !== "NOT_READY" ? say({ ...held, ...(held.ok ? { ready: true } : {}) }) : reply({ ok: true, ready: false });
+  }
   if (action === "apply") return say(await step({ action, server, ops: body.ops }));
   if ((action !== "commit" && action !== "return") || typeof body.approval !== "string" || !HEX64.test(body.approval) || !DIGEST.test(body.digest ?? "")) return refused("BAD_CALL");
   const { approval, serverId, digest } = body;

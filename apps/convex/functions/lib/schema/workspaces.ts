@@ -70,6 +70,11 @@ export const workspaceTables = {
     localSince: v.optional(v.number()),
     /** The Mac it last came back from, so a repeat of that switch after a lost reply is answered, not refused. */
     localReturnedFrom: v.optional(v.string()),
+    /**
+     * When cloud storage began to be made for a workspace that was born on a Mac (`lib/workspaces/cloudRoom.ts`). Only
+     * the jobs that make that storage may open it while the notes are still on the Mac.
+     */
+    localCloudAt: v.optional(v.number()),
     /** Normalized, globally unique, also present as a row in `names`. */
     slug: v.string(),
     /**

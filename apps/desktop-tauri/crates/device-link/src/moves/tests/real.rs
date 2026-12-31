@@ -52,12 +52,8 @@ impl Real {
     }
 }
 
-/// Needs node and an installed `apps/mcp`: `cargo test -p context-device-link real -- --ignored`.
-#[tokio::test]
-#[ignore]
-async fn the_real_workspace_object_agrees() {
-    let mcp = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../mcp");
-    let notes = json!({"projects/a.md":"# A\n","projects/b.md":"---\nk: 1\n---\n# B é\n","projects/deep/c.md":"","projects/gone.md":"bye\n","hr/pay.md":"secret\n"});
+fn open(notes: &Value) -> (std::process::Child, Real) {
+    let mcp = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../mcp");
     let mut node = std::process::Command::new("node")
         .args([
             "--experimental-transform-types",
@@ -74,6 +70,15 @@ async fn the_real_workspace_object_agrees() {
         .unwrap();
     let out = std::io::BufReader::new(node.stdout.take().unwrap());
     let cloud = Real(tokio::sync::Mutex::new((node.stdin.take().unwrap(), out)));
+    (node, cloud)
+}
+
+/// Needs node and an installed `apps/mcp`: `cargo test -p context-device-link real -- --ignored`.
+#[tokio::test]
+#[ignore]
+async fn the_real_workspace_object_agrees() {
+    let notes = json!({"projects/a.md":"# A\n","projects/b.md":"---\nk: 1\n---\n# B é\n","projects/deep/c.md":"","projects/gone.md":"bye\n","hr/pay.md":"secret\n"});
+    let (mut node, cloud) = open(&notes);
     let mac = Mac::new();
     let before = cloud.texts().await;
     assert_eq!(before.len(), 5);
@@ -127,6 +132,33 @@ async fn the_real_workspace_object_agrees() {
     cloud.go(&mac, "cloud").await;
     assert_eq!(cloud.texts().await, here);
     assert!(mac.run(json!({"op":"list"})).is_err());
+    cloud.go(&mac, "mac").await;
+    assert_eq!(mac.texts(), here);
+    let _ = node.kill();
+    let _ = node.wait();
+}
+
+/// The same, for one that was made on this Mac: the gateway's own standard folders are already there.
+#[tokio::test]
+#[ignore]
+async fn the_real_workspace_object_takes_in_one_born_here() {
+    let (mut node, cloud) = open(&json!({}));
+    let mac = Mac::new();
+    let server = mac.hosts();
+    cloud
+        .ask(json!({"action":"born","serverId":server}))
+        .await
+        .unwrap();
+    let mut here = mac.texts();
+    // The cloud's rules decide who reads: nothing there opens the top level to the team, so what sits there stays closed.
+    let top = here.iter_mut().find(|note| note.0 == "top.md").unwrap();
+    top.2 = false;
+    assert_eq!(
+        mac.say(&cloud, json!({"action":"step","to":"cloud"})).await["value"]["preparing"],
+        true
+    );
+    cloud.go(&mac, "cloud").await;
+    assert_eq!(cloud.texts().await, here);
     cloud.go(&mac, "mac").await;
     assert_eq!(mac.texts(), here);
     let _ = node.kill();

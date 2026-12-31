@@ -1,5 +1,11 @@
-import { afterEach, expect, test, vi } from "vitest";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, describe, expect, test, vi } from "vitest";
+import type { Doc } from "../../_generated/dataModel";
+import type { MutationCtx } from "../../_generated/server";
+import { MANAGED_R2_ACCOUNT_ID_ENV_VAR } from "../../functions/lib/managedStorage";
 import { api, internal } from "../../_generated/api";
+import { hashToken } from "../../functions/lib/crypto";
 import { addMember, asUser, createWorkspace, gatewayPost, seedStorageBinding } from "../fixtures.helpers";
 import { ACCESS_A, ACCESS_B, bodyOf, twoConnectedTenants } from "./fixtures.helpers";
 
@@ -124,15 +130,127 @@ test.each(["home", "backfill", "website"] as const)("says why a workspace cannot
   }
 });
 
-test("a workspace that was never in the cloud says so instead of moving into nothing", async () => {
-  const { t, workspaceId, approve, row } = await setup();
-  await t.run(async (ctx) => {
-    const home = (await ctx.db.query("workspaceObjectHomes").withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId)).unique())!;
-    await ctx.db.delete(home._id);
-    await ctx.db.patch(workspaceId, { localServerHash: "x" });
+describe("a workspace born on its Mac", () => {
+  /** On the Mac, with nothing in Context Cloud but its name. `made` plays the jobs that make its storage, step by step. */
+  async function born() {
+    const at = await setup();
+    const { t, alice, ask, workspaceId, approve, toCloud, opens } = at;
+    vi.useFakeTimers({ toFake: ["setTimeout"] }); // Scheduled, never run: the test plays the jobs.
+    vi.stubEnv(MANAGED_R2_ACCOUNT_ID_ENV_VAR, "0123456789abcdef0123456789abcdef");
+    const find = async (ctx: MutationCtx) => ({
+      binding: await ctx.db.query("storageBindings").withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId)).unique(),
+      home: await ctx.db.query("workspaceObjectHomes").withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId)).unique(),
+      plan: await ctx.db.query("workspacePlans").withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId)).unique(),
+    });
+    await t.run(async (ctx) => {
+      const { binding, home } = await find(ctx as MutationCtx);
+      await ctx.db.delete(binding!._id);
+      await ctx.db.delete(home!._id);
+      await ctx.db.patch(workspaceId, { localServerHash: await hashToken(serverId), localSince: 1 });
+    });
+    const room = (extra = {}) => ask({ hosting: "room", move: "cloud", accessToken: ACCESS_A, serverId, notes: 3, ...extra });
+    const check = (notes: number) => ask({ hosting: "check", move: "cloud", accessToken: ACCESS_A, notes });
+    const jobs = async (name: string) => (await t.run((ctx) => ctx.db.system.query("_scheduled_functions").collect())).filter((job) => job.name.includes(name)).length;
+    const bind = async () => { await seedStorageBinding(t, { workspaceId, boundBy: alice, bucket: "new" }); };
+    const plan = (fields: Partial<Doc<"workspacePlans">>) => t.run(async (ctx) => ctx.db.patch((await find(ctx as MutationCtx)).plan!._id, fields));
+    const status = (value: "unverified" | "connected" | "error") => t.run(async (ctx) => ctx.db.patch((await find(ctx as MutationCtx)).binding!._id, { status: value }));
+    const home = (fields: Partial<Doc<"workspaceObjectHomes">>) => t.run(async (ctx) => {
+      const found = (await find(ctx as MutationCtx)).home;
+      if (found) await ctx.db.patch(found._id, fields);
+      else await ctx.db.insert("workspaceObjectHomes", { workspaceId, home: "dual", since: 1, ...fields });
+    });
+    const settingUp = async () => (await t.query(internal.functions.storage.getBindingRow, { workspaceId, settingUp: true })) !== null;
+    return { ...at, room, check, jobs, bind, plan, status, home, settingUp, approve, toCloud, opens };
+  }
+
+  test("gets the free storage every new workspace gets, and switches only once all of it is there", async () => {
+    const { t, room, check, jobs, bind, status, home, settingUp, approve, toCloud, opens, row, workspaceId } = await born();
+    expect(await check(3)).toMatchObject({ ...moved, people: 0 });
+    expect(await approve("cloud")).toMatchObject({ ok: false, message: expect.stringMatching(/isn't ready yet/) });
+    expect((await row()).localCloudAt).toBeUndefined(); // Looking at the plan makes nothing.
+    expect(await room({ start: true })).toMatchObject({ ...moved, ready: false });
+    expect(await room({ start: true })).toMatchObject({ ready: false });
+    expect(await jobs("provisionManagedStorage")).toBe(1);
+    expect(await t.query(internal.functions.managedProvisioning.provisioningStanding, { workspaceId })).not.toBeNull();
+    await bind();
+    await status("unverified");
+    // Only the jobs that make it may open it. The gateway, the members and every other reader still find nothing.
+    expect([await opens(), await settingUp()]).toEqual([false, true]);
+    await home({ home: "object", backfilledAt: 2, access: "dual", moveLeaseUntil: Date.now() + 60_000 });
+    expect(await room()).toMatchObject({ ready: false });
+    await home({ access: "object", moveLeaseUntil: undefined, moveNote: "done", moveTriedAt: 3 });
+    expect(await room()).toMatchObject({ ready: false }); // Its own key has not answered yet.
+    expect(await approve("cloud")).toMatchObject({ ok: false });
+    await status("connected");
+    expect(await room()).toMatchObject({ ready: true });
+    expect(await opens()).toBe(false);
+    expect((await row()).localServerHash).toBeDefined();
+    expect(await approve("cloud")).toMatchObject(moved);
+    expect(await toCloud()).toMatchObject(moved);
+    expect(await opens()).toBe(true);
+    const after = await row();
+    expect([after.localServerHash, after.localCloudAt]).toEqual([undefined, undefined]);
+    const plan = await t.run((ctx) => ctx.db.query("workspacePlans").withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId)).unique());
+    expect(plan).toMatchObject({ freeManaged: true, status: "none" }); // Nothing was bought.
   });
-  expect(await approve("cloud")).toMatchObject({ ok: false, message: expect.stringMatching(/only ever been on your Mac/) });
-  expect((await row()).localServerHash).toBe("x");
+
+  test("a failure while it is made is said, leaves it on the Mac, and begins again only when the person does", async () => {
+    const { room, jobs, plan, bind, status, home, opens, row } = await born();
+    await room({ start: true });
+    await plan({ managedProvisioning: "failed" });
+    expect(await room()).toMatchObject({ ok: false, message: expect.stringMatching(/stays on your Mac/) });
+    expect(await jobs("provisionManagedStorage")).toBe(1);
+    expect(await room({ start: true })).toMatchObject({ ready: false });
+    expect(await jobs("provisionManagedStorage")).toBe(2);
+    await bind();
+    await status("error");
+    expect(await room()).toMatchObject({ ok: false });
+    expect(await room({ start: true })).toMatchObject({ ready: false });
+    expect(await jobs("verifyStorageBinding")).toBe(1);
+    await status("connected");
+    await home({ home: "dual", moveTriedAt: 5, moveNote: "notes_parity_differs" });
+    expect(await room()).toMatchObject({ ok: false });
+    const before = await jobs("workspaceObjectsMove");
+    expect(await room({ start: true })).toMatchObject({ ready: false });
+    expect(await jobs("workspaceObjectsMove")).toBe(before + 1);
+    expect(await opens()).toBe(false);
+    expect((await row()).localServerHash).toBeDefined();
+  });
+
+  test("one too big for the free plan, or where there is no free storage, is told so and nothing is made", async () => {
+    const { room, check, jobs, row } = await born();
+    for (const answer of [await check(1_001), await room({ notes: 1_001, start: true })]) {
+      expect(answer).toMatchObject({ ok: false, message: expect.stringMatching(/holds 1,000 notes, and this workspace has 1,001/) });
+    }
+    vi.stubEnv(MANAGED_R2_ACCOUNT_ID_ENV_VAR, "");
+    for (const answer of [await check(3), await room({ start: true })]) expect(answer).toMatchObject({ ok: false });
+    expect(await jobs("provisionManagedStorage")).toBe(0);
+    expect((await row()).localCloudAt).toBeUndefined();
+  });
+
+  test("nobody else can have its storage made", async () => {
+    const { t, bob, workspaceId, room, jobs, console_ } = await born();
+    expect(await room({ serverId: otherMac, start: true })).toMatchObject({ ok: false });
+    expect(await room({ accessToken: console_, start: true })).toBeNull();
+    expect(await room({ accessToken: ACCESS_B, start: true })).toBeNull();
+    await addMember(t, workspaceId, bob, "owner");
+    expect(await room({ accessToken: ACCESS_B, start: true })).toMatchObject({ ok: false });
+    expect(await room({ move: "mac", start: true })).toBeNull();
+    expect(await room({ notes: -1 })).toBeNull();
+    expect(await jobs("provisionManagedStorage")).toBe(0);
+  });
+
+  test("only the jobs that make storage say they are making it", () => {
+    const root = join(__dirname, "../../functions");
+    const saying = (readdirSync(root, { recursive: true }) as string[]).filter((file) => file.endsWith(".ts") && readFileSync(join(root, file), "utf8").includes("settingUp: true"));
+    expect(saying.sort()).toEqual(["lib/managedEncryptionFns/walk.ts", "lib/managedEncryptionFns/walkMover.ts", "provisioning.ts", "workspaceObjects.ts"]);
+  });
+
+  test("storage nobody asked to have made stays shut, even to the jobs", async () => {
+    const { bind, settingUp } = await born();
+    await bind();
+    expect(await settingUp()).toBe(false);
+  });
 });
 
 test("bad shapes are refused before anything is read", async () => {

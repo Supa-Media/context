@@ -53,7 +53,7 @@ export function moveSteps(state: Extract<HostingMoveState, { kind: "moving" }>):
   const at = order.indexOf(state.step);
   const count = `${formatCount(state.done)} of ${formatCount(state.total)}`;
   const words = {
-    copying: { title: `Copy to ${PLACE[state.to]}`, now: count, done: "Everything copied", later: "" },
+    copying: { title: `Copy to ${PLACE[state.to]}`, now: state.preparing ? "Getting storage ready in Context Cloud. This takes about 5 minutes." : count, done: "Everything copied", later: "" },
     checking: { title: "Check every note", now: `${count} match`, done: "Everything matches", later: "Starts when the copy is done" },
     switching: { title: "Switch over", now: "Switching now", done: "Done", later: "Starts when everything matches" },
   };
