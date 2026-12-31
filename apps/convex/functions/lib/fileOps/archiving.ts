@@ -36,7 +36,6 @@ import { requirePath } from "./paths";
 import { loadPrivacyState } from "./privacyState";
 import { isFolder, namesListing } from "./walk";
 import { type MoveResult, movePath } from "./moving";
-import { BatchOverCapError } from "../nodes/rowMoveBatch";
 import { ARCHIVE_REFUSALS, isMoveRefusal } from "./refusals";
 
 /** Pages of a folder's direct children read for a merge: far past any real folder, a bound on a loop. */
@@ -88,16 +87,34 @@ function numberedPath(path: string, n: number): string {
 /**
  * The whole merge planned before anything moves (`files.whole-folder-moves`), so one batch lands every move or none:
  * hidden items travel with their folder, and a hidden row already holding a name takes a number so a visible one lands
- * where it would with nothing there. Returns the moves in order and whether each source was visible to the caller.
+ * where it would with nothing there. Returns the moves in order, whether each source root is visible to the caller,
+ * and whether the move shows the caller anything (its root, or a visible note or folder inside a hidden folder).
  */
 async function planWholeArchive(
   store: FileStore,
   options: { path: string; destination: string; clearance: Clearance; now: number; state: Awaited<ReturnType<typeof loadPrivacyState>> },
-): Promise<{ from: string; to: string; visible: boolean }[]> {
+): Promise<{ from: string; to: string; visible: boolean; shown: boolean }[]> {
   const { path, destination, clearance, state } = options;
-  const moves: { from: string; to: string; visible: boolean }[] = [];
+  const moves: { from: string; to: string; visible: boolean; shown: boolean }[] = [];
   const reserved = new Set<string>();
   const visibleAt = (at: string) => canSee(at, clearance.scope, state.rules, state.overrides, clearance.names);
+  const visibleInside = new Map<string, Promise<boolean>>();
+  // A folder the caller sees as empty may still hold hidden rows; one holding a visible note anywhere beneath is not
+  // empty to them, and its visible notes have to land where a visible folder's would.
+  const hasVisibleInside = (folder: string): Promise<boolean> => {
+    const held = visibleInside.get(folder);
+    if (held !== undefined) return held;
+    const pending = (async () => {
+      for (const name of await childNames(store, folder)) {
+        const child = `${folder}/${name}`;
+        if (visibleAt(child)) return true;
+        if ((await kindAt(store, child)) === "folder" && (await hasVisibleInside(child))) return true;
+      }
+      return false;
+    })();
+    visibleInside.set(folder, pending);
+    return pending;
+  };
   const freeNumbered = async (at: string): Promise<string | null> => {
     for (let n = 2; n <= 100; n += 1) {
       const candidate = numberedPath(at, n);
@@ -106,8 +123,8 @@ async function planWholeArchive(
     }
     return null;
   };
-  const add = (from: string, to: string, visible: boolean) => {
-    moves.push({ from, to, visible });
+  const add = (from: string, to: string, visible: boolean, shown: boolean) => {
+    moves.push({ from, to, visible, shown });
     reserved.add(to);
   };
   const place = async (from: string, to: string, depth: number): Promise<void> => {
@@ -115,35 +132,32 @@ async function planWholeArchive(
     const here = await kindAt(store, from);
     if (here === null) throw notFound();
     const srcVisible = visibleAt(from);
+    const srcShown = here === "folder" ? srcVisible || (await hasVisibleInside(from)) : srcVisible;
     if (reserved.has(to)) {
       const free = await freeNumbered(to);
       if (free === null) throw new Error("no free name in the archive");
-      add(from, free, srcVisible);
+      add(from, free, srcVisible, srcShown);
       return;
     }
     const there = await kindAt(store, to);
     if (there === null) {
-      add(from, to, srcVisible);
+      add(from, to, srcVisible, srcShown);
       return;
     }
+    const thereVisible = visibleAt(to);
     // A hidden row already at the name takes a number, so the visible one lands as it would with nothing there.
-    if (srcVisible && !visibleAt(to)) {
+    if (srcShown && !thereVisible) {
       const aside = await freeNumbered(to);
       if (aside === null) throw new Error("no free name in the archive");
-      add(to, aside, false);
-      if (here === "folder" && there === "folder") {
-        add(from, to, true);
-        return;
-      }
-      add(from, to, true);
+      add(to, aside, false, false);
+      add(from, to, srcVisible, srcShown);
       return;
     }
-    if (here === "folder" && there === "folder" && srcVisible) {
-      const names = await childNames(store, from);
-      // A folder the caller sees as empty (even one holding only hidden rows) takes a numbered name, as it does
-      // in the workspace object; it never merges hidden rows into the folder already there.
-      if (names.some((name) => visibleAt(`${from}/${name}`))) {
-        for (const name of names) {
+    if (here === "folder" && there === "folder" && srcShown && thereVisible) {
+      // A folder with visible content merges into the one there; one the caller sees as empty (even one holding only
+      // hidden rows) takes a numbered name, as it does in the workspace object, and never merges hidden rows into it.
+      if (await hasVisibleInside(from)) {
+        for (const name of await childNames(store, from)) {
           await place(`${from}/${name}`, `${to}/${name}`, depth + 1);
         }
         return;
@@ -151,7 +165,7 @@ async function planWholeArchive(
     }
     const free = await freeNumbered(to);
     if (free === null) throw new Error("no free name in the archive");
-    add(from, free, srcVisible);
+    add(from, free, srcVisible, srcShown);
   };
   await place(path, destination, 0);
   return moves;
@@ -223,54 +237,26 @@ export async function archivePath(
       if (error instanceof FileOpError && isMoveRefusal(error.code)) return new FileOpError(error.code, ARCHIVE_REFUSALS[error.code]);
       return error;
     };
-    // Past the caller-visible cap, a merge splits into batches that fit, in order; a single move still over it (a
-    // folder over 500 rows) is made by the one-move path, which pages it. Only the visible results reach the reply.
-    const run = async (items: typeof planned): Promise<MoveResult[]> => {
-      if (items.length === 0) return [];
-      try {
-        return await batch(
-          items.map(({ from, to }) => ({
-            from,
-            to,
-            ...(from === path && options.expectedEtag !== undefined ? { expectedEtag: options.expectedEtag } : {}),
-          })),
-          options.clearance,
-          options.now,
-          { wholeFolder: true, fallbackWhenLarge: true },
-        );
-      } catch (error) {
-        if (!(error instanceof BatchOverCapError)) throw refusalOf(error);
-        if (items.length > 1) {
-          const middle = Math.ceil(items.length / 2);
-          return [...(await run(items.slice(0, middle))), ...(await run(items.slice(middle)))];
-        }
-        const item = items[0]!;
-        let made: MoveResult;
-        try {
-          // Hidden carries use the workspace's own scope and keep their access rows as they travel.
-          made = await movePath(store, {
-            from: item.from,
-            to: item.to,
-            clearance: item.visible ? options.clearance : clearanceOf("private"),
-            now: options.now,
-            wholeFolder: true,
-            ...(item.from === path && options.expectedEtag !== undefined ? { expectedEtag: options.expectedEtag } : {}),
-          });
-        } catch (error) {
-          throw refusalOf(error);
-        }
-        return [{
-          from: made.from,
-          to: made.to,
-          paths: made.paths,
-          ...(made.etag === undefined ? {} : { etag: made.etag }),
-          ...(made.queued === undefined ? {} : { queued: made.queued }),
-          ...(made.rowed === true ? { rowed: true as const } : {}),
-        }];
-      }
-    };
-    const made = await run(planned);
-    const visible = made.filter((_, index) => planned[index]?.visible !== false);
+    // Every move lands in one transaction, all or nothing; the batch is capped only for caller-called batches.
+    // A single move still over the storage cap is made whole by the same mutation, which counts it against the
+    // caller's visible rows and carries hidden rows in the same transaction, so no half of a merge can commit.
+    let made: MoveResult[];
+    try {
+      made = await batch(
+        planned.map(({ from, to }) => ({
+          from,
+          to,
+          ...(from === path && options.expectedEtag !== undefined ? { expectedEtag: options.expectedEtag } : {}),
+        })),
+        options.clearance,
+        options.now,
+        { wholeFolder: true, fallbackWhenLarge: true },
+      );
+    } catch (error) {
+      throw refusalOf(error);
+    }
+    // Only the moves that show the caller something reach the reply; hidden carries stay out of it.
+    const visible = made.filter((_, index) => planned[index]?.shown !== false);
     if (visible.length === 1) return visible[0]!;
     return {
       from: path,

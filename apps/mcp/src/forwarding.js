@@ -208,11 +208,28 @@ export function serializeForwarding(state) {
  */
 export function addForwarding(state, moves, { now = Date.now(), cap = FORWARDING_ENTRY_CAP } = {}) {
   let entries = state.entries.slice();
+  const cleaned = [];
   for (const move of moves) {
     const from = cleanPath(move?.from);
     const to = cleanPath(move?.to);
     if (from === null || to === null || from === to) continue;
-    const kind = cleanKind(move?.kind);
+    cleaned.push({ from, to, kind: cleanKind(move?.kind) });
+  }
+  // A move into a path another move in this same batch leaves is ordered after the leave: the leave collapses
+  // references that pointed at its old path, and only then does the arrival record its own. Without this,
+  // an archive clash recorded arrival-first would collapse the visible note's old link onto the hidden aside.
+  const pending = cleaned.slice();
+  const ordered = [];
+  while (pending.length > 0) {
+    const index = pending.findIndex((move) => !pending.some((other) => other !== move && other.from === move.to));
+    if (index < 0) {
+      ordered.push(...pending);
+      break;
+    }
+    ordered.push(pending.splice(index, 1)[0]);
+  }
+  for (const move of ordered) {
+    const { from, to, kind } = move;
 
     /*
       COLLAPSE BEFORE APPENDING.
@@ -256,12 +273,18 @@ export function forwardPath(state, path) {
   if (start === null) return path;
   let current = start;
   const seen = new Set([current]);
+  // A hop only chains into a move recorded after the one that led here. A path whose move came later was
+  // reoccupied by a different item (an archive clash's visible item landing where a hidden one moved aside),
+  // and following its older entry would send the visible item's old links to the hidden one.
+  let after = -1;
   for (let hop = 0; hop < FORWARD_MAX_HOPS; hop += 1) {
-    const next = forwardOnce(state.entries, current);
-    if (next === HIDDEN) return null;
-    if (next === null || seen.has(next)) return current;
-    seen.add(next);
-    current = next;
+    const next = forwardOnce(state.entries, current, after);
+    if (next === null) return current;
+    if (next.path === null) return null;
+    if (seen.has(next.path)) return current;
+    seen.add(next.path);
+    current = next.path;
+    after = next.index;
   }
   return current;
 }
@@ -277,20 +300,23 @@ export function forwardPath(state, path) {
  * holds both rules, the second is newer, and it is the *first* that says where
  * `2-areas/apps/x.md` went. Longest prefix, then newest to break a tie.
  */
-/** A hop into somewhere this reader may not see. */
-const HIDDEN = Symbol("forwardedOutOfSight");
-
-function forwardOnce(entries, path) {
-  for (let index = entries.length - 1; index >= 0; index -= 1) {
-    if (entries[index].from === path) return entries[index].to ?? HIDDEN;
+function forwardOnce(entries, path, after) {
+  for (let index = entries.length - 1; index > after; index -= 1) {
+    if (entries[index].from === path) return { path: entries[index].to ?? null, index };
   }
   let best = null;
-  for (const entry of entries) {
+  let bestIndex = -1;
+  for (let index = 0; index < entries.length; index += 1) {
+    if (index <= after) continue;
+    const entry = entries[index];
     if (entry.kind !== "folder" || !underPrefix(path, entry.from)) continue;
-    if (best === null || entry.from.length >= best.from.length) best = entry;
+    if (best === null || entry.from.length >= best.from.length) {
+      best = entry;
+      bestIndex = index;
+    }
   }
   if (best === null) return null;
-  return best.to === null ? HIDDEN : repoint(path, best.from, best.to);
+  return { path: best.to === null ? null : repoint(path, best.from, best.to), index: bestIndex };
 }
 
 /* ------------------------------- the two I/O ------------------------------ */

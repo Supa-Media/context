@@ -314,8 +314,11 @@ async function resumeRowMove(
   const driven = recorded.state === "moving"
     ? await driveRowMove(ctx, { workspaceId, id: recorded.id, from, to, store })
     : { files: [], left: recorded.left };
+  // A resumed move may have been started with whole-folder on (`recorded.wholeFolder`), or the switch may have
+  // flipped since: its stored pages still carry hidden rows, so the answer always names and counts only what this
+  // caller can see, whatever this request asked for.
   const visible = driven.files.filter((pair) => canSee(pair.from, clearance.scope, state.rules, state.overrides, clearance.names));
-  const result = await settleRowMove(ctx, args, { kind: "folder", files: driven.files, left: driven.left, rowsTruth, ...(args.wholeFolder ? { visible } : {}) });
+  const result = await settleRowMove(ctx, args, { kind: "folder", files: driven.files, left: driven.left, rowsTruth, visible });
   await ctx.runMutation(internal.functions.nodeRowMoves.rowMoveSettled, { id: recorded.id });
   return result;
 }

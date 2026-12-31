@@ -60,14 +60,8 @@ interface Planned {
   visibleRows: number;
   /** A folder on built paths: its files are not listed, and the rules beneath it are judged (`hiddenBeneath`). */
   builtFolder: boolean;
-}
-
-/** Thrown before anything moves when an archive merge is over the batch cap: the caller runs it in order instead. */
-export class BatchOverCapError extends Error {
-  constructor() {
-    super("batch over cap");
-    this.name = "BatchOverCapError";
-  }
+  /** The move's subtree is over the per-move cap, so it is moved whole by the archive merge's own transaction. */
+  tooLarge: boolean;
 }
 
 /** The refusal a batch's throw carries (`nodeRowMoves.rowMoveBatch`): which move, and why. */
@@ -102,7 +96,10 @@ export async function startRowMoveBatch(
     wholeFolder?: boolean;
     /** An archive merge's own internal moves of rows the caller cannot see (`archivePath`); never set by a client call. */
     allowHiddenSources?: boolean;
-    /** An archive merge over the caller-visible cap throws `BatchOverCapError` before anything moves, for `archivePath`. */
+    /**
+     * An archive merge (`archivePath`): every planned move lands in one transaction, over the caller cap too, so a
+     * failure anywhere takes the whole merge back. Caller-called batches keep the row cap.
+     */
     fallbackWhenLarge?: boolean;
   },
 ): Promise<MoveResult[]> {
@@ -127,35 +124,51 @@ export async function startRowMoveBatch(
     if (plan.unkeyed) throw refusal("unkeyed", move.to, true);
     const rootSeen = canSee(move.from, clearance.scope, state.rules, state.overrides, clearance.names);
     if (!allowHiddenSources && !rootSeen) throw notFound();
-    if (plan.tooLarge) {
-      // The batch's own cap and a single move's cap are the caller's: an internal hidden carry over it is run in order.
-      if (fallback && (wholeFolder || allowHiddenSources || !rootSeen)) throw new BatchOverCapError();
-      throw refusal("too_large", move.to, true);
+    if (plan.tooLarge && !(fallback && (wholeFolder || allowHiddenSources))) throw refusal("too_large", move.to, true);
+    // An archive merge past the plan's cap lists every file for its own count and destination checks: the visible
+    // notes inside a hidden folder still count, wherever they fall in the path order.
+    let files = plan.files;
+    if (plan.tooLarge && fallback && !(plan.built && plan.kind === "folder" && !plan.listed)) {
+      files = [];
+      let after: string | undefined;
+      for (;;) {
+        const page = await ctx.runQuery(internal.functions.nodeRowMoves.planPage, { workspaceId, from: move.from, ...(after === undefined ? {} : { after }) });
+        files.push(...page.files);
+        if (page.unkeyed) throw refusal("unkeyed", move.to, true);
+        if (page.next === null || page.next === after) break;
+        after = page.next;
+      }
     }
-    // Count only rows the caller can see, so hidden rows in the same folder never change the caller's cap decision.
-    const countedVisibleRows = rootSeen
-      ? (wholeFolder || allowHiddenSources)
-        ? plan.rowPaths.length > 0
-          ? plan.rowPaths.filter(visibleSource).length
-          : plan.rows
-        : plan.rows
-      : 0;
-    const hidden = !rootSeen;
+    // Count only rows the caller can see, even inside a hidden folder: a visible note there still counts, and a
+    // hidden row never changes the caller's cap decision.
+    const perRow = wholeFolder || allowHiddenSources;
+    const countedVisibleRows = perRow
+      ? plan.rowPaths.length > 0
+        ? plan.rowPaths.filter(visibleSource).length
+        : plan.tooLarge
+          ? files.filter(visibleSource).length
+          : rootSeen
+            ? plan.rows
+            : 0
+      : rootSeen
+        ? plan.rows
+        : 0;
+    const hiddenRows = perRow ? Math.max(0, plan.rows - countedVisibleRows) : rootSeen ? 0 : plan.rows;
     planned.push({
       move,
       kind: plan.kind,
-      files: plan.files,
+      files,
       rows: plan.rows,
       rootSeen,
       visibleRows: countedVisibleRows,
       builtFolder: plan.built && plan.kind === "folder" && !plan.listed,
+      tooLarge: plan.tooLarge,
     });
-    visibleCounts.push(rootSeen ? (wholeFolder ? plan.files.filter(visibleSource).length : plan.files.length) : 0);
-    if (hidden) hiddenTotal += plan.rows;
-    else visibleTotal += countedVisibleRows;
+    visibleCounts.push(perRow ? files.filter(visibleSource).length : rootSeen ? files.length : 0);
+    hiddenTotal += hiddenRows;
+    visibleTotal += countedVisibleRows;
   }
-  if (visibleTotal > ROW_MOVE_MAX || hiddenTotal > ROW_MOVE_MAX) {
-    if (fallback) throw new BatchOverCapError();
+  if (!fallback && (visibleTotal > ROW_MOVE_MAX || hiddenTotal > ROW_MOVE_MAX)) {
     throw new FileOpError("FOLDER_TOO_LARGE", "These moves hold too many notes to make in one step. Make them in smaller batches.");
   }
   // Paths a hidden row moved away from earlier in this same internal batch: their old rules travel with it, so a
@@ -234,15 +247,16 @@ export async function startRowMoveBatch(
   try {
     await ctx.runMutation(internal.functions.nodeRowMoves.rowMoveBatch, {
       workspaceId,
-      moves: planned.map(({ move, files, builtFolder, visibleRows }, index) => ({
+      moves: planned.map(({ move, files, builtFolder, visibleRows, tooLarge }, index) => ({
         from: move.from,
         to: move.to,
         ...(expectations[index] === undefined ? {} : { expectedEtag: expectations[index] }),
-        ...(builtFolder ? {} : { plannedFiles: files }),
+        ...(builtFolder || tooLarge ? {} : { plannedFiles: files }),
         countedRows: visibleRows,
       })),
       privacyEtag,
       now,
+      ...(fallback ? { uncapped: true } : {}),
     });
   } catch (error) {
     await undoCarried();

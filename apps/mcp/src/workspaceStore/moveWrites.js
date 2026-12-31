@@ -185,7 +185,9 @@ function archiveTo(ctx, body, judge, ops) {
       // empty one does, so a hidden child never changes what happens to the folder.
       const inside = [...checked.rows, ...liveUnder(ctx.sql, first)];
       const open = body.wholeFolder === true || inside.every((row) => sees(row.path));
-      if (open && childrenOf(ctx.sql, body.from).some((child) => sees(child.path))) return finish(mergeTo(ctx, body, first, current, ops));
+      // A folder with a visible note anywhere beneath it merges as a visible one would, even when the folder
+      // itself is hidden from the caller; one the caller sees as empty (hidden rows or not) goes whole and numbered.
+      if (open && hasVisibleInside(ctx.sql, body.from, sees)) return finish(mergeTo(ctx, body, first, current, ops));
     }
     const result = moveTo(ctx, body, to, current, ops, false, { from: body.from, to });
     if (result.answer.code !== "TAKEN") return finish(result);
@@ -216,6 +218,11 @@ function childrenOf(sql, folder) {
     "SELECT path, kind FROM ws_rows WHERE gone = 0 AND path >= ? || '/' AND path < ? || '0' AND instr(substr(path, length(?) + 2), '/') = 0 ORDER BY path",
     folder, folder, folder,
   ).toArray();
+}
+
+/** Whether a caller who sees `folder` or not still sees a note or folder anywhere beneath it. */
+function hasVisibleInside(sql, folder, sees) {
+  return liveUnder(sql, folder).some((row) => row.path !== folder && sees(row.path));
 }
 
 /** The most moves one merge makes: one transaction holds the object's one thread for all of them. A bigger one is left to the control plane. */
@@ -286,13 +293,16 @@ function mergeTo(ctx, body, dest, judge, ops) {
   const place = (row, to) => {
     if (moves.length + carriedMoves.length >= MERGE_MOVES) throw new WriteBatchStopped({ ok: false, code: "DEFER" });
     const rowVisible = visible(row.path);
+    // A hidden folder may hold notes the caller sees; those notes land where a visible folder's would.
+    const rowHasVisible = row.kind === "folder" && hasVisibleInside(ctx.sql, row.path, visible);
+    const rowShown = rowVisible || rowHasVisible;
     const destLive = ctx.lookupLive(to);
-    if (whole && destLive !== null && rowVisible && !visible(to)) displaceHidden(to);
+    if (whole && destLive !== null && rowShown && !visible(to)) displaceHidden(to);
     const destNow = ctx.lookupLive(to);
     const inside = childrenOf(ctx.sql, row.path);
     // Only a folder with something the caller can see merges into the folder there; one that reads as empty (even
     // holding hidden rows) goes whole to a numbered name, as an empty folder does.
-    if (rowVisible && destNow?.kind === "folder" && row.kind === "folder" && visible(to) && inside.some((child) => visible(child.path))) {
+    if (row.kind === "folder" && rowHasVisible && destNow?.kind === "folder" && visible(to)) {
       for (const child of inside) place(child, `${to}/${child.path.slice(row.path.length + 1)}`);
       return;
     }
@@ -307,7 +317,15 @@ function mergeTo(ctx, body, dest, judge, ops) {
     if (result.answer.code === "NOT_FOUND") throw new WriteBatchStopped({ ok: false, code: "HIDDEN_DESTINATION" });
     if (result.answer.ok !== true) throw new WriteBatchStopped(result.answer);
     (rowVisible ? moves : carriedMoves).push({ from: row.path, to: result.answer.to, kind: row.kind === "folder" ? "folder" : "note" });
-    if (rowVisible) files.push(...(result.answer.files ?? []));
+    const shownFiles = rowVisible
+      ? (result.answer.files ?? [])
+      : (result.answer.files ?? []).filter((file) => visible(file.from));
+    if (rowVisible) files.push(...shownFiles);
+    else {
+      // A visible note carried inside a hidden folder is still the caller's move: count it and let its links follow.
+      files.push(...shownFiles);
+      for (const file of shownFiles) moves.push({ from: file.from, to: file.to, kind: "note" });
+    }
     changes.push(...(result.changes ?? (result.change ? [result.change] : [])));
     rules = rules || result.rules === true;
     refresh();

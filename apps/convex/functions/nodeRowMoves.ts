@@ -177,6 +177,8 @@ export const rowMoveBatch = internalMutation({
     moves: v.array(batchMoveValidator),
     privacyEtag: v.union(v.string(), v.null()),
     now: v.number(),
+    /** An archive merge: one transaction lands every planned move, over the caller cap too (`rowMoveBatch.ts`). */
+    uncapped: v.optional(v.boolean()),
   },
   returns: v.array(
     v.object({
@@ -186,7 +188,7 @@ export const rowMoveBatch = internalMutation({
       etag: v.optional(v.string()),
     }),
   ),
-  handler: async (ctx, { workspaceId, moves, privacyEtag: handed, now }) => {
+  handler: async (ctx, { workspaceId, moves, privacyEtag: handed, now, uncapped }) => {
     const moved = [];
     let total = 0;
     // The first move is held to the version the caller was handed. What changes the rules after it is this batch's
@@ -201,11 +203,12 @@ export const rowMoveBatch = internalMutation({
         privacyChecked: index > 0,
         ...(move.expectedEtag === undefined ? {} : { expectedEtag: move.expectedEtag }),
         ...(move.plannedFiles === undefined ? {} : { plannedFiles: move.plannedFiles }),
+        ...(uncapped === true ? { maxRows: Number.MAX_SAFE_INTEGER, wholeFolder: true } : {}),
         now,
       });
       if (!answer.ok) throw new ConvexError({ batchRefusal: true, index, reason: answer.reason });
       total += move.countedRows ?? answer.rows;
-      if (total > ROW_MOVE_MAX) throw new ConvexError({ batchRefusal: true, index, reason: "too_large" });
+      if (uncapped !== true && total > ROW_MOVE_MAX) throw new ConvexError({ batchRefusal: true, index, reason: "too_large" });
       moved.push({ from: move.from, to: move.to, rows: answer.rows, ...(answer.etag === undefined ? {} : { etag: answer.etag }) });
     }
     return moved;
@@ -327,11 +330,14 @@ export const rowMoveFor = internalQuery({
       trash: v.boolean(),
       state: v.union(v.literal("moving"), v.literal("moved")),
       left: v.number(),
+      wholeFolder: v.boolean(),
     }),
   ),
   handler: async (ctx, { workspaceId, from }) => {
     const move = await rowMoveOf(ctx.db, workspaceId, from);
-    return move === null ? null : { id: move._id, to: move.to, trash: move.trash, state: move.state, left: move.left };
+    return move === null
+      ? null
+      : { id: move._id, to: move.to, trash: move.trash, state: move.state, left: move.left, wholeFolder: move.wholeFolder === true };
   },
 });
 

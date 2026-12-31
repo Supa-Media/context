@@ -82,8 +82,10 @@ export async function afterObjectMoves(store, scope, { action, kind, privacy, pa
     }),
   );
   // A hidden row that travelled with the folder is forwarded and has its icon remapped too, but its old and new names
-  // never enter the caller's activity line (`carried`).
-  const behindPairs = carried.length === 0 ? pairs : [...pairs, ...carried];
+  // never enter the caller's activity line (`carried`). Its forwarding is recorded first: when a hidden row at the
+  // destination moves aside and a visible one lands on the path it left, the leaving move has to precede the arrival
+  // (an arrival recorded first would be collapsed onto the aside path, or chain to it on resolution).
+  const behindPairs = carried.length === 0 ? pairs : [...carried, ...pairs];
   await phase(store, "move_behind", () => behind(store, async () => {
     await Promise.all([
       recordForwarding(store, behindPairs.map((pair) => ({ from: pair.from, to: pair.to, kind: pair.kind ?? kind }))),

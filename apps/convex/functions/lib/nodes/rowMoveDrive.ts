@@ -26,6 +26,8 @@ export interface RecordedMove {
   trash: boolean;
   state: "moving" | "moved";
   left: number;
+  /** The move was started with the whole-folder switch: its remaining pages carry hidden rows too. */
+  wholeFolder: boolean;
 }
 
 /**

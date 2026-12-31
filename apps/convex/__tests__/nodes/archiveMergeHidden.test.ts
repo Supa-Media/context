@@ -8,7 +8,8 @@ import { archivePath } from "../../functions/lib/fileOps/archiving";
 import { attachQueueMove } from "../../functions/lib/nodes/moveBarrier";
 import { attachTreeListing } from "../../functions/lib/nodes/treeNames";
 import { startRowMove } from "../../functions/lib/nodes/rowMoveStart";
-import { bigFolder, keyedFixture, liveAt, NOTE_ID } from "./keyedFixture.helpers";
+import { bigFolder, keyedFixture, liveAt, NOTE_ID, treeOf } from "./keyedFixture.helpers";
+import { forwardPath, readForwarding } from "../../../mcp/src/forwarding.js";
 import { TEAM, type Fixture } from "./moveFixture.helpers";
 import { setFolderVisibility, setVisibility } from "../seededRules.helpers";
 
@@ -251,5 +252,130 @@ describe("an archive merge carrying hidden rows", () => {
     expect(await liveAt(f, "3-resources/moved/vault/n1.md")).toBe(true);
     expect(await liveAt(f, "1-projects/pack/vault/n0.md")).toBe(false);
     expect(await liveAt(f, "1-projects/pack")).toBe(false);
+  });
+
+  test("an archive clash forwards the visible note to its visible destination, not the hidden item moved aside", async () => {
+    const f = await keyedFixture();
+    await withArchiveFolder(f);
+    await bigFolder(f, "1-projects/pack", 0, 1000);
+    await childFiles(f, "1-projects/pack", 1, "a", 1100);
+    await bigFolder(f, "9-archive/1-projects/pack", 0, 3000);
+    await childFiles(f, "9-archive/1-projects/pack", 1, "a", 3100);
+    await setVisibility(f.store, { path: "9-archive/1-projects/pack/a0.md", visibility: "private" });
+    const archive = archiveIn(f);
+
+    await archive("1-projects/pack");
+
+    expect(await liveAt(f, "9-archive/1-projects/pack/a0.md")).toBe(true);
+    expect(await liveAt(f, "9-archive/1-projects/pack/a0 (2).md")).toBe(true);
+    const ledger = await readForwarding(f.store);
+    expect(forwardPath(ledger, "1-projects/pack/a0.md")).toBe("9-archive/1-projects/pack/a0.md");
+    expect(forwardPath(ledger, "9-archive/1-projects/pack/a0.md")).toBe("9-archive/1-projects/pack/a0 (2).md");
+  });
+
+  test("an archive clash with a hidden destination folder forwards the visible folder's notes to its visible name", async () => {
+    const f = await keyedFixture();
+    await withArchiveFolder(f);
+    await bigFolder(f, "1-projects/pack", 0, 1000);
+    await childFolder(f, "1-projects/pack/inner", 1, 1100);
+    await bigFolder(f, "9-archive/1-projects/pack", 0, 3000);
+    await childFolder(f, "9-archive/1-projects/pack/inner", 1, 3100);
+    await setFolderVisibility(f.store, { path: "9-archive/1-projects/pack/inner", visibility: "private" });
+    const archive = archiveIn(f);
+
+    await archive("1-projects/pack");
+
+    expect(await liveAt(f, "9-archive/1-projects/pack/inner/n0.md")).toBe(true);
+    expect(await liveAt(f, "9-archive/1-projects/pack/inner (2)/n0.md")).toBe(true);
+    const ledger = await readForwarding(f.store);
+    expect(forwardPath(ledger, "1-projects/pack/inner/n0.md")).toBe("9-archive/1-projects/pack/inner/n0.md");
+    expect(forwardPath(ledger, "9-archive/1-projects/pack/inner/n0.md")).toBe("9-archive/1-projects/pack/inner (2)/n0.md");
+  });
+
+  test("an archive merge over the cap changes nothing when a later move is refused", async () => {
+    const f = await keyedFixture();
+    await withArchiveFolder(f);
+    await bigFolder(f, "1-projects/pack", 500, 1000);
+    await childFiles(f, "1-projects/pack", 1, "z", 2000);
+    await bigFolder(f, "9-archive/1-projects/pack", 0, 3000);
+    // Sorted last, so the refusal used to fall in the second half of the split merge, after the first committed.
+    await setVisibility(f.store, { path: "9-archive/1-projects/pack/z0.md", visibility: "private" });
+    const archive = archiveIn(f);
+    const before = await treeOf(f);
+
+    await expect(archive("1-projects/pack")).rejects.toThrow();
+
+    expect(await treeOf(f)).toEqual(before);
+  });
+
+  test("a visible note inside a hidden folder merges into the archive folder and is counted", async () => {
+    const f = await keyedFixture();
+    await withArchiveFolder(f);
+    await bigFolder(f, "1-projects/pack", 1, 1000);
+    await childFolder(f, "1-projects/pack/secret", 2, 2000);
+    await setFolderVisibility(f.store, { path: "1-projects/pack/secret", visibility: "private" });
+    await f.t.mutation(internal.functions.nodesAccess.consoleAccess, {
+      workspaceId: f.ws,
+      actorUserId: f.ownerId,
+      path: "1-projects/pack/secret",
+      kind: "folder",
+      tier: "private",
+    });
+    // n0.md stays visible to the team by its own setting; n1.md stays hidden.
+    await setVisibility(f.store, { path: "1-projects/pack/secret/n0.md", visibility: "team" });
+    await setVisibility(f.store, { path: "1-projects/pack/secret/n1.md", visibility: "private" });
+    await bigFolder(f, "9-archive/1-projects/pack", 1, 3000);
+    await childFolder(f, "9-archive/1-projects/pack/secret", 0, 4000);
+    const archive = archiveIn(f);
+
+    const made = await archive("1-projects/pack");
+
+    expect(made.queued).toBe(2);
+    expect(made.paths).toContain("9-archive/1-projects/pack/secret/n0.md");
+    expect(made.paths.some((path) => path.includes("secret (2)"))).toBe(false);
+    expect(made.paths.some((path) => path.includes("n1.md"))).toBe(false);
+    expect(await liveAt(f, "9-archive/1-projects/pack/secret/n0.md")).toBe(true);
+    expect(await liveAt(f, "9-archive/1-projects/pack/secret/n1.md")).toBe(true);
+    expect(await liveAt(f, "9-archive/1-projects/pack/secret (2)/n0.md")).toBe(false);
+  });
+
+  test("resuming a chunked whole-folder move after the switch is off still hides hidden rows", async () => {
+    const f = await keyedFixture();
+    await bigFolder(f, "1-projects/pack", 500, 1000);
+    await childFiles(f, "1-projects/pack", 1, "h", 2000);
+    await setVisibility(f.store, { path: "1-projects/pack/h0.md", visibility: "private" });
+    await f.t.mutation(internal.functions.nodesAccess.consoleAccess, {
+      workspaceId: f.ws,
+      actorUserId: f.ownerId,
+      path: "1-projects/pack/h0.md",
+      kind: "note",
+      tier: "private",
+    });
+    const started = await f.t.mutation(internal.functions.nodeRowMoves.rowMove, {
+      workspaceId: f.ws,
+      from: "1-projects/pack",
+      to: "3-resources/moved",
+      privacyEtag: await f.t.query(internal.functions.nodesAccess.privacyEtagNow, { workspaceId: f.ws }),
+      chunk: { scope: "team", grantedNames: [] },
+      wholeFolder: true,
+      now: Date.now(),
+    });
+    expect(started).toMatchObject({ ok: true, kind: "folder" });
+    expect(await liveAt(f, "1-projects/pack")).toBe(false);
+
+    const resumed = await startRowMove(f.ctx, {
+      workspaceId: f.ws,
+      store: f.store,
+      from: "1-projects/pack",
+      to: "3-resources/moved",
+      clearance: TEAM,
+      now: Date.now(),
+    });
+
+    expect(resumed?.queued).toBe(500);
+    expect(resumed?.moved?.length).toBe(500);
+    expect(resumed?.moved?.some((pair) => pair.from.includes("h0.md"))).toBe(false);
+    expect(await liveAt(f, "3-resources/moved/h0.md")).toBe(true);
+    expect(await liveAt(f, "3-resources/moved/n499.md")).toBe(true);
   });
 });

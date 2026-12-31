@@ -234,6 +234,66 @@ export async function runForwardingChecks(check) {
     );
   }
 
+  /* -- a path reoccupied by a later move does not chain to the older one ---- */
+
+  {
+    // An archive clash: the hidden item at the destination moves aside, and the visible item lands on the path it
+    // left. The leaving move is recorded first; the visible item's old link resolves to the path it took, not the
+    // hidden aside, and a team reader's `to: null` entry for the hidden one never turns it into "not found".
+    let state = record(EMPTY, [
+      { from: "4-archive/projects/pack/a.md", to: "4-archive/projects/pack/a (2).md", kind: "note" },
+      { from: "projects/pack/a.md", to: "4-archive/projects/pack/a.md", kind: "note" },
+    ], 1);
+    check(
+      "an old link to the visible note lands on the visible note, not the hidden aside",
+      forwardPath(state, "projects/pack/a.md") === "4-archive/projects/pack/a.md"
+    );
+    check(
+      "an old link to the displaced hidden note still reaches its numbered path",
+      forwardPath(state, "4-archive/projects/pack/a.md") === "4-archive/projects/pack/a (2).md"
+    );
+    const served = {
+      version: 1,
+      entries: state.entries.map((entry) =>
+        entry.from === "4-archive/projects/pack/a.md" ? { ...entry, to: null } : entry
+      ),
+    };
+    check(
+      "a team reader's null trail for the hidden item does not poison the visible note's link",
+      forwardPath(served, "projects/pack/a.md") === "4-archive/projects/pack/a.md"
+    );
+    check(
+      "a team reader following the hidden item's own old path still sees it as hidden",
+      forwardPath(served, "4-archive/projects/pack/a.md") === null
+    );
+    const reversed = record(EMPTY, [
+      { from: "projects/pack/a.md", to: "4-archive/projects/pack/a.md", kind: "note" },
+      { from: "4-archive/projects/pack/a.md", to: "4-archive/projects/pack/a (2).md", kind: "note" },
+    ], 1);
+    check(
+      "a batch naming the arrival first still leaves the visible link at the visible path",
+      forwardPath(reversed, "projects/pack/a.md") === "4-archive/projects/pack/a.md" &&
+        forwardPath(reversed, "4-archive/projects/pack/a.md") === "4-archive/projects/pack/a (2).md"
+    );
+  }
+
+  {
+    // The same clash for a whole hidden folder: its children's old links follow the folder aside, while the
+    // visible folder that took its place forwards its own subtree to the visible destination.
+    const state = record(EMPTY, [
+      { from: "4-archive/projects/pack", to: "4-archive/projects/pack (2)", kind: "folder" },
+      { from: "projects/pack", to: "4-archive/projects/pack", kind: "folder" },
+    ], 1);
+    check(
+      "a visible note under a replaced folder forwards to the visible destination",
+      forwardPath(state, "projects/pack/a.md") === "4-archive/projects/pack/a.md"
+    );
+    check(
+      "a hidden note under the displaced folder still forwards to the numbered folder",
+      forwardPath(state, "4-archive/projects/pack/old.md") === "4-archive/projects/pack (2)/old.md"
+    );
+  }
+
   /* -- parsing is total --------------------------------------------------- */
 
   {

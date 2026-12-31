@@ -217,3 +217,42 @@ test("whole-folder archive displaces a hidden destination folder to a numbered n
   assert.equal(pathOf(store, "row-arch-src"), "archive/projects/srcpack (2)");
   assert.equal(pathOf(store, "row-arch-src-hidden"), "archive/projects/srcpack (2)/old.md");
 });
+
+test("a visible note inside a hidden folder merges into the archive folder and is counted", async () => {
+  const { store, mirror } = objectStore();
+  const N0 = "0190aaaa-0000-7000-8000-0000000000d1";
+  const SECRET_HIDDEN = "0190aaaa-0000-7000-8000-0000000000d2";
+  store.rows.put([
+    { id: "row-secret", path: "projects/pack/secret", kind: "folder", at: 1 },
+    { id: "row-secret-n0", noteId: N0, path: "projects/pack/secret/n0.md", kind: "file", storageKey: "notes/n0.md", etag: "e-n0", at: 1 },
+    { id: "row-secret-hidden", noteId: SECRET_HIDDEN, path: "projects/pack/secret/hidden.md", kind: "file", storageKey: "notes/sh.md", etag: "e-sh", at: 1 },
+    { id: "row-arch-secret", path: "archive/projects/pack/secret", kind: "folder", at: 1 },
+  ]);
+  const set = setOf(5, [
+    ...SET_ROWS,
+    { token: HIDDEN, kind: "file", path: "projects/pack/hidden.md", base: "private", grantees: [] },
+    { token: "row-secret", kind: "folder", path: "projects/pack/secret", base: "private", grantees: [] },
+    { token: N0, kind: "file", path: "projects/pack/secret/n0.md", base: "team", grantees: [] },
+    { token: SECRET_HIDDEN, kind: "file", path: "projects/pack/secret/hidden.md", base: "private", grantees: [] },
+  ]);
+  await push(store, set);
+  mirror.pending(50);
+
+  const answer = await (await callMove(store, {
+    from: "projects/pack",
+    archive: { root: "archive", roots: ["archive"], merge: true },
+    ...TEAM,
+    wholeFolder: true,
+    userId: "user_1",
+  })).json();
+
+  assert.equal(answer.ok, true, JSON.stringify(answer));
+  assert.equal(answer.count, 2);
+  assert.ok(answer.files.some((file) => file.from === "projects/pack/secret/n0.md" && file.to === "archive/projects/pack/secret/n0.md"));
+  assert.equal(pathOf(store, "row-secret-n0"), "archive/projects/pack/secret/n0.md");
+  assert.equal(pathOf(store, "row-secret-hidden"), "archive/projects/pack/secret/hidden.md");
+  assert.equal(store.rows.byPath("archive/projects/pack/secret (2)"), null);
+  const audit = queued(mirror).flatMap((change) => change.record?.audit ? [change.record.audit] : []);
+  assert.equal(audit.length, 1);
+  assert.equal(audit[0].files, 2);
+});
