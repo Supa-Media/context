@@ -33,6 +33,6 @@ export function appsOff(sql, { now = Date.now } = {}) {
 /** `ws.facts` `{ask: "appsOff", off}`: the switches as whoever read the file found them, and timed work asked again when one changed. */
 export function tellAppsOff(store, { off }) {
   const changed = appsOff(store.sql).told(off);
-  if (changed) store.projectStalls?.switched();
+  if (changed) store.apps?.switched();
   return { served: changed !== null };
 }

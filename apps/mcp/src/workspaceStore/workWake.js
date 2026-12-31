@@ -296,7 +296,7 @@ export async function workTasksNow(store, bot, card, at, { reader = handleReader
   };
   const inbox = store.areaRoutines.inbox;
   const queued = inbox.list(bot, sees, at, true);
-  let items = [...botCommentItems(store, bot, sees), ...(store.lifecycleAsks?.describe(bot, queued) ?? queued)];
+  let items = [...botCommentItems(store, bot, sees), ...(store.apps?.describe(bot, queued) ?? queued)];
   markHolders(store, bot, items, sees);
   // The asks on whoever this bot assists are its to go through too, until it closes or leaves each one.
   let forPeople = [];
@@ -307,7 +307,7 @@ export async function workTasksNow(store, bot, card, at, { reader = handleReader
     return Boolean(noteId) && workOver(`${noteId}:${item.thread}`) !== null;
   };
   const left = items.filter((item) => !over(item)).map(({ owedBy: _owedBy, ...item }) => item);
-  const projects = store.projectStalls?.owned?.(bot, sees, at) ?? [];
+  const projects = store.apps?.work(bot, sees, at) ?? [];
   const blocks = inbox.taskBlocks(bot, at);
   const sent = sentNeedingLook(store, bot, sees, at);
   return (await workTasks(bot, { items: left, projects, sent, forPeople })).map((task) => withTaskBlock(task, blocks));
@@ -368,7 +368,7 @@ export function workWakeHere(store, { env, managed, cardOf, tell, arm }) {
     workOf: (bot, card, at) => openWork(store, bot, card, at),
     recent: (since) => store.areaRoutines.inbox.checks().filter((each) => each.at >= since).map((each) => each.bot),
     enabled: () => workWakeOn(env),
-    atRest: (bot, projects) => store.projectLimits?.left(bot, projects),
+    atRest: (bot, projects) => store.apps?.atRest(bot, projects),
     tell,
     arm,
   });

@@ -58,7 +58,6 @@ test("the workspace object reads Projects' files only where this list says", () 
   assert.ok(files.filter((name) => PROJECTS_IN_STORE.test(name)).length > 0, "the pattern still names Projects' files");
   const users = imports.filter((one) => /^workspaceStore[./]/.test(one.from) && !PROJECTS_IN_STORE.test(one.from) && PROJECTS_IN_STORE.test(one.to));
   assert.deepEqual([...new Set(users.map((one) => one.from))].sort(), [
-    "workspaceStore.js",
     "workspaceStore/askCloses.js",
     "workspaceStore/asks/forPerson.js",
     "workspaceStore/asks/rules.js",
@@ -66,10 +65,8 @@ test("the workspace object reads Projects' files only where this list says", () 
     "workspaceStore/flashCharge.js",
     "workspaceStore/loginRuns.js",
     "workspaceStore/mailRows/asks.js",
-    "workspaceStore/serveBotCheck.js",
     "workspaceStore/serveMachines.js",
   ]);
-  assert.deepEqual(users.filter((one) => one.from === "workspaceStore.js").map((one) => one.to), ["workspaceStore/projectStalls.js"]);
   // Everything else reaches the object through the one list of apps with work in it.
   assert.deepEqual(imports.filter((one) => one.to === "workspaceStore/projectObject.js").map((one) => one.from), ["apps/bindings/object.js"]);
 });

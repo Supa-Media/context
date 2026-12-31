@@ -441,7 +441,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
       const sheetId = noteId ?? rows.byPath?.(row.path)?.noteId ?? null;
       const closed = store.areaRoutines.inbox.close(bot, { noteId: sheetId, note: row.path }, { where, reason });
       // A pinned lifecycle step never closes; the gateway refuses naming it (`lifecycleAsks.js` `pinnedIn`).
-      const pinned = sheetId === null ? [] : (store.lifecycleAsks?.pinnedIn?.(bot, sheetId) ?? []);
+      const pinned = sheetId === null ? [] : (store.apps?.pinned(bot, sheetId) ?? []);
       return Response.json({ served: true, ...closed, closed: closed.closed + comments, pinned });
     }
     // A bot's kudos or critique for another bot (`botFeedback.js`): its evidence a note this reader may read, its giver

@@ -65,13 +65,18 @@ The object names no app. It runs what `apps/bindings/object.js` lists: an app
 there gives its timed jobs and a `start` that returns what it does when a note
 is stored, once its text has changed, and when the tree changes
 (`apps/objectApps.js` has the contract). Projects registers
-`workspaceStore/projectObject.js`; its stall alerts are the one part still
-wired by name.
+`workspaceStore/projectObject.js`.
 
 - An app's hook that throws is logged as `object_app_failed` with the app and
   the hook. It never fails the save or stops another app's.
 - A job's kind and its log event keep their names, so what is already waiting
   in `ws_due` still runs.
+- A bot's work list asks every app for its rows, what it knows of the queued
+  items, who holds the work a note sits in and whether a block may stand. A
+  failure there is the check-in's to handle, as a short list would read as
+  complete.
+- Turning an app off or on reaches every app (`switched`). What stops while it
+  is off is the app's own decision.
 - `objectApps.test.mjs` runs Areas' real routines through the same contract,
   so it isn't shaped to one app, and runs the object with no app registered:
   notes save and move, the alarm runs and a bot's check-in answers.

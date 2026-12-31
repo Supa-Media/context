@@ -371,7 +371,7 @@ test("named graph assignments stay executable in the runner without transferring
   const { markHolders } = await import("../src/workspaceStore/serveBotCheck.js");
   const { save, properties, watch, inbox } = world();
   properties.set("projects/inbox-steps/about.md", { builder: "Workhorse", assignee: "Workhorse" });
-  const store = { projectStalls: { holder: name => ({ assignee: "Workhorse", holds: name === "workhorse" }) } };
+  const store = { apps: { holder: name => ({ assignee: "Workhorse", holds: name === "workhorse" }) } };
   async function task(bot) {
     const items = watch.describe(bot, inbox.check(bot));
     markHolders(store, bot, items);

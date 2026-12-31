@@ -53,7 +53,7 @@ import { grantFacts } from "./workspaceStore/grantFacts.js";
 import { memberRowGrants } from "./workspaceStore/rowNames.js";
 import { workspaceRows } from "./workspaceStore/rows.js";
 import { bindingRows } from "./workspaceStore/bindingRows.js";
-import { orgSaved, seatsFromNotes } from "./workspaceStore/orgChart.js";
+import { orgSaved } from "./workspaceStore/orgChart.js";
 import { orgChartFacts } from "./workspaceStore/orgChartFacts.js";
 import { workspaceForwarding } from "./workspaceStore/forwardingRows.js";
 import { workspaceSearch } from "./workspaceStore/searchIndex.js";
@@ -107,7 +107,6 @@ import { areaRoutinesWatch } from "./workspaceStore/areaRoutines.js";
 import { serverWatchHere } from "./workspaceStore/serverWatch.js";
 import { boardWatch } from "./workspaceStore/boardWatch.js";
 import { workspaceDecisionLedger } from "./workspaceStore/decisionLedger.js";
-import { projectStallWatch } from "./workspaceStore/projectStalls.js";
 import { formRowsWatch } from "./workspaceStore/formRows.js";
 import { bugRoutes } from "./workspaceStore/bugRoutes.js";
 import { setTexInbox, tellHandedBack, texInboxOn, texWake } from "./workspaceStore/texInbox.js";
@@ -219,9 +218,8 @@ export class WorkspaceStore {
     let routines = null;
     // And rows landing in a form's answer sheet, for the owner's Tex (`workspaceStore/formRows.js`).
     let formRows = null;
-    // And the workspace board's mentions, and project stall alerts (`workspaceStore/boardWatch.js`, `projectStalls.js`).
+    // And the workspace board's mentions (`workspaceStore/boardWatch.js`).
     let board = null;
-    let stalls = null;
     // And Agent Mail's rows, written from the note as it lands (`workspaceStore/mailRows/`, SUPA-292); null while off.
     let mailRows = null;
     // And when each link was written, so it can be followed through a move (`workspaceStore/moveLogCalls.js`, SUPA-378).
@@ -258,7 +256,6 @@ export class WorkspaceStore {
         apps.noted(key, change);
         routines?.noted(key, change);
         board?.noted(key, change);
-        stalls?.noted(key, change);
         formRows?.noted(key, change);
         mailRows?.noted(key, change);
         if (this.store && this.store.pageCopies.noted(this.store, key, change)) void this.store.mirrorSoon();
@@ -427,7 +424,6 @@ export class WorkspaceStore {
         texseatwake: { wake: () => store.texSeatWake?.wake() ?? null },
         obligations: { wake: () => store.obligationsDue?.wake() ?? null },
         unopened: { wake: () => store.unopenedApprovals?.wake() ?? null },
-        stalls: { gap: STALE_GAP_MS, wake: () => store.projectStalls?.wake() ?? null },
         forms: { wake: () => store.formRows?.wake() ?? null },
         // Agent Mail's rows filled and repaired from the notes (`workspaceStore/mailRows/writer.js`); never due while off.
         mailrows: { wake: () => store.mailRows?.wake() ?? null },
@@ -621,23 +617,6 @@ export class WorkspaceStore {
     const areasRootNow = () => store.facts.jobs({}, null, () => true)?.jobs?.areas ?? null;
     const sees = (who, path) => handleSees(store, pings, who, path);
     board = boardWatch(sql, { rows, objects, facts: store.facts, bots: () => routines.bots, inbox: () => routines.inbox, sees, areasRoot: areasRootNow, tell: (message) => void tellBot(message) });
-    stalls = projectStallWatch(sql, {
-      rows,
-      objects,
-      facts: store.facts,
-      bots: () => routines.bots,
-      inbox: () => routines.inbox,
-      sees,
-      tell: (message) => void tellBot(message),
-      projectsRoot: () => store.facts.jobs({}, null, () => true)?.jobs?.projects ?? (rows.byPath("projects")?.kind === "folder" ? "projects" : null),
-      areasRoot: areasRootNow,
-      ladderNow: () => (store.projectHandoff === true ? store.projectLadderNow?.() : null) ?? (() => []),
-      seats: () => seatsFromNotes(sql),
-      raisedNow: () => store.projectLimits?.raisedNow() ?? (() => null),
-      shared: (bot, sees, roomFor, at) => [...(store.projectFinished?.rowsFor(bot, sees) ?? []), ...(store.shareWork?.rowsFor(bot, sees, roomFor, at) ?? [])],
-      arm: () => this.armFor("stalls"),
-    });
-    store.projectStalls = stalls;
     docAsks = docAsksWatch(sql, { rows, objects, inbox: () => routines.inbox, bots: () => routines.bots, orgCore: () => orgCoreOn(this.env, rows.runnerWorkspace()) });
     store.docAsks = docAsks;
     try {
@@ -646,7 +625,7 @@ export class WorkspaceStore {
       // Never block workspace startup. The marker rolls back with the change.
       console.log(JSON.stringify({ event: "session_lines_cleanup_failed" }));
     }
-    apps.start(store, { env: this.env, arm: (kind) => this.armFor(kind), bots: () => routines.bots, inbox: () => routines.inbox, managed: unified, cardOf: runnerCards });
+    apps.start(store, { env: this.env, arm: (kind) => this.armFor(kind), bots: () => routines.bots, inbox: () => routines.inbox, managed: unified, cardOf: runnerCards, sees, tell: (message) => void tellBot(message) });
     mailRows = workspaceMailRows(sql, this.env, { objects, rows, transact: store.transact });
     store.mailRows = mailRows;
     // A new message for a person, sent to their phones by their own object (SUPA-376); off without `CONTEXT_PHONE_ALERTS`.
@@ -675,16 +654,15 @@ export class WorkspaceStore {
       mailRows?.treeChanged(change);
       this.mailLive.recheck();
       routines.treeChanged(change);
-      // A move may make routines or stalls read their folders again, which they mark without arming: ask both again.
+      // A move may make routines or an app read their folders again, which they mark without arming: ask each again.
       store.due.touch("routines");
-      store.due.touch("stalls");
+      for (const kind of apps.onMove) store.due.touch(kind);
       store.due.touch("movelog");
       // A new mail note's row lands after its bytes: its first line is told then (`botMail.js`).
       botMail.treeChanged(change);
       this.store?.texSeatWake?.treeChanged(change);
       commentTags.treeChanged(change);
       board.treeChanged(change);
-      stalls.treeChanged(change);
       docAsks.treeChanged(change);
       apps.treeChanged(change);
     };
@@ -877,8 +855,6 @@ export class WorkspaceStore {
     // Approvals a person has not opened, told to their Tex (`workspaceStore/unopenedApprovals.js`).
     await runIfDue("unopened", "unopened_approvals_failed", () => store.unopenedApprovals.run());
     await store.apps.run(store, runIfDue);
-    // Project stall alerts that are due (`workspaceStore/projectStalls.js`).
-    await runIfDue("stalls", "project_stalls_failed", () => store.projectStalls.run());
     // A form's rows that are due, sent to the owner's Tex (`workspaceStore/formRows.js`).
     await runIfDue("forms", "form_rows_failed", () => store.formRows.runDue());
     await runIfDue("mailrows", "mail_rows_failed", () => store.mailRows?.run());

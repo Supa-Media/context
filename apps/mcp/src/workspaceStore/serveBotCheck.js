@@ -16,7 +16,6 @@ import { botCursor, parseCursor } from "./botCursor.js";
 import { obligationLog } from "./obligationLog.js";
 import { listedOnce } from "./asks/forPerson.js";
 import { sentNeedingLook } from "./asks/answerBy.js";
-import { refusedFor } from "./projectHandoff.js";
 import { finishedAsks } from "./asks/finishedAsks.js";
 import { unansweredFrom } from "./asks/rules.js";
 
@@ -76,13 +75,13 @@ function answerNow(store, fields, sees, { now, judge, bot, name, cursors, after,
   }
   // The bot records a blocker on one of its asks, named by the work key the gateway resolved (`askBlockers.js`).
   const block = fields.work === true && fields.block && typeof fields.block === "object" ? fields.block : null;
-  // A project it holds is never parked on another bot or a person with a mailbox (`projectHandoff.js`, SUPA-473).
-  const handTo = block?.project === true ? refusedFor(store, bot, block.on) : null;
+  // A project it holds is never parked on another bot or a person with a mailbox (`apps/objectApps.js` `refused`, SUPA-473).
+  const handTo = block?.project === true ? store.apps?.refused(bot, block.on) ?? null : null;
   const blocked = block === null || handTo !== null ? null : inbox.block(bot, { workKey: block.workKey ?? null, task: block.task, version: block.version, on: block.on, until: Number(block.until) }, now()) === true;
   const blocks = fields.work === true ? inbox.taskBlocks?.(bot, now()) ?? [] : [];
   const queued = inbox.check(bot, sees, undefined, fields.work === true);
   // A lifecycle step's row says its project, step, role and since when (`lifecycleAsks.js`).
-  let items = [...botCommentItems(store, bot, sees), ...(store.lifecycleAsks?.describe(bot, queued) ?? queued)];
+  let items = [...botCommentItems(store, bot, sees), ...(store.apps?.describe(bot, queued) ?? queued)];
   // A step of a project with one holder (`assignee:`) is this bot's to act on only while it holds the project.
   if (fields.work === true) markHolders(store, name, items, sees);
   // This bot's asks that were handed on to another bot, told once (`botHandover.js` `noticesFor`).
@@ -97,7 +96,7 @@ function answerNow(store, fields, sees, { now, judge, bot, name, cursors, after,
   // Every unfinished project it owns or builds, in every check-in, mail or none (`ownedProjects.js`, Seyi 2026-12-09).
   let projects = [];
   try {
-    projects = store.projectStalls?.owned?.(name, sees, now()) ?? [];
+    projects = store.apps?.work(name, sees, now()) ?? [];
   } catch (error) {
     if (fields.work === true) throw error;
     // A project list never fails a check-in; the failure is a code, never a path.
@@ -143,7 +142,7 @@ function answerNow(store, fields, sees, { now, judge, bot, name, cursors, after,
 
 /** Marks each lifecycle step with its project's one holder, when the project names one (`ownedProjects.js`). */
 export function markHolders(store, name, items, sees = () => false) {
-  const holder = store.projectStalls?.holder;
+  const holder = store.apps?.holder;
   // Executing a step can require seeing only the sheet. Inherit priority solely from a visible front note.
   const priorities = new Map();
   for (const item of items) {
