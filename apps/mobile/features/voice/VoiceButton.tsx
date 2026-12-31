@@ -14,7 +14,7 @@ import { offerDictation, reasonFor, type DictationOffer } from "./audience";
 import type { Visibility } from "../console/files/types";
 import { isLive } from "./dictation";
 import type { DestinationContext } from "../meetings/destination";
-import { useMeetingsSnapshot } from "../meetings/useMeetings";
+import { useMicrophoneInUse } from "../recordings";
 import { useDictation } from "./useDictation";
 import { VoiceSheet } from "./VoiceSheet";
 import type { DictationEngine } from "./engine";
@@ -72,7 +72,7 @@ import type { DictationEngine } from "./engine";
  * ## No level meter, on purpose
  *
  * The mock draws bars. This does not, and the reason is the one
- * `capture/level.ts` gives for a browser: nothing here can answer "how loud is
+ * `recordings/level.ts` gives for a browser: nothing here can answer "how loud is
  * it". `SpeechRecognition` exposes no audio, and the only way to a meter would
  * be opening a *second* `getUserMedia` stream beside the engine's — a second
  * pipeline and a second thing to leak, for decoration. A bar drawn without a
@@ -241,7 +241,7 @@ export function VoiceButton({
 
     Read here rather than passed in, so no caller can forget it.
   */
-  const meeting = useMeetingsSnapshot().live;
+  const meetingRunning = useMicrophoneInUse();
 
   const offer: DictationOffer = offerDictation({
     context: page.context,
@@ -297,7 +297,6 @@ export function VoiceButton({
     sentences already in the note were said on purpose and starting a meeting is
     not a request to delete them.
   */
-  const meetingRunning = meeting !== null;
   useEffect(() => {
     if (!meetingRunning) return;
     setAsking(false);

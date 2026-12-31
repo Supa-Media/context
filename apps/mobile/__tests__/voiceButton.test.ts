@@ -14,7 +14,7 @@ import {
   DICTATION_SENTENCE,
   MEETING_TITLE,
 } from "../features/voice/VoiceSheet";
-import { meetings } from "../features/meetings/controller";
+import { setMicrophoneInUse } from "../features/recordings";
 import { setBottomChromeHeight } from "../features/app/bottomChrome";
 import { TOAST_MS } from "../features/design/components/Toast";
 import { ACCESSORY_HEIGHT } from "../features/console/files/accessory";
@@ -485,15 +485,12 @@ describe("what else is going on", () => {
 
   test("a running meeting takes the corner, and the microphone with it", () => {
     const fake = fakeEngine();
-    const live = {
-      session: { id: "mt_fake", state: "recording" },
-    } as unknown as ReturnType<typeof meetings.getSnapshot>["live"];
-    jest
-      .spyOn(meetings, "getSnapshot")
-      .mockReturnValue({ ...meetings.getSnapshot(), live });
+    act(() => setMicrophoneInUse("meetings", true));
     render(button({ engine: fake.engine }));
     expect(findByTestId("voice-button")).toBeNull();
     expect(findByTestId("voice-capsule")).toBeNull();
+    act(() => setMicrophoneInUse("meetings", false));
+    expect(findByTestId("voice-button")).not.toBeNull();
   });
 });
 

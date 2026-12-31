@@ -12,7 +12,7 @@ import { meetingKey, parseMeetingKey } from "../keys";
 import { NOT_DURABLE_REASON, finishedElsewhere, verifyReleased, loadMeetings } from "../local";
 import { emptyAck, type MeetingRecord } from "../record";
 import { mayResume } from "../resume";
-import { holdRecordingLease, recordingElsewhere, releaseRecordingLease } from "../recordingLease";
+import { holdRecordingLease, recordingElsewhere, releaseRecordingLease } from "../../recordings";
 import { PROTOCOL_VERSION, type Attendee } from "../protocol";
 import { can, hasNothingCaptured, isLive, seedProjection, transcriptionFor } from "../session";
 import { type ConfigureInput, type StartInput, type ContinueInput, DRAIN_DEADLINE_MS, DEFAULT_EMPTY_REASON, RECORDING_ELSEWHERE, UNCONFIGURED } from "./types";

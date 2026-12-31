@@ -3,7 +3,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, test } from "@jest/globals";
-import { onRecorderLevel } from "../../features/meetings/capture/level";
+import { onRecorderLevel } from "../../features/recordings/level";
 import {
   advance,
   harness,

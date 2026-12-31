@@ -1,3 +1,4 @@
+import { setMicrophoneInUse } from "../recordings";
 import type { MeetingsControllerShape } from "./controller/shape";
 import type { MeetingProjection } from "./session";
 import { elapsedMs } from "./session";
@@ -209,6 +210,8 @@ applyMixins(MeetingsController, [LifecycleMixin, FinalizeRecoveryMixin, Snapshot
  */
 export const meetings = new MeetingsController();
 onAccountLeaving((options) => meetings.leaveAccount(options));
+// A meeting has the microphone from Start to End, paused included. Dictation waits for it without asking Meetings.
+meetings.subscribe(() => setMicrophoneInUse("meetings", meetings.getSnapshot().live !== null));
 
 /** Elapsed time for a record, re-exported so screens need one import. */
 export function recordElapsedMs(record: MeetingRecord, now: number): number {

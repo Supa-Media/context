@@ -47,7 +47,7 @@ const native =
   half, which is that a leaf drawing a meter hears it.
 */
 const { METER_FLOOR_DB, onRecorderLevel } =
-  require("../../features/meetings/capture/level") as typeof import("../../features/meetings/capture/level");
+  require("../../features/recordings/level") as typeof import("../../features/recordings/level");
 /* eslint-enable @typescript-eslint/no-require-imports */
 const { CAPTURE_MESSAGES, audioRecorder } = native;
 setAudioRecorderFactory(audioRecorder);
