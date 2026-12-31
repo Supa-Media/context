@@ -23,7 +23,7 @@ export type TogetherFault = Readonly<{ part: "folder" | "rows" | "action"; name:
 
 /** One person's reading of one workspace. Hand over a new one for another person, workspace or grant, and what was read is forgotten. */
 export type TogetherData = Readonly<{
-  /** One answer for each question, in order, read as the reader. No access is `refused`, which is never logged. */
+  /** One answer for each question, in order, read as the reader. No access is `refused` and no answer is `offline`. Neither is logged. */
   ask: AskMany;
   /** Hears which notes changed, or null for "anything may have", and returns how to stop. */
   subscribe(listener: (paths: readonly string[] | null) => void): () => void;
@@ -110,9 +110,11 @@ function useAnswer(host: TogetherHost | null, folder: string | null, key: string
         again = false;
         const answer = await askerOf(data)(key);
         if (!live) return;
-        setHeld({ data, key, answer });
+        const unreached = "error" in answer && answer.error === "offline";
+        // Nobody answered, so what is drawn stays. Any other error may mean the rows are no longer the reader's.
+        setHeld((held) => (unreached && held?.data === data && held.key === key ? held : { data, key, answer }));
         // Nothing on the reader's device names what they may not see.
-        if ("error" in answer && answer.error !== "refused") onError(answer.error);
+        if ("error" in answer && answer.error !== "refused" && !unreached) onError(answer.error);
       } while (again);
       asking = false;
     };

@@ -23,8 +23,9 @@ type Listener = Parameters<TogetherData["subscribe"]>[0];
 
 /** The Data API's own word for what went wrong, or one for all the rest: a message may quote what was read. */
 function wordFor(error: unknown): string {
-  if (isReadCancelled(error)) return "offline";
   const word = error instanceof Error ? error.message : "";
+  // What the gateway's reader throws when nothing came back: no network, a time-out, or no grant to ask with.
+  if (isReadCancelled(error) || word === "note_query_unavailable") return "offline";
   if (word === "folder_query_refused") return "refused";
   return /^[a-z_]{1,40}$/.test(word) ? word : "unavailable";
 }
@@ -77,7 +78,7 @@ export function togetherData(workspaceId: string, reads: Reads): { data: Togethe
     try {
       return { page: await reads.queryNotes(input) };
     } catch (error) {
-      return { error: wordFor(error) };
+      return { error: offline() ? "offline" : wordFor(error) };
     }
   };
   return {
@@ -97,10 +98,10 @@ export function togetherData(workspaceId: string, reads: Reads): { data: Togethe
 }
 
 const reported = new Set<string>();
-/** A fault once per visit: a broken section is on every page that shows it. Having no connection isn't one. */
+/** A fault once per visit: a broken section is on every page that shows it. */
 export function togetherFault({ part, name, why }: TogetherFault): void {
   const said = `together ${part} ${name}: ${why}`;
-  if (why === "offline" || reported.has(said)) return;
+  if (reported.has(said)) return;
   reported.add(said);
   reportError(new Error(said));
 }

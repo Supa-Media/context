@@ -212,6 +212,22 @@ test("a section that breaks goes alone, tells its kind of error and no words, an
   expect(at.textContent).toBe("SoupSouth");
 });
 
+test("rows stay while nobody answers, and go when the reader is refused", async () => {
+  const { host, asked, onFault, changed } = garden({ buttons: {} });
+  const { at } = await draw(host);
+  await asked[0]!.answer([page(BEDS)]);
+  await changed(null);
+  await asked[1]!.answer([{ error: "offline" }]);
+  expect(at.textContent).toBe(SOUP + LINK + LIST);
+  await changed(null);
+  await asked[2]!.answer([{ error: "refused" }]);
+  expect(at.textContent).toBe(SOUP + LINK);
+  await changed(null);
+  await asked[3]!.answer([{ error: "offline" }]);
+  expect(at.textContent).toBe(SOUP + LINK);
+  expect(onFault).not.toHaveBeenCalled();
+});
+
 describe("what a page costs", () => {
   const rows = (recipe: string, key: string) => createElement(IfRows<"beds", "title">, {
     key, folder: "beds", where: { recipe }, select: ["title"], limit: 5, children: (found) => found.map(({ properties }) => properties.title).join(),

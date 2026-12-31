@@ -3,7 +3,7 @@
  *
  * The console's side of "show another app's things if they exist" (`features/sdk/together.ts`), with made-up rows.
  *
- * Sabotage, confirmed: each guard in that file taken out in turn (18 of them) fails a test here.
+ * Sabotage, confirmed: each guard in that file taken out in turn (19 of them) fails a test here.
  */
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
 import { act, createElement } from "react";
@@ -65,6 +65,15 @@ describe("reading", () => {
     expect(await answer(new Error("Can't read work/secret plan.md"))).toEqual({ error: "unavailable" });
     expect(await answer("nothing")).toEqual({ error: "unavailable" });
     expect(await answer(new ReadCancelled())).toEqual({ error: "offline" });
+    expect(await answer(new Error("note_query_unavailable"))).toEqual({ error: "offline" });
+  });
+
+  test("a read the connection was lost under is no answer, whatever it says", async () => {
+    query.mockImplementation(async () => {
+      offline = true;
+      throw new Error("folder_query_refused");
+    });
+    expect(await togetherData("w1", reads).data.ask([QUESTION])).toEqual([{ error: "offline" }]);
   });
 
   test("offline, or in a console that can't query, nothing is sent", async () => {
@@ -166,11 +175,10 @@ describe("what is here", () => {
     expect(["owner", "editor", "member", undefined].map((role) => host({ role }).canWrite)).toEqual([true, true, false, false]);
   });
 
-  test("a fault is told once a visit, and no connection never", () => {
+  test("a fault is told once a visit", () => {
     const fault = { part: "rows", name: "projects", why: "folder_too_large" } as const;
     togetherFault(fault);
     togetherFault(fault);
-    togetherFault({ ...fault, why: "offline" });
     expect(mockReport.mock.calls).toEqual([[new Error("together rows projects: folder_too_large")]]);
   });
 });
