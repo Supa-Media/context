@@ -207,8 +207,8 @@ export interface MetricChoice {
   readonly name: string;
   /** "Stripe + Cloudflare · used by Finance". */
   readonly from: string;
-  /** Its latest value, or why there is none. */
-  readonly value: string;
+  /** Its latest value, or why there is none; null while it is being worked out. */
+  readonly value: string | null;
   /** Its readings in a small line; null with too few. */
   readonly trend: ReactNode;
   /** Another metric before it has this name, so it can't be picked. */

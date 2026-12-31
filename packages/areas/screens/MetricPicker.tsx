@@ -11,6 +11,7 @@ export function MetricPicker(props: MetricPickerProps) {
   // The area's own until somebody picks: its note may be read after the dialog opens.
   const picked = chosen ?? props.current;
   const { height } = useWindowDimensions();
+  const [roomy] = useState(() => height >= ROOMY && (!props.compact || Platform.OS === "web"));
   const [shape, setShape] = useState(props.goal.shape);
   const [bar, setBar] = useState(props.goal.bar);
   const [words, setWords] = useState("");
@@ -57,8 +58,8 @@ export function MetricPicker(props: MetricPickerProps) {
     </View>
   );
   // With room, the goal stays under the list. In a short window, or a phone's app, whose keyboard takes half the screen,
-  // it scrolls with the list, so Save is always in reach.
-  const roomy = height >= ROOMY && (!compact || Platform.OS === "web");
+  // it scrolls with the list, so Save is always in reach. Settled as it opens: a browser's keyboard shrinks the window too,
+  // and moving the goal then would take the field from under the person typing in it.
   return (
     <Dialog title={`${area} metric`} onClose={onClose} testID="metric-picker">
       <TextField label="Find a metric" labelHidden size="md" leading={<Icon name="search" size={16} />} value={words} onChangeText={setWords} placeholder="Find a metric" testID="metric-picker-search" />
@@ -97,16 +98,17 @@ function Row({ metric, on, compact, onPick }: { metric: MetricChoice; on: boolea
   return (
     <ListRow
       title={metric.name}
-      {...(metric.from === "" ? {} : { sub: <RowFact wrap>{metric.from}</RowFact> })}
-      side={metric.taken ? undefined : (
+      {...(metric.from === "" ? {} : { sub: metric.from })}
+      oneLine
+      side={metric.taken ? "Rename to pick" : (
         <View style={styles.side}>
           {metric.trend}
-          <Text variant={valueType(compact)} style={styles.value} numberOfLines={1}>{metric.value}</Text>
+          <Text variant={valueType(compact)} style={styles.value} numberOfLines={1}>{metric.value ?? ""}</Text>
         </View>
       )}
-      label={[metric.name, metric.value, metric.from, on && Platform.OS !== "web" ? "picked" : ""].filter((each) => each !== "").join(", ")}
+      label={[metric.name, metric.value ?? "loading", metric.from, on && Platform.OS !== "web" ? "picked" : ""].filter((each) => each !== "").join(", ")}
       picked={on}
-      {...(metric.taken ? {} : { onPress: onPick })}
+      {...(metric.taken ? { idle: true } : { onPress: onPick })}
       testID={`metric-option-${metric.path}`}
     />
   );

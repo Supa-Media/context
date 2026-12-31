@@ -95,6 +95,7 @@ test.each([
   ["over $5", "over $5."],
   ["at most $600", "at most $600."],
   ["10 or more", "at least 10."],
+  ["€500", "at least €500."],
   ["100 by Dec 31", "at least 100 by Dec 31."],
 ])("a goal nobody changed, %s, is said as it is judged and saved as it was written", async (target, said) => {
   await render({ target });
@@ -143,6 +144,12 @@ test("with none picked there is nothing to save, and a name used twice can't be 
   expect(option("revenue-2").getAttribute("aria-current")).toBeNull();
 });
 
+test("a value still being worked out is left blank, and said to a screen reader", async () => {
+  await render({ options: [{ ...OPTIONS[0]!, shown: "…" }] });
+  expect(said()).not.toContain("…");
+  expect(option("revenue").getAttribute("aria-label")).toBe("Revenue, loading, Stripe · used by Finance");
+});
+
 test("typing finds by name or by where it comes from", async () => {
   await render();
   await type("metric-picker-search", "cloudf");
@@ -173,10 +180,21 @@ test("in a short window the goal scrolls with the metrics, so Save stays in reac
     window.dispatchEvent(new Event("resize"));
   });
   const together = () => one("metric-picker").querySelector('[data-testid^="metric-option"]')!.closest('[class*="overflowY"], [class*="WebkitOverflowScrolling"]')!.contains(one("metric-target-value"));
+  await resize(400);
+  await render();
+  expect(together()).toBe(true);
+  act(() => mounted!.unmount());
+  mounted = null;
   await resize(900);
   await render();
   expect(together()).toBe(false);
+  // A phone browser's keyboard shrinks the window while somebody types the goal: the field stays, and stays focused.
+  const field = one("metric-target-value");
+  // The dialog puts the first focus in the search a moment after it opens.
+  await act(async () => void (await new Promise((done) => setTimeout(done, 60))));
+  act(() => field.focus());
   await resize(400);
-  expect(together()).toBe(true);
+  expect(one("metric-target-value")).toBe(field);
+  expect(document.activeElement).toBe(field);
   await resize(tall);
 });
