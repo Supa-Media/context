@@ -17,6 +17,7 @@ import type { ActionCtx } from "../_generated/server";
 import { internal } from "../_generated/api";
 import { internalAction } from "../_generated/server";
 import { accessOntoObject } from "./accessObjects";
+import { firstAccessInObject } from "./lib/scaffold/inObject";
 import { renderedRules } from "./lib/nodes/renderedRules";
 import { objectDoor } from "./lib/rowWatch/objectDoor";
 import { consoleWorkspaceClient } from "./lib/workspaceObjects/door";
@@ -25,6 +26,9 @@ import { MOVE_LEASE_MS } from "./workspaceObjectsMoveRows";
 
 /** The waits between tries. After the last, the hourly sweep. */
 const RETRY_MS = [5_000, 15_000, 60_000, 5 * 60_000, 15 * 60_000];
+/** How long a layout's first access, which no sweep looks for, goes on being tried: hourly, for a day. */
+const FIRST_ACCESS_TRIES = 30;
+const HOUR_MS = 60 * 60_000;
 /** Workspaces one sweep starts. */
 const SWEEP_MAX = 10;
 
@@ -56,11 +60,21 @@ async function openNotes(ctx: ActionCtx, workspaceId: Id<"workspaces">): Promise
   await client.setHome("object", home);
 }
 
-/** Opens one workspace as far as it is not open yet. Safe to run again, and at once with another run. */
+const firstAccessValidator = v.object({
+  kind: v.union(v.literal("personal"), v.literal("shared")),
+  folders: v.array(v.string()),
+  index: v.boolean(),
+  fresh: v.boolean(),
+});
+
+/**
+ * Opens one workspace as far as it is not open yet. Safe to run again, and at once with another run. `firstAccess`: the
+ * access of a layout already laid, which did not go in when it was (`lib/scaffold/step.ts`).
+ */
 export const advance = internalAction({
-  args: { workspaceId: v.id("workspaces"), attempt: v.optional(v.number()) },
+  args: { workspaceId: v.id("workspaces"), attempt: v.optional(v.number()), firstAccess: v.optional(firstAccessValidator) },
   returns: v.null(),
-  handler: async (ctx, { workspaceId, attempt = 0 }): Promise<null> => {
+  handler: async (ctx, { workspaceId, attempt = 0, firstAccess }): Promise<null> => {
     const facts = await ctx.runQuery(internal.functions.workspaceObjectsMoveRows.factsFor, { workspaceId });
     if (!facts.exists || facts.storage === "none") return null;
     if (facts.notes !== "object") {
@@ -69,10 +83,14 @@ export const advance = internalAction({
       return null;
     }
     const now = Date.now();
-    if (!(await ctx.runMutation(internal.functions.workspaceObjectsMoveRows.claimMove, { workspaceId, now, until: now + MOVE_LEASE_MS }))) return null;
+    if (!(await ctx.runMutation(internal.functions.workspaceObjectsMoveRows.claimMove, { workspaceId, now, until: now + MOVE_LEASE_MS }))) {
+      if (firstAccess !== undefined) await ctx.scheduler.runAfter(RETRY_MS[1]!, internal.functions.workspaceObjectsMove.advance, { workspaceId, attempt, firstAccess });
+      return null;
+    }
     let note = "done";
     try {
       await openNotes(ctx, workspaceId);
+      if (firstAccess !== undefined) await firstAccessInObject(ctx, workspaceId, firstAccess);
       await accessOntoObject(ctx, workspaceId);
       if (facts.personal && facts.hasPerson && facts.texting !== "object") {
         const pushed = await ctx.runAction(internal.functions.textingObjects.push, { workspaceId, switchOn: true });
@@ -84,9 +102,9 @@ export const advance = internalAction({
       console.warn(JSON.stringify({ event: "workspace_open_failed", workspaceId, attempt, ...failure }));
     }
     await ctx.runMutation(internal.functions.workspaceObjectsMoveRows.releaseMove, { workspaceId, now: Date.now(), note });
-    const wait = RETRY_MS[attempt];
+    const wait = RETRY_MS[attempt] ?? (firstAccess !== undefined && attempt < FIRST_ACCESS_TRIES ? HOUR_MS : undefined);
     if (note !== "done" && wait !== undefined) {
-      await ctx.scheduler.runAfter(wait, internal.functions.workspaceObjectsMove.advance, { workspaceId, attempt: attempt + 1 });
+      await ctx.scheduler.runAfter(wait, internal.functions.workspaceObjectsMove.advance, { workspaceId, attempt: attempt + 1, ...(firstAccess === undefined ? {} : { firstAccess }) });
     }
     return null;
   },

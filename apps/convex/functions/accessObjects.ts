@@ -13,7 +13,6 @@ import { internal } from "../_generated/api";
 import { consoleWorkspaceClient } from "./lib/workspaceObjects/door";
 import { accessDoor, type AccessDoor, type AccessScope } from "./lib/accessObjects/door";
 import { PERSON_TABLES, WORKSPACE_TABLES, type AccessTable } from "./lib/accessObjects/expected";
-import type { AccessHome } from "./lib/accessObjects/home";
 
 /** Rows per snapshot call: half the contract's `MAX_ROWS_PER_CALL`. */
 const SNAPSHOT_CHUNK = 1000;
@@ -95,27 +94,47 @@ export function doorFor(ctx: ActionCtx, workspaceId: Id<"workspaces">, scope: Ac
   return accessDoor(client, scope) ?? "notReady";
 }
 
+/** Copies of one scope a run takes before it leaves the rest to its next try. */
+const COPIES_MAX = 5;
+
 /**
- * Puts every scope the workspace's object does not decide yet into it. A scope is mirrored (`dual`) before it is
- * copied, so a change made while the copy runs is pushed too, and decided by the object once the copy is in.
+ * Puts every scope the workspace's object does not decide yet into it. The run holds the push's lease throughout, so a
+ * change made meanwhile (Convex records it once the scope is `dual`) waits in the outbox: it can neither land before an
+ * older copy nor be dropped after the switch. The switch happens only in a transaction that finds no such change;
+ * otherwise the scope is copied again.
  */
 export async function accessOntoObject(ctx: ActionCtx, workspaceId: Id<"workspaces">): Promise<void> {
   const found = await scopesOf(ctx, workspaceId);
   if (found === null) return;
+  const left: AccessScope[] = [];
   for (const scope of found.scopes) {
-    if ((await ctx.runQuery(internal.functions.accessObjectsRows.accessOf, { workspaceId, scope })) === "object") continue;
-    const door = doorFor(ctx, workspaceId, scope);
-    if (typeof door === "string") throw new Error(`access ${scope}: ${door}`);
-    const record = async (home: AccessHome) => {
-      await ctx.runMutation(internal.functions.accessObjectsRows.recordAccess, { workspaceId, scope, home, now: Date.now() });
-    };
-    await record("dual");
+    if ((await ctx.runQuery(internal.functions.accessObjectsRows.accessOf, { workspaceId, scope })) !== "object") left.push(scope);
+  }
+  if (left.length === 0) return;
+  if (!(await ctx.runMutation(internal.functions.accessObjectPush.claim, { workspaceId, now: Date.now() }))) throw new Error("access: a push is running");
+  try {
+    for (const scope of left) await scopeOntoObject(ctx, workspaceId, scope, found.personId);
+  } finally {
+    await ctx.runMutation(internal.functions.accessObjectPush.release, { workspaceId });
+    // What waited meanwhile: the tables the objects do not decide are still sent.
+    await ctx.scheduler.runAfter(0, internal.functions.accessObjectPush.drain, { workspaceId });
+  }
+}
+
+async function scopeOntoObject(ctx: ActionCtx, workspaceId: Id<"workspaces">, scope: AccessScope, personId: Id<"users"> | null): Promise<void> {
+  const door = doorFor(ctx, workspaceId, scope);
+  if (typeof door === "string") throw new Error(`access ${scope}: ${door}`);
+  await ctx.runMutation(internal.functions.accessObjectsRows.recordAccess, { workspaceId, scope, home: "dual", now: Date.now() });
+  for (let copy = 0; copy < COPIES_MAX; copy += 1) {
+    // Read before the rows: whatever these entries name is in the copy.
+    const { entries } = await ctx.runQuery(internal.functions.accessObjectPush.pending, { workspaceId });
     const now = Date.now();
-    const expected = await expectedFor(ctx, workspaceId, scope, found.personId, now);
+    const expected = await expectedFor(ctx, workspaceId, scope, personId, now);
     // A listing that left somebody out may not become what decides: Convex goes on deciding until a whole one is read.
     if (expected.skipped > 0 || (expected.sharedSkipped ?? 0) > 0) throw new Error(`access ${scope}: incomplete`);
     for (const table of TABLES_OF[scope]) await writeTable(door, table, expected.tables[table] ?? [], now);
-    await door.setHome("object", found.personId === null ? null : String(found.personId));
-    await record("object");
+    await door.setHome("object", personId === null ? null : String(personId));
+    if (await ctx.runMutation(internal.functions.accessObjectsRows.recordAccess, { workspaceId, scope, home: "object", now: Date.now(), copied: entries.map((entry) => entry.id) })) return;
   }
+  throw new Error(`access ${scope}: still changing`);
 }

@@ -154,7 +154,7 @@ export const scaffoldFolderDefaults = internalMutation({
   returns: v.union(v.null(), monthResult),
   handler: async (ctx, { workspaceId, kind, folders: paths, attempt, freshLayout, meetingMonths }) => {
     // Asked before a first layout's meetings folder is made in the object (`lib/scaffold/inObject.ts`).
-    if (meetingMonths?.first) return { ok: await meetingsFolderOwed(ctx, workspaceId), changed: false, files: 0, more: false };
+    if (meetingMonths?.first) return { ok: await meetingsFolderOwed(ctx, workspaceId, true), changed: false, files: 0, more: false };
     if (meetingMonths) return scaffoldMeetings(ctx, workspaceId, meetingMonths.dryRun, meetingMonths.publish);
     const state = await ctx.db
       .query("nodeAccessState")

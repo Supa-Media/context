@@ -4,11 +4,11 @@ import { bindingIsManaged } from "../managedEncryptionFns/state";
 import { insertFolder } from "../nodes/rowMove";
 
 /** Whether this layout is the one that makes a personal workspace's meetings folder, asked once. The trusted binding
- * is the one created for a new empty tree and newly created bucket. */
-export async function meetingsFolderOwed(ctx: MutationCtx, workspaceId: Id<"workspaces">) {
+ * is the one created for a new empty tree and newly created bucket. `keep`: still owed until the folder is there. */
+export async function meetingsFolderOwed(ctx: MutationCtx, workspaceId: Id<"workspaces">, keep = false) {
   const workspace = await ctx.db.get(workspaceId);
   if (!workspace?.meetingsInitialBinding) return false;
-  await ctx.db.patch(workspaceId, { meetingsInitialBinding: undefined });
+  if (!keep) await ctx.db.patch(workspaceId, { meetingsInitialBinding: undefined });
   if (workspace.kind !== "personal" || workspace.meetingsFolder !== undefined) return false;
   const binding = await ctx.db.get(workspace.meetingsInitialBinding);
   if (!binding || binding.workspaceId !== workspaceId || binding.provider !== "r2" || !bindingIsManaged(binding)) return false;

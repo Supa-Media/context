@@ -15,6 +15,8 @@ import { INDEX_KEY } from "./store";
 
 const TRIES = 40;
 const WAIT_MS = 400;
+/** No new look starts after this long, however slow each one was. */
+const WAIT_MAX_MS = 20_000;
 /** The try at which this stops waiting for the run `storage.applyBinding` scheduled and starts one. */
 const START_OWN = 6;
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -23,7 +25,8 @@ const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
 export async function onItsObject(ctx: ActionCtx, workspaceId: Id<"workspaces">): Promise<boolean> {
   if ((await ctx.runQuery(internal.functions.workspaceObjectsRows.homeOf, { workspaceId })) !== "object") return false;
   const client = consoleWorkspaceClient(ctx, workspaceId, { caller: "scaffold" });
-  for (let attempt = 0; client !== null && attempt < TRIES; attempt += 1) {
+  const giveUpAt = Date.now() + WAIT_MAX_MS;
+  for (let attempt = 0; client !== null && attempt < TRIES && Date.now() < giveUpAt; attempt += 1) {
     if (attempt > 0) await pause(WAIT_MS);
     if (attempt === START_OWN) await ctx.runAction(internal.functions.workspaceObjectsMove.advance, { workspaceId });
     try {
@@ -32,7 +35,14 @@ export async function onItsObject(ctx: ActionCtx, workspaceId: Id<"workspaces">)
       // Not reached this time: asked again.
     }
   }
-  throw new Error("This workspace is still being set up. Try again in a moment.");
+  throw new ObjectNotOpen();
+}
+
+/** A new workspace whose object does not answer for it yet. The layout is laid once it does (`../../provisioning.ts`). */
+export class ObjectNotOpen extends Error {
+  constructor() {
+    super("This workspace is still being set up. Try again in a moment.");
+  }
 }
 
 /**
@@ -57,6 +67,14 @@ export function objectLayoutHooks(ctx: ActionCtx, workspaceId: Id<"workspaces">,
   };
 }
 
+export interface FirstAccess {
+  kind: "personal" | "shared";
+  folders: string[];
+  /** Whether the front page is a new one too. */
+  index: boolean;
+  fresh: boolean;
+}
+
 /**
  * Gives a new layout's folders their first access in the object: `team` in a shared workspace, with its front page, and
  * `private` in a personal one. A folder somebody has already decided is left alone. `fresh`: the meetings folder a new
@@ -65,7 +83,7 @@ export function objectLayoutHooks(ctx: ActionCtx, workspaceId: Id<"workspaces">,
 export async function firstAccessInObject(
   ctx: ActionCtx,
   workspaceId: Id<"workspaces">,
-  options: { kind: "personal" | "shared"; folders: readonly string[]; fresh: boolean },
+  options: FirstAccess,
 ): Promise<void> {
   const client = consoleWorkspaceClient(ctx, workspaceId, { caller: "scaffold" });
   if (client === null) throw new Error("the workspace object cannot be reached");
@@ -78,7 +96,7 @@ export async function firstAccessInObject(
   };
   for (const folder of options.folders) await settle(folder, "folder");
   // The front page is the first thing a member's client reads, and no folder's access reaches it.
-  if (options.kind === "shared") await settle(INDEX_KEY, "file");
+  if (options.kind === "shared" && options.index) await settle(INDEX_KEY, "file");
   if (options.fresh && (await ctx.runMutation(internal.functions.nodesPrivacy.scaffoldFolderDefaults, meetings(workspaceId, true)))?.ok === true) {
     const made = (await client.write.meetingMonths({ dryRun: false, configured: false })) as { ok?: boolean };
     if (made.ok === true) await ctx.runMutation(internal.functions.nodesPrivacy.scaffoldFolderDefaults, meetings(workspaceId, false));

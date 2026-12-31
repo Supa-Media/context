@@ -19,6 +19,7 @@ import { v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import { internalQuery, type DatabaseReader, type QueryCtx } from "../_generated/server";
 import { internalMutation } from "./lib/rowWatch/mutations";
+import { scopeOf } from "./lib/accessHandOff/flush";
 import { personHome } from "./lib/accessHandOff/heldGrants";
 import { CONVEX_ONLY_CLIENTS } from "./lib/accessHandOff/record";
 import { accessHomeOf } from "./lib/accessObjects/home";
@@ -125,16 +126,30 @@ export const workspaceFacts = internalQuery({
   },
 });
 
-/** Sets one scope's switch. Only `accessObjects.setAccess` calls it, after the object took the same switch. */
+/**
+ * Sets one scope's switch, and whether it did. To `object`, `copied` names the outbox entries the copy was read after:
+ * with any other entry waiting for the scope, or without the push's lease, the copy may be behind and nothing is set.
+ */
 export const recordAccess = internalMutation({
-  args: { workspaceId: v.id("workspaces"), scope: scopeValidator, home: accessValidator, now: v.number() },
-  returns: v.null(),
-  handler: async (ctx, { workspaceId, scope, home, now }) => {
+  args: { workspaceId: v.id("workspaces"), scope: scopeValidator, home: accessValidator, now: v.number(), copied: v.optional(v.array(v.id("accessObjectOutbox"))) },
+  returns: v.boolean(),
+  handler: async (ctx, { workspaceId, scope, home, now, copied }) => {
+    if (copied !== undefined) {
+      const lease = await ctx.db
+        .query("accessObjectPushLeases")
+        .withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId))
+        .unique();
+      if (lease === null || lease.until <= now) return false;
+      const known = new Set<string>(copied);
+      for await (const entry of ctx.db.query("accessObjectOutbox").withIndex("by_workspace_at", (q) => q.eq("workspaceId", workspaceId))) {
+        if (known.has(entry._id)) continue;
+        if (entry.tables.some((table) => scopeOf(table) === scope) || (scope === "workspace" && entry.adds !== undefined)) return false;
+      }
+    }
     const fields = FIELDS[scope];
     const record = await recordOf(ctx.db, workspaceId);
     if (record === null) await ctx.db.insert("workspaceObjectHomes", { workspaceId, home: "bucket", since: now, [fields.home]: home, [fields.since]: now });
     else if ((record[fields.home] ?? "convex") !== home) await ctx.db.patch(record._id, { [fields.home]: home, [fields.since]: now });
-    return null;
+    return true;
   },
 });
-

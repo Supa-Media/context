@@ -23,6 +23,7 @@ import { mirrorOutbox } from "../../mcp/src/workspaceStore/mirrorOutbox.js";
 import { personRows } from "../../mcp/src/workspaceStore/personRows.js";
 import { phoneIndexClient } from "../../mcp/src/workspaceStore/phoneIndex.js";
 import { workspaceRows } from "../../mcp/src/workspaceStore/rows.js";
+import { flushAccessWrites } from "../functions/lib/accessHandOff/flush";
 import { managedBucketName } from "../functions/lib/managedStorage";
 import { createWorkspace, type TestConvex } from "./fixtures.helpers";
 import { configured, paidContext, stubCloudflare } from "./managedProvisioning/fixtures.helpers";
@@ -259,6 +260,102 @@ describe("born on its object", () => {
     expect(held.rows.home()).toBe("object");
     expect(held.rows.byPath("projects")).not.toBeNull();
     expect(await w.t.run((ctx) => ctx.db.query("nodes").withIndex("by_workspace_path", (q) => q.eq("workspaceId", w.workspaceId)).collect())).toEqual([]);
+  });
+
+  test("a member removed while who may reach it is copied is gone from the object too", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "setInterval"] });
+    for (const during of ["ws.members.snapshot", "ws.access.home"]) {
+      const w = await newWorkspace(`left-${during.split(".")[2]}`, "shared");
+      await provision(w);
+      const { workspaceId } = w;
+      const gone = await w.t.run(async (ctx) => {
+        const userId = await ctx.db.insert("users", {} as never);
+        await ctx.db.insert("workspaces", { slug: `gone-${during.length}`, displayName: "G", createdBy: userId, kind: "personal", structureTemplate: "para", createdAt: 1, updatedAt: 1 } as never);
+        const personal = (await ctx.db.query("workspaces").order("desc").first())!;
+        await ctx.db.insert("workspaceMembers", { workspaceId: personal._id, userId, role: "owner", joinedAt: 1 } as never);
+        await ctx.db.insert("workspaceMembers", { workspaceId, userId, role: "editor", joinedAt: 1 } as never);
+        return userId;
+      });
+      let once = true;
+      let held: unknown = "never in it";
+      w.onCall(async (op) => {
+        if (op !== during || !once) return;
+        once = false;
+        await w.t.run(async (ctx) => {
+          const row = (await ctx.db.query("workspaceMembers").withIndex("by_workspace_user", (q) => q.eq("workspaceId", workspaceId).eq("userId", gone)).unique())!;
+          await ctx.db.delete(row._id);
+          await flushAccessWrites(ctx as never, [{ table: "workspaceMembers", id: row._id, op: "delete", doc: row } as never], { writeBehind: false });
+        });
+        // A push that ran now would land before the older copy, and nothing would send the removal again.
+        await w.t.action(internal.functions.accessObjectPush.drain, { workspaceId });
+      });
+      await advance(w);
+      const members = (w.stores.get(`workspace:${workspaceId}`) as unknown as { members: { member(id: string): unknown; home(): string } }).members;
+      held = members.member(String(gone));
+      expect(once, during).toBe(false);
+      expect(held, during).toBeNull();
+      expect(await recordOf(w.t, workspaceId), during).toMatchObject({ access: "object" });
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+    }
+  });
+
+  test("a layout whose object does not open in time is laid once it does", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "setInterval", "Date"] });
+    const w = await newWorkspace("laid-later", "personal");
+    w.fail(["ws.home"]);
+    await provision(w);
+    /** Time passes in steps, so what each step starts can answer before the next. */
+    const pass = async (ms: number, until: () => boolean | Promise<boolean> = () => false) => {
+      for (let gone = 0; gone < ms && !(await until()); gone += 500) {
+        await vi.advanceTimersByTimeAsync(500);
+        for (let turn = 0; turn < 20; turn += 1) await new Promise((resolve) => setImmediate(resolve));
+      }
+    };
+    const binding = () => w.t.run((ctx) => ctx.db.query("storageBindings").withIndex("by_workspace", (q) => q.eq("workspaceId", w.workspaceId)).unique());
+    // The run the binding itself scheduled.
+    await pass(60_000);
+    expect((await binding())?.status).toBe("connected");
+    expect((await binding())?.scaffoldReason).toBeUndefined();
+    w.fail([]);
+    const { rows } = w.stores.get(`workspace:${w.workspaceId}`)!;
+    await pass(5 * 60_000, async () => (await binding())?.scaffoldReason !== undefined);
+    expect(rows.byPath("projects")).not.toBeNull();
+    expect(await binding()).toMatchObject({ status: "connected", scaffoldReason: "created" });
+  });
+
+  test.each(["personal", "shared"] as const)("a new %s layout's access that did not go in is tried again", async (kind) => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "setInterval"] });
+    const w = await newWorkspace(`opened-later-${kind}`, kind);
+    await provision(w);
+    await advance(w);
+    w.fail([kind === "shared" ? "ws.write.access" : "ws.write.meetingMonths"]);
+    await w.t.action(internal.functions.provisioning.verifyStorageBinding, { workspaceId: w.workspaceId, structure: { template: "para", folders: [], kind } } as never);
+    const { rows } = w.stores.get(`workspace:${w.workspaceId}`)!;
+    expect(rows.byPath("meetings")).toBeNull();
+    const again = (await scheduled(w.t, "workspaceObjectsMove")).map((job) => job.args[0] as { firstAccess?: unknown }).find((args) => args.firstAccess !== undefined);
+    w.fail([]);
+    await w.t.action(internal.functions.workspaceObjectsMove.advance, again as never);
+    const folders = (rows.rules("member") as { folders: { prefix: string; visibility: string }[] }).folders;
+    if (kind === "shared") expect(folders.find((entry) => entry.prefix === "projects")?.visibility).toBe("team");
+    else expect(rows.byPath("meetings")).toMatchObject({ role: "meetings" });
+  });
+
+  test("a record from before there was storage does not keep a workspace out of its object, and one with notes in its old bucket stays on it", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "setInterval"] });
+    const early = await newWorkspace("recorded-early", "shared");
+    await early.t.run((ctx) => ctx.db.insert("workspaceObjectHomes", { workspaceId: early.workspaceId, home: "bucket", since: 1, access: "dual", accessSince: 1 } as never));
+    await provision(early);
+    await advance(early);
+    expect(await recordOf(early.t, early.workspaceId)).toMatchObject({ home: "object", access: "object" });
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+
+    const old = await newWorkspace("connected-again", "shared");
+    await old.t.run((ctx) => ctx.db.insert("nodes", { workspaceId: old.workspaceId, path: "plan.md", name: "plan.md", kind: "file", storageKey: "notes/n1.md", observedAt: 1 } as never));
+    await provision(old);
+    expect(await recordOf(old.t, old.workspaceId)).toBeNull();
+    expect(await scheduled(old.t, "workspaceObjectsMove")).toEqual([]);
   });
 });
 

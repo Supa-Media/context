@@ -53,6 +53,17 @@ export async function keyIfBornEmpty(ctx: MutationCtx, workspaceId: Id<"workspac
   return true;
 }
 
+/**
+ * Whether a workspace with no storage bound had some before its notes lived in objects: a note whose text is in that
+ * bucket. Tex's own notes, the only ones a workspace has before its first storage, keep theirs in Tex's store.
+ */
+async function hasBucketNotes(ctx: MutationCtx, workspaceId: Id<"workspaces">): Promise<boolean> {
+  for await (const row of ctx.db.query("nodes").withIndex("by_workspace_path", (q) => q.eq("workspaceId", workspaceId))) {
+    if (row.kind === "file" && !row.storageKey?.startsWith("tex/")) return true;
+  }
+  return false;
+}
+
 /** Records a workspace's object as its home at its first storage; whether there is one to open. */
 export async function bornOnObject(ctx: MutationCtx, workspaceId: Id<"workspaces">, now: number): Promise<boolean> {
   const workspace = await ctx.db.get(workspaceId);
@@ -62,7 +73,14 @@ export async function bornOnObject(ctx: MutationCtx, workspaceId: Id<"workspaces
     .query("workspaceObjectHomes")
     .withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId))
     .unique();
-  // One already recorded keeps its record: storage connected again does not move notes.
+  // Storage connected again: its notes are where they were.
+  if (record?.home === "object") return true;
+  if (await hasBucketNotes(ctx, workspaceId)) {
+    console.warn(JSON.stringify({ event: "workspace_before_objects", workspaceId }));
+    return false;
+  }
   if (record === null) await ctx.db.insert("workspaceObjectHomes", { workspaceId, home: "object", since: now, backfilledAt: now });
+  // A record from before there was storage says only how far its access had got.
+  else await ctx.db.patch(record._id, { home: "object", since: now, backfilledAt: now });
   return true;
 }

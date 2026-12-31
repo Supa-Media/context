@@ -86,11 +86,18 @@ starts on Convex's rows and a bucket and moves off them minutes later.
 - **Until then a read is refused and asked again**, for about a second. A run
   that fails tries again by itself, and the hourly sweep takes one that gave up.
 - **The first folders wait for it** (`lib/scaffold/inObject.ts`) and are laid in
-  the object, their access with them. Convex holds no row of them.
+  the object, their access with them. Convex holds no row of them. When the
+  object is not open in 20 seconds the layout is laid later, tried for about
+  two days, and access that did not go in is tried again the same way.
+- **Who may reach it is copied holding the push's lease**, and the switch to
+  `object` is one transaction that finds nothing waiting in the outbox since the
+  copy was read. A member removed or a connection revoked in that second would
+  otherwise stay let in for good: after the switch nothing sends it.
 - **A listing of who may reach it that left somebody out** never becomes what
   decides: Convex goes on deciding until a whole one is read.
 - **A workspace still on its bucket or its rows** (a deployment kept by
-  somebody else, from before this) is left as it is, and logged
+  somebody else, from before this), and one connected again whose notes are in
+  such a bucket, is left as it is, and logged
   (`workspace_before_objects`). The release before this one moves it.
 - The "Workspace objects move" workflow prints the census (counts only) and
   can start the sweep at once.
@@ -393,7 +400,7 @@ workspace on its object whose copy of the tree has stopped (`copyStale`), those 
 the stale side, so `nodesPrivacy.authority` (called with `failWhenCopyStopped`) throws and the route leaves `privacy` out. The gateway then
 treats everything as private (fail closed) until the object's own rules serve the request (`store/objectBinding.js`).
 With the flag off, or a workspace not on its object, `authority` without that argument is unchanged. The pushes to the object
-(`rowWatch/drain.ts`, `workspaceObjects.ts`) keep calling `authority`. Rollback: turn the flag off. Before the flag goes
+(`rowWatch/drain.ts`) keep calling `authority`. Rollback: turn the flag off. Before the flag goes
 on for staff, a staff read must compare the binding's rules with the object's for the same session (parity check).
 
 ## One folder through the file tree (SUPA-93, 2026-12-31)
