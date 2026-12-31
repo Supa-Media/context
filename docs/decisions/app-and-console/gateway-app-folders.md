@@ -76,4 +76,19 @@ wired by name.
   so it isn't shaped to one app, and runs the object with no app registered:
   notes save and move, the alarm runs and a bot's check-in answers.
 
+**Questions an app answers there** are listed in `apps/bindings/facts.js`
+(contract: `apps/objectFacts.js`): the names, which of them share one read
+allowance, what each is charged as, whole calls such as `ws.lifecycle.*`, and
+what a saved spreadsheet hands over. `facts.js` and `serve.js` judge the reader
+as before and never name the app.
+
+- It is a list of its own because the gateway reads the names too, and must
+  not load what runs only in the object. For the same reason nothing an app
+  answers with may import `facts.js`; `orgChartFacts.js` was split from
+  `orgChart.js` to keep that so.
+- `objectFactsContract.test.mjs` holds each ask's name and charge, and runs
+  position numbers through the same contract with Projects left out.
+- Position numbers are Organization's (`positionNumbers.js`). Their counter
+  stays in `ws_project_ids`, so no number is handed out twice.
+
 Reversing this means taking an app out needs edits in the object itself.

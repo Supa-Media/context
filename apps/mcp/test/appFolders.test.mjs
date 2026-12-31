@@ -67,7 +67,6 @@ test("the workspace object reads Projects' files only where this list says", () 
     "workspaceStore/flashCharge.js",
     "workspaceStore/loginRuns.js",
     "workspaceStore/mailRows/asks.js",
-    "workspaceStore/serve.js",
     "workspaceStore/serveBotCheck.js",
     "workspaceStore/serveMachines.js",
   ]);
