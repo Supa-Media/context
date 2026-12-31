@@ -10,6 +10,8 @@ import { rulesEtag } from "./accessWrite.js";
 const ROW_NAME = /^@#([a-z0-9_-]{8,64})(!edit)?$/;
 /** Bound values one statement takes, under a Durable Object's limit of 100. */
 const PER_STATEMENT = 90;
+/** More rows than this are placed by one read of every path (`accessRows.js` `liveOf`), not one lookup each. */
+const PATHS_AT_ONCE = 100;
 /** The least time between two log lines of one object. */
 const LOG_EVERY_MS = 60 * 1000;
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
@@ -70,6 +72,31 @@ export function memberRowGrants(sql, access, rows, facts = null, { now = Date.no
     return given;
   };
 
+  /** What a row shared with somebody gives `member` (`held`): `text` finds such rows, `lay` puts one's names. */
+  const giver = (member) => {
+    const accounts = access.honoursAccounts();
+    const emails = new Set(facts?.addressesOf(member.userId) ?? []);
+    const groups = new Set(member.groupIds ?? []);
+    const mine = (grantee, sealed) => {
+      if (grantee.kind === "user") return grantee.id === member.userId;
+      if (grantee.kind === "email") return emails.has(grantee.id);
+      if (sealed) return false;
+      return grantee.kind === "members" || (grantee.kind === "accounts" && accounts) || (grantee.kind === "group" && groups.has(grantee.id));
+    };
+    const byId = Array.isArray(member.groupIds) || member.groups.length === 0;
+    const put = (into, row, some) => {
+      if (some.length > 0) into.add(`@#${row.token}`);
+      if (some.some((grantee) => grantee.role === "edit")) into.add(`@#${row.token}!edit`);
+    };
+    return {
+      text: [member.userId, ...emails, ...groups].map((name) => JSON.stringify(name)).concat(...(byId ? [] : ['"group"']), '"members"', ...(accounts ? ['"accounts"'] : [])),
+      lay(row, grantees, sealed, names, unsure) {
+        put(names, row, grantees.filter((grantee) => mine(grantee, sealed)));
+        put(unsure, row, grantees.filter((grantee) => !byId && !sealed && grantee.kind === "group" && member.groups.includes(facts?.of("group", grantee.id))));
+      },
+    };
+  };
+
   return {
     /**
      * The names (`@#<id>`, and `@#<id>!edit`) this workspace's rows give `member` now, by their account, `members`, a
@@ -84,33 +111,43 @@ export function memberRowGrants(sql, access, rows, facts = null, { now = Date.no
      */
     held(member) {
       if (!decides()) return null;
-      const accounts = access.honoursAccounts();
-      const emails = new Set(facts?.addressesOf(member.userId) ?? []);
-      const groups = new Set(member.groupIds ?? []);
-      const mine = (grantee, sealed) => {
-        if (grantee.kind === "user") return grantee.id === member.userId;
-        if (grantee.kind === "email") return emails.has(grantee.id);
-        if (sealed) return false;
-        return grantee.kind === "members" || (grantee.kind === "accounts" && accounts) || (grantee.kind === "group" && groups.has(grantee.id));
-      };
-      const byId = Array.isArray(member.groupIds) || member.groups.length === 0;
+      const give = giver(member);
       const names = new Set();
       const unsure = new Set();
-      const text = [member.userId, ...emails, ...groups].map((name) => JSON.stringify(name)).concat(...(byId ? [] : ['"group"']), '"members"', ...(accounts ? ['"accounts"'] : []));
-      for (let start = 0; start < text.length; start += PER_STATEMENT) {
-        const some = text.slice(start, start + PER_STATEMENT);
+      for (let start = 0; start < give.text.length; start += PER_STATEMENT) {
+        const some = give.text.slice(start, start + PER_STATEMENT);
         for (const row of all(sql.exec(`SELECT token, kind, path, grantees FROM ws_access INDEXED BY ws_access_granted WHERE grantees <> '[]' AND (${some.map(() => "instr(grantees, ?) > 0").join(" OR ")})`, ...some))) {
-          const sealed = inChatHomes(access.standsAt(row));
-          const grantees = JSON.parse(row.grantees);
-          const lay = (into, some) => {
-            if (some.length > 0) into.add(`@#${row.token}`);
-            if (some.some((grantee) => grantee.role === "edit")) into.add(`@#${row.token}!edit`);
-          };
-          lay(names, grantees.filter((grantee) => mine(grantee, sealed)));
-          lay(unsure, grantees.filter((grantee) => !byId && !sealed && grantee.kind === "group" && member.groups.includes(facts?.of("group", grantee.id))));
+          give.lay(row, JSON.parse(row.grantees), inChatHomes(access.standsAt(row)), names, unsure);
         }
       }
       return { names: [...names], unsure: [...unsure].filter((name) => !names.has(name)) };
+    },
+
+    /**
+     * `held` for each of `members`, the people of a group chat, in one pass over the rows shared with anybody. An owner is
+     * given what the others are given outside a chat's home as well: they open those notes anyway, and the chat opens
+     * only what every person holds (`session.js` `roomReading`). `null` as `held`.
+     */
+    heldByRoom(members) {
+      if (!decides()) return null;
+      const people = members.map((member) => ({ owner: member.role === "owner", give: giver(member), names: new Set(), unsure: new Set() }));
+      // Where a row stands is a lookup of its own, so only the rows that give one of these people something are asked.
+      const theirs = [];
+      for (const row of all(sql.exec("SELECT token, kind, path, grantees FROM ws_access INDEXED BY ws_access_granted WHERE grantees <> '[]'"))) {
+        const grantees = JSON.parse(row.grantees);
+        const any = new Set();
+        for (const person of people) person.give.lay(row, grantees, false, any, any);
+        if (any.size > 0) theirs.push({ row, grantees });
+      }
+      const at = theirs.length > PATHS_AT_ONCE ? access.liveOf() : (row) => access.standsAt(row);
+      for (const { row, grantees } of theirs) {
+        const sealed = inChatHomes(at(row));
+        for (const person of people) person.give.lay(row, grantees, sealed, person.names, person.unsure);
+        if (sealed) continue;
+        const others = [`@#${row.token}`, `@#${row.token}!edit`].filter((name) => people.some((person) => !person.owner && (person.names.has(name) || person.unsure.has(name))));
+        for (const person of people) if (person.owner) for (const name of others) person.names.add(name);
+      }
+      return people.map(({ names, unsure }) => ({ names: [...names], unsure: [...unsure].filter((name) => !names.has(name)) }));
     },
 
     /** `tokens`, kept to the rows that apply to `member`. */

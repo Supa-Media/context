@@ -35,7 +35,7 @@
 import { bindingAnswerOf } from "../controlPlane/session.js";
 import { BindingSealRefused, openBinding, sealBinding } from "../workspaceStore/bindingSeal.js";
 import { workspaceClient } from "../workspaceStore/api.js";
-import { takeHeldNames } from "./heldNames.js";
+import { roomAsked, takeHeldNames, takeRoom } from "./heldNames.js";
 import { audienceOf } from "./objectLookup.js";
 import { takeOpened } from "./openedHere.js";
 import { holdReadAhead, readPathOf } from "./readAhead.js";
@@ -165,7 +165,9 @@ export async function openedFromObject(session, env, controlPlane, { now = Date.
   // A member's fetch, read beside this open where no open came beside the session (`readAhead.js`).
   const readPath = setupRead || audience !== "member" ? null : readPathOf(session);
   const readBeside = opened === null && readPath !== null;
-  const asked = setupRead ? { setupRead: true } : audience === "member" ? (readBeside ? { readPath } : {}) : { audience, ...(audience === "chat" ? { chatNames: session.chatNames } : {}) };
+  // A group chat reads by what each of its people holds here now, so the open asks about all of them.
+  const room = setupRead || audience !== "member" ? null : roomAsked(session);
+  const asked = setupRead ? { setupRead: true } : audience === "member" ? { ...(readBeside ? { readPath } : {}), ...(room === null ? {} : { room }) } : { audience, ...(audience === "chat" ? { chatNames: session.chatNames } : {}) };
   try {
     // One object call, which waits for an open mark and says `behind` while one is still out; the control plane's
     // own behind question beside it only where switched back on.
@@ -194,7 +196,10 @@ export async function openedFromObject(session, env, controlPlane, { now = Date.
   }
   if (!held.rules || typeof held.rules !== "object") return fail("no_rules");
   if (behind !== false || held.behind === true) return fail("behind");
-  if (audience === "member") takeHeldNames(session, held.names, held.namesWhole === true, Array.isArray(held.namesUnsure) ? held.namesUnsure : []);
+  if (room !== null) {
+    // An object that runs older code (a Mac's) answers no room, and the session keeps what it brought.
+    if (held.room !== undefined && !takeRoom(session, held.room)) return fail("room_changed");
+  } else if (audience === "member") takeHeldNames(session, held.names, held.namesWhole === true, Array.isArray(held.namesUnsure) ? held.namesUnsure : []);
   const secret = secretOf(env);
   const keep = keeper(object, session.workspaceId, secret, held.epoch, held.encryption, now);
   const kept = held.binding;

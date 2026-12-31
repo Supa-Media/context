@@ -143,6 +143,8 @@ export function workspaceStub(env, workspaceId) {
  * - `open(userId)` → `{home, backfilledAt, encryption, accessHome, member, rules, binding: {sealed, at}|null, epoch}`:
  *   what a request's store is built from, in one call; `open(userId, {setupRead: true})`, Tex's setup read: the member
  *   rules narrowed to the setup's folders (`setupRules.js`) and the binding, `setupRead: true` when it could answer;
+ *   `open(userId, {room: [userIds]})`, a group chat's: also `room`, who each of its people is here and what the rows
+ *   give them (`bindingRows.js` `roomAnswer`);
  *   `binding.put({sealed, at, epoch})` → `{kept, epoch}`,
  *   `binding.clear()` → `{epoch}` (`workspaceStore/bindingRows.js`)
  */
@@ -424,7 +426,7 @@ export function workspaceClient(env, workspaceId, slug = null) {
     setEncryption: async (state) => await ask("ws.encryption", { state }),
     markBackfilled: async (at) => await ask("ws.backfilled", { at }),
     // `readPath`: a member's fetch read beside the open (`readBeside.js` `readAhead`, `store/readAhead.js`).
-    open: async (userId, { setupRead = false, audience = null, chatNames = null, readPath = null } = {}) =>
+    open: async (userId, { setupRead = false, audience = null, chatNames = null, readPath = null, room = null } = {}) =>
       await ask(
         "ws.open",
         setupRead === true
@@ -433,9 +435,7 @@ export function workspaceClient(env, workspaceId, slug = null) {
             ? { userId, audience }
             : audience === "chat" && Array.isArray(chatNames)
               ? { userId, audience, chatNames }
-              : typeof readPath === "string"
-                ? { userId, read: { path: readPath } }
-                : { userId },
+              : { userId, ...(typeof readPath === "string" ? { read: { path: readPath } } : {}), ...(Array.isArray(room) ? { room } : {}) },
       ),
     // The object's own word index (`searchIndex.js`): a search's queries, and a catch-up pass behind a response.
     search: async (asks) => await ask("ws.search", { asks }),

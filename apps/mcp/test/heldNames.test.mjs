@@ -8,7 +8,8 @@
 //
 // Sabotage, each confirmed to fail here: a group matched by name; `sealed` or `accounts` ignored in `held`; every address counted as the member's; `held` without `decides`; a
 // token pattern without `_`; `readsAsPerson` without its room, chat, seat run or client check; `takeHeldNames` not
-// called by `openedFromObject`; `asPerson` dropped by `judgedReader`.
+// called by `openedFromObject`; a room given its asker's names alone, or its people's union; an owner in it given none of
+// the others'; a room's brought row names kept; its members or its asker's role not checked; `asPerson` dropped by `judgedReader`.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
@@ -25,6 +26,9 @@ import { serveWrites } from "../src/workspaceStore/serveWrites.js";
 import { TREE_READER_HEADER, treeSockets } from "../src/workspaceStore/treeSockets.js";
 import { openedFromObject } from "../src/store/objectBinding.js";
 import { readsAsPerson } from "../src/store/heldNames.js";
+import { attachContextOpener, onceEach, prefetchNamedContexts } from "../src/http/contextOpener.js";
+import { workspaceClient } from "../src/workspaceStore/api.js";
+import { sessionFromPayload } from "../src/session.js";
 import { canSee, READS_AS_CHAT, READS_AS_GUEST } from "../src/privacy/engine.js";
 import { parsedRules } from "../src/workspaceStore/parsedRules.js";
 import { durableSqlite } from "./durableSqlite.mjs";
@@ -191,6 +195,8 @@ test("a chat's home is judged where the row stands now, not where it was when it
   assert.equal(store.members.rowGrants.held(store.members.member("ben"))?.names.length, 1);
   store.rows.put([{ id: "row-plan", noteId: PLAN, path: "tex/groups/blue/plan.md", kind: "file", at: 9 }]);
   assert.deepEqual(store.members.rowGrants.held(store.members.member("ben"))?.names, []);
+  const room = store.members.rowGrants.heldByRoom([store.members.member("ada"), store.members.member("ben")]);
+  assert.deepEqual(room.map(({ names }) => names), [[`@#${PLAN}`], []]);
 });
 
 test("one person given twice, by account and by address, keeps the more", async () => {
@@ -261,4 +267,100 @@ test("a live tree that reads as the person shows what they were given since it o
   await send("notes/plan.md", "file", []);
   await tree.flush();
   assert.deepEqual(person(), []);
+});
+
+/** A group chat's session, its people as `[userId, role, names brought]`, as the control plane sends it. */
+function chat(people, actorUserId = people[0][0], { from = "ws_one" } = {}) {
+  const workspace = { workspaceId: "ws_one", slug: "one", role: "member", kind: "shared", grantedNames: [], people: people.map(([userId, role, grantedNames = []]) => ({ userId, role, tier: role === "owner" ? "private" : "team", grantedNames })) };
+  return sessionFromPayload({ grantId: "g-chat", clientId: "context_texts_group", actorUserId, scopes: ["context:read", "context:write"], defaultWorkspaceId: from, workspaces: [workspace, ...(from === "ws_one" ? [] : [{ workspaceId: from, slug: "two", role: "member", kind: "shared", grantedNames: [] }])] }, null, "made-up-token-0123456789");
+}
+const user = (id, role = "view") => ({ kind: "user", id, role });
+
+test("a group chat opens a note once every person in it is named, and no longer once one is taken off", async () => {
+  const { store, send } = object();
+  const told = ["ada", "ben"].map((handle) => ({ handle, grantee: { kind: "user", id: handle } }));
+  const people = [["ada", "member"], ["ben", "editor"]];
+  await send("notes/plan.md", "file", [{ userId: "ada", role: "edit" }], told);
+  const one = chat(people);
+  assert.deepEqual(await opens(store, one, "notes/plan.md", PLAN), { view: false, edit: false });
+  assert.deepEqual([...one.room.asker.grantedGroups], [`@#${PLAN}`, `@#${PLAN}!edit`], "the asker alone could open it");
+  await send("notes/plan.md", "file", [{ userId: "ada", role: "edit" }, { userId: "ben", role: "view" }], told);
+  assert.deepEqual(await opens(store, chat(people), "notes/plan.md", PLAN), { view: true, edit: false });
+  await send("notes/plan.md", "file", [{ userId: "ada", role: "edit" }, { userId: "olu", role: "edit" }], [...told, { handle: "olu", grantee: { kind: "user", id: "olu" } }]);
+  assert.deepEqual(await opens(store, chat([["ada", "member"], ["olu", "owner"]]), "notes/plan.md", PLAN), { view: true, edit: true });
+  // Names the control plane copied before somebody was taken off open nothing; a name the rows can't know stays.
+  await send("notes/plan.md", "file", [{ userId: "ada", role: "edit" }]);
+  const stale = chat(people.map(([id, role]) => [id, role, [`#${PLAN}`, "crew"]]));
+  assert.equal(canSee("notes/plan.md", "team", [], new Map([["notes/plan.md", `@#${PLAN}`]]), stale.grantedGroups), true, "as it was brought");
+  assert.deepEqual(await opens(store, stale, "notes/plan.md", PLAN), { view: false, edit: false });
+  assert.deepEqual([...stale.grantedGroups], ["@crew"]);
+});
+
+test("an owner in a chat holds what the others are given, but never in a chat's home", async () => {
+  const people = [["olu", "owner"], ["ada", "member"]];
+  assert.deepEqual(await opens(object({ plan: [user("ada", "edit")] }).store, chat(people), "notes/plan.md", PLAN), { view: true, edit: true });
+  const at = "tex/groups/blue/plan.md";
+  for (const asker of ["olu", "ada"]) assert.equal((await opens(object({ plan: [user("ada")], at }).store, chat(people, asker), at, PLAN)).view, false, asker);
+  assert.equal((await opens(object({ plan: [user("ada"), user("olu")], at }).store, chat(people), at, PLAN)).view, true);
+  // Two owners read everything but a sealed note only one of them was named on.
+  const { store } = object({ plan: [user("olu")], at });
+  store.members.put("members", [{ userId: "ada", personalWorkspaceId: "pAda", role: "owner", groups: [], at: 2 }]);
+  assert.equal((await opens(store, chat([["olu", "owner"], ["ada", "owner"]]), at, PLAN)).view, false);
+});
+
+test("a chat opens nothing where one of its people left, or lost the place it was given", async () => {
+  const plan = [user("ada"), user("ben")];
+  const people = [["ben", "editor"], ["ada", "member"]];
+  const change = async (row, room = people) => {
+    const { store } = object({ plan });
+    if (row === "ada") store.members.remove("members", ["ada"], 9);
+    else if (row) store.members.put("members", [{ personalWorkspaceId: "p", groups: [], at: 9, ...row }]);
+    return await opens(store, chat(room), "notes/plan.md", PLAN);
+  };
+  assert.equal((await change(null)).view, true);
+  assert.equal(await change("ada"), null);
+  assert.equal(await change({ userId: "ben", role: "member" }), null, "the asker may no longer write");
+  assert.equal(await change({ userId: "olu", role: "member" }, [["ben", "editor"], ["olu", "owner"]]), null, "an owner no more");
+});
+
+test("a chat keeps what it brought while the rows can't say, or where the object answers no room", async () => {
+  const brought = () => chat([["ada", "member", [`#${PLAN}`]], ["ben", "editor", [`#${PLAN}`]]]);
+  assert.equal((await opens(object({ equal: false, plan: [user("ada")] }).store, brought(), "notes/plan.md", PLAN)).view, true);
+  const { store } = object({ plan: [user("ada"), user("ben")] });
+  const reading = brought();
+  const client = { open: async (userId) => ({ ...(await serveBindingCall(store, "ws.open", { userId }, "object").json()), encryption: "none" }) };
+  assert.ok((await openedFromObject(reading, { GATEWAY_SECRET: "a-made-up-gateway-secret" }, {}, { client })).rules);
+  assert.deepEqual([...reading.grantedGroups], [`@#${PLAN}`]);
+});
+
+test("a name the rows can't resolve for one of a chat's people stays with them, and with an owner beside them", async () => {
+  const { store } = object({ plan: [{ kind: "group", id: "g1", role: "edit" }] });
+  store.members.put("members", [{ userId: "ben", personalWorkspaceId: "pBen", role: "editor", groups: ["crew"], at: 2 }]);
+  store.grantFacts.put([{ kind: "group", id: "g1", value: "crew" }], 5);
+  const brought = [`#${PLAN}`, `#${PLAN}!edit`];
+  assert.deepEqual(await opens(store, chat([["ben", "editor", brought], ["olu", "owner"]]), "notes/plan.md", PLAN), { view: true, edit: true });
+  assert.deepEqual(await opens(store, chat([["ben", "editor"], ["olu", "owner"]]), "notes/plan.md", PLAN), { view: false, edit: false }, "never given");
+});
+
+test("a chat that names a workspace opened ahead of the call reads by the names that open was told", async () => {
+  const { store } = object({ plan: [user("ada"), user("ben")] });
+  const GONE = "0190aaaa-0000-7000-8000-00000000000c";
+  const from = chat([["ada", "member", [`#${GONE}`]], ["ben", "editor", [`#${GONE}`]]], "ada", { from: "ws_two" });
+  const openOnce = onceEach(async (target) => {
+    await opens(store, target, "notes/plan.md", PLAN);
+    return {};
+  });
+  prefetchNamedContexts(from, ["@one"], openOnce);
+  const own = {};
+  attachContextOpener(own, from, { env: {}, controlPlane: {}, origin: "https://x.test", openOnce, pinnedName: "@pin" });
+  const { session: named } = await own.openContext("@one");
+  assert.deepEqual([[...named.grantedGroups], [...named.room.asker.grantedGroups]], [[`@#${PLAN}`], [`@#${PLAN}`]]);
+});
+
+test("the gateway's own client asks the object about the chat's people", async () => {
+  let asked = null;
+  const stub = { fetch: async (request, init) => { asked = JSON.parse(await new Request(request, init).text()); return Response.json({}); } };
+  const client = workspaceClient({ WORKSPACE_STORE: { idFromName: (name) => name, get: () => stub } }, "ws_one");
+  await client.open("ada", { room: ["ada", "ben"] });
+  assert.deepEqual(asked?.room, ["ada", "ben"]);
 });
