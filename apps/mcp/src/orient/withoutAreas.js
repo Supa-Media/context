@@ -1,5 +1,5 @@
 /**
- * What `orient` says of areas when no Areas app is here (`apps/parts.js`): no area, and everything else a bot is told
+ * What `orient` says of areas when no Areas app is here, or its owner has it off (`apps/parts.js`): no area, and everything else a bot is told
  * as it was, its place in the organization, the other bots and the mail filed for them.
  */
 
@@ -17,7 +17,7 @@ const NO_MAP = "This workspace's map cannot be read just now; try again shortly.
 const botEntries = (store, scope, rules, overrides, more = []) => visibleEntries(store, scope, rules, overrides, [AREAS_ROOT, areaRoutines.botsHome(AREAS_ROOT), ...more]);
 
 export const WITHOUT_AREAS = {
-  areaAnswer: async () => toolError("invalid: this Context has no Areas app, so it has no areas to orient in."),
+  areaAnswer: async () => toolError("invalid: Areas is off here, so there are no areas to orient in. An owner can turn it on under Settings → Apps."),
 
   areaSeatsSection: async () => "",
 
@@ -27,7 +27,7 @@ export const WITHOUT_AREAS = {
     const person = String(holder).trim().startsWith("@");
     const place = person ? "" : await org.guide(store, holder, { entries, since, scope, sees: (path) => isVisibleTextFile(path, scope, rules, overrides) });
     const bots = person ? "" : await otherBotsSection(store, entries, AREAS_ROOT, holder, new Map(), await botsState(store));
-    return toolText([`# ${holder}\n\nThis Context has no Areas app, so nobody holds an area.`, place, bots].filter(Boolean).join("\n\n"));
+    return toolText([`# ${holder}\n\nAreas is off here, so nobody holds an area.`, place, bots].filter(Boolean).join("\n\n"));
   },
 
   async rosterAnswer(store, scope, rules, overrides, org) {

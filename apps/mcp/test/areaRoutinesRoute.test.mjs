@@ -84,3 +84,13 @@ test("peer kudos and critiques reach only a person who may change the workspace 
   assert.deepEqual(editor.feedback, FEEDBACK);
   assert.deepEqual(asks, [{ scorecards: true, feedback: false }, { scorecards: true, feedback: true }], "the object is never asked for it on a reader's behalf");
 });
+
+test("the Apps page is told only how many routines stop with each app", async () => {
+  const asks = [];
+  const s = { objectBots: { state: async (options) => (asks.push(options), { ...STATE, stops: { areas: 3 } }) } };
+  assert.deepEqual(await (await handleAreaRoutines(post({ workspaceId: "ws-a", stops: true }), s, session())).json(), { served: true, stops: { areas: 3 } });
+  assert.deepEqual(asks, [{ stops: true }]);
+  assert.deepEqual(await (await handleAreaRoutines(post({ workspaceId: "ws-a", stops: true }), store(), session())).json(), { served: false }, "an object from before it");
+  assert.equal((await handleAreaRoutines(post({ workspaceId: "ws-b", stops: true }), s, session())).status, 409);
+  assert.equal((await handleAreaRoutines(post({ workspaceId: "ws-a", stops: "yes" }), s, session())).status, 400);
+});

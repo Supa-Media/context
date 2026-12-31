@@ -15,6 +15,8 @@
  * - `run: <routine path>` sends that routine to its bot now, as its clock would (its bot, list and share: Run now never
  *   sends past a cap), for a session that may write here; the answer adds `ran`, the outcome, or null for no routine
  *   this session can read.
+ * - `stops: true` answers only `{served, stops: {<app>: n}}`, how many routines would stop with each app turned off, of
+ *   those this session may read: the Apps page says it before anybody turns one off.
  */
 
 import { json } from "./responses.js";
@@ -32,8 +34,9 @@ async function readBody(request) {
   try {
     const body = JSON.parse(new TextDecoder().decode(bytes));
     if (body === null || typeof body !== "object" || Array.isArray(body)) return null;
-    if (Object.keys(body).some((key) => key !== "workspaceId" && key !== "run")) return null;
+    if (Object.keys(body).some((key) => !["workspaceId", "run", "stops"].includes(key))) return null;
     if (body.run !== undefined && !(typeof body.run === "string" && body.run !== "" && body.run.length <= 512)) return null;
+    if (body.stops !== undefined && body.stops !== true) return null;
     return typeof body.workspaceId === "string" && body.workspaceId !== "" && body.workspaceId.length <= 128 ? body : null;
   } catch {
     return null;
@@ -57,6 +60,11 @@ export async function handleAreaRoutines(request, store, session) {
     if (!(session.scopes ?? []).includes(SCOPE_WRITE)) return json({ error: "forbidden", error_description: "Only an editor or owner can run a routine now." }, 403);
     ran = typeof store?.objectBots?.runNow === "function" ? await store.objectBots.runNow(body.run) : undefined;
     if (ran === undefined) return json({ served: false });
+  }
+  // The Apps page, before an app is turned off: how many routines would stop with each (`routineClock.js` `stops`).
+  if (body.stops === true) {
+    const asked = typeof store?.objectBots?.state === "function" ? await store.objectBots.state({ stops: true }) : null;
+    return json(asked?.stops === undefined ? { served: false } : { served: true, stops: asked.stops });
   }
   const state = typeof store?.objectBots?.state === "function" ? await store.objectBots.state({ scorecards: true, feedback: mayChange }) : null;
   if (state === null) return json({ served: false });

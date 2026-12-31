@@ -40,11 +40,11 @@ export function objectFirstBots(options) {
   if (reader === null || typeof reader.client?.botsState !== "function") return null;
   const { client, judged, log, workspaceId } = reader;
   return {
-    async state({ scorecards = false, feedback = false } = {}) {
+    async state({ scorecards = false, feedback = false, stops = false } = {}) {
       try {
-        const answer = await client.botsState({ ...judged, ...(scorecards === true ? { scorecards: true } : {}), ...(feedback === true ? { feedback: true } : {}) });
+        const answer = await client.botsState({ ...judged, ...(scorecards === true ? { scorecards: true } : {}), ...(feedback === true ? { feedback: true } : {}), ...(stops === true ? { stops: true } : {}) });
         return answer?.served === true
-          ? { week: answer.week, routines: answer.routines ?? [], usage: answer.usage ?? [], checks: answer.checks ?? [], inbox: answer.inbox ?? [], ...(Array.isArray(answer.scorecards) ? { scorecards: answer.scorecards } : {}), ...(Array.isArray(answer.feedback) ? { feedback: answer.feedback } : {}) }
+          ? { week: answer.week, ...(answer.stops && typeof answer.stops === "object" ? { stops: answer.stops } : {}), routines: answer.routines ?? [], usage: answer.usage ?? [], checks: answer.checks ?? [], inbox: answer.inbox ?? [], ...(Array.isArray(answer.scorecards) ? { scorecards: answer.scorecards } : {}), ...(Array.isArray(answer.feedback) ? { feedback: answer.feedback } : {}) }
           : null;
       } catch (error) {
         log("workspace_object_bots_failed", { workspaceId, error: error?.name ?? "Error" });
