@@ -15,8 +15,10 @@
  * dropped forever); capture the offset once on mount instead of after the content measurement and the "tall enough"
  * test fails; drop `noteScroll?.keep(y)` or `onContentSizeChange` in `noteScroller` and the scroller wiring test
  * fails; drop the `onLayout` prop in `noteScroller` and every measured-viewport test fails; drop the input listeners
- * in the settle watcher and the compact-web release test fails; drop the `returned` branch in `usePageScroll` and the
- * returned-page test fails; drop `forgetPageScrolls` and the clear test fails.
+ * in the settle watcher and the compact-web release test fails; drop the keydown listener and the keyboard release
+ * test fails; release the web hold on three quiet frames instead of on reader input and the late re-measure
+ * (360->602) regression test fails; drop the `returned` branch in `usePageScroll` and the returned-page test fails;
+ * drop `forgetPageScrolls` and the clear test fails.
  */
 import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
 
@@ -113,7 +115,8 @@ afterEach(() => {
 
 /**
  * A manual frame clock: the phone restore re-applies the kept offset while the document is still measuring its lines
- * (until three quiet frames), then lets go. Frames are queued here and run only when a test asks.
+ * (stopping its frame watcher after three quiet frames but keeping the hold until reader input or `release()`).
+ * Frames are queued here and run only when a test asks.
  */
 let frames: Map<number, FrameRequestCallback>;
 let nextFrameId: number;
@@ -276,7 +279,7 @@ test("the bottom safe-area band, including the exact bottom, restores: the gate 
   expect(scrollTo).toHaveBeenCalledTimes(1);
 });
 
-test("a web phone restore holds the kept offset through layout drift until the scroller is there and the height is quiet", () => {
+test("a web phone restore holds the kept offset through layout drift and late re-measures until the reader acts (360->602 regression)", () => {
   roots = [];
   const page = pageReturnFor(WORKSPACE, "private", READER);
   page.keepScroll(KEY, 240, STAMP);
@@ -312,12 +315,28 @@ test("a web phone restore holds the kept offset through layout drift until the s
   expect(scrollTo).toHaveBeenCalledTimes(3);
   expect(node.scrollTop).toBe(240);
 
-  // Height holds still and the scroller is at the kept offset for three frames: the restore is over.
+  // Height holds still and the scroller is at the kept offset for three frames. The frame watcher stops polling,
+  // but the hold is NOT released: CodeMirror can pause for frames and then measure again (the fixture's phone
+  // restore drifted 360->602 exactly like this), so a later anchoring scroll or content-size change still puts the
+  // kept offset back.
   flushFrames(3);
   node.scrollTop = 420;
-  node.scrollHeight = 900;
-  act(() => view.scroll.props.onContentSizeChange(0, 900));
-  expect(scrollTo).toHaveBeenCalledTimes(3);
+  act(() => view.scroll.props.onScroll({ nativeEvent: { contentOffset: { y: 420 } } }));
+  expect(node.scrollTop).toBe(240);
+  expect(page.scroll(KEY, STAMP)).toBe(240);
+
+  node.scrollTop = 420;
+  node.scrollHeight = 1000;
+  act(() => view.scroll.props.onContentSizeChange(0, 1000));
+  expect(node.scrollTop).toBe(240);
+  const afterLate = scrollTo.mock.calls.length;
+
+  // A reader gesture or an explicit release ends the hold: later layout no longer pulls the reader back.
+  act(() => seen!.noteScroll!.release!());
+  node.scrollTop = 420;
+  act(() => view.scroll.props.onContentSizeChange(0, 1200));
+  expect(scrollTo).toHaveBeenCalledTimes(afterLate);
+  expect(node.scrollTop).toBe(420);
 });
 
 test("on compact web a genuine wheel or touch gesture releases the restore hold so the reader's scroll is kept", () => {
@@ -357,6 +376,45 @@ test("on compact web a genuine wheel or touch gesture releases the restore hold 
   act(() => {
     for (const hear of [...(ears.wheel ?? [])]) hear();
   });
+  expect(ears.wheel?.length).toBe(0);
+  act(() => view.scroll.props.onScroll({ nativeEvent: { contentOffset: { y: 420 } } }));
+  expect(page.scroll(KEY, STAMP)).toBe(420);
+});
+
+test("on compact web a key press releases the restore hold so a keyboard scroll is kept", () => {
+  roots = [];
+  const page = pageReturnFor(WORKSPACE, "private", READER);
+  page.keepScroll(KEY, 240, STAMP);
+  const ears: Record<string, (() => void)[]> = {};
+  const node = {
+    scrollTop: 0,
+    scrollHeight: 800,
+    addEventListener: (kind: string, hear: () => void) => {
+      (ears[kind] ??= []).push(hear);
+    },
+    removeEventListener: (kind: string, hear: () => void) => {
+      ears[kind] = (ears[kind] ?? []).filter((each) => each !== hear);
+    },
+  };
+  const scrollTo = jest.fn(({ y }: { y: number; animated: boolean }) => {
+    node.scrollTop = Math.min(y, Math.max(0, node.scrollHeight - 300));
+  });
+  const scroller = { current: { scrollTo, getScrollableNode: () => node } as unknown as never };
+  let seen: NoteScrollHook | null = null;
+  const Draw = () => {
+    seen = useNoteScroll(page, noteState(), scroller, true);
+    return null;
+  };
+  mount(createElement(Draw));
+  const view = phoneView(seen!, scrollTo as unknown as jest.Mock, scroller as unknown as { current: { scrollTo: jest.Mock } | null });
+  layoutNote(view, 300);
+  act(() => view.scroll.props.onContentSizeChange(0, 800));
+  expect(scrollTo).toHaveBeenCalledTimes(1);
+  expect(ears.wheel?.length).toBe(1);
+
+  // A key press (arrow, PageDown, Home/End, or typing that moves the caret) has no pointer or wheel event on the
+  // scroller; it still ends the hold, so what the keyboard scrolled to is kept rather than pulled back.
+  act(() => void document.dispatchEvent(new Event("keydown")));
   expect(ears.wheel?.length).toBe(0);
   act(() => view.scroll.props.onScroll({ nativeEvent: { contentOffset: { y: 420 } } }));
   expect(page.scroll(KEY, STAMP)).toBe(420);
