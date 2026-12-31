@@ -88,6 +88,12 @@ bytes are answered from Projects' copy either way, so nobody loses sight of a st
 | The projects table's waiting on and progress, and so whatever reads those two | Yes, as each row is read again |
 | The projects table's next step and its due time (the soonest open step), steps in inboxes, names with no inbox, step requests, a check-in's soonest due step (`lifecycleAsks.js`, `ownSteps.js`) | No: tables of their own, filled from the text at each save |
 
+Those last are being worked out from the rows too, beside the tables that answer (`stepsKept.js`): after each save of a
+sheet, and over every sheet, ten a check-in and then not for six hours, which also shows where who has which inbox moved since the
+save. The log event `lifecycle_steps_check` counts what differs and names columns, never a word of the sheet;
+`lifecycle_steps_looked` sums up a whole look. When a step began waiting comes from when its ask was first owed
+(`obligationLog.js` `openedAt`), which is Context's own record. Nobody is answered from it yet.
+
 So no table can go yet: `ws_project_sheets` still answers for the sheets above, and the `ws_lifecycle_*` ones are untouched.
 A sheet above many projects is read once an answer. A list of 192 projects with 61 three-step sheets reads 5,137 rows from the index and 4,908 from Projects' copy: a row a step
 in place of one a sheet (`projectCosts.workerd.test.mjs`).

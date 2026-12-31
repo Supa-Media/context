@@ -78,7 +78,7 @@ function guarded(event, work) {
 }
 
 /**
- * `{opened, fulfilled, cleared, stale, reassigned, isOpen, summary, prune}` over the object's SQL; one per `sql`.
+ * `{opened, fulfilled, cleared, stale, reassigned, isOpen, openedAt, summary, prune}` over the object's SQL; one per `sql`.
  *
  * @param {any} sql
  * @param {{now?: () => number}} deps
@@ -164,6 +164,12 @@ export function obligationLog(sql, { now = Date.now } = {}) {
       return true;
     },
     /** Whether `id` is open in the log. */
+    /** When the open obligation `id` was first owed, or null when it isn't open. */
+    openedAt(id) {
+      prepare();
+      const held = openRow(id);
+      return held === null ? null : Number(held.opened_at);
+    },
     isOpen(id) {
       prepare();
       return openRow(id) !== null;

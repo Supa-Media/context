@@ -69,6 +69,7 @@ function start(host) {
     pinned: () => env?.CONTEXT_LIFECYCLE_PINNED === "on",
     waitingOn: () => env?.CONTEXT_LIFECYCLE_WAITING_ON === "on",
     holderOf: (about) => (app.projectHandoff === true ? app.projectStalls.heldBy(about) : null),
+    sheets: (noteIds) => host.sheetsWhole("lifecycle", noteIds, true),
     // The project's row reads its open steps (`projectIndex.js`).
     changed: (path) => facts.projectStepsNoted?.(path),
     // A step ask to a seat dark over 2 hours is relayed once to its manager; `LIFECYCLE_DARK_RELAY = "off"` is the rollback switch (SUPA-301).

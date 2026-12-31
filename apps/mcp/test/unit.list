@@ -410,3 +410,4 @@ test/sharingOp.test.mjs
 test/grantNews.test.mjs
 test/heldNames.test.mjs
 test/namedNoteEdits.test.mjs
+test/stepsKept.test.mjs
