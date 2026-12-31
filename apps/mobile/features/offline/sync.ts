@@ -101,6 +101,8 @@ const TRANSIENT_CODES: ReadonlySet<string> = new Set([
   // `toFileError`'s fallback. A dropped socket unwraps to this.
   "UNKNOWN",
   "NOT_AUTHENTICATED",
+  // The person spent the hour's console grant mints (100/hour). Nothing was sent; retry later.
+  "RATE_LIMITED",
   // Somebody else is mid-CAS on privacy.md. Genuinely a "try again".
   "PRIVACY_MANIFEST_BUSY",
 ]);

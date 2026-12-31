@@ -21,6 +21,7 @@ import { addMember, asUser, captureError, createWorkspace, errorCode } from "../
 import { fixture, share, type Fixture } from "./fixtures.helpers";
 import { rowsAuthority } from "./memberEditRows.helpers";
 import { readNoteAs } from "../readNoteAs.helpers";
+import { putOnObject } from "../treeCopyStop.helpers";
 
 // A fixture copies its bucket into the tree and every test writes through the real actions.
 vi.setConfig({ testTimeout: 60_000 });
@@ -166,6 +167,20 @@ describe("a member writes through an edit grant on the governing row", () => {
     await setRow(f, NOTE, { base: "inherit", grant: null });
     const refused = await captureError(async () => writeAsReader(f, NOTE, "# two\n", await etagOf(f, NOTE)));
     expect(errorCode(refused)).toBe("INSUFFICIENT_ROLE");
+  });
+
+  test("a workspace on its object refuses a member's write from the frozen Convex rows, even when they still name an edit grant", async () => {
+    const f = await fixture();
+    await rowsMode(f);
+    // The grant exists only in Convex's frozen rows; once on its object, the workspace's real grant is the object's.
+    await setRow(f, NOTE, { grant: "edit" });
+    const etag = await etagOf(f, NOTE);
+    const before = f.backend.snapshot();
+    await putOnObject(f.t, f.workspaceId);
+
+    const refused = await captureError(async () => writeAsReader(f, NOTE, "# Written from stale rows\n", etag));
+    expect(errorCode(refused)).toBe("INSUFFICIENT_ROLE");
+    expect(f.backend.snapshot()).toEqual(before);
   });
 
   test("a path that walks out of the granted folder is refused, however it is spelled", async () => {
