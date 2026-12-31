@@ -363,8 +363,8 @@ async function grantRole(ctx: QueryCtx, nodeId: Id<"nodes">, userId: Id<"users">
 
 /**
  * `userId`'s AI client connections, active and revoked (a revoked one is kept
- * so a reused refresh token is still named). Tex group chats' grants and the
- * texting clients stay with the control plane. A grant whose access token was
+ * so a reused refresh token is still named). Tex group chats' grants and
+ * Context's background clients are never copied (`record.ts`). A grant whose access token was
  * never minted has `tokenHash: null`; one with no expiry has `expiresAt: 0`.
  */
 export async function connectionsOf(ctx: QueryCtx, userId: Id<"users">, now: number): Promise<Rows> {

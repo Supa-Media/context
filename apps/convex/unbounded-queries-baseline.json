@@ -62,7 +62,6 @@
     "apps/convex/functions/lib/personaSeed.ts": 2,
     "apps/convex/functions/lib/places.ts": 6,
     "apps/convex/functions/lib/routines/app.ts": 4,
-    "apps/convex/functions/lib/routines/runs.ts": 2,
     "apps/convex/functions/lib/routines/sync.ts": 1,
     "apps/convex/functions/lib/rowWatch/mutations.ts": 1,
     "apps/convex/functions/lib/rowWatch/watch.ts": 1,

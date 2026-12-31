@@ -35,21 +35,20 @@ import {
   nextRunFor,
 } from "./model";
 import { fallsBackToOwner, scheduleReconcile } from "./sync";
-import { forgetGrantResolveCache } from "../controlPlane/grantCacheRows";
+import { applyTexJobGrant, endTexJobGrant, ensureTexJobClient, type EndedGrant, type HeldGrant, type MintedToken } from "../texJobs";
 
 const ROUTINE_SCOPES = [SCOPE_READ, SCOPE_WRITE, SCOPE_PRIVATE];
 
-/** A token pair minted by the calling action: hashes only, never the plaintext. */
-export type MintedToken = { hashedAccessToken: string; hashedRefreshToken: string };
-
 /**
- * One claimed run. `token` indexes the calling action's plaintext list. A chat
- * routine's has none and names its chat's key instead: it runs as the chat's
+ * One claimed run. `writer` and `workspaceId` say whose grant it runs on and where, which the calling action mints
+ * (`grantRoutineRun`); runs with the same two share one. A chat
+ * routine's has neither and names its chat's key instead: it runs as the chat's
  * own turn, which mints its own grant (`chats.ts`).
  */
 export type ClaimedRun = {
   runId: string;
-  token?: number;
+  writer?: Id<"users">;
+  workspaceId?: Id<"workspaces">;
   path: string;
   timeZone: string;
   send: "text" | "note" | "both";
@@ -76,7 +75,7 @@ function leaseIsLive(row: Doc<"routines">, now: number): boolean {
 }
 
 /**
- * Claim up to `tokens.length` due rows and mint each writer a grant.
+ * Claim up to `runIds.length` due rows.
  *
  * - A row is due when `nextRunAt <= now` and no live lease holds it.
  * - Its `nextRunAt` moves to the next run after now, so a window missed while
@@ -88,10 +87,10 @@ function leaseIsLive(row: Doc<"routines">, now: number): boolean {
  */
 export async function claimDueRoutinesHandler(
   ctx: MutationCtx,
-  args: { runIds: string[]; tokens: MintedToken[]; scope?: RunScope },
+  args: { runIds: string[]; scope?: RunScope },
 ): Promise<ClaimedRun[]> {
   const now = Date.now();
-  const limit = Math.min(MAX_DUE_RUNS, args.tokens.length, args.runIds.length);
+  const limit = Math.min(MAX_DUE_RUNS, args.runIds.length);
   if (limit === 0) return [];
   // A scoped call (an alarm) looks at its one routine only. A workspace id that is not one of ours is refused, not read as nothing.
   const scoped = args.scope === undefined ? null : scopeOf(ctx, args.scope);
@@ -107,9 +106,8 @@ export async function claimDueRoutinesHandler(
           .take(5);
 
   const runs: ClaimedRun[] = [];
-  /** `${workspaceId}:${userId}` → token index already minted in this call. */
-  const minted = new Map<string, number>();
-  let clientEnsured = false;
+  /** `${workspaceId}:${userId}` of each writer handed a run in this call. */
+  const handed = new Set<string>();
 
   for (const row of candidates) {
     if (runs.length >= limit) break;
@@ -170,17 +168,8 @@ export async function claimDueRoutinesHandler(
     if (!hasOperationScope(scopes)) continue;
 
     const key = `${row.workspaceId}:${row.writerUserId}`;
-    let token = minted.get(key);
-    if (token === undefined) {
-      if (await writerHasRunOut(ctx, row, now)) continue;
-      token = minted.size;
-      if (!clientEnsured) {
-        await ensureRoutinesClient(ctx);
-        clientEnsured = true;
-      }
-      await applyRoutineGrant(ctx, row, scopes, args.tokens[token]!, now);
-      minted.set(key, token);
-    }
+    if (!handed.has(key) && (await writerHasRunOut(ctx, row, now))) continue;
+    handed.add(key);
 
     const zone = effectiveTimeZone(row.timeZone, await accountTimeZone(ctx, row.writerUserId));
     const runId = args.runIds[runs.length]!;
@@ -202,7 +191,8 @@ export async function claimDueRoutinesHandler(
     });
     runs.push({
       runId,
-      token,
+      writer: row.writerUserId,
+      workspaceId: row.workspaceId,
       path: row.path,
       timeZone: zone,
       send: row.send,
@@ -236,75 +226,35 @@ async function writerHasRunOut(ctx: MutationCtx, row: Doc<"routines">, now: numb
 }
 
 /**
- * The writer's routines grant on this workspace, holding this token. Never the
- * texting grant, which is one per person and is replaced by the next text.
+ * The writer's routines grant on this workspace, holding this token, for the runs just claimed; null when they may no
+ * longer write there. Never the texting grant, which is one per person and is replaced by the next text.
  */
-async function applyRoutineGrant(
+export async function grantRoutineRun(
   ctx: MutationCtx,
-  row: Doc<"routines">,
-  scopes: string[],
-  token: MintedToken,
-  now: number,
-): Promise<void> {
-  const grants = await ctx.db
-    .query("oauthGrants")
-    .withIndex("by_workspace_user", (q) => q.eq("workspaceId", row.workspaceId).eq("userId", row.writerUserId))
-    .collect();
-  const reusable = grants.find((grant) => grant.clientId === ROUTINES_CLIENT_ID && grant.status === "active");
-  const fields = {
-    scopes,
-    hashedAccessToken: token.hashedAccessToken,
-    hashedRefreshToken: token.hashedRefreshToken,
-    accessTokenExpiresAt: now + ROUTINE_GRANT_TTL_MS,
-  };
-  if (reusable === undefined) {
-    await ctx.db.insert("oauthGrants", {
-      workspaceId: row.workspaceId,
-      userId: row.writerUserId,
-      clientId: ROUTINES_CLIENT_ID,
-      ...fields,
-      status: "active",
-      createdAt: now,
-    });
-  } else {
-    await forgetGrantResolveCache(ctx, { hashedAccessToken: reusable.hashedAccessToken });
-    await ctx.db.patch(reusable._id, fields);
-  }
-}
-
-async function ensureRoutinesClient(ctx: MutationCtx): Promise<void> {
-  const existing = await ctx.db
-    .query("oauthClients")
-    .withIndex("by_clientId", (q) => q.eq("clientId", ROUTINES_CLIENT_ID))
-    .unique();
-  if (existing !== null) return;
-  await ctx.db.insert("oauthClients", {
-    clientId: ROUTINES_CLIENT_ID,
-    clientName: ROUTINES_CLIENT_NAME,
-    redirectUris: [],
-    hashedClientSecret: null,
-    tokenEndpointAuthMethod: "none",
-    grantTypes: [],
-    responseTypes: [],
-    createdAt: Date.now(),
-  });
+  args: { workspaceId: Id<"workspaces">; userId: Id<"users">; token: MintedToken },
+): Promise<HeldGrant | null> {
+  const role = await writingRole(ctx, args.workspaceId, args.userId);
+  if (role === null) return null;
+  const now = Date.now();
+  await ensureTexJobClient(ctx, ROUTINES_CLIENT_ID, ROUTINES_CLIENT_NAME);
+  return await applyTexJobGrant(ctx, { ...args, clientId: ROUTINES_CLIENT_ID, scopes: clampScopes(ROUTINE_SCOPES, role), expiresAt: now + ROUTINE_GRANT_TTL_MS, now });
 }
 
 /**
  * How a run went: a code from the closed list, and nothing else. Releases the
  * lease, and ends the run's token once none of the writer's runs here is out.
- * An unknown run id or code changes nothing.
+ * An unknown run id or code changes nothing. `ended`: the grants it ended and whose, for the person's object to hear of.
  */
 export async function recordRoutineResultHandler(
   ctx: MutationCtx,
-  args: { runId: string; outcome: string },
-): Promise<"recorded" | "unknown"> {
-  if (!isRoutineOutcome(args.outcome)) return "unknown";
+  args: { runId: string; outcome: string; notStarted?: boolean },
+): Promise<{ status: "recorded" | "unknown"; ended?: { userId: Id<"users">; grants: EndedGrant[] } }> {
+  if (!isRoutineOutcome(args.outcome)) return { status: "unknown" };
   const row = await ctx.db
     .query("routines")
     .withIndex("by_run_id", (q) => q.eq("runId", args.runId))
     .unique();
-  if (row === null) return (await finishChatLook(ctx, args.runId)) ? "recorded" : "unknown";
+  if (row === null) return { status: (await finishChatLook(ctx, args.runId)) ? "recorded" : "unknown" };
   const now = Date.now();
   await ctx.db.patch(row._id, {
     lastOutcome: args.outcome,
@@ -313,19 +263,9 @@ export async function recordRoutineResultHandler(
     updatedAt: now,
   });
 
-  if (!(await writerHasRunOut(ctx, row, now))) {
-    const grants = await ctx.db
-      .query("oauthGrants")
-      .withIndex("by_workspace_user", (q) => q.eq("workspaceId", row.workspaceId).eq("userId", row.writerUserId))
-      .collect();
-    for (const grant of grants) {
-      if (grant.clientId !== ROUTINES_CLIENT_ID || grant.status !== "active") continue;
-      if ((grant.accessTokenExpiresAt ?? 0) > now) {
-        await forgetGrantResolveCache(ctx, { hashedAccessToken: grant.hashedAccessToken });
-        await ctx.db.patch(grant._id, { accessTokenExpiresAt: now });
-      }
-    }
-  }
+  const grants = (await writerHasRunOut(ctx, row, now))
+    ? []
+    : await endTexJobGrant(ctx, { clientId: ROUTINES_CLIENT_ID, userId: row.writerUserId, workspaceId: row.workspaceId, now });
 
   /*
     A one-off that failed is tried again, every few minutes, until
@@ -340,7 +280,12 @@ export async function recordRoutineResultHandler(
     }
   }
 
+  // A repeating one that never started, because its sign-in could not be made, is due again soon: its slot was not used.
+  if (args.notStarted === true && row.cadence.unit !== "once" && row.nextRunAt !== null) {
+    await ctx.db.patch(row._id, { nextRunAt: Math.min(row.nextRunAt, now + ONE_OFF_RETRY_EVERY_MS) });
+  }
+
   // The row no longer describes the file: read the folder again.
   if (RECONCILE_OUTCOMES.has(args.outcome)) await scheduleReconcile(ctx, row.workspaceId, []);
-  return "recorded";
+  return { status: "recorded", ended: { userId: row.writerUserId, grants } };
 }

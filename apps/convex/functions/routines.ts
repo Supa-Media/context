@@ -25,6 +25,7 @@ import {
   takeRoutineWritersHandler,
   type RoutineTaken,
 } from "./lib/routines/sync";
+import { endedGrants } from "./lib/texJobs";
 import { claimDueRoutinesHandler, recordRoutineResultHandler } from "./lib/routines/runs";
 import { homeRoutineFiles as homeRoutineFilesOf } from "./lib/routines/homes";
 
@@ -122,13 +123,13 @@ export const sweepRoutineWorkspaces = internalMutation({
 export const claimDueRoutines = internalMutation({
   args: {
     runIds: v.array(v.string()),
-    tokens: v.array(v.object({ hashedAccessToken: v.string(), hashedRefreshToken: v.string() })),
     scope: v.optional(v.object({ workspaceId: v.string(), path: v.string() })),
   },
   returns: v.array(
     v.object({
       runId: v.string(),
-      token: v.optional(v.number()),
+      writer: v.optional(v.id("users")),
+      workspaceId: v.optional(v.id("workspaces")),
       path: v.string(),
       timeZone: v.string(),
       send: sendValidator,
@@ -144,8 +145,11 @@ export const claimDueRoutines = internalMutation({
 });
 
 export const recordRoutineResult = internalMutation({
-  args: { runId: v.string(), outcome: v.string() },
-  returns: v.union(v.literal("recorded"), v.literal("unknown")),
+  args: { runId: v.string(), outcome: v.string(), notStarted: v.optional(v.boolean()) },
+  returns: v.object({
+    status: v.union(v.literal("recorded"), v.literal("unknown")),
+    ended: v.optional(v.object({ userId: v.id("users"), grants: endedGrants })),
+  }),
   handler: recordRoutineResultHandler,
 });
 
