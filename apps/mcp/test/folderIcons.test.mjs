@@ -18,6 +18,7 @@ import { INBOX_PARTS, TEX_PARTS } from "../../../packages/shared/src/folderJobIn
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { gatewayFolders } from "../../../scripts/gatewayFolders.mjs";
 
 function memory(initial = {}) {
   const objects = new Map(Object.entries(initial));
@@ -209,7 +210,7 @@ test("remapIcons carries several note icons in one write", async () => {
  * that has no drawn part, so a new one cannot ship without its icon.
  */
 test("every folder Context files into under tex/ or inbox/ draws a Context part", () => {
-  const roots = ["apps/mcp/src", "apps/convex/functions", "packages/shared/src", "packages/communications/src", "packages/meetings/src"];
+  const roots = [...gatewayFolders(), "apps/convex/functions", "packages/shared/src", "packages/communications/src", "packages/meetings/src"];
   const repo = fileURLToPath(new URL("../../../", import.meta.url));
   const files = [];
   const walk = (dir) => {

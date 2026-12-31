@@ -38,8 +38,9 @@
 
 import { reviewEvidence } from "../../shared/src/lifecycleGraph.cjs";
 import { parseCsvRecords } from "../../shared/src/sheetCsv.cjs";
+import { LIFECYCLE_FILE } from "../rules/lifecycleSteps.js";
 
-export const LIFECYCLE_FILE = "lifecycle.csv";
+export { LIFECYCLE_FILE };
 /** The notes that speak for their folder (`lists/grammar.js` `FRONT_NOTES`, which the app's List reads too). */
 export const FRONT_NOTES = ["about.md", "overview.md", "index.md", "README.md"];
 /** Characters one sheet keeps; past it the sheet is behind, and the app reads it. */

@@ -139,6 +139,7 @@ const withGuard = (body) =>
   withFixture((root) => {
     cpSync(join(REPO, "apps/mcp/src"), join(root, "apps/mcp/src"), { recursive: true });
     copyFileSync(join(REPO, GATEWAY_GUARD), join(root, GATEWAY_GUARD));
+    write(root, "scripts/gatewayFolders.mjs", readFileSync(join(REPO, "scripts/gatewayFolders.mjs"), "utf8"));
     write(root, "apps/mcp/test/unit.list", "test/reached.test.mjs\ntest/other.test.mjs\ntest/gatewaySourceGuards.test.mjs\n");
     git(root, "add", "-A");
     git(root, "commit", "-q", "-m", "guard");

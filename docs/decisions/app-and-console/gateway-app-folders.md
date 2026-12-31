@@ -51,7 +51,8 @@ to `packages/projects/object/`, and the object reaches them only through the lis
 `apps/bindings/`. They import nothing of the gateway's, as nothing in an app
 package may, and the object hands them all they use ("What an app is handed in
 the object", below). Both SQL guards (`check-do-sqlite-scans.mjs`,
-`check-note-walks.mjs`) read every `packages/*/object/` as they do the gateway.
+`check-note-walks.mjs`), and every other guard over the gateway's source, read each
+`packages/*/object/` too (`scripts/gatewayFolders.mjs`).
 The labels say who owns the files of other apps still in it.
 
 | Owner | Files |

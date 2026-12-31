@@ -28,6 +28,7 @@
  *   node scripts/check-do-sqlite-scans.mjs --write      # shrink the baseline after removing scans
  *   node scripts/check-do-sqlite-scans.mjs --self-test  # prove the red and green paths, replaying #1008's three scans
  */
+import { gatewayFolders } from "./gatewayFolders.mjs";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -45,13 +46,6 @@ const { DatabaseSync } = await import("node:sqlite");
 process.emitWarning = emitWarning;
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
-const SRC_REL = "apps/mcp/src";
-/** Every folder whose code runs SQL in an object: the gateway's, and each app package's `object/`, which the gateway runs there (`apps/mcp/src/apps/objectApps.js`). */
-export function sqlFolders(rootDir) {
-  const packages = join(rootDir, "packages");
-  const apps = existsSync(packages) ? readdirSync(packages).sort().map((name) => `packages/${name}/object`) : [];
-  return [SRC_REL, ...apps].filter((rel) => existsSync(join(rootDir, rel)));
-}
 export const BASELINE_REL = "apps/mcp/do-sqlite-scans-baseline.json";
 const ANNOTATION = /\/\/\s*full-scan-ok\s*:\s*\S+/i;
 
@@ -313,7 +307,7 @@ function sourceFiles(rootDir) {
       }
     }
   };
-  for (const rel of sqlFolders(rootDir)) walkDir(join(rootDir, rel));
+  for (const rel of gatewayFolders(rootDir)) walkDir(join(rootDir, rel));
   return out;
 }
 

@@ -36,7 +36,8 @@
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import { scanRepo, scanSource, sqlFolders } from "./check-do-sqlite-scans.mjs";
+import { scanRepo, scanSource } from "./check-do-sqlite-scans.mjs";
+import { gatewayFolders } from "./gatewayFolders.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const BASELINE = join(ROOT, "apps/mcp/note-walks-baseline.json");
@@ -181,7 +182,7 @@ function files(dir) {
 function survey() {
   const found = {};
   const statements = scanRepo(ROOT).partials.filter(({ steps }) => walksEveryFile(steps));
-  for (const file of sqlFolders(ROOT).flatMap((folder) => files(join(ROOT, folder)))) {
+  for (const file of gatewayFolders(ROOT).flatMap((folder) => files(join(ROOT, folder)))) {
     const path = relative(ROOT, file).split("\\").join("/");
     const src = readFileSync(file, "utf8");
     const sql = statements.filter((each) => each.file === path).map(({ line }) => ({ line, kind: "files" }));
