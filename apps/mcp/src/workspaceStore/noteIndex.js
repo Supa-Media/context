@@ -466,7 +466,7 @@ export function noteIndex({ sql, objects, read, filters = [], values = [], unrea
     return liveRows(all(sql.exec(MATCHED, selector)), true);
   }
 
-  /** Where the notes that may hold this value are, those of `folder` among them, `[{path, noteId}]`, or null when the index can't say for certain. */
+  /** Where the notes that may hold this value are, those of `folder` among them, or every one for null, `[{path, noteId}]`, or null when the index can't say for certain. */
   const valued = (folder, field, value) => (values.length > 0 && settled(0) ? held.find(folder, field, value, apply) : null);
 
   function liveRows(rows, withKeys) {

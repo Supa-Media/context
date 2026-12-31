@@ -4,19 +4,21 @@
  * Parts drawn at the same moment ask at the same moment, so everything asked in one turn goes in one request, the same
  * question once. A question asked later is asked again: an answer is never kept, because who may see what can change.
  */
-import type { NotePage, NoteQueryInput } from "./data";
+import type { NotePage, NoteQueryInput, OfferQueryInput } from "./data";
 import { queryNotes } from "./operations";
 
 /** One question's answer: its page, or the Data API's word for why there is none. `refused` is the reader having no access, `offline` is nobody answering. */
 export type Answer = Readonly<{ page: NotePage } | { error: string }>;
-export type AskMany = (inputs: readonly NoteQueryInput[]) => Promise<readonly Answer[]>;
+/** A question about one folder, or about the notes an app's offered index holds. */
+export type Question = NoteQueryInput | OfferQueryInput;
+export type AskMany = (inputs: readonly Question[]) => Promise<readonly Answer[]>;
 
 /** Questions one request carries, as many as the Data API reads at once. */
 const PER_REQUEST = 8;
 /** "Ask again" is an answer while the workspace catches up. It is taken this many times. */
 const TRIES = 3;
 
-type Waiting = { input: NoteQueryInput; done: ((answer: Answer) => void)[] };
+type Waiting = { input: Question; done: ((answer: Answer) => void)[] };
 
 export function createAsker(askMany: AskMany) {
   let waiting = new Map<string, Waiting>();
@@ -50,7 +52,7 @@ export function createAsker(askMany: AskMany) {
         return;
       }
       if (waiting.size === 0) queueMicrotask(() => void send());
-      waiting.set(key, { input: JSON.parse(key) as NoteQueryInput, done: [done] });
+      waiting.set(key, { input: JSON.parse(key) as Question, done: [done] });
     });
 }
 
@@ -58,13 +60,13 @@ export function createAsker(askMany: AskMany) {
 export const INVALID = "";
 
 /** A question as text, the same for the same question, or null where there is nothing to ask. */
-export function questionKey(input: NoteQueryInput): string | null {
+export function questionKey(input: Question): string | null {
   // A note with no ID asks for nothing. Left out, the filter would match every row instead.
   const none = (value: unknown) => value === undefined || value === null;
   if (Object.values(input.where ?? {}).some((value) => none(value) || (typeof value === "object" && Object.values(value).some(none)))) return null;
   try {
-    const { folder, query } = queryNotes.request(input);
-    return JSON.stringify({ ...query, folder });
+    const { query, ...from } = queryNotes.request(input);
+    return JSON.stringify({ ...query, ...from });
   } catch {
     return INVALID;
   }

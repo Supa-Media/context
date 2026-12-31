@@ -256,10 +256,15 @@ export function useFolderLists(
         ...(signal === undefined ? {} : { signal }),
       }, input);
     };
-    if (!canEdit) return { ...source, resolveOwners, readPicture, keptPicture, loadProjects, queryNotes, isOffline };
+    const queryOffer: NonNullable<FolderListSource["queryOffer"]> = async (input) => {
+      if (isOffline()) throw new Error("offline");
+      return (await folderGateway()).queryNotesThroughGateway({ mcpEndpoint: MCP_ENDPOINT, token: gatewayToken }, input);
+    };
+    if (!canEdit) return { ...source, resolveOwners, readPicture, keptPicture, loadProjects, queryNotes, queryOffer, isOffline };
     return {
       ...source,
       queryNotes,
+      queryOffer,
       isOffline,
       loadProjects,
       resolveOwners,

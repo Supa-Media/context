@@ -121,8 +121,9 @@ export function noteValues(sql, columns) {
   /** Where the notes that may hold this value are now, `[{path, noteId}]`, or null where the folder has to be read. Nobody's access is looked at here. */
   function find(folder, field, value, apply) {
     if (!columns.includes(field) || !filled(apply)) return null;
+    // Asked of the whole workspace, a note kept elsewhere is in no index either, as in every workspace index.
     // A note here whose text is kept elsewhere is in no index, and a read of the folder says so.
-    if (sql.exec(`SELECT 1 FROM ws_rows INDEXED BY ws_rows_elsewhere WHERE ${ELSEWHERE} AND path >= ? AND path < ? LIMIT 1`, folder + "/", folder + "0").toArray().length) return null;
+    if (folder !== null && sql.exec(`SELECT 1 FROM ws_rows INDEXED BY ws_rows_elsewhere WHERE ${ELSEWHERE} AND path >= ? AND path < ? LIMIT 1`, folder + "/", folder + "0").toArray().length) return null;
     const keys = sql.exec(`SELECT key FROM (SELECT key FROM ws_note_values WHERE field = ? AND value = ? LIMIT ${MOST + 1})
       UNION SELECT key FROM (SELECT key FROM ws_note_values WHERE field = '' AND value = '' LIMIT ${MOST + 1})`, field, kept(value)).toArray();
     if (keys.length > MOST) return null;

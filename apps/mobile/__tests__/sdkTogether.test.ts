@@ -22,6 +22,7 @@ import { togetherCases } from "@context/sdk/togetherCases";
 const offered = {
   actions: { "garden.plant": { permission: "notes.write", was: ["garden.sow"] }, "garden.look": { permission: "notes.read" } },
   folders: { beds: { columns: { title: { text: true }, crops: { list: true }, recipe: { text: true, filter: true } } } },
+  indexes: { "garden.pickings": { columns: { title: { text: true }, weight: { text: true }, recipe: { text: true, filter: true } } } },
 } as const;
 const { IfAction, IfFolder, IfRows } = createParts(offered);
 const kitchen = { uses: [{ id: "garden.plant" }, { folder: "beds" }] };
@@ -60,7 +61,7 @@ async function draw(host: TogetherHost | null, page: ReactNode = createElement(R
 
 /** A garden whose answers the test gives by hand, and what was asked. */
 function garden(over: Partial<TogetherHost> = {}) {
-  const asked: { inputs: readonly { folder: string; where?: unknown }[]; answer: (answers: readonly Answer[] | Error) => Promise<void> }[] = [];
+  const asked: { inputs: readonly { folder?: string; offer?: string; where?: unknown }[]; answer: (answers: readonly Answer[] | Error) => Promise<void> }[] = [];
   const listeners = new Set<(paths: readonly string[] | null) => void>();
   const data: TogetherData = {
     ask: (inputs) => new Promise((resolve, reject) => {
@@ -212,6 +213,50 @@ test("a section that breaks goes alone, tells its kind of error and no words, an
   expect(at.textContent).toBe("SoupSouth");
 });
 
+describe("an app's index", () => {
+  const list = createElement(IfRows<"garden.pickings", "title">, {
+    index: "garden.pickings", where: { recipe: "KIT-1" }, select: ["title"], limit: 5, otherwise: "-",
+    children: (found) => found.map(({ properties }) => properties.title).join(),
+  });
+  const picked = (name: string): NoteRow => ({ noteId: name, path: `2026/05/${name}.md`, properties: { title: name } });
+
+  test("asks by its public name, only while the app is on", async () => {
+    const { host, asked, onFault } = garden({ folder: () => null });
+    const { at, show } = await draw(host, list);
+    expect(asked[0]!.inputs).toEqual([{ offer: "garden.pickings", where: { recipe: { eq: "KIT-1" } }, sort: {}, select: ["title"], limit: 5 }]);
+    await asked[0]!.answer([page([picked("leeks")])]);
+    expect(at.textContent).toBe("leeks");
+    await show({ ...host, appOn: (app) => app !== "garden" });
+    expect(at.textContent).toBe("-");
+    expect(asked).toHaveLength(1);
+    expect(onFault).not.toHaveBeenCalled();
+  });
+
+  test("asks again when a row it shows changes or anything may have, and not at every save elsewhere", async () => {
+    const { host, asked, changed } = garden();
+    await draw(host, list);
+    await asked[0]!.answer([page([picked("leeks")])]);
+    await changed(["recipes/soup.md"]);
+    expect(asked).toHaveLength(1);
+    await changed(["2026/05/leeks.md"]);
+    await asked[1]!.answer([{ error: "offline" }]);
+    // Nobody answered, so the row is still shown and still listened for.
+    await changed(["2026/05/leeks.md"]);
+    await asked[2]!.answer([page([])]);
+    await changed(["2026/05/leeks.md"]);
+    expect(asked).toHaveLength(3);
+    await changed(null);
+    expect(asked).toHaveLength(4);
+  });
+
+  test("is one of the things a page is drawn without", async () => {
+    const cases = togetherCases({ uses: [{ index: "garden.pickings" }] }, { "garden.pickings": [picked("leeks")] });
+    const texts = [];
+    for (const { host } of cases) texts.push((await draw(host, list)).at.textContent);
+    expect([cases.map(({ name }) => name), texts]).toEqual([["with nothing it uses", "without garden.pickings", "with all it uses"], ["-", "-", "leeks"]]);
+  });
+});
+
 test("rows stay while nobody answers, and go when the reader is refused", async () => {
   const { host, asked, onFault, changed } = garden({ buttons: {} });
   const { at } = await draw(host);
@@ -346,6 +391,12 @@ export function compileOnly() {
       // @ts-expect-error A column that wasn't asked for.
       children: ([bed]) => bed!.properties.crops,
     }),
+    // @ts-expect-error An index isn't a folder.
+    createElement(IfRows<"garden.pickings", "title">, { folder: "garden.pickings", where: { recipe: "KIT-1" }, select: ["title"], limit: 1, children }),
+    // @ts-expect-error Nor a folder an index.
+    createElement(IfRows<"beds", "title">, { index: "beds", where: { recipe: "KIT-1" }, select: ["title"], limit: 1, children }),
+    // @ts-expect-error Everything the index holds.
+    createElement(IfRows<"garden.pickings", "title">, { index: "garden.pickings", where: { weight: "3" }, select: ["title"], limit: 1, children }),
     // @ts-expect-error The real list, where nobody offers this.
     createElement(RealIfAction, { id: "garden.plant", from: RECIPE }),
     // @ts-expect-error The real list, where nobody offers this.

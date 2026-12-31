@@ -19,7 +19,7 @@
  */
 
 import { syntaxTree } from "@codemirror/language";
-import type { NotePage, NoteQueryInput } from "@context/sdk";
+import type { NotePage, NoteQueryInput, OfferQueryInput } from "@context/sdk";
 import { Facet, type EditorState } from "@codemirror/state";
 import type { SyntaxNode } from "@lezer/common";
 import {
@@ -156,6 +156,8 @@ export interface FolderListSource {
   isOffline?(): boolean;
   /** One permission-filtered SDK page. Never substitute a recursive listing for a failed query. */
   queryNotes?(input: NoteQueryInput, signal?: AbortSignal): Promise<NotePage>;
+  /** The notes an app's offered index holds, wherever they are (`@context/sdk/together`). */
+  queryOffer?(input: OfferQueryInput): Promise<NotePage>;
   /**
    * Names this source's workspace and clearance (`<scope>:<workspaceId>`), so a
    * folder page's reads can be kept for the tab across a reload

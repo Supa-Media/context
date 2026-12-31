@@ -36,6 +36,7 @@ test("an app offers only its own actions and the folders it draws", () => {
   assert.deepEqual(offeredBy([garden()]), {
     actions: { "garden.plant": { permission: "notes.write" } },
     folders: { beds: { columns: { crops: { list: true }, title: { text: true } } } },
+    indexes: {},
   });
   for (const bad of [
     [{ ...PLANT, id: "kitchen.cook" }], [{ ...PLANT, id: "plant" }], [{ ...PLANT, id: "garden." }], [{ ...PLANT, permission: "notes.admin" }],
@@ -103,20 +104,43 @@ test("a column offered as a filter stays one", () => {
   assert.deepEqual(brokenPromises(plain, filtered), []);
 });
 
+const PICKINGS = { id: "pickings", version: 1, scope: "workspace", where: { field: "type", op: "equals", value: "picking" }, fields: ["type", "weight", "recipe"], orderBy: { field: "path", direction: "asc" }, include: [] };
+const PICKED = { index: "pickings", columns: { title: "text", weight: "text", recipe: "text" }, filter: ["recipe"] };
+
+test("an app offers what its own workspace index holds, for good", () => {
+  const indexes = [PICKINGS, { id: "beds", version: 1, fields: ["recipe"] }, { ...PICKINGS, id: "numbered", where: { field: "id", op: "workspaceId" } }];
+  const picking = (over = {}, ...more) => garden({ indexes, offers: [{ ...PICKED, ...over }, ...more] });
+  const list = offeredBy([picking()]);
+  assert.deepEqual(list.indexes, { "garden.pickings": { columns: { recipe: { text: true, filter: true }, title: { text: true }, weight: { text: true } } } });
+  for (const over of [{ index: "beds" }, { index: "numbered" }, { index: "gone" }, { filter: undefined }, { filter: [] }, { filter: ["title"] }, { filter: ["weight", "soil"] },
+    { columns: { recipe: "text", soil: "text" } }, { columns: { recipe: "text", type: "text" } }, { columns: { recipe: "list" } }]) {
+    assert.throws(() => picking(over), TypeError, JSON.stringify(over));
+  }
+  assert.throws(() => offeredBy([picking({}, { id: "garden.pickings", permission: "notes.read" })]), /Two offers have the name garden\.pickings/);
+  assert.match(brokenPromises(list, offeredBy([garden()])).join(), /garden\.pickings index is offered/);
+  assert.match(brokenPromises(list, offeredBy([picking({ columns: { recipe: "text", title: "text" } })])).join(), /column weight .*gone/);
+  // A list from before indexes could be offered.
+  assert.deepEqual(brokenPromises({ actions: {}, folders: {} }, list), []);
+  assert.deepEqual(garden({ uses: [{ index: "kitchen.menus" }] }).uses, [{ index: "kitchen.menus" }]);
+  assert.throws(() => garden({ uses: [{ index: "garden.pickings" }] }), /use/);
+  assert.throws(() => garden({ uses: [{ index: "menus" }] }), TypeError);
+});
+
 test("the guard compares the list with the one on main", () => {
   const before = JSON.stringify(offeredBy([garden()]));
   const git = has => (command, ...rest) => command === "ls-tree" ? (has ? LIST + "\n" : "") : (assert.deepEqual(rest, ["base:" + LIST]), before);
-  assert.throws(() => checkOffers("base", git(true), { actions: {}, folders: {} }), /garden\.plant[^]*beds folder/);
+  assert.throws(() => checkOffers("base", git(true), { actions: {}, folders: {}, indexes: {} }), /garden\.plant[^]*beds folder/);
   checkOffers("base", git(true), JSON.parse(before));
   // The change that adds the list has nothing to compare with.
-  checkOffers("base", git(false), { actions: {}, folders: {} });
+  checkOffers("base", git(false), { actions: {}, folders: {}, indexes: {} });
 });
 
 test("what a screen shows from others is read from its source", () => {
   const read = code => shownIn("a.tsx", code);
   assert.deepEqual(read('import { IfRows, IfAction, IfFolder } from "@context/sdk/together"; const a = <IfRows folder="beds" select={["title"]} limit={3}>{() => <IfAction id={"garden.plant"} from={n} otherwise={<IfFolder folder="recipes">x</IfFolder>} />}</IfRows>;'),
     { shown: ["beds", "garden.plant", "recipes"], unclear: [] });
-  for (const code of ["<IfAction id={name} from={n} />", "<IfAction {...all} />", 'import { IfAction as Button } from "@context/sdk/together";',
+  assert.deepEqual(read('const a = <IfRows index="garden.pickings" limit={3} />;'), { shown: ["garden.pickings"], unclear: [] });
+  for (const code of ["<IfRows index={name} />", "<IfAction id={name} from={n} />", "<IfAction {...all} />", 'import { IfAction as Button } from "@context/sdk/together";',
     "createElement(IfAction, { id })", "const Mine = IfRows;",
     'const a = <T.IfRows folder="beds" />;', 'const a = <P.IfAction id="garden.plant" from={n} />;', 'const a = <IfAction id="garden.plant" {...all} />;', "const P = make.createParts(list);"]) assert.equal(read(code).unclear.length, 1, code);
 });
@@ -133,7 +157,7 @@ test("an app that shows something unlisted, or lists something it doesn't show, 
     writeFileSync(join(root, "tests/together.test.ts"), "togetherCases(app, {})");
     assert.deepEqual(usesProblems(kitchen([{ folder: "beds" }]), root, offered), []);
     assert.match(usesProblems(kitchen([{ folder: "beds" }, { id: "garden.plant" }]), root, offered).join(), /no longer shows garden\.plant/);
-    assert.match(usesProblems(kitchen([{ folder: "beds" }]), root, { actions: {}, folders: {} }).join(), /no app offers/);
+    assert.match(usesProblems(kitchen([{ folder: "beds" }]), root, { actions: {}, folders: {}, indexes: {} }).join(), /no app offers/);
   } finally {
     rmSync(root, { recursive: true });
   }
