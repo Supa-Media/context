@@ -1,0 +1,89 @@
+/**
+ * A workspace on a computer, as the store every other workspace's tools run over (SUPA-544, one storage adapter;
+ * `docs/decisions/gateway-protocol/local-workspace-reach.md`). A tool reads and saves notes here by path, and each
+ * read or save is one or two of the computer's own commands, asked as the person who called.
+ *
+ * - The computer, and the workspace object with it, decide what this person may open or change. So the rules handed to
+ *   the tools hold nothing back a second time: a row that answers is one they may see.
+ * - Context's own keys (`.context/`: activity, reads, the search index) name notes, and are kept nowhere: a write of
+ *   one is dropped and a read finds nothing.
+ * - No collaboration document is started (`conditionalCreate: false`): the computer keeps its own.
+ * - An etag is `<row id>-<version>`, so a save lands on the row that was read or on none.
+ *
+ * `failure` holds what the computer refused, for a caller whose tool answered in the store's own terms, and `landed`
+ * the save that went in, for one whose tool stumbled on something after it: that save is never told as a failure.
+ */
+import { isPlumbing, PRE_PARSED_RULES, PRIVACY_KEY, PrivacyOverrides } from "../privacy/engine.js";
+
+const stored = (etag, text) => ({ etag, text: async () => text, arrayBuffer: async () => new TextEncoder().encode(text).buffer });
+const etagOf = (node) => `${node.id}-${node.version}`;
+
+/** @param {{find: Function, open: Function, ask: Function}} mac the computer's rows, as `tools/localWorkspace.js` asks them */
+export function macStore(mac, { actor }) {
+  const overrides = new PrivacyOverrides();
+  const store = {
+    actor,
+    failure: null,
+    /** @type {{path: string, etag: string}|null} */
+    landed: null,
+    capabilities: { conditionalWrite: true, conditionalCreate: false, conditionalDelete: false },
+    rowAccess: { setTier: async () => ({ ok: false, code: "FORBIDDEN" }) },
+
+    async get(key) {
+      if (key === PRIVACY_KEY) return { ...stored("rows", ""), [PRE_PARSED_RULES]: { rules: [], overrides } };
+      if (isPlumbing(key)) return null;
+      const node = await asked(() => mac.find(key));
+      if (node === null || node.kind !== "note") return null;
+      const { node: read, markdown } = await asked(() => mac.open(node.id));
+      // Moved while it was being read: what is at this path now is another question.
+      if (read.path !== key) return null;
+      overrides.set(key, read.team === true ? "team" : "private");
+      return stored(etagOf(read), markdown);
+    },
+
+    async head(key) {
+      const node = isPlumbing(key) ? null : await asked(() => mac.find(key));
+      return node?.kind === "note" ? { etag: etagOf(node) } : null;
+    },
+
+    /** Saves over the version that was read. Nothing is made here: a tool that makes notes has its own way in. */
+    async put(key, value, { onlyIf } = {}) {
+      if (isPlumbing(key)) return { etag: "not-kept" };
+      const read = /^(.+)-(\d+)$/.exec(onlyIf?.etagMatches ?? "");
+      if (read === null || typeof value !== "string") throw new Error("a note on a computer is saved over the version that was read");
+      const node = await asked(() => mac.find(key));
+      if (node === null || node.id !== read[1]) return null;
+      try {
+        const saved = await mac.ask({ op: "save", id: read[1], expected: Number(read[2]), markdown: value });
+        const etag = etagOf({ id: read[1], version: saved.version });
+        store.landed = { path: key, etag };
+        return { etag };
+      } catch (error) {
+        if (error?.code === "conflict") return null;
+        throw failed(error);
+      }
+    },
+
+    async delete(key) {
+      if (!isPlumbing(key)) throw new Error("nothing is deleted on a computer from here");
+    },
+
+    async list({ prefix = "" } = {}) {
+      if (!isPlumbing(prefix)) throw new Error("a computer's notes are listed by its own commands");
+      return { objects: [], delimitedPrefixes: [], truncated: false };
+    },
+  };
+
+  function failed(error) {
+    store.failure ??= error;
+    return error;
+  }
+  async function asked(run) {
+    try {
+      return await run();
+    } catch (error) {
+      throw failed(error);
+    }
+  }
+  return store;
+}

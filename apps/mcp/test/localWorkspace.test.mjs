@@ -110,17 +110,73 @@ test("what a computer can't do is said, and nothing is asked of it", async () =>
   const w = await world();
   const before = w.mac.asked.length;
   for (const [tool, args] of [
-    ["write", { action: "comment", args: { path: PLAN, add: { text: "hi" } } }],
+    ["write", { action: "comment", path: PLAN, args: { action: "mute", thread: "abcd" } }],
+    ["write", { action: "comment", path: PLAN, args: { action: "add", quote: "spring", text: "hi", mention: ["seyi"] } }],
     ["write", { action: "remember", args: { fact: "x" } }],
     ["write", { action: "save", args: { path: PLAN, content: "x", visibility: "team" } }],
     ["fetch", { id: PLAN, args: { versions: true } }],
   ]) {
     const answer = await w.tool(tool, args);
     assert.equal(answer.error, true);
-    assert.match(answer.text, /@studio is on your computer|argument/, JSON.stringify(args));
+    assert.match(answer.text, /@studio is on your computer|argument|on a computer/, JSON.stringify(args));
   }
   assert.match((await w.save({ path: ".context/x.md", content: "x" })).text, /invalid path/);
   assert.equal(w.mac.asked.length, before);
+});
+
+test("a comment is added, answered, resolved and taken back as anywhere, and its people's edits are kept", async () => {
+  const w = await world();
+  const comment = (args, ...rest) => w.tool("write", { action: "comment", path: PLAN, args }, ...rest);
+  const added = await comment({ action: "add", quote: "spring", text: "Which month?" });
+  assert.equal(added.error, false, added.text);
+  assert.match(added.text, /\(etag @studio[:/]/);
+  assert.match(added.text, /visibility: private/);
+  const thread = /thread ([\w-]+)/.exec(added.text)[1];
+  const read = async () => (await w.fetch(PLAN)).text;
+  assert.match(await read(), /Which month\?/);
+  assert.match(await read(), /@owner/);
+  assert.equal((await comment({ action: "reply", thread, text: "May." })).error, false);
+  // Words a person saves between the read and the comment's own save are kept: it reads again and lands on them.
+  let once = true;
+  w.config.onCommand = ({ op, id }) => {
+    if (op !== "read" || !once) return null;
+    once = false;
+    void w.mac.localNotes("ws_local", { op: "read", id }).then(({ value: { node, markdown } }) => w.mac.localNotes("ws_local", { op: "save", id: node.id, expected: node.version, markdown: `${markdown}\nTyped meanwhile.` }));
+    return null;
+  };
+  assert.equal((await comment({ action: "resolve", thread })).error, false);
+  w.config.onCommand = null;
+  for (const words of ["Typed meanwhile.", "May.", "resolved"]) assert.ok((await read()).includes(words), words);
+  assert.match((await comment({ action: "reply", thread: "none", text: "x" })).text, /no comment thread|there is no/);
+  // Nothing but notes was ever asked of the computer: no activity, reads or index.
+  assert.doesNotMatch(JSON.stringify(w.mac.asked), /\.context/);
+  // Somebody it isn't shared with learns nothing, a reader can't write, and an editor can.
+  assert.match((await comment({ action: "add", quote: "spring", text: "x" }, "editor")).text, /not found/);
+  const { id } = (await (await w.app({ op: "find", path: "projects/plan" })).json()).result;
+  await w.app({ op: "share", id, kind: "folder", base: "team", people: [], expected: 0 });
+  assert.match((await comment({ action: "add", quote: "dollars", text: "x" }, "member")).text, /permission denied/);
+  const theirs = await comment({ action: "add", quote: "dollars", text: "Too few" }, "editor");
+  assert.equal(theirs.error, false, theirs.text);
+  assert.match(theirs.text, /visibility: team/);
+  // A comment that landed is never told as a failure, whatever comes after it: a retry would add it twice.
+  for (const file of ["answers.md", "answers.csv"]) {
+    const path = `form-${file}.md`;
+    const form = ["Pick one.", "```form", "id: pick", `responses: ${file}`, "layout: table", "submit: member", "fields:", "  - { name: what, type: line, max: 90 }", "```"].join("\n");
+    await w.save({ path, content: form });
+    const on = (args) => w.tool("write", { action: "comment", path, args });
+    const landed = await on({ action: "add", quote: "Pick", text: "@member look" });
+    assert.equal(landed.error, false, landed.text);
+    assert.match(landed.text, /Nobody is told/);
+    let saved = false;
+    w.config.onCommand = ({ op }) => ((saved ||= op === "save") && op !== "save" ? "gone" : null);
+    assert.equal((await on({ action: "add", quote: "one", text: "And this" })).error, false);
+    w.config.onCommand = null;
+    await w.connect();
+    assert.equal((await w.fetch(path)).text.match(/And this/g).length, 1);
+  }
+  assert.match((await w.save({ path: PLAN, edits: [{ old: "dollars", new: "euros" }], summary: "x" })).text, /Nothing was written/);
+  w.config.onCommand = ({ op }) => (op === "save" ? "gone" : null);
+  assert.match((await comment({ action: "reply", thread, text: "Lost?" })).text, /may have been saved: read the note again/);
 });
 
 test("other people get the same tools over what is shared, and nothing that says there is more", async () => {

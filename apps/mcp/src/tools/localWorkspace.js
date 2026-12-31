@@ -14,14 +14,18 @@
  */
 import { isNotePath, withoutTextExtension } from "../../../../packages/shared/src/fileKinds.cjs";
 import { DEFAULT_FOLDER, folderRole } from "../../../../packages/shared/src/folderRoles.cjs";
+import { actorFor } from "../context/identity.js";
 import { macWords, onMacWords } from "../http/ownMac.js";
 import { isPlumbing } from "../privacy/engine.js";
 import { renderStructure } from "../orient/render.js";
 import { normalizePath, noteUrl } from "../notes/paths.js";
+import { loadPrivacyState } from "../privacy/state.js";
 import { hasScope, SCOPE_WRITE, writesAnywhere } from "../session.js";
+import { macStore } from "../store/macStore.js";
 import { MAC_ASLEEP } from "../workspaceStore/ownMac.js";
 import { toolArgumentRefusal } from "./advertised.js";
 import { checkEtagPlaces, bareEtag, placeAnswerEtags, placeEtag } from "./etagPlace.js";
+import { toolCommentNote } from "./notes/comment.js";
 import { addsToBody, checkShape, partEdit, withoutBlankPart, writesPart } from "./notes/writePart.js";
 import { capBatch, capWhole } from "./notes/readCapped.js";
 import { cutPart, partArgsRefusal, wantsPart } from "./notes/readPart.js";
@@ -272,10 +276,44 @@ async function createNote(mac, path, content) {
   return written(path, await mac.create(parent, nameOf(path), "note", content));
 }
 
-async function writeNote(mac, raw) {
+const COMMENTED_ON = ["add", "reply", "resolve", "reopen", "delete"];
+
+/**
+ * A comment, by the tool every workspace uses, over the computer's notes (`store/macStore.js`). A comment is part of
+ * its note's text, so it needs nothing the computer doesn't keep. Who follows a note and who was mentioned does.
+ */
+async function commentNote(mac, args, { target }) {
+  notePath(args.path);
+  const { action, mention } = args.comment ?? {};
+  if (!COMMENTED_ON.includes(action)) refuse(`comment.action must be ${COMMENTED_ON.join(", ")} for a note on a computer. Following and muting don't work here yet.`);
+  if (given(mention)) refuse("nobody is told about a comment on a note kept on a computer yet, so mention doesn't work here. Leave it out and tell them yourself.");
+  const store = macStore(mac, { actor: actorFor(target) });
+  const { rules, overrides } = await loadPrivacyState(store);
+  const answer = await toolCommentNote(store, "private", rules, overrides, args).catch((error) => {
+    if (store.landed === null) throw store.failure ?? error;
+    return null;
+  });
+  if (store.landed === null) {
+    if (store.failure !== null) throw store.failure;
+    return answer;
+  }
+  // What the cloud says after a save (publishing, a form's answers file, a folder's statuses) isn't done here, so it isn't said.
+  const { path, etag } = store.landed;
+  const said = answer?.isError === true ? "" : (answer?.content[0].text ?? "");
+  const about = said.split("\n").filter((line) => line.startsWith("comment: "));
+  return toolText([
+    `written: ${path} (etag ${etag})`, `visibility: ${overrides.get(path)}`,
+    ...(about.length > 0 ? about : ["comment: saved; read the note for its thread"]),
+    ...(action === "add" || action === "reply" ? ["Nobody is told about a comment on a note kept on a computer yet, even one it names."] : []),
+  ].join("\n"));
+}
+
+async function writeNote(mac, raw, about) {
+  if (raw.comment !== undefined) return await commentNote(mac, raw, about);
   const args = withoutBlankPart(raw);
   const path = notePath(args.path);
   const part = args.properties !== undefined || writesPart(args);
+  if (args.summary !== undefined) return toolError("summary goes with comment here: a computer keeps no activity line. Nothing was written; leave it out.");
   const shape = part ? checkShape(args) : typeof args.content === "string" ? null : "content must be a string: call it again with the note's Markdown as text.";
   if (shape) return toolError(shape);
   const asked = args.expected_etag === undefined ? null : versionIn(args.expected_etag);
@@ -389,7 +427,7 @@ const TOOLS = {
   read_note: { run: readNote, takes: ["path", "outline", "section", "lines", "full"] },
   read_notes: { run: readNotes, takes: ["paths"] },
   fetch: { run: fetchNote, takes: ["id"] },
-  write_note: { run: writeNote, takes: ["path", "content", "expected_etag", "expected_part_hash", "section", "edits", "insert", "properties", "replace"] },
+  write_note: { run: writeNote, takes: ["path", "content", "expected_etag", "expected_part_hash", "section", "edits", "insert", "properties", "replace", "comment", "summary"] },
   move_note: { run: (mac, args) => moveOne(mac, args, "note"), takes: ["source", "destination", "expected_source_etag", "kind", "dry_run"] },
   move_folder: { run: (mac, args) => moveOne(mac, args, "folder"), takes: ["source", "destination", "kind", "dry_run"] },
   move_notes: { run: (mac, args) => moveSeveral(mac, args, "note"), takes: ["moves", "dry_run"] },
@@ -397,7 +435,7 @@ const TOOLS = {
   archive_note: { run: archiveNote, takes: ["path", "expected_etag"] },
 };
 
-const WORKS = "orient, search, and reading, writing, moving and archiving notes work here. Sharing, comments, mail, forms, versions and other apps don't.";
+const WORKS = "orient, search, and reading, writing, commenting on, moving and archiving notes work here. Sharing, mail, forms, versions and other apps don't.";
 
 const given = (value) => value !== undefined && value !== null && value !== false;
 
@@ -426,7 +464,7 @@ export async function callOnMac(hosted, { name, args: raw, supplied, fetchCap })
   const wrongPlace = await checkEtagPlaces(args, { workspace, store: null });
   if (wrongPlace) return toolError(wrongPlace);
   try {
-    return placeAnswerEtags(await tool.run(rowsOn(hosted.run, target.role), args, { workspace, whose, fetchCap }), workspace);
+    return placeAnswerEtags(await tool.run(rowsOn(hosted.run, target.role), args, { workspace, whose, fetchCap, target }), workspace);
   } catch (error) {
     if (!(error instanceof Refused) && !(error instanceof MacSaidNo)) throw error;
     return toolError(wordsFor(error, workspace, target.role));

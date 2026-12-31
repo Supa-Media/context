@@ -168,6 +168,9 @@ and, in two real browsers, `apps/mcp/test/browser/localCursors.mjs`.
 ## Limits, on purpose
 
 - Search finds words, not meaning, and searching every workspace at once names this one as not searched.
+- Comments from an AI app use the ordinary comment tool over `store/macStore.js`, the computer as the store every other
+  workspace's tools run over; the tools here move onto it one by one. Context's own keys (`.context/`) are dropped there,
+  never kept in the cloud. Nobody is told of a comment yet, so `mention`, follow and mute are refused.
 - A note can't be moved between a Mac and the cloud in one step from an AI app, and a move does not rewrite links.
 - A connection whose *own* workspace is on a Mac is told to connect to a cloud one and name it.
 - A Mac with an older app has no such connection, and reads as one that hasn't connected yet. One that connects but is
