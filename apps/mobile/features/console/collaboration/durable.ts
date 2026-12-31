@@ -9,7 +9,7 @@ import { authorized } from "./mintFor";
 import { maySend } from "../../offline/filed";
 import { captureQueuedRecovery } from "./queuedRecovery";
 import { emptyRecord, isOfAnother, recordAfter, supersededKey, validRecord, type NoteNow } from "./record";
-import { isRetryable, isRevoked, isSyncRefused, isTurnedDown, isUnavailable } from "./refusals";
+import { isRetryable, isRevoked, isSyncRefused, isTurnedDown, isUnavailable, refusalOf } from "./refusals";
 import { goOnFrom, mergeTyping, UnseenWords } from "./unseenWords";
 
 export { textEdits } from "./textEdits";
@@ -65,6 +65,8 @@ export class DurableCollaborationController {
   private leased: string | null = null;
   /** Whether the last answer was sync turning requests away; see `isSyncRefused`. */
   private refused = false;
+  /** The server's sentence for a refusal it will not take (a delegate seat). */
+  private refusal: string | null = null;
   private readonly unseen = new UnseenWords();
   /** Typed before this device's record was read, which then won over what the editor held: put in once ready. */
   private late: { from: string; text: string } | null = null;
@@ -101,6 +103,7 @@ export class DurableCollaborationController {
       revision: this.doc.snapshot(),
       drafting: this.drafting(),
       ...this.unsynced(),
+      ...(this.refusal === null ? {} : { refusal: this.refusal }),
       ...(this.record.recovery === undefined ? {} : { recovery: this.record.recovery }),
       onUpdate: (documentId, update) => this.applyLocalUpdate(documentId, update),
       shared: this.doc,
@@ -480,6 +483,7 @@ export class DurableCollaborationController {
 
   private emit(status: DurableStatus, legacyAdopted?: { path: string; text: string; baseEtag: string }): void {
     const effective = this.persistFailed && status !== "revoked" ? "error" : status;
+    if (effective !== "error") this.refusal = null;
     this.statusState = effective;
     this.options.onState({
       status: effective,
@@ -490,6 +494,7 @@ export class DurableCollaborationController {
       drafting: this.drafting(),
       text: this.shownText(),
       ...this.unsynced(),
+      ...(this.refusal === null ? {} : { refusal: this.refusal }),
       ...(legacyAdopted === undefined ? {} : { legacyAdopted }),
       ...(this.record.recovery === undefined ? {} : { recovery: this.record.recovery }),
     });
@@ -510,6 +515,7 @@ export class DurableCollaborationController {
         // The in-memory queue remains authoritative. The UI stays local/error
         // rather than claiming a restart can recover data that could not fit.
         this.persistFailed = true;
+        this.refusal = null;
         this.emit("error");
         return false;
       }
@@ -601,7 +607,10 @@ export class DurableCollaborationController {
       // A draft kept for an earlier note at this path names that note's
       // document, and the gateway refuses it; see whether the note was replaced.
       if (error instanceof Error && error.message === "409" && (await this.adoptIfReplaced())) return;
-      if (isRevoked(error)) this.emit("revoked");
+      const refusal = refusalOf(error);
+      this.refusal = refusal === null ? null : refusal.sentence;
+      if (refusal !== null) this.emit("error");
+      else if (isRevoked(error)) this.emit("revoked");
       else if (isUnavailable(error)) this.emit("unavailable");
       else if (isRetryable(error) || this.refused) this.emit("offline");
       else this.emit("error");
@@ -748,7 +757,10 @@ export class DurableCollaborationController {
       this.scheduleFlush();
     } catch (error) {
       this.armDraft(true);
-      if (isRevoked(error)) this.emit("revoked");
+      const refusal = refusalOf(error);
+      this.refusal = refusal === null ? null : refusal.sentence;
+      if (refusal !== null) this.emit("error");
+      else if (isRevoked(error)) this.emit("revoked");
       else if (isUnavailable(error)) this.emit("unavailable");
       else this.emit(this.record.pending.length > 0 || isRetryable(error) || this.refused ? "offline" : "error");
     }
@@ -814,7 +826,10 @@ export class DurableCollaborationController {
       this.emit(this.record.pending.length > 0 ? "syncing" : "saved");
       if (this.record.pending.length > 0) this.scheduleFlush();
     } catch (error) {
-      this.emit(isRevoked(error) ? "revoked" : isUnavailable(error) ? "unavailable" : isRetryable(error) || this.refused ? "offline" : "error");
+      const refusal = refusalOf(error);
+      this.refusal = refusal === null ? null : refusal.sentence;
+      if (refusal !== null) this.emit("error");
+      else this.emit(isRevoked(error) ? "revoked" : isUnavailable(error) ? "unavailable" : isRetryable(error) || this.refused ? "offline" : "error");
       if (isRetryable(error)) this.scheduleFlush(1500);
     } finally {
       this.flushing = false;

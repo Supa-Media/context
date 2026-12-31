@@ -159,6 +159,35 @@ describe("one save", () => {
     });
   });
 
+  test("a delegate-seat refusal with no message is still refused in its code, never handed to the control plane", async () => {
+    const refused = () => save(fakeFetch([{ status: 403, body: { error: "forbidden", code: "SEAT_READ_ONLY" } }]));
+    await expect(refused()).rejects.toMatchObject({ data: { code: "SEAT_READ_ONLY", message: expect.stringMatching(/only a person may change their own delegate seat/) } });
+    const { write, convex } = (() => {
+      const calls: unknown[] = [];
+      const action = (async (args: unknown) => {
+        calls.push(args);
+        return WRITTEN;
+      }) as never;
+      const write = gatewayFirstWriter({ action, route: async () => ({ slug: "alice" }), token: async () => "t1", endpoint: "https://gateway.test/mcp", fetchImpl: fakeFetch([{ status: 403, body: { error: "forbidden", code: "SEAT_READ_ONLY" } }]) });
+      return { write, convex: { length: calls.length, calls } };
+    })();
+    await expect(write({ workspaceId: "ws1", path: "areas/people/bob.md", text: "# Plan\n", expectedEtag: "c2.doc.rev1" } as never)).rejects.toMatchObject({ data: { code: "SEAT_READ_ONLY" } });
+    expect(convex.calls).toEqual([]);
+  });
+
+  test("a list cell shows the seat refusal's own sentence", async () => {
+    const message = "refused: delegate on areas/people/bob.md says who @bob's executive assistant and missed-asks bot are, and only @bob may change it. Leave that line as it is, then try again. Nothing was written.";
+    const note = { text: "---\ndelegate: Rex\n---\n# Bob", etag: "c2.doc.rev1", noteId: "row-b" };
+    const error = await writeNoteProperty({
+      read: async () => note,
+      write: (path, text, expectedEtag, onlyCurrent, expectedNoteId) => writeNoteThroughGateway({
+        url: URL_, token, workspaceId: "ws1", path, text, expectedEtag, onlyCurrent, expectedNoteId,
+        fetchImpl: fakeFetch([{ status: 403, body: { error: "forbidden", code: "SEAT_READ_ONLY", message } }]),
+      }),
+    }, "areas/people/bob.md", "delegate", "Quill", { noteId: note.noteId, displayedEtag: note.etag }, { delegate: "Rex" } as never);
+    expect(error).toBe(message);
+  });
+
   test("a value an app's own CSV file can't hold is refused in its words, and is not resent", async () => {
     const message = "nothing was written: row 1, state: \"eaten\" isn't one of sown, grown.";
     const refused = () => save(fakeFetch([{ status: 422, body: { error: "invalid_request", code: "SHEET_VALUE", message } }]));

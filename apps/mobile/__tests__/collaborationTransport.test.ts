@@ -31,6 +31,7 @@ import type { DurableStatus } from "../features/console/collaboration/durable";
 const originalFetch = globalThis.fetch;
 let statuses: DurableStatus[];
 let tokens: string[];
+let lastMessage: string | undefined;
 
 function body(text: string) {
   const shared = createSharedDoc({});
@@ -55,7 +56,7 @@ function answerWith(respond: (token: string) => Response | Promise<Response>) {
 async function mount() {
   const root = createRoot(document.createElement("div"));
   function Probe() {
-    useCollaboration({
+    const state = useCollaboration({
       workspaceId: "workspace",
       endpoint: "https://gateway.example/mcp",
       path: "notes/a.md",
@@ -63,8 +64,9 @@ async function mount() {
       initialText: () => "",
       editable: true,
       onText: () => {},
-      onState: (state) => { statuses.push(state.status); },
+      onState: (next) => { statuses.push(next.status); },
     });
+    if (state?.message !== undefined) lastMessage = state.message;
     return null;
   }
   await act(async () => { root.render(createElement(Probe)); });
@@ -79,6 +81,7 @@ beforeEach(() => {
   jest.useFakeTimers();
   statuses = [];
   tokens = [];
+  lastMessage = undefined;
   let minted = 0;
   mockCache = new ConsoleGrantCache("transport-test");
   mockIssue.mockReset().mockImplementation(async () => {
@@ -118,6 +121,17 @@ test("the gateway's not_found is an unavailable note, not a generic error", asyn
   const root = await mount();
   await settle();
   expect(statuses[statuses.length - 1]).toBe("unavailable");
+  act(() => root.unmount());
+});
+
+test("a delegate-seat refusal is shown in its own words, not as revoked access", async () => {
+  const message = "refused: delegate on notes/a.md says who @bob's executive assistant and missed-asks bot are, and only @bob may change it. Leave that line as it is, then try again. Nothing was written.";
+  answerWith(() => answer(403, { error: "forbidden", code: "SEAT_READ_ONLY", message }));
+  const root = await mount();
+  await settle();
+  expect(statuses).not.toContain("revoked");
+  expect(statuses[statuses.length - 1]).toBe("error");
+  expect(lastMessage).toBe(message);
   act(() => root.unmount());
 });
 

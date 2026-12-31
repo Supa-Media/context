@@ -28,6 +28,7 @@ import { FileOpError, notFound } from "./errors";
 import { requirePath } from "./paths";
 import { loadPrivacyState } from "./privacyState";
 import { assertMemoAllows } from "./memoMail";
+import { assertSeatAllows } from "./personSeat";
 
 /* -------------------------------------------------------------------------- */
 /*                                   writing                                  */
@@ -91,6 +92,7 @@ async function createLinkedFile(
     twin = error;
   });
   await assertMemoAllows(store, { path, stored: null, next: options.text, actorName: options.actorName });
+  assertSeatAllows({ path, stored: null, next: options.text, actorName: options.actorName });
 
   const unsettled = () => new FileOpError("LINKED_RETRY", "That note is not saved yet. It will be sent again.");
   const create = (store as LinkedStore).createLinked;
@@ -100,7 +102,11 @@ async function createLinkedFile(
   if (answer.outcome === "twin" && twin !== null) throw twin;
   if (answer.outcome === "repeat") throw new FileOpError("LINKED_REPEAT", "That note was already made.");
   if (answer.outcome === "taken") throw new FileOpError("CONFLICT", "A file already exists at that path. Reload to see it.", answer.etag);
-  if (answer.outcome === "refused") throw new FileOpError("MAIL_READ_ONLY", answer.message ?? "You can't post here.");
+  if (answer.outcome === "refused") {
+    throw answer.code === "SEAT_READ_ONLY"
+      ? new FileOpError("SEAT_READ_ONLY", answer.message ?? "Only a person may change their own delegate seat. Nothing was written.")
+      : new FileOpError("MAIL_READ_ONLY", answer.message ?? "You can't post here.");
+  }
   if (answer.outcome !== "created" || answer.etag === undefined) throw unsettled();
   return { path, etag: answer.etag, bytes: byteLength(options.text), conflictCheck: "conditional" };
 }
@@ -109,6 +115,7 @@ type LinkedStore = FileStore & {
   createLinked?: (fields: { path: string; identityPath: string; pressedAt: number; text: string; tier: "private" | "team"; at: number; twinned?: boolean }) => Promise<{
     outcome: "created" | "repeat" | "taken" | "twin" | "refused" | "retry";
     etag?: string;
+    code?: string;
     message?: string;
   }>;
 };
@@ -286,6 +293,8 @@ export async function writeFile(
   if (existingText === null || !isEncryptedNote(existingText)) {
     await assertMemoAllows(store, { path, stored: existingText, next: options.text, actorName: options.actorName });
   }
+  // Another person's delegate seat, from any door (`personSeat.ts`): refused, nothing written.
+  assertSeatAllows({ path, stored: existingText, next: options.text, actorName: options.actorName });
 
   let collaborationResult: {
     documentId: string;
@@ -482,6 +491,8 @@ export async function removeNoteEncryption(
     text: string;
     expectedEtag?: string;
     clearance: Clearance;
+    /** The person saving, as a handle, for a delegate seat (`personSeat.ts`); absent or null is nobody's. */
+    actorName?: string | null;
   },
 ): Promise<WriteResult> {
   const path = requirePath(options.path);
@@ -534,6 +545,8 @@ export async function removeNoteEncryption(
       existing.etag,
     );
   }
+  // The plaintext replacing the envelope may not add another person's seat either (`personSeat.ts`).
+  assertSeatAllows({ path, stored: existingText, next: options.text, actorName: options.actorName });
 
   const conditional = store.capabilities?.conditionalWrite === true;
   const put = conditional

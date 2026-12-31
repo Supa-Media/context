@@ -473,7 +473,8 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
       );
     } catch (error) {
       if (error?.code === "WRITE_BUDGET_EXCEEDED") return toolError("write_budget_exceeded: wait a minute and refresh before editing.");
-      if (error?.code === "MAIL_READ_ONLY") return toolError(String(error.message)); // The object's memo check.
+      // The object's memo or delegate-seat check (`workspaceStore/memoCheck.js`, `seatCheck.js`).
+      if (error?.code === "MAIL_READ_ONLY" || error?.code === "SEAT_READ_ONLY") return toolError(String(error.message));
       if (error?.code === "CONFLICT") return toolError(await conflictRefusal(store, path, { mailOwn: options.mailOwn === true }));
       // A supported ordinary note has one write authority: the collaboration
       // engine. Do not fall back to the legacy raw put after a merge failure.
