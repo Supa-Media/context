@@ -16,7 +16,7 @@ export const APPS = bundledApps.map(({ manifest }) => manifest);
 export const listText = (apps = APPS) => JSON.stringify(offeredBy(apps), null, 2) + "\n";
 
 // The parts, and what makes a set of them for another list, which only a test needs.
-const PARTS = { IfAction: "id", IfFolder: "folder", IfRows: "folder" };
+const PARTS = { IfAction: ["id"], IfFolder: ["folder"], IfRows: ["folder", "index"] };
 const named = text => text === "createParts" || Object.hasOwn(PARTS, text);
 
 /** What a file shows from other apps, each as its manifest should say it, and every place that can't be told from reading it. */
@@ -31,7 +31,7 @@ export function shownIn(file, source) {
       if (wanted) {
         // A spread after the name could replace it.
         const spread = node.attributes.properties.some(ts.isJsxSpreadAttribute);
-        const given = node.attributes.properties.find(p => ts.isJsxAttribute(p) && p.name.getText(tree) === wanted)?.initializer;
+        const given = node.attributes.properties.find(p => ts.isJsxAttribute(p) && wanted.includes(p.name.getText(tree)))?.initializer;
         const value = given && ts.isJsxExpression(given) ? given.expression : given;
         if (!spread && value && ts.isStringLiteralLike(value)) shown.add(value.text);
         else unclear.push(at(node));
@@ -61,11 +61,11 @@ export function usesProblems(app, folder, offered = offeredBy(APPS)) {
     for (const name of found.shown) shown.add(name);
     for (const place of found.unclear) problems.push(`${app.id}: ${place} has to name what it shows in plain text`);
   }
-  const listed = (app.uses ?? []).map(use => use.id ?? use.folder);
+  const listed = (app.uses ?? []).map(use => use.id ?? use.index ?? use.folder);
   for (const name of shown) if (!listed.includes(name)) problems.push(`${app.id} shows ${name}: add it to "uses" in its manifest`);
   for (const name of listed) {
     if (!shown.has(name)) problems.push(`${app.id} no longer shows ${name}: take it out of "uses"`);
-    if (!Object.hasOwn(offered.actions, name) && !Object.hasOwn(offered.folders, name)) problems.push(`${app.id} uses ${name}, which no app offers`);
+    if (!["actions", "folders", "indexes"].some(kind => Object.hasOwn(offered[kind], name))) problems.push(`${app.id} uses ${name}, which no app offers`);
   }
   if (listed.length) {
     const tests = join(folder, "tests");

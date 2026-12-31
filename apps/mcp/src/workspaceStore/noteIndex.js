@@ -293,7 +293,18 @@ export function noteIndex({ sql, objects, read, filters = [], values = [], unrea
       id = idOf(json);
     }
     postings?.update(key, json);
-    held.update(key, untold ? UNTOLD : json);
+    // Kept by value even where its facts didn't fit: a note nothing is known of is looked at by every question.
+    if (untold && values.length) {
+      readText = true;
+      let known = UNTOLD;
+      try {
+        const props = propsOf(textOf(key));
+        known = props === null ? null : JSON.stringify({ properties: props.properties });
+      } catch (error) {
+        if (error instanceof ReadLimit) throw error;
+      }
+      held.update(key, known);
+    } else held.update(key, untold ? UNTOLD : json);
     sql.exec(KEEP, key, id, object.etag, ...names.map((name) => columns[name] ?? null));
     if (note === null) unread?.add(key);
     else unread?.drop(key);
@@ -466,7 +477,7 @@ export function noteIndex({ sql, objects, read, filters = [], values = [], unrea
     return liveRows(all(sql.exec(MATCHED, selector)), true);
   }
 
-  /** Where the notes that may hold this value are, those of `folder` among them, `[{path, noteId}]`, or null when the index can't say for certain. */
+  /** Where the notes that may hold this value are, those of `folder` among them, or every one for null, `[{path, noteId}]`, or null when the index can't say for certain. */
   const valued = (folder, field, value) => (values.length > 0 && settled(0) ? held.find(folder, field, value, apply) : null);
 
   function liveRows(rows, withKeys) {

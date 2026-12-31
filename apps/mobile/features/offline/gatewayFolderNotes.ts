@@ -14,7 +14,7 @@
  */
 
 import { readFolderIndex } from "../console/plugins/bundledApps";
-import { queryNotes, type NoteQueryInput } from "@context/sdk/operations";
+import { queryNotes, type NoteQueryInput, type OfferQueryInput } from "@context/sdk/operations";
 import { FRONT_NOTES } from "../../../mcp/src/lists/grammar.js";
 import { readNoteThroughGateway } from "../console/files/gatewayNoteRead";
 import type { IndexedLifecycle, ListNote, ListSource } from "../console/files/listBlock/model";
@@ -302,7 +302,7 @@ export async function peekNoteThroughGateway(options: {
 /** A structured query never falls back to a partial or unfiltered folder listing. */
 export function queryNotesThroughGateway(
   options: Pick<Parameters<typeof postWithGrant>[0], "token" | "fetchImpl" | "timeoutMs" | "signal"> & { mcpEndpoint: string },
-  input: NoteQueryInput,
+  input: NoteQueryInput | OfferQueryInput,
 ) {
   return queryNotes.call(async (path, body) => {
     const stopped = () => options.signal?.aborted === true;

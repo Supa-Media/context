@@ -62,8 +62,18 @@ export function fitsQuery(folder, query) {
   return new TextEncoder().encode(JSON.stringify(body)).length <= 4096;
 }
 
+/** A question about the notes an app's offered index holds, by its public name. The gateway knows what it covers (`apps/mcp/src/live/offerQuery.js`). */
+function offerRequest({ offer, ...options }) {
+  valid(typeof offer === "string" && offer.length <= 128 && isAppId(offer.split(".")[0]) && offer.includes("."), "Expected an offered index");
+  valid(["folder", "cursor", "aggregate", "linksTo", "diagnose"].every(key => options[key] === undefined), "An offered index takes only a filter, a sort, a limit and columns");
+  const body = { offer, query: checkedQuery(options) };
+  valid(fitsQuery(offer, body.query), "Folder query exceeds 4 KiB");
+  return body;
+}
+
 function request(input) {
   valid(object(input), "Expected a folder query");
+  if (Object.hasOwn(input, "offer")) return offerRequest(input);
   const { folder, ...options } = input;
   valid(typeof folder === "string" && folder.trim() === folder && !folder.startsWith("@") && folder.length <= 513, "Expected a folder path");
   const name = folder.replace(/\/$/, "");
@@ -97,6 +107,8 @@ export const queryNotes = Object.freeze({
   request,
   mcp(input) {
     const { folder, query } = request(input);
+    // An assistant asks the app's own tool.
+    valid(folder !== undefined, "Expected a folder path");
     return { name: "fetch", arguments: { id: folder + "/", args: { query } } };
   },
   async call(send, input) {

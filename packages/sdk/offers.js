@@ -32,8 +32,13 @@ function offeredAction(app, item) {
 }
 
 function offeredFolder(app, item) {
-  const folder = record(item, ["folder", "columns", ...(has(item, "filter") ? ["filter"] : [])]);
+  const folder = columnsOf(record(item, ["folder", "columns", ...(has(item, "filter") ? ["filter"] : [])]));
   check(app.ui?.surfaces.some(surface => surface.role === folder.folder), "offered folder");
+  return Object.freeze(folder);
+}
+
+/** The offer with its columns, and the ones that find rows, checked. */
+function columnsOf(folder) {
   const names = folder.columns && typeof folder.columns === "object" ? Reflect.ownKeys(folder.columns) : [];
   const columns = record(folder.columns, names);
   check(names.length > 0 && names.length <= 32 && names.every(property), "offered columns");
@@ -46,16 +51,37 @@ function offeredFolder(app, item) {
     });
     check(folder.filter.length > 0, "offer filter");
   }
-  return Object.freeze(folder);
+  return folder;
 }
 
-const nameOf = item => item.id ?? item.folder;
+/** The public name of an offered index, `meetings.notes`: its own ID, so an index others use keeps it. */
+export const indexName = (app, index) => `${app.id}.${index}`;
+
+// Notes from anywhere in the workspace, found by the app's own index. `title` is every note's: its property, or else its
+// heading. The value the index holds its notes by is the app's business, so it can't be offered.
+function offeredIndex(app, item) {
+  const offer = columnsOf(record(item, ["index", "columns", "filter"]));
+  const index = app.indexes.find(entry => entry.id === offer.index);
+  check(index?.scope === "workspace" && index.where.op !== "workspaceId", "offered index");
+  check(Object.keys(offer.columns).every(name => name !== index.where.field &&
+    (name === "title" || index.fields[0] === "*" || index.fields.includes(name))), "offered columns");
+  check(offer.filter?.every(name => name !== "title"), "offer filter");
+  return Object.freeze(offer);
+}
+
+const kindOf = item => ["folder", "index"].find(kind => has(item, kind)) ?? "id";
+const nameOf = item => item.id ?? item.folder ?? "index " + item.index;
 
 export const offerDeclarations = app => list("offers", app.offers, 64,
-  item => has(item, "folder") ? offeredFolder(app, item) : offeredAction(app, item), nameOf);
+  item => ({ folder: offeredFolder, index: offeredIndex, id: offeredAction })[kindOf(item)](app, item), nameOf);
 
 export const useDeclarations = app => list("uses", app.uses, 64, item => {
-  const use = record(item, [has(item, "folder") ? "folder" : "id"]);
+  const kind = kindOf(item);
+  const use = record(item, [kind]);
+  if (kind === "index") {
+    check(appOf(actionName(use.index)) !== app.id, "use");
+    return Object.freeze(use);
+  }
   if (use.folder === undefined) check(appOf(actionName(use.id)) !== app.id, "use");
   else check(isAppId(use.folder) && !app.ui?.surfaces.some(surface => surface.role === use.folder), "use");
   return Object.freeze(use);
@@ -70,12 +96,21 @@ const sorted = entries => Object.fromEntries([...entries].sort(([a], [b]) => a <
 export function offeredBy(apps) {
   const actions = new Map();
   const folders = new Map();
+  const indexes = new Map();
   const taken = new Set();
-  for (const offer of apps.flatMap(app => app.offers ?? [])) {
+  const columns = offer => ({ columns: sorted(Object.entries(offer.columns).map(([name, type]) =>
+    [name, { [type]: true, ...(offer.filter?.includes(name) ? { filter: true } : {}) }])) });
+  for (const [app, offer] of apps.flatMap(app => (app.offers ?? []).map(offer => [app, offer]))) {
     if (offer.folder !== undefined) {
       if (folders.has(offer.folder)) throw new TypeError("Two apps offer the folder " + offer.folder);
-      folders.set(offer.folder, { columns: sorted(Object.entries(offer.columns).map(([name, type]) =>
-        [name, { [type]: true, ...(offer.filter?.includes(name) ? { filter: true } : {}) }])) });
+      folders.set(offer.folder, columns(offer));
+      continue;
+    }
+    if (offer.index !== undefined) {
+      const name = indexName(app, offer.index);
+      if (taken.has(name)) throw new TypeError("Two offers have the name " + name);
+      taken.add(name);
+      indexes.set(name, columns(offer));
       continue;
     }
     for (const name of [offer.id, ...(offer.was ?? [])]) {
@@ -84,7 +119,7 @@ export function offeredBy(apps) {
     }
     actions.set(offer.id, { permission: offer.permission, ...(offer.was ? { was: [...offer.was].sort() } : {}) });
   }
-  return { actions: sorted(actions), folders: sorted(folders) };
+  return { actions: sorted(actions), folders: sorted(folders), indexes: sorted(indexes) };
 }
 
 /** The name an action has now, given that name or one it used to have. Undefined for one nobody offers. */
@@ -110,10 +145,11 @@ export function brokenPromises(before, after) {
       broken.push(`${now} was for every reader and now needs notes.write, so it would disappear for some. Offer a new action beside it.`);
     }
   }
-  for (const [folder, { columns }] of Object.entries(before.folders)) {
-    const now = Object.hasOwn(after.folders, folder) ? after.folders[folder].columns : null;
+  // A list from before indexes were offered has none.
+  for (const [kind, folder, { columns }] of ["folders", "indexes"].flatMap(kind => Object.entries(before[kind] ?? {}).map(entry => [kind, ...entry]))) {
+    const now = Object.hasOwn(after[kind] ?? {}, folder) ? after[kind][folder].columns : null;
     if (!now) {
-      broken.push(`The ${folder} folder is offered to other apps and is gone.`);
+      broken.push(`The ${folder} ${kind === "folders" ? "folder" : "index"} is offered to other apps and is gone.`);
       continue;
     }
     for (const [name, type] of Object.entries(columns)) {
