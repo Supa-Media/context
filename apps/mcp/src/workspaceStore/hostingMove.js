@@ -1,0 +1,376 @@
+/**
+ * The workspace object's part in moving a workspace between Context Cloud and its owner's Mac
+ * (`docs/decisions/storage-and-credentials/hosting-moves.md`).
+ *
+ * Where the live notes are is one mark here (`ws_meta` `hosting`), which decides whether anything may change them:
+ * - none: they are here, and nothing below is in the way;
+ * - `held`: the Mac has copied them and is comparing. Nothing here changes until it lets go or its lease runs out;
+ * - `switching`: the control plane is being asked. Only its answer ends this, never the clock alone: a lease that ran
+ *   out here while the control plane had said yes would let the backup take edits the Mac never sees;
+ * - `mac`: the notes here are a backup copy. Only the Mac that holds them may bring it up to date, to move back.
+ *
+ * Nothing here deletes a note. One deleted on the Mac goes to this workspace's trash when it moves back.
+ */
+
+import { eligible, readDocument, replaceText } from "@context/collaboration";
+import { etagHex } from "../../../../packages/shared/src/texContract/objectEtag.cjs";
+import { TexObjectRefused } from "../../../../packages/shared/src/texContract/texStoreWire.cjs";
+import { isEncryptedNote } from "../encryption/format.js";
+import { MARKER_KEY } from "../encryption/primitives.js";
+import { canSee, isPlumbing } from "../privacy/engine.js";
+import { isNoteId } from "../store/noteIdKeys.js";
+import { ACCESS_HOMES } from "./access.js";
+import { HOMES } from "./api.js";
+import { parsedRules } from "./parsedRules.js";
+import { recordVersion, serveInObject } from "./collabReplace.js";
+import { serveCreateNote } from "./createNote.js";
+import { all } from "./hostingMark.js";
+import { judgeFor } from "./serve.js";
+import { runWriteOp } from "./serveWrites.js";
+import { treeOps } from "./treeOps.js";
+import { WRITE_OPS } from "./writeOps.js";
+import { WriteBatchStopped, WriteOpRefused } from "./writeRefusal.js";
+
+/** How long a hold keeps writers out between two calls of the Mac that made it. */
+export const HOLD_MS = 90_000;
+/** Longer than any request that could still be carrying the control plane's answer. */
+export const SWITCH_MS = 5 * 60_000;
+export const PAGE = 500;
+/** Text one read answers, before the note that passes it. A note is at most a few MB. */
+const READ_BYTES = 1024 * 1024;
+const MAX_OPS = 200;
+const NOTE_KEY = /^notes\/([A-Za-z0-9-]{1,128})\.md$/;
+/** The names the Mac's engine keeps: no control characters or backslashes, no spaces at either end. */
+const PLAIN_NAME = /^(?!\s)[^\p{Cc}\\]*[^\s\p{Cc}\\]$/u;
+
+const refuse = (code, extra = {}) => ({ ok: false, code, ...extra });
+
+const ownersEye = (store, actor) => judgeFor(store.rows, { scope: "private", groups: [], userId: actor }, store.members);
+
+/** Whether anyone on the team reads a path, named by nobody. Rules nobody holds say no. */
+function teamsEye(store) {
+  const held = store.rows.rules("member");
+  if (held === null) return () => false;
+  const { rules, overrides } = parsedRules(held);
+  return (path) => canSee(path, "team", rules, overrides, new Set());
+}
+
+/** What a move carries: every live folder and note, with its id kept, its text's version, and whether the team reads it. */
+function inventory(store, actor) {
+  const owner = ownersEye(store, actor);
+  const team = teamsEye(store);
+  const items = [];
+  const ids = new Set();
+  const paths = new Set();
+  const odd = { files: [], hidden: 0, names: [], missing: [], twice: [] };
+  let bytes = 0;
+  for (const row of all(store.sql.exec("SELECT id, note_id, path, kind, storage_key FROM ws_rows WHERE gone = 0 ORDER BY path"))) {
+    if (row.path === "" || isPlumbing(row.path)) continue;
+    const { path } = row;
+    if (row.kind === "file" && !owner.sees({ path })) {
+      odd.hidden += 1;
+      continue;
+    }
+    if (row.kind === "file" && !NOTE_KEY.test(row.storage_key ?? "")) {
+      odd.files.push(path);
+      continue;
+    }
+    const id = row.note_id ?? row.id;
+    if (ids.has(id) || paths.has(path)) odd.twice.push(path);
+    ids.add(id);
+    paths.add(path);
+    if (path.split("/").some((name) => !PLAIN_NAME.test(name))) odd.names.push(path);
+    if (row.kind === "folder") {
+      items.push({ id, path, kind: "folder", team: team(`${path}/x.md`) });
+      continue;
+    }
+    const head = store.objects.head(row.storage_key);
+    if (head === null) {
+      odd.missing.push(path);
+      continue;
+    }
+    bytes += head.size;
+    items.push({ id, path, kind: "note", etag: head.etag, size: head.size, team: team(path) });
+  }
+  return { items, odd, bytes };
+}
+
+/**
+ * One line for a set of notes, the same on both sides: ids, places, texts and who may read them. Coming back,
+ * `access` is left out: the rules here were never replaced and are in force again.
+ */
+export function digestOf(items, { access = true } = {}) {
+  const lines = items.map(({ id, path, kind, etag, team }) => [id, path, kind, etag ?? "", !access ? "" : team ? "team" : "private"].join("\n")).sort();
+  return etagHex(new TextEncoder().encode(lines.join("\n\n")));
+}
+
+/** Notes locked with their own key: the marker is searched for first, so only those few are read. */
+function lockedNotes(store) {
+  const mark = new TextEncoder().encode(MARKER_KEY);
+  const decoder = new TextDecoder();
+  return all(store.sql.exec("SELECT key FROM chunks WHERE n = 0 AND key >= 'notes/' AND key < 'notes0' AND instr(substr(data, 1, 4096), ?) > 0", mark))
+    .map((row) => row.key)
+    .filter((key) => isEncryptedNote(decoder.decode(store.objects.get(key)?.body ?? new Uint8Array(0))))
+    .flatMap((key) => {
+      const path = store.rows.byNoteId(NOTE_KEY.exec(key)?.[1])?.path;
+      return typeof path === "string" && !isPlumbing(path) ? [path] : [];
+    });
+}
+
+const counted = (n, one, many) => (n === 1 ? `1 ${one}` : `${n.toLocaleString("en-US")} ${many}`);
+
+/** Why these notes cannot all be carried, in words for the owner, or null. */
+function blockedBy(store, odd) {
+  const locked = lockedNotes(store);
+  if (odd.files.length > 0) {
+    const n = odd.files.length;
+    return `This Mac can't keep pictures, PDFs, sheets or other files yet, and this workspace has ${n.toLocaleString("en-US")}. It can move once ${n === 1 ? "it is" : "they are"} somewhere else.`;
+  }
+  if (locked.length > 0) return `${counted(locked.length, "note is", "notes are")} locked with a key. Unlock ${locked.length === 1 ? "it" : "them"} first.`;
+  if (odd.hidden > 0) return `${counted(odd.hidden, "note here is", "notes here are")} not yours to open, so the workspace can't move whole.`;
+  if (odd.missing.length > 0) return `${counted(odd.missing.length, "note", "notes")} could not be read in Context Cloud, so the workspace can't move whole.`;
+  if (odd.names.length > 0) return `${counted(odd.names.length, "name has", "names have")} characters or spaces this Mac can't keep. Rename ${odd.names.length === 1 ? "it" : "them"} first: ${odd.names[0]}`;
+  if (odd.twice.length > 0) return `Two notes share one place, so a copy could lose one: ${odd.twice[0]}`;
+  return null;
+}
+
+function survey(store, actor) {
+  const { items, odd, bytes } = inventory(store, actor);
+  const people = store.members.list("members", { limit: 200 }).rows.filter((row) => row.userId !== actor).length;
+  const blocked = blockedBy(store, odd);
+  return {
+    ok: true,
+    place: store.hosting.get()?.place ?? "cloud",
+    notes: items.filter((item) => item.kind === "note").length,
+    files: odd.files.length,
+    bytes,
+    people,
+    ...(blocked === null ? {} : { blocked }),
+  };
+}
+
+function list(store, actor, { after = null }) {
+  const { items } = inventory(store, actor);
+  const from = typeof after === "string" ? items.findIndex((item) => item.path > after) : 0;
+  const page = from < 0 ? [] : items.slice(from, from + PAGE);
+  return { ok: true, items: page, total: items.length, ...(from >= 0 && from + PAGE < items.length ? { after: page.at(-1).path } : {}) };
+}
+
+function read(store, actor, { ids }) {
+  if (!Array.isArray(ids) || ids.length === 0 || ids.length > PAGE || !ids.every(isNoteId)) return refuse("BAD_CALL");
+  const owner = ownersEye(store, actor);
+  const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+  const notes = [];
+  let bytes = 0;
+  for (const id of ids) {
+    if (bytes >= READ_BYTES) break;
+    const row = store.rows.byNoteId(id);
+    const found = row === null || !owner.sees(row) || !NOTE_KEY.test(row.storageKey ?? "") ? null : store.objects.get(row.storageKey);
+    if (found === null) {
+      notes.push({ id, gone: true });
+      continue;
+    }
+    bytes += found.size;
+    try {
+      notes.push({ id, etag: found.etag, text: decoder.decode(found.body) });
+    } catch {
+      // Bytes that are not text would come back changed. Named, never bent into shape.
+      notes.push({ id, unreadable: true });
+    }
+  }
+  return { ok: true, notes };
+}
+
+const TOKEN = /^[A-Za-z0-9_-]{16,64}$/;
+
+/** Still for the comparison. The same Mac renews its own hold; anyone else's stands. */
+function hold(store, { token }) {
+  const { hosting } = store;
+  const mark = hosting.get();
+  if (!TOKEN.test(token ?? "")) return refuse("BAD_CALL");
+  if (hosting.closed() && !(mark.place === "held" && mark.token === token)) return refuse(mark.place === "mac" ? "ALREADY_LOCAL" : "BUSY");
+  hosting.set({ place: "held", token, until: hosting.now() + HOLD_MS });
+  return { ok: true };
+}
+
+/** Lets go of a hold, or of a switch the control plane refused. Never of one it made. */
+function release(store, { token, refused = null }) {
+  const { hosting } = store;
+  const mark = hosting.get();
+  if (mark === null || mark.place === "mac") return { ok: true };
+  if (mark.token !== token) return refuse("BUSY");
+  // `now`: the control plane answered no. `later`: it says the notes are still here, long after anyone could have asked.
+  if (mark.place === "switching" && refused !== "now" && !(refused === "later" && mark.until <= hosting.now())) return refuse("SWITCHING");
+  store.hosting.set(null);
+  return { ok: true };
+}
+
+/** The last look before the control plane is asked: held by this Mac still, and both copies the same to the letter. */
+function prepare(store, actor, { token, digest, server }) {
+  const { hosting } = store;
+  const mark = hosting.get();
+  if (mark?.place === "mac" || mark?.place === "switching") return mark.server === server ? { ok: true } : refuse("BUSY");
+  if (mark === null || mark.token !== token || !hosting.closed()) return refuse("HOLD_LOST");
+  const { items, odd } = inventory(store, actor);
+  if (blockedBy(store, odd) !== null) return refuse("CHANGED");
+  if (digestOf(items) !== digest) return refuse("CHANGED");
+  // A kept binding would open the backup for whoever asks next. Cleared first, and none is taken until this is settled.
+  hosting.set({ place: "switching", token, server, until: hosting.now() + SWITCH_MS });
+  store.binding.clear();
+  return { ok: true };
+}
+
+function settle(store, { place, server }) {
+  const mark = store.hosting.get();
+  if (place === "cloud") {
+    if (mark !== null && mark.server !== server) return refuse("ANOTHER_MAC");
+    store.hosting.set(null);
+    store.binding.clear();
+    return { ok: true };
+  }
+  if (mark?.server !== server) return refuse("ANOTHER_MAC");
+  store.hosting.set({ place: "mac", server, until: store.hosting.now() + SWITCH_MS });
+  return { ok: true };
+}
+
+/** One change the Mac made while it held the notes, made here as the owner's own. Refused by a code, never half made. */
+async function applyOne(store, actor, workspaceId, op, writes) {
+  const caller = { workspaceId, scope: "private", userId: actor };
+  const text = (value) => typeof value === "string" && value !== "" && value.length <= 1024;
+  const run = (name, fields) => runWriteOp(store, WRITE_OPS[name], { ...caller, ...fields }).answer;
+  if (op.op === "folder") {
+    if (!text(op.path) || isPlumbing(op.path)) return refuse("BAD_CALL");
+    const made = runWriteOp(store, (ctx, { path }) => {
+      const stood = treeOps(ctx.sql, { mintId: ctx.mintId }).createFolder({ path, now: ctx.now });
+      if (!stood.ok) return { answer: refuse(stood.reason.toUpperCase()), change: null, narrows: false };
+      const folders = stood.folders.map(({ id, noteId, path: at, role, at: clock }) => ({ id, noteId, path: at, role, at: clock }));
+      const change = folders.length === 0 ? null : { op: "tree", record: { moves: [], folders, removed: [], trash: false }, objectAt: Math.max(...folders.map((row) => row.at)) };
+      return { answer: { ok: true }, change, narrows: false };
+    }, { ...caller, path: op.path });
+    return made.answer;
+  }
+  if (!text(op.id)) return refuse("BAD_CALL");
+  if (op.op === "create") {
+    if (!isNoteId(op.id) || !text(op.path) || typeof op.text !== "string" || isPlumbing(op.path)) return refuse("BAD_CALL");
+    if (op.path.split("/").some((name) => !PLAIN_NAME.test(name))) return refuse("BAD_CALL");
+    const key = `notes/${op.id}.md`;
+    if (store.objects.head(key) !== null) return refuse("HELD");
+    const made = await serveCreateNote(store, { workspaceId, path: op.path, noteId: op.id, key, text: op.text, tier: "team", at: store.hosting.now(), contentType: "text/markdown; charset=utf-8" });
+    if (made.served === true) writes.push(key);
+    if (made.adopted !== true) {
+      // Bytes with no row are nobody's note. Taken back, so the next try can make it again.
+      if (made.served === true) store.objects.delete(key);
+      return refuse(typeof made.reason === "string" ? made.reason.toUpperCase() : "REFUSED");
+    }
+    // Closed on the Mac stays closed here: narrowed before anyone can open the workspace, or not kept at all.
+    if (op.team !== true && teamsEye(store)(op.path)) {
+      const closed = run("ws.write.noteVisibility", { path: op.path, visibility: "private", actor: { userId: actor, role: "owner" } });
+      if (closed.ok !== true) {
+        run("ws.write.trash", { path: op.path });
+        return refuse("PRIVATE");
+      }
+    }
+    return { ok: true };
+  }
+  const row = store.rows.byNoteId(op.id) ?? store.rows.liveByNoteId(op.id, "folder")[0] ?? store.rows.get([op.id])[0] ?? null;
+  if (row === null) return refuse("NOT_FOUND");
+  if (op.op === "move") return text(op.path) ? run("ws.write.move", { from: row.path, to: op.path }) : refuse("BAD_CALL");
+  if (op.op === "trash") return run("ws.write.trash", { path: row.path });
+  if (op.op !== "text" || typeof op.text !== "string" || row.kind !== "file" || !NOTE_KEY.test(row.storageKey ?? "")) return refuse("BAD_CALL");
+  return await saveText(store, workspaceId, row, op, writes);
+}
+
+/** New words as a new version of the note here, so its history in the cloud carries on from where it stopped. */
+async function saveText(store, workspaceId, row, { expected, text }, writes) {
+  const { path, noteId, storageKey: key } = row;
+  const stored = store.objects.get(key);
+  if (stored === null) return refuse("NOT_FOUND");
+  if (stored.etag !== expected) return refuse("CHANGED");
+  const before = new TextDecoder().decode(stored.body);
+  const call = { workspaceId, path, key, noteId, record: { at: store.hosting.now() } };
+  if (eligible(path, before)) {
+    const saved = await serveInObject(store, call, async (engine) => {
+      const document = await readDocument(engine, path);
+      return await replaceText(engine, path, { documentId: document.documentId, expectedEtag: document.etag, onlyCurrent: true, text });
+    }, { judged: false });
+    if (saved.served !== true || saved.error) return refuse("HISTORY");
+    writes.push(key);
+    return { ok: true };
+  }
+  const bytes = new TextEncoder().encode(text);
+  const etag = etagHex(bytes);
+  store.objects.putPrepared(key, bytes, etag, { onlyIf: { etagMatches: expected }, httpMetadata: stored.httpMetadata, customMetadata: stored.customMetadata });
+  recordVersion(store, call, { etag, size: bytes.byteLength });
+  writes.push(key);
+  return { ok: true };
+}
+
+async function apply(store, actor, workspaceId, { server, ops }) {
+  const mark = store.hosting.get();
+  if (mark?.place !== "mac" || mark.server !== server) return refuse("ANOTHER_MAC");
+  if (!Array.isArray(ops) || ops.length === 0 || ops.length > MAX_OPS) return refuse("BAD_CALL");
+  const results = [];
+  const writes = [];
+  await store.hosting.during(async () => {
+    for (const op of ops) {
+      let answer;
+      try {
+        answer = await applyOne(store, actor, workspaceId, op ?? {}, writes);
+      } catch (error) {
+        if (error instanceof WriteBatchStopped) answer = error.answer;
+        else if (error instanceof WriteOpRefused || error instanceof TexObjectRefused) answer = refuse("REFUSED");
+        else throw error;
+      }
+      results.push(answer.ok === true ? { ok: true } : { ok: false, code: String(answer.code ?? "REFUSED") });
+    }
+  });
+  await store.mirrorSoon?.();
+  return { ok: true, results };
+}
+
+/** Whether the copy here is what the Mac holds: asked before the control plane is, so the switch is of one whole copy. */
+function matches(store, actor, { server, digest, known }) {
+  const mark = store.hosting.get();
+  if (mark === null) return { ok: true };
+  if (mark.place !== "mac" || mark.server !== server || !Array.isArray(known)) return refuse("ANOTHER_MAC");
+  // What the Mac never held (filed here meanwhile by the control plane) is nobody's loss and is left alone.
+  const ids = new Set(known);
+  const { items } = inventory(store, actor);
+  return digestOf(items.filter((item) => item.kind === "note" && ids.has(item.id)), { access: false }) === digest ? { ok: true } : refuse("CHANGED");
+}
+
+export const MOVE_PATH = "/hosting-move";
+const ROUTE = "x-hosting-move";
+
+/** The gateway's one way in: who is asking travels beside the step, never in it. */
+export function hostingMoveRequest(route, step) {
+  return new Request(`https://workspace-store.internal${MOVE_PATH}`, { method: "POST", headers: { [ROUTE]: JSON.stringify(route) }, body: JSON.stringify(step) });
+}
+
+export async function answerHostingMove(store, request) {
+  const route = JSON.parse(request.headers.get(ROUTE) ?? "null");
+  if (typeof route?.workspace !== "string" || route.workspace !== store.rows.workspaceId() || typeof route.actor !== "string") return Response.json(refuse("FORBIDDEN"));
+  return Response.json(await serveHostingMove(store, route, await request.json()));
+}
+
+/**
+ * One step, for the workspace's owner on their own Mac app: the gateway has checked the client, and this checks the
+ * person against the object's own members.
+ */
+export async function serveHostingMove(store, { workspace, actor }, body) {
+  if (store.rows.home() !== HOMES.OBJECT || store.members.home() !== ACCESS_HOMES.OBJECT || typeof store.rows.backfilledAt() !== "number") return refuse("NOT_READY");
+  if (store.members.member(actor)?.role !== "owner") return refuse("FORBIDDEN");
+  if (store.members.getMeta("identity")?.kind !== "shared") return refuse("FORBIDDEN");
+  switch (body?.action) {
+    case "survey": return survey(store, actor);
+    case "list": return list(store, actor, body);
+    case "read": return read(store, actor, body);
+    case "hold": return hold(store, body);
+    case "release": return release(store, body);
+    case "prepare": return prepare(store, actor, body);
+    case "settle": return settle(store, body);
+    case "apply": return await apply(store, actor, workspace, body);
+    case "matches": return matches(store, actor, body);
+    default: return refuse("BAD_CALL");
+  }
+}

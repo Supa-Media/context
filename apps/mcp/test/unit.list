@@ -980,3 +980,4 @@ test/botHarnessSharedLogins.test.mjs
 test/objectApps.test.mjs
 test/projectObject.test.mjs
 test/objectFactsContract.test.mjs
+test/hostingMove.test.mjs

@@ -37,6 +37,8 @@ import { workspaceMachines } from "./workspaceStore/machines.js";
 import { noteSavers, watchMovedCards } from "./workspaceStore/noteSavers.js";
 import { machineSockets } from "./workspaceStore/machineSockets.js";
 import { DEVICE_PATH, deviceRelay } from "./workspaceStore/deviceRelay.js";
+import { workspaceHosting } from "./workspaceStore/hostingMark.js";
+import { answerHostingMove, MOVE_PATH } from "./workspaceStore/hostingMove.js";
 import { MAC_OBJECT_PATH, macSockets } from "./workspaceStore/macSockets.js";
 import { workspaceMarks } from "./workspaceStore/marks.js";
 import { workspaceOpens } from "./workspaceStore/opens.js";
@@ -226,7 +228,9 @@ export class WorkspaceStore {
     let moves = null;
     // Who saved each note, for the bots one approval covers (`workspaceStore/noteSavers.js`).
     const savers = noteSavers(sql, Date.now, (key) => objects.head(key)?.etag ?? null);
+    const hosting = workspaceHosting(sql);
     const objects = texObjects(sql, {
+      guard: hosting.guard,
       project: (key, saved) => store.facts.bodySaved(key, saved),
       together: allOrNone(this.state.storage),
       beforePut: (key, bytes, old) => moves?.beforePut(key, bytes, old),
@@ -290,6 +294,8 @@ export class WorkspaceStore {
     const log = (event, fields) => console.log(JSON.stringify({ event, ...fields }));
     let decisions;
     const store = {
+      // Whether the notes here are the live ones, or its owner's Mac holds them (`workspaceStore/hostingMove.js`).
+      hosting,
       sdkBudget: workspaceBudget(this.meter, this.env, this.state),
       grepConcurrencyEnabled: this.env?.CONTEXT_GREP_CONCURRENCY !== "off",
       grepBounded: this.env?.CONTEXT_GREP_BOUNDED !== "off",
@@ -750,6 +756,7 @@ export class WorkspaceStore {
     // The red-main mail's object is the same (`redMainIndex.js`).
     if (isTokenIndexCall(opOf(request)) || isRedMainCall(opOf(request))) return await serveWorkspaceStore({ sql: this.sql() }, request);
     const store = this.ready();
+    if (new URL(request.url).pathname === MOVE_PATH) return await answerHostingMove(store, request);
     if (new URL(request.url).pathname === DEVICE_PATH) return await this.devices.fetch(request);
     // A computer bot's status, stop and wake, for the app's route (`botRunner/machineRun.js` `serve`).
     if (opOf(request) === BOT_COMPUTER_OP) {
