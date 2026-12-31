@@ -18,6 +18,7 @@ import { mirrorSheetSection } from "../../offline/mirrorCopy";
 import { OlderEditLost, OlderEditRows } from "./olderEdits/OlderEditRows";
 import type { OlderEditsView } from "./olderEdits/useOlderEditsState";
 import { DownloadsSection, useDownloadRows } from "./Downloads";
+import { HOLDS } from "../../design/components/holds";
 
 /**
  * Sync, on a phone: a pill in the header and a sheet behind it.
@@ -138,12 +139,14 @@ export function SyncSheet({
 
   return (
     <Modal aria-label="Sync" transparent animationType="slide" visible onRequestClose={onDismiss}>
-      <Pressable tabIndex={-1} style={styles.scrim} accessibilityLabel="Close sync details" onPress={onDismiss}>
+      <Pressable tabIndex={-1} accessible={HOLDS} style={styles.scrim} accessibilityLabel="Close sync details" onPress={onDismiss}>
         {/* Swallow presses inside the sheet so only the scrim dismisses it. */}
         <Pressable
           tabIndex={-1}
           style={[styles.sheet, { paddingBottom: insets.bottom + 12 }]}
           onPress={() => {}}
+          accessible={HOLDS}
+          onAccessibilityEscape={onDismiss}
           accessibilityLabel="Sync"
           testID="sync-sheet"
         >
