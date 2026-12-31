@@ -229,14 +229,14 @@ export class WorkspaceStore {
     // Who saved each note, for the bots one approval covers (`workspaceStore/noteSavers.js`).
     const savers = noteSavers(sql, Date.now, (key) => objects.head(key)?.etag ?? null);
     const objects = texObjects(sql, {
-      project: (key, saved) => store.facts.projectBody(key, saved),
+      project: (key, saved) => store.facts.bodySaved(key, saved),
       together: allOrNone(this.state.storage),
       beforePut: (key, bytes, old) => moves?.beforePut(key, bytes, old),
-      // The project index reads a changed or deleted key again, marked in this same write (`workspaceStore/projectIndex.js`).
+      // The note index reads a changed or deleted key again, marked in this same write (`workspaceStore/noteIndex.js`).
       onDelete: (key) => {
         moves?.removed(key);
         mailRows?.removed(key);
-        this.store?.facts?.projectIndexNoted?.(key);
+        this.store?.facts?.noteIndexNoted?.(key);
         this.store?.grepBuild?.saved([key]);
         orgSaved(sql);
         try {
@@ -248,7 +248,7 @@ export class WorkspaceStore {
       onPut: (key, change) => {
         savers.noted(key, change);
         countNoteWrite(this.env, this.state.id?.toString?.(), key, change);
-        if (change?.changed === true) this.store?.facts?.projectIndexNoted?.(key);
+        if (change?.changed === true) this.store?.facts?.noteIndexNoted?.(key);
         if (change?.changed === true) this.store?.grepBuild?.saved([key]);
         // First, so who holds a position is already right for everything told of this save (`workspaceStore/orgTables.js`).
         orgSaved(sql);

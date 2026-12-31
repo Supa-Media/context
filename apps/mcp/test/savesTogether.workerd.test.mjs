@@ -65,7 +65,7 @@ export class Notes {
     const id = "0199a000-0000-7000-8000-000000000001";
     const key = "notes/" + id + ".md";
     workspaceRows(sql).put([{ id: "n1", path: "projects/plan.md", kind: "file", noteId: id, at: 10 }]);
-    const objects = texObjects(sql, { together: allOrNone(this.state.storage), project: (k, saved) => facts.projectBody(k, saved) });
+    const objects = texObjects(sql, { together: allOrNone(this.state.storage), project: (k, saved) => facts.bodySaved(k, saved) });
     const facts = workspaceFacts(sql, objects);
     const initial = "---\\nstatus: ready\\n---\\n" + Array.from({ length: 2000 }, (_, i) => "[[ref" + i + "]]").join(" ");
     const first = await objects.put(key, initial);

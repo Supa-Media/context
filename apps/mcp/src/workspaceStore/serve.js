@@ -243,7 +243,7 @@ function treeListing(store, fields) {
  * be behind the bucket's, and the control plane answers.
  */
 function answerFacts(store, fields) {
-  const admission = appFacts.charge(fields);
+  const admission = fields.ask === "workspaceIndex" ? { op: "indexes", app: fields.app } : appFacts.charge(fields);
   if (admission && store.sdkBudget) {
     return store.sdkBudget.query(admission.op, fields.surface, () => readFacts(store, fields), admission);
   }

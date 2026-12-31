@@ -53,7 +53,7 @@ export function foldedName(name) {
 }
 
 /**
- * The notes the project index looked at while no live row named them (`projectIndex.js` `apply`): their links were not
+ * The notes the note index looked at while no live row named them (`noteIndex.js` `apply`): their links were not
  * read then, and nothing marks them when a row names them later.
  */
 export function unreadNotes(sql) {
@@ -121,7 +121,7 @@ export function moveLinks({ sql, index, unread, read, sweep }) {
     const folders = asked(fields.folders, "folders");
     const shared = asked(fields.shared, "names").map(foldedName);
     if (sources.length + names.length + folders.length + shared.length > MOVE_LINKS_ASK || shared.includes(null)) return null;
-    // Every note's facts are at its text once the project index is: it reads each change (`projectIndex.js` `apply`).
+    // Every note's facts are at its text once the note index is: it reads each change (`noteIndex.js` `apply`).
     if (!index.settled(sweep) || !unread.readLive(index, read)) return null;
     if (!ready) {
       for (const statement of INDEXES) sql.exec(statement);
