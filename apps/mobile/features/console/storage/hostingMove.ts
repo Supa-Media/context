@@ -27,7 +27,7 @@ export type HostingMoveState =
   | { kind: "moving"; to: HostingPlace; step: "copying" | "checking" | "switching"; done: number; total: number }
   | { kind: "done"; to: HostingPlace }
   /** Nothing changed: the workspace is where it was. `items` names what did not copy, when that is why. */
-  | { kind: "failed"; to: HostingPlace; message: string; items?: readonly string[] };
+  | { kind: "failed"; to: HostingPlace; message: string; items?: readonly string[]; /** Nobody has said yet whether it switched, so nobody may say where it is. */ unsure?: true };
 
 export interface HostingMove {
   state: HostingMoveState;

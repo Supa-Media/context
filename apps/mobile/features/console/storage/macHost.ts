@@ -1,4 +1,5 @@
 import { timeOfDay } from "../../meetings/format";
+import type { FileBrowser } from "../files/browser/contract";
 import type { ConsoleContext } from "../types";
 
 /**
@@ -8,7 +9,8 @@ import type { ConsoleContext } from "../types";
  * when it last was. The console draws it on the phone's header, in the account menu and in Settings, Hosting.
  */
 export interface MacHost {
-  state: "checking" | "awake" | "asleep";
+  /** `absent`: no Mac has connected for this account yet, so nothing is known of it but where the notes are. */
+  state: "checking" | "awake" | "asleep" | "absent";
   /** "Dana's MacBook Pro". Absent where nobody was told it. */
   name?: string;
   /** Epoch milliseconds, when it is asleep. */
@@ -38,7 +40,7 @@ export function placeLine(context: Pick<ConsoleContext, "hosting" | "role">, her
   if (context.hosting !== "local") return "Context Cloud";
   if (here) return "On this Mac";
   const where = `On ${macName(host, context.role === "owner")}`;
-  return host === undefined || host.state === "checking" ? where : `${where}, ${host.state}`;
+  return host === undefined || host.state === "checking" || host.state === "absent" ? where : `${where}, ${host.state}`;
 }
 
 /** Whether this person has anything to tell apart: with every workspace in the cloud, where each one lives is noise. */
@@ -53,6 +55,14 @@ export function lastOnline(at: number, now: number, locale?: string): string {
   yesterday.setDate(yesterday.getDate() - 1);
   if (day(at) === yesterday.toDateString()) return `Last online yesterday, ${time}`;
   return `Last online ${new Date(at).toLocaleDateString(locale ?? "en-US", { month: "short", day: "numeric" })}, ${time}`;
+}
+
+/** What the file browser learned of that Mac by asking it for the notes; nothing for the Mac's own window. */
+export function macHostOf(files: Pick<FileBrowser, "onAMac" | "onThisMac" | "macAsleep" | "ensureListing">): MacHost | undefined {
+  if (files.onAMac !== true || files.onThisMac === true) return undefined;
+  const { macAsleep: asleep } = files;
+  if (asleep === undefined) return { state: "awake" };
+  return { state: asleep.seen ? "asleep" : "absent", ...(asleep.mac === null ? {} : { name: asleep.mac }), retry: () => files.ensureListing("", true) };
 }
 
 /** What to say instead of a workspace's notes, where this window can't read them from the Mac that keeps them. */
@@ -70,6 +80,9 @@ export function awayWords({ owner, host, macApp, now }: {
     return owner
       ? { headline: "Your Mac is asleep", detail: `${seen}Your notes are safe on it. Wake it to open them.` }
       : { headline: "Its Mac is asleep", detail: `${seen}The notes are safe on ${macName(host, false)}. They open again when it wakes.` };
+  }
+  if (owner && host?.state === "absent") {
+    return { headline: "Open Context on your Mac", detail: "This workspace lives there. The latest Context for Mac brings its notes here while the Mac is awake." };
   }
   if (!owner) {
     return { headline: "Kept on its owner’s Mac", detail: "Ask the owner to share it with you from that Mac, and to keep the Mac awake." };

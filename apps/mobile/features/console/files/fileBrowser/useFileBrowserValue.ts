@@ -192,7 +192,8 @@ export function useFileBrowserValue(deps: FileBrowserValueDeps): FileBrowser {
   return useMemo(
     () => ({
       canEdit: options.canEdit,
-      onThisMac: options.device !== undefined,
+      onThisMac: options.device !== undefined && !("asleep" in options.device),
+      onAMac: options.device !== undefined,
       macAsleep,
       iconOf,
       setIcon,

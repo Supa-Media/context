@@ -2,7 +2,7 @@ import { useCallback, useMemo } from "react";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { MCP_ENDPOINT } from "../placeholderData";
 import { useLocalNotes } from "../files/device/useLocalNotes";
-import { awayWords } from "../storage/macHost";
+import { awayWords, macHostOf } from "../storage/macHost";
 import { canHostLocally } from "../storage/useLocalHosting";
 import { useFileBrowser } from "../files/useFileBrowser";
 import { visibilityTierForRole } from "../visibility";
@@ -300,6 +300,7 @@ export function useContextSurfaces({
     groups,
     advanced,
     files,
+    macHost: macHostOf(files),
     viewer,
     pluginRuntime,
   };

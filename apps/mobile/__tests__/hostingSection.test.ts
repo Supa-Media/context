@@ -128,7 +128,7 @@ test("away from its Mac the page says which Mac and what to do there", () => {
 
 test("the review starts, or leaves, or says why it can't start", () => {
   expect(show({ state: { kind: "review", plan } })).toContain("214 notes and 31 files");
-  expect(container.textContent).toContain("2 other people, AI apps and Tex");
+  expect(container.textContent).toContain("2 other people");
   press("hosting-move-start");
   expect(calls.start).toHaveBeenCalledTimes(1);
   pressWords("Not now");

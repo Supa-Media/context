@@ -146,7 +146,7 @@ export function PhoneTopPage({
       onAddFolder={files.canEdit ? () => setFolderDialog({ kind: "addFolder" }) : undefined}
       handle={current?.slug == null ? undefined : atName(current.slug)}
       foot={
-        foot !== undefined && footNeedsSaying({ storage: data.files.onThisMac === true ? undefined : data.storage, fastSearch: data.fastSearch.status, noteLimit: data.noteLimit })
+        foot !== undefined && footNeedsSaying({ storage: data.files.onAMac === true ? undefined : data.storage, fastSearch: data.fastSearch.status, noteLimit: data.noteLimit })
           ? foot
           : undefined
       }

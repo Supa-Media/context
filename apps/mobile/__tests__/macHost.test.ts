@@ -1,7 +1,7 @@
-import { describe, expect, test } from "@jest/globals";
+import { describe, expect, jest, test } from "@jest/globals";
 import { saveChip } from "../features/console/files/status";
 import { emptyEditor } from "../features/console/files/editor";
-import { awayWords, lastOnline, placeLine, tellsPlaces } from "../features/console/storage/macHost";
+import { awayWords, lastOnline, macHostOf, placeLine, tellsPlaces } from "../features/console/storage/macHost";
 
 const now = new Date(2026, 11, 30, 22, 0).getTime();
 const at = (day: number, hour: number) => new Date(2026, 11, day, hour, 40).getTime();
@@ -41,4 +41,16 @@ test("a save on this Mac says so", () => {
   const editor = { ...emptyEditor, path: "a.md", status: "clean" as const };
   expect(saveChip({ editor, now, onThisMac: true })?.text).toBe("Saved on this Mac");
   expect(saveChip({ editor, now })?.text).toBe("Saved");
+});
+
+test("what the browser learned of the Mac, away from it", () => {
+  const ensureListing = jest.fn();
+  expect(macHostOf({ ensureListing })).toBeUndefined();
+  expect(macHostOf({ ensureListing, onAMac: true, onThisMac: true })).toBeUndefined();
+  expect(macHostOf({ ensureListing, onAMac: true })).toEqual({ state: "awake" });
+  expect(macHostOf({ ensureListing, onAMac: true, macAsleep: { mac: null, seen: false } })?.state).toBe("absent");
+  const asleep = macHostOf({ ensureListing, onAMac: true, macAsleep: { mac: "Studio Mac", seen: true } });
+  expect(asleep).toMatchObject({ state: "asleep", name: "Studio Mac" });
+  asleep?.retry?.();
+  expect(ensureListing).toHaveBeenCalledWith("", true);
 });

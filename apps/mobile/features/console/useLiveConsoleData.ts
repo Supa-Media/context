@@ -405,6 +405,7 @@ export function useLiveConsoleData(
     files,
     viewer,
     pluginRuntime,
+    macHost,
   } = useContextSurfaces({
     membershipContextId,
     selectedContextId,
@@ -478,6 +479,7 @@ export function useLiveConsoleData(
     pluginInstalls: managedInstalls,
     pluginGrants,
     pluginBrowse,
+    macHost,
     pluginRuntime,
     whatsNew: true,
     sharedInbox: true,

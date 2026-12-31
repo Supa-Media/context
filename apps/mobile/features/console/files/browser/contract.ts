@@ -63,9 +63,11 @@ export interface FileBrowser extends BesideEditing, TrashedEditing, Downloads {
   canEdit: boolean;
   /** Why not. Shown once, plainly, rather than on every disabled control. */
   readOnlyReason?: string;
-  /** The notes are on the owner's Mac and this browser reads them there: on that Mac, or from another device. */
+  /** The notes are on their owner's Mac, and this browser reads them there: at that Mac, or from another device. */
+  onAMac?: boolean;
+  /** This window is on that Mac. */
   onThisMac?: boolean;
-  /** Set while the notes are read from another device and their Mac is asleep or offline. `refresh` asks it again. */
+  /** Set while the notes are read from another device and their Mac is asleep or offline. A fresh listing asks it again. */
   macAsleep?: MacAsleep;
 
   /**

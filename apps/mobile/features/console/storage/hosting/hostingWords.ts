@@ -25,25 +25,25 @@ export interface ReviewRow { icon: "device" | "phone" | "people" | "plugin" | "c
 
 /** What is different afterwards, for the person deciding. */
 export function changes(plan: HostingMovePlan): ReviewRow[] {
-  const others = plan.people > 0 ? `${plan.people === 1 ? "1 other person" : `${formatCount(plan.people)} other people`}, AI apps and Tex` : "AI apps and Tex";
-  const icon = plan.people > 0 ? "people" : "plugin";
+  const others = plan.people === 1 ? "1 other person" : `${formatCount(plan.people)} other people`;
+  const people = (value: string): ReviewRow[] => (plan.people > 0 ? [{ icon: "people", title: others, value }] : []);
   if (plan.to === "mac") {
     return [
       { icon: "device", title: "On this Mac", value: "Opens and saves with no internet." },
-      { icon: "phone", title: "Your phone and the web", value: "Work while this Mac is awake and online." },
-      { icon, title: others, value: "Keep the access they have, while this Mac is awake." },
-      { icon: "cloud", title: "Cloud copy", value: "Stays as a read-only backup until you delete it." },
+      { icon: "phone", title: "Your other devices and AI apps", value: "Work while this Mac is awake and online." },
+      ...people("Can’t open it while it’s on this Mac. They get back in when you move it to the cloud."),
+      { icon: "cloud", title: "Cloud copy", value: "Stays as a read-only backup, with the history and sharing." },
     ];
   }
   return [
     { icon: "phone", title: "Every device", value: "Works any time, even when this Mac is off." },
-    { icon, title: others, value: "Keep the access they have." },
-    { icon: "device", title: "Copy on this Mac", value: "Stays as a read-only backup until you delete it." },
+    ...people("Get back the access they had."),
+    { icon: "device", title: "Copy on this Mac", value: "Stays as a read-only backup." },
   ];
 }
 
 export const planSize = (plan: HostingMovePlan): string =>
-  `${plan.notes + plan.files === 0 ? "Folders and sharing move." : "History, folders and sharing move too."}${plan.bytes > 0 ? ` ${formatBytes(plan.bytes)}.` : ""}`;
+  `${plan.to === "mac" ? "Notes and folders move." : "Notes and folders move. History carries on from the cloud’s copy."}${plan.bytes > 0 ? ` ${formatBytes(plan.bytes)}.` : ""}`;
 
 export interface MoveStep { key: "copying" | "checking" | "switching"; title: string; tone: StatusTone; value: string }
 

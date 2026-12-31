@@ -53,7 +53,7 @@ async function openWith(door: unknown) {
 afterEach(() => { unmount(); jest.useRealTimers(); });
 
 test("a note opens and what is typed is saved on the Mac, and nothing goes to the cloud", async () => {
-  expect(files.onThisMac).toBe(true);
+  expect(files).toMatchObject({ onThisMac: true, onAMac: true });
   await run(() => files.select("plan.md"));
   expect(files.editor).toMatchObject({ path: "plan.md", draft: "# Plan\n\nold words" });
   await run(() => files.setDraft("# Plan\n\nsecret new words"));

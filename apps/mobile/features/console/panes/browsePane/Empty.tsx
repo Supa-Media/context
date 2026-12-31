@@ -29,13 +29,14 @@ export interface NoStorageFacts {
 export function NoStorage({ owner, local, host, macApp = false, onConnect }: NoStorageFacts) {
   if (local === true) {
     const asleep = host?.state === "asleep";
+    const askable = asleep || host?.state === "absent";
     const checking = host?.state === "checking";
     return (
       <View style={styles.middle} testID="browse-on-a-mac">
         <EmptyState
           icon={asleep ? "moon" : "laptop"}
           {...awayWords({ owner, host, macApp, now: Date.now() })}
-          {...(asleep && host.retry !== undefined
+          {...(askable && host.retry !== undefined
             ? { action: { label: "Check again", onPress: host.retry, testID: "browse-check-mac" } }
             : checking || !owner || onConnect === undefined
               ? {}

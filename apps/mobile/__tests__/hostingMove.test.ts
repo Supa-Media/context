@@ -85,11 +85,11 @@ test("a failure says where the workspace is, names what would not go, and carrie
   app.next.push({ ok: false, status: 422, items: ["plans/a.md"] });
   run.start();
   await settle();
-  expect(run.get()).toEqual({ kind: "failed", to: "mac", items: ["plans/a.md"], message: "Some notes could not be moved, so nothing was. @studio is still in Context Cloud and works as before." });
+  expect(run.get()).toEqual({ kind: "failed", to: "mac", items: ["plans/a.md"], message: "Some notes could not be moved, so nothing was." });
   app.next.push({ ok: false, status: 409, message: "A website is on. Turn it off first." });
   run.retry();
   await settle();
-  expect(run.get()).toMatchObject({ kind: "failed", message: "A website is on. Turn it off first. @studio is still in Context Cloud and works as before." });
+  expect(run.get()).toMatchObject({ kind: "failed", message: "A website is on. Turn it off first." });
   run.retry();
   await settle();
   expect(run.get()).toEqual({ kind: "done", to: "mac" });
@@ -130,7 +130,7 @@ test("a refused approval never reaches the Mac", async () => {
   await settle();
   run.start();
   await settle();
-  expect(run.get()).toMatchObject({ kind: "failed", message: "Only its owner can move it. @studio is still on this Mac and works as before." });
+  expect(run.get()).toMatchObject({ kind: "failed", message: "Only its owner can move it." });
   expect(app.asked.some((one) => "approval" in one)).toBe(false);
 });
 
@@ -143,7 +143,7 @@ test("a switch nobody heard about says so, and the next page settles it by itsel
   app.pending = "mac";
   run.start();
   await settle();
-  expect(run.get()).toMatchObject({ kind: "failed", message: expect.stringContaining("has not said whether the switch went through") });
+  expect(run.get()).toMatchObject({ kind: "failed", unsure: true, message: expect.stringContaining("has not said whether the switch went through") });
 
   const after = driven(app);
   app.next.push({ ok: true, value: { step: "done" } });

@@ -87,10 +87,10 @@ function Stopped({ handle, state, move }: { handle: string; state: Failed; move:
           {shown.map((item) => <SettingsRow key={item} icon="note" title={item} />)}
         </SettingsGroup>
       )}
-      <RowNote>{`${handle} is still ${stays} and works as before.`}</RowNote>
+      {state.unsure ? null : <RowNote>{`${handle} is still ${stays} and works as before.`}</RowNote>}
       <HostingFoot>
         <FlowButton kind="primary" label="Try again" onPress={move.retry} testID="hosting-move-retry" />
-        <TextLink label={`Keep it ${stays}`} onPress={move.close} />
+        <TextLink label={state.unsure ? "Later" : `Keep it ${stays}`} onPress={move.close} />
       </HostingFoot>
     </SettingsPage>
   );

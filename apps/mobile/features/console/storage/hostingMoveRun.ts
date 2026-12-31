@@ -29,7 +29,6 @@ export interface HostingMoveRun {
 }
 
 const IDLE: HostingMoveState = { kind: "idle" };
-const placeOf = (place: HostingPlace) => (place === "cloud" ? "in Context Cloud" : "on this Mac");
 const count = (value: unknown) => (typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : 0);
 const record = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
 
@@ -40,13 +39,12 @@ function planOf(value: unknown, to: HostingPlace): HostingMovePlan | null {
 }
 
 /** What went wrong, and that nothing moved. The gateway's own words come first where it had some. */
-function words(reply: MoveWorkspaceReply & { ok: false }, to: HostingPlace, name: string): string {
-  const stays = `${name} is still ${placeOf(to === "mac" ? "cloud" : "mac")} and works as before.`;
-  if (reply.message) return `${reply.message} ${stays}`;
-  if (reply.items?.length) return `Some notes could not be moved, so nothing was. ${stays}`;
-  if (reply.status === 401 || reply.status === 403) return `Context Cloud did not accept this Mac. Reconnect it in Settings, then try again. ${stays}`;
-  if (reply.status === 409) return `Something else was changing it. ${stays} Try again to carry on.`;
-  return `Context Cloud could not be reached. ${stays} Try again to carry on.`;
+function words(reply: MoveWorkspaceReply & { ok: false }): string {
+  if (reply.message) return reply.message;
+  if (reply.items?.length) return "Some notes could not be moved, so nothing was.";
+  if (reply.status === 401 || reply.status === 403) return `Context Cloud did not accept this Mac. Reconnect it in Settings, then try again.`;
+  if (reply.status === 409) return `Something else was changing it. Try again to carry on.`;
+  return `Context Cloud could not be reached. Try again to carry on.`;
 }
 
 export function hostingMoveRun(workspaceId: string, first: MoveDoors): HostingMoveRun {
@@ -82,8 +80,8 @@ export function hostingMoveRun(workspaceId: string, first: MoveDoors): HostingMo
     const unanswered = (await pending()) === to;
     const message = unanswered
       ? `Context Cloud has not said whether the switch went through. Nothing is lost, and ${doors.name} can't be changed until it does. Try again when you are online.`
-      : words(reply, to, doors.name);
-    say({ kind: "failed", to, message, ...items });
+      : words(reply);
+    say({ kind: "failed", to, message, ...items, ...(unanswered ? { unsure: true as const } : {}) });
   };
 
   /** Stops between two steps. A switch that already went through is not undone by a late cancel. */
