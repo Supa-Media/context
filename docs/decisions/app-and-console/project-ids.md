@@ -116,8 +116,8 @@ the counter) from being handed out again. Each workspace has its own counter.
 - The backfill, `manage` action `project_ids` (owner only): every project with
   no id, oldest first by its note's first save, the archive included, numbered
   above every id already written. It writes one `id:` line and nothing else,
-  logs `project_ids_backfill` with its counts (never a path), and names numbers
-  held by more than one project rather than renumbering them. `dry_run: true`
+  logs `project_ids_backfill` with its counts (never a path), and gives a certain copy
+  its own number, naming the rest (see "Two projects with one number"). `dry_run: true`
   only counts. A single-note request with `path` cannot also request a dry
   run or a workspace lifecycle pass. The tool rejects either combination
   before reading or writing a note.
