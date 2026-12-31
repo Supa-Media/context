@@ -200,6 +200,9 @@ importers:
       '@context/areas':
         specifier: workspace:*
         version: link:../../packages/areas
+      '@context/collaboration':
+        specifier: workspace:*
+        version: link:../../packages/collaboration
       '@context/communications':
         specifier: workspace:*
         version: link:../../packages/communications

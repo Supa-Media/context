@@ -11,12 +11,18 @@ import {
   type LiveUpdate,
   type Unsynced,
 } from "./durable";
+import type { NotesDoor } from "../files/device/notesDoor";
+import { onThisMac } from "../../offline/thisMac";
+import { openStore } from "../../offline/store";
+import { doorTransport, unsentOnly } from "./localNote";
 import { collaborationTransport } from "./transport";
 
 export interface UseCollaborationOptions {
   workspaceId: string | null;
   endpoint: string | null;
   path: string | null;
+  /** The way to a note kept on somebody's computer. */
+  door?: NotesDoor;
   scope: CacheScope;
   initialText: () => string;
   /** The version `initialText` is; see `initialEtag` in `durable.ts`. */
@@ -63,7 +69,7 @@ function statusMessage(status: DurableStatus): string | undefined {
     case "storing":
       return "Saving on this device…";
     case "syncing":
-      return "Syncing to your bucket…";
+      return "Syncing…";
     case "error":
       return "Saved in memory; local storage or sync failed, so keep this note open until it recovers.";
     case "unavailable":
@@ -180,15 +186,16 @@ export function useCollaboration(options: UseCollaborationOptions): DurableColla
     */
     const made = documentGeneration;
     const live = () => !stopped && identity.current.generation === made;
-    const transport = collaborationTransport(origin, async (rejected) => {
+    const together = options.door?.together;
+    const transport = together !== undefined ? doorTransport(together, workspaceId) : collaborationTransport(origin, async (rejected) => {
       const grant = await mint({ workspaceId: workspaceId as never }, rejected === undefined ? false : { rejected });
       return grant.accessToken;
     });
     let next: DurableCollaborationController;
     next = new DurableCollaborationController({
-      workspaceId,
+      // Filed as the browser files a local workspace's unsent typing (`offlineNotes/api.ts` reads it back).
+      ...(together === undefined ? { workspaceId, scope: options.scope } : { workspaceId: onThisMac(workspaceId), scope: "private" as const, store: unsentOnly(openStore()) }),
       path,
-      scope: options.scope,
       initialText: options.initialText(),
       // Read when typing starts: see `base` in `durable.ts`.
       // Only while current; with no version, nothing is taken as a draft.
@@ -198,7 +205,8 @@ export function useCollaboration(options: UseCollaborationOptions): DurableColla
       legacyDraft: options.legacyDraft?.(),
       ...(unshared.current === path ? { draftWaitMs: 0 } : {}),
       transport,
-      online: () => !knownOffline(),
+      // This computer's own notes need no connection.
+      online: () => options.door !== undefined && !("asleep" in options.door) || !knownOffline(),
       canWrite: () => callbacks.current.editable,
       onRestart: () => {
         if (!live()) return;
@@ -272,7 +280,7 @@ export function useCollaboration(options: UseCollaborationOptions): DurableColla
     };
     // The note identity is the resource. Text and callbacks are read through refs.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active, options.endpoint, mint, documentGeneration, options.scope, options.workspaceId, restarts]);
+  }, [active, options.endpoint, mint, documentGeneration, options.scope, options.workspaceId, options.door, restarts]);
 
   /*
     The rename itself: held while it is on its way, so nothing is sent to a

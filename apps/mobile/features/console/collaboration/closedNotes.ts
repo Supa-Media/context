@@ -1,6 +1,8 @@
 import { parseKey, type CacheScope } from "../../offline/keys";
 import type { KeyValueStore } from "../../offline/memory";
+import { belongsOnThisMac, workspaceOf } from "../../offline/thisMac";
 import { DurableCollaborationController, type CollaborationTransport, type DurableStatus } from "./durable";
+import { unsentOnly } from "./localNote";
 import { sendInBackground } from "./noteLease";
 
 /**
@@ -104,8 +106,8 @@ async function sendOne(
     path,
     scope,
     initialText: draft,
-    transport: deps.transport(workspaceId),
-    store,
+    transport: deps.transport(workspaceOf(workspaceId)),
+    store: belongsOnThisMac(workspaceId) ? unsentOnly(store) : store,
     onText: () => {},
     onState: (state) => {
       if (state.status === "saved" && state.pending === 0 && state.recovery === undefined) finish("sent");

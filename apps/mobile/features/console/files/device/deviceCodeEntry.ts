@@ -1,5 +1,5 @@
-import type { LocalNotes } from "@context/desktop-bridge";
 import type { DeviceActions } from "./deviceActions";
+import type { NotesDoor } from "./notesDoor";
 
 /**
  * The code for workspaces on a Mac, fetched by whoever has one. Most people don't, and the first load has no room for
@@ -36,7 +36,7 @@ const NAMES: Record<keyof DeviceActions, true> = {
 };
 
 /** `deviceActions`, whose code arrives with the first thing asked of it. */
-export function deviceActionsLater(...args: [workspace: string, localNotes: LocalNotes, moved: (from: string, to: string) => void, owner: boolean]): DeviceActions {
+export function deviceActionsLater(...args: [workspace: string, localNotes: NotesDoor, moved: (from: string, to: string) => void, owner: boolean]): DeviceActions {
   let made: Promise<DeviceActions> | undefined;
   const actions = () => {
     made ??= deviceCode().then((code) => code.deviceActions(...args));

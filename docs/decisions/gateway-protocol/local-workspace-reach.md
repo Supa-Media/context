@@ -127,8 +127,30 @@ should "work the same local or cloud"). The object has none of the notes, so it 
   save meets the newer version, as it always has.
 - A note moved from somewhere else is found by its id, by an app that had it open.
 
-Typing and cursors are not shown between people yet: that needs a room for a note whose words the cloud doesn't keep.
 Held by `apps/mcp/test/macLive.test.mjs` and `apps/mobile/__tests__/macLive.test.ts`.
+
+## Typing together
+
+Everybody in a note sees each other's cursors and words as they are typed, as in the cloud (Dev2, 2026-12-31: "I need to
+see cursors, super important"). The editor, the room and the merging are the cloud's own; only where the note is differs.
+
+- **The computer keeps the shared document**, as one record beside the note (`engine/src/together.rs`) that it never
+  reads itself. `packages/collaboration/src/oneNote.js` runs the ordinary engine over it in memory: one read, one write
+  that lands whole or not at all, and all of it again when somebody else's landed first. Words saved by something that
+  types in no document (an AI app, a file put back) are taken in as an edit, so neither side is lost.
+- **From elsewhere** the app uses the doors it uses for a cloud note, `/collaboration` and `/presence`
+  (`apps/mcp/src/live/localTyping.js`). The computer says each time who may read and who may type, for every keystroke
+  passed on too. Only the gateway may send it a record: one from an app is refused, or a person could write any history.
+- **On the computer itself** the app runs the same engine against its own door (`device/together.ts`), so typing needs
+  no connection. It tells the room what landed, by id.
+- **The room knows the note by its id.** Words and cursors pass through its memory; no name, path or word is stored or
+  logged. The older room, which keeps a log of the words typed, is refused for these notes.
+- **A device keeps only what that computer doesn't have yet** (`collaboration/localNote.ts`), and drops it once sent.
+- The kept version is replaced while the same people type on for five minutes, so a sentence is not fifty versions.
+- An older app on the computer keeps no document, and its notes are saved whole as before.
+
+Held by `apps/mcp/test/localTyping.test.mjs`, `packages/collaboration/test/oneNote.mjs`,
+`engine/src/together/tests.rs` and `apps/mobile/__tests__/typingOnAComputer.test.ts`.
 
 ## Limits, on purpose
 

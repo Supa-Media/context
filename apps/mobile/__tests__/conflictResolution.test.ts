@@ -569,16 +569,16 @@ describe("what may be offered, as a rule rather than as a screen", () => {
   });
 
   /**
-   * A bucket that cannot do conditional writes must not be described as if it
+   * A bucket that cannot check that as it writes must not be described as if it
    * could — and the claim is driven by the binding's connect-time probe, not by
    * what the provider declares. `S3Store` says `true` for every S3-compatible
    * endpoint, including the ones that ignore `If-Match`, so the declared value
    * is exactly the one that would be a lie here.
    */
   test("a weak bucket is told about, and `undefined` claims neither way", () => {
-    expect(checkedAgainst(false)).toContain("cannot do conditional writes");
+    expect(checkedAgainst(false)).toContain("cannot check that as it writes");
     expect(checkedAgainst(false)).toContain("can still be missed");
-    expect(checkedAgainst(true)).not.toContain("cannot do conditional writes");
+    expect(checkedAgainst(true)).not.toContain("cannot check that as it writes");
     // Still loading. It must not borrow the good case.
     expect(checkedAgainst(undefined)).toBe(checkedAgainst(true));
   });
@@ -740,7 +740,7 @@ describe("the resolver, drawn", () => {
       },
     );
 
-    expect(container.textContent).toContain("deleted from your bucket");
+    expect(container.textContent).toContain("deleted somewhere else");
     press(container, "conflict-keep-theirs");
     expect(kept).toBe("deleted");
     press(container, "conflict-keep-mine");
@@ -784,9 +784,9 @@ describe("the resolver, drawn", () => {
 
   test("a weak bucket's caveat reaches the screen, on both surfaces", () => {
     const weak = draw({ ...REVIEW, conditionalWrite: false });
-    expect(weak.textContent).toContain("cannot do conditional writes");
+    expect(weak.textContent).toContain("cannot check that as it writes");
     press(weak, "conflict-merge");
-    expect(weak.textContent).toContain("cannot do conditional writes");
+    expect(weak.textContent).toContain("cannot check that as it writes");
   });
 
   test("a merge with marked hunks says so, and still lets it be saved once cleaned up", () => {

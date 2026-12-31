@@ -65,6 +65,7 @@ import { scopedKeyFor, type CacheScope } from "../keys";
 import type { Reachability } from "../copy";
 import { currentEpoch } from "../epoch";
 import { maySend } from "../filed";
+import { belongsOnThisMac } from "../thisMac";
 import { FILED_SCOPE, filedAncestor, filedRoot } from "../mirrorFiled";
 import { newOpId } from "./reconcile";
 import { PERSIST_DEBOUNCE_MS, type OfflineNotes } from "./contract";
@@ -141,6 +142,8 @@ export function buildOfflineNotesApi({
   const copies: { scope: CacheScope; workspaceId: string } | null =
     workspaceId === null || scope === null ? null : { scope, workspaceId };
   const workspace = workspaceId ?? "";
+  /** Where a note's live record is: a local workspace has no copies, and still keeps words not sent yet (`collaboration/localNote.ts`). */
+  const records = copies ?? (workspaceId !== null && belongsOnThisMac(workspaceId) ? { scope: "private" as const, workspaceId } : null);
   /*
     Trailing-debounced, for the same reason the queue's write-down is: a draft
     is remembered on every keystroke, and a `JSON.stringify` into
@@ -169,8 +172,8 @@ export function buildOfflineNotesApi({
   };
   const stillMine = () => mine() && maySend(store);
   const recordWords = async (path: string): Promise<RecordWords | null> => {
-    if (copies === null || !stillMine()) return null;
-    const raw = await store.get(scopedKeyFor("collaboration", copies.scope, copies.workspaceId, path)).catch(() => null);
+    if (records === null || !stillMine()) return null;
+    const raw = await store.get(scopedKeyFor("collaboration", records.scope, records.workspaceId, path)).catch(() => null);
     return stillMine() ? recordWordsIn(raw) : null;
   };
   // Reading a sync record may span a draft flush. Never clear a later save.
@@ -326,12 +329,12 @@ export function buildOfflineNotesApi({
     savedDraft: async (path) => (workspaceId === null ? null : getDraft(store, workspace, path)),
     // Filed under a clearance, as the record is; a record that cannot be read is the controller's to report.
     keptTyping: async (path) => {
-      if (copies === null || !maySend(store)) return null;
-      const held = await store.get(scopedKeyFor("collaboration", copies.scope, copies.workspaceId, path)).catch(() => null);
+      if (records === null || !maySend(store)) return null;
+      const held = await store.get(scopedKeyFor("collaboration", records.scope, records.workspaceId, path)).catch(() => null);
       return maySend(store) ? keptTypingIn(held) : null;
     },
     noteAnswered: async (path, note) =>
-      copies === null ? undefined : noteAnswered(store, scopedKeyFor("collaboration", copies.scope, copies.workspaceId, path), note),
+      records === null ? undefined : noteAnswered(store, scopedKeyFor("collaboration", records.scope, records.workspaceId, path), note),
     draftFor: async (path, note) => {
       const draft = workspaceId === null || !stillMine() ? null : await getDraft(store, workspace, path);
       if (draft === null) return null;

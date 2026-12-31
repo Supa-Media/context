@@ -170,6 +170,7 @@ impl Engine {
                 Err(e) => return Err(e),
             };
             tx.execute("DELETE FROM revisions WHERE id=?1", [id])?;
+            crate::together::forget(&tx, id)?;
             index::import(&tx, id, text)?;
             insert_revision(&tx, &node, text)?;
         }

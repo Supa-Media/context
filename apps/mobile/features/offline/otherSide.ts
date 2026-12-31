@@ -1,4 +1,5 @@
 import { clearDraft, getDraft, getOutbox, putOutbox, type Draft } from "./cache";
+import { keptTypingIn } from "../console/collaboration/record";
 import { parseKey } from "./keys";
 import type { KeyValueStore } from "./memory";
 import { claimedPaths, within } from "./outboxPaths";
@@ -73,8 +74,9 @@ export function takeOver(into: Outbox, other: Outbox, drafts: readonly Draft[], 
 export async function takeOtherSide(store: KeyValueStore, workspaceId: string, side: NotesSide, live: LiveQueue): Promise<void> {
   const mac = onThisMac(workspaceId);
   const [here, there] = side === "mac" ? [mac, workspaceId] : [workspaceId, mac];
-  const keys = (await store.keys()).map(parseKey);
-  if (!keys.some((key) => key?.workspaceId === there && (key.kind === "outbox" || key.kind === "draft"))) return;
+  const names = await store.keys();
+  const keys = names.map(parseKey);
+  if (!keys.some((key) => key?.workspaceId === there && (key.kind === "outbox" || key.kind === "draft" || key.kind === "collaboration"))) return;
   // Being sent just now: what is left of it is taken the next time.
   const release = claimQueue(there);
   if (release === null) return;
@@ -84,8 +86,19 @@ export async function takeOtherSide(store: KeyValueStore, workspaceId: string, s
       const draft = key?.kind === "draft" && key.workspaceId === there ? await getDraft(store, there, key.path) : null;
       if (draft !== null) drafts.push(draft);
     }
-    const typing = new Set(keys.flatMap((key) => (key?.kind === "draft" && key.workspaceId === here ? [key.path] : [])));
+    // Typed together with others, and not sent: the shared document stayed behind, and these are its words.
     const other = await getOutbox(store, there);
+    const records = new Map<string, string>();
+    for (const [index, key] of keys.entries()) {
+      if (key?.kind !== "collaboration" || key.workspaceId !== there || key.path.includes("::superseded::")) continue;
+      const kept = keptTypingIn(await store.get(names[index]!));
+      const waits = drafts.find(({ path }) => path === key.path) ?? find(other, key.path);
+      // Nobody can say which is newer: this one stays where it is until the other has landed.
+      if (kept === null || (waits !== undefined && waits.text !== kept.text)) continue;
+      records.set(key.path, names[index]!);
+      if (waits === undefined || waits === find(other, key.path)) drafts.push({ path: key.path, text: kept.text, baseEtag: kept.etag, savedAt: Date.now() });
+    }
+    const typing = new Set(keys.flatMap((key) => (key?.kind === "draft" && key.workspaceId === here ? [key.path] : [])));
     // Another workspace is on screen by now, or somebody else.
     if (!live.mine() || live.now().workspaceId !== here) return;
     const moved = takeOver(live.now(), other, drafts, typing);
@@ -94,7 +107,10 @@ export async function takeOtherSide(store: KeyValueStore, workspaceId: string, s
     await putOutbox(store, moved.into);
     if (!live.mine()) return;
     await putOutbox(store, moved.left);
-    for (const draft of moved.taken) await clearDraft(store, there, draft.path);
+    for (const { path } of moved.taken) {
+      await clearDraft(store, there, path);
+      if (records.has(path)) await store.remove(records.get(path)!);
+    }
   } finally {
     release();
   }

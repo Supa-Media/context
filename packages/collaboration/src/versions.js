@@ -36,6 +36,12 @@ function textHash(text) {
   return hash.toString(16).padStart(8, "0");
 }
 
+/** A marker that finds `revision` (whose document is `doc`) from any later snapshot, however many came between. */
+export function wholeMarker(revision, doc) {
+  const text = doc.getText("note").toString();
+  return { revision, marker: bytesToBase64(Y.encodeSnapshot(Y.snapshot(doc))), length: text.length, hash: textHash(text) };
+}
+
 /** `ds` as `client → [{clock, len}]`, each list sorted and merged. */
 function rangesOf(ds) {
   const out = new Map();
@@ -123,7 +129,7 @@ export function markedRevision(state, current, revision) {
   const entry = bases[at];
   try {
     const origin = docFromSnapshot(current.value.snapshot);
-    // A marker from the first days of this (2026-11-04 to 06) holds the revision's whole Yjs snapshot instead.
+    // One that holds the revision's whole Yjs snapshot: `wholeMarker`, and those from the first days of this (2026-11-04 to 06).
     if (typeof entry.marker === "string") return rebuiltAs(origin, Y.decodeSnapshot(base64ToBytes(entry.marker)));
     if (bases.at(-1).revision !== state.revision) return null;
     for (let index = at + 1; index < bases.length; index += 1) if (bases[index].previous !== bases[index - 1].revision) return null;

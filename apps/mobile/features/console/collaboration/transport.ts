@@ -8,7 +8,7 @@ const COLLABORATION_REQUEST_TIMEOUT_MS = 30_000;
  * The gateway's `/collaboration` route at `origin`, with `mint` for its bearer.
  * Shared by an open note's controller and the closed-note sender.
  */
-export function collaborationTransport(origin: string, mint: (rejected?: string) => Promise<string>): CollaborationTransport {
+export function collaborationTransport(origin: string, mint: (rejected?: string) => Promise<string>, send?: typeof globalThis.fetch): CollaborationTransport {
   return {
     mint,
     request: async (token: string, body: { path: string; documentId?: string; update?: string; replacement?: { expectedEtag: string; text: string; unseen?: boolean } }): Promise<CollaborationResponse> => {
@@ -21,7 +21,7 @@ export function collaborationTransport(origin: string, mint: (rejected?: string)
       let response: Response;
       let value: unknown;
       try {
-        response = await fetch(new URL("/collaboration", origin).toString(), {
+        response = await (send ?? fetch)(new URL("/collaboration", origin).toString(), {
           method: "POST",
           headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
           body: JSON.stringify(body),

@@ -107,7 +107,7 @@ test("what this computer's own window changed is told to the others, unwaited fo
   const door = doorFor({ id: "w-touch", hosting: "local", role: "owner" });
   for (const command of [{ op: "list" }, { op: "read", id: "n1" }, { ...SAVE }, { op: "move", id: "n1", expected: 1, name: "secret" }, { op: "create", name: "secret", kind: "note" }]) await door("w-touch", command);
   await act(async () => {});
-  expect(sent.map(({ init }) => JSON.parse(init.body).command)).toEqual([{ op: "touched", kind: "note" }, { op: "touched", kind: "tree" }]);
+  expect(sent.map(({ init }) => JSON.parse(init.body).command)).toEqual([{ op: "touched", kind: "note", id: SAVE.id }, { op: "touched", kind: "tree" }]);
 });
 
 test("sharing goes past the Mac app's own door, to where who a place is open to is kept", async () => {

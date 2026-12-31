@@ -7,13 +7,14 @@ import type { ConsoleContext } from "../../types";
 import { deviceCode } from "./deviceCodeEntry";
 import { forgetWhichMac, heardFrom, heldHere, localNotesFor, onWhichMac } from "./localNotesDoor";
 import type { MacAsleep } from "./macAsleep";
+import type { NotesDoor } from "./notesDoor";
 import { relayedNotes, type MacReach, type RelayedNotes } from "./relayedNotes";
 
 /**
  * The door to a workspace kept on a Mac: the Mac app's own for its owner on the Mac that holds it, and the gateway's
  * way to that Mac for everybody in the workspace everywhere else. `undefined` for a workspace in the cloud.
  */
-export function useLocalNotes(context: Pick<ConsoleContext, "id" | "hosting" | "role"> | null | undefined): LocalNotes | undefined {
+export function useLocalNotes(context: Pick<ConsoleContext, "id" | "hosting" | "role"> | null | undefined): NotesDoor | undefined {
   const mint = useConsoleGrant();
   const id = context?.id;
   useSyncExternalStore(onWhichMac, () => (id === undefined ? undefined : heldHere(id)), () => undefined);
@@ -36,8 +37,10 @@ export function useLocalNotes(context: Pick<ConsoleContext, "id" | "hosting" | "
 const TOUCHES: Readonly<Record<string, "note" | "tree">> = { save: "note", create: "tree", move: "tree", trash: "tree", file_keep: "tree" };
 
 /** This Mac's own door, until it says it holds no such workspace: the same command then goes to the Mac that does. */
-function ownDoor(own: LocalNotes, relayed: LocalNotes): LocalNotes {
-  return async (workspaceId, command) => {
+function ownDoor(own: LocalNotes, relayed: RelayedNotes): NotesDoor {
+  const tell = (workspaceId: string, touched: Record<string, unknown>) =>
+    void relayed(workspaceId, { op: "touched", ...touched }).catch(() => undefined);
+  const door: LocalNotes = async (workspaceId, command) => {
     // Who a place is open to is kept beside the workspace's members, not on this Mac.
     if (command.op === "access" || command.op === "share") return await relayed(workspaceId, command);
     const reply = await own(workspaceId, command);
@@ -46,9 +49,18 @@ function ownDoor(own: LocalNotes, relayed: LocalNotes): LocalNotes {
     heardFrom(workspaceId, here);
     // Changed on this Mac, which nobody else heard: said in the background, and never waited for.
     const kind = here ? TOUCHES[String(command.op)] : undefined;
-    if (kind !== undefined) void relayed(workspaceId, { op: "touched", kind }).catch(() => undefined);
+    if (kind !== undefined) tell(workspaceId, { kind, ...(command.op === "save" ? { id: command.id } : {}) });
     return here ? reply : await relayed(workspaceId, command);
   };
+  return Object.assign(door, {
+    together: (async (workspaceId, asked) => {
+      const done = await (await deviceCode()).togetherHere(own, workspaceId, asked);
+      heardFrom(workspaceId, done !== null);
+      if (done === null) return await relayed.together(workspaceId, asked);
+      if (done.typed !== undefined) tell(workspaceId, { kind: "typed", ...done.typed });
+      return done.answer;
+    }) satisfies NotesDoor["together"],
+  });
 }
 
 /** Which of these workspaces are on this very Mac, asked of the app once each. Until it answers, none is said to be. */
@@ -77,16 +89,16 @@ export function useOnThisMac(contexts: readonly Pick<ConsoleContext, "id" | "hos
 
 const never = () => () => {};
 const unknown = () => undefined;
-const relayBehind = (door: LocalNotes | undefined) => (door !== undefined && "asleep" in door ? (door as RelayedNotes) : undefined);
+const relayBehind = (door: NotesDoor | undefined) => (door !== undefined && "asleep" in door ? (door as RelayedNotes) : undefined);
 
 /** Whether the Mac behind `door` was asleep when last asked. Never, for the Mac app's own door. */
-export function useMacAsleep(door: LocalNotes | undefined): MacAsleep | undefined {
+export function useMacAsleep(door: NotesDoor | undefined): MacAsleep | undefined {
   const relayed = relayBehind(door);
   return useSyncExternalStore(relayed?.subscribe ?? never, relayed?.asleep ?? unknown, unknown);
 }
 
 /** What the last answer said of the Mac behind `door`; nothing for the Mac app's own door. */
-export function useMacReach(door: LocalNotes | undefined): MacReach | undefined {
+export function useMacReach(door: NotesDoor | undefined): MacReach | undefined {
   const relayed = relayBehind(door);
   return useSyncExternalStore<MacReach | undefined>(relayed?.subscribe ?? never, relayed?.reach ?? unknown, unknown);
 }

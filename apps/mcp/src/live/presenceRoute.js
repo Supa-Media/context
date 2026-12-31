@@ -22,6 +22,7 @@ import { createControlPlane } from "../controlPlane.js";
 import { attachSmallData } from "../controlPlane/changeReporters.js";
 import { forbiddenResponse, unauthorizedResponse } from "../oauth.js";
 import { json } from "../http/responses.js";
+import { isLocal, localRoomFor } from "./localTyping.js";
 import { loadPrivacyState } from "../privacy/state.js";
 import { mayEditNote } from "../privacy/noteEdit.js";
 import { normalizePath } from "../notes/paths.js";
@@ -107,6 +108,14 @@ export async function handlePresence(request, env, { slug, pathToken, origin }) 
     });
   }
 
+  // Kept on somebody's computer, which says who may be in its room. That room is told the note's id and not its name.
+  if (isLocal(session)) {
+    const asked = await localRoomFor(env, session, notePath, collaborationV2 ? requestedDocumentId : null);
+    if (asked.refused) return asked.refused;
+    const { node, canWrite } = asked;
+    return await joinRoom(request, env, session, { pathToken, path: node.id, canWrite, noteId: node.id, collaborationV2, documentId: requestedDocumentId });
+  }
+
   let store;
   try {
     store = await storeForSession(session, env, controlPlane);
@@ -189,9 +198,33 @@ export async function handlePresence(request, env, { slug, pathToken, origin }) 
     documentId = requestedDocumentId;
   }
 
-  const heldNote = url.searchParams.get("held");
+  return await joinRoom(request, env, session, {
+    pathToken, path: notePath, noteId, collaborationV2, documentId,
+    /*
+      **Whether this caller may change the note, decided here and only here.**
 
-  const room = roomByName(env.PRESENCE_ROOM, roomKey(session.workspaceId, notePath));
+      Opening the socket needs read: you have to be able to see a note to
+      watch somebody edit it. Changing it needs write, and the two are not
+      the same question — non-negotiable #4 says write access to somebody
+      else's context is never implied by read, and a `member` of a shared
+      context holds exactly that shape of grant.
+
+      A note given to named people is changed by those named to edit it
+      (`privacy/noteEdit.js`). Everywhere else this is
+      resolved from the already-clamped scope set, so a role that cannot
+      write cannot acquire it here, and sent to the room rather than trusted
+      from the client.
+    */
+    canWrite: mayEditNote(session, notePath, rules, overrides),
+  });
+}
+
+/** Hands a socket this route has cleared to the note's room, with who it is as the room is to know them. */
+async function joinRoom(request, env, session, { pathToken, path, canWrite, noteId, collaborationV2, documentId }) {
+  const { searchParams } = new URL(request.url);
+  const heldNote = searchParams.get("held");
+
+  const room = roomByName(env.PRESENCE_ROOM, roomKey(session.workspaceId, path));
   // Only the two headers the room consumes cross the internal boundary. In
   // particular, the bearer/cookie and browser websocket negotiation headers
   // from the public request are not forwarded into the Durable Object.
@@ -203,23 +236,8 @@ export async function handlePresence(request, env, { slug, pathToken, origin }) 
       // v2 identities are server-derived for the entire socket lifetime;
       // accepting a client colour seed there would let the client influence
       // its room identity even though the committed path is authenticated.
-      colorSeed: collaborationV2 ? null : url.searchParams.get("seed"),
-      /*
-        **Whether this caller may change the note, decided here and only here.**
-
-        Opening the socket needs read: you have to be able to see a note to
-        watch somebody edit it. Changing it needs write, and the two are not
-        the same question — non-negotiable #4 says write access to somebody
-        else's context is never implied by read, and a `member` of a shared
-        context holds exactly that shape of grant.
-
-        A note given to named people is changed by those named to edit it
-        (`privacy/noteEdit.js`). Everywhere else this is
-        resolved from the already-clamped scope set, so a role that cannot
-        write cannot acquire it here, and sent to the room rather than trusted
-        from the client.
-      */
-      canWrite: mayEditNote(session, notePath, rules, overrides),
+      colorSeed: collaborationV2 ? null : searchParams.get("seed"),
+      canWrite,
       /*
         **Which client this socket belongs to, so a save is not mistaken for a
         tool.**
@@ -255,7 +273,7 @@ export async function handlePresence(request, env, { slug, pathToken, origin }) 
             grantId: session.grantId,
             workspaceId: session.workspaceId,
             workspaceSlug: session.workspaceSlug,
-            path: notePath,
+            path,
             // Old v2 clients did not send the generation. They retain roster,
             // caret and committed-hint compatibility but are ineligible for
             // plaintext live relay until they reconnect with an upgraded URL.
