@@ -20,6 +20,8 @@ import { api, internal } from "../../../_generated/api";
 import type { ActionCtx } from "../../../_generated/server";
 import { json, readJsonBody, stringField } from "../gatewayAuth";
 import { resolveWebsiteAddressAs } from "../websites/addresses";
+import { base64 } from "../websites/images";
+import { siteIconHandler } from "../websites/siteIcon";
 
 /**
  * With a `routePath`, also whether the site has that page for anyone to open
@@ -52,6 +54,15 @@ export async function siteRevisionRouteHandler(ctx: ActionCtx, request: Request)
  * false too while a restriction is pending or before a site's first scan
  * (`siteRevisionHandler`'s last segment): then the page is judged from its
  * live bytes on every visit, as it has to be.
+ *
+ * With `check: true`, only `{ revision, kind }`: every decision above, the
+ * live note read again included, and none of what draws the page. The router
+ * asks it before serving a copy it has not checked for a few minutes, so a
+ * page taken back is refused as soon as it was when the copy itself expired.
+ * An answer that could not be read is "unknown", never the page's own kind.
+ *
+ * `memberParts` says a signed-in member may be shown more than this answer
+ * holds, so the router leaves such a page to the app where people are signed in.
  */
 export async function sitePageHandler(ctx: ActionCtx, request: Request): Promise<Response> {
   const body = await readJsonBody(request);
@@ -62,11 +73,16 @@ export async function sitePageHandler(ctx: ActionCtx, request: Request): Promise
   }
   const legacySlug = stringField(body, "legacySlug") ?? undefined;
   const revision = await ctx.runQuery(api.functions.websites.siteRevision, { handle });
-  const address = await resolveWebsiteAddressAs(
-    ctx,
-    { handle, routePath, ...(legacySlug === undefined ? {} : { legacySlug }) },
-    null,
-  );
+  const ask = { handle, routePath, ...(legacySlug === undefined ? {} : { legacySlug }) };
+  if (body.check === true) {
+    const judged = await resolveWebsiteAddressAs(ctx, ask, null, async (_ctx, { page }) => page);
+    return json({ revision, kind: "incomplete" in judged && judged.incomplete === true ? "unknown" : judged.kind });
+  }
+  const [address, plan, icon] = await Promise.all([
+    resolveWebsiteAddressAs(ctx, ask, null),
+    ctx.runQuery(internal.functions.websites.websiteResolutionPlan, { handle, routePath, actorUserId: null }),
+    siteIcon(ctx, handle),
+  ]);
   // Part of the page could not be read (its design, or the note itself): never
   // kept, and, on a settled revision, the router may serve the copy it kept
   // for this same revision instead (`stale`), since nothing a visitor may see
@@ -76,8 +92,16 @@ export async function sitePageHandler(ctx: ActionCtx, request: Request): Promise
     revision,
     cacheable: settled(revision) && address.kind !== "unavailable" && !incomplete,
     ...(incomplete && settled(revision) ? { stale: true } : {}),
-    address: named(address),
+    ...(plan.kind === "read" && plan.memberParts === true ? { memberParts: true } : {}),
+    address: named(address, icon),
   });
+}
+
+/** The workspace's icon as the page carries it: its emoji, or its picture inline. Absent when it could not be read. */
+async function siteIcon(ctx: ActionCtx, handle: string): Promise<string | undefined> {
+  const icon = await siteIconHandler(ctx, { handle }).catch(() => null);
+  if (icon === null) return undefined;
+  return icon.kind === "emoji" ? icon.emoji : `data:${icon.contentType};base64,${base64(new Uint8Array(icon.bytes))}`;
 }
 
 function settled(revision: string | null): revision is string {
@@ -96,7 +120,7 @@ function menu(items: WebsiteNavigationItem[]): WebsiteNavigationItem[] {
  * Named rather than spread, for the reason `http.ts` states over every
  * unauthenticated route: a spread is a shape nobody reviewed.
  */
-function named(address: ResolvedWebsiteAddress): ResolvedWebsiteAddress {
+function named(address: ResolvedWebsiteAddress, icon?: string): ResolvedWebsiteAddress {
   switch (address.kind) {
     case "page":
       return {
@@ -117,6 +141,7 @@ function named(address: ResolvedWebsiteAddress): ResolvedWebsiteAddress {
         // And its design, already sanitized; see `lib/websites/design.ts`.
         // Without it every signed-out visitor got the default look.
         design: address.design,
+        siteIcon: icon,
       };
     case "authentication_required":
       return {

@@ -68,6 +68,7 @@ beforeEach(() => {
     default: {
       match: async (request: Request) => stored.get(request.url)?.clone(),
       put: async (request: Request, response: Response) => void stored.set(request.url, response),
+      delete: async (request: Request) => stored.delete(request.url),
     },
   });
 });

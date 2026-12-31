@@ -349,7 +349,8 @@ async function shell(request) {
   const cache = await open();
   try {
     const fresh = await fetch(request);
-    if (storable(fresh)) await store(cache, SHELL_KEY, await anonymous(fresh));
+    // A website's finished page (`infra/router/src/finishedPage.ts`) is somebody's words, not the app: `Vary: *` says so.
+    if (storable(fresh) && fresh.headers.get("Vary") !== "*") await store(cache, SHELL_KEY, await anonymous(fresh));
     return fresh;
   } catch {
     const held = await lookup(cache, SHELL_KEY);

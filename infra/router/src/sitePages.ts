@@ -9,11 +9,14 @@
  * `/site/page`, which is the one request that reads the customer's bucket. So
  * a page is read once per Publish per colo, not once per visit.
  *
- * A copy is also dropped after `PAGE_CACHE_SECONDS`, whatever the revision
- * says. That bounds the one case a revision cannot see coming: a restriction
- * written straight to the bucket, outside Context, before the next sweep
- * notices it. Convex says which answers may be kept at all (never
- * "unavailable", which is also what a bucket outage looks like).
+ * A copy is also asked about again after `CHECKED_SECONDS`, whatever the
+ * revision says: Convex reads the live note and says whether the address still
+ * has the same kind of answer (`/site/page` with `check`), which is much less
+ * than making the page again. That bounds the one case a revision cannot see
+ * coming, a restriction whose signal never moved it. The copy is served only
+ * after that answer, and made again behind the visit. Convex says which
+ * answers may be kept at all (never "unavailable", which is also what a bucket
+ * outage looks like).
  *
  * Signed-in visitors never come here: a members-only page is not the same
  * page for everybody, so the app asks Convex directly for them. This copy is
@@ -29,18 +32,21 @@ import type { SiteBinding } from "./site";
 import { linkPictures } from "./sitePictures";
 
 export const SITE_PAGE_PATH = "/_site/page";
+export const SITE_REVISION_PATH = "/_site/revision";
 
 const REVISION_TIMEOUT_MS = 1_500;
 const PAGE_TIMEOUT_MS = 10_000;
+const CHECK_TIMEOUT_MS = 3_000;
 /** See above: the bound on a restriction nobody told Context about. */
-const PAGE_CACHE_SECONDS = 300;
+const CHECKED_SECONDS = 300;
 /**
- * How long a copy stays as the fallback for an answer Convex calls
- * incomplete (`stale`): part of the page could not be read, which is not the
- * site changing. Only ever served for the same revision it was made under,
- * so it never outlives a Publish or a restriction made through Context.
+ * How long a copy stays. It is served once checked, or as the fallback for an
+ * answer Convex calls incomplete (`stale`): part of the page could not be
+ * read, which is not the site changing. Only ever for the same revision it was
+ * made under, so it never outlives a Publish or a restriction made through
+ * Context.
  */
-const STALE_CACHE_SECONDS = 86_400;
+const KEPT_SECONDS = 86_400;
 /**
  * A page's words plus the pictures it carries: Convex caps those at 4 MB of
  * bytes (`lib/websites/images.ts`), which is under 5.6 MB as base64.
@@ -106,12 +112,12 @@ async function postJson(url: string, body: unknown, limitMs: number): Promise<un
  * pictures, design or page icons, is not served in place of
  * one that does.
  */
-const PAGE_FORMAT = "v4";
+const PAGE_FORMAT = "v5";
 
 /** Our own key, built from checked parts; the request's URL never reaches it. */
-export function pageKey(ask: SitePageAsk, revision: string, kind: "fresh" | "stale" = "fresh"): Request {
+export function pageKey(ask: SitePageAsk, revision: string, kind: "copy" | "checked" = "copy"): Request {
   const legacy = ask.legacySlug === null ? "" : `?legacy=${ask.legacySlug}`;
-  const format = kind === "fresh" ? PAGE_FORMAT : `${PAGE_FORMAT}-stale`;
+  const format = kind === "copy" ? PAGE_FORMAT : `${PAGE_FORMAT}-checked`;
   return new Request(
     `https://site-page.invalid/${format}/${ask.handle}/${encodeURIComponent(revision)}/${encodeURIComponent(ask.routePath)}${legacy}`,
   );
@@ -120,7 +126,7 @@ export function pageKey(ask: SitePageAsk, revision: string, kind: "fresh" | "sta
 /** Convex's answer, or `null` when it is not one. The address is passed on as it came. */
 export function parseSitePage(
   value: unknown,
-): { revision: string | null; cacheable: boolean; stale: boolean; address: string } | null {
+): { revision: string | null; cacheable: boolean; stale: boolean; memberParts: boolean; kind: string; address: string } | null {
   if (typeof value !== "object" || value === null) return null;
   const body = value as Record<string, unknown>;
   const revision = body.revision;
@@ -134,6 +140,8 @@ export function parseSitePage(
     cacheable: body.cacheable === true && revision !== null,
     // Never both: an answer that may be kept is the copy, not a reason to want one.
     stale: body.stale === true && body.cacheable !== true && revision !== null,
+    memberParts: body.memberParts === true,
+    kind: address.kind as string,
     address: text,
   };
 }
@@ -168,9 +176,92 @@ export async function siteRevision(convexOrigin: string, handle: string): Promis
   return typeof revision === "string" && revision.length <= 200 ? revision : null;
 }
 
+/** A page's answer. `read` is its JSON text, read only by who needs it. */
+export interface SitePageAnswer {
+  kind: string;
+  /** The revision it is kept under, or `null` for an answer that is not kept. */
+  keptUnder: string | null;
+  /** Names this copy and no other, so what is made from it is never served for the next one. */
+  copy: string | null;
+  /** A signed-in member may be shown more than this. */
+  memberParts: boolean;
+  read: () => Promise<string>;
+}
+
+const COPY = "Site-Copy";
+const KIND = "Site-Kind";
+const MEMBER_PARTS = "Site-Member-Parts";
+
+const askBody = (ask: SitePageAsk) => ({
+  handle: ask.handle,
+  routePath: ask.routePath,
+  ...(ask.legacySlug === null ? {} : { legacySlug: ask.legacySlug }),
+});
+
+function held(response: Response, keptUnder: string | null): SitePageAnswer {
+  return {
+    kind: response.headers.get(KIND) ?? "",
+    keptUnder,
+    copy: response.headers.get(COPY),
+    memberParts: response.headers.get(MEMBER_PARTS) === "1",
+    read: () => response.text(),
+  };
+}
+
+function markChecked(cache: Cache, ask: SitePageAsk, revision: string): Promise<void> {
+  const mark = new Response("1", { headers: { "Cache-Control": `public, max-age=${CHECKED_SECONDS}` } });
+  return cache.put(pageKey(ask, revision, "checked"), mark).catch(() => undefined);
+}
+
+/** Whether this address was made or checked under `revision` in the last `CHECKED_SECONDS`. */
+export async function recentlyChecked(cache: Cache, ask: SitePageAsk, revision: string): Promise<boolean> {
+  return (await cache.match(pageKey(ask, revision, "checked")).catch(() => undefined)) !== undefined;
+}
+
+/** Whether Convex, reading the live note now, still answers `kind` here under `revision`. Anything unclear is no. */
+async function stillStands(ask: SitePageAsk, convexOrigin: string, revision: string, kind: string): Promise<boolean> {
+  try {
+    const now = (await postJson(`${convexOrigin}/site/page`, { ...askBody(ask), check: true }, CHECK_TIMEOUT_MS)) as Record<string, unknown> | null;
+    return kind !== "" && now?.revision === revision && now.kind === kind;
+  } catch {
+    return false;
+  }
+}
+
+/** Ask Convex for the whole answer, and keep it when it may be kept. */
+async function askSitePage(ask: SitePageAsk, convexOrigin: string, ctx: ExecutionContext): Promise<SitePageAnswer | null> {
+  const page = parseSitePage(await postJson(`${convexOrigin}/site/page`, askBody(ask), PAGE_TIMEOUT_MS));
+  if (page === null) return null;
+  const cache = cacheOrNull();
+  const { address, kind, memberParts, revision } = page;
+  if (cache !== null && page.cacheable && revision !== null) {
+    const copy = crypto.randomUUID();
+    const kept = new Response(address, {
+      headers: {
+        "Content-Type": "application/json",
+        "Cache-Control": `public, max-age=${KEPT_SECONDS}`,
+        [COPY]: copy,
+        [KIND]: kind,
+        ...(memberParts ? { [MEMBER_PARTS]: "1" } : {}),
+      },
+    });
+    ctx.waitUntil(cache.put(pageKey(ask, revision), kept).then(() => markChecked(cache, ask, revision)).catch(() => undefined));
+    return { kind, keptUnder: revision, copy, memberParts, read: async () => address };
+  }
+  // Part of the page could not be read just now (its look, or the note):
+  // the copy kept for this same revision is the site, this answer is not.
+  if (cache !== null && page.stale && revision !== null) {
+    const fallback = await cache.match(pageKey(ask, revision)).catch(() => undefined);
+    if (fallback) return { ...held(fallback, null), copy: null };
+  } else if (cache !== null && !page.cacheable && revision !== null) {
+    // The address answers nothing that may be kept now, so what was kept for it goes.
+    ctx.waitUntil(Promise.all([cache.delete(pageKey(ask, revision)), cache.delete(pageKey(ask, revision, "checked"))]).catch(() => undefined));
+  }
+  return { kind, keptUnder: null, copy: null, memberParts, read: async () => address };
+}
+
 /**
- * The page's answer as JSON text, from the kept copy when there is one, and
- * the revision it is kept under (`null` for an answer that is not kept).
+ * The page's answer, from the kept copy when there is one that still stands.
  * `null` when Convex's answer is not one; throws when it does not answer.
  */
 export async function readSitePage(
@@ -178,40 +269,35 @@ export async function readSitePage(
   convexOrigin: string,
   ctx: ExecutionContext,
   revision: string | null,
-): Promise<{ text: string; keptUnder: string | null } | null> {
+): Promise<SitePageAnswer | null> {
   const cache = cacheOrNull();
-  if (revision !== null) {
-    const hit = await cache?.match(pageKey(ask, revision)).catch(() => undefined);
-    if (hit) return { text: await hit.text(), keptUnder: revision };
+  if (cache !== null && revision !== null) {
+    const hit = await cache.match(pageKey(ask, revision)).catch(() => undefined);
+    if (hit) {
+      const answer = held(hit, revision);
+      if (await recentlyChecked(cache, ask, revision)) return answer;
+      if (await stillStands(ask, convexOrigin, revision, answer.kind)) {
+        await markChecked(cache, ask, revision);
+        // What the page names besides itself (a list, a linked share, its look) is judged again behind this visit.
+        ctx.waitUntil(askSitePage(ask, convexOrigin, ctx).then(() => undefined, () => undefined));
+        return answer;
+      }
+    }
   }
-  const page = parseSitePage(
-    await postJson(
-      `${convexOrigin}/site/page`,
-      {
-        handle: ask.handle,
-        routePath: ask.routePath,
-        ...(ask.legacySlug === null ? {} : { legacySlug: ask.legacySlug }),
-      },
-      PAGE_TIMEOUT_MS,
-    ),
-  );
-  if (page === null) return null;
-  if (cache !== null && page.cacheable && page.revision !== null) {
-    const kept = (seconds: number) =>
-      new Response(page.address, {
-        headers: { "Content-Type": "application/json", "Cache-Control": `public, max-age=${seconds}` },
-      });
-    ctx.waitUntil(cache.put(pageKey(ask, page.revision), kept(PAGE_CACHE_SECONDS)).catch(() => undefined));
-    ctx.waitUntil(cache.put(pageKey(ask, page.revision, "stale"), kept(STALE_CACHE_SECONDS)).catch(() => undefined));
-    return { text: page.address, keptUnder: page.revision };
+  return await askSitePage(ask, convexOrigin, ctx);
+}
+
+/** `/_site/revision`: the site's revision, for an open page to see that it moved (`finishedPage.ts`). */
+export async function siteRevisionResponse(request: Request, url: URL, convexOrigin: string | null, bound: SiteBinding | null = null): Promise<Response> {
+  if (request.method !== "GET") return answer(405, "{}");
+  const handle = bound?.handle ?? url.searchParams.get("handle");
+  if (handle === null || !HANDLE.test(handle)) return answer(400, "{}");
+  if (convexOrigin === null) return answer(503, "{}");
+  try {
+    return answer(200, JSON.stringify({ revision: await siteRevision(convexOrigin, handle) }));
+  } catch {
+    return answer(503, "{}");
   }
-  // Part of the page could not be read just now (its look, or the note):
-  // the copy kept for this same revision is the site, this answer is not.
-  if (cache !== null && page.stale && page.revision !== null) {
-    const fallback = await cache.match(pageKey(ask, page.revision, "stale")).catch(() => undefined);
-    if (fallback) return { text: await fallback.text(), keptUnder: null };
-  }
-  return { text: page.address, keptUnder: null };
 }
 
 /**
@@ -238,7 +324,7 @@ export async function sitePageResponse(
     const page = await readSitePage(ask, convexOrigin, ctx, revision);
     if (page === null) return answer(503, "{}");
     const linked = url.searchParams.get("pictures") === "linked" && page.keptUnder !== null;
-    return answer(200, linked ? await linkPictures(ask, page.text) : page.text, revision);
+    return answer(200, linked ? await linkPictures(ask, await page.read()) : await page.read(), revision);
   } catch {
     return answer(503, "{}");
   }

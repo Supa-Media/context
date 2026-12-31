@@ -19,10 +19,11 @@
 
 import type { Env } from "./index";
 import type { RouteDecision } from "./route";
-import { SITE_MISSING_HTML, siteRoute, websitePath, type SiteBinding } from "./site";
+import { SITE_MISSING_HTML, isAppFile, siteRoute, websitePath, type SiteBinding } from "./site";
 import { withPageAhead } from "./pageAhead";
 import { isSitePictureRequest, sitePictureResponse } from "./sitePictures";
-import { isSitePageRequest, sitePageResponse } from "./sitePages";
+import { isSitePageRequest, SITE_REVISION_PATH, sitePageResponse, siteRevision, siteRevisionResponse, type SitePageAsk } from "./sitePages";
+import { finishedPageResponse } from "./finishedPage";
 import { isPageFrameRequest, pageFrameResponse } from "./pageFrame";
 
 const RESOLVE_TIMEOUT_MS = 1_500;
@@ -178,6 +179,21 @@ function withoutCookie(request: Request): Request {
   return sealed;
 }
 
+/** The page a document request is for, or `null` for anything else (the app's own files, a preview). */
+function pageAsk(decision: RouteDecision, url: URL, binding: SiteBinding | null): SitePageAsk | null {
+  if (binding === null || decision.kind !== "proxy" || isAppFile(url.pathname)) return null;
+  const routePath = websitePath(url.pathname);
+  if (routePath === null) return null;
+  // The one old short link on a domain is the owner's choice for `/`, as the app asks for it (`SiteRoot.tsx`).
+  return { handle: binding.handle, routePath, legacySlug: routePath === "/" ? binding.homeSlug : null };
+}
+
+async function finishedSitePage(request: Request, ask: SitePageAsk, convexOrigin: string | null, ctx: ExecutionContext): Promise<Response | null> {
+  if (convexOrigin === null) return null;
+  const revision = await siteRevision(convexOrigin, ask.handle).catch(() => null);
+  return await finishedPageResponse(request, ask, convexOrigin, ctx, revision, "own");
+}
+
 export async function siteResponse(
   incoming: Request,
   url: URL,
@@ -216,6 +232,9 @@ export async function siteResponse(
   if (binding !== null && isSitePictureRequest(url)) {
     return await sitePictureResponse(request, url, readOrigin(env.CONVEX_ORIGIN), ctx, binding);
   }
+  if (binding !== null && url.pathname === SITE_REVISION_PATH) {
+    return await siteRevisionResponse(request, url, readOrigin(env.CONVEX_ORIGIN), binding);
+  }
   const decision = siteRoute(url, request.headers.get("User-Agent"), binding);
   if (decision.kind === "site-missing") {
     return plain(404, SITE_MISSING_HTML, "text/html; charset=utf-8");
@@ -224,13 +243,10 @@ export async function siteResponse(
     return plain(200, "User-agent: *\nDisallow: /\n", "text/plain; charset=utf-8", "public, max-age=3600");
   }
 
-  const served = await respond(decision, request, env, ctx);
-  const routePath = decision.kind === "proxy" && binding !== null ? websitePath(url.pathname) : null;
-  // The one old short link on a domain is the owner's choice for `/`, as the app asks for it (`SiteRoot.tsx`).
-  const response =
-    routePath === null || binding === null
-      ? served
-      : withPageAhead(served, { handle: binding.handle, routePath, legacySlug: routePath === "/" ? binding.homeSlug : null });
+  const ask = pageAsk(decision, url, binding);
+  const finished = ask === null ? null : await finishedSitePage(request, ask, readOrigin(env.CONVEX_ORIGIN), ctx);
+  const app = finished ?? (await respond(decision, request, env, ctx));
+  const response = finished !== null || ask === null ? app : withPageAhead(app, ask);
   const headers = new Headers(response.headers);
   headers.set("X-Robots-Tag", NO_INDEX);
   // A site holds no session, and ctxlc.site is off the Public Suffix List: a cookie the

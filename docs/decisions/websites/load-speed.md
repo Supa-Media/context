@@ -9,9 +9,9 @@ ran one after another: 2 to 4 s asking whether the page is published, the app's 
 - **The page is asked for beside the bundle.** The document carries a `Link: rel=preload` header for `/_site/page`
   (`infra/router/src/pageAhead.ts`), at every address a site has. The app's request takes that answer. Both must use the
   same address and credentials mode, or the browser asks twice.
-- **A copy is still kept five minutes, and no longer.** Longer copies would be faster for a quiet site, but a change that
-  narrows a page can be noticed only when its live note is read, and the five minutes bound that. The document holds no
-  word of the page.
+- **A copy is served for five minutes without a check, and no longer.** A change that narrows a page can be noticed only
+  when its live note is read, and the five minutes bound that. An older copy is served only after that read
+  ([finished-pages](./finished-pages.md)), and most public pages no longer wait for the app at all.
 - **An early answer is checked before it is kept.** The page can be restricted or published while the bundle loads. The
   answer names the site's revision (`Site-Revision`), and the app asks again when the revision it watches differs.
 - **While a restriction is pending, the check says "unknown" for every page**, and the app is served: the rows still hold

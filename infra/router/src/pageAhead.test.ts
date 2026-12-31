@@ -37,9 +37,8 @@ describe("a site's document asks for its page early", () => {
     expect((await open("https://context.lc/acme/hi")).headers.get("Link")).toBe(
       link("/_site/page?handle=acme&path=%2Fhi&legacy=hi&pictures=linked"),
     );
-    // One small question, never the slow card, and never the page itself.
+    // Never the slow card. The page itself is asked for, and was no page to finish (`finishedPage.ts`).
     expect(asked).not.toContain("/site/preview");
-    expect(asked).not.toContain("/site/page");
   });
 
   it("on a site's own host, naming only the link its owner chose for the home page", async () => {

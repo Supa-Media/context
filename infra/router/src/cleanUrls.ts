@@ -282,12 +282,20 @@ export function shortLinkSlugIn(routePath: string): string | null {
 /** What the published-site check learned about a clean site address. */
 export type CleanSiteCheck = "published" | "missing" | "unknown";
 
+/** That, and the site's revision when the control plane said one. */
+export interface CleanSiteStanding {
+  page: CleanSiteCheck;
+  revision: string | null;
+}
+
+const UNKNOWN: CleanSiteStanding = { page: "unknown", revision: null };
+
 /** One ask of the control plane; `unknown` when it could not answer (timeout, error, non-200). */
 async function askPublishedCleanSite(
   handle: string,
   routePath: string,
   convexOrigin: string,
-): Promise<CleanSiteCheck> {
+): Promise<CleanSiteStanding> {
   try {
     const response = await fetch(`${convexOrigin}/site/revision`, {
       method: "POST",
@@ -295,11 +303,12 @@ async function askPublishedCleanSite(
       body: JSON.stringify({ handle, routePath }),
       signal: AbortSignal.timeout(SITE_CHECK_TIMEOUT_MS),
     });
-    if (!response.ok) return "unknown";
-    const page = ((await response.json()) as { page?: unknown } | null)?.page;
-    return page === "published" || page === "missing" ? page : "unknown";
+    if (!response.ok) return UNKNOWN;
+    const said = (await response.json()) as { page?: unknown; revision?: unknown } | null;
+    const revision = typeof said?.revision === "string" && said.revision.length <= 200 ? said.revision : null;
+    return said?.page === "published" || said?.page === "missing" ? { page: said.page, revision } : { ...UNKNOWN, revision };
   } catch {
-    return "unknown";
+    return UNKNOWN;
   }
 }
 
@@ -326,9 +335,9 @@ export async function checkPublishedCleanSite(
   handle: string,
   routePath: string,
   convexOrigin: string | null,
-): Promise<CleanSiteCheck> {
-  if (convexOrigin === null) return "missing";
+): Promise<CleanSiteStanding> {
+  if (convexOrigin === null) return { page: "missing", revision: null };
   const first = await askPublishedCleanSite(handle, routePath, convexOrigin);
-  if (first !== "unknown") return first;
+  if (first.page !== "unknown") return first;
   return await askPublishedCleanSite(handle, routePath, convexOrigin);
 }
