@@ -7,7 +7,7 @@ import { authorizeLocalRelay, handleLocalCollaboration, localRoomFor } from "../
 import { authorizeLiveRelay, presenceClientKey } from "../src/live/relayAuthorization.js";
 import { handlePresence } from "../src/live/presenceRoute.js";
 import worker from "../src/index.js";
-import { createRoomNamespaceStub } from "./presence/fixtures.mjs";
+import { createRoomNamespaceStub, fakeRoomRuntime, PresenceRoom, withFakeWebSocketPair } from "./presence/fixtures.mjs";
 import { localWorld, PEOPLE } from "./localWorld.mjs";
 
 const b64 = (bytes) => Buffer.from(bytes).toString("base64");
@@ -218,6 +218,32 @@ test("the real routes use them: the document, the room and the relay", async () 
       accessToken: TOKEN("editor"), documentId, recipients: [{ id: "m", grantId: "grant_member" }],
     });
     assert.deepEqual([relay.sender, [...relay.recipients]], [true, ["m"]]);
+
+    // Three accounts in the real room: each is told of the others, and of where each one's cursor is, a viewer's too.
+    await withFakeWebSocketPair(async () => {
+      const runtime = fakeRoomRuntime();
+      const real = new PresenceRoom(runtime.state, w.env);
+      w.env.PRESENCE_ROOM = { idFromName: (name) => name, get: () => real };
+      const enter = async (who) => {
+        // Node has no 101 answer, which is the one thing the room does after letting somebody in.
+        await handlePresence(new Request(`https://gateway.test/presence?note=team%2Fplan.md&collaboration=2&documentId=${documentId}`, { headers: { ...headers(who), Upgrade: "websocket" } }), w.env, { slug: "studio", pathToken: null, origin: "https://gateway.test" })
+          .catch((error) => assert.ok(error instanceof RangeError, error));
+        return runtime.open.at(-1);
+      };
+      const [owner, editing, viewer] = [await enter("owner"), await enter("editor"), await enter("member")];
+      assert.equal(runtime.open.length, 3);
+      const others = (socket) => socket.frames().flatMap((frame) => (frame.t === "welcome" ? frame.members : frame.t === "join" ? [frame.member] : []));
+      for (const socket of [owner, editing, viewer]) {
+        assert.equal(others(socket).filter((one) => one.me === undefined && one.id !== socket.deserializeAttachment().id).length, 2);
+      }
+      for (const [from, at] of [[owner, "AQ=="], [editing, "Ag=="], [viewer, "Aw=="]]) {
+        await real.webSocketMessage(from, JSON.stringify({ t: "cursor", a: at, h: at }));
+        for (const to of [owner, editing, viewer].filter((one) => one !== from)) {
+          const seen = to.frames().filter((frame) => frame.t === "cursor").at(-1);
+          assert.deepEqual([seen?.id, seen?.h], [from.deserializeAttachment().id, at]);
+        }
+      }
+    });
   } finally {
     globalThis.fetch = real;
   }

@@ -11,6 +11,7 @@
 
 import { errorWords } from "../../browser/errorWords";
 import { isSheetPath } from "../../../../../../mcp/src/sheets/csv.js";
+import type { PresenceMember } from "../../../presence/protocol";
 import type { BotFaceMap } from "../../../faces/botIdentity";
 import { PROTOCOL_VERSION, type ToGuest, type ToHost, type WireListSource } from "../protocol";
 
@@ -23,6 +24,8 @@ export interface ExtrasSink {
   onReadSheet?: (path: string) => Promise<{ text: string; encrypted: boolean } | null>;
   /** A thread asked for with `setThread` is open, its line `top` pixels below the editor's top edge. */
   onThreadAt?: (top: number) => void;
+  /** This person's own selection moved, for the note's room. */
+  onSelection?: (anchor: number, head: number) => void;
 }
 
 export interface HostExtras {
@@ -34,6 +37,8 @@ export interface HostExtras {
   setNoteUx: (on: boolean) => void;
   /** Open this comment thread once the note holds it; `null` drops one still waiting (`useWantedThread.ts`). */
   setThread: (thread: string | null) => void;
+  /** Everybody else's carets, drawn in the note. */
+  setCarets: (members: PresenceMember[]) => void;
   /** What a screen reader calls the text box. */
   setNoteName: (name: string) => void;
   /** How long the open meeting ran, or `null` where the note is not one (`meeting` message). */
@@ -100,6 +105,7 @@ export function hostExtras(post: (message: ToGuest) => void, sink: ExtrasSink): 
   let noteName = "";
   let meeting: string | null = null;
   let thread: string | null = null;
+  let carets: PresenceMember[] = [];
   const botsMessage = (): ToGuest => ({ v: PROTOCOL_VERSION, type: "bots", faces: bots });
   const commenter = (): ToGuest => ({ v: PROTOCOL_VERSION, type: "commenter", author, moderator });
   const listing = (): ToGuest => ({ v: PROTOCOL_VERSION, type: "lists", ...lists });
@@ -123,6 +129,11 @@ export function hostExtras(post: (message: ToGuest) => void, sink: ExtrasSink): 
     setThread: (next) => {
       thread = next;
       post({ v: PROTOCOL_VERSION, type: "thread", thread });
+    },
+    setCarets: (members) => {
+      if (members.length === 0 && carets.length === 0) return;
+      carets = members;
+      post({ v: PROTOCOL_VERSION, type: "carets", members });
     },
     setNoteName: (name) => {
       if (name === noteName) return;
@@ -154,6 +165,7 @@ export function hostExtras(post: (message: ToGuest) => void, sink: ExtrasSink): 
       if (noteName !== "") send({ v: PROTOCOL_VERSION, type: "note-name", name: noteName });
       if (meeting !== null) send({ v: PROTOCOL_VERSION, type: "meeting", length: meeting });
       if (thread !== null) send({ v: PROTOCOL_VERSION, type: "thread", thread });
+      if (carets.length > 0) send({ v: PROTOCOL_VERSION, type: "carets", members: carets });
     },
     receive: (message, reply) => {
       switch (message.type) {
@@ -161,6 +173,9 @@ export function hostExtras(post: (message: ToGuest) => void, sink: ExtrasSink): 
           // Open now, so a page that starts over doesn't open it again.
           thread = null;
           if (typeof message.top === "number" && Number.isFinite(message.top)) sink.onThreadAt?.(message.top);
+          return true;
+        case "selection":
+          if (Number.isSafeInteger(message.anchor) && Number.isSafeInteger(message.head)) sink.onSelection?.(message.anchor, message.head);
           return true;
         case "list-load": {
           const { token } = message;

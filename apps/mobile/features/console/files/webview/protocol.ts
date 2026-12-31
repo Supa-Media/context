@@ -58,6 +58,7 @@ import { decodeLinkTarget, type LinkTarget } from "../linkMarkdown";
 import type { LineState } from "../lineState";
 import type { BotFaceMap } from "../../faces/botIdentity";
 import type { HeldLink } from "../linkHold";
+import type { PresenceMember } from "../../presence/protocol";
 import type { LinkRect } from "../linkRect";
 
 export const PROTOCOL_VERSION = 1;
@@ -418,6 +419,8 @@ export type ToGuest =
   | { v: number; type: "meeting"; length: string | null }
   /** Open this comment thread once the text holds it (`openThread.ts`); `null` drops one still waiting. */
   | { v: number; type: "thread"; thread: string | null }
+  /** Everybody else's carets, as places in the shared document. */
+  | { v: number; type: "carets"; members: PresenceMember[] }
   /**
    * Whether this surface can read notes for a ```list block. `false` leaves
    * every list as its source, which is what the guest did before lists
@@ -540,6 +543,8 @@ export type ToHost =
   | { v: number; type: "caret"; top: number; bottom: number }
   /** The thread a `thread` asked for is open, and how far its line is from the top of the web view, in CSS pixels; `null` to leave the page where it is. */
   | { v: number; type: "thread-at"; top: number | null }
+  /** Where this person's own selection is, for everybody else's screen. */
+  | { v: number; type: "selection"; anchor: number; head: number }
   /**
    * Where the room an `askSlot` command made is, in CSS pixels from the top and
    * left of the web view, or `null` when there is none. Sent when it moves: an edit
@@ -719,6 +724,7 @@ export const TO_GUEST_TYPES: ReadonlySet<ToGuest["type"]> = new Set([
   "note-name",
   "meeting",
   "thread",
+  "carets",
   "lists",
   "list-loaded",
   "lists-changed",
@@ -736,6 +742,7 @@ export const TO_HOST_TYPES: ReadonlySet<ToHost["type"]> = new Set([
   "height",
   "caret",
   "thread-at",
+  "selection",
   "ask-slot",
   "line-state",
   "failed",

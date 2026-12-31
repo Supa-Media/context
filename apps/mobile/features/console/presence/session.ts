@@ -273,9 +273,9 @@ export const REFRESH_AFTER_UNOPENED = 2;
  * The members a person is shown: everybody but their own other windows.
  *
  * `members` keeps those, because the election runs over it and your Mac app
- * saves like anyone else. Only the drawing and the count leave them out — a
- * caret wearing your own name, sitting where you last typed, is not somebody
- * else in your note (Dev2, 2026-10-27).
+ * saves like anyone else. The faces and the count leave them out: you are not
+ * somebody else in your note (Dev2, 2026-10-27). Their carets are drawn while
+ * they move (`remoteCarets.ts`, `OWN_CARET_MS`).
  */
 export function shownMembers(state: PresenceState): PresenceMember[] {
   return state.members.filter((one) => !one.isYou);
