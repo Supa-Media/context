@@ -17,7 +17,7 @@ import { objectFirstBots } from "../src/store/objectBots.js";
 import { aboutSaved } from "../src/workspaceStore/projectSaved.js";
 import { botInbox } from "../src/workspaceStore/botInbox.js";
 import { MAX_OWNED, ownedProjects } from "../src/workspaceStore/ownedProjects.js";
-import { handOverLine, projectHandoffOn } from "../src/workspaceStore/projectHandoff.js";
+import { handOverLine, projectHandoffOn, refusedFor } from "../src/workspaceStore/projectHandoff.js";
 import { serveBotCheck } from "../src/workspaceStore/serveBotCheck.js";
 import { LOOK_MS, workWake } from "../src/workspaceStore/workWake.js";
 
@@ -58,7 +58,7 @@ function held({ on = true, props = { status: "in progress", builder: "Worker" },
   const { sql } = durableSqlite();
   seedSeats(sql, [{ id: "pos-4", name: "QA lead", title: "QA lead", kind: "bot", actor: "Checker" }]);
   const inbox = botInbox(sql, { now: () => T0 });
-  const object = { sql, rows: null, projectHandoff: on, areaRoutines: { inbox, bots: { cardOf, cardOfMail: cardOf } }, projectStalls: { owned: (bot) => owned({ "projects/p/about.md": props }, bot) } };
+  const object = { sql, rows: null, projectHandoff: on, areaRoutines: { inbox, bots: { cardOf, cardOfMail: cardOf } }, apps: { describe: (_bot, items) => items, holder: () => null, refused: (bot, on) => refusedFor(object, bot, on), work: (bot) => owned({ "projects/p/about.md": props }, bot) } };
   const client = { botsState() {}, botsCheck: (fields) => serveBotCheck(object, fields, () => true, { now: () => T0 }) };
   const objectBots = objectFirstBots({ client, home: "object", workspaceId: "ws_fake", scope: "team", names: [] });
   const store = { treeFacts: noCard, objectBots, actor };

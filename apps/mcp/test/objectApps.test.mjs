@@ -55,6 +55,38 @@ test("a job keeps its own time and event name, and two of one name are refused",
   assert.throws(() => apps.kinds({ first: {} }, store), /Two jobs named first/);
 });
 
+test("a bot's work list is asked of every app: rows are joined, the first holder answers, and a failure is the caller's", () => {
+  const left = [];
+  const one = { work: (bot, sees, at) => [{ path: `${bot}/${at}`, seen: sees("a") }], describe: (_bot, items) => items.map((item) => ({ ...item, one: true })), holder: () => null, pinned: () => ["x"], atRest: (...said) => left.push(["one", ...said]) };
+  const two = { work: () => [{ path: "two" }], describe: (_bot, items) => items.map((item) => ({ ...item, two: true })), holder: () => ({ assignee: "Ann", holds: false }), refused: () => "ann", pinned: () => ["y"], atRest: (...said) => left.push(["two", ...said]) };
+  const apps = objectApps([{ id: "one", start: () => one }, { id: "none", start() {} }, { id: "two", start: () => two }]);
+  assert.deepEqual([apps.work("b", () => true, 1), apps.describe("b", [{}]), apps.holder("b", "n"), apps.refused("b", "ann"), apps.pinned("b", "n")], [[], [{}], null, null, []], "nothing before the apps start");
+  apps.start({}, {});
+  assert.deepEqual(apps.work("b", () => false, 7), [{ path: "b/7", seen: false }, { path: "two" }]);
+  assert.deepEqual(apps.describe("b", [{ id: 1 }]), [{ id: 1, one: true, two: true }]);
+  assert.deepEqual([apps.holder("b", "n"), apps.refused("b", "ann"), apps.pinned("b", "n")], [{ assignee: "Ann", holds: false }, "ann", ["x", "y"]]);
+  apps.atRest("b", ["p"]);
+  assert.deepEqual(left, [["one", "b", ["p"]], ["two", "b", ["p"]]]);
+  const broken = objectApps([{ id: "broken", start: () => ({ work: () => { throw new RangeError("late"); } }) }]);
+  broken.start({}, {});
+  assert.throws(() => broken.work("b", () => true, 1), /late/);
+});
+
+test("a move asks again only the jobs that say so, and every app hears a switch", async () => {
+  const heard = [];
+  let dueAt = null;
+  const job = (name, onMove) => ({ failed: `${name}_failed`, onMove, wake: () => dueAt, run: () => { heard.push(name); } });
+  const app = { id: "fake", jobs: { moved: job("moved", true), still: job("still") }, start: () => ({ switched: () => heard.push("switched") }) };
+  const { store, call } = await objectOf("ws_fake", { apps: [app] });
+  assert.deepEqual([store.due.isDue("moved"), store.due.isDue("still")], [false, false]);
+  dueAt = 1;
+  store.onTreeChange({ paths: ["a"] });
+  assert.deepEqual([store.due.isDue("moved"), store.due.isDue("still")], [true, false]);
+  await call("ws.facts", { ask: "appsOff", off: ["projects"], scope: "private" });
+  await call("ws.facts", { ask: "appsOff", off: ["projects"], scope: "private" });
+  assert.deepEqual(heard, ["switched"], "told once, when it changed");
+});
+
 /** Areas' real routines, registered the way Projects is, so the contract is not shaped to one app. */
 function areasOnTheContract() {
   let clock = Date.parse("2026-11-25T12:00:00.000Z");
@@ -97,19 +129,21 @@ test("the object works with no app registered: it saves, moves, runs its alarm a
   const events = [];
   t.mock.method(console, "log", (line) => { try { events.push(JSON.parse(line).event); } catch { /* not an event */ } });
   const { object, store, put, call, settle } = await objectOf("ws_fake", { apps: [] });
-  assert.deepEqual([store.lifecycleAsks, store.projectHolders, store.projectLimits, store.shareWork], [undefined, undefined, undefined, undefined]);
+  assert.deepEqual([store.lifecycleAsks, store.projectHolders, store.projectLimits, store.shareWork, store.projectStalls], [undefined, undefined, undefined, undefined, undefined]);
   store.rows.put(["projects", "projects/a", "projects/b"].map((path, i) => ({ id: `g-${i}`, path, kind: "folder", at: 1 })));
   const text = "---\nstatus: in progress\nowner: Nora\nassignee: Ledger\n---\n\n# Fake\n";
   const noteId = await put(20, "projects/a/about.md", text);
   store.rows.put([{ id: "row-20", noteId, path: "projects/b/about.md", kind: "file", storageKey: `notes/${noteId}.md`, etag: "e", at: 3 }]);
   assert.equal(store.rows.byNoteId(noteId).path, "projects/b/about.md");
-  for (const kind of ["index", "routines", "stalls"]) store.due.touch(kind);
+  for (const kind of ["index", "routines"]) store.due.touch(kind);
   await object.runAlarm();
   await settle();
   const check = await call("ws.bots.check", { bot: "ledger", scope: "private", work: true });
   assert.equal(check.served, true, JSON.stringify(check));
   assert.deepEqual(events.filter((event) => /failed/.test(event ?? "")), [], "nothing broke quietly");
-  assert.ok(!Object.hasOwn(store.due.held(), "sharework"), "no app's job is on the list");
+  for (const kind of ["projectlimits", "sharework", "stalls"]) assert.ok(!Object.hasOwn(store.due.held(), kind), "no app's job is on the list");
+  assert.deepEqual([check.projects, check.items], [undefined, []], "and nobody is handed a project");
+  assert.equal((await call("ws.facts", { ask: "appsOff", off: ["projects"], scope: "private" })).served, true);
 });
 
 test("the real object tells a registered app of a save and a move, and its alarm runs a job only when due", async () => {
