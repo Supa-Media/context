@@ -86,6 +86,8 @@ const SET_ELSEWHERE: Record<string, string> = {
   FREE_MANAGED_STORAGE:
     "an emergency brake set by hand to exactly `disabled`; normal production is on when " +
     "the managed account is configured, and a deploy must not silently disable existing signup",
+  CONVEX_VECTORIZE_REBUILD:
+    "manual recovery only (SUPA-93). Absent stops legacy semantic indexing. A deploy must never enable a paid rebuild.",
   MEANING_SEARCH_ROLLOUT:
     "an emergency brake set by hand to exactly `disabled`; search by meaning reaches every " +
     "workspace by default, and a deploy must not silently stop that rollout",
@@ -195,6 +197,10 @@ describe("the deploy pushes what the control plane reads", () => {
       .filter((name) => !synced.has(name) && SET_ELSEWHERE[name] === undefined)
       .sort();
     expect(unaccounted).toEqual([]);
+  });
+
+  it("never enables the retired semantic indexer on deploy", () => {
+    expect(workflowSyncList().has("CONVEX_VECTORIZE_REBUILD")).toBe(false);
   });
 
   it("keeps the exemptions honest", () => {
