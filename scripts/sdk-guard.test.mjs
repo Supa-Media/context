@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
-import { inspectSdk, inventory, sdkBindings, appReads, declaredReads, legacy, directCalls, additions, asksThroughSdk, callsSdk } from "./sdk-guard.mjs";
+import { inspectSdk, inventory, sdkBindings, appReads, declaredReads, legacy, directCalls, additions, asksThroughSdk, callsSdk, movedFrom } from "./sdk-guard.mjs";
 
 test("every gateway entry is accounted for; one property operation shares a tool with older operations", () => {
   const report = inspectSdk();
@@ -262,4 +262,10 @@ test("invalid exact read requests do not send, and MCP never interprets a local 
     assert.throws(() => readNote.mcp({ path: bad }), TypeError);
     assert.throws(() => readNotes.mcp({ paths: [bad] }), TypeError);
   }
+});
+
+test("a moved file is held to its old self, and a copy, an edit or a new file is not a move", () => {
+  const status = ["M", "a.ts", "R094", "old/b.ts", "new/b.ts", "A", "c.ts", "C100", "d.ts", "e.ts", "R100", "old/f.ts", "new/f.ts", ""].join("\0");
+  assert.deepEqual([...movedFrom(status)], [["new/b.ts", "old/b.ts"], ["new/f.ts", "old/f.ts"]]);
+  assert.deepEqual([...movedFrom("")], []);
 });
