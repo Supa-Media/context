@@ -18,11 +18,8 @@ import {
   type Column,
   type StatusTone,
 } from "@context/sdk/screens";
-import { OwnerFace, type Face } from "../Glyphs";
-import { ownerLabel, type OwnerChoice } from "../items";
-import type { FolderItem } from "../model";
-import { faceFor } from "../taskFace";
-import { assigneeOf, ownersOf } from "../taskProps";
+import { assigneeOf, ownerLabel, ownersOf, type Face, type FolderItem, type OwnerWords } from "@context/sdk/folder";
+import { faceFor, OwnerFace } from "@context/sdk/folder/parts";
 import { prRefsOf, prUrl, type PrWritten } from "./prState";
 import { sheetPrsOf, withLinePrs } from "./sheetPrs";
 import { isProjectId } from "./projectIds";
@@ -65,7 +62,7 @@ export function RankedTrail({
   /** The row's health words and tone (`healthWordsOf`). */
   health: { tone: StatusTone; words: string };
   faceOf: ((owner: string) => Face) | undefined;
-  owners: OwnerChoice | undefined;
+  owners: OwnerWords | undefined;
 }) {
   const styles = useThemedStyles(makeStyles);
   const owner = ownersOf(item.properties)[0];

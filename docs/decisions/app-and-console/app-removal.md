@@ -15,7 +15,9 @@ date the gateway, the console and the SDK itself all failed to build without
 - **The check really takes the app away.** `scripts/sdkAppRemoval.test.mjs`
   loads the SDK and bundles the gateway with the package missing. Whatever
   breaks in the gateway must be on the list or register the app, so with an
-  empty list only the registration files need it. It runs in `pnpm check` with the other SDK tests.
+  empty list only the registration files need it. It runs in
+  `pnpm check` with the other SDK tests, and again on main after each merge,
+  because two changes that each pass can break it together.
 
 - **An index change needs a declared upgrade.** A saved install names the index
   versions it was made with, and one no migration step accounts for is refused
@@ -25,6 +27,32 @@ date the gateway, the console and the SDK itself all failed to build without
   `scripts/sdk-app-releases.json` keeps every record a release saved, and each
   has to upgrade to the current one.
 
+- **Off means an app adds nothing new, and takes nothing away.** With Projects
+  off, a save hands out no ID, fills no owner, starts no lifecycle and closes no
+  planning step. An existing ID is still kept, position numbers still go out,
+  and approval and evidence checks still refuse. The hooks always run and ask
+  `isOn` just before the optional part (`apps/mcp/src/apps/switch.js`), so a
+  save reads the switch at most once and most saves never do. Settings that
+  can't be read mean on.
+- **Turning it back on repairs nothing by itself and loses nothing.** A project
+  made while it was off is numbered on its next save or by `project_ids`. An ID
+  typed while it was off stays as written, so a copied note can hold a second
+  project's ID until someone removes it in the editor (a tool's save puts it
+  back); `project_ids` counts those. The next new number passes over up to 32 in
+  a row that notes already hold, found in the ID index in the usual spellings
+  (`ORBIT-2`, `orbit-2`, `Orbit-2`). Past that it gives none that time and
+  carries on from there. The counter never goes down. The index can miss a
+  number while it is first being built, or while about 2,000 changed notes wait
+  for it; `project_ids` counts what slips by.
+- **The workspace object is told which apps are off.** It runs an app's timed
+  work and cannot read the switch, a file in the bucket. The console tells it
+  when a switch changes, and the gateway tells it again when it reads the file
+  for a tool list or, at most every ten minutes, behind an `orient`, which corrects a failed call and covers a
+  workspace switched off before this (`apps/mcp/src/workspaceStore/appsOff.js`).
+  Until told, an app counts as on. With Projects off, stall alerts and the index
+  reads behind them stop; who holds a project is still answered. A step that
+  fell due before Projects was turned back on never alerts; one already alerted still
+  escalates.
 - **An app imports only the SDK and shared helpers.** Never another app, the
   server or the console: an app that needs another asks through the SDK, and
   still works when the other is not installed. The same test checks every app
@@ -32,7 +60,9 @@ date the gateway, the console and the SDK itself all failed to build without
 - **One place per side names an app.** The server registers apps in
   `apps/mcp/src/apps/bindings/`, and the phone and web app in one list,
   `apps/mobile/features/console/plugins/bundledApps.ts`, with the packages
-  declared in `apps/mobile/package.json`. Those files are not on the shrinking
+  declared in `apps/mobile/package.json`. The list's screens are beside it in
+  `bundledScreens.ts`: the console reads the list when it opens, and one file
+  would load every app's screens then. Those files are not on the shrinking
   list, because registering an app is their job. They hold wiring and no rules
   of any app.
 - **Every app is on the list from the start, before it moves.** Meetings is

@@ -4,6 +4,9 @@
   "private": true,
   "description": "Projects folder views, workflow and lifecycle diagnosis",
   "type": "module",
+  "scripts": {
+    "test": "node --test tests/*.test.mjs"
+  },
   "main": "./index.js",
   "types": "./index.d.ts",
   "dependencies": {

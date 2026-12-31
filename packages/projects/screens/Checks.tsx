@@ -1,7 +1,6 @@
 /** Read-only projection shared by Projects, a lead, one project and a bot. */
 import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { readController, groupFor, type ControllerSnapshot } from "@context/projects/controller";
 import {
   areasType,
   Icon,
@@ -15,15 +14,11 @@ import {
   useThemedStyles,
   type Colors,
 } from "@context/sdk/screens";
-import { archiveFolderNow } from "../../jobIcons/jobFoldersNow";
-import { assigneeOf } from "../taskProps";
-import { isProjectId } from "./projectIds";
-import type { FolderListSource } from "../../listBlock/model";
-import { useOptionalConsoleData } from "../../../ConsoleDataContext";
-import { installedView, projectAppId, projectController } from "../../../plugins/appViews";
+import { archiveFolderNow, assigneeOf, isWorkspaceId, type FolderListSource } from "@context/sdk/folder";
+import { groupFor, readController, type ControllerSnapshot } from "../controller.js";
 
 interface Props {
-  source?: FolderListSource | null;
+  source: FolderListSource;
   project?: string;
   folder?: string;
   holder?: string;
@@ -36,7 +31,7 @@ type Snapshot = ControllerSnapshot & { source: FolderListSource };
 const groups = ["Attention", "Next", "Monitoring", "Done"] as const;
 function applies(row: Pick<ControllerSnapshot["rows"][number], "properties" | "path">, project?: string, holder?: string, inherited?: ReadonlySet<string>) {
   const p = row.properties;
-  if (!isProjectId(p.id)) return false;
+  if (!isWorkspaceId(p.id)) return false;
   if (project) return row.path === project;
   const archive = archiveFolderNow();
   if (archive && row.path.startsWith(archive + "/")) return false;
@@ -49,16 +44,7 @@ function applies(row: Pick<ControllerSnapshot["rows"][number], "properties" | "p
   return first?.trim().toLowerCase() === holder.trim().toLowerCase();
 }
 
-const controllerViews = { [projectAppId]: { controller: Disclosure } };
-
-export function ControllerPanel(props: Props) {
-  const data = useOptionalConsoleData();
-  const Panel = installedView(data?.contextPlugins, projectController, controllerViews);
-  if (!props.source?.queryNotes || !Panel) return null;
-  return <Panel key={JSON.stringify([props.source.tabKey, props.project, props.folder, props.holder])} {...props} source={props.source} />;
-}
-
-function Disclosure({ source, project, folder = "projects", holder, inherited, targets }: Props & { source: FolderListSource }) {
+export function Checks({ source, project, folder = "projects", holder, inherited, targets }: Props) {
   const st = useThemedStyles(styles);
   const [open, show] = useState(!!project);
   const [data, set] = useState<Snapshot | null>(null);

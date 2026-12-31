@@ -1,5 +1,5 @@
-import { projectsPresentation } from "@context/projects/presentation";
 import { registerUI, type Binding } from "@context/sdk/ui";
+import { projectsPresentation } from "./bundledApps";
 import { appInstalled, type ContextPluginsView } from "./contextPlugins";
 
 // Only shipped presentations can register views. Components stay in their

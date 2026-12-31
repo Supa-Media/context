@@ -36,4 +36,8 @@ function lifecycleGraph(rows) {
 
 const marker = /(?:^| )\[check: ((?:ticket [0-9a-f]{64} · (?:for [a-z0-9-]+ · )?)?fails \d{1,4})\]$/;
 const reviewEvidence = value => String(value ?? "").replace(marker, "");
-module.exports = { lifecycleGraph, marker, reviewEvidence };
+/** The column a step's checks are kept in. */
+const RUN_COLUMN = "check_run";
+/** Whether `path` is a lifecycle sheet. */
+const isLifecyclePath = path => typeof path === "string" && /(^|\/)lifecycle\.csv$/i.test(path);
+module.exports = { lifecycleGraph, marker, reviewEvidence, RUN_COLUMN, isLifecyclePath };

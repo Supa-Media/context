@@ -6,7 +6,7 @@
  */
 
 import { useMemo } from "react";
-import type { FolderListSource } from "../../listBlock/model";
+import type { FolderListSource } from "@context/sdk/folder";
 import { StepTrack } from "./StepTrack";
 import { lifecycleCandidates, parseLifecycle, type LifecycleStep } from "./lifecycle";
 import { cardTrack } from "./cardStatus";

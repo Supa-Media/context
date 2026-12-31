@@ -6,6 +6,7 @@
  */
 
 import { scheduleSearch } from "../searchRefresh.js";
+import { sendTiming } from "../usage/searchBatch.js";
 import { syncRoutineAlarms } from "../texStore/routineAlarm.js";
 import { actorSeedOf, searchActorHash, searchHitHash, searchQualityKeyOf, searchTimingFields } from "../search/quality.js";
 
@@ -52,7 +53,7 @@ export function attachChangeReporters(store, workspaceId, controlPlane, { readLe
       store.defer(
         qualityKey()
           .then((key) => searchTimingFields(workspaceId, timing, key))
-          .then((fields) => controlPlane.reportSearchTiming(fields))
+          .then((fields) => sendTiming(searchEnv ?? env, controlPlane, fields))
           .catch(() => {}),
       );
     } catch {

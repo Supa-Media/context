@@ -2,7 +2,7 @@
  * The Comments section of a project's side panel (the plan, 2026-12-07): the comment threads of the project's front
  * note, drawn as Agent Mail draws a thread (`mailPage/CommentItem.tsx`), with Reply, Resolve and a composer whose
  * @ list is the one the margin shows (`comments/mentions.ts`). The threads are read out of the note and a comment,
- * a reply or a resolve is written into it (`projects/projectComments.ts`), so a bot's answer shows here with no new
+ * a reply or a resolve is written into it (`commentThreads.ts`), so a bot's answer shows here with no new
  * store. Read on open, after each write, and every 30 seconds while the panel is up.
  *
  * A reader who may not write sees the threads and no composer; with `me` null nothing can be written.
@@ -34,7 +34,7 @@ import {
   withProjectEvent,
   type ProjectComment,
   type ProjectThread,
-} from "../projects/projectComments";
+} from "./commentThreads";
 
 /** A message's face, the same size as the thread's (`CommentItem.tsx`), and the gap a reply is indented by. */
 const FACE = 24;

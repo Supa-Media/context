@@ -266,6 +266,11 @@ export function activityForCaller(log, now, visible, callerOwner = null, { since
   const events = [];
   for (const event of log) {
     if (!eventVisible(event, visible)) continue;
+    // Old unbound events could name a person's app. Only their own viewer
+    // may see that label. Keep workspace bots, people and plain handles.
+    const self = callerOwner !== null && event.owner === callerOwner;
+    const name = self || event.actor === "person" || event.bot !== undefined ||
+      /^@[a-z0-9_.-]+$/i.test(event.name) ? event.name : "An agent";
 
     if (since === null || event.at > since) {
       events.push({
@@ -276,7 +281,7 @@ export function activityForCaller(log, now, visible, callerOwner = null, { since
         actor: {
           id: event.id,
           kind: event.actor === "person" ? "person" : "agent",
-          name: event.name,
+          name,
           ...(event.bot === undefined ? {} : { bot: event.bot }),
           ...(event.actor !== "person" && event.bot === undefined ? { unbound: true } : {}),
         },
@@ -296,11 +301,11 @@ export function activityForCaller(log, now, visible, callerOwner = null, { since
     if (!agent) {
       agent = {
         id: event.id,
-        name: event.name,
+        name,
         // Its picture: the console finds the bot's card by this mail name, through what that viewer may read.
         ...(event.bot === undefined ? {} : { bot: event.bot }),
         color: colorFor(event.id),
-        self: callerOwner !== null && event.owner === callerOwner,
+        self,
         read: new Set(),
         written: new Set(),
         readPaths: [],
@@ -326,7 +331,7 @@ export function activityForCaller(log, now, visible, callerOwner = null, { since
       agent.doing = event.kind;
       agent.path = event.path;
       agent.from = event.kind === "move" ? event.from : undefined;
-      agent.name = event.name;
+      agent.name = name;
       if (event.bot === undefined) delete agent.bot;
       else agent.bot = event.bot;
     }

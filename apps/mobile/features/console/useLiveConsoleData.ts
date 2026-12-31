@@ -173,7 +173,7 @@ export function useLiveConsoleData(
 
   const personal = includeConnections ? personalId(liveWorkspaces) : null;
   const topic = useObjectAccess(personalGrants.side, personal, personalGrants.topic);
-  const snapshot = useMemo(() => personal && topic.served ? personalGrants.read(topic.rows) : undefined,
+  const snapshot = useMemo(() => personal && topic.served ? personalGrants.byWorkspace(topic.rows) : undefined,
     [personal, topic.served, topic.rows]);
   const needsChecks = snapshot !== undefined;
   const checkSpec = useMemo<RequestForQueries>(() => needsChecks ? {
@@ -306,9 +306,11 @@ export function useLiveConsoleData(
     }),
   );
 
+  // An older server can include other people's connections for an owner.
+  // Filter before building the map, totals, setup prompts or revoke actions.
   const activeGrants: GrantSummary[] = memberOf(workspaces).flatMap((workspace) =>
     (lists.get(workspace.workspaceId) ?? usable<GrantSummary[]>(results[`grants:${workspace.workspaceId}`]) ?? []).filter(
-      (grant) => grant.status === "active",
+      (grant) => grant.status === "active" && grant.isMine === true,
     ),
   );
 

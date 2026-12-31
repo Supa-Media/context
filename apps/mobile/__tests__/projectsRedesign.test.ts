@@ -6,9 +6,9 @@
  */
 
 import { describe, expect, test } from "@jest/globals";
-import { percentOf, priorityOf, priorityWord } from "../features/console/files/folderPage/taskProps";
+import { daysAgo, percentOf, priorityOf, priorityWord } from "../features/console/files/folderPage/taskProps";
 import { compareTasks } from "../features/console/files/folderPage/model";
-import { daysAgo, filterProjects, groupProjects, healthOf, prsOf, projectName, quickCounts, type ProjectRow } from "../features/console/files/folderPage/projects/projectFilters";
+import { filterProjects, groupProjects, healthOf, prsOf, projectName, quickCounts, type ProjectRow } from "../features/console/files/folderPage/projects/projectFilters";
 
 
 describe("priorityOf", () => {

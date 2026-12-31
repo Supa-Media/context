@@ -3,7 +3,7 @@
  * areas and sub-areas, a folder that only groups areas, and a parked and a finished project. Fake names only.
  */
 
-import type { LeadChart } from "../../console/files/folderPage/projects/projectLeads";
+import type { LeadChart } from "@context/sdk/folder";
 import type { Position } from "../../console/settings/organization/projectAuthority";
 
 const seat = (id: string, title: string, parent: string | null, actor: string | null, areas: string[] = [], kind = "bot"): Position => ({ id, title, parent, actor, kind, areas });

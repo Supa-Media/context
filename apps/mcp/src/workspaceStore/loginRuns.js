@@ -38,6 +38,12 @@ export const LOGIN_VERSION = /^[0-9a-f]{64}$/;
 const NONCE = /^[A-Za-z0-9_-]{22}$/;
 const METHOD = /^[A-Z]{3,7}$/;
 
+/** Shared with the Worker for early refusals. The object still verifies the signature and consumes the nonce. */
+export function validLoginEnvelope({ runId, method, address, at, nonce, signature }) {
+  return ID.test(runId ?? "") && METHOD.test(method ?? "") && typeof address === "string" &&
+    Number.isSafeInteger(at) && NONCE.test(nonce ?? "") && typeof signature === "string" && signature.length > 0;
+}
+
 /** A person's own by its name, another member's with whose it is (`botRunner/workspaceEnvironments.js` `keyOf`). */
 const ENVIRONMENT = /^([a-z0-9][a-z0-9._-]{0,63}\/)?[a-z0-9][a-z0-9-]{0,39}$/;
 /** What one approval names, and the card's note it is asked about: `readForLogins`'s `wide`. */
@@ -170,7 +176,7 @@ async function live(machines, fields) {
 async function use(machines, fields) {
   const { machineId, runId, method, address, at, nonce, grantHash, signature } = fields;
   const machine = machines.get(machineId);
-  const shaped = machine && ID.test(runId ?? "") && METHOD.test(method ?? "") && typeof address === "string" && Number.isSafeInteger(at) && NONCE.test(nonce ?? "") && LOGIN_VERSION.test(grantHash ?? "") && typeof signature === "string";
+  const shaped = machine && validLoginEnvelope(fields) && LOGIN_VERSION.test(grantHash ?? "");
   if (!shaped || Math.abs(machines.now() - at) > LOGIN_SKEW_MS) return refused("unauthorized");
   if (!(await verifyEd25519(machine.publicKey, machineOutSigningText({ machineId, runId, method, address, at, nonce, grantHash }), signature))) return refused("unauthorized");
   // After the signature, so nobody without the key can use up a nonce; no wait between the look and the mark.
