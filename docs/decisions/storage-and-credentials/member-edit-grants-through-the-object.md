@@ -25,6 +25,18 @@ refuse a current one. The object holds the rows that still move, so it answers t
   member all answer false (fail closed).
 - **Read too:** the member still has to see the path under the gateway's privacy rules (`canSee`); a hidden path is
   refused `INSUFFICIENT_ROLE`, never handed to the control plane's frozen check.
+- **The object's answer is final:** for an object-home workspace, every save the route cannot serve for a member (a
+  hidden path, a non-collaborative note such as `activity.md`, an encrypted body, Tex or a sealed chat home, a sheet
+  the sheet rules hand back, a size cap, an engine refusal) answers the same `403 INSUFFICIENT_ROLE`, never `409
+  not_object`. Only a non-object home is handed to the control plane, where its rows still move.
+- **App and control plane fail closed too:** the app treats a named `403 INSUFFICIENT_ROLE` as terminal (`apps/mobile/
+  features/console/files/gatewayNoteWrite.ts`, parked by the outbox, never `files.writeNote`), and `memberMayWrite` in
+  the control plane answers false on an object-home workspace (`lib/filesFns/memberWrite.ts` `copyStale`), so a direct
+  call or an old installed build cannot authorize from Convex's frozen rows.
+- **Race with a narrowing:** `ws.access.edit` waits for open marks (`marks.js`, as `grantView.js` does) and answers
+  false if one is still open; a member's `ws.collab.replace` carries `memberEdit: {userId}` and re-checks the grant
+  synchronously just before its flush (`collabReplace.js`), so a revocation or mark that lands while the engine runs
+  refuses the save and writes nothing.
 - **Refusal:** `403 { code: "INSUFFICIENT_ROLE" }` with the control plane's sentence, so a member learns the same
   answer whether the note is view-only, missing, or they hold no grant. An unreachable object answers `503 unavailable`
   (retryable), never an allow.
@@ -40,3 +52,9 @@ refuse a current one. The object holds the rows that still move, so it answers t
   fails on the unresolved fact.
 - Judging by rendered rules alone would lose the governing row's note id on a team-based row with a list; the object
   check walks judged rows, as `grantView.js` does.
+- Letting a named `403 INSUFFICIENT_ROLE` or an object-home `409 not_object` reach the control plane sends the save to
+  rows frozen since 2026-12-26; `gatewayNoteWrite.test.ts` fails on the member refusal case and
+  `memberWriteRoute.test.mjs` on the `activity.md` and locked-sheet cases.
+- Checking the grant only before the engine runs lets a revocation or narrowing mark that lands during the save write;
+  `memberWriteRoute.test.mjs` fails on the grant revoked after the door answered, and `memberEditGrant.test.mjs` on
+  the open mark and sealed chat homes.

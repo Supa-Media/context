@@ -300,6 +300,25 @@ describe("the app's save, gateway first", () => {
     expect(back.convex).toEqual([]);
   });
 
+  test("a member's 403 INSUFFICIENT_ROLE is refused in the app, never handed to the control plane", async () => {
+    const message = 'This action requires the "editor" role or higher.';
+    const body = { error: "forbidden", code: "INSUFFICIENT_ROLE", message };
+    const { write, convex, sent } = writer({ slug: "alice", answers: [{ status: 403, body }] });
+    await expect(write(args)).rejects.toMatchObject({ data: { code: "INSUFFICIENT_ROLE", message } });
+    expect(convex).toEqual([]);
+    expect(sent).toHaveLength(1);
+    expect(sent[0].url).toBe(URL_);
+    // The outbox parks the named refusal: it is neither retried nor sent through the control plane.
+    const back = writer({ slug: "alice", answers: [{ status: 403, body }] });
+    const send = queuedWriteSender(back.write as never);
+    expect(await send("ws1", { path: "areas/plan.md", text: "# Plan\n", baseEtag: "c2.doc.rev1" } as PendingWrite)).toEqual({
+      kind: "rejected",
+      code: "INSUFFICIENT_ROLE",
+      message,
+    });
+    expect(back.convex).toEqual([]);
+  });
+
   test("a 403 insufficient_scope force-refreshes the read-only grant once and saves after promotion to editor", async () => {
     const refreshes: (false | { rejected: string })[] = [];
     let held = "read-only";

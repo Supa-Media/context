@@ -71,7 +71,8 @@ So the route keeps `fileOps.writeFile`'s rules, not `write_note`'s, which are fo
 - what it does not settle goes to the control plane unchanged: an encrypted note or an envelope (a passphrase lock is
   the control plane's narrower door), a note that is not collaborative Markdown, a folder whose access is a group. Each
   is named by a reason in the gateway's log, so the next part can move it. A member saving through an edit grant is
-  refused at the route's write-scope gate (403) and never handed back (2026-12-31, below).
+  judged by the object's own rows (`member-edit-grants-through-the-object.md`); for a member on an object home, a save
+  the route does not serve is refused `INSUFFICIENT_ROLE` and never handed back (2026-12-31, below).
 
 The answer is `files.writeNote`'s (`{kind: "written", path, etag, bytes, conflictCheck, forms}`), and a refusal is
 the same error the app already reads (`CONFLICT` with `currentEtag`), so nothing past the call changes.
@@ -150,9 +151,12 @@ retries transient failures, never saving through the control plane.
 **Server-side member edit-grant door.** A workspace on its object has no live Convex `nodes`/`nodeAccess` copy, so
 `memberMayWrite` fails closed there (`lib/filesFns/memberWrite.ts`, `copyStale`): a member's direct
 `files.writeNote` call or an old installed app build gets `INSUFFICIENT_ROLE`, never an authorization from rows frozen
-since 2026-12-26. A workspace `member` also holds no gateway write scope (`clampScopes`, `member` is read-only), so a
-member's edit-grant save in the app gets an unnamed 403, refreshes once and is retried as transient; it is refused
-until the gateway has a member edit-grant door (or the edit check moves into the object).
+since 2026-12-26. A workspace `member` also holds no gateway write scope (`clampScopes`, `member` is read-only), so the
+gateway's `POST /files/write` has a member edit-grant door for workspaces on their object
+(`member-edit-grants-through-the-object.md`): the object answers `ws.access.edit` from its own rows, a named `403
+INSUFFICIENT_ROLE` is parked by the app as terminal (never a control-plane fallback), and for a member on an object
+home every save the route cannot serve is refused `INSUFFICIENT_ROLE`, never handed back as `409 not_object`. A
+non-object home keeps the `409 not_object` hand-back, where the control plane's own rows still move.
 
 What a "simplification" would cost: putting the fallback back re-opens the stale-row authorization for member edit
 grants and sends refusals through a second save door; caching an empty slug list on a read error sends a whole minute

@@ -141,6 +141,8 @@ export function memberRowGrants(sql, access, rows, facts = null, { now = Date.no
     mayEdit(member, path) {
       if (member === null || member === undefined || member.role !== "member") return false;
       if (typeof path !== "string" || path === "") return false;
+      // The sealed chat homes are never an edit grant's to open, even under an outer folder's grant.
+      if (inChatHomes(path)) return false;
       if (!decides()) return false;
       const judged = access.judged();
       if (judged === null) return false;

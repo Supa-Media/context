@@ -7,9 +7,9 @@
  * plane's `files.writeNote` is asked only when the gateway says the save is not its to make (409 `not_object`: a
  * workspace not on its object, a locked note's envelope, an encrypted note, a form, and the rest the route lists).
  * A refusal or failure is final (2026-12-31, SUPA-93): the control plane's tree and access rows for a workspace on its
- * object have been frozen since 2026-12-26, so a save must never fall back to them (a workspace member's edit-grant
- * save, which the gateway refuses with 403 because members hold no write scope, is refused here too until the gateway
- * has a door for it). Everything else is the answer:
+ * object have been frozen since 2026-12-26, so a save must never fall back to them. A workspace member's edit-grant
+ * save for a workspace on its object goes through the gateway's member door (`noteWriteRoute.js` `ws.access.edit`),
+ * and its named `403 INSUFFICIENT_ROLE` is kept as the answer here. Everything else is the answer:
  *
  *  - a conflict is the control plane's `CONFLICT`, with the same words and the note's current version, so the offline
  *    outbox parks it and Keep mine sends against that version exactly as before (`offline/sync.ts`);

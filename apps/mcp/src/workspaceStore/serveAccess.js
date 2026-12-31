@@ -19,6 +19,7 @@
 
 import { ACCESS_HOMES } from "./access.js";
 import { HOMES } from "./api.js";
+import { waitForMarks } from "./marks.js";
 import { settleStore } from "./pageCopies.js";
 import { catchUpPush } from "./pushBehind.js";
 import { AUDIENCES, WorkspaceRowRefused } from "./rows.js";
@@ -99,7 +100,7 @@ function keepAccess(store, fields, rules, before = null) {
 }
 
 /** One of the calls above, or null for any other op. */
-export function accessCall(store, op, fields) {
+export async function accessCall(store, op, fields) {
   if (op !== "ws.access.check" && op !== "ws.access.state" && op !== "ws.access.render" && op !== MEMBER_EDIT_OP) return null;
   if (!store.access) {
     if (op === MEMBER_EDIT_OP) return Response.json({ edit: false });
@@ -107,6 +108,9 @@ export function accessCall(store, op, fields) {
   }
   switch (op) {
     case MEMBER_EDIT_OP: {
+      // A narrowing the control plane took and this object has not pushed yet: wait for its push, and if it is still
+      // open answer no (`grantView.js` waits the same way; `marks.js`). A member's save must not judge by older rows.
+      if (await waitForMarks(store.marks ?? null)) return Response.json({ edit: false });
       const member = typeof fields.userId === "string" && store.members ? store.members.member(fields.userId) : null;
       const edit =
         member !== null &&

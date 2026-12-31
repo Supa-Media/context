@@ -15,8 +15,8 @@ export async function noteWriteTarget(store, path, noteId) {
 
 // The object checks the selected row and the document together. Never retry
 // a decline or a lost receipt through a path-based or bucket write.
-export async function replaceSelectedNote(store, path, { expectedEtag, text, propertySurface = "app" }) {
-  const answer = await store.replaceInObject?.(path, { expectedEtag, text, onlyCurrent: true, propertySurface });
+export async function replaceSelectedNote(store, path, { expectedEtag, text, propertySurface = "app", memberEdit }) {
+  const answer = await store.replaceInObject?.(path, { expectedEtag, text, onlyCurrent: true, propertySurface, ...(memberEdit !== undefined ? { memberEdit } : {}) });
   if (answer?.served === true) {
     if (answer.error) throw Object.assign(new Error(answer.error.message), { code: answer.error.code });
     if (typeof answer.result?.etag === "string" && typeof answer.result.text === "string") return answer.result;

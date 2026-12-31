@@ -210,6 +210,14 @@ export async function handleNoteWrite(request, store, session) {
   if (mockRefusal) return json({ error: "invalid_request", code: "MOCK_TOO_LARGE", message: mockRefusal }, 422);
   const reading = store?.objectReading ?? null;
   if (reading === null || reading.client === null || reading.home !== "object" || reading.behind === true) return notServed(store, "not_object");
+  // An object-home workspace's rows are the live ones; a member's save the object would not take is refused here,
+  // never handed to the control plane's frozen copy (`the object answer is authoritative`). A non-object home was
+  // handed back above, where the control plane's own rows still move.
+  const unserved = (reason) => {
+    if (!memberDoor) return notServed(store, reason);
+    console.log(JSON.stringify({ event: "app_save_member_refused", reason, workspaceId: store?.actor?.workspaceId ?? null }));
+    return refusedMember();
+  };
   // A position's records are written by whoever acts for it in the chart now, and signed, as an agent's save is
   // (`positionMemorySave.js`, SUPA-235). Asked before any answer that hands the save to the control plane, a sheet's
   // included, so a refused save is said here and never made there.
@@ -219,13 +227,13 @@ export async function handleNoteWrite(request, store, session) {
   if (asked.onlyCurrent && text !== asked.text) return conflict("changed");
   // Markdown and sheets: pictures and the old access file stay with the control plane's save.
   const sheet = isSheetPath(path) && !asked.onlyCurrent && asked.pressedAt === undefined;
-  if ((!sheet && !path.endsWith(".md")) || path.toLowerCase() === PRIVACY_KEY) return notServed(store, "not_markdown");
+  if ((!sheet && !path.endsWith(".md")) || path.toLowerCase() === PRIVACY_KEY) return unserved("not_markdown");
   // Tex's notes live in Tex's store, and a chat's home is sealed: both are the control plane's to route for now.
-  if (/^tex\//i.test(path) || inChatHome(store, path)) return notServed(store, "tex");
-  if (isEncryptedNote(text)) return notServed(store, "envelope");
-  if (byteSize(text) > MAX_COLLABORATION_NOTE_BYTES) return notServed(store, "too_large");
+  if (/^tex\//i.test(path) || inChatHome(store, path)) return unserved("tex");
+  if (isEncryptedNote(text)) return unserved("envelope");
+  if (byteSize(text) > MAX_COLLABORATION_NOTE_BYTES) return unserved("too_large");
   // A form's response file is seeded by the control plane's save (`fileOps` `ensureFormResponseFiles`).
-  if (parseFormBlocks(text).length > 0) return notServed(store, "form");
+  if (parseFormBlocks(text).length > 0) return unserved("form");
 
   const privacy = await loadPrivacyState(store);
   if (privacy.error) return json({ error: "unavailable" }, 503);
@@ -233,7 +241,7 @@ export async function handleNoteWrite(request, store, session) {
   // Judged on the path alone, before anything about the note is looked up: held back and missing answer alike.
   if (!canSee(path, session.scope, rules, overrides, session.grantedGroups)) return memberDoor ? refusedMember() : notServed(store, "hidden");
 
-  if (sheet) return await writeSheet(store, session, rules, overrides, { path, text, expectedEtag }, { conflict, notServed, written, refusedSheet });
+  if (sheet) return await writeSheet(store, session, rules, overrides, { path, text, expectedEtag }, { conflict, notServed: unserved, written, refusedSheet });
 
   // Before anything about the name is looked up: a repeat is answered alike whatever became of the note.
   if (asked.pressedAt !== undefined) return await createLinked(store, session, rules, overrides, { path, text, sentPath: asked.sentPath, pressedAt: asked.pressedAt });
@@ -250,11 +258,11 @@ export async function handleNoteWrite(request, store, session) {
   }
   if (stored === null && asked.onlyCurrent) return conflict("gone");
   if (stored === null) return await create(store, session, rules, overrides, { path, text, expectedEtag });
-  if (isTexKey(stored.key)) return notServed(store, "tex");
+  if (isTexKey(stored.key)) return unserved("tex");
   const storedText = await stored.text();
-  if (isEncryptedNote(storedText)) return notServed(store, "encrypted");
+  if (isEncryptedNote(storedText)) return unserved("encrypted");
   if (!collaborationSupported(store) || !collaborationEligible(path, storedText) || byteSize(storedText) > MAX_COLLABORATION_NOTE_BYTES) {
-    return notServed(store, "not_collaborative");
+    return unserved("not_collaborative");
   }
   if (expectedEtag === undefined) return conflict("exists", stored.etag);
   if (asked.onlyCurrent && !propertyEdit.matchesCell(storedText, text)) return conflict("changed");
@@ -267,9 +275,10 @@ export async function handleNoteWrite(request, store, session) {
 
   let result;
   try {
-    // Merged from the version the app read, inside the note's object (`collaborationInObject.js`).
+    // Merged from the version the app read, inside the note's object (`collaborationInObject.js`). A member's save
+    // carries who is saving, so the object re-checks the edit grant as it flushes (`collabReplace.js`).
     const replace = asked.onlyCurrent ? replaceSelectedNote : replaceLiveText;
-    result = await replace(store, path, { expectedEtag, text });
+    result = await replace(store, path, { expectedEtag, text, ...(memberDoor ? { memberEdit: { userId: session.actorUserId } } : {}) });
   } catch (error) {
     const code = error && typeof error === "object" && "code" in error ? String(error.code) : "";
     if (code === "WRITE_BUDGET_EXCEEDED") return json({ error: "write_budget_exceeded", code }, 429);
@@ -278,8 +287,9 @@ export async function handleNoteWrite(request, store, session) {
     if (code === "MAIL_READ_ONLY") return refusedMemo(String(error.message));
     if (code === "SEAT_READ_ONLY") return refusedSeat(String(error.message));
     if (UNSAFE_CODES.has(code)) return json({ error: "unsafe", code: "STORAGE_UNSAFE", message: UNSAFE_MESSAGE }, 503);
-    // Anything else (a note moved on the way, a malformed answer) is the control plane's to answer, as it did before.
-    if (code !== "") return notServed(store, "engine_refused");
+    // Anything else (a note moved on the way, a malformed answer) is the control plane's to answer, as it did before;
+    // for an object-home member the object's answer is final, so it is refused here instead.
+    if (code !== "") return unserved("engine_refused");
     return json({ error: "unavailable" }, 503);
   }
   if (typeof result?.text !== "string" || typeof result?.etag !== "string") return json({ error: "unavailable" }, 503);

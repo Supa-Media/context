@@ -378,7 +378,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
     }
     if (opened !== null) return opened;
     // The grant rows and the rules rendered from them (`serveAccess.js`).
-    const access = accessCall(store, op, fields);
+    const access = await accessCall(store, op, fields);
     if (access !== null) return access;
     // The share reads the share links and dialog make, unfiltered (`serveShares.js`).
     const share = shareCall(store, op, fields);

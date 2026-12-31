@@ -137,7 +137,36 @@ test("ws.access.edit answers through the object's door, refuses non-object homes
   assert.deepEqual((await at.call("ws.access.edit", { userId: MEMBER })), { status: 200, body: { edit: false } });
   const bucket = fixture({ home: "bucket" });
   assert.deepEqual(await bucket.call("ws.access.edit", { userId: MEMBER, path: "clients/note.md" }), { status: 200, body: { edit: false } });
+  const convexHome = fixture({ accessHome: "convex" });
+  assert.deepEqual(await convexHome.call("ws.access.edit", { userId: MEMBER, path: "clients/note.md" }), { status: 200, body: { edit: false } });
   const other = await at.call("ws.access.edit", { userId: MEMBER, path: "clients/note.md" }, "w2");
   assert.notEqual(other.status, 200);
   assert.equal(other.body.edit, undefined);
+});
+
+test("a removed (tombstoned) member answers no at once", async () => {
+  const at = fixture();
+  assert.equal(at.members.rowGrants.mayEdit(at.members.member(MEMBER), "clients/note.md"), true);
+  assert.deepEqual(at.members.remove("members", [MEMBER], 20), [MEMBER]);
+  assert.equal(at.members.rowGrants.mayEdit(at.members.member(MEMBER), "clients/note.md"), false);
+  assert.deepEqual(await at.call("ws.access.edit", { userId: MEMBER, path: "clients/note.md" }), { status: 200, body: { edit: false } });
+});
+
+test("an outer folder's edit grant never opens the sealed chat homes", async () => {
+  const texFolder = { token: ID(9), kind: "folder", path: "tex", base: null, grantees: [edit(MEMBER)] };
+  const at = fixture({ set: SET(5, texFolder) });
+  assert.equal(at.members.rowGrants.mayEdit(at.members.member(MEMBER), "tex/plan.md"), true);
+  assert.equal(at.members.rowGrants.mayEdit(at.members.member(MEMBER), "tex/groups/chat/note.md"), false);
+  assert.deepEqual(await at.call("ws.access.edit", { userId: MEMBER, path: "tex/groups/chat/note.md" }), { status: 200, body: { edit: false } });
+});
+
+test("ws.access.edit waits for an open narrowing mark before judging the grant", async () => {
+  const at = fixture();
+  let checks = 0;
+  at.store.marks = { behind: () => (checks += 1) < 3 };
+  assert.deepEqual(await at.call("ws.access.edit", { userId: MEMBER, path: "clients/note.md" }), { status: 200, body: { edit: true } });
+  assert.ok(checks >= 3, `the op did not wait on the mark: ${checks}`);
+  // Still open after the wait: fail closed.
+  at.store.marks = { behind: () => true };
+  assert.deepEqual(await at.call("ws.access.edit", { userId: MEMBER, path: "clients/note.md" }), { status: 200, body: { edit: false } });
 });
