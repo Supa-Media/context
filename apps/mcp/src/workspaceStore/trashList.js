@@ -172,10 +172,21 @@ export function trashedPlace(sql, judge, path) {
   if (judge.clearance === null || judge.parsed === null) return { served: false };
   const nowhere = { served: true, place: null };
   if (liveRowAt(sql, path) !== null) return nowhere;
-  for (const stamp of stampFoldersOf(sql).reverse()) {
+  const prefix = `${TRASH_ROOT}/`;
+  // One ask, newest first, however many stamps the trash holds. A few, as a folder there that is no stamp is passed over.
+  const held = all(
+    sql.exec(
+      "SELECT s.path AS folder, f.storage_key FROM ws_rows s JOIN ws_rows f ON f.path = s.path || '/' || ? WHERE s.gone = 0 AND s.kind = 'folder' AND s.path >= ? AND s.path < ? AND instr(substr(s.path, ?), '/') = 0 AND f.gone = 0 AND f.kind = 'file' ORDER BY s.path DESC LIMIT 20",
+      path,
+      prefix,
+      `${TRASH_ROOT}0`,
+      prefix.length + 1,
+    ),
+  );
+  for (const row of held) {
+    const stamp = { folder: row.folder, at: stampTimeOf(row.folder.slice(prefix.length)) };
+    if (stamp.at === null) continue;
     const trash = `${stamp.folder}/${path}`;
-    const row = all(sql.exec("SELECT storage_key FROM ws_rows WHERE gone = 0 AND kind = 'file' AND path = ? LIMIT 1", trash))[0];
-    if (row === undefined) continue;
     const record = trashMovers(sql).get([stamp.folder]).get(stamp.folder);
     const item = itemIn(sql, stamp, record, liveFilesUnder(sql, stamp.folder)) ?? { trash, path, kind: "file" };
     const { as: rules } = rulesOfTrashed(sql, judge.parsed, stamp.folder, item);

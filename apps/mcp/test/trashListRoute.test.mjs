@@ -489,7 +489,7 @@ test("the object answers no list for a workspace whose notes are not on it, or f
 
 // Where one trashed note went (`trashedPlace`), for the note's own screen. Sabotage (checked): judge by the live rules
 // instead of `rulesOfTrashed` and the setting that went with its note fails; drop its `canSee` and the hidden cases fail; drop the live
-// row check and "back" fails; drop `.reverse()` and the newest case fails.
+// row check and "back" fails; drop `DESC` and the newest case fails.
 const placer = (w) => (path, scope, audience = "member") => workspaceClient(w.env, w.alice.pwid).trash.place({ path, scope, groups: [], audience, userId: w.alice.user });
 
 test("where a trashed note went: a teammate is told of a team note, its own setting or its folder's, never of a hidden one", { skip }, async () => {
@@ -543,6 +543,13 @@ test("where a trashed note went: the newest trash, nothing once it is back, and 
   w.alice.object.store.rows.putRules({ ...RULES, etag: "m.2", accessVersion: 2, notes: [...RULES.notes, { path: trash, visibility: "private" }] });
   assert.equal((await place("areas/twice.md", "team")).place, null);
   assert.equal((await place("areas/twice.md", "private")).place.trash, trash);
+});
+
+test("where a trashed note went: the newest of more trashes than the list reads", { skip }, async () => {
+  const w = await world();
+  const from = Date.UTC(2026, 10, 3, 3);
+  seedTrash(w, Array.from({ length: 1_001 }, (_, n) => ({ at: from + n * 1_000, files: [`areas/n${n}.md`] })));
+  for (const n of [0, 1_000]) assert.equal((await placer(w)(`areas/n${n}.md`, "private")).place?.at, from + n * 1_000);
 });
 
 // Off Convex (SUPA-93): once Convex's copy of the tree has stopped, the daily emptying asks the object what is due
