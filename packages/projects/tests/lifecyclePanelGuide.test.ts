@@ -20,7 +20,7 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { LifecycleStatus } from "../screens/old/LifecycleStatus";
 import { dueMs, dueWords, parseLifecycle } from "../screens/logic/lifecycle";
-import { rowStepOf } from "../screens/old/RowStep";
+import { rowStepOf } from "../screens/logic/projectList";
 
 let roots: Root[] = [];
 afterEach(() => {

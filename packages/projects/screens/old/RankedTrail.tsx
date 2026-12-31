@@ -15,7 +15,6 @@ import {
   useThemedStyles,
   type Anchor,
   type Colors,
-  type Column,
   type StatusTone,
 } from "@context/sdk/screens";
 import { assigneeOf, ownerLabel, ownersOf, type Face, type FolderItem, type OwnerWords } from "@context/sdk/folder";
@@ -23,25 +22,7 @@ import { faceFor, OwnerFace } from "@context/sdk/folder/parts";
 import { prRefsOf, prUrl, type PrWritten } from "../logic/prState";
 import { sheetPrsOf, withLinePrs } from "../logic/sheetPrs";
 import { isProjectId } from "../logic/projectIds";
-
-/**
- * The table's columns after the name: health, owner, assignee, links. Assignee took the place of the mock's Updated
- * (Dev2, 2026-12-26).
- */
-export const COLUMNS = { health: 176, owner: 124, assignee: 124, links: 56 } as const;
-/** The same columns, named over the table; pressed, each sorts inside its groups. */
-export const RANKED_COLUMNS: readonly Column[] = [
-  { label: "Name", sortKey: "name" },
-  { label: "Health", width: COLUMNS.health, sortKey: "health", hint: "From its updated date and status" },
-  { label: "Owner", width: COLUMNS.owner, sortKey: "owner" },
-  { label: "Assignee", width: COLUMNS.assignee, sortKey: "assignee" },
-  { label: "Links", width: COLUMNS.links, align: "right" },
-];
-/** Beside a panel: the widest the health words grow (the table's column), and the narrowest a name is squeezed to make room for them. */
-export const MID_HEALTH_MAX = COLUMNS.health;
-export const MID_NAME_MIN = 120;
-/** How much the List has room for (`densityOf` in `RankedList.tsx`). */
-export type ListDensity = "wide" | "mid" | "narrow";
+import { COLUMNS, MID_HEALTH_MAX, type ListDensity } from "../logic/projectList";
 
 /**
  * A row's end, in the table's columns: health, owner, assignee, and Links. On a phone, the owner's face alone; the health
