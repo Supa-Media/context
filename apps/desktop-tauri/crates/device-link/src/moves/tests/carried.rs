@@ -4,20 +4,9 @@ use super::*;
 fn film(length: usize) -> Vec<u8> {
     (0..length).map(|n| (n * 31 + (n >> 13)) as u8).collect()
 }
-fn asks(cloud: &Cloud, action: &str) -> usize {
-    let state = cloud.0.lock().unwrap();
-    state.calls.iter().filter(|call| *call == action).count()
-}
 /// Where the bytes of the workspace that is arriving, or is here, are on the disk.
 fn blob(mac: &Mac, under: &str, bytes: &[u8]) -> std::path::PathBuf {
-    let only = |at: &std::path::Path| {
-        let mut all = std::fs::read_dir(at).unwrap().map(|e| e.unwrap().path());
-        all.find(|p| p.is_dir()).unwrap()
-    };
-    only(&only(mac.dir.path()))
-        .join(under)
-        .join("files")
-        .join(hash(bytes))
+    space(mac).join(under).join("files").join(hash(bytes))
 }
 
 #[tokio::test]

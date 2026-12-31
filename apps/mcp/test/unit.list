@@ -417,3 +417,4 @@ test/stepsKept.test.mjs
 test/areaCosts.workerd.test.mjs
 test/areaOwners.test.mjs
 test/appParts.test.mjs
+test/machineHost.test.mjs

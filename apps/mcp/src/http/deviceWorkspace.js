@@ -58,7 +58,7 @@ export async function handleDeviceWorkspace(request, env, { path, slug, origin }
   let session, controlPlane;
   try {
     controlPlane = deps.controlPlane ?? createControlPlane(env);
-    session = await resolvePresentedSession(request, { pathToken: null, path, slug: null, controlPlane });
+    session = await resolvePresentedSession(request, { pathToken: null, path, slug: null, controlPlane, hosting: true });
   } catch (error) {
     if (!(error instanceof SessionRefusal)) return offline();
     return error.status === 403 ? forbiddenResponse(origin, null, error) : unauthorizedResponse(origin, null, error, "");

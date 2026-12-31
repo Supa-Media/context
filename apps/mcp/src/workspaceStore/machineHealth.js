@@ -13,7 +13,7 @@
  */
 
 /** Exact runner versions known to parse `welcome.healthStatusV1`: one tested allowlist, fail closed. */
-export const HEALTH_RUNNER_VERSIONS = Object.freeze(["0.3.4"]);
+export const HEALTH_RUNNER_VERSIONS = Object.freeze(["0.3.4", "0.4.0"]);
 /** A sample received longer ago than this is stale. */
 export const HEALTH_STALE_MS = 90_000;
 /** Small allowance for clock differences between runner, server and reader. */

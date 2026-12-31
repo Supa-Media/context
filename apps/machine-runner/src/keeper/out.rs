@@ -37,8 +37,11 @@ impl Out {
         let Line::Gateway(frame) = line else {
             return Ok(());
         };
-        // Only what a runner may say, and one hello for each connection: the keeper's.
-        if matches!(said, Some(RunnerMsg::Hello(_)) | None) {
+        // Only what a runner may say, and one hello for each connection: the keeper's. So are the answers about workspaces.
+        if matches!(
+            said,
+            Some(RunnerMsg::Hello(_) | RunnerMsg::Hosted(_)) | None
+        ) {
             eprintln!("dropped a frame no runner sends");
             return Ok(());
         }
@@ -48,6 +51,12 @@ impl Out {
         }
         self.waiting.push_back(frame);
         Ok(())
+    }
+
+    /// A frame of the keeper's own.
+    pub fn own(&mut self, frame: String) {
+        self.bytes += frame.len();
+        self.waiting.push_back(frame);
     }
 
     /// Sends the frame that has waited longest.

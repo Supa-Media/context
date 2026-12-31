@@ -2,11 +2,12 @@
 import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
-import type { MoveWorkspaceReply, MoveWorkspaceRequest } from "@context/desktop-bridge";
+import type { MoveWorkspace, MoveWorkspaceReply, MoveWorkspaceRequest } from "@context/desktop-bridge";
 import type { HostingMove } from "../features/console/storage/hostingMove";
 import { hostingMoveRun } from "../features/console/storage/hostingMoveRun";
 import { forgetWhichMac } from "../features/console/files/device/localNotesDoor";
 import { useHostingMove } from "../features/console/storage/useHostingMove";
+import type { KnownServer } from "../features/console/storage/serverDoor";
 import type { ConsoleData } from "../features/console/types";
 
 jest.mock("../features/console/files/device/localNotesDoor", () => {
@@ -20,6 +21,12 @@ jest.mock("@context/desktop-bridge", () => ({
   getDesktopBridge: () => mockBridge,
 }));
 jest.mock("../features/agent/useConsoleGrant", () => ({ useConsoleGrant: () => mockMint }));
+let mockServers: KnownServer[] = [];
+const mockServerDoor = jest.fn<MoveWorkspace>();
+jest.mock("../features/console/storage/useHostingServers", () => ({
+  useHostingServers: (hosted: string | null) => ({ servers: hosted === null ? [] : mockServers, through: mockThrough }),
+}));
+const mockThrough = () => ({ move: mockServerDoor, connect: async () => null });
 jest.mock("../features/console/placeholderData", () => ({ MCP_ENDPOINT: "https://example.org/mcp" }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -249,4 +256,40 @@ test("the owner's approval goes to the gateway with the way it is for, and only 
   root = null;
   show({}, "ws_approved");
   expect(shown.state).toEqual({ kind: "done", to: "mac" });
+});
+
+test("a server is picked from any window, and the computer this window is on is never asked", async () => {
+  const server: KnownServer = { id: "mch_1", name: "studio-server", workspaceId: "ws_home", online: true };
+  mockServers = [server];
+  const bridge = jest.fn(macApp().move);
+  for (const [window, moveWorkspace] of [["ws_browser", undefined], ["ws_app", bridge]] as const) {
+    mockBridge = moveWorkspace === undefined ? null : { shell: { app: "context-desktop" }, moveWorkspace };
+    mockServerDoor.mockImplementation(macApp({ left: 1 }).move);
+    show({}, window);
+    expect(shown.plan === undefined).toBe(moveWorkspace === undefined);
+    expect(shown.on).toBeUndefined();
+    bridge.mockClear();
+    await act(async () => { shown.planOn!("mac", server); await settle(); });
+    expect(shown).toMatchObject({ on: "studio-server", state: { kind: "review" } });
+    expect(bridge).not.toHaveBeenCalled();
+    act(() => shown.close());
+  }
+  // Only its owner is offered one.
+  show({ role: "editor" }, "ws_app");
+  expect(shown.planOn).toBeUndefined();
+  mockServers = [];
+});
+
+test("a switch to a server whose answer was lost is asked about again, and never started or approved", async () => {
+  const app = macApp();
+  app.pending = "mac";
+  app.next.push({ ok: true, value: { step: "done" } });
+  mockServerDoor.mockImplementation(app.move);
+  mockBridge = null;
+  mockServers = [{ id: "mch_1", name: "studio-server", workspaceId: "ws_home", online: true, here: true, pending: "mac" }];
+  show({}, "ws_lost");
+  await act(settle);
+  expect(shown).toMatchObject({ on: "studio-server", state: { kind: "done", to: "mac" } });
+  expect(app.asked).toEqual([{ action: "status" }, { action: "step", to: "mac" }]);
+  mockServers = [];
 });

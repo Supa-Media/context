@@ -120,6 +120,15 @@ impl GatewayConnection {
         self.forget(false).await;
     }
 
+    /// [`Self::disconnect`], and the grant is given back too.
+    pub async fn give_back(&self) {
+        let _one = self.renewing.lock().await;
+        if let Some(record) = self.record() {
+            self.connector.revoke(&record).await;
+        }
+        self.forget(false).await;
+    }
+
     async fn save(&self, record: &ConnectionRecord) -> Result<(), String> {
         let raw = serde_json::to_string(record).expect("a record is plain strings");
         self.blocking(move |store| store.write(&raw)).await

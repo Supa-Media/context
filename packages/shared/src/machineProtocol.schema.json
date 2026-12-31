@@ -88,6 +88,10 @@
                                                           "maxItems": 2,
                                                           "items": {"$ref": "#/$defs/Tool"}
                                                         },
+                                              "hosts": {
+                                                        "description": "This runner can keep a workspace's notes on its computer when the owner moves one there (`host`). An older runner does not know the frame, so the gateway sends it only when this is true.",
+                                                        "type": "boolean"
+                                                      },
                                               "runSettings": {
                                                               "description": "This runner takes an assignment's `settings` (model, wait after the answer, system prompt). An older runner refuses a field it does not know, so the gateway sends them only when this is true.",
                                                               "type": "boolean"
@@ -488,6 +492,23 @@
                                         "tool": {"$ref": "#/$defs/Tool"}
                                       }
                       },
+            "Host": {
+                     "description": "The machine's owner moves a workspace to this computer or away from it, from the app. begin: ask Context for a grant that reaches this workspace and nothing else. finish: the owner's yes to that grant. move: one bounded step of the move (`context_device_link::Moves`). leave: give the grant back. Answered with `hosted`. The answer to `finish` works only with a secret this runner made and never sent.",
+                     "type": "object",
+                     "additionalProperties": false,
+                     "required": ["type", "askId", "workspaceId", "op"],
+                     "properties": {
+                                     "type": {"const": "host"},
+                                     "askId": {"$ref": "#/$defs/Id"},
+                                     "workspaceId": {"$ref": "#/$defs/Id"},
+                                     "op": {"enum": ["begin", "finish", "move", "leave"]},
+                                     "slug": {"description": "With begin: the workspace's name.", "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"},
+                                     "answer": {"description": "With finish: where the approval sends the runner back to. Never kept or logged.", "type": "string", "pattern": "^http://127\\.0\\.0\\.1:", "maxLength": 2048},
+                                     "action": {"enum": ["plan", "step", "cancel", "status"]},
+                                     "to": {"enum": ["mac", "cloud"]},
+                                     "approval": {"description": "The owner's approval of one switch, good once and for a few minutes.", "type": "string", "pattern": "^[a-f0-9]{64}$"}
+                                   }
+                   },
             "Challenge": {
                           "description": "The first frame on every connection. The runner signs it to prove it holds the machine's private key.",
                           "type": "object",
@@ -549,6 +570,7 @@
                                          {"$ref": "#/$defs/CheckRun"},
                                         {"$ref": "#/$defs/SignIn"},
                                         {"$ref": "#/$defs/Install"},
+                                        {"$ref": "#/$defs/Host"},
                                         {"$ref": "#/$defs/Goodbye"}
                                       ]
                             },
@@ -834,6 +856,18 @@
                                              "error": {"type": "string", "maxLength": 300}
                                            }
                            },
+            "Hosted": {
+                       "description": "The answer to `host`: a status as HTTP has them, and what was found as JSON text. Counts, and the names of notes that could not move; never a note's text.",
+                       "type": "object",
+                       "additionalProperties": false,
+                       "required": ["type", "askId", "status"],
+                       "properties": {
+                                       "type": {"const": "hosted"},
+                                       "askId": {"$ref": "#/$defs/Id"},
+                                       "status": {"type": "integer", "minimum": 200, "maximum": 599},
+                                       "body": {"type": "string", "maxLength": 60000}
+                                     }
+                     },
             "Delivered": {
                            "description": "What became of a message that asked for an `ack`. written: in the tool's session, which does not say the model has read it. queued: held until the tool's turn ends (Codex), or until the step it interrupts stops; written or gone follows. gone: the run ended first and nobody will read it.",
                            "type": "object",
@@ -874,6 +908,7 @@
                                         {"$ref": "#/$defs/SignInState"},
                                         {"$ref": "#/$defs/InstallState"},
                                          {"$ref": "#/$defs/Delivered"},
+                                         {"$ref": "#/$defs/Hosted"},
                                          {"$ref": "#/$defs/RunState"}
                                       ]
                             },

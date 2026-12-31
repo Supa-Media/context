@@ -78,6 +78,14 @@ export const SCOPE_PRIVATE = "context:private";
  */
 export const MAX_ACCESS_TOKEN_TTL_MS = 24 * 60 * 60 * 1000;
 
+/**
+ * A computer that keeps one workspace and may do nothing else (`docs/decisions/app-and-console/server-hosting.md`).
+ * It only takes away: the gateway lets a grant that carries it reach the workspace it was made at, through the hosting
+ * doors alone. Its twin is `SCOPE_HOST` in `apps/mcp/src/hostScope.js`. Not among `SUPPORTED_SCOPES`, which people are
+ * asked about.
+ */
+export const SCOPE_HOST = "context:host";
+
 /** Clamp an access-token expiry a gateway sent to the ceiling above. */
 export function clampAccessTokenExpiry(requested: number | undefined, now: number): number | undefined {
   if (typeof requested !== "number") return requested;

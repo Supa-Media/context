@@ -1,8 +1,8 @@
 [package]
 name = "context-machine"
-version = "0.3.4"
+version = "0.4.0"
 edition = "2021"
-license = "MIT"
+license = "AGPL-3.0-only"
 description = "Lets Tex run jobs on your own computer with your own Claude Code and Codex"
 repository = "https://github.com/Supa-Media/context"
 publish = false
@@ -12,6 +12,11 @@ name = "context-machine"
 path = "src/main.rs"
 
 [dependencies]
+# Hosting a workspace (`src/host.rs`): what the desktop app does it with, so there is one way to keep notes on a computer.
+context-connection = { path = "../desktop-tauri/crates/connection" }
+context-device-link = { path = "../desktop-tauri/crates/device-link" }
+context-engine = { path = "../../engine" }
+async-trait = "0.1"
 anyhow = "1"
 base64 = "0.22"
 clap = { version = "4", features = ["derive"] }
@@ -32,6 +37,7 @@ time = { version = "0.3", default-features = false }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "process", "io-util", "time", "sync", "signal", "fs", "net"] }
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
 tokio-tungstenite = { version = "0.24", features = ["rustls-tls-webpki-roots", "rustls-tls-native-roots"] }
+url = "2"
 uuid = { version = "1", features = ["v4"] }
 
 [target.'cfg(unix)'.dependencies]

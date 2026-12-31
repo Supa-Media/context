@@ -323,3 +323,27 @@ async fn another_account_another_mac_and_odd_requests_get_nothing() {
         403
     );
 }
+
+/// Heard, and stopped between the rename and the marker that lists it: finished here, with nothing left to ask.
+#[tokio::test]
+async fn a_switch_cut_off_while_the_copy_became_the_workspace_is_finished_from_the_disk() {
+    for to in ["mac", "cloud"] {
+        let (mut mac, cloud) = (Mac::new(), filled());
+        assert_eq!(mac.go(&cloud, "mac").await["value"]["step"], "done");
+        let space = space(&mac);
+        std::fs::remove_file(space.join("published")).unwrap();
+        std::fs::write(space.join("data/asked-arriving"), "").unwrap();
+        mac.restart();
+        let commits = asks(&cloud, "commit");
+        let status = mac.say(&cloud, json!({"action":"status"})).await;
+        assert_eq!(status["value"]["pending"], "mac");
+        let said = mac.say(&cloud, json!({"action":"step","to":to})).await;
+        // Asked to go to the cloud, only the arrival is over: the notes are still here.
+        let step = if to == "mac" { "done" } else { "copying" };
+        assert_eq!(said["value"]["step"], step, "{said}");
+        assert_eq!(asks(&cloud, "commit"), commits);
+        assert_eq!(mac.texts(), cloud.0.lock().unwrap().texts());
+        let status = mac.say(&cloud, json!({"action":"status"})).await;
+        assert_eq!(status["value"]["pending"], Value::Null);
+    }
+}

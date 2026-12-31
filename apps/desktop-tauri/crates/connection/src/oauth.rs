@@ -97,9 +97,19 @@ impl Connector {
     /// Register this machine and start listening. Nothing is asked of the person
     /// until the caller opens [`Pending::authorize`].
     pub async fn begin(&self, endpoint: &str, machine: &str) -> Result<Pending, OAuthError> {
+        self.begin_with(endpoint, machine, SCOPE).await
+    }
+
+    /// The same, for a grant that is asked for with other scopes.
+    pub async fn begin_with(
+        &self,
+        endpoint: &str,
+        machine: &str,
+        scope: &str,
+    ) -> Result<Pending, OAuthError> {
         let endpoint = credential_url(endpoint).ok_or(OAuthError::Endpoint)?;
         let discovery = self.discover(&endpoint).await?;
-        let client_id = self.register(&discovery, machine).await?;
+        let client_id = self.register(&discovery, machine, scope).await?;
         let listener = TcpListener::bind("127.0.0.1:0")
             .await
             .map_err(|_| OAuthError::Listener)?;
@@ -120,7 +130,7 @@ impl Connector {
             .append_pair("code_challenge", &challenge)
             .append_pair("code_challenge_method", "S256")
             .append_pair("state", &state)
-            .append_pair("scope", SCOPE)
+            .append_pair("scope", scope)
             .append_pair("resource", &discovery.resource);
         Ok(Pending {
             authorize,
@@ -139,6 +149,32 @@ impl Connector {
         let query = tokio::time::timeout(APPROVAL_TIMEOUT, callback(&pending.listener))
             .await
             .map_err(|_| OAuthError::TimedOut)??;
+        self.trade(pending, query).await
+    }
+
+    /// The same, when the address the approval ends at was handed over some other way: nobody's browser is on this
+    /// computer. The code in it is worth nothing without the verifier `pending` holds.
+    pub async fn finish_at(
+        &self,
+        pending: Pending,
+        answer: &str,
+    ) -> Result<ConnectionRecord, OAuthError> {
+        let answer = Url::parse(answer).map_err(|_| OAuthError::State)?;
+        let mut asked = answer.clone();
+        asked.set_query(None);
+        asked.set_fragment(None);
+        if asked.as_str() != pending.redirect {
+            return Err(OAuthError::State);
+        }
+        self.trade(pending, answer.query_pairs().into_owned().collect())
+            .await
+    }
+
+    async fn trade(
+        &self,
+        pending: Pending,
+        query: HashMap<String, String>,
+    ) -> Result<ConnectionRecord, OAuthError> {
         // The state first: an answer to some other question says nothing, not
         // even that this one was refused.
         if !same(
@@ -256,7 +292,28 @@ impl Connector {
         })
     }
 
-    async fn register(&self, discovery: &Discovery, machine: &str) -> Result<String, OAuthError> {
+    /// Gives the grant back, so it works nowhere from now on. Best effort: forgetting it here is what counts.
+    pub async fn revoke(&self, record: &ConnectionRecord) {
+        let Some(token) = record
+            .refresh_token
+            .as_deref()
+            .or(record.access_token.as_deref())
+        else {
+            return;
+        };
+        let Ok(url) = Url::parse(&format!("{}/oauth/revoke", record.gateway_base_url)) else {
+            return;
+        };
+        let form = [("token", token), ("client_id", &record.client_id)];
+        let _ = self.http.post(url).form(&form).send().await;
+    }
+
+    async fn register(
+        &self,
+        discovery: &Discovery,
+        machine: &str,
+        scope: &str,
+    ) -> Result<String, OAuthError> {
         let url = discovery
             .registration
             .clone()
@@ -267,7 +324,7 @@ impl Connector {
             "grant_types": ["authorization_code", "refresh_token"],
             "response_types": ["code"],
             "token_endpoint_auth_method": "none",
-            "scope": SCOPE,
+            "scope": scope,
             "software_id": SOFTWARE_ID,
         });
         let response = self
