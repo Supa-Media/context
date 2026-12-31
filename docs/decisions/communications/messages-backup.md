@@ -40,9 +40,12 @@ first segment and name for that reason (`apps/mcp/test/messagesBackup.test.mjs`)
 
 **The index lives in the context's own search database, and AIs reach it
 through `search` and `fetch`.** `communications/textsIndex.js` folds the log
-into `texts_records` and a full-text table in the per-context database every
-workspace already has (fast search is on for everyone), so nothing new is
-provisioned and deleting the tables loses nothing. A row keeps the batch it
+into `texts_records` and a full-text table in the context's per-context search
+database where it has one, so nothing new is provisioned and deleting the
+tables loses nothing. New workspaces are no longer enrolled into that old
+keyword database automatically (SUPA-93, 2026-12-31), so a workspace without
+one has no texts index and the texts tools say so; migrating this index off
+the old keyword database is still open. A row keeps the batch it
 came from and is replaced only by a later one, so the write path, a catch-up
 and a rebuild land on the same answer in any order. A batch the write path
 could not index leaves a marker under `pending/` for the next read. AIs ask

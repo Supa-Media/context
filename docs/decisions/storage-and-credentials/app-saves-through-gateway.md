@@ -105,12 +105,12 @@ before, so the control plane's save stays for what the route hands back. Rollbac
 ## Sheets come too (2026-12-31)
 
 Until now a sheet (`.csv`) the app saved still went through `files.writeNote`, while an agent's went through the gateway.
-An app is to declare the sheets it uses and what their columns hold (approved by the owner, Dec 31, 2026), and that is
+An app declares the sheets it uses and what their columns hold ([app-sheets](../app-and-console/app-sheets.md)), and that is
 checked in one place only if every save passes it. So `POST /files/write` saves a sheet as well
 (`apps/mcp/src/live/sheetWrite.js`).
 
 The rules are the control plane's. A sheet is still never merged: a save lands only over the exact version it was typed against. Its
-words are not judged, so a ragged row or a value of another kind is kept as before. The text is handed to the workspace
+words are not judged unless an app declared it, so a ragged row or a value of another kind is kept as before. The text is handed to the workspace
 object once it has landed, as an agent's save is. A locked sheet, one over 2,000,000 bytes, a group's folder, a twinned
 name, text that reads as a mail memo's and storage without conditional writes are still handed back to the control
 plane. One thing is stricter: a sheet under a position's folder now meets the same check a note there does. A sheet is

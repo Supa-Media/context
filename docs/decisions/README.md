@@ -479,7 +479,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Each production deploy tells IndexNow which pages changed](./app-and-console/crawler-surface.md#each-production-deploy-tells-indexnow-which-pages-changed-dev2-2026-12-30) (Dev2, 2026-12-30)
 - [The plain public pages share one design](./app-and-console/crawler-surface.md#the-plain-public-pages-share-one-design-dev2-2026-12-29) (2026-12-29)
 - [Staff see each account's last 30 days by name, as counts](./app-and-console/people-activity.md#staff-see-each-accounts-last-30-days-by-name-as-counts-2026-11-28) (2026-11-28)
-- [Each app's gateway code has its own folder](./app-and-console/gateway-app-folders.md) (2026-12-30)
+- [Each app's gateway code has its own folder](./app-and-console/gateway-app-folders.md) (2026-12-30); [CSV files as an app's tables](./app-and-console/app-sheets.md) (2026-12-31)
 - [The Projects List is the approved mock's table](./app-and-console/projects-list.md#the-projects-list-is-the-approved-mocks-table-2026-12-06) (2026-12-06)
 - [Finished projects stay on the List; only the oldest past 30 are archived](./app-and-console/projects-list.md#finished-projects-stay-on-the-list-only-the-oldest-past-30-are-archived-seyi-2026-12-09) (2026-12-09)
 - [Every check-in lists the bot's unfinished projects](./app-and-console/bot-presence.md#every-check-in-lists-the-bots-unfinished-projects-seyi-2026-12-09) (2026-12-09)
