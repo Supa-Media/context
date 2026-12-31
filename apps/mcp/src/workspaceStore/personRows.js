@@ -214,7 +214,11 @@ export function personRows(sql) {
     const held = all(sql.exec(`SELECT row, at FROM access_rows WHERE tbl = 'connections' AND key = ? AND gone = 0`, grantId))[0];
     if (held === undefined) return { revoked: false };
     const row = JSON.parse(held.row);
-    if (row.status === "revoked") return { revoked: true };
+    if (row.status === "revoked") {
+      // Ended again later: a put worked out between the two, still on its way, is older than this end and must not undo it.
+      if (at > Number(held.at)) sql.exec(`UPDATE access_rows SET row = ?, at = ? WHERE tbl = 'connections' AND key = ?`, JSON.stringify({ ...row, at }), at, grantId);
+      return { revoked: true };
+    }
     const next = { ...row, status: "revoked", at: Math.max(at, Number(held.at)) };
     sql.exec(`UPDATE access_rows SET row = ?, at = ?, token_hash = NULL, refresh_hash = NULL WHERE tbl = 'connections' AND key = ?`, JSON.stringify(next), next.at, grantId);
     told(next);

@@ -21,6 +21,7 @@ import {
 import { recordAudit } from "../audit";
 import { noteAgentUse } from "../agentUse";
 import { getMembership } from "../workspaceAuth";
+import { tellChat } from "../accessHandOff/chatConnection";
 import { objectHolding } from "../accessHandOff/heldGrants";
 import { forgetGrantResolveCache } from "./grantCacheRows";
 
@@ -361,6 +362,7 @@ export async function revokeGrantByTokenHandler(
 
   await forgetGrantResolveCache(ctx, { grantId: grant._id, hashedAccessToken: grant.hashedAccessToken });
   await ctx.db.patch(grant._id, { status: "revoked", revokedAt: Date.now() });
+  if (grant.texGroup !== undefined) await tellChat(ctx, grant.texGroup.groupId, grant._id);
   await recordAudit(ctx, {
     workspaceId: grant.workspaceId,
     actorUserId: grant.userId,

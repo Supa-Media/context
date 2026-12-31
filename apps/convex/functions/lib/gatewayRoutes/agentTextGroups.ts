@@ -15,10 +15,10 @@
 
 import { internal } from "../../../_generated/api";
 import type { ActionCtx } from "../../../_generated/server";
-import { hashToken } from "../crypto";
+import { chatMint, notKept } from "../accessHandOff/chatMint";
 import { GATEWAY_SETTLE } from "../rowWatch/drain";
 import { markedOnlyIfNarrowing } from "../rowWatch/objectFirst";
-import { badRequest, json, randomOpaqueToken, stringField } from "../gatewayAuth";
+import { badRequest, json, stringField } from "../gatewayAuth";
 import { isStagingSimulatedGroup } from "../stagingPersona";
 import { agentTextsRosterHandler, readListed } from "./agentTextGroupRoster";
 import { ENGAGEMENT_STYLES, groupKeyOf, MAX_GROUP_PARTICIPANTS, TEXTS_GROUP_GRANT_TTL_MS, type Engagement, type GroupAnswer } from "../../textGroups";
@@ -85,7 +85,7 @@ export async function agentTextsGroupHandler(ctx: ActionCtx, body: Record<string
   // The app's own list, when the turn read one; a list that can't be read as one is left out, never guessed at.
   const roster = readListed({ listed: body.listed, readAt: body.readAt });
   const mint = body.mint === true && command === undefined;
-  const accessToken = `cat_${randomOpaqueToken(32)}`;
+  const minting = await chatMint();
   const groupKey = await groupKeyOf(line, groupId);
   // A turn that may take people off a folder or a home: each object it touches hears it first, when it does (`textGroupsMarked.ts`).
   const marked = await ctx.runQuery(internal.functions.textGroupsMarked.turnWorkspaces, { groupKey });
@@ -104,17 +104,17 @@ export async function agentTextsGroupHandler(ctx: ActionCtx, body: Record<string
     ...(body.routine === true && body.asked === true ? { asked: true } : {}),
     // The workspaces the text names (Tex's `worker/groupNamed.ts`): bounds only; the mutation checks each.
     ...(namedOf(body.named).length > 0 ? { named: namedOf(body.named) } : {}),
-    hashedAccessToken: await hashToken(accessToken),
-    // The hash of a value nobody was given: this grant has no refresh token.
-    hashedRefreshToken: await hashToken(`unissued_${randomOpaqueToken(32)}`),
+    ...minting.args,
     expiresAt: Date.now() + TEXTS_GROUP_GRANT_TTL_MS,
     ...(unlessNarrows ? { unlessNarrows: true } : {}),
     // Set only by the staging door on the simulator's group (`STAGING_SIMULATED_GROUP`); a body cannot set it.
     ...(isStagingSimulatedGroup(body) ? { staging: true as const } : {}),
   });
   const answer = await markedOnlyIfNarrowing(ctx, marked, turn, { settle: GATEWAY_SETTLE });
-  if (answer.status === "ready" && answer.minted) return json({ ...answer, accessToken });
-  return json(answer);
+  if (answer.status !== "ready" || !answer.minted) return json(answer);
+  const { kept, ...said } = answer;
+  const accessToken = await minting.token(ctx, kept);
+  return accessToken === null ? notKept() : json({ ...said, accessToken });
 }
 
 /**
@@ -126,14 +126,14 @@ export async function agentTextsGroupHomeSessionHandler(ctx: ActionCtx, body: Re
   const line = stringField(body, "line");
   const groupId = stringField(body, "groupId");
   if (line === null || groupId === null || groupId.length > MAX_GROUP_ID) return badRequest();
-  const accessToken = `cat_${randomOpaqueToken(32)}`;
+  const mint = await chatMint();
   const expiresAt = Date.now() + TEXTS_GROUP_GRANT_TTL_MS;
-  const status = await ctx.runMutation(internal.functions.textGroupHomeSession.openGroupHomeSession, {
+  const opened = await ctx.runMutation(internal.functions.textGroupHomeSession.openGroupHomeSession, {
     groupKey: await groupKeyOf(line, groupId),
-    hashedAccessToken: await hashToken(accessToken),
-    // The hash of a value nobody was given: this grant has no refresh token.
-    hashedRefreshToken: await hashToken(`unissued_${randomOpaqueToken(32)}`),
+    ...mint.args,
     expiresAt,
   });
-  return json(status === "ready" ? { status, accessToken, expiresAt } : { status: "none" });
+  if (opened.status === "none") return json({ status: "none" });
+  const accessToken = await mint.token(ctx, opened.kept);
+  return accessToken === null ? notKept() : json({ status: "ready", accessToken, expiresAt });
 }

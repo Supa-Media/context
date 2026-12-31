@@ -18,7 +18,7 @@ import { objectToken } from "../../../../mcp/src/workspaceStore/access.js";
 import { consoleWorkspaceClient } from "../workspaceObjects/door";
 
 /** 32 random bytes, base64url: the secret a token naming its object carries. */
-function objectSecret(): string {
+export function objectSecret(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(32));
   let binary = "";
   for (const byte of bytes) binary += String.fromCharCode(byte);

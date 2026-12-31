@@ -4,8 +4,9 @@
  * Once a person's access is switched (`personAccess: object`), their person
  * object is the authority for their connections and Convex is written behind
  * it, so the gateway makes, rotates and revokes those connections there
- * (`apps/mcp/src/oauth/objectGrants.js`). Texting clients and Tex group chats'
- * grants are never held by an object (`record.ts` `NEVER_HELD_CLIENTS`).
+ * (`apps/mcp/src/oauth/objectGrants.js`). Texting clients' and Tex group chats'
+ * grants stay here (`record.ts` `NEVER_HELD_CLIENTS`); each token minted for a
+ * chat is a connection of its own in the object (`chatConnection.ts`).
  */
 
 import type { Doc, Id } from "../../../_generated/dataModel";

@@ -24,6 +24,8 @@ import { keepEarlierToken } from "./lib/controlPlane/earlierTokens";
 import { sponsorOf } from "./lib/textGroupUsage";
 import { textTokensAfter } from "./lib/groupTexter";
 import { chatPerson, handleOf, isEmailHandle, linkedUser } from "./lib/textGroupAccounts";
+import { chatKey, heldBy, keptChatValidator, type ChatKey, type KeptChat } from "./lib/accessHandOff/chatConnection";
+import { keptChat } from "./lib/accessHandOff/chatRows";
 import { chatWorkspace, reachOf } from "./lib/textGroupReach";
 import { pinnedContextWorkspace } from "./lib/pinnedContext";
 import { devShareOf } from "./lib/texLabShared";
@@ -169,6 +171,8 @@ export const groupAnswerValidator = v.union(
     calendar: v.optional(v.array(v.object({ handle: v.string(), address: v.string(), reads: v.union(v.literal("events"), v.literal("free_busy")) }))),
     /** The same chat's people by id, handle and team, for Tex's Worker to count its own yeses against (the Tex/Context split). */
     devPeople: v.optional(v.array(v.object({ userId: v.id("users"), name: v.string(), team: v.boolean() }))),
+    /** For the route alone, never answered to the Worker: the minted token's connection, for its holder's object. */
+    kept: v.optional(keptChatValidator),
   }),
 );
 
@@ -198,6 +202,7 @@ export type GroupAnswer =
       guestTagger?: string;
       ownChatLine?: true;
       devPeople?: { userId: Id<"users">; name: string; team: boolean }[];
+      kept?: KeptChat;
     } & ChatSettings);
 
 /** The key a chat is filed under: its line and Sendblue id, hashed, never stored as given. */
@@ -230,6 +235,8 @@ export const applyGroupTurn = internalMutationUnlessNarrows({
     named: v.optional(v.array(v.string())),
     hashedAccessToken: v.string(),
     hashedRefreshToken: v.string(),
+    /** What the token is made of when its holder's own object keeps it (`lib/accessHandOff/chatConnection.ts`). Never stored. */
+    secret: v.optional(v.string()),
     expiresAt: v.number(),
     /** Staging Tex's simulated group: its row is created marked staging (`lib/stagingPersona.ts`). */
     staging: v.optional(v.literal(true)),
@@ -243,105 +250,113 @@ export const applyGroupTurn = internalMutationUnlessNarrows({
   },
   returns: groupAnswerValidator,
   handler: async (ctx, args): Promise<GroupAnswer> => {
-    if (args.roster !== undefined) return await rosterAnswer(ctx, args.groupKey, args.roster);
-    if (!isPhoneNumber(args.line) || !(isPhoneNumber(args.sender) || isEmailHandle(args.sender)) || !/^[0-9a-f]{64}$/.test(args.groupKey)) {
-      return { status: "refused" };
-    }
-    if (args.participants.length === 0 || args.participants.length > MAX_GROUP_PARTICIPANTS) return { status: "refused" };
-    // Only the line this message came in on is Tex. Any other entry, another
-    // of our lines included, is a participant like anyone else.
-    const others = [...new Set(args.participants.filter((phone) => phone !== args.line))];
-    if (!others.includes(args.sender)) return { status: "refused" };
-
-    const now = Date.now();
-    let group = await groupRow(ctx, args.groupKey, now, args.routine !== true, args.staging === true);
-    // Before anything is answered, a muted chat's turn included.
-    if (args.listed !== undefined && args.readAt !== undefined && args.listed.length > 0) {
-      await applyList(ctx, group, args.listed, args.readAt);
-      group = (await ctx.db.get(group._id)) ?? group;
-    }
-    const senderUser = await linkedUser(ctx, args.sender, args.emailSenders);
-
-    // Anyone in the chat may stop Tex, start it again, or name a level: it cannot leave a group. Who, as `setGroupEngagement` keeps it.
-    const command = args.command;
-    if (command?.kind === "stop" || command?.kind === "start" || command?.kind === "speaks_up") {
-      const by = (senderUser !== null ? await handleOf(ctx, senderUser) : "") || "someone here";
-      const setBy = senderUser !== null && by !== "someone here" ? by : await hashToken(`${args.groupKey}:${args.sender}`);
-      if (command.kind === "stop") return await muteChat(ctx, group, setBy), { status: "stopped" };
-      if (command.kind === "start") return await unmuteChat(ctx, group, setBy), { status: "started" };
-      return await setSpeaksUp(ctx, group, command.level, setBy), { status: "speaks_up", level: command.level, by };
-    }
-    if (speaksUpOf(group) === "off") return { status: "muted" };
-    // A bound chat checks in on its own, as a person's Tex does; any word here arms it (`lib/textGroupLooks.ts`).
-    await armChatLook(ctx, group, now);
-
-    // "Tex, share my mail from me@work.example here" (`lib/textGroupMail.ts`): only the mailbox's own person.
-    if (args.command?.kind === "share_mail") {
-      const address = cleanAddress(args.command.address);
-      const query = cleanShareQuery(args.command.query);
-      const shared = senderUser === null || address === null || query === null ? null : await shareMail(ctx, group, senderUser, address, query, now);
-      return shared === null ? { status: "mail_refused" } : { status: "mail_shared", ...shared };
-    }
-    if (args.command?.kind === "unshare_mail") {
-      const address = args.command.address === undefined ? undefined : cleanAddress(args.command.address) ?? "";
-      return { status: "mail_unshared", count: senderUser === null ? 0 : await unshareMail(ctx, group, senderUser, address) };
-    }
-
-    // "Tex, add everyone here to @slug" (`lib/textGroupInvited.ts`): only an owner there, and then the chat uses it.
-    if (args.command?.kind === "invite") {
-      const slug = cleanSlug(args.command.slug);
-      const role = args.command.role ?? "editor";
-      const added = senderUser === null ? null : await inviteEveryone(ctx, senderUser, slug, others, role);
-      if (added === null || senderUser === null) return { status: "not_allowed", slug };
-      await clearGuests(ctx, group);
-      await ctx.db.patch(group._id, { workspaceId: added.workspace._id, boundBy: senderUser });
-      return { status: "invited", slug: added.workspace.slug, count: added.count, role };
-    }
-
-    // A chat an owner added everyone to ("Tex, add everyone here to @slug", `textGroupInvited.ts`) whose people are all
-    // members or invited there works on that whole workspace. Every other chat is answered by its reach, below.
-    const counted = group.workspaceId !== undefined ? await ctx.db.get(group.workspaceId) : null;
-    const invited = counted === null ? null : await invitedChat(ctx, counted, others, now);
-    // A guest chat (retired, E2) answers from its home, as any chat with people who aren't all here shares a workspace.
-    if (group.guestGroupId !== undefined) {
-      const answer = invited === null || invited.invited.size === 0 ? null : await invitedTurn(ctx, args, group, invited);
-      if (invited === null || (answer === null && invited.invited.size > 0)) return (await homeAnswer(ctx, args, group, senderUser, others)) ?? { status: "no_shared" };
-      await clearGuests(ctx, group);
-      if (answer !== null) return answer;
-    }
-    if (invited !== null && invited.invited.size > 0) {
-      const fresh = (await ctx.db.get(group._id)) ?? group;
-      const answer = await invitedTurn(ctx, args, fresh, invited);
-      if (answer !== null) return answer;
-    }
-
-    // Someone with no account is answered from the chat's home (E1, `lib/textGroupHomeOnly.ts`), whether they tagged
-    // Tex or a job they asked for is reporting: the chat's sponsor pays and the grant reads only the home. Every turn of
-    // a chat runs on its home and its reach, whatever started it (decided by the owner, 2026-11-12). A command is never
-    // a guest's to give.
-    if (senderUser === null && args.command === undefined) {
-      const answer = await homeAnswer(ctx, args, group, null, others);
-      if (answer !== null) return answer;
-    }
-    if (senderUser === null) {
-      // Told once per person per chat, and by a salted hash, never the number.
-      const told = new Set(group.toldUnknown ?? []);
-      const mark = await hashToken(`${args.groupKey}:${args.sender}`);
-      const tell = !told.has(mark);
-      if (tell) await ctx.db.patch(group._id, { toldUnknown: [...told, mark].slice(-MAX_GROUP_PARTICIPANTS) });
-      return { status: "unknown_sender", tell };
-    }
-
-    // Everyone else is answered from the chat's home, on a grant that also reaches the asker's own shared workspaces
-    // (`lib/textGroupReach.ts` `askerReach`, Dev2 2026-11-25), or, for a routine, a check-in or the hello, the ones every
-    // account holder here shares: none when anyone here has no account. An empty reach means the home alone, never a
-    // refusal (the owner, 2026-11-12).
-    const answer = await homeAnswer(ctx, args, group, senderUser, others);
-    // A deployment with no pinned workspace has no home to answer from: its chat works on the one workspace in its reach.
-    if (answer === null) return (await pinnedContextWorkspace(ctx)) === null ? await singleWorkspaceTurn(ctx, args, group, senderUser, others) : { status: "no_shared" };
-    return answer;
+    const key = chatKey(args);
+    const answer = await groupTurn(ctx, { ...args, key });
+    const kept = answer.status === "ready" && answer.minted ? await keptChat(ctx, key, args.expiresAt) : undefined;
+    return kept === undefined || answer.status !== "ready" ? answer : { ...answer, kept };
   },
 });
+
+/** The turn itself. `applyGroupTurn` hands back, beside its answer, the connection it minted. */
+async function groupTurn(ctx: MutationCtx, args: GroupTurnArgs): Promise<GroupAnswer> {
+  if (args.roster !== undefined) return await rosterAnswer(ctx, args.groupKey, args.roster);
+  if (!isPhoneNumber(args.line) || !(isPhoneNumber(args.sender) || isEmailHandle(args.sender)) || !/^[0-9a-f]{64}$/.test(args.groupKey)) {
+    return { status: "refused" };
+  }
+  if (args.participants.length === 0 || args.participants.length > MAX_GROUP_PARTICIPANTS) return { status: "refused" };
+  // Only the line this message came in on is Tex. Any other entry, another
+  // of our lines included, is a participant like anyone else.
+  const others = [...new Set(args.participants.filter((phone) => phone !== args.line))];
+  if (!others.includes(args.sender)) return { status: "refused" };
+
+  const now = Date.now();
+  let group = await groupRow(ctx, args.groupKey, now, args.routine !== true, args.staging === true);
+  // Before anything is answered, a muted chat's turn included.
+  if (args.listed !== undefined && args.readAt !== undefined && args.listed.length > 0) {
+    await applyList(ctx, group, args.listed, args.readAt);
+    group = (await ctx.db.get(group._id)) ?? group;
+  }
+  const senderUser = await linkedUser(ctx, args.sender, args.emailSenders);
+
+  // Anyone in the chat may stop Tex, start it again, or name a level: it cannot leave a group. Who, as `setGroupEngagement` keeps it.
+  const command = args.command;
+  if (command?.kind === "stop" || command?.kind === "start" || command?.kind === "speaks_up") {
+    const by = (senderUser !== null ? await handleOf(ctx, senderUser) : "") || "someone here";
+    const setBy = senderUser !== null && by !== "someone here" ? by : await hashToken(`${args.groupKey}:${args.sender}`);
+    if (command.kind === "stop") return await muteChat(ctx, group, setBy), { status: "stopped" };
+    if (command.kind === "start") return await unmuteChat(ctx, group, setBy), { status: "started" };
+    return await setSpeaksUp(ctx, group, command.level, setBy), { status: "speaks_up", level: command.level, by };
+  }
+  if (speaksUpOf(group) === "off") return { status: "muted" };
+  // A bound chat checks in on its own, as a person's Tex does; any word here arms it (`lib/textGroupLooks.ts`).
+  await armChatLook(ctx, group, now);
+
+  // "Tex, share my mail from me@work.example here" (`lib/textGroupMail.ts`): only the mailbox's own person.
+  if (args.command?.kind === "share_mail") {
+    const address = cleanAddress(args.command.address);
+    const query = cleanShareQuery(args.command.query);
+    const shared = senderUser === null || address === null || query === null ? null : await shareMail(ctx, group, senderUser, address, query, now);
+    return shared === null ? { status: "mail_refused" } : { status: "mail_shared", ...shared };
+  }
+  if (args.command?.kind === "unshare_mail") {
+    const address = args.command.address === undefined ? undefined : cleanAddress(args.command.address) ?? "";
+    return { status: "mail_unshared", count: senderUser === null ? 0 : await unshareMail(ctx, group, senderUser, address) };
+  }
+
+  // "Tex, add everyone here to @slug" (`lib/textGroupInvited.ts`): only an owner there, and then the chat uses it.
+  if (args.command?.kind === "invite") {
+    const slug = cleanSlug(args.command.slug);
+    const role = args.command.role ?? "editor";
+    const added = senderUser === null ? null : await inviteEveryone(ctx, senderUser, slug, others, role);
+    if (added === null || senderUser === null) return { status: "not_allowed", slug };
+    await clearGuests(ctx, group);
+    await ctx.db.patch(group._id, { workspaceId: added.workspace._id, boundBy: senderUser });
+    return { status: "invited", slug: added.workspace.slug, count: added.count, role };
+  }
+
+  // A chat an owner added everyone to ("Tex, add everyone here to @slug", `textGroupInvited.ts`) whose people are all
+  // members or invited there works on that whole workspace. Every other chat is answered by its reach, below.
+  const counted = group.workspaceId !== undefined ? await ctx.db.get(group.workspaceId) : null;
+  const invited = counted === null ? null : await invitedChat(ctx, counted, others, now);
+  // A guest chat (retired, E2) answers from its home, as any chat with people who aren't all here shares a workspace.
+  if (group.guestGroupId !== undefined) {
+    const answer = invited === null || invited.invited.size === 0 ? null : await invitedTurn(ctx, args, group, invited);
+    if (invited === null || (answer === null && invited.invited.size > 0)) return (await homeAnswer(ctx, args, group, senderUser, others)) ?? { status: "no_shared" };
+    await clearGuests(ctx, group);
+    if (answer !== null) return answer;
+  }
+  if (invited !== null && invited.invited.size > 0) {
+    const fresh = (await ctx.db.get(group._id)) ?? group;
+    const answer = await invitedTurn(ctx, args, fresh, invited);
+    if (answer !== null) return answer;
+  }
+
+  // Someone with no account is answered from the chat's home (E1, `lib/textGroupHomeOnly.ts`), whether they tagged
+  // Tex or a job they asked for is reporting: the chat's sponsor pays and the grant reads only the home. Every turn of
+  // a chat runs on its home and its reach, whatever started it (decided by the owner, 2026-11-12). A command is never
+  // a guest's to give.
+  if (senderUser === null && args.command === undefined) {
+    const answer = await homeAnswer(ctx, args, group, null, others);
+    if (answer !== null) return answer;
+  }
+  if (senderUser === null) {
+    // Told once per person per chat, and by a salted hash, never the number.
+    const told = new Set(group.toldUnknown ?? []);
+    const mark = await hashToken(`${args.groupKey}:${args.sender}`);
+    const tell = !told.has(mark);
+    if (tell) await ctx.db.patch(group._id, { toldUnknown: [...told, mark].slice(-MAX_GROUP_PARTICIPANTS) });
+    return { status: "unknown_sender", tell };
+  }
+
+  // Everyone else is answered from the chat's home, on a grant that also reaches the asker's own shared workspaces
+  // (`lib/textGroupReach.ts` `askerReach`, Dev2 2026-11-25), or, for a routine, a check-in or the hello, the ones every
+  // account holder here shares: none when anyone here has no account. An empty reach means the home alone, never a
+  // refusal (the owner, 2026-11-12).
+  const answer = await homeAnswer(ctx, args, group, senderUser, others);
+  // A deployment with no pinned workspace has no home to answer from: its chat works on the one workspace in its reach.
+  if (answer === null) return (await pinnedContextWorkspace(ctx)) === null ? await singleWorkspaceTurn(ctx, args, group, senderUser, others) : { status: "no_shared" };
+  return answer;
+}
 
 /** The roster form's answer. A chat with no row yet names nobody, and none is made for it. */
 async function rosterAnswer(ctx: MutationCtx, groupKey: string, roster: Infer<typeof rosterValidator>): Promise<GroupAnswer> {
@@ -360,9 +375,18 @@ type TurnArgs = {
   emailSenders?: boolean;
   command?: Infer<typeof commandValidator>;
   mint: boolean;
-  hashedAccessToken: string;
+  key: ChatKey;
   hashedRefreshToken: string;
   expiresAt: number;
+};
+/** Everything `applyGroupTurn` is given, with the token it may mint. */
+type GroupTurnArgs = TurnArgs & {
+  line: string;
+  participants: string[];
+  staging?: true;
+  roster?: Infer<typeof rosterValidator>;
+  listed?: string[];
+  readAt?: number;
 };
 
 /**
@@ -385,7 +409,7 @@ async function homeAnswer(
   // which calendars the turn is told is read off that grant, as its reads are (`calendarSharesNamedForToken`).
   const asker = asked && senderUser !== null ? senderUser : null;
   // Read again: the turn may have named this chat's people on its home just now.
-  return { status: "ready", ...turn, bound: false, ...engagementOf(chat), ...(await mailSharesNamed(ctx, chat._id, asker)), ...(await askerMailNamed(ctx, chat._id, asker)), ...(await calendarSharesNamedForToken(ctx, chat._id, args.hashedAccessToken)), ...(await devShareOf(ctx, (await ctx.db.get(chat._id)) ?? chat)) };
+  return { status: "ready", ...turn, bound: false, ...engagementOf(chat), ...(await mailSharesNamed(ctx, chat._id, asker)), ...(await askerMailNamed(ctx, chat._id, asker)), ...(await calendarSharesNamedForToken(ctx, chat._id, args.key.hashedAccessToken)), ...(await devShareOf(ctx, (await ctx.db.get(chat._id)) ?? chat)) };
 }
 
 /**
@@ -423,7 +447,7 @@ async function singleWorkspaceTurn(
       tagger: senderUser,
       coViewerIds: users.filter((userId) => userId !== senderUser),
       found: [...phones].map(([userId, phone]) => ({ userId, phone })),
-      hashedAccessToken: args.hashedAccessToken,
+      key: args.key,
       hashedRefreshToken: args.hashedRefreshToken,
       expiresAt: args.expiresAt,
       participants: others.length,
@@ -440,7 +464,7 @@ async function singleWorkspaceTurn(
   for (const [userId, phone] of phones) names.push(await chatPerson(ctx, phone, userId));
   const timeZone = effectiveTimeZone(undefined, await accountTimeZone(ctx, senderUser));
   const handle = await handleOf(ctx, senderUser);
-  return { status: "ready", slug: workspace.slug, intro: introduced, bound: false, reach: [workspace.slug], timeZone, handle, minted, names, ...engagementOf(group), ...(await mailSharesNamed(ctx, group._id, senderUser)), ...(await askerMailNamed(ctx, group._id, senderUser)), ...(await calendarSharesNamedForToken(ctx, group._id, args.hashedAccessToken)), ...(await devShareOf(ctx, group)) };
+  return { status: "ready", slug: workspace.slug, intro: introduced, bound: false, reach: [workspace.slug], timeZone, handle, minted, names, ...engagementOf(group), ...(await mailSharesNamed(ctx, group._id, senderUser)), ...(await askerMailNamed(ctx, group._id, senderUser)), ...(await calendarSharesNamedForToken(ctx, group._id, args.key.hashedAccessToken)), ...(await devShareOf(ctx, group)) };
 }
 
 /** A slug as a command said it: no "@", lowercase, bounded. */
@@ -478,7 +502,7 @@ async function invitedTurn(
       tagger: actor,
       coViewerIds: [...new Set(invited.members.values())].filter((userId) => userId !== actor),
       found: [...invited.members].map(([phone, userId]) => ({ userId, phone })),
-      hashedAccessToken: args.hashedAccessToken,
+      key: args.key,
       hashedRefreshToken: args.hashedRefreshToken,
       expiresAt: args.expiresAt,
       participants: invited.members.size + invited.invited.size,
@@ -501,7 +525,7 @@ async function invitedTurn(
   const timeZone = effectiveTimeZone(undefined, await accountTimeZone(ctx, actor));
   const handle = taggerUser !== null ? await handleOf(ctx, taggerUser) : "";
   const tagger = taggerUser !== null ? {} : { guestTagger: await guestLabel(args.groupKey, args.sender) };
-  return { status: "ready", slug: workspace.slug, intro: introduced, bound: false, reach: [workspace.slug], timeZone, handle, minted, names, guests, ...tagger, ...engagementOf(chat), ...(await mailSharesNamed(ctx, chat._id, taggerUser)), ...(await askerMailNamed(ctx, chat._id, taggerUser)), ...(await calendarSharesNamedForToken(ctx, chat._id, args.hashedAccessToken)), ...(await devShareOf(ctx, chat)) };
+  return { status: "ready", slug: workspace.slug, intro: introduced, bound: false, reach: [workspace.slug], timeZone, handle, minted, names, guests, ...tagger, ...engagementOf(chat), ...(await mailSharesNamed(ctx, chat._id, taggerUser)), ...(await askerMailNamed(ctx, chat._id, taggerUser)), ...(await calendarSharesNamedForToken(ctx, chat._id, args.key.hashedAccessToken)), ...(await devShareOf(ctx, chat)) };
 }
 
 async function groupRow(ctx: MutationCtx, groupKey: string, now: number, touch: boolean, staging = false): Promise<Doc<"textGroups">> {
@@ -527,7 +551,7 @@ async function mintGroupGrant(
     coViewerIds: Id<"users">[];
     /** Everyone in the chat with an account and the number each was found by: whom the home may name (`chatRoster.ts`). */
     found: Found[];
-    hashedAccessToken: string;
+    key: ChatKey;
     hashedRefreshToken: string;
     expiresAt: number;
     participants: number;
@@ -558,18 +582,19 @@ async function mintGroupGrant(
   const meterWorkspaceId = sponsorMeter ?? (await personalWorkspaceOf(ctx, input.tagger));
   if (meterWorkspaceId === null) return false;
   await ensureGroupClient(ctx, TEXTS_GROUP_CLIENT_ID, TEXTS_GROUP_CLIENT_NAME);
+  await heldBy(ctx, input.key, input.tagger);
 
   const invited =
     input.invited === undefined
       ? {}
       : { coInvitationIds: input.invited.invitationIds, ...(taggerRole !== undefined ? { invitedTaggerRole: taggerRole } : {}) };
-  const texGroup = { groupId: input.group._id, coViewerIds: input.coViewerIds, meterWorkspaceId, ...invited, ...(input.ownTag === true && taggerRole === undefined ? { ownTagToken: input.hashedAccessToken } : {}) };
-  const ownToken = input.ownText ? input.hashedAccessToken : null;
+  const texGroup = { groupId: input.group._id, coViewerIds: input.coViewerIds, meterWorkspaceId, ...invited, ...(input.ownTag === true && taggerRole === undefined ? { ownTagToken: input.key.hashedAccessToken } : {}) };
+  const ownToken = input.ownText ? input.key.hashedAccessToken : null;
   const token = {
     scopes,
     texGroup,
     hashedRefreshToken: input.hashedRefreshToken,
-    hashedAccessToken: input.hashedAccessToken,
+    hashedAccessToken: input.key.hashedAccessToken,
     accessTokenExpiresAt: input.expiresAt,
   };
   // One grant per person per chat, and each turn's mint puts its token on it. The replaced token stays good until its
