@@ -12,3 +12,4 @@ export { RedoSummary } from "./RedoSummary";
 export { RecordingPill } from "./RecordingPill";
 export { NotSavedNotice } from "./NotSavedNotice";
 export { NextMeetingCard } from "./NextMeetingCard";
+export { StartMeeting, type RecordingComputer, type StartMeetingKeys } from "./StartMeeting";
