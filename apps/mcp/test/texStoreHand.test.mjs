@@ -22,9 +22,9 @@ function world() {
     const storage = { sql: durableSql(), alarm: null, setAlarm: (at) => void (storage.alarm = at), deleteAlarm: () => void (storage.alarm = null), transactionSync: (work) => work() };
     return { storage, blockConcurrencyWhile: oneAtATime(), acceptWebSocket() {}, getWebSockets: () => [], getTags: () => [] };
   };
-  const ran = [];
+  const ran = [], during = { dispatch: null };
   const make = () => {
-    const store = new TexStore(stateOf(), env, { dispatch: async ({ id }) => (ran.push(id), { next: null }), now: () => clock.now });
+    const store = new TexStore(stateOf(), env, { dispatch: async ({ id }) => (ran.push(id), await during.dispatch?.(id), { next: null }), now: () => clock.now });
     store.ready();
     arrivedSql(store.state.storage.sql);
     return store;
@@ -35,8 +35,14 @@ function world() {
     passed.push({ id, path: new URL(request.url).pathname, owner: request.headers.get("x-tex-owner") });
     return await there.fetch(request);
   } }) };
-  const hand = (op, fields = {}, headers = { [HAND_HEADER]: "door" }) => texStoreStub(env, { chat: CHAT }).fetch(new Request(`https://tex-store.internal/${op}`, { method: "POST", headers: { "x-tex-call": encodeURIComponent(JSON.stringify({ op, to: TO, ...fields })), ...headers } }));
-  return { clock, env, store, there, passed, ran, hand, notes: () => gatewayTexStore(env)(OWNER) };
+  let name;
+  const hand = async (op, fields = {}, headers = { [HAND_HEADER]: "door" }) => {
+    const answer = await call(op, { hand: name, ...fields }, headers);
+    if (op === "hand_out" && answer.ok) name = (await answer.clone().json()).hand;
+    return answer;
+  };
+  const call = (op, fields, headers) => texStoreStub(env, { chat: CHAT }).fetch(new Request(`https://tex-store.internal/${op}`, { method: "POST", headers: { "x-tex-call": encodeURIComponent(JSON.stringify({ op, to: TO, ...fields })), ...headers } }));
+  return { clock, env, store, there, passed, ran, during, hand, notes: () => gatewayTexStore(env)(OWNER) };
 }
 const say = (id) => ({ id, at: 1, kind: "text", text: `text ${id}` });
 
@@ -47,16 +53,16 @@ async function filled() {
   return w;
 }
 
-test("while a store is handed over it answers reads and keeps no write; a cancel gives it back", async () => {
+test("while a store is handed over it answers reads and holds a write back; a cancel lets it land here", async () => {
   const w = await filled();
   const manifest = await (await w.hand("hand_out")).json();
   assert.equal(manifest.objects.length, 1);
   assert.equal(manifest.ledger.chats[0].count, 2);
   assert.equal((await w.notes().ledger.read(CHAT, {})).entries.length, 2);
-  await assert.rejects(w.notes().ledger.append(CHAT, [say("t3")]), /503/);
+  const held = w.notes().ledger.append(CHAT, [say("t3")]);
   assert.equal((await w.hand("hand_ledger", { after: null }).then((r) => r.json())).rows.length, 2);
   assert.equal((await w.hand("hand_cancel")).status, 200);
-  await w.notes().ledger.append(CHAT, [say("t3")]);
+  await held;
   assert.equal((await w.notes().ledger.read(CHAT, {})).entries.length, 3);
   assert.deepEqual(w.passed, []);
 });
@@ -68,16 +74,26 @@ test("a hand-over that never finished runs out, and its late end is refused", as
   await w.notes().ledger.append(CHAT, [say("t3")]);
   assert.equal((await w.hand("hand_done")).status, 409);
   assert.equal((await w.hand("hand_page", { after: "" })).status, 409);
+  // The same object tries again: the first try's late end is not this one's.
+  const first = (await w.hand("hand_out").then((r) => r.json())).hand;
+  await w.hand("hand_out");
+  assert.equal((await w.hand("hand_done", { hand: first })).status, 409);
+  assert.equal((await w.hand("hand_cancel")).status, 200);
   await w.notes().ledger.append(CHAT, [say("t4")]);
   assert.deepEqual(w.passed, []);
 });
 
 test("once handed over, every call goes to that one object, and the old copy stays until a wipe", async () => {
   const w = await filled();
+  const sql = w.store.state.storage.sql;
+  sql.exec("INSERT INTO ledger_rounds (chat, key, at, data) VALUES ('c', 'k', 1, 'x')");
+  sql.exec("INSERT INTO ledger_warm (chat, at, used, day, data) VALUES ('c', 1, 1, 'd', 'x')");
+  sql.exec("INSERT INTO ledger_frozen (chat, step, at, data) VALUES ('c', 's', 1, 'x')");
   await w.hand("hand_out");
+  const held = w.notes().ledger.append(CHAT, [say("t9")]);
   assert.equal((await w.hand("hand_done")).status, 200);
   assert.equal((await w.hand("hand_done")).status, 200); // its answer was lost: asked again
-  await w.notes().ledger.append(CHAT, [say("t9")]);
+  await held; // said while it moved: it lands in the new home, never lost
   assert.deepEqual((await w.notes().ledger.read(CHAT, {})).entries.map(({ id }) => id), ["t9"]); // the stand-in's own
   assert.ok(w.passed.every(({ id, path, owner }) => id === TO && path.startsWith("/store/") && owner === OWNER));
   const kept = () => Number(w.store.state.storage.sql.exec("SELECT COUNT(*) AS n FROM ledger").toArray()[0].n);
@@ -86,6 +102,7 @@ test("once handed over, every call goes to that one object, and the old copy sta
   assert.equal(kept(), 2);
   await callTexStore(texStoreStub(w.env, { chat: CHAT }), "wipe");
   assert.equal(kept(), 0);
+  for (const table of ["ledger_rounds", "ledger_warm", "ledger_frozen"]) assert.equal(Number(sql.exec(`SELECT COUNT(*) AS n FROM ${table}`).toArray()[0].n), 0, table);
   assert.equal((await w.there.engine.objects.ledger.chats()).length, 0);
 });
 
@@ -111,6 +128,35 @@ test("a routine due during a hand-over waits, and one handed over runs only in i
   assert.deepEqual(w.ran, []);
 });
 
+test("a store is not handed over while one of its routines runs", async () => {
+  const w = await filled();
+  w.store.timers.schedule({ id: "r1", at: 500, payload: {} });
+  let status;
+  w.during.dispatch = async () => (status = (await w.hand("hand_out")).status);
+  await w.store.alarm();
+  assert.equal(status, 409);
+  assert.equal((await w.hand("hand_out")).status, 200);
+});
+
+test("a gateway that can't reach the chat's object hands nothing over", async () => {
+  const w = await filled();
+  delete w.env.TEX_CHAT;
+  assert.equal((await w.hand("hand_out")).status, 503);
+  await w.notes().ledger.append(CHAT, [say("t3")]);
+});
+
+test("a page's socket is passed on with no body, and a failed wipe keeps the old copy", async () => {
+  const w = await filled();
+  await w.hand("hand_out");
+  await w.hand("hand_done");
+  const got = [];
+  w.env.TEX_CHAT.get = () => ({ fetch: async (request) => (got.push(request), new Response(null, { status: 500 })) });
+  await texStoreStub(w.env, { chat: CHAT }).fetch(new Request("https://tex-store.internal/page-live", { headers: { upgrade: "websocket" } }));
+  assert.deepEqual([got[0].method, got[0].body, got[0].headers.get("upgrade")], ["GET", null, "websocket"]);
+  await assert.rejects(callTexStore(texStoreStub(w.env, { chat: CHAT }), "wipe"));
+  assert.equal(Number(w.store.state.storage.sql.exec("SELECT COUNT(*) AS n FROM ledger").toArray()[0].n), 2);
+});
+
 test("a hand-over call that didn't come through the door is no call at all", async () => {
   const w = await filled();
   assert.equal((await w.hand("hand_out", {}, {})).status, 400);
@@ -121,7 +167,7 @@ test("the door hands over the grant's own chat only, for a staff text, and nothi
   const w = await filled();
   const session = { actorClientId: TEXTS_GROUP_CLIENT_ID, texChatId: CHAT, texTaggerStaff: true, scope: "context:read context:write", scopes: ["context:read", "context:write"] };
   const ask = (as, call = { op: "hand_out", to: TO }) => serveStoreHand(new Request("https://gateway/tex-mcp/store-hand", { method: "POST", headers: { "x-tex-call": encodeURIComponent(JSON.stringify(call)) } }), as, w.env);
-  for (const bad of [{ texTaggerStaff: undefined }, { texChatId: undefined }, { actorClientId: "someone-else" }]) assert.equal((await ask({ ...session, ...bad })).status, 403);
+  for (const bad of [{ texTaggerStaff: undefined }, { scope: "context:read", scopes: ["context:read"] }, { texChatId: undefined }, { actorClientId: "someone-else" }]) assert.equal((await ask({ ...session, ...bad })).status, 403);
   for (const op of ["ledger_read", "get", "wipe", "merge_out", undefined]) assert.equal((await ask(session, { op, to: TO })).status, 400);
   assert.equal((await ask(session)).status, 200);
 });

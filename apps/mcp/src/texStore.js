@@ -52,6 +52,9 @@ export class TexStore {
     this.state = state;
     this.env = env;
     this.now = now;
+    /** Calls held back by a hand-over, and whether a routine is being handed on now (`texStore/handOut.js`). */
+    this.held = [];
+    this.running = false;
     this.engine = new TexEngine(state, env, { dispatch, now, pageDeps, guard: () => moveGuard(state.storage.sql, now)() });
   }
 
@@ -125,6 +128,8 @@ export class TexStore {
         objects: this.objects,
         place: placeOf(sql),
         now: this.now,
+        env: this.env,
+        busy: () => this.running,
         // Its open pages come back through the gateway, to the chat's object; its routines run there.
         retired: () => {
           this.engine.wipePage();
@@ -132,8 +137,15 @@ export class TexStore {
         },
       });
       if (op !== "hand_page" && op !== "hand_ledger") logHand(op, answer.status, placeOf(sql));
+      if (!handing(placeOf(sql), this.now())) this.handSettled();
       return answer;
     }
+    return await this.answer(op, request, body);
+  }
+
+  /** An ordinary call, answered here or passed on. One held back by a hand-over (`handOut.js`) is asked again once that ends. */
+  async answer(op, request, body, again = true) {
+    const sql = this.state.storage.sql;
     if (handed(placeOf(sql))) return await this.passOn(op, request, body);
     try {
       const answer = await this.engine.serve(request, body);
@@ -144,12 +156,28 @@ export class TexStore {
       if (error instanceof TexMoved) {
         const now = placeOf(sql);
         if (handed(now)) return await this.passOn(op, request, body);
-        // Its copy is under way: a write waits its turn and the caller tries again.
-        if (now.handUntil !== undefined && now.mergedTo === undefined && now.movedTo === undefined) return Response.json({ error: "tex_store_moving" }, { status: 503 });
+        // Being copied: held until that ends, since a ledger's writer drops a line that is refused.
+        if (now.handUntil !== undefined && now.mergedTo === undefined && now.movedTo === undefined) {
+          if (!again) return Response.json({ error: "tex_store_moving" }, { status: 503 });
+          await this.untilHandSettles(now.handUntil - this.now());
+          return await this.answer(op, request, body, false);
+        }
         return now.mergedTo !== undefined ? await forwardMerged(this.env, now, request, body) : await forward(this.env, now, request, body);
       }
       throw error;
     }
+  }
+
+  /** Once the hand-over under way is done, called off or out of time. */
+  untilHandSettles(ms) {
+    return new Promise((resolve) => {
+      const timer = setTimeout(resolve, Math.max(0, ms));
+      this.held.push(() => (clearTimeout(timer), resolve()));
+    });
+  }
+
+  handSettled() {
+    for (const go of this.held.splice(0)) go();
   }
 
   /** A call to a store that was handed over. A wipe reaches the kept copy too, and only once the chat's own is gone. */
@@ -191,7 +219,12 @@ export class TexStore {
     // Handed over: its routines run in the chat's own object. Being handed over: asked again once that is settled.
     if (handed(place)) return void this.state.storage.deleteAlarm();
     if (handing(place, this.now())) return void this.state.storage.setAlarm(place.handUntil);
-    await this.engine.runDue();
+    this.running = true;
+    try {
+      await this.engine.runDue();
+    } finally {
+      this.running = false;
+    }
   }
 
   async webSocketMessage(ws, raw) {

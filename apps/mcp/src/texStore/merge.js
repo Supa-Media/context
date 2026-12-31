@@ -39,7 +39,7 @@ import { mergedName, personWorkspaceOf } from "../../../../packages/shared/src/t
 /** The workspace a person owner names, and the workspace object's name for a person's Tex: the wire's (`texStoreWire.cjs`). */
 export { mergedName, personWorkspaceOf };
 import { clearAlarms, everyAlarm, schedule } from "./alarms.js";
-import { OWNER_HEADER, placedName, purgeOld } from "./move.js";
+import { OWNER_HEADER, passedOn, placedName, purgeOld } from "./move.js";
 
 /** How long the old copy is kept after the copy is confirmed. */
 export const KEEP_MERGED_MS = 3 * 24 * 60 * 60 * 1000;
@@ -244,7 +244,7 @@ export async function forwardMerged(env, place, request, body) {
   if (!namespace) return Response.json({ error: "tex_store_moving" }, { status: 503 });
   const headers = new Headers(request.headers);
   headers.set(OWNER_HEADER, place.mergeOwner);
-  return await objectByName(namespace, place.mergedTo).fetch(new Request(request.url, { method: request.method, headers, body }));
+  return await objectByName(namespace, place.mergedTo).fetch(passedOn(request, request.url, headers, body));
 }
 
 /** The person's placed Tex store, each call naming its owner, so one that never copied its own old store in does that first. */

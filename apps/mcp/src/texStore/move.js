@@ -216,10 +216,16 @@ export function clearOld(sql) {
 }
 
 /** An ordinary call to a store that has moved, passed on to where it went, with the bytes already read. */
+/** `request` again, its bytes already read, for the object it is passed on to. A page's socket opens with a GET, which carries none. */
+export function passedOn(request, url, headers, body) {
+  const bare = request.method === "GET" || request.method === "HEAD";
+  return new Request(url, { method: request.method, headers, ...(bare ? {} : { body }) });
+}
+
 export async function forward(env, place, request, body) {
   const headers = new Headers(request.headers);
   headers.set(OWNER_HEADER, place.owner);
-  return await objectByName(env.TEX_STORE, place.movedTo).fetch(new Request(request.url, { method: request.method, headers, body }));
+  return await objectByName(env.TEX_STORE, place.movedTo).fetch(passedOn(request, request.url, headers, body));
 }
 
 async function callOld(old, op, fields = {}) {
