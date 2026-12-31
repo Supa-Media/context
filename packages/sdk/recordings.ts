@@ -40,3 +40,7 @@ export async function createRecordings(scope: RecordingScope): Promise<Recording
   return service;
 }
 export { createDictation, type DictationEngine, type DictationOptions, type DictationHandlers } from "./dictation";
+export type {
+  AppRecorder, AppRecordings, CaptureOptions, Loudness, RecorderCapability, RecorderError, RecorderState, SpokenSegment,
+  TranscribesAt, UnsentCount, UnsentDelivery, UnsentReport,
+} from "./appRecordings";
