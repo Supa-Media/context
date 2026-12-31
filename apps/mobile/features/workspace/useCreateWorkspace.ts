@@ -5,16 +5,6 @@
  * subscriptions, the mutations and the `useState` calls, exactly as
  * `../onboarding/useOnboarding` does.
  *
- * ## What it reuses, and the one thing it must not
- *
- * The name field, the folder editor and the connect form are the same code
- * onboarding uses — the rules for a slug, a folder name and an S3 endpoint do
- * not change because the context has more than one member. What it does **not**
- * reuse is `useOnboarding` itself: that controller creates a `personal`
- * context, treats "already owns one" as a reason to redirect, reads the
- * ingestion policy, and builds a seed prompt. Three of those are wrong here and
- * the fourth is about a capture address a workspace does not have.
- *
  * ## `createWorkspace` is called once, and the flow remembers it
  *
  * The name claim is permanent — there is no release path — so a controller that
@@ -26,7 +16,6 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  useAction,
   useMutation,
   useQueries,
   type RequestForQueries,
@@ -35,11 +24,6 @@ import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { EMPTY_QUERY_SPEC } from "../console/querySpec";
 import type { AssignableRole } from "../console/members/members";
-import {
-  toBindStorageArgs,
-  type ConnectFormValues,
-  type Provider,
-} from "../console/storage/connect";
 import { describeCreateFailure, describeStructureFailure, type CreateFailure } from "../onboarding/errors";
 import {
   canClaim,
@@ -56,12 +40,6 @@ import {
   type CustomFolderRow,
   type FolderErrors,
 } from "../onboarding/structure";
-import {
-  CONNECT_TIMEOUT_MS,
-  connectProgress,
-  type ConnectState,
-  type WatchedBinding,
-} from "../onboarding/verify";
 import { useManagedOffer, type ManagedOffer } from "../onboarding/useManagedOffer";
 import {
   afterWorkspaceImage,
@@ -119,16 +97,8 @@ export interface CreateWorkspaceController {
   canCreate: boolean;
   create: () => Promise<void>;
 
-  // ── Step 2: the bucket ────────────────────────────────────────────────────
-  connect: (values: ConnectFormValues) => Promise<{ status: string }>;
-  connectState: ConnectState;
-  /**
-   * The Context-managed answer on the bucket step, or `null` where this
-   * deployment cannot provide it. Same shape, and same hook, as onboarding's.
-   */
-  managed: ManagedOffer | null;
+  managed: ManagedOffer;
   skipStorage: () => void;
-  continuePastStorage: () => void;
 
   // ── Step 3: the layout ────────────────────────────────────────────────────
   preset: WorkspacePresetKey;
@@ -178,6 +148,7 @@ export function useCreateWorkspace(local = false): CreateWorkspaceController {
   // `slugSuggestion` for why a suggestion that keeps overwriting is worse than
   // no suggestion.
   const [slugAuto, setSlugAuto] = useState(true);
+  const claiming = useRef(false);
   const [creating, setCreating] = useState(false);
   const [createFailure, setCreateFailure] = useState<CreateFailure | null>(null);
   const createWorkspaceMutation = useMutation(api.functions.workspaces.createWorkspace);
@@ -201,14 +172,14 @@ export function useCreateWorkspace(local = false): CreateWorkspaceController {
 
   const availabilitySpec = useMemo<RequestForQueries>(() => {
     // The shared frozen object, not a fresh `{}` — see `console/querySpec.ts`.
-    if (local || !shouldCheckAvailability(slug)) return EMPTY_QUERY_SPEC;
+    if (created || !shouldCheckAvailability(slug)) return EMPTY_QUERY_SPEC;
     return {
       availability: {
         query: api.functions.names.checkNameAvailable,
         args: { name: normalized },
       },
     };
-  }, [local, slug, normalized]);
+  }, [created, slug, normalized]);
 
   const availabilityResults = useQueries(availabilitySpec);
   const availability = usable<NameAvailability>(availabilityResults.availability);
@@ -218,9 +189,10 @@ export function useCreateWorkspace(local = false): CreateWorkspaceController {
     // Narrowed rather than merely checked: only an `available` status carries a
     // normalized name, and it is the only one that may be claimed. `created`
     // guards the second press — the claim is permanent.
-    if (local || status.kind !== "available" || creating || created !== null) return;
+    if (claiming.current || status.kind !== "available" || creating || created !== null) return;
     const label = displayName.trim();
     if (label.length === 0) return;
+    claiming.current = true;
     setCreating(true);
     setCreateFailure(null);
     try {
@@ -240,117 +212,38 @@ export function useCreateWorkspace(local = false): CreateWorkspaceController {
       });
       setStep("storage");
     } catch (error) {
+      claiming.current = false;
       setCreateFailure(describeCreateFailure(error));
     } finally {
       setCreating(false);
     }
-  }, [createWorkspaceMutation, created, creating, displayName, local, status]);
+  }, [createWorkspaceMutation, created, creating, displayName, status]);
 
-  /* ── Step 2: the bucket ─────────────────────────────────────────────────── */
-
-  const bindStorage = useAction(api.functions.storage.bindStorage);
-  const [submitted, setSubmitted] = useState(false);
-  const [timedOut, setTimedOut] = useState(false);
-
+  // Local hosting uses the same permanent identity, without starting a cloud plan.
+  const cloudId = !local && step === "storage" ? created?.workspaceId ?? null : null;
   const bindingSpec = useMemo<RequestForQueries>(() => {
-    if (created === null) return EMPTY_QUERY_SPEC;
+    if (!cloudId) return EMPTY_QUERY_SPEC;
     return {
       binding: {
         query: api.functions.storage.getStorageBinding,
-        args: { workspaceId: created.workspaceId },
+        args: { workspaceId: cloudId },
       },
     };
-  }, [created]);
-
-  const bindingResults = useQueries(bindingSpec);
-  const binding = usable<(WatchedBinding & { scaffoldReason?: string }) | null>(
-    bindingResults.binding,
-  );
-
-  const connectState = connectProgress({ submitted, binding, timedOut });
-
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const clearTimer = useCallback(() => {
-    if (timer.current !== null) {
-      clearTimeout(timer.current);
-      timer.current = null;
-    }
-  }, []);
-  useEffect(() => clearTimer, [clearTimer]);
-
-  const connect = useCallback(
-    async (values: ConnectFormValues) => {
-      if (created === null) throw new Error("No workspace to connect a bucket to.");
-      setSubmitted(true);
-      setTimedOut(false);
-      clearTimer();
-      timer.current = setTimeout(() => setTimedOut(true), CONNECT_TIMEOUT_MS);
-      try {
-        const args = toBindStorageArgs(values, created.workspaceId);
-        const result = await bindStorage({
-          ...args,
-          workspaceId: created.workspaceId,
-          provider: args.provider as Provider,
-        });
-        return { status: result.status };
-      } catch (error) {
-        // The form owns the failure display for a rejected bind; reset so its
-        // own error panel is the only one on screen.
-        clearTimer();
-        setSubmitted(false);
-        throw error;
-      }
-    },
-    [bindStorage, clearTimer, created],
-  );
-
-  /**
-   * The probe landing is what moves the flow on, not the action returning —
-   * `bindStorage` resolves while the bucket is still `unverified`.
-   */
+  }, [cloudId]);
+  const binding = usable<{ status: string } | null>(useQueries(bindingSpec).binding);
   useEffect(() => {
-    if (step !== "storage") return;
-    if (connectState.kind !== "connected") return;
-    clearTimer();
-    setStep(afterWorkspaceStorage("connected"));
-  }, [clearTimer, connectState.kind, step]);
+    if (cloudId && binding?.status === "connected") {
+      setStorage("connected");
+      setStep(afterWorkspaceStorage("connected"));
+    }
+  }, [cloudId, binding?.status]);
 
-  /*
-    THE THIRD ANSWER HERE TOO, AND WHY IT IS NOT A SECOND IMPLEMENTATION.
-
-    Managed storage is priced and provisioned per **workspace**, not per
-    account: `billing.status`, `startCheckout` and `managedBucketName` are all
-    keyed by `workspaceId`, and the plan is owner-gated on this workspace
-    alone. So a workspace can be put on storage we run the moment it exists,
-    and this step leaving the card out was a wiring gap rather than a policy —
-    the only route to it was finishing the flow and finding Premium in the
-    workspace's own settings.
-
-    `origin: "settings"` is the one deliberate difference from first run.
-    Stripe returns to a URL, and this flow is component state: `/workspace/new`
-    would start again at step 1 with the name already claimed, which is the
-    worst possible landing for somebody who has just paid. The workspace's own
-    Premium section is a real page that already draws the settling wait, so
-    that is where the return goes — the same trade the connect callback makes,
-    and `WorkspaceStorageStep` says so before the press rather than after it.
-
-    `returned` is always `null`: nothing comes back to this screen, so there is
-    no checkout outcome for it to read.
-  */
-  const managedOffer = useManagedOffer({
-    workspaceId: created?.workspaceId ?? null,
-    returned: null,
-    origin: "settings",
-  });
+  // A checkout returns to the created workspace, since this wizard lives in memory.
+  const managed = useManagedOffer({ workspaceId: cloudId, returned: null, origin: "settings" });
 
   const skipStorage = useCallback(() => {
     setStorage("skipped");
     setStep(afterWorkspaceStorage("skipped"));
-  }, []);
-
-  const continuePastStorage = useCallback(() => {
-    setStorage("unverified");
-    setStep(afterWorkspaceStorage("unverified"));
   }, []);
 
   /* ── Step 3: the layout ─────────────────────────────────────────────────── */
@@ -483,7 +376,7 @@ export function useCreateWorkspace(local = false): CreateWorkspaceController {
 
   return {
     step,
-    shape: { storage },
+    shape: { storage: local ? "local" : storage },
     created,
     back: before === null || sending ? null : () => setStep(before),
 
@@ -496,19 +389,12 @@ export function useCreateWorkspace(local = false): CreateWorkspaceController {
     creating,
     createFailure,
     canCreate:
-      !local && canCreateWorkspace({ displayName, nameReady: canClaim(status), creating }) &&
+      canCreateWorkspace({ displayName, nameReady: canClaim(status), creating }) &&
       created === null,
     create,
 
-    connect,
-    connectState,
-    // Absent unless it can be delivered — but kept once a screen behind it is
-    // open, so pressing the card cannot make the card vanish. `useOnboarding`
-    // draws the same line.
-    managed:
-      managedOffer.available || managedOffer.mode !== "choose" ? managedOffer : null,
+    managed,
     skipStorage,
-    continuePastStorage,
 
     preset,
     setPreset,

@@ -1,5 +1,21 @@
 # App and console — quick create and the activity feed
 
+## The big + is in the corner of a computer's console
+
+**Decided by Seyi, 2026-12-30: "bring it back, make sure it can add a note, sheet, drawing or meeting".** It had been
+taken out on 2026-12-10 (#664) with Sayo's meeting bar redesign, because the file list's New menu and the Meetings
+panel held the same rows. That is not a reason to take it out again: one obvious place to start something is the
+point, and only Seyi reverses this.
+
+- `CreateButton.tsx`, mounted by `ConsoleFrame`, so it is there on a note, a folder and the map. It offers New note, New
+  table (the app's word for a sheet), New drawing, New meeting and New folder, from `useMakes`, so it makes the same
+  thing in the same place as the phone's New key. A row the person cannot use is not drawn, and with none there is no +.
+- It is not drawn on a phone, which has its own New key; on a page that fills the window, where it sat on Agent Mail's
+  Send; on the page a meeting is being recorded on, where the recorder floats at the foot; or on the demo.
+- The meeting pill that used to sit beside it stays gone; the card at the rail's calendar icon replaced it.
+
+`createButton.test.ts`, `consoleChrome/phoneDestinations.test.ts` and `homeConsoleFrame.test.ts` fail without it.
+
 ## Nothing is named before it is written, and the phone's `+` is the only key
 
 Two things the owner asked for on 2026-09-19, in one sentence, and they are one

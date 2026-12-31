@@ -11,6 +11,7 @@ import { syntaxTree } from "@codemirror/language";
 import type { SyntaxNode } from "@lezer/common";
 import type { CellSpan } from "../tableEdit";
 import { cellRuns, type CellRun } from "./cellText";
+import { tableComments } from "./cellComments";
 import { writingTable } from "./writingTable";
 
 export type { CellRun };
@@ -47,6 +48,8 @@ export interface TableGrid {
    * columns are drawn but have no characters to edit, and a cell that wrote
    * to a range it invented would put its text in the row's last real column.
    */
+  /** What is drawn of the comments in it (`TableComments.key`), which can change while `source` does not. */
+  readonly comments?: string;
   readonly headerSpans: ReadonlyArray<CellSpan | null>;
   readonly rowSpans: ReadonlyArray<ReadonlyArray<CellSpan | null>>;
 }
@@ -127,8 +130,9 @@ export function readTable(state: EditorState, table: SyntaxNode): TableGrid | nu
   const rows: CellRun[][][] = [];
   const rowSpans: CellSpan[][] = [];
 
+  const comments = tableComments(state, table);
   const runsOf = (column: { cell: SyntaxNode | null }): CellRun[] =>
-    column.cell === null ? [] : cellRuns(state, column.cell);
+    column.cell === null ? [] : cellRuns(state, column.cell, comments);
 
   for (let child = table.firstChild; child !== null; child = child.nextSibling) {
     if (child.name === "TableHeader") {
@@ -186,6 +190,7 @@ export function readTable(state: EditorState, table: SyntaxNode): TableGrid | nu
     to: table.to,
     source: state.doc.sliceString(table.from, table.to),
     align,
+    comments: comments.key,
     header,
     rows: shaped,
     headerSpans,

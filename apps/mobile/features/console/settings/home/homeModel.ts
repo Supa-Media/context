@@ -110,7 +110,7 @@ const OPEN_ROWS: Record<SettingsSectionKey, { title: string; line: string; actio
   integrations: { title: "Connected apps", line: "", action: "Manage", icon: "grid" },
   activity: { title: "Activity", line: "", action: "View", icon: "clock" },
   premium: { title: "Plan", line: "", action: "Change", icon: "card" },
-  storage: { title: "Storage", line: "", action: "View", icon: "drive" },
+  storage: { title: "Hosting", line: "", action: "View", icon: "drive" },
   website: { title: "Website", line: "", action: "Change", icon: "globe" },
   meetings: { title: "Meetings", line: "", action: "Change", icon: "mic" },
   folders: { title: "Built-in folders", line: "", action: "Change", icon: "folder" },

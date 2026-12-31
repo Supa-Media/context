@@ -19,6 +19,8 @@ import type { SyntaxNode } from "@lezer/common";
   surfaces already reach for it.
 */
 import { unescapeCell } from "../../../../../mcp/src/forms.js";
+import { MARKER_RE } from "@context/shared/src/comments.cjs";
+import type { TableComments } from "./cellComments";
 import { HIDDEN_MARKS, isHiddenPlumbing, styleClassFor, wikiTargetText } from "./reveal";
 
 /**
@@ -37,6 +39,10 @@ export interface CellRun {
   readonly text: string;
   /** Space-separated live-preview classes, or `null` for the body face. */
   readonly className: string | null;
+  /** The comment on these words: its thread, or "" while it is being written. */
+  readonly comment?: string;
+  /** A comment on a place rather than on words, drawn as a ✦; `text` is empty. */
+  readonly point?: true;
 }
 
 /**
@@ -136,7 +142,7 @@ const WIKI_LINK_RE = /!?\[\[([^[\]]+)\]\]/g;
  * Marks are dropped under exactly the rule the rest of the note follows, so a
  * cell is never the one place `**` shows through.
  */
-export function cellRuns(state: EditorState, cell: SyntaxNode): CellRun[] {
+export function cellRuns(state: EditorState, cell: SyntaxNode, comments: TableComments | null = null): CellRun[] {
   const base = cell.from;
   const text = state.doc.sliceString(cell.from, cell.to);
   /** The classes covering each character, innermost last. */
@@ -153,6 +159,19 @@ export function cellRuns(state: EditorState, cell: SyntaxNode): CellRun[] {
       classAt[at - base] = joinClasses(classAt[at - base], className);
     }
   };
+
+  // Commented words first, so a link or an escape among them takes the highlight with the rest of its classes.
+  const commentAt: (string | undefined)[] = new Array<string | undefined>(text.length).fill(undefined);
+  const points = new Map<number, { id: string; className: string }>();
+  for (const { id, from, to, className } of comments?.highlights ?? []) {
+    if (from === to) {
+      if (from >= cell.from && from <= cell.to) points.set(from - base, { id: id ?? "", className });
+      continue;
+    }
+    const last = Math.min(to, cell.to);
+    paint(Math.max(from, cell.from), last, className);
+    for (let at = Math.max(from, cell.from); at < last; at += 1) commentAt[at - base] = id ?? "";
+  }
 
   syntaxTree(state).iterate({
     from: cell.from,
@@ -181,12 +200,14 @@ export function cellRuns(state: EditorState, cell: SyntaxNode): CellRun[] {
         const innerTo = closing === null ? node.to : closing.from;
         stands.set(node.from, {
           to: node.to,
-          text: unescapeCell(state.doc.sliceString(innerFrom, innerTo)) as string,
+          text: unescapeCell(state.doc.sliceString(innerFrom, innerTo).replace(MARKER_RE, "")) as string,
           className: joinClasses(outer, "cm-lp-code"),
         });
         return false;
       }
       if (node.name === "Escape") {
+        // A backslash at the end of commented words escapes nothing: what follows it is a hidden marker.
+        if (comments?.markers.some((marker) => marker.from === node.from + 1)) return false;
         stands.set(node.from, { to: node.to, text: source.slice(1), className: outer });
         return false;
       }
@@ -209,6 +230,10 @@ export function cellRuns(state: EditorState, cell: SyntaxNode): CellRun[] {
     },
   });
 
+  for (const marker of comments?.markers ?? []) {
+    for (let at = Math.max(marker.from, cell.from); at < Math.min(marker.to, cell.to); at += 1) hidden[at - base] = true;
+  }
+
   /*
     Wiki links last, and not inside a code span: `` `[[note]]` `` is literal
     text and the span has already said what it draws. Only a code span blocks
@@ -228,7 +253,7 @@ export function cellRuns(state: EditorState, cell: SyntaxNode): CellRun[] {
       not drawn — the target keeps it, and the target is not what is drawn.
       Without one, the note's name, as outside a cell (`wikiTargetName`).
     */
-    const inside = found[1];
+    const inside = found[1].replace(MARKER_RE, "");
     const pipe = inside.lastIndexOf("|");
     const shown = pipe === -1 ? wikiTargetText(inside) : inside.slice(pipe + 1);
     stands.set(from, {
@@ -239,13 +264,16 @@ export function cellRuns(state: EditorState, cell: SyntaxNode): CellRun[] {
   }
 
   const raw: CellRun[] = [];
-  const add = (piece: string, className: string | null): void => {
-    if (piece !== "") raw.push({ text: piece, className });
+  const add = (piece: string, className: string | null, comment: string | undefined): void => {
+    if (piece !== "") raw.push(comment === undefined ? { text: piece, className } : { text: piece, className, comment });
   };
-  for (let at = 0; at < text.length; ) {
+  for (let at = 0; at <= text.length; ) {
+    const point = points.get(at);
+    if (point !== undefined) raw.push({ text: "", className: point.className, comment: point.id, point: true });
+    if (at === text.length) break;
     const stand = stands.get(base + at);
     if (stand !== undefined) {
-      add(stand.text, stand.className);
+      add(stand.text, stand.className, commentAt[at]);
       at = stand.to - base;
       continue;
     }
@@ -253,7 +281,7 @@ export function cellRuns(state: EditorState, cell: SyntaxNode): CellRun[] {
       at += 1;
       continue;
     }
-    add(text[at], classAt[at]);
+    add(text[at], classAt[at], commentAt[at]);
     at += 1;
   }
 
@@ -262,8 +290,8 @@ export function cellRuns(state: EditorState, cell: SyntaxNode): CellRun[] {
   const runs: CellRun[] = [];
   for (const run of raw) {
     const last = runs[runs.length - 1];
-    if (last !== undefined && last.className === run.className) {
-      runs[runs.length - 1] = { text: last.text + run.text, className: last.className };
+    if (last !== undefined && !run.point && !last.point && last.className === run.className && last.comment === run.comment) {
+      runs[runs.length - 1] = { ...last, text: last.text + run.text };
       continue;
     }
     runs.push(run);

@@ -322,7 +322,7 @@ export function BrowsePane({
   const olderEdits = files.olderEdits?.open == null ? null : files.olderEdits;
 
   const {
-    noBucket,
+    noStorage,
     setup,
     layingOut,
     storageMigration,
@@ -330,8 +330,6 @@ export function BrowsePane({
     intro,
     introAnswer,
     introVisible,
-    setDismissedMoves,
-    moveNotices,
     hasNotice,
   } = useBrowseNotices({
     data,
@@ -374,9 +372,6 @@ export function BrowsePane({
       introVisible={introVisible}
       intro={intro}
       introAnswer={introAnswer}
-      noBucket={noBucket}
-      moveNotices={moveNotices}
-      setDismissedMoves={setDismissedMoves}
       storageMigration={storageMigration}
       missingFolders={missingFolders}
       onNote={selected?.kind === "file"}
@@ -460,6 +455,11 @@ export function BrowsePane({
       noteEncryption={noteEncryption}
       notices={notices}
       layingOut={layingOut}
+      noStorage={noStorage ? {
+        local: current?.hosting === "local",
+        owner: current?.role === "owner" && data.members?.actions?.iAmOwner !== false,
+        onConnect: onOpenSettings ? () => onOpenSettings("storage") : undefined,
+      } : null}
       onNavigate={onNavigate}
       holding={holding}
     />
@@ -622,7 +622,7 @@ export function BrowsePane({
             fill={mapPage || mailPage || orgPage || meetingPage || drawingPage}
             flush={writtenNote}
             centred={didntOpen !== null}
-            grows={layingOut !== null}
+            grows={layingOut !== null || (noStorage && compact)}
             noteComing={noteComing}
             topPage={homeView === "folders" ? FOLDERS_PAGE : ""}
             home={

@@ -19,7 +19,7 @@ export const hashOf = (token) => createHash("sha256").update(token).digest("hex"
 export const cardText = (lines = {}) => `---\n${Object.entries({ kind: "agent", holder: "Ledger", bot: "claude", mail_name: "ledger", belongs_to: '"@nora"', system: "tex", harness: "pi", ...lines }).filter(([, value]) => value !== null).map(([key, value]) => `${key}: ${value}`).join("\n")}\n---\n`;
 
 /** The real workspace object, with one bot's card in it. */
-export async function objectOf(workspaceId, { lines = {}, exports, env = {}, now = null, sockets = [] } = {}) {
+export async function objectOf(workspaceId, { lines = {}, exports, env = {}, now = null, sockets = [], apps } = {}) {
   const { sql, transact } = durableSqlite();
   const waits = [];
   const object = new WorkspaceStore(
@@ -34,6 +34,7 @@ export async function objectOf(workspaceId, { lines = {}, exports, env = {}, now
     },
     { CONTROL_PLANE_URL: "https://control.example.test", GATEWAY_SECRET: "fake-secret", ...env },
   );
+  if (apps !== undefined) object.objectApps = apps;
   const store = object.ready();
   store.rows.pinWorkspace(workspaceId);
   store.rows.put(["areas", "bots", "bots/nora", "bots/nora/ledger", "bots/nora/ledger/mail"].map((path, index) => ({ id: `f-${index}`, path, kind: "folder", at: 1 })));

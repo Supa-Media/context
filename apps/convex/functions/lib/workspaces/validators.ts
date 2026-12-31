@@ -31,6 +31,7 @@ export const workspaceSummary = v.object({
   aliases: v.optional(v.array(v.string())),
   displayName: v.string(),
   kind: v.string(),
+  hosting: v.optional(v.literal("local")),
   structureTemplate: v.string(),
   role: v.string(),
   /** Absent is the letter, which is what every workspace drew before this. */
@@ -45,8 +46,8 @@ export const workspaceSummary = v.object({
    */
   meetingsFolder: v.optional(v.string()),
   /** Connection management only. Absence is unknown, never a confirmed negative. */
-  otherGrantHolders: v.optional(v.boolean()),
   connectionRemovalPending: v.optional(v.boolean()),
+  removalWorkspaces: v.optional(v.array(v.id("workspaces"))),
   /**
    * When this context last changed, and when this member last caught up.
    *

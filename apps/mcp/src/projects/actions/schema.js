@@ -7,6 +7,7 @@ export function projectIdsToolDefinitions() {
       description:
         "Assign missing project IDs in this workspace, oldest first, including archived projects. " +
         "Each note gets a stable id like SUPA-12, using the workspace prefix and next number. New projects get theirs on save. " +
+        "A copy in the projects folders holding another project's id gets its own where it is certain which is the copy; otherwise both are named and neither changes. " +
         "Owner only. dry_run counts without writing. Repeat with the returned after value and the same options to continue. " +
         "Use path alone, without dry_run or lifecycles, to give one note its id wherever it sits: the id is what makes a note (or, in a folder's front note, its folder) a project. " +
         "Any writer can do the same by saving the note with an `id:` line left blank. " +

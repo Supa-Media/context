@@ -22,7 +22,10 @@ gateway's `/files/projects` read only that. A project that loses its `status:`
 still counts, and the List says "No status" on it so its owner fixes it;
 moving it to the archive is what takes it off the active List. Code:
 `isProjectId` in `apps/mcp/src/projects/projectPaths.js`, and
-`apps/mobile/features/console/files/folderPage/projects/projectIds.ts`.
+`packages/projects/screens/logic/projectIds.ts`. Which note gets a
+number, and the pass over older projects, are the Projects app's:
+`packages/projects/numbering.js`. The counter, the reads and the writes are the
+gateway's, in `apps/mcp/src/projects/projectIds.js`.
 
 **Only the workspace's own labels count** (Bug Basher's review of context#474,
 2026-12-08). An id is the workspace's own when its label is the workspace's
@@ -51,6 +54,28 @@ checks visibility again and validates the ordered paths and creation times.
 If that order changes, restart without `after`. Existing IDs and sheets
 are preserved. A denied pass with no progress can be retried after a minute.
 The List rejects incomplete answers and responses over 3 MiB.
+
+**Two projects with one number** (SUPA-542, 2026-12-30). A save replaces a
+copied number, but not while Projects is off, and a copy made from the app's
+file menu is no save. Once a `project_ids` pass has numbered everything, it
+looks at the numbers more than one note holds. If the number was given out
+before Projects was last turned off, and exactly one of those notes was there by
+then, that one is the project and keeps the number, and each newer note is a
+copy and gets the next one. Otherwise neither changes and the answer names the
+notes: a number typed by hand into an old note makes the older of the two the
+wrong one, so age alone is not enough. Nor does anything change when a note in
+the trash, a hidden old copy or a note the caller may not see holds the number
+too, since that one may be the project; the answer doesn't name it. Only a note
+the pass numbers is ever changed, one in the projects folders, and only when its
+`id:` line holds the number and nothing else. A copy elsewhere is named, not
+changed. While Projects was never turned off and every project has a number,
+notes outside the projects folders are not looked at, so a copy there goes
+unnamed. Known limit: a project deleted for good and written again by hand while
+Projects was off, beside a copy older than that, looks like the copy. Nothing is
+settled on a save, on opening the List, or by turning Projects on. The rule is
+`packages/projects/repeats.js`; the workspace object keeps when Projects was
+last turned off, and the last number given out by then
+(`workspaceStore/projectsOff.js`).
 
 **The shape only hands out ids.** Where a save or the backfill gives a note
 its number is the projects folder's shape
@@ -91,8 +116,8 @@ the counter) from being handed out again. Each workspace has its own counter.
 - The backfill, `manage` action `project_ids` (owner only): every project with
   no id, oldest first by its note's first save, the archive included, numbered
   above every id already written. It writes one `id:` line and nothing else,
-  logs `project_ids_backfill` with its counts (never a path), and names numbers
-  held by more than one project rather than renumbering them. `dry_run: true`
+  logs `project_ids_backfill` with its counts (never a path), and gives a certain copy
+  its own number, naming the rest (see "Two projects with one number"). `dry_run: true`
   only counts. A single-note request with `path` cannot also request a dry
   run or a workspace lifecycle pass. The tool rejects either combination
   before reading or writing a note.
@@ -113,7 +138,7 @@ project's panel lists every row of the GitHub source's
 and marked from the row ("live" once deployed, "merged" once merged) where
 GitHub will not answer. The hand-kept `prs:` line stays only as the fallback for
 pull requests from before the labels: its entries the sheet does not name are
-drawn after. Code: `folderPage/projects/sheetPrs.ts`. The sheet is read as a
+drawn after. Code: `packages/projects/screens/logic/sheetPrs.ts`. The sheet is read as a
 peek through the gateway's `/files/read`, in the workspace's object, which
 serves a sheet to a peek alone (an open of one is still the control plane's),
 and is kept per workspace's reader; a read that found nothing is asked again
@@ -138,7 +163,7 @@ an id that names no project is caught from that column, not at merge.
 
 What a "simplification" would cost: deciding membership by the shape again
 loses every project kept outside a projects folder (`objectProjectIds.test.mjs`,
-"the id is what makes a project", and `apps/mobile/__tests__/projectIdsList.test.ts`);
+"the id is what makes a project", and `apps/mobile/__tests__/apps/projects/projectIdsList.test.ts`);
 a save that keeps a typed id lets copied front matter duplicate one
 (`projectIds.test.mjs`, "an id: line left blank asks for one…"). A counter outside the object gives two
 creates one number (`objectProjectIds.test.mjs`, "concurrent asks never share

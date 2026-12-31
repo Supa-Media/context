@@ -1,15 +1,5 @@
-/**
- * On a per-branch preview every scheduled job runs at most hourly (`functions/lib/previewCrons.ts`), and anywhere
- * else every job keeps its own pace.
- *
- * Sabotage (temporary local edits, reverted):
- *  - `pacedAsPreview` always false: "a preview runs every job at most hourly" fails;
- *  - `pacedAsPreview` true for any `APP_ENV`: "production and staging keep every job's own pace" fails;
- *  - `previewInterval` dropping jobs slower than an hour to an hour: "a job slower than an hour keeps its pace" fails.
- */
-
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { pacedAsPreview, previewInterval } from "../functions/lib/previewCrons";
+import { omitPreviewCrons } from "../functions/lib/previewCrons";
 
 type Job = { schedule: { type: string; seconds?: number; minutes?: number; hours?: number } };
 
@@ -32,16 +22,16 @@ afterEach(() => {
 });
 
 describe("scheduled jobs on a preview", () => {
-  test("a preview runs every job at most hourly, and registers the same jobs", async () => {
-    const live = await jobsWith({ APP_ENV: "production" });
-    const preview = await jobsWith(PREVIEW);
-    expect(Object.keys(preview).sort()).toEqual(Object.keys(live).sort());
-    for (const [name, job] of Object.entries(preview)) {
-      expect(seconds(job), name).toBeGreaterThanOrEqual(3600);
-      expect(job.schedule.type, name).toBe("interval");
-    }
-    // The minute jobs are what cost: at least one exists in production, or this proves nothing.
-    expect(Object.values(live).some((job) => seconds(job) === 60)).toBe(true);
+  test("a pull request preview registers no Convex timers", async () => {
+    expect(await jobsWith(PREVIEW)).toEqual({});
+  });
+
+  test("production has one hourly cleanup for short-lived passes", async () => {
+    const jobs = await jobsWith({ APP_ENV: "production" });
+    expect(seconds(jobs["sweep expired bot helpers"]!)).toBe(3600);
+    expect(jobs["sweep page-picture passes nobody spent"]).toBeUndefined();
+    expect(jobs["sweep expired vault links"]).toBeUndefined();
+    expect(jobs["sweep expired texted sign-in links"]).toBeUndefined();
   });
 
   test("production and staging keep every job's own pace", async () => {
@@ -51,25 +41,18 @@ describe("scheduled jobs on a preview", () => {
     expect(Object.values(production).some((job) => seconds(job) < 3600)).toBe(true);
   });
 
-  test("a job slower than an hour keeps its pace", () => {
-    expect(previewInterval({ hours: 24 })).toEqual({ hours: 24 });
-    expect(previewInterval({ hours: 1 })).toEqual({ hours: 1 });
-    expect(previewInterval({ minutes: 1 })).toEqual({ hours: 1 });
-    expect(previewInterval({ minutes: 30 })).toEqual({ hours: 1 });
-  });
-
-  test("one timer covers both recovery queues and Gmail keeps its independent minute", async () => {
+  test("one timer covers both recovery queues and Gmail keeps a five-minute recovery timer", async () => {
     const live = await jobsWith({ APP_ENV: "production" });
     expect(Object.keys(live).filter(name => seconds(live[name]!) === 60).sort()).toEqual([
-      "copy mail into notes for flagged people",
       "push waiting rows to workspace objects",
     ]);
+    expect(seconds(live["copy mail into notes for flagged people"]!)).toBe(300);
   });
 
-  test("only a preview's own variables pace it", () => {
-    expect(pacedAsPreview(PREVIEW)).toBe(true);
-    expect(pacedAsPreview({ APP_ENV: "preview" })).toBe(false);
-    expect(pacedAsPreview({ APP_ENV: "preview", PREVIEW_NAME: "main" })).toBe(false);
-    expect(pacedAsPreview({ APP_ENV: "production", PREVIEW_NAME: "pr42" })).toBe(false);
+  test("only a named preview can skip timers", () => {
+    expect(omitPreviewCrons(PREVIEW)).toBe(true);
+    expect(omitPreviewCrons({ APP_ENV: "preview" })).toBe(false);
+    expect(omitPreviewCrons({ APP_ENV: "preview", PREVIEW_NAME: "main" })).toBe(false);
+    expect(omitPreviewCrons({ APP_ENV: "production", PREVIEW_NAME: "pr42" })).toBe(false);
   });
 });

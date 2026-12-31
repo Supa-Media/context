@@ -4,7 +4,7 @@
 // Sabotage, confirmed (applied, run, named case failing, reverted):
 //  1. `still` made always true, or `offline` dropped from `run` → "nothing goes up" fails.
 //  2. `offline` dropped from `raise` → "a manager who is offline too" fails; its `not` → "it never goes back".
-//  3. the delete dropped from `saved` → "a save gives it back" fails; `written ||` dropped in `aboutSaved.js` → the same.
+//  3. the delete dropped from `saved` → "a save gives it back" fails; `written ||` dropped in `projectSaved.js` → the same.
 //  4. `paths.includes` dropped from `left` → "left twice" fails; the `atRest` call dropped from `workWake.js` → the same.
 //  5. `BOUNCES` ignored → "there and back" fails.
 //  7. `touchedAt` dropped, or `AWAY_MS` read as `LIMIT_MS` → "a name that is no bot" fails; "away" never answered → the same.
@@ -14,8 +14,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { durableSqlite } from "./durableSqlite.mjs";
-import { aboutRowsChanged, aboutSaved } from "../src/workspaceStore/aboutSaved.js";
-import { shortWords } from "../src/workspaceStore/lifecycleAsks.js";
+import { aboutRowsChanged, aboutSaved } from "../src/workspaceStore/projectSaved.js";
+import { shortWords } from "../src/workspaceStore/shortWords.js";
 import { holderOf, isPutOff, ownedProjects } from "../src/workspaceStore/ownedProjects.js";
 import { projectHolders } from "../src/workspaceStore/projectHolders.js";
 import { AWAY_MS, BOUNCES, BOUNCE_MS, LIMIT_MS, projectLimits, raisedAsk } from "../src/workspaceStore/projectLimits.js";
@@ -56,7 +56,7 @@ function world({ assignee = "worker", status = "in progress" } = {}) {
     save(props = {}) {
       Object.assign(w.props, props);
       w.at = w.clock;
-      aboutSaved(store, "notes/n1.md");
+      aboutSaved(store, { noteId: "n1", path: PATH });
       aboutRowsChanged(store, { paths: [PATH] });
     },
     tick: (ms) => (w.clock += ms),

@@ -32,10 +32,11 @@ import { Text } from "../../../design/components/Text";
 import { radii, space } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
 import { BoardCard } from "./BoardCard";
-import type { CardLifecycle } from "./projects/CardSteps";
+import type { AppCard } from "@context/sdk/folder";
 import { boardLayout, cutColumnWidth, type BoardParked } from "./boardLayout";
 import { useColumnDrop } from "./boardDrag";
 import { ChooseGroup } from "./ChooseGroup";
+import { GroupHead } from "./GroupHead";
 import type { ItemActions } from "./items";
 import { dropValue, type FolderGroup, type FolderItem } from "./model";
 import type { FolderListSource } from "../listBlock/model";
@@ -93,8 +94,8 @@ export function FolderBoard({
   lifecycleSource?: FolderListSource;
   /** Whether a card draws its owner's face; off on Lanes, where the lane's head already shows it. */
   showFace?: boolean;
-  /** Which cards are drawn, by their own lifecycle ("Waiting on me", `projects/boardHead.ts`); absent, all are. */
-  hideUnless?: (lifecycle: CardLifecycle | null) => boolean;
+  /** Which cards are drawn, by their own lifecycle ("Waiting on me", `FolderAppViews.board.keeps`); absent, all are. */
+  hideUnless?: (card: AppCard | null) => boolean;
 }) {
   const styles = useThemedStyles(makeStyles);
   const [dragging, setDragging] = useState<string | null>(null);
@@ -233,73 +234,6 @@ function BacklogBox({
   );
 }
 
-/**
- * A group's head: its label in the group's tint, its count, and what sits at
- * its end. The Board's columns and the List's groups both draw it, so a
- * group reads the same on either page. `lead` goes before the label; `onDrop`,
- * where given, makes the head a drop target for a dragged card.
- */
-export function GroupHead({
-  label,
-  count,
-  tint,
-  rule,
-  lead,
-  end,
-  onDrop,
-  caps = false,
-  noRule = false,
-  testID,
-}: {
-  label: string;
-  count: number;
-  /** The Projects List's quiet label, "RANKED · 11" in small capitals over a hairline (the approved mock). */
-  caps?: boolean;
-  /** The label's colour; the head's default is the page's secondary text. */
-  tint?: string;
-  /** The rule under the head; defaults to `tint`. */
-  rule?: string;
-  /** No rule under the head at all (the redesign's Lanes: the owner's face and name stand alone). */
-  noRule?: boolean;
-  lead?: ReactNode;
-  end?: ReactNode;
-  onDrop?: (path: string) => void;
-  testID?: string;
-}) {
-  const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
-  const ref = useColumnDrop({ enabled: onDrop !== undefined, onOver: () => undefined, onDrop: onDrop ?? (() => undefined) });
-  return (
-    <View
-      ref={ref as never}
-      style={[
-        styles.head,
-        caps && styles.headCaps,
-        { borderBottomColor: rule ?? tint ?? (caps ? colors.line : colors.lineStrong) },
-        noRule && styles.headNoRule,
-      ]}
-      testID={testID}
-    >
-      {lead}
-      {caps ? (
-        <Text variant="eyebrow" numberOfLines={1} style={styles.headLabel}>
-          {`${label} · ${count}`}
-        </Text>
-      ) : (
-        <>
-          <Text variant="tree" numberOfLines={1} style={[styles.headLabel, { color: tint ?? colors.text2 }]}>
-            {label}
-          </Text>
-          <Text variant="tree" style={styles.count}>
-            {String(count)}
-          </Text>
-        </>
-      )}
-      {end === null || end === undefined ? null : <View style={styles.headEnd}>{end}</View>}
-    </View>
-  );
-}
-
 /** While a card is in the air: a tall place at the left of the columns to drop it and park it. */
 function DropPlace({ group, onDrop }: { group: FolderGroup; onDrop: (path: string) => void }) {
   const styles = useThemedStyles(makeStyles);
@@ -354,7 +288,7 @@ function Column({
   testID: string;
   lifecycleSource?: FolderListSource;
   showFace?: boolean;
-  hideUnless?: (lifecycle: CardLifecycle | null) => boolean;
+  hideUnless?: (card: AppCard | null) => boolean;
 }) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
@@ -458,12 +392,7 @@ const makeStyles = (colors: Colors) =>
     column: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: BOARD_COLUMN_MIN, maxWidth: BOARD_COLUMN + 40 },
     columnWide: { minWidth: LANE_MIN, maxWidth: 340 },
     columnTouch: { flexGrow: 0, flexBasis: "auto", width: 264, minWidth: 264, maxWidth: 264 },
-    head: { flexDirection: "row", alignItems: "center", gap: space.x2, minHeight: 32, paddingBottom: space.x2, borderBottomWidth: 2 },
-    headLabel: { flexShrink: 1, fontWeight: "600" },
-    headCaps: { minHeight: 28, paddingBottom: space.x1, borderBottomWidth: StyleSheet.hairlineWidth },
-    headNoRule: { borderBottomWidth: 0 },
     count: { color: colors.chromeMuted },
-    headEnd: { marginLeft: "auto" },
     // A column is a drop target down its whole height, not only where its cards end.
     cards: { gap: space.x2, marginTop: space.x2, minHeight: 64, padding: 2, borderRadius: radii.card, borderWidth: 1, borderColor: "transparent" },
     cardsOver: { borderColor: colors.lineStrong, backgroundColor: colors.surface3 },

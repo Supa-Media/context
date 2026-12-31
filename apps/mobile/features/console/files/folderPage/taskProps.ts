@@ -169,3 +169,16 @@ export function estimateOf(properties: Properties): Estimate | null {
   const word = firstText(properties.estimate).toUpperCase();
   return ESTIMATES.find((size) => size === word) ?? null;
 }
+
+/** Local midnight of the day `ms` falls on. */
+function startOfDay(ms: number): number {
+  const date = new Date(ms);
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+}
+
+/** "today", "1 day ago", "N days ago", counted by calendar day; a time ahead is today. */
+export function daysAgo(ms: number, now: number): string {
+  const days = Math.round((startOfDay(now) - startOfDay(ms)) / (24 * 60 * 60 * 1000));
+  if (days <= 0) return "today";
+  return days === 1 ? "1 day ago" : `${days} days ago`;
+}

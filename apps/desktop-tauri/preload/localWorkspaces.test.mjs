@@ -52,3 +52,15 @@ test("the chooser can retry when the native window fails to open", async () => {
   const { desktop } = install({ fail: true });
   await assert.rejects(desktop.openLocalWorkspaces());
 });
+
+test("hosting sends only the stable workspace id and approval to native code", async () => {
+  const { desktop, calls } = install();
+  calls.length = 0;
+  const approval = "ad".repeat(32);
+  assert.equal(await desktop.hostLocalWorkspace("ws_alpha", approval, "ignored"), undefined);
+  assert.deepEqual(calls, [["bridge", {
+    channel: "context:host-local-workspace", payload: { workspaceId: "ws_alpha", approval },
+  }]]);
+  assert.equal(install({ platform: "linux" }).desktop.hostLocalWorkspace, undefined);
+  assert.equal(install({ localWorkspaces: false }).desktop.hostLocalWorkspace, undefined);
+});

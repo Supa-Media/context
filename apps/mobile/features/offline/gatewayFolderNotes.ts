@@ -13,7 +13,7 @@
  * Pure apart from `fetch`; fields are read by name, never spread.
  */
 
-import { readProjectIndex } from "@context/projects/projectDirectory";
+import { readProjectIndex } from "../console/plugins/bundledApps";
 import { queryNotes, type NoteQueryInput } from "@context/sdk/operations";
 import { FRONT_NOTES } from "../../../mcp/src/lists/grammar.js";
 import { readNoteThroughGateway } from "../console/files/gatewayNoteRead";

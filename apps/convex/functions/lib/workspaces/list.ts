@@ -20,20 +20,6 @@ import { activityStampsOf } from "./activityStamps";
 
 type WorkspaceSummaryRow = Infer<typeof workspaceSummary>;
 
-// A person's object cannot list other members' connections for an owner.
-// Seek on each side of the viewer, skipping their entire grant history.
-// Even a revoked row is enough to keep the owner's full management view.
-async function hasOtherGrantHolders(ctx: QueryCtx, workspaceId: Id<"workspaces">, userId: Id<"users">) {
-  const before = await ctx.db.query("oauthGrants")
-    .withIndex("by_workspace_user", (q) => q.eq("workspaceId", workspaceId).lt("userId", userId))
-    .first();
-  if (before !== null) return true;
-  const after = await ctx.db.query("oauthGrants")
-    .withIndex("by_workspace_user", (q) => q.eq("workspaceId", workspaceId).gt("userId", userId))
-    .first();
-  return after !== null;
-}
-
 // A removal can still need a retry after the personal object stopped listing
 // the grant. A full queue page also keeps the retry-capable view in use.
 async function removalPending(ctx: QueryCtx, userId: Id<"users">) {
@@ -41,7 +27,16 @@ async function removalPending(ctx: QueryCtx, userId: Id<"users">) {
   const pending = await ctx.db.query("accessTakeAways")
     .withIndex("by_user", (q) => q.eq("userId", userId))
     .take(limit);
-  return pending.length === limit || pending.some((job) => job.kind === "connection");
+  if (pending.length === limit) return { connectionRemovalPending: true };
+  const affected = new Set<Id<"workspaces">>();
+  for (const job of pending) {
+    if (job.kind !== "connection") continue;
+    const grant = job.grantId && await ctx.db.get(job.grantId);
+    if (!grant || grant.userId !== userId) return { connectionRemovalPending: true };
+    affected.add(grant.workspaceId);
+  }
+  return affected.size ? { connectionRemovalPending: true, removalWorkspaces: [...affected] }
+    : { connectionRemovalPending: false };
 }
 
 export async function listMyWorkspacesHandler(
@@ -57,6 +52,9 @@ export async function listMyWorkspacesHandler(
 
   const pinned = await pinnedContextWorkspace(ctx);
   const pending = connectionChecks ? await removalPending(ctx, userId) : undefined;
+  // A job in a workspace no longer joined must not name that workspace.
+  const checks = pending?.removalWorkspaces?.some(id => !memberships.some(m => m.workspaceId === id))
+    ? { connectionRemovalPending: true } : pending;
   const summaries: WorkspaceSummaryRow[] = [];
   for (const membership of memberships) {
     const workspace = await ctx.db.get(membership.workspaceId);
@@ -69,12 +67,11 @@ export async function listMyWorkspacesHandler(
       ...aliasesField(workspace),
       displayName: workspace.displayName,
       kind: workspace.kind,
+      ...(workspace.localServerHash ? { hosting: "local" as const } : {}),
       structureTemplate: workspace.structureTemplate,
       role: membership.role,
-      ...(connectionChecks && membership.role === "owner" ? {
-        otherGrantHolders: await hasOtherGrantHolders(ctx, workspace._id, userId),
-        ...(workspace.kind === "personal" ? { connectionRemovalPending: pending } : {}),
-      } : {}),
+      ...(connectionChecks && membership.role === "owner" && workspace.kind === "personal"
+        ? checks : {}),
       icon: workspace.icon,
       meetingsFolder: membership.role === "owner" && workspace.kind === "personal" ? "meetings" : undefined,
       /*

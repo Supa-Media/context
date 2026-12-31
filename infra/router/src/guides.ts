@@ -9,6 +9,7 @@
  */
 
 import { MCP_ENDPOINT } from "./agentFront";
+import { COMPARE_PAGES } from "./compare";
 import { MAKE_A_WEBSITE, MOVE_FROM_MEM, START_HERE, TAKE_MEETING_NOTES, WHERE_NOTES_GO } from "./guideWords";
 
 export interface GuidePage {
@@ -313,13 +314,16 @@ export const GUIDE_PAGES: readonly GuidePage[] = [
   },
 ];
 
-/** The sitemap's addresses: each page and its markdown. */
-export const GUIDE_PATHS: readonly string[] = GUIDE_PAGES.flatMap(({ path }) => [path, `${path}.md`]);
+/** Every page drawn as a guide: the guides, and the comparisons (`compare.ts`). */
+const PAGES: readonly GuidePage[] = [...GUIDE_PAGES, ...COMPARE_PAGES];
 
-/** The guide a path asks for, or null. Trailing slash folds, on the page only. */
+/** The sitemap's addresses: each page and its markdown. */
+export const GUIDE_PATHS: readonly string[] = PAGES.flatMap(({ path }) => [path, `${path}.md`]);
+
+/** The guide or comparison a path asks for, or null. Trailing slash folds, on the page only. */
 export function guideFor(pathname: string): { guide: GuidePage; markdown: boolean } | null {
   const path = pathname.replace(/\/+$/, "");
-  for (const guide of GUIDE_PAGES) {
+  for (const guide of PAGES) {
     if (path === guide.path) return { guide, markdown: false };
     if (pathname === `${guide.path}.md`) return { guide, markdown: true };
   }

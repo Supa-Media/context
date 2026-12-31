@@ -183,6 +183,7 @@ test("the switch off forgets everything, and on again starts as at launch", asyn
 test("a workspace not served by its object keeps no log", async () => {
   const w = await world(base);
   await w.call("ws.home", { home: "dual" });
+  assert.deepEqual(await w.call("ws.home", { home: "dual", expectedHome: "bucket" }), { home: "dual" });
   assert.deepEqual(tables(w), []);
   assert.deepEqual(await w.client.links.waiting(), { served: false });
 });

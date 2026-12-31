@@ -359,6 +359,7 @@ export async function searchContextsHandler(
             {
               workspaceId: context.workspaceId as Id<"workspaces">,
               scope: tier,
+              actorUserId,
               operation: {
                 kind: "search" as const,
                 query,

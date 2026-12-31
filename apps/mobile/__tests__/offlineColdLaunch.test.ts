@@ -94,6 +94,7 @@ jest.mock("expo-router", () => ({
     (require("react") as typeof import("react")).createElement("i", null, `-> ${href}`),
 }));
 
+import { getFunctionName, type FunctionReference } from "convex/server";
 import { ConvexProvider } from "convex/react";
 import { RootScreen } from "../features/home/RootScreen";
 import { useLiveConsoleData } from "../features/console/useLiveConsoleData";
@@ -117,14 +118,14 @@ const WORKSPACE = {
  * Not a rejection and not `null` — see the header. `isWebSocketConnected` is
  * `false` for the same reason, because that is what the console would be told.
  */
-function offlineClient() {
+function offlineClient(observed: string[] = []) {
   const watch = () => ({
     localQueryResult: () => undefined,
     onUpdate: () => () => {},
     journal: () => undefined,
   });
   return {
-    watchQuery: watch,
+    watchQuery: (query: FunctionReference<"query">) => { observed.push(getFunctionName(query)); return watch(); },
     watchPaginatedQuery: watch,
     mutation: () => new Promise(() => {}),
     action: () => new Promise(() => {}),
@@ -218,14 +219,14 @@ describe("the screen every native launch lands on", () => {
 
 describe("what `/console` resolves to, with nothing answering", () => {
   /** Drive the real console hook against a client that never lands. */
-  async function consoleData(): Promise<ConsoleData> {
+  async function consoleData(observed?: string[]): Promise<ConsoleData> {
     let latest: ConsoleData | null = null;
     function Probe() {
       latest = useLiveConsoleData();
       return null;
     }
     await paint(
-      createElement(ConvexProvider, { client: offlineClient() }, createElement(Probe)),
+      createElement(ConvexProvider, { client: offlineClient(observed) }, createElement(Probe)),
     );
     return latest as unknown as ConsoleData;
   }
@@ -233,7 +234,10 @@ describe("what `/console` resolves to, with nothing answering", () => {
   test("the context list is this device's, and the console knows it has one", async () => {
     await seedLastGoodVisit();
 
-    const data = await consoleData();
+    const observed: string[] = [];
+    const data = await consoleData(observed);
+    expect(observed).toContain("functions/workspaces:listMyWorkspaces");
+    expect(observed).not.toContain("functions/grants:listGrants");
 
     // `loading` is what `/console` reads to tell "no contexts" from "not yet".
     // Left `true` here, `landingStep` answers `wait` and the screen is blank —

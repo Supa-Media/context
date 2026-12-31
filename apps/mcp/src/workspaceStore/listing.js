@@ -83,6 +83,11 @@ export function folderVisibleAtScope(folderPath, clearance, rules, overrides) {
   return false;
 }
 
+export function withheldListing(folder, clearance, rules, overrides) {
+  const folderDefault = visibilityOf(nearestVisibleAncestor(folder, clearance, rules, overrides), rules);
+  return { path: folder, folderDefault, entries: [], truncated: false, manifestUsable: true };
+}
+
 function nearestVisibleAncestor(folder, clearance, rules, overrides) {
   let at = parentOf(folder);
   while (at !== "" && !folderVisibleAtScope(at, clearance, rules, overrides)) at = parentOf(at);

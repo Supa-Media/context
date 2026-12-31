@@ -26,117 +26,33 @@
  * (phones); the Comment and Tex buttons above a selection are `seltool.ts`.
  */
 
-import { Facet, Prec, StateEffect, StateField, type ChangeSet, type EditorState, type Extension, type Range, type TransactionSpec } from "@codemirror/state";
+import { Facet, Prec, StateEffect, StateField, type EditorState, type Extension, type Range, type TransactionSpec } from "@codemirror/state";
 import { Decoration, EditorView, WidgetType, keymap, type DecorationSet } from "@codemirror/view";
 import { mayDelete } from "./model";
+import { cellAt, cellComments } from "./cellSelection";
+import {
+  TEX_PREFILL,
+  cellRange,
+  menuRange,
+  commentHighlights,
+  commentHost,
+  commentUi,
+  commentsParsed,
+  setActiveThread,
+  setDraft,
+  type CommentHost,
+} from "./state";
 import {
   addThread,
   appendEvent,
   deleteComment,
-  parseComments,
   type CommentChange,
   type CommentEvent,
   type CommentThread,
   type CommentsBlock,
-  type CommentAnchor,
 } from "@context/shared/src/comments.cjs";
 
-/** What the surface around the editor tells it: who is commenting. */
-export interface CommentHost {
-  /** The `@handle` new comments are signed with, or null when nobody can comment here. */
-  author: () => string | null;
-  /**
-   * Where a visitor goes to be able to reply, or absent where signing in is
-   * not the answer (a member who may read but not write). A thread says
-   * "Sign in to reply" only when this is there.
-   */
-  signIn?: () => (() => void) | undefined;
-  /**
-   * Whether the viewer may delete anyone's comments (a workspace owner), not
-   * just their own. Absent means own comments only.
-   */
-  moderator?: () => boolean;
-}
-
-export const commentHost = Facet.define<CommentHost, CommentHost>({
-  combine: (values) => values[0] ?? { author: () => null },
-});
-
-/**
- * A comment being written, before it exists in the file. A point (`from ===
- * to`) is only ever the caret of a Tex comment, whose `prefill` is "@Tex ".
- */
-export interface Draft {
-  from: number;
-  to: number;
-  prefill?: string;
-}
-
-export interface CommentUi {
-  active: string | null;
-  draft: Draft | null;
-  showResolved: boolean;
-}
-
-/** What a Tex comment starts with: the mention, and the space before the words. */
-export const TEX_PREFILL = "@Tex ";
-
-export const setActiveThread = StateEffect.define<string | null>();
-export const setDraft = StateEffect.define<Draft | null>();
-export const setShowResolved = StateEffect.define<boolean>();
-
-/** Where a draft is after an edit: a point stays a point; words that were all deleted take the draft with them. */
-function mapDraft(draft: Draft, changes: ChangeSet): Draft | null {
-  if (draft.from === draft.to) {
-    const at = changes.mapPos(draft.from, 1);
-    return { ...draft, from: at, to: at };
-  }
-  const from = changes.mapPos(draft.from, 1);
-  const to = changes.mapPos(draft.to, -1);
-  return from < to ? { ...draft, from, to } : null;
-}
-
-export const commentUi = StateField.define<CommentUi>({
-  create: () => ({ active: null, draft: null, showResolved: false }),
-  update(value, tr) {
-    let next = value;
-    if (tr.docChanged && next.draft !== null) {
-      next = { ...next, draft: mapDraft(next.draft, tr.changes) };
-    }
-    for (const effect of tr.effects) {
-      if (effect.is(setActiveThread)) next = { ...next, active: effect.value };
-      if (effect.is(setDraft)) next = { ...next, draft: effect.value, active: effect.value === null ? next.active : null };
-      if (effect.is(setShowResolved)) next = { ...next, showResolved: effect.value };
-    }
-    return next;
-  },
-});
-
-export interface ParsedComments {
-  threads: CommentThread[];
-  anchors: Map<string, CommentAnchor>;
-  block: CommentsBlock | null;
-  /**
-   * The `[from, to)` of both markers of every anchor. Only paired markers
-   * outside code are hidden: half an anchor left behind by an edit stays
-   * visible, which is the honest way to show that something is broken.
-   */
-  markers: { from: number; to: number }[];
-}
-
-function parse(state: EditorState): ParsedComments {
-  const { threads, anchors, block } = parseComments(state.doc.toString());
-  const markers: { from: number; to: number }[] = [];
-  for (const anchor of anchors.values()) {
-    markers.push({ from: anchor.openStart, to: anchor.from }, { from: anchor.to, to: anchor.closeEnd });
-  }
-  return { threads, anchors, block, markers };
-}
-
-export const commentsParsed = StateField.define<ParsedComments>({
-  create: parse,
-  update: (value, tr) => (tr.docChanged ? parse(tr.state) : value),
-});
+export * from "./state";
 
 /** The lines the block occupies, plus the blank lines just above it. */
 export function hiddenBlockRange(state: EditorState, block: CommentsBlock): { from: number; to: number } {
@@ -187,26 +103,13 @@ function build(state: EditorState): { all: DecorationSet; atomic: DecorationSet 
   const ranges: Range<Decoration>[] = [];
   const atomic: Range<Decoration>[] = [];
   const hidden = parsed.block === null ? null : hiddenBlockRange(state, parsed.block);
-  const byId = new Map(parsed.threads.map((thread) => [thread.id, thread]));
-
-  for (const [id, anchor] of parsed.anchors) {
-    const thread = byId.get(id);
-    if (!thread || anchor.from > anchor.to) continue;
-    if (thread.status === "resolved" && !ui.showResolved) continue;
-    if (anchor.from === anchor.to) {
+  for (const { id, from, to, className } of commentHighlights(state)) {
+    if (from === to) {
       // A point (⌘L at a bare caret): nothing to highlight, so a ✦ where it was started.
-      ranges.push(Decoration.widget({ widget: new PointWidget(id, ui.active === id), side: -1 }).range(anchor.from));
+      ranges.push(Decoration.widget({ widget: new PointWidget(id ?? "", id === null || ui.active === id), side: -1 }).range(from));
       continue;
     }
-    const classes = ["cm-cmt-hl"];
-    if (ui.active === id) classes.push("cm-cmt-hl-active");
-    if (thread.status === "resolved") classes.push("cm-cmt-hl-resolved");
-    ranges.push(Decoration.mark({ class: classes.join(" "), attributes: { "data-comment": id } }).range(anchor.from, anchor.to));
-  }
-  if (ui.draft !== null && ui.draft.from < ui.draft.to) {
-    ranges.push(Decoration.mark({ class: "cm-cmt-hl cm-cmt-hl-active" }).range(ui.draft.from, ui.draft.to));
-  } else if (ui.draft !== null) {
-    ranges.push(Decoration.widget({ widget: new PointWidget("", true), side: -1 }).range(ui.draft.from));
+    ranges.push(Decoration.mark({ class: className, attributes: id === null ? {} : { "data-comment": id } }).range(from, to));
   }
   for (const marker of parsed.markers) {
     if (hidden !== null && marker.from >= hidden.from && marker.to <= hidden.to) continue;
@@ -252,10 +155,9 @@ export function canComment(state: EditorState): boolean {
   return !state.readOnly && state.facet(commentHost).author() !== null;
 }
 
-/** Start writing a comment on the selection. False when there is nothing to comment on. */
+/** Start writing a comment on the selection, a table cell's included. False when there is nothing to comment on. */
 export function startComment(view: EditorView): boolean {
-  const { from, to } = view.state.selection.main;
-  return startCommentOn(view, { from, to });
+  return startCommentOn(view, view.state.field(cellRange) ?? view.state.selection.main);
 }
 
 /**
@@ -264,18 +166,32 @@ export function startComment(view: EditorView): boolean {
  * the selection is only whitespace.
  */
 export function startTexComment(view: EditorView): boolean {
+  return startTexCommentOn(view, view.state.field(cellRange) ?? view.state.selection.main);
+}
+
+/** The same on `range`, which a table's cell gives for its own caret. */
+export function startTexCommentOn(view: EditorView, { from, to }: { from: number; to: number }): boolean {
   if (!canComment(view.state)) return false;
-  const { from, to } = view.state.selection.main;
   if (from === to) {
     const block = view.state.field(commentsParsed).block;
     if (block !== null && from >= block.start) return false;
-    view.dispatch({ effects: setDraft.of({ from, to: from, prefill: TEX_PREFILL }) });
+    openDraft(view, { from, to: from }, TEX_PREFILL);
     return true;
   }
   const range = wordsRange(view.state.sliceDoc(from, to), from, to);
   if (range === null) return false;
-  view.dispatch({ effects: setDraft.of({ ...range, prefill: TEX_PREFILL }) });
+  openDraft(view, range, TEX_PREFILL);
   return true;
+}
+
+/**
+ * Open the card on `range`. A cell is let go of first: the one being typed in is never redrawn, so its words would
+ * stay unmarked while the comment on them is written.
+ */
+function openDraft(view: EditorView, range: { from: number; to: number }, prefill?: string): void {
+  const cell = cellAt(view, range.from);
+  cell?.cell.blur();
+  view.dispatch({ effects: setDraft.of({ ...range, ...(prefill === undefined ? {} : { prefill }), ...(cell === null ? {} : { cell: true }) }) });
 }
 
 /** The `[from, to)` of a selection without its leading and trailing whitespace, or null when that is nothing. */
@@ -297,7 +213,7 @@ export function startCommentOn(view: EditorView, { from, to }: { from: number; t
   if (from < 0 || to > length || from >= to) return false;
   const range = wordsRange(view.state.sliceDoc(from, to), from, to);
   if (range === null) return false;
-  view.dispatch({ effects: setDraft.of(range) });
+  openDraft(view, range);
   return true;
 }
 
@@ -309,7 +225,7 @@ export function startCommentOn(view: EditorView, { from, to }: { from: number; t
  */
 export function commentableSelection(state: EditorState): { from: number; to: number } | null {
   if (!canComment(state) || state.field(commentUi).draft !== null) return null;
-  const { from, to } = state.selection.main;
+  const { from, to } = state.field(cellRange) ?? state.selection.main;
   if (from === to || state.sliceDoc(from, to).trim() === "") return null;
   const block = state.field(commentsParsed).block;
   if (block !== null && to > block.start) return null;
@@ -326,8 +242,11 @@ export function draftTransaction(state: EditorState, body: string): TransactionS
   // The caret goes to the end of the words just commented on, past the closing
   // marker, so the selection that asked for the comment does not linger and
   // offer to comment on the same words again.
+  // A cell's words leave the note's caret where it is: inside the table it would turn the table into its pipes.
+  const spec = specFor(result.changes, [setDraft.of(null), setActiveThread.of(result.id)]);
+  if (ui.draft.cell === true) return spec;
   const after = ui.draft.to + result.changes.filter((c) => c.from <= ui.draft!.to).reduce((sum, c) => sum + c.insert.length, 0);
-  return { ...specFor(result.changes, [setDraft.of(null), setActiveThread.of(result.id)]), selection: { anchor: after } };
+  return { ...spec, selection: { anchor: after } };
 }
 
 /** The transaction that replies to, resolves or reopens a thread, or the reason it cannot. */
@@ -424,8 +343,12 @@ export function comments(host: CommentHost): Extension {
     commentHost.of(host),
     commentUi,
     commentsParsed,
+    cellRange,
+    menuRange,
     Prec.high(commentDecorations),
     clickHighlight,
+    // The same words, keys and clicks inside a drawn table, whose cells keep their own (`cellSelection.ts`).
+    cellComments({ comment: startCommentOn, tex: startTexCommentOn }),
     // High precedence: CodeMirror's default keymap binds Ctrl-M (off a Mac)
     // to "tab focus mode", which would swallow the comment shortcut.
     Prec.high(keymap.of([

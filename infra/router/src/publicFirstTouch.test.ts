@@ -20,6 +20,7 @@ describe("public landing first touch", () => {
   it("keeps an existing first touch and ignores own referrers", () => {
     expect(capture("https://context.lc/writing", "https://www.google.com/", '{"path":"/invite"}')).toEqual({ path: "/invite" });
     expect(capture("https://context.lc/writing", "https://context.lc/guides")).toEqual({ path: "/writing" });
+    expect(capture("https://context.lc/compare/mem", "")).toEqual({ path: "/compare" });
   });
   it("classifies guide and writing landings by their actual source", () => {
     expect(signupChannelOf(capture("https://context.lc/guides/example", ""))).toBe("direct");

@@ -20,6 +20,7 @@ export async function getWorkspaceHandler(
   slug: string;
   displayName: string;
   kind: string;
+  hosting?: "local";
   structureTemplate: string;
   role: string;
   icon?: { kind: "photo"; leaf: string } | { kind: "emoji"; emoji: string };
@@ -47,6 +48,7 @@ export async function getWorkspaceHandler(
     slug: workspace.slug,
     displayName: workspace.displayName,
     kind: workspace.kind,
+    ...(workspace.localServerHash ? { hosting: "local" as const } : {}),
     structureTemplate: workspace.structureTemplate,
     role: membership.role,
     icon: workspace.icon,

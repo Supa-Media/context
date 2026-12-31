@@ -5,7 +5,7 @@ import { useAction, useMutation } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { WORKSPACE_ICON_EMOJI } from "@context/shared";
-import { pickSquarePhoto } from "./pickSquarePhoto";
+import { pickSquarePhoto } from "./pickSquarePhotoEntry";
 import { SketchBox } from "../../../design/components/sketch/SketchBox";
 import { Text } from "../../../design/components/Text";
 import { pointerType as t, space } from "../../../design/tokens";

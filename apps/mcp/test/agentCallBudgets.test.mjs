@@ -179,6 +179,11 @@ test("agent tool calls stay within WorkspaceStore budgets", async (t) => {
   ];
   const small = await fixture(0);
   const large = await fixture(10);
+  // The first orient in ten minutes also tells the object which apps are off (`src/apps/tellOff.js`): one call more than
+  // the overview's cap below, which every orient after it keeps to.
+  const first = (await small("orient", {}, false)).byOp;
+  assert.equal(first["ws.facts:appsOff"], 1);
+  assert.ok(Object.values(first).reduce((sum, count) => sum + count, 0) <= 8, JSON.stringify(first));
   for (const { label, name, args, bound, cap, op, text } of cases) {
     await t.test(label, async () => {
       const baseline = await small(name, args, bound);
@@ -190,6 +195,7 @@ test("agent tool calls stay within WorkspaceStore budgets", async (t) => {
         assert.equal(measured.byOp["ws.open"], 1);
         assert.equal(measured.byOp[op], 1);
       }
+      assert.equal(baseline.byOp["ws.facts:appsOff"], undefined, "told once in ten minutes");
       assert.deepEqual(expanded.byOp, baseline.byOp, "Ten additional visible areas and positions must add no object calls");
       if (args.work) {
         assert.equal(expanded.byOp["ws.rows.manifest"], undefined, "Empty review polls must skip chart listing");

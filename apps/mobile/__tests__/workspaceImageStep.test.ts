@@ -72,7 +72,7 @@ describe("the image step", () => {
     expect(screen.find("workspace-icon-photo")).not.toBeNull();
   });
 
-  test.each(["skipped", "unverified"] as const)(
+  test.each(["skipped"] as const)(
     "offers no photo when storage is %s, and says when one can be",
     (storage) => {
       const screen = render(storage);

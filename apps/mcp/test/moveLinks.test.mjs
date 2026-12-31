@@ -38,8 +38,8 @@ function world() {
   };
   let facts = null;
   const kept = texObjects(sql, {
-    onPut: (key, change) => change.changed && facts?.projectIndexNoted(key),
-    onDelete: (key) => facts?.projectIndexNoted(key),
+    onPut: (key, change) => change.changed && facts?.noteIndexNoted(key),
+    onDelete: (key) => facts?.noteIndexNoted(key),
   });
   const rows = workspaceRows(sql);
   facts = workspaceFacts(sql, kept);

@@ -44,7 +44,7 @@ import { recordProjectionOutcome } from "./projectionOutcome";
 import { isNodesOperation, runNodesOperation } from "../nodes/run";
 import { isTreeRead, treeReadAnswer } from "../nodes/treeReads";
 import { TreeUnbound } from "../nodes/treeGate";
-import { attachQueueMove, isMoveOperation, pendingMovesLookup, runMoveOperation } from "../nodes/moveBarrier";
+import { attachQueueMove, isMoveOperation, movesForOperation, runMoveOperation } from "../nodes/moveBarrier";
 import { watchSheetSaves } from "../formWakeHandOver";
 import { attachPlacesFollower } from "../nodes/followPlaces";
 import { attachTreeListing } from "../nodes/treeNames";
@@ -342,9 +342,7 @@ export async function runFileOperationHandler(
     .runQuery(internal.functions.billing.noteCap, { workspaceId: args.workspaceId })
     .catch(() => null);
   const encryptionLookup = managedEncryptionOption(ctx, args.workspaceId).catch(() => undefined);
-  // Pruning, search projection and signed-in reads need the move overlay. Writes resolve their own moves.
-  const movesLookup = args.operation.kind === "pruneIndex" || args.operation.kind === "projectIndex" || (args.actorUserId && (args.operation.kind === "read" || args.operation.kind === "readMany"))
-    ? pendingMovesLookup(ctx, args.workspaceId) : Promise.resolve([]);
+  const { movesLookup, readMoves } = movesForOperation(ctx, args);
 
   let credential: GatewayCredential | null;
   try {
@@ -440,7 +438,7 @@ export async function runFileOperationHandler(
       // The cap counts the tree's rows, never the bucket (`store/noteCap.js`).
       noteCount: async () => (await servedNoteCount(ctx, args.workspaceId))?.notes ?? null,
       managedEncryption,
-      idLayout: consoleIdLayoutHooks(ctx, args.workspaceId, { routing, readiness: { notesHome, notesBehind, notesBackfilledAt }, args, moves: movesLookup }),
+      idLayout: consoleIdLayoutHooks(ctx, args.workspaceId, { routing, readiness: { notesHome, notesBehind, notesBackfilledAt }, args, moves: readMoves }),
       // Tex's notes, through the gateway (`lib/texStore.ts`).
       ...consoleTexRouting(ctx, args.workspaceId, landingChats.length === 0 ? {} : { ticketOwners: [`person:${args.workspaceId}`, ...landingChats.map((chat) => `chat:${chat}`)] }),
       texChats: landingChats,

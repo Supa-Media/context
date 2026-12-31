@@ -8,7 +8,7 @@
  * project's own note, so it moves with the project into a sub-project or the archive, and leaves with an export.
  *
  * **The id is what makes a project** (Dev, 2026-12-07, part 4 of SUPA-182): a note whose front matter holds an id is a
- * project wherever it sits, and a folder is one when its front note holds it (`isProjectId`, `projectHome`).
+ * project wherever it sits, and a folder is one when its front note holds it (`isProjectId`, `lists/frontNotes.js`).
  *
  * Where ids are handed out is the shape below (`projectPlace`), and nothing else: a save of a note in this shape gets
  * the next number, and so does the backfill. In a projects folder (`projects/`, `1-projects/`, or the folder doing the
@@ -21,7 +21,7 @@
  * A folder whose name starts with `_` (`_templates/`) is never a project. Pure: no store, no clock.
  */
 
-import { FRONT_NOTES } from "../lists/grammar.js";
+import { frontNoteCandidates, frontNoteOf, isFrontName } from "../lists/frontNotes.js";
 import { noteProperties } from "../lists/properties.js";
 import { isProjectId, projectIdLabel } from "../lists/projectId.js";
 import { isNotePath } from "../../../../packages/shared/src/fileKinds.cjs";
@@ -33,8 +33,6 @@ export const DEFAULT_PROJECT_ROOTS = Object.freeze(["projects", "1-projects"]);
 /** Where archived projects keep their old path (`tools/moves/archive.js`). */
 const ARCHIVE = "archive";
 const BACKLOG = "backlog";
-const FRONT_ORDER = FRONT_NOTES.map((name) => name.toLowerCase());
-const FRONT = new Set(FRONT_ORDER);
 /** `SUPA-12`, `CONTEXT-LC-3`: a label, a dash, the number. */
 const ID = /^([A-Za-z][A-Za-z0-9-]{0,63})-(\d{1,9})$/;
 
@@ -81,8 +79,8 @@ export function projectPlace(path, roots) {
     }
     if (parts.some((part) => part === "" || part.startsWith("_"))) return null;
     const name = parts.at(-1).toLowerCase();
-    if (parts.length === 1) return FRONT.has(name) ? null : { kind: "note", folder: path };
-    if (parts[0].toLowerCase() === BACKLOG || !FRONT.has(name)) return null;
+    if (parts.length === 1) return isFrontName(name) ? null : { kind: "note", folder: path };
+    if (parts[0].toLowerCase() === BACKLOG || !isFrontName(name)) return null;
     const folder = path.slice(0, path.length - parts.at(-1).length - 1);
     if (parts.length === 2) return { kind: "folder", folder };
     if (parts.length === 3) return { kind: "sub", folder };
@@ -91,17 +89,7 @@ export function projectPlace(path, roots) {
   return null;
 }
 
-/** The paths a folder's front note may be at, in the order the first one that exists wins. */
-export function frontNoteCandidates(folder) {
-  return FRONT_NOTES.map((name) => `${folder}/${name}`);
-}
-
-/** Of `paths` (the notes that exist in one folder), its front note: the first in `FRONT_NOTES` order, or null. */
-export function frontNoteOf(paths) {
-  const byName = new Map(paths.map((path) => [path.slice(path.lastIndexOf("/") + 1).toLowerCase(), path]));
-  for (const name of FRONT_ORDER) if (byName.has(name)) return byName.get(name);
-  return null;
-}
+export { frontNoteCandidates, frontNoteOf };
 
 /** Whether a note's properties hold a non-empty `status`. */
 export function hasStatus(properties) {
@@ -123,12 +111,6 @@ export function asksForProjectId(properties) {
   if (!properties || !Object.hasOwn(properties, PROJECT_ID_KEY)) return false;
   const value = properties[PROJECT_ID_KEY];
   return value === null || (Array.isArray(value) && value.length === 0) || (typeof value === "string" && value.trim() === "");
-}
-
-/** What a project id names: a front note's folder (`projects/x/about.md` is `projects/x`), else the note itself. */
-export function projectHome(path) {
-  const slash = path.lastIndexOf("/");
-  return slash > 0 && FRONT.has(path.slice(slash + 1).toLowerCase()) ? path.slice(0, slash) : path;
 }
 
 /** A note's id as its text says, or null when it holds none (`noteProperties`, the reader the facts use). */

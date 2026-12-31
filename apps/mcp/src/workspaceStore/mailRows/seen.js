@@ -13,6 +13,7 @@
  * Bots keep their own read marks (`../mailReads.js`, `../botInbox.js`); nothing here is theirs.
  */
 
+import { heardBack } from "./later.js";
 import { MAIL_ROW_TABLES, SEEN_ALL, UNREAD } from "./schema.js";
 
 /** The most threads one person keeps marked unread; the oldest mark makes room. */
@@ -49,8 +50,9 @@ export function mailSeen(sql, { now = () => Date.now() } = {}) {
     mark(who, thread, at) {
       if (!isPerson(who) || typeof thread !== "string" || !Number.isSafeInteger(at) || at <= 0) return false;
       const seen = Math.min(at, now());
-      const kept = heldAt(who, UNREAD + thread) > 0;
-      if (kept) sql.exec(`DELETE FROM ${MAIL_ROW_TABLES.seen} WHERE who = ? AND thread = ?`, who, UNREAD + thread);
+      const marked = heldAt(who, UNREAD + thread) > 0;
+      const kept = heardBack(sql, who, thread === SEEN_ALL ? null : thread, now()) || marked;
+      if (marked) sql.exec(`DELETE FROM ${MAIL_ROW_TABLES.seen} WHERE who = ? AND thread = ?`, who, UNREAD + thread);
       if (seen <= Math.max(heldAt(who, thread), heldAt(who, SEEN_ALL))) return kept;
       sql.exec(
         `INSERT INTO ${MAIL_ROW_TABLES.seen} (who, thread, seen_at) VALUES (?, ?, ?) ON CONFLICT (who, thread) DO UPDATE SET seen_at = excluded.seen_at`,

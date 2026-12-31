@@ -2,6 +2,20 @@
 
 > **Being replaced (decided by the owner, 2026-11-01):** a workspace's bodies, rows and access rules move into its workspace object, one workspace at a time; this file describes the bucket and control-plane home a workspace keeps until its reads are switched. See [workspace-objects](./workspace-objects.md).
 
+## Search lookups in a workspace that has moved
+
+A signed-in search across workspaces can ask each workspace object for
+note identities under the caller's permissions. A hidden or revoked note
+stays hidden. A single-workspace search that can repair the shared index on
+a miss keeps the existing lookup because a filtered view cannot rebuild
+everyone's index. The private background pass for meaning search uses the
+same internal object lookup as word indexing. It never uses a viewer's
+permissions to choose what gets indexed.
+
+The move check runs only if the search needs a key. During a move the
+older lookup must still prove its copy is current. A partial object reply
+stops the read. See `apps/convex/__tests__/noteIds/consoleLayer.test.ts`.
+
 ## Names, folders and privacy live on tree rows; the bucket holds bodies by id
 
 *Decided by the owner, 2026-10-15* ("I want like a clean migration. I don't

@@ -150,9 +150,18 @@ export const record = internalMutation({
     who: v.optional(searchWhoValidator),
     actor: v.optional(v.string()),
     hits: v.optional(v.array(v.string())),
+    more: v.optional(v.array(v.object({
+      surface: v.union(v.literal("ai"), v.literal("app")),
+      answeredBy: searchAnsweredByValidator,
+      found: v.boolean(),
+      refresh: v.optional(searchRefreshValidator),
+      refreshWork: v.optional(searchRefreshWorkValidator),
+      ms: v.number(),
+    }))),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
+    if (args.more && (args.more.length > 9 || args.actor !== undefined || args.hits !== undefined || args.who !== undefined)) return null;
     // A workspace that has gone since the search started has nobody to report to.
     if ((await ctx.db.get(args.workspaceId)) === null) return null;
     // A quality row needs an actor it can be opened by, so a `who` without one is timing only.
@@ -170,6 +179,9 @@ export const record = internalMutation({
       ...(quality ? { who: args.who, actor: args.actor } : {}),
       ...(hits === undefined ? {} : { hits }),
     });
+    for (const row of args.more ?? []) {
+      await insertTiming(ctx, { ...row, workspaceId: args.workspaceId, ms: clampSearchMs(row.ms), at: Date.now() });
+    }
     return null;
   },
 });

@@ -138,6 +138,38 @@ test("Setup keeps Claude active until a successful Codex test is applied", async
   expect(writes).toEqual([]);
 });
 
+test("a shared-only bot tests and switches provider without being asked to sign in with ChatGPT", async () => {
+  const io = fakeIO(status("idle", 0));
+  const operations: unknown[][] = [];
+  const current = runSettings(CARD);
+  const saved = runSettings({ ...CARD, harness: "codex", model: "gpt-5.4-mini", billing: "subscription" });
+  const shared = { claude: { count: 2, healthy: 2, nextAt: null }, codex: { count: 2, healthy: 2, nextAt: null }, google: { count: 1, healthy: 1, nextAt: null, models: ["gemini-4-neon-medium"] } };
+  const own = { claude: false, codex: false, google: false };
+  const { container } = await panel({ props: { ...CARD, environment: "bot-dev" }, run: { ...io, managed: async data => {
+    operations.push([data.op, data.harness, data.model]);
+    if (data.op === "status") return { revision: "r1", connected: false, current, previous: "claude-sonnet-5-5", shared, own, environment: "bot-dev", canChange: true };
+    if (data.op === "models") return { models: ["gpt-5.4", "gpt-5.4-mini"] };
+    if (data.op === "test") return { testId: "demo", revision: "r1", harness: "codex", model: data.model, tries: [{ id: "codex", name: "Codex", harness: "codex", model: data.model }, { id: "claude", name: "Claude Code", harness: "claude-code" }], cardHadFallbacks: false, sharedOnly: true, oldMain: "claude", newMain: "codex" };
+    return { ok: true, current: saved };
+  } } });
+  await press(one("bot-run-row-harness", container));
+  expect(strip(container.textContent)).not.toContain("Sign in with ChatGPT");
+  expect(strip(container.textContent)).toContain("Uses the shared ChatGPT logins in bot-dev (2).");
+  expect(strip(container.textContent)).toContain("Testing uses a small amount of a shared ChatGPT plan.");
+  await press(one("managed-model-gpt-5.4-mini", container));
+  await press(one("managed-apply", container));
+  expect(strip(container.textContent)).toContain("Test passed. From the next run, this bot tries:");
+  expect(one("managed-try-codex", container).textContent).toBe("Codex · GPT-5.4 mini");
+  expect(one("managed-try-claude", container).textContent).toBe("Claude Code");
+  expect(one("managed-backup-note", container).textContent).toBe("Claude Code becomes the backup: if Codex can’t run, this bot tries it next.");
+  expect(one("managed-plan-note", container).textContent).toBe("Its work will count against the shared ChatGPT plans first.");
+  expect(document.activeElement).toBe(one("managed-apply", container));
+  await press(one("managed-apply", container));
+  expect(one("managed-done", container).textContent).toBe("Codex · GPT-5.4 mini on the next run.");
+  expect(operations).toEqual([["status", "codex", undefined], ["models", "codex", undefined], ["test", "codex", "gpt-5.4-mini"], ["switch", undefined, undefined]]);
+});
+
+
 describe("spend, in dollars only", () => {
   test("a subscription's spend is estimated; a raise is today's only", () => {
     const run = runSettings(CARD);

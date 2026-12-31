@@ -23,6 +23,7 @@ import { recordAgentRead } from "../live/readLog.js";
 import { recordSheetRead } from "../data/sync/sheetReads.js";
 import { callTool } from "./dispatch.js";
 import { afterToolSave } from "../apps/editHooks.js";
+import { appSwitches } from "../apps/switch.js";
 import { reportOpenedNote } from "../search/quality.js";
 import { inWordsOf, translateV2Params } from "./v2/translate.js";
 import { SAVE_MANY_TOOL, saveMany } from "./v2/saveMany.js";
@@ -812,7 +813,9 @@ async function routeToolCall(params, store, session, routed, options = {}) {
   // edit (`forms/wakeFeed.js`); the store itself when wakes are off.
   const writingStore = formWatchedStore(targetStore, { env: targetStore?.env ?? store?.env, session: target, tool: params?.name });
   // Data sync, owner actions and note versions use the routed target, never the caller's original session.
-  const dispatchOptions = ["data_sync", "manage_members", "manage_username", "set_area", "write_note", "project_authority", "asks"].includes(params?.name) ? { ...options, session: target }
+  // One answer to "is this app on" for the whole save, before and after it lands (`apps/switch.js`).
+  const switchOf = appSwitches(targetStore);
+  const dispatchOptions = ["data_sync", "manage_members", "manage_username", "set_area", "write_note", "project_authority", "asks"].includes(params?.name) ? { ...options, session: target, noteWrite: { ...options.noteWrite, switchOf } }
     : params?.name === "read_note" || params?.name === "fetch" ? { ...options, readWorkspace: workspaceNameOf(target) }
     // A check-in's asks that a standing rule or their age settles are closed behind it, as the routed session (`asks/ruleRun.js`).
     : params?.name === "orient" ? { ...options, onAsks: (answer, by) => settleAsksOfCheck(targetStore, target, answer, by) } : options;
@@ -837,7 +840,7 @@ async function routeToolCall(params, store, session, routed, options = {}) {
   // Whether the model now holds words from outside the workspace, for the turn's ledger.
   recordRead(session.egress?.ledger, { name: params?.name, args, result, writing: toolIsWriting(params?.name) });
   noteAgentActivity(targetStore, params?.name, args, result);
-  await afterToolSave(targetStore, target, { name: params?.name, args, result, options }, callToolForSession);
+  await afterToolSave(targetStore, target, { name: params?.name, args, result, options, switchOf }, callToolForSession);
   // A note read in another context is an open of a search hit in two places (`search/quality.js`): `callTool`
   // reports it against that context by its plain path, for a search asked there with `context`, and this reports it
   // against the caller's own by `@name/path`, the key a search across every context gives it. `context` was taken

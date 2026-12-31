@@ -7,6 +7,7 @@
  */
 
 import type { EditorState } from "./editor";
+import { baseName, displayName } from "./paths";
 
 /** Unsaved work exists. */
 export function isDirty(state: EditorState): boolean {
@@ -93,12 +94,13 @@ export function guardLeaving(state: EditorState): { allowed: boolean; prompt?: s
   */
   if (state.status === "queued") return { allowed: true };
   if (!needsDecision(state)) return { allowed: true };
+  const name = displayName(baseName(state.path ?? ""));
   return {
     allowed: false,
     prompt:
       state.status === "conflict"
-        ? `${state.path} was written by somebody else while you had it open. Choose which version to keep before opening something else.`
-        : `${state.path} could not be saved to your bucket. Try again, or discard it, before opening something else.`,
+        ? `Somebody else changed ${name}. Choose which version to keep first.`
+        : `${name} isn't saved. Try again or discard it first.`,
   };
 }
 

@@ -30,7 +30,7 @@ import { toolError, toolText } from "../../tools/results.js";
 
 const NOT_YOURS = "Not run: only the owner can number the projects across a context, from a connection with full access.";
 
-const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+const plural = (n, word, many = `${word}s`) => `${n} ${n === 1 ? word : many}`;
 
 const textOf = (result) => (result?.content ?? []).map((part) => part.text ?? "").join("\n");
 /** Written, then turned into a blank `id:` line: `setNoteProperty` takes no empty value. */
@@ -71,6 +71,22 @@ function refused(error) {
   return toolError("Could not read all projects. Retry the same call later.");
 }
 
+/** Notes named at most for numbers held twice, in one answer. */
+const NAMED = 10;
+
+/** What is said of numbers more than one project holds: the copies given their own, then the ones only a person can tell apart. */
+function repeatsSaid({ renumbered = [], unsettled = [], more = false, wasOff = false }, dryRun) {
+  const few = (list, line) => list.slice(0, NAMED).map(line).join("; ") + (list.length > NAMED ? `; and ${list.length - NAMED} more` : "");
+  const lines = [];
+  if (renumbered.length > 0) lines.push(`${plural(renumbered.length, "copy", "copies")} had another project's id and got a new one: ${few(renumbered, ({ path, from, to }) => `${path} was ${from}, now ${to}`)}.`);
+  const held = few(unsettled, ({ id, notes }) => `${id} by ${notes.join(" and ")}`);
+  if (unsettled.length > 0 && dryRun) lines.push(`${plural(unsettled.length, "id")} held by more than one project: ${held}. A full run gives a copy its own where that is certain.`);
+  else if (unsettled.length > 0) lines.push(`${plural(unsettled.length, "id")} held by more than one project, left as they are because it is not certain which is the copy, or the copy could not be changed: ${held}. Open the copy in the app, delete its id line, then run this again.`);
+  if (dryRun && wasOff) lines.push("A full run also looks at project ids held outside the projects folders.");
+  if (more) lines.push("Some copies are still to do: call project_ids again.");
+  return lines.length > 0 ? ` ${lines.join(" ")}` : "";
+}
+
 function continuation(page, flags = {}) {
   return page.after ? " More projects remain. Continue with project_ids " + JSON.stringify({ ...flags, after: page.after }) + "." : "";
 }
@@ -95,7 +111,7 @@ export async function toolProjectIds(store, scope, args = {}, rules, overrides) 
   if (!page.served) {
     return toolError("Not run: this context's notes have not moved into its workspace object yet, so its projects cannot be numbered here.");
   }
-  const dupes = page.duplicates > 0 ? ` ${plural(page.duplicates, "number")} held by more than one project: give the copies new ids by removing their id line and running this again.` : "";
+  const dupes = repeatsSaid(page, dryRun);
   if (dryRun) {
     return toolText(`${plural(page.total, "project")}: ${page.had} already have an id, ${page.left} would be numbered. Nothing was written.${dupes}`);
   }

@@ -268,6 +268,21 @@ test("the copy never widens: a private template never reaches a team project, an
   assert.deepEqual(await writeLifecycleBeside(team.store, "projects/hidden/y/about.md", { rules: RULES, tier: "team" }), { skipped: "visibility", path: "projects/hidden/y/lifecycle.csv" });
 });
 
+test("a writer never copies a template they can't see, and the copy is stored at the tier it is shown at", async () => {
+  const { store, objects } = memoryStore();
+  objects.set("projects/hidden/lifecycle.csv", { etag: "t1", text: TEMPLATE });
+  const hidden = "projects/hidden/x/about.md";
+  // The copy would be private too, so only what the writer may see keeps the template's words from them.
+  assert.deepEqual(await writeLifecycleBeside(store, hidden, { scope: "team", rules: RULES, tier: "private" }), { skipped: "no_template", path: "projects/hidden/x/lifecycle.csv" });
+  objects.set("projects/lifecycle.csv", { etag: "t2", text: TEMPLATE });
+  const tiers = [];
+  const put = store.put;
+  store.put = (path, text, options) => (tiers.push([path, options.tier]), put(path, text, options));
+  await writeLifecycleBeside(store, "projects/web/about.md", { rules: RULES, tier: "team" });
+  await writeLifecycleBeside(store, "projects/shy/about.md", { rules: RULES, tier: "private" });
+  assert.deepEqual(tiers, [["projects/web/lifecycle.csv", "team"], ["projects/shy/lifecycle.csv", "private"]]);
+});
+
 test("missing owner, priority and builder are named", async () => {
   assert.deepEqual(missingFields({ owner: "Bo", priority: "P2", builder: "Workhorse" }), []);
   assert.deepEqual(missingFields({ owner: "", priority: "high" }), ["owner", "priority", "builder"]);

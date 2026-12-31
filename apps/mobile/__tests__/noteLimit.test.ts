@@ -39,8 +39,8 @@ describe("on a phone, the count is in the context's foot line", () => {
   test("after the bucket, and absent when there is none", () => {
     const base = { storage: null, fastSearch: null, listings: {} };
     expect(contextFootLine({ ...base, noteLimit: { used: 950, cap: 1000, full: false } })).toBe(
-      "no bucket connected · 950 of 1,000 notes · Nothing read yet",
+      "Choose hosting · 950 of 1,000 notes · Nothing read yet",
     );
-    expect(contextFootLine({ ...base, noteLimit: null })).toBe("no bucket connected · Nothing read yet");
+    expect(contextFootLine({ ...base, noteLimit: null })).toBe("Choose hosting · Nothing read yet");
   });
 });

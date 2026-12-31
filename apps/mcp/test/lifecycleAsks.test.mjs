@@ -14,7 +14,8 @@
 // "a close is refused" fails; drop the PINNED branch of `botCheck.js` `lifecycleLine` → "the unblock note" fails.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { currentSteps, waitsOn, lifecycleAsksWatch, shortWords, unblockNote, lifecycleSteps, noInboxWords, projectOfLifecycle } from "../src/workspaceStore/lifecycleAsks.js";
+import { currentSteps, waitsOn, lifecycleAsksWatch, unblockNote, lifecycleSteps, noInboxWords, projectOfLifecycle } from "../src/workspaceStore/lifecycleAsks.js";
+import { shortWords } from "../src/workspaceStore/shortWords.js";
 import { SHEETS_INDEX } from "../src/workspaceStore/rows.js";
 import { botInbox, BOT_INBOX_KEPT_MS, MAX_PER_BOT } from "../src/workspaceStore/botInbox.js";
 import { askStates, LOOP_LIMIT_MS, withAskStates } from "../src/workspaceStore/askStates.js";
@@ -370,7 +371,7 @@ test("named graph assignments stay executable in the runner without transferring
   const { markHolders } = await import("../src/workspaceStore/serveBotCheck.js");
   const { save, properties, watch, inbox } = world();
   properties.set("projects/inbox-steps/about.md", { builder: "Workhorse", assignee: "Workhorse" });
-  const store = { projectStalls: { holder: name => ({ assignee: "Workhorse", holds: name === "workhorse" }) } };
+  const store = { apps: { holder: name => ({ assignee: "Workhorse", holds: name === "workhorse" }) } };
   async function task(bot) {
     const items = watch.describe(bot, inbox.check(bot));
     markHolders(store, bot, items);

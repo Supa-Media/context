@@ -1,7 +1,11 @@
 /**
  * A device workspace is an opt-in live session from a Mac. The existing shared
  * workspace provides the membership boundary only. It keeps no device notes.
- * The desktop connects with its OAuth grant. A named reader can also use MCP when explicitly allowed.
+ * The desktop connects with its OAuth grant, and only the desktop shell's own
+ * registered client may list the audience or dial a host socket: any owner
+ * grant can carry `context:write context:private`, so the scopes alone do not
+ * prove the caller is the Mac app that holds local consent. A named reader can
+ * also use MCP when explicitly allowed.
  * No bearer, URL, command or answer is logged or stored on the object.
  */
 import { serveDeviceMcp } from "../mcp/device.js";
@@ -13,13 +17,15 @@ import { DEVICE_PATH, DEVICE_HEADER, LEASE_MS, validId, validCommand } from "../
 import { resolvePresentedSession } from "./presentedToken.js";
 import { json } from "./responses.js";
 
+const approve = "/device-workspace/approve";
+const host = "/device-workspace/host";
 const socket = "/device-workspace/socket";
 const audience = "/device-workspace/audience";
 const list = "/device-workspace/list";
 const read = "/device-workspace/read";
 const write = "/device-workspace/write";
 const mcp = "/mcp/device";
-export const DEVICE_PATHS = new Set([socket, audience, list, read, write, mcp]);
+export const DEVICE_PATHS = new Set([approve, host, socket, audience, list, read, write, mcp]);
 
 const reply = (value, status = 200) => json(value, status, { "Cache-Control": "no-store" });
 const forbidden = () => reply({ error: "forbidden" }, 403);
@@ -84,20 +90,25 @@ export async function handleDeviceWorkspace(request, env, { path, slug, origin }
   const hosting = path === socket || path === audience;
   if (request.method !== (hosting ? "GET" : "POST")) return new Response(null, { status: 405 });
   if (path === socket && request.headers.get("Upgrade")?.toLowerCase() !== "websocket") return new Response(null, { status: 426 });
-  let session;
+  let session, controlPlane;
   try {
-    const controlPlane = deps.controlPlane ?? createControlPlane(env);
+    controlPlane = deps.controlPlane ?? createControlPlane(env);
     session = await resolvePresentedSession(request, { pathToken: null, path, slug: null, controlPlane });
   } catch (error) {
     if (!(error instanceof SessionRefusal)) return offline();
     return error.status === 403 ? forbiddenResponse(origin, null, error) : unauthorizedResponse(origin, null, error, path === mcp ? "/device" : "");
   }
-  const { actorUserId: actor, actorClientId: client, grantScopes: scopes, grantId, expiresAt } = session;
+  const { actorUserId: actor, actorClientId: client, clientDesktopShell: desktopShell, grantScopes: scopes, grantId, expiresAt } = session;
   if (session.room || session.texChatId || session.helper || session.seatRun || !validId(actor)) return forbidden();
   // Dynamic desktop registrations have no fixed client id. Never trust the
   // self-declared application name. Reserved bot/job grants cannot host.
-  if (hosting) {
-    if (!client?.startsWith("mcp_") || !scopes.includes(SCOPE_WRITE) || !scopes.includes(SCOPE_PRIVATE)) return forbidden();
+  if (hosting || path === host) {
+    // Hosting is the Mac app's capability, not a scope any owner-approved AI
+    // client may borrow. `clientDesktopShell` is the control plane's verdict
+    // on the registered client behind this grant: the desktop shell's software
+    // id or name and only loopback redirects (`isDesktopShellClient`). Scopes
+    // alone would admit every third-party client the owner granted write + private.
+    if (!client?.startsWith("mcp_") || desktopShell !== true || !scopes.includes(SCOPE_WRITE) || !scopes.includes(SCOPE_PRIVATE)) return forbidden();
   } else if (!scopes.includes(SCOPE_READ) || (path === mcp ? !client?.startsWith("mcp_") : client !== "context_console")) return forbidden();
   const workspaces = session.workspaces.filter((w) => validId(w.workspaceId) && w.kind === "shared" && !w.setupOnly && !w.homeOnly && !w.people &&
     ["member", "editor", "owner"].includes(w.role));
@@ -114,6 +125,26 @@ export async function handleDeviceWorkspace(request, env, { path, slug, origin }
     return await forward(env, identity, operation, { share: body.shareId, command: body.command });
   };
   try {
+    if (path === approve || path === host) {
+      const body = await readBody(request);
+      if (!validId(body?.workspaceId) || typeof body.approval !== "string" || !/^[a-f0-9]{64}$/.test(body.approval)) return invalid();
+      const row = workspaces.find((w) => w.workspaceId === body.workspaceId);
+      if (!row || row.role !== "owner" || !scopes.includes(SCOPE_WRITE)) return forbidden();
+      if (path === host && (typeof body.serverId !== "string" ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(body.serverId))) return invalid();
+      // Also check the workspace object. The control plane serializes the
+      // final claim against cloud provisioning and verifies both principals.
+      const check = await forward(env, { workspace: row.workspaceId, actor }, "unbound");
+      if (!check.ok) return check.status === 409 ? reply({ error: "already_hosted" }, 409) : offline();
+      const result = await controlPlane.layoutWorkspace(session.accessToken, row.workspaceId, {
+        hosting: path === approve ? "approve" : "local", approval: body.approval,
+        ...(path === host ? { serverId: body.serverId } : {}),
+      });
+      if (!result) return forbidden();
+      if (result.ok !== true) return reply({ error: "hosting_unavailable" }, 409);
+      if (result.workspaceId !== row.workspaceId || typeof result.slug !== "string" || typeof result.name !== "string") return offline();
+      return reply({ workspaceId: row.workspaceId, name: result.name, slug: result.slug });
+    }
     if (path === audience) return await choices(env, workspaces, actor, grantId);
     if (path === mcp) return await serveDeviceMcp(request, session, workspaces, writable, access);
     if (!hosting) return await access(path === list ? "list" : path === write ? "write" : "read", await readBody(request));

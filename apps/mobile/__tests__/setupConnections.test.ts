@@ -12,25 +12,26 @@ const contexts = [
   { id: "team", role: "editor", kind: "shared" },
   { id: "pin", role: "member", kind: "shared", pinned: true },
 ];
-const row = { workspaceId: "team", status: "active", machine: false, clientId: "ai", clientName: "Claude", lastUsedAt: 1 };
+const row = { grantId: "g", isMine: true, scopes: [], workspaceId: "team", status: "active", isMachine: false, clientId: "ai", clientName: "Claude", lastUsedAt: 1 };
 let result: ReturnType<typeof useSetupConnections>;
-function Probe({list}: {list: typeof contexts}) {
-  result = useSetupConnections(list);
+function Probe({list, target}: {list: typeof contexts; target?: string}) {
+  result = useSetupConnections(list, target);
   return null;
 }
 const root = createRoot(document.createElement("div"));
-const render = (rows: unknown, list = contexts) => {
+const render = (rows: unknown, list = contexts, target?: string) => {
   mockTopic.mockReturnValue({served: rows !== undefined, pending: false, rows});
-  act(() => root.render(createElement(Probe, {list})));
+  act(() => root.render(createElement(Probe, {list, target})));
 };
 afterEach(() => { act(() => root.render(null)); });
 
 test("setup asks the signed-in person's socket and excludes departed, pinned and revoked connections", () => {
-  render([row, {...row, workspaceId: "left"}, {...row, workspaceId: "pin"}, {...row, status: "revoked"}]);
-  expect(mockTopic).toHaveBeenLastCalledWith("person", "personal", "connections");
+  render({complete: true, grants: [row, {...row, grantId: "departed", workspaceId: "left"},
+    {...row, grantId: "pinned", workspaceId: "pin"}, {...row, grantId: "own", clientId: "context_console"}]});
+  expect(mockTopic).toHaveBeenLastCalledWith("person", "personal", "grant_list");
   expect(result.grants).toEqual([expect.objectContaining({isMine: true, workspaceId: "team", clientName: "Claude"})]);
   expect(result.fallback).toBe(false);
-  render([]);
+  render({ complete: true, grants: [] });
   expect(result.grants).toEqual([]);
   expect(result.fallback).toBe(false);
 });
@@ -38,12 +39,14 @@ test("setup asks the signed-in person's socket and excludes departed, pinned and
 test("fallback on disconnect, ambiguous personal workspace, missing machine detail or a possibly truncated list", () => {
   render(undefined);
   expect(result.fallback).toBe(true);
-  render([row], [...contexts, {...contexts[0]!, id: "other"}]);
-  expect(mockTopic).toHaveBeenLastCalledWith("person", null, "connections");
+  render({ complete: true, grants: [row] }, [...contexts, {...contexts[0]!, id: "other"}]);
+  expect(mockTopic).toHaveBeenLastCalledWith("person", null, "grant_list");
   expect(result.fallback).toBe(true);
-  render([{...row, machine: null}]);
+  render({complete: true, grants: [{...row, isMachine: null}]});
   expect(result.fallback).toBe(true);
-  render(Array(200).fill(row));
+  render({complete: true, grants: [{...row, status: "revoked"}]});
+  expect(result.fallback).toBe(true);
+  render({complete: false, grants: []});
   expect(result.fallback).toBe(true);
 });
 
@@ -56,4 +59,17 @@ test("only management and map routes need workspace-wide grants", () => {
   expect(needsGrantLists(route, null, false)).toBe(false);
   expect(needsGrantLists(route, "account", false)).toBe(true);
   expect(needsGrantLists(route, null, true)).toBe(true);
+});
+
+test("a setup for one workspace can use the SDK even when the account-wide welcome needs more", () => {
+  const partial = { complete: false, missingWorkspaces: ["personal"], grants: [row] };
+  render(partial);
+  expect(result.fallback).toBe(true);
+  render(partial, contexts, "personal");
+  expect(result.fallback).toBe(true);
+  render(partial, contexts, "team");
+  expect(result.fallback).toBe(false);
+  expect(result.grants).toEqual([expect.objectContaining({workspaceId: "team", mine: true, machine: false})]);
+  render({ ...partial, grants: [] }, contexts, "team");
+  expect(result.grants).toEqual([]);
 });

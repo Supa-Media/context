@@ -16,7 +16,6 @@
 // 12. `shared` or `store.shareWork` not wired in `workspaceStore.js` → "the real object" fails.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { durableSqlite } from "./durableSqlite.mjs";
 import { cardText, objectOf } from "./texBotsWorld.mjs";
 import { workTasks } from "../src/orient/workList.js";
@@ -227,9 +226,11 @@ test("the real object: its cards, projects and runner give the manager the row, 
   const shown = store.projectStalls.owned("lead", () => true, start + 3 * LOOK_MS).filter((row) => row.overloaded);
   assert.deepEqual(shown.map((row) => [row.path, row.overloaded, row.priority]), [[about("b"), "builder", "P1"]]);
   assert.deepEqual(shown[0].room.map((each) => [each.bot, each.room]), [["helper", 4]], "lead sits in no seat");
-  const source = readFileSync(new URL("../src/workspaceStore.js", import.meta.url), "utf8");
-  assert.match(source, /sharework: \{ wake: \(\) => store\.shareWork\?\.wake\(\) \?\? null \}/, "the alarm asks when it is due");
-  assert.match(source, /runIfDue\("sharework", "share_work_failed", \(\) => store\.shareWork\.run\(\)\)/, "and runs it");
+  const ran = [];
+  await store.apps.run(store, async (kind, failed, work) => void ran.push([kind, failed, typeof work]));
+  // `objectApps.test.mjs` proves the alarm runs what is registered.
+  assert.ok(ran.some(([kind, failed]) => kind === "sharework" && failed === "share_work_failed"), "it is registered as a job");
+  assert.ok(Object.hasOwn(store.due.held(), "sharework"), "and the object asks when it is due");
 });
 
 test("a busy bot's projects are left with it unless the switch is on", async () => {

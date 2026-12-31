@@ -1,7 +1,7 @@
 /**
  * Automatic permanent position numbers (SUPA-281). A position's note, `organization/positions/<slug>/about.md`, saved
  * with no valid `pos:` line is given the next free `pos-N` in the same save (agent writes, `write_note`) or as a merge
- * just behind it (app saves). The counter lives in the workspace object (`positionNext`, `workspaceStore/projectIdFacts.js`),
+ * just behind it (app saves). The counter lives in the workspace object (`positionNext`, `workspaceStore/positionNumbers.js`),
  * above every number any position note, live or archived, holds, so a number is never handed out twice or reused. A
  * rewrite that drops or changes the number of a note that had one gets the stored number back: the number is the
  * position's identity. A note that had no number and brings one another position already holds (a copied seat note)

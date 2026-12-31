@@ -230,4 +230,4 @@ export function cachedNotice(age: { cachedAt: number; now: number }): string {
 
 /** Nothing cached, and no way to fetch it. */
 export const NOT_CACHED =
-  "You are offline and this note is not on this device. Open it once with a connection and it will be here next time.";
+  "You're offline, and this note isn't on this device. Open it once with a connection.";

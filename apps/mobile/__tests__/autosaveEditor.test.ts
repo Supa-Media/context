@@ -83,7 +83,7 @@ jest.mock("convex/react", () => {
 });
 
 // Imported after the mock, which `jest.mock` hoists above it anyway.
-import { draftIsKept, useFileBrowser } from "../features/console/files/useFileBrowser";
+import { useFileBrowser } from "../features/console/files/useFileBrowser";
 
 const NOTE_PATH = "1-projects/note.md";
 const OTHER_PATH = "1-projects/other.md";
@@ -132,6 +132,8 @@ function name(fn: string): string {
 let browser: FileBrowser;
 let writes: Write[];
 /** Reads that have been asked for but not answered, by path. */
+/** What a note says on the server, once somebody else has written it. */
+let theirs: Map<string, string>;
 let reads: Map<string, (note: OpenNote) => void>;
 /** How `writeNote` answers. Replaced per test. */
 let respond: (write: Write) => Promise<SaveResult>;
@@ -215,6 +217,7 @@ describe("autosave", () => {
     window.localStorage.clear();
     writes = [];
     reads = new Map();
+    theirs = new Map();
     inFlight = [];
     gateWrites = false;
     respond = async (write) => ({
@@ -233,7 +236,7 @@ describe("autosave", () => {
           one lands.
         */
         if (slowReads.has(args.path)) reads.set(args.path, resolve);
-        else resolve(noteAt(args.path));
+        else resolve({ ...noteAt(args.path), ...(theirs.has(args.path) ? { text: theirs.get(args.path)! } : {}) });
       })) as (args: never) => Promise<unknown>;
     actions[name("writeNote")] = (async (args: Write) => {
       const write = { path: args.path, text: args.text, expectedEtag: args.expectedEtag };
@@ -609,7 +612,7 @@ describe("autosave", () => {
       conflict carries `conflictEtag` — so a late refusal about the note you
       left would offer *its* version as a merge candidate for the note you are
       typing in now. The path is compared before the reducer sees it, and the
-      fact goes to the notice line instead, which says where the draft is.
+      words are kept and asked for in the line at the foot (`useUnsavedWords.ts`).
 
       Gated, because the order is the whole point: the refusal has to arrive
       *after* the other note has landed in the editor.
@@ -624,14 +627,16 @@ describe("autosave", () => {
     expect(browser.editor.path).toBe(OTHER_PATH);
     expect(inFlight).toHaveLength(1);
 
+    theirs.set(NOTE_PATH, "# note\n\ntheirs\n");
     act(() => inFlight[0]!.reject(conflictError()));
     await settle();
 
     expect(browser.editor.path).toBe(OTHER_PATH);
     expect(browser.editor.status).toBe("clean");
     expect(browser.editor.conflictEtag).toBeUndefined();
-    expect(browser.notice).toContain(NOTE_PATH);
-    expect(browser.notice).toContain("kept on this device");
+    expect(browser.notice).toBeNull();
+    // Somebody else's version is there, so trying again can't help: said at once.
+    expect(browser.toasts).toMatchObject([{ message: "Unsaved words in note", action: "Open note" }]);
   });
 
   test("a save that timed out for a note you left does not put this one in error", async () => {
@@ -658,8 +663,11 @@ describe("autosave", () => {
     expect(browser.editor.path).toBe(OTHER_PATH);
     expect(browser.editor.status).not.toBe("error");
     expect(browser.editor.draft).toBe("# other\n\ntyping here now\n");
-    expect(browser.notice).toContain(NOTE_PATH);
-    expect(browser.notice).toContain("stopped waiting");
+    // Tried again by itself, so there is nothing to say yet.
+    expect([browser.notice, browser.toasts]).toEqual([null, []]);
+    gateWrites = false;
+    await tick(2_000);
+    expect(writes.at(-1)).toMatchObject({ path: NOTE_PATH, text: "# note\n\nmine\n" });
   });
 
   test("two notes can be in flight at once, and each gets its own answer", async () => {
@@ -694,22 +702,10 @@ describe("autosave", () => {
     await settle();
     expect(browser.editor.status).toBe("saved");
 
+    theirs.set(NOTE_PATH, "# note\n\ntheirs\n");
     act(() => inFlight[0]!.reject(conflictError()));
     await settle();
-    expect(browser.notice).toContain(NOTE_PATH);
-  });
-
-  test("what it says about where that draft is depends on the store", () => {
-    /*
-      A notice about a save that did not land has to answer "so where is what I
-      typed", and the answer is worth exactly as much as the store is. A
-      browser refusing `localStorage` gives a copy that lives as long as the
-      tab, and the same sentence there would be a durability claim the console
-      cannot make — the rule the queued-save message already follows.
-    */
-    expect(draftIsKept(true)).toContain("kept on this device");
-    expect(draftIsKept(false)).not.toContain("kept on this device");
-    expect(draftIsKept(false)).toContain("Closing the app loses it");
+    expect(browser.toasts.map((line) => line.message)).toEqual(["Unsaved words in note"]);
   });
 
   test("discarding a draft cancels the write that was coming for it", async () => {

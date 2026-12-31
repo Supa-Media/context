@@ -1,31 +1,30 @@
 import type { Id } from "@context/convex/_generated/dataModel";
+import { personalGrants } from "@context/sdk/personalGrants";
 import { useObjectAccess } from "../access/useObjectAccess";
 import type { ConsoleRoute } from "../console/nav";
-import { isOwnClient, type GrantFacts } from "../onboarding/tools";
+import { isOwnClient } from "../onboarding/tools";
 
 type Context = { id: string; pinned?: boolean; role: string; kind: string };
-type Connection = GrantFacts & { workspaceId: string; machine: boolean | null };
 
-/** Owner-wide management views still need other members' grants and removal progress. */
+/** The map and settings show the signed-in person’s connections. */
 export function needsGrantLists(route: ConsoleRoute, settings: string | null, mapOpen: boolean) {
   return settings !== null || mapOpen || (route.kind === "app" && (route.section === "map" || route.section === "connections"));
 }
 
 /**
- * Only for the viewer's setup. The person socket admits only its pinned user.
- * The topic caps the answer at 200 for the entire account. A full page or an
- * older object missing machine classification cannot answer the welcome.
+ * Setup watches one workspace. The welcome checks all joined workspaces.
+ * Share the management socket and its completeness checks for both.
  */
-export function useSetupConnections(contexts: readonly Context[]) {
+export function useSetupConnections(contexts: readonly Context[], target?: string) {
   const joined = contexts.filter(c => !c.pinned);
   const own = joined.filter(c => c.kind === "personal" && c.role === "owner");
   const personal = own.length === 1 ? own[0]!.id as Id<"workspaces"> : null;
-  const { served, pending, rows } = useObjectAccess<Connection[]>("person", personal, "connections");
-  if (personal === null || !served || !Array.isArray(rows) || rows.length >= 200) {
+  const { served, pending, rows } = useObjectAccess(personalGrants.side, personal, personalGrants.topic);
+  const answer = personal && served ? personalGrants.byWorkspace(rows) : undefined;
+  const ids = new Set(joined.filter(c => target === undefined || target === c.id).map(c => c.id));
+  if (!answer || [...ids].some(id => answer.missing.has(id))) {
     return { fallback: personal === null || !pending, grants: undefined };
   }
-  const ids = new Set(joined.map(c => c.id));
-  const active = rows.filter(row => row.status === "active" && ids.has(row.workspaceId) && !isOwnClient(row.clientId));
-  if (active.some(row => typeof row.machine !== "boolean")) return { fallback: true, grants: undefined };
-  return { fallback: false, grants: active.map(row => ({ ...row, isMine: true, mine: true, machine: row.machine === true })) };
+  const active = answer.grants.filter(row => ids.has(row.workspaceId) && !isOwnClient(row.clientId));
+  return { fallback: false, grants: active.map(row => ({ ...row, mine: true, machine: row.isMachine })) };
 }

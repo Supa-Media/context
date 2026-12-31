@@ -106,7 +106,7 @@ describe("typeFor", () => {
  * its artifact's own type, left the app for tex.lc/lab (2026-11-29).
  * ------------------------------------------------------------------ */
 describe("the tree draws its type from the scale", () => {
-  const ROOTS = ["features", "app"];
+  const ROOTS = ["features", "app", "../../packages/projects/screens"];
 
   function sources(dir: string): string[] {
     const entries = readdirSync(dir, { withFileTypes: true });

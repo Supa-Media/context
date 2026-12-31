@@ -298,6 +298,7 @@ export async function contextsForGrant(
     aliases?: string[];
     role: string;
     kind: "personal" | "shared";
+    hosting?: "local";
     grantedNames?: string[];
     setupOnly?: true;
     chatHome?: string;
@@ -323,6 +324,7 @@ export async function contextsForGrant(
     aliases?: string[];
     role: string;
     kind: "personal" | "shared";
+    hosting?: "local";
     grantedNames?: string[];
   } = {
     workspaceId: live.workspace._id,
@@ -330,6 +332,7 @@ export async function contextsForGrant(
     ...aliasesField(live.workspace),
     role: live.role,
     kind: live.workspace.kind,
+    ...(live.workspace.localServerHash ? { hosting: "local" as const } : {}),
   };
   if (includeGrantedNames && namesFor(own.workspaceId)) {
     own.grantedNames = await grantedNamesFor(ctx, own.workspaceId, live.grant.userId);
@@ -381,12 +384,14 @@ export async function contextsForGrant(
       ...aliasesField(workspace),
       role: membership.role,
       kind: workspace.kind,
+      ...(workspace.localServerHash ? { hosting: "local" as const } : {}),
     } as {
       workspaceId: Id<"workspaces">;
       slug: string;
       aliases?: string[];
       role: string;
       kind: "personal" | "shared";
+      hosting?: "local";
       grantedNames?: string[];
     };
     if (includeGrantedNames && namesFor(workspace._id)) {

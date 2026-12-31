@@ -6,9 +6,12 @@ A project's `lifecycle.csv` has a planning row (id `fields`) that is done when
 priority, estimate and builder are in `about.md`. Asks are made from the sheet
 alone, so until somebody ticked the row by hand its owner went on being asked
 for facts already written down. Context now ticks it (SUPA-357, approved by two
-engineering reviewers, 2026-12-24). Code:
-`apps/mcp/src/projects/planningClose.js`; tests:
-`apps/mcp/test/planningClose.test.mjs`.
+engineering reviewers, 2026-12-24). The rules
+are the Projects app's: `packages/projects/planningClose.js` and
+`rules/planning.js`. The gateway's half, which reads and saves as the person who
+saved, is `apps/mcp/src/projects/planningClose.js`; tests:
+`apps/mcp/test/planningClose.test.mjs` and
+`packages/projects/tests/planningClose.test.mjs`.
 
 **Close the row, not skip the ask.** The app and the approval code read only the
 sheet. Skipping the ask would leave both showing planning as open; closing the

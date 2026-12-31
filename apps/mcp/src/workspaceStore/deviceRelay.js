@@ -176,7 +176,16 @@ export function deviceRelay(state, store, profilesFor, deps = {}) {
 
   async function fetch(request) {
     const route = JSON.parse(request.headers.get(DEVICE_HEADER) ?? "null");
-    if (!validId(route?.workspace) || route.workspace !== store.rows.workspaceId() || !validId(route.actor)) return refused();
+    if (!validId(route?.workspace) || !validId(route.actor)) return refused();
+    if (route.operation === "unbound" && request.method === "POST") {
+      const pinned = store.rows.workspaceId();
+      if (pinned !== null && pinned !== route.workspace) return refused();
+      if (store.rows.home() !== "bucket" || store.rows.list({ limit: 1 }).rows.length !== 0) {
+        return result({ error: "already_hosted" }, 409);
+      }
+      return result({ ok: true });
+    }
+    if (route.workspace !== store.rows.workspaceId()) return refused();
     if (route.operation === "socket" && request.headers.get("Upgrade")?.toLowerCase() === "websocket") return await accept(route);
     if (request.method !== "POST") return invalid();
     if (route.operation === "audience") return await audience(route);

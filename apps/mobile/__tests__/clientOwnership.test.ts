@@ -10,19 +10,8 @@
  * that was intended. It was not. The fix has two halves and this file holds
  * the console's.
  *
- * The server half is `functions/grants.listGrants`, now owner-only, tested in
- * `apps/convex/__tests__/roles.test.ts` — nobody but a context's owner is shown
- * a grant that is not their own. What that leaves is the case where being shown
- * one is right and saying nothing about it is not: an owner of a shared context
- * genuinely administers their colleagues' clients, and the list they appear in
- * sits under the heading "Your endpoint", one card below a sentence promising
- * that every client *you* add appears below. An unmarked row there is a
- * colleague's laptop with a Remove button beside it and nothing saying so.
- *
- * Two assertions, because the mark can be lost in two independent places: the
- * row can stop drawing it, and the hook can stop carrying it. The second is
- * the quieter failure — `mine` would simply be `undefined`, which reads as
- * "not mine" nowhere and as a missing pill everywhere.
+ * Older servers could return every member's clients to workspace owners.
+ * The live console must discard those before drawing the list or the map.
  */
 
 import { describe, expect, test } from "@jest/globals";
@@ -73,7 +62,7 @@ describe("a connected client says whose it is", () => {
     expect(labels.join(" ")).toContain("Remove Claude Desktop's access to @nora");
   });
 
-  test("somebody else's row is marked, and its Remove says so too", () => {
+  test("a legacy fixture still labels another member’s row and its Remove button", () => {
     const { text, labels } = renderRow({ ...BASE, mine: false });
     expect(text).toContain(MARK);
     // The label matters more than the pill: a screen reader gets the button's
@@ -107,6 +96,25 @@ const GRANTS = [
     status: "active",
     isMine: false,
     createdAt: 1,
+  },
+  {
+    grantId: "g_unknown",
+    workspaceId: WORKSPACE_ID,
+    clientId: "unknown",
+    clientName: "Unknown device",
+    scopes: ["context:read"],
+    status: "active",
+    createdAt: 3,
+  },
+  {
+    grantId: "g_revoked",
+    workspaceId: WORKSPACE_ID,
+    clientId: "retired",
+    clientName: "Retired device",
+    scopes: ["context:read"],
+    status: "revoked",
+    isMine: true,
+    createdAt: 4,
   },
 ];
 
@@ -147,13 +155,16 @@ function fakeConvexClient() {
 }
 
 describe("the live console carries the server's answer", () => {
-  test("`isMine` reaches the row as `mine`, per client", () => {
+  test("an owner sees only their own active apps in the list and map", () => {
     const host = document.createElement("div");
     document.body.appendChild(host);
     let clients: ConsoleClient[] = [];
+    let map = "";
 
     function Harness() {
-      clients = useLiveConsoleData().clients;
+      const data = useLiveConsoleData();
+      clients = data.clients;
+      map = JSON.stringify(data.graph);
       return null;
     }
 
@@ -168,8 +179,9 @@ describe("the live console carries the server's answer", () => {
 
     expect(clients.map((client) => [client.name, client.mine])).toEqual([
       ["Claude Desktop", true],
-      ["Codex", false],
     ]);
+    expect(map).toContain("Claude Desktop");
+    expect(map).not.toMatch(/Codex|Unknown device|Retired device/);
   });
 });
 
@@ -189,14 +201,14 @@ test("browsing releases all grant subscriptions except while a welcome or settin
   let release!: () => void;
   let second!: () => void;
   act(() => { release = latest.watchWelcomeConnections!(); });
-  expect(latest.clients.map(c => c.mine)).toEqual([true, false]);
+  expect(latest.clients.map(c => c.mine)).toEqual([true]);
   act(() => { second = latest.watchWelcomeConnections!(); });
   act(release);
-  expect(latest.clients).toHaveLength(2);
+  expect(latest.clients).toHaveLength(1);
   act(second);
   expect(latest.clients).toEqual([]);
   show(false);
-  expect(latest.clients.map(c => c.mine)).toEqual([true, false]);
+  expect(latest.clients.map(c => c.mine)).toEqual([true]);
   show(true);
   expect(latest.clients).toEqual([]);
   act(() => root.unmount());

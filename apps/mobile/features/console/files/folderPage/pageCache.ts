@@ -30,7 +30,6 @@
  */
 
 import { isServerRefusal } from "../browser/errors";
-import { queryProjects } from "@context/projects/projectDirectory";
 import { projectsFolderNow } from "../jobIcons/jobFoldersNow";
 import { isEncryptedNote } from "../../encryption/envelope";
 import { withoutTextExtension } from "@context/shared/src/fileKinds.cjs";
@@ -38,7 +37,7 @@ import type { FolderListSource, ListNote, ListSource } from "../listBlock/model"
 import { ABOUT_NOTE } from "../paths";
 import { FRONT_NOTES } from "../../../../../mcp/src/lists/grammar.js";
 import type { PanelBody } from "./panel/usePanelBody";
-import { behindIndex, forgetAllIndexed, rememberNamed } from "./projects/indexedLifecycles";
+import { appReads } from "./appHost/appReads";
 import { forgetTabPages, keepSection, keptSection } from "./pageCacheTab";
 import { cancelQueuedFolderReads, isReadCancelled, ReadCancelled, type FolderReadOptions } from "../folderReadQueue";
 
@@ -154,7 +153,7 @@ function keep<V>(map: Map<string, V>, key: string, value: V): void {
 export function forgetPageCache(): void {
   cancelQueuedFolderReads();
   caches = new WeakMap();
-  forgetAllIndexed();
+  appReads.index.forget();
   forgetTabPages();
   generation += 1;
   changed();
@@ -445,7 +444,7 @@ export function readFolder(source: FolderListSource, folder: string, fresh = fal
         if (source.isOffline?.()) throw new Error("offline");
         // Never publish individual pages or count a partial result. A directory
         // has one level only and cannot stand in for its children's listings.
-        const query = (querySignal: AbortSignal) => queryProjects(input => source.queryNotes!(input, querySignal), folder, "list");
+        const query = (querySignal: AbortSignal) => appReads.readDirectory(input => source.queryNotes!(input, querySignal), folder);
         const rowsPromise = source.readQueue === undefined
           ? query(signal)
           : source.readQueue.run(
@@ -541,10 +540,7 @@ function rememberLifecycles(
     if (sheet.text === null) continue;
     rememberBody(source, sheet.path, isEncryptedNote(sheet.text) ? { kind: "locked" } : { kind: "text", text: sheet.text });
   }
-  if (etags.size > 0) {
-    rememberNamed(source, etags);
-    void readBehindIndex(source);
-  }
+  if (etags.size > 0) appReads.index.named(source, etags);
   if (!complete) return;
   const prefix = folder === "" ? "" : `${folder}/`;
   const expected = new Set<string>();
@@ -563,14 +559,6 @@ function rememberLifecycles(
     // Still missing: this listing answered it again, so its row does not ask by name (SUPA-203).
     else if (kept.kind === "missing") touchBody(source, path);
   }
-}
-
-/**
- * Read by name each sheet the index's answer here tells at another save than the listing named (`behindIndex`): saved
- * between the two calls. What is read is what the page holds, so its row draws it. One at a time, as there is rarely one.
- */
-export async function readBehindIndex(source: FolderListSource): Promise<void> {
-  for (const path of behindIndex(source)) await readAbout(source, path, true, { priority: "readAhead" }).catch(() => undefined);
 }
 
 /** A project's lifecycle sheet's name (`projects/lifecycle.ts` `LIFECYCLE_FILE`). */

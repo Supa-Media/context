@@ -127,6 +127,18 @@ export const botEnvironmentDisconnect: BotControl<ModelAccount & { harness: stri
 
 type SharingInput = ModelAccount & { recipient: string; allow: boolean };
 export const botEnvironmentOpenRouterShare: BotControl<SharingInput, SharingInput, SharingInput & { op: "environment-openrouter-share" }>;
+
+/** Mail topics put aside for the reader alone: until a time in milliseconds, until somebody writes, or back. */
+interface MailAside<Timed> {
+  readonly id: string;
+  readonly path: "/files/mail";
+  request(input: { threads: readonly string[]; shown?: readonly number[] } & Timed): { later: { threads: string[]; until: number | "reply" | null; shown?: number[] } };
+  call<T>(send: (body: { later: { threads: string[]; until: number | "reply" | null; shown?: number[] } }) => T, input: { threads: readonly string[]; shown?: readonly number[] } & Timed): T;
+  mcp(input: { note: string; thread: string } & Timed): { name: "manage"; arguments: { action: "mail_pins"; args: { op: string; note: string; thread: string; until?: string } } };
+}
+export const mailLater: MailAside<{ until: number }>;
+export const mailArchive: MailAside<{ until?: undefined }>;
+export const mailBringBack: MailAside<{ until?: undefined }>;
 export * from "./interactions.js";
 
 export { createReadBudget, readNoteRows, type ReadBudget, type ReadLimits } from "./readNoteRows.js";
