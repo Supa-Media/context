@@ -36,7 +36,7 @@ import { botLabel } from "@context/shared/src/areaBots.cjs";
 import type { OwnerSearch } from "../../owners";
 import { BotLookupsScope, botLookups, botStatusNow, cardPresence, mailWords, useBotHealth, useBotMail } from "./botHealth";
 import type { HookRow } from "./PanelBotHook";
-import type { RoutineStateNow } from "../areas/areaRoutines";
+import type { RoutineStateNow } from "../routineState";
 import { AddBotForm, usePeopleList } from "./PanelBotFields";
 import { helpersOf, liveLine } from "./botHelpers";
 import { newBotMailName } from "@context/shared/src/botFolders.cjs";

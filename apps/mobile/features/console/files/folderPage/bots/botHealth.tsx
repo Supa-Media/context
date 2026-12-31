@@ -1,7 +1,7 @@
 /**
  * A bot's health, one word and one line why, from what every workspace member can already read: its webhook row
  * (`apps/convex/functions/botHooks.ts` `botHookList`: last call, its HTTP reply), when it last checked in
- * (`orient { check: true }`, the state's `checks`) and the last run of each routine sent to it (`areaRoutines.ts`:
+ * (`orient { check: true }`, the state's `checks`) and the last run of each routine sent to it (`../routineState.ts`:
  * outcome, answeredAt). A bot reaches Context one of two ways: a webhook Context calls, or checking in every 15 minutes
  * for what is new (Dev, 2026-11-27: "as long as the agent is pinging every 5 minutes it can be in good standing";
  * Dev2, 2026-12-08: the check-in SLO is 15 minutes, to spare the bots' usage).
@@ -37,7 +37,7 @@ import { cadenceWords, DEFAULT_CHECK_MINUTES, offlineAfterMs, presenceOf } from 
 import { Text } from "../../../../design/components/Text";
 import { type StatusTone as WordsTone } from "../../../../design/components/StatusWords";
 import { useColors } from "../../../../design/theme";
-import { clockAt, type RoutineStateNow } from "../areas/areaRoutines";
+import { clockAt, type RoutineStateNow } from "../routineState";
 import type { BotFeedback, BotScorecard } from "./botScorecard";
 import type { ObligationWindows } from "./botObligations";
 import { cardSlug } from "../cards";

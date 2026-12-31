@@ -8,7 +8,7 @@
 
 import { describe, expect, test } from "@jest/globals";
 import { FLAG_WORDS, obligationRows, obligationsOf, readObligations, spanWords } from "../features/console/files/folderPage/bots/botObligations";
-import { readRoutineState } from "../features/console/files/folderPage/areas/areaRoutines";
+import { readRoutineState } from "../features/console/files/folderPage/routineState";
 import { botLookups } from "../features/console/files/folderPage/bots/botHealth";
 
 const HOUR = 3_600_000;

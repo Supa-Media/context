@@ -4,20 +4,15 @@
     "console/files/folderPage/areas/AreasView.tsx takes console/files/folderPage/bots/BotsPage.tsx",
     "console/files/folderPage/areas/AreasView.tsx takes console/files/folderPage/bots/PanelBotHook.tsx",
     "console/files/folderPage/areas/AreasView.tsx takes console/files/folderPage/bots/botHealth.tsx",
-    "console/files/folderPage/areas/AreasView.tsx takes console/files/folderPage/bots/useAreaCards.ts",
-    "console/files/folderPage/areas/areaRoutines.ts takes console/files/folderPage/bots/botObligations.ts",
-    "console/files/folderPage/areas/areaRoutines.ts takes console/files/folderPage/bots/botScorecard.ts"
+    "console/files/folderPage/areas/AreasView.tsx takes console/files/folderPage/bots/useAreaCards.ts"
   ],
   "areas to organization": [
     "console/files/folderPage/areas/AreaPanel.tsx takes console/files/folderPage/organization/PanelSeatFields.tsx",
     "console/files/folderPage/areas/AreasView.tsx takes console/files/folderPage/organization/SeatDialog.tsx"
   ],
   "bots to areas": [
-    "console/agentMail/live/LiveBotMore.tsx takes console/files/folderPage/areas/useAreaRoutineState.ts",
     "console/files/folderPage/bots/BotMore.tsx takes console/files/folderPage/areas/areaMail.ts",
     "console/files/folderPage/bots/BotPanel.tsx takes console/files/folderPage/areas/areaMail.ts",
-    "console/files/folderPage/bots/BotsPage.tsx takes console/files/folderPage/areas/areaRoutines.ts",
-    "console/files/folderPage/bots/botHealth.tsx takes console/files/folderPage/areas/areaRoutines.ts",
     "console/files/folderPage/bots/bots.ts takes console/files/folderPage/areas/areaMail.ts",
     "console/files/folderPage/bots/bots.ts takes console/files/folderPage/areas/seat.ts",
     "console/files/folderPage/bots/refreshBot.ts takes console/files/folderPage/areas/areaMail.ts",

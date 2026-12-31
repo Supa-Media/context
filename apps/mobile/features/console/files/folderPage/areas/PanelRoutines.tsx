@@ -21,7 +21,8 @@ import { StatusWords, type StatusTone } from "../../../../design/components/Stat
 import { TextLink } from "../../../../design/components/TextLink";
 import { radii, space } from "../../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
-import { blankDraft, clockAt, type Draft, type Outcome, type RoutineBudget, type RoutineRow } from "./areaRoutines";
+import { clockAt, type Outcome } from "../routineState";
+import { blankDraft, type Draft, type RoutineBudget, type RoutineRow } from "./areaRoutines";
 import { RoutineEditor } from "./RoutineEditor";
 
 export interface PanelRoutinesTools {

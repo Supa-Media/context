@@ -22,6 +22,10 @@ Organization is to follow. Their screens and the bots' shared one folder,
   how to reach a person or a bot. It is beside the three folders, not in one,
   because all of them and Agent Mail read it. `noteLines.ts` beside it reads a
   front note's lines.
+- **So is the gateway's answer on routines** (`routineState.ts`,
+  `useAreaRoutineState.ts`). One answer carries each routine's runs and every
+  bot's health, mail counts and scorecard, and the bots page and Agent Mail
+  need it with no area on the page.
 - **A page that draws two of them hands one to the other.** `botPanelOrg.tsx`
   is the pattern: Bots says what may be handed in, and Organization fills it.
 

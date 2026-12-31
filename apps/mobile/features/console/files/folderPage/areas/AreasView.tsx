@@ -68,7 +68,7 @@ import { BotLookupsScope, botLookups, type BotLookups } from "../bots/botHealth"
 import type { HookRow } from "../bots/PanelBotHook";
 import { useAreaProjects } from "./useAreaProjects";
 import { useAreaCards } from "../bots/useAreaCards";
-import { useAreaRoutineState } from "./useAreaRoutineState";
+import { useAreaRoutineState } from "../useAreaRoutineState";
 import { useAreaRoutineTools } from "./useAreaRoutineTools";
 import { projectsFolderNow } from "../../jobIcons/jobFoldersNow";
 import { noteAvatar, themedCardKey } from "../../../faces/botPictures";
