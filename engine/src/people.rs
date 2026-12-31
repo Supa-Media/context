@@ -235,6 +235,7 @@ impl<'a> Seen<'a> {
             version: row.version,
             private: !team,
             team,
+            placed: None,
             path,
         });
         node["editable"] = json!(held.is_some_and(|held| held.level >= EDIT));

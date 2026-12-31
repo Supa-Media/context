@@ -69,6 +69,15 @@ test("a named person and a group open what they are named on, as far as it says"
   assert.deepEqual([await w.sees("member"), await w.sees("partner")], [[], []]);
 });
 
+test("a connection that may only read is told so, and changes nothing", async () => {
+  const w = await born();
+  await w.share(w.ids.shared, "team");
+  const reads = { grant: { scopes: ["context:read"] } };
+  assert.equal((await said(w.app({ op: "read", id: w.ids.open }, "editor"))).result.node.editable, true);
+  assert.equal((await said(w.app({ op: "read", id: w.ids.open }, "editor", reads))).result.node.editable, false);
+  assert.equal((await w.app({ op: "save", id: w.ids.open, expected: 1, markdown: "x" }, "editor", reads)).status, 403);
+});
+
 test("a private note and a guessed id are the same answer, and lists, searches and paths never name one", async () => {
   const w = await born();
   await w.share(w.ids.shared, "team");

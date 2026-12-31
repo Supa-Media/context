@@ -45,6 +45,7 @@ export function macPeople(sql, store) {
   sql?.exec(`CREATE TABLE IF NOT EXISTS ws_mac_access (
     id TEXT PRIMARY KEY, kind TEXT NOT NULL, base TEXT NOT NULL, people TEXT NOT NULL, version INTEGER NOT NULL)`);
   const recordOf = (row) => ({ id: row.id, kind: row.kind, base: row.base, people: JSON.parse(row.people), version: Number(row.version) });
+  // full-scan-ok: every place an owner set, and each is wanted: one request carries a person's settings whole (MOST).
   const kept = () => all(sql?.exec("SELECT * FROM ws_mac_access")).map(recordOf);
   const one = (id) => all(sql.exec("SELECT * FROM ws_mac_access WHERE id = ?", id)).map(recordOf)[0] ?? null;
   const put = ({ id, kind, base, people, version }) =>

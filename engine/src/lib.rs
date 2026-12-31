@@ -53,6 +53,10 @@ pub struct Node {
     /// Whether everybody in the workspace reads it.
     #[serde(default)]
     pub team: bool,
+    /// Said to the owner alone: whether it is where it was let in (`people`). What isn't is closed to everybody else,
+    /// whoever the folder is shared with.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub placed: Option<bool>,
     pub path: String,
 }
 #[derive(Debug, Deserialize, Serialize)]

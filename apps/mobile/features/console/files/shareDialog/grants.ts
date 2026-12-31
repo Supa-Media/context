@@ -202,6 +202,15 @@ export function ownCopy(list: GrantList): GrantWrite {
   return { base: list.tier, grantees: list.grantees.map(requestOf) };
 }
 
+/** The General access line on a list that is written whole: a tier, or every member by name of being one. */
+export function tierWrite(list: GrantList, to: "private" | "members" | "team"): GrantWrite {
+  const named = list.base === null ? [] : list.grantees.filter(({ kind }) => kind !== "members").map(requestOf);
+  return {
+    base: to === "team" ? "team" : "private",
+    grantees: to === "members" ? [...named, { members: true, role: "view" }] : named,
+  };
+}
+
 /** "Go back to sharing like the folder": the row's base and list are dropped. */
 export function backToFolder(): GrantWrite {
   return { base: "inherit", grantees: [] };

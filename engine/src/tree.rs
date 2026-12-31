@@ -29,6 +29,7 @@ fn row_node(row: &Row<'_>) -> rusqlite::Result<Node> {
         version: row.get(4)?,
         private: row.get(5)?,
         team: !row.get::<_, bool>(5)?,
+        placed: None,
         path: String::new(),
     })
 }
@@ -68,23 +69,26 @@ pub fn get(db: &Connection, id: &str, role: Role) -> Result<Node> {
     with_path(db, ancestors(db, id, role)?)
 }
 
-/// Whether the team reads this by a setting of its own, though the folder it is in is closed to them. Only while it is
-/// where it was when that was said.
-pub(super) fn own(db: &Connection, id: &str) -> Result<bool> {
+/// Says of one inside a place the team reads (`above`) or doesn't whether it is where it was let in
+/// (`people::placed`), and so whether the team reads it: what its owner made or moved here is theirs alone, and one
+/// shared by itself is open wherever it is.
+fn who_reads(db: &Connection, node: &mut Node, above: bool) -> Result<()> {
     let kept: bool = db
         .prepare_cached("SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE name='placed')")?
         .query_row([], |r| r.get(0))?;
-    if !kept {
-        return Ok(false);
-    }
-    Ok(db
-        .prepare_cached(
+    let own: Option<bool> = if kept {
+        db.prepare_cached(
             "SELECT p.own FROM placed p JOIN nodes n ON n.id=p.id AND n.parent IS p.parent
              WHERE p.id=?1",
         )?
-        .query_row([id], |r| r.get(0))
+        .query_row([&node.id], |r| r.get(0))
         .optional()?
-        .unwrap_or(false))
+    } else {
+        None
+    };
+    node.placed = Some(own.is_some());
+    node.team = !node.private && own.is_some_and(|own| above || own);
+    Ok(())
 }
 
 fn with_path(db: &Connection, mut chain: Vec<Node>) -> Result<Node> {
@@ -94,12 +98,12 @@ fn with_path(db: &Connection, mut chain: Vec<Node>) -> Result<Node> {
         .collect::<Vec<_>>()
         .join("/");
     let mut team = true;
-    for node in &chain {
-        team = !node.private && (team || own(db, &node.id)?);
+    for node in &mut chain {
+        who_reads(db, node, team)?;
+        team = node.team;
     }
     let mut node = chain.pop().ok_or(Error::NotFound)?;
     node.path = path;
-    node.team = team;
     Ok(node)
 }
 
@@ -143,7 +147,7 @@ pub fn list(db: &Connection, parent: Option<&str>, role: Role) -> Result<Vec<Nod
     for item in stmt.query_map(params![parent, role == Role::Owner], row_node)? {
         let mut node = item?;
         node.path = format!("{}{}", prefix, node.name);
-        node.team = !node.private && (team || own(db, &node.id)?);
+        who_reads(db, &mut node, team)?;
         entries.push(node);
     }
     Ok(entries)

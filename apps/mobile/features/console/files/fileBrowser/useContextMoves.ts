@@ -67,10 +67,10 @@ export function useContextMoves(deps: ContextMovesDeps) {
    */
   const moveDestinations = useMemo(
     () =>
-      options.isOwner === true
+      options.isOwner === true && options.device === undefined
         ? (options.destinations ?? []).filter((destination) => destination.id !== workspaceId)
         : [],
-    [options.destinations, options.isOwner, workspaceId],
+    [options.destinations, options.device, options.isOwner, workspaceId],
   );
 
   /**
@@ -97,7 +97,7 @@ export function useContextMoves(deps: ContextMovesDeps) {
    */
   const moveRows = useQueryWhileSignedIn(
     api.functions.contextMoves.listContextMoves,
-    options.isOwner === true && workspaceId !== null ? { workspaceId } : "skip",
+    options.isOwner === true && options.device === undefined && workspaceId !== null ? { workspaceId } : "skip",
   );
 
   const contextMoves: readonly ContextMoveProgress[] = useMemo(() => {

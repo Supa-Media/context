@@ -70,7 +70,11 @@ function inMemory() {
   let next = 0;
   const no = (status: number): LocalNotesReply => ({ ok: false, status });
   const pathOf = (row: Row): string => (row.parent === null ? row.name : `${pathOf(rows.get(row.parent)!)}/${row.name}`);
-  const node = (row: Row) => ({ id: row.id, parent: row.parent, name: row.name, kind: row.kind, version: row.version, private: row.private, path: pathOf(row) });
+  const placed = (row: Row) => row.placed !== undefined && row.placed === row.parent;
+  const node = (row: Row) => ({
+    id: row.id, parent: row.parent, name: row.name, kind: row.kind, version: row.version, private: row.private, path: pathOf(row),
+    placed: placed(row), team: placed(row) && !row.private,
+  });
   const taken = (parent: string | null, name: string, except?: string) =>
     [...rows.values()].some((row) => row.parent === parent && row.name === name && row.id !== except);
   const answer = (command: Command): LocalNotesReply => {
@@ -124,7 +128,7 @@ function inMemory() {
   const shown = (rules: Rules, id: string) => reach(rules, id) !== null || inside(id).some((row) => reach(rules, row.id) !== null);
   const answerFor = (rules: Rules, raw: Record<string, unknown>): LocalNotesReply => {
     const command = raw as Command;
-    const told = (value: ReturnType<typeof node>) => ({ ...value, team: reach(rules, value.id)?.[1] === "team", editable: reach(rules, value.id)?.[0] === 2 });
+    const told = (value: ReturnType<typeof node>) => ({ ...value, placed: undefined, team: reach(rules, value.id)?.[1] === "team", editable: reach(rules, value.id)?.[0] === 2 });
     const row = command.id === undefined ? undefined : rows.get(command.id);
     if (command.id !== undefined && (row === undefined || !shown(rules, command.id))) return no(404);
     const up = command.parent ?? null;

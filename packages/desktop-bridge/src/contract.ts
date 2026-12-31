@@ -503,10 +503,11 @@ export type LocalNotesReply =
   | { ok: true; value: unknown }
   /**
    * `error` is said only by a door that reaches the Mac from another device, for what a status can't tell apart: the
-   * Mac is asleep or offline (`mac`, its name when known), or it went quiet during a change that may have landed.
+   * Mac is asleep or offline (`mac`, its name when known), it went quiet during a change that may have landed, its app
+   * is too old to answer anybody but its owner, or this person may not do that.
    * `not_here` is the Mac app's own: this Mac holds no such workspace, so it lives on another.
    */
-  | { ok: false; status: number; error?: "mac_asleep" | "mac_uncertain" | "unreachable" | "not_here"; mac?: string | null; seen?: boolean };
+  | { ok: false; status: number; error?: "mac_asleep" | "mac_uncertain" | "unreachable" | "forbidden" | "mac_old" | "not_here"; mac?: string | null; seen?: boolean };
 export type LocalNotes = (workspaceId: string, command: Record<string, unknown>) => Promise<LocalNotesReply>;
 
 /** `message` is for the person as it stands; `items` are the paths of the notes that would not go. */
@@ -563,8 +564,6 @@ export interface DesktopBridge {
   openLocalWorkspaces?(): Promise<void>;
   /** Bind an existing workspace using the signed-in owner's short-lived approval. */
   hostLocalWorkspace?(workspaceId: string, approval: string): Promise<void>;
-  /** Supports a locally approved reader. This flag never indicates an active share. */
-  deviceSharing?: boolean;
   /** Optional on native shells. No filenames or audio cross the bridge. */
   dictate?(id: string, action: "open" | "read" | "stop" | "cancel"): Promise<string>;
   recordingPreview?(id: string): Promise<{ mic: string; system: string }>;

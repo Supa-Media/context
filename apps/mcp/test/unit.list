@@ -230,7 +230,7 @@ test/macLink.test.mjs
 test/deviceWorkspace.test.mjs
 test/localWorkspace.test.mjs
 test/ownMac.test.mjs
-test/deviceMcp.test.mjs
+test/macPeople.test.mjs
 test/accessWiring.test.mjs
 test/messagesBackup.test.mjs
 test/messagesBackupFiles.test.mjs

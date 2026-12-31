@@ -76,6 +76,8 @@ export interface RecipientMember {
 }
 
 export interface RecipientGroup {
+  /** Its id, for a list kept by id (`device/macSharing.ts`). */
+  groupId?: string;
   /** The full, slug-prefixed name, without the `@`. */
   name: string;
   label: string;

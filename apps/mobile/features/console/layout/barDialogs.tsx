@@ -1,5 +1,6 @@
 import type { Dispatch, SetStateAction } from "react";
 import { capabilitiesForRole } from "../capabilities";
+import { recipientGroups } from "../groups/groups";
 import { removalHandler } from "../files/access";
 import { ExplorerDialogs, type Dialog } from "../files/Explorer";
 import { audienceContextOf } from "../privacy/audience";
@@ -55,6 +56,7 @@ export function consoleBarDialogs({
       create={{ onNewMeeting: startMeeting, resume: resumeRow }}
       access={{
         members: data.members?.members ?? [],
+        ...(data.files.macSharing === undefined ? {} : { groups: recipientGroups(data.groups) }),
         /*
           Named audiences, from the one derivation every surface uses. The
           share sheet says "Everyone in @supa" rather than "Workspace",

@@ -31,7 +31,7 @@ describe("what to say instead of the notes", () => {
   test.each([
     [{ owner: true, macApp: false }, "Open Context on that Mac"],
     [{ owner: true, macApp: true }, "latest Context for Mac"],
-    [{ owner: false, macApp: true }, "Ask the owner"],
+    [{ owner: false, macApp: true }, "shared with you while that Mac is awake"],
     [{ owner: true, macApp: false, host: { state: "asleep" as const } }, "Wake it to open them."],
     // An older Mac app: no Mac has connected, and updating this one is what changes that.
     [{ owner: true, macApp: true, host: { state: "absent" as const } }, "latest Context for Mac opens its notes"],

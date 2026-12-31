@@ -25,12 +25,11 @@ and the console offers it there. Three things could be done only in that window:
   person's choosing, as Markdown (`engine/src/keepsake.rs`). It also covers what the signed-in account hosts here, even
   if the cloud no longer lists it, and the backups returns leave. It never changes or removes the original.
 - **Importing a `workspace.sqlite`.** Use the engine's own command line.
-- **Sharing chosen folders with one member, while the window was open.** Nothing in the app starts such a share now. The
-  code for it stays in `crates/device-link` (`Shares`), with the gateway's side, for a console way in.
+- **Sharing chosen folders with one member, while the window was open.** The console's own Share does this now, for as
+  long as the Mac is awake (`docs/decisions/gateway-protocol/local-workspace-reach.md`).
 
-From this directory, run `cargo test -p context-device-link` for host tests. With the JS dependencies installed, run
-`cargo test -p context-device-link gateway_to_mac_and_back -- --ignored` for a share through a disposable SQLite
-workspace, loopback WebSocket, gateway and reader. The test substitutes account and Cloudflare bindings.
+From this directory, run `cargo test -p context-device-link` for host tests. With the JS dependencies installed, add
+`-- --include-ignored` to run the Mac's code against the gateway's own routes and workspace object as well.
 
 The signing workflow checks that the signed app creates, writes and reads a workspace in a new disposable profile before
 a build can be published.

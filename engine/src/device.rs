@@ -498,14 +498,17 @@ mod hosting_tests {
                 .unwrap()
                 .execute(crate::Role::Owner, command)
                 .unwrap();
-            assert_eq!(made["team"], true, "{name}");
+            assert_eq!(made["team"], false, "{name}: not until it is let in");
             made
         };
         let plans = brought("folder", "plans", json!(null));
         let later = brought("folder", "later", json!(null));
         let old = brought("note", "old.md", plans["id"].clone());
+        writer.lock().unwrap().place_all().unwrap();
 
         let mut run = |command: Value| device.execute_hosted("ws_a", command).unwrap();
+        let read = run(json!({"op":"read","id":old["id"]}));
+        assert_eq!(read["node"]["team"], true);
         let mut make = |kind: &str, name: &str, parent: &Value| {
             run(json!({"op":"create","kind":kind,"name":name,"parent":parent,"private":false}))
         };
@@ -523,7 +526,7 @@ mod hosting_tests {
             )
         };
         let old = shift(&old, &later["id"]);
-        assert_eq!(old["team"], true, "open before and after");
+        assert_eq!(old["team"], false, "until it is shared where it is now");
         let old = shift(&old, &mine["id"]);
         assert_eq!(
             (&old["team"], &old["private"]),

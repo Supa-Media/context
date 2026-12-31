@@ -49,6 +49,7 @@ import type { TitleEdit } from "../fileBrowser/useLinkedTitle";
 import type { OpeningNotice } from "../fileBrowser/openingNotice";
 import type { MacAsleep } from "../device/macAsleep";
 import type { MacReach } from "../device/relayedNotes";
+import type { MacSharingDoor } from "../fileBrowser/useMacSharing";
 import type { ArchiveHow, OpeningNoticeValues } from "../fileBrowser/useOpeningNotice";
 
 export type { BesideEditing, SearchAnswer, MoveDestination, ContextMoveProgress, NoteRename } from "./supportingTypes";
@@ -748,6 +749,12 @@ export interface FileBrowser extends BesideEditing, TrashedEditing, Downloads {
    * what this menu says.
    */
   canShare: boolean;
+
+  /**
+   * Who a place in a workspace on a Mac is open to, for its owner. Set, it is what Share reads and writes, and there
+   * are no links to copy: nothing the cloud holds can open those notes.
+   */
+  macSharing?: MacSharingDoor;
 
   /**
    * Send one filled-in ```form block on the open note.

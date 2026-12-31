@@ -75,6 +75,7 @@ export function GeneralAccess({
   onSetScope,
   onRemovalRoute,
   membersWritable = false,
+  linkable = true,
   children,
 }: {
   path: string;
@@ -96,6 +97,8 @@ export function GeneralAccess({
   onRemovalRoute: ShareDialogProps["onRemovalRoute"];
   /** Whether the Members position can be written here: the note's own list is loaded (`grants`). */
   membersWritable?: boolean;
+  /** Whether a public link can be made: never for notes on a Mac. */
+  linkable?: boolean;
   /** The link's own options, drawn under the line when a link exists. */
   children?: ReactNode;
 }) {
@@ -131,7 +134,7 @@ export function GeneralAccess({
       {
         id: "audience",
         title: `Who can open ${name}`,
-        items: audiencePositions({ offersAllUsers, membersWritable, scope }).map((position) => ({
+        items: audiencePositions({ offersAllUsers, membersWritable, scope, linkable }).map((position) => ({
           id: position,
           label: labels[position].label,
           detail: line(position),

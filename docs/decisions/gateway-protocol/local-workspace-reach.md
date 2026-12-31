@@ -1,4 +1,4 @@
-# A workspace on a Mac is reached through that Mac, by its owner alone
+# A workspace on a Mac is reached through that Mac, by its owner and by whoever it is shared with
 
 SUPA-544, 2026-12-31. A workspace can be kept on its owner's Mac instead of in Context's cloud. Until now nothing but
 that Mac could open it: the owner's phone, browser and AI apps were all told it had "no reachable storage" and that its
@@ -7,31 +7,67 @@ owner could "reconnect it from their dashboard", which was never true.
 ## What happens now
 
 - **The Mac dials out, once per workspace it keeps**, with its own sign-in, and holds one socket to that workspace's
-  object. The object is only the meeting place. It has no rows, no members and no notes for such a workspace.
+  object. The object is the meeting place and keeps who a place is open to. It has none of the live notes.
 - **The owner's other devices** post the app's own small commands to `/device-workspace/own`; the gateway hands each to
   the Mac and passes the answer back. In the app this is another door of the same type the Mac app has (`LocalNotes`),
-  so one file browser serves both.
+  so one file browser serves both. A member's app is the same door.
 - **Connected AI apps** name the workspace (`context: "@name"`) and get `orient`, `search`, `fetch`, `write` and
   `manage` move and archive, in the usual shapes (`tools/localWorkspace.js`). Everything else says it isn't available
   there. Nothing is quietly skipped.
 
 ## Who is let in
 
-The gateway's session decides, on every request, because the object has no member list to decide from: the row says
-`hosting: "local"`, the caller's role is `owner`, and the connection holds `context:private`, since the Mac serves every
-note it keeps. A group chat, a bot's helper, a seat run and a job on a computer are refused whatever their scopes.
+**Two questions, answered in two places, on every request.** The cloud knows the people, so it says who somebody is and
+which places are open to them. The Mac has the notes, so it holds its live tree to that. Neither is enough alone.
 
-- **The socket answers the account that dialled it and nobody else.** Another owner of the same workspace finds no Mac.
+1. **The gateway** lets in a member on a connection of their own: the app, or an AI app they connected
+   (`readerOf` in `http/ownMac.js`). A group chat, Tex, a bot, a seat run, a job on a computer and somebody let in only
+   to what was shared with them by name are refused whatever their scopes.
+2. **The workspace's object** turns that person into settings by id: `{id: [none | view | edit, audience]}`
+   (`workspaceStore/macPeople.js`). After a move the members, groups, folder rules and lists are all still there, and
+   notes kept their ids. No name or path is in it, closed places included.
+3. **The Mac** finds the nearest setting from a note up through its folders and answers by it, in the transaction that
+   reads the note (`engine/src/people.rs`). A list, a search, a count and an error all come from that one answer, so
+   closed and absent read the same. A folder on the way to something open shows as a name and nothing more.
+4. **The object asks its first question again when the answer comes back.** If the settings changed meanwhile the answer
+   is dropped, so somebody removed during a request gets nothing.
+
+**What the owner makes or moves on the Mac is closed to everybody else**, in a shared folder too, until the owner shares
+it or shares that folder again. The Mac keeps where each row was let in (`placed`), and one that is anywhere else is the
+owner's alone. Moving a note is therefore never a way to widen it, whoever moves it. What a member makes in a folder
+they may edit is as open as that folder. A member's delete goes to the owner's trash, which they can't see.
+
+**The owner's own connection is not held to any of this**: the caller's role is `owner`, the connection holds
+`context:private`, and the socket was dialled by that account. Another owner of the workspace is answered as the people
+are, with the whole of it open to them.
+
+- **One socket serves everybody.** The Mac dials with the id of the copy it holds. For a moved workspace it has to be the
+  copy the control plane switched to; an older copy on another Mac is never asked.
 - **Only the desktop app's own client may dial**, and its grant is asked about again before every command, so
   disconnecting the Mac in settings stops the next one.
-- **Members are told where it is and no more**: one sentence, the same whether the Mac is on or off, and never its name.
-  A stranger gets the refusal an invented name gets.
-- **Sharing is unchanged.** What a Mac's owner shares goes over the older per-reader sockets, which skip this one.
+- **Members are told it is on its owner's Mac**, awake or not, and never what that Mac is called. A stranger gets the
+  refusal an invented name gets.
+
+## Sharing it
+
+The owner uses the ordinary Share dialog, folder settings and Settings, Privacy. The console finds the place on the Mac
+and sends its id with the people; the object keeps that (`ws_mac_access`: id, base, people, version) and tells the Mac.
+This is the one new thing kept, because a workspace born on a Mac has no rows to hang a setting on. **No name or path is
+kept or sent**, only ids and, for a group, the group's name.
+
+- It changes from the app alone. An AI app can't share a note on a Mac.
+- While the notes are on a Mac they can be shared with people and groups already in the workspace. Links, email
+  addresses and people outside it are not offered: the cloud would have to serve those.
+- Going back to the cloud, these settings become the cloud's own before anybody can open anything there
+  ([hosting-moves](../storage-and-credentials/hosting-moves.md)).
+
+The older sockets, one for each reader, and the endpoint at `/mcp/device` are gone.
 
 ## What may be asked
 
 `list`, `find`, `read`, `history`, `query`, `create`, `save` and `move`, checked before the Mac hears of them. There is
-no `delete` and no `reindex`: the app's Delete is a move to `trash`. A command is at most 1 MB.
+no `delete` and no `reindex`: the app's Delete is a move to `trash`. A command is at most 1 MB. Anybody but the owner has
+`trash` as a command of its own, and no `history`, whose old versions may be from before a place was opened to them.
 
 A note's version is `<row id>-<version>`. A write opens the note by the id in its version, so it can't land on another
 note that has taken the path since. A whole save over an existing note needs that version.
@@ -39,7 +75,8 @@ note that has taken the path since. A whole save over an existing note needs tha
 ## When the Mac isn't there
 
 - **Asleep is one code and one sentence**: `mac_asleep` (503) with the Mac's name, `MAC_ASLEEP` in the app, and in MCP
-  "@name is on your Mac (its name), which is asleep or offline. Open the Mac to reach it." The Mac pings every 25
+  "@name is on your Mac (its name), which is asleep or offline. Open the Mac to reach it." Members hear the same without
+  the name. The Mac pings every 25
   seconds and is taken as asleep after 60 without one, so this costs no wait.
 - **A Mac that stops answering is given 8 seconds, once.** Its socket is then closed, so the next call is told at once;
   the Mac dials again when it wakes.
@@ -58,11 +95,18 @@ attachment holds ids, the grant's id and two times.
 - Search finds words, not meaning, and searching every workspace at once names this one as not searched.
 - A note can't be moved between a Mac and the cloud in one step from an AI app, and a move does not rewrite links.
 - A connection whose *own* workspace is on a Mac is told to connect to a cloud one and name it.
-- A Mac with an older app has no such connection, and reads as one that hasn't connected yet.
+- A Mac with an older app has no such connection, and reads as one that hasn't connected yet. One that connects but is
+  from before sharing serves its owner, and tells members the app there is too old (`mac_old`).
+- The whole workspace can't be opened in one setting: share its folders.
+- A member who takes a name a closed note already has is told it is taken, as in the cloud.
+- In a workspace born on a Mac a group is known by its name, so a group that later takes that name is let in.
+- The tree marks a place shared with named people as private; the Share dialog names them.
 
 ## What a simplification would cost
 
-Deciding from member rows, as the sharing relay does, refuses everybody: there are none. Answering any owner's socket
-shows one person's Mac to another. Saying "failed" for a lost answer invites a second copy. Held by
-`apps/mcp/test/ownMac.test.mjs`, `apps/mcp/test/localWorkspace.test.mjs`, `apps/mobile/__tests__/relayedNotes.test.ts` and
-the `own` tests in `apps/desktop-tauri/crates/device-link/src/tests.rs`.
+Deciding everything in the cloud needs the names and places of notes the owner never shared. Deciding everything on the
+Mac trusts an old list of people. Skipping the second look lets a removed member read one more note. Trusting the folder
+alone opens a private note the owner drops into it. Saying "failed" for a lost answer invites a second copy. Held by
+`apps/mcp/test/macPeople.test.mjs` (the attacks), `engine/src/people/tests.rs`, `apps/mcp/test/ownMac.test.mjs`,
+`apps/mcp/test/localWorkspace.test.mjs`, `apps/mobile/__tests__/macSharing.test.ts`,
+`apps/mobile/__tests__/relayedNotes.test.ts` and the `own` tests in `apps/desktop-tauri/crates/device-link/src/tests.rs`.
