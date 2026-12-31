@@ -20,7 +20,8 @@ import { botOwnerLine, botShownName, cardMailName, cardOwner, findBotCard } from
 import { backupOf, runtimeLabel } from "@context/shared/src/botPresence.cjs";
 import { botCardsIn, botsFolder, botsFolderOfBot, cardOf, cardSlug, isBotCardPath, type Card } from "../cards";
 import { areaTitle } from "../noteLines";
-import { areaTree, type AreaNode } from "../areas/seat";
+import type { AreaNode, AreaReader } from "../areaSeat";
+import { AREAS } from "../areasHere";
 import { senderOf } from "../areaMail";
 import type { RunSettings } from "@context/shared/src/botRunner.cjs";
 import { environmentOfCard, runOfCard } from "./runSetup";
@@ -89,11 +90,11 @@ function word(value: PropertyValue | undefined): string {
 
 const same = (a: string | null | undefined, b: string | null | undefined) => (a ?? "").trim().toLowerCase() === (b ?? "").trim().toLowerCase() && (a ?? "").trim() !== "";
 
-/** Every bot card the reader can see, its own first. */
-export function botsOf(root: string, notes: readonly ListNote[], me: string | undefined): Bot[] {
+/** Every bot card the reader can see, its own first. `app` says which areas there are; with none, a bot holds none. */
+export function botsOf(root: string, notes: readonly ListNote[], me: string | undefined, app: AreaReader | null = AREAS): Bot[] {
   // Each bot is its card: two owners' Muses are two bots (bots grouped by owner, Dev2 2026-11-28).
   const cards = botCardsIn(root, notes);
-  const tree = areaTree(root, root, notes);
+  const tree = app?.areaTree(root, root, notes);
   const out: Bot[] = [];
   const seen = new Set<string>();
   for (const found of cards) {
@@ -121,7 +122,7 @@ export function botsOf(root: string, notes: readonly ListNote[], me: string | un
       }
       for (const child of node.areas) walk(child);
     };
-    walk(tree);
+    if (tree !== undefined) walk(tree);
     out.push({ name, shown: botShownName(cards, found), ownerLine: botOwnerLine(cards, found), slug, card, whose: card.belongsTo || cardOwner(found), mine: me !== undefined && same(card.belongsTo || cardOwner(found), me), areas, mailFolder: mailFolderOf(root, card.path, name), run: runOfCard(found.props, card.bot), environment: environmentOfCard(found.props) });
   }
   return out.sort((a, b) => Number(b.mine) - Number(a.mine) || a.whose.localeCompare(b.whose) || a.name.localeCompare(b.name));
@@ -144,9 +145,9 @@ export function withHooks(bots: readonly Bot[], hooked: ReadonlySet<string> | un
 }
 
 /** Every mail note in the Areas folder and the bots folders the reader can see, each with who is on either side. */
-export function conversationsOf(root: string, notes: readonly ListNote[], bots: readonly Bot[], me: string | undefined): Conversation[] {
+export function conversationsOf(root: string, notes: readonly ListNote[], bots: readonly Bot[], me: string | undefined, app: AreaReader | null = AREAS): Conversation[] {
   const prefix = root === "" ? "" : `${root}/`;
-  const tree = areaTree(root, root, notes);
+  const tree = app?.areaTree(root, root, notes);
   const holderOf = new Map<string, string | null>();
   const walk = (node: AreaNode) => {
     const { seat } = node;
@@ -154,7 +155,7 @@ export function conversationsOf(root: string, notes: readonly ListNote[], bots: 
     holderOf.set(seat.folder, owner !== null && owner.startsWith("@") ? (seat.delegate ?? owner) : owner);
     for (const child of node.areas) walk(child);
   };
-  walk(tree);
+  if (tree !== undefined) walk(tree);
   const isBot = (who: string | null) => who !== null && bots.some((bot) => bot.slug === cardSlug(who) || cardSlug(bot.name) === cardSlug(who));
   const out: Conversation[] = [];
   for (const note of notes) {

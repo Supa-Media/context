@@ -32,8 +32,8 @@ import { MetricWords } from "./AreaMetricCell";
 import { areaStatus } from "./areaStatus";
 import type { AreaProjects } from "./areaProjects";
 import { areaTitle } from "../noteLines";
-import type { AreaNode, Seat } from "./seat";
-import { useFolds, type FoldHome } from "./foldMemory";
+import type { AreaNode, Seat } from "../areaSeat";
+import { useFolds, type FoldHome } from "../foldMemory";
 import { radii } from "../../../../design/tokens/radii";
 
 export { shortTarget } from "./shortTarget";

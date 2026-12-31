@@ -29,7 +29,7 @@ export const WITHOUT_ORG = { delegateRefusal: () => null, cutOverSeatOf: async (
 /** Nothing more is done: `refused` is the answer. */
 const refuse = (words) => ({ refused: toolError(words) });
 
-/** The app's metric line: no commas inside, a thousands comma dropped (`seat.ts` `metricLine`). */
+/** The app's metric line: no commas inside, a thousands comma dropped (`metricLines.ts` `metricLine`). */
 export function metricLine(name, target) {
   const plain = String(name ?? "").trim().replace(/,/g, "");
   const goal = String(target ?? "").trim().replace(/(\d),(?=\d{3}\b)/g, "$1").replace(/,/g, "");

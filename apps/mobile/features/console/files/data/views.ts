@@ -6,7 +6,7 @@
 
 import type { MetricNote, Use } from "./metrics";
 import { usedByWords } from "./metrics";
-import { metricKey } from "../folderPage/areas/seat";
+import { metricKey } from "./metricLines";
 import { sourceBySlug, type DataSource } from "./sources";
 import { formulaParts, inputsOf, stateOf, targetOnScale, trendOf, type Part, type TargetState, type Worked, type ValueStatus } from "./workOut";
 

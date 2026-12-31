@@ -41,7 +41,7 @@ import { readingSource, type AreaReading } from "./areaMetric";
 import type { Card } from "../cards";
 import type { PanelSeatTools } from "../holderTools";
 import { areaTitle } from "../noteLines";
-import type { AreaNode, Seat, SeatEdit } from "./seat";
+import type { AreaNode, Seat, SeatEdit } from "../areaSeat";
 
 export interface AreaPanelProps {
   node: AreaNode;

@@ -20,7 +20,7 @@
  * Pure, so every word is tested without drawing anything.
  */
 
-import { directedTarget, leadingNumber, timeOf } from "./readings";
+import { directedTarget, leadingNumber, timeOf } from "./targets";
 
 export type VerdictKind = "exceeds" | "on" | "pace" | "under" | "over";
 

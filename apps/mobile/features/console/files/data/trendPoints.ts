@@ -49,3 +49,16 @@ export function periodDateWords(from: string, to: string): string {
   if (end - start <= DAY && day(new Date(start)) === day(last)) return day(last);
   return day(new Date(start)) === day(last) ? day(last) : `${day(new Date(start))} – ${day(last)}`;
 }
+
+/**
+ * Each point's hover strip, `{ left, width }`: from halfway to the point
+ * before it to halfway to the one after, the first from the chart's left edge
+ * and the last to its right, so the strips tile the whole width.
+ */
+export function hitStrips(xs: readonly number[], width: number): { left: number; width: number }[] {
+  return xs.map((x, i) => {
+    const left = i === 0 ? 0 : (xs[i - 1]! + x) / 2;
+    const right = i === xs.length - 1 ? width : (x + xs[i + 1]!) / 2;
+    return { left, width: Math.max(0, right - left) };
+  });
+}

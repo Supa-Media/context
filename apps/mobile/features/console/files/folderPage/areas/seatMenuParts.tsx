@@ -18,7 +18,7 @@ import { useColors, useThemedStyles, type Colors } from "../../../../design/them
 import type { MenuItem } from "../../menu";
 import { OwnerFace, type Face } from "../Glyphs";
 import { actingLabel, type Card } from "../cards";
-import type { Seat } from "./seat";
+import type { Seat } from "../areaSeat";
 
 export type SeatMenuId = "open" | "up" | "edit" | "add" | "owner" | "reach" | "metric" | "about";
 

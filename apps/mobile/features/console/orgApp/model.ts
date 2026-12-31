@@ -6,10 +6,11 @@
  * The notes stay the source of truth: a position is its `about.md`, an area is its folder and `about.md`, a metric is a
  * line in that note and, where one has its name, a metric note. Pure.
  */
-import type { MetricNote } from "../files/data/metrics";
+import { workspaceMetricFor, type MetricNote } from "../files/data/metrics";
 import { areaTitle } from "../files/folderPage/noteLines";
-import { AREA_KEY, isArea, metricKey, metricLine, metricsOf, seatOf, type Metric } from "../files/folderPage/areas/seat";
-import { workspaceMetricFor } from "../files/folderPage/areas/areaMetric";
+import { AREA_KEY, type AreaReader } from "../files/folderPage/areaSeat";
+import { AREAS } from "../files/folderPage/areasHere";
+import { metricKey, metricLine, metricsOf, type Metric } from "../files/data/metricLines";
 import type { ListNote, PropertyValue } from "../files/listBlock/model";
 import { ABOUT_NOTE, baseName } from "../files/paths";
 import type { OrgLiveSnapshot } from "../office/officeModel";
@@ -122,6 +123,8 @@ export interface ModelInput {
   readonly people: ReadonlyMap<string, string>;
   /** The office's live read: bots' own names. */
   readonly live: OrgLiveSnapshot | null;
+  /** The Areas app; null draws positions alone. Absent, it is this build's. */
+  readonly app?: AreaReader | null;
 }
 
 function holderOf(position: SeatPosition, input: ModelInput): OrgHolder | null {
@@ -148,7 +151,7 @@ export function metricFrom(area: string, metric: Metric, notes: readonly MetricN
 }
 
 export function buildModel(input: ModelInput): OrgModel {
-  const { positions, root, notes } = input;
+  const { positions, root, notes, app = AREAS } = input;
   const ids = new Set(positions.map((position) => position.id));
   const seats = positions.map((position): OrgSeat => ({
     id: position.id,
@@ -165,8 +168,8 @@ export function buildModel(input: ModelInput): OrgModel {
   const abouts = new Map(notes.filter((note) => note.path.endsWith(`/${ABOUT_NOTE}`)).map((note) => [note.path.slice(0, -ABOUT_NOTE.length - 1), note]));
   const said = (folder: string) => text(abouts.get(folder)?.properties[AREA_KEY]).toLowerCase();
   // An area whose only seat line is its `position:` is one too, though `isArea` does not know it (`orgPage/orgAreas.ts`).
-  const drawn = [...abouts.keys()].filter(
-    (folder) => folder.startsWith(`${root}/`) && (isArea(folder, root, notes) || (said(folder) !== "false" && said(folder) !== "no" && holder.has(folder.slice(root.length + 1)))),
+  const drawn = app === null ? [] : [...abouts.keys()].filter(
+    (folder) => folder.startsWith(`${root}/`) && (app.isArea(folder, root, notes) || (said(folder) !== "false" && said(folder) !== "no" && holder.has(folder.slice(root.length + 1)))),
   );
   const areas = new Set(drawn);
   const above = (folder: string): string | null => {
@@ -180,7 +183,7 @@ export function buildModel(input: ModelInput): OrgModel {
     parent: folder === root ? null : above(folder),
     seat,
     order: orderOf(abouts.get(folder)?.properties.order),
-    metrics: seatOf(folder, root, notes).metrics.map((metric) => metricFrom(folder, metric, input.metrics)),
+    metrics: (app?.seatOf(folder, root, notes).metrics ?? []).map((metric) => metricFrom(folder, metric, input.metrics)),
     about: abouts.get(folder)?.lede?.trim() ?? "",
     said: areaSaid(abouts.get(folder)?.properties ?? {}),
   });

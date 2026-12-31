@@ -12,7 +12,8 @@ import { ABOUT_NOTE, baseName, parentPath } from "../../paths";
 import { useFolderNotes, type FolderPageHost } from "../useFolderPage";
 import { areaKey } from "./areaProjects";
 import { areaTitle } from "../noteLines";
-import { areaTree, isArea, type AreaNode } from "./seat";
+import type { AreaNode } from "../areaSeat";
+import { areaTree, isArea } from "./seat";
 
 export interface AreaChoices {
   readonly choices: readonly string[];

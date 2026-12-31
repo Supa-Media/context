@@ -14,7 +14,7 @@ import type { ListNote } from "../listBlock/model";
 import { ABOUT_NOTE, baseName } from "../paths";
 import { BOTS_FOLDER, PEOPLE_FOLDER } from "../folderPage/cards";
 import { areaTitle } from "../folderPage/noteLines";
-import { metricKey, metricsOf } from "../folderPage/areas/seat";
+import { metricKey, metricsOf } from "./metricLines";
 import { textOf } from "./sources";
 
 /** A parsed formula's tree, as `parse.js` builds it. */
@@ -125,7 +125,7 @@ export interface Use {
 /**
  * Which areas use which metric, by name as `metricKey` matches it: an area's `about.md`
  * names one in its `metrics:` line (`Revenue per AI dollar · target over $5`),
- * or with `metric:` and `target:` (`seat.ts`, `metricsOf`). Read from the
+ * or with `metric:` and `target:` (`metricLines.ts`, `metricsOf`). Read from the
  * reader's own notes of the Areas folder.
  */
 export function usesByMetric(areasFolder: string, notes: readonly ListNote[]): ReadonlyMap<string, readonly Use[]> {
@@ -137,7 +137,7 @@ export function usesByMetric(areasFolder: string, notes: readonly ListNote[]): R
     if (!note.path.startsWith(prefix) || note.path.startsWith(people) || note.path.startsWith(bots) || baseName(note.path) !== ABOUT_NOTE) continue;
     const folder = note.path.slice(0, -ABOUT_NOTE.length - 1);
     if (folder === areasFolder || folder === "") continue;
-    // The seat's own reading: `metrics:` items, and a `metric:` with its `target:` first (`seat.ts`).
+    // The seat's own reading: `metrics:` items, and a `metric:` with its `target:` first (`metricLines.ts`).
     const parsed = metricsOf(note.properties);
     for (const metric of parsed) {
       const key = metricKey(metric.name);
@@ -155,4 +155,15 @@ export function usedByWords(uses: readonly Use[] | undefined): string | null {
   if (uses === undefined || uses.length === 0) return null;
   if (uses.length === 1) return uses[0]!.area;
   return `${uses.slice(0, -1).map((use) => use.area).join(", ")} and ${uses[uses.length - 1]!.area}`;
+}
+
+/**
+ * The workspace metric an area's metric name names, by name lower-cased; null
+ * for none. Two notes of one name: the first in the metrics folder's order,
+ * the one the Data page lists first, so a reading never flips between them.
+ */
+export function workspaceMetricFor(name: string, metrics: readonly MetricNote[]): MetricNote | null {
+  const key = metricKey(name);
+  if (key === "") return null;
+  return metrics.find((metric) => metricKey(metric.name) === key) ?? null;
 }
