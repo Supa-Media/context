@@ -69,6 +69,7 @@ jest.mock("convex/react", () => {
   };
 });
 
+import "./gatewayActions";
 import { useFileBrowser } from "../features/console/files/useFileBrowser";
 import * as cache from "../features/offline/cache";
 import { emptyOutbox, enqueue } from "../features/offline/outbox";

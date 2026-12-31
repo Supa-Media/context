@@ -41,6 +41,7 @@ jest.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
 
+import "./gatewayActions";
 import { useFileBrowser } from "../features/console/files/useFileBrowser";
 import { notFoundOnScreen } from "../features/console/files/notFound";
 const { ThemeProvider } = require("../features/design/theme") as typeof import("../features/design/theme");
