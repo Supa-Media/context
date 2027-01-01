@@ -7,6 +7,7 @@
 import { leftOut, liveReceipt, liveBatch, receiptHolds } from "./liveReceipt";
 import { missingMeetingPart } from "../src/missingPart.js";
 import { continueMeetingNote, continuesMeetingNote, meetingNoteFacts, parseDuration, parseMeetingNote, renderMeetingNote, RESUMED_PREFIX, splitTranscript, type MeetingPart } from "../src/note.js";
+import { mergeSegments } from "../src/transcript.js";
 import { projectSince } from "../src/project.js";
 import { MeetingGatewayError, type LeavingWords, type MeetingAddress } from "./port";
 import { ERRORS, foreignSegmentSessions, type MeetingSession } from "../src/protocol.js";
@@ -41,6 +42,8 @@ type ReadNote = (args: { workspaceId: string; path: string }) => Promise<{
 
 export function createNoteSplicer(options: {
   readNote?: ReadNote;
+  /** The same read, for a look nobody asked for: no open is counted. */
+  peekNote?: ReadNote;
   writeNote: (args: { workspaceId: string; path: string; text: string; expectedEtag?: string }) => Promise<{ path: string }>;
   /** Move a note to the trash, over the version read. */
   trashNote?: (args: { workspaceId: string; path: string; expectedEtag: string }) => Promise<unknown>;
@@ -510,13 +513,11 @@ export function createNoteSplicer(options: {
     throw new MeetingGatewayError(ERRORS.unavailable, MEETING_WRITE_SENTENCES.noteBusy);
   }
 
-  async function holds(to: MeetingAddress, sessionId: string, path: string): Promise<boolean> {
+  async function holds(to: MeetingAddress, session: MeetingSession, path: string): Promise<boolean> {
     const workspaceId = options.workspaceFor(to);
-    if (options.readNote === undefined || workspaceId === null) return false;
-    const { text, encrypted } = await options.readNote({ workspaceId, path });
-    if (encrypted === true) return false;
-    const { type, "meeting-id": id } = parseMeetingNote(text).frontmatter;
-    return type === "meeting" && id === sessionId;
+    if (options.peekNote === undefined || workspaceId === null) return false;
+    const { text, encrypted } = await options.peekNote({ workspaceId, path });
+    return encrypted !== true && saysAll(text, session);
   }
 
   return { continueInto, completeInto, checkpointNote, settle, addLeftOver, trashSaved, holds };
@@ -546,6 +547,29 @@ export function assertOwnTranscript(session: MeetingSession): void {
   if (foreign.length === 0) return;
   console.warn(`meeting_transcript_contaminated meeting=${session.id} from=${foreign.join(",")}`);
   throw new MeetingGatewayError(ERRORS.invalid, MEETING_WRITE_SENTENCES.contaminatedTranscript);
+}
+
+/**
+ * Whether the note is this meeting's and says every word the device has of it, in the order they were said. A note can
+ * be finished and short: a clip heard late, by another tab or after a lost answer, is in the record alone.
+ */
+export function saysAll(text: string, session: MeetingSession): boolean {
+  const note = parseMeetingNote(text);
+  const { type, "meeting-id": id } = note.frontmatter;
+  if (type !== "meeting" || id !== session.id) return false;
+  if (!(note.notes ?? "").includes(session.notes.trim()) || session.flags.length > 0) return false;
+  // A later part has the same voices: its words are never taken for this one's.
+  const lines = (note.transcript ?? "").split("\n");
+  const seam = lines.findIndex((line) => line.startsWith(RESUMED_PREFIX));
+  const turns = lines.slice(0, seam < 0 ? undefined : seam).flatMap((line) => /^\*\*\[[\d:]+\].*?\*\* — (.+)$/.exec(line)?.[1] ?? []);
+  const said = ` ${turns.join(" ").replace(/\s+/g, " ")} `;
+  let at = 0;
+  for (const row of mergeSegments(session.transcript, [])) {
+    const found = said.indexOf(` ${row.text} `, at);
+    if (found < 0) return false;
+    at = found + row.text.length + 1;
+  }
+  return true;
 }
 
 /** Checkpoint appends may split a turn. Match their actual words in order. */

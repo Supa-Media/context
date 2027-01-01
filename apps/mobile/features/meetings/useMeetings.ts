@@ -241,6 +241,7 @@ export function useMeetingsSetup(
   // A meeting's note saves as the editor's do: through the gateway (`useWriteNote`).
   const writeNote = useWriteNote();
   const readNote = useReadNote();
+  const peekNote = useReadNote({ peek: true });
   const { trashEntry } = useEntryMoves();
 
   /*
@@ -288,11 +289,12 @@ export function useMeetingsSetup(
         createConvexGateway({
           writeNote: writeNoteWith(writeNote as never),
           readNote: (args) => readNote(args as Parameters<typeof readNote>[0]),
+          peekNote: (args) => peekNote(args as Parameters<typeof peekNote>[0]),
           trashNote: trashNoteWith(trashEntry as never),
           resolveWorkspaceId,
         }),
       ),
-    [options.gateway, readNote, writeNote, trashEntry, resolveWorkspaceId],
+    [options.gateway, readNote, peekNote, writeNote, trashEntry, resolveWorkspaceId],
   );
 
   // Bind the SDK to this workspace. An async capability probe can finish

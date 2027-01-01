@@ -9,6 +9,7 @@ import { ERRORS } from "../protocol";
  * guarantee (no behaviour change, only file location).
  */
 import { replayLocalQueue } from "./localQueue";
+import { letFinishedGo } from "./letGo";
 import type { MeetingsControllerShape } from "./shape";
 import { currentTypingEpoch } from "../../offline/epoch";
 import { maySend } from "../../offline/filed";
@@ -396,6 +397,7 @@ export class FinalizeRecoveryMixin {
         this.put({ ...checked, noteChecked: true }, { immediate: true });
       }
     }
+    await letFinishedGo(this);
   }
 
   /* --------------------------------- sync --------------------------------- */

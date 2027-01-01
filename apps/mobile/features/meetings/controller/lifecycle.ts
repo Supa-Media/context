@@ -2,7 +2,6 @@
 import { errorWords } from "../../console/files/browser/errorWords";
 import type { MeetingsControllerShape } from "./shape";
 import { discardRecording, removalMarker } from "./discard";
-import { letFinishedGo } from "./letGo";
 import { bindRecorder } from "./bindRecorder";
 import { gatewayFor } from "./account";
 import { withDeadline } from "./deadline";
@@ -194,7 +193,7 @@ export class LifecycleMixin {
     this.activity.reconcile(null);
 
     this.recoverStaleFinalizes();
-    void this.healFinishedNotes().then(() => letFinishedGo(this));
+    void this.healFinishedNotes();
     this.requestAudioDrain();
     for (const record of ready) {
       if (record.discarding) await discardRecording(this, record.session.id, "again");

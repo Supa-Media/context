@@ -89,12 +89,14 @@ export function world(letsGo?: { full(): boolean }) {
     const refuse = (code: string) => {
       throw new ConvexError({ code, message: "server words" });
     };
+    const read = (what: string) => ({ path }: { path: string }) =>
+      step(what, () => {
+        const note = notes.get(path) ?? refuse("FILE_NOT_FOUND");
+        return { path, text: note.text, etag: etagOf(note.version) };
+      });
     const gateway = createConvexGateway({
-      readNote: ({ path }) =>
-        step("read note", () => {
-          const note = notes.get(path) ?? refuse("FILE_NOT_FOUND");
-          return { path, text: note.text, etag: etagOf(note.version) };
-        }),
+      readNote: read("read note"),
+      peekNote: read("look at note"),
       writeNote: ({ path, text, expectedEtag }) =>
         step("write note", () => {
           const note = notes.get(path);

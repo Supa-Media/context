@@ -36,7 +36,7 @@ import { SCREENS } from "./states";
 
 const missing = "That meeting is not on this device.";
 const inTab = "This meeting is being recorded in another tab";
-const PLACES = { from: FROM, ownId: "w", openId: "w" };
+const PLACES = { from: FROM, others: [] as { id: string; slug: string }[], ownId: "w", openId: "w" };
 const open = (on = device()) =>
   draw({ ...SCREENS[0]!, draw: () => h(MeetingPage, { meetingId: ID, onBack: () => {}, onNote: (...to: unknown[]) => void mockWent.push(to.slice(1).join(" ")) }) }, { name: "", device: on, says: [] }, "phone");
 /** What the recording tab has written down by the time it lets go. */
@@ -197,4 +197,39 @@ test("somebody with no account is told at once, and workspaces that never answer
   const silent = await open();
   await settle(10_000);
   expect(silent.words()).toContain(missing);
+});
+
+test("one this browser lets go while its page is open opens its note", async () => {
+  mockNotes = mine();
+  await open(device([record({ state: "complete", notePath: "0-inbox/sync.md" })]));
+  await settle();
+  const went = mockWent.length;
+  await act(async () => void meetings.set(device()));
+  await settle();
+  expect(mockWent.slice(went)).toEqual(["1-projects/renamed.md harbor"]);
+});
+
+test("one filed in a workspace that is neither theirs nor open is found there, and only then asked for", async () => {
+  const others = [{ id: "c", slug: "crew" }];
+  mockPlaces = { ...PLACES, others };
+  const lists = new Map<unknown, unknown>([[FROM, []], [others, null]]);
+  mockPast.mockImplementation((from) => lists.get(from));
+  const { words } = await open();
+  await settle();
+  expect(words()).not.toContain(missing);
+  lists.set(others, [listed("Theirs", 0, { path: "notes/sync.md", slug: "crew", meetingId: ID })]);
+  await settle(500);
+  close();
+  await open();
+  await settle();
+  expect(mockWent).toEqual(["notes/sync.md crew"]);
+  mockPast.mockClear();
+  close();
+  mockWent.length = 0;
+  lists.set(FROM, mine());
+  await open();
+  await settle();
+  expect(mockWent).toEqual(["1-projects/renamed.md harbor"]);
+  expect(mockPast.mock.calls.some(([from]) => from === others)).toBe(false);
+  mockPast.mockImplementation(() => mockNotes);
 });

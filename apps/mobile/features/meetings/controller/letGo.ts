@@ -9,10 +9,14 @@ import { currentTypingEpoch } from "../../offline/epoch";
 import { meetingKey } from "../keys";
 import { forgetMeeting, loadMeetings } from "../local";
 import { mayLetGo } from "../protocol";
+import type { MeetingRecord } from "../record";
 import { recordings } from "../recordings";
 import type { MeetingsControllerShape } from "./shape";
 
 const busy = new WeakSet<object>();
+
+const wordsOf = ({ session: { notes, transcript, flags } }: MeetingRecord) => JSON.stringify([notes, transcript, flags]);
+const sameWords = (one: MeetingRecord, other: MeetingRecord) => wordsOf(one) === wordsOf(other);
 
 const ASK_AGAIN_MS = 5 * 60_000;
 const asked = new WeakMap<object, number>();
@@ -22,19 +26,21 @@ export function roomWasRefused(owner: MeetingsControllerShape): void {
   const now = Date.now();
   if (now - (asked.get(owner) ?? -Infinity) < ASK_AGAIN_MS) return;
   asked.set(owner, now);
-  void letFinishedGo(owner);
+  void letFinishedGo(owner, true);
 }
 
-export async function letFinishedGo(owner: MeetingsControllerShape): Promise<void> {
+export async function letFinishedGo(owner: MeetingsControllerShape, refused = false): Promise<void> {
   const { config, held, epoch } = owner;
   const rules = config?.letsGo;
   const holds = config?.gateway.holds;
   if (!config || !rules || !holds || busy.has(owner)) return;
   const current = () => owner.held === held && owner.epoch === epoch && epoch === currentTypingEpoch() && !owner.offlineNow;
+  // A refused write is surer than any count of what is there: browsers don't agree on how much fits.
+  const full = refused || rules.full();
   const clock = () => config.now?.() ?? Date.now();
 
   /** Everything but the note, asked of what is stored now. Answers the stored record, or `null` to keep it. */
-  const ready = async (id: string): Promise<string | null> => {
+  const ready = async (id: string): Promise<{ raw: string; stored: MeetingRecord } | null> => {
     const store = owner.journalStores.get(id) ?? config.store;
     const key = meetingKey(config.workspaceId, id);
     // In this tab's memory it takes no room, and may be the only one.
@@ -47,9 +53,8 @@ export async function letFinishedGo(owner: MeetingsControllerShape): Promise<voi
     const stored = records.find(({ session }) => session.id === id);
     const mine = owner.find(id);
     if (raw === null || !stored || !mine || owner.discards.has(id) || owner.persistTimers.has(id)) return null;
-    const full = rules.full();
     const all = [...records, ...owner.snapshot.records];
-    return mayLetGo(stored, all, clock(), full) && mayLetGo(mine, all, clock(), full) ? raw : null;
+    return mayLetGo(stored, all, clock(), full) && mayLetGo(mine, all, clock(), full) ? { raw, stored } : null;
   };
 
   busy.add(owner);
@@ -57,15 +62,21 @@ export async function letFinishedGo(owner: MeetingsControllerShape): Promise<voi
     // A recorder that can't say what sound it keeps throws, and every meeting stays.
     await recordings.unsent.restore(await recordings.tabs.elsewhere());
     const due = owner.snapshot.records
-      .filter((record) => mayLetGo(record, owner.snapshot.records, clock(), rules.full()))
+      .filter((record) => mayLetGo(record, owner.snapshot.records, clock(), full))
       .sort((a, b) => Date.parse(a.session.endedAt!) - Date.parse(b.session.endedAt!));
     for (const record of due) {
       const { id, notePath } = record.session;
       if (!current()) return;
       try {
         const before = await ready(id);
-        if (before === null || !(await holds.call(config.gateway, record.destination, id, notePath!))) continue;
-        if ((await ready(id)) !== before || !current() || owner.find(id) !== record) continue;
+        if (before === null) continue;
+        // What is stored and what is held can differ: another tab may have heard a late clip. The note says both, or it stays.
+        const { stored } = before;
+        const told = [stored.session, ...(sameWords(stored, record) ? [] : [record.session])];
+        let all = true;
+        for (const session of told) all = all && (await holds.call(config.gateway, record.destination, session, notePath!));
+        if (!all) continue;
+        if ((await ready(id))?.raw !== before.raw || !current() || owner.find(id) !== record) continue;
         await forgetMeeting(owner.journalStores.get(id) ?? config.store, config.workspaceId, id);
       } catch {
         continue;

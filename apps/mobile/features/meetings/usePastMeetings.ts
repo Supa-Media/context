@@ -26,6 +26,7 @@ export interface PastWorkspace {
 }
 
 export const PAST_REFRESH_MS = 60_000;
+const RETRY_MS = 15_000;
 
 const directories = new WeakMap<object, Map<string, { at: number; meetings: PastMeeting[] }>>();
 
@@ -45,10 +46,13 @@ export function usePastMeetings(workspaces: readonly PastWorkspace[], within?: n
     return parts.every((part) => part !== undefined) ? parts.flatMap((part) => part ?? []) : null;
   };
   const [meetings, setMeetings] = useState<PastMeeting[] | null>(cached);
+  // Which list is being asked for again after a failure, so a new list starts clean.
+  const [retry, setRetry] = useState({ key: "", n: 0 });
 
   useEffect(() => {
     let alive = true;
-    setMeetings(cached());
+    let again: ReturnType<typeof setTimeout> | undefined;
+    if (retry.key !== key) setMeetings(cached());
     const now = Date.now();
     void Promise.all(
       workspaces.map(async (workspace) => {
@@ -73,18 +77,24 @@ export function usePastMeetings(workspaces: readonly PastWorkspace[], within?: n
           if (listed.complete) cache.set(workspace.id, { at: Date.now(), meetings: found });
           return found;
         } catch {
-          // Offline or refused: what was held, or nothing, never a guess.
-          return held?.meetings ?? [];
+          // Offline or refused: what was held, never a guess.
+          return held?.meetings ?? null;
         }
       }),
     ).then((parts) => {
-      if (alive) setMeetings(parts.flat());
+      if (!alive) return;
+      const found = parts.flatMap((part) => part ?? []);
+      const failed = parts.includes(null);
+      // "No meetings" is said only by a server that answered: a browser lets finished ones go, so the list is all there is.
+      setMeetings(failed && found.length === 0 ? null : found);
+      if (failed) again = setTimeout(() => setRetry(({ n }) => ({ key, n: n + 1 })), RETRY_MS);
     });
     return () => {
       alive = false;
+      clearTimeout(again);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [convex, grant, key, within]);
+  }, [convex, grant, key, within, retry]);
 
   return meetings;
 }

@@ -294,9 +294,9 @@ that future peoples storage doesnt fill up". Twenty finished meetings were a
 quarter of that browser's five megabytes, and nothing ever removed one.
 
 In a browser, a finished meeting's record is removed seven days after the
-meeting ended, or after one day when less than a megabyte is left, the oldest
-first. It happens when the app opens, and when the browser refuses to write a
-meeting down. A phone and the desktop app keep theirs.
+meeting ended, or after one day when the browser is nearly full or has just
+refused to write a meeting down, the oldest first. It happens when the app
+opens, and at that refusal. A phone and the desktop app keep theirs.
 
 Every one of these has to hold, and whatever can't be told keeps the meeting:
 
@@ -306,16 +306,23 @@ Every one of these has to hold, and whatever can't be told keeps the meeting:
 - No sound of it is kept, no other tab has it, and no later part of it is still
   being saved. A later part itself is never removed, because nothing checks its
   words against the note.
-- Just before, its note is read once at its path, opens, and carries this
-  meeting's id. A note that was moved, trashed or can't be reached keeps it.
+- Just before, its note is read, carries this meeting's id, and says every word
+  the browser has of it in the same order, its typed notes included
+  (`saysAll`). `noteChecked` alone isn't enough: it goes by the times, so a
+  clip heard late or by another tab can be in the record and not in the note.
+  A note that was trashed, is encrypted, can't be reached, or whose transcript
+  or typed notes were edited keeps it, and so does a meeting with a flag. A note
+  that was renamed or moved is still found. The read counts as nobody opening it.
 - After that answer all of it is asked again, and the stored record is byte for
   byte what it was.
 
 Only the record goes. The note is read and never written, and this is not a
 discard, which would move the note to the trash. Its link still works: the page
-looks the note up by its `meeting-id` (`host/useElsewhere.tsx`).
+looks the note up by its `meeting-id` (`host/useElsewhere.tsx`), in the person's
+own workspace and the open one, then in their others. A list the server didn't
+answer is never shown as "no meetings".
 
 The rule is `packages/meetings/saving/letGo.ts`, and the asking is
 `apps/mobile/features/meetings/controller/letGo.ts`. The tests are in
-`meetingsController/letGo.test.ts`: each condition alone keeps the meeting, and
-the app stopped at any step leaves one untouched note.
+`meetingsController/letGo.test.ts`: a case for each condition, and the
+app stopped at any step leaves one untouched note.

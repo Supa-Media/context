@@ -4,6 +4,10 @@ import { meetingKey } from "../../features/meetings/keys";
 import type { MeetingRecord } from "../../features/meetings/record";
 import { mayLetGo } from "../../features/meetings/protocol";
 import { recordings } from "../../features/meetings/recordings";
+import { createSession } from "@context/meetings/session";
+import { createNoteSplicer } from "../../features/meetings/noteSplice";
+import { saysAll } from "../../../../packages/meetings/saving/noteSplice";
+import { renderMeetingNote } from "@context/meetings/note";
 import { quiet, world, type World } from "./stopWorld";
 
 /**
@@ -11,8 +15,9 @@ import { quiet, world, type World } from "./stopWorld";
  *
  * Its own record goes once its note was read back. The note is never written, and any doubt keeps the record.
  *
- * Sabotage, each applied, run and reverted: every condition of `mayLetGo` taken out, the note not read, the sound, the
- * other tab and the stored record not asked, and asked only before the note was read, each fail their own.
+ * Sabotage, each applied, run and reverted: the age, the note, its check, the refusal, the hand over, the queue, the later
+ * part, the note's words, the sound, the other tab and the stored record not asked, and asked only before the note was
+ * read, each fail their own.
  */
 
 const DAY = 24 * 60 * 60_000;
@@ -37,6 +42,7 @@ async function finished(days = 8, title = "Planning"): Promise<string> {
   online(true);
   const id = await controller.start({ title });
   recorder.emit(fakeSegment(`${id}-mic-0-s000`, 0, "every word"));
+  recorder.emit(fakeSegment(`${id}-mic-0-s001`, 3_000, "the last of it"));
   here.pass(20_000);
   await quiet();
   await controller.end();
@@ -56,6 +62,10 @@ const edit = (id: string, more: object, session: object = {}) => {
   const record = stored(id)!;
   here.device.set(key(id), JSON.stringify({ ...record, ...more, session: { ...record.session, ...session } }));
 };
+const inNote = (change: (text: string) => string) => {
+  const [path, note] = [...here.notes][0]!;
+  here.notes.set(path, { ...note, text: change(note.text) });
+};
 const open = async () => {
   const app = here.launch();
   await app.configured;
@@ -71,7 +81,7 @@ test("a week after it ended it leaves the browser, and its note is as it was", a
   expect(stored(id)).toBeNull();
   expect(controller.find(id)).toBeUndefined();
   expect(notes()).toBe(before);
-  expect(steps).toEqual(["read note", "forget on device"]);
+  expect(steps).toEqual(["look at note", "forget on device"]);
   expect((await open()).controller.getSnapshot().records).toEqual([]);
 });
 
@@ -92,6 +102,7 @@ test("a note nobody has checked, and a meeting with nothing in it, are not let g
   const may = (each: MeetingRecord) => mayLetGo(each, [each], Date.parse(each.session.endedAt!) + 8 * DAY, false);
   expect(may(record)).toBe(true);
   expect(may({ ...record, noteChecked: undefined })).toBe(false);
+  expect(may({ ...record, discarding: true })).toBe(false);
   expect(may({ ...record, session: { ...record.session, state: "empty" } })).toBe(false);
   expect(may({ ...record, session: { ...record.session, notePath: null } })).toBe(false);
 });
@@ -124,12 +135,16 @@ describe("any one of these keeps it", () => {
     ["words not sent", (id) => edit(id, {}, { transcript: [...stored(id)!.session.transcript, words] })],
     ["notes typed after the note was written", (id) => edit(id, {}, { notes: "typed late" })],
     ["a later part of another", (id) => edit(id, { continues: { path: "meetings/a.md", meetingId: OTHER, offsetMs: 0, previousEndedAt: null, part: 2 } })],
+    ["a moment flagged", (id) => edit(id, {}, { flags: [{ id: "f", at: 1, label: "here" }] })],
     ["no time it ended", (id) => edit(id, {}, { endedAt: null })],
     ["the note in the trash", () => here.notes.clear()],
     ["another meeting's note there", (id) => {
       const [path, note] = [...here.notes][0]!;
       here.notes.set(path, { ...note, text: note.text.replaceAll(id, OTHER) });
     }],
+    ["the last words not in the note, though it was checked", () => inNote((text) => text.replace(" the last of it", ""))],
+    ["the first words not in the note, though it was checked", () => inNote((text) => text.replace("every word ", ""))],
+    ["the last words only in a part added after", () => inNote((text) => `${text.replace(" the last of it", "")}\n_Resumed 10:00_\n\n**[10:00] Speaker** — the last of it\n`)],
     ["a record nobody can read beside it", () => void here.device.set(key(OTHER), "{")],
     ["a later part still being saved", (id) => {
       const part = stored(id)!;
@@ -166,6 +181,18 @@ describe("what changed while the note was being read keeps it", () => {
     const id = await finished();
     await during(id, () => edit(id, {}, { title: "Renamed in another tab" }));
     expect(stored(id)!.session.title).toBe("Renamed in another tab");
+  });
+  test("words another tab added before the note was asked", async () => {
+    const id = await finished();
+    const late = { ...stored(id)!.session.transcript[0]!, id: `${id}-mic-9-s000`, startMs: 9_000, endMs: 9_500, text: "heard late" };
+    let once = false;
+    jest.spyOn(recordings.tabs, "elsewhere").mockImplementation(async () => {
+      if (!once) edit(id, {}, { transcript: [...stored(id)!.session.transcript, late] });
+      once = true;
+      return new Set();
+    });
+    await open();
+    expect(stored(id)!.session.transcript).toContainEqual(late);
   });
   test("another tab took it up", async () => {
     const id = await finished();
@@ -238,4 +265,67 @@ test("a browser that refuses to write a meeting down asks finished ones to make 
   controller.setNotes(next, "typed");
   await quiet();
   expect(stored(next)).toMatchObject({ session: { notes: "typed" } });
+});
+
+test("a write the browser refuses is enough, whatever the count of what is there says", async () => {
+  const id = await finished(2);
+  const { controller } = await open();
+  const set = here.device.set.bind(here.device);
+  jest.spyOn(here.device, "set").mockImplementation((each, value) => {
+    if (here.device.has(key(id)) && each !== key(id)) throw new Error("QuotaExceededError");
+    return set(each, value);
+  });
+  await controller.start({ title: "No room" });
+  await quiet();
+  expect(full).toBe(false);
+  expect(stored(id)).toBeNull();
+});
+
+test("the first part goes once a later one has landed, and the later one stays", async () => {
+  const id = await finished();
+  const part = stored(id)!;
+  here.device.set(key(OTHER), JSON.stringify({
+    ...part, noteChecked: undefined,
+    continues: { path: part.session.notePath, meetingId: id, offsetMs: 20_000, previousEndedAt: part.session.endedAt, part: 2 },
+    session: { ...part.session, id: OTHER, transcript: [] },
+  }));
+  await open();
+  expect([stored(id), stored(OTHER) === null]).toEqual([null, false]);
+});
+
+test("another workspace's meetings are not touched", async () => {
+  const id = await finished();
+  const theirs = meetingKey("ws-2", OTHER);
+  const raw = JSON.stringify({ ...stored(id)!, session: { ...stored(id)!.session, id: OTHER } });
+  here.device.set(theirs, raw);
+  await open();
+  expect(here.device.get(theirs)).toBe(raw);
+});
+
+describe("what a note says of a meeting", () => {
+  const at = Date.parse("2026-12-31T15:00:00Z");
+  const row = (n: number, startMs: number, text: string, more = {}) => ({ ...fakeSegment(`${OTHER}-mic-${n}-s000`, startMs, text), ...more });
+  const session = (transcript: ReturnType<typeof row>[]) => ({
+    ...createSession({ id: OTHER, startedAt: new Date(at).toISOString(), title: "Planning" }),
+    state: "complete" as const, endedAt: new Date(at + 120_000).toISOString(), notes: "- typed\n\n## A heading", transcript,
+  });
+  const whole = session([
+    row(0, 0, "Yes."), row(1, 4_000, "Yes, exactly — **that**."), row(2, 9_000, "On the other side", { channel: "system" }),
+    row(3, 60_000, "  after a  long silence "), row(4, 64_000, "No.", { speaker: "Sam" }), row(5, 68_000, "Yes.", { speaker: "Sam" }),
+  ]);
+  test("all of it, by several people and sides, in turns", () => {
+    expect(saysAll(renderMeetingNote(whole), whole)).toBe(true);
+    expect(saysAll(renderMeetingNote({ ...whole, transcript: [...whole.transcript].reverse() }), whole)).toBe(true);
+  });
+  test("not when what was typed isn't there", () => {
+    expect(saysAll(renderMeetingNote({ ...whole, notes: "- other" }), whole)).toBe(false);
+  });
+  test("an encrypted note, or a gateway that can't look, says nothing", async () => {
+    const note = (encrypted: boolean) => async () => ({ path: "a.md", text: renderMeetingNote(whole), etag: "1", encrypted });
+    const holds = (peekNote?: ReturnType<typeof note>) => createNoteSplicer({ ...({} as Parameters<typeof createNoteSplicer>[0]), peekNote, workspaceFor: () => "ws-1" }).holds(null, whole, "a.md");
+    expect([await holds(note(false)), await holds(note(true)), await holds()]).toEqual([true, false, false]);
+  });
+  test.each(whole.transcript.map((_row, index) => index))("without line %i it doesn't", (index) => {
+    expect(saysAll(renderMeetingNote({ ...whole, transcript: whole.transcript.filter((_each, at) => at !== index) }), whole)).toBe(false);
+  });
 });
