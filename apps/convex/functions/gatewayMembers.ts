@@ -116,12 +116,12 @@ const listedGroup = v.object({
   name: v.string(),
   label: v.string(),
   members: v.array(v.object({ handle: v.optional(v.string()), name: v.optional(v.string()), live: v.boolean() })),
-  shared: v.number(),
+  groupId: v.id("workspaceGroups"),
 });
 
 /**
  * Who is in the workspace and who is invited, for its owner; with `what: "groups"`, its people groups instead, who
- * each names and how many folders and notes are shared with each (no email addresses).
+ * each names (no email addresses).
  */
 export const list = internalQuery({
   args: { actorUserId: v.id("users"), workspaceId: v.id("workspaces"), what: v.optional(v.literal("groups")) },
@@ -173,7 +173,7 @@ export const change = internalMutation({
     who: v.optional(v.string()),
     role: v.optional(v.string()),
     group: v.optional(v.string()),
-    shared: v.optional(v.number()),
+    groupId: v.optional(v.id("workspaceGroups")),
   }),
   handler: async (ctx, args) => {
     const { actorUserId, actorClientId, workspaceId, op } = args;

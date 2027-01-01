@@ -10,8 +10,8 @@
  * - **Refresh.** The object rotates (its own reuse detection, client check and reach check), then the copy follows. A
  *   copy that fails to follow is logged and does not fail the refresh: the old refresh token is already spent, and
  *   refusing now would only end the person's session. The parity check names the drift.
- * - **Revoke.** The object first, then the copy, retried once: an old access token (`cat_…`) still resolves through
- *   the control plane until it expires, so its copy must say revoked too.
+ * - **Revoke.** The object first, then the copy, retried once, so the list of connections and the routes that still
+ *   read the copy say revoked too.
  *
  * An old refresh token (`crt_…`) is found through its index object (`workspaceStore/tokenIndex.js`); one whose person
  * is not switched, or whose index cannot be read, goes the old way, to the control plane.

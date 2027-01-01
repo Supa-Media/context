@@ -28,7 +28,7 @@ import type { Doc, Id } from "../../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../../_generated/server";
 import { TOKEN_HASH_PATTERN } from "../crypto";
 import { phoneSignInPaused } from "../emailProof";
-import { noteSharedOutside } from "./seatNoteShares";
+import { linkedOutside } from "./seatNoteShares";
 import { getMembership } from "../workspaceAuth";
 import { boundKey, type KeptBound, keptBound } from "../accessHandOff/boundMint";
 import { recordAudit } from "../audit";
@@ -144,12 +144,8 @@ export async function mintSeatRunToken(
   const workspace = await ctx.db.get(run.workspaceId);
   if (workspace === null || workspace.kind !== "shared") return null;
   if ((await getMembership(ctx, run.workspaceId, run.userId)) === null) return null;
-  // No seat run starts when the asking note is shared outside the workspace.
-  try {
-    if (await noteSharedOutside(ctx, run.workspaceId, run.path)) return null;
-  } catch {
-    return null;
-  }
+  // Nor when a link has opened the asking note since. Who its rows name is asked again before the run starts (`http/mailRunDoor.js`).
+  if (await linkedOutside(ctx, run.workspaceId, run.path, run.seat.ids ?? [])) return null;
   const asks = await liveSeatAsks(ctx, run.workspaceId, run.seat.asks);
   if (asks.length === 0) return null;
   const key = await boundKey(ctx, run.userId, secret);

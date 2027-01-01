@@ -29,6 +29,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import type { Id } from "../../_generated/dataModel";
 import { addMember, createUser, createWorkspace, gatewayPost } from "../fixtures.helpers";
 import { fixture } from "../files/fixtures.helpers";
+import { rowsSay } from "../standIn/door.helpers";
 import { bodyOf, registerClient, seedConnectedClient, token } from "./fixtures.helpers";
 
 vi.setConfig({ testTimeout: 30_000 });
@@ -36,6 +37,7 @@ vi.setConfig({ testTimeout: 30_000 });
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
+  rowsSay.groups = [];
 });
 
 const CLIENT = "mcp_client_groups";
@@ -146,25 +148,19 @@ describe("/gateway/workspaces/members group ops", () => {
     expect(state.changes.every((c) => c[2] === CLIENT)).toBe(true);
   });
 
-  test("an add answers how many folders and notes the group opens, counted once each, and the list says the same", async () => {
+  test("an add answers how many folders and notes the group opens, as its object counts them, and the list says the same", async () => {
     // Billy's privacy condition (2026-12-06): an add widens access at once, so the owner is told how much.
     const w = await world();
     await as(w, OWNER, { op: "make_group", group: "leads" });
-    await w.t.run(async (ctx) => {
-      const group = (await ctx.db.query("workspaceGroups").withIndex("by_workspace", (q) => q.eq("workspaceId", w.crew)).unique())!;
-      for (const path of ["plans", "plans/q1.md"]) {
-        const nodeId = await ctx.db.insert("nodes", { workspaceId: w.crew, path, name: path.split("/").at(-1)!, kind: path.endsWith(".md") ? "file" : "folder", observedAt: 1 });
-        // A view and an edit grant on the same note count it once.
-        for (const role of path.endsWith(".md") ? (["view", "edit"] as const) : (["view"] as const)) {
-          await ctx.db.insert("nodeAccess", { workspaceId: w.crew, nodeId, granteeKind: "group", granteeGroupId: group._id, role, grantedBy: w.owner, at: 1, source: "owner" });
-        }
-      }
-      // Shared with someone else, not the group: not counted.
-      const other = await ctx.db.insert("nodes", { workspaceId: w.crew, path: "mine.md", name: "mine.md", kind: "file", observedAt: 1 });
-      await ctx.db.insert("nodeAccess", { workspaceId: w.crew, nodeId: other, granteeKind: "user", granteeUserId: w.reader, role: "view", grantedBy: w.owner, at: 1, source: "owner" });
-    });
+    const group = await w.t.run(async (ctx) => (await ctx.db.query("workspaceGroups").withIndex("by_workspace", (q) => q.eq("workspaceId", w.crew)).unique())!._id);
+    // The workspace's object counts them (`apps/mcp/test/grantFacts.test.mjs`).
+    rowsSay.groups = [{ id: group, rows: 2 }, { id: "another", rows: 5 }];
     expect((await as(w, OWNER, { op: "group_add", group: "leads", who: "@elsewhere" })).members).toMatchObject({ ok: true, done: "added", shared: 2 });
     expect((await as(w, OWNER, { op: "groups" })).members.groups).toEqual([expect.objectContaining({ name: "crew-leads", shared: 2 })]);
+    // Nothing that can say how many: no number, rather than a wrong one.
+    vi.stubEnv("NO_OBJECTS", "1");
+    const unsaid = (await as(w, OWNER, { op: "groups" })).members.groups;
+    expect([unsaid[0].name, "shared" in unsaid[0], "groupId" in unsaid[0]]).toEqual(["crew-leads", false, false]);
   });
 
   test("deleting a group releases its name, audited", async () => {

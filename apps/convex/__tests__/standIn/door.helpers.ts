@@ -20,11 +20,19 @@ const keepsAll = {
   },
 };
 
+const ASKS = new Set(["groups", "seatNoteShares"]);
+type RowsSay = { groups: { id: string; rows: number }[]; emails: string[]; outside: boolean; ids: string[] };
+const held = globalThis as { __rowsSay?: RowsSay };
+/** What an object's rows are said to name, where none stands: a test sets it, and puts it back. One for every copy of this module a worker loads. */
+export const rowsSay: RowsSay = (held.__rowsSay ??= { groups: [], emails: [], outside: false, ids: [] });
+const saysWho = { grantFacts: { named: async () => rowsSay, outside: async () => rowsSay } };
+
 export const gatewayReachable = real.gatewayReachable;
 /** Whether the stand-in answers: no gateway, and no test saying there is nothing. */
 export const objectsStandIn = (env?: Record<string, string | undefined>): boolean => !gatewayReachable(env) && process.env.NO_OBJECTS !== "1";
 
 export const consoleWorkspaceClient: typeof Real.consoleWorkspaceClient = (ctx, workspaceId, options = {}) => {
   if (MINTS.has(options.caller ?? "") && objectsStandIn(options.env)) return keepsAll as unknown as Real.WorkspaceObjectClient;
+  if (ASKS.has(options.caller ?? "") && objectsStandIn(options.env)) return saysWho as unknown as Real.WorkspaceObjectClient;
   return real.consoleWorkspaceClient(ctx, workspaceId, options);
 };

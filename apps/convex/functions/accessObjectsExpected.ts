@@ -6,7 +6,7 @@
 
 import { v } from "convex/values";
 import { internalQuery } from "../_generated/server";
-import { workspacesNaming } from "./lib/accessObjects/grantFacts";
+import { workspacesOf } from "./lib/accessObjects/grantFacts";
 import { connectionsOf, invitesOf, membersPage, reachOf, sharedToMeOf } from "./lib/accessObjects/expected";
 
 const rows = { rows: v.array(v.any()), skipped: v.number() };
@@ -27,7 +27,7 @@ export const invites = internalQuery({
   handler: async (ctx, { workspaceId, now }) => await invitesOf(ctx, workspaceId, now),
 });
 
-/** A person's reach, "shared with me" and connections, and the workspaces whose rows name an address they hold. */
+/** A person's reach, "shared with me" and connections, and the workspaces they are in. */
 export const person = internalQuery({
   args: { userId: v.id("users"), now: v.number() },
   returns: v.object({ reach: rowsValidator, sharedToMe: inboxValidator, connections: rowsValidator, naming: v.array(v.id("workspaces")) }),
@@ -35,6 +35,6 @@ export const person = internalQuery({
     reach: await reachOf(ctx, userId, now),
     sharedToMe: await sharedToMeOf(ctx, userId, now),
     connections: await connectionsOf(ctx, userId, now),
-    naming: await workspacesNaming(ctx, userId),
+    naming: await workspacesOf(ctx, userId),
   }),
 });

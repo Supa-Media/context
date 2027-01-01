@@ -31,7 +31,7 @@ export interface Expected {
   /** Convex rows the contract cannot hold (a member with no personal workspace yet, a share whose note is gone). */
   skipped: number;
   sharedSkipped?: number;
-  /** A person's: the workspaces whose rows name an address they hold (`lib/accessObjects/grantFacts.ts`). */
+  /** A person's: the workspaces they are in, whose rows may name an address of theirs (`lib/accessObjects/grantFacts.ts`). */
   naming?: Id<"workspaces">[];
 }
 

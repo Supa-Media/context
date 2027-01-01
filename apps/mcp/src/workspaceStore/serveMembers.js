@@ -13,6 +13,7 @@
  */
 
 import { GRANT_FACTS_PUT } from "./grantFacts.js";
+import { ACCESS_NAMED, ACCESS_OUTSIDE, namedHere, outsideHere } from "./namedHere.js";
 import { peopleAnswer } from "./bindingRows.js";
 import { waitForMarks } from "./marks.js";
 import { serveBotLogins } from "./botLogins.js";
@@ -121,6 +122,10 @@ export async function serveMembersCall(store, op, fields) {
   switch (op) {
     case GRANT_FACTS_PUT:
       return store.grantFacts ? Response.json(transact(() => store.grantFacts.put(fields.rows, fields.at))) : null;
+    case ACCESS_NAMED:
+      return Response.json(namedHere(store.sql));
+    case ACCESS_OUTSIDE:
+      return Response.json(outsideHere(store, fields.path));
     case ACCESS_OPS.MEMBERS_PUT: {
       const kept = transact(() => {
         keepIdentity(store, fields.workspace);

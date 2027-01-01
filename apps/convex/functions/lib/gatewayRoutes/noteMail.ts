@@ -26,6 +26,7 @@ import type { ActionCtx } from "../../../_generated/server";
 import { boundToken } from "../accessHandOff/boundMint";
 import { objectSecret } from "../accessHandOff/objectMint";
 import { textsAhead, textsNotKept } from "../accessHandOff/textsMint";
+import { insideByRows } from "../controlPlane/seatNoteShares";
 import { hashToken } from "../crypto";
 import { json, randomOpaqueToken, stringArrayField, stringField } from "../gatewayAuth";
 import { OWN_SESSION } from "../../texMail";
@@ -158,7 +159,8 @@ export async function gatewayMailTexHandler(ctx: ActionCtx, body: Record<string,
   // Whether a seat run's note is open only inside the workspace, asked before its answer is written.
   if (body.seatShareCheck === true) {
     if (workspaceId === null || path === null) return json({ workspaceOnly: false });
-    const workspaceOnly = await ctx.runMutation(internal.functions.noteMail.askChatMail, { workspaceId, path, seatShareCheck: true });
+    const ids = await insideByRows(ctx, workspaceId, path);
+    const workspaceOnly = ids !== null && (await ctx.runMutation(internal.functions.noteMail.askChatMail, { workspaceId, path, seatShareCheck: ids }));
     return json({ workspaceOnly: workspaceOnly === true });
   }
   // An ask to an executive assistant position Tex holds (SUPA-254): `{ workspaceId, path, seatOwner, since, asks }`, from
@@ -169,11 +171,13 @@ export async function gatewayMailTexHandler(ctx: ActionCtx, body: Record<string,
     const since = typeof body.since === "number" ? body.since : null;
     const asks = seatAsksField(body.asks);
     if (workspaceId === null || path === null || seatOwner === null || since === null || asks === null) return json({ owner: null });
+    const ids = await insideByRows(ctx, workspaceId, path);
+    if (ids === null) return json({ owner: null });
     const seated = await ctx.runMutation(internal.functions.noteMail.askTexMail, {
       workspaceId,
       path,
       mailboxId: `mb_${randomOpaqueToken(8)}`,
-      seat: { owner: seatOwner, since, asks },
+      seat: { owner: seatOwner, since, ids, asks },
     });
     return json(seated === null || !("mailboxId" in seated) || seated.mailboxId === undefined ? { owner: null } : { owner: seated.owner, mailboxId: seated.mailboxId });
   }

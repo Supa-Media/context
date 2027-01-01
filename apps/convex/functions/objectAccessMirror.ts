@@ -10,6 +10,8 @@ import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import { recordAudit } from "./lib/audit";
 import { hashToken } from "./lib/crypto";
+import { flushAccessWrites } from "./lib/accessHandOff/flush";
+import type { AccessWrite } from "./lib/accessHandOff/record";
 import { personalNameFor } from "./lib/filesFns/access";
 import { recordRouteChangeAtHandler } from "./lib/websites/routeChangeAt";
 import { internalMutation } from "./lib/rowWatch/mutations";
@@ -51,6 +53,9 @@ export const access = internalMutation({
   handler: async (ctx, { workspaceId, path, change, nodeId, added = [], removed = [] }) => {
     const actorUserId = ctx.db.normalizeId("users", change.actorUserId) ?? undefined;
     const { action = "visibility.note", to, visibility } = change;
+    // Who a group or an address now on the list is, sent to the object, which knows neither.
+    const unknown = added.filter(({ kind }) => kind === "group" || kind === "email");
+    await flushAccessWrites(ctx, unknown.map(({ kind, id }): AccessWrite => ({ table: "nodeAccess", id: "", op: "insert", doc: { workspaceId, granteeKind: kind, granteeId: id } })), { writeBehind: false });
     // A narrowing the published site reaches withholds its menu until its index is rebuilt.
     await recordRouteChangeAtHandler(ctx, { workspaceId, paths: [path], unsafe: true });
     await ctx.scheduler.runAfter(0, internal.functions.files.runFileOperation, {

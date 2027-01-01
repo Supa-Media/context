@@ -22,8 +22,8 @@ import type { MutationCtx } from "../../../_generated/server";
 import { personalWorkspaceOf } from "../faces/people";
 import { resolveAddressedUser } from "../identities";
 import { accessHomeOf, type AccessScope } from "../accessObjects/home";
-import { workspacesNamingAddress } from "../accessObjects/grantFacts";
-import { confirmedEmailsOf } from "../signInEmails";
+import { workspacesOf } from "../accessObjects/grantFacts";
+import { accountsForEmail, confirmedEmailsOf } from "../signInEmails";
 import { AUTHORITY_TABLES, targetsOf, type AccessWrite, type ObjectTable } from "./record";
 
 export const WORKSPACE_SWITCHED = "workspace_switched";
@@ -62,7 +62,8 @@ export async function objectsChanged(
       if (target.kind === "workspace") add(target.workspaceId, target.table);
       else if (target.kind === "person") add(await personObject(ctx, target.userId, persons), target.table);
       else if (target.kind === "address") {
-        for (const workspaceId of await workspacesNamingAddress(ctx, target.email)) add(workspaceId, "grantFacts");
+        const holders = new Set([target.holder, ...(await accountsForEmail(ctx, target.email, { verifiedOnly: false }))]);
+        for (const userId of holders) for (const workspaceId of await workspacesOf(ctx, userId)) add(workspaceId, "grantFacts");
       } else if (target.recipientKind === "name" || target.recipientKind === "email") {
         const userId = await resolveAddressedUser(ctx, { kind: target.recipientKind, value: target.recipient });
         if (userId !== null) add(await personObject(ctx, userId, persons), target.table);

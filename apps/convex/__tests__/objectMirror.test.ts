@@ -157,6 +157,7 @@ describe("a change of access", () => {
   test("a list is told by who came and went, an address only as its digest, with no activity line", async () => {
     const w = await world();
     const list = (record: object) => ({ seq: 1, op: "access", objectAt: 5, record: { path: "a.md", rowId: "row-1", audit: { actorUserId: w.owner, action: "access.list" }, added: [], removed: [], ...record } });
+    await w.t.run(async (ctx) => await ctx.db.patch((await ctx.db.query("workspaceObjectHomes").first())!._id, { access: "object" }));
     await post(w, [
       list({ added: [{ kind: "email", id: "Ada@example.com", role: "edit", grantedBy: w.owner, grantedAt: 4 }], removed: [{ kind: "group", id: "g1", role: "view" }] }),
       list({ baseChanged: true }),
@@ -166,7 +167,10 @@ describe("a change of access", () => {
       { workspaceId: w.ws, actorUserId: w.owner, action: "access.list", paths: [], details: { nodeId: "row-1", addedCount: 1, removedCount: 1, added: `email:${digest}:edit`, removed: "group:g1:view" } },
     ]);
     expect(JSON.stringify(await audits(w))).not.toContain("example.com");
-    expect((await jobs(w)).map((job) => (job.args as { operation: { kind: string } }).operation.kind)).toEqual(["indexNotes", "indexNotes"]);
+    const queued = await jobs(w);
+    expect(queued.flatMap((job) => (job.args as { operation?: { kind: string } }).operation?.kind ?? [])).toEqual(["indexNotes", "indexNotes"]);
+    // Who the address is goes back to the object, which can't say; the list that only changed its base asks nothing.
+    expect(await w.t.run(async (ctx) => (await ctx.db.query("accessObjectOutbox").collect()).map(({ workspaceId, tables }) => [workspaceId, tables]))).toEqual([[w.ws, ["grantFacts"]]]);
   });
 
   test("a removed account's grants are told with how many went; ids that name nobody are not", async () => {
