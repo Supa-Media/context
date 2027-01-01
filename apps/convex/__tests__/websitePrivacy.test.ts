@@ -16,6 +16,7 @@ import { api, internal } from "../_generated/api";
 import { asUser, copyTree, drainScheduled } from "./fixtures.helpers";
 import { fixture, publish, publishWebsiteFolder, writeNote, type Fixture } from "./website.helpers";
 import { setNamed, setTier } from "./rowAccess.helpers";
+import { ask, addGroupMember, createGroup } from "./standIn/uncalled.helpers";
 
 // Each test keys a workspace and runs its tree to the end, which takes longer than the default five seconds.
 vi.setConfig({ testTimeout: 30_000 });
@@ -127,11 +128,11 @@ describe("a note held back is never served", () => {
       f.backend.seed("website/index.md", HOME);
       await copyTree(f.t, f.workspaceId);
       await writeNote(f, "website/leads.md", `---\ntitle: Leads\naudience: members\n---\n\n${SECRET}\n`);
-      const group = await asUser(f.t, f.owner).mutation(api.functions.groups.createGroup, {
+      const group = await ask(asUser(f.t, f.owner), createGroup, {
         workspaceId: f.workspaceId,
         label: "leads",
       });
-      await asUser(f.t, f.owner).mutation(api.functions.groups.addGroupMember, {
+      await ask(asUser(f.t, f.owner), addGroupMember, {
         workspaceId: f.workspaceId,
         groupId: group.groupId,
         userId: f.member,

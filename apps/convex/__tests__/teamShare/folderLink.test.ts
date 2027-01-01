@@ -21,6 +21,7 @@ import {
   scenario,
   teamLink,
 } from "./fixtures.helpers";
+import { ask, resolveShare } from "../standIn/uncalled.helpers";
 
 describe("a folder gets a link too", () => {
   const FOLDER = "1-projects/transition";
@@ -488,10 +489,10 @@ describe("a folder gets a link too", () => {
     const { token } = await teamLink(t, ownerId, workspaceId, FOLDER);
 
     expect(
-      await asUser(t, memberId).query(api.functions.shares.resolveShare, { token }),
+      await ask(asUser(t, memberId), resolveShare, { token }),
     ).not.toBeNull();
     expect(
-      await asUser(t, strangerId).query(api.functions.shares.resolveShare, { token }),
+      await ask(asUser(t, strangerId), resolveShare, { token }),
     ).toBeNull();
   });
 

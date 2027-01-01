@@ -29,22 +29,6 @@ import { handleForUser } from "./lib/identities";
 import { resolveReportTarget } from "./lib/reports/target";
 import { sharerName } from "./lib/shares/inboxTitle";
 
-export const blockPerson = mutation({
-  args: {
-    via: v.union(v.literal("share"), v.literal("invitation")),
-    /** The share's or the invitation's token, as the caller's own list gave it. */
-    token: v.string(),
-  },
-  returns: v.null(),
-  handler: async (ctx, args) => {
-    const userId = (await requireAuthId(ctx)) as Id<"users">;
-    const reached = await resolveReportTarget(ctx, userId, { kind: args.via, token: args.token });
-    if (reached.personId === null) return null;
-    await insertBlock(ctx, userId, reached.personId);
-    return null;
-  },
-});
-
 export const unblockPerson = mutation({
   args: {
     /** As `listBlockedPeople` gave it. A string, so a malformed id is one more no-op. */

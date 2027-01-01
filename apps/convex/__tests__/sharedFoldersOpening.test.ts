@@ -11,6 +11,7 @@ import { bodyOf, CLIENT_A, registerClient, seedConnectedClient, token } from "./
 import { gatewayPost } from "./fixtures.helpers";
 import { type Person, sharedFolders } from "./sharedFolders.helpers";
 import { setList } from "./rowAccess.helpers";
+import { ask, createGroup } from "./standIn/uncalled.helpers";
 
 vi.setConfig({ testTimeout: 90_000 });
 afterEach(() => {
@@ -118,7 +119,7 @@ test("a folder and several items: whether each of them would open all of it, or 
 test("three names, then how many more, and a group by its name", async () => {
   const f = await sharedFolders();
   await f.share("client", "private", ["ann", "ben", "cal", "guest"]);
-  const made = await f.as("owner").mutation(api.functions.groups.createGroup, { workspaceId: f.workspaceId, label: "Band" });
+  const made = await ask(f.as("owner"), createGroup, { workspaceId: f.workspaceId, label: "Band" });
   const groupId = (made as { groupId: string }).groupId;
   await f.t.run(async (ctx) => {
     for (const who of ["ann", "ben"] as const) await ctx.db.insert("workspaceGroupMembers", { workspaceId: f.workspaceId, groupId: groupId as Id<"workspaceGroups">, userId: f.people[who], addedBy: f.people.owner, addedAt: 0 });

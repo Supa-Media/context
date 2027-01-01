@@ -34,6 +34,7 @@ import {
   type TestConvex,
 } from "./fixtures.helpers";
 import { createGrant, grantOfRefresh } from "./tokenSession.helpers";
+import { ask, getWorkspace } from "./standIn/uncalled.helpers";
 
 /**
  * A syntactically valid workspace id that refers to nothing.
@@ -114,12 +115,12 @@ describe("a non-member cannot read another workspace", () => {
     const dangling = await danglingWorkspaceId(t);
 
     const foreign = await captureError(() =>
-      asUser(t, mallory).query(api.functions.workspaces.getWorkspace, {
+      ask(asUser(t, mallory), getWorkspace, {
         workspaceId: aliceWs,
       }),
     );
     const nonexistent = await captureError(() =>
-      asUser(t, mallory).query(api.functions.workspaces.getWorkspace, {
+      ask(asUser(t, mallory), getWorkspace, {
         workspaceId: dangling,
       }),
     );
@@ -132,7 +133,7 @@ describe("a non-member cannot read another workspace", () => {
   test("the refusal leaks neither the slug nor the display name", async () => {
     const { t, mallory, aliceWs } = await twoTenants();
     const error = await captureError(() =>
-      asUser(t, mallory).query(api.functions.workspaces.getWorkspace, {
+      ask(asUser(t, mallory), getWorkspace, {
         workspaceId: aliceWs,
       }),
     );
@@ -197,7 +198,7 @@ describe("a non-member cannot read another workspace", () => {
     expect(
       errorCode(
         await captureError(() =>
-          t.query(api.functions.workspaces.getWorkspace, { workspaceId: aliceWs }),
+          ask(t, getWorkspace, { workspaceId: aliceWs }),
         ),
       ),
     ).toBe("NOT_AUTHENTICATED");
@@ -380,7 +381,7 @@ describe("membership is the boundary, and it is checked every time", () => {
     expect(
       errorCode(
         await captureError(() =>
-          asUser(t, mallory).query(api.functions.workspaces.getWorkspace, {
+          ask(asUser(t, mallory), getWorkspace, {
             workspaceId: aliceWs,
           }),
         ),
@@ -390,8 +391,7 @@ describe("membership is the boundary, and it is checked every time", () => {
     await addMember(t, aliceWs, mallory, "member", alice);
 
     // After: readable.
-    const workspace = await asUser(t, mallory).query(
-      api.functions.workspaces.getWorkspace,
+    const workspace = await ask(asUser(t, mallory), getWorkspace,
       { workspaceId: aliceWs },
     );
     expect(workspace.slug).toBe("alice-context");
@@ -410,7 +410,7 @@ describe("membership is the boundary, and it is checked every time", () => {
     expect(
       errorCode(
         await captureError(() =>
-          asUser(t, mallory).query(api.functions.workspaces.getWorkspace, {
+          ask(asUser(t, mallory), getWorkspace, {
             workspaceId: aliceWs,
           }),
         ),

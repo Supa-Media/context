@@ -27,6 +27,7 @@ import { runTakeAway, type OpenObject } from "../functions/accessTakeAway";
 import { flushAccessWrites, WORKSPACE_SWITCHED } from "../functions/lib/accessHandOff/flush";
 import { watchDb } from "../functions/lib/rowWatch/watch";
 import { addMember, asUser, createUser, createWorkspace, errorCode, setupTest, type TestConvex } from "./fixtures.helpers";
+import { ask, addGroupMember, createGroup } from "./standIn/uncalled.helpers";
 
 type Mode = "working" | "refuse";
 type Call = { workspaceId: string; op: string; keys: string[] };
@@ -89,9 +90,9 @@ async function setHomes(t: TestConvex, workspaceId: Id<"workspaces">, homes: { a
 }
 
 const makeGroup = async (w: World, label: string) =>
-  await asUser(w.t, w.owner).mutation(api.functions.groups.createGroup, { workspaceId: w.shared, label });
+  await ask(asUser(w.t, w.owner), createGroup, { workspaceId: w.shared, label });
 const joinGroup = async (w: World, groupId: Id<"workspaceGroups">, userId: Id<"users">) =>
-  await asUser(w.t, w.owner).mutation(api.functions.groups.addGroupMember, { workspaceId: w.shared, groupId, userId });
+  await ask(asUser(w.t, w.owner), addGroupMember, { workspaceId: w.shared, groupId, userId });
 const leaveGroup = async (w: World, groupId: Id<"workspaceGroups">, userId: Id<"users">) =>
   await asUser(w.t, w.owner).mutation(api.functions.groups.removeGroupMember, { workspaceId: w.shared, groupId, userId });
 

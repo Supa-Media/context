@@ -25,6 +25,7 @@ import {
   removeMembership,
   bodyOf,
 } from "./fixtures.helpers";
+import { ask, addGroupMember, createGroup } from "../standIn/uncalled.helpers";
 
 /* -------------------------------------------------------------------------- */
 /* 1. The gateway secret                                                      */
@@ -344,11 +345,11 @@ describe("what a token resolves to", () => {
     const workspaceId = await createWorkspace(t, owner, "group-home", { kind: "shared" });
     await addMember(t, workspaceId, member, "member", owner);
     await createWorkspace(t, member, "group-member-own");
-    const group = await asUser(t, owner).mutation(api.functions.groups.createGroup, {
+    const group = await ask(asUser(t, owner), createGroup, {
       workspaceId,
       label: "readers",
     });
-    await asUser(t, owner).mutation(api.functions.groups.addGroupMember, {
+    await ask(asUser(t, owner), addGroupMember, {
       workspaceId,
       groupId: group.groupId,
       userId: member,
@@ -411,7 +412,7 @@ describe("what a token resolves to", () => {
       await sessionSaid(t, { accessToken: narrowToken }),
     );
     expect((narrowSession.session as any).workspaces[0].grantedNames).toEqual(["group-member-own"]);
-    await asUser(t, owner).mutation(api.functions.groups.addGroupMember, { workspaceId, groupId: group.groupId, userId: member });
+    await ask(asUser(t, owner), addGroupMember, { workspaceId, groupId: group.groupId, userId: member });
     const rejoined = await bodyOf(await sessionSaid(t, { accessToken: narrowToken }));
     expect((rejoined.session as any).workspaces[0].grantedNames).toEqual(["group-home-readers", "group-member-own"]);
     // Context's own background clients (`context_*`) hold none: textGroupHome.test.ts.

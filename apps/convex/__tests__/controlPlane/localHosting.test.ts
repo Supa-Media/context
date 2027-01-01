@@ -4,6 +4,7 @@ import { api, internal } from "../../_generated/api";
 import { MANAGED_R2_ACCOUNT_ID_ENV_VAR } from "../../functions/lib/managedStorage";
 import { addMember, asUser, createWorkspace, gatewayPost, seedStorageBinding } from "../fixtures.helpers";
 import { ACCESS_A, ACCESS_B, bodyOf, twoConnectedTenants } from "./fixtures.helpers";
+import { ask, getWorkspace } from "../standIn/uncalled.helpers";
 
 const approval = "ad".repeat(32);
 const serverId = "a393b270-2015-41b4-86a8-28d8ced6ca54";
@@ -42,7 +43,7 @@ test("one console approval pairs the existing workspace, never creating a cloud 
   expect(await approve()).toEqual(success);
   expect(await link()).toEqual(success);
   expect(await link({ serverId: serverId.replace(/^a/, "b") })).toMatchObject({ ok: false });
-  const summary = await owner.query(api.functions.workspaces.getWorkspace, { workspaceId });
+  const summary = await ask(owner, getWorkspace, { workspaceId });
   expect(summary).toMatchObject({ hosting: "local" });
   const list = await owner.query(api.functions.workspaces.listMyWorkspaces, {});
   const grant = await session();

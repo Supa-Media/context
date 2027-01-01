@@ -16,6 +16,7 @@ import type { Id } from "../_generated/dataModel";
 import schema from "../schema";
 import { modules } from "../test.setup";
 import { asUser, createUser, createWorkspace } from "./fixtures.helpers";
+import { ask, createGroup } from "./standIn/uncalled.helpers";
 
 const makeTest = () => convexTest(schema, modules);
 type T = ReturnType<typeof makeTest>;
@@ -42,8 +43,8 @@ async function world(): Promise<World> {
   const betaOwner = await createUser(t, "betaowner@example.test");
   const acme = await createWorkspace(t, owner, "acme", { kind: "shared", displayName: "Acme" });
   const beta = await createWorkspace(t, betaOwner, "globex", { kind: "shared", displayName: "Globex" });
-  const leadsMade = await asUser(t, owner).mutation(api.functions.groups.createGroup, { workspaceId: acme, label: "leads" });
-  const crewMade = await asUser(t, betaOwner).mutation(api.functions.groups.createGroup, { workspaceId: beta, label: "crew" });
+  const leadsMade = await ask(asUser(t, owner), createGroup, { workspaceId: acme, label: "leads" });
+  const crewMade = await ask(asUser(t, betaOwner), createGroup, { workspaceId: beta, label: "crew" });
   const thatUser = await createUser(t, "thatperson@example.test");
   await t.run(async (ctx) => {
     await ctx.db.insert("names", { name: "thatname", kind: "user", userId: thatUser, claimedBy: thatUser, claimedAt: Date.now() });

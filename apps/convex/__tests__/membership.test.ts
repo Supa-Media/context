@@ -31,6 +31,7 @@ import {
   setupTest,
 } from "./fixtures.helpers";
 import { grantOfRefresh } from "./tokenSession.helpers";
+import { ask, getWorkspace } from "./standIn/uncalled.helpers";
 
 /** Serialize a thrown error's payload so two failures can be compared exactly. */
 function errorShape(error: unknown): string {
@@ -86,7 +87,7 @@ describe("removing a member is owner-only", () => {
     expect(
       errorCode(
         await captureError(() =>
-          asUser(t, member).query(api.functions.workspaces.getWorkspace, {
+          ask(asUser(t, member), getWorkspace, {
             workspaceId,
           }),
         ),
@@ -118,7 +119,7 @@ describe("removing a member is owner-only", () => {
     ).toMatchObject({ requiredRole: "owner", actualRole: "editor" });
 
     expect(
-      await asUser(t, member).query(api.functions.workspaces.getWorkspace, {
+      await ask(asUser(t, member), getWorkspace, {
         workspaceId,
       }),
     ).toMatchObject({ slug: "team-context" });
@@ -187,7 +188,7 @@ describe("removing a member is owner-only", () => {
     // trail, and nobody who can rebind or wind it down. One click, no undo.
     expect(errorCode(error)).toBe("CANNOT_REMOVE_OWNER");
     expect(
-      await asUser(t, owner).query(api.functions.workspaces.getWorkspace, {
+      await ask(asUser(t, owner), getWorkspace, {
         workspaceId,
       }),
     ).toMatchObject({ role: "owner" });
@@ -509,7 +510,7 @@ describe("leaving a context is the member's own move", () => {
     expect(
       errorCode(
         await captureError(() =>
-          asUser(t, editor).query(api.functions.workspaces.getWorkspace, {
+          ask(asUser(t, editor), getWorkspace, {
             workspaceId,
           }),
         ),

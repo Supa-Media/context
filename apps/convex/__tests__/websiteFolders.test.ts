@@ -23,6 +23,7 @@ import { asUser, copyTree } from "./fixtures.helpers";
 import { fixture, pressPublish, publish, type Fixture, writeNote } from "./website.helpers";
 import { setNamed, setTier } from "./rowAccess.helpers";
 import { saveNote } from "./saveNote.helpers";
+import { ask, addGroupMember, createGroup } from "./standIn/uncalled.helpers";
 
 // Each test keys a workspace and runs its tree to the end, which takes longer than the default five seconds.
 vi.setConfig({ testTimeout: 30_000 });
@@ -143,11 +144,11 @@ describe("a folder never publishes what is held back", () => {
     });
     await copyTree(f.t, f.workspaceId);
     await folderVisibility(f, "features/private", "private");
-    const group = await asUser(f.t, f.owner).mutation(api.functions.groups.createGroup, {
+    const group = await ask(asUser(f.t, f.owner), createGroup, {
       workspaceId: f.workspaceId,
       label: "leads",
     });
-    await asUser(f.t, f.owner).mutation(api.functions.groups.addGroupMember, {
+    await ask(asUser(f.t, f.owner), addGroupMember, {
       workspaceId: f.workspaceId,
       groupId: group.groupId,
       userId: f.member,

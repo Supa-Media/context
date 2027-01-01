@@ -40,6 +40,7 @@ import {
   type TestConvex,
 } from "./fixtures.helpers";
 import { parentRows } from "./nodes/treeRows.helpers";
+import { ask, blockPerson, resolveShare } from "./standIn/uncalled.helpers";
 
 const DSN = "https://0123456789abcdef0123456789abcdef@o1.ingest.example.invalid/42";
 const NOTE = "1-projects/beneath-the-chaos.md";
@@ -112,7 +113,7 @@ describe("signed-in only", { timeout: 30_000 }, () => {
     const { ana, anaOwn } = await scenario(t);
     const token = await shareWithLk(t, ana, anaOwn);
 
-    expect(await captureError(() => t.mutation(api.functions.blocks.blockPerson, { via: "share", token }))).toBeDefined();
+    expect(await captureError(() => ask(t, blockPerson, { via: "share", token }))).toBeDefined();
     expect(await captureError(() => t.mutation(api.functions.blocks.unblockPerson, { userId: ana }))).toBeDefined();
     expect(await captureError(() => t.query(api.functions.blocks.listBlockedPeople, {}))).toBeDefined();
     const error = await captureError(() =>
@@ -136,7 +137,7 @@ describe("signed-in only", { timeout: 30_000 }, () => {
       recipient: "@ana",
     });
     const error = await captureError(() =>
-      asUser(t, ana).mutation(api.functions.blocks.blockPerson, { via: "share", token }),
+      ask(asUser(t, ana), blockPerson, { via: "share", token }),
     );
     expect(errorCode(error)).toBe("BLOCK_SELF");
   });
@@ -150,10 +151,10 @@ describe("blocking a sharer", () => {
     const lkView = asUser(t, lk);
     expect(await lkView.query(api.functions.shares.listSharedWithMe, {})).toHaveLength(1);
 
-    await lkView.mutation(api.functions.blocks.blockPerson, { via: "share", token });
+    await ask(lkView, blockPerson, { via: "share", token });
 
     expect(await lkView.query(api.functions.shares.listSharedWithMe, {})).toEqual([]);
-    expect(await lkView.query(api.functions.shares.resolveShare, { token })).toBeNull();
+    expect(await ask(lkView, resolveShare, { token })).toBeNull();
     expect(
       await t.query(internal.functions.shares.authorizeShareRead, { actorUserId: lk, token }),
     ).toBeNull();
@@ -168,7 +169,7 @@ describe("blocking a sharer", () => {
 
     await lkView.mutation(api.functions.blocks.unblockPerson, { userId: ana });
     expect(await lkView.query(api.functions.shares.listSharedWithMe, {})).toHaveLength(1);
-    expect(await lkView.query(api.functions.shares.resolveShare, { token })).not.toBeNull();
+    expect(await ask(lkView, resolveShare, { token })).not.toBeNull();
     expect(
       await t.query(internal.functions.shares.authorizeShareRead, { actorUserId: lk, token }),
     ).not.toBeNull();
@@ -183,9 +184,9 @@ describe("blocking a sharer", () => {
       path: NOTE,
       recipient: "@bo",
     });
-    await asUser(t, lk).mutation(api.functions.blocks.blockPerson, { via: "share", token: toLk });
+    await ask(asUser(t, lk), blockPerson, { via: "share", token: toLk });
 
-    expect(await asUser(t, bo).query(api.functions.shares.resolveShare, { token: toBo })).not.toBeNull();
+    expect(await ask(asUser(t, bo), resolveShare, { token: toBo })).not.toBeNull();
     expect(await asUser(t, bo).query(api.functions.shares.listSharedWithMe, {})).toHaveLength(1);
   });
 
@@ -193,9 +194,9 @@ describe("blocking a sharer", () => {
     const t = setupTest();
     const { ana, bo, anaOwn } = await scenario(t);
     const toLk = await shareWithLk(t, ana, anaOwn);
-    expect(await asUser(t, bo).mutation(api.functions.blocks.blockPerson, { via: "share", token: toLk })).toBeNull();
+    expect(await ask(asUser(t, bo), blockPerson, { via: "share", token: toLk })).toBeNull();
     expect(
-      await asUser(t, bo).mutation(api.functions.blocks.blockPerson, { via: "share", token: "no-such-token" }),
+      await ask(asUser(t, bo), blockPerson, { via: "share", token: "no-such-token" }),
     ).toBeNull();
     expect(await asUser(t, bo).query(api.functions.blocks.listBlockedPeople, {})).toEqual([]);
   });
@@ -211,7 +212,7 @@ describe("blocking an inviter", () => {
     const listed = await asUser(t, lk).query(api.functions.invitations.listMyInvitations, {});
     expect(listed[0]).toMatchObject({ invitedByHandle: "ana" });
 
-    await asUser(t, lk).mutation(api.functions.blocks.blockPerson, { via: "invitation", token: token! });
+    await ask(asUser(t, lk), blockPerson, { via: "invitation", token: token! });
 
     expect(await asUser(t, lk).query(api.functions.invitations.listMyInvitations, {})).toEqual([]);
     const error = await captureError(() =>
@@ -244,7 +245,7 @@ describe("blocking an inviter", () => {
     expect(await t.mutation(internal.functions.invitationEmail.claimInvitationEmail, { invitationId: first })).not.toBeNull();
 
     const token = await lkInvitationToken(t, lk);
-    await asUser(t, lk).mutation(api.functions.blocks.blockPerson, { via: "invitation", token: token! });
+    await ask(asUser(t, lk), blockPerson, { via: "invitation", token: token! });
     // Re-inviting supersedes the row and clears `emailSentAt`: a fresh right to be mailed.
     const again = await inviteLk(t, ana, atlas);
     expect(await t.mutation(internal.functions.invitationEmail.claimInvitationEmail, { invitationId: again })).toBeNull();

@@ -32,6 +32,7 @@ import { renderPrivacyManifestForFolders } from "./seededRules.helpers";
 import { nodeAt as treeNodeAt } from "../functions/lib/nodes/paths";
 import { listFolderAs } from "./listing.helpers";
 import { setNamed } from "./rowAccess.helpers";
+import { ask, addGroupMember, createGroup } from "./standIn/uncalled.helpers";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -66,11 +67,11 @@ async function fixture(): Promise<Fixture> {
   await addMember(t, workspaceId, kola, "member", owner);
   await createWorkspace(t, kola, "kola", { kind: "personal" });
 
-  const group = await asUser(t, owner).mutation(api.functions.groups.createGroup, {
+  const group = await ask(asUser(t, owner), createGroup, {
     workspaceId,
     label: "leads",
   });
-  await asUser(t, owner).mutation(api.functions.groups.addGroupMember, {
+  await ask(asUser(t, owner), addGroupMember, {
     workspaceId,
     groupId: group.groupId,
     userId: insider,

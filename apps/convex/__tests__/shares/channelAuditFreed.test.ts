@@ -17,6 +17,7 @@ import {
   scenario,
   share,
 } from "./fixtures.helpers";
+import { ask, resolveShare } from "../standIn/uncalled.helpers";
 
 describe("the recipient's own channel", () => {
   test("listSharedWithMe shows what was shared with me and nothing else", async () => {
@@ -124,7 +125,7 @@ describe("a freed name inherits nothing, and neither does a destroyed context", 
 
     // Control: it works for the person it was addressed to.
     expect(
-      await asUser(t, lkId).query(api.functions.shares.resolveShare, { token }),
+      await ask(asUser(t, lkId), resolveShare, { token }),
     ).not.toBeNull();
 
     // `@lk` gives up their account, which frees the handle.
@@ -141,7 +142,7 @@ describe("a freed name inherits nothing, and neither does a destroyed context", 
 
     // And the link itself, if they were to find it, resolves to nothing.
     expect(
-      await asUser(t, successor).query(api.functions.shares.resolveShare, { token }),
+      await ask(asUser(t, successor), resolveShare, { token }),
     ).toBeNull();
   });
 
@@ -166,7 +167,7 @@ describe("a freed name inherits nothing, and neither does a destroyed context", 
       [],
     );
     expect(
-      await asUser(t, lkId).query(api.functions.shares.resolveShare, { token }),
+      await ask(asUser(t, lkId), resolveShare, { token }),
     ).toBeNull();
   });
 
@@ -200,7 +201,7 @@ describe("a freed name inherits nothing, and neither does a destroyed context", 
     });
 
     expect(
-      await asUser(t, lkId).query(api.functions.shares.resolveShare, { token }),
+      await ask(asUser(t, lkId), resolveShare, { token }),
     ).toBeNull();
     expect(await asUser(t, lkId).query(api.functions.shares.listSharedWithMe, {})).toEqual(
       [],

@@ -17,6 +17,7 @@ import { convexTest } from "convex-test";
 import { modules } from "../../test.setup";
 import { asUser, addMember, createWorkspace } from "../fixtures.helpers";
 import { parentRows } from "./treeRows.helpers";
+import { ask, addGroupMember, createGroup } from "../standIn/uncalled.helpers";
 
 const objectState = vi.hoisted(() => ({
   client: null as null | { shares: { list: (args: { path: string }) => Promise<unknown> } },
@@ -56,8 +57,8 @@ async function world() {
   await addMember(t, ws, member, "member", owner);
   await addMember(t, ws, kola, "member", owner);
   await createWorkspace(t, ownerB, "globex", { kind: "shared", displayName: "Globex" });
-  const leads = (await asUser(t, owner).mutation(api.functions.groups.createGroup, { workspaceId: ws, label: "leads" })).groupId;
-  await asUser(t, owner).mutation(api.functions.groups.addGroupMember, { workspaceId: ws, groupId: leads, userId: member });
+  const leads = (await ask(asUser(t, owner), createGroup, { workspaceId: ws, label: "leads" })).groupId;
+  await ask(asUser(t, owner), addGroupMember, { workspaceId: ws, groupId: leads, userId: member });
   await t.run(async (ctx) => {
     for (const path of [FOLDER, PLAN, "1-projects/launch", DEEP]) {
       await ctx.db.insert("nodes", {

@@ -15,6 +15,7 @@ import {
   scenario,
   teamLink,
 } from "./fixtures.helpers";
+import { ask, resolveShare } from "../standIn/uncalled.helpers";
 
 describe("making one", () => {
   test("an owner gets a token", async () => {
@@ -84,7 +85,7 @@ describe("who it opens for", () => {
     const { token } = await teamLink(t, ownerId, workspaceId);
 
     expect(
-      await asUser(t, memberId).query(api.functions.shares.resolveShare, { token }),
+      await ask(asUser(t, memberId), resolveShare, { token }),
     ).not.toBeNull();
   });
 
@@ -94,7 +95,7 @@ describe("who it opens for", () => {
     const { token } = await teamLink(t, ownerId, workspaceId);
 
     expect(
-      await asUser(t, editorId).query(api.functions.shares.resolveShare, { token }),
+      await ask(asUser(t, editorId), resolveShare, { token }),
     ).not.toBeNull();
   });
 
@@ -104,7 +105,7 @@ describe("who it opens for", () => {
     const { token } = await teamLink(t, ownerId, workspaceId);
 
     expect(
-      await asUser(t, ownerId).query(api.functions.shares.resolveShare, { token }),
+      await ask(asUser(t, ownerId), resolveShare, { token }),
     ).not.toBeNull();
   });
 
@@ -118,11 +119,10 @@ describe("who it opens for", () => {
     const { ownerId, strangerId, workspaceId } = await scenario(t);
     const { token } = await teamLink(t, ownerId, workspaceId);
 
-    const real = await asUser(t, strangerId).query(api.functions.shares.resolveShare, {
+    const real = await ask(asUser(t, strangerId), resolveShare, {
       token,
     });
-    const invented = await asUser(t, strangerId).query(
-      api.functions.shares.resolveShare,
+    const invented = await ask(asUser(t, strangerId), resolveShare,
       { token: "z".repeat(64) },
     );
     expect(real).toBeNull();
@@ -139,7 +139,7 @@ describe("who it opens for", () => {
     const { ownerId, memberId, workspaceId } = await scenario(t);
     const { token } = await teamLink(t, ownerId, workspaceId);
     expect(
-      await asUser(t, memberId).query(api.functions.shares.resolveShare, { token }),
+      await ask(asUser(t, memberId), resolveShare, { token }),
     ).not.toBeNull();
 
     await t.run(async (ctx) => {
@@ -153,7 +153,7 @@ describe("who it opens for", () => {
     });
 
     expect(
-      await asUser(t, memberId).query(api.functions.shares.resolveShare, { token }),
+      await ask(asUser(t, memberId), resolveShare, { token }),
     ).toBeNull();
   });
 
@@ -162,7 +162,7 @@ describe("who it opens for", () => {
     const { ownerId, workspaceId } = await scenario(t);
     const { token } = await teamLink(t, ownerId, workspaceId);
     expect(
-      await captureError(() => t.query(api.functions.shares.resolveShare, { token })),
+      await captureError(() => ask(t, resolveShare, { token })),
     ).toBeInstanceOf(Error);
   });
 });
@@ -181,7 +181,7 @@ describe("taking it back", () => {
     });
 
     expect(
-      await asUser(t, memberId).query(api.functions.shares.resolveShare, { token }),
+      await ask(asUser(t, memberId), resolveShare, { token }),
     ).toBeNull();
   });
 
@@ -200,7 +200,7 @@ describe("taking it back", () => {
     expect(second.token).not.toBe(first.token);
     // The link already sent stays dead.
     expect(
-      await asUser(t, memberId).query(api.functions.shares.resolveShare, {
+      await ask(asUser(t, memberId), resolveShare, {
         token: first.token,
       }),
     ).toBeNull();
@@ -269,11 +269,11 @@ describe("it is not a way around anything", () => {
     );
 
     expect(
-      await asUser(t, juno).query(api.functions.shares.resolveShare, { token }),
+      await ask(asUser(t, juno), resolveShare, { token }),
     ).not.toBeNull();
     // A member of the context is still not the person it was addressed to.
     expect(
-      await asUser(t, memberId).query(api.functions.shares.resolveShare, { token }),
+      await ask(asUser(t, memberId), resolveShare, { token }),
     ).toBeNull();
   });
 });

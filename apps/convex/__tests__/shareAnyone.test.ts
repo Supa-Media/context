@@ -47,6 +47,7 @@ import { renderPrivacyManifest } from "./seededRules.helpers";
 import { readNoteAs } from "./readNoteAs.helpers";
 import { setTier } from "./rowAccess.helpers";
 import { saveNote } from "./saveNote.helpers";
+import { ask, resolveShare } from "./standIn/uncalled.helpers";
 
 // Each test builds a workspace with a bucket and a copied tree, which takes longer than the default five seconds.
 vi.setConfig({ testTimeout: 30_000 });
@@ -770,7 +771,7 @@ describe("resolveShare does not answer for an unlisted link", () => {
     expect(read.text).toContain("# Chapter transition");
 
     expect(
-      await asUser(f.t, f.lk).query(api.functions.shares.resolveShare, { token }),
+      await ask(asUser(f.t, f.lk), resolveShare, { token }),
     ).toBeNull();
   });
 
@@ -778,8 +779,7 @@ describe("resolveShare does not answer for an unlisted link", () => {
     const f = await fixture();
     const token = await unlisted(f);
 
-    const resolved = await asUser(f.t, f.member).query(
-      api.functions.shares.resolveShare,
+    const resolved = await ask(asUser(f.t, f.member), resolveShare,
       { token },
     );
     expect(resolved?.workspaceId).toBe(f.workspaceId);

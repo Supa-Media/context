@@ -73,6 +73,7 @@ import { readNoteAs } from "./readNoteAs.helpers";
 import { listFolderAs } from "./listing.helpers";
 import { answerRowNamesFrom } from "./rowNames.helpers";
 import { saveNote } from "./saveNote.helpers";
+import { ask, addGroupMember, createGroup } from "./standIn/uncalled.helpers";
 
 vi.mock("../functions/lib/workspaceObjects/rowNames", async () => ({ rowNamesFromObject: (await import("./rowNames.helpers")).rowNamesFromRows }));
 
@@ -169,12 +170,12 @@ async function fixture(rule: { folder: string; name: string }): Promise<Fixture>
   // says so — so this is how a person is addressable in practice.
   await createWorkspace(t, kola, "kola", { kind: "personal" });
 
-  const group = await asUser(t, owner).mutation(api.functions.groups.createGroup, {
+  const group = await ask(asUser(t, owner), createGroup, {
     workspaceId,
     label: "leads",
   });
   for (const userId of [insider, editorInside]) {
-    await asUser(t, owner).mutation(api.functions.groups.addGroupMember, {
+    await ask(asUser(t, owner), addGroupMember, {
       workspaceId,
       groupId: group.groupId,
       userId,
@@ -471,11 +472,10 @@ describe("a granted name is intersected with live membership", () => {
       kind: "shared",
       displayName: "Elsewhere",
     });
-    const theirs = await asUser(f.t, f.outsider).mutation(
-      api.functions.groups.createGroup,
+    const theirs = await ask(asUser(f.t, f.outsider), createGroup,
       { workspaceId: otherWorkspace, label: "leads" },
     );
-    await asUser(f.t, f.outsider).mutation(api.functions.groups.addGroupMember, {
+    await ask(asUser(f.t, f.outsider), addGroupMember, {
       workspaceId: otherWorkspace,
       groupId: theirs.groupId,
       userId: f.outsider,

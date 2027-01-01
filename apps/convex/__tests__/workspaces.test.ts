@@ -20,6 +20,7 @@ import {
   setupTest,
 } from "./fixtures.helpers";
 import { testAccountAddress } from "../functions/lib/testAccount";
+import { ask, getWorkspace } from "./standIn/uncalled.helpers";
 
 const TEST_ACCOUNT_EMAIL = testAccountAddress() as string;
 
@@ -401,8 +402,7 @@ describe("getWorkspace", () => {
     });
     await addMember(t, workspaceId, bob, "member", alice);
 
-    const asOwner = await asUser(t, alice).query(
-      api.functions.workspaces.getWorkspace,
+    const asOwner = await ask(asUser(t, alice), getWorkspace,
       { workspaceId },
     );
     expect(asOwner).toMatchObject({
@@ -412,8 +412,7 @@ describe("getWorkspace", () => {
       memberCount: 2,
     });
 
-    const asMember = await asUser(t, bob).query(
-      api.functions.workspaces.getWorkspace,
+    const asMember = await ask(asUser(t, bob), getWorkspace,
       { workspaceId },
     );
     expect(asMember.role).toBe("member");
