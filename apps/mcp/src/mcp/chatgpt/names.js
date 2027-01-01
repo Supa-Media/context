@@ -80,6 +80,7 @@ const PHRASES = [
   ["call status first", "call get_website_status first"],
   [SITE_CHECK, "run check_website"],
   ["a site check lists it", "check_website lists it"],
+  ["A site check lists the addresses", "check_website lists the addresses"],
   ['page goes with action "screenshot" and is', "page is"],
   ['sizes goes with action "screenshot" and lists', "sizes lists"],
   ['section goes with action "screenshot" and is', "section is"],

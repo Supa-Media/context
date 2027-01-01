@@ -199,13 +199,11 @@ export async function readWebsiteDesign(
     pageIsHtml: boolean;
     viewerAudience: WebsiteRouteAudience;
   },
-  /** The saved words of each note, for a picture of a page before it is published; else what is published. */
-  saved?: ReadonlyMap<string, string>,
 ): Promise<WebsiteDesign | null> {
   const layout = args.pageIsHtml ? null : parseWebsitePage(args.pageText).layout;
   const chosen = designNotesFor(args.notes, layout, args.viewerAudience);
   if (chosen.length === 0 && !args.pageIsHtml) return null;
-  const texts = saved ?? (await publishedTexts(ctx, args.workspaceId, chosen));
+  const texts = await publishedTexts(ctx, args.workspaceId, chosen);
   return await composeDesign(ctx, args.workspaceId, chosen, texts, {
     template: args.pageIsHtml ? blockOf(args.pageKey, args.pageText) : null,
     base: !args.pageIsHtml || parseWebsitePage(args.pageText).base,

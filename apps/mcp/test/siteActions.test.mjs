@@ -322,7 +322,7 @@ export async function runSiteActionChecks(check) {
       badSection.isError && badSize.isError && badPage.isError && pageOnCheck.isError && shots.length === 3);
     // -- the saved page, before it is published
     answer = { action: "screenshot", url: "https://context.lc/@studio/about", address: "/about", revision: 5, html: "<main>Saved</main>", draft: "3fa9c2e01b7d4a65", changed: ["", "Photos"], shownAsText: ["<marquee>"] };
-    shotAnswer = { shots: [{ size: "phone", section: "Photos", width: 390, height: 2000, truncated: false, jpeg: "CCCC", measurements: measured(), errors: [] }], failures: [] };
+    shotAnswer = { shots: [{ size: "phone", section: "Photos", width: 390, height: 2000, truncated: false, jpeg: "CCCC", measurements: measured(), errors: [] }], failures: [], drawn: true };
     const saved = await call(env, EDITOR_TOKEN, { path: "website/index.md", site: { action: "screenshot", page: "/about", unpublished: true } });
     check("a picture of the saved page is asked for by name and drawn from the page itself, at phone width, part by part",
       sent()?.unpublished === true && shots.at(-1).body.html === "<main>Saved</main>" &&
@@ -330,6 +330,12 @@ export async function runSiteActionChecks(check) {
     check("...and says it is not published, what differs, and the code visitors would read, without the page's own HTML",
       !saved.isError && saved.text.includes("before it is published (draft 3fa9c2e01b7d4a65)") && saved.text.includes("Visitors still see revision 5") &&
       saved.text.includes('the top of the page, "Photos"') && saved.text.includes("read this code as words on the page: <marquee>") && !saved.text.includes("<main>"));
+    shotAnswer = { ...shotAnswer, drawn: undefined };
+    const oldBrowser = await call(env, EDITOR_TOKEN, { path: "website/index.md", site: { action: "screenshot", page: "/about", unpublished: true } });
+    shotAnswer = { ...shotAnswer, drawn: true, shots: [{ ...shotAnswer.shots[0], missed: true }] };
+    const missing = await call(env, EDITOR_TOKEN, { path: "website/index.md", site: { action: "screenshot", page: "/about", unpublished: true } });
+    check("a browser that did not draw the saved page is an error, and a heading the page does not show is said",
+      oldBrowser.isError && oldBrowser.text.includes("not available yet") && missing.text.includes('does not show the heading "Photos"') && !missing.text.includes('from "Photos" down'));
     const photographed = shots.length;
     answer = { action: "screenshot", url: "https://context.lc/@studio/about", address: "/about", revision: 5 };
     const older = await call(env, EDITOR_TOKEN, { path: "website/index.md", site: { action: "screenshot", page: "/about", unpublished: true } });

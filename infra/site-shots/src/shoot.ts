@@ -74,6 +74,8 @@ export interface Shot {
   size: SizeName;
   /** Which of `sections` this is, when they were asked for; "" for the top. */
   section?: string;
+  /** The page does not show that heading, so this is its top instead. */
+  missed?: true;
   width: number;
   height: number;
   truncated: boolean;
@@ -86,6 +88,8 @@ export interface Shot {
 }
 
 export interface ShootResult {
+  /** Set when the pictures are of the page handed over, never of what the address serves. */
+  drawn?: true;
   shots: Shot[];
   failures: Array<{ size: SizeName; section?: string; reason: string }>;
 }
@@ -399,12 +403,14 @@ async function photographPage({ page, errors }: Opened, size: SizeName, section?
     // that lays out to the screen's height may reveal more as it grows.
     let height: number = viewport.height;
     let below = 0;
+    let missed = false;
     if (section !== undefined) {
       height = SECTION_SHOT_HEIGHT;
       await page.setViewport(viewportOf(size, height));
       await page.evaluate(SETTLE_SOURCE);
       below = await page.evaluate<number>(sectionSource(section));
-      if (below < 0 && orTop) below = Math.max(0, measurements.scrollHeight - height);
+      missed = below < 0 && orTop;
+      if (missed) below = Math.max(0, measurements.scrollHeight - height);
       else if (below < 0) throw new Error(`nothing on the page says "${section}". Its headings: ${measurements.headings.join(" · ") || "none"}`);
     }
     for (let round = 0; section === undefined && round < 3; round += 1) {
@@ -419,7 +425,7 @@ async function photographPage({ page, errors }: Opened, size: SizeName, section?
       await page.evaluate(SETTLE_SOURCE);
     }
     const jpeg = base64(await page.screenshot({ type: "jpeg", quality: 60, encoding: "base64", fullPage: false }));
-    return { size, width: viewport.width, height, truncated: below > 0, below, jpeg, measurements, errors };
+    return { size, width: viewport.width, height, truncated: below > 0, below, jpeg, measurements, errors, ...(missed ? { missed: true as const } : {}) };
   } finally {
     await page.close().catch(() => undefined);
   }
@@ -451,5 +457,5 @@ export async function shoot(browser: BrowserLike, request: ShootRequest): Promis
   } finally {
     await browser.close().catch(() => undefined);
   }
-  return { shots, failures };
+  return { shots, failures, ...(request.html === undefined ? {} : { drawn: true as const }) };
 }

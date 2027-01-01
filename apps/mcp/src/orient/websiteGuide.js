@@ -12,7 +12,7 @@ export const WEBSITE_GUIDE = [
   "",
   "`website/` is this context's website. Every file is a note.",
   "",
-  "- **Saving is not publishing.** Owners/editors: manage `website`: `{ action: \"status\" }` maps the site (frame, stylesheets, layouts, each address's note); `{ action: \"check\" }` lists broken links, pictures, cleaner removals, empty pages (`inspect: \"website/x.css.md\"` shows a note as drawn); `{ action: \"publish\" }` publishes all saved; `{ action: \"screenshot\", page }` shows it, `unpublished: true` before publishing; `{ action: \"history\" }` lists publishes, `revision` writes one back. Others ask.",
+  "- **Saving is not publishing.** Owners/editors: manage `website`: `{ action: \"status\" }` maps the site (frame, stylesheets, layouts, each address's note); `{ action: \"check\" }` lists broken links, pictures, cleaner removals, empty pages (`inspect: \"website/x.css.md\"` shows a note as drawn); `{ action: \"publish\" }` publishes every saved change in one call; `{ action: \"screenshot\", page, unpublished: true }` previews it; `{ action: \"history\" }` lists publishes, `revision` writes one back. Others ask.",
   "- **Pages** are notes: `index.md` is `/`, `about.md` is `/about`. Frontmatter: `title`, `description`, `nav: 1` (menu order), `layout: cards`, `draft: true`, `image: card.jpg` (link preview; `index.md`'s covers the site). Link to a page by its address (`/about`), not its file (`/index`).",
   "- **Words, links and pictures go in the page's note**, a `##` per section, so people can edit them. HTML only arranges, CSS only styles.",
   "- **`layout.html.md`** is the frame around every page: header, logo, nav, footer, and `{ content }` where the page goes.",

@@ -76,14 +76,21 @@ async function photographDraft(store, target, sizes, section) {
   const parts = (changed.length > 0 ? changed : [""]).slice(0, Math.max(1, Math.floor(MOST_PICTURES / sizes.length)));
   const result = await store.shootSite({ url: target.url, html: target.html, sizes, ...(section === undefined ? { sections: parts } : { section }) });
   if (result.error) return toolError(`no picture of the saved page: ${result.error}. Nothing was published. Try again, or run a site check, which needs no browser`);
+  // An older browser Worker does not know `html`, and photographs what the address serves: the live page.
+  if (result.drawn !== true) return toolError("a picture of the saved page is not available yet; run a site check, which reads the saved pages");
   const where = (part) => (part === "" ? "the top of the page" : `"${part}"`);
   const text = [
     `${target.address} as it is saved now, before it is published (draft ${target.draft ?? "?"}). Visitors still see ${target.revision === null || target.revision === undefined ? "nothing here" : `revision ${target.revision}`}.`,
-    changed.length > 0 ? `different from the published page: ${changed.map(where).join(", ")}.` : "this page is the same as the published one.",
+    changed.length > 0 ? `different from the published page: ${changed.map(where).join(", ")}.` : "this page's own words and design are the same as the published ones. A menu, or a list of other notes, can still differ.",
   ];
+  const left = section === undefined ? changed.slice(parts.length) : [];
+  if (left.length > 0) text.push(`not in these pictures: ${left.map(where).join(", ")}. Ask for each with section.`);
   const shown = Array.isArray(target.shownAsText) ? target.shownAsText : [];
   if (shown.length > 0) text.push(`visitors would read this code as words on the page: ${shown.join(" · ")}. Fix it before publishing.`);
-  const partOf = (shot) => section ?? (shot.section || undefined);
+  for (const shot of result.shots) {
+    if (shot.missed === true) text.push(`the page does not show the heading "${shot.section}", so that picture is the top of the page instead.`);
+  }
+  const partOf = (shot) => section ?? (shot.missed === true ? undefined : shot.section || undefined);
   text.push(...result.shots.map((shot) => describeShot(shot, partOf(shot))));
   text.push(...result.failures.map((f) => `${f.size}${f.section ? `, "${f.section}"` : ""}: failed: ${f.reason}`));
   return pictures(text, result.shots, (shot) => `${shot.size}, ${shot.width}px${partOf(shot) === undefined ? "" : `, from "${partOf(shot)}" down`}:`);

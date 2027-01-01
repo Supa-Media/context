@@ -72,6 +72,12 @@ export function siteDocumentParts(view: Page, handle: string): SiteDocumentParts
 }
 
 /**
+ * What the app's code hides for a visitor whose address asks for nothing (`data-context-if`, site/website/siteParams.ts):
+ * a part shown only when a word is in the address. One shown when a word is missing (`!name`) stays.
+ */
+const UNASKED_CSS = '[data-context-if]:not([data-context-if*="!"]){display:none!important}';
+
+/**
  * A page as one document with no script, for the browser that photographs it
  * before it is published. It is never served at an address: the gateway hands
  * it to the browser, which draws it where the page would be.
@@ -85,7 +91,7 @@ export function draftDocumentHtml(view: Page, handle: string): string {
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
     `<title>${escapeHtml(title)}</title>`,
     ...[...faces, ...fonts].map((href) => `<link rel="stylesheet" href="${escapeHtml(href)}">`),
-    `<style>${SITE_GROUND_CSS}</style><style>${css}</style></head><body>`,
+    `<style>${SITE_GROUND_CSS}</style><style>${css}</style><style>${UNASKED_CSS}</style></head><body>`,
     view.design === undefined ? drawn : `<div class="${SITE_SCOPE_CLASS}">${drawn}</div>`,
     "</body></html>",
   ].join("");

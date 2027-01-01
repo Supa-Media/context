@@ -301,6 +301,7 @@ describe("a saved page that is not published", () => {
     };
     const result = await shoot(browser, { url: "https://context.lc/@atlas", sizes: ["phone"], html: HTML, sections: [""] });
     expect(result.shots.map((shot) => shot.section)).toEqual([""]);
+    expect(result.drawn).toBe(true);
     expect(done).toEqual([`page: ${HTML}`, "font: let go", "embed: let go", "elsewhere: stopped"]);
   });
 
@@ -309,7 +310,7 @@ describe("a saved page that is not published", () => {
     expect(found.shots.map((shot) => [shot.section, shot.height])).toEqual([["", 1500], ["Photos", SECTION_SHOT_HEIGHT]]);
     const missing = await shoot(fakeBrowser({ section: -1 }).browser, { url: "https://context.lc/@atlas", sizes: ["phone"], sections: ["Photos"] });
     expect(missing.failures).toEqual([]);
-    expect(missing.shots).toHaveLength(1);
+    expect(missing.shots.map((shot) => shot.missed)).toEqual([true]);
   });
 
   it("is never shown as the live page by a browser that cannot hold a request", async () => {

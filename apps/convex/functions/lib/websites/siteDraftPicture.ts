@@ -19,11 +19,12 @@
 
 import { parseWebsitePage, previewImageField, rawHtmlShown, websiteFileAddressAlias, websiteRouteLookupKey } from "@context/shared";
 import type { WebsiteRouteStatus } from "@context/shared";
+import { parseNote } from "@context/shared/src/notePage/markdown";
 import { draftDocumentHtml } from "@context/shared/src/siteDesign/document";
 import { internal } from "../../../_generated/api";
 import type { Id } from "../../../_generated/dataModel";
 import type { ActionCtx } from "../../../_generated/server";
-import type { DesignNote } from "./design";
+import { designNotesFor, type DesignNote } from "./design";
 import { folderListFor, folderPagesUnder } from "./folders";
 import type { WebsiteLinkCatalogEntry } from "./links";
 import { releasedTexts } from "./lists";
@@ -33,8 +34,8 @@ import { scanWebsiteRoutes } from "./routes";
 
 type Snapshot = Awaited<ReturnType<typeof scanWebsiteRoutes>>;
 
-/** The most parts of a page one answer names, and so photographs. */
-export const MAX_CHANGED_PARTS = 3;
+/** The most parts of a page one answer names; the gateway photographs the first three and names the rest. */
+export const MAX_CHANGED_PARTS = 12;
 
 export interface SiteDraftPicture {
   url: string;
@@ -67,13 +68,11 @@ function partsOf(body: string): Array<[string, string]> {
   return parts.filter(([heading, text]) => heading !== "" || text.trim() !== "");
 }
 
-/** A heading's words as the page shows them, without the Markdown around them. */
+/** A heading's words as the page shows them: read by the reader that draws the page. */
 function plainHeading(text: string): string {
-  return text
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/[*_`~]+/g, "")
-    .trim()
-    .slice(0, 200);
+  const block = parseNote(`## ${text}`).blocks[0];
+  const words = block?.kind === "heading" ? block.content.map((run) => run.text).join("") : text;
+  return words.trim().slice(0, 200);
 }
 
 /** The parts of `next` that `before` did not have as they are now; `null` before is a page nobody has published. */
@@ -177,7 +176,8 @@ export async function siteDraftPictureFor(
   const published = new Map(facts.published.map((row) => [row.objectKey, row]));
   const row = published.get(status.objectKey);
   const before = row === undefined ? null : ((await releasedTexts(ctx, workspaceId, [row])).get(status.objectKey) ?? null);
-  const redesigned = notes.some((note) => published.get(note.objectKey)?.sourceEtag !== note.sourceEtag && (note.role !== "layout" || note.objectKey.endsWith(`/${parsed.layout}.html.md`)));
+  const drawnWith = designNotesFor(notes, status.code === "html" ? null : parsed.layout, member ? "members" : "public");
+  const redesigned = drawnWith.some((note) => published.get(note.objectKey)?.sourceEtag !== note.sourceEtag);
   const parts = changedParts(before, text);
   return {
     ...target,

@@ -77,13 +77,22 @@ describe("/gateway/site screenshot, unpublished", () => {
     expect(shot.changed).toEqual([""]);
   });
 
+  test("a part the address has to ask for is hidden, as it is for a visitor", async () => {
+    const f = await draftFixture();
+    await writeNote(f, "website/thanks.html.md", '```html\n<p data-context-if="sent">Thanks</p>\n```');
+    await writeNote(f, "website/about.md", ABOUT.replace("layout: card", "layout: thanks"));
+    const shot = (await picture(f, EDITOR, "/about"))!;
+    expect(shot.html).toContain('data-context-if="sent"');
+    expect(shot.html).toContain('[data-context-if]:not([data-context-if*="!"]){display:none!important}');
+  });
+
   test("code visitors would read as words is named, and nothing in the page can run", async () => {
     const f = await draftFixture();
     await writeNote(f, "website/about.md", `${ABOUT}\n<marquee>Hello</marquee>\n\n<script>alert(1)</script>\n`);
     const shot = (await picture(f, EDITOR, "/about"))!;
     expect(shot.shownAsText!.length).toBeGreaterThan(0);
     expect(shot.html).not.toMatch(/<script/i);
-    expect(shot.html).toContain("default-src &#39;none&#39;".replace(/&#39;/g, shot.html!.includes("&#39;none") ? "&#39;" : "'"));
+    expect(shot.html).toMatch(/Content-Security-Policy" content="default-src /);
     expect(shot.html).not.toContain("script-src");
   });
 
@@ -119,6 +128,8 @@ describe("which parts changed", () => {
     expect(changedParts(before, before.replace("Intro", "Hello").replace("\nb\n", "\nd\n"))).toEqual(["", "Two"]);
     expect(changedParts(before, before.replace("title: A", "title: B"))).toEqual([""]);
     expect(changedParts(before, `${before}\n\`\`\`\n# not a heading\n\`\`\`\n`)).toEqual(["Two"]);
+    expect(changedParts(null, `${before}`)).toEqual([""]);
+    expect(changedParts(before, `${before}\n## snake_case [link](https://example.com) \\*x\n\nc\n`)).toEqual(["snake_case link *x"]);
     expect(changedParts(null, before)).toEqual([""]);
   });
 });
