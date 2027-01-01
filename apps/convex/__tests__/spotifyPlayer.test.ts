@@ -41,7 +41,7 @@ test("the player is as tall as the code says, within bounds, and only a plain nu
   expect(sanitizeSiteHtml(`<iframe src="https://open.spotify.com/embed/playlist/${ID}" height="540"></iframe>`).html).toContain('height="540"');
 });
 
-test("any other frame is dropped with what is in it", () => {
+test("any other address is never Spotify's player, and what is in its frame is dropped", () => {
   for (const src of [
     "https://evil.test/embed/playlist/" + ID,
     "http://open.spotify.com/embed/playlist/" + ID,
@@ -62,9 +62,10 @@ test("any other frame is dropped with what is in it", () => {
   ]) {
     const removed: string[] = [];
     const { html } = sanitizeSiteHtml(`<p>a</p><iframe src='${src}'>inside</iframe><p>b</p>`, { removed: (r) => removed.push(r.why) });
-    expect(html, src).toBe("<p>a</p><p>b</p>");
-    expect(removed[0]).toContain("Spotify");
-    expect(spotifyLine(`<iframe src="${src}"></iframe>`), src).toBeNull();
+    // A public https address may still be an ordinary embed, in our frame (`siteEmbed.test.ts`).
+    const embed = /^<p>a<\/p><iframe class="site-embed" src="https:\/\/page\.ctxlc\.site\/_page\/embed\?src=[^"<>]*"[^<>]*><\/iframe><p>b<\/p>$/;
+    expect(html === "<p>a</p><p>b</p>" ? removed[0]?.includes("public https address") : embed.test(html), src).toBe(true);
+    expect(sitePlayerLine(`<iframe src="${src}"></iframe>`)?.service, src).not.toBe("spotify");
   }
 });
 

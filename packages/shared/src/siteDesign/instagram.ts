@@ -26,23 +26,10 @@ export function instagramPostLink(post: InstagramPost): string {
   return `https://www.instagram.com/${post.kind}/${post.id}/`;
 }
 
-/** What "Copy embed code" gives after the quote it asks its script to replace. */
-const EMBED_SCRIPT = /^\s*<script\s[^<>]{0,200}instagram\.com\/embed\.js"[^<>]{0,50}>\s*<\/script>\s*$/i;
-
-/** A line that is only Instagram's embed script: nothing to draw, and never words. */
-export function isInstagramScriptLine(line: string): boolean {
-  return line.length < 400 && EMBED_SCRIPT.test(line);
-}
-
-/** The code Instagram's own "Copy embed code" gives, on one line: a quote naming the post, then its script. */
-export function instagramQuoteLine(line: string): InstagramPost | null {
-  const open = /^\s*<blockquote\s([^<>]{1,4000})>/i.exec(line);
-  if (open === null || !/(?:^|\s)class="instagram-media"/i.test(open[1]!)) return null;
-  const close = /<\/blockquote>/i.exec(line);
-  if (close === null) return null;
-  const after = line.slice(close.index + close[0].length);
-  if (after.trim() !== "" && !isInstagramScriptLine(after)) return null;
-  const address = /(?:^|\s)data-instgrm-permalink="([^"]*)"/i.exec(open[1]!)?.[1] ?? "";
+/** The post Instagram's own "Copy embed code" names, from the attributes of its quote. */
+export function instagramQuoted(attributes: string): InstagramPost | null {
+  if (!/(?:^|\s)class="instagram-media"/i.test(attributes)) return null;
+  const address = /(?:^|\s)data-instgrm-permalink="([^"]*)"/i.exec(attributes)?.[1] ?? "";
   return instagramPost(address.replace(/&amp;/g, "&"));
 }
 

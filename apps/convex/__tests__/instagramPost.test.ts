@@ -51,8 +51,9 @@ test("any other address on or near Instagram is no frame", () => {
     `javascript:alert(1)//www.instagram.com/reel/${ID}/embed`,
   ];
   for (const src of refused) {
-    expect(sitePlayerLine(`<iframe src="${src}"></iframe>`), src).toBeNull();
-    expect(sanitizeSiteHtml(`<iframe src="${src}"></iframe>`).html, src).toBe("");
+    // A public https address may still be an ordinary embed, in our frame (`siteEmbed.test.ts`), and never a post.
+    expect(sitePlayerLine(`<iframe src="${src}"></iframe>`)?.service, src).not.toBe("instagram");
+    expect(sanitizeSiteHtml(`<iframe src="${src}"></iframe>`).html, src).not.toMatch(/ src="(?!https:\/\/page\.ctxlc\.site\/_page\/embed\?src=)/);
     expect(sitePlayerLine(COPIED.replace(/data-instgrm-permalink="[^"]*"/, `data-instgrm-permalink="${src}"`)), src).toBeNull();
   }
   expect(sitePlayerLine(`${COPIED}<script src="https://evil.test/x.js"></script>`)).toBeNull();
@@ -60,7 +61,7 @@ test("any other address on or near Instagram is no frame", () => {
 });
 
 test("HTML a page prints as words is named, and code shown on purpose or drawn is not", () => {
-  const youtube = '<iframe width="560" src="https://www.youtube.com/embed/abc"></iframe>';
+  const youtube = '<iframe width="560" src="https://localhost/embed/abc"></iframe>';
   expect(rawHtmlShown(`## Film\n\n${youtube}\n\n- <div class="x">hi</div>`)).toEqual([youtube.replace("</iframe>", ""), '<div class="x">']);
   expect(rawHtmlShown(`${GUESSED}\n\n${COPIED}\n${SCRIPT}\n\n\`<div>\`\n\n\`\`\`\n<div>\n\`\`\`\n\n2 < 3 and <kbd>K</kbd> <u>so</u>`)).toEqual([]);
   expect(rawHtmlShown(`${COPIED}\n\n${SCRIPT}`)).toEqual([]);

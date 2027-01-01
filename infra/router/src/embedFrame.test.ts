@@ -1,0 +1,41 @@
+/** The frame an outside embed stands in (`embedFrame.ts`). */
+import { describe, expect, it, vi } from "vitest";
+import worker from "./index";
+
+const CTX = { waitUntil() {}, passThroughOnException() {} } as unknown as ExecutionContext;
+const at = (src: string) => `https://page.ctxlc.site/_page/embed?src=${encodeURIComponent(src)}`;
+const get = (url: string, dest: string | null = "iframe") =>
+  worker.fetch(new Request(url, { headers: dest === null ? {} : { "Sec-Fetch-Dest": dest } }), {} as never, CTX) as Promise<Response>;
+
+describe("the frame an embed stands in", () => {
+  it("frames the address alone, with no script, and looks nothing up", async () => {
+    const fetched = vi.fn();
+    vi.stubGlobal("fetch", fetched);
+    const response = await get(at("https://www.youtube.com/embed/abc?a=1&b=2"));
+    vi.unstubAllGlobals();
+    expect(response.status).toBe(200);
+    expect(fetched).not.toHaveBeenCalled();
+    const policy = response.headers.get("Content-Security-Policy")!;
+    expect(policy).toContain("default-src 'none'");
+    expect(policy).toContain("frame-src https:;");
+    expect(policy).not.toContain("script-src");
+    expect(response.headers.get("X-Frame-Options")).toBeNull();
+    expect(response.headers.get("Set-Cookie")).toBeNull();
+    const html = await response.text();
+    expect(html).toContain('<iframe src="https://www.youtube.com/embed/abc?a=1&amp;b=2"');
+    expect(html).not.toMatch(/<script|top-navigation|allow-downloads|allow-modals/);
+    expect(html).not.toContain("<a ");
+  });
+
+  it("says whose it is under anything that could pass for ours", async () => {
+    expect(await (await get(at("https://forms.church.org/signin"))).text()).toContain(">From forms.church.org</a>");
+  });
+
+  it("is a frame only, and only for an address a page may show", async () => {
+    for (const dest of ["document", "object", "embed"]) expect((await get(at("https://a.org/"), dest)).status, dest).toBe(404);
+    for (const src of ["https://context.lc/login", "https://nora.ctxlc.site/", "javascript:alert(1)", "http://127.0.0.1/", "https://a.org/\"><script>", ""]) {
+      expect((await get(at(src))).status, src).toBe(404);
+    }
+    expect((await get("https://page.ctxlc.site/_page/embed")).status).toBe(404);
+  });
+});

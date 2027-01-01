@@ -23,7 +23,7 @@ export const WEBSITE_GUIDE = [
   "- Layout fields: `{ content }`, `{ site.name }`, `{ page.title }`, `{ page.description }`, `{ page.intro }`, and loops `{ each item in site.nav }…{ item.link } { item.title } { item.current }…{ end }`, `{ each s in page.sections }…{ s.heading } { s.text } { s.link } { s.content }…{ end }` (one section per `##`).",
   "- **Forms**: in HTML, `<form data-context-form=\"@handle/link\">` (the form's collect link) fields named as in its block, plus a `data-context-done` thank-you. Answers go to its CSV and wake its playbook.",
   "- **Query** (`?m=a,b`): `data-context-if=\"m=a !m\"` shows an element if a test holds (`m`, `!m`, `m=a`; hidden fields aren't sent); `data-context-param=\"m\"` fills a field.",
-  "- HTML and CSS are cleaned: no scripts, event handlers, SVG or iframes but Spotify's or Instagram's embed (in a note, alone on a line; other HTML there shows as words); pictures only from this workspace: attach them in the same write's `images`, and `src=\"logo.png\"` or `url(logo.png)` is pointed at the stored copy; no remote `url()`.",
+  "- HTML and CSS are cleaned: no scripts, event handlers, or SVG; any service's https iframe is drawn (in a note, on its own lines; other HTML there shows as words); pictures only from this workspace: attach them in the same write's `images`, and `src=\"logo.png\"` or `url(logo.png)` is pointed at the stored copy; no remote `url()`.",
   "- Published at `context.lc/<handle>` and the owner's `domain`.",
   "- **No site scripts yet** (later, sealed boxes). Tell the person: no analytics or chat bubbles. Menus, dark mode: CSS.",
 ].join("\n");

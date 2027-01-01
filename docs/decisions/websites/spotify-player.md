@@ -15,8 +15,8 @@ The height is a whole number of pixels, held between 80 and 1000 (Dev2,
 anything else is 352. Every attribute is ours, tracking parameters are dropped, and
 the sandbox leaves out `allow-top-navigation`, so the player opens Spotify in a
 tab of its own and cannot take the visitor's page away. Site pages are drawn
-where people are signed in, so any other frame but
-[an Instagram post](./instagram-posts.md) is still dropped with everything in it, and the site check says why.
+where people are signed in, so [every other service's embed](./embeds.md)
+stands in a frame of ours on another domain.
 
 **The browser holds the same line.** The app's page names what it may frame
 (`scripts/web-frame-policy.mjs`), and `https://open.spotify.com/embed/` is the
@@ -27,6 +27,6 @@ chat fetch nothing a writer names, so there the line is a link, "Open in
 Spotify". On a designed page the player is loaded from Spotify when it is
 scrolled near, and Spotify sees that visit, as on any page with its player.
 
-Another service is its own decision and its own exact address, never a list a
-site can add to. `apps/convex/__tests__/spotifyPlayer.test.ts` fails if a
+Every other service came later the same day, by [another way](./embeds.md).
+`apps/convex/__tests__/spotifyPlayer.test.ts` fails if a
 lookalike address, an author's attribute or a top navigation gets through.
