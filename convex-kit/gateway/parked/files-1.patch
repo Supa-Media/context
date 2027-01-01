@@ -1,0 +1,280 @@
+diff --git a/apps/mcp/test/agentEgressFixtures.mjs b/apps/mcp/test/agentEgressFixtures.mjs
+index 015ed2232..33c655cdc 100644
+--- a/apps/mcp/test/agentEgressFixtures.mjs
++++ b/apps/mcp/test/agentEgressFixtures.mjs
+@@ -23,7 +23,7 @@ import {
+ } from "./controlPlaneStub.mjs";
+ import { AI_GATEWAY_ENV, AI_GATEWAY_ORIGIN, BUILTIN_ALLOWED } from "./agentModelFixture.mjs";
+ import { PENDING_PREFIX, DONE_PREFIX } from "../src/tools/approvals.js";
+-import { teamNow } from "./accessRows.mjs";
++import { effectiveVisibility } from "../src/privacy/engine.js";
+ 
+ export const S3_ENDPOINT = "https://s3.example-egress.test";
+ export const TOKEN_MCP = `cat_egress_mcp_${"0".repeat(24)}`;
+@@ -145,7 +145,6 @@ export async function createEgressWorld() {
+   const controlPlane = createControlPlaneStub();
+   const restoreControlPlane = controlPlane.install();
+   controlPlane.serveTreesFrom(null, { s3 });
+-  notesOnObjects(controlPlane, null); // write_note asks the tree whether the note exists
+   const model = fakeModel();
+   const withStubs = globalThis.fetch;
+   globalThis.fetch = async (input, init) => {
+@@ -258,10 +257,15 @@ export async function createEgressWorld() {
+     // The gateway's own Tex-store objects (`texStore.js`), as the gateway keeps them.
+     const tex = texStoreNamespace();
+     const env = { CONTROL_PLANE_URL: CONTROL_PLANE_ORIGIN, GATEWAY_SECRET, SITE_SHOTS: browser, TEX_STORE: tex.namespace, ...AI_GATEWAY_ENV };
++    const homes = notesOnObjects(controlPlane, env);
+ 
+-    // Access is the control plane's rows: the seeded rules with every row change the gateway sent applied.
++    // The gateway changes access on the workspace object.
+     const privacyText = () => bucket.get("privacy.md")?.body ?? "";
+-    const teamVisible = (path) => teamNow(controlPlane, "ws_egress", privacyText(), path);
++    const teamVisible = (path) => {
++      const rules = homes.open("ws_egress").store.rows.rules("member");
++      return effectiveVisibility(path, rules.folders.map(({ prefix, visibility }) => ({ prefix, vis: visibility })),
++        new Map(rules.notes.map((note) => [note.path, note.visibility]))) === "team";
++    };
+     // The store deletes by tombstone (`store/logicalDelete.js`), so a key in
+     // the raw bucket is live only while its body is not a marker.
+     const objectsUnder = (prefix) =>
+diff --git a/apps/mcp/test/attention.test.mjs b/apps/mcp/test/attention.test.mjs
+index 8d70a900d..a9f56c395 100644
+--- a/apps/mcp/test/attention.test.mjs
++++ b/apps/mcp/test/attention.test.mjs
+@@ -1,3 +1,4 @@
++import { notesOnObjects } from "./objectHomes.mjs";
+ /**
+  * GETTING THE PERSON'S ATTENTION, CONTEXT'S SIDE (owner, 2026-10-17): the
+  * `notify_me` tool (`send` action `notify`, `src/tools/attention.js`) is offered
+@@ -83,6 +84,7 @@ before(async () => {
+   await controlPlane.addGrant({ workspaceId: "ws_attention", role: "owner", userId: "user_pinged", accessToken: TOKEN_OWNER, scopes: owner, clientId: "mcp_client_attention", clientName: "Claude Code" });
+   await controlPlane.addGrant({ workspaceId: "ws_attention", role: "editor", userId: "user_guest", accessToken: TOKEN_EDITOR, scopes: ["context:read", "context:write"], clientId: "mcp_client_attention_editor" });
+   controlPlane.serveTreesFrom(env, { s3 });
++  notesOnObjects(controlPlane, env);
+ });
+ beforeEach(() => {
+   controlPlane.dreams.attention.asks.length = 0;
+diff --git a/apps/mcp/test/bulkMove.test.mjs b/apps/mcp/test/bulkMove.test.mjs
+index 83c569191..e8a57205f 100644
+--- a/apps/mcp/test/bulkMove.test.mjs
++++ b/apps/mcp/test/bulkMove.test.mjs
+@@ -1,3 +1,4 @@
++import { notesOnObjects } from "./objectHomes.mjs";
+ /**
+  * ONE MOVE FOR NOTES AND FOLDERS, ONE OR MANY (Dev, 2026-12-13).
+  *
+@@ -47,6 +48,7 @@ async function setUp() {
+   const controlPlane = createControlPlaneStub();
+   const restores = [s3.install(), controlPlane.install()];
+   controlPlane.serveTreesFrom(null, { s3 });
++  notesOnObjects(controlPlane, ENV);
+   controlPlane.addWorkspace(WS, "moves", s3Binding("moves-bucket"));
+   for (const [accessToken, scopes, clientId] of [
+     [TOKEN, ["context:read", "context:write", "context:private"], "mcp_client_move"],
+diff --git a/apps/mcp/test/bulkNotes.test.mjs b/apps/mcp/test/bulkNotes.test.mjs
+index bf14c35cb..fc4d9dd9f 100644
+--- a/apps/mcp/test/bulkNotes.test.mjs
++++ b/apps/mcp/test/bulkNotes.test.mjs
+@@ -1,3 +1,4 @@
++import { notesOnObjects } from "./objectHomes.mjs";
+ /**
+  * BULK NOTES, AND A SAVE THAT DOES NOT WAIT FOR THE CHAOS SCORE (2026-11-03).
+  *
+@@ -47,6 +48,7 @@ async function setUp() {
+   const controlPlane = createControlPlaneStub();
+   const restores = [s3.install(), controlPlane.install()];
+   controlPlane.serveTreesFrom(null, { s3 });
++  notesOnObjects(controlPlane, ENV);
+   controlPlane.addWorkspace(WS, "bulk", s3Binding("bulk-bucket"));
+   await controlPlane.addGrant({
+     accessToken: TOKEN,
+diff --git a/apps/mcp/test/chatgptSecrets.test.mjs b/apps/mcp/test/chatgptSecrets.test.mjs
+index b22e9f872..f9a58fec8 100644
+--- a/apps/mcp/test/chatgptSecrets.test.mjs
++++ b/apps/mcp/test/chatgptSecrets.test.mjs
+@@ -68,7 +68,7 @@ try {
+     { webhook: MADE_UP },
+     { bot_run: { op: "login-finish", bot: "sample", loginId: "sample", code: MADE_UP } },
+     { bot_run: { op: "key", bot: "sample", key: MADE_UP } },
+-    { area: "areas/sample", create: true, bot: { name: "sample", webhook: { header: MADE_UP } } },
++    { area: "2-areas/sample", create: true, bot: { name: "sample", webhook: { header: MADE_UP } } },
+   ]) refusals.push([args, await call("set_area", args)]);
+   pairing = await call("pair_device", { code: MADE_UP });
+   await new Promise(done => setTimeout(done, 50)); // the counts a call reports after its answer
+@@ -94,7 +94,7 @@ assert.equal((await call("create_note", { path: "tex/kept.md", content: "# Kept
+ assert.ok(stored().includes("Kept sample"), "the look at stored notes sees none, so it proves nothing");
+ // What set_area and the bot guide still answer names neither argument.
+ for (const [name, args, says] of [
+-  ["set_area", { area: "areas/sample" }, /pass owner, delegate, modes, approvals, metric, bot, test_webhook, bind_bot/],
++  ["set_area", { area: "2-areas/sample" }, /pass owner, delegate, modes, approvals, metric, bot, test_webhook, bind_bot/],
+   ["orient", { about: "bots" }, /done by the person in the Context app/],
+   ["orient", { about: "set_area" }, /Input schema/],
+ ]) {
+diff --git a/apps/mcp/test/datePropertiesWrite.test.mjs b/apps/mcp/test/datePropertiesWrite.test.mjs
+index 9c718845a..405f1a376 100644
+--- a/apps/mcp/test/datePropertiesWrite.test.mjs
++++ b/apps/mcp/test/datePropertiesWrite.test.mjs
+@@ -1,3 +1,4 @@
++import { notesOnObjects } from "./objectHomes.mjs";
+ /**
+  * Date properties filled on the save paths (Dev2, 2026-11-10; `notes/dateStamp.js`):
+  *
+@@ -99,6 +100,7 @@ const BINDING = {
+ 
+ let restore = [];
+ let controlPlane;
++let homes;
+ 
+ before(async () => {
+   forgetTimeZones();
+@@ -107,8 +109,10 @@ before(async () => {
+   controlPlane = createControlPlaneStub();
+   restore.push(controlPlane.install());
+   controlPlane.serveTreesFrom(null, { s3 });
++  homes = notesOnObjects(controlPlane, env);
+   controlPlane.dreams.state.timeZone = "America/Chicago";
+   controlPlane.addWorkspace("ws_dates", "dates", BINDING);
++  homes.open("ws_dates").store.rows.put([{ id: "projects", kind: "folder", path: "projects", at: 1 }]);
+   await controlPlane.addGrant({
+     workspaceId: "ws_dates",
+     userId: "user_owner",
+@@ -161,6 +165,7 @@ test("the owner's zone the binding carries is the zone written, with no /gateway
+ 
+ test("a binding with no zone said asks /gateway/time-zone, as before", async () => {
+   forgetTimeZones();
++  homes.open("ws_dates").store.sql.exec("DELETE FROM ws_date_zone");
+   const before = controlPlane.calls.filter((entry) => entry.path === "/gateway/time-zone").length;
+   const path = "projects/asked-zone.md";
+   const created = await write({ path, content: "---\ntitle: Asked\ndate created:\n---\n\nFirst.\n" });
+diff --git a/apps/mcp/test/dreamNow.test.mjs b/apps/mcp/test/dreamNow.test.mjs
+index d357f18f8..51c0316c8 100644
+--- a/apps/mcp/test/dreamNow.test.mjs
++++ b/apps/mcp/test/dreamNow.test.mjs
+@@ -1,3 +1,4 @@
++import { notesOnObjects } from "./objectHomes.mjs";
+ /**
+  * `dream_now` (`manage` action `dream_now`): the person's own agent starts
+  * Tex's dream now instead of at 3 am (owner, 2026-10-17, for onboarding). Tex's own dream dispatcher and its texted-turn listing are Tex's, tested with Tex.
+@@ -81,6 +82,8 @@ before(async () => {
+   const s3 = createS3Backend(S3_ENDPOINT);
+   restoreS3 = s3.install();
+   controlPlane = createControlPlaneStub();
++  controlPlane.serveTreesFrom(env, { s3 });
++  notesOnObjects(controlPlane, env);
+   restoreControlPlane = controlPlane.install();
+   controlPlane.addWorkspace("ws_dream", "dreamer", binding("dream-bucket"));
+   s3.bucketFor("dream-bucket").set("index.md", { body: "# Front page", etag: "i0" });
+diff --git a/apps/mcp/test/globalOrientNote.test.mjs b/apps/mcp/test/globalOrientNote.test.mjs
+index fe40e3c3e..70cafe987 100644
+--- a/apps/mcp/test/globalOrientNote.test.mjs
++++ b/apps/mcp/test/globalOrientNote.test.mjs
+@@ -1,3 +1,4 @@
++import { notesOnObjects } from "./objectHomes.mjs";
+ /**
+  * The Context.LC-wide note every `orient` carries: `guides/agents.md` in the
+  * pinned `@context-lc` workspace, shown first, capped at fifty lines.
+@@ -87,6 +88,7 @@ before(async () => {
+   restoreControlPlane = controlPlane.install();
+   // The access rules and the tree come from each workspace's own bucket, as the control plane serves them.
+   controlPlane.serveTreesFrom(null, { s3 });
++  notesOnObjects(controlPlane, env);
+ 
+   controlPlane.addWorkspace("ws_mine", "mine", binding("global-mine", "AA"));
+   controlPlane.addWorkspace("ws_pinned", "context-lc", binding("global-pinned", "BB"), { kind: "shared" });
+diff --git a/apps/mcp/test/historyRoute.test.mjs b/apps/mcp/test/historyRoute.test.mjs
+index 48cc0fc76..e52633b5c 100644
+--- a/apps/mcp/test/historyRoute.test.mjs
++++ b/apps/mcp/test/historyRoute.test.mjs
+@@ -1,3 +1,4 @@
++import { notesOnObjects } from "./objectHomes.mjs";
+ /**
+  * A REPLAY'S HISTORY IN ONE ASK — `GET /agent-activity?history_since=`.
+  *
+@@ -135,8 +136,8 @@ async function setUp({ budget, tables: withTables = true } = {}) {
+     PRESENCE_ROOM: createLiveNamespace(),
+     ...(budget ? { SEARCH_SUBREQUEST_BUDGET: String(budget) } : {}),
+   };
+-  // Writes ask the Convex tree whether a name is taken (`src/tree/names.js`).
+   controlPlane.serveTreesFrom(env, { s3 });
++  notesOnObjects(controlPlane, env);
+   return {
+     s3,
+     tables,
+diff --git a/apps/mcp/test/idLayoutKeys.test.mjs b/apps/mcp/test/idLayoutKeys.test.mjs
+index 9e762d7e1..1d6d03bb2 100644
+--- a/apps/mcp/test/idLayoutKeys.test.mjs
++++ b/apps/mcp/test/idLayoutKeys.test.mjs
+@@ -460,10 +460,10 @@ test("narrowNote keeps only a well-formed note entry", () => {
+  * Sabotage: drop the refusal in `sessionStore.js` -> a case is served a store with no layer. A session whose notes are
+  * in its object is served the layer (`objectBinding.test.mjs`).
+  */
+-test("a keyed session whose notes are not in its object is refused, never served its frozen paths", async () => {
++test("a keyed session without a way to reach its object is refused, never served its frozen paths", async () => {
+   for (const said of [{ keyed: true }, { idLayout: "keys" }, { idLayout: "keys", keyed: true }]) {
+     await assert.rejects(
+-      storeForSession({ workspaceId: "w1", accessToken: "tok" }, { NATIVE_BINDINGS: "TEST_BUCKET", TEST_BUCKET: bucket() }, { getStorageBinding: async () => ({ binding: BINDING, ...said }) }),
++      storeForSession({ workspaceId: "w1", accessToken: "tok" }, { NATIVE_BINDINGS: "TEST_BUCKET", TEST_BUCKET: bucket() }, { getStorageBinding: async () => ({ binding: { ...BINDING, notesHome: "object" }, ...said }) }),
+       /id layer/,
+     );
+   }
+diff --git a/apps/mcp/test/objectHomes.mjs b/apps/mcp/test/objectHomes.mjs
+index 12b4ca77d..ee8558a16 100644
+--- a/apps/mcp/test/objectHomes.mjs
++++ b/apps/mcp/test/objectHomes.mjs
+@@ -10,7 +10,7 @@
+ import { WorkspaceStore } from "../src/workspaceStore.js";
+ import { seedAccess, basesOf } from "../src/benchWorld/access.js";
+ import { texKeyFor } from "../src/store/texRouting.js";
+-import { callTexStore, texStoreStub } from "../src/texStore/wire.js";
++import { texBucket, texStoreStub } from "../src/texStore/wire.js";
+ import { durableSqlite } from "./durableSqlite.mjs";
+ import { createHash } from "node:crypto";
+ 
+@@ -50,6 +50,13 @@ export function notesOnObjects(controlPlane, env) {
+     return made;
+   }
+ 
++  // A seed write for a person's Tex goes to this same object. Going through
++  // the fixture again would queue another pull behind the one doing the write.
++  const seedEnv = { WORKSPACE_STORE: {
++    idFromName: (name) => ({ name, toString: () => name }),
++    get: (id) => open(id.name.replace(/^workspace:/, "")).object,
++  } };
++
+   async function pull(workspaceId) {
+     const ledger = controlPlane.ledgerOfNotes(workspaceId);
+     if (ledger === null) return;
+@@ -66,7 +73,7 @@ export function notesOnObjects(controlPlane, env) {
+       const tex = controlPlane.kindOf(workspaceId) === "personal" && path.startsWith("tex/") && isNote(path) && env.TEX_STORE;
+       const storageKey = row?.storageKey ?? (tex ? texKeyFor(`person:${workspaceId}`, own) : own);
+       let etag = entry.etag;
+-      if (tex) etag = (await callTexStore(texStoreStub(env, { person: workspaceId }), "put", { key: storageKey, options: {} }, bytes))?.etag ?? etag;
++      if (tex) etag = (await texBucket(texStoreStub(seedEnv, { person: workspaceId })).put(own, bytes)).etag;
+       else if (isNote(path)) ({ etag } = await store.objects.put(storageKey, bytes));
+       else await ledger.write(storageKey, bytes);
+       store.rows.put([{ id: row?.id ?? `f-${noteId}`, path, noteId, kind: "file", storageKey, etag, size: bytes.length, uploaded: entry.uploaded ?? Date.now(), at: Date.now() }]);
+@@ -83,7 +90,12 @@ export function notesOnObjects(controlPlane, env) {
+     if (made.rules !== rules.etag) {
+       made.rules = rules.etag;
+       for (const { prefix } of rules.folders) if (store.rows.byPath(prefix) === null) store.rows.put([{ id: `d-${noteIdOf(workspaceId, prefix)}`, path: prefix, kind: "folder", at: 1 }]);
+-      seedAccess(store, { bases: basesOf(rules).filter(({ base }) => base === "private" || base === "team") });
++      const bases = basesOf(rules).map((base) => ({ ...base, kind: store.rows.byPath(base.path)?.kind ?? base.kind }));
++      const tiers = bases.filter(({ base }) => base === "private" || base === "team");
++      const { version } = seedAccess(store, { bases: tiers });
++      // A group rule cannot be reduced to a tier. Preserve the fixture's full
++      // member view instead of leaving a group note open to its parent folder.
++      if (tiers.length !== bases.length) store.rows.putRules({ ...rules, accessVersion: version }, "member");
+     }
+   }
+ 
+@@ -118,7 +130,10 @@ export function notesOnObjects(controlPlane, env) {
+           const made = open(workspaceId);
+           const inTurn = (work) => { const next = made.busy.then(work); made.busy = next.catch(() => {}); return next; };
+           await inTurn(() => pull(workspaceId));
++          const version = made.store.rows.rules("member")?.accessVersion;
+           const response = await made.object.fetch(request);
++          const current = made.store.rows.rules("member");
++          if (current && current.accessVersion !== version) controlPlane.holdRules(workspaceId, current);
+           if (WRITES.test(request.headers?.get("x-tex-call") ?? "")) await inTurn(() => push(workspaceId));
+           return response;
+         },

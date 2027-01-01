@@ -5,9 +5,10 @@
     "at": "2027-01-01T21:01:20.093Z"
   },
   "files-1": {
-    "state": "open",
+    "state": "parked",
     "tries": 3,
     "failed": "export NODE_OPTIONS=\"--import $PWD/convex-kit/gateway/probe.mjs\" && cd apps/mcp && node test/run.mjs unit --only test/answerOnce.test.mjs test/attention.test.mjs test/bulkMove.test.mjs test/bulkNotes.test.mjs test/cards.test.mjs test/chatgptParity.test.mjs test/chatgptSecrets.test.mjs test/checkInTimes.test.mjs test/datePropertiesWrite.test.mjs test/directoryEndpoint.test.mjs test/dreamNow.test.mjs test/globalOrientNote.test.mjs test/historyRoute.test.mjs test/idLayoutKeys.test.mjs test/landing.test.mjs test/machineRunShares.test.mjs",
-    "at": "2027-01-01T21:07:17.055Z"
+    "at": "2027-01-01T21:07:32.027Z",
+    "why": "The create and read etags differ by a note ID, teammate history loses two entries without its index, and two routine checks require the old missing-store response."
   }
 }
