@@ -448,8 +448,8 @@ departed member's account grants in place turns "removed" into a read the owner
 did not keep. `outsiderRead.test.ts` ("the candidate row is never trusted on its
 own", and "a note the members can see is not opened to an outsider by a folder
 grant") fails on the first two. "every refusal is the one answer" pins the
-byte-identical refusal, and `outsiderRemoval.test.ts` ("removeMember deletes the
-user's grants in that workspace and audits the change") fails on the third.
+byte-identical refusal, and `accessMirrorGrants.test.ts` with the gateway's
+`accessDrop.test.mjs` fail on the third.
 
 Open, and not decided here: an email grant on a removed member's address still
 reaches them as an outsider. Removing it too would be a second decision with its

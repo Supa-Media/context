@@ -1,8 +1,8 @@
 /**
  * A person's own grants in one workspace, taken out in one place.
  *
- * Convex takes out its own at once (`removeUserGrants.ts`). Where the workspace's notes live in its object, the object
- * is asked to do the same (`functions/accessMirrorGrants.ts` `drop`).
+ * They are on rows the workspace's object holds, which is asked to take them out (`functions/accessMirrorGrants.ts`
+ * `drop`). Until a workspace has storage nothing reads a grant there, and `firstAccess` carries none of somebody who left.
  *
  * A try is an action, which Convex runs at most once: it can throw, or never run at all. So every try is booked together
  * with a look back at it (`fallback`, given the try's `job`), in one transaction. A scheduled mutation always runs, and
@@ -13,7 +13,6 @@ import { internal } from "../../../_generated/api";
 import type { Id } from "../../../_generated/dataModel";
 import type { MutationCtx } from "../../../_generated/server";
 import { notesInObject } from "../nodes/notesHome";
-import { removeUserGrantsIn } from "./removeUserGrants";
 
 export type DropArgs = {
   workspaceId: Id<"workspaces">;
@@ -40,9 +39,7 @@ export async function bookDrop(ctx: Pick<MutationCtx, "scheduler">, args: DropAr
   await ctx.scheduler.runAfter(wait + LOST_AFTER_MS, internal.functions.accessMirrorGrants.fallback, { ...who, again: { actorRole, tries: (tries ?? 0) + 1 }, job });
 }
 
-/** Out of Convex now, and out of the object where the notes live there. */
+/** Out of the object, where the notes live. */
 export async function takeGrantsOut(ctx: MutationCtx, args: DropArgs): Promise<void> {
-  const { workspaceId, userId, actorUserId } = args;
-  await removeUserGrantsIn(ctx, { workspaceId, userId, actorUserId });
-  if (await notesInObject(ctx.db, workspaceId)) await bookDrop(ctx, args);
+  if (await notesInObject(ctx.db, args.workspaceId)) await bookDrop(ctx, args);
 }

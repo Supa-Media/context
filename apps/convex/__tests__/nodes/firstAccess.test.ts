@@ -9,13 +9,13 @@
 import { createRequire } from "node:module";
 import { afterEach, expect, test, vi } from "vitest";
 import { CHAT_HOMES_FOLDER, PINNED_CONTEXT_SLUG } from "@context/shared";
-import { internal } from "../../_generated/api";
+import { api, internal } from "../../_generated/api";
 import type { Id } from "../../_generated/dataModel";
 import type { FirstAccess } from "../../functions/lib/nodes/firstAccess";
 import { SEALED } from "../../functions/lib/privacy";
 import * as object from "../../../mcp/src/workspaceStore/accessRows.js";
 import { workspaceRows } from "../../../mcp/src/workspaceStore/rows.js";
-import { createUser, createWorkspace, setupTest, type TestConvex } from "../fixtures.helpers";
+import { addMember, asUser, createUser, createWorkspace, setupTest, type TestConvex } from "../fixtures.helpers";
 
 const { DatabaseSync } = createRequire(import.meta.url)("node:sqlite") as typeof import("node:sqlite");
 
@@ -60,6 +60,7 @@ test("settings made before there was storage go along, so a note somebody closed
   const owner = await createUser(t, "owner@example.invalid");
   const workspaceId = await createWorkspace(t, owner, "acme", { kind: "personal" });
   const [folder, note, friend] = [crypto.randomUUID(), crypto.randomUUID(), await createUser(t, "friend@example.invalid")];
+  await addMember(t, workspaceId, friend, "member", owner);
   await t.run(async (ctx) => {
     const row = { workspaceId, observedAt: 1 };
     await ctx.db.insert("nodes", { ...row, path: "tex/shared", name: "shared", kind: "folder", noteId: folder, access: { base: "team" } } as never);
@@ -74,6 +75,41 @@ test("settings made before there was storage go along, so a note somebody closed
   const held = object.workspaceAccess(sql);
   held.put(access as never);
   expect(held.check(access as never, rules as never)).toMatchObject({ audiences: { member: { equal: true }, guest: { equal: true } } });
+});
+
+/** Sabotage: send `settingRowsOf`'s rows as they are, in `firstAccess`. */
+test("a grant to somebody who is not a member any more does not go along, from the rows or their snapshot", async () => {
+  const t = setupTest();
+  const owner = await createUser(t, "owner@example.invalid");
+  const workspaceId = await createWorkspace(t, owner, "acme", { kind: "shared" });
+  const [friend, left] = [await createUser(t, "friend@example.invalid"), await createUser(t, "left@example.invalid")];
+  for (const userId of [friend, left]) await addMember(t, workspaceId, userId, "member", owner);
+  const [both, only, closed] = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()];
+  await t.run(async (ctx) => {
+    const add = async (name: string, noteId: string, access: object | undefined, people: string[]) => {
+      const nodeId = await ctx.db.insert("nodes", { workspaceId, observedAt: 1, path: name, name, kind: "file", noteId, access } as never);
+      for (const granteeUserId of people) await ctx.db.insert("nodeAccess", { workspaceId, nodeId, granteeKind: "user", granteeUserId, role: "edit", grantedBy: owner, at: 1, source: "owner" } as never);
+    };
+    await add("both.md", both, undefined, [friend, left]);
+    await add("only.md", only, undefined, [left]);
+    await add("closed.md", closed, { base: "private" }, [left]);
+  });
+  await asUser(t, owner).mutation(api.functions.workspaces.removeMember, { workspaceId, userId: left });
+  const judge = async () => {
+    const { rules, access } = await firstOf(t, workspaceId);
+    expect(JSON.stringify({ rules, access })).not.toContain(left);
+    expect(access.rows.map((row) => [row.path, row.base ?? null, row.grantees.map((grantee) => grantee.id)])).toEqual([["both.md", null, [friend]], ["closed.md", "private", []], ["only.md", "private", []]]);
+  };
+  await judge();
+  await t.run(async (ctx) => await ctx.db.insert("nodeAccessState", {
+    workspaceId, version: 1, orphans: [], snapshotGranters: true, snapshotDates: true,
+    snapshot: [
+      { path: "both.md", noteId: both, kind: "file", grantees: [friend, left].map((id) => ({ kind: "user", id, role: "edit" })) },
+      { path: "closed.md", noteId: closed, kind: "file", base: "private", grantees: [{ kind: "user", id: left, role: "edit" }] },
+      { path: "only.md", noteId: only, kind: "file", grantees: [{ kind: "user", id: left, role: "edit" }] },
+    ],
+  } as never));
+  await judge();
 });
 
 test("the object's chat homes folder is the control plane's", () => {

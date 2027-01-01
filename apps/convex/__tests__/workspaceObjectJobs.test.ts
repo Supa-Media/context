@@ -1,6 +1,6 @@
 /**
  * The workspace object's folder jobs (`apps/mcp/src/workspaceStore/jobsAnswer.js`, the `jobs` ask of
- * `workspaceStore/facts.js`) give exactly the answer Convex gives (`folderJobsAndClaims` in `lib/nodes/folderJobs.ts`,
+ * `workspaceStore/facts.js`) give exactly the answer Convex gives (`folderJobsAndClaims` in `standIn/folderJobs.helpers.ts`,
  * filtered by `folderVisibleAtScope` as Convex's own answer was until 2027-01-01), for every reader in one fixture. The
  * fixture covers the cases where the two could drift: a job held by a private folder, a job row nested under a folder,
  * a job claimed by its role over a root that has its name, a trashed row, a removed row, and a folder named for a job
@@ -8,7 +8,7 @@
  */
 
 import { describe, expect, it, vi } from "vitest";
-import { folderJobsAndClaims } from "../functions/lib/nodes/folderJobs";
+import { folderJobsAndClaims } from "./standIn/folderJobs.helpers";
 import { folderVisibleAtScope } from "../functions/lib/fileOps/listing";
 import { clearanceOf } from "../functions/lib/clearance";
 import type { PrivacyRule } from "../functions/lib/privacy";

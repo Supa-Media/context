@@ -6,7 +6,7 @@
 "use strict";
 
 /**
- * Which folder does each built-in job (`apps/convex/functions/lib/nodes/folderJobs.ts`),
+ * Which folder does each built-in job (`folderRoles.cjs`),
  * as far as this connection can see: `{jobs, roots}` in the shape
  * `folderJobs` gives (`packages/shared/src/folderRoles.cjs`), or `null` when
  * the facts cannot answer. A folder this connection cannot see is `null`.

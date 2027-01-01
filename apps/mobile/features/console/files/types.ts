@@ -94,7 +94,7 @@ export interface FolderListing {
   truncated: boolean;
   /** False when `privacy.md` is missing or unparseable — nothing can be shared. */
   manifestUsable: boolean;
-  /** The folder's own built-in job, so a nested Website knows it before its parent lists (`folderJobs.ts`). */
+  /** The folder's own built-in job, so a nested Website knows it before its parent lists (`folderRoles.cjs`). */
   role?: string;
   /** The Sort setting the folder draws by, its own or the nearest above it that is passed down (`listingSort.cjs`). */
   sort?: string;

@@ -6,7 +6,7 @@ import { v } from "convex/values";
 import { internalQuery } from "../../_generated/server";
 import { clearanceOf } from "../../functions/lib/clearance";
 import { listingValidator } from "../../functions/lib/filesFns/validators";
-import { folderJobsAndClaims } from "../../functions/lib/nodes/folderJobs";
+import { folderJobsAndClaims } from "./folderJobs.helpers";
 import { located, nodeAt, nodePaths } from "../../functions/lib/nodes/paths";
 import { accessVersionOf } from "../../functions/lib/nodes/accessRows";
 import { copyStale } from "../../functions/lib/nodes/treeCopyStop";

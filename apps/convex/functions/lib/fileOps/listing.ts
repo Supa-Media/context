@@ -45,7 +45,7 @@ export interface FileEntry {
   readOnly: boolean;
   size?: number;
   updatedAt?: number;
-  /** A folder's built-in job (`lib/nodes/folderJobs.ts`): written on its row, or at the root given by its name. */
+  /** A folder's built-in job (`folderRoles.cjs`): written on its row, or at the root given by its name. */
   role?: string;
   /** A row's place among its siblings, when somebody set one (`nodes.order`): a folder's, or a note's in custom order. */
   order?: number;

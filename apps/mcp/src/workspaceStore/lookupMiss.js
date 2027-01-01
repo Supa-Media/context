@@ -3,7 +3,7 @@
  * control plane (`store/objectLookup.js`). The control plane's note-id lookup reads a path through two things the
  * object's rows do not settle on their own, and a path that touches either is left to it:
  *  - a built-in folder's default name (`inbox/...`) reaches whichever folder does that job now
- *    (`apps/convex/functions/lib/nodes/folderJobs.ts` `canonicalJobPath`), unless a root folder has that very name;
+ *    (`live/jobHome.js`), unless a root folder has that very name;
  *  - a new note in the Tex folder or a group chat's home is kept in Tex's store; the object places it itself
  *    where it can tell (`texHomeOwner` below).
  * Everything else with no live row is absent, whoever asks: a row the reader may not see is not absent, and stays the

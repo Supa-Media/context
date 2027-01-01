@@ -13,7 +13,7 @@
  * or demoting the owner), is refused here too, so a fault on the other side cannot widen into Convex.
  *
  * Built with `internalMutationWriteBehind`: its access writes are never refused by the switch and never pushed back
- * to the object (`lib/accessHandOff/flush.ts`). Where the notes live in the object it writes no tree row either: a
+ * to the object (`lib/accessHandOff/flush.ts`). It writes no tree row either: a
  * removed member's grants are the object's to drop (`accessMirrorGrants.ts`).
  */
 
@@ -24,7 +24,6 @@ import { notesInObject } from "./lib/nodes/notesHome";
 import { recordAudit } from "./lib/audit";
 import { getMembership } from "./lib/workspaceAuth";
 import { deleteMemberPlaces } from "./lib/places";
-import { removeUserGrantsIn } from "./lib/grants/removeUserGrants";
 import { removeAtObjectFirst } from "./lib/accessHandOff/connection";
 import { bookDrop } from "./lib/grants/takeGrantsOut";
 import { personalWorkspaceOf } from "./lib/faces/people";
@@ -82,15 +81,12 @@ export const apply = internalMutationWriteBehind({
       await ctx.db.delete(target._id);
       await deleteMemberPlaces(ctx, workspaceId, userId);
       if (actor !== null) {
-        // Where the notes live in the object, its grant rows are the record: the object drops them, and its change
-        // comes back through the access mirror (`accessMirrorGrants.ts`). Elsewhere Convex is the record.
+        // The object's grant rows are the record, and it drops them (`accessMirrorGrants.ts`).
         if (await notesInObject(ctx.db, workspaceId)) {
           // Whoever took somebody else off was an owner or an editor when the object let them, whatever they are by now.
           const role = (await getMembership(ctx, workspaceId, actor))?.role ?? "member";
           const actorRole = role === "member" && actor !== userId ? "editor" : role;
           await bookDrop(ctx, { workspaceId, userId, actorUserId: actor, actorRole });
-        } else {
-          await removeUserGrantsIn(ctx, { workspaceId, userId, actorUserId: actor });
         }
       }
       await recordAudit(ctx, {
