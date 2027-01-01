@@ -1,219 +1,191 @@
 /**
- * The app's own reads and saves follow the id switch (`lib/noteIds/consoleLayer.ts`).
+ * The app's own file operations ask the workspace's object where a note is, where a new one is kept, and for its row
+ * (`lib/noteIds/consoleLayer.ts`). Convex's rows, stopped since 2026-12-26, are never asked, and an object that can't
+ * answer refuses the operation rather than reading as "no note here".
  *
- * The console builds its store in Convex, not through a gateway session. Its
- * hooks (`consoleIdLayoutHooks`) are the same layer's hooks, bound to the
- * workspace, and `storeForBinding` applies them (`idLayout`), so the switch
- * has to reach them here too, or "Switch to notes/" would change what an AI
- * client reads and nothing the app does. These cases wrap the test store with
- * the hooks the way the factory does.
- *
- * What is proved:
- *  - off keys there are no hooks, and the app's store is untouched;
- *  - on keys the app's create lands at its id key with a keyed row, and reads
- *    and saves go to that key, and a delete retires the row and its bytes.
- *
- * Sabotage: make `consoleIdLayoutHooks` return null for every mode and the
- * switched cases fail; drop `adopt` from the keys hooks and the create case
- * fails.
+ * Sabotage: judge nobody in `viewerOf` and the viewer cases fail; drop the `behind` check in `rowsFor` and the refusal
+ * cases fail; take the `placed` path out of `adopt` and the built-in folder case fails.
  */
 
-import { afterEach, beforeEach, describe, expect, test } from "vitest";
-import { withIdLayout } from "../../../mcp/src/store/idLayout.js";
+import { getFunctionName } from "convex/server";
+import { describe, expect, test } from "vitest";
 import type { Id } from "../../_generated/dataModel";
 import type { ActionCtx } from "../../_generated/server";
-import { ADMIN_EMAILS_ENV_VAR } from "../../functions/lib/admin";
-import { consoleIdLayoutHooks } from "../../functions/lib/noteIds/consoleLayer";
-import { ADMIN, boundWorkspace, bucket, rowAt, storeWithHead, tester, type T } from "./noteIds.helpers";
+// @ts-expect-error `?real` names the same module, past the stand-in.
+import * as past from "../../functions/lib/noteIds/consoleLayer.ts?real";
+import type * as Real from "../../functions/lib/noteIds/consoleLayer";
 
-let previous: string | undefined;
-beforeEach(() => {
-  previous = process.env[ADMIN_EMAILS_ENV_VAR];
-  process.env[ADMIN_EMAILS_ENV_VAR] = ADMIN;
-  delete process.env.STORAGE_MOVER_ORIGIN;
-});
-afterEach(() => {
-  if (previous === undefined) delete process.env[ADMIN_EMAILS_ENV_VAR];
-  else process.env[ADMIN_EMAILS_ENV_VAR] = previous;
-});
+const { consoleIdLayoutHooks } = past as typeof Real;
+const workspaceId = "test" as Id<"workspaces">;
+const actorUserId = "viewer" as Id<"users">;
+const noteId = "01905000-0000-7000-8000-000000000001";
+const key = `notes/${noteId}.md`;
+const found = (path: string) => ({ path, found: true, kind: "file", noteId, key, etag: "v2" });
 
-/** The calls the hooks make, answered by the real internal functions. */
-function actionCtx(t: T): ActionCtx {
-  return {
-    runQuery: (fn: unknown, args: unknown) => (t.query as (f: unknown, a: unknown) => Promise<unknown>)(fn, args),
-    runMutation: (fn: unknown, args: unknown) => (t.mutation as (f: unknown, a: unknown) => Promise<unknown>)(fn, args),
-  } as unknown as ActionCtx;
+type Answer = (op: string, fields: Record<string, unknown>) => unknown;
+
+function layer(answer: Answer, args?: Partial<NonNullable<Real.ConsoleLayerRoute["args"]>>, pinned = true) {
+  const calls: { op: string; fields: Record<string, unknown> }[] = [];
+  // All Convex is asked: whether the workspace is somebody's own, and whether it is the pinned one.
+  const ctx = { runQuery: async (ref: Parameters<typeof getFunctionName>[0]) => (getFunctionName(ref).endsWith("isPinnedWorkspace") ? pinned : "shared"), runMutation: async () => { throw new Error("Convex's rows were written"); } } as unknown as ActionCtx;
+  const call = async (op: string, fields: Record<string, unknown>) => {
+    calls.push({ op, fields });
+    return answer(op, fields);
+  };
+  const route = args === undefined ? {} : { args: { scope: "team" as const, operation: { kind: "write" }, ...args } };
+  return { calls, ...consoleIdLayoutHooks(ctx, workspaceId, { routing: { call }, ...route }) };
 }
 
-/** The app's store as `storeForBinding` builds it: the test store, with the console's hooks applied. */
-async function appStore<S extends object>(t: T, ws: Id<"workspaces">, store: S): Promise<S> {
-  const hooks = await consoleIdLayoutHooks(actionCtx(t), ws);
-  return hooks === null ? store : (withIdLayout(store, hooks as never) as S);
-}
+/** An object holding `held`, which makes every note it is asked to. */
+const holding = (...held: string[]): Answer => (op, fields) => {
+  if (op === "ws.write.adopt") return { ok: true, adopted: true };
+  if (op === "ws.write.wrote") return { ok: true };
+  if (op === "ws.facts.rows") return { served: true, jobs: {}, roots: [] };
+  const paths = fields.paths as string[];
+  return { served: true, rows: paths.map((path) => (held.includes(path) ? found(path) : { path, found: false, absent: true })) };
+};
 
-describe("the app's store and the id switch", () => {
-  test("on keys, the app's new note lands at its own id key, never its path, and gets a keyed row", async () => {
-    const t = tester();
-    const ws = await boundWorkspace(t, "console-keys-create");
-    const store = bucket({});
-    const wrapped = await appStore(t, ws, storeWithHead(store));
-    await wrapped.put("1-projects/new.md", "# New\n");
-    const row = await rowAt(t, ws, "1-projects/new.md");
-    expect(row).toMatchObject({ kind: "file", storageKey: `notes/${row!.noteId}.md` });
-    expect(new TextDecoder().decode(store.bytesOf(row!.storageKey!)!)).toBe("# New\n");
-    expect(store.bytesOf("1-projects/new.md")).toBeNull();
-  });
-
-  test("on keys, the app reads a keyed note from its key, and a save moves the row's version", async () => {
-    const t = tester();
-    const ws = await boundWorkspace(t, "console-keys-read");
-    const store = bucket({});
-    const wrapped = await appStore(t, ws, storeWithHead(store));
-    await wrapped.put("1-projects/new.md", "# New\n");
-    const row = (await rowAt(t, ws, "1-projects/new.md"))!;
-    const object = (await wrapped.get("1-projects/new.md")) as { text(): Promise<string> };
-    expect(await object.text()).toBe("# New\n");
-    const saved = (await wrapped.put("1-projects/new.md", "# New, edited\n")) as { etag: string };
-    expect(new TextDecoder().decode(store.bytesOf(row.storageKey!)!)).toBe("# New, edited\n");
-    expect(await rowAt(t, ws, "1-projects/new.md")).toMatchObject({ etag: saved.etag, storageKey: row.storageKey });
-  });
-
-  test("on keys, an ordinary app delete is refused: the row and its key stay", async () => {
-    const t = tester();
-    const ws = await boundWorkspace(t, "console-keys-delete");
-    const store = bucket({});
-    const wrapped = await appStore(t, ws, storeWithHead(store));
-    await wrapped.put("1-projects/new.md", "# New\n");
-    const { storageKey } = (await rowAt(t, ws, "1-projects/new.md"))!;
-    await expect(wrapped.delete("1-projects/new.md")).rejects.toMatchObject({ name: "KeyedRetireRefused" });
-    expect((await rowAt(t, ws, "1-projects/new.md"))!.goneAt).toBeUndefined();
-    expect(store.bytesOf(storageKey!)).not.toBeNull();
-  });
-
-  test("on keys, only the trash's emptying (`retire: true`) retires the row and removes the note's key", async () => {
-    const t = tester();
-    const ws = await boundWorkspace(t, "console-keys-retire");
-    const store = bucket({});
-    const wrapped = await appStore(t, ws, storeWithHead(store));
-    await wrapped.put("1-projects/new.md", "# New\n");
-    const { storageKey } = (await rowAt(t, ws, "1-projects/new.md"))!;
-    // The trash's emptying is the only caller that passes `retire` (`idLayout.js`); the app's own type does not name it.
-    await (wrapped.delete as (path: string, options: object) => Promise<unknown>)("1-projects/new.md", { retire: true });
-    expect((await rowAt(t, ws, "1-projects/new.md"))!.goneAt).toBeDefined();
-    expect(store.bytesOf(storageKey!)).toBeNull();
-  });
-});
-
-describe("the console's parallel reads", () => {
-  function fixture(failPath?: string) {
-    const batches: string[][] = [];
-    const ctx = {
-      runQuery: async (_fn: unknown, { paths }: { paths: string[] }) => {
-        batches.push(paths);
-        if (failPath && paths.includes(failPath)) throw new Error("lookup failed");
-        return {
-          keyed: true,
-          notes: paths.filter((path) => path.endsWith(".md")).map((path) => ({ path })),
-          texHomes: paths.filter((path) => path === "__proto__").map((path) => ({ path, owner: "tex" })),
-        };
-      },
-    } as unknown as ActionCtx;
-    return { batches, ...consoleIdLayoutHooks(ctx, "test" as Id<"workspaces">) };
-  }
-
-  test("parallel paths share one query, each reader sees only its own answer, and a later read starts fresh", async () => {
-    const { batches, lookupRead, lookup } = fixture();
-    const a = lookupRead(["a.md"]);
-    const home = lookupRead(["__proto__"]);
-    const again = lookupRead(["a.md"]);
-    const missing = lookupRead(["missing"]);
+describe("reads", () => {
+  test("parallel paths share one call, each sees only its own answer, and a later read starts fresh", async () => {
+    const { calls, lookupRead, lookup } = layer(holding("a.md"), {});
+    const together = [lookupRead(["a.md"]), lookupRead(["__proto__"]), lookupRead(["a.md"]), lookupRead(["missing"])];
     await Promise.resolve();
     const later = lookupRead(["a.md"]);
-    const writeProbe = lookup(["a.md"]);
-    const note = { keyed: true, notes: { "a.md": { path: "a.md" } }, texHomes: {} };
-    expect(await Promise.all([a, home, again, missing, later, writeProbe])).toEqual([
-      note,
-      { keyed: true, notes: {}, texHomes: { ["__proto__"]: "tex" } },
-      note,
-      { keyed: true, notes: {}, texHomes: {} },
-      note,
-      note,
-    ]);
-    expect(batches).toEqual([["a.md", "__proto__", "missing"], ["a.md"], ["a.md"]]);
+    const probe = lookup(["a.md"]);
+    const [a, odd, again, missing] = await Promise.all(together);
+    expect(a!.notes["a.md"]).toMatchObject({ key, etag: "v2" });
+    expect(again).toEqual(a);
+    expect([odd!.notes, missing!.notes]).toEqual([{}, {}]);
+    expect((await later).notes["a.md"]).toBeDefined();
+    expect((await probe).notes["a.md"]).toBeDefined();
+    expect(calls.map(({ fields }) => fields.paths)).toContainEqual(["a.md", "__proto__", "missing"]);
+    expect(calls).toHaveLength(3);
   });
 
   test("a failed path still throws, without refusing its siblings", async () => {
-    const { lookupRead } = fixture("bad.md");
+    const { lookupRead } = layer((op, fields) => {
+      if ((fields.paths as string[]).includes("bad.md")) throw new Error("lookup failed");
+      return holding("good.md")(op, fields);
+    }, {});
     await Promise.all([
       expect(lookupRead(["bad.md"])).rejects.toThrow("lookup failed"),
-      expect(lookupRead(["good.md"])).resolves.toMatchObject({ notes: { "good.md": { path: "good.md" } } }),
+      expect(lookupRead(["good.md"])).resolves.toMatchObject({ notes: { "good.md": { key } } }),
     ]);
   });
 
-  test("fan-out is bounded per query", async () => {
-    const { batches, lookupRead } = fixture();
-    await Promise.all(Array.from({ length: 65 }, (_, i) => lookupRead([i + ".md"])));
-    expect(batches.map((batch) => batch.length)).toEqual([32, 32, 1]);
+  test("fan-out is bounded per call", async () => {
+    const { calls, lookupRead } = layer(holding(), {});
+    await Promise.all(Array.from({ length: 65 }, (_, i) => lookupRead([`${i}.md`])));
+    expect(calls.map(({ fields }) => (fields.paths as string[]).length)).toEqual([32, 32, 1]);
   });
-});
 
-describe("signed-in reads from the authoritative object", () => {
-  const workspaceId = "test" as Id<"workspaces">;
-  const actorUserId = "viewer" as Id<"users">;
-  const key = "notes/01905000-0000-7000-8000-000000000001.md";
-  const fields = { scope: "team" as const, actorUserId, grantedNames: ["staff"], operation: { kind: "read" } };
-  const readiness = { notesHome: "object" as const, notesBackfilledAt: 1 };
-  function fixture(answer: unknown, behind = false, args = fields) {
-    const calls: unknown[] = [];
-    const queries: unknown[] = [];
-    const ctx = { runQuery: async (_fn: unknown, args: unknown) => {
-      queries.push(args);
-      return { keyed: true, notes: [], texHomes: [] };
-    } } as unknown as ActionCtx;
-    const lookupRows = async (request: unknown) => { calls.push(request); return answer; };
-    const routing = { home: "object" as const, lookupRows };
-    const active = { ...readiness, ...(behind ? { notesBehind: true as const } : {}) };
-    return { calls, queries, ...consoleIdLayoutHooks(ctx, workspaceId, { routing, readiness: active, args }) };
-  }
-
-  test.each(["read", "readMany"])("%s uses object-only notes and hidden rows without asking the old tree", async (kind) => {
-    const reader = fixture({ rows: [{ path: "a.md", found: true, etag: "v2", key }, { path: "b.md", found: false }] }, false, { ...fields, operation: { kind } });
+  test.each(["read", "readMany"])("%s for somebody is judged for them by the object, and a hidden note is a miss", async (kind) => {
+    const reader = layer((_op, fields) => ({ rows: (fields.paths as string[]).map((path) => (path === "a.md" ? found(path) : { path, found: false })) }), {
+      actorUserId, grantedNames: ["staff"], operation: { kind },
+    });
     const [a, b] = await Promise.all([reader.lookupRead(["a.md"]), reader.lookupRead(["b.md"])]);
     expect(a.notes["a.md"]).toMatchObject({ key, etag: "v2" });
     expect(b.notes).toEqual({});
-    expect(reader.calls).toEqual([{ paths: ["a.md", "b.md"], scope: "team", audience: "member", groups: ["@staff"], userId: actorUserId }]);
-    expect(reader.queries).toEqual([]);
+    expect(reader.calls).toEqual([{ op: "ws.rows.lookup", fields: { paths: ["a.md", "b.md"], scope: "team", audience: "member", groups: ["@staff"], userId: actorUserId } }]);
   });
 
-  test.each([{ behind: true, rows: [] }, { rows: [] }, { rows: [{ path: "wrong.md", found: false }] }, { rows: [{ path: "a.md", found: true, key: "bad" }] }])("a behind or incomplete answer never asks the older copy", async (answer) => {
-    const reader = fixture(answer);
-    await expect(reader.lookupRead(["a.md"])).rejects.toThrow();
-    expect(reader.queries).toEqual([]);
-  });
-
-  test("unsettled rows use a guarded query", async () => {
-    const reader = fixture(null, true);
-    await reader.lookupRead(["a.md"]);
-    expect(reader.calls).toEqual([]);
-    expect(reader.queries).toEqual([{ workspaceId, paths: ["a.md"], requireCurrentCopy: true }]);
-  });
-
-  test("the keyed layout probe needs no query", async () => {
-    const reader = fixture(null);
-    expect(await reader.lookup([".context/keyed-probe"])).toEqual({ keyed: true, notes: {}, texHomes: {} });
-    expect(reader.queries).toEqual([]);
-  });
-
-  test("a guest never claims the caller's member identity, and a chat requires its own names", async () => {
-    const guest = fixture({ rows: [{ path: "a.md", found: false }] }, false, {
-      ...fields, grantedNames: ["#reads-as-guest"], operation: { kind: "readMany" },
-    });
+  test("a guest never claims the caller's member identity, and a chat is judged by the store's rules", async () => {
+    const guest = layer(holding(), { actorUserId, grantedNames: ["#reads-as-guest"], operation: { kind: "readMany" } });
     await guest.lookupRead(["a.md"]);
-    expect(guest.calls).toEqual([{ paths: ["a.md"], scope: "team", audience: "guest", groups: ["@#reads-as-guest"] }]);
-    const chat = fixture(null, false, { ...fields, grantedNames: ["@#reads-as-chat"] });
+    expect(guest.calls[0]!.fields).toEqual({ paths: ["a.md"], scope: "team", audience: "guest", groups: ["@#reads-as-guest"] });
+    const chat = layer(holding(), { actorUserId, grantedNames: ["@#reads-as-chat"], operation: { kind: "read" } });
     await chat.lookupRead(["a.md"]);
-    expect(chat.calls).toEqual([]);
-    expect(chat.queries).toEqual([{ workspaceId, paths: ["a.md"], requireCurrentCopy: true }]);
+    expect(chat.calls[0]!.op).toBe("ws.rows.indexKeys");
+  });
+
+  test.each([
+    { served: true, behind: true, rows: [found("a.md")] },
+    { served: false },
+    { served: true, rows: [] },
+    { served: true, rows: [{ path: "wrong.md", found: false }] },
+    { served: true, rows: [{ path: "a.md" }] },
+    { served: true, rows: [{ path: "a.md", found: true, key: "bad" }] },
+    null,
+  ])("an object that is behind or answers short refuses, and never reads as no note: %j", async (answer) => {
+    for (const kind of ["read", "write"]) {
+      const { lookup, lookupRead } = layer(() => answer, { actorUserId, operation: { kind } });
+      await expect(lookupRead(["a.md"])).rejects.toThrow("Try again shortly");
+      await expect(lookup(["a.md"])).rejects.toThrow("Try again shortly");
+    }
+  });
+
+  test("the keyed layout probe asks nothing", async () => {
+    const { calls, lookup } = layer(() => null, {});
+    expect(await lookup([".context/keyed-probe"])).toEqual({ keyed: true, notes: {}, texHomes: {} });
+    expect(calls).toEqual([]);
   });
 });
 
+describe("writes", () => {
+  const note = { path: "1-projects/new.md", noteId, key, etag: "v1", size: 3, at: 5 };
+
+  test("a note that is there is found in one call, and its save is recorded there", async () => {
+    const { calls, lookup, wrote } = layer(holding(note.path), {});
+    expect((await lookup([note.path])).notes[note.path]).toMatchObject({ key });
+    expect(await wrote({ path: note.path, key, etag: "v3", keyed: true, size: 4, at: 6 })).toBe(true);
+    expect(calls.map(({ op }) => op)).toEqual(["ws.rows.indexKeys", "ws.write.wrote"]);
+    expect(calls[1]!.fields).toEqual({ path: note.path, key, etag: "v3", keyed: true, size: 4, at: 6 });
+  });
+
+  test("a new note is made in the object, as wide as its folder unless the writer asked for less", async () => {
+    const { calls, lookup, adopt } = layer(holding(), {});
+    expect(await lookup([note.path])).toMatchObject({ notes: {}, texHomes: {} });
+    expect(await adopt(note)).toEqual({ adopted: true, taken: null });
+    await adopt({ ...note, tier: "private" });
+    const made = calls.filter(({ op }) => op === "ws.write.adopt").map(({ fields }) => fields);
+    expect(made[0]).toEqual({ ...note, tier: "team", workspaceKind: "shared" });
+    expect(made[1]).toMatchObject({ tier: "private" });
+  });
+
+  test("a new note in a Tex folder is named the Tex object it is kept in", async () => {
+    const { lookup } = layer((op, fields) => (op === "ws.rows.lookup" ? { rows: [{ path: "tex/a.md", found: false, absent: true, texHome: "person:test" }] } : holding()(op, fields)), {});
+    expect((await lookup(["tex/a.md"])).texHomes).toEqual({ "tex/a.md": "person:test" });
+  });
+
+  test("a chat's home the object can't name places nothing", async () => {
+    const { lookup } = layer((op, fields) => (op === "ws.rows.lookup" ? { rows: [{ path: "tex/groups/a-b-c/n.md", found: false }] } : holding()(op, fields)), {});
+    await expect(lookup(["tex/groups/a-b-c/n.md"])).rejects.toThrow("Try again shortly");
+    // No other workspace keeps chats' homes, so there it is a note like any other.
+    const elsewhere = layer((op, fields) => (op === "ws.rows.lookup" ? { rows: [{ path: "tex/groups/a-b-c/n.md", found: false }] } : holding()(op, fields)), {}, false);
+    expect(await elsewhere.lookup(["tex/groups/a-b-c/n.md"])).toEqual({ keyed: true, notes: {}, texHomes: {} });
+  });
+
+  test("a name taken meanwhile answers what holds it", async () => {
+    let asked = 0;
+    const { lookup, adopt } = layer((op, fields) => {
+      if (op === "ws.write.adopt") return { ok: false, code: "DEFER", reason: "taken" };
+      if (op === "ws.rows.indexKeys") asked += 1;
+      return (asked > 1 ? holding(note.path) : holding())(op, fields);
+    }, {});
+    await lookup([note.path]);
+    expect(await adopt(note)).toMatchObject({ adopted: false, taken: { state: "keyed", key } });
+  });
+
+  test("an adoption with no answer is asked once more, and then may have landed", async () => {
+    const { calls, adopt } = layer((op) => {
+      if (op === "ws.write.adopt") throw new Error("cut off");
+      return null;
+    }, {});
+    await expect(adopt(note)).rejects.toMatchObject({ mayHaveLanded: true });
+    expect(calls).toHaveLength(2);
+  });
+
+  test("any other refusal refuses the save", async () => {
+    const { adopt } = layer((op) => (op === "ws.write.adopt" ? { ok: false, code: "DEFER", reason: "wider_here" } : null), {});
+    await expect(adopt({ ...note, tier: "private" })).rejects.toThrow("Try again shortly");
+  });
+
+  test("a first layout and a landing are private unless asked otherwise, and a landing makes no twin", async () => {
+    const first = layer(holding());
+    await first.adopt(note);
+    expect(first.calls[0]!.fields).toMatchObject({ tier: "private", firstLayout: true });
+    const landing = layer(holding(), { operation: { kind: "contextMoveImport" } });
+    await landing.adopt(note);
+    expect(landing.calls[0]!.fields).toMatchObject({ tier: "private", noTwin: true });
+  });
+});

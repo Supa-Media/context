@@ -12,9 +12,10 @@ everyone's index. The private background pass for meaning search uses the
 same internal object lookup as word indexing. It never uses a viewer's
 permissions to choose what gets indexed.
 
-The move check runs only if the search needs a key. During a move the
-older lookup must still prove its copy is current. A partial object reply
-stops the read. See `apps/convex/__tests__/noteIds/consoleLayer.test.ts`.
+Since 2026-12-31 the console asks nothing else: a save's lookup, a new
+note's row and a note's new version are the object's too, and Convex's rows
+are neither read nor written. A partial object reply, or an object with a
+change still coming, stops the operation. See `apps/convex/__tests__/noteIds/consoleLayer.test.ts`.
 
 ## Names, folders and privacy live on tree rows; the bucket holds bodies by id
 
@@ -207,7 +208,7 @@ does its keyed half through its own credential barrier:
   which requires every workspace keyed, so moves there go through the batches.
 - **A private note lands private.** Its path is closed in the destination's object before its bytes are written there
   (`keepPrivate` in `lib/nodes/objectMoves.ts`), and the row, made in the object too, takes that as its own
-  (`adoptLanding` in `lib/noteIds/consoleLayer.ts`). A path that cannot be closed stops the move before anything lands,
+  (`adopt` in `lib/noteIds/consoleLayer.ts`). A path that cannot be closed stops the move before anything lands,
   and a name in use, in any capitals, keeps the access it had (`newOnly`). The adoption is asked again when no answer
   came: read as failed, its text was deleted from under a row that had been made.
   Asked of the control plane's rows, whose copy had stopped, the note landed readable by the destination's team; a row

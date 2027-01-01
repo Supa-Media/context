@@ -348,7 +348,7 @@
     "functions/nodesPrivacy.ts": ["accessSet","authority","isPinnedWorkspace","scaffoldFolderDefaults"],
     "functions/nodesPurge.ts": ["purge","purgeSmallData"],
     "functions/noteIds.ts": ["idLayout","pathsForNoteIds"],
-    "functions/noteIdsKeyed.ts": ["adoptKeyed","notesFor","productNoteKeys","recordKeyed","removeKeyed"],
+    "functions/noteIdsKeyed.ts": ["adoptKeyed","notesFor","recordKeyed","removeKeyed"],
     "functions/noteLinks.ts": ["target"],
     "functions/noteMail.ts": ["askChatMail","askTexMail","getMailbox","handOverBotJoins","jobMailboxes","joinMailbox","leaveMailbox","markMailRead","texSeatMailbox"],
     "functions/objectAccessMirror.ts": ["access","dropGrantee"],

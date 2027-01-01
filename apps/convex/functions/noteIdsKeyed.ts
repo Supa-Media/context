@@ -1,7 +1,7 @@
 /**
  * The keyed rows' functions (`lib/noteIds/keyed.ts` says what the answers
- * are). Internal only: the gateway reaches them through `lib/noteIds/http.ts`,
- * the console through `lib/noteIds/consoleLayer.ts`, and both have already
+ * are). Internal only: the gateway reaches them through `lib/noteIds/http.ts` and
+ * a mail capture through `lib/noteIds/ingestHttp.ts`, which have already
  * decided who may ask.
  *
  * - `notesFor` answers each path's row, and whether the workspace is keyed.
@@ -28,7 +28,6 @@ import type { Observation } from "./lib/nodes/table";
 import { clampAt, entryOf, noteEntryValidator, type NoteEntry } from "./lib/noteIds/keyed";
 import { isTexKeyFor, texHomesFor } from "./lib/noteIds/texHome";
 import { canonicalJobPath } from "./lib/nodes/folderJobs";
-import { copyStale } from "./lib/nodes/treeCopyStop";
 import { markNestedSiteWrite } from "./lib/websites/routeChangeAt";
 import type { DatabaseReader } from "../_generated/server";
 import { located, nodeAt } from "./lib/nodes/paths";
@@ -56,16 +55,14 @@ const adoptResultValidator = v.union(
  * (2026-10-22), and the gateway refuses an answer without it. INTERNAL.
  */
 export const notesFor = internalQuery({
-  args: { workspaceId: v.id("workspaces"), paths: v.array(v.string()), requireCurrentCopy: v.optional(v.boolean()) },
+  args: { workspaceId: v.id("workspaces"), paths: v.array(v.string()) },
   returns: v.object({
     keyed: v.boolean(),
     notes: v.array(noteEntryValidator),
     /** Paths with no live note whose new note would be kept in Tex's Durable Object (`texHome.ts`), with its owner. */
     texHomes: v.array(v.object({ path: v.string(), owner: v.string() })),
   }),
-  handler: async (ctx, { workspaceId, paths, requireCurrentCopy }) => {
-    // A pending move may need the overlay. Check the copy in the same snapshot as the rows.
-    if (requireCurrentCopy && await copyStale(ctx, workspaceId)) throw new Error("Workspace is updating. Try again shortly.");
+  handler: async (ctx, { workspaceId, paths }) => {
     return await notesForPaths(ctx, workspaceId, paths);
   },
 });
@@ -225,36 +222,5 @@ export const removeKeyed = internalMutation({
       gone: [path],
     });
     return (await nodeAt(ctx.db, workspaceId, path))?.goneAt !== undefined;
-  },
-});
-
-/** The most rows `productNoteKeys` reads: a new account has a handful, and a full answer is never needed to say no. */
-const PRODUCT_NOTE_ROWS = 200;
-
-/**
- * The keys of the notes Context writes into a workspace on its own, before anybody files anything: the root
- * `activity.md` log and Tex's notes under `tex/`. The starting layout does not count these as somebody's context
- * (`lib/scaffold/detect.ts` `hasExistingContext`), so a new account's folders are laid out although Tex and the
- * activity log got there first. Only keys a live row holds; capped, and a cap reached adds nothing more, which only
- * ever makes the bucket look fuller. INTERNAL.
- */
-export const productNoteKeys = internalQuery({
-  args: { workspaceId: v.id("workspaces") },
-  returns: v.array(v.string()),
-  handler: async (ctx, { workspaceId }) => {
-    const activity = await ctx.db
-      .query("nodes")
-      .withIndex("by_workspace_path", (q) => q.eq("workspaceId", workspaceId).eq("path", "activity.md"))
-      .take(2);
-    const tex = await ctx.db
-      .query("nodes")
-      .withIndex("by_workspace_path", (q) => q.eq("workspaceId", workspaceId).gte("path", "tex/").lt("path", "tex0"))
-      .take(PRODUCT_NOTE_ROWS);
-    const live = [...activity, ...tex].filter((row) => row.goneAt === undefined);
-    return [
-      ...live.filter((row) => typeof row.storageKey === "string").map((row) => row.storageKey as string),
-      // The log's own name too, for a copy of it kept under its path.
-      ...(activity.some((row) => row.goneAt === undefined) ? ["activity.md"] : []),
-    ];
   },
 });

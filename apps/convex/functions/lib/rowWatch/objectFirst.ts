@@ -24,25 +24,6 @@ import { objectSettled, type SettleOptions } from "./drain";
 type Options = Parameters<typeof objectDoor>[2] & { settle?: SettleOptions };
 
 /**
- * File operations (`lib/filesFns/operationValidators.ts`) that may take something away from someone who could see
- * it: a delete, a visibility change, a hide. The file-operation barrier runs these inside `objectFirst`, after its own
- * checks. One that only adds (a write, a copy, a new folder) never narrows, and its row reaches the object by the
- * ordinary push. A move or a trash is made in the object itself (`lib/nodes/objectMoves.ts`), so it needs no mark.
- * A narrowing write this list misses is logged by the
- * row watch (`workspace_object_unmarked_narrowing`).
- */
-export const NARROWING_OPERATIONS: ReadonlySet<string> = new Set([
-  "visibilityLine",
-  "clearVault",
-  "eraseMessagesBackup",
-  "pluginManagedUninstall",
-  "deleteWebsiteRelease",
-  "emojiRemove",
-  "emojiRename",
-  "migrateStorage",
-]);
-
-/**
  * Run `write` (the action's mutation or mutations for this workspace) with a mark open in the workspace's object
  * from before it starts until its change has reached the object. Answers what `write` answered.
  */
@@ -81,16 +62,6 @@ async function closeMark(ctx: ActionCtx, call: ReturnType<typeof objectDoor>, wo
     // Left open: the next push closes it once its writer said done, or the object lets it expire.
     console.warn(JSON.stringify({ event: "workspace_object_mark_close_failed", workspaceId, reason: error instanceof Error ? error.message : "failed" }));
   }
-}
-
-/** A file operation's run, inside `objectFirst` when its kind may narrow (`lib/filesFns/fileOperationBarrier.ts`). */
-export async function markedIfNarrowing<T>(
-  ctx: ActionCtx,
-  args: { workspaceId: Id<"workspaces">; operation: { kind: string } },
-  run: () => Promise<T>,
-): Promise<T> {
-  if (!NARROWING_OPERATIONS.has(args.operation.kind)) return await run();
-  return await objectFirst(ctx, args.workspaceId, run);
 }
 
 /**

@@ -55,8 +55,8 @@ refused: the object goes first or the change does not happen. A mark whose write
 until then the object fails toward the control plane, never toward wider rows. Writes that only add (a new note, a
 copy, a restore) or only change bytes take no mark: an object behind on those shows less, never more.
 
-Who opens marks: every narrowing file operation (the barrier in `lib/filesFns/fileOperationBarrier.ts`, `NARROWING_OPERATIONS`), the gateway's
-removals, and sharing a Tex bug note. Every change to who can see a note is written in the object itself
+Who opens marks: the gateway's removals, and sharing a Tex bug note. A file operation opens none since 2026-12-31: it writes its notes' rows in the object itself
+(`lib/noteIds/consoleLayer.ts`), and Convex's are neither read nor written. Every change to who can see a note is written in the object itself
 (`POST /files/visibility`); Convex's functions for it were deleted on 2026-12-31. Any narrowing written with no mark open is still let
 through and recorded with the module that defined its mutation (`workspaceObjectUnmarked`, reported by the "Workspace
 object marks" workflow); a new name there is a writer to move behind a mark, not a reason to ask Convex per read again.

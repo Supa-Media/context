@@ -23,10 +23,11 @@ import type { ActionCtx } from "../../../_generated/server";
 import type { Id } from "../../../_generated/dataModel";
 import { storeForBinding } from "../../../../mcp/src/store/factory.js";
 import { managedEncryptionOption } from "../managedEncryptionFns/storeOption";
-import { consoleIdLayoutHooks } from "../noteIds/consoleLayer";
+import { consoleIdLayoutHooks, type ConsoleIdLayoutHooks } from "../noteIds/consoleLayer";
+import { productNoteKeys } from "./ownNotes";
 import { redactSecrets } from "../verification";
 import { PARA_FOLDERS, type CustomFolder, type ScaffoldStore, scaffoldContext } from "../scaffold";
-import { firstAccessInObject, ObjectNotOpen, objectLayoutHooks, onItsObject } from "./inObject";
+import { firstAccessInObject, ObjectNotOpen, onItsObject } from "./inObject";
 import { layStarterNotes } from "./starters";
 import { INDEX_KEY } from "./store";
 
@@ -64,6 +65,7 @@ export async function scaffoldStep(
   },
 ): Promise<ScaffoldStepResult> {
   let store: ScaffoldStore;
+  let idLayout: ConsoleIdLayoutHooks;
   let sealing: Awaited<ReturnType<typeof managedEncryptionOption>> = null;
   let inObject = false;
   try {
@@ -71,14 +73,12 @@ export async function scaffoldStep(
     inObject = await onItsObject(ctx, options.workspaceId);
     // Independent lookups, asked together: one after another they sat on every new workspace's setup (t114).
     // The layout is written through the id switch, as every other console write is (`lib/noteIds/consoleLayer.ts`).
-    const [sealed, idLayout, routing] = await Promise.all([
+    const [sealed, routing] = await Promise.all([
       managedEncryptionOption(ctx, options.workspaceId),
-      inObject
-        ? objectLayoutHooks(ctx, options.workspaceId, options.structure.kind ?? "personal", consoleIdLayoutHooks(ctx, options.workspaceId))
-        : consoleIdLayoutHooks(ctx, options.workspaceId),
       consoleWorkspaceRouting(ctx, options.workspaceId, { caller: "step" }),
     ]);
     sealing = sealed;
+    idLayout = consoleIdLayoutHooks(ctx, options.workspaceId, { routing });
     store = storeForBinding(routing.credential(options.credential), undefined, {
       probeCapabilities: true,
       managedEncryption: sealing,
@@ -102,9 +102,11 @@ export async function scaffoldStep(
   // Notes Context wrote itself (the activity log, Tex's first notes) do not make a new bucket somebody's context.
   let ownKeys: ReadonlySet<string> | undefined;
   try {
-    ownKeys = new Set(await ctx.runQuery(internal.functions.noteIdsKeyed.productNoteKeys, { workspaceId: options.workspaceId }));
-  } catch {
-    // Without them every note counts, which only ever refuses a layout.
+    ownKeys = await productNoteKeys(ctx, options.workspaceId, idLayout.lookupRead);
+  } catch (error) {
+    // Without them Context's own notes would read as somebody's context, and that answer is final: asked again shortly.
+    if (inObject) return { scaffolded: false, reason: "not-attempted", error: redactSecrets(String((error as { message?: unknown })?.message ?? error), options.secrets), waiting: true };
+    // Every note counts, which only ever refuses a layout.
     ownKeys = undefined;
   }
   let witness: string | undefined;

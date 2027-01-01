@@ -15,7 +15,7 @@ import { api } from "../_generated/api";
 import { keyAtPath } from "./files/keyedNotes.helpers";
 import { asUser } from "./fixtures.helpers";
 import { workspaceFacts } from "../../mcp/src/workspaceStore/facts.js";
-import { objectHomeWorkspace } from "./objectHomeWorkspace.helpers";
+import { holdsAll, objectHomeWorkspace } from "./objectHomeWorkspace.helpers";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -59,15 +59,22 @@ test("turning an app off or on is told to the workspace's object, which can't re
   expect(isOff()).toBe(0);
 });
 
+/** Where the object keeps the note at `path`. */
+const keyInObject = (f: Awaited<ReturnType<typeof objectHomeWorkspace>>, path: string) =>
+  (f.stores.get(`workspace:${f.workspaceId}`)!.rows as unknown as { byPath: (path: string) => { storageKey: string } | null }).byPath(path)?.storageKey ?? null;
+
 describe("the app's note writes in a workspace read from its object", { timeout: 60_000 }, () => {
   test("a new note's text is in the object, with the bucket's backup copy beside it", async () => {
     const f = await objectHomeWorkspace();
+    await holdsAll(f);
     await asUser(f.t, f.owner).action(api.functions.files.writeNote, {
       workspaceId: f.workspaceId,
       path: "1-projects/daniel-2.md",
       text: "# daniel-2\n\n",
     });
-    const key = await keyAtPath(f.bucket, "1-projects/daniel-2.md");
+    const key = keyInObject(f, "1-projects/daniel-2.md");
+    // Convex keeps no row of it.
+    expect(await keyAtPath(f.bucket, "1-projects/daniel-2.md")).toBeNull();
     expect(key).toMatch(/^notes\/[0-9a-f-]+\.md$/);
     expect(f.inObject(key!)).toBe("# daniel-2\n\n");
     expect(f.backend.snapshot()[key!]).toBe("# daniel-2\n\n");
@@ -75,6 +82,7 @@ describe("the app's note writes in a workspace read from its object", { timeout:
 
   test("a save over a note reaches the object too", async () => {
     const f = await objectHomeWorkspace();
+    await holdsAll(f);
     const opened = await asUser(f.t, f.owner).action(api.functions.files.writeNote, {
       workspaceId: f.workspaceId,
       path: "1-projects/scratch.md",
@@ -87,7 +95,7 @@ describe("the app's note writes in a workspace read from its object", { timeout:
       expectedEtag: opened.etag,
     });
     expect(saved.kind).toBe("written");
-    const scratch = await keyAtPath(f.bucket, "1-projects/scratch.md");
+    const scratch = keyInObject(f, "1-projects/scratch.md");
     expect(f.inObject(scratch!)).toBe("# scratch\n\nTyped in the app.\n");
   });
 });

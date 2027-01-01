@@ -2,7 +2,7 @@
  * A website over a workspace whose notes live in its object. Convex's rows of such a workspace stopped when it moved,
  * so a page made since has no row there: the site must find it, judge it and publish it by the object's word.
  *
- * SABOTAGE (temporary local edits, reverted): drop `SERVICE_READS` from `consoleLayer.ts` → "a page made after"
+ * SABOTAGE (temporary local edits, reverted): answer no rows in `consoleLayer.ts` `rowsInto` → "a page made after"
  * fails; make `publishedNotes` answer an empty list whatever the object says → the served, private and unanswered
  * cases fail; make `siteLens` guess `website` when nobody can say → the "never reading as an empty site" case fails;
  * drop the `canSee` filter in `heldNotes` → the private case fails.

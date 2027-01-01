@@ -329,6 +329,23 @@ describe("born on its object", () => {
     expect(await binding()).toMatchObject({ status: "connected", scaffoldReason: "created" });
   });
 
+  test("a layout that can't tell which notes are Context's own is asked again, never settled as somebody's context", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "setInterval"] });
+    const w = await newWorkspace("laid-unsure", "personal");
+    await provision(w);
+    await advance(w);
+    w.fail(["ws.rows.files"]);
+    const lay = { workspaceId: w.workspaceId, structure: { template: "para", folders: [], kind: "personal" } };
+    await w.t.action(internal.functions.provisioning.verifyStorageBinding, lay as never);
+    const { rows } = w.stores.get(`workspace:${w.workspaceId}`)!;
+    expect(rows.byPath("projects")).toBeNull();
+    const again = (await scheduled(w.t, "verifyStorageBinding")).map((job) => job.args[0] as { layoutTry?: number }).find((args) => args.layoutTry === 1);
+    expect(again).toMatchObject(lay);
+    w.fail([]);
+    await w.t.action(internal.functions.provisioning.verifyStorageBinding, again as never);
+    expect(rows.byPath("projects")).not.toBeNull();
+  });
+
   test.each(["personal", "shared"] as const)("a new %s layout's access that did not go in is tried again", async (kind) => {
     vi.useFakeTimers({ toFake: ["setTimeout", "setInterval"] });
     const w = await newWorkspace(`opened-later-${kind}`, kind);

@@ -43,7 +43,7 @@ import { S3Store } from "../../../mcp/src/store/s3.js";
 import { withIdLayout } from "../../../mcp/src/store/idLayout.js";
 import { withLogicalDelete } from "../../../mcp/src/store/logicalDelete.js";
 import { gmailRetry } from "../../../mcp/src/communications/gmail/api.js";
-import { consoleIdLayoutHooks } from "../../functions/lib/noteIds/consoleLayer";
+import { rowsLayoutHooks } from "../standIn/consoleLayer.helpers";
 import { bridge } from "../nodes/moveFixture.helpers";
 import { nodeAt as treeNodeAt } from "../../functions/lib/nodes/paths";
 
@@ -392,7 +392,7 @@ export async function endToEnd(options: {
  */
 export function keyedStoreOver(t: TestConvex, workspaceId: Id<"workspaces">, backend: MemoryS3) {
   const raw = new S3Store({ ...FAKE_STORAGE, forcePathStyle: true, fetchImpl: backend.fetchImpl });
-  return withIdLayout(withLogicalDelete(raw), consoleIdLayoutHooks(bridge(t), workspaceId) as unknown as Parameters<typeof withIdLayout>[1]) as unknown as S3Store;
+  return withIdLayout(withLogicalDelete(raw), rowsLayoutHooks(bridge(t), workspaceId) as unknown as Parameters<typeof withIdLayout>[1]) as unknown as S3Store;
 }
 
 /** Live note paths under `prefix`, read from the workspace's rows. */

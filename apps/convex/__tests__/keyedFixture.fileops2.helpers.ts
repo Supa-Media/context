@@ -27,7 +27,7 @@ import { type FileStore } from "../functions/lib/fileOps";
 import { attachTreeListing } from "../functions/lib/nodes/treeNames";
 import { memoryStore, type MemoryStore } from "./storeStub.helpers";
 import { seedTreeFromStore } from "./treeSeeding.helpers";
-import { consoleIdLayoutHooks } from "../functions/lib/noteIds/consoleLayer";
+import { rowsLayoutHooks } from "./standIn/consoleLayer.helpers";
 import { withIdLayout } from "../../mcp/src/store/idLayout.js";
 import { nodeAt as treeNodeAt } from "../functions/lib/nodes/paths";
 
@@ -114,7 +114,7 @@ export async function keyedBucket(seed: KeySeed = async () => {}): Promise<Keyed
   });
 
   // Reads and writes by path go through the id layer, as the barrier's store does (`consoleLayer.ts`).
-  const layered = withIdLayout(store, consoleIdLayoutHooks(ctx, ws) as unknown as Parameters<typeof withIdLayout>[1]) as unknown as FileStore;
+  const layered = withIdLayout(store, rowsLayoutHooks(ctx, ws) as unknown as Parameters<typeof withIdLayout>[1]) as unknown as FileStore;
   // Production attaches the tree per request, and the tree's served snapshot caches its rows for that request.
   // Here each read of `treeListing` is a request of its own, so a walk after a move sees the move.
   Object.defineProperty(layered, "treeListing", {

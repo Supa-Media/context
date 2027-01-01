@@ -8,8 +8,6 @@ import { internal } from "../../../_generated/api";
 import type { Id } from "../../../_generated/dataModel";
 import type { ActionCtx } from "../../../_generated/server";
 import { accessRowFingerprint } from "@context/shared/src/accessRowFingerprint.cjs";
-import { objectFirstHooks } from "../../../../mcp/src/store/objectLookup.js";
-import type { ConsoleIdLayoutHooks } from "../noteIds/consoleLayer";
 import { consoleWorkspaceClient } from "../workspaceObjects/door";
 import { INDEX_KEY } from "./store";
 
@@ -43,28 +41,6 @@ export class ObjectNotOpen extends Error {
   constructor() {
     super("This workspace is still being set up. Try again in a moment.");
   }
-}
-
-/**
- * The id layer's hooks for a layout laid in the object: a name is found and kept there, and Convex holds no row of it.
- * A note starts private; `firstAccessInObject` opens what a shared workspace shares. `behind`, the control plane's own,
- * takes only what the object leaves to it: a gateway not yet updated beside this one takes no first folder.
- */
-export function objectLayoutHooks(ctx: ActionCtx, workspaceId: Id<"workspaces">, kind: "personal" | "shared", behind: ConsoleIdLayoutHooks): ConsoleIdLayoutHooks {
-  const client = consoleWorkspaceClient(ctx, workspaceId, { caller: "scaffold" });
-  const reader = { client, home: "object", scope: "private", names: [], workspaceId, workspaceKind: kind };
-  const hooks = objectFirstHooks(behind, reader) as ConsoleIdLayoutHooks;
-  return {
-    ...hooks,
-    adopt: async (note) => {
-      const answer = (await client?.write.adopt({ ...note, tier: "private", workspaceKind: kind, firstLayout: true })) as { adopted?: boolean; reason?: string } | undefined;
-      if (answer?.adopted === true) return { adopted: true, taken: null };
-      // Another run of the same layout made it first: this one finds it on its next look.
-      if (answer?.reason === "taken") return { adopted: false, taken: null };
-      console.warn(JSON.stringify({ event: "scaffold_adopt_deferred", workspaceId, reason: answer?.reason ?? null }));
-      return await behind.adopt(note);
-    },
-  };
 }
 
 export interface FirstAccess {
