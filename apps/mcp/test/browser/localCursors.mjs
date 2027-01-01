@@ -172,6 +172,19 @@ try {
     const seen = await carets(people[to]);
     check(`${to} sees ${from}'s cursor`, seen.length === 1, `${JSON.stringify(seen)} after ${Date.now() - started} ms`);
   }
+  // Somebody typing on and on keeps their name, in the middle and at the end, and nobody is sent back to rejoin.
+  const joined = await people.editor.evaluate(() => window.fixture.presence.members.length);
+  for (const where of ["middle", "end"]) {
+    if (where === "end") await people.owner.keyboard.press("ControlOrMeta+End");
+    const held = [];
+    for (let typed = 0; typed < 20; typed += 1) {
+      await people.owner.keyboard.type("x");
+      await people.owner.waitForTimeout(250);
+      held.push((await carets(people.editor))[0]?.name ?? "none");
+    }
+    check(`the cursor and its name stay while typing at the ${where}`, held.slice(1).every((name) => name !== "" && name !== "none"), held.join(" "));
+  }
+  check("everybody is still in the room", (await people.editor.evaluate(() => window.fixture.presence.members.length)) === joined);
   if (process.env.SHOTS) for (const [who, page] of Object.entries(people)) await page.screenshot({ path: join(process.env.SHOTS, `${who}.png`) });
 } catch (error) {
   check("the run finished", false, error.message);

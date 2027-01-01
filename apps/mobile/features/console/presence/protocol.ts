@@ -43,6 +43,11 @@ export interface PresenceMember {
   anchor: string | null;
   head: string | null;
   /**
+   * How many times this member has said where they are. Their place alone doesn't tell: it names the letter after the
+   * caret, and typing goes in before it, so somebody typing on and on stays at one place.
+   */
+  moves?: number;
+  /**
    * Whether the room would accept an edit from this member.
    *
    * Every client elects one peer to write the merged text back to the bucket,

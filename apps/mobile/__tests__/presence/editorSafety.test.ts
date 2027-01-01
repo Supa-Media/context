@@ -3,7 +3,7 @@
  */
 
 import { describe, expect, test } from "@jest/globals";
-import { reportSelection } from "../../features/console/presence/remoteCarets";
+import { type Reporter, reportSelection } from "../../features/console/presence/remoteCarets";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 
@@ -18,7 +18,7 @@ describe("presence cannot break the editor", () => {
    * side that is what happened. The guard is the try/catch in
    * `reportSelection`; this is what makes it a guard rather than a comment.
    */
-  function editorWith(report: (anchor: number, head: number) => void) {
+  function editorWith(report: Reporter) {
     const view = new EditorView({
       state: EditorState.create({
         doc: "hello",
@@ -55,6 +55,16 @@ describe("presence cannot break the editor", () => {
     const view = editorWith((anchor, head) => seen.push([anchor, head]));
     view.dispatch({ changes: { from: 5, insert: "!" }, selection: { anchor: 6 } });
     expect(seen.at(-1)).toEqual([6, 6]);
+    view.destroy();
+  });
+
+  test("a caret that somebody else's text carried along is told apart from one that was moved", () => {
+    const seen: unknown[][] = [];
+    const view = editorWith((...said) => seen.push(said));
+    view.dispatch({ selection: { anchor: 5 } });
+    view.dispatch({ changes: { from: 4, to: 5 } });
+    view.dispatch({ changes: { from: 3, to: 4 }, userEvent: "delete.backward" });
+    expect(seen).toEqual([[5, 5, false], [4, 4, true], [3, 3, false]]);
     view.destroy();
   });
 });

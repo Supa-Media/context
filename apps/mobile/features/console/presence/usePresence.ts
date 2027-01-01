@@ -241,9 +241,18 @@ export function usePresence(options: PresenceOptions): Presence {
    * matters most is the one somebody stopped at — dropping the last frame of a
    * fast movement leaves a peer's caret a word behind for as long as its owner
    * sits still.
+   *
+   * One that others' text only carried along is remembered and not sent: every
+   * peer's copy of the place moves with that text already, and a frame would
+   * say this person is doing something.
    */
-  const report = useCallback((anchor: number, head: number) => {
+  const report = useCallback((anchor: number, head: number, carried = false) => {
     selection.current = { anchor, head };
+    if (carried) {
+      if (pending.current !== null) pending.current = { anchor, head };
+      else if (lastSent.current.anchor !== -1) lastSent.current = { ...lastSent.current, anchor, head };
+      return;
+    }
     const live = socket.current;
     if (!live || live.readyState !== WebSocket.OPEN) return;
     const held = lastSent.current;

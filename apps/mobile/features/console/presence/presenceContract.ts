@@ -36,8 +36,8 @@ export interface Presence {
    * click. Absent from a real room.
    */
   peek?: { member: string; step: number } | null;
-  /** Tell the room where this editor's caret is. Safe to call on every change. */
-  report: (anchor: number, head: number) => void;
+  /** Tell the room where this editor's caret is. Safe to call on every change; `carried` when only others' text moved it. */
+  report: (anchor: number, head: number, carried?: boolean) => void;
   /**
    * The document every editor in this room shares, once there is one.
    *

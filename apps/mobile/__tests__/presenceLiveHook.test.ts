@@ -181,6 +181,19 @@ describe("durable updates through the real presence hook", () => {
         .filter((frame) => frame.t === "cursor");
       expect(cursorFrames).toHaveLength(1);
 
+      // Carried along by somebody else's text: remembered, and nothing said until this person moves again.
+      const cursors = () => socket.sent.filter((value) => JSON.parse(value).t === "cursor").length;
+      await act(async () => {
+        seen.current?.report(4, 4, true);
+        seen.current?.report(4, 4);
+        await new Promise<void>((resolve) => setTimeout(resolve, 160));
+      });
+      expect(cursors()).toBe(1);
+      await act(async () => {
+        seen.current?.report(1, 1);
+      });
+      expect(cursors()).toBe(2);
+
       controller.changeForHook("hello!");
       await settle();
       const firstLive = socket.sent.map((value) => JSON.parse(value)).filter((frame) => frame.t === "live");

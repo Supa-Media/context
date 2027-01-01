@@ -51,7 +51,7 @@
 
 import { EditorView, Decoration, ViewPlugin, WidgetType } from "@codemirror/view";
 import type { DecorationSet, ViewUpdate } from "@codemirror/view";
-import { StateEffect, StateField, RangeSetBuilder } from "@codemirror/state";
+import { StateEffect, StateField, RangeSetBuilder, Transaction } from "@codemirror/state";
 import type { EditorState, Extension } from "@codemirror/state";
 import { clampToDocument, type PresenceMember } from "./protocol";
 import { cursorOffset } from "./cursorPlace";
@@ -282,7 +282,7 @@ const caretState = StateField.define<CaretState>({
         const previous = value.members.find((one) => one.id === member.id);
         // Your own other device counts from when it moves, not from when its place is first heard: a reconnect joins
         // with no place and then says where it was left.
-        const moved = previous === undefined ? !member.isYou : previous.head !== member.head || previous.anchor !== member.anchor;
+        const moved = previous === undefined ? !member.isYou : previous.moves !== member.moves || previous.head !== member.head || previous.anchor !== member.anchor;
         if (moved && !(member.isYou && previous?.head === null)) {
           lastMoved.set(member.id, now);
         }
@@ -474,13 +474,18 @@ const caretTheme = EditorView.baseTheme({
  * `selectionSet || docChanged` rather than every update: a repaint, a scroll
  * and a remote caret all produce updates, and reporting on those would send a
  * frame for every keystroke of somebody else's typing.
+ *
+ * Text that arrived from somebody else can still carry this caret along with
+ * it. The reporter is told that it was carried: nobody here did anything, so
+ * the room is not to hear that they did.
  */
 export function reportSelection(getReporter: () => Reporter | undefined): Extension {
   return EditorView.updateListener.of((update: ViewUpdate) => {
     if (!update.selectionSet && !update.docChanged) return;
     const range = update.state.selection.main;
     try {
-      getReporter()?.(range.anchor, range.head);
+      const acted = update.transactions.some((tr) => tr.selection !== undefined || tr.annotation(Transaction.userEvent) !== undefined);
+      getReporter()?.(range.anchor, range.head, !acted);
     } catch {
       // The room loses this position and the next movement replaces it. Nothing
       // about the document, the draft or the save path reads this call, so a
@@ -490,7 +495,7 @@ export function reportSelection(getReporter: () => Reporter | undefined): Extens
 }
 
 /** Told where this editor's caret is. Never told what is in the document. */
-export type Reporter = (anchor: number, head: number) => void;
+export type Reporter = (anchor: number, head: number, carried?: boolean) => void;
 
 /**
  * The caret that just moved, or `null`: of several, the last in the roster.

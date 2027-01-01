@@ -215,7 +215,7 @@ export interface LiveEditorProps {
   presence?: {
     members: PresenceMember[];
     carets?: PresenceMember[];
-    report: (anchor: number, head: number) => void;
+    report: (anchor: number, head: number, carried?: boolean) => void;
     /** The document this room shares, once it has one. */
     shared: SharedDoc | null;
     /**
