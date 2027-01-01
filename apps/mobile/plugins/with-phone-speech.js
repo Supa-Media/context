@@ -1,21 +1,12 @@
-const fs = require("node:fs");
-const path = require("node:path");
-const { withDangerousMod, withPodfileProperties, withXcodeProject } = require("@expo/config-plugins");
+const { withPodfileProperties, withXcodeProject } = require("@expo/config-plugins");
 
 /**
  * Parakeet, the Mac's speech model, in the iPhone app (packages/recordings/ios/Parakeet.swift). Its engine needs
- * iOS 17, so the app does too. CocoaPods' index has no current release of it, so the Podfile names our own spec.
+ * iOS 17, so the app does too. The engine's own pod, packages/recordings/phone/FluidAudio.podspec, needs no line here: Expo's
+ * autolinking adds every podspec it finds in a native package, and a second line stops `pod install`.
  */
 
 const MINIMUM = "17.0";
-const ANCHOR = "  use_expo_modules!\n";
-const LINE = "  pod 'FluidAudio', :podspec => '../../../packages/recordings/phone/FluidAudio.podspec'\n";
-
-function addPod(podfile) {
-  if (podfile.includes(LINE)) return podfile;
-  if (podfile.split(ANCHOR).length !== 2) throw new Error("with-phone-speech: the Podfile has no single use_expo_modules! line");
-  return podfile.replace(ANCHOR, ANCHOR + LINE);
-}
 
 // The widgets and the Messages card set their own minimum, which may stay lower.
 function raiseMinimum(configurations) {
@@ -36,12 +27,8 @@ function withPhoneSpeech(config) {
     raiseMinimum(mod.modResults.pbxXCBuildConfigurationSection());
     return mod;
   });
-  return withDangerousMod(config, ["ios", (mod) => {
-    const file = path.join(mod.modRequest.platformProjectRoot, "Podfile");
-    fs.writeFileSync(file, addPod(fs.readFileSync(file, "utf8")));
-    return mod;
-  }]);
+  return config;
 }
 
 module.exports = withPhoneSpeech;
-Object.assign(module.exports, { addPod, raiseMinimum, MINIMUM });
+Object.assign(module.exports, { raiseMinimum, MINIMUM });

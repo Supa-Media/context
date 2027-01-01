@@ -1,6 +1,6 @@
 # The speech engine the Mac uses (../mac/Package.swift pins the same commit), for the iPhone app. CocoaPods' own
 # index stops at 0.7.8, and upstream's spec always builds its voices and speaker separation: this one leaves both out,
-# as the Mac's empty `traits` does. apps/mobile/plugins/with-phone-speech.js adds it to the app.
+# as the Mac's empty `traits` does. Expo's autolinking finds this file and adds it to the app.
 Pod::Spec.new do |s|
   s.name                  = "FluidAudio"
   s.version               = "0.18.8"

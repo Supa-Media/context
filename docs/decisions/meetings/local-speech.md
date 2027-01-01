@@ -26,6 +26,27 @@ after five seconds, or the quietest spot once ten have passed. Only the sound de
 because recovery must cut where the recorder did (`recordingsPieces.test.ts`). Words now appear after five to ten
 seconds, not three.
 
+## The phone runs the Mac's model
+
+Dev2 asked for the Mac's model on the iPhone (Dec 31, 2026). `packages/recordings/ios/Parakeet.swift` runs Parakeet v3
+through the engine and commit the Mac pins (`phoneSpeechPlugin.test.js` keeps them and their languages the same).
+Recognition order on the phone: Parakeet, then SpeechAnalyzer, then SFSpeechRecognizer. Parakeet answers only when it is
+loaded, so a missing model costs quality, never words.
+
+- **The app needs iOS 17**, because the engine does. A framework that asks for more than its app is refused by the App
+  Store, so the minimum rises for the whole app. Installed copies on iOS 15 and 16 keep working and keep getting
+  updates over the air, but no new versions from the store.
+- **The files, about 500 MB, come over Wi-Fi only**, never on a metered or Low Data connection, never for somebody who
+  has not let the phone turn speech into words, and only with 1.5 GB free. They are left out of iCloud backups. The
+  request goes to the model's host, as on the Mac; no sound does.
+- **Phones with 4 GB of memory or less keep Apple's recognizer** (iPhone 12 and 13, and older), because running out would
+  end the recording. Nobody has measured one yet.
+- **It leaves memory** three minutes after the last piece and at once on a memory warning. Three app deaths while it
+  loads stop it until the next app version. `turnVoiceModel(false)` turns it off over the air.
+
+`.github/workflows/phone-speech.yml`, started by hand, compiles the whole app for a phone and hears a sentence in a
+simulator. A simulator has no Neural Engine, so speed, memory, heat and a locked screen need a real phone.
+
 ## Connection and fallback
 
 A local Record press in the Mac page needs no machine grant. The page uses the signed-in editor writer for the resulting note, including offline persistence. The blocklist still applies. Menu-bar and automatic capture retain the machine settings gate. The older Electron shell does not advertise local recognition.
