@@ -8,6 +8,7 @@ import { BrowseScreen } from "../../../features/console/BrowseScreen";
 import { useMailAt, useMailRouter } from "../../../features/console/mailPage/useMailAt";
 import { useOrgAt } from "../../../features/console/orgApp/useOrgAt";
 import { useLiveConsoleData } from "../../../features/console/useLiveConsoleData";
+import { ShareHost } from "../../../features/shareIn/ShareHost";
 import { useCleanUrls } from "../../../features/urls/cleanUrls";
 /*
   The layout's pieces live in `features/console/`, not beside this file: every
@@ -94,6 +95,7 @@ export default function ConsoleLayout() {
       params={{ openSettingsSection, openSettingsHome, changeUsername, checkoutReturn, connectAgent, mapOpen, trashOpen, meetingsOpen, meetingAt, vaultOpen, mailOpen, orgOpen, texOpen, mailAt, orgAt }}
     >
       <Slot />
+      <ShareHost data={data} />
       {/*
         Agent Mail, on its own address (`mail/[slug]`). Every chat opened there is a step Back returns from, and a step
         draws its route again; drawn here instead, the page keeps its lists, its scroll and what is half written. The
