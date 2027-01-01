@@ -24,6 +24,7 @@ import { findName } from "../nameClaims";
 import { isEncryptedNote } from "../noteEncryption";
 import { hasWorkspaceMembership } from "../shares/standing";
 import { websiteTextRestricts } from "./changes";
+import { pagesCleaningTo } from "./cleanAddress";
 import {
   rewriteWebsiteLinks,
   websiteReferencedSharePaths,
@@ -227,6 +228,7 @@ export async function websiteResolutionPlanHandler(
   let claimants = claimantsOf(routePath);
   const alias = websiteFileAddressAlias(routePath);
   if (claimants.length === 0 && alias !== null) claimants = claimantsOf(alias);
+  if (claimants.length === 0) claimants = await pagesCleaningTo(ctx, indexed, handle, routePath);
   const matches = claimants.filter((row) => row.status === "live");
   // A page nobody has published yet is not on the site, however complete
   // its file is: edits wait for Publish.
