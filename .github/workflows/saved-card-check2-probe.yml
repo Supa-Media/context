@@ -1,0 +1,49 @@
+name: Saved-card check 2 probe
+
+# Runs check 2 of Supa-Media/context#2445 on the pr2445 preview from main:
+# the preview environment's deployment branch policy refuses the throwaway
+# branch (projects/group-chat-card-payments/check-2-route-a.md in @supa). One
+# manual dispatch, under Seyi's yes of 2026-12-29T14:46:24Z. The throwaway
+# caller Worker context-probe-pr2445 must already exist when this runs (see
+# check-2-route-a.md). It creates temporary test sign-in, grants and vault
+# entries, asks the caller once, checks the answers, then removes the test
+# data and the Worker. No model call, no branch code and no new secret.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check2:
+    runs-on: ${{ vars.CTX_DEPLOY_RUNNER || 'ubuntu-latest' }}
+    environment: preview
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Check 2 with test data, then remove it
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_PREVIEW_DEPLOY_KEY }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node scripts/check2-probe-run.mjs
+
+      - name: Make sure the caller Worker is gone
+        if: always()
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          code="$(curl -sS -o /dev/null -w '%{http_code}' -X DELETE -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/context-probe-pr2445?force=true")"
+          echo "delete answered HTTP $code (200: removed now, 404: already gone)"
+          [ "$code" = 200 ] || [ "$code" = 404 ]
