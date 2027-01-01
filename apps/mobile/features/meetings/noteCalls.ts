@@ -3,7 +3,6 @@
  * stays testable with no Convex.
  */
 
-import { api } from "@context/convex/_generated/api";
 import { announceBucketWrite } from "../console/files/bucketWrites";
 import type { ConvexGatewayOptions } from "./convexGateway";
 

@@ -121,11 +121,24 @@ describe("one save", () => {
     }) as never);
     const limitedOutcome = await limitedSend("ws1", { path: "areas/plan.md", text: "# Plan\n", baseEtag: "c2.doc.rev1" } as PendingWrite);
     expect(limitedOutcome.kind).toBe("failed");
+    for (const code of ["NOT_READY", "CONNECTION_NOT_KEPT", "NOT_SWITCHED"]) {
+      const notNow = queuedWriteSender((async () => writeNoteThroughGateway({
+        url: URL_, workspaceId: "ws1", path: "areas/plan.md", text: "# Plan\n", fetchImpl: fakeFetch([]),
+        token: async () => { throw new ConvexError({ code, message: "Try again in a moment." }); },
+      })) as never);
+      expect(await notNow("ws1", { path: "areas/plan.md", text: "# Plan\n", baseEtag: "c2.doc.rev1" } as PendingWrite)).toEqual({ kind: "failed", message: "Try again in a moment." });
+    }
     const timedOut = writeNoteThroughGateway({
       url: URL_, workspaceId: "ws1", path: "areas/plan.md", text: "# Plan\n", fetchImpl: fakeFetch([]),
       token: async () => { throw new GrantTimeoutError(); },
     });
     await expect(timedOut).rejects.toBeInstanceOf(TypeError);
+  });
+
+  test("a folder out of an old grant's reach is asked once more with a fresh one, then said to be missing", async () => {
+    const missing = { status: 404, body: { code: "FILE_NOT_FOUND", message: "That file does not exist." } };
+    expect(await save(fakeFetch([missing, { status: 200, body: WRITTEN }]))).toEqual(WRITTEN);
+    await expect(save(fakeFetch([missing, missing]))).rejects.toMatchObject({ data: { code: "FILE_NOT_FOUND" } });
   });
 
   test("a rotated grant is minted again once, and the save sent again once", async () => {

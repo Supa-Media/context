@@ -23,7 +23,7 @@
  */
 
 import { ConvexError } from "convex/values";
-import { GrantTimeoutError, grantRetryAfterMs } from "../../agent/consoleGrantCache";
+import { GrantTimeoutError, grantRetryAfterMs, isDefinitiveGrantRefusal } from "../../agent/consoleGrantCache";
 import type { ConflictCheck } from "./types";
 
 /** Long enough for a large note on a slow link. */
@@ -156,19 +156,25 @@ export async function writeNoteThroughGateway(options: {
   };
 
   // Nothing has been sent yet, so a grant that can't be had wrote nothing. Out of time and out of this hour's grants are
-  // both tried again later; anything else keeps its own code, such as a workspace that is no longer theirs.
+  // both tried again later, and so is every refusal but the ones about who is in the workspace: a person's own object that
+  // isn't ready or didn't answer says "try again".
   const mint = async (refresh: false | { rejected: string }): Promise<string> => {
     try {
       return await options.token(refresh);
     } catch (error) {
       if (error instanceof GrantTimeoutError) throw lost();
       if (grantRetryAfterMs(error) !== null) throw refusal("RATE_LIMITED", "Too many saves for now. Your words are kept, and will be sent again.");
+      if (error instanceof ConvexError && !isDefinitiveGrantRefusal(error)) {
+        throw refusal("STORAGE_FAILED", text((error.data as { message?: unknown } | null)?.message) ?? "Could not connect right now. Try again.");
+      }
       throw error;
     }
   };
   const token = await mint(false);
   let answer = await send(token);
-  if (answer.status === 401 || (answer.status === 403 && [null, "INSUFFICIENT_ROLE"].includes(text((answer.body as { code?: unknown } | null)?.code)))) {
+  const code = text((answer.body as { code?: unknown } | null)?.code);
+  // A note out of reach answers as a missing one, and an hour-old grant may be from before they were made an owner.
+  if (answer.status === 401 || (answer.status === 403 && (code === null || code === "INSUFFICIENT_ROLE")) || (answer.status === 404 && code === "FILE_NOT_FOUND")) {
     answer = await send(await mint({ rejected: token }));
   }
   if (answer.status !== 200) throw failureOf(answer.status, answer.body);
