@@ -8,5 +8,10 @@
     "state": "done",
     "tries": 0,
     "at": "2027-01-01T12:39:17.189Z"
+  },
+  "metrics-3-verdict": {
+    "state": "done",
+    "tries": 0,
+    "at": "2027-01-01T12:41:17.085Z"
   }
 }
