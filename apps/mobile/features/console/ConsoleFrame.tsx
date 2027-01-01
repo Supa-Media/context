@@ -91,7 +91,7 @@ import { ChaosProvider, useConsoleChaos } from "../chaos/ChaosContext";
 import { ChaosSheet } from "../chaos/ChaosPopover";
 import { MapRouteAndSideProvider, useConsoleMapRoute } from "./map/live/MapRouteContext";
 import { hasTrashPage, TrashRouteProvider, useConsoleTrashRoute } from "./trash/TrashRouteContext";
-import { useMailFillsWindow } from "./mail/app/fillsWindow";
+import { useMailFillsWindow } from "./appDoors/mail/entries";
 import type { MailAddress } from "./appDoors/mail/address";
 import type { OrgAddress } from "./appDoors/organization/address";
 import { MeetingRouteProvider, tabCloser } from "./meetingPage/MeetingRouteContext"; import { MailRouteProvider, mailRouteFacts, mailTabLabel, openBeside, useConsoleMailRoute } from "./appDoors/mail/route";

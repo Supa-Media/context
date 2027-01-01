@@ -53,7 +53,7 @@ import { MapPage } from "../../map/live/ui/MapPageEntry";
 import { TrashPage } from "../../trash/TrashPage";
 import { useTrashRoute } from "../../trash/TrashRouteContext";
 import { HOME_LABEL, goToLevel } from "../../home/phoneBack";
-import { useMailSlot } from "../../mail/page/MailSlot";
+import { useMailSlot } from "../../appDoors/mail/entries";
 import { useOrgAppSlot } from "../../appDoors/organization/entries";
 import { useVaultPage } from "../../vault/VaultPage";
 import { usePhoneShell } from "../../phoneShell/PhoneShellContext";
