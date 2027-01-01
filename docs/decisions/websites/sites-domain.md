@@ -51,11 +51,11 @@ context.lc writes every site address in small letters and dashes before
 anything looks it up, so `/<handle>/Summer%20Camp` is a 301 to
 `/<handle>/summer-camp` (`infra/router/src/cleanUrls.ts`). The router has no list
 of a site's pages, so the resolver matches that spelling back to the page
-(`apps/convex/functions/lib/websites/resolver.ts`): until 2027-01-01 it didn't,
+(`apps/convex/functions/lib/websites/cleanAddress.ts`): until 2027-01-01 it didn't,
 and a page with a space or a capital in its name opened only on
 `ctxlc.site`. A page published at the clean address itself wins, and when two
-pages clean to one address neither is guessed.
-`websiteResolution.test.ts` ("the address context.lc writes for it too") fails
+pages clean to one address neither is guessed. A named share at that address
+keeps it. `websiteAddressResolution.test.ts` ("the address context.lc writes for it too") fails
 without it.
 
 ## Site scripts run sealed, so the domain stays off the Public Suffix List
