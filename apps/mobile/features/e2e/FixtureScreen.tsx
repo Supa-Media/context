@@ -296,7 +296,7 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
   // The seat settings panel open beside the live office. See its own header.
   if (first(params.screen) === "seat-settings") return <SeatSettingsFixture />;
   // An area panel's Owner and Delegate lists over many bots and agents.
-  if (first(params.screen) === "bot-picker") return <BotPickerFixture rebuilt={first(params.rebuilt) === "1"} none={first(params.areas) === "none"} reader={first(params.reader) === "1"} states={first(params.states) === "1"} />;
+  if (first(params.screen) === "bot-picker") return <BotPickerFixture rebuilt={first(params.rebuilt) === "1"} none={first(params.areas) === "none"} few={first(params.areas) === "few"} reader={first(params.reader) === "1"} states={first(params.states) === "1"} />;
   // The Run panel's Box row in each state (SUPA-241). See its own header.
   if (first(params.screen) === "bot-run-box") return <BotRunBoxFixture />;
   // The Run order row in each state its mock draws (SUPA-359). See its own header.
