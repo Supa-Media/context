@@ -13,7 +13,7 @@ export function markOf(queue: readonly PropertyChange[], noteId: string, key: st
 }
 
 export function needYou(queue: readonly PropertyChange[]): string | null {
-  const notes = new Set(queue.filter(entry => entry.theirs !== undefined && entry.refused === undefined)
+  const notes = new Set(queue.filter(entry => entry.theirs !== undefined || entry.refused !== undefined)
     .map(entry => entry.noteId));
   if (!notes.size) return null;
   return notes.size === 1 ? "1 note needs you" : `${notes.size} notes need you`;
@@ -48,4 +48,17 @@ export async function answerConflict(
   const { theirs, tried: _oldAttempt, ...edit } = change;
   const next = which === "theirs" ? null : { ...edit, was: theirs, id: clock.newId(), at: clock.now() };
   return store.settle(change, next, active);
+}
+
+function priority(change: PropertyChange) {
+  return change.refused !== undefined ? 1 : change.theirs !== undefined ? 2 : 0;
+}
+
+export function firstChanges(queue: readonly PropertyChange[]): PropertyChange[] {
+  const notes = new Map<string, PropertyChange>();
+  for (const change of queue) {
+    const previous = notes.get(change.noteId);
+    if (!previous || priority(change) > priority(previous)) notes.set(change.noteId, change);
+  }
+  return [...notes.values()];
 }

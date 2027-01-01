@@ -50,6 +50,9 @@ import { StatusWords } from "../../../design/components/StatusWords";
 
 /** What one row adds to its plain self: `null` tone for a row with no status. */
 export interface RowExtra {
+  /** The same lookups for the two values in a question, even if neither is drawn. */
+  readonly toneOf?: (status: string) => StatusTone;
+  readonly faceOf?: (owner: string) => Face;
   readonly tone: StatusTone | null;
   readonly progress: { readonly done: number; readonly total: number } | null;
   readonly faces: readonly Face[];
@@ -91,7 +94,7 @@ export function rowExtras(
   const extras = new Map<string, RowExtra>();
   for (const item of items) {
     if (item.noted || (item.status === "" && quiet?.(item) === true)) {
-      extras.set(item.path, { tone: null, progress: null, faces: [], item });
+      extras.set(item.path, { tone: null, progress: null, faces: [], item, toneOf, faceOf });
       continue;
     }
     const progress = item.progress !== null && item.progress.total > 0 ? item.progress : null;
@@ -99,8 +102,8 @@ export function rowExtras(
     const tone = item.status === "" ? null : toneOf(item.status);
     const area = areaOf?.(item, tone);
     const tag = area === undefined ? {} : { area };
-    if (item.status === "") extras.set(item.path, { tone: null, progress, faces, item, unset: true, ...tag });
-    else extras.set(item.path, { tone, progress, faces, item, ...tag });
+    if (item.status === "") extras.set(item.path, { tone: null, progress, faces, item, toneOf, faceOf, unset: true, ...tag });
+    else extras.set(item.path, { tone, progress, faces, item, toneOf, faceOf, ...tag });
   }
   return extras;
 }
@@ -130,7 +133,7 @@ export function useRowExtra(path: string): RowExtra | null | undefined {
 }
 
 /** The write a row's controls make, or null where the List is only read. */
-function useRowEdit(): RowEdit | null {
+export function useRowEdit(): RowEdit | null {
   return useContext(RowExtrasContext)?.edit ?? null;
 }
 

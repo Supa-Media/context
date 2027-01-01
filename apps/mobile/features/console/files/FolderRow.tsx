@@ -27,7 +27,8 @@ import { useRowInteractions } from "./rowInteractions";
 import { SyncMarkDot, withSyncMark } from "./SyncMarkDot";
 import { isGroupVisibility, isListToken } from "./types";
 import { RowOpeningBar, useStillOpening } from "./RowOpening";
-import { RowExtraTrail, useRowExtra, useRowTrailShows } from "./folderPage/rowExtras";
+import { useWaitingRow } from "../../offline/changes/WaitingRow";
+import { RowExtraTrail, useRowEdit, useRowExtra, useRowTrailShows } from "./folderPage/rowExtras";
 import type { FileEntry } from "./types";
 import { chatServiceMarker, chatServiceOfIcon, useChatHomeTitles } from "./chatHomeTitles";
 import { ChatServiceMark } from "./ChatServiceMark";
@@ -146,6 +147,19 @@ export function FolderRow({
   const home = card && phone !== undefined ? phone : null;
   // In the List view: the status dot, the count and the faces (`folderPage/rowExtras.tsx`). `undefined` in Notes.
   const extra = useRowExtra(row.path);
+  const edit = useRowEdit();
+  const target = extra?.item?.target ?? (row.kind === "file" ? row.path : undefined);
+  const waiting = useWaitingRow(target, label, {
+    ...(extra?.faceOf && { faceOf: extra.faceOf }),
+    ...(extra?.toneOf && { toneOf: extra.toneOf }),
+    ...(edit && { owners: edit.owners }),
+  });
+  const withSign = (name: ReactNode) => waiting === null ? name : (
+    <View style={[styles.waitingName, nameWidth !== undefined && { maxWidth: nameWidth }, nameMinWidth !== undefined && [styles.rowNameYields, { minWidth: nameMinWidth }]]}>
+      {name}
+      {waiting.sign}
+    </View>
+  );
   const done = extra?.tone === "done";
   // A projects List on a pointer is drawn at the Areas list's measure: 40 high, its 13 semibold name (the owner, 2026-11-24).
   const roomy = extra !== undefined && !card;
@@ -202,12 +216,12 @@ export function FolderRow({
       role={picked === undefined ? "link" : "button"}
       onPress={() => onSelect(row.path)}
       onIntent={intent !== undefined && row.kind === "file" && picked === undefined ? () => intent(row.path) : undefined}
-      style={[styles.row, roomy && styles.rowRoomy, roomy && lead !== undefined && styles.rowDense, nameLines === 2 && styles.rowTwoLines, card && styles.rowCard, home !== null && styles.rowHome, depth > 0 && { paddingLeft: depth * NEST_INDENT }, opening && styles.rowHover]}
+      style={[styles.row, roomy && styles.rowRoomy, roomy && lead !== undefined && styles.rowDense, nameLines === 2 && styles.rowTwoLines, card && styles.rowCard, home !== null && styles.rowHome, waiting !== null && styles.rowTwoLines, depth > 0 && { paddingLeft: depth * NEST_INDENT }, opening && styles.rowHover]}
       hoverStyle={styles.rowHover}
       radius={card ? 0 : radii.md}
       hitSlop={{ top: ROW_SLOP, bottom: ROW_SLOP }}
       accessibilityLabel={
-        withSyncMark(spoken !== undefined ? spoken : row.kind === "folder" ? `${label}, folder` : label, sync) +
+        withSyncMark(spoken !== undefined ? spoken : row.kind === "folder" ? `${label}, folder` : label, waiting?.sync ?? sync) +
         (home === null ? "" : homeDetail(home)) +
         (picked === true ? ", selected" : "") +
         (opening ? ", opening" : "")
@@ -298,14 +312,14 @@ export function FolderRow({
           ) : null}
         </View>
       )}
-      {home === null ? (
+      {withSign(home === null ? (
         titleAfter === undefined && !crossed ? (
-          <Text variant={roomy ? "tree" : "treeTouch"} style={[styles.rowName, roomy && styles.rowNameRoomy, roomy && lead !== undefined && styles.rowNameDense, nameWidth !== undefined && { maxWidth: nameWidth }, nameMinWidth !== undefined && [styles.rowNameYields, { minWidth: nameMinWidth }], done && styles.rowNameDone]} numberOfLines={nameLines}>
+          <Text variant={roomy ? "tree" : "treeTouch"} style={[styles.rowName, roomy && styles.rowNameRoomy, roomy && lead !== undefined && styles.rowNameDense, nameWidth !== undefined && { maxWidth: nameWidth }, waiting === null && nameMinWidth !== undefined && [styles.rowNameYields, { minWidth: nameMinWidth }], done && styles.rowNameDone]} numberOfLines={nameLines}>
             {label}
           </Text>
         ) : (
           // The name keeps its words first; the words after it take what is left of the column (Mock Verifier, #529).
-          <View style={[styles.rowNameWith, titleAfter === undefined && styles.rowNameAlone, nameWidth !== undefined && { maxWidth: nameWidth }, nameMinWidth !== undefined && [styles.rowNameYields, { minWidth: nameMinWidth }]]}>
+          <View style={[styles.rowNameWith, titleAfter === undefined && styles.rowNameAlone, nameWidth !== undefined && { maxWidth: nameWidth }, waiting === null && nameMinWidth !== undefined && [styles.rowNameYields, { minWidth: nameMinWidth }]]}>
             <Named here={here} seed={row.path} crossed={crossed}>
               <Text variant={roomy ? "tree" : "treeTouch"} style={[styles.rowName, styles.rowNameBeside, roomy && styles.rowNameRoomy, roomy && lead !== undefined && styles.rowNameDense, done && styles.rowNameDone, here && styles.rowNameHere]} numberOfLines={nameLines}>
                 {label}
@@ -332,7 +346,7 @@ export function FolderRow({
             </Text>
           )}
         </View>
-      )}
+      ))}
       {/*
         The tree marks **only exceptions**, and so does this. A trailing "team"
         on every row of a context whose root is private is the folder's default
@@ -360,7 +374,7 @@ export function FolderRow({
         one of the two a person may have to act on.
       */}
       {trail !== undefined ? trail : extra === undefined ? null : <RowExtraTrail extra={extra} />}
-      {sync === null ? null : <SyncMarkDot mark={sync} />}
+      {waiting !== null || sync === null ? null : <SyncMarkDot mark={sync} />}
       {row.exception ? (
         <View
           style={[
@@ -546,6 +560,7 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
     draws them, from the Home artboards the owner approved on 2026-09-30.
   */
   rowHome: { height: undefined, minHeight: 52, gap: space.x3, paddingVertical: space.x2 },
+  waitingName: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
   homeText: { flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 2 },
   homeTop: { flexDirection: "row", alignItems: "center", gap: space.x1 },
   homeName: { flexShrink: 1, fontFamily: fonts.body, fontSize: touchType.ui, color: colors.text },

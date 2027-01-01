@@ -14,7 +14,7 @@ import type { ToastSpec } from "../../../design/components/Toast";
 import { put } from "../clipboard";
 import { opensAsDocument } from "../paths";
 import { noticeLine } from "../quietLines";
-import { localPathOf, opsOf } from "../../../offline/outbox";
+import { opsOf } from "../../../offline/outbox";
 import { canSetVisibility } from "../../capabilities";
 import type { useMacSharing } from "./useMacSharing";
 import { describeOp } from "../pendingMarks";
@@ -177,6 +177,7 @@ export function useFileBrowserValue(deps: FileBrowserValueDeps): FileBrowser {
     placeFolder, setFolderSort, archiveOpens, checkingOpening, mayMove, openingNotice,
   } = deps;
 
+  const counts = olderEdits === undefined ? offline.counts : (offline.ownCounts ?? offline.counts);
   const lines = useMemo((): readonly ToastSpec[] => {
     const line = noticeLine(said, selectedPath !== null && opensAsDocument(selectedPath));
     // What went wrong takes the line from what was done before it.
@@ -264,16 +265,15 @@ export function useFileBrowserValue(deps: FileBrowserValueDeps): FileBrowser {
       discard,
       sync: {
         reachability: offline.reachability,
-        counts: olderEdits === undefined ? offline.counts : (offline.ownCounts ?? offline.counts),
+        counts: pending.countsWithFields?.(counts) ?? counts,
+        ...(pending.fieldFor ? { hasWaitingFields: true } : {}),
         ...(olderEdits === undefined ? {} : { older: olderEdits.rows.length, olderUnchecked: olderEdits.unchecked }),
         ownCounts: offline.ownCounts,
         ready: offline.ready,
         durable: offline.durable,
         conditionalWrite: options.conditionalWrite,
         stuckPaths: [
-          ...offline.outbox.writes
-            .filter((write) => write.state !== "pending")
-            .map((write) => localPathOf(offline.outbox, write.path)),
+          ...pending.conflicted,
           ...opsOf(offline.outbox)
             .filter((op) => op.state !== "pending")
             .map((op) => describeOp(op)),

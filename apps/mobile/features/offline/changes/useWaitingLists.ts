@@ -12,20 +12,12 @@ import { deviceFirst } from "../deviceFirst";
 import { currentEpoch } from "../epoch";
 import type { ListWriteBack } from "../folderListSource";
 import { readableAt, type CacheScope } from "../keys";
-import type { KeyValueStore } from "../memory";
 import { readIndex } from "../mirror";
 import { openSavedCopies } from "../savedCopies";
-import { openStore } from "../store";
+import { storeForSession, nextId, onAnswer } from "./useWaitingChanges";
 import { changeIO } from "./changeIO";
 import { changeStore, workspacesWaiting } from "./changeStore";
 import { sendWaiting, waitingLists } from "./waitingLists";
-
-// openStore creates a fresh wrapper each time. Lists in one session must share the same queue.
-let opened: { epoch: number; account: string | null; kv: KeyValueStore } | undefined;
-function storeForSession(epoch: number, account: string | null) {
-  if (opened?.epoch !== epoch || opened.account !== account) opened = { epoch, account, kv: openStore() };
-  return opened.kv;
-}
 
 async function locate(workspace: string, scope: CacheScope, noteId: string) {
   const mirror = await openSavedCopies();
@@ -38,7 +30,6 @@ async function locate(workspace: string, scope: CacheScope, noteId: string) {
   return null;
 }
 
-let sequence = 0;
 export function useWaitingLists(
   lists: (FolderListSource & ListWriteBack) | undefined,
   workspaceId: string | null | undefined,
@@ -106,6 +97,7 @@ export function useWaitingLists(
       void all(retryRefused, ++generation);
     };
     request.current = () => restart(false);
+    const unsubscribe = onAnswer(request.current);
     // A fresh index may locate a moved note. Leave the timed retry schedule alone.
     const stop = onMirrorListed((id) => {
       if (!mine() || !retrying.delete(id)) return;
@@ -115,6 +107,7 @@ export function useWaitingLists(
     return () => {
       active = false;
       request.current = () => {};
+      unsubscribe();
       stop();
       clearTimeout(retry);
     };
@@ -128,7 +121,7 @@ export function useWaitingLists(
       online: () => !lists.isOffline?.(),
       mine: () => epoch === currentEpoch() && account === currentAccount() && maySend(kv),
       send: () => request.current(),
-      newId: () => `${Date.now()}-${++sequence}`,
+      newId: nextId,
     });
   }, [kv, account, lists, workspaceId, epoch]);
 }

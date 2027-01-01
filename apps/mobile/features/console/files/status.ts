@@ -559,7 +559,7 @@ export interface SyncSheetSection {
  */
 export function syncSheetSections(
   sync: SyncFacts | undefined,
-  pending: { queued: readonly string[]; conflicted: readonly string[] },
+  pending: Pick<import("./pendingMarks").PendingMarks, "queued" | "conflicted" | "fieldFor">,
   save: StatusSegment | null,
 ): SyncSheetSection[] {
   const sections: SyncSheetSection[] = [];
@@ -568,7 +568,7 @@ export function syncSheetSections(
     if (connection !== null) {
       sections.push({ id: "connection", tone: "warn", paths: [], ...connection });
     }
-    const unnamed = { ...sync, stuckPaths: undefined };
+    const unnamed = { ...sync, hasWaitingFields: sync.hasWaitingFields || !!pending.fieldFor, stuckPaths: undefined };
     const stuck = queueLine(unnamed);
     if (stuck !== null && stuck.tone === "crit") {
       sections.push({

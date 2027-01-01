@@ -19,6 +19,8 @@
  * palette `surface2` is the page, and the card would vanish.
  */
 
+import { useWaitingRow } from "../../../offline/changes/WaitingRow";
+import { withSyncMark } from "../SyncMarkDot";
 import { useState } from "react";
 import { Pressable, StyleSheet, View, type ViewStyle } from "react-native";
 import { isolateForDisplay } from "@context/shared/src/displayText.cjs";
@@ -97,6 +99,7 @@ export function BoardCard({
   const progress = redesign ? null : (item.progress ?? (percent === null ? null : { done: percent, total: 100 }));
   // The step track reads the project's own lifecycle (redesign only).
   const lifecycle = folderApp.board.useCard(redesign ? lifecycleSource : undefined, item.path, item.kind === "folder" ? "folder" : "note");
+  const waiting = useWaitingRow(item.target, item.label, actions);
   const selected = actions.selected === item.path;
   // A card outside the loop the page shows is not drawn at all (the Board's columns stay, empty).
   if (hideUnless !== undefined && !hideUnless(lifecycle)) return null;
@@ -115,7 +118,7 @@ export function BoardCard({
         }}
         role="link"
         aria-current={selected ? "true" : undefined}
-        accessibilityLabel={item.kind === "folder" ? `${item.label}, folder` : item.label}
+        accessibilityLabel={withSyncMark(item.kind === "folder" ? `${item.label}, folder` : item.label, waiting?.sync)}
         style={[styles.card, hovered && styles.cardHover, selected && styles.cardSelected, edit !== null && !compact && styles.grab]}
         testID="folder-card"
       >
@@ -137,6 +140,7 @@ export function BoardCard({
         <Text variant="body" numberOfLines={2} style={done ? styles.nameDone : styles.name}>
           {item.label}
         </Text>
+        {waiting?.sign}
         {redesign && lifecycleSource !== undefined ? (
           <View style={styles.steps}>
             <folderApp.board.CardSteps card={lifecycle} />

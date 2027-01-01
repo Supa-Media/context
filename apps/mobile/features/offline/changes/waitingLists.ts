@@ -32,6 +32,7 @@ type Recent = { change: PropertyChange; until: number };
 type DirectPick = { key: string; value: FieldValue; path: string; noteId?: string; later?: PropertyChange; refused?: boolean };
 type Flight = { again: boolean; retryRefused: boolean; promise: Promise<SendResult> };
 interface Workspace {
+  observers: Set<() => void>;
   recent: Recent[];
   direct: Set<DirectPick>;
   firstPick?: number;
@@ -58,13 +59,32 @@ function shared(workspaceId: string, store: ChangeStore): Workspace {
   }
   let space = spaces.get(id);
   if (!space) {
-    space = { recent: [], direct: new Set(), listeners: new Map() };
+    space = { observers: new Set(), recent: [], direct: new Set(), listeners: new Map() };
     spaces.set(id, space);
   }
   return space;
 }
 
+export function observeChanges(workspace: string, store: ChangeStore, listener: () => void) {
+  const { observers } = shared(workspace, store);
+  observers.add(listener);
+  return () => observers.delete(listener);
+}
+
+export async function answerFromSheet(workspace: string, store: ChangeStore, change: PropertyChange,
+  which: Answer, newId: () => string, active: () => boolean) {
+  if (!active()) return false;
+  const space = shared(workspace, store);
+  const applied = await answerConflict(store, change, which, {
+    newId, now: () => pickedAt() + (space.clockOffset ?? 0),
+  }, active);
+  if (!applied || !active()) return false;
+  await notify(space);
+  return true;
+}
+
 async function notify(space: Workspace, writer?: Source) {
+  for (const observer of space.observers) observer();
   const sources = new Set(space.listeners.keys());
   if (writer) sources.add(writer);
   for (const source of sources) {

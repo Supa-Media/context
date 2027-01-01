@@ -1,3 +1,6 @@
+import type { OutboxCounts } from "../../offline/outbox";
+import type { PropertyChange } from "../../offline/changes/propertyChanges";
+import { firstChanges } from "../../offline/changes/conflicts";
 import type { PendingOp, PendingState, PendingWrite } from "../../offline/outbox";
 import { baseName, displayName, displayPath, parentPath } from "./paths";
 
@@ -47,8 +50,11 @@ import { baseName, displayName, displayPath, parentPath } from "./paths";
 export type SyncMark = "queued" | "conflict" | "unsaved" | "saving";
 
 export interface PendingMarks {
+  workspaceId?: string | null;
+  fieldFor?: (path: string) => PropertyChange | undefined;
+  countsWithFields?: (counts: OutboxCounts) => OutboxCounts;
   /** The mark for one path, or `null` for a note that is in the bucket. */
-  stateFor: (path: string) => SyncMark | null;
+  stateFor: ((path: string) => SyncMark | null) & { fieldFor?: PendingMarks["fieldFor"] };
   /** Waiting for a connection, oldest first — the order the drain sends them. */
   queued: readonly string[];
   /** Waiting for a person, oldest first. */
@@ -119,6 +125,8 @@ export const NO_PENDING: PendingMarks = {
 export function pendingMarks(
   writes: readonly Pick<PendingWrite, "path" | "state" | "queuedAt">[],
   queue: {
+    changes?: readonly PropertyChange[];
+    workspaceId?: string | null;
     ops?: readonly PendingOp[];
     /** Where the console shows a bucket path — `localPathOf`. */
     localPathOf?: (path: string) => string;
@@ -127,7 +135,7 @@ export function pendingMarks(
   } = {},
 ): PendingMarks {
   const ops = queue.ops ?? [];
-  if (writes.length === 0 && ops.length === 0) return NO_PENDING;
+  if (writes.length === 0 && ops.length === 0 && !queue.changes?.length) return NO_PENDING;
   const local = queue.localPathOf ?? ((path: string) => path);
   const byPath = new Map<string, SyncMark>();
   const mark = (path: string, next: SyncMark) => {
@@ -146,6 +154,30 @@ export function pendingMarks(
     mark(path, state);
     (state === "queued" ? queued : conflicted).push(path);
     if (queue.creates?.has(write.path) === true) created.add(path);
+  }
+  // Writes know paths, fields know note ids. Collapse fields before joining
+  // on the displayed path. Operations still count separately from note edits.
+  const fields = new Map<string, PropertyChange>();
+  const delta = { pending: 0, conflicted: 0, rejected: 0 };
+  for (const change of firstChanges(queue.changes ?? [])) {
+    const path = local(change.path);
+    const previous = byPath.get(path);
+    fields.set(path, change);
+    if (previous === "conflict") continue;
+    if (change.theirs !== undefined || change.refused !== undefined) {
+      if (previous === "queued") {
+        queued.splice(queued.indexOf(path), 1);
+        delta.pending--;
+      }
+      mark(path, "conflict");
+      conflicted.push(path);
+      if (change.refused !== undefined) delta.rejected++;
+      else delta.conflicted++;
+    } else if (!previous) {
+      mark(path, "queued");
+      queued.push(path);
+      delta.pending++;
+    }
   }
   const operations: OpRow[] = [];
   for (const op of [...ops].sort((a, b) => a.queuedAt - b.queuedAt)) {
@@ -169,12 +201,25 @@ export function pendingMarks(
             : [],
     });
   }
+  // FolderView receives the selector alone. Give it the same local path lookup
+  // as the sheet, including any renames that have yet to reach the bucket.
+  const fieldFor = (path: string) => fields.get(path);
+  const stateFor = (path: string) => byPath.get(path) ?? null;
   return {
-    stateFor: (path) => byPath.get(path) ?? null,
+    stateFor: fields.size ? Object.assign(stateFor, { fieldFor }) : stateFor,
     queued,
     conflicted,
     labelFor: (path) => (created.has(path) ? `New note: ${displayName(baseName(path))}` : null),
     operations,
+    ...(fields.size ? {
+      workspaceId: queue.workspaceId,
+      fieldFor,
+      countsWithFields: (counts: OutboxCounts) => ({
+        pending: counts.pending + delta.pending,
+        conflicted: counts.conflicted + delta.conflicted,
+        rejected: counts.rejected + delta.rejected,
+      }),
+    } : {}),
   };
 }
 

@@ -1,3 +1,7 @@
+import { ConflictDialog } from "../../offline/changes/ConflictDialog";
+import { sheetQuestion } from "../../offline/changes/WaitingRow";
+import { useWaitingAnswer } from "../../offline/changes/useWaitingChanges";
+import type { PropertyChange } from "../../offline/changes/propertyChanges";
 import { useEffect, useState } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -114,6 +118,16 @@ export function SyncSheet({
 }) {
   const styles = useThemedStyles(makeStyles);
   const insets = useSafeAreaInsets();
+  const answer = useWaitingAnswer(pending.workspaceId);
+  const [question, choose] = useState<ReturnType<typeof sheetQuestion> & { path: string } | null>(null);
+  function select(path: string) {
+    const change = pending.fieldFor?.(path);
+    if (change?.refused !== undefined) {
+      void answer(change, "theirs").catch(() => {});
+    } else if (change?.theirs !== undefined) {
+      choose({ path, ...sheetQuestion(change, pending.labelFor?.(path) ?? displayName(baseName(path))) });
+    } else onOpen(path);
+  }
   /*
     The mirror's line last: how much of this context is on the device. Quiet
     unless the device is offline with part of it missing — `mirrorCopy.ts` —
@@ -136,6 +150,10 @@ export function SyncSheet({
     if (sections.length === 0 && downloads.length === 0 && !lost) onDismiss();
   }, [sections.length, downloads.length, lost, onDismiss]);
 
+  if (question && pending.fieldFor?.(question.path)?.id === question.change.id) {
+    return <ConflictDialog {...question}
+      onAnswer={which => answer(question.change, which)} onClose={() => choose(null)} />;
+  }
   return (
     <Modal aria-label="Sync" transparent animationType="slide" visible onRequestClose={onDismiss}>
       <Pressable tabIndex={-1} style={styles.scrim} accessibilityLabel="Close sync details" onPress={onDismiss}>
@@ -160,6 +178,7 @@ export function SyncSheet({
                 pending={pending}
                 older={older}
                 onOpen={onOpen}
+                onNote={select}
                 onAnswer={onAnswer}
                 onDismiss={onDismiss}
               />
@@ -173,6 +192,7 @@ export function SyncSheet({
 }
 
 function Section({
+  onNote,
   section,
   pending,
   older,
@@ -180,6 +200,7 @@ function Section({
   onAnswer,
   onDismiss,
 }: {
+  onNote: (path: string) => void;
   section: SyncSheetSection;
   pending: PendingMarks;
   older?: OlderEditsView;
@@ -224,9 +245,10 @@ function Section({
         <NoteRow
           key={path}
           path={path}
+          field={pending.fieldFor?.(path)}
           label={pending.labelFor?.(path) ?? null}
           mark={pending.stateFor(path)}
-          onPress={() => onOpen(path)}
+          onPress={() => onNote(path)}
         />
       ))}
       {ops.map((op) => (
@@ -306,13 +328,15 @@ function OperationRow({
   );
 }
 
-/** One note the sheet is about. Pressing it opens it, which is the answer. */
+/** A parked field is answered here, without opening the note. */
 function NoteRow({
+  field,
   path,
   label,
   mark,
   onPress,
 }: {
+  field?: PropertyChange;
   path: string;
   /** "New note: Groceries" for a note that exists only on this device. */
   label: string | null;
@@ -322,12 +346,14 @@ function NoteRow({
   const styles = useThemedStyles(makeStyles);
   const [focused, setFocused] = useState(false);
   const folder = parentPath(path);
-  const name = label ?? displayName(baseName(path));
+  const action = field?.refused !== undefined ? "Dismiss" : field?.theirs !== undefined ? "Choose" : "Open";
+  const fallback = label ?? displayName(baseName(path));
+  const name = field ? sheetQuestion(field, fallback).title : fallback;
 
   return (
     <Pressable
       role="button"
-      accessibilityLabel={withSyncMark(`Open ${name}`, mark)}
+      accessibilityLabel={withSyncMark(`${action} ${name}`, mark)}
       onPress={onPress}
       onFocus={() => setFocused(true)}
       onBlur={() => setFocused(false)}
@@ -343,6 +369,7 @@ function NoteRow({
           {folder === "" ? "in your context root" : displayPath(folder)}
         </Text>
       </View>
+      {action === "Open" ? null : <Text variant="rowSub">{action}</Text>}
       {mark === null ? null : <SyncMarkDot mark={mark} />}
       <FocusRing visible={focused} radius={radii.md} />
     </Pressable>
