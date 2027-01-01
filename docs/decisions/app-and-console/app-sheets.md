@@ -61,68 +61,46 @@ missed files through the app's own (`sheetsBehind` and `sheetRead`), until one a
 `scripts/sdkSheets.test.mjs`, `apps/mcp/test/declaredSheets.test.mjs`, `sheetIndex.test.mjs`, `sheetsFlagged.test.mjs` and
 `objectApps.test.mjs` try all of it with made-up apps.
 
-## Projects' lifecycles, side by side
+## Projects' lifecycles
 
 Projects 0.3.0 declares `lifecycle.csv` (`packages/projects/lifecycleSheet.js`). Both shapes in use fit it, so no file is
 rewritten: only `id` and `step` are required, and every column but `state` may go as a file moves from one to the other.
 `evidence` and `check_run` may hold a check's receipt, which is never kept in the object, so the rows get a part of each
 (`keeps`): the text before the receipt, and how many checks failed.
 
-Each time a sheet is handed over, its steps as read today are held against the
-index's rows (`packages/projects/object/lifecycleRowsCheck.js`), and the log event `lifecycle_rows_check` says `same`,
-or counts what differs and names the columns, never what a cell says. `apps/mcp/test/lifecycleRowsCheck.test.mjs` tries it.
-Two differences are expected: the index reads `waiting on` as `waiting_on`, and of two steps with one ID it keeps the
-first and marks the file. The log counts those as `twice`. A checked save can add none. `drawn` says whether the text the
-List would get from the rows is today's to the letter, and `sized: false` names a file whose row doesn't say how long it is.
+Everything that reads lifecycle steps in the object reads these rows: the List, the projects page's diagnosis, the projects table's
+next step, waiting on and progress (`projectSheets.js` `drawnRows`), and steps in inboxes, names with no inbox, step requests and a
+check-in's soonest due step (`stepsNow.js`, `stepsAnswered.js`). There is no switch. A sheet the rows can't tell (a row left out, a
+blank or locked one, a step ID twice, one past 48,000 bytes) is opened as a file by whoever draws or checks it.
+Evidence a person ended with words like a receipt's (`[check: fails to load]`) loses them in the rows, never in the file.
 
-**The switch** (`CONTEXT_LIFECYCLE_ROWS`, `"steps"` in `apps/mcp/wrangler.toml`, `"on"` its first half; unset or anything else is off). On, a sheet's steps are written out from its rows
-(`projectSheets.js` `drawnRows`); off, they come from Projects' own copy, `ws_project_sheets`. Both are kept at every save, so
-turning it on or off changes only which is read. They say the same but for sheets Projects' copy can't read: a blank first
-line, a column's width in the header, `waiting on` for `waiting_on`. From the rows those show their steps, and evidence a person
-ended with words like a receipt's (`[check: fails to load]`) loses them there, never in the file. A sheet with a row left out, a blank or locked one, and one past 48,000
-bytes are answered from Projects' copy either way, so nobody loses sight of a step the index leaves out. With `"steps"` that copy
-answers for no sheet: these are left out, as one past the limit always was, and whoever draws or checks one opens the file.
-In production that is one archived file (`unsure`, below).
+**What a sheet can't say, Context keeps.** A save must tell a new ask from an old one, and when a step began waiting: a step handed to
+somebody else keeps its start. So Context keeps for an app whom a note asked at its last save, since when, and a few words of the
+app's own that only it reads (`workspaceStore/lastAsked.js`), and which save was last read, under which rules
+(`workspaceStore/lastRead.js`). It is not on the bots' queue, where an ask is handed over, merged and closed with no save.
 
-| Reads lifecycle steps | Under the switch |
-|---|---|
-| The Projects List, the projects page's diagnosis | Yes |
-| The projects table's waiting on and progress, and so whatever reads those two | Yes, as each row is read again |
-| The projects table's next step and its due time (the soonest open step), steps in inboxes, names with no inbox, step requests, a check-in's soonest due step (`lifecycleAsks.js`, `ownSteps.js`) | Under `"steps"`; else tables of their own, filled from the text at each save |
+- A sheet's asks are remembered in memory by its version and worked out again after a save, a move or a change of its project, so
+  asking again reads no row of it.
+- A sheet whose rows can't answer for its newest save is told as its last save asked: the step, who, since when, until when and what
+  kind of answer a person owes, without what the step says to do or its names with no inbox. Nobody is woken for one whose newest
+  save wasn't read.
+- One whose steps reach other bots than its last save asked (a delegate changed, or a finished project was taken up again) stays
+  with those asked; the next check-in's sweep hands it over again, which asks the others. A changed delegate saves nothing of the
+  project, so an hourly look over the sheets, ten a check-in, notices it (`stepsLook.js`, log event `lifecycle_steps_looked`).
 
-Those last are being worked out from the rows too, beside the tables that answer (`stepsKept.js`): after each save of a
-sheet, and over every sheet, ten a check-in and then not for an hour, which also shows where who has which inbox moved since the
-save. The log event `lifecycle_steps_check` counts what differs and names columns, never a word of the sheet;
-`lifecycle_steps_looked` sums up a whole look. When a step began waiting is not in a sheet (a step handed to somebody
-else keeps its start), nor whom the save before asked, in what state and due when, which a save needs to tell a new ask from an old
-one. Context keeps that for an app: whom a note asked at its last save, since when, and a few words of the app's own that only it reads
-(`workspaceStore/lastAsked.js`). It is written at each save, and by the look for sheets not saved since. It is not on the bots'
-queue, where an ask is handed over, merged and closed with no save. The table answers for a sheet whose last save isn't kept yet, and
-the look counts where the two differ (`last`).
-Which save of a sheet was last read, and under which rules, is kept the same way and compared the same way (`read`):
-`workspaceStore/lastRead.js`, `sheetsRead.js` in Projects. A sweep holds it against the sheet's row to find a save it has not seen.
-Where the record and the table differ, a gateway from before the record wrote the table, so the table's asks are taken and the sheet is
-read again. The same text saved again there, or a project parked and taken up again, leaves the two alike: after such a rollback,
-let one look finish before `"steps"`.
-As a workspace's object wakes, once, both records are filled for every sheet the tables know and the records don't
-(`recordsFilled.js`), in one transaction, so a workspace asleep since before they were kept has them too; `lifecycle_records_filled`
-counts what was copied, and in `left` what still differs.
+**The five tables these replaced are dropped** (Dev2, 2027-01-01): `ws_project_sheets`, `ws_lifecycle_files`, `ws_lifecycle_asks`,
+`ws_lifecycle_unknown` and `ws_step_requests`, as a workspace's object wakes (`oldTables.js`). A workspace asleep or self-hosted may
+wake on tables of any older version, so the same transaction first copies into Context's records what they lack, and a copy that fails
+or leaves a sheet out drops nothing. The tables then stay, and no sheet is saved for asks or swept, as a save would find nobody asked and
+ask them all again. Until a copy works, a sheet whose asks aren't in the records yet is told as asking nobody: no bot is woken for it,
+and its check-in lines and next step are blank. It is tried again at each wake and at a check-in, a minute later, then half as often each time, to an hour. `lifecycle_tables_dropped` counts what was copied;
+`lifecycle_tables_kept` says it failed. `apps/mcp/test/oldTables.test.mjs` wakes a whole database a released gateway left, and holds that
+no bot is asked again. Don't remove `oldTables.js` while such a workspace may still wake.
 
-`CONTEXT_LIFECYCLE_ROWS = "steps"` answers all of that from the rows (`stepsAnswered.js`): the next step due and the
-one waiting longest, who is waited on, a check-in's lines, what a step asks a person, and names with no inbox. `"on"` reads only the
-list's steps from them. A sheet's asks are remembered in memory by its version and read again after a save, a move or a change of its project
-(`stepsNow.js`), so asking again reads no row of it. A sheet whose rows can't answer for its newest save (one with a step ID twice, or saved a moment ago) is told as its last
-save asked, which Context keeps (`workspaceStore/lastAsked.js`): the step, who, since when, until when and what kind of answer
-a person owes, without what the step says to do or its names with no inbox. Nobody is woken for one whose newest save wasn't read.
-One whose steps reach other bots than were asked at its last save (a person's delegate changed, or a finished project was
-taken up again) stays with those asked; the next check-in's sweep hands it over again, which asks the others. Somebody's delegate
-changes with nothing of the project saved, so the hourly look notices that one. A save asks by the rows too.
-Every step of `projectCosts.workerd.test.mjs` stays within the same limits with it, with `"on"` and off (`LIFECYCLE_ROWS`).
-
-With `"steps"` nothing is told from the tables. They are still written, as the way back, and read for a sheet whose last
-save isn't in Context's records yet, or that an older gateway saved since, and by the look. Whoever drops them fills those records first.
-A sheet above many projects is read once an answer. A list of 192 projects with 61 three-step sheets reads 5,137 rows from the index and 4,908 from Projects' copy: a row a step
-in place of one a sheet (`projectCosts.workerd.test.mjs`).
+There is no way back to those tables. A gateway that reads the records (from context#3046, with its `CONTEXT_LIFECYCLE_ROWS` at
+`"steps"`, as shipped) runs on without them; an older one, or another setting, would
+read every sheet anew and may ask again. A save of a lifecycle that moves a step on writes 3 rows for its steps, from 7, and a first
+read of one 49, from 56 (`projectCosts.workerd.test.mjs`).
 
 A save is checked only in a projects folder (`packages/projects/roots.js`). The index keeps every file of the
-name, as Projects' own table does, because a note with a project ID is a project wherever it sits.
+name, because a note with a project ID is a project wherever it sits.

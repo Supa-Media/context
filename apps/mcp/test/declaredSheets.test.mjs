@@ -1,5 +1,5 @@
 // A CSV file an app declares is checked on every save, from a tool and from the app, and any other is left alone
-// (SUPA-542; `src/apps/sheetCheck.js`). Tried with a made-up app; Projects' own file is in `lifecycleRowsCheck.test.mjs`.
+// (SUPA-542; `src/apps/sheetCheck.js`). Tried with a made-up app; Projects' own file is in `lifecycleFromRows.test.mjs`.
 // Sabotage, each guard taken out alone and its case seen to fail: the app's switch (2, 3), a locked file's skip (2), the
 // ID a tool's row is given (2), the check on a tool's save (2), the refusal on the app's (4) and a half filled row let
 // through there (4). Filling IDs on the app's save too fails nothing here: that save lands the text it was sent.

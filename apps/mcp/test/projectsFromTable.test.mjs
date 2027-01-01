@@ -165,7 +165,7 @@ test("only what the reader may open", async () => {
   const sheet = "projects/acting/lifecycle.csv";
   w.store.rows.put([{ id: "row-sheet", path: sheet, noteId: "0199a000-0000-7000-8000-00000000ffff", etag: "s1", uploaded: 1, size: 9, kind: "file", at: NOW }]);
   const text = "id,step,type,owner,approvers,state,due,approved,waiting_on\nb,Secret step,blocking,forge,,active,2026-12-26 11:00 AM ET,,\n";
-  w.store.facts.projectSheetSaved({ path: sheet, etag: "s1", text });
+  w.store.sheets.saved({ path: sheet, etag: "s1", text });
   w.store.apps.of("projects").app.lifecycleAsks.saved({ path: sheet, text });
   const stepFor = (sees) => w.stalls.owned("forge", sees, NOW).find((each) => each.path === "projects/acting/about.md").step;
   assert.equal(stepFor(everyone), "Secret step");

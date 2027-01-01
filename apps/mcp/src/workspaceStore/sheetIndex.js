@@ -153,7 +153,8 @@ export function sheetIndex(sql, { catalog, isOn = () => true, together = (work) 
     return found;
   }
 
-  const rowsOf = (noteId) => all(sql.exec("SELECT row_id, line, vals FROM ws_sheet_rows WHERE note_id = ? ORDER BY line", noteId)).map(({ row_id: id, line, vals }) => ({ id, line: Number(line), values: JSON.parse(vals) }));
+  const rowOf = ({ row_id: id, line, vals }) => ({ id, line: Number(line), values: JSON.parse(vals) });
+  const rowsOf = (noteId) => all(sql.exec("SELECT row_id, line, vals FROM ws_sheet_rows WHERE note_id = ? ORDER BY line", noteId)).map(rowOf);
 
   /** The file's rows made those of `next`, writing only what differs. */
   function keep(noteId, { key, sheet }, before, next) {
@@ -307,7 +308,10 @@ export function sheetIndex(sql, { catalog, isOn = () => true, together = (work) 
     if (noteIds.length === 0 || !isOn(app)) return kept;
     schema();
     for (const file of all(sql.exec("SELECT note_id, etag FROM ws_sheet_files WHERE note_id IN (SELECT value FROM json_each(?)) AND sheet = ? AND version = ? AND state = 'ok' AND bad IS NULL", JSON.stringify(noteIds), found.key, found.sheet.version))) {
-      kept.set(file.note_id, { etag: file.etag, ...(withRows ? { rows: rowsOf(file.note_id) } : {}) });
+      kept.set(file.note_id, { etag: file.etag, ...(withRows ? { rows: [] } : {}) });
+    }
+    if (withRows && kept.size > 0) {
+      for (const row of all(sql.exec("SELECT r.note_id, r.row_id, r.line, r.vals FROM json_each(?) f CROSS JOIN ws_sheet_rows r ON r.note_id = f.value ORDER BY f.key, r.line", JSON.stringify([...kept.keys()])))) kept.get(row.note_id).rows.push(rowOf(row));
     }
     return kept;
   }

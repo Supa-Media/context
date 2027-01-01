@@ -42,7 +42,7 @@ import { appDb } from "../src/apps/objectDb.js";
 import { assigneeRoutesWatch } from "../src/projects/objectRules.js";
 import { docAsksWatch } from "../src/workspaceStore/docAsks.js";
 import { obligations } from "../src/workspaceStore/obligations.js";
-import { keepOwnSteps, STEP_REQUESTS } from "../src/projects/objectRules.js";
+import { keepOwnSteps, keepRequests } from "../src/projects/objectRules.js";
 import { workspaceMailRows } from "../src/workspaceStore/mailRows/index.js";
 import { serveAsksLeave } from "../src/workspaceStore/asks/looks.js";
 import { askCounts, serveMailRowAsk } from "../src/workspaceStore/mailRows/reads.js";
@@ -610,13 +610,13 @@ test("when the asker needs to accept, the interaction shows the answer", async (
 test("acceptance of a lifecycle review belongs to the sheet with one live request", async () => {
   const w = await office({ "projects/book/lifecycle.csv": "step\nProofread\n" });
   const { sql } = w.store;
-  sql.exec(STEP_REQUESTS);
+  keepRequests(appDb(sql), idOf(1), [{ thread: "lifecycle:proof", person: "@ada", topic: "Proofread", expects: "approval" }]);
   const save = (steps) => keepOwnSteps(appDb(sql), { noteId: idOf(1), steps, at: w.space.clock.now });
   const read = (judge = everything) => serveMailRowAsk(w.store, { ...PERSON, ask: "asks" }, judge, { now: w.space.clock.now, leftFirst: true }).you;
   const step = { id: "proof", type: "review", step: "Proofread", instructions: "Check the final proofs", state: "open" };
   save([{ step, person: "@ada", role: "approve" }]);
   const [item] = read();
-  assert.deepEqual([item.interaction.source, item.interaction.body, item.interaction.expects], ["lifecycle", "Proofread — Check the final proofs", "approval"]);
+  assert.deepEqual([item.interaction.source, item.interaction.body, item.interaction.expects], ["lifecycle", "Proofread", "approval"]);
   assert.equal(item.approval, false, "a hint never upgrades the authority of an ask");
   save([{ step, person: "@ada", role: "approve" }]);
   assert.deepEqual(read().map((row) => row.ask), [item.ask]);

@@ -91,11 +91,10 @@ test("a bot may hold 4 projects, whatever its helpers, and only one with room th
 
 test("the workspace's own list: the open lifecycle step is named, and room counts only projects the reader may open", () => {
   const { sql } = durableSqlite();
-  sql.exec("CREATE TABLE ws_lifecycle_asks (path TEXT, step TEXT, step_name TEXT, owner TEXT, since INTEGER, due INTEGER)");
-  sql.exec("INSERT INTO ws_lifecycle_asks VALUES ('projects/backlog/p/about.md', 'x', 'wrong', 'x', 1, NULL), ('projects/backlog/p/lifecycle.csv', 'code', 'Build it', 'Builder', 1, NULL)");
   const props = { "projects/backlog/p/about.md": { status: "backlog" }, "projects/q/about.md": { status: "in progress", assignee: "Builder" }, "projects/hidden/about.md": { status: "in progress", assignee: "Builder" } };
   const byName = (name) => (mailOf(name) === null ? null : { ...CARDS[mailOf(name)], slug: mailOf(name), props: { ...CARDS[mailOf(name)].props, mail_name: mailOf(name) } });
-  const watch = stallWatch(appDb(sql), {
+  const steps = { nextDue: () => undefined, firstOpen: (sheet) => (sheet === "projects/backlog/p/lifecycle.csv" ? { step_name: "Build it", owner: "Builder" } : undefined) };
+  const watch = stallWatch(appDb(sql), { steps: () => steps,
     rows: { filesUnder: () => Object.keys(props).map((path, i) => ({ path, noteId: `n${i}` })), byNoteId: () => null }, noteText: () => null,
     facts: { props: ({ paths }) => ({ props: paths.map((path) => ({ path, sealed: false, props: JSON.stringify({ properties: props[path] }) })) }) },
     bots: () => ({ cardOf: byName, cardOfMail: byName }), inbox: () => null, sees: () => true, tell() {}, projectsRoot: () => "projects", areasRoot: () => "areas",

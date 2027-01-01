@@ -8,17 +8,6 @@ export const LIFECYCLE_THREAD = "lifecycle:";
 const THREAD = LIFECYCLE_THREAD;
 const all = (cursor) => cursor.toArray();
 
-/** A bounded projection of open human steps, including those with no bot queue. */
-export const STEP_REQUESTS = `CREATE TABLE IF NOT EXISTS ws_step_requests (
-  note_id TEXT NOT NULL, thread TEXT NOT NULL, person TEXT NOT NULL, topic TEXT NOT NULL, expects TEXT NOT NULL,
-  PRIMARY KEY (note_id, thread, person)) WITHOUT ROWID`;
-
-/** Only call after checking access to the sheet. */
-export function lifecycleRequest(db, row) {
-  if (!row.thread?.startsWith(THREAD) || !db.has("ws_step_requests")) return null;
-  return all(db.exec("SELECT topic, expects FROM ws_step_requests WHERE note_id = ? AND thread = ? AND person = ?", row.note_id, row.thread, row.owed_by))[0] ?? null;
-}
-
 /** A delegated step already queued for this bot gets no second assistant task or wake. */
 export function queuedStep(db, bot, noteId, thread) {
   return !!noteId && thread?.startsWith(THREAD) && db.has("ws_bot_asks") &&
@@ -51,15 +40,9 @@ export function keepOwnSteps(db, { noteId, steps, at }) {
   for (const row of open) {
     const key = JSON.stringify([row.thread, row.owed_by]);
     if (wanted.has(key)) held.add(key);
-    else {
-      owed.settle(row.id, { by: "note", kind: "resolve", at });
-      db.exec("DELETE FROM ws_step_requests WHERE note_id = ? AND thread = ? AND person = ?", noteId, row.thread, row.owed_by);
-    }
+    else owed.settle(row.id, { by: "note", kind: "resolve", at });
   }
   for (const [key, { entry, person, due }] of wanted) {
     if (!held.has(key)) owed.open({ source: "comment", noteId, thread: entry.key, owedBy: person, at, due: Number.isSafeInteger(due) ? due : null });
-    db.exec(`INSERT INTO ws_step_requests (note_id, thread, person, topic, expects) VALUES (?, ?, ?, ?, ?)
-      ON CONFLICT(note_id, thread, person) DO UPDATE SET topic = excluded.topic, expects = excluded.expects
-      WHERE topic != excluded.topic OR expects != excluded.expects`, noteId, entry.key, person, entry.body, entry.expects);
   }
 }

@@ -4,7 +4,8 @@
  * this, so it loads nothing that reads mail.
  */
 
-import { lifecycleRequest, queuedStep } from "./ownSteps.js";
+import { queuedStep } from "./ownSteps.js";
+import { lastRequest } from "./stepsAnswered.js";
 import { shortWords } from "../../shared/src/plainWords.cjs";
 
 /** The thread of a person's ask to accept a finished project, as `assignee` is the one of a project given to them. */
@@ -47,7 +48,7 @@ export const projectAsks = Object.freeze({
     "lifecycle:": {
       kept: true,
       says({ db, app }, row) {
-        const step = app()?.lifecycleAsks ? app().lifecycleAsks.request(row) : lifecycleRequest(db, row);
+        const step = app()?.lifecycleAsks ? app().lifecycleAsks.request(row) : lastRequest(db, row);
         return step === null ? null : { request: step.topic, expects: step.expects };
       },
       queued: queuedStep,

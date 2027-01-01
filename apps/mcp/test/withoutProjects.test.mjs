@@ -123,8 +123,10 @@ test("a step waiting on a bot is in its queue again once Projects is back, thoug
     await w.deploy({ worker, WorkspaceStore });
     await checkIn();
     assert.deepEqual(queued(), before);
-    const { at } = w.store.sql.exec("SELECT at FROM ws_lifecycle_files").toArray()[0];
+    const read = () => w.store.sql.exec("SELECT etag, said FROM ws_last_read").toArray();
+    const after = read();
+    assert.match(after[0].said, /^routing-/);
     await w.deploy({ worker, WorkspaceStore });
     await checkIn();
-    assert.equal(w.store.sql.exec("SELECT at FROM ws_lifecycle_files").toArray()[0].at, at, "read again once, not at every start");
+    assert.deepEqual(read(), after, "read again once, not at every start");
   }));

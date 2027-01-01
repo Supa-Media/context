@@ -12,6 +12,7 @@
  *  6. `seatActor` left out of `objectHost.js` → "a step".
  */
 
+import { askedNow } from "./helpers/lastAsked.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
@@ -79,11 +80,11 @@ test("a step reaches the bot in the seat it names, and a person's step their ass
   const asked = async (text) => {
     w.store.rows.put([{ id: "row-31", noteId: "0199a000-0000-7000-8000-000000000031", path: "projects/a/lifecycle.csv", kind: "file", etag: `e${text.length}`, at: Date.now() }]);
     w.projects.lifecycleAsks.saved({ path: "projects/a/lifecycle.csv", text });
-    return w.store.sql.exec("SELECT step, bot FROM ws_lifecycle_asks ORDER BY step").toArray().map((row) => [row.step, row.bot]);
+    return askedNow(w.store.sql).map((row) => [row.step, row.bot]);
   };
   assert.deepEqual(await asked("id,step,type,owner,approvers,state\nbrief,Write it,blocking,Nora Quill,,active\n"), [["brief", "aide"]]);
   assert.deepEqual(await asked("id,step,assignee,depends_on,state,prompt\nbuild,Build it,position:pos-3,,active,Build\ncheck,Check it,position:pos-4,,active,Check\n"), [["build", "keeper"], ["check", "aide"]]);
   await w.put(30, "projects/a/about.md", "---\nstatus: parked\n---\n", 3);
   w.projects.lifecycleAsks.treeChanged({ paths: ["projects/a/about.md"] });
-  assert.deepEqual(w.store.sql.exec("SELECT step FROM ws_lifecycle_asks").toArray(), [], "a parked project asks nobody");
+  assert.deepEqual(askedNow(w.store.sql), [], "a parked project asks nobody");
 });

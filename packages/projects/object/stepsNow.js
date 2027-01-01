@@ -1,9 +1,8 @@
 /**
- * The open steps a sheet asks for, worked out from its rows in the row index (SUPA-542), as `ws_lifecycle_asks` and
- * `ws_lifecycle_unknown` keep them: whoever each is on, and the names that reach no inbox. With
- * `CONTEXT_LIFECYCLE_ROWS = "steps"` they answer (`lifecycleAsks.js`); without it they are only compared (`stepsKept.js`).
+ * The open steps a sheet asks for, worked out from its rows in the row index (SUPA-542): whoever each is on, and the names
+ * that reach no inbox (`lifecycleAsks.js`).
  *
- * What a sheet said is remembered by its version, in memory, so asking again reads no row of it. Like the tables, it
+ * What a sheet said is remembered by its version, in memory, so asking again reads no row of it. It
  * says who had which inbox when the sheet was read; a save, a move or a change of its project reads it again.
  */
 
@@ -15,7 +14,7 @@ import { askOf } from "./stepRouting.js";
 const AT_ONCE = 25;
 /** The projects folder is looked for this often at most: finding it lists every folder. */
 const ROOTS_MS = 60_000;
-/** Names kept of a sheet, and letters of a name and a step's name, as the table keeps them. */
+/** Names kept of a sheet, and letters of a name and a step's name. */
 const UNREACHED = 20;
 const text = (value) => (typeof value === "string" ? value.toWellFormed() : value ?? null);
 const byStep = (a, b) => (a.step < b.step ? -1 : a.step > b.step ? 1 : a.bot < b.bot ? -1 : a.bot > b.bot ? 1 : 0);
@@ -100,15 +99,25 @@ export function stepsNow({ db, rows, sheets, routing, files, asked, moved, roots
 
   return {
     stepsOf,
-    read,
-    begun,
+    /** The sheet `noteId` read afresh: "same", "moved" where its steps reach others than it asked, "unsure" where its rows can't answer, "gone". */
+    look(noteId) {
+      const row = rows.byNoteId?.(noteId);
+      if (!row || row.gone === true) return "gone";
+      const had = held.get(noteId);
+      held.delete(noteId);
+      const told = said(noteId);
+      if (told === null) return "unsure";
+      // What reads the names again is told only where a name changed.
+      if (names !== null && JSON.stringify(had?.unknown) !== JSON.stringify(told.unknown)) again.add(noteId);
+      return told.asks === null ? "moved" : "same";
+    },
     /** What the open step `step` of the sheet `noteId` asks, `{done_when, prompt}`, whoever it is on; blank where its rows can't answer. */
     words(noteId, step) {
       return said(noteId)?.words.get(step) ?? { done_when: "", prompt: "" };
     },
     /** The project of the sheet at `path`, or "". */
     project: (path) => placeOf(path)?.project ?? "",
-    /** The asks of the sheet `noteId`, as the table's rows by step and bot, or null where its rows can't answer or it is to be handed over again. */
+    /** The asks of the sheet `noteId`, by step and bot, or null where its rows can't answer or it is to be handed over again. */
     asks(noteId) {
       const asks = said(noteId)?.asks ?? null;
       return asks === null ? null : begun(noteId, asks);
@@ -119,7 +128,7 @@ export function stepsNow({ db, rows, sheets, routing, files, asked, moved, roots
     request(noteId, thread, person) {
       return said(noteId)?.requests.findLast((each) => each.thread === thread && each.person === person) ?? null;
     },
-    /** Every name an open step waits on that reaches no inbox, as the table's rows. A sheet whose rows can't answer tells none, and is asked again next time. */
+    /** Every name an open step waits on that reaches no inbox. A sheet whose rows can't answer tells none, and is asked again next time. */
     unreached() {
       const look = names === null ? files().map((file) => file.note_id).filter((noteId) => typeof noteId === "string") : [...again];
       names ??= new Map();
@@ -127,7 +136,7 @@ export function stepsNow({ db, rows, sheets, routing, files, asked, moved, roots
       for (const [noteId, [{ path }]] of names) if (rows.byNoteId?.(noteId)?.path !== path && !look.includes(noteId)) look.push(noteId);
       for (let from = 0; from < look.length; from += AT_ONCE) {
         const some = look.slice(from, from + AT_ONCE);
-        const found = sheets(some);
+        const found = sheets?.(some);
         for (const noteId of some) {
           const list = said(noteId, found)?.unknown;
           if (list === undefined) again.add(noteId);

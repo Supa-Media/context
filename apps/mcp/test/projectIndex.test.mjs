@@ -427,7 +427,7 @@ test("the projects alone are the same projects, with no sheet looked for, in no 
     const { exec } = sql;
     sql.exec = (query, ...binds) => {
       statements += 1;
-      assert.ok(!query.includes("ws_project_sheets") && !binds.some((bind) => String(bind).endsWith("lifecycle.csv")), "no sheet is looked for");
+      assert.ok(!query.includes("ws_sheet_") && !binds.some((bind) => String(bind).endsWith("lifecycle.csv")), "no sheet is looked for");
       return exec(query, ...binds);
     };
     const alone = facts.projectList({ label: "SUPA", index: "serve", sheets: false }, () => true);
