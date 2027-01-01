@@ -449,3 +449,5 @@ test/chartApartProvider.test.mjs
 test/chartApartReads.test.mjs
 test/chartApartRuns.test.mjs
 test/chartApartUnreadable.test.mjs
+test/localQueryParity.test.mjs
+test/deviceFirst.test.mjs
