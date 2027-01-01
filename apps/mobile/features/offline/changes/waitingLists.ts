@@ -5,7 +5,7 @@ import type { ListWriteBack } from "../folderListSource";
 import { currentEpoch } from "../epoch";
 import type { ChangeStore } from "./changeStore";
 import { overlaid, sameValue, type FieldValue, type PropertyChange } from "./propertyChanges";
-import { sendChanges, type ChangeIO, type SendResult } from "./sendChanges";
+import { applyChange, sendChanges, type ChangeIO, type SendResult } from "./sendChanges";
 
 interface DeviceReads {
   queryNotes(input: NoteQueryInput): Promise<NotePage | null>;
@@ -22,17 +22,28 @@ interface Inputs {
 }
 
 type Recent = { change: PropertyChange; until: number };
-type Flight = { again: boolean; promise: Promise<SendResult> };
+type Flight = { again: boolean; retryRefused: boolean; promise: Promise<SendResult> };
 interface Workspace {
   recent: Recent[];
+  firstPick?: number;
+  clockOffset?: number;
+  expiry?: ReturnType<typeof setTimeout>;
   listeners: Map<Source, Set<() => void>>;
   flight?: Flight;
 }
 
 let epoch = currentEpoch();
 const spaces = new Map<string, Workspace>();
-function shared(id: string): Workspace {
+let lastPick = 0;
+function pickedAt() {
+  lastPick = Math.max(Date.now(), lastPick + 1);
+  return lastPick;
+}
+
+function shared(workspaceId: string, store: ChangeStore): Workspace {
+  const id = JSON.stringify([store.account(), workspaceId]);
   if (epoch !== currentEpoch()) {
+    for (const space of spaces.values()) clearTimeout(space.expiry);
     spaces.clear();
     epoch = currentEpoch();
   }
@@ -53,36 +64,57 @@ async function notify(space: Workspace, writer?: Source) {
   }
 }
 
+// A list may never hear from the server again. Invalidate it when the temporary
+// saved values expire, grouping fields saved together into one notification.
+function expire(space: Workspace, store: ChangeStore) {
+  clearTimeout(space.expiry);
+  if (!space.recent.length) return;
+  const next = Math.min(...space.recent.map(({ until }) => until));
+  space.expiry = setTimeout(() => {
+    if (!store.maySend()) return;
+    const now = Date.now();
+    space.recent = space.recent.filter(({ until }) => until > now);
+    void notify(space).catch(() => {});
+    expire(space, store);
+  }, Math.max(0, next - Date.now()));
+  (space.expiry as { unref?: () => void }).unref?.();
+}
+
 function sameField(a: PropertyChange, b: PropertyChange) {
   return a.noteId === b.noteId && a.key === b.key;
 }
 
-export function sendWaiting(workspaceId: string, store: ChangeStore, io: ChangeIO, wrote?: () => void): Promise<SendResult> {
-  const space = shared(workspaceId);
+export function sendWaiting(workspaceId: string, store: ChangeStore, io: ChangeIO, wrote?: () => void, retryRefused = true): Promise<SendResult> {
+  const space = shared(workspaceId, store);
   if (space.flight) {
     space.flight.again = true;
+    space.flight.retryRefused ||= retryRefused;
     return space.flight.promise;
   }
   const session = currentEpoch();
   async function run(): Promise<SendResult> {
     let saved = 0;
     for (;;) {
+      if (!store.maySend()) return { saved, stopped: true, left: [] };
       const result = await sendChanges(store, io, (change) => {
-        if (session !== currentEpoch()) return;
+        if (session !== currentEpoch() || !store.maySend()) return;
         const now = Date.now();
         space.recent = space.recent.filter((entry) => entry.until > now && !sameField(entry.change, change));
         space.recent.push({ change, until: now + 15_000 });
-      });
+        expire(space, store);
+      }, retryRefused);
       saved += result.saved;
-      if (session !== currentEpoch()) return { ...result, saved, stopped: true };
+      if (session !== currentEpoch() || !store.maySend()) return { ...result, saved, stopped: true };
       if (result.saved) wrote?.();
       if (result.saved || result.left.length) await notify(space);
       if (session !== currentEpoch() || result.stopped || !space.flight?.again) return { ...result, saved };
+      retryRefused = space.flight.retryRefused;
+      space.flight.retryRefused = false;
       space.flight.again = false;
     }
   }
   const promise = run().finally(() => { delete space.flight; });
-  space.flight = { again: false, promise };
+  space.flight = { again: false, retryRefused: false, promise };
   return promise;
 }
 
@@ -90,9 +122,10 @@ const unavailable = "That note could not be opened.";
 const failed = "That change could not be saved.";
 
 export function waitingLists(source: Source, { workspaceId, store, online, mine, send, newId }: Inputs): Source {
-  const space = shared(workspaceId);
+  const space = shared(workspaceId, store);
   const session = currentEpoch();
-  const active = () => session === currentEpoch() && mine();
+  const active = () => session === currentEpoch() && store.maySend() && mine();
+  const waits = (change: PropertyChange) => change.theirs === undefined && change.refused === undefined;
 
   async function draw(notes: readonly ListNote[], select?: readonly string[]) {
     if (!active() || !notes.length) return notes;
@@ -100,9 +133,9 @@ export function waitingLists(source: Source, { workspaceId, store, online, mine,
     if (!active()) return notes;
     const selected = (change: PropertyChange) => !select || select.includes(change.key);
     const now = Date.now();
-    space.recent = space.recent.filter((entry) => entry.until > now);
-    const changes = pending.filter((change) => change.theirs === undefined && selected(change));
-    for (const { change } of space.recent) {
+    const changes = pending.filter((change) => waits(change) && selected(change));
+    for (const { change, until } of space.recent) {
+      if (until <= now) continue;
       if (!selected(change) || pending.some((item) => sameField(item, change))) continue;
       const note = notes.find((item) => item.noteId === change.noteId);
       if (note && sameValue(note.properties[change.key] ?? null, change.was)) changes.push(change);
@@ -133,40 +166,66 @@ export function waitingLists(source: Source, { workspaceId, store, online, mine,
     const refused = edits.find(([key]) => !isWritableProperty(key));
     if (refused) return whyNotWritable(refused[0]);
     if (options?.create) return direct();
+    const picks = edits.map(([key, value]) => ({ key, value, id: newId(), at: pickedAt() }));
+    space.firstPick ??= picks[0]?.at;
     try {
-      const pending = await store.list();
+      const pending = await store.list().catch(() => null);
       if (!active()) return unavailable;
+      if (!pending) return online() ? await direct() : failed;
+      // A phone clock can move backwards between launches. Shift every pick
+      // in this session equally, preserving their order across delayed saves.
+      const offset = space.clockOffset ??= pending.reduce(
+        (max, entry) => Math.max(max, entry.at + 1 - (space.firstPick ?? 0)), 0,
+      );
       const parent = path.slice(0, Math.max(0, path.lastIndexOf("/")));
       const lookup = async () => (await source.load(parent, false))?.notes.find((item) => item.path === path);
       const editing = (change: PropertyChange) => edits.some(([key]) => key === change.key);
-      // A note can move between presses. Resolve the ID before taking the online shortcut.
+      // Resolve a move by ID. An unrelated pending field must not block the usual online writer.
       let note: ListNote | undefined;
       if (!options?.noteId && pending.some(editing)) {
-        note = await lookup();
-        if (!note?.noteId || !active()) return unavailable;
+        note = await lookup().catch(() => undefined);
+        if (!active()) return unavailable;
+        if (!note?.noteId && pending.some((entry) => waits(entry) && editing(entry) && entry.path === path)) return unavailable;
       }
       const knownId = options?.noteId ?? note?.noteId;
       const matches = (change: PropertyChange) => editing(change) &&
         (knownId ? change.noteId === knownId : change.path === path);
+      const previous = pending.filter(matches);
       let attempted = false;
-      if (online() && !pending.some(matches)) {
+      if (online() && !previous.some(waits)) {
         attempted = true;
         const answer = await direct().catch(() => failed);
-        if (answer === null) space.recent = space.recent.filter(({ change }) => !matches(change));
-        if (answer === null || online()) return answer;
+        if (!active()) return unavailable;
+        if (answer === null) {
+          space.recent = space.recent.filter(({ change }) => !matches(change));
+          expire(space, store);
+          // A successful write to a reused path cannot answer the old note's question.
+          if (knownId) for (const entry of previous) await store.settle(entry, null);
+          if (previous.length && active()) await notify(space, source);
+          return null;
+        }
+        if (online()) return answer;
       }
       if (!active()) return unavailable;
+      for (const { key, value } of picks) {
+        if (seen && Array.isArray(seen[key])) return "That can’t be saved: edit that list in the note.";
+        const checked = applyChange("", key, value, seen !== undefined);
+        if ("error" in checked) return `That can’t be saved: ${checked.error}.`;
+      }
       note ??= await lookup();
       const noteId = note?.noteId;
       if (!note || !noteId || (options?.noteId && noteId !== options.noteId) || !active()) return unavailable;
-      // During the refresh window an undo is relative to the saved value the list drew.
       const before = seen ?? (await draw([note]))[0]!.properties;
       if (!active()) return unavailable;
-      const changes = edits.map(([key, value]) => ({
-        id: newId(), noteId, path, key, value, was: before[key] ?? null, at: Date.now(),
-        // The direct write may have landed even if its reply never reached the phone.
-        ...(attempted ? { tried: value } : {}),
-      }));
+      const changes = picks.map(({ id, at, key, value: raw }) => {
+        // The ordinary folder writer trims its inputs before saving.
+        const value = raw === null ? null : typeof raw === "string" ? raw.trim() : raw.map(item => item.trim());
+        return {
+          id, at: at + offset, noteId, path, key, value, was: before[key] ?? null,
+          ...(seen ? { cell: true } : {}),
+          ...(attempted ? { tried: value } : {}),
+        };
+      });
       await store.addMany(changes);
       if (!active()) return unavailable;
       await notify(space, source);

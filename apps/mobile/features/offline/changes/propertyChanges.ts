@@ -14,6 +14,10 @@ export interface PropertyChange {
   readonly tried?: FieldValue;
   /** Present when somebody else changed this field, including clearing it. */
   readonly theirs?: FieldValue;
+  /** A refusal stays for another mount or reconnection, hidden from lists. */
+  readonly refused?: string;
+  /** A list cell uses the stricter SDK patch, as it does online. */
+  readonly cell?: boolean;
 }
 
 export function sameValue(a: FieldValue, b: FieldValue): boolean {
@@ -23,16 +27,25 @@ export function sameValue(a: FieldValue, b: FieldValue): boolean {
 
 export function withChange(queue: readonly PropertyChange[], change: PropertyChange): PropertyChange[] {
   const prior = queue.find((entry) => entry.noteId === change.noteId && entry.key === change.key);
-  // Only a person's answer to a conflict moves the base. A cleared field is a real answer.
-  const was = prior === undefined ? change.was : prior.theirs === undefined ? prior.was : prior.theirs;
+  if (prior && prior.at > change.at) {
+    // The older direct write may have landed even though its reply came last.
+    return queue.map((entry) => entry === prior && change.tried !== undefined
+      ? { ...entry, tried: change.tried } : entry);
+  }
   const others = queue.filter((entry) => entry !== prior);
   if (!prior) {
-    if (change.tried !== undefined || change.theirs !== undefined || !sameValue(was, change.value)) others.push(change);
+    if (change.tried !== undefined || change.theirs !== undefined || change.refused !== undefined ||
+      !sameValue(change.was, change.value)) others.push(change);
   } else {
-    const { theirs: _answered, tried: _previous, ...edit } = change;
-    // After a conflict the new base is known. Otherwise an undo must survive a lost reply.
-    if (prior.theirs === undefined && prior.tried !== undefined) others.push({ ...edit, was, tried: prior.tried });
-    else if (!sameValue(was, change.value)) others.push({ ...edit, was });
+    const { theirs: _answered, tried, refused: _refused, ...edit } = change;
+    // An asked or refused value wasn't drawn. Only the value actually seen can be the new base.
+    const waiting = prior.theirs === undefined && prior.refused === undefined;
+    const was = waiting ? prior.was : edit.was;
+    const attempted = tried === undefined && waiting ? prior.tried : tried;
+    if (attempted !== undefined) others.push({ ...edit, was, tried: attempted });
+    else if (!sameValue(was, edit.value) || (prior.theirs !== undefined && !sameValue(prior.theirs, edit.value))) {
+      others.push({ ...edit, was });
+    }
   }
   return others;
 }
@@ -48,6 +61,7 @@ export function overlaid(notes: readonly ListNote[], queue: readonly PropertyCha
   if (!queue.length) return notes;
   const byNote = new Map<string, PropertyChange[]>();
   for (const change of queue) {
+    if (change.theirs !== undefined || change.refused !== undefined) continue;
     const fields = byNote.get(change.noteId);
     if (fields) fields.push(change);
     else byNote.set(change.noteId, [change]);

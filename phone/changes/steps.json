@@ -5,10 +5,11 @@
     "apps/mobile/features/offline/changes/**",
     "apps/mobile/features/offline/keys.ts",
     "apps/mobile/features/offline/signOut.ts",
-    "apps/mobile/features/offline/useFolderLists.ts"
+    "apps/mobile/features/offline/useFolderLists.ts",
+    "apps/mobile/__tests__/offlineChanges*"
   ],
   "later": [
-    "The screen that shows both values and asks, and a quiet sign that a change is still waiting. Dev2 sees pictures of both first.",
+    "Wiring the question, the waiting sign and the header's count into the lists' own rows: after the app migration's Screens part has merged, because it moves those files.",
     "Editing a folder's status list, a description or a new note without signal.",
     "The same for apps built on the SDK."
   ],
@@ -97,6 +98,57 @@
         "node phone/types.mjs"
       ],
       "breaks": "Asking the person about their own earlier change, or drawing a waiting value as saved after somebody else's won."
+    },
+    {
+      "id": "faults",
+      "title": "What three reviewers broke stays whole",
+      "needs": [
+        "connect"
+      ],
+      "read": [
+        "apps/mobile/features/offline/changes/propertyChanges.ts",
+        "apps/mobile/features/offline/changes/changeStore.ts",
+        "apps/mobile/features/offline/changes/sendChanges.ts",
+        "apps/mobile/features/offline/changes/waitingLists.ts",
+        "apps/mobile/features/offline/changes/useWaitingLists.ts",
+        "apps/mobile/features/offline/changes/changeIO.ts",
+        "apps/mobile/features/offline/filed.ts",
+        "apps/mobile/features/offline/drainAll.ts",
+        "apps/mobile/features/console/files/listBlock/writeProperty.ts",
+        "apps/mobile/__tests__/phone/propertyChanges.test.ts"
+      ],
+      "do": "Three reviewers reproduced these faults. Mend them as written, each with a test first in the new file apps/mobile/__tests__/offlineChangesFaults.test.ts that fails before the change; use the real waitingLists, sendChanges and, for (3) and (8), the real hook as waitingWired.test.ts does. (1) WHAT THE PERSON SAW IS THE BASE. In withChange, over an entry that has `theirs`, the new change's own `was` is the base and `theirs` goes. It is dropped only when its value equals both that `was` and `theirs`. (2) A LATE FAILURE DOESN'T REPLACE A NEWER PICK. `waitingLists.save` takes `id` and `at` when the person picks, before anything is awaited, and `at` always grows in one session. withChange over an entry with a later `at` keeps that entry and only gives it the late one's `tried`. (3) ONE ACCOUNT'S QUEUE NEVER SERVES ANOTHER. The kept store in useWaitingLists.ts and the `spaces` in waitingLists.ts are for one session AND one account: another account gets its own. Ask `maySend(kv)` in both `mine` functions and again before each send and each write to the store, as drainAll.ts does. Test: an account signs out, a list mounts before the next account signs in, and neither account's changes are drawn, sent or filed under the other. (4) ONLINE EDITS GO THE USUAL WAY. Only an entry that still waits, with neither `theirs` nor `refused`, makes an online edit join the queue. Over an asked or refused entry the edit is saved directly, gives the usual answer, and when it is saved that entry goes. If the lookup for an edit without a note ID finds nothing and no waiting entry has its path, save directly. If the queue can't be read, an online edit is saved directly too. (5) A REFUSED CHANGE IS NOT DRAWN. PropertyChange gets `refused?: string`, a short reason: read only, sealed, or not allowed. sendChanges puts it on the entry, which stays, is no longer drawn over the list, and counts as `conflicted` in changesWaiting so signing out still warns. It is tried once more each time the line comes back or the list mounts, and never from a timer. (6) SOON, NOT NEVER. A server that can't answer now (STORAGE_UNSAFE, 429, any 5xx) rejects in changeIO for a read and a write, so the change waits and is tried again. A note that is not found, and three version conflicts in a row, are left with why `gone` and the new `busy`, and are tried again too: after 1, 5 and 15 minutes and then every 30, starting over when the line comes back, when something is changed, or when the phone's list of notes was read again (`onMirrorListed`). A note whose read or write threw goes last on the next pass, and one workspace that stopped doesn't keep the others from being sent. (7) KEPT ONLY IF IT CAN BE SAVED. Offline takes just what the online path takes and refuses the same values with the same words: check the value before keeping it, and make the edit in sendChanges with the same function the online path in writeProperty.ts uses, where that is looser than propertyEdit. Both must stay safe for the rest of the note's text. (8) SENDING DOESN'T DEPEND ON THE OPEN WORKSPACE. Only drawing and keeping depend on `setProperty`; the send effect runs for every workspace with something waiting, also where the open one is read only. For a workspace that isn't open, look for the note's path in the phone's private list too: it only says where to ask the server. (9) THE 15 SECONDS END. When that window closes, the lists are told once, so a value drawn by it doesn't stay. Known and accepted, don't mend: after a lost answer, a teammate who puts the field back to exactly what it said before is written over once. The agreed test propertyChanges.test.ts changed for (1) and (2) in this kit update.",
+      "prove": [
+        "test -f apps/mobile/__tests__/offlineChangesFaults.test.ts",
+        "pnpm --dir apps/mobile exec jest __tests__/offlineChanges __tests__/phone/propertyChanges.test.ts __tests__/phone/changeStore.test.ts __tests__/phone/sendChanges.test.ts __tests__/phone/waitingLists.test.ts __tests__/phone/waitingWired.test.ts",
+        "pnpm --dir apps/mobile exec jest __tests__/signOut __tests__/folderList __tests__/useFolderListsEdit __tests__/filedByAccount",
+        "node phone/types.mjs"
+      ],
+      "breaks": "Trading one loss for another: every path ends in saved, asked or refused, and never in a queue that lost the change while the screen says saved."
+    },
+    {
+      "id": "question",
+      "title": "Which value stays, asked in one small dialog",
+      "needs": [
+        "faults"
+      ],
+      "read": [
+        "phone/changes/pictures/all-phone-light.png",
+        "phone/changes/pictures/5-desktop-light.png",
+        "phone/changes/pictures/mock.html",
+        "docs/design/ui-guide/3-components.md",
+        "docs/design/ui-guide/8-copy.md",
+        "apps/mobile/features/design/components/Dialog.tsx",
+        "apps/mobile/features/design/components/Button.tsx",
+        "apps/mobile/__tests__/phone/conflicts.test.ts"
+      ],
+      "do": "Dev2 approved these pictures. Build what they show, and connect it to no list yet: another thread is moving the rows' files, and a later step joins them. (1) changes/conflicts.ts, pure but for answerConflict, as conflicts.test.ts uses it: `markOf`, `needYou`, `questionOf` and `answerConflict`. `markOf` answers {kind, change} with kind `waiting`, `choose` or `refused`, or null. answerConflict changes the entry only if it is still the one that was drawn, in one step of the store, and answers whether it did. (2) waitingLists' source gets `waiting: { list(): Promise<readonly PropertyChange[]>; answer(change, which): Promise<boolean> }`. Type it beside `Source` in waitingLists.ts, not in listBlock/model.ts. An answer tells the lists, and asks for a send when there is a line. It does nothing once the session or the account has ended. (3) changes/ConflictDialog.tsx from the app's own parts only: `Dialog` with `closable`, two rows \"You picked\" and \"It now says\", and DialogActions with the quiet button first and the primary one second. Props: the change, the note's title, `say(key, value)`, an optional `mark(key, value)` that draws a value as the list does, `onAnswer(which)` and `onClose`. × and the scrim only close it, and the change goes on waiting. A second press while an answer is being kept does nothing. An answer that came too late closes it. (4) changes/WaitingSign.tsx: the line under a row's title. Waiting: the amber clock and \"Waiting to sync\". Choose: the red info mark, `row` from questionOf, a dot and the link \"Choose\", a button of at least 44 points for a finger with the label \"Choose: <title>\". Refused: the red info mark and \"Not saved\", with no button. Use the theme's colours and type and no number of your own where a token exists. Write apps/mobile/__tests__/offlineChangesQuestion.test.tsx: both answers, ×, a double press, an owner, a value that isn't set, a long title, and what a screen reader hears.",
+      "prove": [
+        "test -f apps/mobile/__tests__/offlineChangesQuestion.test.tsx",
+        "pnpm --dir apps/mobile exec jest __tests__/phone/conflicts.test.ts __tests__/offlineChanges __tests__/phone/waitingLists.test.ts __tests__/phone/waitingWired.test.ts",
+        "node phone/types.mjs"
+      ],
+      "breaks": "A button that answers a question the person wasn't shown."
     }
   ]
 }

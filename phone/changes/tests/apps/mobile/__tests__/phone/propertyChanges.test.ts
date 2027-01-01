@@ -22,10 +22,23 @@ describe("the queue", () => {
     expect(said(queue)).toHaveLength(3);
   });
 
-  test("a field the person was asked about, changed again, is an answer to the question", () => {
+  // Sabotage: take `theirs` as the base whatever the person saw, and a value they never saw is written over.
+  test("a field the person was asked about, changed again, counts from what they saw", () => {
     const asked = { ...change("status", "open", "done"), theirs: "parked" };
-    expect(said(withChange([asked], change("status", "done", "doing")))).toEqual([["note-1", "status", "parked", "doing"]]);
-    expect(withChange([asked], change("status", "done", "parked"))).toEqual([]);
+    // They saw the other person's value, so this is their answer to it.
+    expect(said(withChange([asked], change("status", "parked", "doing")))).toEqual([["note-1", "status", "parked", "doing"]]);
+    // They still saw their own or an older value, so they will be asked again.
+    const unseen = withChange([asked], change("status", "done", "doing"))[0]!;
+    expect([unseen.theirs, settle(unseen, "parked")]).toEqual([undefined, "ask"]);
+    // It has moved on to a third value, and they pick what the second was: a change like any other.
+    expect(said(withChange([asked], change("status", "review", "parked")))).toEqual([["note-1", "status", "review", "parked"]]);
+  });
+
+  // A save started first can fail last, when the line goes. It must not replace what was picked after it.
+  test("an older change that comes late leaves the newer one, and says what it tried", () => {
+    const newer = { ...change("status", "open", "parked"), at: 2 };
+    const late = { ...change("status", "open", "done"), at: 1, tried: "done" };
+    expect(withChange([newer], late)).toEqual([{ ...newer, tried: "done" }]);
   });
 
   test("the queue given is left as it was", () => {

@@ -1,9 +1,14 @@
+import { maySend } from "../filed";
 import { currentEpoch } from "../epoch";
 import { keyFor, parseKey } from "../keys";
 import type { KeyValueStore } from "../memory";
 import { sameValue, withChange, type FieldValue, type PropertyChange } from "./propertyChanges";
 
 export interface ChangeStore {
+  account(): string | null;
+  maySend(): boolean;
+  defer(noteId: string): void;
+  takeDeferred(): string | undefined;
   list(options?: { countLosses: true }): Promise<PropertyChange[]>;
   add(change: PropertyChange): Promise<PropertyChange[]>;
   addMany(changes: readonly PropertyChange[]): Promise<PropertyChange[]>;
@@ -25,6 +30,8 @@ function isChange(value: unknown): value is PropertyChange {
     typeof entry.path === "string" && entry.path !== "" &&
     typeof entry.key === "string" && entry.key !== "" &&
     typeof entry.at === "number" && Number.isFinite(entry.at) &&
+    (entry.refused === undefined || typeof entry.refused === "string") &&
+    (entry.cell === undefined || typeof entry.cell === "boolean") &&
     isValue(entry.was) && isValue(entry.value) &&
     (entry.tried === undefined || isValue(entry.tried)) &&
     (entry.theirs === undefined || isValue(entry.theirs));
@@ -32,6 +39,7 @@ function isChange(value: unknown): value is PropertyChange {
 
 export function unchanged(a: PropertyChange, b: PropertyChange): boolean {
   return a.id === b.id && a.noteId === b.noteId && a.key === b.key &&
+    a.refused === b.refused && a.cell === b.cell &&
     a.path === b.path && a.at === b.at && sameValue(a.was, b.was) && sameValue(a.value, b.value) &&
     (a.tried === undefined || b.tried === undefined ? a.tried === b.tried : sameValue(a.tried, b.tried)) &&
     (a.theirs === undefined || b.theirs === undefined
@@ -42,9 +50,17 @@ export function unchanged(a: PropertyChange, b: PropertyChange): boolean {
 // Handles opened separately on the same store share one read/modify/write sequence per key.
 const pending = new WeakMap<KeyValueStore, Map<string, Promise<void>>>();
 
+// A failed request goes last on the next pass without changing the persisted order.
+const deferred = new WeakMap<KeyValueStore, Map<string, string>>();
+
 export function changeStore(kv: KeyValueStore, workspaceId: string): ChangeStore {
   const key = keyFor("change", workspaceId);
   const epoch = currentEpoch();
+  const account = kv.filed?.account() ?? null;
+  const mine = () => epoch === currentEpoch() && maySend(kv) &&
+    (kv.filed === undefined || kv.filed.account() === account);
+  const last = deferred.get(kv) ?? new Map<string, string>();
+  deferred.set(kv, last);
   const tails = pending.get(kv) ?? new Map<string, Promise<void>>();
   pending.set(kv, tails);
 
@@ -64,11 +80,11 @@ export function changeStore(kv: KeyValueStore, workspaceId: string): ChangeStore
     const result = (tails.get(key) ?? Promise.resolve()).then(async () => {
       const queue = await read();
       const changes = edit(queue);
-      if (epoch !== currentEpoch()) throw new Error("The session has ended.");
+      if (!mine()) throw new Error("The session has ended.");
       if (changes !== queue) {
         // Native removal is best effort. Persist the undo before reclaiming its key.
         await kv.set(key, JSON.stringify({ version: 1, workspaceId, changes }));
-        if (!changes.length && epoch === currentEpoch()) await kv.remove(key).catch(() => {});
+        if (!changes.length && mine()) await kv.remove(key).catch(() => {});
       }
       return changes;
     });
@@ -82,6 +98,16 @@ export function changeStore(kv: KeyValueStore, workspaceId: string): ChangeStore
   }
 
   return {
+    account: () => account,
+    maySend: mine,
+    defer(noteId) {
+      last.set(key, noteId);
+    },
+    takeDeferred() {
+      const id = last.get(key);
+      last.delete(key);
+      return id;
+    },
     async list(options) {
       await tails.get(key);
       return read(options?.countLosses);
@@ -147,7 +173,7 @@ export async function changesWaiting(kv: KeyValueStore, onListed?: (count: numbe
       continue;
     }
     for (const change of changes) {
-      if (change.theirs === undefined) pending++;
+      if (change.theirs === undefined && change.refused === undefined) pending++;
       else conflicted++;
     }
   }

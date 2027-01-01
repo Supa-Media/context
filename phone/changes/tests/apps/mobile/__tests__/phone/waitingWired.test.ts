@@ -73,7 +73,8 @@ afterEach(() => { act(() => root.unmount()); globalThis.fetch = saved; });
 test("a phone keeps the change, and sends it once the line is back", async () => {
   let answer: string | null = "";
   await act(async () => { answer = await lists!.setProperty!(TEA, "status", "done"); });
-  expect([answer, asked, await changeStore(mockKv, "ws_one").list()]).toMatchObject([null, [], [{ noteId: "tea", value: "done" }]]);
+  expect([answer, asked]).toEqual([null, []]);
+  expect(await changeStore(mockKv, "ws_one").list()).toMatchObject([{ noteId: "tea", value: "done" }]);
   mockReach = "online";
   await draw();
   await draw();
