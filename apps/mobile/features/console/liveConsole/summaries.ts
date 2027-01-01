@@ -214,24 +214,6 @@ export interface GoogleConnectionSummary {
     cursorCount: number;
     lastSyncedAt?: number;
   };
-  syncRun?: {
-    runId: Id<"googleSyncRuns">;
-    mode: "backfill";
-    services: Array<"gmail" | "calendar" | "chat">;
-    status: "queued" | "running" | "complete" | "failed";
-    requestedBackfillDays: number;
-    totalUnits: number;
-    completedUnits: number;
-    itemsFound?: number;
-    daysWithMail?: number;
-    bytesWritten?: number;
-    currentService?: "gmail" | "calendar" | "chat";
-    currentUnit?: string;
-    startedAt?: number;
-    completedAt?: number;
-    errorCode?: string;
-    lastError?: string;
-  };
 }
 
 /**

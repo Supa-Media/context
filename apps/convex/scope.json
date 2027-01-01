@@ -63,7 +63,6 @@
     "googleConnectAttempts": ["by_expiresAt","by_hashed_state"],
     "googleConnections": ["by_push_calendar_channel","by_push_chat_subscription","by_push_gmail_address","by_sync_due","by_workspace","by_workspace_address","by_workspace_sync_started"],
     "googleSignIns": ["by_expiresAt","by_hashed_state"],
-    "googleSyncRuns": ["by_connection_created","by_connection_status","by_workspace"],
     "grantResolveCache": ["by_expires","by_grant","by_token","by_user"],
     "grantResolveCacheDrain": [],
     "grantResolveCacheWorkspaces": ["by_token","by_workspace"],

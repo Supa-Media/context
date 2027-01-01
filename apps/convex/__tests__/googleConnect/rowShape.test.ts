@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import { api, internal } from "../../_generated/api";
 import { asUser } from "../fixtures.helpers";
@@ -355,6 +356,23 @@ describe("the row shape: products and the nested gmail object", () => {
         .collect(),
     );
     expect(rows).toHaveLength(2);
+  });
+
+  test("the retired googleSyncRuns table is gone from the schema and the owner-facing list", async () => {
+    const schema = readFileSync(new URL("../../functions/lib/schema/google.ts", import.meta.url), "utf8");
+    expect(schema).not.toMatch(/\bgoogleSyncRuns\s*:/);
+    const { t, owner, workspaceId } = await personalScenario();
+    const keyset = requireKeyset();
+    await t.mutation(internal.functions.googleConnect.applyGmailConnectionBinding, {
+      workspaceId,
+      boundBy: owner,
+      ...gmailBindingArgs({}),
+      encryptedRefreshToken: await encryptSecret("refresh-1", keyset, { workspaceId: workspaceId as string }),
+      encryptedAccessToken: await encryptSecret("access-1", keyset, { workspaceId: workspaceId as string }),
+    });
+    const [row] = await asUser(t, owner).query(api.functions.googleConnect.listGoogleConnections, { workspaceId });
+    expect(row).toBeDefined();
+    expect(Object.keys(row as object)).not.toContain("syncRun");
   });
 });
 
