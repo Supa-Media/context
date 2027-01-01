@@ -5,9 +5,8 @@
     "at": "2027-01-01T21:27:35.112Z"
   },
   "note": {
-    "state": "open",
+    "state": "done",
     "tries": 1,
-    "failed": "node iphone/types.mjs",
-    "at": "2027-01-01T21:32:25.792Z"
+    "at": "2027-01-01T21:54:29.890Z"
   }
 }
