@@ -9,7 +9,6 @@ import { memberRowGrants } from "../src/workspaceStore/rowNames.js";
 import { workspaceAccess } from "../src/workspaceStore/accessRows.js";
 import { workspaceMembers } from "../src/workspaceStore/members.js";
 import { bindingRows } from "../src/workspaceStore/bindingRows.js";
-import { workspaceMarks } from "../src/workspaceStore/marks.js";
 import { mirrorOutbox } from "../src/workspaceStore/mirrorOutbox.js";
 import { serveWorkspaceStore } from "../src/workspaceStore/serve.js";
 import { workspaceClient } from "../src/workspaceStore/api.js";
@@ -63,7 +62,6 @@ function namespace() {
           access,
           members: workspaceMembers(sql, { rowGrants: memberRowGrants(sql, access, rows, grantFacts(sql), { log: () => {} }) }),
           binding: bindingRows(sql),
-          marks: workspaceMarks(sql),
           mirror: mirrorOutbox(sql),
           transact: (fn) => fn(),
           flushMirror: async () => ({ done: true }),

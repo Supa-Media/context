@@ -17,7 +17,6 @@ import { workspaceClient } from "../../src/workspaceStore/api.js";
 import { workspaceAccess } from "../../src/workspaceStore/accessRows.js";
 import { bindingRows } from "../../src/workspaceStore/bindingRows.js";
 import { sealBinding } from "../../src/workspaceStore/bindingSeal.js";
-import { workspaceMarks } from "../../src/workspaceStore/marks.js";
 import { workspaceMembers } from "../../src/workspaceStore/members.js";
 import { mirrorOutbox } from "../../src/workspaceStore/mirrorOutbox.js";
 import { personRows } from "../../src/workspaceStore/personRows.js";
@@ -61,7 +60,7 @@ function workspaceObjects() {
         const sql = durableSql();
         const store = {
           sql, objects: texObjects(sql), rows: workspaceRows(sql), access: workspaceAccess(sql), person: personRows(sql),
-          members: workspaceMembers(sql), binding: bindingRows(sql), marks: workspaceMarks(sql), mirror: mirrorOutbox(sql),
+          members: workspaceMembers(sql), binding: bindingRows(sql), mirror: mirrorOutbox(sql),
           transact: (fn) => fn(), flushMirror: async () => ({ done: true }), mirrorSoon: async () => {},
         };
         objects.set(name, { store, fetch: (request) => serveWorkspaceStore(store, request) });

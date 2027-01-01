@@ -34,7 +34,6 @@ import { trashAsk } from "./trashList.js";
 import { orientSurvey } from "./orientSurvey.js";
 import { settledGrep } from "./grepHere.js";
 import { searchSnippets } from "./searchAway.js";
-import { markTokens, waitForMarks, WorkspaceMarkRefused } from "./marks.js";
 import { BINDING_OPS, BindingRowRefused, serveBindingCall } from "./bindingRows.js";
 import { accessCall, accessOfPush, keepPushRows } from "./serveAccess.js";
 import { shareCall } from "./serveShares.js";
@@ -206,19 +205,6 @@ function lookUp(rows, fields, by, members = null, access = null) {
 }
 
 /**
- * A reader's answer, once no change is coming (`marks.js`): it waits for an open mark's push, and says
- * `behind: true` when the push is still out, so the gateway asks the control plane instead.
- */
-async function settledAnswer(store, answer, writing = false) {
-  // A writer's own look at the names around its change, with its own mark open: waiting for that mark is waiting for
-  // itself (`lib/nodes/objectTreeStore.ts` `writing`, in the control plane).
-  if (writing) return await answer();
-  const behind = await waitForMarks(store.marks ?? null);
-  const settled = await answer();
-  return behind ? { ...settled, behind: true } : settled;
-}
-
-/**
  * One page of the control plane's tree listing: each row listed carries its body's version here, so a reader's copy
  * is not taken as changed (`rowVersions.js`). Kept between calls until anything here changes, where the deployment
  * turns that on (`treeFilesCache.js`).
@@ -339,7 +325,6 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
   }
   // Write ops: the change and its mirror entry land in one transaction; they check and pin their workspace themselves (`serveWrites.js`).
   // `timing` is the object's `fetch`'s view of the call (`serveWrites.js` `timesOf`).
-  if ((op === "ws.write.folderJob" || op === "ws.write.meetingMonths") && await waitForMarks(store.marks ?? null)) return Response.json({ behind: true });
   if (isWriteOp(op)) return await serveWrites(store, op, fields, undefined, undefined, timing);
   try {
     rows.pinWorkspace(fields.workspaceId);
@@ -361,15 +346,12 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
     const machine = await serveMachineCall(store, op, fields);
     if (machine !== null) return machine;
     // The sealed binding and the one call a request's store is opened from (`bindingRows.js`).
-    // `ws.open` waits for an open mark like every read, and says whether one is still open (`marks.js`), so the
-    // gateway need not ask the control plane whether the object is behind before a read (`store/objectBinding.js`).
     const waitStarted = Date.now();
-    const behind = op === BINDING_OPS.OPEN ? await waitForMarks(store.marks ?? null) : false;
-    const opened = serveBindingCall(store, op, fields, ACCESS_HOMES.OBJECT, { behind });
-    // How long the open waited for a mark's push, for the gateway's log line (`sessionStore.js` `openBinding`).
+    const opened = serveBindingCall(store, op, fields, ACCESS_HOMES.OBJECT);
+    // How long the open took here, for the gateway's log line (`sessionStore.js` `openBinding`).
     if (opened !== null && op === BINDING_OPS.OPEN && opened.ok) {
       const binding = await opened.json();
-      if (!behind && binding.member === true && fields.runnerWorkspace) {
+      if (binding.member === true && fields.runnerWorkspace) {
         try {
           store.bootstrapDocs?.(fields.runnerWorkspace);
         } catch {
@@ -377,7 +359,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
           console.log(JSON.stringify({ event: "doc_bootstrap_failed" }));
         }
       }
-      const read = await readAhead(store, binding, behind, fields);
+      const read = await readAhead(store, binding, fields);
       return Response.json({ ...binding, waitedMs: Date.now() - waitStarted, ...(read !== null ? { read } : {}) });
     }
     if (opened !== null) return opened;
@@ -408,11 +390,9 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
     if (op?.startsWith("ws.bots.tex")) return Response.json(await serveTexBots(store, op, fields));
     if (isRunFolderOp(op)) return Response.json(serveRunFolder(store, op, fields));
     if (op === "ws.tex.threads") {
-      // A pending permission change must block the mutation itself, not only its answer.
-      if (await waitForMarks(store.marks ?? null)) return Response.json({ behind: true });
       return Response.json(serveThreads(store, fields, judgeFor(rows, fields, store.members ?? null)));
     }
-    if (isBotRowsOp(op)) return Response.json(await settledAnswer(store, () => serveBotRows(store, op, fields, judgeFor(rows, fields, isOwnSpend(op, fields) ? null : store.members ?? null)))); // `botStores.js`, `botSpend.js`
+    if (isBotRowsOp(op)) return Response.json(await serveBotRows(store, op, fields, judgeFor(rows, fields, isOwnSpend(op, fields) ? null : store.members ?? null))); // `botStores.js`, `botSpend.js`
     // An area's routines and its bots' week (`routinesWatch.js`), each path judged as a read is.
     if (op === "ws.bots.state") {
       if (store.areaRoutines === undefined || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
@@ -520,13 +500,10 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
     // Where the red-main mail reaches each position's bot (`redMainBoxes.js`).
     if (op === "ws.redmain.boxes") return serveRedMainBoxes(store, fields.positions);
     // The search split's outbox, resync listing, read-back and access judge (SUPA-461, `serveSearchSplit.js`).
-    if (isSearchSplitOp(op)) return await serveSearchSplit(store, op, fields, rows, { settledAnswer, judge: () => judgeFor(rows, fields, store.members ?? null, store.access ?? null) });
+    if (isSearchSplitOp(op)) return await serveSearchSplit(store, op, fields, rows, { judge: () => judgeFor(rows, fields, store.members ?? null, store.access ?? null) });
     switch (op) {
-      case "ws.read": {
-        const behind = await waitForMarks(store.marks ?? null);
-        const answer = await readNotes(store, fields);
-        return Response.json(behind ? { ...answer, behind: true } : answer);
-      }
+      case "ws.read":
+        return Response.json(await readNotes(store, fields));
       case "ws.visible":
         return Response.json({ visible: (await readNotes(store, fields)).notes.map((note) => note.found === true || typeof note.elsewhere === "string") });
       case "ws.rows.snapshot": {
@@ -555,9 +532,6 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
         // must land together or the moved rows are judged by the old rules in between.
         const run = typeof store.transact === "function" ? store.transact : (work) => work();
         for (const audience of Object.keys(fields.rules ?? {})) if (!AUDIENCES.has(audience)) throw new WorkspaceRowRefused("not an audience");
-        // The marks this push carries the change of: closed with its rows, never before them.
-        const closing = fields.close === undefined ? [] : markTokens(fields.close);
-        if (closing.length > 0 && !store.marks) throw new WorkspaceRowRefused("this object keeps no marks");
         const paths = [
           ...(Array.isArray(fields.rows) ? pathsTouched(rows, fields.rows.map((row) => row?.id), fields.rows) : []),
           ...(Array.isArray(fields.removed) ? pathsTouched(rows, fields.removed) : []),
@@ -566,7 +540,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
         const answer = run(() => {
           // Inside this call's own transaction, so the log lands with the rows (`moveLog.js`).
           const beforeSeq = moveLogKept(store.sql) ? stateOf(store.sql, "seq") : 0;
-          const { kept, removed, before } = watchPush(store.sql, fields, () => keepPushRows(store, fields));
+          const { kept, removed } = watchPush(store.sql, fields, () => keepPushRows(store, fields));
           const rules = {};
           // Rules at or below a version this object minted were rendered before its own access write reached the control
           // plane: never taken, or a late push would undo that write (`accessWrite.js`).
@@ -574,10 +548,9 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
           for (const [audience, held] of Object.entries(fields.rules ?? {})) {
             rules[audience] = minted !== null && Number(held?.accessVersion) <= minted ? { kept: false, accessVersion: minted } : rows.putRules(held, audience);
           }
-          const access = accessOfPush(store, fields, rules, before);
+          const access = accessOfPush(store, fields, rules);
           updateMoveVis(store.sql, beforeSeq + 1);
-          const closed = closing.length > 0 ? store.marks.close(closing).closed : 0;
-          return { kept, removed, rules, ...(access !== null ? { access } : {}), ...(closing.length > 0 ? { closed } : {}) };
+          return { kept, removed, rules, ...(access !== null ? { access } : {}) };
         });
         changed(store, { paths, rules: Object.values(answer.rules).some((rule) => rule.kept), renamed });
         if (answer.access?.asks) await store.mirrorSoon();
@@ -585,30 +558,30 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
       }
       case "ws.rows.lookup":
         // An edit's lookup carries its note's Markdown, a metrics ask's its sheets and their notes (`metricsLookup.js`): this reader's only.
-        return Response.json(await settledAnswer(store, () => pathLookup(store, fields, { judgeFor, answerFacts, lookUp })));
+        return Response.json(await pathLookup(store, fields, { judgeFor, answerFacts, lookUp }));
       case "ws.rows.resolve":
-        return Response.json(await settledAnswer(store, () => lookUp(rows, fields, "noteId", store.members ?? null)));
+        return Response.json(await lookUp(rows, fields, "noteId", store.members ?? null));
       case "ws.rows.names":
         // A writer's "is that name taken?", unfiltered (`namesTaken.js`); before the notes live here, the control plane's.
         if (rows.home() !== HOMES.OBJECT || !store.sql) return Response.json({ served: false });
-        return Response.json(await settledAnswer(store, () => namesTaken(rows, store.sql, fields), fields.writing === true));
+        return Response.json(await namesTaken(rows, store.sql, fields));
       case "ws.facts":
         if (fields.ask === "appAction") return Response.json(admitAction(store.sdkBudget, fields));
         if (fields.ask === "queryNotes" && store.sdkBudget) {
-          return Response.json(await settledAnswer(store, () => store.sdkBudget.query("facts", fields.surface, repeat => answerFacts(store, { ...fields, repeat }), fields.query)));
+          return Response.json(await store.sdkBudget.query("facts", fields.surface, repeat => answerFacts(store, { ...fields, repeat }), fields.query));
         }
-        return Response.json(await settledAnswer(store, () => answerFacts(store, fields)));
+        return Response.json(await answerFacts(store, fields));
       case "ws.orient.survey":
         // `orient`'s map of this workspace for one reader, drawn here (`orientSurvey.js`): the listing and the facts it
         // takes are this object's own `ws.rows.manifest` and `ws.facts`, judged the same way.
         if (!store.facts || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
         return Response.json(
-          await settledAnswer(store, () => orientSurvey(rows, judgeFor(rows, fields, store.members ?? null), (request) => answerFacts(store, { ...fields, ...request })))
+          await orientSurvey(rows, judgeFor(rows, fields, store.members ?? null), (request) => answerFacts(store, { ...fields, ...request }))
         );
       case "ws.grep":
         // `search` with `grep`, over this object's own notes for one reader (`grepHere.js`).
         if (!store.objects || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
-        return Response.json(await settledAnswer(store, () => settledGrep(store, () => judgeFor(rows, fields, store.members ?? null), fields)));
+        return Response.json(await settledGrep(store, () => judgeFor(rows, fields, store.members ?? null), fields));
       case "ws.search":
         // The gateway's search, over this object's own word index (`searchIndex.js`); its `canSee` filters the rows.
         if (!store.search || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
@@ -667,31 +640,25 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
       case "ws.rows.children":
       case "ws.rows.tree":
         if (op === "ws.rows.manifest" && fields.queryStamp === true && store.sdkBudget) {
-          return Response.json(await settledAnswer(store, () => store.sdkBudget.query("manifest", fields.surface,
-            () => ROW_PAGES[op](rows, fields, judgeFor(rows, fields, store.members ?? null)), fields)));
+          return Response.json(await store.sdkBudget.query("manifest", fields.surface,
+            () => ROW_PAGES[op](rows, fields, judgeFor(rows, fields, store.members ?? null)), fields));
         }
         if (op === "ws.rows.tree" && rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
         if (op === "ws.rows.tree" && fields.folder !== undefined) {
-          return Response.json(await settledAnswer(store, () => {
+          return Response.json((() => {
             const judge = judgeFor(rows, fields, store.members ?? null);
             // A member named by the gateway, or a guest (a reader of the pinned workspace), by the guest's own rules.
             const reads = fields.audience === "guest" || (judge.member && fields.userId && !fields.seatRun);
             if (!reads || fields.setupRead) return { served: false, denied: true };
             if (!store.sql || !judge.clearance) return { served: false };
             return listingAnswer(store, { ...fields, path: fields.folder }, judge.clearance);
-          }));
+          })());
         }
-        return Response.json(await settledAnswer(store, () => ROW_PAGES[op](rows, fields, judgeFor(rows, fields, store.members ?? null))));
+        return Response.json(await ROW_PAGES[op](rows, fields, judgeFor(rows, fields, store.members ?? null)));
       case "ws.trash.list": // The Trash page's list (members only) or where one note went, or what the emptying erases next (`trashList.js`).
       case "ws.trash.due":
         if (rows.home() !== HOMES.OBJECT || !store.sql || (op === "ws.trash.list" && fields.audience !== "member")) return Response.json({ served: false });
-        return Response.json(await settledAnswer(store, () => trashAsk(op, store.sql, () => judgeFor(rows, fields, store.members ?? null), fields.path)));
-      case "ws.mark.open":
-        if (!store.marks) throw new WorkspaceRowRefused("this object keeps no marks");
-        return Response.json(store.marks.open(fields.token, fields.ttlMs));
-      case "ws.mark.close":
-        if (!store.marks) throw new WorkspaceRowRefused("this object keeps no marks");
-        return Response.json(store.marks.close(fields.tokens));
+        return Response.json(await trashAsk(op, store.sql, () => judgeFor(rows, fields, store.members ?? null), fields.path));
       case "ws.rows.get":
         return Response.json({ rows: rows.get(fields.ids) });
       case "ws.rows.level": {
@@ -700,12 +667,12 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
         if (typeof prefix !== "string" || (prefix && !prefix.endsWith("/")) ||
             (after !== null && (typeof after !== "string" || !after.startsWith(prefix))) ||
             !Number.isInteger(limit) || limit < 1 || limit > 1000) throw new WorkspaceRowRefused("invalid folder page");
-        return Response.json(await settledAnswer(store, () => {
+        return Response.json((() => {
           const page = rows.level(prefix, after, limit);
           const paths = page.rows.map((row) => row.path).filter((path) => !path.includes("/", prefix.length));
           const changed = paths.length && restampRowVersions(store.sql, rows, Date.now(), { paths });
           return { served: true, ...(changed ? rows.level(prefix, after, limit) : page) };
-        }, fields.writing === true));
+        })());
       }
       case "ws.rows.indexKeys": {
         // Service-only, like ws.rows.files. The projection has no member identity.
@@ -715,7 +682,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
             paths.some(path => typeof path !== "string" || !path || path.length > 1024)) {
           throw new WorkspaceRowRefused("invalid projection paths");
         }
-        return Response.json(await settledAnswer(store, () => {
+        return Response.json((() => {
           if (rows.home() !== HOMES.OBJECT || rows.backfilledAt() === null) return { served: false };
           return { served: true, rows: paths.map(path => {
             const row = rows.byPath(path);
@@ -723,17 +690,16 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
             return { path, found: true, kind: row.kind, noteId: row.noteId, etag: row.etag, uploaded: row.uploaded ?? null,
               key: row.storageKey ?? (row.noteId ? `notes/${row.noteId}.md` : null) };
           }) };
-        }));
+        })());
       }
       case "ws.rows.files":
-        // The control plane's tree reads, through the door: unjudged rows and the audience's rules from one call,
-        // settled like a lookup, so a reader there falls back to its own rows only while this object is behind.
+        // The control plane's tree reads, through the door: unjudged rows and the audience's rules from one call.
         if (rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
-        return Response.json(await settledAnswer(store, () => treeListing(store, fields), fields.writing === true));
+        return Response.json(await treeListing(store, fields));
       case "ws.rows.listing":
         if (rows.home() !== HOMES.OBJECT || !store.sql) return Response.json({ served: false });
         // This view exposes names and sort metadata only. Version repair belongs to file reads.
-        return Response.json(await settledAnswer(store, () => listingAnswer(store, fields)));
+        return Response.json(await listingAnswer(store, fields));
       case "ws.rows.list":
         return Response.json(rows.list(fields));
       case "ws.rules.put": {
@@ -752,7 +718,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
           encryption: rows.encryption(),
           rows: rows.count(),
           accessVersion: rows.rules()?.accessVersion ?? null,
-          ...(store.marks ? { marks: store.marks.count() } : {}),
+          ...(store.access ? { apart: store.access.apart.count() } : {}),
           ...(store.person ? { access: { home: store.person.home(), person: store.person.person() } } : {}),
           members: membersState(store),
         });
@@ -793,7 +759,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
         return Response.json({ error: "unknown_op" }, { status: 400 });
     }
   } catch (error) {
-    if (error instanceof WorkspaceRowRefused || error instanceof AccessRowRefused || error instanceof WorkspaceMarkRefused || error instanceof FactAskRefused || error instanceof BindingRowRefused || error instanceof SearchAskRefused || error instanceof MeaningAskRefused || error instanceof MailAskRefused || error instanceof OpensRefused) return Response.json({ error: "refused", message: error.message }, { status: 422 });
+    if (error instanceof WorkspaceRowRefused || error instanceof AccessRowRefused || error instanceof FactAskRefused || error instanceof BindingRowRefused || error instanceof SearchAskRefused || error instanceof MeaningAskRefused || error instanceof MailAskRefused || error instanceof OpensRefused) return Response.json({ error: "refused", message: error.message }, { status: 422 });
     throw error;
   }
 }

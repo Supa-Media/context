@@ -19,7 +19,6 @@ import { archiveRoot } from "../privacy/engine.js";
 import { openingLeaves, openingPairs } from "../privacy/opening.js";
 import { HOMES } from "./api.js";
 import { folderJobsAnswer } from "./jobsAnswer.js";
-import { waitForMarks } from "./marks.js";
 import { WorkspaceRowRefused } from "./rows.js";
 
 export const SHARE_OPS = Object.freeze({ ENTRY: "ws.share.entry", LIST: "ws.share.list", OPENING: "ws.share.opening", SETTINGS: "ws.share.settings" });
@@ -93,8 +92,6 @@ function openingAnswer(store, { action, items, owner }) {
 }
 
 async function settingsAnswer(store) {
-  // Never while a change to who can see what is still landing.
-  if (await waitForMarks(store.marks ?? null)) return { served: false, behind: true };
   const rows = typeof store.access?.judged === "function" ? store.access.judged() : null;
   if (rows === null) return { served: false };
   const live = rows.filter((row) => row.sealed === true || store.rows.byPath(row.path)?.kind === row.kind);

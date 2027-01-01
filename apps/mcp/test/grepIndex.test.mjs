@@ -547,7 +547,6 @@ test("where the index stands aside, the reader is judged again before today's gr
   const store = { ...ws.store, grepIndex: aside, grepIndexServes: true, grepConcurrencyEnabled: false };
   const none = { ...judge, clearance: null };
   assert.deepEqual(await grepHere(store, judge, { pattern: "needle" }, { settle: async () => none }), { served: false });
-  assert.deepEqual(await grepHere(store, judge, { pattern: "needle" }, { settle: async () => null }), { served: false, behind: true });
 });
 
 test("a grep before the first build makes nothing: today's grep answers, and the build is the alarm's", { skip }, async () => {

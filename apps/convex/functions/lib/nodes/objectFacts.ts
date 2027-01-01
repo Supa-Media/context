@@ -62,7 +62,7 @@ export async function objectFileKeys(ctx: Ctx, workspaceId: Id<"workspaces">, ro
 
 /**
  * Which of `paths` the object holds a file at, and which a folder, unfiltered, for a write that needs a free name.
- * `writing`: the asker may have opened a mark there itself, and must not wait for its own. `null` without an answer.
+ * `null` without an answer.
  */
 export async function objectNamesTaken(ctx: Ctx, workspaceId: Id<"workspaces">, paths: readonly string[]): Promise<{ files: string[]; folders: string[] } | null> {
   if (paths.length === 0) return { files: [], folders: [] };

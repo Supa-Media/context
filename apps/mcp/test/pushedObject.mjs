@@ -1,6 +1,6 @@
 /**
  * A workspace object with the control plane's pushes under a test's hand: what it holds, what is pushed to it, and what a
- * reader may see after. Made-up ids. Used by `pushBehindObject.test.mjs` and `trashKeepsAccess.test.mjs`.
+ * reader may see after. Made-up ids. Used by `trashKeepsAccess.test.mjs` and others.
  */
 
 import assert from "node:assert/strict";
@@ -76,8 +76,7 @@ export async function object(note = HELD, { planId = "row-plan" } = {}) {
   };
   /** The control plane has taken everything queued: said here, since the flush leaves most changes to the object (`mirrorFlush.js`). */
   const taken = async () => {
-    const items = store.mirror.pending(1_000);
-    store.mirror.answered(items, items.map((item) => item.seq), []);
+    store.mirror.answered(store.mirror.pending(1_000).map((item) => item.seq), []);
   };
   await push(100);
   return { store, push, write, rename, seen, taken };

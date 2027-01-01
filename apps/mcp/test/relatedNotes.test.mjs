@@ -30,7 +30,6 @@ import { sealNoteContent } from "../src/notes/sealing.js";
 import { seedQuery } from "../src/tools/related.js";
 import { texObjects } from "../src/texStore/objects.js";
 import { workspaceRows } from "../src/workspaceStore/rows.js";
-import { workspaceMarks } from "../src/workspaceStore/marks.js";
 import { workspaceSearch } from "../src/workspaceStore/searchIndex.js";
 import { serveWorkspaceStore } from "../src/workspaceStore/serve.js";
 import { workspaceClient, HOMES } from "../src/workspaceStore/api.js";
@@ -245,7 +244,7 @@ async function withObjectSearch(store, notes) {
   };
   const objects = texObjects(sql, { now: () => 1_000 });
   const rows = workspaceRows(sql);
-  const object = { objects, rows, marks: workspaceMarks(sql, { now: () => 1_000 }), search: workspaceSearch(sql, { rows, objects }), sql };
+  const object = { objects, rows, search: workspaceSearch(sql, { rows, objects }), sql };
   const call = async (op, fields = {}, body) =>
     serveWorkspaceStore(
       object,

@@ -19,17 +19,6 @@ import { WriteOpRefused } from "./writeRefusal.js";
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 const refusal = (code) => ({ answer: { ok: false, code }, change: null, narrows: false });
 
-/**
- * `NOT_READY`, and the drop queued for the control plane alone where this object put the account on a note. No version is
- * minted, and the drop is judged against one the control plane never holds, so
- * it sends its access as it is after the drop.
- */
-function notReady(ctx, id, actorUserId) {
-  if (ctx.lastPut?.("user", id) !== true) return refusal("NOT_READY");
-  const record = { kind: "user", id, actorUserId, baseVersion: -1, version: ctx.access.set()?.version ?? 0, dropped: 0 };
-  return { ...refusal("NOT_READY"), change: { op: "dropGrantee", record, objectAt: ctx.now } };
-}
-
 export function dropGrantee(ctx, body) {
   if (body.kind !== "user") throw new WriteOpRefused("only an account's own grants are dropped");
   if (typeof body.id !== "string" || !ID.test(body.id)) throw new WriteOpRefused("not an account id");
@@ -40,12 +29,13 @@ export function dropGrantee(ctx, body) {
   if (actor.role !== "owner" && actor.role !== "editor" && actor.userId !== body.id) return refusal("FORBIDDEN");
 
   const set = judgingSet(ctx);
-  if (set === null) return notReady(ctx, body.id, actor.userId);
+  if (set === null) return refusal("NOT_READY");
+  const wasLeftOut = ctx.access.leftOut().some((entry) => entry.kind === "user" && entry.id === body.id);
   ctx.access.forgetLeftOut((entry) => entry.kind === "user" && entry.id === body.id);
   const holds = (grantee) => grantee.kind === "user" && grantee.id === body.id;
   const touched = set.rows.filter((record) => record.grantees.some(holds));
-  // Put on a note here, where the set held says otherwise: the control plane is told of them too.
-  if (touched.length === 0 && ctx.lastPut?.("user", body.id) !== true) return { answer: { ok: true, version: set.version, dropped: 0 }, change: null, narrows: false };
+  // Added here to a row an old push left them off: that is taken back too.
+  if (touched.length === 0 && !wasLeftOut) return { answer: { ok: true, version: set.version, dropped: 0 }, change: null, narrows: false };
 
   const version = Math.max(ctx.now, set.version + 1);
   let dropped = 0;

@@ -10,7 +10,6 @@ import { texObjects } from "../src/texStore/objects.js";
 import { workspaceRows } from "../src/workspaceStore/rows.js";
 import { workspaceMembers } from "../src/workspaceStore/members.js";
 import { bindingRows } from "../src/workspaceStore/bindingRows.js";
-import { workspaceMarks } from "../src/workspaceStore/marks.js";
 import { serveWorkspaceStore } from "../src/workspaceStore/serve.js";
 import { workspaceClient } from "../src/workspaceStore/api.js";
 import { openBinding, sealBinding } from "../src/workspaceStore/bindingSeal.js";
@@ -48,7 +47,7 @@ function namespace() {
     get(id) {
       if (!objects.has(id.name)) {
         const sql = durableSql();
-        const store = { objects: texObjects(sql), rows: workspaceRows(sql), members: workspaceMembers(sql), binding: bindingRows(sql), marks: workspaceMarks(sql) };
+        const store = { objects: texObjects(sql), rows: workspaceRows(sql), members: workspaceMembers(sql), binding: bindingRows(sql) };
         objects.set(id.name, { store, fetch: (request) => serveWorkspaceStore(store, request) });
       }
       return objects.get(id.name);
@@ -245,18 +244,6 @@ test("ATTACK: a chat with no known names, Tex's setup read off its pin and a ses
     assert.equal(answer.reason, reason);
     assert.equal(answer.keep, undefined, `nothing kept for ${reason}`);
   }
-});
-
-test("a change still coming (an open mark in the object) sends the request to the control plane, which is not asked otherwise", { skip }, async () => {
-  const w = await world();
-  await open(w);
-  const served = await open(w);
-  assert.equal(served.source, "object");
-  // A writer that may narrow opened a mark and its push never came: the object answers behind after its wait.
-  w.object.store.marks.open("mark-behind-01");
-  const next = await open(w);
-  assert.equal(next.source, "control_plane");
-  assert.equal(next.reason, "behind");
 });
 
 const DATA_KEY = { current: "g2", keys: { g1: "data-key-one", g2: "data-key-two" } };

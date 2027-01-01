@@ -22,8 +22,6 @@ import { prepareMoveLog } from "./moveLog.js";
 import { WorkspaceRowRefused } from "./rows.js";
 
 const KEY = /^notes\/[A-Za-z0-9-]{1,128}\.md$/;
-/** Later than any push the control plane has read: what the mirror has not taken, and nothing it has. */
-const EVER = Number.MAX_SAFE_INTEGER;
 const OPS = new Set(["ws.links.waiting", "ws.links.live", "ws.links.settle", "ws.links.save", "ws.links.expire"]);
 export const isLinkCall = (op) => OPS.has(op);
 
@@ -32,15 +30,13 @@ export const isLinkCall = (op) => OPS.has(op);
  * `on` is the switch; `arm` asks for the alarm.
  */
 export function moveLogLinks(sql, { store, on, arm = () => {}, now = Date.now }) {
-  const waitingMoves = () => store().mirror?.unseenMoves(EVER) ?? [];
-  const coming = () => (store()?.marks?.count() ?? 0) > 0;
-  const numbers = linkNumbers(sql, { coming, store });
+  const movesWait = () => store().mirror?.movesWait() === true;
+  const numbers = linkNumbers(sql, { store });
   const sweep = linkSweep(sql, {
     objects: { head: (key) => store().objects.head(key), get: (key, options) => store().objects.get(key, options) },
     numbers,
     current: () => store().facts.linkIndexCurrent(),
-    // Only changes on their way to or from the control plane: kept `stopped` words (`refusedAccess.js`) never drain while the copy is stopped.
-    busy: () => coming() || waitingMoves().length > 0 || (store().mirror?.unseen(EVER, { coming: true }) ?? []).length > 0,
+    busy: () => movesWait() || store().mirror?.accessWaits() === true,
     now,
     rules: () => store().rows.rules("member"),
   });
@@ -50,13 +46,13 @@ export function moveLogLinks(sql, { store, on, arm = () => {}, now = Date.now })
     refresh() {
       const { rows, forwarding } = store();
       const serves = rows.home() === HOMES.OBJECT && typeof rows.backfilledAt() === "number";
-      kept = prepareMoveLog(sql, { on: on && serves, ledger: forwarding?.held()?.entries ?? null, moves: serves ? waitingMoves() : [], now: now() });
+      kept = prepareMoveLog(sql, { on: on && serves, ledger: forwarding?.held()?.entries ?? null, moves: serves ? (store().mirror?.waitingMoves() ?? []) : [], now: now() });
     },
     kept: () => kept,
     sweep,
     numbers,
     /** Whether a save would be judged by places or rules about to change: the object's own access changes already count here. */
-    busy: () => coming() || waitingMoves().length > 0,
+    busy: movesWait,
     beforePut: (key, bytes, old) => {
       if (kept) return numbers.beforePut(key, bytes, old);
     },

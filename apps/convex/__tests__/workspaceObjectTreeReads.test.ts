@@ -153,22 +153,13 @@ describe("the control plane's tree reads come from the workspace object", () => 
     expect(ops()).not.toContain("ws.rows.files");
   });
 
-  test("an object with a mark open is not read, and Convex's rows don't answer for it", async () => {
-    const { t, workspaceId, stores } = await pushedWorld();
-    const held = stores.get(`workspace:${workspaceId}`)!;
-    held.marks.open("a-narrowing-in-flight", 60_000);
-    held.rows.put([{ id: "only-in-object", path: "plans/c.md", kind: "file", etag: "c", at: Date.now() + 1000 }]);
-    // The object waits its two seconds for the mark, then says behind.
-    expect(await servedNodesStore(actionCtx(t), workspaceId, NO_BUCKET)).toBeNull();
-  });
-
-  test("a walk that finds the object behind part way fails rather than mixing the object's rows with Convex's", async () => {
+  test("a walk the object stops serving part way fails rather than mixing the object's rows with Convex's", async () => {
     const { t, workspaceId, stores, onCall } = await pushedWorld();
     const store = await servedNodesStore(actionCtx(t), workspaceId, NO_BUCKET);
     expect(store).not.toBeNull();
     const held = stores.get(`workspace:${workspaceId}`)!;
     onCall(async (op) => {
-      if (op === "ws.rows.files") held.marks.open("late-mark", 60_000);
+      if (op === "ws.rows.files") held.rows.setHome("dual");
     });
     await expect(servedKeys(store!)).rejects.toBeInstanceOf(ObjectTreeBehind);
   });
@@ -226,13 +217,6 @@ describe("one folder's listing comes from the workspace object", () => {
     }
     const team = await objectFolderListing(actionCtx(t), workspaceId, { path: "", scope: "team", grantedNames: [], audience: "member" });
     expect(JSON.stringify(team)).not.toContain("secret/rates.md");
-  });
-
-  test("a mark open leaves the listing unanswered", async () => {
-    const { t, workspaceId, stores } = await pushedWorld();
-    expect(await objectFolderListing(actionCtx(t), workspaceId, { path: "", scope: "team", grantedNames: [], audience: "member" })).not.toBeNull();
-    stores.get(`workspace:${workspaceId}`)!.marks.open("listing-mark", 60_000);
-    expect(await objectFolderListing(actionCtx(t), workspaceId, { path: "", scope: "team", grantedNames: [], audience: "member" })).toBeNull();
   });
 
   test("a workspace not on its object has no tree client", async () => {

@@ -25,10 +25,9 @@ export function isSearchSplitOp(op) {
  * @param {string} op
  * @param {object} fields
  * @param {object} rows this object's rows (`home()` says where the notes live)
- * @param {{ settledAnswer: Function, judge: () => Function }} helpers `serve.js`'s settled-marks wait, and a factory
- *   for the caller's access judge (`judgeFor`), so `WorkspaceStore` stays the only access judge.
+ * @param {{ judge: () => Function }} helpers a factory for the caller's access judge (`judgeFor`), so `WorkspaceStore` stays the only access judge.
  */
-export async function serveSearchSplit(store, op, fields, rows, { settledAnswer, judge }) {
+export async function serveSearchSplit(store, op, fields, rows, { judge }) {
   switch (op) {
     case SPLIT_OP_MAP.OUTBOX_HEAD:
       // Ordered outbox head for SearchStore read-after-write (SUPA-461, design.md R2).
@@ -64,12 +63,10 @@ export async function serveSearchSplit(store, op, fields, rows, { settledAnswer,
       if (!store.sql || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
       return Response.json(readSearchRules(store, rows));
     case SPLIT_OP_MAP.AUTHORIZE: {
-      // Final access judge for SearchStore candidates (SUPA-461, B1/R1/R2). Fails closed when behind or without rules.
+      // Final access judge for SearchStore candidates (SUPA-461, B1/R1/R2). Fails closed without rules.
       if (!store.objects || !store.sql || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
       const texReady = store.searchOutbox?.texReady || hasTable(store.sql, TEX_TABLES.objects);
-      const settled = await settledAnswer(store, () => authorizeSearchCandidates(store, judge, fields.candidates, { texReady }));
-      if (settled?.behind === true) return Response.json({ served: false, behind: true });
-      return Response.json(settled);
+      return Response.json(await authorizeSearchCandidates(store, judge, fields.candidates, { texReady }));
     }
     default:
       return null;

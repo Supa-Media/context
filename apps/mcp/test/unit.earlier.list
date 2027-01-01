@@ -341,7 +341,6 @@ test/texPageLoad.workerd.test.mjs
 test/texPageNotes.test.mjs
 test/texPageRoutes.test.mjs
 test/texInstructionsNote.test.mjs
-test/workspaceMarks.test.mjs
 test/texPageViews.test.mjs
 test/texAsks.test.mjs
 test/texNotes.test.mjs
@@ -354,8 +353,6 @@ test/tierSeen.test.mjs
 test/accessPending.test.mjs
 test/accessDrop.test.mjs
 test/accessMove.test.mjs
-test/pushBehindObject.test.mjs
-test/refusedAccess.test.mjs
 test/apartRows.test.mjs
 test/trashKeepsAccess.test.mjs
 test/accessBetweenCalls.test.mjs

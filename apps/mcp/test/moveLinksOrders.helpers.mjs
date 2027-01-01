@@ -53,10 +53,9 @@ async function order(seed, tally) {
     if (w.raw.rows.byPath(from) === null || w.raw.rows.byPath(to) !== null) return;
     if (next() < 0.7) await w.move(from, to);
     else {
-      // The app's: marked first, heard after, and sometimes a link is written in between.
-      await w.call("ws.mark.open", { token: "a-token-of-a-move" });
+      // A pushed one, and sometimes a link is written just before it.
       if (next() < 0.5) await edit(pick(live()).path, pick(live()).path);
-      await w.push([[from, to]], { close: ["a-token-of-a-move"] });
+      await w.push([[from, to]]);
     }
     last = [from, to];
     trace.push(`move ${from} > ${to}`);
