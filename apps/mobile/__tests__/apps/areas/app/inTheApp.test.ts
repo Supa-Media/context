@@ -67,7 +67,10 @@ function world({ edits = true } = {}) {
     if (refusal !== null) return refusal;
     const was = notes.find((each) => each.path === path) ?? { path, properties: {} };
     const properties = { ...was.properties } as Record<string, string | readonly string[]>;
-    for (const [key, value] of changes) value === null ? delete properties[key] : (properties[key] = value);
+    for (const [key, value] of changes) {
+      if (value === null) delete properties[key];
+      else properties[key] = value;
+    }
     notes = [...notes.filter((each) => each.path !== path), { ...was, properties } as ListNote];
     listeners.forEach((each) => each());
     return null;

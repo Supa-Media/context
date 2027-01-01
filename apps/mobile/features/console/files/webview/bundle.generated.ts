@@ -96,7 +96,7 @@ export const BUNDLE_SOURCES: Readonly<Record<string, string>> = {
   "apps/mobile/features/console/files/emoji/standardEmoji.ts": "49869519bdad053835750c419ab3146a90a9f9ef165d356e41fc1dcdc2aae4b4",
   "apps/mobile/features/console/files/fenceBlocks.ts": "cf69c1a8b03231886bd0c90199f015e9a4918b41662d2d9416cd2eded68b1cdc",
   "apps/mobile/features/console/files/footRoom.ts": "6ac0f9703ab872decd4f4e3ffe825a8644dedfafab47f409c0442be2bbf43e2d",
-  "apps/mobile/features/console/files/formBlock.ts": "248030b07053ae3fd3ea2e95751ab53997f8aa650075f80261707b9b97c0893d",
+  "apps/mobile/features/console/files/formBlock.ts": "560daac54862b2d1087cacd22ce7302487b6acea4efaedd1178a6b8d92a16fae",
   "apps/mobile/features/console/files/formComplete.ts": "36ab19d826d9e19be05673f17764cd427ee85564ea88de8c1fb95a58c34e6b4a",
   "apps/mobile/features/console/files/imageBlock.ts": "f51072ee8dc8afc012392233ed2191f7af22f69c293eb65d3c1a7561492671a0",
   "apps/mobile/features/console/files/imageBlock/extension.ts": "6607449c5160d3cbd3a0dbabd0b7a29c3442008d0330f217f3455640a7f6931f",

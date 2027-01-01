@@ -14,7 +14,7 @@ import { alongOf, verdictOf } from "../../../data/verdict";
 import type { FormConfig, FormSubmission } from "../../../formBlock";
 import type { ListNote } from "../../../listBlock/model";
 import { ABOUT_NOTE } from "../../../paths";
-import { AREA_KEY, type AreaNode, type Seat, type SeatEdit } from "../../areaSeat";
+import { AREA_KEY, type Seat, type SeatEdit } from "../../areaSeat";
 import { cardSlug } from "../../cards";
 import { areaTitle, inside, text, type Change } from "../../noteLines";
 import type { AreaReading } from "../areaMetric";

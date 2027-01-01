@@ -6,7 +6,7 @@ import { afterEach, describe, expect, test } from "@jest/globals";
 import { AreasHome } from "@context/areas/screens/app/AreasHome";
 import { AreasSide } from "@context/areas/screens/app/AreasSide";
 import type { AreasHomeProps, AreasSideProps } from "@context/areas/screens/app/contract";
-import { all, area, BRAND, close, dec, drawnIn, ENERGY, FINANCE, HIRING, label, one, press, SEARCH, shared, show, SIGNUPS, type, words } from "./given";
+import { all, BRAND, close, dec, drawnIn, ENERGY, FINANCE, HIRING, label, one, press, SEARCH, shared, show, SIGNUPS, type, words } from "./given";
 
 const AREAS = [SEARCH, SIGNUPS, BRAND, HIRING, FINANCE, ENERGY];
 const went: string[] = [];
