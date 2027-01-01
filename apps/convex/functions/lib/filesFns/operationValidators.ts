@@ -289,6 +289,7 @@ export const operationValidator = v.union(
     contentType: v.string(),
   }),
   v.object({ kind: v.literal("readPublishedImages"), leaves: v.array(v.string()) }),
+  v.object({ kind: v.literal("readPublishedFile"), leaf: v.string() }),
   v.object({ kind: v.literal("readImage"), leaf: v.string() }),
   v.object({ kind: v.literal("addBuiltInFolder"), role: v.string() }),
   v.object({ kind: v.literal("emojiRead"), name: v.string(), leaf: v.string() }),

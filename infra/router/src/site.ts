@@ -11,6 +11,7 @@
  *   /_expo/...       -> the web bundle, identical for every host
  *   /_site/page      -> one page's answer for the app (`sitePages.ts`)
  *   /_site/picture/* -> one published page's pictures (`sitePictures.ts`)
+ *   /_site/file/*    -> a PDF a published page links (`siteFiles.ts`)
  *   /icon.png, ...   -> the handful of static files the page itself loads
  *   /robots.txt      -> "Disallow: /", because nothing here is indexed
  *   everything else  -> 404, without asking anybody

@@ -21,6 +21,7 @@ import type { ActionCtx } from "../../../_generated/server";
 import { json, readJsonBody, stringField } from "../gatewayAuth";
 import { resolveWebsiteAddressAs } from "../websites/addresses";
 import { base64 } from "../websites/images";
+import { pageFileResponse } from "../websites/pageFile";
 import { siteIconHandler } from "../websites/siteIcon";
 import { siteKey } from "../websites/siteVisits";
 import { noteStillPublishes } from "../websites/treeFacts";
@@ -77,6 +78,8 @@ export async function siteRevisionRouteHandler(ctx: ActionCtx, request: Request)
  * page taken back is refused as soon as it was when the copy itself expired.
  * An answer that could not be read is "unknown", never the page's own kind.
  *
+ * With `file`, the bytes of a PDF the page links instead (`lib/websites/pageFile.ts`).
+ *
  * `memberParts` says a signed-in member may be shown more than this answer
  * holds, so the router leaves such a page to the app where people are signed in.
  */
@@ -88,6 +91,8 @@ export async function sitePageHandler(ctx: ActionCtx, request: Request): Promise
     return json({ revision: null, cacheable: false, address: unavailable() });
   }
   const legacySlug = stringField(body, "legacySlug") ?? undefined;
+  const file = stringField(body, "file");
+  if (file !== null) return await pageFileResponse(ctx, { handle, routePath, ...(legacySlug === undefined ? {} : { legacySlug }) }, file);
   const revision = await ctx.runQuery(api.functions.websites.siteRevision, { handle });
   const ask = { handle, routePath, ...(legacySlug === undefined ? {} : { legacySlug }) };
   if (body.check === true) {

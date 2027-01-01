@@ -664,7 +664,7 @@ export async function renderWebsitePage(
     fromPath: args.objectKey,
     handle: normalizedHandle(args.handle)!,
     ownedHosts: catalog.ownedHosts,
-    catalog: catalog.entries,
+    catalog: catalog.entries, ...(args.page.audience === "public" ? { publicRoutePath: args.page.routePath } : {}),
   };
   const withLists = await renderPublicWebsiteLists(ctx, {
     workspaceId: args.workspaceId,

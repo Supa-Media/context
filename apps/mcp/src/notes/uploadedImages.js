@@ -31,6 +31,7 @@ import { IMAGE_PREFIX } from "../../../../packages/shared/src/storageLayout.cjs"
 import { fetchRemoteImage, sniffImageType } from "../../../../packages/shared/src/remoteImage.cjs";
 import { parseLinks } from "../links.js";
 import { imageRefFor } from "../tools/readImage.js";
+import { linkPdf, pdfEntry, pdfFromData, pdfLeaf } from "./notePdfs.js";
 import { pictureForStore } from "./pictureCompression.js";
 
 // The ceilings, names and checks of one picture are pure, and Tex reads them too
@@ -99,7 +100,11 @@ export async function findUploadedImage(store, sha256) {
       return { leaf, ref: imageRefFor(leaf) };
     }
   }
-  return null;
+  // A PDF's name is the first half of its hash, as a file attached to a message has: 128 bits, far past a chance match.
+  const pdf = await store.get(IMAGE_PREFIX + pdfLeaf(sha256));
+  if (!pdf) return null;
+  await pdf.body?.cancel?.().catch?.(() => {});
+  return { leaf: pdfLeaf(sha256), ref: null, pdf: true };
 }
 
 async function fetchImage(value, label) {
@@ -149,6 +154,7 @@ export async function prepareNoteImages(content, images, store = null) {
   const names = new Set();
   const prepared = [];
   const compressing = [];
+  const pdfs = [];
   let total = 0;
   for (const [index, image] of images.entries()) {
     const label = `images[${index}]`;
@@ -175,7 +181,20 @@ export async function prepareNoteImages(content, images, store = null) {
           error: `${label}: no picture with that sha256 was uploaded to this workspace; ask write with action upload for an upload link and run it first`,
         };
       }
+      if (found.pdf) {
+        pdfs.push({ name, leaf: found.leaf, pdf: true, stored: true });
+        continue;
+      }
       prepared.push({ name, leaf: found.leaf, key: IMAGE_PREFIX + found.leaf, stored: true, alt: cleanAlt(image.alt), label: cleanLabel(image.label) });
+      continue;
+    }
+
+    const pdf = hasData ? pdfFromData(image.data.trim()) : null;
+    if (pdf?.error) return { error: `${label}: ${pdf.error}` };
+    if (pdf) {
+      total += pdf.bytes.byteLength;
+      if (total > MAX_UPLOADED_BYTES_PER_WRITE) return { error: `files together are larger than ${MAX_UPLOADED_BYTES_PER_WRITE} bytes; split them across writes` };
+      pdfs.push(pdfEntry(name, await sha256Hex(pdf.bytes), pdf.bytes));
       continue;
     }
 
@@ -202,7 +221,7 @@ export async function prepareNoteImages(content, images, store = null) {
     }
     const type = sniffImageType(bytes);
     if (!type) {
-      return { error: `${label}: not a PNG, JPEG, GIF, WebP or HEIC image (SVG is never stored)` };
+      return { error: `${label}: not a PNG, JPEG, GIF, WebP or HEIC image, or a PDF as data (SVG is never stored)` };
     }
     // Named from the bytes that came in, so the same picture sent twice is
     // still one object; stored as the compressed copy (`pictureCompression.js`),
@@ -222,7 +241,8 @@ export async function prepareNoteImages(content, images, store = null) {
     if (!ref || ref.mimeType !== picture.contentType) return { error: `${label}: could not name the image` };
     Object.assign(entry, { leaf, key: IMAGE_PREFIX + leaf, bytes: picture.bytes, contentType: picture.contentType });
   }
-  if (prepared.length === 0) return { content, images: [] };
+  for (const pdf of pdfs) content = linkPdf(content, pdf.name, pdf.leaf);
+  if (prepared.length === 0) return { content, images: pdfs };
 
   // Rewrite targets back to front so earlier spans keep their offsets.
   const byName = new Map(prepared.map((image) => [image.name, image]));
@@ -260,7 +280,7 @@ export async function prepareNoteImages(content, images, store = null) {
   if (appended.length) {
     next = `${next.replace(/\s*$/, "")}${next.trim() ? "\n\n" : ""}${appended.join("\n\n")}\n`;
   }
-  return { content: next, images: prepared };
+  return { content: next, images: [...prepared, ...pdfs] };
 }
 
 const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
