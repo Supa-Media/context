@@ -1,0 +1,215 @@
+{
+  "thread": "organization-server",
+  "owns": [
+    "apps/mcp/src/apps/bindings/chart.js",
+    "apps/mcp/src/apps/bindings/routines.js",
+    "apps/mcp/src/apps/chart.js",
+    "apps/mcp/src/apps/noApps.js",
+    "apps/mcp/src/apps/objectPeople.js",
+    "apps/mcp/src/orient/orgGuide.js",
+    "apps/mcp/src/orient/texSeat.js",
+    "apps/mcp/src/texStore/objects.js",
+    "apps/mcp/src/tools/notes/askLead.js",
+    "apps/mcp/src/tools/notes/mailRoleTo.js",
+    "apps/mcp/src/tools/notes/personSeat.js",
+    "apps/mcp/src/tools/notes/positionMemorySave.js",
+    "apps/mcp/src/tools/notes/remember.js",
+    "apps/mcp/src/workspaceStore.js",
+    "apps/mcp/src/workspaceStore/actorLinks.js",
+    "apps/mcp/src/workspaceStore/asks/rules.js",
+    "apps/mcp/src/workspaceStore/asks/texSeatWake.js",
+    "apps/mcp/src/workspaceStore/botCards.js",
+    "apps/mcp/src/workspaceStore/botMail.js",
+    "apps/mcp/src/workspaceStore/mailRows/yourPeople.js",
+    "apps/mcp/src/workspaceStore/orgChart.js",
+    "apps/mcp/src/workspaceStore/orgChartFacts.js",
+    "apps/mcp/src/workspaceStore/orgRowsCheck.js",
+    "apps/mcp/src/workspaceStore/orgTables.js",
+    "apps/mcp/src/workspaceStore/positionNumbers.js",
+    "apps/mcp/src/workspaceStore/positionRoutines.js",
+    "apps/mcp/src/workspaceStore/routineClock.js",
+    "apps/mcp/src/workspaceStore/routinesWatch.js",
+    "apps/mcp/src/workspaceStore/rows.js",
+    "apps/mcp/src/workspaceStore/texAssistant.js",
+    "apps/mcp/test/areaOwners.test.mjs",
+    "apps/mcp/test/orgTables.test.mjs",
+    "apps/mcp/test/positionActorLinks.test.mjs",
+    "apps/mcp/test/positionPaths.test.mjs",
+    "apps/mcp/test/positionRoutines.test.mjs",
+    "apps/mcp/wrangler.toml",
+    "docs/decisions/app-and-console/area-routines.md",
+    "docs/decisions/app-and-console/gateway-app-folders.md",
+    "docs/decisions/identity-and-access/org-chart-is-the-notes.md",
+    "docs/decisions/identity-and-access/position-actor-links.md",
+    "docs/decisions/identity-and-access/position-memory.md",
+    "docs/decisions/identity-and-access/tex-as-assistant.md",
+    "scripts/pr-size-paths.json",
+    "scripts/staging-position-memory.mjs",
+    "scripts/sdkAppRemoval.test.mjs",
+    "apps/mcp/src/seats/**",
+    "apps/mcp/src/organization/**",
+    "apps/mcp/src/apps/hostStages.js",
+    "apps/mcp/test/chartApart*",
+    "apps/mcp/test/organizationApart.test.mjs",
+    "apps/mcp/test/positionNumbering.test.mjs",
+    "apps/mcp/test/unit.list",
+    "docs/decisions/app-and-console/organization-apart.md",
+    "overnight/organization-server/**"
+  ],
+  "steps": [
+    {
+      "id": "apply-server2",
+      "title": "Put the unfinished chart work on the tree",
+      "needs": [],
+      "read": [
+        "overnight/organization-server/README.md",
+        "docs/decisions/app-and-console/organization-apart.md"
+      ],
+      "do": "From the repo root run `git apply overnight/organization-server/server2.patch`. It works without a git repository; if there is no `git` at all, `patch -p1 < overnight/organization-server/server2.patch` does the same. Add nothing else in this step. If a hunk is refused because main moved, run `git apply --3way` and, where that leaves a conflict, keep main's newer behaviour and the patch's new place for the code. Then run the proof. Don't fix `scripts/sdkAppRemoval.test.mjs` here: two of its tests fail now and the next step is about them.",
+      "prove": [
+        "node --test apps/mcp/test/chartApart*.test.mjs",
+        "cd apps/mcp && node test/run.mjs unit --only test/orgTables.test.mjs test/positionActorLinks.test.mjs test/positionPaths.test.mjs test/positionRoutines.test.mjs test/areaOwners.test.mjs test/organizationApart.test.mjs test/authorityNoOrganization.test.mjs test/assistantAdmin.test.mjs test/appFolders.test.mjs test/objectFactsContract.test.mjs",
+        "pnpm -s architecture"
+      ],
+      "breaks": "A refused hunk, where a file the patch moves was edited on main after 050158ab6. Move main's edit into the new file by hand: for example an edit to `workspaceStore/orgTables.js` belongs in `organization/object/orgTables.js`."
+    },
+    {
+      "id": "app-removal-test",
+      "title": "Teach the app removal test about the chart's registration",
+      "needs": [
+        "apply-server2"
+      ],
+      "read": [
+        "scripts/sdkAppRemoval.test.mjs",
+        "scripts/without-app.mjs",
+        "apps/mcp/src/apps/bindings/chart.js",
+        "apps/mcp/src/apps/bindings/routines.js"
+      ],
+      "do": "Run `git apply overnight/organization-server/app-removal-test.patch`. It changes two assertions. One: `bindings/chart.js` registers Organization, which can't be taken out yet, so the test names it as known. Two: with Areas out, `routines.js` still holds Organization's line, so no file is left that reads `noApps.js`, and the test now works out whether one should be. Don't add `organization` to `APPS`, `ADAPTERS` or `REMOVALS`: that says the app can be removed, and it can't yet.",
+      "prove": [
+        "node --test scripts/sdkAppRemoval.test.mjs"
+      ],
+      "breaks": "The patch is refused because the test changed on main. Make the same two edits by hand; the patch is 25 lines."
+    },
+    {
+      "id": "move-published-chart",
+      "title": "Move the stored chart's reader to seats/",
+      "needs": [
+        "apply-server2"
+      ],
+      "read": [
+        "apps/mcp/src/organization/publishedChart.js",
+        "apps/mcp/src/organization/organizationFiles.js"
+      ],
+      "do": "Move `apps/mcp/src/organization/publishedChart.js` to `apps/mcp/src/seats/publishedChart.js` and change not one line in it. Point its five importers at the new place: `orient/orgGuide.js`, `tools/notes/askLead.js`, `tools/notes/remember.js`, `tools/notes/positionMemorySave.js` (its other import, `positionMemory.js`, stays) and `organization/organizationFiles.js`, which now imports `../seats/publishedChart.js`. Correct the old path in the comment at the top of `orient/orgGuide.js`. Leave no file behind at the old path.",
+      "prove": [
+        "node --test --test-name-pattern=\"published chart\" overnight/organization-server/check/imports.test.mjs",
+        "cd apps/mcp && node test/run.mjs unit --only test/orgGuide.test.mjs test/askLead.test.mjs test/remember.test.mjs test/positionMemorySave.test.mjs test/organizationFiles.test.mjs test/seatOnboarding.test.mjs test/organizationApart.test.mjs",
+        "pnpm -s architecture"
+      ],
+      "breaks": "Tidying the file while moving it. It answers `seats: null` both for no chart and for a failed read, which looks like a mistake to fix. It is a known decision for a person: leave it."
+    },
+    {
+      "id": "move-position-numbers",
+      "title": "Move position numbering to seats/",
+      "needs": [
+        "apply-server2"
+      ],
+      "read": [
+        "apps/mcp/src/organization/positionNumbering.js",
+        "apps/mcp/src/apps/hostStages.js",
+        "apps/mcp/test/positionNumbering.test.mjs"
+      ],
+      "do": "A position keeps its number whichever apps are here, so this rule is Context's. Move `apps/mcp/src/organization/positionNumbering.js` to `apps/mcp/src/seats/positionNumbering.js`. In the moved file the imports from `../seats/` become `./`; the others stay. Change no behaviour. Point `apps/mcp/src/apps/hostStages.js` and `apps/mcp/test/positionNumbering.test.mjs` (its import and the path in its first comment) at the new place. Leave `workspaceStore/positionNumbers.js`, its table `ws_project_ids` and `workspaceStore/facts.js` alone. In `docs/decisions/app-and-console/organization-apart.md`, in the table, add position numbers to what `seats/` holds and take `numbers` out of what `organization/` holds.",
+      "prove": [
+        "node --test --test-name-pattern=\"position numbers\" overnight/organization-server/check/imports.test.mjs",
+        "cd apps/mcp && node test/run.mjs unit --only test/positionNumbering.test.mjs test/organizationApart.test.mjs test/objectFactsContract.test.mjs test/appFolders.test.mjs",
+        "pnpm -s architecture"
+      ],
+      "breaks": "Making it an app's part instead of a move. Then a build without Organization would let a save drop or copy a position's number, and another note could take that position when the app comes back."
+    },
+    {
+      "id": "tex-seat-by-name",
+      "title": "Let orient ask for the positions by name",
+      "needs": [
+        "apply-server2"
+      ],
+      "read": [
+        "apps/mcp/src/orient/texSeat.js",
+        "apps/mcp/src/apps/parts.js",
+        "apps/mcp/src/organization/parts.js",
+        "apps/mcp/src/seats/positionsHere.js"
+      ],
+      "do": "Add `export { positionsFromNotes } from \"./positionsFromNotes.js\";` to `apps/mcp/src/organization/parts.js`. In `apps/mcp/src/orient/texSeat.js` replace the import of `positionsFromNotes` with `import { appPart } from \"../apps/parts.js\";` and the line that uses it with `const seats = withTexSeats(appPart(\"positionsFromNotes\")?.(notes, [], true).positions ?? []);`. With no Organization there is no position for Tex, and the person's own `delegate: Tex` line is read after it exactly as today. Change nothing else in the file.",
+      "prove": [
+        "node --test --test-name-pattern=\"Tex's seat\" overnight/organization-server/check/imports.test.mjs",
+        "cd apps/mcp && node test/run.mjs unit --only test/texSeatLine.test.mjs test/texSeatGrant.test.mjs test/organizationApart.test.mjs test/orientArea.test.mjs",
+        "pnpm -s architecture"
+      ],
+      "breaks": "Calling `appPart` at the top of the file instead of inside the function. Parts are registered later, so it would find none and Tex would lose its seat in every workspace."
+    },
+    {
+      "id": "list-tests-and-docs",
+      "title": "List the new tests and bring the rule's page up to date",
+      "needs": [
+        "app-removal-test",
+        "move-published-chart",
+        "move-position-numbers",
+        "tex-seat-by-name"
+      ],
+      "read": [
+        "apps/mcp/test/unit.list",
+        "apps/mcp/test/organizationApart.test.mjs",
+        "docs/decisions/app-and-console/organization-apart.md",
+        "overnight/organization-server/check/imports.test.mjs"
+      ],
+      "do": "Add these seven lines to the end of `apps/mcp/test/unit.list`: `test/chartApartDelegate.test.mjs`, `test/chartApartMail.test.mjs`, `test/chartApartOneApp.test.mjs`, `test/chartApartOwed.test.mjs`, `test/chartApartReads.test.mjs`, `test/chartApartRuns.test.mjs`, `test/chartApartUnreadable.test.mjs`. In `apps/mcp/test/organizationApart.test.mjs` add one test that, apart from `organization/` itself and `apps/bindings/`, the only import of Organization's in the gateway is `tools/notes/positionMemorySave.js` taking `organization/positionMemory.js`; use the file's own `files` and `importsOf`. In `docs/decisions/app-and-console/organization-apart.md` rewrite the paragraph starting `What is left` to what is true now: the gateway reaches Organization by name or through `apps/bindings/`, except position memory, which stays because it decides who may read a position's records, and Organization can't be taken out or turned off yet. Add the seven tests to the `Held by` line. Then break the new test on purpose (import any organization file in `orient/tool.js`), see it fail, and undo that.",
+      "prove": [
+        "node --test overnight/organization-server/check/imports.test.mjs",
+        "cd apps/mcp && node test/run.mjs unit --only test/gatewaySourceGuards.test.mjs test/organizationApart.test.mjs test/chartApartDelegate.test.mjs test/chartApartMail.test.mjs test/chartApartOneApp.test.mjs test/chartApartOwed.test.mjs test/chartApartReads.test.mjs test/chartApartRuns.test.mjs test/chartApartUnreadable.test.mjs",
+        "node --test scripts/sdkAppRemoval.test.mjs",
+        "pnpm -s architecture"
+      ],
+      "breaks": "`gatewaySourceGuards` fails when a test file in `apps/mcp/test` is in neither list, so until this step it fails on the copied `chartApart*` files. That is expected before this step and a real failure after it."
+    },
+    {
+      "id": "wide-check",
+      "title": "Run the wider tests and the local check",
+      "needs": [
+        "list-tests-and-docs"
+      ],
+      "read": [
+        "package.json",
+        "apps/mcp/test/run.mjs"
+      ],
+      "do": "Change nothing unless a proof fails. Where one does, fix the code, not the test. A test whose only fault is an old import path may have that path corrected. `pnpm check` stops its tests at a time limit and says `GitHub runs the rest`; that is a pass. Before this step was written, all of these passed with the two patches alone.",
+      "prove": [
+        "cd apps/mcp && node test/run.mjs unit --only $(ls test | grep -E '^(position|org|seat|bot|routine|area|ask|mail)[A-Za-z0-9-]*\\.test\\.mjs$' | sed 's#^#test/#')",
+        "cd apps/mcp && node test/run.mjs unit --only $(ls test | grep -E '^(decision|review|authority|assistant|delegate|former|texSeat|texAway|lifecycle|owed|obligation|checkIn|object|withdraw)[A-Za-z0-9-]*\\.test\\.mjs$' | sed 's#^#test/#')",
+        "node --test apps/mcp/test/requestRows.workerd.test.mjs",
+        "pnpm check"
+      ],
+      "breaks": "`requestRows.workerd` going over a limit: something now reads the chart more than once a request. Find the extra read. Never raise the limit."
+    },
+    {
+      "id": "three-reviews",
+      "title": "Have three fresh reviewers attack it",
+      "needs": [
+        "wide-check"
+      ],
+      "read": [
+        "overnight/organization-server/README.md",
+        "apps/mcp/src/apps/chart.js",
+        "apps/mcp/src/workspaceStore/orgChart.js",
+        "apps/mcp/src/organization/object/chart.js"
+      ],
+      "do": "This change decides who may approve, so it gets three reviewers who did not write it, at the same time, one round. Give each the full change and the README's four rules, and one job. First: find a way a chart that can't be read, or is half read, is answered as no positions, or the other way round. Second: with `chartBindings` and Organization's parts taken out, find anything a person or bot can do that they can't do with them, in mail, asks, approvals, grants, routines and position memory. Third: compare each moved function with main's version (`server2.patch` shows both sides) and find a difference in behaviour, in what is written to a `ws_*` table, or in how often the chart is read. A finding needs the trigger, the file and line, and what goes wrong. Fix what is real, add a test that fails without the fix, and rerun the proofs. Write `overnight/organization-server/review.md`: each finding, what was done about it, and what was checked and found sound.",
+      "prove": [
+        "test -s overnight/organization-server/review.md",
+        "node --test apps/mcp/test/chartApart*.test.mjs",
+        "pnpm check"
+      ],
+      "breaks": "Reviewers told what to conclude. Give them the rules and the change, not this plan's opinion that it is fine. With no helpers available, do the three passes yourself one after another and say so at the top of `review.md`."
+    }
+  ]
+}
