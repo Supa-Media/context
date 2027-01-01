@@ -25,7 +25,7 @@ export interface ExtrasSink {
   /** A thread asked for with `setThread` is open, its line `top` pixels below the editor's top edge. */
   onThreadAt?: (top: number) => void;
   /** This person's own selection moved, for the note's room. */
-  onSelection?: (anchor: number, head: number) => void;
+  onSelection?: (anchor: number, head: number, carried: boolean) => void;
 }
 
 export interface HostExtras {
@@ -177,7 +177,7 @@ export function hostExtras(post: (message: ToGuest) => void, sink: ExtrasSink): 
           if (typeof message.top === "number" && Number.isFinite(message.top)) sink.onThreadAt?.(message.top);
           return true;
         case "selection":
-          if (Number.isSafeInteger(message.anchor) && Number.isSafeInteger(message.head)) sink.onSelection?.(message.anchor, message.head);
+          if (Number.isSafeInteger(message.anchor) && Number.isSafeInteger(message.head)) sink.onSelection?.(message.anchor, message.head, message.carried === true);
           return true;
         case "list-load": {
           const { token } = message;

@@ -186,7 +186,8 @@ function applyFrame(state: PresenceState, frame: ServerFrame): PresenceState {
       // is a rendering bug wearing a person's clothes.
       if (index === -1) return state;
       const members = state.members.slice();
-      members[index] = { ...members[index], anchor: frame.anchor, head: frame.head };
+      const held = members[index]!;
+      members[index] = { ...held, anchor: frame.anchor, head: frame.head, moves: (held.moves ?? 0) + 1 };
       return { ...state, members, stale: false };
     }
 

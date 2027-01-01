@@ -544,7 +544,7 @@ export type ToHost =
   /** The thread a `thread` asked for is open, and how far its line is from the top of the web view, in CSS pixels; `null` to leave the page where it is. */
   | { v: number; type: "thread-at"; top: number | null }
   /** Where this person's own selection is, for everybody else's screen. */
-  | { v: number; type: "selection"; anchor: number; head: number }
+  | { v: number; type: "selection"; anchor: number; head: number; carried?: boolean }
   /**
    * Where the room an `askSlot` command made is, in CSS pixels from the top and
    * left of the web view, or `null` when there is none. Sent when it moves: an edit

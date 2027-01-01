@@ -20,7 +20,7 @@ const compactFlags = ViewPlugin.define((view) => {
 export const guestCarets = (post: (message: ToHost) => void): Extension => [
   remoteCarets(),
   compactFlags,
-  reportSelection(() => (anchor, head) => post({ v: PROTOCOL_VERSION, type: "selection", anchor, head })),
+  reportSelection(() => (anchor, head, carried) => post({ v: PROTOCOL_VERSION, type: "selection", anchor, head, ...(carried === true ? { carried } : {}) })),
 ];
 
 const words = (value: unknown): string | null => (typeof value === "string" ? value : null);
@@ -30,7 +30,7 @@ export function wireCarets(value: unknown): PresenceMember[] {
   if (!Array.isArray(value)) return [];
   return value.flatMap((one: Partial<PresenceMember> | null) =>
     typeof one?.id === "string" && typeof one.name === "string"
-      ? [{ id: one.id, name: one.name, color: words(one.color), anchor: words(one.anchor), head: words(one.head), canWrite: one.canWrite === true, isAgent: one.isAgent === true, isYou: one.isYou === true }]
+      ? [{ id: one.id, name: one.name, color: words(one.color), anchor: words(one.anchor), head: words(one.head), ...(Number.isSafeInteger(one.moves) ? { moves: one.moves } : {}), canWrite: one.canWrite === true, isAgent: one.isAgent === true, isYou: one.isYou === true }]
       : [],
   );
 }

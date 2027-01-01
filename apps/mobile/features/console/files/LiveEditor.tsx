@@ -426,7 +426,7 @@ export function LiveEditor({
           onPickSuggestion: (index) =>
             handlers.current.onPickSuggestion?.(index) ?? Promise.resolve(null),
           ...listSink(() => handlers.current.folderLists),
-          onSelection: (anchor, head) => handlers.current.report?.(anchor, head),
+          onSelection: (anchor, head, carried) => handlers.current.report?.(anchor, head, carried),
           onThreadAt: (top) => scrollToThread(host.current, top, covering.current.windowHeight, handlers.current.onScrollBy),
         },
       ),

@@ -13,6 +13,7 @@ import * as Y from "yjs";
 import { CARET_LABEL_MS, OWN_CARET_MS, remoteCarets, setCaretDocument, setRemoteCarets } from "../../features/console/presence/remoteCarets";
 import type { PresenceMember } from "../../features/console/presence/protocol";
 import { cursorPosition } from "../../features/console/presence/sync";
+import { initialPresenceState, presenceReducer } from "../../features/console/presence/session";
 import { member } from "./fixtures";
 
 let view: EditorView;
@@ -78,5 +79,27 @@ test("each of your devices goes in its own time", () => {
 test("a name fades on a note where nothing else happens", () => {
   show(at(3, { id: "ben", name: "@ben", isYou: false }));
   jest.advanceTimersByTime(CARET_LABEL_MS + 1_000);
+  expect(drawn()).toEqual([""]);
+});
+
+/** What the room says when a member's caret is heard from again, in the same place or not. */
+const heard = (who: PresenceMember, place: Pick<PresenceMember, "anchor" | "head">) =>
+  presenceReducer({ ...initialPresenceState, phase: "live", you: "me", members: [who], notePath: "a.md" }, { type: "frame", notePath: "a.md", frame: { t: "cursor", id: who.id, ...place } }).members[0]!;
+
+// A place names the letter after the caret, and typing goes in before it: the same place, key after key.
+test.each([["in the middle", 8], ["at the end", 13]])("typing on %s is moving, though the place stays the same", (_where, offset) => {
+  let you = at(offset);
+  let ben = at(offset, { id: "ben", name: "@ben", isYou: false });
+  show(you, ben);
+  jest.advanceTimersByTime(CARET_LABEL_MS + 1_000);
+  expect(drawn()).toEqual([""]);
+  for (let key = 0; key < 20; key += 1) {
+    you = heard(you, you);
+    ben = heard(ben, ben);
+    show(you, ben);
+    jest.advanceTimersByTime(1_000);
+    expect(drawn().sort()).toEqual(["@ben", "You"]);
+  }
+  jest.advanceTimersByTime(OWN_CARET_MS);
   expect(drawn()).toEqual([""]);
 });

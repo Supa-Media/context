@@ -68,6 +68,9 @@ export async function handleLocalCollaboration(request, env, session, ctx) {
   }
 }
 
+/** Somebody is kept out of a room, or a keystroke kept from them, and no screen says so. Counts and a status alone: never whose, or which note. */
+const keptOut = (facts) => console.warn(JSON.stringify({ event: "local_room_kept_out", ...facts }));
+
 /**
  * Whether this person may be in the note's room: `{node, canWrite}`, or `{refused}` with the answer. A note they may
  * not read and one that isn't there are the same answer, given by that computer.
@@ -76,9 +79,13 @@ export async function localRoomFor(env, session, path, documentId) {
   // The older room keeps what is typed in it, so there is none for a note that lives on a computer.
   if (documentId === null) return { refused: json({ error: "not_found" }, 404) };
   const response = await askTogether(env, session, session.workspaceId, { op: "together_read", path, brief: true });
-  if (!response.ok) return { refused: response };
+  const refuse = (refused) => {
+    keptOut({ at: "join", status: refused.status });
+    return { refused };
+  };
+  if (!response.ok) return refuse(response);
   const { node, document } = (await response.json()).result;
-  if (document !== documentId) return { refused: json({ error: "document_changed" }, 409) };
+  if (document !== documentId) return refuse(json({ error: "document_changed" }, 409));
   return { node, canWrite: mayType(session, node) };
 }
 
@@ -87,7 +94,10 @@ export async function authorizeLocalRelay(env, session, { noteId, documentId, re
   const refused = { sender: false, recipients: new Set() };
   const note = { op: "together_read", id: noteId, brief: true };
   const mine = await askTogether(env, session, session.workspaceId, note);
-  if (!mine.ok) return refused;
+  if (!mine.ok) {
+    keptOut({ at: "sender", status: mine.status });
+    return refused;
+  }
   const { node, document } = (await mine.json()).result;
   if (document !== documentId || !mayType(session, node)) return refused;
 
@@ -112,7 +122,11 @@ export async function authorizeLocalRelay(env, session, { noteId, documentId, re
       if (await macSaid(env, session.workspaceId, person, note)) for (const grant of person.grants) reads.add(grant);
     }
   }));
-  return { sender: true, recipients: new Set(recipients.filter(({ grantId }) => reads.has(grantId)).map(({ id }) => id)) };
+  const allowed = recipients.filter(({ grantId }) => reads.has(grantId));
+  if (allowed.length < recipients.length) {
+    keptOut({ at: "recipients", asked: recipients.length, allowed: allowed.length, rows: rows.filter((row) => row !== null).length, judged: grantsOf.size });
+  }
+  return { sender: true, recipients: new Set(allowed.map(({ id }) => id)) };
 }
 
 /** Whether this session's workspace is one of these. */
