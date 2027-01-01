@@ -102,6 +102,10 @@ const TRANSIENT_CODES: ReadonlySet<string> = new Set([
   // `toFileError`'s fallback. A dropped socket unwraps to this.
   "UNKNOWN",
   "NOT_AUTHENTICATED",
+  // This person has had every grant the hour allows. Nothing was sent.
+  "RATE_LIMITED",
+  // The workspace has had every save this minute allows. Nothing was written.
+  "WRITE_BUDGET_EXCEEDED",
   // The Mac that keeps the workspace is asleep or offline.
   MAC_ASLEEP,
   // Somebody else is mid-CAS on privacy.md. Genuinely a "try again".

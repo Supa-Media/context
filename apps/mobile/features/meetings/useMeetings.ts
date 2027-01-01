@@ -163,7 +163,7 @@ export function platformFor(): "ios" | "android" | "web" {
  * grant and this app holds none, so `authorization()` answered `null`, the
  * gateway correctly refused to send, and every meeting stopped on the device.
  * Meanwhile the editor has been writing notes into the same customer's bucket
- * on every save, through `files.writeNote`.
+ * on every save.
  *
  * So a meeting takes the note's path: `createConvexGateway`, over the control
  * plane, with this account's own session. `createHttpGateway` is not deleted —
@@ -271,7 +271,7 @@ export function useMeetingsSetup(
     Which writer a meeting takes, and the third one.
 
     In a browser and on a phone this is unchanged: `createConvexGateway`, the
-    control-plane session, writing through `files.writeNote` exactly as the
+    control-plane session, saving through `useWriteNote` exactly as the
     editor does. **Inside the desktop shell it is the shell**, over
     `window.desktop` — `desktopGateway.ts` has the argument, and the short
     version is that a meeting on a Mac was taking two credentials, and the queue

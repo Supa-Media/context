@@ -30,7 +30,7 @@ jest.mock("convex/react", () => {
     bound[name] ??= (args: never) => actions[name]!(args);
     return bound[name];
   };
-  return { useAction: record, useMutation: record, useQuery: () => undefined, useQueries: () => ({}), useConvex: () => ({ query: async () => null }) };
+  return { useAction: record, useMutation: record, useQuery: () => undefined, useQueries: () => ({}), useConvex: () => ({ query: async (ref: never) => getFunctionName(ref).endsWith(":listMyWorkspaces") ? [{ workspaceId: "w1", slug: "w1" }] : null }) };
 });
 const mockIssue = jest.fn<() => Promise<ConsoleGrant>>();
 let mockCache: ConsoleGrantCache;

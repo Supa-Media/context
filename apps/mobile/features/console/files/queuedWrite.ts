@@ -45,11 +45,11 @@ export type QueuedWriteSender = (
 ) => Promise<WriteOutcome>;
 
 /**
- * The Convex action both callers already hold.
+ * The save both callers already hold (`useWriteNote`).
  *
- * Narrower than what `useAction` hands back — the real answer carries `kind`,
+ * Narrower than what it hands back — the real answer carries `kind`,
  * `path` and `forms` too — because a return type may widen freely and naming
- * only what is read keeps this from breaking every time that action grows a
+ * only what is read keeps this from breaking every time that save grows a
  * field. The argument shape is exact, which is the half that has to be.
  */
 export type WriteNoteAction = (args: {

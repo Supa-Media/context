@@ -142,3 +142,19 @@ Somebody named to edit a note or a folder changes the words there. They make no 
 
 `storedNoteWrite.test.mjs` fails if an ordinary save takes a lock off, if another person's envelope replaces a note, if the words
 stay in the history or the backup after a lock, or if somebody outside a group saves into its folder.
+
+## The app asks nothing else (2027-01-01)
+
+The app no longer calls `files.writeNote` or `files.removeNoteEncryption` (`useWriteNote.ts`, `gatewayNoteWrite.ts`): every save,
+taking a lock off included, goes to `POST /files/write`, and what the gateway answers is the answer. What the offline outbox does with each:
+
+- **sent again**: no connection, a 5xx, a deploy in progress, a sign-in between tokens, this hour's grants or this minute's saves used up,
+  and a workspace whose notes are not in its object. Nothing was written, or a second send of it is settled by its version;
+- **parked for the person, words kept**: a conflict, and every refusal with a code.
+
+A refusal that turns on the person's access is asked once more with a fresh grant first. A save's workspace is looked up by its id
+(`listMyWorkspaces` with `workspaceId`), because the whole list stops at a hundred. App builds from before this one still call the
+control plane's save, which stays until the gateway's half has been live.
+
+`gatewayNoteWrite.test.ts` fails if a save that may not have landed is parked or a refusal is retried, `appSavePathsThroughGateway.test.ts` if
+anything in the app asks the control plane to save, and `accountConnection.test.ts` if words typed by one person are sent with another's grant.

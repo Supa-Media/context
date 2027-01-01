@@ -642,14 +642,14 @@ export interface ConsoleData {
   failure: ConsoleFailure | null;
   /**
    * Where a passphrase-encrypted write actually lands, when it is not the
-   * real console's `writeNote`/`removeNoteEncryption` Convex actions.
+   * real console's save (`useWriteNote`).
    *
    * Absent everywhere real: the live console and the plain landing-page demo
    * (whose `files.canShare` is false anyway, so the control that would use
    * this is unreachable). The one caller is `apps/mobile/e2e/webkit`'s
    * fixture (`app/e2e-fixture.tsx`), which needs the passphrase machinery's
    * writes to actually persist — in memory and in `localStorage`, so they
-   * survive a real page reload — without a Convex backend behind them. See
+   * survive a real page reload — without a backend behind them. See
    * `e2eEncryptionFixture.ts`.
    */
   encryptionWriters?: { write: NoteWriter; removeEncryption: NoteWriter };

@@ -232,9 +232,9 @@ export const applyStructure = mutation({
  * `ownedContexts` never counted it anyway (it is `shared`/`member`).
  */
 export const listMyWorkspaces = query({
-  args: { connectionChecks: v.optional(v.literal(true)) },
+  args: { connectionChecks: v.optional(v.literal(true)), workspaceId: v.optional(v.id("workspaces")) },
   returns: v.array(workspaceSummary),
-  handler: (ctx, args) => listMyWorkspacesHandler(ctx, args.connectionChecks),
+  handler: (ctx, args) => listMyWorkspacesHandler(ctx, args.connectionChecks, args.workspaceId),
 });
 
 /**

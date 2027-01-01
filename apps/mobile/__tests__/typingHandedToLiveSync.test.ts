@@ -14,7 +14,7 @@ const bound: any = {};
 jest.mock("../features/agent/useConsoleGrant", () => ({ useConsoleGrant: () => async () => ({ accessToken: "g", scopes: [] }) }));
 jest.mock("convex/react", () => {
   const { getFunctionName } = require("convex/server");
-  return { useQueries: () => ({}), useConvex: () => ({ query: async () => null }), useQuery: () => undefined, useMutation: () => async () => undefined,
+  return { useQueries: () => ({}), useConvex: () => ({ query: async (ref: any) => getFunctionName(ref).endsWith(":listMyWorkspaces") ? [{ workspaceId: "w1", slug: "w1" }] : null }), useQuery: () => undefined, useMutation: () => async () => undefined,
     useAction: (ref: any) => { const name = getFunctionName(ref); bound[name] ??= (args: any) => actions[name]!(args); return bound[name]; } };
 });
 import "./gatewayActions";
