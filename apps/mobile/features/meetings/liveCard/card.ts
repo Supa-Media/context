@@ -17,6 +17,7 @@ export function liveCard(door: CardDoor): MeetingActivityController {
   let shown: string | null = null;
   let dismissed: string | null = null;
   let wanted: MeetingActivityPayload | null = null;
+  // Undefined skips reconciliation. Null clears all cards. An id may keep its card.
   let cleanup: string | null | undefined;
   let busy = false;
   let pending = false;
@@ -37,7 +38,8 @@ export function liveCard(door: CardDoor): MeetingActivityController {
         shown = null;
         if (cleanup === keep) cleanup = undefined;
       }
-    } else if (shown && shown !== wanted?.meetingId) {
+    }
+    if (shown && shown !== wanted?.meetingId) {
       await door.stop(shown);
       shown = null;
     }
@@ -79,6 +81,7 @@ export function liveCard(door: CardDoor): MeetingActivityController {
       void flush();
     },
     end(id) {
+      if (cleanup === id) cleanup = null;
       if (dismissed === id) dismissed = null;
       if (wanted ? wanted.meetingId !== id : shown !== id) return;
       wanted = null;
@@ -87,7 +90,7 @@ export function liveCard(door: CardDoor): MeetingActivityController {
     reconcile(id) {
       if (dismissed !== id) dismissed = null;
       if (wanted?.meetingId !== id) wanted = null;
-      if (id && shown === id) return;
+      if (id && shown === id && cleanup === undefined) return;
       cleanup = id;
       void flush();
     },
