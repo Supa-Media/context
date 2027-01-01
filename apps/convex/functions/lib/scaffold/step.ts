@@ -103,8 +103,10 @@ export async function scaffoldStep(
   let ownKeys: ReadonlySet<string> | undefined;
   try {
     ownKeys = await productNoteKeys(ctx, options.workspaceId, idLayout.lookupRead);
-  } catch {
-    // Without them every note counts, which only ever refuses a layout.
+  } catch (error) {
+    // Without them Context's own notes would read as somebody's context, and that answer is final: asked again shortly.
+    if (inObject) return { scaffolded: false, reason: "not-attempted", error: redactSecrets(String((error as { message?: unknown })?.message ?? error), options.secrets), waiting: true };
+    // Every note counts, which only ever refuses a layout.
     ownKeys = undefined;
   }
   let witness: string | undefined;

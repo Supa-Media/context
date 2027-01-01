@@ -7,6 +7,7 @@
  * cases fail; take the `placed` path out of `adopt` and the built-in folder case fails.
  */
 
+import { getFunctionName } from "convex/server";
 import { describe, expect, test } from "vitest";
 import type { Id } from "../../_generated/dataModel";
 import type { ActionCtx } from "../../_generated/server";
@@ -23,10 +24,10 @@ const found = (path: string) => ({ path, found: true, kind: "file", noteId, key,
 
 type Answer = (op: string, fields: Record<string, unknown>) => unknown;
 
-function layer(answer: Answer, args?: Partial<NonNullable<Real.ConsoleLayerRoute["args"]>>) {
+function layer(answer: Answer, args?: Partial<NonNullable<Real.ConsoleLayerRoute["args"]>>, pinned = true) {
   const calls: { op: string; fields: Record<string, unknown> }[] = [];
-  // The one thing Convex is asked: whether the workspace is somebody's own.
-  const ctx = { runQuery: async () => "shared", runMutation: async () => { throw new Error("Convex's rows were written"); } } as unknown as ActionCtx;
+  // All Convex is asked: whether the workspace is somebody's own, and whether it is the pinned one.
+  const ctx = { runQuery: async (ref: Parameters<typeof getFunctionName>[0]) => (getFunctionName(ref).endsWith("isPinnedWorkspace") ? pinned : "shared"), runMutation: async () => { throw new Error("Convex's rows were written"); } } as unknown as ActionCtx;
   const call = async (op: string, fields: Record<string, unknown>) => {
     calls.push({ op, fields });
     return answer(op, fields);
@@ -149,6 +150,9 @@ describe("writes", () => {
   test("a chat's home the object can't name places nothing", async () => {
     const { lookup } = layer((op, fields) => (op === "ws.rows.lookup" ? { rows: [{ path: "tex/groups/a-b-c/n.md", found: false }] } : holding()(op, fields)), {});
     await expect(lookup(["tex/groups/a-b-c/n.md"])).rejects.toThrow("Try again shortly");
+    // No other workspace keeps chats' homes, so there it is a note like any other.
+    const elsewhere = layer((op, fields) => (op === "ws.rows.lookup" ? { rows: [{ path: "tex/groups/a-b-c/n.md", found: false }] } : holding()(op, fields)), {}, false);
+    expect(await elsewhere.lookup(["tex/groups/a-b-c/n.md"])).toEqual({ keyed: true, notes: {}, texHomes: {} });
   });
 
   test("a name taken meanwhile answers what holds it", async () => {

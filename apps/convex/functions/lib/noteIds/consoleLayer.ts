@@ -150,8 +150,9 @@ export function consoleIdLayoutHooks(ctx: ActionCtx, workspaceId: Id<"workspaces
     const moved = await elsewhere(unsettled);
     const carried = new Set(moved.map(({ asked }) => asked));
     const left = [...unsettled.filter(({ asked }) => !carried.has(asked)), ...(await placesInto(await rowsInto(notes, moved)))];
-    // A chat's home the object can't name: nothing is placed on a guess. Anything else left is an ordinary new note.
-    if (left.some(({ path }) => path.startsWith(`${CHAT_HOMES_FOLDER}/`))) throw busy();
+    // A chat's home the object can't name: nothing is placed on a guess. Only the pinned workspace keeps chats' homes,
+    // so the same path anywhere else, and anything else left, is an ordinary new note.
+    if (left.some(({ path }) => path.startsWith(`${CHAT_HOMES_FOLDER}/`)) && (await ctx.runQuery(internal.functions.nodesPrivacy.isPinnedWorkspace, { workspaceId }))) throw busy();
     return { keyed: true, notes, texHomes };
   };
 
