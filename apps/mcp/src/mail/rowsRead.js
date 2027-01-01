@@ -44,7 +44,6 @@ export async function askMailRows(store, actor, asked, { scope, rules, overrides
   if (!Object.hasOwn(FIELDS, asked.ask)) return { refused: "invalid" };
   // Off, nothing is asked of the object: mail costs what it did.
   if (!mailRowsOn(store?.env)) return { refused: "not_served" };
-  if (store?.objectReading?.behind === true) return { refused: "behind" };
   const reader = objectReader(store?.objectReading ?? {});
   if (reader === null || typeof reader.client.mailRows?.ask !== "function") return { refused: "not_served" };
   const { client, settledBehind, workspaceId } = reader;

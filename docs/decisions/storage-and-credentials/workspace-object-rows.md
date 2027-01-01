@@ -13,10 +13,9 @@ member and guest rules, and sends rows, removals and rules in one `ws.apply`, so
 the old rules. The object keeps a row only from a newer clock and rules only from a newer access version; an entry
 leaves the outbox only after the object took it. Actions that move, hide or narrow (app file operations, the
 gateway's `setAccess`, removals, moves) wait for the push before answering (`objectSettled`). A public mutation the
-app calls directly cannot wait, so the gap is closed on the read side: while any entry
-waits, every binding the gateway opens carries `notesBehind`, and that request's lookups go to the control plane,
-which already has the change. A share taken back is never served from the object's older rows
-(`__tests__/workspaceObjectPush.test.ts`, "a share taken back by the app's own mutation…").
+app calls directly cannot wait. Until 2027-01-01 the gateway closed that gap by asking the control plane whether an
+entry was waiting (`notesBehind`) and sending the request there. Every change to who sees a note is now made in the
+object itself, and Convex's rows stopped on 2026-12-26, so the gateway reads the object whatever still waits there.
 
 A gateway request's own write (a save's `setAccess`, a keyed note's `wrote`/`adopt`/`removed`, a group turn) waits
 only 2.5 s and does not run the push inline (`GATEWAY_SETTLE`), and the gateway gives that bookkeeping 15 s

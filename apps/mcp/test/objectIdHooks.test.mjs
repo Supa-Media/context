@@ -119,8 +119,8 @@ test("the gateway: a guest who may not write records nothing, and a reader nobod
   await assert.rejects(guest.wrote({ path: "plans/a.md", key: KEY, etag: "v2", size: 1, at: 2, keyed: true }), /may not record/);
   await assert.rejects(guest.adopt({ ...note, tier: "team" }), /may not record/);
   assert.equal(ob.asked("wrote").length + ob.asked("adopt").length, 0);
-  const behind = gateway(ob, { behind: true });
-  await assert.rejects(behind.resolve([ID]), WorkspaceBusy);
+  const behind = { ...ob, questions: { ...ob.questions, lookup: async (fields) => ({ ...(await ob.questions.lookup(fields)), behind: true }) } };
+  await assert.rejects(gateway(behind, {}).lookup(["plans/new.md"]), WorkspaceBusy);
 });
 
 test("notes not at home in the object have no second ask there", () => {

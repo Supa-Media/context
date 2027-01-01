@@ -67,7 +67,7 @@ test("the body cannot name the caller's clearance", async () => {
 });
 
 test("a workspace not served by its object answers not_object and never asks it", async () => {
-  for (const options of [{ home: "bucket" }, { home: "dual" }, { home: "object", behind: true }]) {
+  for (const options of [{ home: "bucket" }, { home: "dual" }]) {
     const { calls, store } = storeWith({ ok: true, to: "x", count: 1, at: 1 }, options);
     const response = await handleFileOp(post("/files/trash", { path: "plans/a.md" }), "/files/trash", store, session);
     assert.equal(response.status, 409, JSON.stringify(options));

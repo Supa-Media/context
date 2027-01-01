@@ -66,8 +66,7 @@ to prevent:
   another. A chat whose names the session does not carry, rotations, and
   managed encryption moving in or out ask the control plane;
   `GUEST_FROM_OBJECT=off` sends guests and chats back to it. A new note in a
-  Tex home is placed by the workspace's object as `texHome.ts` `texHomesFor`
-  places it (`lookupMiss.js` `texHomeOwner`), and its row adopted there: a
+  Tex home is placed by the workspace's object (`lookupMiss.js` `texHomeOwner`), and its row adopted there: a
   personal workspace's Tex folder in its person's object, and a group chat's
   home in the pin in the chat's object, by the key the pin's access set names
   for the home's words (`accessSet.ts` `chatHomeKeys`; words two chats share
@@ -100,9 +99,8 @@ to prevent:
   waits for an open mark and answers `behind` while one is out
   (`workspaceStore/marks.js`), as every other object read has since 2026-11-02.
   The control plane's `/gateway/objects/behind` (90 to 220 ms, the floor of
-  every store open) is no longer asked per request;
-  `OBJECT_BEHIND_FROM_CONTROL_PLANE=on` asks it beside the object again. What
-  that gives up: a change to the binding's own rows reaches a request when its
+  every store open) is never asked, and the switch that asked it again is gone
+  (2027-01-01). What that gives up: a change to the binding's own rows reaches a request when its
   push clears the copy (scheduled at once, usually under a second), not when it
   commits. Narrowing access is not in that gap, because every narrowing writer
   opens its mark before it commits. A copy is fresh

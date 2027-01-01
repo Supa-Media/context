@@ -6,10 +6,6 @@
  * - Members only. A grant that reads by somebody else's rules (`readsByOtherRules`) is refused.
  * - The **reader** (scope, group names, account, deadline) is written into one header on a request built from nothing,
  *   so no header the client sent, its own copy of that one above all, reaches the object.
- * - A change the control plane has not pushed to the object yet (a share just taken back) marks the reader `behind`, and
- *   the object then serves it nothing: its rows are older than the answer the reader is owed. `objectBehind` is one
- *   indexed read there, as opening a binding to ask would decrypt a storage credential for one boolean. Anything but
- *   a clear "no" counts as behind.
  */
 
 import { resolvePresentedSession } from "../http/presentedToken.js";
@@ -57,18 +53,11 @@ export async function openReaderSocket(request, env, { slug, pathToken, origin }
 
   const stub = workspaceStub(env, session.workspaceId);
   if (stub === null) return json({ error: socket.unavailable }, 501);
-  let behind = true;
-  try {
-    behind = await controlPlane.objectBehind(session.workspaceId);
-  } catch {
-    behind = true;
-  }
   const expiresAt = typeof session.expiresAt === "number" ? session.expiresAt : Infinity;
   const reader = {
     scope: session.scope,
     groups: [...(session.grantedGroups ?? [])],
     deadline: Math.min(expiresAt, Date.now() + socket.maxMs),
-    ...(behind ? { behind: true } : {}),
     // Who is reading, for an object that decides access from its own members (`workspaceStore/members.js`).
     ...(typeof session.actorUserId === "string" ? { userId: session.actorUserId } : {}),
     // Reads as that person, so with what the object's rows give them as well (`store/heldNames.js`).

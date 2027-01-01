@@ -104,7 +104,7 @@ async function pin() {
 }
 
 async function open(w, session = w.session) {
-  const first = await openedFromObject(session, w.env, w.controlPlane);
+  const first = await openedFromObject(session, w.env);
   if (first.opened !== null) return { source: "object", opened: first.opened, reason: first.reason };
   const opened = await w.controlPlane.getStorageBinding();
   const kept = typeof first.keep === "function" ? await first.keep(opened) : null;
@@ -156,13 +156,13 @@ test("ATTACK: no session but Tex's own setup read of the pin is served this way"
     [{ ...w.session, actorUserId: "" }, "no_reader"],
   ];
   for (const [session, reason] of cases) {
-    const answer = await openedFromObject(session, w.env, w.controlPlane);
+    const answer = await openedFromObject(session, w.env);
     assert.equal(answer.opened, null);
     assert.equal(answer.reason, reason);
     assert.equal(answer.keep, undefined, `nothing kept for ${reason}`);
   }
   // Switched back, the control plane answers as before.
-  assert.equal((await openedFromObject(w.session, { ...w.env, SETUP_FROM_OBJECT: "off" }, w.controlPlane)).reason, "setup_read");
+  assert.equal((await openedFromObject(w.session, { ...w.env, SETUP_FROM_OBJECT: "off" })).reason, "setup_read");
 });
 
 test("an object holding no member rules, or not deciding access, answers no setup read", { skip }, async () => {
@@ -170,7 +170,7 @@ test("an object holding no member rules, or not deciding access, answers no setu
   await open(w);
   const object = w.env.WORKSPACE_STORE.get(w.env.WORKSPACE_STORE.idFromName("workspace:ws_pin"));
   object.store.members.setHome("convex");
-  const answer = await openedFromObject(w.session, w.env, w.controlPlane);
+  const answer = await openedFromObject(w.session, w.env);
   assert.equal(answer.opened, null);
   assert.equal(answer.reason, "access_not_in_object");
   // And a plain member open still never carries a setup read's answer.

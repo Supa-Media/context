@@ -106,7 +106,7 @@ async function fixture() {
     botHooks: async () => ({}),
   };
   const base = { workspaceId, workspaceSlug: "supa", scopes: ["context:read", "context:write"], accessToken: "fixture", scope: "team", grantedGroups: [], workspaceKind: "shared", flags: [] };
-  const pending = await openedFromObject({ ...base, actorUserId: "user_mira", role: "editor" }, env, control);
+  const pending = await openedFromObject({ ...base, actorUserId: "user_mira", role: "editor" }, env);
   const kept = await pending.keep({
     binding: { workspaceId, status: "active", provider: "r2", endpoint: "https://fixture.invalid", bucket: "fixture", accountId: "fixture", accessKeyId: "fake", secretAccessKey: "fake", notesHome: "object" },
     privacy: PRIVACY, idLayout: "keys", keyed: true, encryptionKey: null, rotation: null, managedEncryption: null,

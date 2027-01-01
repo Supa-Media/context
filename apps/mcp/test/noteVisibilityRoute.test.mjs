@@ -183,7 +183,7 @@ test("a control plane that doesn't say who they are leaves nothing written", asy
 });
 
 test("a workspace not served by its object is unavailable, and never asked", async () => {
-  for (const options of [{ home: "bucket" }, { home: "dual" }, { home: "object", behind: true }]) {
+  for (const options of [{ home: "bucket" }, { home: "dual" }]) {
     const { calls, store } = storeWith(OK, options);
     const response = await handleNoteVisibility(post(BODY), store, OWNER);
     assert.equal(response.status, 503, JSON.stringify(options));

@@ -4,8 +4,8 @@
  * object's rows do not settle on their own, and a path that touches either is left to it:
  *  - a built-in folder's default name (`inbox/...`) reaches whichever folder does that job now
  *    (`apps/convex/functions/lib/nodes/folderJobs.ts` `canonicalJobPath`), unless a root folder has that very name;
- *  - a new note in the Tex folder or a group chat's home is kept in Tex's store (`apps/convex/functions/lib/noteIds/
- *    texHome.ts` `texHomesFor`); the object places it itself where it can tell (`texHomeOwner` below).
+ *  - a new note in the Tex folder or a group chat's home is kept in Tex's store; the object places it itself
+ *    where it can tell (`texHomeOwner` below).
  * Everything else with no live row is absent, whoever asks: a row the reader may not see is not absent, and stays the
  * control plane's to judge.
  */
@@ -48,7 +48,7 @@ const HOME_WORDS = /^[a-z]+(?:-[a-z]+){2}$/;
 const CHAT_KEY = /^[0-9a-f]{64}$/;
 
 /**
- * The Tex folder of a personal workspace, as `texHome.ts` `texFolderPath` names it: the one live folder doing the
+ * The Tex folder of a personal workspace: the one live folder doing the
  * `tex` job, else a root `tex` folder doing none. `null` where there is none, or where two folders do the job (the
  * control plane picks one by its own index order, so the object leaves that to it).
  */
@@ -61,8 +61,7 @@ export function texFolderOf(rows) {
 }
 
 /**
- * The Tex owner a new note at `path` is kept in (`person:<workspaceId>` or `chat:<key>`), placed by the object the way
- * the control plane places it (`apps/convex/functions/lib/noteIds/texHome.ts` `texHomesFor`), or `null` when the path
+ * The Tex owner a new note at `path` is kept in (`person:<workspaceId>` or `chat:<key>`), or `null` when the path
  * is no Tex home here or the object cannot tell (then the caller's second ask settles it, `store/objectIdHooks.js`):
  *  - in a personal workspace (`workspaceKind` from the gateway's session), a note beneath its Tex folder is its
  *    person's;

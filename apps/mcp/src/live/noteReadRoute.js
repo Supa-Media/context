@@ -99,7 +99,7 @@ async function readAnyNote({ store, session, privacy, path, peek }) {
  */
 export function objectReadView(store) {
   const reading = store?.objectReading ?? null;
-  if (reading === null || reading.client === null || reading.home !== "object" || reading.behind === true) return null;
+  if (reading === null || reading.client === null || reading.home !== "object") return null;
   const view = typeof store.oneRead === "function" ? store.oneRead(store) : store;
   return typeof view.readInObject === "function" && typeof view.noteAt === "function" ? view : null;
 }

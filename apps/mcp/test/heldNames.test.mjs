@@ -77,7 +77,7 @@ const session = (userId, more = {}) => ({ workspaceId: "ws_one", workspaceSlug: 
 /** What the gateway makes of `path` for a session once its store is opened: view and edit. */
 async function opens(store, reading, path, id) {
   const client = { open: async (userId, asked) => ({ ...(await serveBindingCall(store, "ws.open", { userId, ...asked }, "object").json()), encryption: "none" }) };
-  const { rules: held } = await openedFromObject(reading, { GATEWAY_SECRET: "a-made-up-gateway-secret" }, {}, { client });
+  const { rules: held } = await openedFromObject(reading, { GATEWAY_SECRET: "a-made-up-gateway-secret" }, { client });
   if (!held) return null;
   const { rules, overrides } = parsedRules(held);
   return { view: canSee(path, reading.scope, rules, overrides, reading.grantedGroups), edit: reading.grantedGroups.has(`@#${id}!edit`) };
@@ -414,7 +414,7 @@ test("a chat keeps what it brought while the rows can't say, or where the object
   const { store } = object({ plan: [user("ada"), user("ben")] });
   const reading = brought();
   const client = { open: async (userId) => ({ ...(await serveBindingCall(store, "ws.open", { userId }, "object").json()), encryption: "none" }) };
-  assert.ok((await openedFromObject(reading, { GATEWAY_SECRET: "a-made-up-gateway-secret" }, {}, { client })).rules);
+  assert.ok((await openedFromObject(reading, { GATEWAY_SECRET: "a-made-up-gateway-secret" }, { client })).rules);
   assert.deepEqual([...reading.grantedGroups], [`@#${PLAN}`]);
 });
 

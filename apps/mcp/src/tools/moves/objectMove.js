@@ -183,7 +183,7 @@ export function objectServesMoves(store) {
 function objectFor(store) {
   const reading = store?.objectReading ?? null;
   if (reading === null || reading.client === null || typeof reading.client?.write?.move !== "function") return null;
-  if (reading.home !== "object" || reading.behind === true || reading.canWrite !== true) return null;
+  if (reading.home !== "object" || reading.canWrite !== true) return null;
   return reading;
 }
 
