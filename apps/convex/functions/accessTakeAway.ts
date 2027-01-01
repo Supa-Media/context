@@ -17,6 +17,7 @@ import { internalMutationAfterTakeAway } from "./lib/rowWatch/mutations";
 import { takeAwaySteps, type TakeAwayStep, type TakeAwayTarget } from "./lib/accessHandOff/takeAway";
 import { chatHeld, chatRow, type ChatToken } from "./lib/accessHandOff/chatRows";
 import { tellHeld } from "./lib/accessHandOff/chatTell";
+import { finishHome, homePlan, homePlanOf, tellHomeObject, type HomePlan } from "./lib/chatHomes/tell";
 import { foldSteps } from "./lib/accessHandOff/fold";
 import { finishUngroup, ungroupSteps } from "./lib/accessHandOff/ungroup";
 import { renameSteps } from "./lib/accessHandOff/rename";
@@ -42,13 +43,15 @@ export type OpenObject = (workspaceId: Id<"workspaces">) => TakeAwayObject | nul
 /**
  * The queued deletion and the object steps it needs now, or `null` once it is gone. A chat's telling has its tokens in
  * place of steps, and each is asked for by `token`: its connection as it reads now, or null, and when that was read.
+ * `homeOf`: what the home of the chat with that key is to name, with nothing queued asked for.
  */
 export const planOf = internalQuery({
-  args: { id: v.id("accessTakeAways"), token: v.optional(v.object({ hash: v.string(), expiresAt: v.number() })) },
+  args: { id: v.optional(v.id("accessTakeAways")), token: v.optional(v.object({ hash: v.string(), expiresAt: v.number() })), homeOf: v.optional(v.string()) },
   returns: v.any(),
-  handler: async (ctx, { id, token }) => {
+  handler: async (ctx, { id, token, homeOf }) => {
+    if (homeOf !== undefined) return await homePlanOf(ctx, homeOf);
     if (token !== undefined) return { at: Date.now(), row: await chatRow(ctx, token.hash, token.expiresAt) };
-    const job = await ctx.db.get(id);
+    const job = id === undefined ? null : await ctx.db.get(id);
     if (job === null) return null;
     if (job.kind === "fold") return { at: job.at, attempt: job.attempt, steps: await foldSteps(ctx, job) };
     if (job.kind === "ungroup") return { at: job.at, attempt: job.attempt, steps: await ungroupSteps(ctx, job) };
@@ -56,6 +59,7 @@ export const planOf = internalQuery({
     if (job.kind === "signout") return { at: job.at, attempt: job.attempt, steps: await signedOutSteps(ctx, job) };
     if (job.kind === "connection") return { at: job.at, attempt: job.attempt, steps: await connectionSteps(ctx, job) };
     if (job.kind === "chat") return { at: job.at, attempt: job.attempt, steps: [], tokens: await chatHeld(ctx, job) };
+    if (job.kind === "home") return { at: job.at, attempt: job.attempt, steps: [], home: await homePlan(ctx, job) };
     if (job.kind === "role") return { at: job.at, attempt: job.attempt, steps: await roleSteps(ctx, job) };
     const target: TakeAwayTarget =
       job.kind === "account"
@@ -67,7 +71,7 @@ export const planOf = internalQuery({
   },
 });
 
-type Plan = { at: number; attempt: number; steps: TakeAwayStep[]; tokens?: ChatToken[] };
+type Plan = { at: number; attempt: number; steps: TakeAwayStep[]; tokens?: ChatToken[]; home?: HomePlan | null };
 
 const failed = (answer: unknown) => answer === null || typeof answer !== "object" || typeof (answer as { error?: unknown }).error === "string";
 
@@ -127,11 +131,18 @@ export async function runTakeAway(ctx: ActionCtx, id: Id<"accessTakeAways">, ope
   } catch {
     return "failed";
   }
+  let homeNote: string | null = null;
+  if (plan.home !== undefined && plan.home !== null) {
+    const told = await tellHomeObject(ctx, plan.home);
+    if (!told.ok) return "failed";
+    homeNote = told.noteId;
+  }
   let finished: boolean;
   try {
     const signOut = plan.steps.find((step) => step.scope === "person" && step.phones && "signIn" in step.phones);
     finished = await ctx.runMutation(internal.functions.accessTakeAway.finish, {
       id,
+      ...(homeNote === null ? {} : { homeNote }),
       ...(signOut?.scope === "person" ? { signedOutIds: signOut.grantIds as Id<"oauthGrants">[] } : {}),
     });
   } catch {
@@ -178,9 +189,9 @@ export const retried = internalMutationAfterTakeAway({
  * pushed as usual (`internalMutationAfterTakeAway`).
  */
 export const finish = internalMutationAfterTakeAway({
-  args: { id: v.id("accessTakeAways"), signedOutIds: v.optional(v.array(v.id("oauthGrants"))) },
+  args: { id: v.id("accessTakeAways"), signedOutIds: v.optional(v.array(v.id("oauthGrants"))), homeNote: v.optional(v.string()) },
   returns: v.boolean(),
-  handler: async (ctx, { id, signedOutIds }) => {
+  handler: async (ctx, { id, signedOutIds, homeNote }) => {
     const job = await ctx.db.get(id);
     if (job === null) return true;
     if (job.kind === "ungroup") {
@@ -191,6 +202,10 @@ export const finish = internalMutationAfterTakeAway({
     await ctx.db.delete(id);
     // A fold or a rename is already in Convex: the objects were all that was owed.
     if (job.kind === "fold" || job.kind === "rename" || job.kind === "chat") return true;
+    if (job.kind === "home") {
+      await finishHome(ctx, job, homeNote);
+      return true;
+    }
     if (job.kind === "signout") {
       await finishSignedOut(ctx, job, signedOutIds);
       return true;

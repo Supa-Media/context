@@ -18,7 +18,7 @@ import { calendarSharesNamedForToken } from "./lib/textGroupCalendar";
 import { armChatLook } from "./lib/textGroupLooks";
 import { muteChat, setSpeaksUp, speaksUpOf, unmuteChat } from "./lib/texChatRules";
 import { ensureGroupClient } from "./lib/textGroupClient";
-import { ensureChatHome } from "./lib/textGroupHome";
+import { ensureChatHome, madeHomeValidator, type MadeHome } from "./lib/textGroupHome";
 import { applyGone, applyList, namesOnTurn, type Found } from "./lib/chatRoster";
 import { keepEarlierToken } from "./lib/controlPlane/earlierTokens";
 import { sponsorOf } from "./lib/textGroupUsage";
@@ -247,6 +247,8 @@ export const applyGroupTurn = internalMutationUnlessNarrows({
     readAt: v.optional(v.number()),
     /** Tex's `fd.groupEmailSenders` is on: an email here may be matched to its account (`lib/textGroupAccounts.ts`). */
     emailSenders: v.optional(v.boolean()),
+    /** The home made for this chat after a first try asked for one (`lib/chatHomes/withHome.ts`). */
+    home: v.optional(madeHomeValidator),
   },
   returns: groupAnswerValidator,
   handler: async (ctx, args): Promise<GroupAnswer> => {
@@ -378,6 +380,7 @@ type TurnArgs = {
   key: ChatKey;
   hashedRefreshToken: string;
   expiresAt: number;
+  home?: MadeHome;
 };
 /** Everything `applyGroupTurn` is given, with the token it may mint. */
 type GroupTurnArgs = TurnArgs & {
@@ -512,6 +515,7 @@ async function invitedTurn(
       },
       ownTag: taggerUser !== null,
       ownText: taggerUser !== null && args.routine !== true,
+      home: args.home,
     });
     if (!ok) return null;
   }
@@ -561,6 +565,7 @@ async function mintGroupGrant(
     ownTag?: boolean;
     /** Their own text started this turn, not a routine or a report run as them (`lib/groupTexter.ts`). */
     ownText: boolean;
+    home?: MadeHome;
   },
 ): Promise<boolean> {
   const membership = await ctx.db
@@ -622,7 +627,7 @@ async function mintGroupGrant(
     await ctx.db.patch(reusable._id, { ...token, texGroup: { ...texGroup, ...textTokensAfter(reusable.texGroup, ownToken) } });
   }
   if (fresh.sponsorId === undefined) await ctx.db.patch(input.group._id, { sponsorId: sponsor });
-  await ensureChatHome(ctx, (await ctx.db.get(input.group._id)) ?? input.group, await namesOnTurn(ctx, input.group._id, input.found), input.tagger);
+  await ensureChatHome(ctx, (await ctx.db.get(input.group._id)) ?? input.group, await namesOnTurn(ctx, input.group._id, input.found), input.tagger, input.home);
   await recordAudit(ctx, {
     workspaceId: input.workspaceId,
     actorUserId: input.tagger,

@@ -76,10 +76,8 @@ seen by nobody and a folder is gone only while nothing live is under it, so the 
 a narrowing (`lib/rowWatch/watch.ts` `bringsBackOrClears`). A tombstone that carries a rule still judges, and its
 removal still counts. A legacy guest chat's turn may take its people off the chat's folder (`clearGuests`), so the
 gateway route asks which workspaces a turn may touch and runs the turn inside `objectFirst` for each
-(`textGroupsMarked.ts`). A chat with a home is the other such turn: the home's row in the pinned workspace names
-exactly the chat's people (`makeChatHome`), so a turn after somebody left takes them off it, and the backfill that
-names every home again (named by the report once it ran, and removed since) was an action that wrote inside the
-pinned workspace's mark. A chat with neither writes no rule and runs with no mark. After that
+(`textGroupsMarked.ts`). A chat with a home was the other such turn, until the object made and kept the homes itself
+(2026-12-31). A chat with no guest folder writes no rule and runs with no mark. After that
 deploy the report still named `adoptKeyed`: a note born where access was asked for it before it existed takes
 that access in the same mutation (`lib/nodes/pendingAccess.ts`), a patch of the new row and of `nodeAccessState`.
 The row watch now treats a patch of a row inserted in the same mutation as no narrowing, and a `nodeAccessState`

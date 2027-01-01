@@ -31,8 +31,8 @@ describe("chat home keys", () => {
 });
 
 describe("the chat homes push", () => {
-  test("answers whether a push was queued, and none without a sealed pin", async () => {
+  test("queues nothing without a sealed pin", async () => {
     const t = setupTest();
-    expect(await t.mutation(internal.functions.chatHomesPush.push, {})).toEqual({ queued: false });
+    expect(await t.mutation(internal.functions.chatHomesPush.push, {})).toEqual({ queued: 0 });
   });
 });

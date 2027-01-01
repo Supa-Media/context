@@ -16,6 +16,8 @@
 import { internal } from "../../../_generated/api";
 import type { ActionCtx } from "../../../_generated/server";
 import { chatMint, notKept } from "../accessHandOff/chatMint";
+import { HOME_UNANSWERED, withHome } from "../chatHomes/withHome";
+import type { MadeHome } from "../textGroupHome";
 import { GATEWAY_SETTLE } from "../rowWatch/drain";
 import { markedOnlyIfNarrowing } from "../rowWatch/objectFirst";
 import { badRequest, json, stringField } from "../gatewayAuth";
@@ -89,7 +91,7 @@ export async function agentTextsGroupHandler(ctx: ActionCtx, body: Record<string
   const groupKey = await groupKeyOf(line, groupId);
   // A turn that may take people off a folder or a home: each object it touches hears it first, when it does (`textGroupsMarked.ts`).
   const marked = await ctx.runQuery(internal.functions.textGroupsMarked.turnWorkspaces, { groupKey });
-  const turn = async (unlessNarrows: boolean): Promise<GroupAnswer> => await ctx.runMutation(internal.functions.textGroups.applyGroupTurn, {
+  const turn = async (unlessNarrows: boolean, home?: MadeHome): Promise<GroupAnswer> => await ctx.runMutation(internal.functions.textGroups.applyGroupTurn, {
     line,
     groupKey,
     sender,
@@ -107,10 +109,12 @@ export async function agentTextsGroupHandler(ctx: ActionCtx, body: Record<string
     ...minting.args,
     expiresAt: Date.now() + TEXTS_GROUP_GRANT_TTL_MS,
     ...(unlessNarrows ? { unlessNarrows: true } : {}),
+    ...(home === undefined ? {} : { home }),
     // Set only by the staging door on the simulator's group (`STAGING_SIMULATED_GROUP`); a body cannot set it.
     ...(isStagingSimulatedGroup(body) ? { staging: true as const } : {}),
   });
-  const answer = await markedOnlyIfNarrowing(ctx, marked, turn, { settle: GATEWAY_SETTLE });
+  const answer = await withHome(ctx, async (home) => await markedOnlyIfNarrowing(ctx, marked, async (unlessNarrows) => await turn(unlessNarrows, home), { settle: GATEWAY_SETTLE }));
+  if (answer === HOME_UNANSWERED) return notKept();
   if (answer.status !== "ready" || !answer.minted) return json(answer);
   const { kept, ...said } = answer;
   const accessToken = await minting.token(ctx, kept);

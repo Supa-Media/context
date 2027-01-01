@@ -18,17 +18,13 @@ import { CHAT_HOMES_FOLDER } from "@context/shared";
 import { HOME_TEX_PARTS } from "@context/shared/src/folderJobInfo.cjs";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
+import { v, ConvexError, type Infer } from "convex/values";
 import { tellChat } from "./accessHandOff/chatConnection";
+import { bookTry } from "./accessHandOff/tries";
+import { recordAudit } from "./audit";
 import { pinnedContextWorkspace } from "./pinnedContext";
-import { liveNodeAt, nodeAt } from "./nodes/paths";
-import { chainAt, standFolders } from "./nodes/standFolders";
 import { CHAT_HOMES_CLIENT_ID } from "./nodes/sealedChats";
-import { setAccessRow } from "./nodes/setAccess";
-import { threeWords } from "./threeWords";
 import { withSameNumber } from "./textGroupAccounts";
-
-/** Names tried before a chat goes on without a home this turn. */
-const NAME_TRIES = 12;
 
 /**
  * The pinned workspace, or null. It is found by the name the seal is drawn by (`PINNED_CONTEXT_SLUG`,
@@ -43,17 +39,10 @@ export async function sealedPin(ctx: QueryCtx): Promise<Id<"workspaces"> | null>
  * 2026-11-01: "i would like them to mirror"; 2026-11-02: the homes "still look very empty ... I don't see any of the
  * scaffolding folders", then "Both with the same type of folders in them? so routines, heartbeats, about, skills,
  * dreams, etc"). It is one list with a person's (`HOME_TEX_PARTS`, `folderJobInfo.cjs`), so a folder added there
- * stands here too unless it is named person-only. Its notes are made as Tex writes them.
+ * stands in every new home too unless it is named person-only, and in the others when their people next change. Its
+ * notes are made as Tex writes them.
  */
 export const HOME_FOLDERS = HOME_TEX_PARTS;
-
-/** Whether the home and each of its folders stand as live folders. */
-export async function homeStands(ctx: MutationCtx, pinned: Id<"workspaces">, folder: string): Promise<boolean> {
-  for (const path of [folder, ...HOME_FOLDERS.map((inner) => `${folder}/${inner}`)]) {
-    if ((await liveNodeAt(ctx.db, pinned, path))?.kind !== "folder") return false;
-  }
-  return true;
-}
 
 /** The chat's home folder. */
 export function chatHomePath(words: string): string {
@@ -66,76 +55,109 @@ function peopleList(userIds: readonly Id<"users">[]): Id<"users">[] {
 }
 
 /** Why a home was not made, as a fixed code a public log may carry. */
-export type HomeRefusal = "no_pin" | "no_name" | `row_${string}`;
+export type HomeRefusal = "no_pin" | "not_made";
+
+/** The code of the error a turn is undone with when its chat has no home recorded: its door asks the object for one and runs it again. */
+export const NEEDS_HOME = "needs_home";
+
+/** What the door is to ask the workspace object for (`chatHomes/askObject.ts`). `words` are the chat's own, when it has some. */
+export interface NeededHome {
+  code: typeof NEEDS_HOME;
+  pinned: Id<"workspaces">;
+  chat: string;
+  words: string | null;
+  /** Who the chat's row names already and under which stamp, never who this turn would add: a turn may yet be lost. */
+  people: Id<"users">[];
+  at: number;
+  actor: Id<"users">;
+}
+
+/** The stamp a home is made under when no change of its people has one: below every clock's, so any change is newer. */
+const FIRST_AT = 1;
+
+/** The home the object made, or null where it refused to make one. */
+export const madeHomeValidator = v.union(v.null(), v.object({ words: v.string(), noteId: v.string() }));
+export type MadeHome = Infer<typeof madeHomeValidator>;
+
+/** The stamp of a chat's next ask: later than every one before it, or the object would take it for an old one. */
+const nextAt = (chat: Doc<"textGroups">, now: number) => Math.max(now, (chat.homeAt ?? 0) + 1);
 
 /**
- * The chat's home made, and its row naming exactly `people`, each to edit. `actor` is who tagged Tex: the audit
- * trail names them, and in the pinned workspace a row about a home is its actor's alone (`audit.ts`). Answers the
- * home's folder, or why there is none: no sealed pin, no free name, or the row refused (`row_<code>`).
+ * The chat's home naming exactly `people`. The workspace object holds the home and decides who opens it; the chat's row
+ * keeps its words, its people and its token. A chat with none recorded is undone with `NEEDS_HOME`, unless `made` is
+ * what the object answered for it. `actor` is who tagged Tex: the audit trail names them, and in the pinned workspace a
+ * row about a home is its actor's alone (`audit.ts`).
  */
 export async function makeChatHome(
   ctx: MutationCtx,
   chat: Doc<"textGroups">,
   people: readonly Id<"users">[],
   actor: Id<"users">,
+  made?: MadeHome,
 ): Promise<{ folder: string } | { refused: HomeRefusal }> {
   const pinned = await sealedPin(ctx);
   if (pinned === null) return { refused: "no_pin" };
-  const now = Date.now();
-  let words = chat.homeWords;
-  if (words === undefined) {
-    for (let attempt = 0; attempt < NAME_TRIES && words === undefined; attempt += 1) {
-      const tried = threeWords();
-      if ((await nodeAt(ctx.db, pinned, chatHomePath(tried))) === null) words = tried;
-    }
-    if (words === undefined) return { refused: "no_name" };
-  }
-  const folder = chatHomePath(words);
   // Each person by every account that holds their number (`withSameNumber`): the chats they are in show in each.
   const wanted = peopleList(await withSameNumber(ctx, people));
-  const kept = chat.homeWords === words && sameList(chat.homeUsers ?? [], wanted);
-  // A home standing, with its folders, and naming the same people is left as it is: no write on an ordinary turn.
-  if (kept && (await homeStands(ctx, pinned, folder))) return { folder };
-  // `chainAt` of a path inside each of the home's folders stands every folder down to it, the home's own included.
-  for (const inner of HOME_FOLDERS) await standFolders(ctx, pinned, await chainAt(ctx.db, pinned, `${folder}/${inner}/-`), now);
-  const answer = await setAccessRow(ctx, {
-    workspaceId: pinned,
-    path: folder,
-    base: "private",
-    grantees: wanted.map((userId) => ({ kind: "user" as const, userId, role: "edit" as const })),
-    kind: "folder",
-    actor: { userId: actor, role: "owner", clientId: CHAT_HOMES_CLIENT_ID },
-  });
-  if (!answer.ok) return { refused: `row_${answer.code}` };
-  await ctx.db.patch(chat._id, { homeWords: words, homeUsers: wanted });
-  return { folder };
+  if (chat.homeWords === undefined || chat.homeNote === undefined) {
+    if (made === null) return { refused: "not_made" };
+    if (made === undefined) {
+      const needed: NeededHome = { code: NEEDS_HOME, pinned, chat: chat.groupKey, words: chat.homeWords ?? null, people: chat.homeUsers ?? [], at: chat.homeAt ?? FIRST_AT, actor };
+      throw new ConvexError({ ...needed });
+    }
+    await ctx.db.patch(chat._id, { homeWords: made.words, homeNote: made.noteId, homeAt: chat.homeAt ?? FIRST_AT });
+    chat = (await ctx.db.get(chat._id))!;
+  }
+  // The same people: no write on an ordinary turn.
+  if (!sameList(chat.homeUsers ?? [], wanted)) await nameOnHome(ctx, chat, pinned, wanted, actor);
+  return { folder: chatHomePath(chat.homeWords!) };
+}
+
+/** Record who the home names from now on, and queue the object's telling of it (`accessTakeAway.ts`, kind `home`). */
+async function nameOnHome(ctx: MutationCtx, chat: Doc<"textGroups">, pinned: Id<"workspaces">, people: Id<"users">[], actor: Id<"users">): Promise<void> {
+  await auditPeople(ctx, chat, pinned, people, actor);
+  await ctx.db.patch(chat._id, { homeUsers: people, homeAt: nextAt(chat, Date.now()) });
+  await tellHome(ctx, chat._id, actor);
 }
 
 /**
+ * Queue the telling of a chat's home to the workspace object: its people as the chat's row has them when it is told, so
+ * the last of several is the one that stands. Tried until the object took it.
+ */
+export async function tellHome(ctx: MutationCtx, chatId: Id<"textGroups">, actor: Id<"users">, wait = 0): Promise<void> {
+  const id = await ctx.db.insert("accessTakeAways", { kind: "home", chatId, actorId: actor, at: Date.now(), attempt: 0 });
+  await bookTry(ctx, id, "home", 0, wait);
+}
+
+/** Who was put on a chat's home and who came off, in the pinned workspace's trail: account ids alone. */
+async function auditPeople(ctx: MutationCtx, chat: Doc<"textGroups">, pinned: Id<"workspaces">, people: readonly Id<"users">[], actor: Id<"users">): Promise<void> {
+  const before = chat.homeUsers ?? [];
+  const added = people.filter((userId) => !before.includes(userId));
+  const removed = before.filter((userId) => !people.includes(userId));
+  if (added.length + removed.length === 0) return;
+  await recordAudit(ctx, {
+    workspaceId: pinned,
+    actorUserId: actor,
+    actorClientId: CHAT_HOMES_CLIENT_ID,
+    action: "access.list",
+    details: { ...(chat.homeNote === undefined ? {} : { nodeId: chat.homeNote }), addedCount: added.length, removedCount: removed.length, added: added.map((id) => `user:${id}:edit`).join(","), removed: removed.map((id) => `user:${id}:edit`).join(",") },
+  });
+}
+
+/** Who a chat's home is written for when nobody tagged Tex: its sponsor, or whoever it names first. */
+export const homeActor = (chat: Doc<"textGroups">): Id<"users"> | undefined => chat.sponsorId ?? chat.boundBy ?? chat.homeUsers?.[0];
+
+/**
  * The chat's home naming only `people`, some of those it names now (`lib/chatRoster.ts`); nobody at all is a home closed
- * to everyone. Unlike `makeChatHome` it makes nothing and adds nobody. A row that refuses the change throws, so the list
- * that asked for it is not recorded and is sent again.
+ * to everyone. Unlike `makeChatHome` it makes nothing and adds nobody.
  */
 export async function narrowChatHome(ctx: MutationCtx, chat: Doc<"textGroups">, people: readonly Id<"users">[]): Promise<void> {
   const before = chat.homeUsers ?? [];
-  const wanted: Id<"users">[] = [];
-  // An account deleted since can't be named on a row (`setAccess.ts` `wantedOf`).
-  for (const userId of peopleList(people)) if (before.includes(userId) && (await ctx.db.get(userId)) !== null) wanted.push(userId);
+  const wanted = peopleList(people.filter((userId) => before.includes(userId)));
   const pinned = await sealedPin(ctx);
-  const folder = chat.homeWords === undefined ? null : chatHomePath(chat.homeWords);
-  const actor = chat.sponsorId ?? chat.boundBy ?? before[0];
-  if (pinned !== null && folder !== null && actor !== undefined && (await liveNodeAt(ctx.db, pinned, folder)) !== null) {
-    const answer = await setAccessRow(ctx, {
-      workspaceId: pinned,
-      path: folder,
-      base: "private",
-      grantees: wanted.map((userId) => ({ kind: "user" as const, userId, role: "edit" as const })),
-      kind: "folder",
-      actor: { userId: actor, role: "owner", clientId: CHAT_HOMES_CLIENT_ID },
-    });
-    if (!answer.ok) throw new Error(`chat_home_row_${answer.code}`);
-  }
-  await ctx.db.patch(chat._id, { homeUsers: wanted });
+  const actor = homeActor(chat);
+  if (pinned !== null && chat.homeWords !== undefined && actor !== undefined) await nameOnHome(ctx, chat, pinned, wanted, actor);
+  else await ctx.db.patch(chat._id, { homeUsers: wanted });
   await tellChat(ctx, chat._id);
 }
 
@@ -148,8 +170,9 @@ export async function ensureChatHome(
   chat: Doc<"textGroups">,
   people: readonly Id<"users">[],
   actor: Id<"users">,
+  made?: MadeHome,
 ): Promise<string | null> {
-  const answer = await makeChatHome(ctx, chat, people, actor);
+  const answer = await makeChatHome(ctx, chat, people, actor, made);
   if ("folder" in answer) return answer.folder;
   // A deployment with no pinned workspace has no homes at all (self-hosting): that is how it runs, not a failure.
   if (answer.refused !== "no_pin") console.log(JSON.stringify({ event: "chat_home_not_made", reason: answer.refused }));
@@ -161,19 +184,15 @@ function sameList(a: readonly string[], b: readonly string[]): boolean {
 }
 
 /**
- * A chat's home, as its own turn reaches it: the folder and the token of the row there, or null when the chat has
- * none, the pin doesn't seal the homes, or the row isn't a live folder.
+ * A chat's home, as its own turn reaches it: the folder and the token the workspace object grants it by, or null when
+ * the chat has none recorded, or this deployment has no pin.
  */
 export async function chatHomeOf(
   ctx: QueryCtx,
   groupId: Id<"textGroups">,
 ): Promise<{ workspaceId: Id<"workspaces">; folder: string; noteId: string } | null> {
   const chat = await ctx.db.get(groupId);
-  if (chat === null || chat.homeWords === undefined) return null;
+  if (chat === null || chat.homeWords === undefined || chat.homeNote === undefined) return null;
   const pinned = await sealedPin(ctx);
-  if (pinned === null) return null;
-  const folder = chatHomePath(chat.homeWords);
-  const row = await liveNodeAt(ctx.db, pinned, folder);
-  if (row === null || row.kind !== "folder" || row.noteId === undefined) return null;
-  return { workspaceId: pinned, folder, noteId: row.noteId };
+  return pinned === null ? null : { workspaceId: pinned, folder: chatHomePath(chat.homeWords), noteId: chat.homeNote };
 }

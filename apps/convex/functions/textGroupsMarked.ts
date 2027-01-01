@@ -5,8 +5,8 @@
  * when guest mode ends (`clearGuests`, on any turn of a guest chat that now works on its own workspace, and on "Tex, add
  * everyone here to @slug"), and the folder's list follows the people in it (`lib/textGroupGuestSync.ts`), as does the
  * folder kept once guest mode has ended (`guestLeft`), in the workspace the chat had then. And any chat
- * with a home (`lib/textGroupHome.ts` `makeChatHome`): the home's row names exactly the chat's people, so a turn after
- * somebody left takes them off it, in the pinned workspace (production's report named a home's write, 2026-11-02). A
+ * with a home (`lib/textGroupHome.ts`) may take people off it in the pinned workspace, which the object itself does,
+ * told by a queue: no row here narrows for it, and it is named for Tex's own ask of which workspaces a turn touches. A
  * mutation cannot ask the object, so the gateway route asks here which workspaces a turn may touch and runs the turn
  * inside `objectFirst` for each, once a first try without marks said it narrows something and undid itself
  * (`lib/rowWatch/objectFirst.ts` `markedOnlyIfNarrowing`). A chat with neither runs as it is, with no wait added.

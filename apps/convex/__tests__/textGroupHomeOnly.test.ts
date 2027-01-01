@@ -6,7 +6,7 @@ import { addMember, asUser, createUser, createWorkspace, gatewayPost } from "./f
 import { migrate, pinnedWorld, PLAN, OLD_BUG, BENCH, GUIDE, SECRET, type PinnedWorld } from "./pinnedReaders.helpers";
 import { hashToken } from "../functions/lib/crypto";
 import { nodeAt } from "../functions/lib/nodes/paths";
-import { ensureChatHome } from "../functions/lib/textGroupHome";
+import { homeGiven } from "./standIn/chatHomeRows.helpers";
 import { usageWho } from "../functions/lib/textGroupUsage";
 import { renderedRules } from "../functions/nodesPrivacy";
 import { canSee } from "../functions/lib/privacy";
@@ -283,7 +283,7 @@ describe("what a home-only grant reads", () => {
     const answer = await turn(w.t, ADA, [ADA, BO, GUEST, LINE]);
     const other = await w.t.run(async (ctx) => {
       const chat = await ctx.db.insert("textGroups", { groupKey: TESS_HOME_OTHER, lastSeenAt: 1 });
-      return await ensureChatHome(ctx as unknown as MutationCtx, (await ctx.db.get(chat))!, [w.tess], w.tess);
+      return await homeGiven(ctx as unknown as MutationCtx, (await ctx.db.get(chat))!, [w.tess], w.tess);
     });
     expect(other).toMatch(/^tex\/groups\//);
     const session = await resolves(w.t, answer.accessToken as string);

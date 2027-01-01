@@ -31,7 +31,6 @@ import type { MutationCtx } from "../../_generated/server";
 import { GROUP_MAIL_FOLDER, groupMailLocalPart } from "./groupMailAddress";
 import { DEFAULT_ATTACHMENT_POLICY, DEFAULT_MAX_ATTACHMENT_BYTES } from "./ingestion";
 import { logIngest } from "./ingestLog";
-import { liveNodeAt } from "./nodes/paths";
 import { tryConsumeRateLimit } from "./rateLimit";
 import { chatHomePath, sealedPin } from "./textGroupHome";
 
@@ -68,8 +67,6 @@ export async function resolveGroupMail(ctx: MutationCtx, words: string): Promise
   const pinned = await sealedPin(ctx);
   if (pinned === null) return refuse("no_pin");
   const homeFolder = chatHomePath(words);
-  const home = await liveNodeAt(ctx.db, pinned, homeFolder);
-  if (home === null || home.kind !== "folder") return refuse("no_home");
   const binding = await ctx.db
     .query("storageBindings")
     .withIndex("by_workspace", (q) => q.eq("workspaceId", pinned))

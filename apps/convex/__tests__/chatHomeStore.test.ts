@@ -17,7 +17,7 @@ import { handleTexStoreDoor } from "../../mcp/src/texStore/door.js";
 import { texObjects } from "../../mcp/src/texStore/objects.js";
 import { serveTexStore } from "../../mcp/src/texStore/wire.js";
 import { visibleGrantedPaths } from "../functions/lib/grants/outsider";
-import { ensureChatHome } from "../functions/lib/textGroupHome";
+import { homeGiven } from "./standIn/chatHomeRows.helpers";
 import { PRIVACY_KEY } from "../functions/lib/privacy";
 import { asUser, addMember, copyTree, createUser, createWorkspace, drainScheduled, gatewayPost, seedStorageBinding, TEST_GATEWAY_SECRET } from "./fixtures.helpers";
 import { liveFileAt, liveFilesUnder } from "./contextMove.helpers";
@@ -118,7 +118,7 @@ async function world(): Promise<World> {
 
   const { chat, home } = await w.t.run(async (ctx) => {
     const chat = await ctx.db.insert("textGroups", { groupKey: KEY_A, workspaceId: acme, boundBy: ada, lastSeenAt: 1 });
-    const home = await ensureChatHome(ctx as unknown as MutationCtx, (await ctx.db.get(chat))!, [ada, w.mel], ada);
+    const home = await homeGiven(ctx as unknown as MutationCtx, (await ctx.db.get(chat))!, [ada, w.mel], ada);
     return { chat, home: home! };
   });
   return { ...w, ada, acme, objects, chat, home };
