@@ -19,7 +19,7 @@ test("a note that isn't a check-in is nothing, and a whole one reads", () => {
   const c = made({ title: "Team check-in", areas: ["areas/team-energy/", "areas/team-energy"] });
   assert.deepEqual({ ...c, questions: c.questions.map((q) => q.ask) }, {
     folder: "data/team", title: "Team check-in", areas: ["areas/team-energy"], every: "week", on: 1, at: { hour: 9, minute: 0 }, timeZone: "America/New_York",
-    asks: ["@ada", "@kim"], remind: true, paused: false, formId: "team", responses: "data/team/answers.csv", questions: ["How’s it going?", "What’s happening?", "away"],
+    asks: ["@ada", "@kim"], remind: true, paused: false, formId: "team", membersAnswer: true, responses: "data/team/answers.csv", questions: ["How’s it going?", "What’s happening?", "away"],
   });
 });
 

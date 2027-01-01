@@ -46,7 +46,7 @@ export function checkInOf(folder, properties, form) {
 
   if (form?.error) return { problem: `Its questions can't be read: ${form.error}.` };
   if (!form?.config) return { problem: "It asks nothing yet: the note has no form block." };
-  const { fields, id, responses } = form.config;
+  const { fields, id, responses, submit } = form.config;
   const standing = fields.find((field) => field.name === "standing");
   if (standing && (standing.type !== "select" || standing.options?.length !== 2 ||
       !standing.options.includes("Good") || !standing.options.includes("Slipping"))) {
@@ -70,6 +70,7 @@ export function checkInOf(folder, properties, form) {
       remind: remind !== "off",
       paused: ["true", "yes", "on", "y"].includes(text(properties.paused).toLowerCase()),
       formId: id,
+      membersAnswer: !submit || submit === "member",
       responses,
       questions,
     },

@@ -1,10 +1,10 @@
-/** One folder per mount. The address chooses the area. Only the short trips away from it live in this page. */
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+/** The address chooses the area. Only the short trips away from it live in this page, and end when the address changes. */
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { whenChanges, whenWords, type CheckIn } from "@context/areas/rules/checkIns.js";
 import {
   AreaPage, AreasHome, AreasSide, CheckInFlow, CheckInNote, NewArea,
-  type AppArea, type AreaNumber, type Shared,
+  type AppArea, type AreaNumber, type AreaPageProps, type Shared,
 } from "@context/areas/screens/app";
 import { useOptionalConsoleData } from "../../../../ConsoleDataContext";
 import { projectAppId } from "../../../../plugins/appViews";
@@ -16,7 +16,7 @@ import type { FormOutcome, FormSubmission } from "../../../formBlock";
 import { dataFolderNow, projectsFolderNow } from "../../../jobIcons/jobFoldersNow";
 import type { ListNote } from "../../../listBlock/model";
 import { parentPath } from "../../../paths";
-import type { AreaNode, Seat } from "../../areaSeat";
+import { AREA_KEY, type AreaNode, type Seat } from "../../areaSeat";
 import type { Face } from "../../Glyphs";
 import { useOwnerLabels } from "../../useOwnerLabels";
 import type { FolderNotes, FolderPageHost } from "../../useFolderPage";
@@ -29,7 +29,7 @@ import { useReadings } from "../useReadings";
 import { trackedMetrics, useWorkspaceMetrics } from "../useWorkspaceMetrics";
 import {
   addedEdit, appAreas, dayWords, flowItems, introOf, isAskedAnything, newArea, newCheckIn, nextWords,
-  quickCheckIn, quickValues, saidAbout, valuesOf, withQuestion, type FlowItem, type ReadCheckIn,
+  quickCheckIn, quickValues, readCheckIn, saidAbout, tooOpenFor, valuesOf, withQuestion, type FlowItem, type ReadCheckIn,
 } from "./areasModel";
 import { makeDrawings } from "./drawings";
 import { useCheckIns } from "./useCheckIns";
@@ -58,9 +58,14 @@ export function AreasAppPage({ compact, host, listings, tree, seats, notes, sele
   const root = tree.seat.folder;
   const me = host.botOwnerHandle?.trim() ?? "";
   const { source, tasks } = host;
-  const [open, setOpen] = useState<Open>(() => !seats.length && canEdit ? { kind: "add", first: true } : null);
-  const [picking, setPicking] = useState(false);
+  const nowhere = { folder: selected, open: !seats.length && canEdit ? { kind: "add", first: true } as Open : null, picking: false };
+  const [trip, setTrip] = useState(nowhere);
+  const { open, picking } = trip.folder === selected ? trip : nowhere;
+  const setOpen = (next: Open) => setTrip({ folder: selected, open: next, picking: false });
+  const setPicking = (next: boolean) => setTrip({ folder: selected, open: null, picking: next });
+  const drafts = useRef<AreaPageProps["drafts"]>(new Map()).current;
   const [everyMetric, setEveryMetric] = useState(false);
+  const entryOf = (path: string) => listings.listingOf(parentPath(path))?.entries.find((entry) => entry.path === path);
   const readings = useReadings(tree, notes, source.readBody);
   const tracked = useMemo(() => everyMetric ? null : trackedMetrics(tree), [everyMetric, tree]);
   const { metrics, ws } = useWorkspaceMetrics(source, listings, tracked, host.workspaceId);
@@ -68,7 +73,10 @@ export function AreasAppPage({ compact, host, listings, tree, seats, notes, sele
   const plugins = useOptionalConsoleData()?.contextPlugins;
   const projectsOn = !!projectAppId && appInstalled(plugins, projectAppId);
   const projects = useAreaProjects(projectsOn && selected !== root ? host : undefined, projectsFolderNow());
-  const { checkIns, refresh } = useCheckIns(ws.sources, source.readBody);
+  const { checkIns, refresh } = useCheckIns(ws.sources, source.readBody,
+    (path) => !!entryOf(path));
+  // A form that takes answers from editors only asks nothing of anybody else.
+  const mine = canEdit ? checkIns : checkIns.filter(({ checkIn }) => checkIn.membersAnswer);
 
   const now = Date.now();
   const areas = appAreas({
@@ -84,15 +92,16 @@ export function AreasAppPage({ compact, host, listings, tree, seats, notes, sele
   const draw = useMemo(() => makeDrawings(faceOf), [faceOf]);
   const shared: Shared = { compact, draw, label, dayOf: (at) => dayWords(at, now) };
 
-  // A delayed creation must not send the reader back to a folder they have left.
-  const here = useRef(true);
-  useEffect(() => {
-    here.current = true;
-    return () => { here.current = false; };
-  }, []);
   const creating = useRef(false);
   const redirect = useRef(false);
-  const quick = me ? quickCheckIn(selected, checkIns, me) : null;
+  // A delayed creation must not send the reader back to a folder they have left.
+  const here = useRef<string | null>(selected);
+  useLayoutEffect(() => {
+    here.current = selected;
+    redirect.current = false;
+    return () => { here.current = null; };
+  }, [selected]);
+  const quick = me ? quickCheckIn(selected, mine, me) : null;
   const currentQuick = useRef(quick);
   useLayoutEffect(() => {
     currentQuick.current = quick;
@@ -125,15 +134,15 @@ export function AreasAppPage({ compact, host, listings, tree, seats, notes, sele
           return why;
         }}
         onClose={() => {
-          if (!here.current) return;
+          if (here.current !== selected) return;
           if (first && !madeArea.current && !areas.length) onSelect("");
           else close();
         }} />
     );
   }
 
-  const asked = !!me && isAskedAnything(checkIns, me);
-  const waiting = asked ? flowItems(checkIns, areas, me, now) : [];
+  const asked = !!me && isAskedAnything(mine, me);
+  const waiting = asked ? flowItems(mine, areas, me, now) : [];
   if (open?.kind === "answer") {
     // The queue and count stay fixed. Only show answers and area details still visible to this reader.
     const items = open.items.map((item) => {
@@ -144,7 +153,7 @@ export function AreasAppPage({ compact, host, listings, tree, seats, notes, sele
       return { id: item.id, area, questions: item.questions, last };
     });
     if (items.every((item) => item !== null)) return (
-      <CheckInFlow {...shared} items={items} next={nextWords(checkIns, me, now)} onClose={close}
+      <CheckInFlow {...shared} items={items} next={nextWords(mine, me, now)} onClose={close}
         onAnswer={async (item, values) => {
           // Keep the original count, but don't send an answer to a changed form or one that no longer asks me.
           const current = waiting.find(({ id }) => id === item.id);
@@ -171,7 +180,7 @@ export function AreasAppPage({ compact, host, listings, tree, seats, notes, sele
     return (
       <CheckInNote {...shared} title={checkIn.title} when={checkIn} whenWords={whenWords(checkIn)}
         asks={asks(checkIn)} about={join(about)} paused={checkIn.paused} intro={introOf(text)}
-        questions={checkIn.questions} answers={[...answers].reverse()} onBack={close} onText={() => onSelect(aboutPath)}
+        questions={checkIn.questions} answers={[...answers].reverse()} onBack={close} backTo={areas.find((area) => area.folder === selected)?.name ?? "Areas"} onText={() => onSelect(aboutPath)}
         onWhen={set ? (when) => save(set(aboutPath, whenChanges(when))) : null}
         onPause={set ? (paused) => save(set(aboutPath, [["paused", paused ? "true" : null]])) : null}
         onQuestion={edit ? async (question) => {
@@ -182,7 +191,13 @@ export function AreasAppPage({ compact, host, listings, tree, seats, notes, sele
               return null;
             }
             const next = withQuestion(latest, question);
-            if (!("problem" in next)) return next.text;
+            if (!("problem" in next)) {
+              const from = ws.sources.find((candidate) => candidate.aboutPath === aboutPath);
+              const after = from ? readCheckIn(from, next.text, note.sheet) : null;
+              if (after && !("problem" in after)) return next.text;
+              problem = "The answers kept so far can’t take another question here. Add it in the note and its answers together.";
+              return null;
+            }
             problem = next.problem;
             return null;
           });
@@ -195,6 +210,16 @@ export function AreasAppPage({ compact, host, listings, tree, seats, notes, sele
   const dataFolder = dataFolderNow();
   async function addCheckIn(area: AppArea) {
     if (!tasks || !canEdit || !me || !dataFolder || creating.current) return;
+    const seen = entryOf(area.folder)?.visibility;
+    if (seen === undefined) {
+      listings.loadListing(parentPath(area.folder));
+      tasks.say("Still checking who can see this area. Try again in a moment.");
+      return;
+    }
+    if (tooOpenFor(seen, entryOf(dataFolder)?.visibility)) {
+      tasks.say("This area isn’t shared with everyone who sees your data folder, so its check-in can’t be kept there.");
+      return;
+    }
     creating.current = true;
     redirect.current = true;
     try {
@@ -202,14 +227,22 @@ export function AreasAppPage({ compact, host, listings, tree, seats, notes, sele
       const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
       const made = newCheckIn({ dataFolder, area, me, timeZone, taken });
       await tasks.io.create(made.path, made.text);
-      if (!here.current) return;
+      if (here.current !== selected) return;
       tasks.refresh([dataFolder, parentPath(made.path)]);
       if (redirect.current) onSelect(made.path);
     } catch (error) {
-      if (here.current) tasks.say(errorWords(error, "The check-in couldn’t be made. Try again."));
+      if (here.current !== null) tasks.say(errorWords(error, "The check-in couldn’t be made. Try again."));
     } finally {
       creating.current = false;
     }
+  }
+
+  /** An area can be a folder with no note of its own yet. Editing it starts the note. */
+  async function edit({ about }: Seat) {
+    const why = about.creates ? await chooseMany(about.target, [[AREA_KEY, "true"]], true) : null;
+    if (here.current !== selected) return;
+    if (why === null) onSelect(about.target);
+    else tasks?.say(why);
   }
 
   const seat = seats.find(({ folder }) => folder === selected);
@@ -236,7 +269,7 @@ export function AreasAppPage({ compact, host, listings, tree, seats, notes, sele
         <AreasSide {...shared} areas={areas} open={area?.folder ?? null} onHome={home} onArea={onSelect} onAdd={add} />
       ) : null}
       {seat && area ? (
-        <AreaPage {...shared} area={area} said={saidAbout(selected, checkIns)} others={others}
+        <AreaPage {...shared} area={area} drafts={drafts} said={saidAbout(selected, checkIns)} others={others}
           checkIns={checkIns.filter(({ checkIn }) => checkIn.areas.includes(selected)).map(({ checkIn }) => ({
             folder: checkIn.folder, when: checkIn.paused ? "Paused" : whenWords(checkIn), asks: "Asks " + asks(checkIn),
           }))}
@@ -249,12 +282,12 @@ export function AreasAppPage({ compact, host, listings, tree, seats, notes, sele
             const values = quickValues(quick, selected, standing, words);
             return "problem" in values ? values.problem : send(quick, values);
           } : null}
-          onEdit={canEdit ? () => onSelect(seat.about.target) : null}
+          onEdit={canEdit ? () => void edit(seat) : null}
           onAddNumber={canEdit && source.setProperties ? () => { setEveryMetric(true); setPicking(true); } : null}
           onAddCheckIn={canEdit && tasks && dataFolder && me ? () => void addCheckIn(area) : null}
           onCheckInNote={(folder) => setOpen({ kind: "note", folder })} onProject={onSelect} onBack={home} />
       ) : (
-        <AreasHome {...shared} areas={areas} last={last} waiting={asked ? waiting.length : null}
+        <AreasHome {...shared} areas={areas} canSay={(folder) => !!me && quickCheckIn(folder, mine, me) !== null} last={last} waiting={asked ? waiting.length : null}
           onCheckIn={asked ? () => setOpen({ kind: "answer", items: waiting }) : null} onAdd={add} onArea={onSelect} />
       )}
       {picking && canEdit && seat && area ? (

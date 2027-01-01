@@ -24,6 +24,8 @@ import { isArea } from "../seat";
 export interface ReadCheckIn extends AreaCheckIn {
   readonly aboutPath: string;
   readonly text: string;
+  /** Its answers as kept, to check a changed form against; null before the first one. */
+  readonly sheet: string | null;
 }
 
 export interface Problem {
@@ -79,7 +81,7 @@ export function readCheckIn(source: DataSource, note: string, sheet: string | nu
   const read = checkInOf(source.folder, source.about.properties, form);
   if (!read || "problem" in read) return read;
   const { checkIn } = read;
-  const found = { checkIn, aboutPath: source.aboutPath, text: note };
+  const found = { checkIn, aboutPath: source.aboutPath, text: note, sheet };
   if (sheet === null) return { ...found, answers: [] };
   const parsed = parseResponsesFile(sheet, form?.config) as { error: string } | { responses: AnswerRow[] };
   if ("error" in parsed) return { problem: `Its answers can't be read: ${parsed.error}.` };
@@ -105,6 +107,24 @@ function roundsOf(folder: string, checkIns: readonly ReadCheckIn[], now: number)
     end = opened - 1;
   }
   return weeks;
+}
+
+/** What the first and the last mark of a history are called, by how often it asks. */
+function roundWords(folder: string, checkIns: readonly ReadCheckIn[], count: number) {
+  const every = checkIns.find(({ checkIn }) => !checkIn.paused && checkIn.areas.includes(folder))?.checkIn.every ?? "week";
+  const unit = every === "2 weeks" ? "week" : every;
+  const back = (count - 1) * (every === "2 weeks" ? 2 : 1);
+  return {
+    weeksFrom: `${back} ${unit}${back === 1 ? "" : "s"} ago`,
+    weeksTo: every === "day" ? "Today" : every === "2 weeks" ? "Now" : `This ${unit}`,
+  };
+}
+
+/** "Since today", "Since Monday", "Since Dec 7": the words of a day inside a sentence. */
+function sinceWords(standing: ReturnType<typeof standingOf>, now: number) {
+  if (standing.sinceAt === null) return standing;
+  const day = dayWords(standing.sinceAt, now);
+  return { ...standing, since: day === "Today" || day === "Yesterday" ? day.toLowerCase() : day };
 }
 
 /** Trend points already say "Dec 15". Match the last seven calendar days without guessing a year for older points. */
@@ -172,9 +192,11 @@ export function appAreas({ seats, notes, readingOf, checkIns, now }: AreaInputs)
         };
       }
     }
+    const weeks = roundsOf(folder, checkIns, now);
     return {
       folder, name: areaTitle(seat.name), good: text(byPath.get(seat.about.target)?.properties.good),
-      number, line, part, standing: standingOf(folder, judged, checkIns, now), weeks: roundsOf(folder, checkIns, now),
+      number, line, part, standing: sinceWords(standingOf(folder, judged, checkIns, now), now),
+      weeks, ...roundWords(folder, checkIns, weeks.length),
     };
   });
 }
@@ -257,6 +279,11 @@ export function newArea(root: string, name: string, good: string, seats: readonl
   const changes: Change[] = [[AREA_KEY, "true"]];
   if (good.trim()) changes.push(["good", good.trim()]);
   return { target: inside(folder) + ABOUT_NOTE, changes };
+}
+
+/** Everything in the data folder is as open as that folder, so a check-in there would tell its readers about a closed area. */
+export function tooOpenFor(area: string, data: string | undefined): boolean {
+  return area !== "team" && data !== "private" && area !== data;
 }
 
 interface NewCheckIn {
@@ -345,7 +372,7 @@ export function addedEdit(seat: Seat, name: string, target: string | null): Seat
   const metrics = [...seat.metrics];
   const index = metrics.findIndex((metric) => metricKey(metric.name) === metricKey(name));
   if (index === -1) metrics.push({ name: name.trim(), target });
-  else metrics[index] = { name: metrics[index]!.name, target };
+  else metrics[index] = { name: metrics[index]!.name, target: target ?? metrics[index]!.target };
   return { owner: seat.ownOwner, delegate: seat.delegate, modes: seat.modes, approvals: seat.approvals, metrics };
 }
 

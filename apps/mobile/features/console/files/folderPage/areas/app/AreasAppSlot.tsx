@@ -64,7 +64,7 @@ function WorkspaceAreas({ compact, host, listings, selected, root, loaded, onSel
   const tree = useMemo(() => areaTree(root, root, notes), [root, notes]);
   const seats = useMemo(() => flatSeats(tree), [tree]);
   return (
-    <AreasAppPage key={selected} compact={compact} host={host} listings={listings} selected={selected}
+    <AreasAppPage compact={compact} host={host} listings={listings} selected={selected}
       tree={tree} seats={seats} notes={notes} canEdit={page.canEdit} chooseMany={page.chooseMany}
       onSelect={onSelect} submit={submit} />
   );

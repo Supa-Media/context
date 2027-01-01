@@ -1,8 +1,8 @@
 /** The area list keeps the same groups and order as the home page, even during a search. */
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import {
-  Button, fonts, Icon, layout, PickedName, pointerType, PressRow, radii, space, Text, TextField, useThemedStyles, type Colors,
+  Button, fonts, Icon, layout, PickedName, pointerType, PressRow, radii, space, Text, TextField, useHoverTitle, useThemedStyles, type Colors,
 } from "@context/sdk/screens";
 import { byStanding } from "../../rules/standing.js";
 import type { AreasSideProps } from "./contract";
@@ -12,6 +12,14 @@ export function AreasSide({ areas, open, draw, onHome, onArea, onAdd }: AreasSid
   const styles = useThemedStyles(makeStyles);
   const [search, setSearch] = useState("");
   const [searching, setSearching] = useState(false);
+  // Escape puts the keyboard back on the button that opened the search.
+  const find = useRef<View>(null);
+  const back = useRef(false);
+  useEffect(() => {
+    if (searching || !back.current) return;
+    back.current = false;
+    (find.current as unknown as { firstElementChild?: { focus?: () => void } } | null)?.firstElementChild?.focus?.();
+  }, [searching]);
   const query = search.trim().toLowerCase();
   const matching = areas.filter(({ name }) => name.toLowerCase().includes(query));
   const groups = byStanding(matching);
@@ -21,8 +29,21 @@ export function AreasSide({ areas, open, draw, onHome, onArea, onAdd }: AreasSid
         <Text style={styles.title}>Areas</Text>
         {searching ? <TextField autoFocus label="Search areas" labelHidden placeholder="Search" size="sm" containerStyle={styles.grow}
           leading={<Icon name="search" size={space.x4} />} value={search} onChangeText={setSearch} onBlur={() => { if (!query) setSearching(false); }}
+          blurOnSubmit={false} onSubmitEditing={() => {
+            const first = query ? groups.slipping[0] ?? groups.quiet[0] ?? groups.fine[0] : undefined;
+            if (!first) return;
+            setSearch("");
+            setSearching(false);
+            onArea(first.folder);
+          }}
+          onKeyPress={({ nativeEvent }) => {
+            if (nativeEvent.key !== "Escape") return;
+            back.current = true;
+            setSearch("");
+            setSearching(false);
+          }}
           testID="areas-side-search" /> : (
-          <View style={styles.find}>
+          <View ref={find} style={styles.find}>
             <Button label="Search areas" kind="icon" icon={(props) => <Icon name="search" {...props} />}
               onPress={() => setSearching(true)} testID="areas-side-find" />
           </View>
@@ -49,7 +70,7 @@ export function AreasSide({ areas, open, draw, onHome, onArea, onAdd }: AreasSid
                 <draw.Ring seed={folder} state={state} part={part} size={space.x5} />
                 <View style={styles.grow}>
                   <PickedName seed={folder} on={open === folder}>
-                    <Text style={[styles.name, open === folder && styles.selected]}>{name}</Text>
+                    <RowName name={name} on={open === folder} />
                   </PickedName>
                 </View>
               </PressRow>
@@ -67,6 +88,14 @@ export function AreasSide({ areas, open, draw, onHome, onArea, onAdd }: AreasSid
       </ScrollView>
     </View>
   );
+}
+
+/** One line, and the whole name on hover. */
+function RowName({ name, on }: { name: string; on: boolean }) {
+  const styles = useThemedStyles(makeStyles);
+  const box = useRef<View>(null);
+  useHoverTitle(box, name);
+  return <View ref={box}><Text numberOfLines={1} style={[styles.name, on && styles.selected]}>{name}</Text></View>;
 }
 
 const makeStyles = (colors: Colors) => StyleSheet.create({

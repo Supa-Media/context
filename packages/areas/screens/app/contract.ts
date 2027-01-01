@@ -41,6 +41,9 @@ export interface AppArea {
   readonly line: LineDrawing | null;
   /** How the last eight check-ins went, oldest first; empty when nobody is asked about it. */
   readonly weeks: readonly ("Good" | "Slipping" | null)[];
+  /** When the first and the last of `weeks` were: "7 weeks ago" and "This week". */
+  readonly weeksFrom: string;
+  readonly weeksTo: string;
 }
 
 export interface Shared {
@@ -69,6 +72,8 @@ export interface AreasHomeProps extends Shared {
   /** How many areas wait for the reader's own answer. Null for somebody who can't check in. */
   readonly waiting: number | null;
   readonly onCheckIn: (() => void) | null;
+  /** Whether the reader can answer about it on its own page, so "Say why" leads somewhere. */
+  readonly canSay: (folder: string) => boolean;
   readonly onArea: (folder: string) => void;
   readonly onAdd: (() => void) | null;
 }
@@ -90,6 +95,8 @@ export interface AreaPageProps extends Shared {
   readonly projects: readonly { readonly folder: string; readonly name: string; readonly words: string }[] | null;
   /** Says how it is going, here and now: null once kept, or why not. Null where there is no check-in to answer, or the one there is asks more than this. */
   readonly onSay: ((standing: "Good" | "Slipping", words: string) => Promise<string | null>) | null;
+  /** What is half written at the foot of each area, kept while somebody looks at another one. */
+  readonly drafts: Map<string, { standing: "Good" | "Slipping" | null; words: string }>;
   readonly onEdit: (() => void) | null;
   readonly onAddNumber: (() => void) | null;
   readonly onAddCheckIn: (() => void) | null;
@@ -148,6 +155,8 @@ export interface CheckInNoteProps extends Shared {
   readonly onWhen: ((when: CheckInNoteProps["when"]) => Promise<string | null>) | null;
   readonly onPause: ((paused: boolean) => Promise<string | null>) | null;
   readonly onQuestion: ((question: { readonly ask: string; readonly type: "line" | "number" | "checkbox" }) => Promise<string | null>) | null;
+  /** Where Back goes: "Areas" or the area's name. */
+  readonly backTo: string;
   /** The note as text, where who is asked and which areas it is about are changed too. */
   readonly onText: () => void;
   readonly onBack: () => void;

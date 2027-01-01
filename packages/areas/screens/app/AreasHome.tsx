@@ -6,7 +6,7 @@ import {
 } from "@context/sdk/screens";
 import { byStanding, homeWords } from "../../rules/standing.js";
 import type { AppArea, AreasHomeProps, State } from "./contract";
-import { AreaBar, AreaTape, AreaTitle, groupNames, Weeks } from "./parts";
+import { AreaBar, AreaTape, AreaTitle, groupNames, inWords, useLanding, Weeks } from "./parts";
 
 const TWO_COLUMNS = 10 * layout.phoneTopBar;
 const THREE_COLUMNS = 3 * (layout.notePadX * 9);
@@ -17,6 +17,7 @@ const NO_WORDS = "Nobody has said why yet.";
 export function AreasHome(page: AreasHomeProps) {
   const { areas, compact, last, dayOf, waiting, onAdd, onCheckIn } = page;
   const styles = useThemedStyles(makeStyles);
+  const landing = useLanding("home");
   const [width, setWidth] = useState(0);
   const columns = compact || width < TWO_COLUMNS ? 1 : width < THREE_COLUMNS ? 2 : 3;
   const groups = byStanding(areas);
@@ -30,12 +31,12 @@ export function AreasHome(page: AreasHomeProps) {
       kind="quiet" size={compact ? "lg" : "md"} testID="areas-home-add" />
   ) : null;
   return (
-    <View style={styles.page} testID="areas-home" onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
+    <View {...landing} style={styles.page} testID="areas-home" onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
       {!compact ? (
         <AreaBar>
           <View style={[styles.grow, styles.barText]}>
             <Text style={styles.all}>All areas</Text>
-            {last !== null ? <Text style={[styles.meta, styles.shrink]}>Last check-in {dayOf(last)}</Text> : null}
+            {last !== null ? <Text style={[styles.meta, styles.shrink]}>Last check-in {inWords(dayOf(last))}</Text> : null}
           </View>
           {add && <View>{add}</View>}
           {checkIn && <View>{checkIn}</View>}
@@ -136,7 +137,7 @@ function Slipping({ area, page }: Item) {
           </View>
         )}
       </PressRow>
-      {!compact && !said ? (
+      {!compact && !said && page.canSay(folder) ? (
         <View style={styles.say}>
           <Button testID={`areas-say-${folder}`} label="Say why" kind="quiet" size="sm"
             accessibilityLabel={`Say why ${name} is slipping`} onPress={open} />
@@ -149,9 +150,9 @@ function Slipping({ area, page }: Item) {
 function AreaRow({ area, page, ruled }: Item & { ruled: boolean }) {
   const styles = useThemedStyles(makeStyles);
   const { draw, dayOf, onArea, compact } = page;
-  const { name, folder, standing: { state, quiet, said }, number, line } = area;
+  const { name, folder, standing: { state, quiet, heard }, number, line } = area;
   const fact = quiet || (number ? [number.value, number.aim].filter(Boolean).join(" · ")
-    : said?.standing === "Good" ? `Good, said ${dayOf(said.at)}` : "Good");
+    : heard?.standing === "Good" ? `Good, said ${inWords(dayOf(heard.at))}` : "Good");
   return (
     <PressRow testID={`areas-row-${folder}`} onPress={() => onArea(folder)} style={[styles.row, ruled && styles.rule]}
       accessibilityLabel={`${name}, ${groupNames[state].toLowerCase()}. ${fact}`} hoverStyle={styles.hover}>
@@ -181,7 +182,7 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   barText: { flexDirection: "row", gap: space.x3, alignItems: "center" },
   all: { fontSize: areasType.value, fontWeight: "600" },
   head: { gap: space.x1 },
-  phoneHead: { gap: space.x2, alignItems: "flex-start" },
+  phoneHead: { flexDirection: "row", gap: space.x3, alignItems: "center", justifyContent: "space-between" },
   phoneTitle: { fontSize: touchType.body * 2, lineHeight: layout.minTouchTarget },
   under: { fontSize: pointerType.lede, color: colors.muted, lineHeight: space.x6 },
   heading: { fontSize: pointerType.ui, fontWeight: "600", marginBottom: space.x1 },

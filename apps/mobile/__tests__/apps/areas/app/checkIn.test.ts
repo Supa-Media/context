@@ -36,6 +36,17 @@ describe("checking in", () => {
     expect(drawnIn("check-in-last", "face")[0]).toMatchObject({ who: "lin" });
   });
 
+  test("a number question takes only a number", async () => {
+    await flow([ENERGY]);
+    await press(one("check-in-standing-Good"));
+    await type("check-in-away", "two");
+    await press(one("check-in-next"));
+    expect(words("check-in")).toContain("“How many people are away?” needs a number.");
+    await type("check-in-away", "2");
+    await press(one("check-in-next"));
+    expect(sent).toEqual([["energy", { standing: "Good", away: "2" }]]);
+  });
+
   test("sends only what was answered, trimmed, then the next area starts empty", async () => {
     await flow([ENERGY, item("calls", "Calls", [STANDING, HAPPENING])]);
     await press(one("check-in-standing-Slipping"));

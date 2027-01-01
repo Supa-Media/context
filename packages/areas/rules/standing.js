@@ -19,12 +19,14 @@ function byPeople(area, checkIns, now) {
   let good = false;
   let slipping = null;
   let said = null;
+  let heard = null;
   for (const { checkIn, answers } of checkIns) {
     if (!checkIn.areas.includes(area)) continue;
     const people = new Map();
     // answersOf gives oldest first. Keep the start of each person's run even when it predates the last round.
     for (const answer of answers) {
       if (answer.area !== area || answer.at > now) continue;
+      if (answer.standing && (!heard || answer.at > heard.at)) heard = answer;
       if (answer.words && (!said || answer.at > said.at)) said = answer;
       if (checkIn.paused || !answer.standing) continue;
       const person = answer.by.trim().replace(/^@/, "").toLowerCase();
@@ -42,22 +44,22 @@ function byPeople(area, checkIns, now) {
       else if (!slipping || since < slipping.since) slipping = { since, timeZone: checkIn.timeZone };
     }
   }
-  return { asked, good, slipping, said };
+  return { asked, good, slipping, said, heard };
 }
 
 export function standingOf(area, readings, checkIns, now) {
   const { judged, misses, since } = byNumber(readings);
-  const { asked, good, slipping, said } = byPeople(area, checkIns, now);
+  const { asked, good, slipping, said, heard } = byPeople(area, checkIns, now);
   if (misses >= 2 || slipping) {
     let date = misses >= 2 ? since : "";
     if (!date && slipping) {
       const format = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: slipping.timeZone });
       date = format.format(slipping.since);
     }
-    return { state: "slipping", since: date, said, quiet: "" };
+    return { state: "slipping", since: date, sinceAt: misses < 2 && slipping ? slipping.since : null, said, heard, quiet: "" };
   }
-  if (judged || good) return { state: "fine", since: "", said, quiet: "" };
-  return { state: "quiet", since: "", said, quiet: asked ? "No check-in" : "Nothing to go by yet" };
+  if (judged || good) return { state: "fine", since: "", sinceAt: null, said, heard, quiet: "" };
+  return { state: "quiet", since: "", sinceAt: null, said, heard, quiet: asked ? "No check-in" : "Nothing to go by yet" };
 }
 
 export function byStanding(areas) {

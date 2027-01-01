@@ -19,8 +19,12 @@ export interface AreaStanding {
   readonly state: "slipping" | "fine" | "quiet";
   /** When it began to slip, "Dec 15"; "" when nothing says, or when it isn't slipping. */
   readonly since: string;
+  /** The same moment in ms where a person said so; null where the number did, or it isn't slipping. */
+  readonly sinceAt: number | null;
   /** The newest words anybody said about it, whatever it is doing; null when nobody has. */
   readonly said: Answer | null;
+  /** The newest answer that said how it is going, with or without words. */
+  readonly heard: Answer | null;
   /** For `quiet`: `No check-in` when people were asked and nobody answered, else `Nothing to go by yet`. Else "". */
   readonly quiet: string;
 }

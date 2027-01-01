@@ -26,24 +26,26 @@ describe("a check-in's note", () => {
     show(CheckInNote, {
       ...shared(), title: "Team check-in", when: { every: "week", on: 1, at: { hour: 9, minute: 0 } }, whenWords: "Every Monday at 9:00 AM", asks: "Lin and Kim", about: "Team energy", paused: false,
       intro: "A short look at how the team is doing.", questions: [STANDING, AWAY, LATE], answers: [answer("kim", 21, "Slipping", "Two away.", [{ ask: AWAY.ask, value: "2" }])],
-      onWhen: keep, onPause: keep, onQuestion: keep, onText: () => void kept.push("text"), onBack: () => void kept.push("back"), ...more,
+      onWhen: keep, onPause: keep, onQuestion: keep, onText: () => void kept.push("text"), onBack: () => void kept.push("back"), backTo: "Team energy", ...more,
     });
   const choose = async (id: string) => (await press(one("check-in-when")), await press(one(id)));
 
   test("reads like a note: the details, its words, its questions and its answers", async () => {
     await note();
-    expect(words("check-in-details")).toBe("Every Monday at 9:00 AM Asks Lin and Kim About Team energy");
+    expect(words("check-in-details")).toBe("Every Monday at 9:00 AM · Asks Lin and Kim · About Team energy");
     expect([words("check-in-question-standing"), words("check-in-question-away"), words("check-in-question-late")]).toEqual(["How’s it going? Good or Slipping", "How many people are away? A number", "Did anything run late? Yes or no"]);
-    expect(words("check-in-answer-kim-21")).toBe("Kim Slipping · Two away. · How many people are away? 2 Dec 21");
+    expect(words("check-in-answer-kim-21")).toBe("Dec 21 Kim Slipping 2");
     await note({ answers: [] });
     expect(words("check-in-note")).toContain("Nobody has answered yet.");
   });
 
   test("how often, the day and the time change where they are read", async () => {
     await note();
-    await choose("check-in-on-Friday");
-    await choose("check-in-at-17");
-    await choose("check-in-every-day");
+    await choose("check-in-on");
+    await press(one("check-in-on-option-5"));
+    await press(one("check-in-at"));
+    await press(one("check-in-at-option-17"));
+    await press(one("check-in-every-day"));
     await choose("check-in-every-month");
     await choose("check-in-every-2 weeks");
     const at = { hour: 9, minute: 0 };
@@ -51,7 +53,7 @@ describe("a check-in's note", () => {
     kept.splice(0);
     await note({ when: { every: "day", on: null, at }, whenWords: "Every day at 9:00 AM" });
     await press(one("check-in-when"));
-    expect(all("check-in-on-Friday")).toHaveLength(0);
+    expect(all("check-in-on")).toHaveLength(0);
     await press(one("check-in-every-week"));
     expect(kept).toEqual([{ every: "week", on: 1, at }]);
   });

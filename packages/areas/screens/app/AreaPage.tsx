@@ -1,12 +1,12 @@
 /** One area's number, the people who spoke about it, and the related notes. */
-import { useState } from "react";
-import { ScrollView, StyleSheet, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { ScrollView, StyleSheet, View, type TextInput } from "react-native";
 import {
   areasType, BackButton, Button, fonts, Icon, layout, pointerType, PressRow, space, SwipeChoice, Text, TextField,
   TextLink, touchType, useThemedStyles, type Colors,
 } from "@context/sdk/screens";
 import type { AreaPageProps } from "./contract";
-import { AreaBar, AreaTape, AreaTitle, groupNames, SIDE_WIDTH, useSave, Weeks } from "./parts";
+import { AreaBar, AreaTape, AreaTitle, groupNames, SIDE_WIDTH, useLanding, useSave, Weeks } from "./parts";
 
 const LINE_HEIGHT = 7 * space.x8 + space.x2;
 const PHONE_LINE_HEIGHT = LINE_HEIGHT - layout.minTouchTarget;
@@ -15,6 +15,7 @@ export function AreaPage(page: AreaPageProps) {
   const styles = useThemedStyles(makeStyles);
   const { area, compact, draw, checkIns, projects, others, onAddNumber, onAddCheckIn, onBack, onEdit, onSay } = page;
   const { name, folder, part, good, number, line, standing: { state, quiet, since } } = area;
+  const landing = useLanding(folder);
   const [width, setWidth] = useState(0);
   const stacked = compact || (width > 0 && width < layout.noteColumn);
   const hasSide = !!(others.length || onAddNumber || checkIns.length || onAddCheckIn || projects?.length);
@@ -25,7 +26,7 @@ export function AreaPage(page: AreaPageProps) {
     </Text>
   );
   return (
-    <View style={styles.page} testID="area-page" onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
+    <View {...landing} style={styles.page} testID="area-page" onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
       <AreaBar compact={compact}>
         {compact ? (
           <View style={styles.grow}><BackButton to="Areas" onPress={onBack} touch testID="area-back" /></View>
@@ -72,7 +73,7 @@ export function AreaPage(page: AreaPageProps) {
             <Answers {...page} />
             {stacked && hasSide ? <Related {...page} /> : null}
           </ScrollView>
-          <Say key={folder} onSay={onSay} compact={compact} />
+          <Say key={folder} folder={folder} drafts={page.drafts} onSay={onSay} compact={compact} />
         </View>
         {!hasSide ? <View testID="area-page-side" /> : !stacked ? (
           <ScrollView key={folder} style={styles.side} contentContainerStyle={styles.sideContent}>
@@ -146,7 +147,7 @@ function Related({ area, draw, compact, others, checkIns, projects, onAddNumber,
     <View testID="area-page-side" style={styles.groups}>
       {others.length || onAddNumber ? (
         <View>
-          {heading(area.number || others.length ? "Also watching" : "Numbers")}
+          {heading(others.length ? "Also watching" : "Numbers")}
           {others.map(({ name, words, state }) => (
             <View key={name} style={styles.row} accessible accessibilityLabel={`${name}, ${groupNames[state].toLowerCase()}. ${words}`}>
               <draw.Ring seed={name} state={state} part={state === "fine" ? 1 : state === "quiet" ? 0 : 0.5} size={space.x5} />
@@ -183,16 +184,33 @@ function Related({ area, draw, compact, others, checkIns, projects, onAddNumber,
   );
 }
 
-function Say({ compact, onSay }: { compact: boolean; onSay: AreaPageProps["onSay"] }) {
+function Say({ compact, onSay, folder, drafts }: { compact: boolean; folder: string } & Pick<AreaPageProps, "onSay" | "drafts">) {
   const styles = useThemedStyles(makeStyles);
-  const [standing, setStanding] = useState<"Good" | "Slipping" | null>(null);
-  const [words, setWords] = useState("");
+  const [standing, setStanding] = useState(drafts.get(folder)?.standing ?? null);
+  const [words, setWords] = useState(drafts.get(folder)?.words ?? "");
   // The first keystroke or choice fixes which question the writer is answering.
-  const [reply, setReply] = useState<AreaPageProps["onSay"]>(null);
-  const { saving, save, problem } = useSave();
+  const [reply, setReply] = useState<AreaPageProps["onSay"]>(() => drafts.has(folder) ? onSay : null);
+  const { saving, save, problem, setProblem } = useSave();
+  const input = useRef<TextInput>(null);
+  useEffect(() => {
+    if (standing || words) drafts.set(folder, { standing, words });
+    else drafts.delete(folder);
+  }, [drafts, folder, standing, words]);
+  // The field can't be typed in while its words are on their way, which drops the keyboard. Give it back.
+  const sent = useRef(false);
+  useEffect(() => {
+    if (saving || !sent.current) return;
+    sent.current = false;
+    input.current?.focus();
+  }, [saving]);
   if (!onSay && !reply) return null;
   async function send() {
-    if (!standing || saving || !reply || !onSay) return;
+    if (saving || !onSay) return;
+    if (!standing || !reply) {
+      setProblem("Pick Good or Slipping first.");
+      return;
+    }
+    sent.current = true;
     if (await save(() => reply(standing, words.trim()))) {
       setReply(null);
       setStanding(null);
@@ -206,7 +224,7 @@ function Say({ compact, onSay }: { compact: boolean; onSay: AreaPageProps["onSay
         {(["Good", "Slipping"] as const).map((choice) => (
           <SwipeChoice key={choice} testID={`area-say-${choice}`} radio label={choice} on={standing === choice}
             style={compact && styles.target} disabled={saving || !onSay}
-            onPress={() => { setReply(() => reply ?? onSay); setStanding(choice); }} />
+            onPress={() => { setReply(() => reply ?? onSay); setStanding(choice); setProblem(null); }} />
         ))}
       </View>
       <View style={styles.entry}>
@@ -214,7 +232,7 @@ function Say({ compact, onSay }: { compact: boolean; onSay: AreaPageProps["onSay
           onChangeText={(next) => {
             setReply(() => next || standing ? reply ?? onSay : null);
             setWords(next);
-          }} editable={!saving && !!onSay} size="lg" onSubmitEditing={send} testID="area-say-words"
+          }} editable={!saving && !!onSay} size="lg" ref={input} blurOnSubmit={false} onSubmitEditing={send} testID="area-say-words"
           style={styles.input} />
         {/* TextField's trailing decoration ignores presses. Keep the button beside the field. */}
         <Button label="Send" kind="icon" icon={(props) => <Icon name="arrowUp" {...props} />}

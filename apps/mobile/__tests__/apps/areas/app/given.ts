@@ -42,8 +42,10 @@ export const area = (name: string, state: AppArea["standing"]["state"], more: Pa
     number: null,
     line: null,
     weeks: [],
+    weeksFrom: "7 weeks ago",
+    weeksTo: "This week",
     ...rest,
-    standing: { state, since: "", said: null, quiet: state === "quiet" ? "No check-in" : "", ...standing },
+    standing: { state, since: "", sinceAt: null, said: null, heard: null, quiet: state === "quiet" ? "No check-in" : "", ...standing },
   };
 };
 
@@ -56,7 +58,7 @@ export const SIGNUPS = area("Signups", "slipping", {
 export const FINANCE = area("Finance", "slipping", { number: { value: "$919", aim: "under $600" }, line: { values: [520, 919], goal: 600, days: ["", ""] } });
 export const ENERGY = area("Team energy", "slipping", { weeks: [null, "Good", "Good", "Slipping"], standing: { since: "Dec 21", said: answer("lin", 21, "Slipping", "Two people are away.") } });
 export const SEARCH = area("Search", "fine", { number: { value: "84%", aim: "aim 80%" }, line: { values: [70, 84], goal: 80, days: ["", ""] } });
-export const HIRING = area("Hiring", "fine", { weeks: ["Good"], standing: { said: answer("kim", 21, "Good", "On track.") } });
+export const HIRING = area("Hiring", "fine", { weeks: ["Good"], standing: { heard: answer("kim", 21, "Good"), said: null } });
 export const BRAND = area("Brand", "quiet");
 
 /** Words drawn outside a Text stop the iPhone app. The web only complains, so what it says is kept and fails the test. */

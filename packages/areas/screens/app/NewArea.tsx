@@ -1,9 +1,9 @@
 /** Start the list on a first visit, or add another area from the home page. */
-import { useState } from "react";
-import { ScrollView, StyleSheet, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { ScrollView, StyleSheet, View, type TextInput } from "react-native";
 import { BackButton, Button, layout, pointerType, space, Text, TextField, touchType, useThemedStyles, type Colors } from "@context/sdk/screens";
 import type { NewAreaProps } from "./contract";
-import { AreaBar, AreaTitle, useSave } from "./parts";
+import { AreaBar, AreaTitle, useLanding, useSave } from "./parts";
 
 export function NewArea({ areas, compact, draw, first, onMake, onClose }: NewAreaProps) {
   const styles = useThemedStyles(makeStyles);
@@ -11,6 +11,15 @@ export function NewArea({ areas, compact, draw, first, onMake, onClose }: NewAre
   const [good, setGood] = useState("");
   const [added, setAdded] = useState(false);
   const { save, saving, problem } = useSave();
+  const landing = useLanding("new area");
+  const nameField = useRef<TextInput>(null);
+  const goodField = useRef<TextInput>(null);
+  const again = useRef(false);
+  useEffect(() => {
+    if (saving || !again.current) return;
+    again.current = false;
+    nameField.current?.focus();
+  }, [saving]);
   const hasArea = added || areas.length > 0;
   const canFinish = !!name.trim() || (hasArea && !good.trim());
   const size = compact ? "lg" : "md";
@@ -21,6 +30,7 @@ export function NewArea({ areas, compact, draw, first, onMake, onClose }: NewAre
       if (!another && canFinish) onClose();
       return;
     }
+    again.current = true;
     if (!(await save(() => onMake(name.trim(), good.trim())))) return;
     if (!another) {
       onClose();
@@ -32,7 +42,7 @@ export function NewArea({ areas, compact, draw, first, onMake, onClose }: NewAre
   }
 
   return (
-    <View style={styles.page} testID="new-area">
+    <View {...landing} style={styles.page} testID="new-area">
       <AreaBar compact={compact}>
         <BackButton to={first ? "Notes" : "Areas"} onPress={onClose} touch={compact} disabled={saving} testID="new-area-back" />
       </AreaBar>
@@ -60,10 +70,12 @@ export function NewArea({ areas, compact, draw, first, onMake, onClose }: NewAre
             </View>
           ) : null}
           <View style={styles.fields}>
-            <TextField testID="new-area-name" label={hasArea ? "Another area" : "Area name"} size="lg"
-              value={name} onChangeText={setName} editable={!saving} />
+            <TextField testID="new-area-name" label={added || (first && hasArea) ? "Another area" : "Area name"} size="lg"
+              value={name} onChangeText={setName} ref={nameField} blurOnSubmit={false}
+              onSubmitEditing={() => goodField.current?.focus()} editable={!saving} />
             <TextField testID="new-area-good" label="What does good look like?" optional placeholder="Good means…" size="lg"
-              value={good} onChangeText={setGood} editable={!saving} />
+              value={good} onChangeText={setGood} ref={goodField} blurOnSubmit={false}
+              onSubmitEditing={() => void make(false)} editable={!saving} />
             {problem ? <Text role="alert" variant="error">{problem}</Text> : null}
             <View style={styles.actions}>
               <Button testID="new-area-done" label="Done" kind="primary" size={size}

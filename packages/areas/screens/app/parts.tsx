@@ -1,5 +1,5 @@
 /** The pieces shared by the Areas pages. The host supplies each drawing, including the marks on the tape. */
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { areasType, layout, PageTitle, pointerType, space, Text, useColors } from "@context/sdk/screens";
 import type { AppArea, Drawings, State } from "./contract";
@@ -60,13 +60,33 @@ export function Weeks({ area, draw, thin = false, compact = false }: {
       </View>
       {!thin && !compact ? (
         <View style={styles.spread}>
-          {weeks.length > 1 ? <Text variant="meta" style={{ color: colors.muted }}>{weeks.length} weeks ago</Text> : null}
-          <Text variant="meta" style={{ color: colors.muted }}>This week</Text>
+          {weeks.length > 1 ? <Text variant="meta" style={{ color: colors.muted }}>{area.weeksFrom}</Text> : null}
+          <Text variant="meta" style={{ color: colors.muted }}>{area.weeksTo}</Text>
         </View>
       ) : null}
     </View>
   );
 }
+
+/**
+ * A page that took the place of the control somebody pressed takes the keyboard too, once for each `step`.
+ * Focus that is somewhere real already, such as the file list, stays where it is.
+ */
+export function useLanding(step: unknown) {
+  const ref = useRef<View>(null);
+  useEffect(() => {
+    const page = (globalThis as { document?: { activeElement: unknown; body: unknown } }).document;
+    if (!page || (page.activeElement && page.activeElement !== page.body)) return;
+    const box = ref.current as unknown as { focus?: (how: object) => void; style?: { outline: string } } | null;
+    // It is the page, not a control, so it gets no ring.
+    if (box?.style) box.style.outline = "none";
+    box?.focus?.({ preventScroll: true });
+  }, [step]);
+  return { ref, tabIndex: -1 as const };
+}
+
+/** A day inside a sentence: "said today", "said Monday". */
+export const inWords = (day: string) => day === "Today" || day === "Yesterday" ? day.toLowerCase() : day;
 
 /** A second press can arrive before the button draws disabled. Guard the call itself too. */
 export function useSave() {

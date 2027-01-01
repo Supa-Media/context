@@ -3,11 +3,11 @@ import { useRef, useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import {
   BackButton, Button, Dialog, DialogActions, fonts, Icon, layout, MoreMenu, PageTitle, PickedName, pointerType,
-  Popover, PressRow, radii, space, SwipeChoice, Text, TextField, touchType, useThemedStyles, type Anchor, type Colors,
+  PickMenu, Popover, PressRow, space, SwipeChoice, TableHead, TableRow, Text, TextField, touchType, useThemedStyles, type Anchor, type Colors,
 } from "@context/sdk/screens";
 import type { Question } from "../../rules/checkIns.js";
 import type { CheckInNoteProps } from "./contract";
-import { AreaBar, useSave } from "./parts";
+import { AreaBar, useLanding, useSave } from "./parts";
 
 type When = CheckInNoteProps["when"];
 type Add = NonNullable<CheckInNoteProps["onQuestion"]>;
@@ -21,12 +21,13 @@ export function CheckInNote(page: CheckInNoteProps) {
   const [width, setWidth] = useState(0);
   const stacked = compact || (width > 0 && width < layout.noteColumn - layout.notePadX);
   const { save, saving, problem, setProblem } = useSave();
+  const landing = useLanding(saving);
   const detail = [styles.muted, compact && styles.touchDetail];
   return (
-    <View testID="check-in-note" style={styles.page}>
+    <View {...landing} testID="check-in-note" style={styles.page}>
       <AreaBar compact={compact}>
         <View style={styles.grow}>
-          <BackButton testID="check-in-note-back" to="Data" touch={compact} onPress={page.onBack} disabled={saving} />
+          <BackButton testID="check-in-note-back" to={page.backTo} touch={compact} onPress={page.onBack} disabled={saving} />
         </View>
         <MoreMenu label="Check-in actions" touch={compact} testID="check-in-more"
           items={[
@@ -47,11 +48,15 @@ export function CheckInNote(page: CheckInNoteProps) {
               <Schedule when={when} words={whenWords} compact={compact} saving={saving}
                 change={(next) => void save(() => onWhen(next))} />
             ) : <Text style={detail}>{whenWords}</Text>}
+            <Text aria-hidden style={styles.muted}>·</Text>
             {[["asks", `Asks ${asks}`], ["about", `About ${about}`]].map(([key, words]) => (
-              <PressRow key={key} testID={`check-in-${key}`} accessibilityLabel={`${words}. ${onWhen ? "Change" : "Open as text"}`}
+              <View key={key} style={styles.dotted}>
+              <PressRow testID={`check-in-${key}`} accessibilityLabel={`${words}. ${onWhen ? "Change" : "Open as text"}`}
                 style={[styles.detail, compact && styles.touch]} hoverStyle={styles.hover} disabled={saving} onPress={onText}>
                 <Text style={detail}>{words}</Text>
               </PressRow>
+              {key === "asks" ? <Text aria-hidden style={styles.muted}>·</Text> : null}
+              </View>
             ))}
             {paused ? <Text style={detail}>Paused</Text> : null}
           </View>
@@ -61,7 +66,7 @@ export function CheckInNote(page: CheckInNoteProps) {
           {questions.map((q) => (
             <View testID={`check-in-question-${q.name}`} key={q.name} style={[styles.row, !stacked && styles.across]}>
               <Text style={[styles.reading, !stacked && styles.grow, compact && styles.phoneReading]}>
-                {q.name === "standing" && q.ask === "standing" ? "How’s it going?" : q.ask}
+                {wordingOf(q)}
               </Text>
               <Text style={[styles.muted, !stacked && styles.kind]}>{answerKind(q)}</Text>
             </View>
@@ -82,6 +87,10 @@ export function CheckInNote(page: CheckInNoteProps) {
   );
 }
 
+function wordingOf(q: Question) {
+  return q.name === "standing" && q.ask === "standing" ? "How’s it going?" : q.ask;
+}
+
 function answerKind(q: Question) {
   if (q.type === "select") return q.options?.join(" or ") || "A choice";
   if (q.type === "date") return "A date";
@@ -89,43 +98,65 @@ function answerKind(q: Question) {
   return q.required ? "Words" : "Words, optional";
 }
 
+type Reply = CheckInNoteProps["answers"][number];
+
+/** What one answer said to one question. The first words question is the one the answer keeps apart. */
+function replyTo(question: Question, questions: readonly Question[], { words, rest }: Reply) {
+  const other = rest.find(({ ask }) => ask === question.ask);
+  if (other) return other.value;
+  const first = questions.find(({ name, type }) => name !== "standing" && (type === "text" || type === "line"));
+  return first === question ? words : "";
+}
+
 function Answers({ page, stacked }: { page: CheckInNoteProps; stacked: boolean }) {
-  const { draw, label, dayOf, answers } = page;
+  const { draw, label, dayOf, answers, questions } = page;
   const styles = useThemedStyles(makeStyles);
   if (!answers.length) return <Text style={styles.muted}>Nobody has answered yet.</Text>;
-  return (
-    <>
-      {!stacked ? (
-        <View style={[styles.across, styles.labels]}>
-          <Text variant="meta" style={styles.who}>Who</Text>
-          <Text variant="meta" style={styles.grow}>Answer</Text>
-          <Text variant="meta" style={styles.date}>When</Text>
+  const mark = (id: string, standing: Reply["standing"]) => standing ? (
+    <draw.Ring seed={id} state={standing === "Good" ? "fine" : "slipping"} size={space.x4} part={standing === "Good" ? 1 : 0.5} />
+  ) : null;
+  const who = (by: string) => (
+    <View style={styles.person}>
+      <draw.Face who={by} size={stacked ? space.x7 : space.x5} />
+      <Text style={[styles.body, styles.shrink, stacked && styles.phoneName]}>{label(by)}</Text>
+    </View>
+  );
+  if (stacked) return answers.map(({ id, by, standing, words, rest, at }) => {
+    const said = [standing, words, ...rest.map(({ ask, value }) => `${ask} ${value}`)].filter(Boolean).join(" · ");
+    return (
+      <View key={id} testID={`check-in-answer-${id}`} style={[styles.row, styles.phoneAnswer]}>
+        {who(by)}
+        <View style={styles.person}>
+          {mark(id, standing)}
+          <Text style={[styles.touchDetail, styles.shrink]}>
+            {said}<Text style={styles.muted}>{said ? " ·\u00a0" : ""}{dayOf(at)}</Text>
+          </Text>
         </View>
-      ) : null}
-      {answers.map(({ id, by, standing, words, rest, at }) => {
-        const said = [standing, words, ...rest.map(({ ask, value }) => `${ask} ${value}`)].filter(Boolean).join(" · ");
-        return (
-          <View key={id} testID={`check-in-answer-${id}`} style={[styles.across, styles.row, stacked && styles.phoneAnswer]}>
-            <View style={[styles.person, !stacked && styles.who]}>
-              <draw.Face who={by} size={stacked ? space.x7 : space.x5} />
-              <Text style={[styles.body, styles.shrink, stacked && styles.phoneName]}>{label(by)}</Text>
-            </View>
-            <View style={[styles.person, !stacked && styles.grow]}>
-              {standing ? (
-                <draw.Ring seed={id} state={standing === "Good" ? "fine" : "slipping"}
-                  size={space.x4} part={standing === "Good" ? 1 : 0.5} />
-              ) : null}
-              {stacked ? (
-                <Text style={[styles.touchDetail, styles.shrink]}>
-                  {said}<Text style={styles.muted}>{said ? " ·\u00a0" : ""}{dayOf(at)}</Text>
-                </Text>
-              ) : said ? <Text style={[styles.body, styles.shrink]}>{said}</Text> : null}
-            </View>
-            {!stacked ? <Text style={[styles.muted, styles.date]}>{dayOf(at)}</Text> : null}
-          </View>
-        );
-      })}
-    </>
+      </View>
+    );
+  });
+  const columns = [
+    { label: "When", width: 3 * space.x8 },
+    { label: "Who", width: 4 * space.x6 },
+    ...questions.map((question) => ({ label: wordingOf(question), hint: wordingOf(question), flex: question.type === "text" || question.type === "line" ? 2 : 1 })),
+  ];
+  return (
+    <View role="table" accessibilityLabel="Answers">
+      <TableHead columns={columns} inset={0} />
+      {answers.map((answer, index) => (
+        <TableRow key={answer.id} columns={columns} inset={0} last={index === answers.length - 1} testID={`check-in-answer-${answer.id}`}
+          cells={[
+            dayOf(answer.at),
+            who(answer.by),
+            ...questions.map((question) => question.name === "standing" ? (
+              <View key={question.name} style={styles.person}>
+                {mark(answer.id, answer.standing)}
+                <Text style={styles.body}>{answer.standing ?? ""}</Text>
+              </View>
+            ) : <Text key={question.name} style={[styles.body, styles.cell]}>{replyTo(question, questions, answer)}</Text>),
+          ]} />
+      ))}
+    </View>
   );
 }
 
@@ -221,22 +252,15 @@ function Schedule({ when, words, compact, saving, change }: ScheduleProps) {
             {(["day", "week", "2 weeks", "month"] as const).map((value) =>
               choice(`every-${value}`, value === "2 weeks" ? "Every two weeks" : `Every ${value}`, value === every, withFrequency(when, value)))}
           </View>
-          {/* Each list opens at its saved value, then wraps through the remaining choices. */}
           <View style={styles.pickers}>
             {weekly(every) ? (
-              <ScrollView nestedScrollEnabled style={styles.picker} accessibilityLabel="Day of the week">
-                {weekdays.map((_, i) => {
-                  const day = ((on ?? 1) + i) % weekdays.length;
-                  return choice(`on-${weekdays[day]}`, weekdays[day], day === on, { ...when, on: day });
-                })}
-              </ScrollView>
+              <PickMenu label={weekdays[on ?? 1]!} accessibilityLabel="Day of the week" testID="check-in-on" disabled={saving}
+                options={weekdays.map((label, day) => ({ key: String(day), label }))} selected={String(on ?? 1)}
+                onPick={(day) => change({ ...when, on: Number(day) })} />
             ) : null}
-            <ScrollView nestedScrollEnabled style={styles.picker} accessibilityLabel="Time">
-              {Array.from({ length: 24 }, (_, i) => {
-                const hour = (at.hour + i) % 24;
-                return choice(`at-${hour}`, clock(hour, at.minute), hour === at.hour, { ...when, at: { ...at, hour } });
-              })}
-            </ScrollView>
+            <PickMenu label={clock(at.hour, at.minute)} accessibilityLabel="Time" testID="check-in-at" disabled={saving}
+              options={Array.from({ length: 24 }, (_, hour) => ({ key: String(hour), label: clock(hour, at.minute) }))}
+              selected={String(at.hour)} onPick={(hour) => change({ ...when, at: { ...at, hour: Number(hour) } })} />
           </View>
         </Popover>
       ) : null}
@@ -251,7 +275,7 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   desktop: { padding: layout.notePadX, paddingTop: space.x6 },
   phone: { padding: space.x5, paddingTop: space.x3, paddingBottom: space.x8 },
   column: { width: "100%", maxWidth: layout.noteColumn, alignSelf: "center" },
-  details: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: space.x4, marginTop: space.x2 },
+  details: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: space.x2, marginTop: space.x2 },
   detail: { maxWidth: "100%", minHeight: space.x6, justifyContent: "center" },
   touch: { minHeight: layout.minTouchTarget },
   hover: { backgroundColor: colors.rowSelected },
@@ -268,10 +292,9 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   touchDetail: { fontSize: pointerType.lede, lineHeight: space.x6 },
   add: { flexDirection: "row", gap: space.x2, alignItems: "center", minHeight: layout.minTouchTarget, alignSelf: "flex-start" },
   answers: { marginTop: space.x6 },
-  labels: { minHeight: space.x8, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.lineStrong },
   person: { flexDirection: "row", alignItems: "center", gap: space.x2, maxWidth: "100%" },
-  who: { width: 5 * space.x6 },
-  date: { width: 3 * space.x8, textAlign: "right" },
+  cell: { paddingVertical: space.x2 },
+  dotted: { flexDirection: "row", alignItems: "center", gap: space.x2, maxWidth: "100%" },
   phoneAnswer: { flexDirection: "column", alignItems: "flex-start", gap: space.x2, minHeight: layout.minTouchTarget + space.x4 },
   phoneName: { fontSize: touchType.ui, fontWeight: "600" },
   types: { flexDirection: "row", flexWrap: "wrap", gap: space.x3, marginVertical: space.x3 },
@@ -280,6 +303,4 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   selected: { color: colors.pickInk, fontWeight: "600" },
   pickers: { flexDirection: "row", gap: space.x2, padding: space.x2, marginTop: space.x1,
     borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
-  picker: { flexBasis: 0, flexGrow: 1, minWidth: 0, maxHeight: 3 * layout.minTouchTarget,
-    borderColor: colors.lineStrong, borderRadius: radii.control, borderWidth: StyleSheet.hairlineWidth },
 });

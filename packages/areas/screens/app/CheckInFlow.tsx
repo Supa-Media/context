@@ -7,7 +7,7 @@ import {
 } from "@context/sdk/screens";
 import type { Question } from "../../rules/checkIns.js";
 import type { CheckInFlowProps, CheckInItem, Drawings, State } from "./contract";
-import { AreaBar, AreaTitle, useSave } from "./parts";
+import { AreaBar, AreaTitle, useLanding, useSave } from "./parts";
 
 export function CheckInFlow(page: CheckInFlowProps) {
   const { items, draw, compact, next, onClose } = page;
@@ -16,6 +16,7 @@ export function CheckInFlow(page: CheckInFlowProps) {
   const item = items[steps.length];
   const answered = steps.some((state) => state !== "quiet");
   const { save, saving, problem, setProblem } = useSave();
+  const landing = useLanding(`${steps.length} ${saving}`);
 
   function advance(state: State) {
     setProblem(null);
@@ -29,7 +30,7 @@ export function CheckInFlow(page: CheckInFlowProps) {
   }
 
   return (
-    <View style={styles.page} testID="check-in">
+    <View {...landing} style={styles.page} testID="check-in">
       <AreaBar compact={compact}>
         <View style={styles.barEnd}>
           <BackButton to="Areas" touch={compact} onPress={onClose} disabled={saving} testID="check-in-back" />
@@ -88,6 +89,10 @@ function Questions({ page, item, saving, problem, setProblem, submit, skip }: Qu
     const entries: [string, string][] = [];
     for (const question of ordered) {
       const value = draft.get(question.name)?.trim();
+      if (value && question.type === "number" && !Number.isFinite(Number(value))) {
+        setProblem(`“${wording(question)}” needs a number.`);
+        return;
+      }
       if (value) entries.push([question.name, value]);
       else if (question.required) {
         setProblem(`Answer “${wording(question)}” or skip this one.`);
@@ -154,7 +159,7 @@ function Field({ question, draw, compact, saving, value, change }: FieldProps) {
     const id = ["next", "skip", "count", "back", "last"].includes(name) ? `field-${name}` : name;
     return (
       <TextField label={ask} testID={`check-in-${id}`} value={value} onChangeText={change} editable={!saving}
-        keyboardType={type === "number" ? "decimal-pad" : "default"} multiline={text}
+        keyboardType={type === "number" ? "decimal-pad" : "default"} multiline={text} blurOnSubmit={false}
         style={text ? styles.paragraph : type === "number" ? styles.number : undefined}
         numberOfLines={text ? 3 : 1} maxLength={text || type === "line" ? question.max : undefined} />
     );

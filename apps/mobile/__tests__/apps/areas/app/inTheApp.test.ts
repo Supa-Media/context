@@ -116,7 +116,7 @@ function world({ edits = true } = {}) {
 
 const entry = (path: string, kind: "file" | "folder" = "file"): FileEntry => ({ kind, path, name: path.slice(path.lastIndexOf("/") + 1), visibility: "team", inherited: "team", exception: false, readOnly: false });
 const LISTINGS: Record<string, FolderListing> = Object.fromEntries(
-  ([["data", [entry("data/team", "folder"), entry("data/metrics", "folder")]], ["data/team", [entry("data/team/about.md")]], ["data/metrics", []]] as const).map(([path, entries]) => [path, { path, folderDefault: "team", truncated: false, manifestUsable: true, entries } as unknown as FolderListing]),
+  ([["areas", [entry("areas/search", "folder"), entry("areas/team", "folder"), entry("areas/bare", "folder")]], ["data", [entry("data/team", "folder"), entry("data/metrics", "folder")]], ["data/team", [entry("data/team/about.md")]], ["data/metrics", []]] as const).map(([path, entries]) => [path, { path, folderDefault: "team", truncated: false, manifestUsable: true, entries } as unknown as FolderListing]),
 );
 const listings = { listingOf: (path: string) => LISTINGS[path], loadListing: () => undefined };
 
@@ -233,6 +233,43 @@ describe("answering", () => {
   });
 });
 
+describe("who can answer", () => {
+  test("a form for editors asks nothing of a reader", async () => {
+    for (const [role, asked] of [["member", 1], ["editor", 0]] as const) {
+      const w = world({ edits: false });
+      w.files.set("data/team/about.md", w.files.get("data/team/about.md")!.replace("submit: member", `submit: ${role}`));
+      await open("areas", w);
+      expect([role, all("areas-home-check-in").length]).toEqual([role, asked]);
+      await open("areas/team", w);
+      expect([role, all("area-say").length]).toEqual([role, asked]);
+    }
+  });
+
+  test("answers that are there and can't be read are never called none", async () => {
+    const team = LISTINGS["data/team"]!.entries as FileEntry[];
+    team.push(entry("data/team/answers.csv"));
+    try {
+      await open("areas");
+      expect(all("areas-home-check-in")).toHaveLength(0);
+    } finally {
+      team.pop();
+    }
+  });
+
+  test("words half written are still there after looking at another area", async () => {
+    const w = await open("areas/team");
+    await type("area-say-words", "All calm.");
+    await act(async () => void one("area-say-words").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+    expect(words("area-say")).toContain("Pick Good or Slipping first.");
+    expect(w.sent).toEqual([]);
+    await open("areas/search", w);
+    await open("areas/team", w);
+    await tap("area-say-Good");
+    await tap("area-say-send");
+    expect(w.sent.at(-1)!.submission.values).toEqual([{ field: "standing", value: "Good" }, { field: "happening", value: "All calm." }]);
+  });
+});
+
 describe("changing", () => {
   test("a new area is a note", async () => {
     const w = await open("areas");
@@ -252,12 +289,45 @@ describe("changing", () => {
     expect(w.went).toEqual(["data/search-check-in/about.md"]);
   });
 
+  test("a check-in about a closed area isn't made where more people can read it", async () => {
+    const found = LISTINGS.areas!.entries.find(({ path }) => path === "areas/search") as { visibility: string };
+    found.visibility = "private";
+    try {
+      const w = await open("areas/search");
+      await tap("area-add-check-in");
+      expect(w.made).toEqual([]);
+      expect(w.said.join()).toContain("can’t be kept there");
+    } finally {
+      found.visibility = "team";
+    }
+  });
+
+  test("a question the answers kept so far can't take is refused, and the note stays as it was", async () => {
+    const w = world();
+    await w.submit({ formId: "team", values: [{ field: "standing", value: "Good" }] });
+    const read = w.host.source.readBody!;
+    w.host.source.readBody = async (path, how) => {
+      const got = await read(path, how);
+      return got && path.endsWith("answers.csv") ? { ...got, text: got.text.trim().split("\n").map((line, i) => `${line},${i ? "" : "Mood"}`).join("\n") } : got;
+    };
+    await open("areas/team", w);
+    await tap("area-check-in-data/team");
+    const before = w.files.get("data/team/about.md");
+    await tap("check-in-add-question");
+    await type("check-in-ask-words", "Mood?");
+    await tap("check-in-ask-save");
+    expect(words("check-in-ask")).toContain("can’t take another question");
+    expect(w.files.get("data/team/about.md")).toBe(before);
+    expect(words("check-in-note")).toContain("Team check-in");
+  });
+
   test("its day, its pause and its questions change the note", async () => {
     const w = await open("areas/team");
     await tap("area-check-in-data/team");
     expect(words("check-in-note")).toContain("Team check-in");
     await tap("check-in-when");
-    await tap("check-in-on-Friday");
+    await tap("check-in-on");
+    await tap("check-in-on-option-5");
     expect(w.properties("data/team/about.md")).toMatchObject({ every: "week", on: "Friday", at: "9:00 AM", asks: ["@ada"] });
     expect(words("check-in-details")).toContain("Every Friday at 9:00 AM");
     await tap("check-in-add-question");

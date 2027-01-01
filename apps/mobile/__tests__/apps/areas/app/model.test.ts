@@ -165,6 +165,8 @@ describe("what it writes", () => {
   test("one more number stays behind the main one, and a second time changes its goal", () => {
     const at = seat("areas/sign-ups");
     expect(addedEdit(at, "Visits", "over 100").metrics.map((each) => each.name)).toEqual(["Sign-up rate", "Form time", "Visits"]);
+    // Picking one the area has, with no goal written, is never how its goal goes away.
+    expect(addedEdit(at, "Form time", null).metrics).toEqual(at.metrics);
     expect(addedEdit(at, "form TIME", "under 30 s").metrics.map((each) => each.target)).toEqual([at.metrics[0]!.target, "under 30 s"]);
   });
 });

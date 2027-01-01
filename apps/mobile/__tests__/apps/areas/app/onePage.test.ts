@@ -25,6 +25,7 @@ const page = (more: Partial<AreaPageProps> = {}) =>
     onCheckInNote: go("note"),
     onProject: go("project"),
     onBack: go("back"),
+    drafts: new Map(),
     ...more,
   });
 afterEach(() => (close(), void went.splice(0)));

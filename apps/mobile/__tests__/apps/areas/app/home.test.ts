@@ -12,7 +12,7 @@ const AREAS = [SEARCH, SIGNUPS, BRAND, HIRING, FINANCE, ENERGY];
 const went: string[] = [];
 const go = (word: string) => (at?: string) => void went.push(typeof at === "string" ? `${word} ${at}` : word);
 const home = (more: Partial<AreasHomeProps> = {}) =>
-  show(AreasHome, { ...shared(), areas: AREAS, last: dec(21), waiting: 2, onCheckIn: go("check in"), onArea: go("area"), onAdd: go("add"), ...more });
+  show(AreasHome, { ...shared(), areas: AREAS, last: dec(21), waiting: 2, onCheckIn: go("check in"), onArea: go("area"), onAdd: go("add"), canSay: () => true, ...more });
 afterEach(() => (close(), void went.splice(0)));
 const order = (id: string) => [...one(id).querySelectorAll("[data-testid^=areas-card-], [data-testid^=areas-row-]")].map((each) => each.getAttribute("data-testid"));
 
