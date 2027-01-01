@@ -23,7 +23,6 @@ import type { WebsiteEnableResult, WebsiteStateView } from "@context/shared";
 import { createWorkspaceHandler } from "./lib/workspaces/create";
 import { applyStructureHandler } from "./lib/workspaces/structure";
 import { listMyWorkspacesHandler } from "./lib/workspaces/list";
-import { getWorkspaceHandler } from "./lib/workspaces/read";
 import {
   leaveWorkspaceHandler,
   listMembersHandler,
@@ -39,10 +38,7 @@ import {
   setWorkspaceIconHandler,
   workspaceIconLeafHandler,
 } from "./lib/workspaces/icon";
-import {
-  workspaceIconValidator,
-  workspaceSummary,
-} from "./lib/workspaces/validators";
+import { workspaceSummary } from "./lib/workspaces/validators";
 import {
   disableWebsiteHandler,
   enableWebsiteHandler,
@@ -235,30 +231,6 @@ export const listMyWorkspaces = query({
   args: { connectionChecks: v.optional(v.literal(true)), workspaceId: v.optional(v.id("workspaces")) },
   returns: v.array(workspaceSummary),
   handler: (ctx, args) => listMyWorkspacesHandler(ctx, args.connectionChecks, args.workspaceId),
-});
-
-/**
- * One workspace, if the caller is a member of it.
- *
- * A non-member gets `WORKSPACE_NOT_FOUND` — byte-identical to the error for an
- * id that never existed. See `lib/workspaceAuth.ts` for why that matters.
- */
-export const getWorkspace = query({
-  args: { workspaceId: v.id("workspaces") },
-  returns: v.object({
-    workspaceId: v.id("workspaces"),
-    slug: v.string(),
-    displayName: v.string(),
-    kind: v.string(),
-    hosting: v.optional(v.literal("local")),
-    structureTemplate: v.string(),
-    role: v.string(),
-    icon: v.optional(workspaceIconValidator),
-    createdAt: v.number(),
-    updatedAt: v.number(),
-    memberCount: v.number(),
-  }),
-  handler: (ctx, args) => getWorkspaceHandler(ctx, args),
 });
 
 /**

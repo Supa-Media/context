@@ -25,6 +25,7 @@
  *     minted by anybody but the owner.
  */
 
+import { ask, resolveShare } from "./standIn/uncalled.helpers";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { api } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
@@ -770,7 +771,7 @@ describe("resolveShare does not answer for an unlisted link", () => {
     expect(read.text).toContain("# Chapter transition");
 
     expect(
-      await asUser(f.t, f.lk).query(api.functions.shares.resolveShare, { token }),
+      await ask(asUser(f.t, f.lk), resolveShare, { token }),
     ).toBeNull();
   });
 
@@ -778,10 +779,7 @@ describe("resolveShare does not answer for an unlisted link", () => {
     const f = await fixture();
     const token = await unlisted(f);
 
-    const resolved = await asUser(f.t, f.member).query(
-      api.functions.shares.resolveShare,
-      { token },
-    );
+    const resolved = await ask(asUser(f.t, f.member), resolveShare, { token });
     expect(resolved?.workspaceId).toBe(f.workspaceId);
   });
 });

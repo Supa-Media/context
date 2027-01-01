@@ -233,6 +233,7 @@ export async function createGroupAs(
   return { groupId, name: built.normalized };
 }
 
+/** Kept, with `addGroupMember`, for installed apps from before Dec 30 2026, which make a group from the share dialog. */
 export const createGroup = mutation({
   args: { workspaceId: v.id("workspaces"), label: v.string() },
   returns: v.object({ groupId: v.id("workspaceGroups"), name: v.string() }),

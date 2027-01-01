@@ -1,3 +1,4 @@
+import { ask, resolveShare } from "../standIn/uncalled.helpers";
 import { describe, expect, test } from "vitest";
 import { api } from "../../_generated/api";
 import { SWEEP_COMPLETENESS_ROWS } from "../../functions/account";
@@ -45,7 +46,7 @@ describe("each half of the share sweep, isolated", () => {
     await createWorkspace(t, newcomer, "newcomer");
 
     expect(
-      await asUser(t, newcomer).query(api.functions.shares.resolveShare, { token }),
+      await ask(asUser(t, newcomer), resolveShare, { token }),
     ).not.toBeNull();
     expect(
       await asUser(t, newcomer).query(api.functions.shares.listSharedWithMe, {}),
@@ -76,7 +77,7 @@ describe("each half of the share sweep, isolated", () => {
     await createWorkspace(t, successor, "lk");
 
     expect(
-      await asUser(t, successor).query(api.functions.shares.resolveShare, { token }),
+      await ask(asUser(t, successor), resolveShare, { token }),
     ).toBeNull();
     expect(
       await asUser(t, successor).query(api.functions.shares.listSharedWithMe, {}),
@@ -89,7 +90,7 @@ describe("each half of the share sweep, isolated", () => {
     const { token } = await share(t, ownerId, workspaceId, "@lk");
 
     expect(
-      await asUser(t, lkId).query(api.functions.shares.resolveShare, { token }),
+      await ask(asUser(t, lkId), resolveShare, { token }),
     ).not.toBeNull();
     expect(
       await asUser(t, lkId).query(api.functions.shares.listSharedWithMe, {}),
@@ -121,7 +122,7 @@ describe("each half of the share sweep, isolated", () => {
     expect(token).not.toBe(listed[0].token);
 
     expect(
-      await asUser(t, successor).query(api.functions.shares.resolveShare, { token }),
+      await ask(asUser(t, successor), resolveShare, { token }),
     ).not.toBeNull();
     expect(
       await asUser(t, successor).query(api.functions.shares.listSharedWithMe, {}),
@@ -273,7 +274,7 @@ describe("each half of the share sweep, isolated", () => {
     });
 
     expect(
-      await asUser(t, lkId).query(api.functions.shares.resolveShare, { token }),
+      await ask(asUser(t, lkId), resolveShare, { token }),
     ).toBeNull();
     expect(await asUser(t, lkId).query(api.functions.shares.listSharedWithMe, {})).toEqual(
       [],
@@ -300,7 +301,7 @@ describe("each half of the share sweep, isolated", () => {
     });
 
     expect(
-      await asUser(t, lkId).query(api.functions.shares.resolveShare, { token }),
+      await ask(asUser(t, lkId), resolveShare, { token }),
     ).toBeNull();
     expect(await asUser(t, lkId).query(api.functions.shares.listSharedWithMe, {})).toEqual(
       [],
@@ -321,7 +322,7 @@ describe("each half of the share sweep, isolated", () => {
     });
 
     expect(
-      await asUser(t, lkId).query(api.functions.shares.resolveShare, { token }),
+      await ask(asUser(t, lkId), resolveShare, { token }),
     ).toBeNull();
     expect(await asUser(t, lkId).query(api.functions.shares.listSharedWithMe, {})).toEqual(
       [],
@@ -330,7 +331,7 @@ describe("each half of the share sweep, isolated", () => {
     // And the reason has to be the workspace, not a crash: the same call for a
     // token that never existed answers identically.
     expect(
-      await asUser(t, lkId).query(api.functions.shares.resolveShare, {
+      await ask(asUser(t, lkId), resolveShare, {
         token: "0".repeat(64),
       }),
     ).toBeNull();

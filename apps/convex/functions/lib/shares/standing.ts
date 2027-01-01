@@ -66,15 +66,11 @@ export async function hasWorkspaceMembership(
 /**
  * Whether this share still stands, for this caller, right now.
  *
- * **The one predicate, read by all three channels that answer a caller.**
- * `resolveShare` answers a link somebody was sent; `listSharedWithMe` is the
- * recipient's own inbox and is the channel that needs no link at all;
- * `authorizeShareRead` is what stands between a token and the note's bytes.
- * Three copies of this reasoning would be three places for it to drift, and it
- * already had: the inbox handed somebody a token the link would have refused,
- * and the read path — added later — kept a shorter copy than either.
+ * `listSharedWithMe` fills the recipient's inbox and `authorizeShareRead`
+ * checks a token before a reader can open a note. They share this rule so
+ * the inbox never hands out a token the read path would refuse.
  *
- * **`previewTitleForToken` is a fourth reader of these rows and deliberately
+ * **`previewTitleForToken` also reads these rows and deliberately
  * does not come through here**, which is worth writing down rather than
  * leaving for the next person to rediscover as a bug. It is unauthenticated,
  * so there is no caller for this function to check anything against; it
