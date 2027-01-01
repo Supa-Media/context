@@ -3,5 +3,10 @@
     "state": "done",
     "tries": 1,
     "at": "2027-01-01T16:51:53.214Z"
+  },
+  "app-2-standing": {
+    "state": "done",
+    "tries": 0,
+    "at": "2027-01-01T16:52:03.055Z"
   }
 }
