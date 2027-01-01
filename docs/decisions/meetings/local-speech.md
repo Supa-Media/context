@@ -6,7 +6,7 @@ With Xcode 26 and iOS or macOS 26, the host checks the current locale in the bac
 
 On Apple silicon Macs from macOS 14, the signed app includes an optional FluidAudio library. Local capture warms the selected Parakeet model after speech authorization. The menu bar offers multilingual v3, English v2 and Apple Speech. The model is downloaded separately and local audio never goes to the model host. The SDK revises each open channel from in-memory checkpoints. These drafts are temporary and cannot acknowledge a clip. A natural pause closes a clip after two seconds, with a ten-second cap when Parakeet is loaded and three seconds otherwise. Dictate keeps Apple partials and refines the final draft with Parakeet on stop.
 
-The phone cuts its PCM into pieces of five to ten seconds, each ending in a pause ([why](#a-phones-pieces-end-in-a-pause)). SpeechAnalyzer processes them when the model is ready. Older builds, unsupported devices and analyzer failures use SFSpeechRecognizer with requiresOnDeviceRecognition enabled when available. Stop flushes a shorter final slice. The text that appears is final for that slice. Latency includes recording the slice and running recognition. Test throughput with both Mac channels active.
+The phone cuts its PCM into pieces of five to ten seconds, each ending in a pause ([why](#a-phones-pieces-end-in-a-pause)). [Parakeet](#the-phone-runs-the-macs-model) hears them first when it is loaded, then SpeechAnalyzer when its model is ready. Older builds, unsupported devices and analyzer failures use SFSpeechRecognizer with requiresOnDeviceRecognition enabled when available. Stop flushes a shorter final slice. The text that appears is final for that slice. Latency includes recording the slice and running recognition. Test throughput with both Mac channels active.
 
 ## A phone's pieces end in a pause
 
@@ -36,16 +36,21 @@ loaded, so a missing model costs quality, never words.
 - **The app needs iOS 17**, because the engine does. A framework that asks for more than its app is refused by the App
   Store, so the minimum rises for the whole app. Installed copies on iOS 15 and 16 keep working and keep getting
   updates over the air, but no new versions from the store.
-- **The files, about 500 MB, come over Wi-Fi only**, never on a metered or Low Data connection, never for somebody who
-  has not let the phone turn speech into words, and only with 1.5 GB free. They are left out of iCloud backups. The
-  request goes to the model's host, as on the Mac; no sound does.
+- **An empty answer goes on to Apple.** The model is known to miss some speech, and an empty answer deletes the sound.
+- **The files, about 500 MB, come over Wi-Fi only.** Leaving Wi-Fi stops the download, and the next try goes on from
+  there. It starts with the first meeting recorded on the phone, never for dictation alone, and only with 1.5 GB free.
+  The files are left out of iCloud backups. The request goes to the model's host, as on the Mac; no sound does. The
+  engine's own loading calls are not used, because they fetch everything again over any network when a file won't load.
 - **Phones with 4 GB of memory or less keep Apple's recognizer** (iPhone 12 and 13, and older), because running out would
   end the recording. Nobody has measured one yet.
-- **It leaves memory** three minutes after the last piece and at once on a memory warning. Three app deaths while it
-  loads stop it until the next app version. `turnVoiceModel(false)` turns it off over the air.
+- **It leaves memory** three minutes after the last piece, and for five minutes after a memory warning or an answer that
+  took over eight seconds. Three loads in a row that fail or end the app, with no answers between, stop it until the
+  next app version.
+- **It can be turned off without a new app**: `turnVoiceModel(false)` stops it and deletes the files. No app code calls
+  it yet, so that takes an update over the air.
 
-`.github/workflows/phone-speech.yml`, started by hand, compiles the whole app for a phone and hears a sentence in a
-simulator. A simulator has no Neural Engine, so speed, memory, heat and a locked screen need a real phone.
+`.github/workflows/phone-speech.yml` compiles the whole app for a phone and hears a sentence in a
+simulator, by hand and after a merge that touches this. A simulator has no Neural Engine, so speed, memory, heat and a locked screen need a real phone.
 
 ## Connection and fallback
 

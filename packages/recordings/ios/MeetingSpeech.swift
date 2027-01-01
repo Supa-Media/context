@@ -9,7 +9,7 @@ enum MeetingSpeech {
   // older builds and unsupported devices on the original local recognizer.
   static func prepare() {
     #if os(iOS)
-    // Only for somebody who has already let this phone turn speech into words.
+    // Only for somebody who still lets this phone turn speech into words.
     if SFSpeechRecognizer.authorizationStatus() == .authorized { Parakeet.fetch() }
     #endif
     #if compiler(>=6.2)
@@ -43,8 +43,6 @@ enum MeetingSpeech {
     SFSpeechRecognizer.requestAuthorization { status in
       #if os(macOS)
       if status == .authorized { Voice.warm() }
-      #else
-      if status == .authorized { Parakeet.warm() }
       #endif
       done(status == .authorized)
     }

@@ -16,21 +16,26 @@ final class ParakeetTests: XCTestCase {
     XCTAssertTrue(Parakeet.supported)
     XCTAssertNil(Parakeet.decode(samples, count), "a missing model must leave the piece to Apple's recognizer")
     let end = Date().addingTimeInterval(600)
-    while Parakeet.state != .ready, Date() < end { Thread.sleep(forTimeInterval: 1) }
+    while [.missing, .downloading, .loading].contains(Parakeet.state), Date() < end { Thread.sleep(forTimeInterval: 1) }
     XCTAssertEqual(Parakeet.state, .ready)
 
-    var text: String?
-    for _ in 0..<5 where text == nil {
-      let began = Date()
-      text = Parakeet.decode(samples, count)
-      print("decoded in \(Date().timeIntervalSince(began)) s: \(text ?? "nothing")")
-    }
+    let began = Date()
+    let text = Parakeet.decode(samples, count)
+    print("decoded in \(Date().timeIntervalSince(began)) s: \(text ?? "nothing")")
     XCTAssertTrue(try XCTUnwrap(text).lowercased().contains("monday"))
+    let silence = [Float](repeating: 0, count: 80000)
+    XCTAssertNil(Parakeet.decode(silence, silence.count), "silence is Apple's to judge, or a missed word is deleted")
 
     Parakeet.turn(on: false)
     XCTAssertEqual(Parakeet.state, .off)
     XCTAssertNil(Parakeet.decode(samples, count))
     Parakeet.turn(on: true)
+    XCTAssertEqual(Parakeet.state, .missing, "turning it off gives the phone its space back")
+  }
+
+  func testAnEmptyAnswerIsNoAnswer() {
+    XCTAssertNil(Parakeet.words(" \n"))
+    XCTAssertEqual(Parakeet.words(" Hello. "), "Hello.")
   }
 
   func testLeavesOtherLanguagesToApple() {

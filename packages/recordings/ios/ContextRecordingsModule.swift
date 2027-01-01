@@ -20,7 +20,11 @@ public final class ContextRecordingsModule: Module {
     Function("speechReady") { MeetingSpeech.available() }
     AsyncFunction("authorizeSpeech") { () async -> Bool in
       await withCheckedContinuation { continuation in
-        MeetingSpeech.authorize { continuation.resume(returning: $0) }
+        MeetingSpeech.authorize { allowed in
+          // Here and not in `authorize`: dictation asks there too, and never uses this model.
+          if allowed { Parakeet.warm() }
+          continuation.resume(returning: allowed)
+        }
       }
     }
     AsyncFunction("recognizeMeeting") { (audio: String) async -> String? in
