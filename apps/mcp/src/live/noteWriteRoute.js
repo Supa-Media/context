@@ -261,7 +261,9 @@ async function settle(store, session, asked, seen) {
   if (!isNotePath(path) && (asked.onlyCurrent || asked.pressedAt !== undefined)) return json({ error: "invalid_path" }, 400);
 
   // Before anything about the name is looked up: a repeat is answered alike whatever became of the note.
-  if (asked.pressedAt !== undefined && ownTier(visibilityOf(path, rules))) return await createLinked(store, session, rules, overrides, { path, text, sentPath: asked.sentPath, pressedAt: asked.pressedAt });
+  // A group's folder and Tex's are not the once-only create's to write, so a press there is an ordinary create.
+  const onceOnly = asked.pressedAt !== undefined && ownTier(visibilityOf(path, rules)) && !/^tex\//i.test(path);
+  if (onceOnly) return await createLinked(store, session, rules, overrides, { path, text, sentPath: asked.sentPath, pressedAt: asked.pressedAt });
   if (asked.onlyCurrent) {
     const target = await noteWriteTarget(store, path, asked.expectedNoteId);
     if (!target) return conflict("changed");

@@ -563,8 +563,8 @@ and it moves on a switch. Both passes could then send one queue: the second
 create of a new note found it there and was parked as a conflict, so a note that
 had been saved said it needed the person.
 
-Behind `files.offline-single-send` (off by default), each pass claims its queue
-before reading or sending it (`queuePasses.ts`). The one refused sends nothing.
+Each pass claims its queue before reading or sending it
+(`queuePasses.ts`). The one refused sends nothing. On for everybody since 2027-01-01.
 When the background pass lets go, the console folds its result into the live
 queue and editor, then sends what is left. That pass writes back over the record
 as it is by then, and a console pass that outlives a context switch writes to its

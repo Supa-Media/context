@@ -5,7 +5,7 @@
 import { describe, expect, test } from "@jest/globals";
 import { answerLinked, emptyOutbox, linkedSlot, enqueue, find, forceMine, opsOf, queueMove, queueRemoval, type Outbox } from "../features/offline/outbox";
 import { classifyWriteFailure, drainOutbox, MAX_ATTEMPTS, type DrainDeps, type WriteOutcome } from "../features/offline/sync";
-import { linkedSeed, LINKED_UNTOUCHED_MS } from "../features/offline/linkedCreate";
+import { linkedSeed, LINKED_UNTOUCHED_MS, savedAsBefore } from "../features/offline/linkedCreate";
 import { reconcile } from "../features/offline/offlineNotes/reconcile";
 
 const PATH = "study/Romans 8.md";
@@ -153,4 +153,12 @@ describe("the page's own send answering", () => {
     expect(linkedSlot(queued(`${SEED}mine\n`), PATH)).toEqual({ free: false });
     expect(linkedSlot(enqueue(emptyOutbox("w1"), { path: PATH, text: "other", baseEtag: null, now: 1 }), PATH)).toEqual({ free: false });
   });
+});
+
+test("a press in Tex's folder, or a group's, is not queued as a once-only create", () => {
+  expect(savedAsBefore({}, "tex")).toBe(true);
+  expect(savedAsBefore({}, "Tex/plans")).toBe(true);
+  expect(savedAsBefore({}, "texts")).toBe(false);
+  expect(savedAsBefore({ study: { folderDefault: "@leaders" } }, "study/week 1")).toBe(true);
+  expect(savedAsBefore({ study: { folderDefault: "team" } }, "study/week 1")).toBe(false);
 });

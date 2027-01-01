@@ -153,13 +153,6 @@ const FLAGS = Object.freeze({
     expires: "2027-01-15",
     defaultOn: true,
   },
-  "notes.linked-create": {
-    label: "Keep a link's new note",
-    description: "Pressing a link to a missing note keeps the save on the device until it is stored, so leaving or reloading still makes the note, once. Off by default: a workspace not yet on its object waits instead of saving.",
-    added: "2026-12-28",
-    expires: "2027-01-04",
-    defaultOn: false,
-  },
   "urls.clean-urls": {
     label: "Clean URLs",
     description: "Published sites use /<workspace>/<path> and console notes use /console/<workspace>/<path> with zero percent-encoding and 301 redirects from legacy URLs.",
@@ -281,13 +274,6 @@ const FLAGS = Object.freeze({
     defaultOn: false,
     staff: true,
   },
-  "files.offline-single-send": {
-    label: "Offline changes are sent once",
-    description: "Only one pass at a time sends a device's waiting changes, so an accepted note is not sent again and flagged as needing you.",
-    added: "2026-12-28",
-    expires: "2027-01-04",
-    defaultOn: false,
-  },
   "app.folder-read-queue": {
     label: "Bound folder reads on open",
     description: "A folder open shares one bounded queue: identical reads in flight are joined, the page being opened goes before read-ahead preloads, and a cancelled open drops its queued reads. Off: every read starts at once, as before (SUPA-528).",
@@ -302,7 +288,7 @@ const FLAGS = Object.freeze({
  * tab left open). Everybody is told they have them, so those builds keep the feature until they take the newer one.
  * No code here may read one. Take them all out from 2027-01-14.
  */
-const LAUNCHED_FLAGS_OLD_APPS_ASK = Object.freeze(["design.kit-loading", "mobile.message-alerts", "notes.editor-ux-web", "projects.rebuilt-pages", "meetings.rebuilt-pages", "mobile.small-page-fixes", "app.bots-by-owner", "offline.older-edits", "files.whole-folder-moves"]);
+const LAUNCHED_FLAGS_OLD_APPS_ASK = Object.freeze(["design.kit-loading", "mobile.message-alerts", "notes.editor-ux-web", "projects.rebuilt-pages", "meetings.rebuilt-pages", "mobile.small-page-fixes", "app.bots-by-owner", "offline.older-edits", "files.whole-folder-moves", "files.offline-single-send", "notes.linked-create"]);
 
 const FLAG_MODES = Object.freeze(["off", "people", "everyone"]);
 

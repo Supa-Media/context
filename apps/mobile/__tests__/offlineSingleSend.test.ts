@@ -29,9 +29,7 @@ import type { WriteOutcome } from "../features/offline/sync";
 import { useBackgroundDrain } from "../features/offline/useBackgroundDrain";
 import { useOfflineNotes, type OfflineNotes } from "../features/offline/useOfflineNotes";
 
-let mockSingleSend = true;
 jest.mock("../features/flags/useFlag", () => ({
-  useFlagOnceKnown: () => mockSingleSend,
   useFlagOrDefaultWhereConnected: () => false,
 }));
 
@@ -110,7 +108,6 @@ const left = async (workspaceId: string) =>
   (await getOutbox(openStore(), workspaceId)).writes.map((entry) => [entry.path, entry.state]);
 
 beforeEach(() => {
-  mockSingleSend = true;
   notes.clear();
   version = 0;
   sends = [];
@@ -149,17 +146,6 @@ describe.each([
     expect(sends).toEqual(["ws_a/a.md"]);
     expect(await left("ws_a")).toEqual([]);
     expect(api.outbox.writes).toEqual([]);
-  });
-
-  test("with the flag off, is the bug: two sends and a conflict", async () => {
-    mockSingleSend = false;
-    await queue("ws_a", "a.md", baseEtag);
-    await render(elsewhere(null), consoleOn(null));
-    await render(elsewhere("ws_a"), consoleOn("ws_a"));
-    await serve();
-
-    expect(sends).toEqual(["ws_a/a.md", "ws_a/a.md"]);
-    expect(api.outbox.writes.map((entry) => entry.state)).toEqual(["conflicted"]);
   });
 });
 
