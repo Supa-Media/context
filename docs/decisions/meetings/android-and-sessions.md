@@ -232,7 +232,7 @@ contract already had (clearing `failureReason`, restamping `endedAt`, clearing
 for, because a gateway that *accepted* a finalize and never came back with a
 path is the shape the owner actually reported, and that acknowledgement is what
 stops `pendingSteps` offering the step again), and
-the meeting's page (`MeetingOutcome`) gains the `failed` branch that offers it —
+the meeting's page (`Outcome`) gains the `failed` branch that offers it —
 which also stops that screen telling a failed meeting it will be "sent as soon
 as your context answers", the same false promise the `empty` branch below
 exists to avoid. The checks are `nothing sends a failed meeting on its own,

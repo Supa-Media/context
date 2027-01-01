@@ -1,7 +1,6 @@
 import { ScrollView, View, useWindowDimensions } from "react-native";
 import { Text } from "../design/components/Text";
 import { useColors } from "../design/theme";
-import { MeetingRefusal } from "../meetings/components/MeetingRefusal";
 import { LockNoteDialog } from "../console/encryption/LockNoteDialog";
 import { PassphraseActionDialog } from "../console/encryption/PassphraseActionDialog";
 import { PluginTextDialog } from "../console/plugins/PluginTextDialog";
@@ -14,7 +13,6 @@ import type { Id } from "@context/convex/_generated/dataModel";
 import { AddArea, MetricPicker } from "./areaPieces";
 import { EmailProofDialog } from "../account/EmailProofDialog";
 import { densityFor } from "../app/frame";
-import { CallAudioPrimer } from "../meetings/components/CallAudioPrimer";
 import { AboutSheet } from "../console/files/folderPage/AboutSheet";
 import { DeleteSecretDialog, SetSecretDialog } from "../admin/SecretDialogs";
 import { EncryptionStartDialog } from "../admin/EncryptionStartDialog";
@@ -31,7 +29,7 @@ import { RefusedDialog } from "../feedback/RefusedNotice";
  * review of Standardized UI step 3 (Urkel checks each batch in light, dark and
  * at 390). Props-only dialogs: nothing here reads the control plane.
  *
- * `/e2e-fixture?screen=dialogs&at=lock|passphrase|plugin-text|report|emoji|sheet-sources|area-add|metric|email-proof|call-audio|about|secret-set|secret-replace|secret-delete|encryption-start|share|plugin-suggest|plugin-suggest-failed|plugin-settings|plugin-settings-error|invite-friends|invite-friends-blocked|feedback|feedback-offline|feedback-limited|feedback-failed|feedback-save-failed|feedback-refused|feedback-refused-many`
+ * `/e2e-fixture?screen=dialogs&at=lock|passphrase|plugin-text|report|emoji|sheet-sources|area-add|metric|email-proof|about|secret-set|secret-replace|secret-delete|encryption-start|share|plugin-suggest|plugin-suggest-failed|plugin-settings|plugin-settings-error|invite-friends|invite-friends-blocked|feedback|feedback-offline|feedback-limited|feedback-failed|feedback-save-failed|feedback-refused|feedback-refused-many`
  * (the last six from Urkel's whole-app sweep, Dec 6, 2026; Allow for meeting
  * notes is on its own fixture, `screen=transcription-consent&at=dialog`).
  * The share, plugin and invite cases (Dec 10, 2026) use fake data only: the
@@ -75,10 +73,6 @@ export function DialogsFixture({ at }: { at?: string }) {
           </View>
         ))}
       </ScrollView>
-      {/* `at=refusal`: the New meeting refusal. */}
-      {at === "refusal" ? (
-        <MeetingRefusal reason="Claim an @name first. Meetings are saved under it." onClaimName={none} onClose={none} />
-      ) : null}
       {at === "lock" ? <LockNoteDialog path="projects/launch-plan.md" onLock={none} onClose={none} /> : null}
       {at === "passphrase" ? (
         <PassphraseActionDialog path="projects/launch-plan.md" mode="change" onConfirm={none} onClose={none} />
@@ -149,7 +143,6 @@ export function DialogsFixture({ at }: { at?: string }) {
         />
       ) : null}
       {at === "email-proof" ? <EmailProofDialog /> : null}
-      {at === "call-audio" ? <CallAudioPrimer onContinue={none} onRoom={none} onClose={none} /> : null}
       {at === "about" ? (
         <AboutSheet path="projects/launch-plan/about.md" title="Launch plan" source={undefined} onOpenNote={none} onClose={none} />
       ) : null}

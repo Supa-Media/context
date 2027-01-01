@@ -169,7 +169,6 @@
   "apps/mobile/features/home/meeting/HomeMeetingHost.tsx": {"modal":1},
   "apps/mobile/features/landing/landingCss.ts": {"type":10,"colour":6,"radius":3,"shadow":2,"pill":2},
   "apps/mobile/features/landing/signUpCss.ts": {"type":9,"colour":2,"radius":3},
-  "apps/mobile/features/meetings/components/Waveform.tsx": {"radius":1},
   "apps/mobile/features/onboarding/redesign/DryRunStep.tsx": {"pill":2},
   "apps/mobile/features/onboarding/redesign/PaymentStep.tsx": {"radius":1},
   "apps/mobile/features/studio/CastStudio.tsx": {"radius":2,"modal":1},

@@ -53,10 +53,13 @@ import { createRoot } from "react-dom/client";
 
 /* eslint-disable @typescript-eslint/no-require-imports */
 const { NotesPad } =
-  require("../features/meetings/components/NotesPad") as typeof import("../features/meetings/components/NotesPad");
+  require("../../../../../packages/meetings/screens/NotesPad") as typeof import("../../../../../packages/meetings/screens/NotesPad");
 /* eslint-enable @typescript-eslint/no-require-imports */
 
-type NotesPadProps = import("../features/meetings/components/NotesPad").NotesPadProps;
+type NotesPadProps = import("../../../../../packages/meetings/screens/NotesPad").NotesPadProps;
+
+/** What the page gives it that never changes. */
+const REST = { initialValue: "", autoFocus: false, placeholder: "", wide: true, keys: null, testID: "meeting-notes" };
 
 interface Mounted {
   container: HTMLElement;
@@ -123,12 +126,12 @@ describe("the notepad is not moved by anything around it", () => {
       const [segments, setSegments] = useState<string[]>([]);
       pushSegment = (text) => setSegments((all) => [...all, text]);
       // Exactly what `MeetingPage` does, and the line under test.
-      const onChangeText = useCallback(() => {}, []);
+      const onChange = useCallback(() => {}, []);
       return createElement(
         "div",
         null,
         createElement("span", null, `${segments.length} segments`),
-        createElement(CountingPad, { initialValue: "", onChangeText }),
+        createElement(CountingPad, { ...REST, onChange }),
       );
     }
 
@@ -169,12 +172,12 @@ describe("the notepad is not moved by anything around it", () => {
     function Screen() {
       const [ticks, setTicks] = useState(0);
       tick = () => setTicks((count) => count + 1);
-      const onChangeText = useCallback(() => {}, []);
+      const onChange = useCallback(() => {}, []);
       return createElement(
         "div",
         null,
         createElement("span", null, `${ticks}`),
-        createElement(NotesPad, { initialValue: "", onChangeText }),
+        createElement(NotesPad, { ...REST, onChange }),
       );
     }
 
@@ -202,13 +205,13 @@ describe("the notepad is not moved by anything around it", () => {
       text in front of a fast typist.
     */
     const heard: string[] = [];
-    const onChangeText = (text: string) => heard.push(text);
+    const onChange = (text: string) => heard.push(text);
 
     const host = document.createElement("div");
     document.body.appendChild(host);
     const root = createRoot(host);
     act(() => {
-      root.render(createElement(NotesPad, { initialValue: "", onChangeText }));
+      root.render(createElement(NotesPad, { ...REST, onChange }));
     });
     const pad = host.querySelector("textarea") as HTMLTextAreaElement;
 
@@ -217,7 +220,7 @@ describe("the notepad is not moved by anything around it", () => {
 
     // The store echoing back an older value — the shape of the bug.
     act(() => {
-      root.render(createElement(NotesPad, { initialValue: "half a sen", onChangeText }));
+      root.render(createElement(NotesPad, { ...REST, initialValue: "half a sen", onChange }));
     });
 
     expect(heard).toEqual(["half a sen", "half a sentence"]);
@@ -230,7 +233,7 @@ describe("the notepad is not moved by anything around it", () => {
   test("nothing in the notepad's module can reach a transcript", () => {
     /*
       Stronger than a rule saying it must not: `NotesPad` imports the design
-      system and React, and from `features/meetings` only what a list mark does
+      system and React, and from Meetings only what a list mark does
       to a line of text. A future
       caller cannot reintroduce the bug by wiring the session in, because there
       is nothing here to wire it to.
@@ -243,13 +246,13 @@ describe("the notepad is not moved by anything around it", () => {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { join } = require("node:path") as typeof import("node:path");
     const source = readFileSync(
-      join(__dirname, "..", "features", "meetings", "components", "NotesPad.tsx"),
+      join(__dirname, "../../../../../packages/meetings/screens/NotesPad.tsx"),
       "utf8",
     );
     const imports = [...source.matchAll(/^import[^;]*?from\s+"([^"]+)"/gm)].map(
       (match) => match[1],
     );
-    expect(imports.sort()).toEqual(["../../design/theme", "../../design/tokens", "../page/lineMarks", "react", "react-native"]);
+    expect(imports.sort()).toEqual(["./logic/lineMarks", "@context/sdk/screens", "react", "react-native"]);
     // And no `value=` prop, which is the one-word way to make it controlled.
     expect(source).not.toMatch(/^\s*value=/m);
   });
@@ -258,7 +261,7 @@ describe("the notepad is not moved by anything around it", () => {
 describe("the pad is a document, not a form field", () => {
   test("Return inserts a newline rather than submitting", () => {
     const mounted = mount(
-      createElement(NotesPad, { initialValue: "", onChangeText: () => {} }),
+      createElement(NotesPad, { ...REST, onChange: () => {} }),
     );
     // `multiline` is what react-native-web turns into a `<textarea>` at all; a
     // single-line input would be an `<input>`, and Return would end the note.
@@ -268,7 +271,7 @@ describe("the pad is a document, not a form field", () => {
 
   test("autocorrect is off, because these are names and jargon at speed", () => {
     const mounted = mount(
-      createElement(NotesPad, { initialValue: "", onChangeText: () => {} }),
+      createElement(NotesPad, { ...REST, onChange: () => {} }),
     );
     expect(mounted.pad.getAttribute("autocorrect")).toBe("off");
     expect(mounted.pad.getAttribute("spellcheck")).toBe("false");
@@ -277,7 +280,7 @@ describe("the pad is a document, not a form field", () => {
 
   test("it carries a name a screen reader can announce", () => {
     const mounted = mount(
-      createElement(NotesPad, { initialValue: "", onChangeText: () => {} }),
+      createElement(NotesPad, { ...REST, onChange: () => {} }),
     );
     expect(mounted.pad.getAttribute("aria-label")).toBe("Your notes for this meeting");
     mounted.unmount();

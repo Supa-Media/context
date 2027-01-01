@@ -441,4 +441,4 @@ stop.
 is the workspace's own setting` in `apps/mobile/__tests__/meetingsDestination.test.ts`
 (seven checks, including every folder the real `normalizeMeetingFolder`
 refuses), `apps/convex/__tests__/meetingsFolder.test.ts`, and
-`apps/mobile/__tests__/meetingsFolderPanel.test.ts` for the panel's own gating.
+`apps/mobile/__tests__/apps/meetings/settings.test.ts` for the panel's own gating.

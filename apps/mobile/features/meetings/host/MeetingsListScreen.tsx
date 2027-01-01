@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ComponentProps } from "react";
+import { useEffect, useRef } from "react";
 import { Linking, StyleSheet, View } from "react-native";
 import { useRouter } from "expo-router";
 
@@ -11,19 +11,25 @@ import { Button } from "../../design/components/Button";
 import { Icon } from "../../design/components/Icon";
 import { useColors } from "../../design/theme";
 import { layout, space } from "../../design/tokens";
-import type { MeetingsListScreen as Today } from "../MeetingsListScreen";
 import { meetingsApp } from "../meetingsApp";
+import type { CalendarEvent } from "../protocol";
 import { recordings } from "../recordings";
 import { MEETINGS_ROUTE, meetingHref } from "../route";
 import { useScheduledMeetings } from "../scheduled";
 import { openMacApp } from "../screensHost";
+import type { PastWorkspace } from "../usePastMeetings";
 import { useMeetingsAnswer } from "./useMeetingsAnswer";
 import { usePastNotes } from "./usePastNotes";
 
 const NEVER = () => false;
 
 /** Context's part of Meetings on a phone: the way back, New meeting, and the consent and the pages a press leads to. */
-export function MeetingsListScreen({ upcoming, from = null }: ComponentProps<typeof Today>) {
+export function MeetingsListScreen({ upcoming, from = null }: {
+  /** Meetings coming up, in place of the calendars' own. */
+  upcoming?: readonly CalendarEvent[];
+  /** The workspaces whose meetings are listed; `null` lists this device's own alone. */
+  from?: readonly PastWorkspace[] | null;
+}) {
   const [notes, readsNotes] = usePastNotes(from);
   const { PhoneMeetings, StartMeeting } = meetingScreens();
   const router = useRouter();

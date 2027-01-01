@@ -9,6 +9,9 @@ import { act, createElement } from "react";
 /*                                   mocks                                    */
 /* -------------------------------------------------------------------------- */
 
+/** Every workspace the person is in, already answered: none of these meetings is written in another one. */
+jest.mock("../../features/meetings/useMeetingWorkspaces", () => ({ useMeetingWorkspaces: () => ({ from: [], others: [], ownId: null, openId: null }) }));
+jest.mock("../../features/meetings/usePastMeetings", () => ({ usePastMeetings: () => [] }));
 jest.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => ({ top: 47, bottom: 34, left: 0, right: 0 }),
 }));
@@ -98,6 +101,8 @@ describe("three different ways a meeting can be absent", () => {
     const mounted = mount(
       createElement(OnPage, { meetingId: "mtg_aaaaaaaaaaaaaaaaaaaa" }),
     );
+    // Other tabs of this browser are asked first.
+    await act(async () => void (await new Promise((done) => setTimeout(done, 5))));
     expect(has(mounted.container, "meeting-missing")).toBe(true);
     mounted.unmount();
   });

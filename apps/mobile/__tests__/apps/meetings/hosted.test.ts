@@ -3,10 +3,10 @@
  */
 
 /**
- * Context's part of each rebuilt page (`features/meetings/host/`) with the app's inside it is today's whole page, element
- * for element, and takes what today's takes, so a switch can put one in the other's place (SUPA-543).
+ * Context's part of each of Meetings' pages (`features/meetings/host/`): what it asks of the device and the server, and
+ * where each press in the app's page leads (SUPA-543). `everyState.test.ts` holds what the pages say.
  */
-import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
+import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
 
 let mockServer: { notes?: unknown } = {};
 const mockWent: string[] = [];
@@ -35,8 +35,8 @@ jest.mock("expo-router", () => ({
 }));
 
 import { act, createElement as h, useState, type ReactElement } from "react";
-import { MeetingsTab as OldTab } from "../../../features/console/aside/MeetingsTab";
 import { MeetingRouteProvider } from "../../../features/console/meetingPage/MeetingRouteContext";
+import { noteHref } from "../../../features/console/nav";
 import * as clipboard from "../../../features/design/clipboard";
 import { MeetingPage } from "../../../features/meetings/host/MeetingPage";
 import { MeetingsListScreen } from "../../../features/meetings/host/MeetingsListScreen";
@@ -44,24 +44,19 @@ import { MeetingsTab } from "../../../features/meetings/host/MeetingsTab";
 import { MeetingsTable } from "../../../features/meetings/host/MeetingsTable";
 import { meetings } from "../../../features/meetings/controller";
 import { meetingsApp } from "../../../features/meetings/meetingsApp";
-import { MeetingPage as OldPage } from "../../../features/meetings/page/MeetingPage";
-import { MeetingsListScreen as OldList } from "../../../features/meetings/MeetingsListScreen";
-import { MeetingsTable as OldTable } from "../../../features/meetings/table/MeetingsTable";
 import type { PastWorkspace } from "../../../features/meetings/usePastMeetings";
 import { close, draw, server } from "./draw";
-import { lines } from "./lines";
-import { REDRAWN, said, saidNow } from "./redrawn";
-import { CLOUD, device, FROM, ID, listed, NOTE, NOW, planned, record } from "./madeUp";
+import { CLOUD, device, filed, FROM, ID, listed, NOTE, NOW, planned, record } from "./madeUp";
 import { SCREENS, type State } from "./states";
 
 const went = (name: string) => (...args: unknown[]) => void mockWent.push([name, ...args].join(" "));
-const PAGES: Record<string, (part: { old: boolean; wide: boolean; state: State }) => ReactElement> = {
-  "all meetings": ({ old, wide }) => h(old ? OldTable : MeetingsTable, { wide, from: FROM, onOpenMeeting: went("meeting"), onOpenNote: went("note"), onNewMeeting: went("new"), onClose: went("close") }),
-  "the phone's Meetings page": ({ old }) => h(old ? OldList : MeetingsListScreen, { from: FROM }),
-  "the Meetings tab": ({ old, state }) =>
+const PAGES: Record<string, (part: { wide: boolean; state: State }) => ReactElement> = {
+  "all meetings": ({ wide }) => h(MeetingsTable, { wide, from: FROM, onOpenMeeting: went("meeting"), onOpenNote: went("note"), onNewMeeting: went("new"), onClose: went("close") }),
+  "the phone's Meetings page": () => h(MeetingsListScreen, { from: FROM }),
+  "the Meetings tab": ({ state }) =>
     h(MeetingRouteProvider, { value: { openMeeting: went("meeting"), openAll: went("all") } as never },
-      h(old ? OldTab : MeetingsTab, { onOpenNote: went("note"), onJoin: went("join"), pastFrom: FROM, onNewMeeting: went("new"), resume: state.name === "one to carry on" ? { path: NOTE, slug: "harbor", onResume: went("resume") } : null })),
-  "a meeting": ({ old, wide, state }) => h(old ? OldPage : MeetingPage, { meetingId: state.name === "a bad link" ? "nowhere" : ID, wide, onBack: went("back"), onNote: went("note"), onFolder: went("folder") }),
+      h(MeetingsTab, { onOpenNote: went("note"), onJoin: went("join"), pastFrom: FROM, onNewMeeting: went("new"), resume: state.name === "one to carry on" ? { path: NOTE, slug: "harbor", onResume: went("resume") } : null })),
+  "a meeting": ({ wide, state }) => h(MeetingPage, { meetingId: state.name === "a bad link" ? "nowhere" : ID, wide, onBack: went("back"), onNote: went("note"), onFolder: went("folder") }),
 };
 /** What leaves the page or starts something. Sheets, menus and the recorder are the app's, and tested as its own. */
 const LEADS = ["meetings-new", "meetings-close", "meetings-back", "meeting-back", "aside-past-all", "meetings-resume", "aside-live-open", "meeting-edit-note", "meeting-record-again", "scheduled-join-a"];
@@ -71,15 +66,7 @@ function led(box: HTMLElement): string[] {
   mockWent.length = 0;
   for (const id of LEADS) act(() => box.querySelector<HTMLElement>(`[data-testid="${id}"]`)?.click());
   for (const row of box.querySelectorAll<HTMLElement>(ROWS)) act(() => row.click());
-  // Today's page goes to its note by itself; the app's asks Context, which opens it as its own. A workspace is named with or without its @.
-  return mockWent.map((each) => each.replace(/^(?:replace|note) (\/console\/\S+).*/, "$1"));
-}
-
-/** The two ways the app's pages are known to differ: a box round every meeting's rows, and a way to the note beside what it has not got. */
-function asToday(box: HTMLElement): void {
-  const all = box.querySelector('[data-testid="meetings-page"] > div > div > div:last-child');
-  all?.replaceWith(...all.childNodes);
-  box.querySelector('[data-testid="meeting-facts"] + [data-testid="meeting-edit-note"]')?.remove();
+  return [...mockWent];
 }
 
 beforeEach(() => {
@@ -94,26 +81,41 @@ afterEach(() => {
   jest.useRealTimers();
 });
 
-for (const [name, page] of Object.entries(PAGES)) {
+const CREW = `${noteHref("harbor", NOTE)}`;
+const YARD = noteHref("harbor", "meetings/Yard call.md");
+const OPEN_DAY = noteHref("harbor", "meetings/Open day planning.md");
+test.each<[page: string, on: "phone" | "computer", state: string, leads: string[]]>([
+  ["all meetings", "computer", "some, filed", ["new", "close", `note ${YARD}`, `note ${OPEN_DAY}`]],
+  ["all meetings", "phone", "some, filed", [`note ${YARD}`, `note ${OPEN_DAY}`]],
+  ["all meetings", "computer", "one recording", ["close", `meeting ${ID}`, `note ${YARD}`, `note ${OPEN_DAY}`]],
+  ["all meetings", "computer", "one filed here and listed by the server", ["new", "close", `note ${CREW}`]],
+  ["all meetings", "phone", "one filed nowhere this device can name", [`meeting ${ID}`]],
+  ["the phone's Meetings page", "phone", "a day of meetings", ["back", `push ${YARD}`, `push ${OPEN_DAY}`]],
+  ["the phone's Meetings page", "phone", "one recording", ["back", `push /meetings/${ID}`]],
+  ["the Meetings tab", "computer", "a day of meetings", ["new", "all", "join", `note ${YARD}`, `note ${OPEN_DAY}`]],
+  ["the Meetings tab", "computer", "one to carry on", ["new", "all", "resume", `note ${CREW}`]],
+  ["the Meetings tab", "computer", "one not filed", ["new", "all", `meeting ${ID}`]],
+  ["the Meetings tab", "computer", "recording", [`meeting ${ID}`]],
+  ["the Meetings tab", "computer", "recording into its note", ["all", `note ${CREW}`, `note ${YARD}`, `note ${OPEN_DAY}`]],
+  ["a meeting", "phone", "recording", ["back"]],
+  ["a meeting", "phone", "nothing in it", ["back", "push /meetings?quickAction=meeting"]],
+  ["a meeting", "phone", "saved somewhere else", ["back", `note ${CREW}`]],
+  ["a meeting", "computer", "another copy here", [`note ${CREW}`]],
+])("what %s on a %s leads to: %s", async (name, width, which, leads) => {
   const screen = SCREENS.find((each) => each.screen === name)!;
-  const states = screen.states.filter((state) => state.device.capture !== CLOUD && state.refuses === undefined);
-  describe.each(screen.widths)(`${name} on a %s`, (width) => {
-    test.each(states.map((state) => [state.name, state] as const))("%s", async (_name, state) => {
-      const read = async (old: boolean) => {
-        const { box } = await draw({ ...screen, draw: () => page({ old, wide: width === "computer", state }) }, state, width);
-        const arrived = [...mockWent];
-        if (!old) asToday(box);
-        return { page: !REDRAWN.has(name) ? lines([box]) : old ? saidNow(said([box])) : said([box]), arrived, led: led(box) };
-      };
-      const before = await read(true);
-      mockWent.length = 0;
-      const after = await read(false);
-      expect(after.page).toEqual(before.page);
-      expect(after.arrived).toEqual(before.arrived);
-      expect(after.led).toEqual(before.led);
-    });
-  });
-}
+  const state = screen.states.find((each) => each.name === which)!;
+  const { box } = await draw({ ...screen, draw: () => PAGES[name]!({ wide: width === "computer", state }) }, state, width);
+  // Nothing is opened until it is pressed.
+  expect(mockWent).toEqual([]);
+  expect(led(box).map((each) => (/^(?:note|push|meeting) /.test(each) ? each.split(" ").slice(0, 2).join(" ") : each.split(" ")[0]))).toEqual(leads);
+});
+
+test("a meeting whose note is written opens it in the page's place, by itself", async () => {
+  const meeting = SCREENS.find((each) => each.screen === "a meeting")!;
+  const state = none({ device: device([filed()]) });
+  await draw({ ...meeting, draw: () => PAGES["a meeting"]!({ wide: true, state }) }, state, "computer");
+  expect(mockWent.map((each) => each.split(" ").slice(0, 2).join(" "))).toEqual([`note ${CREW}`]);
+});
 
 const none = (more: Partial<State> = {}): State => ({ name: "", device: device(), says: [], ...more });
 const phone = () => h(MeetingsListScreen, { from: null });

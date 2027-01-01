@@ -2,7 +2,6 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { meetings } from "../../../features/meetings/controller";
-import { resetNextUpDismissals } from "../../../features/meetings/components/NextUpCard";
 import { setScheduledMeetings } from "../../../features/meetings/scheduled";
 import type { Screen, State } from "./states";
 
@@ -35,7 +34,6 @@ export async function draw(screen: Screen, state: State, width: keyof typeof WID
   Object.defineProperty(document.documentElement, "clientWidth", { value: WIDTHS[width], configurable: true });
   Object.defineProperty(document.documentElement, "clientHeight", { value: 800, configurable: true });
   act(() => void window.dispatchEvent(new Event("resize")));
-  resetNextUpDismissals();
   server.notes = state.notes === undefined ? [] : state.notes;
   act(() => {
     setScheduledMeetings({ status: "ready", meetings: [], reconnect: [], ...state.calendar });

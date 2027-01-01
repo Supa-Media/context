@@ -102,7 +102,7 @@ const makeStyles = (colors: Colors) =>
       padding: 0,
       borderRadius: 4,
       // RN Web draws a focus ring on a field; the caret and the tint say
-      // this is being edited. See `MeetingTitleField`.
+      // this is being edited. See Meetings' `TitleField`.
       outlineWidth: 0,
       // Safari draws its focus ring whatever the width; only `none` stops it.
       outlineStyle: "none" as never,

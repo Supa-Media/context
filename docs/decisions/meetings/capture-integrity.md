@@ -75,8 +75,8 @@ decided to have nothing in it.
 No `0-inbox/meetings/*.md` is created. The session record persists (on the
 gateway path) or lives on the device (on the Convex path) with `state: empty`
 and `emptyReason` readable back, so the console shows "Nothing was captured:
-`<reason>`" and offers Record again — `apps/mobile/features/meetings/
-page/MeetingOutcome.tsx`, checked before the generic
+`<reason>`" and offers Record again — `packages/meetings/screens/
+Outcome.tsx`, checked before the generic
 `notePath === null` branch so an empty session is never told "Not in your
 workspace yet, sent as soon as your workspace answers", which would be a promise
 this session can never keep.

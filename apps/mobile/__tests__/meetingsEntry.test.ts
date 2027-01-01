@@ -72,7 +72,7 @@ const { FloatingRecordingPill } =
 const { MEETINGS_ROUTE } =
   require("../features/meetings/route") as typeof import("../features/meetings/route");
 const { MeetingsListScreen } =
-  require("../features/meetings/MeetingsListScreen") as typeof import("../features/meetings/MeetingsListScreen");
+  require("../features/meetings/host/MeetingsListScreen") as typeof import("../features/meetings/host/MeetingsListScreen");
 const { CONSOLE_ROOT } =
   require("../features/console/nav") as typeof import("../features/console/nav");
 const { meetings } =

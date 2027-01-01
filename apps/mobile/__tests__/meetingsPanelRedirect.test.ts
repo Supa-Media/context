@@ -29,7 +29,7 @@ jest.mock("expo-router", () => ({
     return null;
   },
 }));
-jest.mock("../features/meetings/MeetingsListScreen", () => ({
+jest.mock("../features/meetings/host/MeetingsListScreen", () => ({
   MeetingsListScreen: () => {
     const { createElement: h } = require("react") as typeof import("react");
     return h("div", { "data-testid": "meetings-list" });
@@ -41,8 +41,6 @@ const mockAsk = async () => ({ plugins: [], settingsError: null });
 jest.mock("convex/react", () => ({ ...jest.requireActual<object>("convex/react"), useAction: () => mockAsk }));
 
 const MeetingsRoute = (require("../app/(app)/meetings/index") as { default: () => null }).default;
-// Today's pages, which this file is about until they are deleted (SUPA-543); the rebuilt ones have their own tests.
-(require("../features/meetings/rebuilt") as typeof import("../features/meetings/rebuilt")).rebuiltMeetings.forced = false;
 const { MEETINGS_ALL_HREF, MEETINGS_RECORD_HREF, meetingFromQuery, meetingsAskAction, meetingsPanelFromQuery } =
   require("../features/meetings/route") as typeof import("../features/meetings/route");
 

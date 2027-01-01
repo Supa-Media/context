@@ -4,7 +4,7 @@
 
 /**
  * What a meeting puts over every other page, asked for by name: the pill while one records, the notice when one did not
- * save, and the card for the next. `rebuilt.test.ts` holds how they look (SUPA-543).
+ * save, and the card for the next. `everyState.test.ts` holds what they say (SUPA-543).
  */
 import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
 

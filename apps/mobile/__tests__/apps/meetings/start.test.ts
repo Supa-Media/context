@@ -4,7 +4,7 @@
 
 /**
  * What one press of New meeting, or of a meeting on the calendar, does: what is asked, in which order, what is started,
- * and what is said when nothing is. `rebuilt.test.ts` holds how the questions look (SUPA-543).
+ * and what is said when nothing is. `everyState.test.ts` holds what each question says (SUPA-543).
  */
 import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
 

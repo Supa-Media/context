@@ -1,4 +1,4 @@
-import { useRef, type ComponentProps } from "react";
+import { useRef } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 
 import { pageColumnWidth } from "../../app/columns";
@@ -12,12 +12,23 @@ import { useThemedStyles, type Colors } from "../../design/theme";
 import { layout, space } from "../../design/tokens";
 import { meetingsApp } from "../meetingsApp";
 import { NO_RING, scrollerOf, TAKES_FOCUS, useHoldsPlace } from "../page/keepsPlace";
-import type { MeetingsTable as Today } from "../table/MeetingsTable";
+import type { PastWorkspace } from "../usePastMeetings";
 import { useMeetingsAnswer } from "./useMeetingsAnswer";
 import { usePastNotes } from "./usePastNotes";
 
+export interface MeetingsTableProps {
+  /** The page in the console, with its own scroller and heading; otherwise only the filters and the rows. */
+  wide?: boolean;
+  from: readonly PastWorkspace[] | null;
+  /** One with no note yet: its own page. */
+  onOpenMeeting: (id: string) => void;
+  onOpenNote: (href: string, path: string, slug: string | null) => void;
+  onNewMeeting?: (() => void) | null;
+  onClose?: () => void;
+}
+
 /** Context's part of the page of every meeting: which notes there are, and on a computer its scroller, its title and the way out. */
-export function MeetingsTable({ wide = false, from, onOpenMeeting, onOpenNote, onNewMeeting = null, onClose }: ComponentProps<typeof Today>) {
+export function MeetingsTable({ wide = false, from, onOpenMeeting, onOpenNote, onNewMeeting = null, onClose }: MeetingsTableProps) {
   const [notes, readsNotes] = usePastNotes(from);
   const { AllMeetings } = meetingScreens();
   const styles = useThemedStyles(makeStyles);

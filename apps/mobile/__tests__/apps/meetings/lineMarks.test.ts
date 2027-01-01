@@ -1,6 +1,6 @@
 /**
  * A list in the meeting's notes looks like a list and is saved as Markdown
- * (`features/meetings/page/lineMarks.ts`).
+ * (`packages/meetings/screens/logic/lineMarks.ts`).
  *
  * SABOTAGE, each applied, run and reverted: `asMarkdown` returning its input
  * fails "saved as Markdown"; `drawnMark` returning null fails "a dash typed";
@@ -8,7 +8,7 @@
  */
 
 import { expect, test } from "@jest/globals";
-import { asDrawn, asMarkdown, continuedLine, drawnMark, toggledLine } from "../features/meetings/page/lineMarks";
+import { asDrawn, asMarkdown, continuedLine, drawnMark, toggledLine } from "../../../../../packages/meetings/screens/logic/lineMarks";
 
 const SAVED = "- Yard\n  - deeper\n- [ ] Ask Jonah\n- [x] Called\n3. third\na - b\n\n-not a list";
 

@@ -269,7 +269,7 @@ these extra details"*. So:
   `0-inbox/meetings`, or whatever folder they have set for their own context
   (`automaticDestination`). Filing afterwards is what an inbox is for.
 - **The audio sentence is said once**, at first run and in the meetings settings
-  pane (`features/meetings/disclosure.ts`), rather than in front of every
+  pane (`packages/meetings/screens/MeetingSettings.tsx`), rather than in front of every
   conversation.
 
 **What *Consent is the customer's* actually protects is untouched, and it was
@@ -303,7 +303,7 @@ screen, and Also share system audio. See
 
 **Two presses can still be refused, and both say so.** A device whose controller
 has not been pointed at a context yet, and somebody who owns no personal
-workspace — offered their @name instead. `MeetingRefusal` is what is left of the
+workspace — offered their @name instead. `StartMeeting` is what is left of the
 sheet, and it exists because a control that quietly does nothing is the defect
 this feature has closed at every layer.
 
@@ -358,7 +358,7 @@ only open up in the side panel"*.
 
 So the console's right panel — which already held chat, and already held a
 read-only card about a running meeting — is where a meeting lives now
-(`features/console/aside/MeetingsTab.tsx`). The name, the clock, the meter,
+(`packages/meetings/screens/MeetingsTab.tsx`). The name, the clock, the meter,
 where the note is going, a composer that stamps a typed line with the meeting's
 own clock, and the controls that stop it. Nothing in the console navigates to
 `/meetings/:id` any more; the route stays, because a phone has no panel and an
@@ -421,8 +421,8 @@ Half of it was false. `expo-audio` meters on both phone platforms: iOS from
 on every phone and the mark beside the clock drew its static silhouette for the
 length of every meeting.
 
-**It cost the owner two evenings, for the reason `Waveform`'s own header
-predicts.** That file records "a meter that responds to sound is a capability
+**It cost the owner two evenings, for the reason the meter's own header
+predicted.** That file records "a meter that responds to sound is a capability
 claim" and the first evening it was written about: *"the bar is still not
 moving. And I can't tell that it can hear me talking."* The fix then was to
 animate the desktop meter, and the phone was left drawing the same unmoving
@@ -454,7 +454,7 @@ a quiet room on a phone microphone, which puts speech at arm's length in the
 middle and upper half of the mark.
 
 **`null` is still not zero**, and that is the rule the whole meter rests on:
-`Waveform` draws a different mark for "nothing can tell you" than for
+`SoundMeter` draws a different mark for "nothing can tell you" than for
 "listening, and the room is quiet". An absent `metering`, a `NaN`, and the
 `-Infinity` Android's conversion produces for true silence are all published as
 no reading rather than as a silent room.

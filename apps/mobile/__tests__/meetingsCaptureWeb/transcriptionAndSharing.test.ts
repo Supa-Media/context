@@ -343,7 +343,7 @@ describe("the whole call, where a browser can ask for it", () => {
 /* -------------------------------------------------------------------------- */
 
 /**
- * `MediaRecorder` has no meter, so a browser published nothing and `Waveform`
+ * `MediaRecorder` has no meter, so a browser published nothing and `SoundMeter`
  * drew its static silhouette for the length of every meeting — the flat bar
  * that reads as a dead microphone, which the owner has now lost an evening to
  * on two surfaces. An `AnalyserNode` over the same inputs being recorded is

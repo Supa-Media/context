@@ -49,7 +49,7 @@ describe("the meter", () => {
     /*
       Not "publishes zero". A flat mark drawn from a real zero says the room is
       quiet, which this browser cannot know — so it never publishes a number at
-      all and `Waveform` draws the silhouette it draws when there is no meter.
+      all and `SoundMeter` draws the silhouette it draws when there is no meter.
       The `null`s are the polling being started and stopped and are the same
       answer as saying nothing.
     */

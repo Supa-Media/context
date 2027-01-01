@@ -267,7 +267,7 @@ export const BUNDLE_SOURCES: Readonly<Record<string, string>> = {
   "apps/mobile/features/design/tokens/spacing.ts": "96769e0b2ee7ee67bf799062a3d675760d80c0639f81051e49c56a1b53ed6914",
   "apps/mobile/features/design/tokens/typeScale.ts": "c4cafd3d7599acce8ffff3fce6b32f10722aba43b539fec010030c74fa849da2",
   "apps/mobile/features/engine/composing.ts": "c5f1e96ba0040d10787e0ebbaa3e84a4a7625eaf9b447f20b0bc6e01bdf7807c",
-  "apps/mobile/features/meetings/format.ts": "3b5fcaf5e6e019a5f07379ca15943e4ef7c84604aaab15fe4099ef8ef844fbd5",
+  "apps/mobile/features/meetings/format.ts": "de70ee3007a21039148a6f4272d913583fd943297e64b3d97a5a70ff67e8c577",
   "apps/mobile/features/voice/audience.ts": "26ee5fd865d5cba1c42ed6a2b0555ac3af05521eaf3d823baa56e7c3bd36acea",
   "apps/mobile/features/voice/dictation.ts": "29495a2188a79f0eaa8d2b64d862eca0892f1edd4da6394474015d66d2223e6b",
   "apps/mobile/features/voice/messageDictation.ts": "5d527d1dfdc49dd2710cf6a2da9f3f4820e1eddf80cf83031d4682d7a20be96a",
