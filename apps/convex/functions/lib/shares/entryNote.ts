@@ -20,11 +20,12 @@ import { internal } from "../../../_generated/api";
 import type { Doc, Id } from "../../../_generated/dataModel";
 import type { ActionCtx, DatabaseReader, MutationCtx } from "../../../_generated/server";
 import { forwardedSince, ledgerOf, ledgerRows } from "../smallData/forwarding";
-import { objectRowAt } from "../nodes/objectFacts";
+import { objectPathOf, objectRowAt } from "../nodes/objectFacts";
 import { located } from "../nodes/paths";
+import { forwardPath } from "../../../../mcp/src/forwarding.js";
 
 /** Rows one stamping pass reads. */
-export const STAMP_PAGE = 200;
+export const STAMP_PAGE = 100;
 /** Rows read for one id: the live one, and the tombstones queued moves leave holding it. */
 const ID_ROWS_READ = 16;
 
@@ -50,37 +51,50 @@ export async function liveEntryOf(
   return at === null ? minted : { path: at.path, byId: true };
 }
 
-/** Shares minted in these days took their id from Convex's tree copy after it had stopped changing: `repair` asks the object for each. */
+/** Shares minted in these days took their id from Convex's tree copy after it had stopped changing: `repair` checks them. */
 const REPAIR_FROM = Date.UTC(2026, 11, 25);
 const REPAIR_UNTIL = Date.UTC(2027, 0, 3);
+/** Shares asked about at once: a silent object holds only its own few up. */
+const ASKED_AT_ONCE = 20;
 /** How long a pass waits before asking a silent object again, and how often it does. */
 const ASK_AGAIN_MS = 10 * 60_000;
 const ASKS_AGAIN = 6;
 
-const askValidator = v.object({ shareId: v.id("noteShares"), workspaceId: v.id("workspaces"), path: v.string(), kind: v.union(v.literal("file"), v.literal("folder")), mintedAt: v.number() });
-export type StampAsk = Infer<typeof askValidator>;
+/** `held` and `left`, for `repair`: the id the share has, and where the note that had left its path before the mint went. */
+const askValidator = v.object({
+  shareId: v.id("noteShares"),
+  workspaceId: v.id("workspaces"),
+  path: v.string(),
+  kind: v.union(v.literal("file"), v.literal("folder")),
+  mintedAt: v.number(),
+  held: v.optional(v.string()),
+  left: v.optional(v.string()),
+});
+type StampAsk = Infer<typeof askValidator>;
+/** An answer to write: `over` is the id it replaces, and `noteId: null` clears one. */
+const stampValidator = v.object({ shareId: v.id("noteShares"), mintedAt: v.number(), over: v.optional(v.string()), noteId: v.union(v.string(), v.null()) });
+type Stamp = Infer<typeof stampValidator>;
 
 export const stampEntryNoteIdsArgs = {
   cursor: v.optional(v.union(v.string(), v.null())),
   repair: v.optional(v.literal(true)),
   shareId: v.optional(v.id("noteShares")),
-  /** The object's answers, written. `noteId: null` clears an id: nothing of that kind is at the path. */
-  stamps: v.optional(v.array(v.object({ shareId: v.id("noteShares"), mintedAt: v.number(), noteId: v.union(v.string(), v.null()) }))),
+  /** The share was minted a moment ago: its note is at its path, and an entry the ledger is only now writing is older. */
+  now: v.optional(v.literal(true)),
+  stamps: v.optional(v.array(stampValidator)),
 };
 export const stampEntryNoteIdsReturns = v.object({ asks: v.array(askValidator), next: v.union(v.string(), v.null()) });
 type Page = Infer<typeof stampEntryNoteIdsReturns>;
+type PageArgs = { cursor?: string | null; repair?: true; shareId?: Id<"noteShares">; now?: true; stamps?: Stamp[] };
 
 /** The shares to ask about (one just minted, or a page of them), or the object's answers written. */
-export async function stampEntryNoteIdsPage(
-  ctx: MutationCtx,
-  args: { cursor?: string | null; repair?: true; shareId?: Id<"noteShares">; stamps?: { shareId: Id<"noteShares">; mintedAt: number; noteId: string | null }[] },
-): Promise<Page> {
+export async function stampEntryNoteIdsPage(ctx: MutationCtx, args: PageArgs): Promise<Page> {
   if (args.stamps !== undefined) {
-    for (const { shareId, mintedAt, noteId } of args.stamps) {
+    for (const { shareId, mintedAt, over, noteId } of args.stamps) {
       const share = await ctx.db.get(shareId);
-      // Taken back or made again while the object was asked: the newer mint asks for itself.
-      if (share === null || share.status !== "active" || share.createdAt !== mintedAt) continue;
-      if (share.entryNoteId !== (noteId ?? undefined)) await ctx.db.patch(shareId, { entryNoteId: noteId ?? undefined });
+      // Taken back, made again or stamped while the object was asked: that later word stands.
+      if (share === null || share.status !== "active" || share.createdAt !== mintedAt || share.entryNoteId !== over) continue;
+      await ctx.db.patch(shareId, { entryNoteId: noteId ?? undefined });
     }
     return { asks: [], next: null };
   }
@@ -94,7 +108,7 @@ export async function stampEntryNoteIdsPage(
     const page = args.repair
       ? await ctx.db.query("noteShares").paginate(opts)
       : await ctx.db.query("noteShares").withIndex("by_entryNoteId", (q) => q.eq("entryNoteId", undefined)).paginate(opts);
-    shares = args.repair ? page.page.filter((share) => share.createdAt >= REPAIR_FROM && share.createdAt < REPAIR_UNTIL) : page.page;
+    shares = args.repair ? page.page.filter((share) => share.entryNoteId !== undefined && share.createdAt >= REPAIR_FROM && share.createdAt < REPAIR_UNTIL) : page.page;
     next = page.isDone ? null : page.continueCursor;
   }
   const asks: StampAsk[] = [];
@@ -103,39 +117,57 @@ export async function stampEntryNoteIdsPage(
     if (share.status !== "active") continue;
     const ledger = ledgers.get(share.workspaceId) ?? ledgerOf(await ledgerRows(ctx.db, share.workspaceId));
     ledgers.set(share.workspaceId, ledger);
-    const path = forwardedSince(ledger, share.entryPath, share.createdAt);
+    const path = args.now ? share.entryPath : forwardedSince(ledger, share.entryPath, share.createdAt);
     if (path === null) continue;
-    asks.push({ shareId: share._id, workspaceId: share.workspaceId, path, kind: share.entryKind === "folder" ? "folder" : "file", mintedAt: share.createdAt });
+    const ask = { shareId: share._id, workspaceId: share.workspaceId, path, kind: share.entryKind === "folder" ? ("folder" as const) : ("file" as const), mintedAt: share.createdAt };
+    if (args.repair === undefined) {
+      asks.push(ask);
+      continue;
+    }
+    // Only where nothing has left the path since the mint and something had before it: anything else is as it should be.
+    const left = forwardPath(ledger, share.entryPath);
+    if (path === share.entryPath && left !== null && left !== path) asks.push({ ...ask, held: share.entryNoteId, left });
   }
   return { asks, next };
 }
 
 /** A new share asks for its note's id at once. */
 export async function scheduleStamp(ctx: MutationCtx, shareId: Id<"noteShares">): Promise<void> {
-  await ctx.scheduler.runAfter(0, internal.functions.shares.liveEntry, { shareId });
+  await ctx.scheduler.runAfter(0, internal.functions.shares.liveEntry, { shareId, now: true });
 }
 
-export const liveEntryArgs = { shareId: v.optional(v.id("noteShares")), cursor: v.optional(v.union(v.string(), v.null())), repair: v.optional(v.literal(true)), again: v.optional(v.number()) };
+export const liveEntryArgs = {
+  shareId: v.optional(v.id("noteShares")),
+  now: v.optional(v.literal(true)),
+  cursor: v.optional(v.union(v.string(), v.null())),
+  repair: v.optional(v.literal(true)),
+  again: v.optional(v.number()),
+};
+
+/** What to write for one share, or `null` to leave it as it is. Throws where its object does not answer. */
+async function stampFor(ctx: ActionCtx, ask: StampAsk): Promise<Stamp | null> {
+  // A repair changes an id only when it is that of the very note that had left before the mint.
+  if (ask.held !== undefined && (await objectPathOf(ctx, ask.workspaceId, ask.held, ask.kind)) !== ask.left) return null;
+  const row = await objectRowAt(ctx, ask.workspaceId, ask.path);
+  const noteId = row?.kind === ask.kind ? row.noteId : null;
+  if (noteId === null && ask.held === undefined) return null;
+  return { shareId: ask.shareId, mintedAt: ask.mintedAt, ...(ask.held === undefined ? {} : { over: ask.held }), noteId };
+}
 
 /** Ask each share's workspace object which note is at its path, and keep the id. A silent object is asked again later. */
-export async function stampFromObjects(
-  ctx: ActionCtx,
-  args: { shareId?: Id<"noteShares">; cursor?: string | null; repair?: true; again?: number },
-): Promise<null> {
+export async function stampFromObjects(ctx: ActionCtx, args: Omit<PageArgs, "stamps"> & { again?: number }): Promise<null> {
   const { again = 0, ...page } = args;
   const { asks, next } = (await ctx.runMutation(internal.functions.shares.stampEntryNoteIds, page)) as Page;
-  const stamps: { shareId: Id<"noteShares">; mintedAt: number; noteId: string | null }[] = [];
   let silent = false;
-  for (const ask of asks) {
-    try {
-      const row = await objectRowAt(ctx, ask.workspaceId, ask.path);
-      stamps.push({ shareId: ask.shareId, mintedAt: ask.mintedAt, noteId: row?.kind === ask.kind ? row.noteId : null });
-    } catch {
-      silent = true;
-    }
+  for (let at = 0; at < asks.length; at += ASKED_AT_ONCE) {
+    const answers = await Promise.allSettled(asks.slice(at, at + ASKED_AT_ONCE).map((ask) => stampFor(ctx, ask)));
+    const stamps = answers.flatMap((answer) => (answer.status === "fulfilled" && answer.value !== null ? [answer.value] : []));
+    if (answers.some((answer) => answer.status === "rejected")) silent = true;
+    if (stamps.length > 0) await ctx.runMutation(internal.functions.shares.stampEntryNoteIds, { stamps });
   }
-  if (stamps.length > 0) await ctx.runMutation(internal.functions.shares.stampEntryNoteIds, { stamps });
-  if (silent && again < ASKS_AGAIN) await ctx.scheduler.runAfter(ASK_AGAIN_MS, internal.functions.shares.liveEntry, { ...args, again: again + 1 });
+  // A mint's own retry comes minutes later, when its note may have moved: it goes by the ledger.
+  const { now: _now, ...later } = page;
+  if (silent && again < ASKS_AGAIN) await ctx.scheduler.runAfter(ASK_AGAIN_MS, internal.functions.shares.liveEntry, { ...later, again: again + 1 });
   if (next !== null && again === 0) await ctx.scheduler.runAfter(0, internal.functions.shares.liveEntry, { cursor: next, ...(args.repair ? { repair: true as const } : {}) });
   return null;
 }

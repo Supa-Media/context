@@ -10,7 +10,7 @@
 import type { ActionCtx } from "../../../_generated/server";
 import type { Infer } from "convex/values";
 import { objectPathOf } from "../nodes/objectFacts";
-import { notServed } from "../nodes/treeGate";
+import { notServed, TreeUnbound } from "../nodes/treeGate";
 import type { authorizeShareReadReturns } from "./recipients";
 
 /** What `authorizeShareRead` answers for a share it found, with the object lookup not yet resolved. */
@@ -30,7 +30,10 @@ export async function withObjectEntry(ctx: ActionCtx, grant: ShareGrant): Promis
   try {
     path = await objectPathOf(ctx, grant.workspaceId, objectEntry.noteId, objectEntry.kind);
   } catch {
-    throw await notServed(ctx, grant.workspaceId);
+    const refusal = await notServed(ctx, grant.workspaceId);
+    // With no storage at all, the read that follows says so in its own words.
+    if (!(refusal instanceof TreeUnbound)) throw refusal;
+    path = null;
   }
   return path === null ? { ...rest, byId: false } : { ...rest, entryPath: path, byId: true };
 }

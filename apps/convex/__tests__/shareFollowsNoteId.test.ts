@@ -12,6 +12,7 @@
  *  - forward the id-resolved path through the ledger anyway: "a note that moved
  *    away does not lend its old path's ledger entry to the note now there" fails;
  *  - drop the stamp at mint: "a new link carries its note's id" fails;
+ *  - have the repair re-derive every recent link from its path: "keeps the id where it was right" fails;
  *  - forward an unstamped link by the whole ledger (`since: 0`): "before its stamp lands" fails.
  */
 
@@ -72,6 +73,7 @@ async function fixture(): Promise<Fixture> {
   backend.seed("index.md", "# Context\n");
   backend.seed(ENTRY, "# Chapter transition\n\nSee [the proposal](proposal.md).\n");
   backend.seed(LINKED, "# Proposal\n\nThe numbers.\n");
+  backend.seed("1-projects/transition/home.md", "# Home\n");
   vi.stubGlobal("fetch", backend.fetchImpl);
 
   const encryptedSecretAccessKey = await encryptSecret(
@@ -344,13 +346,22 @@ describe("links minted before the id are stamped", () => {
     try {
       const f = await fixture();
       const { token, old } = await linkOnReplacement(f);
+      // Right, though its note was renamed since and another was written at its path and renamed in turn.
       const right = await teamLink(f, LINKED);
       const rightId = (await shareRow(f, right))?.entryNoteId;
       const share = await shareRow(f, token);
       await f.t.run((ctx) => ctx.db.patch(share!._id, { entryNoteId: old }));
       await move(f, LINKED, "1-projects/transition/plan.md");
+      await asUser(f.t, f.owner).action(api.functions.files.writeNote, { workspaceId: f.workspaceId, path: LINKED, text: "# Another proposal\n" });
+      await move(f, LINKED, "1-projects/transition/other.md");
+
+      // A trashed note's link keeps its id, so a note written there later is not served through it.
+      const trashed = await teamLink(f, "1-projects/transition/home.md");
+      const trashedId = (await shareRow(f, trashed))?.entryNoteId;
+      await objectTrashed(f.t, f.workspaceId, f.owner, "1-projects/transition/home.md");
 
       await f.t.action(internal.functions.shares.liveEntry, { repair: true });
+      expect((await shareRow(f, trashed))?.entryNoteId).toBe(trashedId);
       expect((await shareRow(f, token))?.entryNoteId).toBe(await noteIdAt(f, ENTRY));
       expect((await shareRow(f, right))?.entryNoteId).toBe(rightId);
       expect((await read(f, f.lk, token)).text).toContain(IMPOSTOR_MARKER);

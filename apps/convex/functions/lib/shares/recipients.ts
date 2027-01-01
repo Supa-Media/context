@@ -214,7 +214,7 @@ export async function sharedWithUser(ctx: QueryCtx, userId: Id<"users">, now: nu
       createdAt: row.createdAt,
     };
     summaries.push(summary);
-    locators?.entries.set(summary, { entryPath: row.entryPath, workspaceId: row.workspaceId, entryNoteId: row.entryNoteId, entryKind: row.entryKind });
+    locators?.entries.set(summary, { entryPath: row.entryPath, workspaceId: row.workspaceId, entryNoteId: row.entryNoteId, entryKind: row.entryKind, createdAt: row.createdAt });
   }
 
   // The grants I hold in other people's workspaces, minus any note a share already lists. Then one list, newest first.
@@ -224,7 +224,7 @@ export async function sharedWithUser(ctx: QueryCtx, userId: Id<"users">, now: nu
 
 /** One share item as the handler builds it, before the list is joined with grants. */
 // Internal locators stay separate from the public inbox response.
-export type ShareEntry = Pick<Doc<"noteShares">, "entryPath" | "workspaceId" | "entryNoteId" | "entryKind">;
+export type ShareEntry = Pick<Doc<"noteShares">, "entryPath" | "workspaceId" | "entryNoteId" | "entryKind" | "createdAt">;
 type SharedSummary = Infer<typeof sharedItemValidator>;
 
 export const authorizeShareReadArgs = {
