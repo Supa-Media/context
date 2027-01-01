@@ -62,6 +62,9 @@ interface ReadingEntry {
 interface SourceCache {
   /** A retry must not bring back a refused copy before the server grants access. */
   readonly refusedFolders: Set<string>;
+  /** A grant supersedes older refusals. A refusal invalidates front and body reads even after recovery. */
+  readonly grantedAt: Map<string, number>;
+  readonly refusedAt: Map<string, number>;
   readonly front: Map<string, readonly ListNote[]>;
   readonly folders: Map<string, FolderRead>;
   readonly bodies: Map<string, PanelBody>;
@@ -90,7 +93,10 @@ const TAB_FRONTS = 200;
 function cacheOf(source: FolderListSource): SourceCache {
   let cache = caches.get(source);
   if (cache === undefined) {
-    cache = { refusedFolders: new Set(), front: new Map(), folders: new Map(), bodies: new Map(), bodyAt: new Map(), reading: new Map(), latest: new Map() };
+    cache = {
+      refusedFolders: new Set(), grantedAt: new Map(), refusedAt: new Map(),
+      front: new Map(), folders: new Map(), bodies: new Map(), bodyAt: new Map(), reading: new Map(), latest: new Map(),
+    };
     caches.set(source, cache);
     if (source.readBody !== undefined && source.tabKey !== undefined) tabKeys.set(source.readBody, source.tabKey);
     // A reload draws what this tab last read, and reads again behind it.
@@ -183,6 +189,7 @@ export function pageCacheGeneration(): number {
 export function cachedFront(source: FolderListSource | undefined, folder: string): readonly ListNote[] | undefined {
   if (source === undefined) return undefined;
   const cache = peek(source);
+  if (cache?.refusedFolders.has(folder)) return undefined;
   const own = cache?.front.get(folder);
   if (own !== undefined || cache === undefined || folder === "" || (source.queryNotes && folder === projectsFolderNow())) return own;
   // A folder read above this one already holds its front notes.
@@ -200,7 +207,7 @@ export function cachedFront(source: FolderListSource | undefined, folder: string
 export function cachedFolder(source: FolderListSource | undefined, folder: string): FolderRead | undefined {
   if (source === undefined) return undefined;
   const cache = peek(source);
-  if (cache === undefined) return undefined;
+  if (cache === undefined || cache.refusedFolders.has(folder)) return undefined;
   const own = cache.folders.get(folder);
   if (own !== undefined || folder === "" || (source.queryNotes && folder === projectsFolderNow())) return own;
   const above = readAbove(cache, folder);
@@ -254,6 +261,7 @@ export function cachedBody(source: FolderListSource | undefined, path: string): 
 
 export function rememberFolder(source: FolderListSource, folder: string, read: FolderRead): void {
   const cache = cacheOf(source);
+  if (cache.refusedFolders.has(folder)) return;
   keep(cache.folders, folder, read);
   keepForTab(source, cache);
   changed();
@@ -261,6 +269,7 @@ export function rememberFolder(source: FolderListSource, folder: string, read: F
 
 export function rememberFront(source: FolderListSource, folder: string, notes: readonly ListNote[]): void {
   const cache = cacheOf(source);
+  if (cache.refusedFolders.has(folder)) return;
   keep(cache.front, folder, notes);
   keepForTab(source, cache);
   changed();
@@ -268,6 +277,7 @@ export function rememberFront(source: FolderListSource, folder: string, notes: r
 
 export function rememberBody(source: FolderListSource, path: string, body: PanelBody): void {
   const cache = cacheOf(source);
+  if (isFrontNote(path) && cache.refusedFolders.has(parentOf(path))) return;
   keep(cache.bodies, path, body);
   keep(cache.bodyAt, path, (bodyTick += 1));
   changed();
@@ -424,6 +434,29 @@ export function ancestorsOf(folder: string): string[] {
 export const PAGE_DEPTH = 2;
 const directoryLoads = new WeakMap<FolderListSource, object>();
 
+// The Work reader reports errors before a cancelled queue waiter can hide them.
+// Ordinary sources ignore the optional callback and reject their promise.
+type FrontReader = (
+  folders: readonly string[], options: FolderReadOptions, onFailure: (error: unknown) => void,
+) => Promise<readonly ListNote[]>;
+
+function refused(error: unknown): boolean {
+  return !isReadCancelled(error) &&
+    (isServerRefusal(error) || (error instanceof Error && error.message === "folder_query_refused"));
+}
+
+function refuseDirectory(source: FolderListSource, cache: SourceCache, folder: string, started: number): void {
+  if (caches.get(source) !== cache || (cache.grantedAt.get(folder) ?? 0) > started ||
+      (cache.refusedAt.get(folder) ?? 0) >= started) return;
+  cache.refusedFolders.add(folder);
+  cache.refusedAt.set(folder, started);
+  cache.folders.delete(folder);
+  cache.front.delete(folder);
+  for (const name of FRONT_NOTES) forgetBody(source, `${folder}/${name}`);
+  keepForTab(source, cache);
+  changed();
+}
+
 /**
  * The folder's notes two levels down (`PAGE_DEPTH`), and the front notes of every folder
  * above it, since a status list is inherited (`statuses.ts`). Where the source
@@ -455,12 +488,21 @@ export function readFolder(source: FolderListSource & { onDevice?: DeviceReads }
         }
         return { notes: [...byPath.values()], complete: true, directoryOnly: true };
       };
+      const started = readOrder;
+      const drop = () => refuseDirectory(source, cache, folder, started);
+      // An abandoned queue job or an earlier transport error in the other read
+      // can hide the denial from the combined promise. Observe each read here.
+      const observe = (error: unknown) => { if (refused(error)) drop(); };
+      const checkRefusal = (error: unknown): never => {
+        observe(error);
+        throw error;
+      };
       const server = async () => {
         // The first Projects read can require a web chunk the device has never cached.
         if (source.isOffline?.()) throw new Error("offline");
         // Never publish individual pages or count a partial result. A directory
         // has one level only and cannot stand in for its children's listings.
-        const query = (querySignal: AbortSignal) => appReads.readDirectory(input => source.queryNotes!(input, querySignal), folder);
+        const query = (querySignal: AbortSignal) => appReads.readDirectory(input => source.queryNotes!(input, querySignal), folder).catch(checkRefusal);
         const rowsPromise = source.readQueue === undefined
           ? query(signal)
           : source.readQueue.run(
@@ -468,9 +510,10 @@ export function readFolder(source: FolderListSource & { onDevice?: DeviceReads }
               { priority: options?.priority ?? "page", epoch: source.changeEpoch?.() ?? 0, signal },
               (jobSignal) => query(jobSignal),
             );
+        const loadFront: FrontReader | undefined = source.loadFront;
         const [rows, fronts] = await Promise.all([
           rowsPromise,
-          source.loadFront?.(folders, pass()) ?? [],
+          loadFront?.(folders, pass(), observe).catch(checkRefusal) ?? [],
         ]);
         return directory(rows, fronts);
       };
@@ -487,24 +530,26 @@ export function readFolder(source: FolderListSource & { onDevice?: DeviceReads }
         ]);
         return fronts === null ? null : directory(rows, fronts);
       };
+      let shown: FolderRead | undefined;
+      const abandon = () => {
+        if (!shown || caches.get(source) !== cache || cache.folders.get(folder) !== shown) return;
+        cache.folders.delete(folder);
+        keepForTab(source, cache);
+        changed();
+      };
       try {
         const read = await deviceFirst({
-          device, server, signal,
+          device, server, signal, refused, drop,
           show: (preview) => {
-            if (stillCurrent() && !cache.folders.has(folder)) rememberFolder(source, folder, preview);
-          },
-          refused: (error) => !isReadCancelled(error) &&
-            (isServerRefusal(error) || (error instanceof Error && error.message === "folder_query_refused")),
-          drop: () => {
-            if (!stillCurrent()) return;
-            cache.refusedFolders.add(folder);
-            cache.folders.delete(folder);
-            cache.front.delete(folder);
-            keepForTab(source, cache);
-            changed();
+            if (!stillCurrent() || cache.refusedFolders.has(folder) || cache.folders.has(folder)) return;
+            shown = preview;
+            signal.addEventListener("abort", abandon, { once: true });
+            rememberFolder(source, folder, preview);
           },
         });
+        if ((cache.refusedAt.get(folder) ?? 0) > started) throw new ReadCancelled();
         if (stillCurrent()) {
+          cache.grantedAt.set(folder, started);
           cache.refusedFolders.delete(folder);
           rememberFolder(source, folder, read);
         }
@@ -514,6 +559,8 @@ export function readFolder(source: FolderListSource & { onDevice?: DeviceReads }
         // The device mirror is still the offline reader. No widening a
         // rejected or incomplete SDK query into an unfiltered folder read.
         if (cache.refusedFolders.has(folder) || !(error instanceof Error && error.message === "offline")) throw error;
+      } finally {
+        signal.removeEventListener("abort", abandon);
       }
     }
     const folders = ancestorsOf(folder);
@@ -610,20 +657,33 @@ function parentOf(path: string): string {
  * words of each front note, which the page draws under its title.
  */
 export function readFronts(source: FolderListSource, folders: readonly string[], fresh = false, options?: FolderReadOptions): Promise<void> {
-  const loadFront = source.loadFront;
-  const wanted = [...new Set(folders.filter((folder) => folder !== ""))];
+  const loadFront: FrontReader | undefined = source.loadFront;
+  const cache = cacheOf(source);
+  const wanted = [...new Set(folders.filter((folder) => folder !== "" && !cache.refusedFolders.has(folder)))];
   if (loadFront === undefined || wanted.length === 0) return Promise.resolve();
-  const result = once(source, `front\u0000${wanted.join("\u0000")}`, async (current, signal) => {
+  const stamps = wanted.map(folder => cache.refusedAt.get(folder) ?? 0);
+  const result = once(source, `front\u0000${JSON.stringify([wanted, stamps])}`, async (current, signal) => {
     const pass: FolderReadOptions = {
       priority: options?.priority ?? "page",
       signal,
       ...(options?.epoch === undefined ? {} : { epoch: options.epoch }),
     };
-    const notes = await loadFront(wanted, pass);
+    const started = readOrder;
+    const directory = projectsFolderNow();
+    const observe = (error: unknown) => {
+      if (directory && source.queryNotes && wanted.includes(directory) && refused(error)) {
+        refuseDirectory(source, cache, directory, started);
+      }
+    };
+    const notes = await loadFront(wanted, pass, observe).catch((error: unknown) => {
+      observe(error);
+      throw error;
+    });
     if (!current()) return;
-    const byFolder = new Map<string, ListNote[]>(wanted.map((folder) => [folder, []]));
+    const allowed = wanted.filter((folder, i) => (cache.refusedAt.get(folder) ?? 0) === stamps[i]);
+    if (allowed.length === 0) return;
+    const byFolder = new Map<string, ListNote[]>(allowed.map((folder) => [folder, []]));
     for (const note of notes) byFolder.get(parentOf(note.path))?.push(note);
-    const cache = cacheOf(source);
     for (const [folder, front] of byFolder) keep(cache.front, folder, front);
     keepForTab(source, cache);
     changed();
@@ -659,9 +719,13 @@ export function aboutOf(folder: string, front: readonly ListNote[]): string | nu
 export function readAbout(source: FolderListSource, path: string, fresh = false, options?: FolderReadOptions): Promise<PanelBody> {
   const readBody = source.readBody;
   if (readBody === undefined) return Promise.resolve({ kind: "none" });
+  const cache = cacheOf(source);
+  const folder = parentOf(path);
+  if (cache.refusedFolders.has(folder)) return Promise.resolve({ kind: "none" });
+  const stamp = cache.refusedAt.get(folder);
   const kept = cachedBody(source, path);
   if (kept !== undefined && !fresh) return Promise.resolve(kept);
-  return once(source, `body\u0000${path}`, async (current, signal) => {
+  return once(source, `body\u0000${path}\u0000${stamp ?? 0}`, async (current, signal) => {
     const pass: FolderReadOptions = {
       priority: options?.priority ?? "page",
       signal,
@@ -682,6 +746,7 @@ export function readAbout(source: FolderListSource, path: string, fresh = false,
         return { kind: "missing" };
       });
     if (signal.aborted) throw new ReadCancelled();
+    if (cache.refusedAt.get(folder) !== stamp) return { kind: "none" } as const;
     if (current()) rememberBody(source, path, body);
     return body;
   }, fresh, options);
