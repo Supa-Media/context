@@ -80,7 +80,8 @@ function empty(source = "index") {
 /** The file's lines, or `null` when it could not be read (absent is `[]`). */
 async function readFile(store) {
   try {
-    const object = await store.get(ACTIVITY_PATH);
+    // A teammate's own lookup has nothing at a private name; every line is filtered for them below (`filtersFor`).
+    const object = typeof store.ownLog === "function" ? await store.ownLog() : await store.get(ACTIVITY_PATH);
     if (!object) return { etag: null, entries: [] };
     return { etag: typeof object.etag === "string" ? object.etag : null, entries: parseActivityFile(await object.text()) };
   } catch {

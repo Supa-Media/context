@@ -234,6 +234,10 @@ What a simplification of any of this costs, and the test that fails:
   finds it otherwise; a member gets a *rendering* through `readActivity`, never
   the file. `is refused to a member, and taken back if somebody publishes it`
   fails, and the failure is an index of every private filename in the context.
+  Where notes live in the workspace's object, a member's own lookup of the file
+  finds nothing, so the two readers that render it (`read_activity`, a replay)
+  ask `store.ownLog()`, which opens this one file and takes no path
+  (2027-01-01). `ownLogObject.test.mjs` holds both halves.
 - **Filtering on the stored flag alone.** A note taken back into private must
   drop out of lines written while it was shared, so `canSee` is re-derived per
   reader at read time. `drops a note out of the member's view when it is taken

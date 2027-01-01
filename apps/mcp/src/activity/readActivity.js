@@ -24,7 +24,7 @@ import { toolError, toolText } from "../tools/results.js";
 export async function toolReadActivity(store, scope, rules, overrides, args) {
   const limit = Number.isInteger(args?.limit) ? args.limit : 30;
   if (limit < 1 || limit > 200) return toolError("limit must be between 1 and 200");
-  const object = await getWithLegacyFallback(store, ACTIVITY_PATH);
+  const object = typeof store.ownLog === "function" ? await store.ownLog() : await getWithLegacyFallback(store, ACTIVITY_PATH);
   if (!object) {
     return toolText(
       "(no activity recorded yet — this context's activity file appears once something changes)",

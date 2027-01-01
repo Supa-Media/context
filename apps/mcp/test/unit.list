@@ -449,3 +449,4 @@ test/chartApartProvider.test.mjs
 test/chartApartReads.test.mjs
 test/chartApartRuns.test.mjs
 test/chartApartUnreadable.test.mjs
+test/ownLogObject.test.mjs

@@ -26,6 +26,7 @@
  * Built only from the Web APIs, no Node modules, as the rest of the gateway is.
  */
 
+import { ACTIVITY_PATH } from "../../../../packages/shared/src/activity.cjs";
 import { commitInObjectDoor } from "./idLayoutCommit.js";
 import { isIdKey, isPlumbing } from "../privacy/engine.js";
 import { idKeyFor, newNoteId } from "./noteIdKeys.js";
@@ -331,7 +332,13 @@ export function withIdLayout(store, { lookup, lookupRead, wrote, adopt, removed,
     return method === "exists" || method === "existsMetadata" ? false : null;
   };
 
-  if (typeof store.get === "function") wrapped.get = routedRead("get");
+  if (typeof store.get === "function") {
+    wrapped.get = routedRead("get");
+    // `activity.md`, for the readers that filter it line by line for the person asking (`activity/readActivity.js`,
+    // `history/serve.js`) and for nobody else. The file is private, so a team reader's own lookup has nothing there.
+    // It takes no path, so it can open no other note.
+    wrapped.ownLog = async () => await routedRead("get", lookup)(ACTIVITY_PATH);
+  }
   if (typeof store.head === "function") wrapped.head = routedRead("head");
   if (typeof store.exists === "function") wrapped.exists = routedRead("exists");
   // The probe `read_note` asks before it reads (`objectExists`, metadata only).
