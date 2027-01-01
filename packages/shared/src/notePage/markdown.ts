@@ -38,7 +38,7 @@
 
 import { standardEmojiNamed } from "./standardEmoji";
 import { parseImageLine, type ImageAlign } from "./imageLine";
-import { isEmbedScriptLine, sitePlayerAt, sitePlayerLine, type SitePlayer } from "../siteDesign/players";
+import { isEmbedScriptLine, sitePlayerAt, type SitePlayer } from "../siteDesign/players";
 import { stripComments } from "../comments.cjs";
 
 export type Inline =
@@ -579,7 +579,7 @@ export function parseNote(source: string): ParsedNote {
     // editor and Obsidian both draw them: four links typed on four lines are a
     // list to the person who typed them, not one run-on sentence.
     const body: string[] = [];
-    while (i < lines.length && lines[i].trim() !== "" && !isBlockStart(lines[i])) {
+    while (i < lines.length && lines[i].trim() !== "" && !isBlockStart(lines[i]) && sitePlayerAt(lines, i) === null) {
       body.push(lines[i].trim());
       i += 1;
     }
@@ -604,7 +604,6 @@ function isBlockStart(line: string): boolean {
     /^\s*\d+[.)]\s/.test(line) ||
     /^\s*(`{3,}|~{3,})/.test(line) ||
     parseImageLine(line) !== null ||
-    sitePlayerLine(line) !== null ||
     isEmbedScriptLine(line) ||
     /^\s*(?:-\s*){3,}$|^\s*(?:\*\s*){3,}$|^\s*(?:_\s*){3,}$/.test(line)
   );

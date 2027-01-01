@@ -110,7 +110,7 @@ async function postJson(url: string, body: unknown, limitMs: number): Promise<un
 
 /**
  * The answer's shape, in the key: a copy kept before pages carried their
- * pictures, design or page icons, or whose layout lost an embed, is
+ * pictures, design or page icons, or whose HTML page lost an embed, is
  * not served in place of one that does.
  */
 const PAGE_FORMAT = "v7";

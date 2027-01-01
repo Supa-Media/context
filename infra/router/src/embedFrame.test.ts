@@ -27,8 +27,18 @@ describe("the frame an embed stands in", () => {
     expect(html).not.toContain("<a ");
   });
 
-  it("says whose it is under anything that could pass for ours", async () => {
-    expect(await (await get(at("https://forms.church.org/signin"))).text()).toContain(">From forms.church.org</a>");
+  it("names any other address and waits to be pressed, since a page's CSS can crop a line", async () => {
+    const asked = await (await get(at("https://forms.church.org/signin?a=1&b='"))).text();
+    expect(asked).not.toContain("<iframe");
+    expect(asked).toContain(">Show this from forms.church.org</a>");
+    const pressed = /href="([^"]+)"/.exec(asked)![1]!.replace(/&amp;/g, "&").replace(/&#39;/g, "'");
+    const shown = await (await get(new URL(pressed, "https://page.ctxlc.site").href)).text();
+    expect(shown).toContain('<iframe src="https://forms.church.org/signin?a=1&amp;b=');
+    expect(shown).toContain(">From forms.church.org</a>");
+    // A page cannot write the pressed state: what follows `src=` is all one address.
+    for (const src of ["https://www.youtube.com.evil.org/embed/x", "https://evil.org/www.youtube.com/embed/x", "https://docs.google.com/a", "https://youtube.com/redirect?q=x", "https://www.youtube.com/redirect?q=x"]) {
+      expect(await (await get(at(src))).text(), src).not.toContain("<iframe");
+    }
   });
 
   it("is a frame only, and only for an address a page may show", async () => {

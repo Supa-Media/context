@@ -19,8 +19,20 @@ const ADDRESS = /^https:\/\/((?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.){1,8}[a-z
 const MAX_ADDRESS = 2_000;
 /** Our own hosts, which a page may not show inside itself, and names that are nobody's on the internet. */
 const NOT_EMBEDDED = /(?:^|\.)(?:context\.lc|ctxlc\.site|tex\.lc|localhost|local|internal|test|invalid|example|onion|arpa)$/;
-/** Videos and maps whose embed is only that, so the line saying where it comes from is left off. */
-const KNOWN = /^(?:www\.youtube\.com|www\.youtube-nocookie\.com|player\.vimeo\.com|www\.tiktok\.com|platform\.twitter\.com|w\.soundcloud\.com|embed\.music\.apple\.com|embed\.podcasts\.apple\.com)$/;
+/**
+ * Services whose embed is drawn at once. Any other address first shows a button
+ * naming it (`infra/router/src/embedFrame.ts`): the visitor sees context.lc in
+ * the address bar, and a page's own CSS could crop a line that only said whose it is.
+ * Nobody can put a page of their own at these addresses.
+ */
+const KNOWN = [
+  /^www\.youtube(?:-nocookie)?\.com\/embed\//, /^player\.vimeo\.com\//, /^www\.tiktok\.com\/embed\//, /^platform\.twitter\.com\/embed\//,
+  /^w\.soundcloud\.com\/player/, /^embed\.(?:music|podcasts)\.apple\.com\//, /^bandcamp\.com\/EmbeddedPlayer\//, /^player\.twitch\.tv\//,
+  /^www\.loom\.com\/embed\//, /^fast\.wistia\.(?:net|com)\/embed\//, /^www\.dailymotion\.com\/embed\//, /^streamable\.com\/[eo]\//,
+  /^www\.google\.com\/maps[/?]/, /^maps\.google\.com\/maps\?/, /^www\.openstreetmap\.org\/export\/embed\.html/,
+  /^docs\.google\.com\/(?:forms|presentation|spreadsheets|document)\//, /^calendar\.google\.com\/calendar\//,
+  /^calendly\.com\//, /^www\.canva\.com\/design\//, /^(?:www|embed)\.figma\.com\//, /^airtable\.com\/embed\//, /^www\.facebook\.com\/plugins\//,
+];
 
 const MIN_SIDE = 80;
 const MAX_SIDE = 2_000;
@@ -31,6 +43,8 @@ export interface SiteEmbed {
   /** In pixels, or null where the code said none or a share of the page. */
   width: number | null;
   height: number | null;
+  /** The author's own box gives it its shape: it fills that box. */
+  fills?: true;
 }
 
 /** An embed's address as it may be framed, or null. Used on both sides of the frame. */
@@ -49,7 +63,7 @@ export function embedHost(src: string): string {
   return ADDRESS.exec(src)![1]!.replace(/^www\./, "");
 }
 
-export const embedSaysItself = (src: string): boolean => KNOWN.test(ADDRESS.exec(src)?.[1] ?? "") || /^https:\/\/www\.google\.com\/maps\/embed\?/.test(src);
+export const embedIsKnown = (src: string): boolean => KNOWN.some((service) => service.test(src.slice("https://".length)));
 
 function side(value: string | undefined): number | null {
   const given = /^\s*([0-9]{1,6})(?:px)?\s*$/.exec(value ?? "");
@@ -57,7 +71,7 @@ function side(value: string | undefined): number | null {
 }
 
 /** The embed an `<iframe>` names, or null for an address a page may not show. */
-export function siteEmbed(src: string, width?: string, height?: string): SiteEmbed | null {
+export function siteEmbed(src: string, width?: string, height?: string, style?: string): SiteEmbed | null {
   // A page is cleaned more than once, and the second time the frame is already ours.
   let asked = src;
   if (src.startsWith(EMBED_FRAME)) {
@@ -68,7 +82,7 @@ export function siteEmbed(src: string, width?: string, height?: string): SiteEmb
     }
   }
   const address = embedAddress(asked);
-  return address === null ? null : { src: address, width: side(width), height: side(height) };
+  return address === null ? null : { src: address, width: side(width), height: side(height), ...(/(?:^|;)\s*position:\s*absolute\b/i.test(style ?? "") ? { fills: true as const } : {}) };
 }
 
 /** Where the same thing opens, for a reader that draws no frames. YouTube's embed page plays nothing on its own. */
@@ -78,17 +92,19 @@ export function siteEmbedLink(embed: SiteEmbed): string {
 }
 
 /**
- * How big it is drawn. A video's shape (wider than tall, both sides given) is
+ * How big it is drawn. A video's shape (both sides given, 16:10 or wider) is
  * kept and fills the column; anything else keeps its height and is never wider
  * than it asked to be. A video whose code gives no size has a video's shape.
  */
-function sizeOf({ src, width, height }: SiteEmbed): string {
-  const video = /^https:\/\/(?:www\.youtube(?:-nocookie)?\.com|player\.vimeo\.com)\//.test(src);
-  if (width !== null && height !== null && width >= 300 && width / height >= 1.2 && width / height <= 2.4) {
-    return `height:auto;aspect-ratio:${width}/${height}`;
+function styleOf({ src, width, height, fills }: SiteEmbed): string {
+  if (fills) return "position:absolute;top:0;left:0;width:100%;height:100%;margin:0";
+  const column = "width:100%;margin:0 0 1em;";
+  const video = /^https:\/\/(?:www\.youtube(?:-nocookie)?\.com|player\.vimeo\.com|www\.loom\.com|fast\.wistia\.(?:net|com))\//.test(src);
+  if (width !== null && height !== null && width >= 300 && width / height >= 1.6 && width / height <= 2.4) {
+    return `${column}height:auto;aspect-ratio:${width}/${height}`;
   }
-  if (video && height === null) return "height:auto;aspect-ratio:16/9";
-  return `${width === null ? "" : `max-width:${width}px;`}height:${height ?? DEFAULT_HEIGHT}px`;
+  if (video && height === null) return `${column}height:auto;aspect-ratio:16/9`;
+  return `${column}${width === null ? "" : `max-width:${width}px;`}height:${height ?? DEFAULT_HEIGHT}px`;
 }
 
 /** The sandbox and permissions of both frames: an embed can never move the page a visitor is on, save a file, or ask for a camera. */
@@ -101,7 +117,7 @@ export function siteEmbedHtml(embed: SiteEmbed): string {
   return (
     `<iframe class="site-embed" src="${EMBED_FRAME}${encodeURIComponent(embed.src).replace(/'/g, "%27")}" title="From ${embedHost(embed.src)}"` +
     `${attribute("width", embed.width)}${attribute("height", embed.height)} frameborder="0" loading="lazy" ` +
-    `style="display:block;width:100%;${sizeOf(embed)};margin:0 0 1em;border:0;border-radius:8px" ` +
+    `style="${styleOf(embed)};display:block;border:0;border-radius:8px" ` +
     `referrerpolicy="strict-origin-when-cross-origin" allow="${EMBED_ALLOW}" sandbox="${EMBED_SANDBOX}"></iframe>`
   );
 }
@@ -118,4 +134,11 @@ export function quotedEmbed(open: string, inside: string): SiteEmbed | null {
     return id === undefined ? null : { src: `https://platform.twitter.com/embed/Tweet.html?id=${id}`, width: 550, height: 600 };
   }
   return null;
+}
+
+/** Calendly's copied code is an empty box naming the calendar, then its script. */
+export function boxedEmbed(attributes: string): SiteEmbed | null {
+  if (!/(?:^|\s)class="calendly-inline-widget"/i.test(attributes)) return null;
+  const src = embedAddress((/(?:^|\s)data-url="([^"]*)"/i.exec(attributes)?.[1] ?? "").replace(/&amp;/g, "&"));
+  return src === null || !src.startsWith("https://calendly.com/") ? null : { src, width: null, height: 700 };
 }

@@ -550,7 +550,7 @@ export function sanitizeSiteHtml(source: string, options: SiteHtmlOptions = {}):
       if (DROPPED_WITH_CONTENT.has(token.name)) {
         const given = (wanted: string) =>
           token.name === "iframe" ? token.attributes.find(([name]) => name === wanted)?.[1] : undefined;
-        const player = sitePlayer(given("src") ?? "", given("height"), given("width"));
+        const player = sitePlayer(given("src") ?? "", given("height"), given("width"), given("style"));
         if (player !== null) {
           out += sitePlayerHtml(player);
           if (tokens[index + 1]?.kind !== "end") {

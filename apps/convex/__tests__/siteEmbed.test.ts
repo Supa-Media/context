@@ -48,7 +48,10 @@ test("only a public https address is an embed, and never one of ours", () => {
 
 test("the code services really copy is read, over several lines or in its own box", () => {
   const vimeo = '<div style="padding:56.25% 0 0 0;position:relative;"><iframe src="https://player.vimeo.com/video/76979871?h=8272103f6e" frameborder="0" allow="autoplay" style="position:absolute;width:100%;height:100%;" title="A"></iframe></div><script src="https://player.vimeo.com/api/player.js"></script>';
-  expect(sanitizeSiteHtml(vimeo).html).toContain("aspect-ratio:16/9");
+  // In a layout the box stays, so the frame fills it as the service's own did.
+  const boxed = sanitizeSiteHtml(vimeo).html;
+  expect(boxed).toMatch(/<div style="[^"]*56\.25%[^"]*"><iframe [^>]*style="position:absolute;top:0;left:0;width:100%;height:100%;/);
+  expect(sanitizeSiteHtml(boxed).html).toBe(boxed);
   expect(sitePlayerLine(vimeo)).toMatchObject({ service: "embed", width: 1000, height: 563 });
   const tiktok = '<blockquote class="tiktok-embed" cite="https://www.tiktok.com/@a/video/6718335390845095173" data-video-id="6718335390845095173" style="max-width: 605px;" > <section> <a target="_blank" href="https://www.tiktok.com/@a">@a</a> </section> </blockquote> <script async src="https://www.tiktok.com/embed.js"></script>';
   const tweet = '<blockquote class="twitter-tweet"><p lang="en" dir="ltr">hi</p>&mdash; A (@a) <a href="https://twitter.com/a/status/1234567890123?ref_src=twsrc%5Etfw">March 1, 2026</a></blockquote>\n<script async src="https://platform.twitter.com/widgets.js" charset="utf-8"></script>';
@@ -64,6 +67,19 @@ test("the code services really copy is read, over several lines or in its own bo
     "paragraph",
   ]);
   expect(rawHtmlShown(note)).toEqual([]);
+  // Right under a line of words, as people type it.
+  expect(players(`Find us:\n${maps}\nSee you`)).toEqual(["paragraph", "https://www.google.com/maps/embed?pb=!1m18!1m12!2sNew%20York", "paragraph"]);
+});
+
+test("a service's credit line, encoded address, calendar box and upright shape are read", () => {
+  const sound = '<iframe width="100%" height="300" scrolling="no" frameborder="no" allow="autoplay" src="https://w.soundcloud.com/player/?url=https%3A//api.soundcloud.com/tracks/293&color=%23ff5500"></iframe><div style="font-size: 10px; color: #ccc;"><a href="https://soundcloud.com/a" title="A" target="_blank">A</a> · <a href="https://soundcloud.com/a/b" target="_blank">B</a></div>';
+  const canva = '<div style="position: relative; width: 100%; height: 0; padding-top: 56.2500%;\n overflow: hidden;">\n  <iframe loading="lazy" style="position: absolute; width: 100%; height: 100%;"\n    src="https:&#x2F;&#x2F;www.canva.com&#x2F;design&#x2F;DAF&#x2F;view?embed" allowfullscreen="allowfullscreen">\n  </iframe>\n</div>\n<a href="https://www.canva.com/design/DAF/view" target="_blank" rel="noopener">Plan</a> by Ada';
+  const calendly = '<!-- Calendly inline widget begin -->\n<div class="calendly-inline-widget" data-url="https://calendly.com/a/30min?x=1&amp;y=2" style="min-width:320px;height:700px;"></div>\n<script type="text/javascript" src="https://assets.calendly.com/assets/external/widget.js" async></script>\n<!-- Calendly inline widget end -->';
+  const note = [sound, canva, calendly, "After"].join("\n\n");
+  expect(players(note)).toEqual(["https://w.soundcloud.com/player/?url=https%3A//api.soundcloud.com/tracks/293&color=%23ff5500", "https://www.canva.com/design/DAF/view?embed", "https://calendly.com/a/30min?x=1&y=2", "paragraph"]);
+  expect(rawHtmlShown(note)).toEqual([]);
+  expect(sitePlayerLine('<div style="padding:177.78% 0 0 0"><iframe src="https://player.vimeo.com/video/1" style="position:absolute"></iframe></div>')).toMatchObject({ width: 400, height: 711 });
+  expect(players(`${YOUTUBE}<div>our own words</div>`)).toEqual(["paragraph"]);
 });
 
 test("words around the code, another script or a frame left open are not an embed", () => {
@@ -82,5 +98,8 @@ test("words around the code, another script or a frame left open are not an embe
   }
   const began = Date.now();
   parseNote(`${"<div>".repeat(2_000)}\n${"<iframe src='x'\n".repeat(3_000)}${"<blockquote class=\"twitter-tweet\">".repeat(2_000)}`);
+  parseNote(`<blockquote${" ".repeat(80_000)}x`);
+  parseNote(`${YOUTUBE}<p ${"<a href='x'>y".repeat(900)}`);
+  parseNote(`<div>\n${"<p>x</p>\n".repeat(5_000)}`);
   expect(Date.now() - began).toBeLessThan(3_000);
 });

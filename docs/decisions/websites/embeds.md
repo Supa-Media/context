@@ -8,8 +8,8 @@ and its own exact address" in [Spotify's player](./spotify-player.md). Part of
 **Paste the code the service gives.** Any public https `<iframe>`, alone on its
 lines in a page's note or anywhere in a layout: YouTube, Vimeo, Maps, Calendly,
 a form. It may sit in the box a service wraps it in, and run over several lines.
-TikTok's and X's code is a quote and a script; the post is read from the quote
-and the script never runs.
+Code that is a quote or an empty box and a script (TikTok, X, Calendly) is read
+for the address it names, and the script never runs.
 
 **The page frames us, and we frame the service.** A site is drawn on context.lc,
 where people are signed in, so its policy names the outside hosts it may frame.
@@ -23,11 +23,17 @@ with no session, and that frames the service. No policy of the app changed.
 downloads and dialogs, and grant no camera, microphone or location. Nothing of
 the pasted code but its address and its size is kept.
 
-**It says whose it is.** An embed can hold a form, and a visitor sees context.lc
-in the address bar, so a line under it reads "From example.com" and opens it in
-a tab. Videos, maps and posts from a few large services say so themselves and
-have no line. The line also serves where a service refuses to be framed, which
-nothing on our side can change. Opened as a page, and not in a frame, the address shows nothing.
+**An address we don't know waits to be pressed.** An embed can hold a form, and
+a visitor sees context.lc in the address bar. A line naming the address was not
+enough: a review cropped it off with the page's own CSS and was left with a
+sign-in form on context.lc. So an unknown address is a button, "Show this from
+example.com", and is framed when the visitor presses it, over a line that names
+it. Services that only ever draw their own player, map, form or calendar
+(`KNOWN` in `embed.ts`) are drawn at once. Add one only if nobody can put a page
+of their own at that address.
+
+A service may refuse to be framed, which nothing on our side can change. Opened
+as a page, and not in a frame, the address shows nothing.
 
 **Not embedded:** our own hosts, a name that is not public, an IP address, a
 port, `http` (read as https). Any other script stays out, since it would run in
@@ -35,7 +41,8 @@ the page itself. A note shared on its own, a site with no design and a chat draw
 a link.
 
 **Known limits.** The desktop app refuses to open outside hosts in a frame, so
-there an embed is empty above its line. A self-hosted deployment's sites use
+there an embed is empty. A layout published before this keeps its look without
+the embed until the next Publish. A self-hosted deployment's sites use
 our frame, which learns the embed's address and keeps nothing.
 
 `apps/convex/__tests__/siteEmbed.test.ts` and
