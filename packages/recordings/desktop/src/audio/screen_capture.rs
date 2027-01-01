@@ -132,7 +132,9 @@ impl InputDevice for Stream {
     }
 
     fn others_playing(&mut self) -> bool {
-        super::macos::another_process_plays()
+        // With no tap this is the only way, and opening it again can take a
+        // minute, so a quiet call is left alone.
+        super::macos::has_tap() && super::macos::another_process_plays()
     }
 }
 

@@ -263,13 +263,15 @@ enum Route {
     /// The usual way went silent while others played. Kept for the rest of the
     /// meeting, because a quiet call would otherwise go back to a refused tap.
     Other,
-    /// The other way would not open, and is not asked again.
+    /// The other way never opened, and is not asked again.
     OnlyUsual,
 }
 
 struct Line {
     channel: Channel,
     route: Route,
+    /// The other way has opened in this meeting, so a failure of it is a hiccup.
+    other_worked: bool,
     input: Option<OpenInput>,
     chunker: Chunker,
     last_heard: Instant,
@@ -287,6 +289,7 @@ impl Line {
         Self {
             channel,
             route: Route::Usual,
+            other_worked: false,
             input: Some(input),
             chunker,
             last_heard: now,
@@ -351,6 +354,7 @@ impl Line {
         if self.route == Route::Other {
             match backend.open_other(self.channel) {
                 Some(Ok(input)) => {
+                    self.other_worked = true;
                     log::info!(
                         "[capture] system audio was silent, so it is recorded the other way"
                     );
@@ -358,7 +362,10 @@ impl Line {
                 }
                 Some(Err(why)) => {
                     log::warn!("[capture] the other way to system audio failed: {why}");
-                    self.route = Route::OnlyUsual;
+                    // After it has worked, the next silence tries it again.
+                    if !self.other_worked {
+                        self.route = Route::OnlyUsual;
+                    }
                 }
                 None => self.route = Route::Usual,
             }

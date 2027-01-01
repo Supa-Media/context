@@ -190,7 +190,7 @@ pub fn has_system_audio() -> bool {
     has_tap() || super::screen_capture::available()
 }
 
-fn has_tap() -> bool {
+pub(super) fn has_tap() -> bool {
     // SAFETY: only compared with null, never called.
     unsafe { lookup::<CreateTap>(c"AudioHardwareCreateProcessTap") }.is_some()
         && AnyClass::get(c"CATapDescription").is_some()

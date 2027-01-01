@@ -288,6 +288,26 @@ fn a_silent_tap_is_left_for_the_other_way_and_the_meeting_stays_there() {
     assert!(world
         .machine
         .with(Channel::System, |system| system.by_other));
+
+    // One failure after it has worked does not leave the call to the tap.
+    world.machine.with(Channel::System, |system| {
+        system.other_way = Some(false);
+        system.gone = true;
+    });
+    eventually("the tap again", || {
+        world.machine.with(Channel::System, |system| {
+            system.gone = system.by_other;
+            system.open_now && !system.by_other
+        })
+    });
+    world
+        .machine
+        .with(Channel::System, |system| system.other_way = Some(true));
+    eventually("back on the other way", || {
+        world
+            .machine
+            .with(Channel::System, |system| system.by_other)
+    });
 }
 
 #[test]
