@@ -160,9 +160,9 @@
         "node --test packages/metrics/tests/*.test.mjs",
         "pnpm --dir apps/mobile exec jest packages/metrics/tests",
         "pnpm --dir apps/mobile typecheck",
-        "pnpm check"
+        "if git rev-parse -q --verify origin/main > /dev/null; then pnpm check; else echo 'No origin/main here: pnpm check is left for the morning.'; fi"
       ],
-      "breaks": "`pnpm check` compares with origin/main, so it needs git and a fetched main. Without them, the first three commands are the proof, and say that in the report. Its test part stops by itself at a time limit, which is not a failure."
+      "breaks": "`pnpm check` compares with origin/main and is skipped where that isn't there. Say so in the report when it was. One of its many guard tests can fail by chance on a busy machine: when the failed test isn't about this work, run that test alone before changing anything. Its test part stops by itself at a time limit, which is not a failure."
     }
   ]
 }
