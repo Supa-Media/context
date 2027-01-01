@@ -8,5 +8,11 @@
     "state": "done",
     "tries": 0,
     "at": "2027-01-01T20:54:05.155Z"
+  },
+  "check": {
+    "state": "open",
+    "tries": 1,
+    "failed": "node iphone/types.mjs",
+    "at": "2027-01-01T20:56:38.886Z"
   }
 }
