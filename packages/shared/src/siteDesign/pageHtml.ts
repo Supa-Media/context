@@ -11,7 +11,7 @@
 import {
   composeSitePage,
   escapeHtml,
-  spotifyPlayerHtml,
+  sitePlayerHtml,
   type SitePageData,
   type SiteSection,
 } from "./index";
@@ -88,7 +88,7 @@ function blockHtml(block: Block, pictures: DesignPictures): string {
     case "rule":
       return "<hr>";
     case "player":
-      return spotifyPlayerHtml(block.player);
+      return sitePlayerHtml(block.player);
     case "images":
       return `<figure class="images align-${block.align}">${block.images
         .map((image) => {

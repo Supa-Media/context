@@ -21,7 +21,7 @@ import { ControlPlaneError } from "../../controlPlane.js";
 import { toolError, toolText } from "../results.js";
 import { SWITCH_OFF, describeOn, formPageFor } from "./siteOn.js";
 import { describeSiteMap } from "./siteMap.js";
-import { publishNow } from "./sitePublish.js";
+import { publishNow, shownAsTextLines } from "./sitePublish.js";
 
 const ACTIONS = new Set(["status", "check", "publish", "screenshot", "history", "domain", "on"]);
 const SIZES = ["phone", "tablet", "desktop"];
@@ -219,6 +219,7 @@ function describeStatus(site) {
     lines.push(`problems that stop Publish (${problems.length}):`);
     for (const entry of problems) lines.push(`- ${entry.path}: ${entry.problems.join(" ")}`);
   }
+  lines.push(...shownAsTextLines(site.pages));
   if (site.visits) {
     const { week, month, pages } = site.visits;
     const top = pages.slice(0, 5).map((entry) => `${entry.address} ${entry.month}`).join(", ");

@@ -1,11 +1,13 @@
 /**
- * Spotify's player is the one frame a site may draw, and only as we write it
+ * Spotify's player on a site, drawn only as we write it
  * (`docs/decisions/websites/spotify-player.md`).
  */
 import { expect, test } from "vitest";
-import { sanitizeSiteHtml, spotifyPlayerLine, spotifyPlayerLink } from "@context/shared";
+import { sanitizeSiteHtml, sitePlayerLine, sitePlayerLink, type SitePlayer } from "@context/shared";
 
 const ID = "2RvTJ7SGqBzy2sMuVH6meK";
+/** The Spotify player a line is, or null. */
+const spotifyLine = (line: string) => sitePlayerLine(line) as Extract<SitePlayer, { service: "spotify" }> | null;
 const PASTED =
   `<iframe data-testid="embed-iframe" style="border-radius:12px" src="https://open.spotify.com/embed/playlist/${ID}?utm_source=generator&theme=0&si=a1b2" ` +
   'width="100%" height="352" frameBorder="0" allowfullscreen="" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" loading="lazy"></iframe>';
@@ -31,7 +33,7 @@ test("nothing the author wrote on the frame survives", () => {
 
 test("the player is as tall as the code says, within bounds, and only a plain number is a height", () => {
   const at = (height: string) =>
-    spotifyPlayerLine(`<iframe src="https://open.spotify.com/embed/playlist/${ID}" height="${height}"></iframe>`)!.height;
+    spotifyLine(`<iframe src="https://open.spotify.com/embed/playlist/${ID}" height="${height}"></iframe>`)!.height;
   expect(at("540")).toBe("540");
   expect(at("1")).toBe("80");
   expect(at("99999")).toBe("1000");
@@ -62,7 +64,7 @@ test("any other frame is dropped with what is in it", () => {
     const { html } = sanitizeSiteHtml(`<p>a</p><iframe src='${src}'>inside</iframe><p>b</p>`, { removed: (r) => removed.push(r.why) });
     expect(html, src).toBe("<p>a</p><p>b</p>");
     expect(removed[0]).toContain("Spotify");
-    expect(spotifyPlayerLine(`<iframe src="${src}"></iframe>`), src).toBeNull();
+    expect(spotifyLine(`<iframe src="${src}"></iframe>`), src).toBeNull();
   }
 });
 
@@ -77,14 +79,14 @@ test("an unclosed frame swallows nothing it can run", () => {
 });
 
 test("a line of the code is read as its player; the same words inside a sentence are not", () => {
-  const player = spotifyPlayerLine(PASTED)!;
+  const player = spotifyLine(PASTED)!;
   expect(player.height).toBe("352");
-  expect(spotifyPlayerLink(player)).toBe(`https://open.spotify.com/playlist/${ID}`);
-  expect(spotifyPlayerLine(PASTED.replace(/&/g, "&amp;"))).toEqual(player);
-  expect(spotifyPlayerLine(PASTED.replace('height="352"', 'height="152"'))!.height).toBe("152");
-  const video = spotifyPlayerLine(`<iframe height="351" src="https://open.spotify.com/embed/show/${ID}/video?utm_source=oembed"></iframe>`)!;
-  expect(video).toEqual({ src: `https://open.spotify.com/embed/show/${ID}/video`, height: "351" });
-  expect(spotifyPlayerLink(video)).toBe(`https://open.spotify.com/show/${ID}`);
-  expect(spotifyPlayerLine(`Listen: ${PASTED}`)).toBeNull();
-  expect(spotifyPlayerLine(PASTED + PASTED)).toBeNull();
+  expect(sitePlayerLink(player)).toEqual({ text: "Open in Spotify", href: `https://open.spotify.com/playlist/${ID}` });
+  expect(spotifyLine(PASTED.replace(/&/g, "&amp;"))).toEqual(player);
+  expect(spotifyLine(PASTED.replace('height="352"', 'height="152"'))!.height).toBe("152");
+  const video = spotifyLine(`<iframe height="351" src="https://open.spotify.com/embed/show/${ID}/video?utm_source=oembed"></iframe>`)!;
+  expect(video).toEqual({ service: "spotify", src: `https://open.spotify.com/embed/show/${ID}/video`, height: "351" });
+  expect(sitePlayerLink(video).href).toBe(`https://open.spotify.com/show/${ID}`);
+  expect(spotifyLine(`Listen: ${PASTED}`)).toBeNull();
+  expect(spotifyLine(PASTED + PASTED)).toBeNull();
 });

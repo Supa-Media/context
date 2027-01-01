@@ -17,7 +17,7 @@
  *    renders into, so the risk is not injection into the DOM — it is a renderer
  *    that decides to be clever later. The block type list below is closed, so
  *    "clever" would have to be added on purpose. The one line read is
- *    Spotify's embed code, for its id (`spotifyPlayerLine`).
+ *    Spotify's or Instagram's embed code, for its id (`sitePlayerLine`).
  *  - **Every link is checked before it is offered.** `javascript:`, `data:` and
  *    `vbscript:` URLs are dropped to plain text rather than rendered as
  *    something tappable, because a shared note is a document a stranger wrote
@@ -38,7 +38,8 @@
 
 import { standardEmojiNamed } from "./standardEmoji";
 import { parseImageLine, type ImageAlign } from "./imageLine";
-import { spotifyPlayerLine, type SpotifyPlayer } from "../siteDesign/spotify";
+import { isInstagramScriptLine } from "../siteDesign/instagram";
+import { sitePlayerLine, type SitePlayer } from "../siteDesign/players";
 import { stripComments } from "../comments.cjs";
 
 export type Inline =
@@ -86,10 +87,10 @@ export type Block =
    */
   | { kind: "images"; images: { target: string; alt: string; width: number | null }[]; align: ImageAlign }
   /**
-   * A line that is only Spotify's embed code. A designed site page draws the
+   * A line that is only Spotify's or Instagram's embed code. A designed site page draws the
    * player; every other reader fetches nothing and shows a link to it.
    */
-  | { kind: "player"; player: SpotifyPlayer };
+  | { kind: "player"; player: SitePlayer };
 
 /**
  * The most blocks one note contributes.
@@ -490,10 +491,12 @@ export function parseNote(source: string): ParsedNote {
       continue;
     }
 
-    const player = spotifyPlayerLine(line);
+    const player = sitePlayerLine(line);
     if (player !== null) {
       if (!push({ kind: "player", player })) break;
       i += 1;
+      // Instagram's own code ends in a script, sometimes on a line of its own.
+      if (i < lines.length && isInstagramScriptLine(lines[i]!)) i += 1;
       continue;
     }
 
@@ -594,7 +597,7 @@ function isBlockStart(line: string): boolean {
     /^\s*\d+[.)]\s/.test(line) ||
     /^\s*(`{3,}|~{3,})/.test(line) ||
     parseImageLine(line) !== null ||
-    spotifyPlayerLine(line) !== null ||
+    sitePlayerLine(line) !== null ||
     /^\s*(?:-\s*){3,}$|^\s*(?:\*\s*){3,}$|^\s*(?:_\s*){3,}$/.test(line)
   );
 }

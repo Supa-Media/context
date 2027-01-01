@@ -23,7 +23,7 @@ export const WEBSITE_GUIDE = [
   "- Layout fields: `{ content }`, `{ site.name }`, `{ page.title }`, `{ page.description }`, `{ page.intro }`, and loops `{ each item in site.nav }…{ item.link } { item.title } { item.current }…{ end }`, `{ each s in page.sections }…{ s.heading } { s.text } { s.link } { s.content }…{ end }` (one section per `##`).",
   "- **Forms**: in HTML, `<form data-context-form=\"@handle/link\">` (the form's collect link) fields named as in its block, plus a `data-context-done` thank-you. Answers go to its CSV and wake its playbook.",
   "- **Query** (`?m=a,b`): `data-context-if=\"m=a !m\"` shows an element if a test holds (`m`, `!m`, `m=a`; hidden fields aren't sent); `data-context-param=\"m\"` fills a field.",
-  "- HTML and CSS are cleaned: no scripts, event handlers, SVG or iframes but Spotify's embed (fine in a note); pictures only from this workspace: attach them in the same write, as its `images` argument, and `src=\"logo.png\"` or `url(logo.png)` is pointed at the stored copy; no remote `url()`.",
+  "- HTML and CSS are cleaned: no scripts, event handlers, SVG or iframes but a Spotify or Instagram embed (on its own line in a note; other HTML in a note shows as words); pictures only from this workspace: attach them in the same write, as its `images` argument, and `src=\"logo.png\"` or `url(logo.png)` is pointed at the stored copy; no remote `url()`.",
   "- Published at `context.lc/<handle>` and the owner's `domain`.",
   "- **No site scripts yet** (later, sealed boxes). Tell the person: no analytics or chat bubbles. Menus, dark mode: CSS.",
 ].join("\n");

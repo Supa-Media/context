@@ -19,7 +19,7 @@ import { noteTitle, parseNote, type Block, type Inline } from "../notePage/markd
 import type { ResolvedWebsitePage } from "../websiteContract";
 import { escapeHtml } from "./entities";
 import type { DesignPictures } from "./pageHtml";
-import { spotifyPlayerLink } from "./spotify";
+import { sitePlayerLink } from "./players";
 
 type Page = Extract<ResolvedWebsitePage, { kind: "page" }>;
 
@@ -242,8 +242,10 @@ function block(item: Block, pictures: DesignPictures): string {
       return `<pre>\n${escapeHtml(item.text)}</pre>`;
     case "rule":
       return "<hr>";
-    case "player":
-      return `<p>${anchor(spotifyPlayerLink(item.player), "Open in Spotify")}</p>`;
+    case "player": {
+      const { text, href } = sitePlayerLink(item.player);
+      return `<p>${anchor(href, text)}</p>`;
+    }
     case "images": {
       const drawn = item.images.map((image) => {
         const src = pictures.images[image.target];

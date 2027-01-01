@@ -23,6 +23,8 @@ pub const MIRROR_FAILURE_PATH: &str = "/__offline";
 const FRAME_HOSTS: &[&str] = &["challenges.cloudflare.com"];
 /// Spotify's player on a designed site page: its embed pages and nothing else there.
 const FRAME_PLAYER: (&str, &str) = ("open.spotify.com", "/embed/");
+/// An Instagram post on a designed site page: a post's embed page and nothing else there.
+const FRAME_POSTS: (&str, &[&str]) = ("www.instagram.com", &["/p/", "/reel/", "/tv/"]);
 const FRAME_HOST_SUFFIXES: &[&str] = &[".ctxlc.site"];
 
 fn is_loopback(url: &Url) -> bool {
@@ -135,6 +137,9 @@ pub fn may_navigate(target: &Url, live: &Url, callback: Option<&Url>) -> bool {
             FRAME_HOSTS.contains(&host)
                 || FRAME_HOST_SUFFIXES.iter().any(|s| host.ends_with(s))
                 || (host == FRAME_PLAYER.0 && target.path().starts_with(FRAME_PLAYER.1))
+                || (host == FRAME_POSTS.0
+                    && target.path().ends_with("/embed/")
+                    && FRAME_POSTS.1.iter().any(|p| target.path().starts_with(p)))
         }),
         _ => false,
     }

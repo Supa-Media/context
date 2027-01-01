@@ -190,7 +190,7 @@ async function documentOf(html: string, revision: string, host: SiteHost, head: 
     "font-src 'self' https://fonts.gstatic.com",
     "img-src 'self' data:",
     "connect-src 'self'",
-    "frame-src https://open.spotify.com",
+    "frame-src https://open.spotify.com https://www.instagram.com/p/ https://www.instagram.com/reel/ https://www.instagram.com/tv/",
     "base-uri 'none'",
     "form-action 'none'",
     ...(host === "platform" ? ["frame-ancestors 'self'"] : []),

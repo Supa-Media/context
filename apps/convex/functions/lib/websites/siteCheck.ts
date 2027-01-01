@@ -26,6 +26,7 @@ import {
   parseLinks,
   parseWebsitePage,
   publishedImageLeaves,
+  rawHtmlShown,
   resolveLink,
   indexByName,
   sanitizeSiteCss,
@@ -380,6 +381,12 @@ export function analyzeSite(input: SiteCheckInput): Omit<SiteCheck, "enabled" | 
     }
     for (const match of markdown.matchAll(/!\[[^\]\n]*\]\(\s*<?(https?:\/\/[^)\s>]+)>?/gi)) {
       remote.push({ path: page.objectKey, name: match[1]! });
+    }
+    for (const tag of rawHtmlShown(markdown)) {
+      warnings.push({
+        path: page.objectKey,
+        why: `visitors read this code as words: ${tag} A page's note draws no HTML but a Spotify or Instagram embed on a line of its own; other HTML goes in a layout`,
+      });
     }
     const body = parseWebsitePage(markdown).body.replace(/<!--[\s\S]*?-->/g, "").trim();
     if (body === "" && websiteFolderReference(markdown) === null) {

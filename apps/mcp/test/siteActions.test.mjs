@@ -412,6 +412,14 @@ export async function runSiteActionChecks(check) {
       oneCall.text.includes("taken down (1): /old") &&
       oneCall.text.includes("live at: https://context.lc/@studio, https://studio.example.com"));
 
+    answer = (body) =>
+      body.action === "status"
+        ? { ...STATUS, pages: STATUS.pages.map((entry) => (entry.address === "/about" ? { ...entry, shownAsText: ['<iframe src="https://x.test/y">'] } : entry)) }
+        : { action: "publish", published: true, draft: body.draft, revision: 5, addresses: STATUS.addresses, problems: [] };
+    const printed = await call(env, EDITOR_TOKEN, { path: "website/index.md", site: { action: "publish" } });
+    check("a publish says when a page prints code as words, so nobody calls it working",
+      !printed.isError && printed.text.includes("NOT WORKING YET") && printed.text.includes('/about: <iframe src="https://x.test/y">') && !oneCall.text.includes("NOT WORKING YET"));
+
     asked.length = 0;
     let conflicts = 1;
     answer = (body) => {

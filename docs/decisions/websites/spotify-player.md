@@ -1,4 +1,4 @@
-# A site can draw Spotify's player, and no other frame
+# A site can draw Spotify's player
 
 _Asked for by Dev2, 2026-12-31: a church's worship setlist, as the playlist
 itself on the page. Part of [Bucket-backed websites](../websites.md)._
@@ -15,8 +15,8 @@ The height is a whole number of pixels, held between 80 and 1000 (Dev2,
 anything else is 352. Every attribute is ours, tracking parameters are dropped, and
 the sandbox leaves out `allow-top-navigation`, so the player opens Spotify in a
 tab of its own and cannot take the visitor's page away. Site pages are drawn
-where people are signed in, so any other frame is still dropped with
-everything in it, and the site check says why.
+where people are signed in, so any other frame but
+[an Instagram post](./instagram-posts.md) is still dropped with everything in it, and the site check says why.
 
 **The browser holds the same line.** The app's page names what it may frame
 (`scripts/web-frame-policy.mjs`), and `https://open.spotify.com/embed/` is the

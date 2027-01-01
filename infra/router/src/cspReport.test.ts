@@ -71,9 +71,9 @@ describe("the policy", () => {
     expect(response.headers.get("Content-Security-Policy")).toBe(ENFORCED_POLICY);
   });
 
-  it("frames our own pages, sign-in's check, the sites domain and Spotify's player only", () => {
+  it("frames our own pages, sign-in's check, the sites domain Spotify's player and Instagram posts only", () => {
     expect(fetchDirectives(undefined)).toContain(
-      "frame-src 'self' https://challenges.cloudflare.com https://*.ctxlc.site https://open.spotify.com/embed/;",
+      "frame-src 'self' https://challenges.cloudflare.com https://*.ctxlc.site https://open.spotify.com/embed/ https://www.instagram.com/p/ https://www.instagram.com/reel/ https://www.instagram.com/tv/;",
     );
   });
 

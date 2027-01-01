@@ -73,6 +73,14 @@ test("Spotify's embed code on a line of its own is the player on the page, and a
   expect(parseNote('<iframe src="https://evil.test/embed/playlist/2RvTJ7SGqBzy2sMuVH6meK"></iframe>').blocks[0]!.kind).toBe("paragraph");
 });
 
+test("an Instagram reel's embed code is the reel on a designed page, and a link where no frame is drawn", () => {
+  const code = '<iframe src="https://www.instagram.com/reel/AbC_dEf-123/embed" width="100%" height="540"></iframe>';
+  const { blocks } = parseNote(`## Film\n\n${code}\n\nAfter\n`);
+  expect(blocks.map((block) => block.kind)).toEqual(["heading", "player", "paragraph"]);
+  expect(pageSections(blocks, { emoji: {}, images: {} }).sections[0]!.contentHtml).toMatch(/^<iframe class="instagram-post" [^<>]*><\/iframe><p>After<\/p>$/);
+  expect(JSON.stringify(chatBlocks(code))).toContain("https://www.instagram.com/reel/AbC_dEf-123/");
+});
+
 describe("a designed site page", () => {
   test("draws the frame, the layout and the page's sections inside the scoped container", () => {
     const { container } = render();
