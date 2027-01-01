@@ -10,7 +10,6 @@ import type { MutationCtx } from "../../_generated/server";
 import { parseAdminEmails } from "./admin";
 import { claimName, findName } from "./nameClaims";
 import { seedIngestionSettings } from "./ingestionStore";
-import { keyIfBornEmpty } from "./noteIds/born";
 import { groupRuleAOn, liveReach, type ReachRow } from "./textGroupReach";
 
 /**
@@ -118,10 +117,6 @@ export async function seedPersonaWorkspaces(
       else if (reset && staffMembership.role !== "owner") await ctx.db.patch(staffMembership._id, { role: "owner" });
     }
     if (!claim && fixture.kind === "personal") await seedIngestionSettings(ctx, { workspaceId: id, ownerUserId: users[fixture.owner], now });
-    // Keyed like any new workspace (`lib/noteIds/born.ts`): a staging fixture made
-    // before notes by id has no tree rows, so it starts keyed and empty, and the
-    // seed script writes its notes again at their id keys.
-    await keyIfBornEmpty(ctx, id);
     workspaces.push({ slug: fixture.slug, workspaceId: id, owner: fixture.owner });
   }
   const lumio = workspaces.find(w => w.slug === "lumio")!;
