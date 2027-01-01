@@ -19,7 +19,7 @@ import { fileAccessOf } from "./fileAccess";
  *
  * Read-only and schedules nothing, for `notePathsHandler`'s reason: an index
  * that is behind answers `behind`, the map says it is catching up, and the
- * next ordinary search — or `maintainIndex`'s hourly reach — catches it up.
+ * next ordinary search catches it up.
  */
 export async function workspaceGraphHandler(
   ctx: ActionCtx,

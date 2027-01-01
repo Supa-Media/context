@@ -162,8 +162,8 @@ describe("/gateway/binding — the search index", () => {
    * `getStorageBinding` returned `parsed.binding` alone and `storeForSession`
    * then read `binding.searchIndex` — a key this route has never sent. So
    * `store.searchIndex` was `null` on every request in production,
-   * `fastSearchAnswer` returned on its first line, and fast search served not
-   * one search after its reader shipped. Both files documented their own shape
+   * so the search that read it answered not one search after its reader
+   * shipped. Both files documented their own shape
    * correctly; neither described the other's.
    *
    * Nothing here is hand-built, and that is the whole design of the check. The

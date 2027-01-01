@@ -80,7 +80,7 @@ const readLabel = (kind: string) => (/^[A-Za-z]{1,40}$/.test(kind) ? `tree:${kin
 
 /** `executeOperation` over a served store: the same reader, its errors converted the same way. */
 function run(store: FileStore, clearance: Clearance, operation: ReadArgs["operation"], workspaceId: Id<"workspaces">) {
-  return executeOperation(store, clearance, operation as FileOperation, Date.now(), null, null, () => {}, () => {}, workspaceId);
+  return executeOperation(store, clearance, operation as FileOperation, Date.now(), null, () => {}, () => {}, workspaceId);
 }
 
 /** One folder from the workspace object (`objectTreeStore.ts`), at the barrier's clearance. */

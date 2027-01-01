@@ -1,7 +1,5 @@
 import { describe, expect, test } from "@jest/globals";
 import {
-  fastRestartedLine,
-  fastSearchLine,
   meaningFailureLine,
   meaningProgressLine,
   meaningStatePill,
@@ -40,12 +38,6 @@ describe("the indexing panel's words", () => {
     expect(meaningStatePill(row()).tone).toBe("crit");
   });
 
-  test("what fast search's restart says", () => {
-    expect(fastRestartedLine("restarted")).toBe("Fast search is copying again from where it stopped.");
-    expect(fastRestartedLine("running")).toBe("Not restarted: a copy is running right now.");
-    expect(fastRestartedLine("off")).toBe("Not restarted: fast search is off for this workspace.");
-  });
-
   test("indexing tiers read as T0, T1, T2 with what each holds", () => {
     expect(
       priorityLine([
@@ -57,13 +49,4 @@ describe("the indexing panel's words", () => {
     expect(priorityLine(null)).toBeNull();
   });
 
-  test("the fast index beside it says how far it got", () => {
-    expect(fastSearchLine(null)).toBe("—");
-    expect(
-      fastSearchLine({ status: "backfilling", notesIndexed: 312, notesPending: 930, priorities: null }),
-    ).toBe("312 of 1,242 notes, indexing");
-    expect(fastSearchLine({ status: "provisioning", notesIndexed: null, notesPending: null, priorities: null })).toBe(
-      "provisioning",
-    );
-  });
 });

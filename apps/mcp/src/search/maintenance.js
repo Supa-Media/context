@@ -59,7 +59,7 @@ export async function listScannableNoteKeys(store, prefix) {
  *
  * A search reads a ready index and does no maintenance of its own
  * (`searchIndexedNotes`), so this is where every listing, diff, note read and
- * shard write happens for a gateway caller without a search database. The
+ * shard write happens for a store whose notes are in no object. The
  * person asking a question waits for a manifest, the shards their terms could
  * be in, and the notes being quoted, and for nothing else.
  *
@@ -73,9 +73,8 @@ export async function listScannableNoteKeys(store, prefix) {
  *   records when it was last listed, and a pass starts only when the index
  *   says it is behind or that record is older than `INDEX_RECONCILE_INTERVAL_MS`.
  *
- * Never reached for a context with a search database (`visibleNotes.js`): the
- * D1 projection's census, backfill and repair moved to Convex, and a pass here
- * spent up to the whole search budget behind every search (2026-10-16).
+ * Never reached for a workspace whose object answers its searches
+ * (`visibleNotes.js`): the object keeps its own index.
  *
  * @param {object|(() => Promise<object|null>)|null} found the answer's own
  *   report, `null` where there was no index to answer from (always work worth
@@ -84,7 +83,6 @@ export async function listScannableNoteKeys(store, prefix) {
  *   can tell "no work left" from "this host cannot defer".
  */
 export async function maintainIndexAfter(store, budget, isIndexable, found) {
-  if (store.searchIndex) return "none";
   const resolvesLater = typeof found === "function";
   if (!resolvesLater && !(indexNeedsAPass(found) && budget.remaining >= DEFERRED_SYNC_FLOOR)) return "none";
   const run = async (options) => {

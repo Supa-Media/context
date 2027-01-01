@@ -1,89 +1,10 @@
 /**
- * THE COPY: NOTES REACHING A CONTEXT'S OWN SEARCH DATABASE.
+ * The word search's SQL against real FTS5, and the D1 client that still reads an old search database.
  *
- * Fast search provisioned a D1 database per opted-in workspace and nothing
- * ever copied a note into it. `apps/mcp/src/search/d1/project.js` was complete
- * and imported by nothing; three live databases held the whole schema and
- * `SELECT COUNT(*) FROM notes` returned 0. The card said "your notes are being
- * copied into it" and no code made that true. These checks are that sentence.
- *
- * ## Offline, and against real SQL
- *
- * No network. The Cloudflare D1 HTTP API is stood up here as a stub that
- * answers the exact envelope the provider does — and **runs the SQL for real**,
- * through `node:sqlite`, which ships the same FTS5 D1 runs. So a check that a
- * private note is absent from `notes_team_fts` is a query against a table that
- * really was written, not a model of one. The same choice `searchD1.test.mjs`
- * made, for the same reason: every interesting property here is a property of
- * the projection *as stored*, and a stub of my own assumptions would bless
- * them.
- *
- * ## What is actually being asked
- *
- *  1. **Does a private note ever reach the team table?** The split is not a
- *     performance detail: FTS5 computes corpus statistics over the table it is
- *     asked about, so a private note's terms in `notes_team_fts` move a team
- *     caller's result *ordering* — the inference channel `search/CONTRACT.md`
- *     argues about at length, which no `WHERE` clause closes.
- *  2. **Does a note that changes visibility move, or accumulate?** A team copy
- *     of a note that has just been made private is the same leak arriving
- *     later.
- *  3. **Does the backfill resume, or restart?** A pass that re-walks from the
- *     start every time is a backfill that never finishes and a bill that never
- *     stops.
- *  4. **Can the projection slow or fail a search?** It runs behind the
- *     response on the search's own subrequest budget. A database that refuses
- *     everything must leave the answer exactly as it was — "off is a working
- *     state" is the whole reason fast search could ship off by default.
- *  5. **Does a failure reach the control plane?** A projection that cannot
- *     reach its database leaves search working, so nothing else in the system
- *     would ever notice, and the workspace sits at "Preparing" forever. That
- *     was the bug.
- *  6. **Does the write token ever escape?** It is radioactive on exactly the
- *     terms `secretAccessKey` is.
- *
- * ## Sabotage record
- *
- * Measured while a search still copied notes behind its answer; since
- * 2026-10-17 it does not, and the control plane's pass does (`fill.mjs`).
- *
- * Run as temporary local edits and reverted, counts **as measured** — one
- * measured zero included, because a record that lists only the satisfying
- * numbers is decoration. "+dies" means the suite stopped after that failure
- * rather than finishing: still detection, and worth distinguishing.
- *
- *   `upsertStatements` writing every note to `FTS_TABLE.team`             9
- *   `store.searchIndex` never set, so nothing is projected at all   10 +dies
- *   `maintainIndexAfter` giving the projection no reason to run
- *     without an R2 sync of its own                                 9 +dies
- *   the cursor advanced past a note the budget stopped it projecting      5
- *   the chain removed: one projection pass per invocation                 5
- *   `projectPass` ignoring `touched` and walking in sweep order alone     5
- *   `upsertStatements` deleting only from the note's own table            2
- *   `client.runAll` charging the budget without peeking it first          2
- *   `worthReporting` returning false on a failure                         2
- *   `syncShardedIndex` not reporting the paths it re-indexed              2
- *   `syncShardedIndex` not reporting the paths it removed                 1
- *   `projectPass` guessing `team` for a visibility it does not know       1
- *   the cursor write removed, so every sweep re-walks from the start 1 +dies
- *   a `D1Error` escaping `projectPass` instead of being reported     1 +dies
- *   `classify` relaying the provider's message into `D1Error`             1
- *   `readSearchIndexBinding` accepting a descriptor with no `apiToken`    1
- *   `state: "ready"` sent while the R2 index still had notes pending      1
- *   the sync keeping nothing back for the projection                      0
- *
- * **The zero is kept and the reserve with it**, on the same reasoning
- * `usageReporting.test.mjs` gives for the two redundant guards it cannot
- * observe. `maintainIndexAfter` holds back a quarter of what is left before
- * `syncShardedIndex` spends, so a context whose R2 index is *perpetually*
- * behind still fills its projection rather than starting only once the index
- * converges. This fixture converges in three passes, so it never enters that
- * state and cannot show the difference. What it did show, while the number was
- * being chosen, is the harm in the other direction: at **half** the remaining
- * budget the R2 index could not build at all — every pass listed and then had
- * nothing left to fetch with, `docs: 0` forever. A reserve that starves the
- * index it is riding is worse than no reserve, and that is why the share is a
- * quarter and why it is a share rather than a constant.
+ * No network. Cloudflare's D1 HTTP API is a stub here that answers the provider's envelope and **runs the SQL for
+ * real**, through `node:sqlite`, which ships the same FTS5 that D1 and a Durable Object run. The queries and the
+ * ranking (`search/d1/query.js`, `search/d1/serve.js`) are the ones a workspace's object asks itself; the client is
+ * what copies an old database's replay lines out (`history/fromOldDatabase.js`).
  */
 
 import worker from "../../src/index.js";
@@ -102,7 +23,7 @@ import {
   failureDetailOf,
   readSearchIndexBinding,
 } from "../../src/search/d1/client.js";
-import { CURSOR_KEY, projectPass } from "../../src/search/d1/backfill.js";
+import { fillSearchDatabase } from "./fill.mjs";
 import { answerFromProjection, searchProjection } from "../../src/search/d1/serve.js";
 import { MAX_RESULTS } from "../../src/search/query.js";
 import { syncShardedIndex } from "../../src/search/shards.js";
@@ -121,8 +42,6 @@ export {
   createD1Client,
   failureDetailOf,
   readSearchIndexBinding,
-  CURSOR_KEY,
-  projectPass,
   answerFromProjection,
   searchProjection,
   MAX_RESULTS,
@@ -347,25 +266,16 @@ export const DESCRIPTOR = {
   state: "backfilling",
 };
 
-/** A store stub that holds note text and counts what was read. */
-export function noteStore(notes) {
-  const reads = [];
-  return {
-    reads,
-    async get(path) {
-      reads.push(path);
-      if (!(path in notes)) return null;
-      if (notes[path] === null) throw new Error("unreadable");
-      return { etag: `v-${path}`, text: async () => notes[path] };
-    },
-  };
+/** A database holding `notes` (path to text) at one tier, and a client that asks it. */
+export function filledDatabase(notes, visibility = "team") {
+  const backend = createD1Backend();
+  const client = createD1Client(DESCRIPTOR, { fetchImpl: (url, init) => backend.handle(url, init) });
+  fillSearchDatabase(backend.db, Object.entries(notes).map(([path, content]) => ({ path, content, visibility })));
+  return { backend, client };
 }
 
 /**
- * The projection endpoint shared by the end-to-end and serve scenarios: both
- * stand up their own S3 backend and worker session against it, but the host
- * name itself is one constant so a check asserting on it in either file means
- * the same endpoint.
+ * The storage endpoint the worlds built on this file share.
  */
 export const S3_ENDPOINT = "https://s3.example-projection.test";
 
@@ -395,18 +305,4 @@ export function s3Binding(bucket, searchIndex) {
     status: "active",
     ...(searchIndex ? { searchIndex } : {}),
   };
-}
-
-/**
- * A note bigger than the R2 index's per-shard parse cap, so a check that finds
- * it via the D1 projection is proof the projection's own recall does not
- * inherit that ceiling.
- *
- * The cap is the R2 index's and is forced by parsing a whole shard into a
- * 128MB heap; `project.js` has a row per chunk and no such ceiling. So this
- * note is the difference between the two indexes made into a single word, and
- * a search for it is the recall claim rather than a description of it.
- */
-export function longNote(term) {
-  return `# A long log\n\n${"filler ".repeat(700)}\n\n${term} appears only down here.\n`;
 }

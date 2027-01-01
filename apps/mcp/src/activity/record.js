@@ -173,8 +173,8 @@ function keepBookkeeping(store, auditKey, entry, change, as = null) {
  * source gone and the destination new. `movedPairs`: `[source, destination]`
  * repeated, the shape `move_notes` records. Folder moves are `folderMoved`:
  * their paths are prefixes, so the R2 index leaves a folder's worth of notes
- * to a listing (the next full pass does it), and fast search renames the
- * folder's rows in place.
+ * to a listing (the next full pass does it), and search by
+ * meaning's catch-up re-paths them.
  */
 export const INDEX_ON_CHANGE = new Map([
   ["update_note", "written"],
@@ -192,13 +192,10 @@ export const INDEX_ON_CHANGE = new Map([
   ["archive_note", "moved"],
   ["move_notes", "movedPairs"],
   ["move_folder", "folderMoved"],
-  ["set_visibility", "retiered"],
-  ["set_folder_visibility", "retiered"],
 ]);
 
 /**
- * Writes whose writer projects the note into fast search and search by
- * meaning itself, with the text in hand (`projectWrittenNoteAfterResponse`):
+ * Writes whose writer hands the note to search by meaning itself, with the text in hand (`projectWrittenNoteAfterResponse`):
  * following them here too would read and project every save twice. Every
  * other action in `INDEX_ON_CHANGE` is followed (`followChangeAfterResponse`).
  */
@@ -215,7 +212,7 @@ function pairsOf(paths, count) {
 
 /**
  * What one change asks of the search derivatives: the R2 index's notes, and
- * what fast search and search by meaning must follow, or `null` for nothing.
+ * what search by meaning must follow, or `null` for nothing.
  *
  * A folder move that is still only logical (`status: "logical_active"`) or
  * queued is not followed until it has landed: until then the bucket holds the
@@ -236,10 +233,6 @@ export function searchChangeOf(action, paths, details) {
       follow: PROJECTED_BY_WRITER.has(action) ? null : { written: named },
     };
   }
-  // Access changed and text did not: fast search moves the rows to the new
-  // tier with no read, and the bucket's index, which filters every hit through
-  // `canSee`, has nothing to redo.
-  if (kind === "retiered") return { notes: [], follow: { retiered: named } };
   if (kind === "moved") {
     const [source, destination] = named;
     if (!destination) return null;

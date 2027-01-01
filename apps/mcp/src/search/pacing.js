@@ -11,16 +11,6 @@
  */
 export const DEFERRED_SYNC_FLOOR = 14;
 /**
- * Ops that must remain before a search asks the projection at all.
- *
- * The fast path spends at most two D1 queries (a private caller reads both
- * tiers) and one manifest read, and it must not leave the invocation unable to
- * fall through to the R2 index when it misses — that fallback is the whole
- * reason it is allowed to answer nothing. So the floor covers the fast path
- * *plus* the ordinary search that may still have to happen after it.
- */
-export const FAST_SEARCH_FLOOR = DEFERRED_SYNC_FLOOR + 3;
-/**
  * How stale the index's own listing may be before a search starts a pass
  * behind itself.
  *

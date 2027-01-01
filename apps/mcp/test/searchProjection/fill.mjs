@@ -1,15 +1,8 @@
 import { projectNote, upsertStatements } from "../../src/search/d1/project.js";
 
 /**
- * A context's search database filled the way the control plane fills it.
- *
- * A search no longer copies anything into the database behind its answer
- * (decided by the owner, 2026-10-17): writes keep it current and Convex's
- * scheduled passes fill and repair it (`apps/convex/functions/lib/fileOps/
- * projection.ts`, covered by `searchBackfill.test.ts`). A gateway test that
- * needs a filled database writes the rows the same projection would, through
- * the same `projectNote` and `upsertStatements`, so what a search reads back
- * is exactly what production holds.
+ * A search database filled through the same `projectNote` and `upsertStatements` a workspace's object uses, so what a
+ * query reads back is what the object would hold.
  *
  * @param {import("node:sqlite").DatabaseSync} db one context's database,
  *   `createD1Backend().dbFor(databaseId)`.

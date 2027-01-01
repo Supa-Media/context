@@ -231,17 +231,6 @@ The tests that fail if this is reversed are the managed provisioning cases in
 managed disconnect case in `apps/convex/__tests__/storage.test.ts`, and the
 two-minute waiting states in the Premium and onboarding render suites.
 
-The same shape, one layer over, for the search database: `provisionIndex`
-creates a D1 database and applies its schema in the next breath, and a database
-that is not routable yet is a wait rather than a failure. It retries on its own
-two-minute window and keeps `failed` for what will answer the same way forever —
-a refused operator token, which is standing configuration rather than a freshly
-minted key, and a refused statement. Recording `failed` on the first error was a
-dead end rather than a setback: `sweepStalledBackfills` only picks up rows that
-reached `backfilling`, so nothing recovered it and the only cure was the owner
-toggling the switch. The tests are the settling cases in
-`apps/convex/__tests__/fastSearch.test.ts`.
-
 ### Moving an existing context into the managed bucket
 
 An existing S3/R2 binding remains the live binding while a paid

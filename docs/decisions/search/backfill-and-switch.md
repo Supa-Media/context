@@ -1,5 +1,10 @@
 # Search — backfill and the switch
 
+> **The search databases are gone (2027-01-01).** Every workspace's own object answers its searches and keeps its own
+> index, so nothing fills, asks or repairs a D1 search database, and no switch, progress figure or Restart is left.
+> What is below is history, except why words are counted per tenant and per tier. What holds now:
+> [No second search index](./object-word-index.md#no-second-search-index-2027-01-01).
+
 ### Progress is reported to the control plane, which owns the row
 
 `POST /gateway/search-index/progress` takes `{ workspaceId, notesIndexed,

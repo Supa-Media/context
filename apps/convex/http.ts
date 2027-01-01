@@ -333,12 +333,6 @@ export const gatewayMeetingSummaryUsage = gatewayRoute(meetingSummary.gatewayMee
 export const gatewayAgentTurn = gatewayRoute(agentTurns.gatewayAgentTurnHandler);
 
 /* -------------------------------------------------------------------------- */
-/* 2b. POST /gateway/search-index/progress — the backfill reporting in        */
-/* -------------------------------------------------------------------------- */
-
-export const gatewaySearchIndexProgress = gatewayRoute(signals.gatewaySearchIndexProgressHandler);
-
-/* -------------------------------------------------------------------------- */
 /* 2b-bis. POST /gateway/activity — a context changed                        */
 /* -------------------------------------------------------------------------- */
 
@@ -713,7 +707,6 @@ http.route({ path: "/gateway/meeting-summary", method: "POST", handler: gatewayM
 http.route({ path: "/gateway/meeting-summary/usage", method: "POST", handler: gatewayMeetingSummaryUsage });
 http.route({ path: "/gateway/agent-turn", method: "POST", handler: gatewayAgentTurn });
 http.route({ path: "/gateway/tool-failures", method: "POST", handler: gatewayRoute(agentTurns.gatewayToolFailuresHandler) });
-http.route({ path: "/gateway/search-index/progress", method: "POST", handler: gatewaySearchIndexProgress });
 http.route({ path: "/gateway/activity", method: "POST", handler: gatewayActivity });
 http.route({ path: "/gateway/moves", method: "POST", handler: gatewayMoves });
 http.route({ path: "/gateway/moves/across", method: "POST", handler: gatewayRoute(gatewayMoveAcrossHandler) });

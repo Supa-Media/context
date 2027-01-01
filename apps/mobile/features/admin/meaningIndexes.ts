@@ -58,14 +58,6 @@ export function priorityLine(priorities: MeaningIndexRow["priorities"]): string 
     .join(" · ");
 }
 
-/** The fast index beside it: `312 of 1,242 notes, indexing`, or a dash with none. */
-export function fastSearchLine(fast: MeaningIndexRow["fastSearch"]): string {
-  if (fast === null) return "—";
-  const progress = meaningProgressLine(fast);
-  const state = fast.status === "ready" ? "ready" : fast.status === "backfilling" ? "indexing" : fast.status;
-  return progress === "—" ? state : `${progress}, ${state}`;
-}
-
 const CODE_WORDS: Record<string, string> = {
   NOT_CONFIGURED: "No Cloudflare credential set",
   UNAUTHORIZED: "Cloudflare refused the token",
@@ -81,24 +73,4 @@ export function meaningFailureLine(row: Pick<MeaningIndexRow, "errorCode" | "err
   if (row.errorCode === null) return null;
   const words = CODE_WORDS[row.errorCode] ?? row.errorCode;
   return row.errorCause === null ? words : `${words} (${row.errorCause})`;
-}
-
-/** What fast search's Restart did, from `meaningAdmin.restartFastSearch`'s outcome. */
-export function fastRestartedLine(outcome: string): string {
-  switch (outcome) {
-    case "restarted":
-      return "Fast search is copying again from where it stopped.";
-    case "running":
-      return "Not restarted: a copy is running right now.";
-    case "ready":
-      return "Nothing to restart: fast search is ready.";
-    case "off":
-      return "Not restarted: fast search is off for this workspace.";
-    case "archived":
-      return "Not restarted: the workspace is archived.";
-    case "noWorkspace":
-      return "Not restarted: that workspace no longer exists.";
-    default:
-      return "Not restarted: it is being deleted.";
-  }
 }

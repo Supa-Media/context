@@ -18,9 +18,7 @@ import type { SettingsSectionKey } from "./sections";
  * **A preview is a claim, so it is never invented out of an absence.** This
  * codebase is written against "absent is not zero" deliberately and in
  * several places — `ConsoleData.storage` is tri-state and spends a paragraph
- * saying why, `invitations` is `undefined` until it lands, `fastSearch.status`
- * is `null` before it answers, `notesIndexed` is typed `number` rather than
- * `number | undefined` specifically so that `?? 0` is a compile error. A
+ * saying why, `invitations` is `undefined` until it lands. A
  * right-aligned string is exactly the shape that collapses one of those into
  * "None", quietly, on a screen people consult to find out what is true.
  *

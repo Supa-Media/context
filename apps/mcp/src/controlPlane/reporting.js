@@ -48,41 +48,6 @@ export function createReportingMethods({ post }) {
     },
 
     /**
-     * Say how far this workspace's search projection has got.
-     *
-     * The second call on this client whose failure is nobody's problem, for
-     * the same reason as `reportUsage`: it moves a number on somebody's
-     * settings screen, and a search that worked but was not counted is a good
-     * outcome.
-     *
-     * **What crosses is counts and, when there is one, a failure code from our
-     * own closed set.** There is no field here for a path, a note title, a
-     * query or a provider's error text, and there must never be one — the
-     * counts are a census of notes and nothing else, which is why the control
-     * plane keeps them owner-only.
-     *
-     * `undefined` members are dropped by `JSON.stringify`, so an ordinary pass
-     * sends exactly `{workspaceId, notesIndexed, notesPending}`.
-     *
-     * @param {{workspaceId: string, notesIndexed: number, notesPending: number,
-     *          state?: "ready", errorCode?: string}} progress
-     */
-    async reportSearchIndexProgress(progress) {
-      if (!progress || typeof progress.workspaceId !== "string" || !progress.workspaceId) {
-        // A per-workspace figure with no workspace is a wrong number in the one
-        // direction nobody would think to check.
-        return null;
-      }
-      return await post("/gateway/search-index/progress", {
-        workspaceId: progress.workspaceId,
-        notesIndexed: progress.notesIndexed,
-        notesPending: progress.notesPending,
-        state: progress.state,
-        errorCode: progress.errorCode,
-      });
-    },
-
-    /**
      * Say that a line landed in this context's `activity.md`.
      *
      * A workspace id and a tier, and it could not be more: what changed, who

@@ -1,28 +1,16 @@
 /**
- * The map drawn from the tree's link table is the map the search index draws,
- * without reading the index.
- *
- * The workspace object reads every note's links (`linkTable.ts`), and the
- * barrier hands `workspaceGraph` the table (`linkTable`
- * on the store) and the notes and links come from a few queries instead of
- * every shard. Here the table is built from the bucket by the very parser the
- * object runs (`factsOfText`), so the map's side is what is under test. The privacy property does not move: a note
- * is drawn only if `canSee` passes, a link only if both ends are drawn, and a
- * bare name resolves only among drawn notes. So the assertion is equality
- * with the index's answer, at owner and team clearance, with a note held back
- * by name — and that the index is not read at all.
+ * The map drawn from the links the workspace's object reads out of its notes (`lib/nodes/linkTable.ts`). Here the table
+ * is built by the very parser the object runs, so the map's side is what is under test: a note is drawn only if
+ * `canSee` passes, a link only if both ends are drawn, and a bare name resolves only among drawn notes.
  */
 
 import { describe, expect, test } from "vitest";
 import { clearanceOf } from "../functions/lib/clearance";
 import { memoryStore, type MemoryStore } from "./storeStub.helpers";
-import { type FileStore, maintainSearchIndex } from "../functions/lib/fileOps";
+import type { FileStore } from "../functions/lib/fileOps";
 import { LINKS_BEHIND_MIN, LINKS_BEHIND_SHARE, linksBehind, workspaceGraph } from "../functions/lib/fileOps/graph";
 import { PRIVACY_KEY } from "../functions/lib/privacy";
-import { attachLinkTable } from "../functions/lib/nodes/linkTable";
-import { factsOfText } from "./factsStandIn.helpers";
-import { isFactNote } from "../functions/lib/nodes/facts";
-import { DOCMAP_KEY } from "../../mcp/src/search/shards/constants.js";
+import { withLinkTable as withTable } from "./linkTable.helpers";
 import { renderPrivacyManifest, setFolderVisibility, setVisibility } from "./seededRules.helpers";
 
 type Bucket = MemoryStore & FileStore;
@@ -39,22 +27,6 @@ async function workspace(): Promise<Bucket> {
   store.seed("2-areas/area.md", "# Area\n\nSee [[plan]].\n");
   await setFolderVisibility(store, { path: "1-projects", visibility: "team", clearance: OWNER });
   await setVisibility(store, { path: "1-projects/pay.md", visibility: "private", clearance: OWNER });
-  for (let pass = 0; pass < 400; pass += 1) {
-    if ((await maintainSearchIndex(store)).complete) return store;
-  }
-  throw new Error("the index never converged");
-}
-
-/** Every note's links read once, as the object records them, attached as the map's table. */
-async function withTable(store: Bucket): Promise<Bucket> {
-  const listing = await store.list({ limit: 10_000 });
-  const paths = (listing.objects as { key: string }[]).map((object) => object.key).filter(isFactNote);
-  const links: string[][] = [];
-  for (const path of paths) {
-    const object = await store.get(path);
-    if (object) for (const [kind, target] of factsOfText(path, await object.text()).links) links.push([path, kind!, target!]);
-  }
-  attachLinkTable(store, { unparsed: 0, read: async () => ({ paths, links }) });
   return store;
 }
 
@@ -66,26 +38,29 @@ function named(graph: Awaited<ReturnType<typeof workspaceGraph>>) {
 }
 
 describe("the map from the link table", () => {
-  test.each([
-    ["owner", OWNER],
-    ["team", TEAM],
-  ])("draws what the index draws, at %s clearance, without reading the index", async (_label, clearance) => {
-    const store = await workspace();
-    const fromIndex = named(await workspaceGraph(store, clearance));
-    const table = await withTable(store);
+  test("an owner sees every note and every link, with no note read", async () => {
+    const table = await withTable(await workspace());
     const reads: string[] = [];
     const get = table.get.bind(table);
     table.get = async (key: string) => {
       reads.push(key);
       return get(key);
     };
-    const fromTable = await workspaceGraph(table, clearance);
-    expect(named(fromTable)).toEqual(fromIndex);
-    expect(fromTable.behind).toBe(false);
-    // Neither the docmap nor any shard beside it.
-    const searchFolder = DOCMAP_KEY.slice(0, DOCMAP_KEY.lastIndexOf("/") + 1);
-    expect(searchFolder.length).toBeGreaterThan(1);
-    expect(reads.filter((key) => key.startsWith(searchFolder))).toEqual([]);
+    const graph = await workspaceGraph(table, OWNER);
+    expect(named(graph)).toEqual({
+      nodes: ["1-projects/notes.md", "1-projects/pay.md", "1-projects/plan.md", "1-projects/sub/pay.md", "2-areas/area.md"],
+      edges: [
+        "1-projects/notes.md > 1-projects/plan.md",
+        "1-projects/notes.md > 2-areas/area.md",
+        "1-projects/pay.md > 1-projects/notes.md",
+        "1-projects/pay.md > 1-projects/plan.md",
+        "1-projects/plan.md > 1-projects/notes.md",
+        "1-projects/plan.md > 1-projects/pay.md",
+        "2-areas/area.md > 1-projects/plan.md",
+      ],
+    });
+    expect(graph.behind).toBe(false);
+    expect(reads.filter((key) => key !== PRIVACY_KEY)).toEqual([]);
   });
 
   test("a note held back by name is not drawn, and no link to or from it is", async () => {

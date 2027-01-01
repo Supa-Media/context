@@ -9,7 +9,6 @@ import { visibilityTierForRole } from "../visibility";
 import { useMembers } from "../members/useMembers";
 import { useActivity } from "../activity/useActivity";
 import { useAgentActivity } from "../agents/useAgentActivity";
-import { useFastSearch } from "../search/useFastSearch";
 import { useMeaningSearch } from "../search/useMeaningSearch";
 import { useSharingSettings } from "./useSharingSettings";
 import { useAdvanced } from "../advanced/useAdvanced";
@@ -93,12 +92,6 @@ export function useContextSurfaces({
   */
   const agents = useAgentActivity(seenInCloud, MCP_ENDPOINT);
 
-  // Read for every member — how a context's search is served is not privileged
-  // — and the switch attached only where the server said `canChange`. That is
-  // the hook's own rule rather than this file's, so `isOwner` is deliberately
-  // not passed: `status` answers the authorization question with the server's
-  // answer, and a second one derived here could disagree with it.
-  const fastSearch = useFastSearch({ workspaceId: membershipContextId });
   const meaningSearch = useMeaningSearch({ workspaceId: membershipContextId });
   /*
     Owner-only, and a scan rather than a subscription — see `usePlugins`. The
@@ -296,7 +289,6 @@ export function useContextSurfaces({
     members,
     activity,
     agents,
-    fastSearch,
     meaningSearch,
     plugins,
     contextPlugins,

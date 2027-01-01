@@ -17,15 +17,7 @@
  *       → "a last word of two letters…" fails (1)
  */
 
-import {
-  DESCRIPTOR,
-  answerFromProjection,
-  createD1Backend,
-  createD1Client,
-  createSearchBudget,
-  noteStore,
-  projectPass,
-} from "./fixtures.mjs";
+import { answerFromProjection, filledDatabase } from "./fixtures.mjs";
 import { toTypingMatchExpression } from "../../src/search/d1/query.js";
 
 const READ = /^\s*SELECT[\s\S]*FROM notes_(private|team)_fts/i;
@@ -36,13 +28,7 @@ export async function runOneTripChecks(check) {
     "projects/budget.md": "# Budget\n\nNumbers for the quarter.\n",
     "areas/me.md": "# Me\n\nA note about meerkats.\n",
   };
-  const backend = createD1Backend();
-  const client = createD1Client(DESCRIPTOR, { fetchImpl: (url, init) => backend.handle(url, init) });
-  await projectPass(noteStore(notes), client, {
-    census: new Map(Object.keys(notes).map((path) => [path, "v1"])),
-    visibilityOf: () => "team",
-    budget: createSearchBudget(400),
-  });
+  const { backend, client } = filledDatabase(notes);
 
   const ask = async (query, tier = "private") => {
     const before = backend.requests.length;
@@ -106,13 +92,7 @@ export async function runOneTripChecks(check) {
     "meetings/house.md": "# House meeting\n\nWhere do we keep the spare key? I forgot again.\n",
     "home/bins.md": "# Bins\n\nWhere do we put the recycling.\n",
   };
-  const askedBackend = createD1Backend();
-  const askedClient = createD1Client(DESCRIPTOR, { fetchImpl: (url, init) => askedBackend.handle(url, init) });
-  await projectPass(noteStore(askedNotes), askedClient, {
-    census: new Map(Object.keys(askedNotes).map((path) => [path, "v1"])),
-    visibilityOf: () => "team",
-    budget: createSearchBudget(400),
-  });
+  const { backend: askedBackend, client: askedClient } = filledDatabase(askedNotes);
   const before = askedBackend.requests.length;
   const asked = await answerFromProjection(askedClient, { query: "where do we keep the spare key", tier: "private", isVisible: () => true, missIsAnswer: true });
   const askedReads = askedBackend.requests.slice(before).filter((request) => READ.test(request.sql));
@@ -140,13 +120,7 @@ export async function runOneTripChecks(check) {
     "archive-2024/kept.md": "# Kept\n\nA zebra note.\n",
     "projects/live.md": "# Live\n\nThe zebra plan now.\n",
   };
-  const archBackend = createD1Backend();
-  const archClient = createD1Client(DESCRIPTOR, { fetchImpl: (url, init) => archBackend.handle(url, init) });
-  await projectPass(noteStore(archNotes), archClient, {
-    census: new Map(Object.keys(archNotes).map((path) => [path, "v1"])),
-    visibilityOf: () => "team",
-    budget: createSearchBudget(400),
-  });
+  const { backend: archBackend, client: archClient } = filledDatabase(archNotes);
   const regular = (await answerFromProjection(archClient, { query: "zebra", tier: "private", isVisible: () => true, missIsAnswer: true })).hits.map((hit) => hit.key).sort();
   check("regular search asks no archived chunk", JSON.stringify(regular) === JSON.stringify(["archive-2024/kept.md", "projects/live.md"]));
   const inArchive = (await answerFromProjection(archClient, { query: "zebra", prefix: "archive/", tier: "private", isVisible: () => true, missIsAnswer: true })).hits.map((hit) => hit.key);

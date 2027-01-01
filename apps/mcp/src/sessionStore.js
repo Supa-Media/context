@@ -414,10 +414,9 @@ async function openSessionStore(session, env, controlPlane) {
   // Where the bucket's backup writes go behind the response, once the request names it (`http/requestStore.js`).
   Object.defineProperty(store, "backupBehind", { value: behind, enumerable: false, writable: false, configurable: true });
   // Notes' links and props from the object that holds their text, before the control plane (`http/routing.js` `treeFacts`).
-  // Its word search from the same object (`search/objectSearch.js`), where the notes live there; `SEARCH_FROM_OBJECT=off`
-  // asks the search database as before.
+  // Its word search from the same object (`search/objectSearch.js`), where the notes live there.
   Object.defineProperty(store, "objectSearch", {
-    value: objectReading.home === "object" && env?.SEARCH_FROM_OBJECT !== "off" ? objectReading.client : null,
+    value: objectReading.home === "object" ? objectReading.client : null,
     enumerable: false,
     writable: false,
     configurable: true,
@@ -492,13 +491,13 @@ async function openSessionStore(session, env, controlPlane) {
    * credential in `store` itself.
    *
    * `null` where the descriptor is absent, partial or malformed — all three
-   * are the same thing to this gateway, which is "fast search is off here,
-   * serve from R2 and project nothing". That is the normal case.
+   * are the same thing to this gateway, which is "there is no old
+   * database to copy from". That is the normal case.
    *
    * It comes off the **response**, beside the binding, and never out of the
    * binding. That is the control plane's shape (`http.ts`), and reading it
    * from the wrong place is not a null that behaves like "off" — it is a null
-   * for every context in the product, which is what fast search was until
+   * for every context in the product, which it once was until
    * this line changed.
    */
   // And search by meaning's index beside it, on the same terms.
@@ -523,7 +522,7 @@ async function openSessionStore(session, env, controlPlane) {
    * encrypted anything.
    *
    * It comes off the **response**, beside the binding, never out of it. Reading
-   * a sibling from inside the binding is what left fast search dead in
+   * a sibling from inside the binding once went unnoticed in
    * production, and the same mistake here would mean no context in the product
    * could ever decrypt.
    */

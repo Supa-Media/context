@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import type { Id } from "../_generated/dataModel";
-import { databaseNameFor } from "../functions/lib/d1";
 import {
   FREE_MANAGED_STORAGE_ENV_VAR,
   freeManagedStorageSwitchedOn,
@@ -65,13 +64,6 @@ describe("production and staging names are unchanged", () => {
     expect(managedBucketName(WORKSPACE)).toBe("staging-ctx-k17abc000000000000000000000000ab");
   });
 
-  test("search database", () => {
-    deployment(PRODUCTION);
-    expect(databaseNameFor(WORKSPACE)).toBe("context-search-k17abc000000000000000000000000ab");
-    deployment(STAGING);
-    expect(databaseNameFor(WORKSPACE)).toBe("context-search-k17abc000000000000000000000000ab");
-  });
-
   test("meaning index", () => {
     deployment(PRODUCTION);
     deployment(STAGING);
@@ -80,7 +72,6 @@ describe("production and staging names are unchanged", () => {
   test("a production deployment with the preview variables copied onto it keeps production's names", () => {
     deployment({ ...PRODUCTION, APP_ENV: "preview", PREVIEW_NAME: "pr42" });
     expect(managedBucketName(WORKSPACE)).toBe("ctx-k17abc000000000000000000000000ab");
-    expect(databaseNameFor(WORKSPACE)).toBe("context-search-k17abc000000000000000000000000ab");
   });
 });
 
@@ -90,22 +81,17 @@ describe("a preview's names carry its prefix", () => {
     expect(managedBucketName(WORKSPACE)).toBe("pr42-ctx-k17abc000000000000000000000000ab");
   });
 
-  test("search database is pr42-context-search-<id>", () => {
-    deployment(PREVIEW);
-    expect(databaseNameFor(WORKSPACE)).toBe("pr42-context-search-k17abc000000000000000000000000ab");
-  });
-
   test("meaning index is pr42-context-meaning-<id>", () => {
     deployment(PREVIEW);
   });
 
   test("no preview name equals a production or staging name for the same workspace", () => {
     deployment(PRODUCTION);
-    const production = [managedBucketName(WORKSPACE), databaseNameFor(WORKSPACE)];
+    const production = [managedBucketName(WORKSPACE)];
     deployment(STAGING);
-    const staging = [managedBucketName(WORKSPACE), databaseNameFor(WORKSPACE)];
+    const staging = [managedBucketName(WORKSPACE)];
     deployment(PREVIEW);
-    const preview = [managedBucketName(WORKSPACE), databaseNameFor(WORKSPACE)];
+    const preview = [managedBucketName(WORKSPACE)];
     for (const [index, name] of preview.entries()) {
       expect(name).not.toBe(production[index]);
       expect(name).not.toBe(staging[index]);
@@ -115,22 +101,7 @@ describe("a preview's names carry its prefix", () => {
   test("the largest preview number still fits every cap", () => {
     deployment(previewOf("pr9999999"));
     expect(managedBucketName(WORKSPACE).length).toBeLessThanOrEqual(63);
-    expect(databaseNameFor(WORKSPACE)).toBe("pr9999999-context-search-k17abc000000000000000000000000ab");
-    expect(databaseNameFor(WORKSPACE).length).toBeLessThanOrEqual(63);
   });
-});
-
-describe("the prefix counts toward each cap and is never truncated away", () => {
-  // Production fits a 48-character tail in the 63-character D1 cap. With the
-  // preview prefix (10 characters) only 38 remain, so a 39-character id must be
-  // refused on a preview, not cut down to fit.
-  const TAIL_39 = "c".repeat(39);
-
-  test("a 39-character id is accepted in production", () => {
-    deployment(PRODUCTION);
-    expect(databaseNameFor(TAIL_39)).toBe(`context-search-${TAIL_39}`);
-  });
-
 });
 
 describe("the free tier on a preview", () => {

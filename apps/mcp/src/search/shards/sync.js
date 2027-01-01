@@ -385,18 +385,12 @@ export async function syncShardedIndex(
   /**
    * What this pass moved, for whoever else derives from the same notes.
    *
-   * The D1 projection (`search/d1/backfill.js`) is the same event with a
-   * second destination: it copies note text into a database the customer opted
-   * into, and it must know which notes changed and which are gone. Deriving
-   * that again — a second listing, a second diff — would be a second answer to
-   * "what changed", which is the same objection this file makes to a second
-   * maintenance path.
+   * Counted by the staff logs and asserted by the tests: which notes changed
+   * and which are gone.
    *
    * Collected on the in-memory `addDoc`/`removeDoc` rather than on a
    * successful write, deliberately: a shard whose write was refused is
-   * re-fetched next pass and reported again, and the projection's own upsert
-   * is idempotent. Over-reporting costs a repeat; under-reporting loses an
-   * edit.
+   * re-fetched next pass and reported again.
    */
   const touchedPaths = new Set();
   const removedPaths = new Set();
@@ -829,7 +823,7 @@ export async function syncShardedIndex(
     // What the listing read, as counts: pages and objects. See `listNoteObjects`.
     listing,
     manifestOverflow,
-    // What moved, for the other derivative of these same notes. See
+    // What moved. See
     // `touchedPaths` above; nothing in the R2 index reads either of these.
     touched: [...touchedPaths],
     removed: [...removedPaths],

@@ -1,8 +1,8 @@
 /**
  * The Indexes view's table (`./IndexesView`): one row per workspace, a column
  * per index, and a row that opens to show the T0/T1/T2 split, what went wrong,
- * that workspace's Restart, and its file tree box (`./FileTreeDetail`). On a phone a row is the
- * workspace, three dots (file tree, fast, meaning) and the reason under it; a
+ * and its file tree box (`./FileTreeDetail`). On a phone a row is the
+ * workspace, two dots (file tree, meaning) and the reason under it; a
  * tap opens the same detail.
  */
 
@@ -20,8 +20,6 @@ import { radii } from "../design/tokens/radii";
 
 export type IndexActions = {
   busy: string | null;
-  /** Start the fast search copy again now, rather than on the sweep. */
-  restartFast: (workspaceId: string) => void;
   /** Walk a sealed bucket again, for notes saved unsealed after its walk. */
   reseal: (workspaceId: string) => void;
 };
@@ -29,7 +27,6 @@ export type IndexActions = {
 const COLUMNS: readonly Column[] = [
   { label: "Workspace", flex: 1.1 },
   { label: "File tree", flex: 1.8 },
-  { label: "Fast search", flex: 1.5 },
   { label: "Search by meaning", flex: 1.8 },
   { label: "Changed", flex: 0.8 },
   { label: "", width: 28, align: "right" },
@@ -106,7 +103,6 @@ function Row({
           cells={[
             name(row),
             <CellView key="files" cell={row.files} />,
-            <CellView key="fast" cell={row.fast} />,
             <CellView key="meaning" cell={row.meaning} />,
             row.changedAt === null ? "—" : whenLabel(row.changedAt, now),
             <Icon key="open" name={open ? "chevronUp" : "chevronDown"} size={16} />,
@@ -143,12 +139,12 @@ function CellView({ cell }: { cell: IndexCell }) {
   );
 }
 
-/** A phone row's one line: what is not ready, in words, or that all three are. */
+/** A phone row's one line: what is not ready, in words, or that both are. */
 function compactLine(row: WorkspaceIndexes): string {
   const parts = INDEXES.filter((index) => row[index.key].health === "stuck" || row[index.key].health === "working").map(
     (index) => {
       const cell = row[index.key];
-      const short = { files: "Files", fast: "Fast", meaning: "Meaning" }[index.key];
+      const short = { files: "Files", meaning: "Meaning" }[index.key];
       const said = `${short} ${cell.label.toLowerCase()}${cell.figure && cell.progress ? ` ${cell.figure}` : ""}`;
       return cell.problem ? `${said}: ${cell.problem}` : said;
     },
@@ -162,20 +158,7 @@ function Detail({ row, actions }: { row: WorkspaceIndexes; actions: IndexActions
   const meaning = row.meaningRow;
   const columns = [
     {
-      key: "fast",
-      action: row.fast.health === "working" || row.fast.health === "stuck" ? (
-        <Button
-          label={actions.busy === `fast:${row.workspaceId}` ? "Restarting…" : "Restart"}
-          disabled={actions.busy !== null}
-          onPress={() => actions.restartFast(row.workspaceId)}
-          testID={`admin-fast-restart-${id}`}
-        />
-      ) : null,
-      note: row.fast.health === "none" ? "No fast search for this workspace." : null,
-    },
-    {
       key: "meaning",
-      action: null,
       note:
         meaning === null
           ? "No search by meaning for this workspace yet."
@@ -197,7 +180,6 @@ function Detail({ row, actions }: { row: WorkspaceIndexes; actions: IndexActions
               <Text variant="rowTitle" style={styles.grow}>
                 {label}
               </Text>
-              {column.action}
             </View>
             {cell.tiers && cell.tiers.length > 0
               ? cell.tiers.map((tier) => (

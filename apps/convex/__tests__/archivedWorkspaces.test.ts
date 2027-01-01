@@ -11,7 +11,6 @@
  */
 
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
-import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { ADMIN_EMAILS_ENV_VAR } from "../functions/lib/admin";
 import { workspaceArchived } from "../functions/lib/archivedWorkspaces";
@@ -76,31 +75,5 @@ describe("which workspaces are archived", () => {
     expect(await archived(t, joined.workspaceId)).toBe(false);
     await archive(t, friend);
     expect(await archived(t, joined.workspaceId)).toBe(true);
-  });
-});
-
-describe("fast search", () => {
-  test("the sweep does not restart a stalled backfill for an archived workspace", async () => {
-    const t = deployment();
-    const gone = await workspace(t, "fast-gone");
-    const longAgo = Date.now() - 86_400_000;
-    await t.run(async (ctx) => {
-      await ctx.db.insert("searchIndexes", {
-        workspaceId: gone.workspaceId,
-        generation: "premium-v1",
-        optedIn: true,
-        optedInAt: longAgo,
-        status: "backfilling",
-        databaseId: "db-gone",
-        createdAt: longAgo,
-        updatedAt: longAgo,
-        chainedAt: longAgo,
-      });
-    });
-    await archive(t, gone.owner);
-
-    expect(await t.mutation(internal.functions.fastSearch.sweepStalledBackfills, {})).toEqual({
-      started: 0,
-    });
   });
 });

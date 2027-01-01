@@ -23,7 +23,6 @@ import type { ViewerIdentity } from "./identity";
 import type { MapGraph } from "./map/layout";
 import type { GroupsView } from "./groups/groups";
 import type { MembersView } from "./members/members";
-import type { FastSearchView } from "./search/fastSearch";
 import type { SharesView } from "./shares/shares";
 import type { ChaosSource } from "../chaos/useChaosScore";
 import type { ConnectFormValues } from "./storage/connect";
@@ -528,17 +527,6 @@ export interface ConsoleData {
    */
   files: FileBrowser;
   folderLists?: import("./files/listBlock/model").FolderListSource; // The homepage's own notes (`home/useLocalFolderLists.ts`); absent in the console.
-  /**
-   * How the selected context's search is served, and the owner-only switch
-   * that decides it.
-   *
-   * Its `enable`/`disable` are absent for anyone the server would refuse and
-   * in the demo — the same rule as `storageActions`, expressed the same way.
-   * `status` is `null` until the subscription answers, and that is deliberately
-   * not an `off`: a console that reads a pending answer as "off" tells an
-   * owner their index is gone on every reload.
-   */
-  fastSearch: FastSearchView;
   /** Search by meaning's status and owner switch; absent in the demo, which draws no card. */
   meaningSearch?: import("./search/useMeaningSearch").MeaningSearchView;
   /**

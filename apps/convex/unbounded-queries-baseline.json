@@ -114,7 +114,6 @@
     "reconcile feature flags in person objects",
     "reconcile website route indexes",
     "restart stalled encryption walks",
-    "restart stalled search backfills",
     "retry managed buckets that never landed",
     "sweep agent turns past their retention",
     "sweep app vitals past their retention",

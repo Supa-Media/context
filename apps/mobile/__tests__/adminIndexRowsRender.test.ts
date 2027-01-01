@@ -27,8 +27,8 @@ const ready: IndexCell = { health: "ok", label: "Ready", figure: "9,412", progre
 const working: IndexCell = { health: "working", label: "Indexing", figure: "340 of 1,204", progress: { done: 340, total: 1204 }, problem: null, tiers: null };
 const stuck: IndexCell = { health: "stuck", label: "Retrying", figure: null, progress: null, problem: "The search service did not answer", tiers: null };
 const row = (slug: string, cells: Partial<WorkspaceIndexes>): WorkspaceIndexes =>
-  ({ workspaceId: slug, slug, files: ready, fast: ready, meaning: ready, archived: false, changedAt: null, meaningRow: null, migrationRow: null, ...cells }) as WorkspaceIndexes;
-const ROWS = [row("maya", { fast: working }), row("river-studio", { meaning: stuck })];
+  ({ workspaceId: slug, slug, files: ready, meaning: ready, archived: false, changedAt: null, meaningRow: null, migrationRow: null, ...cells }) as WorkspaceIndexes;
+const ROWS = [row("maya", { meaning: working }), row("river-studio", { meaning: stuck })];
 
 /** React Native Web reads the window's size from `documentElement`. */
 function widthIs(px: number) {
@@ -50,7 +50,7 @@ function mount(at: number) {
   const root = createRoot(box);
   close = () => act(() => root.unmount());
   const nothing = () => {};
-  act(() => root.render(createElement(IndexRows, { rows: ROWS, actions: { busy: null, restartFast: nothing, reseal: nothing } })));
+  act(() => root.render(createElement(IndexRows, { rows: ROWS, actions: { busy: null, reseal: nothing } })));
   return box;
 }
 const opener = (box: HTMLElement) => box.querySelector<HTMLElement>('[data-testid="admin-indexes-open-maya"]')!;
@@ -60,7 +60,7 @@ describe("the Indexes rows", () => {
     const box = mount(1440);
     expect(box.querySelectorAll('[role="table"]')).toHaveLength(1);
     const names = box.querySelectorAll('[role="columnheader"]').length;
-    expect(names).toBe(6);
+    expect(names).toBe(5);
     expect(opener(box).closest('[role="row"]')!.querySelectorAll('[role="cell"]')).toHaveLength(names);
     expect(box.textContent).toContain("The search service did not answer");
   });
@@ -122,6 +122,6 @@ describe("the Indexes rows", () => {
     const box = mount(390);
     expect(box.querySelector('[role="table"]')).toBeNull();
     expect(opener(box).getAttribute("role")).toBe("button");
-    expect(opener(box).textContent).toContain("Fast indexing 340 of 1,204");
+    expect(opener(box).textContent).toContain("Meaning indexing 340 of 1,204");
   });
 });

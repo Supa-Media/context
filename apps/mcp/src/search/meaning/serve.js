@@ -33,8 +33,6 @@ import { rankMeaningMatches } from "./project.js";
 import { DEFAULT_SEARCH_SETTINGS, searchSettingsOf } from "../settings.js";
 import { DEFAULT_RANKING, rankingOf } from "../ranking.js";
 import { leftOutOfSearch } from "../priors.js";
-import { createD1Client } from "../d1/client.js";
-import { passageSnippets } from "../d1/passages.js";
 import { phase } from "../../mcp/phase.js";
 import { addEvidence, answerHits, closeMeaning, dropProbes, lowerByPath, meaningBudget, mergeLists } from "../stages.js";
 import { searchRouteAllowed } from "../../searchSplitFlags.js";
@@ -261,34 +259,18 @@ async function meaningSnippet(store, match, chars = 200) {
   return snippetFromText(match.path, text, match.chunk, chars);
 }
 
-/** The gateway store's search database, as `snippetsFor` asks it, or `null` when it has none. */
-function projectionOf(store) {
-  const descriptor = store?.searchIndex;
-  if (!(descriptor?.state === "ready" || descriptor?.state === "backfilling")) return null;
-  return { client: () => createD1Client(descriptor), filling: descriptor.state === "backfilling" };
-}
-
 /**
- * Snippets for the notes found only by meaning, by entry: out of the search
- * database in one statement where the context has one (`d1/passages.js`),
- * else a read of each note, all at once.
- *
- * A note the database holds no row for is dropped when the database is
- * ready, since a ready database holds every note the writes have kept; a
- * filling one has not copied everything yet, so the note is read instead. A
- * statement that failed reads them all, the way a context with no database
- * does.
+ * Snippets for the notes found only by meaning, by entry: beside the match where SearchStore read them, from the
+ * workspace's object in one call, else a read of each note, all at once.
  */
-async function snippetsFor(store, reading, chars, given) {
-  const read = async (entries) =>
-    Promise.all(entries.map(async (entry) => [entry, await meaningSnippet(store, entry.meaning, chars)]));
+async function snippetsFor(store, reading, chars) {
   // A match from SearchStore carries its snippet, read from the authorized copy at the same text etag.
-  if (!given && reading.length > 0 && reading.every((entry) => entry.meaning?.snippet && typeof entry.meaning.snippet === "object")) {
+  if (reading.length > 0 && reading.every((entry) => entry.meaning?.snippet && typeof entry.meaning.snippet === "object")) {
     return new Map(reading.map((entry) => [entry, entry.meaning.snippet]));
   }
-  // Notes held in the workspace's object: every snippet in one call to it, beside the text (the search database's
-  // one statement took about 170 ms there, and a read of each note two calls each; production, 2026-11-03).
-  if (!given && store?.objectMeaning) {
+  // Notes held in the workspace's object: every snippet in one call to it, beside the text (a
+  // read of each note is two calls each).
+  if (store?.objectMeaning) {
     const answered = await objectMeaningSnippets(store, reading.map((entry) => entry.meaning), chars);
     if (answered !== null) {
       const out = new Map();
@@ -299,25 +281,9 @@ async function snippetsFor(store, reading, chars, given) {
       return out;
     }
   }
-  const projection = given ?? (store?.objectMeaning ? null : projectionOf(store));
-  if (reading.length === 0 || !projection) return new Map(await read(reading));
-  const askable = reading;
-  let answered = null;
-  try {
-    answered = await passageSnippets(projection.client(), askable.map((entry) => entry.meaning), chars);
-  } catch {
-    answered = null;
-  }
-  if (answered === null) return new Map(await read(askable));
-  const out = new Map();
-  const unread = [];
-  for (const entry of askable) {
-    const snippet = answered.get(entry.meaning.path);
-    if (snippet) out.set(entry, snippet);
-    else if (projection.filling) unread.push(entry);
-  }
-  for (const [entry, snippet] of await read(unread)) out.set(entry, snippet);
-  return out;
+  return new Map(
+    await Promise.all(reading.map(async (entry) => [entry, await meaningSnippet(store, entry.meaning, chars)])),
+  );
 }
 
 /**
@@ -338,17 +304,13 @@ async function snippetsFor(store, reading, chars, given) {
  * @param {object} store
  * @param {{hits: any[], matchCount?: number}} found
  * @param {any} matches
- * `projection` is the search database to take snippets from, for a caller
- * that holds its own client (the console): `{client: () => client, filling}`.
- * Absent, it is the store's own (`store.searchIndex`), or none.
  *
  * `query` is the person's words, as typed. With it, the single-workspace rules apply (`mergeHits`), and a prose
  * question is not offered a code passage found only by meaning (`search/codeLike.js`). Without it, nothing changes.
  *
- * @param {{ keyField?: string, extraNotes?: number, snippetChars?: number, query?: string | null,
- *   projection?: {client: () => object, filling: boolean} }} [options]
+ * @param {{ keyField?: string, extraNotes?: number, snippetChars?: number, query?: string | null }} [options]
  */
-export async function withMeaning(store, found, matches, { keyField = "key", extraNotes, snippetChars, projection, query, prefix = "", ranking: given } = {}) {
+export async function withMeaning(store, found, matches, { keyField = "key", extraNotes, snippetChars, query, prefix = "", ranking: given } = {}) {
   const settings = searchSettingsOf(store);
   // The merge's knobs (`../ranking.js`): a search graph step hands its own; main's otherwise.
   const ranking = rankingOf(given);
@@ -357,7 +319,7 @@ export async function withMeaning(store, found, matches, { keyField = "key", ext
   const merged = mergeLists(words.hits, kept, keyField, query, ranking, Array.isArray(matches) && matches.length > 0);
   const ranked = lowerByPath(addEvidence(merged, query, ranking, keyField), ranking);
   const budgeted = meaningBudget(words, ranked, { extraNotes: typeof extraNotes === "number" ? extraNotes : settings.extraNotes, ranking });
-  const read = await readMeaningOnly(store, budgeted, typeof snippetChars === "number" ? snippetChars : settings.snippetChars, projection);
+  const read = await readMeaningOnly(store, budgeted, typeof snippetChars === "number" ? snippetChars : settings.snippetChars);
   const answer = answerHits(words, read, { keyField, query, meaning: matches ? (matches.length ? "on" : "none") : "off" });
   return store?.meaningBusy === true ? { ...answer, meaningBusy: true } : answer;
 }
@@ -366,11 +328,11 @@ export async function withMeaning(store, found, matches, { keyField = "key", ext
  * The step "Read snippets" (`snippets`): each row only meaning found gets `read`, its note's title and the passage that
  * matched, all at once; a note that could not be read (moved, deleted) gets none, and the answer drops it.
  */
-export async function readMeaningOnly(store, entries, chars, projection = undefined) {
+export async function readMeaningOnly(store, entries, chars) {
   if (!entries) return entries;
   const reading = entries.filter((entry) => !entry.word);
   if (reading.length === 0) return entries;
-  const reads = await snippetsFor(store, reading, chars, projection);
+  const reads = await snippetsFor(store, reading, chars);
   return entries.map((entry) => (reads.has(entry) ? { ...entry, read: reads.get(entry) } : entry));
 }
 

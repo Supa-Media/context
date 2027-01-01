@@ -1,15 +1,14 @@
 /**
  * A search answered by the workspace's object (`workspaceStore/searchIndex.js`): one call to the object that holds
- * the notes, instead of a round trip to the per-context search database over Cloudflare's HTTP API (decided
- * 2026-11-03, Dev's "every read and write under 0.1 s"; `docs/decisions/search/object-word-index.md`).
+ * the notes (decided 2026-11-03, Dev's "every read and write under 0.1 s";
+ * `docs/decisions/search/object-word-index.md`).
  *
- * The same answer as the search database's (`answerFromProjection`, `d1/serve.js`): the same queries and ranking,
- * the same live `canSee` over every row before it leaves, the same count taken after that filter. Only where the
- * queries run differs.
+ * The queries, the ranking and the live `canSee` over every row before it leaves are `answerFromProjection`'s
+ * (`d1/serve.js`), and the count is taken after that filter.
  *
- * `null` is "not answered here" and the caller asks the search database exactly as before: the object's notes are not
- * caught up yet (a catch-up pass is then sent behind the response), the object is not where the notes live, the
- * switch is off (`SEARCH_FROM_OBJECT=off`), or the object failed.
+ * `null` is "not answered here": the object's notes are not caught up yet (a catch-up pass is then sent behind the
+ * response), or the object failed. Where the object holds the notes the caller says search is catching up, and asks
+ * nothing else (`visibleNotes.js`); a store with no object is answered by its bucket's own index.
  */
 
 import { canSee } from "../privacy/engine.js";
@@ -22,6 +21,9 @@ import { searchRouteAllowed } from "../searchSplitFlags.js";
 
 /** Catch-up calls one search sends behind its response: a bounded slice each (`BUILD_ROWS`, `BUILD_BYTES`), one after another. */
 export const BUILD_CALLS = 40;
+
+/** Whether this store's searches are answered by its workspace's objects, so that no index is kept in a bucket. */
+export const answersFromObject = (store) => Boolean(store?.objectSearch || store?.searchSplit);
 
 /** Catch the object's index up behind a response, a call at a time, until nothing is waiting. Never throws. */
 async function buildBehind(object) {
@@ -51,7 +53,7 @@ class NotServed extends Error {
 export async function objectSearchAnswer(store, scope, rules, overrides, query, prefix, trace, { apart = null, wordStats: askStats = false, contentWords = true } = {}) {
   if (store?.searchSplit && typeof store.searchSplit.word === "function" && searchRouteAllowed(store)) {
     // Routed to the workspace's SearchStore (SUPA-461 PR 3): it pre-filters, authorizes through WorkspaceStore
-    // before the page is cut, and the gateway never falls back to the search database or a scan when it is busy.
+    // before the page is cut, and the gateway never falls back to a scan when it is busy.
     // The gateway's own live canSee still filters every routed hit (design.md 2.4), and apart is excluded here.
     const sent = Date.now();
     const terms = askStats ? queryTerms(query) : [];
@@ -152,7 +154,7 @@ export async function objectSearchAnswer(store, scope, rules, overrides, query, 
         trace.set("fastCandidates", candidates);
         trace.set("fastVisible", visible);
       },
-      // A current index's miss is the answer, as a ready search database's is.
+      // A current index's miss is the answer.
       missIsAnswer: true,
       // The any-word retry is left unrun while the strict half finds rows, for a private-scope caller alone. Such a
       // caller may read every row, so the retry is asked again only by a change between the two calls. For a team

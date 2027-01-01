@@ -4,7 +4,6 @@ import { describe, expect, test } from "@jest/globals";
 import {
   countParts,
   factsCell,
-  fastCell,
   healthCounts,
   joinIndexes,
   matchesFind,
@@ -35,7 +34,6 @@ const meaning = (fields: Partial<Omit<MeaningIndexRow, "workspaceId">> & { works
     notesIndexed: 100,
     notesPending: 0,
     priorities: null,
-    fastSearch: { status: "ready", notesIndexed: 100, notesPending: 0, priorities: null },
     updatedAt: 1_000,
     archived: false,
     ...fields,
@@ -69,7 +67,7 @@ describe("the migration report's shape", () => {
 
   test("every cell of a row built from it is a cell", () => {
     for (const row of joinIndexes([meaning()], [migration(), migration({ workspaceId: "w2", facts: null })])) {
-      for (const cell of [row.files, row.fast, row.meaning]) expect(typeof cell?.health).toBe("string");
+      for (const cell of [row.files, row.meaning]) expect(typeof cell?.health).toBe("string");
     }
   });
 });
@@ -106,7 +104,7 @@ describe("one row per workspace", () => {
     expect(rows.map((row) => row.slug)).toEqual(["supa", "testagent1"]);
     const archived = rows[1]!;
     expect(archived.archived).toBe(true);
-    for (const cell of [archived.files, archived.fast, archived.meaning]) {
+    for (const cell of [archived.files, archived.meaning]) {
       expect(cell).toMatchObject({ health: "off", label: "Archived", problem: null, progress: null });
     }
     expect(needsAttention(archived)).toBe(false);
@@ -212,29 +210,27 @@ describe("each index in words", () => {
       status: "backfilling",
       notesIndexed: 4,
       notesPending: 2,
-      fastSearch: { status: "backfilling", notesIndexed: 4, notesPending: 2, priorities: null },
     });
     const [row] = joinIndexes([segunawe], [stuckCopy]);
-    expect(row!.fast).toMatchObject({ health: "stuck", label: "Waiting", problem: "Waiting on 2 notes that can't be read. See File tree." });
-    expect(row!.meaning).toMatchObject({ health: "stuck", label: "Waiting" });
+    expect(row!.meaning).toMatchObject({ health: "stuck", label: "Waiting", problem: "Waiting on 2 notes that can't be read. See File tree." });
     expect(row!.files).toMatchObject({ health: "stuck", label: "Can't read" });
     expect(row!.unreadable).toMatchObject({ count: 2, kind: "unsealed" });
     expect(needsAttention(row!)).toBe(true);
     // More left than the unreadable notes explain: still indexing.
     const [busy] = joinIndexes(
-      [meaning({ fastSearch: { status: "backfilling", notesIndexed: 4, notesPending: 30, priorities: null } })],
+      [meaning({ status: "backfilling", notesIndexed: 4, notesPending: 30 })],
       [stuckCopy],
     );
-    expect(busy!.fast).toMatchObject({ health: "working", label: "Indexing" });
+    expect(busy!.meaning).toMatchObject({ health: "working", label: "Indexing" });
   });
 
-  test("fast search and meaning show how far they got, with a bar only while there is more", () => {
-    expect(fastCell({ status: "backfilling", notesIndexed: 312, notesPending: 930, priorities: null })).toMatchObject({
+  test("search by meaning shows how far it got, with a bar only while there is more", () => {
+    expect(meaningCell(meaning({ status: "backfilling", notesIndexed: 312, notesPending: 930 }))).toMatchObject({
       label: "Indexing",
       figure: "312 of 1,242",
       progress: { done: 312, total: 1242 },
     });
-    expect(fastCell(null).health).toBe("none");
+    expect(meaningCell(null).health).toBe("none");
     expect(meaningCell(meaning()).progress).toBeNull();
     expect(meaningCell(meaning({ status: "failed", errorCode: "REFUSED", errorCause: "http_400" })).problem).toBe(
       "Cloudflare refused a request (http_400)",

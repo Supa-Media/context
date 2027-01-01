@@ -103,9 +103,8 @@ export function createSessionMethods({ post, required, env = null, sessionObject
      * This returned `parsed.binding` alone, and `session.js` then looked for
      * the descriptor at `binding.searchIndex` — a key the control plane has
      * never sent. So `store.searchIndex` was `null` on every request in
-     * production, `fastSearchAnswer` returned on its first line, and fast
-     * search served **not one search** between the reader shipping and this
-     * being found. Both sides' contract comments described their own shape
+     * production, the search that read it answered **not one search**
+     * between the reader shipping and this being found. Both sides' contract comments described their own shape
      * correctly and neither described the other's, which is exactly why no
      * test caught it: the gateway's fixtures were written from the gateway's
      * assumption.
@@ -154,7 +153,7 @@ export function createSessionMethods({ post, required, env = null, sessionObject
       // note ever encrypted, no rotation ever started — and absent again when
       // the control plane could not open or resolve one. Reading any of them
       // out of the binding instead of off the response is the bug that left
-      // fast search dead in production for a year, so all four are read here,
+      // search dead in production once, so all four are read here,
       // beside each other, where the shape is visible.
       return bindingAnswerOf(parsed, required);
     },

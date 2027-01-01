@@ -231,7 +231,7 @@ test("a held store reads the turn's search settings and held passes as they are 
     workspaces: [{ workspaceId: "ws_w2", slug: "team-w2", kind: "shared", role: "member" }],
   };
   Object.defineProperty(session, "accessToken", { value: "fake-token" });
-  const controlPlane = { reportSearchIndexProgress: async () => {}, notifyFormSubmission: async () => {} };
+  const controlPlane = { notifyFormSubmission: async () => {} };
   const store = { searchSettings: { before: true } };
   let opens = 0;
   const openOnce = onceEach(async () => {

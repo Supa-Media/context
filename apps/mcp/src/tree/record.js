@@ -11,8 +11,7 @@
  * every typing pause, and a re-check per pause is cost with nothing to show.
  *
  * The search database's own tree table, which these once re-checked too, was
- * retired in phase 7 of `docs/decisions/app-and-console/convex-tree.md`
- * (`tree/retired.js`).
+ * retired in phase 7 of `docs/decisions/app-and-console/convex-tree.md`.
  */
 
 import { sendsTreeHint } from "../activity/changes.js";

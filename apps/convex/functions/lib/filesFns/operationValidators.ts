@@ -50,8 +50,6 @@ import {
   googleForwardSyncValidator,
 } from "./syncAndFormValidators";
 import {
-  indexMaintainedValidator,
-  indexProjectedValidator,
   workspaceGraphValidator,
   visiblePathsValidator,
 } from "./searchValidators";
@@ -66,7 +64,6 @@ export const operationResultValidator = v.union(
   v.object({ kind: v.literal("websiteReleaseWritten"), pages: v.number() }),
   v.object({ kind: v.literal("websiteReleaseDesign"), text: v.union(v.string(), v.null()) }),
   v.object({ kind: v.literal("nodesKept"), complete: v.boolean() }),
-  v.object({ kind: v.literal("indexPruned"), deleted: v.number(), checked: v.boolean() }),
   v.object({ kind: v.literal("trashedText"), path: v.string(), text: v.string(), encrypted: v.boolean() }),
   v.object({ kind: v.literal("linksRepaired"), notes: v.number(), links: v.number(), capped: v.boolean(), failed: v.array(v.string()), waiting: v.optional(v.number()), behind: v.optional(v.literal(true)) }),
   v.object({ kind: v.literal("messagesErased"), deleted: v.number(), next: v.union(v.null(), v.string()) }),
@@ -133,8 +130,6 @@ export const operationResultValidator = v.union(
   vaultClearResultValidator,
   workspaceGraphValidator,
   visiblePathsValidator,
-  indexMaintainedValidator,
-  indexProjectedValidator,
   googleForwardSyncValidator,
   formResultValidator,
   activityValidator,
@@ -188,43 +183,6 @@ export const operationValidator = v.union(
   v.object({ kind: v.literal("workspaceGraph"), compact: v.optional(v.boolean()) }),
   /** The subset of these this scope may see now. See `lib/fileOps/visiblePaths.ts`. */
   v.object({ kind: v.literal("visiblePaths"), paths: v.array(v.string()) }),
-  /**
-   * Bring the search index a pass further. Scheduled, never called by a client
-   * — there is no public action that reaches this variant.
-   *
-   * `passes` is how many *more* passes may be chained behind this one when it
-   * makes progress and does not finish. A cold workspace needs several, and
-   * requiring a person to search repeatedly to finish their own backfill is
-   * the acceptance criterion this closes; the bound is what stops a bucket
-   * that never converges from scheduling itself forever.
-   */
-  v.object({ kind: v.literal("maintainIndex"), passes: v.optional(v.number()) }),
-  /**
-   * Re-index the notes one operation just changed — see `indexChangeOf`.
-   * Scheduled by the barrier behind that operation, never called by a client:
-   * no public action reaches this variant.
-   */
-  v.object({
-    kind: v.literal("indexNotes"),
-    written: v.array(v.string()),
-    gone: v.array(v.string()),
-    moved: v.optional(v.array(v.array(v.string()))),
-    queued: v.optional(v.boolean()),
-    /** Notes or folders whose access changed (`lib/filesFns/visibility.ts`): fast search moves their tier. */
-    retiered: v.optional(v.array(v.string())),
-  }),
-  /**
-   * Copy a pass's worth of this context's notes into its search database.
-   * Scheduled, never called by a client — there is no public action that
-   * reaches this variant either.
-   *
-   * `passes` is the same bound `maintainIndex` carries and the same backstop:
-   * what actually ends the chain is a pass that moved nothing, a row that
-   * stopped being `backfilling`, or a projection that reached `ready`.
-   */
-  v.object({ kind: v.literal("projectIndex"), passes: v.optional(v.number()) }),
-  /** Remove a `ready` database's rows for notes that are gone; scheduled only, like `projectIndex`. */
-  v.object({ kind: v.literal("pruneIndex"), passes: v.optional(v.number()) }),
   /** The small files' import and write (`lib/smallData/sync.ts`); scheduled only. */
   v.object({ kind: v.literal("nodesSmallData") }),
   /** A folder List's notes from the object's facts (`folderNotes.ts`). */

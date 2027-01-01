@@ -107,7 +107,6 @@ const row = (over: Partial<WorkspaceIndexes>): WorkspaceIndexes => ({
   workspaceId: "w1",
   slug: "studio-ops",
   files: cell({}),
-  fast: cell({}),
   meaning: cell({}),
   archived: false,
   changedAt: null,

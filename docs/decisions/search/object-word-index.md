@@ -38,13 +38,12 @@ object keeps the same index beside it and a search is one call to the object.
   ([backfill-and-switch](./backfill-and-switch.md#corpus-statistics-are-per-tenant-which-is-why-it-is-a-database-each)):
   a note goes in the team table only where the member rules make it `team`, and a change of rules moves it. Which
   results a reader keeps is the gateway's `canSee`, after the object answers.
-- **Asked first, and the search database stays.** `search/objectSearch.js` asks the object before anything else.
-  Where the object is not the notes' home, the switch is off (`SEARCH_FROM_OBJECT=off`), the object fails, or it has
-  more to catch up than one search may spend, the search database answers exactly as before.
+- **Nothing else is asked.** `search/objectSearch.js` asks the object. Where it fails, or has more to catch up than one
+  search may spend, the search says it is still catching up ([below](#no-second-search-index-2027-01-01)).
 
 **A saved code result is tagged in the index** (SUPA-373). Its words are a stranger's, and a search that shows any of
 them has to say so, but an index row holds no front matter. `projectNote` files every chunk of one under the tag
-`code-result!`, and each query answers whether its row has it, here and in the search database alike, so the mark holds
+`code-result!`, and each query answers whether its row has it, so the mark holds
 after the note is both moved and renamed. A tag needs no new column and no rebuild: nobody had saved a result before
 this. Test: `apps/mcp/test/codeResultUntrusted.test.mjs`.
 
@@ -101,9 +100,9 @@ the rows, the hits or their order.
 
 ## What it costs
 
-- Each object holds a second copy of its notes' words, as the search database does; dropping the tables loses
+- Each object holds a second copy of its notes' words; dropping the tables loses
   nothing, and the next search fills them again.
-- A first search in a workspace that has never been indexed is answered by the search database while the object
+- A first search in a workspace that has never been indexed says it is still catching up while the object
   catches up behind it (locally about 7.6 s of object time for 18,000 notes, in calls of about 20 ms).
 - A person's Tex notes are indexed from the Tex tables in their workspace's object. A group chat's home notes live in
   that chat's own object and are not in this index, so a word search the object answers does not find them; this is
@@ -113,7 +112,6 @@ the rows, the hits or their order.
 Each note's rows, and its place on the log, change in one transaction (2026-12-25), so a build that fails leaves the
 note as it was and still waiting. `apps/mcp/test/wordIndexKeepsChunks.test.mjs` stops a build at every write in turn.
 
-Reversing this means deleting `searchIndex.js` and `objectSearch.js`, or setting `SEARCH_FROM_OBJECT=off`;
 `apps/mcp/test/workspaceSearchIndex.test.mjs` fails if the tiers, the text triggers, the text budget, the refusals or
 the live `canSee` filter go.
 
@@ -126,8 +124,7 @@ the right one came first for 27. What led the misses, and what each rule does:
   "company" nowhere, so "company creed" never found it; `projects/instant-pages/about.md` was named "about". Every
   note now goes by the folder it is in and its file (`search/noteName.js`), in the object's word index, the name
   search, the shared word scale and the title evidence. The word
-  index goes further (below). The search database does not index the folder's name: it moves a note by rewriting its path alone (`d1/follow.js`), so a
-  private folder's old name would stay in a row the team can search. A folder's name never lifts its notes alone
+  index goes further (below). A folder's name never lifts its notes alone
   (`nameFor`, `search/evidence.js`, read by the name search and the title evidence): it counts for the note that
   stands for the folder, or beside a word of the note's own. Otherwise "book club november host" was ten notes from
   `book-club/` and not the rota that names the host. A query of nothing but the folder's name does find the folder's
@@ -149,7 +146,7 @@ are unchanged (229 of 343) and the hard set rises from 31 to 35 of 42.
 Notes already indexed get their name in place: each search or build looks at a few held paths (`nameByFolder`,
 `workspaceStore/searchIndex.js`), writes the first chunk of at most eight, reads no note and leaves nothing waiting.
 Logs and archived notes wait for their next edit. **What a simplification would cost:** raising `LAYOUT` instead
-empties every workspace's index and sends its searches to the search database until it is built again. **Tests:**
+empties every workspace's index, and its searches find nothing until it is built again. **Tests:**
 "notes are named eight a call…" (`workspaceSearchIndex.test.mjs`), "a note goes by its folder's name and its file's…"
 (`searchWordsRevamp.test.mjs`), "a bot's runs, sessions and reviews are logs…" (`searchPriors.test.mjs`), and "the
 note whose name is what was asked leads…" and the checks after it (`searchProjection/named.test.mjs`), and "a folder's
@@ -181,3 +178,25 @@ so it files notes by `indexName` too and lists logs last too (`indexWordChunks`,
 text it holds, and answers meanwhile (`nameWordPassages`); raising `SCHEMA_LAYOUT` instead would empty the copy, and its searches
 would answer busy until it was filled again. **Tests:** "the new store ranks word hits as the old one does…" and "a copy
 made before it held folder names…" (`searchSplitFindings.test.mjs`).
+
+## No second search index (2027-01-01)
+
+Asked for by Dev2, 2026-12-30: take out everything that only falls back to Convex or its copies. Each workspace's
+notes were also copied into a D1 database of its own, which the control plane made, filled, swept and repaired, and the
+gateway wrote on every save. By the end no search was answered from one: in ten hours of production on 2026-12-31, 199 of
+200 searches were answered by the workspace's object and one was told the object was busy.
+
+- **The object is the only answer.** Where a store is answered by its workspace's object (`answersFromObject`,
+  `search/objectSearch.js`) and the object fails or is behind, the search finds nothing and says it is still catching up
+  (`indexIncomplete`, `search/visibleNotes.js`). It reads no bucket, no index in a bucket and no note, and it never says
+  "no notes".
+- **A save writes no index outside the object.** The bucket's own index (`search/shards.js`) is kept only for a store
+  with no object behind it.
+- **Convex makes no search database.** It can still delete one (`fastSearchProvision.releaseIndex`): when a workspace is
+  deleted or its storage changes.
+- **One thing is still read from the old databases**: a workspace's replay history, copied into its object once
+  (`history/fromOldDatabase.js`). The databases are deleted after every workspace has its copy, on the owner's word.
+
+**What a simplification would cost:** falling back to a listing or a scan when the object is behind reads a whole bucket
+for one search, and answers from names a rule may have moved since. **Tests:** "an object that is behind…" and "a save in
+a workspace whose object answers…" (`apps/mcp/test/searchOnlyFromObject.test.mjs`).

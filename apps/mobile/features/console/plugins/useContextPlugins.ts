@@ -29,7 +29,7 @@ function whyNotSaved(error: unknown): string {
  *
  * The role gate is the server's (`setPluginEnabled` refuses below `owner`), and
  * `canManage` comes back from it rather than being re-derived here. That is the
- * `useFastSearch` rule rather than the `usePlugins` one, and the difference is
+ * `useMeaningSearch` rule rather than the `usePlugins` one, and the difference is
  * on purpose: a scan is withheld from a member entirely, so the decision has to
  * be made before the call; here the list is theirs to see, and only the
  * controls are not — so the server's own answer is the one the panel draws.

@@ -134,7 +134,6 @@ const ANSWERED = Object.freeze({
   "/gateway/tree": () => ({ ok: true }),
   "/gateway/tree/touch": () => ({ ok: true }),
   "/gateway/routines": () => ({ ok: true }),
-  "/gateway/search-index/progress": () => ({ ok: true }),
   "/gateway/grants/tools-listed": () => ({ ok: true }),
   "/gateway/texts/opened": () => ({ ok: true }),
   "/gateway/mail/read": () => ({ ok: true }),

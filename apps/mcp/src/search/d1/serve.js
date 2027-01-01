@@ -1,17 +1,5 @@
 /**
- * Answering a search out of the projection, instead of walking the R2 index.
- *
- * ## What was missing, and for how long
- *
- * `project.js` and `query.js` were written together and only one of them was
- * ever called. The gateway copied every opted-in context's notes into its own
- * D1 database — provisioning, the switch in settings, the backfill, the
- * progress counters, all of it live — and then answered every search from the
- * R2 shard index anyway, because nothing imported `query.js` outside its own
- * test. Fast search was a write path with no reader. This module is the
- * reader.
- *
- * ## The two rules it inherits, unchanged
+ * Answering a search from the word index a workspace's object keeps (`workspaceStore/search.js`).
  *
  * **Corpus statistics are per tier.** `tablesForTier` decides which FTS tables
  * a caller's query is scored against, so `bm25()`'s `N`, `df` and `avglen` are
@@ -19,27 +7,9 @@
  * `search/CONTRACT.md` argues about and no `WHERE` clause closes it.
  *
  * **Access is decided live, above this module.** Every path returned here goes
- * through the caller's own `canSee` before it leaves the gateway, because the
- * visibility stored in the projection is `privacy.md` as it was *at index
- * time*. A note made private a minute ago still has team-tier rows until the
- * next backfill pass moves them, and the filter — not the table split — is
- * what stops it being read. This module deliberately takes no privacy engine:
- * it returns candidates, and the caller owns the boundary.
- *
- * ## Why a miss falls through rather than answering "none"
- *
- * `searchIndexedNotes` already holds the rule this follows — "a miss may pay
- * for a listing, a hit never does". The projection is a derivative and can be
- * stale, incomplete, or newly rebuilt, and an empty answer from it is exactly
- * the case where that matters. So a search that finds nothing here is not an
- * answer, it is a reason to go and ask the R2 index the expensive way; only a
- * *hit* short-circuits. The cost of the fast path is therefore paid on the
- * queries it can actually answer, and its worst case is the search everybody
- * was already getting.
- *
- * That also means this can never *lose* a result the R2 index would have
- * found, which is the property that let it be turned on for every opted-in
- * context at once rather than behind a second switch.
+ * through the caller's own `canSee` before it leaves, because the visibility an
+ * index holds is the one the note had when it was indexed. This module takes no
+ * privacy engine: it returns candidates, and the caller owns the boundary.
  */
 
 import { MAX_RESULTS } from "../query.js";

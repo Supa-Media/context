@@ -35,7 +35,7 @@ test("a context a call opens beside its own writes its backup copy behind the re
   const handed = [];
   decorateRequestStore(store, options({ waitUntil: (promise) => handed.push(promise) }));
   const opened = { backupBehind: { defer: null } };
-  attachContextOpener(store, caller, { env: {}, controlPlane: { reportSearchIndexProgress: async () => {}, notifyFormSubmission: async () => {} }, origin: "https://example.test", openOnce: onceEach(async () => opened), pinnedName: "@context-lc" });
+  attachContextOpener(store, caller, { env: {}, controlPlane: { notifyFormSubmission: async () => {} }, origin: "https://example.test", openOnce: onceEach(async () => opened), pinnedName: "@context-lc" });
   const { store: other } = await store.openContext("@team-w2");
   assert.equal(other, opened);
   assert.equal(other.backupBehind.defer, store.defer, "the opened context's backup copies are awaited");

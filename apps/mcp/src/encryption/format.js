@@ -102,18 +102,16 @@ function withoutBom(text) {
 /**
  * What an indexer may copy out of a note.
  *
- * `""` for an encrypted note, its own text for every other. Both index paths —
- * the R2 shard index inside the customer's own bucket, and the D1 projection in
- * a database we own — call this instead of reading a body directly, so
+ * `""` for an encrypted note, its own text for every other. Every index —
+ * the workspace object's own, and a store's bucket index where there is no
+ * object — calls this instead of reading a body directly, so
  * "no plaintext and no ciphertext of an encrypted note is ever indexed" is one
- * function rather than two checks that can drift apart.
+ * function rather than checks that can drift apart.
  *
  * **Empty rather than skipped**, and the reason is arithmetic rather than
- * taste. A note the projection never writes a row for is a note
- * `countProjected` never counts, so `notesPending` never reaches zero, so the
- * control plane never marks the index `ready` — one encrypted note would turn
- * fast search off for the whole context, permanently and invisibly. An empty
- * row keeps the diff converging and the census honest while carrying nothing
+ * taste. A note an index never writes a row for is one it finds missing on every
+ * pass, so it would never be caught up. An empty
+ * row keeps the diff converging while carrying nothing
  * of the note but its path, which every other row in the same projection
  * already carries and which `list_notes` will hand the same caller anyway.
  *
