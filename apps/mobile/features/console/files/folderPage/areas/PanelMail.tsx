@@ -20,11 +20,11 @@ import { useThemedStyles, type Colors } from "../../../../design/theme";
 import { agoLabel } from "../../mail/model";
 import { OwnerFace, type Face } from "../Glyphs";
 import { titleOf } from "@context/shared/src/texShared/mailThreads.cjs";
-import { ThreadState } from "../../../mail/page/ThreadState";
-import { stateWords } from "../../../mail/page/threads";
+import { ThreadState } from "../../../appDoors/mail/names";
+import { stateWords } from "../../../appDoors/mail/names";
 import { areaThreadsOf, firstMailNote, senderNote, threadOf, type AreaThread, type Thread } from "../areaMail";
 import { cardSlug } from "../cards";
-import { positionWords } from "../../../mail/page/positionNames";
+import { positionWords } from "../../../appDoors/mail/names";
 
 /** Threads the panel lists before "Show more" (a 300-point panel; the area's full list is in Agent Mail). */
 export const THREAD_ROWS = 5;
