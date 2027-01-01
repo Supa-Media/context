@@ -24,7 +24,7 @@
  *     "Google's reviewer can start a Google connection".
  */
 
-import { ask, resolveShare } from "./standIn/uncalled.helpers";
+import { ask, getWorkspace, resolveShare } from "./standIn/uncalled.helpers";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import { GOOGLE_REVIEW_EMAIL, DIRECTORY_REVIEW_EMAIL, REVIEWER_EMAIL } from "../functions/lib/reviewerAccount";
@@ -259,7 +259,7 @@ describe("the directory reviewers' sample principal reaches only @directory-revi
     const reach = await asUser(t, reviewer).query(api.functions.workspaces.listMyWorkspaces, {});
     expect(reach.map((workspace) => workspace.slug).sort()).toEqual(["context-lc", "directory-review"]);
     for (const other of [atlas, team, anaOwn]) {
-      expect(errorCode(await captureError(() => asUser(t, reviewer).query(api.functions.workspaces.getWorkspace, { workspaceId: other })))).toBe("WORKSPACE_NOT_FOUND");
+      expect(errorCode(await captureError(() => ask(asUser(t, reviewer), getWorkspace, { workspaceId: other })))).toBe("WORKSPACE_NOT_FOUND");
     }
     const memberships = await t.run((ctx) => ctx.db.query("workspaceMembers").collect());
     expect(memberships.filter((row) => row.userId === reviewer)).toHaveLength(2);

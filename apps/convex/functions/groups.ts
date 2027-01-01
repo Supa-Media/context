@@ -189,7 +189,7 @@ export const listGroups = query({
   },
 });
 
-/** Make a group as `actorId`, an owner: the app's press and an agent's call (`lib/workspaces/groupOps.ts`) both run this. */
+/** Make a group as `actorId`, an owner, for an agent's call (`lib/workspaces/groupOps.ts`). */
 export async function createGroupAs(
   ctx: MutationCtx,
   actorId: Id<"users">,
@@ -232,15 +232,6 @@ export async function createGroupAs(
   await auditGroup(ctx, actorId, args.workspaceId, "group.created", { group: built.normalized }, acting);
   return { groupId, name: built.normalized };
 }
-
-export const createGroup = mutation({
-  args: { workspaceId: v.id("workspaces"), label: v.string() },
-  returns: v.object({ groupId: v.id("workspaceGroups"), name: v.string() }),
-  handler: async (ctx, args) => {
-    const userId = (await requireAuthId(ctx)) as Id<"users">;
-    return await createGroupAs(ctx, userId, args);
-  },
-});
 
 type GroupMemberArgs = { workspaceId: Id<"workspaces">; groupId: Id<"workspaceGroups">; userId: Id<"users"> };
 
@@ -287,19 +278,6 @@ export async function addGroupMemberAs(ctx: MutationCtx, actorId: Id<"users">, a
   await auditGroup(ctx, actorId, args.workspaceId, "group.member_added", { group: group.name, targetUserId: args.userId }, acting);
   return null;
 }
-
-export const addGroupMember = mutation({
-  args: {
-    workspaceId: v.id("workspaces"),
-    groupId: v.id("workspaceGroups"),
-    userId: v.id("users"),
-  },
-  returns: v.null(),
-  handler: async (ctx, args) => {
-    const actorId = (await requireAuthId(ctx)) as Id<"users">;
-    return await addGroupMemberAs(ctx, actorId, args);
-  },
-});
 
 /** Take a person out of a group, as `actorId`, an owner. Not named is already done. */
 export async function removeGroupMemberAs(ctx: MutationCtx, actorId: Id<"users">, args: GroupMemberArgs, acting: Acting = {}): Promise<null> {

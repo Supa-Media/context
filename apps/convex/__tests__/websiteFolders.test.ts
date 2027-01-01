@@ -16,6 +16,7 @@
  * page check lists the folder's notes on the home page too.
  */
 
+import { ask, addGroupMember, createGroup } from "./standIn/uncalled.helpers";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { websiteFolderPath, websiteFolderReference } from "@context/shared";
 import { api } from "../_generated/api";
@@ -143,11 +144,11 @@ describe("a folder never publishes what is held back", () => {
     });
     await copyTree(f.t, f.workspaceId);
     await folderVisibility(f, "features/private", "private");
-    const group = await asUser(f.t, f.owner).mutation(api.functions.groups.createGroup, {
+    const group = await ask(asUser(f.t, f.owner), createGroup, {
       workspaceId: f.workspaceId,
       label: "leads",
     });
-    await asUser(f.t, f.owner).mutation(api.functions.groups.addGroupMember, {
+    await ask(asUser(f.t, f.owner), addGroupMember, {
       workspaceId: f.workspaceId,
       groupId: group.groupId,
       userId: f.member,

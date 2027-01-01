@@ -295,7 +295,7 @@
     "functions/grantReader.ts": ["readerOf"],
     "functions/grants.ts": ["getClient","listGrants","noteToolsListed","purgeExpiredRateLimits","registerClient","revokeGrant"],
     "functions/groupHolds.ts": ["recordHold","shareHold"],
-    "functions/groups.ts": ["addGroupMember","createGroup","deleteGroup","listGroups","removeGroupMember"],
+    "functions/groups.ts": ["deleteGroup","listGroups","removeGroupMember"],
     "functions/guestPass.ts": ["enrol","reserveSend","spendCheck","start","verify"],
     "functions/handoffEmail.ts": ["claimHandoffEmail","sendHandoffEmail"],
     "functions/heartbeats.ts": ["armChatLooks","requestAttention"],
@@ -448,7 +448,7 @@
     "functions/workspaceObjectsMove.ts": ["advance","sweep"],
     "functions/workspaceObjectsMoveRows.ts": ["census","claimMove","factsFor","releaseMove","toMove"],
     "functions/workspaceObjectsRows.ts": ["homeOf","notesOf","recordFor"],
-    "functions/workspaces.ts": ["applyStructure","createWorkspace","disableWebsite","enableWebsite","getWebsiteState","getWorkspace","handOver","leaveWorkspace","listMembers","listMyWorkspaces","ownership","recordWebsiteEnabled","recordWorkspaceIconPhoto","removeMember","setMemberRole","setWorkspaceDisplayName","setWorkspaceIcon","websiteStateForEnable","workspaceIconLeaf"],
+    "functions/workspaces.ts": ["applyStructure","createWorkspace","disableWebsite","enableWebsite","getWebsiteState","handOver","leaveWorkspace","listMembers","listMyWorkspaces","ownership","recordWebsiteEnabled","recordWorkspaceIconPhoto","removeMember","setMemberRole","setWorkspaceDisplayName","setWorkspaceIcon","websiteStateForEnable","workspaceIconLeaf"],
     "functions/xConversions.ts": ["emailFor","send"],
     "http.ts": ["domainResolve","noteLinkCard","noteLinkPreview","shareCard","shareNotePreview","sharePreview","shareShortLinkCard","shareShortLinkPreview","siteCard","siteHome","siteHomeRevision","sitePage","sitePreview","siteRevisionRoute"]
   },

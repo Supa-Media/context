@@ -3,5 +3,10 @@
     "state": "done",
     "tries": 0,
     "at": "2027-01-01T20:43:48.684Z"
+  },
+  "groups-and-workspace": {
+    "state": "done",
+    "tries": 0,
+    "at": "2027-01-01T20:46:21.706Z"
   }
 }

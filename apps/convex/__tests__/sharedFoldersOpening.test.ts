@@ -2,6 +2,7 @@
  * WHO A COPY, A MOVE OR AN ARCHIVE WOULD NEWLY OPEN SOMETHING TO, asked before it is made (`functions/lib/nodes/opening.ts`,
  * `apps/mcp/src/privacy/opening.js`). Every case is asked of the workspace object. Every value is fake.
  */
+import { ask, createGroup } from "./standIn/uncalled.helpers";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { api } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
@@ -118,7 +119,7 @@ test("a folder and several items: whether each of them would open all of it, or 
 test("three names, then how many more, and a group by its name", async () => {
   const f = await sharedFolders();
   await f.share("client", "private", ["ann", "ben", "cal", "guest"]);
-  const made = await f.as("owner").mutation(api.functions.groups.createGroup, { workspaceId: f.workspaceId, label: "Band" });
+  const made = await ask(f.as("owner"), createGroup, { workspaceId: f.workspaceId, label: "Band" });
   const groupId = (made as { groupId: string }).groupId;
   await f.t.run(async (ctx) => {
     for (const who of ["ann", "ben"] as const) await ctx.db.insert("workspaceGroupMembers", { workspaceId: f.workspaceId, groupId: groupId as Id<"workspaceGroups">, userId: f.people[who], addedBy: f.people.owner, addedAt: 0 });

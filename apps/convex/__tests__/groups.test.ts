@@ -38,6 +38,7 @@
  * this ground.
  */
 
+import { ask, addGroupMember, createGroup } from "./standIn/uncalled.helpers";
 import { describe, expect, test } from "vitest";
 import { api, internal } from "../_generated/api";
 import {
@@ -71,7 +72,7 @@ async function workspace() {
 describe("a group takes its workspace's slug, and claims it once", () => {
   test("the name is assembled from the slug, not from what the caller typed", async () => {
     const { t, owner, workspaceId } = await workspace();
-    const created = await asUser(t, owner).mutation(api.functions.groups.createGroup, {
+    const created = await ask(asUser(t, owner), createGroup, {
       workspaceId,
       label: "leads",
     });
@@ -80,7 +81,7 @@ describe("a group takes its workspace's slug, and claims it once", () => {
 
   test("a label naming another workspace still lands under this one", async () => {
     const { t, owner, workspaceId } = await workspace();
-    const created = await asUser(t, owner).mutation(api.functions.groups.createGroup, {
+    const created = await ask(asUser(t, owner), createGroup, {
       workspaceId,
       label: "publicworship-staff",
     });
@@ -89,12 +90,12 @@ describe("a group takes its workspace's slug, and claims it once", () => {
 
   test("the name is claimed in the shared namespace, so nothing else can take it", async () => {
     const { t, owner, workspaceId } = await workspace();
-    await asUser(t, owner).mutation(api.functions.groups.createGroup, {
+    await ask(asUser(t, owner), createGroup, {
       workspaceId,
       label: "leads",
     });
     const again = await captureError(() =>
-      asUser(t, owner).mutation(api.functions.groups.createGroup, {
+      ask(asUser(t, owner), createGroup, {
         workspaceId,
         label: "leads",
       }),
@@ -105,7 +106,7 @@ describe("a group takes its workspace's slug, and claims it once", () => {
   test("a malformed label is refused with a sentence, not a stack trace", async () => {
     const { t, owner, workspaceId } = await workspace();
     const bad = await captureError(() =>
-      asUser(t, owner).mutation(api.functions.groups.createGroup, {
+      ask(asUser(t, owner), createGroup, {
         workspaceId,
         label: "leads_team",
       }),
@@ -123,11 +124,11 @@ describe("a group row grants nothing on its own", () => {
    */
   test("removing somebody from the workspace removes them from every group at once", async () => {
     const { t, owner, editor, workspaceId } = await workspace();
-    const { groupId } = await asUser(t, owner).mutation(api.functions.groups.createGroup, {
+    const { groupId } = await ask(asUser(t, owner), createGroup, {
       workspaceId,
       label: "leads",
     });
-    await asUser(t, owner).mutation(api.functions.groups.addGroupMember, {
+    await ask(asUser(t, owner), addGroupMember, {
       workspaceId,
       groupId,
       userId: editor,
@@ -168,11 +169,11 @@ describe("a group row grants nothing on its own", () => {
     // enough to be worth re-inviting.
     const named: string[] = [];
     for (const label of ["leads", "finance"]) {
-      const group = await asUser(t, owner).mutation(api.functions.groups.createGroup, {
+      const group = await ask(asUser(t, owner), createGroup, {
         workspaceId,
         label,
       });
-      await asUser(t, owner).mutation(api.functions.groups.addGroupMember, {
+      await ask(asUser(t, owner), addGroupMember, {
         workspaceId,
         groupId: group.groupId,
         userId: editor,
@@ -228,11 +229,11 @@ describe("a group row grants nothing on its own", () => {
       displayName: "Atlas",
     });
     await addMember(t, otherId, editor, "editor", other);
-    const elsewhere = await asUser(t, other).mutation(api.functions.groups.createGroup, {
+    const elsewhere = await ask(asUser(t, other), createGroup, {
       workspaceId: otherId,
       label: "leads",
     });
-    await asUser(t, other).mutation(api.functions.groups.addGroupMember, {
+    await ask(asUser(t, other), addGroupMember, {
       workspaceId: otherId,
       groupId: elsewhere.groupId,
       userId: editor,
@@ -260,12 +261,12 @@ describe("a group row grants nothing on its own", () => {
 
   test("somebody who was never a member cannot be named at all", async () => {
     const { t, owner, outsider, workspaceId } = await workspace();
-    const { groupId } = await asUser(t, owner).mutation(api.functions.groups.createGroup, {
+    const { groupId } = await ask(asUser(t, owner), createGroup, {
       workspaceId,
       label: "leads",
     });
     const refused = await captureError(() =>
-      asUser(t, owner).mutation(api.functions.groups.addGroupMember, {
+      ask(asUser(t, owner), addGroupMember, {
         workspaceId,
         groupId,
         userId: outsider,
@@ -278,12 +279,12 @@ describe("a group row grants nothing on its own", () => {
 
   test("naming the same person twice is a no-op, not a duplicate row", async () => {
     const { t, owner, editor, workspaceId } = await workspace();
-    const { groupId } = await asUser(t, owner).mutation(api.functions.groups.createGroup, {
+    const { groupId } = await ask(asUser(t, owner), createGroup, {
       workspaceId,
       label: "leads",
     });
     for (let i = 0; i < 2; i += 1) {
-      await asUser(t, owner).mutation(api.functions.groups.addGroupMember, {
+      await ask(asUser(t, owner), addGroupMember, {
         workspaceId,
         groupId,
         userId: editor,
@@ -297,7 +298,7 @@ describe("a group row grants nothing on its own", () => {
 describe("groups are owner-only, in both directions", () => {
   test("an editor cannot read them", async () => {
     const { t, owner, editor, workspaceId } = await workspace();
-    await asUser(t, owner).mutation(api.functions.groups.createGroup, {
+    await ask(asUser(t, owner), createGroup, {
       workspaceId,
       label: "leads",
     });
@@ -310,7 +311,7 @@ describe("groups are owner-only, in both directions", () => {
   test("an editor cannot create one", async () => {
     const { t, editor, workspaceId } = await workspace();
     const refused = await captureError(() =>
-      asUser(t, editor).mutation(api.functions.groups.createGroup, {
+      ask(asUser(t, editor), createGroup, {
         workspaceId,
         label: "leads",
       }),
@@ -320,12 +321,12 @@ describe("groups are owner-only, in both directions", () => {
 
   test("a member cannot add themselves to one", async () => {
     const { t, owner, member, workspaceId } = await workspace();
-    const { groupId } = await asUser(t, owner).mutation(api.functions.groups.createGroup, {
+    const { groupId } = await ask(asUser(t, owner), createGroup, {
       workspaceId,
       label: "leads",
     });
     const refused = await captureError(() =>
-      asUser(t, member).mutation(api.functions.groups.addGroupMember, {
+      ask(asUser(t, member), addGroupMember, {
         workspaceId,
         groupId,
         userId: member,
@@ -338,7 +339,7 @@ describe("groups are owner-only, in both directions", () => {
 describe("one workspace's groups are not another's", () => {
   test("an owner of another context cannot reach this one's group by id", async () => {
     const { t, owner, outsider, workspaceId } = await workspace();
-    const { groupId } = await asUser(t, owner).mutation(api.functions.groups.createGroup, {
+    const { groupId } = await ask(asUser(t, owner), createGroup, {
       workspaceId,
       label: "leads",
     });
@@ -347,7 +348,7 @@ describe("one workspace's groups are not another's", () => {
     });
 
     const refused = await captureError(() =>
-      asUser(t, outsider).mutation(api.functions.groups.addGroupMember, {
+      ask(asUser(t, outsider), addGroupMember, {
         workspaceId: otherWorkspace,
         groupId,
         userId: outsider,
@@ -362,7 +363,7 @@ describe("one workspace's groups are not another's", () => {
 describe("deleting a group releases its name and touches no bucket", () => {
   test("the name can be claimed again afterwards", async () => {
     const { t, owner, workspaceId } = await workspace();
-    const { groupId } = await asUser(t, owner).mutation(api.functions.groups.createGroup, {
+    const { groupId } = await ask(asUser(t, owner), createGroup, {
       workspaceId,
       label: "leads",
     });
@@ -370,7 +371,7 @@ describe("deleting a group releases its name and touches no bucket", () => {
 
     // Leaving the claim behind would make a deleted group a permanent
     // reservation in a namespace shared with every username.
-    const again = await asUser(t, owner).mutation(api.functions.groups.createGroup, {
+    const again = await ask(asUser(t, owner), createGroup, {
       workspaceId,
       label: "leads",
     });
@@ -379,11 +380,11 @@ describe("deleting a group releases its name and touches no bucket", () => {
 
   test("its membership rows go with it", async () => {
     const { t, owner, editor, workspaceId } = await workspace();
-    const { groupId } = await asUser(t, owner).mutation(api.functions.groups.createGroup, {
+    const { groupId } = await ask(asUser(t, owner), createGroup, {
       workspaceId,
       label: "leads",
     });
-    await asUser(t, owner).mutation(api.functions.groups.addGroupMember, {
+    await ask(asUser(t, owner), addGroupMember, {
       workspaceId,
       groupId,
       userId: editor,
@@ -419,7 +420,7 @@ describe("handing one note to a group", () => {
   test("a group belonging to another context is refused, like one that does not exist", async () => {
     const { t, outsider, workspaceId } = await workspace();
     const otherWorkspace = await createWorkspace(t, outsider, "other", { kind: "shared" });
-    await asUser(t, outsider).mutation(api.functions.groups.createGroup, {
+    await ask(asUser(t, outsider), createGroup, {
       workspaceId: otherWorkspace,
       label: "leads",
     });

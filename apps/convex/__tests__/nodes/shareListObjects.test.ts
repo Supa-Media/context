@@ -9,6 +9,7 @@
  * the folder's setting over the row's own in `governingOfObject` → "own setting" fails.
  */
 
+import { ask, addGroupMember, createGroup } from "../standIn/uncalled.helpers";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { api } from "../../_generated/api";
 import type { Id } from "../../_generated/dataModel";
@@ -56,8 +57,8 @@ async function world() {
   await addMember(t, ws, member, "member", owner);
   await addMember(t, ws, kola, "member", owner);
   await createWorkspace(t, ownerB, "globex", { kind: "shared", displayName: "Globex" });
-  const leads = (await asUser(t, owner).mutation(api.functions.groups.createGroup, { workspaceId: ws, label: "leads" })).groupId;
-  await asUser(t, owner).mutation(api.functions.groups.addGroupMember, { workspaceId: ws, groupId: leads, userId: member });
+  const leads = (await ask(asUser(t, owner), createGroup, { workspaceId: ws, label: "leads" })).groupId;
+  await ask(asUser(t, owner), addGroupMember, { workspaceId: ws, groupId: leads, userId: member });
   await t.run(async (ctx) => {
     for (const path of [FOLDER, PLAN, "1-projects/launch", DEEP]) {
       await ctx.db.insert("nodes", {

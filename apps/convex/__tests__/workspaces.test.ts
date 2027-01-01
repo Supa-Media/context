@@ -7,6 +7,7 @@
  * contexts even when that set has one element.
  */
 
+import { ask, getWorkspace } from "./standIn/uncalled.helpers";
 import { describe, expect, test } from "vitest";
 import { api } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
@@ -401,10 +402,7 @@ describe("getWorkspace", () => {
     });
     await addMember(t, workspaceId, bob, "member", alice);
 
-    const asOwner = await asUser(t, alice).query(
-      api.functions.workspaces.getWorkspace,
-      { workspaceId },
-    );
+    const asOwner = await ask(asUser(t, alice), getWorkspace, { workspaceId });
     expect(asOwner).toMatchObject({
       slug: "shared-context",
       displayName: "Shared Context",
@@ -412,10 +410,7 @@ describe("getWorkspace", () => {
       memberCount: 2,
     });
 
-    const asMember = await asUser(t, bob).query(
-      api.functions.workspaces.getWorkspace,
-      { workspaceId },
-    );
+    const asMember = await ask(asUser(t, bob), getWorkspace, { workspaceId });
     expect(asMember.role).toBe("member");
   });
 });

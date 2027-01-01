@@ -8,6 +8,7 @@
  * folder's list at 14:02" is visible, and it names nobody.
  */
 
+import { ask, addGroupMember, createGroup } from "./standIn/uncalled.helpers";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { api, internal,
 } from "../_generated/api";
@@ -66,11 +67,11 @@ async function fixture(): Promise<Fixture> {
   await addMember(t, workspaceId, kola, "member", owner);
   await createWorkspace(t, kola, "kola", { kind: "personal" });
 
-  const group = await asUser(t, owner).mutation(api.functions.groups.createGroup, {
+  const group = await ask(asUser(t, owner), createGroup, {
     workspaceId,
     label: "leads",
   });
-  await asUser(t, owner).mutation(api.functions.groups.addGroupMember, {
+  await ask(asUser(t, owner), addGroupMember, {
     workspaceId,
     groupId: group.groupId,
     userId: insider,

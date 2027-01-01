@@ -36,6 +36,7 @@
  * against `1-projects/transition`) without being inside it.
  */
 
+import { ask, createGroup } from "./standIn/uncalled.helpers";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { api } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
@@ -339,7 +340,7 @@ describe("a note held back by name is absent from a shared folder", () => {
    */
   test("a note named to a group is absent, because a link holds no names", async () => {
     const f = await fixture();
-    const group = await asUser(f.t, f.owner).mutation(api.functions.groups.createGroup, {
+    const group = await ask(asUser(f.t, f.owner), createGroup, {
       workspaceId: f.workspaceId,
       label: "leads",
     });
