@@ -59,6 +59,11 @@ pub struct Sound {
     pub refuses_to_open: bool,
     pub gone: bool,
     pub others_playing: bool,
+    /// Another way to this sound: none, or whether it opens.
+    pub other_way: Option<bool>,
+    pub other_tries: usize,
+    /// The open device came by the other way.
+    pub by_other: bool,
 }
 
 /// Each channel's device, worked by hand.
@@ -157,11 +162,26 @@ impl AudioBackend for Machine {
             let (producer, samples) = RingBuffer::new(RATE as usize * 4);
             sound.producer = Some(producer);
             sound.open_now = true;
+            sound.by_other = false;
             Ok(OpenInput {
                 rate: RATE,
                 samples,
                 device: Box::new(Device(self.clone(), channel)),
             })
+        })
+    }
+
+    fn open_other(&self, channel: Channel) -> Option<Result<OpenInput, String>> {
+        let opens = self.with(channel, |sound| {
+            sound.other_tries += usize::from(sound.other_way.is_some());
+            sound.other_way
+        })?;
+        Some(if opens {
+            self.open(channel).inspect(|_| {
+                self.with(channel, |sound| sound.by_other = true);
+            })
+        } else {
+            Err("not that way either".into())
         })
     }
 }

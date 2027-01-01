@@ -112,6 +112,16 @@ try refused 38
 expect refused "Your microphone: HEARD"
 expect refused "event: SystemSilent"
 
+# Screen Recording allowed, system audio refused: the recorder changes route.
+permissions 2 0 2
+SwitchAudioSource -t output -s "Null Audio Device"
+try tap-refused 10
+expect tap-refused "own sound: NOT HEARD"
+try other-route 30
+expect other-route "Your microphone: NOT HEARD"
+expect other-route "own sound: HEARD"
+SwitchAudioSource -t output -s "BlackHole 2ch"
+
 permissions 0 2 2
 try no-microphone 3
 expect no-microphone "The microphone was not allowed"

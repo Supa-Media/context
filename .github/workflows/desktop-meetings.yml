@@ -20,6 +20,7 @@ on:
       - "apps/desktop-tauri/Cargo.toml"
       - "apps/desktop-tauri/Cargo.lock"
       - "apps/desktop-tauri/crates/bridge/**"
+      - "packages/recordings/desktop/**"
       - "packages/meetings/src/detect.js"
       - ".github/workflows/desktop-meetings.yml"
   workflow_dispatch:
