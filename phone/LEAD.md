@@ -42,7 +42,7 @@ If the branches aren't on GitHub, you can't do this part. Say so in the report.
 
 ## 5. The report
 
-Write `phone/REPORT.md` on `codex/phone-together`, and send the same text by mail to `tex-worker`:
+Write `phone/REPORT.md` on `codex/phone-together`, and send the same text by mail to `phone-planner`:
 
 1. **What works now**, one line for each thing.
 2. **What is parked**, and the plain reason.

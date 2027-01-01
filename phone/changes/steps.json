@@ -3,11 +3,13 @@
   "goal": "A status or an owner changed on a plane is kept, sent later, and never written over somebody else's change.",
   "owns": [
     "apps/mobile/features/offline/changes/**",
-    "apps/mobile/features/offline/keys.ts"
+    "apps/mobile/features/offline/keys.ts",
+    "apps/mobile/features/offline/signOut.ts",
+    "apps/mobile/features/offline/useFolderLists.ts"
   ],
   "later": [
-    "Connecting this to the lists, so a change without signal is accepted (after the Convex thread's new save path is live).",
-    "The screen that shows both values and asks. Dev2 sees pictures of it first.",
+    "The screen that shows both values and asks, and a quiet sign that a change is still waiting. Dev2 sees pictures of both first.",
+    "Editing a folder's status list, a description or a new note without signal.",
     "The same for apps built on the SDK."
   ],
   "steps": [
@@ -68,6 +70,33 @@
         "node phone/types.mjs"
       ],
       "breaks": "Writing over what somebody else said, or writing to another note that now has the old path."
+    },
+    {
+      "id": "connect",
+      "title": "A change without signal is accepted in every list",
+      "needs": [
+        "send"
+      ],
+      "read": [
+        "apps/mobile/features/offline/useFolderLists.ts",
+        "apps/mobile/features/offline/folderListSource.ts",
+        "apps/mobile/features/offline/signOut.ts",
+        "apps/mobile/features/offline/sync.ts",
+        "apps/mobile/features/offline/deviceFirst.ts",
+        "apps/mobile/features/offline/epoch.ts",
+        "apps/mobile/features/console/files/listBlock/writeProperty.ts",
+        "apps/mobile/features/console/files/useWriteNote.ts",
+        "apps/mobile/__tests__/phone/waitingLists.test.ts",
+        "apps/mobile/__tests__/phone/waitingWired.test.ts"
+      ],
+      "do": "Six parts. (1) No conflict with oneself: PropertyChange gets `tried?`, the last value a save was started with. sendChanges puts it in the store before each write, `withChange` carries it on, `settle` answers \"write\" when the note says `tried`, and a field changed back keeps its entry while there is a `tried`. (2) `ChangeIO.write` may also answer \"refused\": that note's changes stay, with the reason, and the next note goes on. (3) changes/changeIO.ts: `changeIO({readNote, writeNote, whereIs})`. Read where the phone last saw the note, then at the change's own path, and accept only the same note ID. Which failures are tried again is decided by `classifyWriteFailure` in sync.ts: those reject, CONFLICT is \"conflict\", anything else is \"refused\", or null for a read. (4) changes/waitingLists.ts: `waitingLists(source, {workspaceId, store, online, mine, send, newId})` hands back the source with waiting changes drawn over load, loadFront, loadAbouts, loadProjects, queryNotes, queryOffer and `onDevice` where there is one (the sdk part adds it; type it here yourself), only the fields a query selected, and never a change that has `theirs`. setProperty and setProperties keep a change when there is no line, when the line goes during the save, or when that field already waits; otherwise they do just what they did. A `create`, a note with no ID here, and a field lists may not write are refused as today. Listeners are told through the source's own `remember([], [])`, so its epoch moves. `sendWaiting(workspaceId, store, io, wrote?)` is one send at a time for each workspace, once more if asked meanwhile; for 15 seconds after, a list that still says what the field said before is drawn with the saved value, and any other value is drawn as it is. (5) changes/useWaitingLists.ts, called on the last line of useFolderLists.ts: in useFolderLists.ts change only the import, `return useMemo(` into `const lists = useMemo(`, and that last line, because the sdk part edits the middle of the same file. Only where `deviceFirst()` is true and the reader may write; a browser gets its source back untouched. It sends at the start and when the line is back, every workspace with a change waiting and the open one first, through useReadNote and useWriteNote with `onlyCurrent` and the note's ID, tells `announceBucketWrite`, and tries again after a minute when it was stopped. Nothing is kept or sent once the session has ended (`currentEpoch`). (6) changeStore.ts gets `workspacesWaiting(kv)` and `changesWaiting(kv)`, and signOut.ts adds the second to what signing out would lose. No new words on screen.",
+      "prove": [
+        "pnpm --dir apps/mobile exec jest __tests__/phone/waitingLists.test.ts __tests__/phone/waitingWired.test.ts",
+        "pnpm --dir apps/mobile exec jest __tests__/phone/ __tests__/signOut __tests__/folderList __tests__/useFolderListsEdit",
+        "pnpm --dir apps/mobile exec jest __tests__/offline",
+        "node phone/types.mjs"
+      ],
+      "breaks": "Asking the person about their own earlier change, or drawing a waiting value as saved after somebody else's won."
     }
   ]
 }
