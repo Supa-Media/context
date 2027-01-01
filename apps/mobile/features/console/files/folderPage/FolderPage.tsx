@@ -21,7 +21,7 @@
  * a right-click, a selection, a drag — each write undoable from its toast (`tasks/useFolderTasks.tsx`), and on a desktop page
  * a card opens beside the Board in the side panel (`panel/`).
  *
- * Bots uses a one-level SDK directory behind its rollout flag. The file listing supplies folders with no front note.
+ * Bots uses a one-level SDK directory, and the older cards for a visitor or with no connection. The file listing supplies folders with no front note.
  */
 
 import { useOptionalConsoleData } from "../../ConsoleDataContext";
@@ -218,7 +218,7 @@ function ActiveFolderPage({
   const styles = useThemedStyles(makeStyles);
   const areasOn = useAreasOn();
   const botsShelf = host === undefined || host.personal === true || isProjectsFolder(folder) ? null : botsShelfOf(areasFolderNow(), folder);
-  const directory = useBotDirectory(host?.botsByOwner && !bare && botsShelf ? host : undefined, areasFolderNow(), folder, rows, listingLoading || host?.botsByOwner === "pending", aboutPath, onSelect);
+  const directory = useBotDirectory(host?.botsByOwner && !bare && botsShelf ? host : undefined, areasFolderNow(), folder, rows, listingLoading, aboutPath, onSelect);
   const loaded = useFolderNotes(host, folder, directory?.notes);
   const redesign = useProjectsRedesign();
   const projectsRoot = projectsFolderNow();

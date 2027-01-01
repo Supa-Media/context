@@ -176,7 +176,6 @@ export function BrowseDocument({
   // The bot runner on the bots page (SUPA-208), on for everyone (Dev, 2026-12-11): the gateway's answer says whether it runs here.
   const botRun = useBotRunIO(data.visitor !== undefined ? undefined : cloudId);
   // One kind of bot on the bots page (SUPA-367): Tex first, for a reader with a Tex of their own.
-  const botsByOwner = useFlagOnceKnown("app.bots-by-owner") ?? ("pending" as const);
   const pageReturnOn = useFlagOnceKnown("app.page-return-memory") === true;
   const contextId = current?.id, contextRole = current?.role, viewerName = data.viewer?.name;
   const pageReturn = useMemo(() => notePageReturn(pageReturnOn, contextId === undefined ? null : { id: contextId, role: contextRole }, viewerName), [pageReturnOn, contextId, contextRole, viewerName]);
@@ -188,7 +187,7 @@ export function BrowseDocument({
         ? undefined
         : {
             source: folderLists,
-            botsByOwner,
+            botsByOwner: data.visitor === undefined,
             botOwnerHandle: data.visitor ? undefined : people?.find(member => member.isMe)?.handle,
             workspaceId: cloudId,
             people: memberNames,
@@ -203,7 +202,7 @@ export function BrowseDocument({
             ...(botsOnTex === undefined ? {} : { botsOnTex }),
             ...(editing === undefined ? {} : { editing }), personal: current?.kind === "personal", ...(commentsHost === undefined ? {} : { comments: commentsHost }), ...(lifecycleHost === undefined ? {} : { lifecycle: lifecycleHost }), ...(leadChart === undefined ? {} : { leadChart }),
           },
-    [folderLists, data.visitor, botsByOwner, cloudId, current?.kind, people, memberNames, tasks, seat, botRun, botsOnTex, editing, commentsHost, lifecycleHost, leadChart],
+    [folderLists, data.visitor, cloudId, current?.kind, people, memberNames, tasks, seat, botRun, botsOnTex, editing, commentsHost, lifecycleHost, leadChart],
   );
   /**
    * Where a phone starts, when nothing has been opened yet.

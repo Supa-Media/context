@@ -49,7 +49,7 @@ export interface FolderPageHost {
   readonly botsOnTex?: BotsOnTex;
   /** Supplied only from the signed-in membership, never an owner picker or a display name. */
   readonly botOwnerHandle?: string | undefined;
-  readonly botsByOwner?: boolean | "pending";
+  readonly botsByOwner?: boolean;
   /** Keys what each viewer last picked; one workspace's folders are not another's. */
   readonly workspaceId: string;
   /** The workspace's people: the owners offered where there is no server to search (`FolderListSource.searchOwners`). */
