@@ -14,7 +14,6 @@ import { readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { gatewayNoteWriter } from "../../../scripts/gateway-read-note.mjs";
 import { BOTS, facePng, mailNotes, pageNotes, peopleNotes } from "./mail-shape.mjs";
 
 const SLUG = "lumio";
@@ -67,7 +66,7 @@ async function main(args) {
   const session = sessionOf(JSON.parse(readFileSync(flag("--state", join(tmpdir(), "context-agent-sign-in-state.json")), "utf8")));
   const now = Date.parse(flag("--at", new Date().toISOString()));
   if (!Number.isFinite(now)) throw new Error("--at is a time, such as 2026-12-23T01:00:00Z.");
-  const [{ ConvexHttpClient }, { makeFunctionReference: ref }] = await Promise.all([import("convex/browser"), import("convex/server")]);
+  const [{ ConvexHttpClient }, { makeFunctionReference: ref }, { gatewayNoteWriter }] = await Promise.all([import("convex/browser"), import("convex/server"), import("../../../scripts/gateway-read-note.mjs")]);
   const client = new ConvexHttpClient(session.convexUrl, { logger: false });
   client.setAuth(session.token);
   const workspace = (await client.query(ref("functions/workspaces:listMyWorkspaces"), {})).find((each) => each.slug === SLUG);

@@ -128,3 +128,14 @@ test("a conflict after an unanswered try is this save when the note holds its te
   const theirs = saving([[503, null], [409, { code: "CONFLICT" }]], "# Theirs");
   await assert.rejects(theirs.save(), (error) => error.data.code === "CONFLICT");
 });
+
+test("saves sent at once share one grant, and one refused grant is replaced once", async () => {
+  let minted = 0;
+  const client = { action: async () => { minted += 1; const accessToken = `t${minted}`; await new Promise((done) => setTimeout(done, 2)); return { accessToken, expiresAt: Date.now() + 300_000 }; } };
+  const write = gatewayNoteWriter("https://gateway.test", {
+    pause: async () => {},
+    fetchImpl: async (_url, init) => (init.headers.authorization === "Bearer t1" ? { status: 401, json: async () => null } : { status: 200, json: async () => ({ kind: "written" }) }),
+  });
+  await Promise.all(Array.from({ length: 16 }, (_, n) => write(client, { workspaceId: "ws1", path: `${n}.md`, text: "x" })));
+  assert.equal(minted, 2);
+});

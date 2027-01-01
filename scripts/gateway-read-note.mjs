@@ -92,14 +92,16 @@ export function gatewaySharer(origin, options) {
 
 function gatewayAsker(origin, { fetchImpl = (...args) => fetch(...args), pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) } = {}) {
   if (typeof origin !== "string" || !origin.startsWith("https://")) throw new Error("The gateway's origin must be an https address.");
-  const tokenFor = async (client, workspaceId, fresh) => {
+  const tokenFor = async (client, workspaceId, rejected = null) => {
     if (!grants.has(client)) grants.set(client, new Map());
-    const held = grants.get(client).get(workspaceId);
-    if (!fresh && held && held.expiresAt - Date.now() > 60_000) return held.accessToken;
-    // An instance of its own, so this mint never ends a grant the caller holds.
-    const grant = await client.action(MINT, { workspaceId, consoleInstanceId: INSTANCE });
-    grants.get(client).set(workspaceId, grant);
-    return grant.accessToken;
+    const kept = grants.get(client);
+    const asked = kept.get(workspaceId);
+    const held = await asked?.catch(() => null);
+    if (held && held.accessToken !== rejected && held.expiresAt - Date.now() > 60_000) return held.accessToken;
+    // An instance of its own, so this mint never ends a grant the caller holds. Saves sent at once share one mint: each
+    // ends the one before it, and a person has 100 an hour.
+    if (kept.get(workspaceId) === asked) kept.set(workspaceId, client.action(MINT, { workspaceId, consoleInstanceId: INSTANCE }));
+    return (await kept.get(workspaceId)).accessToken;
   };
   /** The pinned workspace, for a persona who is no member of it: their own grant, and its name in the address, as the app does. */
   const pinnedFor = async (client, workspaceId) => {
@@ -110,10 +112,11 @@ function gatewayAsker(origin, { fetchImpl = (...args) => fetch(...args), pause =
   };
   return async (client, workspaceId, route, body, { refusal = (status) => CODES[status] ?? null, told = () => {} } = {}) => {
     let status = 0;
+    let token = null;
     let code = null;
     let at = { grantFor: workspaceId, prefix: "" };
     try {
-      await tokenFor(client, workspaceId, false);
+      await tokenFor(client, workspaceId);
     } catch (error) {
       const pinned = error?.data?.code === "WORKSPACE_NOT_FOUND" ? await pinnedFor(client, workspaceId) : null;
       if (pinned === null) throw error;
@@ -121,7 +124,7 @@ function gatewayAsker(origin, { fetchImpl = (...args) => fetch(...args), pause =
     }
     for (let attempt = 0; attempt < TRIES; attempt += 1) {
       if (attempt > 0) await pause(1_000 * attempt);
-      const token = await tokenFor(client, at.grantFor, status === 401);
+      token = await tokenFor(client, at.grantFor, status === 401 ? token : null);
       const response = await fetchImpl(`${new URL(origin).origin}${at.prefix}${route}`, {
         method: "POST",
         headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },

@@ -171,8 +171,9 @@ write operation's cell, link and lock-removal fields are deleted. The write oper
 on its own: a published page, a plugin's file, and the save of somebody outside the workspace with an edit grant
 (`shares.writeGrantedNote`).
 
-An app build from before the gateway's half asks the gateway first. Where it would have gone on to Convex it is told the function is
-not there: its outbox keeps the words and sends them again, to the gateway first, and parks them after its usual tries. Nothing typed is lost; "Remove encryption" there says it failed.
+An app build from before the app's half asks the gateway first. What it would then have taken to Convex meets a function that is not
+there: its outbox keeps the words, tries again, and parks them for the person after its usual tries. Nothing typed is lost. A text file
+that is neither a note nor a sheet, and "Remove encryption", need the newer build.
 
 Preview and staging seeds save as the app does (`scripts/gateway-read-note.mjs` `gatewayNoteWriter`). Its test fails if a refusal is sent
 again, or if a try that landed unanswered is reported as a conflict. `check-convex-scope.mjs` fails if either function comes back.
