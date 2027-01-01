@@ -44,6 +44,8 @@ export interface MeetingPageProps {
   readonly onMacApp: () => void;
   /** Its note is written, and says everything there is to say: go to it, in this page's place. */
   readonly onNote: (note: NotePlace) => void;
+  /** Read only for a meeting that is not on this device. */
+  readonly elsewhere?: Elsewhere;
   readonly onGone: () => void;
   /** Null where nothing new is recorded. */
   readonly onRecordAgain: (() => void) | null;
@@ -51,13 +53,18 @@ export interface MeetingPageProps {
   readonly onCopy: (id: string) => Promise<boolean>;
 }
 
+/** Where a meeting this device doesn't hold is: still being looked for, recorded in another tab, or nowhere it knows of. */
+export type Elsewhere = { readonly kind: "looking" } | { readonly kind: "tab"; readonly note: NotePlace | null } | { readonly kind: "unknown" };
+
+const NOWHERE: Elsewhere = { kind: "unknown" };
+
 /** One page a meeting: what was asked of one answers nothing on the next. */
 export function MeetingPage(page: MeetingPageProps) {
   return <Page key={page.id} {...page} />;
 }
 
 function Page(page: MeetingPageProps) {
-  const { app, id, wide, leading, onCopy, onGone } = page;
+  const { app, id, wide, leading, onCopy, onGone, elsewhere = NOWHERE } = page;
   const styles = useThemedStyles(makeStyles);
   const meeting = useMeetings(app.state, (state) => state.meeting(id));
   const ready = useMeetings(app.state, (state) => state.device().status === "ready");
@@ -106,7 +113,8 @@ function Page(page: MeetingPageProps) {
       {meeting === null ? (
         // Asked first whether it is here: a meeting this device holds is shown, whatever its id looks like.
         !isMeetingId(id) ? <View style={styles.alone}><EmptyState headline="That link doesn't point at a meeting." testID="meeting-dead-link" /></View>
-          : !ready ? <Loading words="Opening the meeting" place="pane" testID="meeting-opening" />
+          : !ready || elsewhere.kind === "looking" ? <Loading words="Opening the meeting" place="pane" testID="meeting-opening" />
+          : elsewhere.kind === "tab" ? <View style={styles.alone}><RecordedInTab note={elsewhere.note} onNote={page.onNote} /></View>
           : <View style={styles.alone}><EmptyState headline="That meeting is not on this device." testID="meeting-missing" /></View>
       ) : meeting.phase === "discarding" ? (
         <View style={[...column, styles.stack]}>
@@ -225,6 +233,19 @@ function Written({ app, meeting, live, wide, copied, typing, onDoneTyping, hear,
       {!live ? null : <View style={styles.overFoot}><RecorderBar app={app} meeting={meeting} hear={hear} wide={wide} /></View>}
       {!live || wide || !typing ? null : <WriteKeys onMark={(mark) => pad.current?.mark(mark)} onDone={onDoneTyping} />}
     </>
+  );
+}
+
+/** Only the tab with the microphone can show it as it goes, or end it. */
+function RecordedInTab({ note, onNote }: { note: NotePlace | null; onNote: (note: NotePlace) => void }) {
+  return (
+    <EmptyState
+      icon="mic"
+      headline="This meeting is being recorded in another tab"
+      detail="Keep that tab open, and end the meeting there."
+      action={note === null ? undefined : { label: "Open its note", onPress: () => onNote(note), testID: "meeting-in-tab-note" }}
+      testID="meeting-in-tab"
+    />
   );
 }
 

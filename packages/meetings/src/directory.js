@@ -57,6 +57,7 @@ export function meetingsFromNotes(
       workspaceId: workspace.id,
       slug: workspace.slug,
       path: note.path,
+      ...(text(note.properties["meeting-id"]) && { meetingId: text(note.properties["meeting-id"]) }),
       title: (note.heading ?? "").trim() || titleFromName(note.path) || "Untitled meeting",
       when: started || filed,
       duration: text(note.properties.duration) || null,

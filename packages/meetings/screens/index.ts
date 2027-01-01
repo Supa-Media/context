@@ -5,7 +5,7 @@ export type { NotePlace } from "./logic/meetingRows";
 export { MeetingsTab, type CalendarDay } from "./MeetingsTab";
 export type { ComputerBrowser } from "./CallSound";
 export type { HearSound, SoundLevel } from "./SoundMeter";
-export { MeetingPage } from "./MeetingPage";
+export { MeetingPage, type Elsewhere } from "./MeetingPage";
 export type { HearWords } from "./Transcript";
 export { RecorderOnNote, ResumeOnNote, useMeetingOnNote } from "./OnNote";
 export { BAR_ROOM } from "./RecorderBar";

@@ -126,6 +126,12 @@ describe("recognising a meeting note", () => {
     });
   });
 
+  test("with the meeting it is of, where the note says", () => {
+    const of = (properties: object) => meetingsFromNotes([{ path: "meetings/a.md", properties: { type: "meeting", ...properties }, heading: "A", lede: null }], NORA)[0]!;
+    expect(of({ "meeting-id": "mtg_1" }).meetingId).toBe("mtg_1");
+    expect(of({})).not.toHaveProperty("meetingId");
+  });
+
   test("by a dated name in a meetings folder, and never by a date alone", () => {
     const found = meetingsFromNotes(
       [

@@ -3,6 +3,8 @@ export interface PastMeeting {
   readonly workspaceId: string;
   readonly slug: string;
   readonly path: string;
+  /** The meeting it is the note of, where the note says. */
+  readonly meetingId?: string;
   readonly title: string;
   /** ISO time or `YYYY-MM-DD`; what the list is sorted on. Empty when undated. */
   readonly when: string;

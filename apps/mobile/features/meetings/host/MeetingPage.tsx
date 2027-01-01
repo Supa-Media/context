@@ -24,6 +24,7 @@ import { handPlaceTo } from "../page/keepsPlace";
 import { MEETINGS_RECORD_ROUTE } from "../route";
 import { computerBrowser, hearSound, hearWords, openMacApp } from "../screensHost";
 import { useShowsMeeting } from "../shownMeeting";
+import { useElsewhere } from "./useElsewhere";
 import { useMeetingsAnswer } from "./useMeetingsAnswer";
 
 const NOWHERE = () => {};
@@ -42,6 +43,15 @@ export function MeetingPage({ meetingId, wide = false, onBack, onNote, onFolder 
   // Until its recorder has stopped, so the recording pill waits for that too.
   const live = useMeetingsAnswer((state) => state.live()?.id === meetingId);
   useShowsMeeting(live);
+
+  const toNote = (note: { workspace: string; path: string }) => {
+    handPlaceTo(note.path, root);
+    onNote(noteHref(note.workspace, note.path), note.path, note.workspace);
+  };
+  // One that was here and was just discarded is not looked for.
+  const wasHere = useRef(false);
+  if (meeting !== null) wasHere.current = true;
+  const [elsewhere, looks] = useElsewhere(meetingId, meeting === null && !loading && !wasHere.current, toNote);
 
   const { workspace = null, folder = INBOX_FOLDER } = meeting?.destination ?? {};
   const path = meeting?.notePath ?? `${folder}/meeting.md`;
@@ -71,14 +81,13 @@ export function MeetingPage({ meetingId, wide = false, onBack, onNote, onFolder 
         hearWords={hearWords}
         browser={computerBrowser()}
         onMacApp={openMacApp}
-        onNote={(note: { workspace: string; path: string }) => {
-          handPlaceTo(note.path, root);
-          onNote(noteHref(note.workspace, note.path), note.path, note.workspace);
-        }}
+        onNote={toNote}
+        elsewhere={elsewhere}
         onGone={onBack}
         onRecordAgain={meetingsOn ? () => router.push(MEETINGS_RECORD_ROUTE) : null}
         onCopy={copy}
       />
+      {looks}
     </View>
   );
 }

@@ -14,8 +14,8 @@ export function useMeetingSlot(files: Pick<FileBrowser, "select" | "selectedPath
   if (route === undefined || route.at === null) return null;
   // A note in the workspace on screen opens as the tree opens one; any other is at its own address.
   const elsewhere = (slug: string | null) => slug === null || slug.replace(/^@/, "") !== here?.replace(/^@/, "");
-  const openNote = (href: string, path: string, slug: string | null) => {
-    if (elsewhere(slug)) return router.push(href as never);
+  const openNoteBy = (go: "push" | "replace") => (href: string, path: string, slug: string | null) => {
+    if (elsewhere(slug)) return router[go](href as never);
     route.closeMeeting();
     showNote(files, path);
   };
@@ -29,8 +29,9 @@ export function useMeetingSlot(files: Pick<FileBrowser, "select" | "selectedPath
     route.closeMeeting();
   };
   return route.at === MEETINGS_ALL ? (
-    <MeetingsTable wide from={route.from} onOpenMeeting={route.openMeeting} onOpenNote={openNote} onNewMeeting={route.onNewMeeting} onClose={close} />
+    <MeetingsTable wide from={route.from} onOpenMeeting={route.openMeeting} onOpenNote={openNoteBy("push")} onNewMeeting={route.onNewMeeting} onClose={close} />
   ) : (
-    <MeetingPage key={route.at} meetingId={route.at} wide onBack={close} onNote={openNote} onFolder={openFolder} />
+    // In the page's place: it goes to its note by itself, so Back to it would only go there again.
+    <MeetingPage key={route.at} meetingId={route.at} wide onBack={close} onNote={openNoteBy("replace")} onFolder={openFolder} />
   );
 }
