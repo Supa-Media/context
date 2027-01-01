@@ -7,8 +7,6 @@
   "organization to bots": [
     "console/organization/folder/PanelSeatFields.tsx takes console/files/folderPage/bots/PanelBotFields.tsx",
     "console/organization/folder/PanelSeatFields.tsx takes console/files/folderPage/bots/botHealth.tsx",
-    "console/organization/app/OrgSide.tsx takes console/mail/app/data/useEscape.ts",
-    "console/organization/app/panel/OrgPanel.tsx takes console/mail/app/data/useEscape.ts",
     "console/organization/page/OrgSidePanel.tsx takes console/files/folderPage/bots/botPanelOrg.tsx",
     "console/organization/page/positionMailClient.ts takes console/files/folderPage/bots/botPanelOrg.tsx"
   ]

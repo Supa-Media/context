@@ -15,7 +15,7 @@ import { anchorFromEvent } from "../../../../design/components/menuAnchor";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
 import { layout, space } from "../../../../design/tokens";
 import { PhoneKey } from "../../../phoneShell/PhoneKeys";
-import { useEscape } from "../../../mail/app/data/useEscape";
+import { useEscape } from "../../../appDoors/mail/escape";
 import { areaIn, areaName, metricIn, seatIn } from "../model";
 import { useOrg, type OrgOpen, type OrgSubject, type OrgUi } from "../orgUi";
 import { AreaPanel, MetricPanel } from "./AreaPanel";
