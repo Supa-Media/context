@@ -466,6 +466,13 @@ export function deviceFiles(workspace: string, localNotes: NotesDoor, owner = tr
     archiveEntry: async ({ path, expectedEtag }: { path: string; expectedEtag?: string }) => putAway(path, await archive(), expectedEtag),
     trashEntry: ({ path, expectedEtag }: { path: string; expectedEtag?: string }) => trash(path, expectedEtag),
     restoreTrashEntry: ({ from, to }: { from: string; to: string }) => restore(from, to),
+    /** A form's answer, a change to one or a vote: made by the gateway's form tools, which say in words why not. */
+    answerForm: (action: "submit" | "update" | "retract" | "vote") => async (
+      { path, formId, responseId, values, vote }: { path: string; formId?: string; responseId?: string; values?: unknown; vote?: string },
+    ) => {
+      const said = await ask<{ ok: boolean; text: string }>({ op: "form", action, args: { path, form_id: formId, response_id: responseId, values, vote } });
+      if (!said.ok) throw refusal({ code: "STORAGE_FAILED", message: said.text });
+    },
   };
 }
 

@@ -439,3 +439,28 @@ test("orient's list of other workspaces names it without waiting for the compute
   assert.match(noStorageWords({ workspaceId: "w", workspaceSlug: "studio", workspaces: [{ workspaceId: "w", hosting: "local" }] }), /kept on a computer/);
   assert.match(noStorageWords({ workspaceId: "w", workspaces: [{ workspaceId: "w" }] }), /no reachable storage/);
 });
+
+test("somebody answers a form in the app as an AI app does, and nobody reaches another tool that way", async () => {
+  const w = await world();
+  await w.tool("create_form", { path: "poll.md", votes: "named", fields: [{ name: "what", type: "line", max: 9 }] });
+  const { id } = (await (await w.app({ op: "find", path: "poll.md" })).json()).result;
+  await w.app({ op: "share", id, kind: "note", base: "team", people: [], expected: 0 });
+  const form = async (action, args, who = "member", more) => {
+    const answer = await w.app({ op: "form", action, args: { path: "poll.md", ...args } }, who, more);
+    return answer.ok ? (await answer.json()).result : answer.status;
+  };
+  const values = [{ field: "what", value: "soup" }];
+  const sent = await form("submit", { values });
+  assert.equal(sent.ok, true, sent.text);
+  const response_id = /submitted: (\S+)/.exec(sent.text)[1];
+  assert.equal((await form("update", { response_id, values: [{ field: "what", value: "rice" }] })).ok, true);
+  assert.equal((await form("vote", { response_id, vote: "up" }, "owner")).ok, true);
+  assert.match((await w.fetch("poll-responses.md")).text, /@member[^]*rice[^]*@owner/);
+  const others = await form("retract", { response_id }, "editor");
+  assert.deepEqual([others.ok, /permission denied/.test(others.text)], [false, true]);
+  assert.equal((await form("retract", { response_id })).ok, true);
+  assert.equal(await form("submit", { values }, "stranger"), 403);
+  assert.equal((await form("submit", { values }, "member", { grant: { scopes: ["context:read"] } })).ok, false);
+  for (const action of ["write_note", "submit_form", "constructor", undefined]) assert.equal(await form(action, { values }), 400);
+  assert.equal((await form("submit", { values, context: "@cloud" })).ok, true, "where it is answered is the workspace asked, whatever it says");
+});

@@ -8,10 +8,11 @@
  */
 import { createControlPlane } from "../controlPlane.js";
 import { forbiddenResponse, unauthorizedResponse } from "../oauth.js";
-import { SCOPE_PRIVATE, SCOPE_READ, SCOPE_WRITE, SessionRefusal } from "../session.js";
+import { SCOPE_PRIVATE, SCOPE_READ, SCOPE_WRITE, sessionForContext, SessionRefusal } from "../session.js";
 import { LEASE_MS, validId } from "../workspaceStore/deviceRelay.js";
 import { macNameOf, OWN_COMMAND_BYTES } from "../workspaceStore/ownMac.js";
-import { askOwnMac, forward, ownIdentity } from "./ownMac.js";
+import { askOwnMac, forward, HostedOnMac, hostedOnMac, ownIdentity } from "./ownMac.js";
+import { formFromApp } from "../tools/localWorkspace.js";
 import { resolvePresentedSession } from "./presentedToken.js";
 import { json } from "./responses.js";
 import { approveMove, handleHostingMove, MOVE_BODY, SERVER, serverHash } from "./hostingMove.js";
@@ -105,7 +106,13 @@ export async function handleDeviceWorkspace(request, env, { path, slug, origin }
     if (path === own) {
       // JSON may escape every character of a note, so the body may be larger than the command it carries.
       const body = await readBody(request, OWN_COMMAND_BYTES * 2 + 4096);
-      return validId(body?.workspaceId) ? await askOwnMac(env, session, body.workspaceId, body.command) : invalid();
+      if (!validId(body?.workspaceId)) return invalid();
+      if (body.command?.op !== "form") return await askOwnMac(env, session, body.workspaceId, body.command);
+      // Answering a form is several commands and the form tools' own rules, so the gateway does it as it does for an AI app.
+      const row = hostedOnMac(session, body.workspaceId);
+      if (row === null) return forbidden();
+      const answer = await formFromApp(new HostedOnMac(env, session, sessionForContext(session, `@${row.slug}`)), body.command);
+      return answer === null ? invalid() : reply({ result: answer });
     }
     const workspace = request.headers.get("x-workspace-id");
     const row = workspaces.find((w) => w.workspaceId === workspace);

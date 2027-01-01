@@ -36,7 +36,7 @@ export function deviceActions(
   owner = true,
   looked?: (looks: DrawnWith) => void,
 ): DeviceActions {
-  const { readFile, readAttached, keepAttached, arrangeRows: _order, sortFolder: _sort, setIcon: _icon, ...files } = deviceFiles(workspace, localNotes, owner, looked);
+  const { readFile, readAttached, keepAttached, arrangeRows: _order, sortFolder: _sort, setIcon: _icon, answerForm, ...files } = deviceFiles(workspace, localNotes, owner, looked);
   /** A picture or a file a note names, or `null` when it is not here. */
   const attached = async (target: string, signal?: AbortSignal) => {
     const leaf = leafOf(target);
@@ -99,10 +99,10 @@ export function deviceActions(
     readRemoteImageAction: refuse,
     readEmojiAction: refuse,
 
-    submitFormAction: refuse,
-    voteFormAction: refuse,
-    updateSubmissionAction: refuse,
-    retractSubmissionAction: refuse,
+    submitFormAction: answerForm("submit"),
+    voteFormAction: answerForm("vote"),
+    updateSubmissionAction: answerForm("update"),
+    retractSubmissionAction: answerForm("retract"),
     startContextMoveAction: refuse,
     resumeContextMoveAction: refuse,
     dismissContextMoveMutation: refuse,

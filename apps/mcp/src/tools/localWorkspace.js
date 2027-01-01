@@ -558,6 +558,15 @@ export async function callOnMac(hosted, { name, args: raw, supplied, fetchCap })
   }
 }
 
+const FORM_ACTIONS = { submit: "submit_form", update: "update_submission", retract: "retract_submission", vote: "vote_form" };
+
+/** Somebody answering a form in the app, by the tool an AI app would call: `{ ok, text }`, or null for no such action. */
+export async function formFromApp(hosted, { action, args }) {
+  if (!Object.hasOwn(FORM_ACTIONS, action ?? "") || args === null || typeof args !== "object" || Array.isArray(args)) return null;
+  const answer = await callOnMac(hosted, { name: FORM_ACTIONS[action], args, supplied: args, fetchCap: false });
+  return { ok: answer.isError !== true, text: answer.content[0].text };
+}
+
 function wordsFor(error, workspace, role) {
   if (error instanceof Refused) return error.message;
   if (!(error instanceof MacSaidNo)) throw error;

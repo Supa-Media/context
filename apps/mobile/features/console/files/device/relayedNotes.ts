@@ -15,7 +15,7 @@ const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
 export type MacReach = "checking" | "awake" | "asleep" | "unreachable";
 
 /** What changes something, so it is sent once. */
-const CHANGES = new Set(["create", "save", "move", "trash", "share", "file_keep"]);
+const CHANGES = new Set(["create", "save", "move", "trash", "share", "file_keep", "form"]);
 
 /** `LocalNotes` for whoever is not at the Mac that holds them, with whether that Mac answered last. */
 export type RelayedNotes = NotesDoor & Required<Pick<NotesDoor, "together">> & {
