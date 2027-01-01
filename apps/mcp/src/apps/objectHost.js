@@ -2,7 +2,7 @@
  * What an app's `start` is handed inside a workspace object (`objectApps.js`), in place of the object itself: readers of
  * its notes, their places and their facts, the bots and people here, and the database (`objectDb.js`). Nothing in it
  * writes a note, moves one or says who can open it. The object's own part of it comes from `workspaceStore.js`:
- * `env`, `arm(kind)`, `bots()`, `inbox()`, `managed(bot)`, `cardOf(bot)`, `orgCore()`, `sees(handle, path)`, `tell(message)`.
+ * `env`, `together(work)` (one transaction: all of `work` lands or none), `arm(kind)`, `bots()`, `inbox()`, `managed(bot)`, `cardOf(bot)`, `orgCore()`, `sees(handle, path)`, `tell(message)`.
  */
 
 import { areaOfMailNote } from "../workspaceStore/botMail.js";
