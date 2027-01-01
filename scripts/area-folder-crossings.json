@@ -2,11 +2,21 @@
   "areas to bots": [
     "console/files/folderPage/areas/AreasChart.tsx takes console/files/folderPage/bots/botHealth.tsx",
     "console/files/folderPage/areas/AreasView.tsx takes console/files/folderPage/bots/HookRows.tsx",
-    "console/files/folderPage/areas/AreasView.tsx takes console/files/folderPage/bots/botHealth.tsx"
+    "console/files/folderPage/areas/AreasView.tsx takes console/files/folderPage/bots/botHealth.tsx",
+    "console/files/folderPage/areas/PanelMail.tsx takes console/appDoors/mail/names.ts"
+  ],
+  "bots to organization": [
+    "console/mail/app/fake/reviews.ts takes console/appDoors/organization/seats.ts"
   ],
   "organization to bots": [
+    "console/organization/app/OrgApp.tsx takes console/appDoors/mail/route.ts",
+    "console/organization/app/OrgSide.tsx takes console/appDoors/mail/escape.ts",
+    "console/organization/app/orgAddress.ts takes console/appDoors/mail/address.ts",
+    "console/organization/app/panel/OrgPanel.tsx takes console/appDoors/mail/escape.ts",
     "console/organization/folder/PanelSeatFields.tsx takes console/files/folderPage/bots/PanelBotFields.tsx",
     "console/organization/folder/PanelSeatFields.tsx takes console/files/folderPage/bots/botHealth.tsx",
+    "console/organization/folder/useSeatIO.ts takes console/appDoors/mail/io.ts",
+    "console/organization/page/OrgPersonPanel.tsx takes console/appDoors/mail/route.ts",
     "console/organization/page/OrgSidePanel.tsx takes console/files/folderPage/bots/botPanelOrg.tsx",
     "console/organization/page/positionMailClient.ts takes console/files/folderPage/bots/botPanelOrg.tsx"
   ]

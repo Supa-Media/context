@@ -23,7 +23,6 @@ sets these limits, excluding `features/design/` from the import counts.
 | Organization | 15 | 185 |
 | Mail | 26 | 269 |
 
-The [folder crossing check](./areas-apart.md) counts direct imports. It
-stops at a door without following its re-exports. Organization still uses
-Mail's `useEscape` through `appDoors/mail/escape.ts`, even though those two
-imports have left the list of direct crossings.
+The [folder crossing check](./areas-apart.md) counts an app's doors as the
+app's own, so Organization using Mail's `useEscape` through
+`appDoors/mail/escape.ts` is still a listed crossing.
