@@ -49,4 +49,4 @@ Write `iphone/REPORT.md` on `codex/iphone-together`, and send the same text by m
 3. **What Dev2 must decide**, each as one question with your recommendation.
 4. **Is it safe to merge**: the checks that ran, with their result, and what hasn't been checked. Nobody has tried any of this on a real iPhone: say so.
 
-Count only what a proof passed on. Then mail each thread that you are done with its work, and remove your timer.
+Count only what a proof passed on. Then mail each thread that you are done with its work. Keep your timer, and tell nobody to remove theirs: fixes may still come by mail. All timers end when `iphone-planner` writes that the work is merged, or 24 hours after the start.
