@@ -203,7 +203,7 @@ specific.
 **The reason is the device's, not the meeting's**, the same distinction
 `captureError` already draws on the phone: nothing about the conversation
 failed, this app's own process ending mid-recording is what stopped capturing
-it — `INTERRUPTED_RECORDING_REASON` on the phone, the recorder's own crash
+it — a sentence about the device restarting on the phone, the recorder's own crash
 message on the desktop (`"the capture window's renderer stopped (<reason>)"`
 or `"...closed unexpectedly"`), never a sentence that reads as the meeting's
 fault.

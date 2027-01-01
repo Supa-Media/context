@@ -17,7 +17,7 @@ import {
 } from "../features/meetings/record";
 import { drainMeetings } from "../features/meetings/sync";
 import { seedSession } from "../features/meetings/session";
-import { createHttpGateway, MeetingGatewayError } from "../features/meetings/gateway";
+import { MeetingGatewayError } from "../features/meetings/gateway";
 import type { MeetingEvent, MeetingSession } from "../features/meetings/protocol";
 
 /**
@@ -398,78 +398,6 @@ describe("the record on disk", () => {
     const back = parseRecord(JSON.stringify(entry), "ws-1");
     expect(back?.acked.metadata).toBe(entry.acked.metadata);
     expect(back?.session.notes).toBe("typed");
-  });
-});
-
-describe("the HTTP client refuses rather than sending an unauthenticated request", () => {
-  test("no credential means no request at all", async () => {
-    /*
-      The one unsettled seam in this feature: which credential the phone
-      presents to the gateway is the gateway half's decision. Until there is
-      one, the client must not fire a request that will be refused — it keeps
-      the meeting on the device and says so.
-    */
-    let called = false;
-    const gateway = createHttpGateway({
-      origin: "https://gateway.invalid",
-      authorization: async () => null,
-      fetchImpl: (async () => {
-        called = true;
-        return new Response("{}");
-      }) as unknown as typeof fetch,
-    });
-
-    await expect(gateway.putNotes(null, SEED.id, "hi")).rejects.toMatchObject({
-      code: ERRORS.forbidden,
-    });
-    expect(called).toBe(false);
-  });
-
-  test("the request is built from the protocol's routes", async () => {
-    const seen: string[] = [];
-    const gateway = createHttpGateway({
-      origin: "https://gateway.invalid",
-      authorization: async () => "Bearer test-token",
-      fetchImpl: (async (url: string) => {
-        seen.push(url);
-        return new Response(JSON.stringify({ sessionId: SEED.id }), {
-          headers: { "Content-Type": "application/json" },
-        });
-      }) as unknown as typeof fetch,
-    });
-
-    await gateway.finalize(null, seedSession(SEED));
-    expect(seen).toEqual([`https://gateway.invalid/meetings/sessions/${SEED.id}/finalize`]);
-  });
-
-  test("a status with no body still classifies into one of the protocol's codes", async () => {
-    const statuses: Array<[number, string]> = [
-      [401, ERRORS.forbidden],
-      [409, ERRORS.conflict],
-      [503, ERRORS.unavailable],
-      [400, ERRORS.invalid],
-      // Unknown statuses fall to the code that does *not* retry.
-      [418, ERRORS.invalid],
-    ];
-    for (const [status, code] of statuses) {
-      const gateway = createHttpGateway({
-        origin: "https://gateway.invalid",
-        authorization: async () => "Bearer test-token",
-        fetchImpl: (async () => new Response("<html>nope</html>", { status })) as unknown as typeof fetch,
-      });
-      await expect(gateway.list()).rejects.toMatchObject({ code });
-    }
-  });
-
-  test("a dropped socket is transient, not a refusal", async () => {
-    const gateway = createHttpGateway({
-      origin: "https://gateway.invalid",
-      authorization: async () => "Bearer test-token",
-      fetchImpl: (async () => {
-        throw new TypeError("network request failed");
-      }) as unknown as typeof fetch,
-    });
-    await expect(gateway.list()).rejects.toMatchObject({ code: ERRORS.unavailable });
   });
 });
 

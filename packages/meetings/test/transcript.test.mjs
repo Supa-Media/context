@@ -37,8 +37,6 @@ import {
   groupIntoTurns,
   mergeSegments,
   normalizeSegment,
-  speakersIn,
-  transcriptDuration,
 } from "../src/transcript.js";
 import { deepEqual, segment } from "./fixtures.mjs";
 
@@ -172,26 +170,6 @@ export function runTranscriptChecks(check) {
   const forwards = mergeSegments([], [segment({ id: "a", startMs: 0, endMs: 1 }), segment({ id: "b", startMs: 5, endMs: 6 })]);
   const backwards = mergeSegments([segment({ id: "b", startMs: 5, endMs: 6 })], [segment({ id: "a", startMs: 0, endMs: 1 })]);
   check("two clients merging the same set in different orders agree", deepEqual(forwards, backwards));
-
-  /* --------------------------- summary helpers -------------------------- */
-
-  check("an empty transcript has no duration", transcriptDuration([]) === 0);
-  check(
-    "duration is the furthest end, not the sum, because channels overlap",
-    transcriptDuration([segment({ id: "a", startMs: 0, endMs: 9000 }), segment({ id: "b", startMs: 1000, endMs: 4000 })]) === 9000
-  );
-  check(
-    "speakers come back in the order they first spoke",
-    deepEqual(
-      speakersIn([
-        segment({ id: "c", startMs: 3000, endMs: 4000, speaker: "Speaker One" }),
-        segment({ id: "b", startMs: 2000, endMs: 3000, speaker: "Speaker Two" }),
-        segment({ id: "a", startMs: 1000, endMs: 2000, speaker: "Speaker One" }),
-      ]),
-      ["Speaker One", "Speaker Two"]
-    )
-  );
-  check("an unattributed segment contributes no speaker", speakersIn([segment({ speaker: null })]).length === 0);
 
   /* ---------------------------- groupIntoTurns -------------------------- */
 

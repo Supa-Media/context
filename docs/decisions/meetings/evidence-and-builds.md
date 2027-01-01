@@ -95,8 +95,8 @@ same two-event path (`end`, then `empty`) `end()` already takes, so this is
 that same path reaching the one caller of `fail` that had been left out of it.
 A session with nothing captured now closes the same way whichever door it
 came through — the ordinary end of a meeting, or a relaunch that finds one
-still open — and `INTERRUPTED_RECORDING_REASON` is left to say what remains
-true of it: a session that captured *something* before the device restarted.
+still open. (Since then a session that captured *something* is ended and filed
+by itself, marked `interrupted`, and `INTERRUPTED_RECORDING_REASON` is gone.)
 
 **`hasNothingCaptured` is not the whole question, and the fold has to ask the
 other half.** It reads the session — no transcript, no typed notes — and a
@@ -128,8 +128,8 @@ wrong sentence, not a wrong fold. Worth fixing the day `record.ts` has a
 reason to know about audio, and not before.
 
 **What is not changed.** No code path that had a retry worth making loses it:
-a `failed` session with real content still gets `INTERRUPTED_RECORDING_REASON`
-and its Retry, unchanged. The finalize deadline (`checkFinalizeTimeout`,
+a `failed` session with real content kept its reason and its Retry,
+unchanged. The finalize deadline (`checkFinalizeTimeout`,
 `FINALIZE_TIMEOUT_MS`) is untouched; this is a different caller of `fail`, and
 `recoverStaleFinalizes` was not audited to need the same check because a
 session that reached `finalizing` at all had a `start`/`resume` behind it and

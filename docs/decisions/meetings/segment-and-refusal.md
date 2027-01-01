@@ -418,12 +418,12 @@ Three things hold it honest:
   `features/meetings/destination.ts` exists to prevent, arriving through
   settings instead of through a request.
 - **A stored folder this build would not file into is treated as absent.**
-  `inboxFolderOf` falls back to `INBOX_FOLDER` rather than offering it. An
+  `inboxFolderOf` fell back to `INBOX_FOLDER` rather than offering it. An
   offer with no `refusal` on it is a promise, and a row written by a newer
   control plane — or one predating a rule this bundle ships — must not produce
-  a destination whose write is rejected. The phone cannot import
-  `packages/meetings`, so the check is `fileableFolder`, the restatement this
-  module already keeps, and the agreement test is what holds the two together.
+  a destination whose write is rejected. This was
+  `fileableFolder` in the app; the app no longer reads the stored folder, so
+  that check was deleted on 2027-01-01.
 - **Clearing stores nothing, not the default's spelling.** A stored
   `0-inbox/meetings` would stop following the default if it ever moved, pinning
   somebody who never expressed a preference to a decision they did not make.

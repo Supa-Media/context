@@ -206,8 +206,7 @@ that produces is not hypothetical: both write into the same
 `${sessionId}:${kind}` queue entries and the last one in wins. A machine with no
 grant is therefore a *queue*, not a fallback: `postEntry` answers "this machine
 is not connected to a context yet", the write is kept, the Settings card is
-where somebody connects it, and the next drain sends it. That is the answer
-`createHttpGateway` has always given and `classifySyncFailure` already treats as
+where somebody connects it, and the next drain sends it. `classifySyncFailure` treats that as
 transient, so the meeting is kept with a sentence beside it rather than lost.
 
 **The shell's own controller stops queueing for a meeting the console started.**
@@ -258,8 +257,7 @@ a meeting written into the wrong tenant, in silence, which
 a sentence instead.
 
 **The body is the protocol's, not a second one.** `createDesktopGateway`
-composes exactly what `createHttpGateway` composes, because it is the same
-request made with the same credential — the shell is transport rather than a
+composes the protocol's own four bodies — the shell is transport rather than a
 protocol. What stops `meetings.write` being a generic `invoke` is that the body
 never chooses an address: the route comes from `kind`, which is one of four
 words, and the context from `context`, and both are read against closed sets in

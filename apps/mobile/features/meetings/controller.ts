@@ -5,13 +5,11 @@ import { elapsedMs } from "./session";
 import type { MeetingActivityController } from "./activityCore";
 import { meetingActivity } from "./activity";
 import { newActivityControlToken } from "./activityToken";
-import type { MeetingSession } from "./protocol";
 import type { MeetingRecord } from "./record";
 import {
   DEFAULT_EMPTY_REASON,
   DRAIN_DEADLINE_MS,
   INTERRUPTED_EMPTY_REASON,
-  INTERRUPTED_RECORDING_REASON,
   PERSIST_DEBOUNCE_MS,
   SYNC_THROTTLE_MS,
   UNCONFIGURED,
@@ -98,7 +96,6 @@ export {
   SYNC_THROTTLE_MS,
   DRAIN_DEADLINE_MS,
   DEFAULT_EMPTY_REASON,
-  INTERRUPTED_RECORDING_REASON,
   INTERRUPTED_EMPTY_REASON,
 };
 
@@ -232,12 +229,4 @@ export function recordElapsedMs(record: MeetingRecord, now: number): number {
  */
 export function meetingElapsedMs(record: MeetingRecord, now: number): number {
   return (record.continues?.offsetMs ?? 0) + recordElapsedMs(record, now);
-}
-
-/** The session a screen is about, or `null`. */
-export function findSession(
-  snapshot: MeetingsSnapshot,
-  meetingId: string,
-): MeetingSession | null {
-  return snapshot.records.find((record) => record.session.id === meetingId)?.session ?? null;
 }

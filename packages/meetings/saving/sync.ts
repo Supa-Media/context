@@ -74,12 +74,6 @@ export interface MeetingDrainReport {
   stoppedEarly: boolean;
 }
 
-export const EMPTY_MEETING_REPORT: MeetingDrainReport = Object.freeze({
-  synced: [],
-  rejected: [],
-  stoppedEarly: false,
-});
-
 /**
  * Send everything waiting, oldest meeting first.
  *

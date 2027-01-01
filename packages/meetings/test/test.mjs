@@ -19,7 +19,7 @@
 import { runChunkChecks } from "./chunks.test.mjs";
 import { runContinuationChecks } from "./continuation.test.mjs";
 import { runDetectChecks } from "./detect.test.mjs";
-import { runEnhanceChecks } from "./enhance.test.mjs";
+import { runTranscriptBudgetChecks } from "./transcriptBudget.test.mjs";
 import { runMissingPartChecks } from "./missingPart.test.mjs";
 import { runNoteChecks } from "./note.test.mjs";
 import { runPathChecks } from "./paths.test.mjs";
@@ -274,8 +274,6 @@ for (const name of [
   "splitTranscript",
   "detect",
   "nextDetectorState",
-  "buildEnhancementRequest",
-  "applyEnhancement",
   "PROTOCOL_VERSION",
   "MEETING_TRANSITIONS",
   "ROUTES",
@@ -301,7 +299,7 @@ runMissingPartChecks(check);
 runDetectChecks(check);
 runProjectChecks(check);
 runRecorderChecks(check);
-runEnhanceChecks(check);
+runTranscriptBudgetChecks(check);
 runChunkChecks(check);
 runRecoveryChecks(check);
 runScheduledChecks(check);

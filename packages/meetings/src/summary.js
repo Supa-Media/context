@@ -17,11 +17,11 @@
 // or put markup into the chart. Every string is collapsed to one line and
 // escaped for where it lands.
 //
-// Model-agnostic like `enhance.js`: this builds requests and reads answers.
+// Model-agnostic: this builds requests and reads answers.
 // Which model runs them, behind which gateway, is the caller's.
 
 import { NOTES_HEADING, SUMMARY_HEADING, SUMMARY_PLACEHOLDER, TRANSCRIPT_CAVEAT, TRANSCRIPT_PLACEHOLDER, indexSections, parseMeetingNote } from "./note.js";
-import { budgetTranscript } from "./enhance.js";
+import { budgetTranscript } from "./transcriptBudget.js";
 
 /* ------------------------------ note states ------------------------------ */
 

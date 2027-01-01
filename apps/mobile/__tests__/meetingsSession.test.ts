@@ -6,7 +6,6 @@ import {
   can,
   elapsedMs,
   isLive,
-  projectLog,
   seedProjection,
   transcriptionFor,
 } from "../features/meetings/session";
@@ -70,7 +69,7 @@ const at = (minutes: number) =>
   new Date(Date.parse(SEED.startedAt) + minutes * 60_000).toISOString();
 
 function fold(events: MeetingEvent[]): MeetingProjection {
-  return projectLog(seedProjection(SEED), events);
+  return events.reduce(applyMeetingEvent, seedProjection(SEED));
 }
 
 describe("a session starts idle and holds nothing invented", () => {
