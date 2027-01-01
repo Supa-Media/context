@@ -82,7 +82,7 @@ export interface MeetingsGateway {
    * writer, not a client of one — and it cannot hold the session from an
    * earlier step: `pendingSteps` skips `session` when the metadata is already
    * acknowledged, so a retry after a restart reaches this call with nothing
-   * behind it. `createDesktopGateway` needs only its id, its end and its length.
+   * behind it. `createDesktopGateway` hands it on when the shell holds a finalize too long.
    */
   finalize(
     to: MeetingAddress,

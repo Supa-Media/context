@@ -418,7 +418,7 @@ Three things hold it honest:
   `features/meetings/destination.ts` exists to prevent, arriving through
   settings instead of through a request.
 - **A stored folder this build would not file into is treated as absent.**
-  `inboxFolderOf` falls back to `INBOX_FOLDER` rather than offering it. An
+  `inboxFolderOf` fell back to `INBOX_FOLDER` rather than offering it. An
   offer with no `refusal` on it is a promise, and a row written by a newer
   control plane — or one predating a rule this bundle ships — must not produce
   a destination whose write is rejected. This was
