@@ -5,6 +5,7 @@ import { ConvexError } from "convex/values";
 import {
   buildWebsiteRouteStatuses,
   isWebsiteRootKey,
+  normalizeNotePath,
   parseWebsitePage,
   stripWebsiteCast,
   stripWebsiteJoin,
@@ -227,6 +228,10 @@ export async function websiteResolutionPlanHandler(
   let claimants = claimantsOf(routePath);
   const alias = websiteFileAddressAlias(routePath);
   if (claimants.length === 0 && alias !== null) claimants = claimantsOf(alias);
+  // context.lc writes `/Capturing Sunday` as `/capturing-sunday` before anything looks it up (`cleanUrls.cjs`), so a page opens
+  // at that address too, when nothing is published there itself. Two pages that clean to one address open at neither.
+  const clean = claimants.length === 0 ? normalizeNotePath(routePath) : null;
+  if (clean !== null) claimants = indexed.filter((row) => row.status === "live" && row.routePath !== null && normalizeNotePath(row.routePath) === clean);
   const matches = claimants.filter((row) => row.status === "live");
   // A page nobody has published yet is not on the site, however complete
   // its file is: edits wait for Publish.
