@@ -330,7 +330,7 @@ export function createExpoSpool({
               if (item instanceof File && item.name.endsWith(".pending")) {
                 try { removePending(item); } catch { left++; }
               }
-              if (item instanceof File && isCloudWav(item.name)) {
+              if (item instanceof File && (isCloudWav(item.name) || halfCopied(item.name))) {
                 try { item.delete(); } catch { left++; }
               }
             }

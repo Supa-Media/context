@@ -203,6 +203,8 @@ export async function connectNativeDriver(scope: RecordingScope) {
           try {
             save({ kind: "bytes", bytes: wavFile(heard.subarray(0, length), format), mimeType: WAV_MIME },
               Math.max(1, pcmDurationMs(length, format)));
+            // The copy went with the piece. What the piece left behind, up to half of it, needs its own at once.
+            copiedAt = 0;
           } catch (error) { state.pcmRead -= length; throw error; }
         }
         if (!final) copyUnsaved(file, size, format);
@@ -211,7 +213,7 @@ export async function connectNativeDriver(scope: RecordingScope) {
       function copyUnsaved(file: File, size: number, format: PcmFormat) {
         const copy = state.activeWav?.copy;
         const unread = alignToFrame(size - state.pcmRead, format);
-        if (!copy || unread < pcmBytesForMs(1000, format) || Date.now() - copiedAt < 2000) return;
+        if (!copy || !unread || Date.now() - copiedAt < 2000) return;
         const pcm = readRange(file, state.pcmRead, unread);
         if (!pcm || pcm.length !== unread) return;
         copiedAt = Date.now();

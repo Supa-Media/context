@@ -28,6 +28,11 @@ describe("where a piece ends", () => {
     expect(first).toBeLessThan(6_700);
   });
 
+  test("as soon as the pause is heard, so words do not wait for ten seconds", () => {
+    expect(pieceBytes(sound([8000, 6_200], [40, 300]), format, false)).toBeGreaterThan(6_200 * MS);
+    expect(pieceBytes(sound([8000, 6_200]), format, false)).toBe(0);
+  });
+
   test("a pause before five seconds is left inside the piece", () => {
     const [first] = pieces(sound([8000, 3_000], [40, 500], [8000, 4_000], [40, 500], [8000, 3_000]));
     expect(first).toBeGreaterThan(7_500);

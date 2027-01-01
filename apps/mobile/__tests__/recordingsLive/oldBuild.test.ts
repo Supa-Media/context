@@ -113,6 +113,16 @@ describe("a crash costs at most three seconds", () => {
     expect(to).toBeLessThanOrEqual(heard);
   });
 
+  test.each([9_750, 10_000, 10_750, 11_000, 15_900])("after %s ms of a loud room, where a piece ends long before what was heard", async (heard) => {
+    mockPhone.room = (ms) => (ms > 5_000 && ms < 5_400 ? 5_000 : 8_000);
+    await record();
+    await jest.advanceTimersByTimeAsync(heard);
+    crash();
+    const { from, to } = await recovered();
+    expect(from).toBe(0);
+    expect(to).toBeGreaterThanOrEqual(heard - MOST_LOST_MS);
+  });
+
   test("at every change it makes to the disk", async () => {
     let done = 0, at = Infinity;
     let stopped: number | null = null;
@@ -182,6 +192,17 @@ test("signing out takes the copy, and it does not come back", async () => {
   endSession();
   await jest.advanceTimersByTimeAsync(5_000);
   await recorder.stop().catch(() => {});
+  expect(audio()).toEqual([]);
+});
+
+test("turning cloud transcription off takes a copy the app stopped in the middle of writing", async () => {
+  await record();
+  await jest.advanceTimersByTimeAsync(4_000);
+  crash();
+  const name = copies()[0]!;
+  mockDisk.set(`${name}.part`, Uint8Array.of(1));
+  setAudioSpool(createDeviceSpool());
+  expect(await forgetSpooledAudio("cloud")).toEqual({ left: 0 });
   expect(audio()).toEqual([]);
 });
 
