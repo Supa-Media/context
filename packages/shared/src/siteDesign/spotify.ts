@@ -1,5 +1,5 @@
 /**
- * The one frame a site may draw: Spotify's own player
+ * Spotify's own player on a site
  * (`docs/decisions/websites/spotify-player.md`).
  *
  * A person pastes the code Spotify's Share menu gives. Nothing of it is passed
@@ -40,14 +40,6 @@ export function spotifyPlayer(src: string, height?: string): SpotifyPlayer | nul
 /** Where the same thing opens in Spotify, for a reader that draws no frames. */
 export function spotifyPlayerLink(player: SpotifyPlayer): string {
   return player.src.replace("/embed/", "/").replace(/(?:\/video)?(?:\?.*)?$/, "");
-}
-
-/** A line that is only Spotify's embed code, or null. */
-export function spotifyPlayerLine(line: string): SpotifyPlayer | null {
-  const tag = /^\s*<iframe\s([^<>]{1,2000})>\s*<\/iframe>\s*$/i.exec(line);
-  if (tag === null) return null;
-  const attribute = (name: string) => new RegExp(`(?:^|\\s)${name}="([^"]*)"`, "i").exec(tag[1]!)?.[1];
-  return spotifyPlayer((attribute("src") ?? "").replace(/&amp;/g, "&"), attribute("height"));
 }
 
 /**

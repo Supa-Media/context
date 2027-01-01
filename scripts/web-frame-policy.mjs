@@ -17,8 +17,8 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
-/** What the app frames besides the sandbox: its own pages, sign-in's check, the page runtime (`pageWire.ts`), and Spotify's player on a site. */
-export const FRAME_SOURCES = ["'self'", "https://challenges.cloudflare.com", "https://*.ctxlc.site/_page/", "https://open.spotify.com/embed/"];
+/** What the app frames besides the sandbox: its own pages, sign-in's check, the page runtime (`pageWire.ts`), and Spotify's player and Instagram posts on a site. */
+export const FRAME_SOURCES = ["'self'", "https://challenges.cloudflare.com", "https://*.ctxlc.site/_page/", "https://open.spotify.com/embed/", "https://www.instagram.com/p/", "https://www.instagram.com/reel/", "https://www.instagram.com/tv/"];
 
 /** The sandbox's origin, or null for an address the app would not frame either (`sandboxOrigin` in `mockFrame/bridge.ts`). */
 export function framedOrigin(configured) {

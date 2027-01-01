@@ -17,7 +17,7 @@
  *    renders into, so the risk is not injection into the DOM — it is a renderer
  *    that decides to be clever later. The block type list below is closed, so
  *    "clever" would have to be added on purpose. The one line read is
- *    Spotify's embed code, for its id (`spotifyPlayerLine`).
+ *    Spotify's or Instagram's embed code, for its id (`sitePlayerLine`).
  *  - **Every link is checked before it is offered.** `javascript:`, `data:` and
  *    `vbscript:` URLs are dropped to plain text rather than rendered as
  *    something tappable, because a shared note is a document a stranger wrote
@@ -38,7 +38,8 @@
 
 import { standardEmojiNamed } from "./standardEmoji";
 import { parseImageLine, type ImageAlign } from "./imageLine";
-import { spotifyPlayerLine, type SpotifyPlayer } from "../siteDesign/spotify";
+import { isInstagramScriptLine } from "../siteDesign/instagram";
+import { sitePlayerLine, type SitePlayer } from "../siteDesign/players";
 import { stripComments } from "../comments.cjs";
 
 export type Inline =
@@ -86,10 +87,10 @@ export type Block =
    */
   | { kind: "images"; images: { target: string; alt: string; width: number | null }[]; align: ImageAlign }
   /**
-   * A line that is only Spotify's embed code. A designed site page draws the
+   * A line that is only Spotify's or Instagram's embed code. A designed site page draws the
    * player; every other reader fetches nothing and shows a link to it.
    */
-  | { kind: "player"; player: SpotifyPlayer };
+  | { kind: "player"; player: SitePlayer };
 
 /**
  * The most blocks one note contributes.
@@ -220,7 +221,7 @@ export function parseInline(source: string): Inline[] {
     // A wikilink's label is what a reader sees in Obsidian, so it is what they
     // see here. The target is not a link: it names a note in a bucket this
     // reader reaches through the share, not through a URL.
-    const wiki = /^\[\[([^\]\n|]+)(?:\|([^\]\n]+))?\]\]/.exec(rest);
+    const wiki = /^\[\[([^\]\n|]{1,2000})(?:\|([^\]\n]{1,2000}))?\]\]/.exec(rest);
     if (wiki) {
       flush();
       out.push({ kind: "text", text: wiki[2] ?? wiki[1] });
@@ -324,6 +325,8 @@ export function parseInline(source: string): Inline[] {
 
 /** `<kbd>words</kbd>`, case-insensitive, with nothing but text inside. */
 const KBD_AT = /^<kbd>([^<>\n]+)<\/kbd>/i;
+/** The longest link label or picture description read as one. */
+const MAX_LABEL = 2_000;
 /** Exactly `<u>`…`</u>`, lowercase, on one line: the editor's `underlineGrammar` rule. */
 const UNDERLINE_AT = /^<u>([^<>\n]+)<\/u>/;
 /** A link label that is one `<kbd>` and nothing else. */
@@ -402,8 +405,10 @@ function matchLink(
   const open = image ? "![" : "[";
   if (!rest.startsWith(open)) return null;
 
-  const labelEnd = rest.indexOf("]", open.length);
-  if (labelEnd === -1) return null;
+  // Bounded, or a long run of `[` is read to its end once for every one of them.
+  const labelLength = rest.slice(open.length, open.length + MAX_LABEL).indexOf("]");
+  if (labelLength === -1) return null;
+  const labelEnd = open.length + labelLength;
   const label = rest.slice(open.length, labelEnd);
   if (label.includes("\n")) return null;
   if (rest[labelEnd + 1] !== "(") return null;
@@ -490,7 +495,13 @@ export function parseNote(source: string): ParsedNote {
       continue;
     }
 
-    const player = spotifyPlayerLine(line);
+    // Instagram's own code ends in a script, sometimes on a line of its own.
+    if (isInstagramScriptLine(line)) {
+      i += 1;
+      continue;
+    }
+
+    const player = sitePlayerLine(line);
     if (player !== null) {
       if (!push({ kind: "player", player })) break;
       i += 1;
@@ -594,7 +605,8 @@ function isBlockStart(line: string): boolean {
     /^\s*\d+[.)]\s/.test(line) ||
     /^\s*(`{3,}|~{3,})/.test(line) ||
     parseImageLine(line) !== null ||
-    spotifyPlayerLine(line) !== null ||
+    sitePlayerLine(line) !== null ||
+    isInstagramScriptLine(line) ||
     /^\s*(?:-\s*){3,}$|^\s*(?:\*\s*){3,}$|^\s*(?:_\s*){3,}$/.test(line)
   );
 }

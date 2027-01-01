@@ -175,7 +175,7 @@ export const DIAGRAM_POLICY =
  *    `CONVEX_ORIGIN`, so no deployment name is written here), the MCP
  *    gateway, Sentry, Turnstile and the Cloudflare beacon. PostHog comes
  *    through our own `/ingest`.
- *  - frame: our own frames, Turnstile, Spotify's player on a site
+ *  - frame: our own frames, Turnstile, Spotify's player and Instagram posts on a site
  *    (`siteDesign/spotify.ts`), and the page runtime on the sites
  *    domain (`pageFrame.ts`).
  *  - img, font, media, worker: our own files, plus `data:` and `blob:`,
@@ -208,7 +208,7 @@ export function fetchDirectives(convexOrigin: string | undefined): string {
   return [
     "default-src 'self'",
     `connect-src ${connect.join(" ")}`,
-    "frame-src 'self' https://challenges.cloudflare.com https://*.ctxlc.site https://open.spotify.com/embed/",
+    "frame-src 'self' https://challenges.cloudflare.com https://*.ctxlc.site https://open.spotify.com/embed/ https://www.instagram.com/p/ https://www.instagram.com/reel/ https://www.instagram.com/tv/",
     "img-src 'self' data: blob:",
     "font-src 'self' data:",
     "media-src 'self' data: blob:",

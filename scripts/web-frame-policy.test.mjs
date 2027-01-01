@@ -6,7 +6,7 @@ import { framePolicy, framedOrigin, withFramePolicy } from "./web-frame-policy.m
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 const SANDBOX = "https://context-embed.example.workers.dev";
-const BASE = "frame-src 'self' https://challenges.cloudflare.com https://*.ctxlc.site/_page/ https://open.spotify.com/embed/";
+const BASE = "frame-src 'self' https://challenges.cloudflare.com https://*.ctxlc.site/_page/ https://open.spotify.com/embed/ https://www.instagram.com/p/ https://www.instagram.com/reel/ https://www.instagram.com/tv/";
 
 test("the rule names the app's own frames and this build's sandbox, exactly", () => {
   assert.equal(framePolicy(SANDBOX), `${BASE} ${SANDBOX}`);

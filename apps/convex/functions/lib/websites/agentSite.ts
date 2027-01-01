@@ -17,7 +17,7 @@
  */
 
 import { ConvexError, v } from "convex/values";
-import { SITES_DOMAIN, parseWebsitePage } from "@context/shared";
+import { SITES_DOMAIN, parseWebsitePage, rawHtmlShown } from "@context/shared";
 import { internal } from "../../../_generated/api";
 import type { Id } from "../../../_generated/dataModel";
 import type { ActionCtx, QueryCtx } from "../../../_generated/server";
@@ -252,6 +252,8 @@ export interface SiteStatus {
     nav?: number | null;
     /** The named layout a page draws in (`layout: cards`), or null for the frame alone. */
     layout?: string | null;
+    /** HTML in the page's note that visitors read as words (`rawHtmlShown`). */
+    shownAsText?: string[];
   }>;
   /** Pages visitors are served now that Publish would take down. */
   removed: Array<{ path: string; address: string | null }>;
@@ -278,6 +280,9 @@ export async function siteStatusFor(
   const snapshot = await scanWebsiteRoutes(ctx, workspaceId, PUBLICATION_CLEARANCE, {
     publication: true,
   });
+  const shown = new Map(
+    snapshot.pages.map((page) => [page.objectKey, rawHtmlShown(parseWebsitePage(page.markdown).body)]),
+  );
   const live = new Map(facts.published.map((row) => [row.objectKey, row]));
   const etags = new Map(snapshot.indexed.map((route) => [route.objectKey, route.sourceEtag]));
   // Which layout each page names, so an agent knows which file draws it.
@@ -299,6 +304,9 @@ export async function siteStatusFor(
       title: status.title,
       nav: status.nav,
       layout: status.code === undefined ? layouts.get(status.objectKey) ?? null : null,
+      ...(status.code === undefined && status.status === "live" && (shown.get(status.objectKey) ?? []).length > 0
+        ? { shownAsText: shown.get(status.objectKey) }
+        : {}),
     })),
     removed: facts.published
       .filter((row) => !snapshot.statuses.some((status) => status.objectKey === row.objectKey && status.status === "live"))
@@ -528,6 +536,7 @@ export const gatewaySiteValidator = v.union(
         title: v.optional(nullableString),
         nav: v.optional(nullableNumber),
         layout: v.optional(nullableString),
+        shownAsText: v.optional(v.array(v.string())),
       }),
     ),
     removed: v.array(v.object({ path: v.string(), address: nullableString })),

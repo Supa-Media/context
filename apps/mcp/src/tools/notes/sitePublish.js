@@ -18,6 +18,17 @@ const ATTEMPTS = 2;
 
 const page = (entry) => entry.address ?? entry.path;
 
+/** HTML in a page's note, which visitors read as words: said wherever a page is about to be called done. */
+export function shownAsTextLines(pages) {
+  const found = pages.filter((entry) => (entry.shownAsText ?? []).length > 0);
+  if (found.length === 0) return [];
+  return [
+    `NOT WORKING YET: these pages show code to visitors as words, so what it was meant to draw isn't there (${found.length}):`,
+    ...found.map((entry) => `- ${entry.path}${entry.address ? ` → ${entry.address}` : ""}: ${entry.shownAsText.join(" · ")}`),
+    "A page's note draws no HTML but a Spotify or Instagram embed on a line of its own. Use Markdown, or put other HTML in a layout.",
+  ];
+}
+
 async function ask(store, request) {
   try {
     return { answer: await store.site(request) };
@@ -54,7 +65,7 @@ export async function publishNow(store, { refused, off }) {
     const changed = status.pages.filter((entry) => entry.changed);
     if (changed.length === 0 && status.removed.length === 0 && status.publishedRevision !== null) {
       return toolText(
-        [`nothing to publish: visitors already see every saved page (revision ${status.publishedRevision}).`, `live at: ${status.addresses.join(", ")}`].join("\n"),
+        [`nothing to publish: visitors already see every saved page (revision ${status.publishedRevision}).`, ...shownAsTextLines(status.pages), `live at: ${status.addresses.join(", ")}`].join("\n"),
       );
     }
     const sent = await ask(store, { action: "publish", draft: status.draft });
@@ -71,6 +82,7 @@ export async function publishNow(store, { refused, off }) {
     const lines = [`published revision ${result.revision ?? "?"}.`];
     if (went.length > 0) lines.push(`now live (${went.length}): ${went.map(page).join(", ")}`);
     if (status.removed.length > 0) lines.push(`taken down (${status.removed.length}): ${status.removed.map(page).join(", ")}`);
+    lines.push(...shownAsTextLines(status.pages));
     const addresses = result.addresses.length > 0 ? result.addresses : status.addresses;
     if (addresses.length > 0) lines.push(`live at: ${addresses.join(", ")}`);
     lines.push('to see it as visitors do: manage { action: "website", args: { action: "screenshot", page: "/" } }');
