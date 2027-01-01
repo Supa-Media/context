@@ -72,7 +72,6 @@ const clientFor = (count: number | undefined) => ({
 
 export function PhoneShellFixture() {
   const { at, talk, notes } = useLocalSearchParams<{ at?: string; talk?: string; notes?: string }>();
-  const one = (value: string | string[] | undefined): string | undefined => (Array.isArray(value) ? value[0] : value);
   const [client] = useState(() => clientFor(counted(notes)));
   useState(() => standInForTex(talk === "now"));
   return (
@@ -204,7 +203,7 @@ function InMail({ at }: { at: string }) {
   const data = useHarbor(null);
   const shell = usePhoneShellState({ phone: true, signedIn: true, page: "mail" });
   const [open, setOpen] = useState(true);
-  const mail: MailRoute = { open, workspaceId: WORKSPACE, slug: WORKSPACE, me: "@ada", openMail: () => setOpen(true), openThread: () => {}, closeMail: () => setOpen(false), toggle: () => {} };
+  const mail: MailRoute = { open, workspaceId: WORKSPACE, slug: WORKSPACE, me: "@ada", openMail: () => setOpen(true), openHome: () => {}, openThread: () => {}, closeMail: () => setOpen(false), toggle: () => {} };
   const { mail: state } = useLocalSearchParams<{ mail?: string }>();
   const ports = useMemo(() => {
     learnFakeBots(fakeBots());
@@ -265,7 +264,7 @@ function InWork({ at, children }: { at: "org" | "projects"; children: ReactNode 
       work={work}
       goHome={none}
       onNewWorkspace={none}
-      mail={{ open: false, workspaceId: WORKSPACE, slug: WORKSPACE, me: "@ada", openMail: none, openThread: none, closeMail: none, toggle: none }}
+      mail={{ open: false, workspaceId: WORKSPACE, slug: WORKSPACE, me: "@ada", openMail: none, openHome: none, openThread: none, closeMail: none, toggle: none }}
       files={{ onSearch: none, switcherProps: { data, label: "Harbor crew", onOpenContext: none } }}
       tools={{ tex: { workspaceId: "ada", endpoint: data.endpoint }, author: "@ada" }}
       you={{ onWorkspace: none, onSettings: none }}

@@ -275,7 +275,7 @@ const FLAGS = Object.freeze({
  * tab left open). Everybody is told they have them, so those builds keep the feature until they take the newer one.
  * No code here may read one. Take them all out from 2027-01-14.
  */
-const LAUNCHED_FLAGS_OLD_APPS_ASK = Object.freeze(["design.kit-loading", "mobile.message-alerts", "notes.editor-ux-web", "projects.rebuilt-pages", "meetings.rebuilt-pages", "mobile.small-page-fixes", "app.bots-by-owner", "offline.older-edits", "files.whole-folder-moves", "files.offline-single-send", "notes.linked-create", "app.quiet-note-bar", "app.page-return-memory"]);
+const LAUNCHED_FLAGS_OLD_APPS_ASK = Object.freeze(["design.kit-loading", "mobile.message-alerts", "notes.editor-ux-web", "projects.rebuilt-pages", "meetings.rebuilt-pages", "mobile.small-page-fixes", "app.bots-by-owner", "offline.older-edits", "files.whole-folder-moves", "files.offline-single-send", "notes.linked-create", "app.quiet-note-bar"]);
 
 const FLAG_MODES = Object.freeze(["off", "people", "everyone"]);
 

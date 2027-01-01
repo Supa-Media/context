@@ -44,6 +44,10 @@ jest.mock("../features/console/files/prefetchWorkspaceViews", () => ({ loadWorks
 jest.mock("../features/console/files/workspaceViewsNow", () => ({ workspaceViewsNow: () => ({}) }));
 
 import { MailApp } from "../features/console/mail/app/MailApp";
+import { NO_DRAFT } from "../features/console/mail/app/data/compose";
+import { Composer } from "../features/console/mail/app/parts/Composer";
+import { StartBox } from "../features/console/mail/app/parts/StartBox";
+import { useDrafts } from "../features/console/mail/app/data/useDrafts";
 import { useMailScrolls } from "../features/console/mail/app/data/useMailScrolls";
 import type { ClosedAsks } from "../features/console/mail/app/data/closed";
 import type { ChatThreads, HeldAsks, Listed } from "../features/console/mail/app/data/held";
@@ -298,4 +302,79 @@ test("useMailScrolls puts the topics offset back when the handle arrives after t
   expect(seen!.topicScroll!.start).toBe(180);
   expect(seen!.topicStartAt.y).toBe(180);
   expect(scrollTo).toHaveBeenCalledWith({ y: 180, animated: false });
+});
+
+test("a message sent after Mail was closed leaves no draft, in memory or on a page opened meanwhile", () => {
+  const page = pageReturnFor(WORKSPACE, "private", READER);
+  let held: ReturnType<typeof useDrafts> | null = null;
+  const Box = () => {
+    held = useDrafts(page);
+    return null;
+  };
+  act(() => root.render(createElement(Box)));
+  act(() => held!.setDraft("thread:t1", { ...NO_DRAFT, words: "sending" }));
+  const closing = held!;
+  act(() => root.unmount());
+  root = createRoot(host);
+  act(() => root.render(createElement(Box)));
+  expect(held!.draftOf("thread:t1").words).toBe("sending");
+  act(() => closing.setDraft("thread:t1", NO_DRAFT));
+  expect(held!.draftOf("thread:t1").words).toBe("");
+  expect(page.drafts()).toBeNull();
+
+  // Words typed on the newer page before the send ended are kept.
+  act(() => held!.setDraft("thread:t2", { ...NO_DRAFT, words: "first" }));
+  const older = held!;
+  act(() => root.unmount());
+  root = createRoot(host);
+  act(() => root.render(createElement(Box)));
+  act(() => held!.setDraft("thread:t2", { ...NO_DRAFT, words: "first, and more" }));
+  act(() => older.setDraft("thread:t2", NO_DRAFT));
+  expect(held!.draftOf("thread:t2").words).toBe("first, and more");
+  expect(page.drafts()!["thread:t2"]!.words).toBe("first, and more");
+});
+
+test("a box drawn again while its message waits to go is still sending, and says so when it is refused", async () => {
+  const draft = { ...NO_DRAFT, words: "on its way" };
+  let refuse: (problem: string | null) => void = () => {};
+  const onSend = jest.fn(() => new Promise<string | null>((done) => (refuse = done)));
+  const box = () => createElement(ThemeProvider, null, createElement(Composer, { draft, onDraft: () => {}, onSend, placeholder: "Write" } as never));
+  const button = () => host.querySelector<HTMLElement>('[aria-label="Send"],[aria-label="Sending"]')!;
+  await act(async () => root.render(box()));
+  await pressNode(button());
+  expect(onSend).toHaveBeenCalledTimes(1);
+
+  act(() => root.unmount());
+  root = createRoot(host);
+  await act(async () => root.render(box()));
+  expect(button().getAttribute("aria-label")).toBe("Sending");
+  await pressNode(button());
+  expect(onSend).toHaveBeenCalledTimes(1);
+
+  await act(async () => refuse("Not sent. Try again."));
+  await settle();
+  expect(button().getAttribute("aria-label")).toBe("Send");
+  expect(host.textContent).toContain("Not sent. Try again.");
+});
+
+test("whom a group message asks can't be changed while it is on its way, which would leave it in the box to send again", async () => {
+  const draft = { ...NO_DRAFT, subject: "Lunch", words: "where to?" };
+  const onDraft = jest.fn();
+  let went: (problem: string | null) => void = () => {};
+  const onStart = () => new Promise<string | null>((done) => (went = done));
+  const parties = [{ id: "a", name: "Ada" }, { id: "b", name: "Bo" }];
+  const box = () =>
+    createElement(ThemeProvider, null, createElement(StartBox, { parties, title: null, grouped: true, focus: false, draft, onDraft, note: null, onStart } as never));
+  const pick = async () => {
+    await pressNode(host.querySelector<HTMLElement>('[data-testid="agent-mail-ask-to-pick"]')!);
+    await pressNode(document.querySelector<HTMLElement>('[data-testid="agent-mail-ask-to-b"]')!);
+  };
+  await act(async () => root.render(box()));
+  await pick();
+  expect(onDraft).toHaveBeenCalledTimes(1);
+
+  await pressNode(host.querySelector<HTMLElement>('[aria-label="Send"]')!);
+  await pick();
+  expect(onDraft).toHaveBeenCalledTimes(1);
+  await act(async () => went(null));
 });

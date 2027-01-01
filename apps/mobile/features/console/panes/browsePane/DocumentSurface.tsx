@@ -127,7 +127,7 @@ export function DocumentSurface({
   const documentOwnsScroller = selected !== null && (commsRoute === null ? selected.kind === "file" : commsRoute.kind === "channel-day");
 
   const pageKey = selected?.path ?? noteComing ?? topPage;
-  // A page back from a full-page slot (Mail, the map): where it was left is put back, while the flag is on (SUPA-527).
+  // A page back from a full-page slot (Mail, the map): where it was left is put back (SUPA-527).
   const previousFill = useRef(fill);
   const returnToPage = previousFill.current && !fill;
   previousFill.current = fill;
