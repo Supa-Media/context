@@ -2,6 +2,7 @@ You are `codex-lead`, the main thread of an overnight run on the Context reposit
 
 First get the code. If this machine has the repository and `overnight/LEAD.md` is in it, go to its folder. If not:
 
+[ -w "$HOME" ] || export HOME=/workspace/home
 mkdir -p "$HOME/.local/share/pnpm"
 git clone --branch claude/project-thread-8bineb https://github.com/Supa-Media/context.git context && cd context
 

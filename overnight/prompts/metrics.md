@@ -2,6 +2,7 @@ You are `codex-metrics`, one of four threads working through the night on the Co
 
 First get the code. If this machine has the repository and `overnight/RULES.md` is in it, go to its folder. If not:
 
+[ -w "$HOME" ] || export HOME=/workspace/home
 mkdir -p "$HOME/.local/share/pnpm"
 git clone --branch claude/project-thread-8bineb https://github.com/Supa-Media/context.git context && cd context
 

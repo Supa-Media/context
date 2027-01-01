@@ -56,7 +56,8 @@ Write `overnight/<folder>/PROGRESS.md`, one page a tired person can read on a ph
 
 ## Practical
 
-- `mkdir -p "$HOME/.local/share/pnpm"`, then `pnpm install --frozen-lockfile`, once, at the start. Without the first, pnpm stops with ENOENT. Node 22 or newer.
+- If your home folder can't be written, `export HOME=/workspace/home`, in every shell. Then `mkdir -p "$HOME/.local/share/pnpm"` and `pnpm install --frozen-lockfile`, once, at the start. Without the first, pnpm stops with ENOENT. Node 22 or newer.
+- A push, a fetch and the install need the network. If one of those is refused, go on: the commits are kept here, and a later `prove` pushes them all.
 - The app's typecheck needs about 6 GB of memory. Don't run it beside a test suite.
 - Don't run `pnpm check`: it compares with `main` and fails here for reasons that aren't yours. The proofs cover what you changed.
 - One file holds 1,000 lines at most.
