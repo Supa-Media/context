@@ -13,5 +13,11 @@
     "state": "done",
     "tries": 0,
     "at": "2027-01-01T21:53:18.268Z"
+  },
+  "pressed": {
+    "state": "open",
+    "tries": 1,
+    "failed": "pnpm --dir apps/mobile exec jest __tests__/iphone/lockPressed.test.ts __tests__/iphone/lock __tests__/meetingsController __tests__/meetingActivity.test.ts",
+    "at": "2027-01-01T21:53:47.563Z"
   }
 }
