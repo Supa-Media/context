@@ -191,7 +191,7 @@ export const BUNDLE_SOURCES: Readonly<Record<string, string>> = {
   "apps/mobile/features/console/files/mockFrame/stage.ts": "fc2927de11290159c4bdcc575a26f49c6460711a8330736f00676f43618439e2",
   "apps/mobile/features/console/files/mockFrame/still.ts": "0617b5833e992c02bea30a5cd1e2e749d8a02509cdd96724575a2633f7e18e78",
   "apps/mobile/features/console/files/mockFrame/widget.ts": "4722fb640df9ffe0ed0321dbac9f4cb5c810a456dae1c04224f16c99c7a532e7",
-  "apps/mobile/features/console/files/noteChoices.ts": "f204dac930cdbe6907833fde1e567444f6059d533093b8a2b40f8ce8ded74703",
+  "apps/mobile/features/console/files/noteChoices.ts": "101d200d3819c92adfc86b55f703d9d2ae94c1eec4f88cd4b1e2a6bba31822fc",
   "apps/mobile/features/console/files/noteLinkGestures.ts": "d8ac3358f1ff6dce6991b48bbc34c833bff78277892ea76cf32baf158033d10c",
   "apps/mobile/features/console/files/noteLinks.ts": "f9b457facfbce4537fd172f381b55a129ab6772588c4f42d747baaa50c6e466f",
   "apps/mobile/features/console/files/noteLinkSpans.ts": "25d6fa4e6bb5fbf2ee358102b3661187d69007c85fa1d9e20258f69bfdbd6cbc",
