@@ -1,0 +1,8 @@
+{
+  "readers": {
+    "state": "open",
+    "tries": 1,
+    "failed": "node convex-kit/types.mjs",
+    "at": "2027-01-01T20:44:11.457Z"
+  }
+}
