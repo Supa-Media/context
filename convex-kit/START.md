@@ -29,4 +29,4 @@ You were given this page and a number. The number is your role. Do everything be
 
 ## What this is for
 
-Context is leaving Convex, except for sign-in, so that anybody can host it themselves. These pieces delete old code that nothing needs any more. Roles 2, 3 and 4 work at the same time and share no file.
+Context is leaving Convex, except for sign-in, so that anybody can host it themselves. These pieces delete old code that nothing needs any more. Roles 2, 3 and 4 work at the same time. `RULES.md` names the few files two of them may both touch. Role 3's steps open a little later than the others: until then `next` says so, and project mail says when.
