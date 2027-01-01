@@ -1,20 +1,21 @@
-# Organization server · six of eight steps passed
+# Organization server · eight of eight steps passed
 
-**Keep Organization installed. Do not release this branch.** The runner parked `wide-check` after three tries. The dependent `three-reviews` step cannot run. Three fresh reviewers completed independent checks for this handoff. Their findings remain open in [review.md](./review.md).
+**Keep Organization installed.** The runner finished with no steps parked. Removal and release still need separate decisions. See [the review](./review.md) for the remaining risks.
 
 ## What changed
 
-The workspace object asks one registered app for the chart. Context retains position numbering and the stored chart reader. Orient looks up positions by name. Only the position memory guard still imports Organization directly outside the app and bindings.
+The workspace object asks one app for the chart. A registered provider that supplies no reader or no list of positions now fails the read. Context keeps position numbering and the stored chart reader. Orient asks for positions by name. Outside Organization and its bindings, only the position memory guard still imports the app directly.
 
-The first six steps passed through `f752a3ebd`. The new import test caught a temporary extra import and passed after removal. The seven chart test files are in the unit list. The locked tests and thresholds are unchanged.
+Three reviewers checked chart reads, permissions and storage. A fresh reviewer checked the provider fix, its tests and the corrected routine callback in the area owner fixture.
 
-## Where it stopped
+## Evidence
 
-- The first attempt recorded nine writes for a verdict with no mail, one over the limit. That test passed alone and on both later runs.
-- Both later runs passed the 1,917 and 746 test groups and the request row check. The final gateway precheck passed 1,299 of 1,300 selected unit tests and five of six integration entries.
-- Write validation took 15.9 µs against a 10 µs limit on the last run. It passed in isolation at 2.75 µs. The cause is uncertain.
-- The Areas test saw 12 sends, 1,208 reads and 76 writes for Run now, and 328 panel reads. The unchanged start at `bc9d66ba1` also failed all three measures with 12 sends, 1,209 reads and 76 writes, and 327 panel reads.
+- The first run stopped at the wide check. The starting commit also failed the Areas cost test during the same time window. The updated plan allowed one reopening. The later runs passed Areas. Running the validator on separate CPUs from the other integration processes kept its timing under 10 µs. No test limit or locked test changed.
+- The wide check passed at `c6616389a` with 1,917 and 746 tests, the request row check, all six integration entries and 1,300 selected gateway tests.
+- Eight new cases failed before the provider fix and passed afterward. A working empty chart and an absent app stayed valid. The final proof at `0551405bd` passed 19 chart tests, all six integration entries and 1,309 selected gateway tests. The validator took 5.15 µs.
 
-## What needs attention
+## Still open
 
-Failed reads can resemble an empty or partial chart. Removing the app can revive a superseded delegate. Snapshot replacement can leave an outdated holder when the app returns. Ordinary reads and check-ins kept the same SQL counts with the app installed. Resolve the read and routing findings and prove the full change before considering removal.
+Missing facts and failures opening listed notes can still hide positions. The owner exception for position memory can permit a second folder. These behaviors predate this change.
+
+Removing the app could reactivate a superseded delegate and leave a position routine registered. Replacing all rows while it is absent could restore an outdated holder when it returns. The updated plan defers these decisions. No switch or storage migration was added.
