@@ -232,6 +232,85 @@ fn a_silent_tap_is_rebuilt_then_named_then_forgotten_when_sound_comes() {
     });
 }
 
+/// Exact silence from system audio while another app plays, until dropped.
+fn refused_tap(world: &World, other_way: bool) -> std::sync::mpsc::Sender<()> {
+    world.machine.with(Channel::System, |system| {
+        system.others_playing = true;
+        system.other_way = Some(other_way);
+    });
+    let zeros = world.machine.clone();
+    let (stop, stopped) = std::sync::mpsc::channel::<()>();
+    std::thread::spawn(move || {
+        while stopped.recv_timeout(Duration::from_millis(5))
+            == Err(std::sync::mpsc::RecvTimeoutError::Timeout)
+        {
+            if zeros.with(Channel::System, |system| {
+                system.open_now && !system.by_other
+            }) {
+                zeros.play(Channel::System, 5, 0.0);
+            }
+        }
+    });
+    stop
+}
+
+#[test]
+fn a_silent_tap_is_left_for_the_other_way_and_the_meeting_stays_there() {
+    let Bench { world, service, .. } = bench();
+    service.record_now(None).unwrap();
+    let _room = world.machine.humming(&[Channel::Mic]);
+    let _tap = refused_tap(&world, true);
+    eventually("the other way", || {
+        world
+            .machine
+            .with(Channel::System, |system| system.by_other)
+    });
+    world.machine.play(Channel::System, 20_500, 0.3);
+    eventually("the call's words", || {
+        world
+            .outbox
+            .of(WriteKind::Segments)
+            .iter()
+            .any(|write| write["segments"][0]["channel"] == "system")
+    });
+
+    // A device that changes is opened again the way that worked.
+    let opens = world.machine.with(Channel::System, |system| {
+        system.gone = true;
+        system.opens
+    });
+    eventually("another open", || {
+        world.machine.with(Channel::System, |system| {
+            system.gone = system.opens == opens;
+            !system.gone && system.open_now
+        })
+    });
+    assert!(world
+        .machine
+        .with(Channel::System, |system| system.by_other));
+}
+
+#[test]
+fn another_way_that_will_not_open_is_tried_once_and_the_person_is_told() {
+    let Bench { world, service, .. } = bench();
+    service.record_now(None).unwrap();
+    let _room = world.machine.humming(&[Channel::Mic]);
+    let _tap = refused_tap(&world, false);
+    eventually("the notice", || {
+        service.view().unwrap().notice == Some(notices::SYSTEM_SILENT)
+    });
+    eventually("more rebuilds", || {
+        world.machine.with(Channel::System, |system| system.opens) >= 4
+    });
+    assert_eq!(
+        world
+            .machine
+            .with(Channel::System, |system| system.other_tries),
+        1
+    );
+    assert!(service.recording());
+}
+
 #[test]
 fn a_changed_microphone_is_followed() {
     let Bench { world, service, .. } = bench();

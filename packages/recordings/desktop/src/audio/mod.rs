@@ -60,6 +60,13 @@ pub trait InputDevice {
 /// The operating system's half. Called only from the recording thread.
 pub trait AudioBackend: Send + Sync + 'static {
     fn open(&self, channel: Channel) -> Result<OpenInput, String>;
+
+    /// Another way to the same sound, for when the usual one opens and then only
+    /// says nothing. `None` when there is none, or using it would ask the person
+    /// for something. It answers within a few seconds: the microphone waits.
+    fn open_other(&self, _channel: Channel) -> Option<Result<OpenInput, String>> {
+        None
+    }
 }
 
 /// The backend for this machine.
@@ -249,8 +256,20 @@ impl Recorder {
 // Dropping a `Recorder` drops its commands, which ends the thread. Nothing here
 // waits for it: the last owner can be a callback on that very thread.
 
+/// Which way a channel is opened.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Route {
+    Usual,
+    /// The usual way went silent while others played. Kept for the rest of the
+    /// meeting, because a quiet call would otherwise go back to a refused tap.
+    Other,
+    /// The other way would not open, and is not asked again.
+    OnlyUsual,
+}
+
 struct Line {
     channel: Channel,
+    route: Route,
     input: Option<OpenInput>,
     chunker: Chunker,
     last_heard: Instant,
@@ -267,6 +286,7 @@ impl Line {
         let chunker = Chunker::new(channel, input.rate);
         Self {
             channel,
+            route: Route::Usual,
             input: Some(input),
             chunker,
             last_heard: now,
@@ -313,15 +333,37 @@ impl Line {
             return;
         }
         self.silent_checks += 1;
-        // A tap can go quiet for good in the middle of a call, and only making
-        // it again brings it back.
+        // A tap can go quiet for good in the middle of a call, or be refused
+        // without a word. `tend` opens it again, the other way if there is one.
         if self.silent_checks.is_multiple_of(timing.silent_checks) {
             self.input = None;
+            if self.route == Route::Usual {
+                self.route = Route::Other;
+            }
         }
         if self.silent_checks >= 2 * timing.silent_checks && !self.said_silent {
             self.said_silent = true;
             sink(RecorderEvent::SystemSilent);
         }
+    }
+
+    fn open(&mut self, backend: &dyn AudioBackend) -> Result<OpenInput, String> {
+        if self.route == Route::Other {
+            match backend.open_other(self.channel) {
+                Some(Ok(input)) => {
+                    log::info!(
+                        "[capture] system audio was silent, so it is recorded the other way"
+                    );
+                    return Ok(input);
+                }
+                Some(Err(why)) => {
+                    log::warn!("[capture] the other way to system audio failed: {why}");
+                    self.route = Route::OnlyUsual;
+                }
+                None => self.route = Route::Usual,
+            }
+        }
+        backend.open(self.channel)
     }
 
     /// Look after the device. `Err` when the channel is to be given up.
@@ -344,7 +386,7 @@ impl Line {
         }
         if self.input.is_none() {
             self.last_try = Instant::now();
-            if let Ok(input) = backend.open(self.channel) {
+            if let Ok(input) = self.open(backend) {
                 self.chunker.set_rate(input.rate);
                 self.input = Some(input);
             }

@@ -35,6 +35,14 @@ impl AudioBackend for CoreAudio {
             Channel::System => super::screen_capture::open(),
         }
     }
+
+    /// A tap macOS refuses, or stops feeding, delivers zeros and no error.
+    /// Somebody who already allows Context under Screen Recording can still be
+    /// recorded that way. Nobody else is asked about their screen.
+    fn open_other(&self, channel: Channel) -> Option<Result<OpenInput, String>> {
+        (channel == Channel::System && has_tap() && super::screen_capture::allowed())
+            .then(super::screen_capture::open_quickly)
+    }
 }
 
 fn address(selector: u32, scope: u32) -> AudioObjectPropertyAddress {
@@ -396,8 +404,13 @@ impl InputDevice for SystemTap {
     }
 
     fn others_playing(&mut self) -> bool {
-        another_process_is(kAudioProcessPropertyIsRunningOutput).unwrap_or(false)
+        another_process_plays()
     }
+}
+
+/// Is another app playing? Before macOS 14 nobody can say, and the answer is no.
+pub(super) fn another_process_plays() -> bool {
+    another_process_is(kAudioProcessPropertyIsRunningOutput).unwrap_or(false)
 }
 
 /// This process as CoreAudio names it, so the tap leaves our own sounds out.
