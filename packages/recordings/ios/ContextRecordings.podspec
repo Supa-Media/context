@@ -10,10 +10,11 @@ Pod::Spec.new do |s|
   s.license        = "AGPL-3.0-only"
   s.author         = "Supa Media"
   s.homepage       = "https://context.lc"
-  s.platforms      = { :ios => "15.1" }
+  s.platforms      = { :ios => "17.0" }
   s.source         = { :git => "https://github.com/Supa-Media/context.git" }
   s.static_framework = true
   s.dependency "ExpoModulesCore"
+  s.dependency "FluidAudio"
   s.frameworks     = "Speech", "AVFoundation"
   s.source_files   = "**/*.{h,m,mm,swift}"
 end

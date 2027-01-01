@@ -126,6 +126,7 @@ const BEFORE_ANDROID_PREP = {
     "@sentry/react-native/expo",
     "./plugins/with-context-widgets",
     "./plugins/with-context-messages",
+    "./plugins/with-phone-speech",
     [
       "expo-splash-screen",
       {

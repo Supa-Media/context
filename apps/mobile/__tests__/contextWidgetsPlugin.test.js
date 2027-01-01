@@ -47,7 +47,7 @@ describe("Context widgets config plugin", () => {
     );
   });
 
-  test("the native bridge remains eligible for the iOS 15.1 host and Expo autolinks it", () => {
+  test("the native bridge stays below the host's minimum and Expo autolinks it", () => {
     const podspec = fs.readFileSync(
       path.join(
         __dirname,

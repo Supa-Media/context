@@ -8,6 +8,10 @@ enum MeetingSpeech {
   // Swift 6.2 ships with the first SDK containing SpeechAnalyzer. Keep
   // older builds and unsupported devices on the original local recognizer.
   static func prepare() {
+    #if os(iOS)
+    // Only for somebody who still lets this phone turn speech into words.
+    if SFSpeechRecognizer.authorizationStatus() == .authorized { Parakeet.fetch() }
+    #endif
     #if compiler(>=6.2)
     if #available(iOS 26, macOS 26, *) {
       guard Bundle.main.object(forInfoDictionaryKey: "NSSpeechRecognitionUsageDescription") != nil,
@@ -53,6 +57,12 @@ enum MeetingSpeech {
       #if os(macOS)
       if buffer.format.sampleRate == 16000, let samples = buffer.floatChannelData?[0],
          let text = Voice.decode(samples, Int(buffer.frameLength), preview: false) {
+        completion(text)
+        return
+      }
+      #else
+      if buffer.format.sampleRate == 16000, let samples = buffer.floatChannelData?[0],
+         let text = Parakeet.decode(samples, Int(buffer.frameLength)) {
         completion(text)
         return
       }
