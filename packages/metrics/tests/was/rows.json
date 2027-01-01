@@ -1,0 +1,15 @@
+{"computer":[
+"[role table]","[role row]","[role columnheader]","Name","[role columnheader]","Latest","[role columnheader]","[role columnheader]","Used by","[role row, aria-label orders served, 12, data-testid metric-row]","[role cell]","orders served",
+"[role cell]","12","[role cell]","[trend 0.0,18.1 28.0,8 56.0,1.9]","[role cell]","Kitchen","[role row, aria-label waste, Hidden, data-testid metric-row]","[role cell]","waste","[role cell]","Hidden","[role cell]",
+"[role cell]","[role row, aria-label bad formula, —, data-testid metric-row]","[role cell]","bad formula","[role cell]","—","[role cell]","[role cell]","Expected \")\" to close sum(.","[role row, aria-label slow tables, 12, data-testid metric-row]","[role cell]","slow tables",
+"[role cell]","12","[role cell]","[trend 0.0,18.1 28.0,8 56.0,1.9]","[role cell]"],
+"files":[
+"[role table]","[role row, aria-label orders served, 12, data-testid metric-row]","[role cell]","orders-served","[role cell]","12","[role cell]","[trend 0.0,18.1 28.0,8 56.0,1.9]","[role cell]","Kitchen","[role row, aria-label waste, Hidden, data-testid metric-row]","[role cell]",
+"waste","[role cell]","Hidden","[role cell]","[role cell]","[role row, aria-label bad formula, —, data-testid metric-row]","[role cell]","bad-formula","[role cell]","—","[role cell]","[role cell]",
+"Expected \")\" to close sum(.","[role row, aria-label slow tables, 12, data-testid metric-row]","[role cell]","slow-tables","[role cell]","12","[role cell]","[trend 0.0,18.1 28.0,8 56.0,1.9]","[role cell]"],
+"phone":[
+"[role button, aria-label orders served, 12, data-testid metric-row]","orders served","[trend 0.0,18.1 28.0,8 56.0,1.9]","12","Used by Kitchen","[role button, aria-label waste, Hidden, data-testid metric-row]","waste","Hidden","[role button, aria-label bad formula, —, data-testid metric-row]","bad formula","—","Expected \")\" to close sum(.",
+"[role button, aria-label slow tables, 12, data-testid metric-row]","slow tables","[trend 0.0,18.1 28.0,8 56.0,1.9]","12"],
+"phone, with what it reads":[
+"[role button, aria-label orders served, 12, data-testid metric-row]","orders served","[trend 0.0,18.1 28.0,8 56.0,1.9]","12","Used by Kitchen · Till","[role button, aria-label waste, Hidden, data-testid metric-row]","waste","Hidden","Till","[role button, aria-label bad formula, —, data-testid metric-row]","bad formula","—",
+"Expected \")\" to close sum(.","[role button, aria-label slow tables, 12, data-testid metric-row]","slow tables","[trend 0.0,18.1 28.0,8 56.0,1.9]","12"]}

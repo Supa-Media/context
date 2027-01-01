@@ -16,7 +16,8 @@ import type { FolderListing } from "../types";
 import { ABOUT_NOTE, baseName } from "../paths";
 import { linkedSheets } from "../../../../../mcp/src/data/sheetLinks.js";
 
-export type SourceKind = "github" | "cloudflare" | "stripe" | "shopify" | "posthog" | "context" | "usage" | "mail" | "push" | "fetch" | "other";
+import type { SourceKind } from "../../../../../../packages/metrics/rules/types";
+export type { SourceKind };
 
 /** The apps a workspace connects once, by the name the board draws. */
 const KIND_NAMES: Readonly<Record<SourceKind, string | null>> = {
