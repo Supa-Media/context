@@ -13,7 +13,9 @@
 import { readsByOtherRules } from "../live/readerNames.js";
 import { NOTE_RUN_CLIENT_ID } from "../../../../packages/shared/src/texContract/texClients.cjs";
 import { roomReading } from "../session.js";
+import { READS_AS_GUEST } from "../privacy/engine.js";
 import { ROW_NAME_PATTERN } from "../privacy/rowAccess.js";
+import { withEveryAccount } from "../workspaceStore/chatRules.js";
 import { holdsGrantedNames } from "../workspaceStore/personRows.js";
 
 /** Whether `session` reads as the person it names, with everything shared with them. */
@@ -51,6 +53,22 @@ export function takePersonNames(held, person) {
   const unsure = new Set(person?.unsure ?? []);
   for (const name of held) if (ROW_NAME_PATTERN.test(name.slice(1)) && !unsure.has(name)) held.delete(name);
   for (const name of person?.names ?? []) if (typeof name === "string" && name.startsWith("@") && ROW_NAME_PATTERN.test(name.slice(1))) held.add(name);
+}
+
+/**
+ * What every account may open in the pinned workspace (`@#<id>` each), laid on the names of somebody who reads it as a
+ * guest: all such a reader holds there, so any other row's name was brought and goes. Nothing while the rows can't say.
+ */
+export function takeEveryAccount(held, everyAccount) {
+  if (!Array.isArray(everyAccount) || !held.has(READS_AS_GUEST)) return;
+  replace(held, new Set([...[...held].filter((name) => name === READS_AS_GUEST || !name.startsWith("@#")), ...everyAccount]));
+}
+
+/** The same for a session that reads as a guest, or as a chat beside its home there. */
+export function takeOpenToAll(session, everyAccount) {
+  if (!Array.isArray(everyAccount)) return;
+  if (Array.isArray(session.chatNames)) session.chatNames = withEveryAccount(session.chatNames, everyAccount);
+  else if (session.grantedGroups instanceof Set) takeEveryAccount(session.grantedGroups, everyAccount);
 }
 
 /** The row of `session`'s own workspace that carries a group chat's people, or null where it reads as no room. */
@@ -123,8 +141,17 @@ export function shareHeldNames(from, to) {
   const rooms = [roomRow(from), roomRow(to)];
   if (rooms.every((row) => row !== null)) {
     if (from.room.asker !== null && to.room.asker !== null) replace(to.room.asker.grantedGroups, from.room.asker.grantedGroups);
-  } else if (rooms.some((row) => row !== null) || !readsAsPerson(from) || !readsAsPerson(to)) return;
+  } else if (rooms.some((row) => row !== null)) return;
+  else if (isGuest(from) && isGuest(to)) {
+    if (Array.isArray(from.chatNames) !== Array.isArray(to.chatNames)) return;
+    if (Array.isArray(from.chatNames)) to.chatNames = [...from.chatNames];
+  } else if (!readsAsPerson(from) || !readsAsPerson(to)) return;
   replace(to.grantedGroups, from.grantedGroups);
+}
+
+/** Whether a session holds what every account may open beside anything else: a guest, or a chat with that in its names. */
+function isGuest(session) {
+  return (Array.isArray(session.chatNames) ? session.chatNames : [...(session.grantedGroups ?? [])]).includes(READS_AS_GUEST);
 }
 
 /** `set` made to hold what `next` does. */

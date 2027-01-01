@@ -35,7 +35,7 @@
 import { bindingAnswerOf } from "../controlPlane/session.js";
 import { BindingSealRefused, openBinding, sealBinding } from "../workspaceStore/bindingSeal.js";
 import { workspaceClient } from "../workspaceStore/api.js";
-import { roomAsked, takeHeldNames, takeRoom } from "./heldNames.js";
+import { roomAsked, takeHeldNames, takeOpenToAll, takeRoom } from "./heldNames.js";
 import { audienceOf } from "./objectLookup.js";
 import { takeOpened } from "./openedHere.js";
 import { holdReadAhead, readPathOf } from "./readAhead.js";
@@ -200,6 +200,7 @@ export async function openedFromObject(session, env, controlPlane, { now = Date.
     // An object that runs older code (a Mac's) answers no room, and the session keeps what it brought.
     if (held.room !== undefined && !takeRoom(session, held.room)) return fail("room_changed");
   } else if (audience === "member") takeHeldNames(session, held.names, held.namesWhole === true, Array.isArray(held.namesUnsure) ? held.namesUnsure : []);
+  else if (!setupRead) takeOpenToAll(session, held.everyAccount);
   const secret = secretOf(env);
   const keep = keeper(object, session.workspaceId, secret, held.epoch, held.encryption, now);
   const kept = held.binding;

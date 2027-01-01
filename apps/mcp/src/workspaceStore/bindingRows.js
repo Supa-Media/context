@@ -16,7 +16,7 @@
  */
 
 import { membersTokensOf, setupHeldRules } from "./setupRules.js";
-import { chatRulesFrom, chatTokens } from "./chatRules.js";
+import { chatRulesFrom, chatTokens, withEveryAccount } from "./chatRules.js";
 
 const SCHEMA = [`CREATE TABLE IF NOT EXISTS ws_binding (id INTEGER PRIMARY KEY CHECK (id = 1), sealed TEXT, at INTEGER, epoch INTEGER NOT NULL)`];
 
@@ -128,7 +128,11 @@ export function serveBindingCall(store, op, fields, accessHomeObject, { behind =
       */
       if (fields.audience === "guest" || fields.audience === "chat") {
         const guest = accessHome === accessHomeObject ? store.rows.rules("guest") : null;
-        const tokens = fields.audience === "chat" ? chatTokens(fields.chatNames) : null;
+        const brought = fields.audience === "chat" ? chatTokens(fields.chatNames) : null;
+        // In the pinned workspace, what every account may open: known only here, and laid on the session as it opens
+        // (`store/heldNames.js`). Absent elsewhere, and while the rows can't say.
+        const every = store.access?.honoursAccounts?.() === true ? (members?.rowGrants?.everyAccount?.() ?? null) : null;
+        const tokens = brought === null ? null : new Set(withEveryAccount(brought, every));
         const rules = guest === null ? null : fields.audience === "guest" ? guest : tokens === null ? null : chatRulesFrom(guest, tokens);
         return Response.json({
           home: store.rows.home(),
@@ -137,6 +141,7 @@ export function serveBindingCall(store, op, fields, accessHomeObject, { behind =
           accessHome,
           member: false,
           reader: rules === null ? null : fields.audience,
+          ...(every === null ? {} : { everyAccount: every }),
           rules,
           binding: rules !== null && kept.sealed !== null ? { sealed: kept.sealed, at: kept.at } : null,
           epoch: kept.epoch,

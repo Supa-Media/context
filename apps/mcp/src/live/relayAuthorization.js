@@ -12,7 +12,7 @@ import {
   storeForSession,
 } from "../session.js";
 import { canSee, effectiveVisibility, READS_AS_GUEST, readsAsChat } from "../privacy/engine.js";
-import { takePersonNames } from "../store/heldNames.js";
+import { takeEveryAccount, takePersonNames } from "../store/heldNames.js";
 import { workspaceClient } from "../workspaceStore/api.js";
 import { authorizeLocalRelay, isLocal } from "./localTyping.js";
 import { mayEditNote } from "../privacy/noteEdit.js";
@@ -129,15 +129,22 @@ async function nameRecipients(env, sender, rows, accessByGrant, privacy) {
   if (accessByGrant.size === 0 || !effectiveVisibility(sender.path, privacy.rules, privacy.overrides).startsWith("@#")) return;
   const userOf = new Map(rows.filter((row) => typeof row?.userId === "string").map((row) => [row.grantId, row.userId]));
   const asked = [...new Set([...accessByGrant.keys()].map((grantId) => userOf.get(grantId)).filter((userId) => userId !== undefined))];
+  const members = workspaceClient(env, sender.workspaceId)?.members;
+  const guests = [...accessByGrant.values()].filter((access) => access.grantedGroups.has(READS_AS_GUEST));
   let people;
+  let everyAccount;
   try {
-    people = asked.length === 0 ? [] : (await workspaceClient(env, sender.workspaceId)?.members.names(asked))?.people;
+    [people, everyAccount] = await Promise.all([
+      asked.length === 0 ? [] : members?.names(asked).then((answer) => answer?.people),
+      guests.length === 0 ? null : members?.everyAccount().then((answer) => answer?.everyAccount),
+    ]);
   } catch {
     return;
   }
+  // A reader of the pinned workspace is no member: they hold what every account was given there.
+  for (const access of guests) takeEveryAccount(access.grantedGroups, everyAccount);
   if (!Array.isArray(people)) return;
   const byUser = new Map(people.map((person) => [person.userId, person]));
-  // A reader of the pinned workspace is no member: what every account was given is the control plane's to say.
   for (const access of accessByGrant.values()) if (!access.grantedGroups.has(READS_AS_GUEST)) takePersonNames(access.grantedGroups, byUser.get(userOf.get(access.grantId)));
 }
 
