@@ -29,7 +29,7 @@ import { memoryStore, type MemoryStore } from "./storeStub.helpers";
 import { seedTreeFromStore } from "./treeSeeding.helpers";
 import { rowsLayoutHooks } from "./standIn/consoleLayer.helpers";
 import { withIdLayout } from "../../mcp/src/store/idLayout.js";
-import { nodeAt as treeNodeAt } from "../functions/lib/nodes/paths";
+import { nodeAt as treeNodeAt } from "./standIn/paths.helpers";
 
 /** The schema-typed test instance (`convexTest(schema, modules)`), as `fixture()` in `moveFixture.helpers.ts` takes it. */
 function makeTest() {

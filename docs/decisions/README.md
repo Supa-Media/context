@@ -424,23 +424,6 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - A write indexes its own note, and only a listing decides what is gone
 - …and it opens the shards that can answer it, not all of them
 - The manifest is the query surface, and the diff moved out from under it
-- The console searches through the gateway's search, not a copy of it
-- Fast search is on for every workspace, with no switch
-- A database we own holds a copy of somebody's notes only where they asked
-- A name already taken in our own account is this context's database
-- The gateway writes the projection, so the credential rides on the binding
-- A context with a search database is answered by it alone, never by the bucket
-- Progress is reported to the control plane, which owns the row
-- The backfill percentage is derived, and inherits the census's owner-only gate
-- The switch lives in a context's settings, and the server owns who may throw it
-- Corpus statistics are per tenant, which is why it is a database each
-- The control plane's copy walks a listing of the bucket, and deletes rows for notes it lacks
-- The gateway copies the notes, and a search is what starts it
-- …and the control plane runs the same pass for a person who is not there
-- …and a search reads it, which for a year it did not
-- The descriptor is a sibling of the binding, and the gateway reads it there
-- …and the console asks the same projection, through the same answer
-- One round trip, and why it cannot be zero
 - A blended search over several contexts fuses ranks, and the control plane is where it happens
 - A note is the unit of the index, except when it is bundled mail
 - The index is sized by the volume it has to hold, and an oversized part sheds rather than taking the rest with it
@@ -450,11 +433,9 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - Related notes are the map's links for one note, plus one search
 - Every search is timed, and the time is all that is kept
 - Which result was opened, keyed so the control plane cannot read it back
-- Search by meaning is on for every workspace, free and Premium, and an owner can turn it off
-- Notes reach the index two ways, and a map in the bucket says which are in
-- Both indexes fill in tier order: T0 everything else, T1 the Inbox, T2 the Archive
 - A note's passages are filed under its note id, and a move only re-points them
-- Fast search renames a moved note's rows, and reads it only for a new name
+- [Search by meaning](./search/meaning-search.md)
+- [How the console and an assistant's turn search](./search/gateway-search-and-projection.md)
 - A workspace object keeps its own word index
 - [No second search index](./search/object-word-index.md#no-second-search-index-2027-01-01) (2027-01-01)
 - A workspace object keeps its own meaning index

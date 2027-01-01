@@ -27,7 +27,7 @@ import {
   type TestConvex,
 } from "./fixtures.helpers";
 import { FORM_BLOCK, FORM_NOTE, type Fixture } from "./forms.helpers";
-import { nodeAt as treeNodeAt } from "../functions/lib/nodes/paths";
+import { nodeAt as treeNodeAt } from "./standIn/paths.helpers";
 import { setTier } from "./rowAccess.helpers";
 import { saveNote } from "./saveNote.helpers";
 

@@ -7,13 +7,13 @@
  * walks and when the set is too large to hold, and then the scan answers.
  */
 
-import type { Doc, Id } from "../../../_generated/dataModel";
-import type { QueryCtx } from "../../../_generated/server";
-import { pinnedContextWorkspace } from "../pinnedContext";
-import { withPendingPrivate } from "./pendingAccess";
-import { withSealedChats } from "./sealedChats";
-import type { AccessRow, Grantee } from "./rowAccess";
-import { located, nodePaths } from "./paths";
+import type { Doc, Id } from "../../_generated/dataModel";
+import type { QueryCtx } from "../../_generated/server";
+import { pinnedContextWorkspace } from "../../functions/lib/pinnedContext";
+import { withPendingPrivate } from "./pendingAccess.helpers";
+import { withSealedChats } from "../../functions/lib/nodes/sealedChats";
+import type { AccessRow, Grantee } from "../../functions/lib/nodes/rowAccess";
+import { located, nodePaths } from "./paths.helpers";
 
 function granteeOf(grant: Doc<"nodeAccess">): Grantee | null {
   // Who wrote it and when, on the grantees an outsider can hold (`Grantee.grantedBy`, `grantedAt`). No rendering reads them.

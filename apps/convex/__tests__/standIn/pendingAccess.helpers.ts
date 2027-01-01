@@ -13,8 +13,8 @@
  * after that inherits, as a note with no row always has.
  */
 
-import type { Doc } from "../../../_generated/dataModel";
-import type { AccessRow } from "./rowAccess";
+import type { Doc } from "../../_generated/dataModel";
+import type { AccessRow } from "../../functions/lib/nodes/rowAccess";
 
 /** How long a pending access waits for its row before it is dropped. */
 export const PENDING_TTL_MS = 60 * 60 * 1000;

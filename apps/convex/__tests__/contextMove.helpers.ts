@@ -33,7 +33,7 @@ import { handleMoverPage } from "../../mcp/src/moves/mover.js";
 import { encryptSecret, requireKeyset } from "../functions/lib/crypto";
 import { PRIVACY_KEY } from "../functions/lib/privacy";
 import { renderPrivacyManifestForFolders } from "./seededRules.helpers";
-import { nodeAt as treeNodeAt } from "../functions/lib/nodes/paths";
+import { nodeAt as treeNodeAt } from "./standIn/paths.helpers";
 import { objectOnRowsOf } from "./objectOnRows.helpers";
 import { rowsAsRead } from "./nodes/treeRows.helpers";
 import { saveNote } from "./saveNote.helpers";

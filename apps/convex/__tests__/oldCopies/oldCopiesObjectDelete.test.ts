@@ -10,7 +10,7 @@
 
 import { describe, expect, test, vi } from "vitest";
 import { api } from "../../_generated/api";
-import { nodePaths } from "../../functions/lib/nodes/paths";
+import { nodePaths } from "../standIn/paths.helpers";
 import { eraseWorkspaceTrash } from "../../functions/lib/trash/erase";
 import { deleteInObject } from "../../functions/oldCopiesObject";
 import type { ObjectEraser } from "../../functions/lib/trash/objectErase";

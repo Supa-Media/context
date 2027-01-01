@@ -1,8 +1,8 @@
 /** Pending access given to a row as it is born, for a test that starts from Convex's own rows: no product code does it. */
 import type { Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
-import { SNAPSHOT_MAX_ROWS } from "../../functions/lib/nodes/accessBackfill";
-import { PENDING_TTL_MS } from "../../functions/lib/nodes/pendingAccess";
+import { SNAPSHOT_MAX_ROWS } from "./accessBackfill.helpers";
+import { PENDING_TTL_MS } from "./pendingAccess.helpers";
 
 /** The most pending entries one workspace holds; past it a new one is refused (`PENDING_FULL`). */
 export const PENDING_MAX = 100;

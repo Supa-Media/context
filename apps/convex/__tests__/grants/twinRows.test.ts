@@ -7,8 +7,8 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 vi.setConfig({ testTimeout: 60_000 });
 import type { Id } from "../../_generated/dataModel";
 import { grantUser, noteIdOf, PLAN, PLAN_MARKER, readByNoteId, world } from "./outsider.helpers";
-import { refreshSnapshot } from "../../functions/lib/nodes/accessBackfill";
-import { onePerPath } from "../../functions/lib/nodes/accessRows";
+import { refreshSnapshot } from "../standIn/accessBackfill.helpers";
+import { onePerPath } from "../standIn/accessRows.helpers";
 import type { AccessRow } from "../../functions/lib/nodes/rowAccess";
 
 afterEach(() => vi.unstubAllGlobals());

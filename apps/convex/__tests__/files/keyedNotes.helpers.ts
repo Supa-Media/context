@@ -11,7 +11,7 @@
 import type { Id } from "../../_generated/dataModel";
 import type { TestConvex } from "../fixtures.helpers";
 import type { MemoryS3 } from "../storeStub.helpers";
-import { nodeAt } from "../../functions/lib/nodes/paths";
+import { nodeAt } from "../standIn/paths.helpers";
 
 export interface NoteBucket {
   t: TestConvex;

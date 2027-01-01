@@ -14,7 +14,6 @@ import { isIsolatedPreview } from "./lib/previewDeployment";
 import { seedPersonaWorkspaces } from "./lib/personaSeed";
 import { claimName, findName } from "./lib/nameClaims";
 import { seedIngestionSettings } from "./lib/ingestionStore";
-import { keyIfBornEmpty } from "./lib/noteIds/born";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
@@ -110,7 +109,6 @@ async function personalWorkspace(
   await claimName(ctx, slug, userId, { kind: "workspace", workspaceId });
   await ctx.db.insert("workspaceMembers", { workspaceId, userId, role: "owner", joinedAt: now });
   await seedIngestionSettings(ctx, { workspaceId, ownerUserId: userId, now });
-  await keyIfBornEmpty(ctx, workspaceId);
   return workspaceId;
 }
 

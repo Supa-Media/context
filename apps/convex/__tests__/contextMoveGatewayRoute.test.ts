@@ -12,7 +12,7 @@ import type { Id } from "../_generated/dataModel";
 import { createUser, createWorkspace, gatewayPost } from "./fixtures.helpers";
 import { danglingWorkspaceId, registerClient, seedConnectedClient, token } from "./controlPlane/fixtures.helpers";
 import { pair, type Pair } from "./contextMove.helpers";
-import { nodeAt as treeNodeAt } from "../functions/lib/nodes/paths";
+import { nodeAt as treeNodeAt } from "./standIn/paths.helpers";
 
 vi.mock("../functions/lib/nodes/objectMoves", async () => await import("./objectOnRows.helpers"));
 

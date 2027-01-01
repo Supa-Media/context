@@ -53,7 +53,7 @@ import {
 } from "../functions/lib/privacy";
 import { encryptSecret, requireKeyset } from "../functions/lib/crypto";
 import { grantedNamesFor } from "../functions/lib/grantedNames";
-import { refreshSnapshot } from "../functions/lib/nodes/accessBackfill";
+import { refreshSnapshot } from "./standIn/accessBackfill.helpers";
 import { setAccessRow } from "./standIn/setAccessRow.helpers";
 import { memoryS3, type MemoryS3 } from "./storeStub.helpers";
 import {
@@ -68,7 +68,7 @@ import {
   errorCode,
   setupTest,
 } from "./fixtures.helpers";
-import { nodeAt as treeNodeAt } from "../functions/lib/nodes/paths";
+import { nodeAt as treeNodeAt } from "./standIn/paths.helpers";
 import { readNoteAs } from "./readNoteAs.helpers";
 import { listFolderAs } from "./listing.helpers";
 import { answerRowNamesFrom } from "./rowNames.helpers";

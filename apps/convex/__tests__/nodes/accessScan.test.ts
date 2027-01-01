@@ -11,7 +11,7 @@
 
 import { describe, expect, test } from "vitest";
 import type { Id } from "../../_generated/dataModel";
-import { scanAccessRows } from "../../functions/lib/nodes/accessRows";
+import { scanAccessRows } from "../standIn/accessRows.helpers";
 import { keyedFixture } from "./keyedFixture.helpers";
 
 describe("the access scan", () => {

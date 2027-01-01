@@ -8,22 +8,17 @@
  *  - drop the owner check in `deleteBackup`: a member deletes the backup;
  *  - stop erasing after the first page: texts are left behind;
  *  - erase the whole `.context/` prefix: other plumbing goes too;
- *  - leave `texts_fts` out of the erase: the index still finds the words;
  *  - drop the prefix check on `after`: a page reads notes after a chosen key;
  *  - answer `next: null` after the first page: the second page is never read;
  *  - record every page of a download as a read: the history shows two;
  *  - drop the owner check in `recentReads`: a member reads who read the texts.
  */
 
-import { createRequire } from "node:module";
 import { afterEach, expect, test, vi } from "vitest";
 import { api, internal } from "../../_generated/api";
 import { PRIVACY_KEY } from "../../functions/lib/privacy";
 import { CONSOLE_DOWNLOAD_READER, ERASE_PAGE_KEYS, LOG_PAGE_OBJECTS, MESSAGES_BACKUP_PREFIX, MESSAGES_LOG_PREFIX } from "../../functions/lib/messagesBackup/exportLog";
-import { TEXTS_ERASE_STATEMENTS } from "../../functions/messagesExport";
-import { TEXTS_STATEMENTS } from "../../../mcp/src/communications/textsIndex.js";
-import { FAKE_STORAGE, addMember, asUser, createUser, createWorkspace, drainScheduled, seedAppSecret, seedStorageBinding, setupTest, type TestConvex } from "../fixtures.helpers";
-import { seedRow } from "../fastSearch/fixtures.helpers";
+import { FAKE_STORAGE, addMember, asUser, createUser, createWorkspace, drainScheduled, seedStorageBinding, setupTest, type TestConvex } from "../fixtures.helpers";
 import { memoryS3 } from "../storeStub.helpers";
 import { renderPrivacyManifest } from "../seededRules.helpers";
 
@@ -151,45 +146,6 @@ test("the index in the workspace's own tables goes last, once every key has, and
   }
 });
 
-test("the texts an old search database still holds go too, and one that refuses is asked again", async () => {
-  const f = await withBackup();
-  await seedRow(f.t, f.workspaceId);
-  await seedAppSecret(f.t, "SEARCH_D1_API_TOKEN", "d1_operator_obviously_fake");
-  await seedAppSecret(f.t, "SEARCH_D1_ACCOUNT_ID", "0123456789abcdef0123456789abcdef");
-  vi.stubEnv("STORAGE_MOVER_ORIGIN", "https://gateway.test");
-  vi.stubEnv("GATEWAY_SECRET", "a-gateway-secret-for-tests");
-  const ran: { path: string; sql: string; params: unknown[] }[] = [];
-  let success = false;
-  let status = 200;
-  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = new URL(input instanceof Request ? input.url : String(input));
-    if (url.origin === "https://gateway.test") return Response.json({ ok: true, wiped: true, empty: true });
-    if (url.origin !== "https://api.cloudflare.com") return await f.bucket.fetchImpl(input as never, init as never);
-    ran.push({ path: url.pathname, ...(JSON.parse(String(init?.body)) as { sql: string; params: unknown[] }) });
-    return Response.json({ success: success && status === 200, result: [] }, { status });
-  });
-  const again = async () => (await f.t.run(async (ctx) => await ctx.db.system.query("_scheduled_functions").collect())).filter((job) => job.state.kind === "pending").map((job) => job.args[0].attempt);
-  try {
-    await f.t.action(internal.functions.messagesExport.eraseBackupPage, { workspaceId: f.workspaceId, after: `${MESSAGES_BACKUP_PREFIX}~` });
-    expect(ran).toHaveLength(1);
-    expect(await again()).toEqual([1]);
-    ran.length = 0;
-    success = true;
-    await f.t.action(internal.functions.messagesExport.eraseBackupPage, { workspaceId: f.workspaceId, after: `${MESSAGES_BACKUP_PREFIX}~`, attempt: 1 });
-    const path = "/client/v4/accounts/0123456789abcdef0123456789abcdef/d1/database/db-storage/query";
-    expect(ran).toEqual(TEXTS_ERASE_STATEMENTS.map(({ sql, params }) => ({ path, sql, params: params ?? [] })));
-    expect(await again()).toEqual([1]);
-    // One already deleted holds no texts.
-    status = 404;
-    ran.length = 0;
-    await f.t.action(internal.functions.messagesExport.eraseBackupPage, { workspaceId: f.workspaceId, after: `${MESSAGES_BACKUP_PREFIX}~`, attempt: 1 });
-    expect(ran).toHaveLength(1);
-    expect(await again()).toEqual([1]);
-  } finally {
-    vi.unstubAllEnvs();
-  }
-});
-
 test("a deployment that cannot ask the gateway tries again and never counts the index as gone", async () => {
   const f = await withBackup();
   vi.stubEnv("STORAGE_MOVER_ORIGIN", "");
@@ -208,24 +164,6 @@ test("anyone but the owner is refused, and nothing goes", async () => {
   await expect(f.member.action(api.functions.messagesExport.deleteBackup, { workspaceId: f.workspaceId })).rejects.toThrow();
   await drainScheduled(f.t);
   expect(backupLeft(f.bucket).length).toBe(ERASE_PAGE_KEYS + 22);
-});
-
-test("the index is emptied by statements that run on a database that never had it", async () => {
-  // Through `require`: Vite does not resolve `node:sqlite` as a builtin.
-  const { DatabaseSync } = createRequire(import.meta.url)("node:sqlite") as typeof import("node:sqlite");
-  for (const filled of [true, false]) {
-    const db = new DatabaseSync(":memory:");
-    if (filled) {
-      for (const sql of TEXTS_STATEMENTS) db.exec(sql);
-      db.prepare("INSERT INTO texts_records (key, kind, seq, words, body) VALUES (?, ?, ?, ?, ?)").run("message:m-1", "message", "1", "hello", "{}");
-      db.prepare("INSERT INTO texts_fts (key, words) VALUES (?, ?)").run("message:m-1", "hello");
-      db.prepare("INSERT INTO index_state (key, value) VALUES (?, ?), (?, ?)").run("texts_ready", "1", "search_other", "kept");
-    }
-    for (const { sql, params } of TEXTS_ERASE_STATEMENTS) db.prepare(sql).run(...((params ?? []) as string[]));
-    expect(db.prepare("SELECT COUNT(*) AS n FROM texts_records").get()).toEqual({ n: 0 });
-    expect(db.prepare("SELECT COUNT(*) AS n FROM texts_fts").get()).toEqual({ n: 0 });
-    expect(db.prepare("SELECT key FROM index_state").all()).toEqual(filled ? [{ key: "search_other" }] : []);
-  }
 });
 
 test("Who reads them: the owner's download is written down once, and only the owner reads the history", async () => {

@@ -46,7 +46,6 @@
     "apps/convex/functions/lib/managedEncryptionFns/watchdog.ts": 1,
     "apps/convex/functions/lib/managedErasure/queue.ts": 1,
     "apps/convex/functions/lib/managedProvisioningFns/standing.ts": 1,
-    "apps/convex/functions/lib/nodes/accessRows.ts": 2,
     "apps/convex/functions/lib/nodes/shareList.ts": 1,
     "apps/convex/functions/lib/obsidianPlugins/access.ts": 1,
     "apps/convex/functions/lib/obsidianPlugins/grants.ts": 3,

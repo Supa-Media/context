@@ -2,18 +2,14 @@
  * Search by meaning in a workspace's settings: what the card shows, and the
  * owner's switch.
  *
- * Owner-only to change, for fast search's reason (`functions/fastSearch.ts`,
- * "Owner-only, and why that is not the same as write access"): deciding that
- * fingerprints of every note are kept on our infrastructure is the owner's
- * call, not an editor's. Readable by any member, but the progress counts are
- * the owner's alone: they are a census of notes, private ones included.
+ * Members can read the setting. Only the owner can change it.
  */
 
 import type { Id } from "../../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../../_generated/server";
 import { recordAudit } from "../audit";
 import { requireWorkspaceAccess, requireWorkspaceRole } from "../workspaceAuth";
-import { requireUserId } from "../fastSearchFns/helpers";
+import { requireUserId } from "./helpers";
 import { disableMeaningHandler, enableMeaningHandler, meaningRowFor } from "./rows";
 
 /**

@@ -3,7 +3,7 @@
  * `lib/scaffold/inObject.ts`).
  *
  * Sabotage, each confirmed to fail a case here: leave the home out of the binding's own step, push the rules without
- * asking the object where it is, drop the rows it had before its storage, schedule no retry, lay the folders without
+ * asking the object where it is, schedule no retry, lay the folders without
  * waiting for the object, without their access or with their texts in the bucket alone, let a second run take a held workspace, and sweep one tried within
  * the hour.
  */
@@ -193,10 +193,9 @@ describe("born on its object", () => {
     expect(w.ops().slice(before)).toEqual(["ws.state"]);
   });
 
-  test("Tex's notes written before there was storage go with it, and a run that fails tries again by itself", async () => {
+  test("a run that fails tries again by itself", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "setInterval"] });
     const w = await newWorkspace("born-late", "shared");
-    await w.t.run((ctx) => ctx.db.insert("nodes", { workspaceId: w.workspaceId, path: "tex", name: "tex", kind: "folder", role: "tex", observedAt: 1 } as never));
     await provision(w);
     expect(await recordOf(w.t, w.workspaceId)).toMatchObject({ home: "object" });
 
@@ -210,7 +209,6 @@ describe("born on its object", () => {
     await advance(w);
     const held = w.stores.get(`workspace:${w.workspaceId}`)!;
     expect(held.rows.home()).toBe("object");
-    expect(held.rows.byPath("tex")).toMatchObject({ kind: "folder", role: "tex" });
   });
 
   test.each(["personal", "shared"] as const)("a new %s workspace's first folders are laid in its object, with their access", async (kind) => {
@@ -382,7 +380,7 @@ describe("born on its object", () => {
     else expect(rows.byPath("meetings")).toMatchObject({ role: "meetings" });
   });
 
-  test("a record from before there was storage does not keep a workspace out of its object, and one with notes in its old bucket stays on it", async () => {
+  test("a record from before there was storage does not keep a workspace out of its object", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "setInterval"] });
     const early = await newWorkspace("recorded-early", "shared");
     await early.t.run((ctx) => ctx.db.insert("workspaceObjectHomes", { workspaceId: early.workspaceId, home: "bucket", since: 1, access: "dual", accessSince: 1 } as never));
@@ -391,13 +389,6 @@ describe("born on its object", () => {
     expect(await recordOf(early.t, early.workspaceId)).toMatchObject({ home: "object", access: "object" });
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
-
-    const old = await newWorkspace("connected-again", "shared");
-    await old.t.run((ctx) => ctx.db.insert("nodes", { workspaceId: old.workspaceId, path: "plan.md", name: "plan.md", kind: "file", storageKey: "notes/n1.md", observedAt: 1 } as never));
-    const before = await scheduled(old.t, "workspaceObjectsMove");
-    await provision(old);
-    expect(await recordOf(old.t, old.workspaceId)).toBeNull();
-    expect(await scheduled(old.t, "workspaceObjectsMove")).toHaveLength(before.length);
   });
 });
 

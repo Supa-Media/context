@@ -7,7 +7,7 @@
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { setAccessRow, type GranteeInput } from "./standIn/setAccessRow.helpers";
-import { nodeAt } from "../functions/lib/nodes/paths";
+import { nodeAt } from "./standIn/paths.helpers";
 import { resolveEntry, type GranteeRequest } from "./standIn/setGrantees.helpers";
 import type { TestConvex } from "./fixtures.helpers";
 

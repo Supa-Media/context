@@ -17,8 +17,8 @@
  * now and never the stored column.
  */
 
-import type { Doc, Id } from "../../../_generated/dataModel";
-import type { DatabaseReader } from "../../../_generated/server";
+import type { Doc, Id } from "../../_generated/dataModel";
+import type { DatabaseReader } from "../../_generated/server";
 
 /** Deeper than any real tree: a chain longer than this is a loop, and its row has no path. */
 export const PATH_DEPTH_MAX = 256;

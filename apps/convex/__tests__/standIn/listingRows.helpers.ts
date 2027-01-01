@@ -20,7 +20,7 @@ import {
   jobAt,
   type RowRole,
 } from "@context/shared/src/folderRoles.cjs";
-import { nodeAt, nodePaths, treeRowOf } from "../../functions/lib/nodes/paths";
+import { nodeAt, nodePaths, treeRowOf } from "./paths.helpers";
 import { effectiveSort, isListingSort, type ListingSort } from "@context/shared/src/listingSort.cjs";
 
 /**

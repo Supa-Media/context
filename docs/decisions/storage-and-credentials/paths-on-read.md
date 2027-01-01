@@ -31,20 +31,10 @@ enough for an agent's move to time out.
   is given up is that a bucket's raw keys or a note's raw link text read
   correctly outside Context; nobody may rely on that.
 
-**Stages,** each merged and shipped on its own, each with a backfill for
-existing workspaces that is confirmed finished in production before the next
-stage relies on it:
-
-1. Editing history filed by note id (below).
-2. Links follow a move in the background (below): the move does no per-note
-   link work.
-3. Every row's parent and name are its path (below): the backfill that makes
-   `parentId` and `name` say exactly what `path` says, checked in production
-   before anything builds a path from them.
-4. Rows stop storing `path`; paths are built on read, and a move or rename is
-   one row patch. The link table points at note ids then, since it has no path
-   to point at. (The paged-move machinery went on 2026-12-31, when moves left
-   the control plane.)
+**Where paths come from (2027-01-01).** The [workspace object](./workspace-object-rows.md)
+owns the names and access rules from the first storage binding. Only tests use the old
+Convex tree helpers in `apps/convex/__tests__/standIn/`. The test setting
+`CONTEXT_TREE_PATHS=built` exercises parent-based paths in those fixtures.
 
 What a "simplification" would cost: storing any path as truth again brings
 back a write per descendant on every folder move, and a cap on how big a
@@ -76,7 +66,7 @@ folder may be before its move is paged or refused.
 - **A document records its note** (`documents/<documentId>/note.json`). An
   editor that typed at the old name before it heard of a move sends its update
   there with its document id; the collaboration route finds that note's
-  current name (`pathOfNoteId`, the control plane's resolve) and commits there,
+  current name (`pathOfNoteId`) and commits there,
   judged by `canSee` like any destination. A name the member cannot see is a
   404, as a hidden moved head always was.
 - **The move carry is now one read per note, and usually nothing else.** The
@@ -184,87 +174,6 @@ lease and attempts, `inboundLinks.test.ts` for a looked-up pass that lists,
 `apps/mcp/test/moveLinks.test.mjs` for a lookup that answers short, and
 `apps/mcp/test/keyedFolderMove.test.mjs` for a gateway move writing a note.
 
-## Every row's parent and name are its path
-
-*Stage 3, built 2026-10-25; its check has no cron any more and was removed 2026-12-31.*
-
-- Stage 4 builds a row's path from its parent and its name, so before then
-  every live row of every keyed workspace must already say, through them,
-  the path it stores. A check walks each keyed workspace's rows in path order
-  a page at a time and sets `parentId` and `name` from the stored path, which
-  is the truth until stage 4: the parent is the live folder row at the path's
-  folder (none at the top level), the name is the last segment (`""` for a
-  folder marker). A walk that set anything right is walked again from the
-  next half-hourly tick, because a move during it can carry a row behind its
-  position; a walk that sets nothing right is the workspace done.
-- A live row whose folder holds no live folder row, and a path more than one
-  live row holds, are counted and never guessed at. The `Tree parents`
-  workflow reports them; stage 4 waits for both to be zero, or for each to be
-  understood and fixed first.
-- **Revised plan for what points at a note.** The first plan keyed pins,
-  recents, routines, shares and the change log by id in this stage. Shares
-  already follow `entryNoteId`. Pins, recents, folder icons and routines are
-  followed per move by a read of the places under the moved name
-  (`placesFollow.ts`, `remapIcons`), which costs what those few rows cost and
-  not what the folder holds, and works the same once paths are built: they
-  stay as they are. The change log writes two rows per file a move carries;
-  in stage 4 a folder move writes one, and a device that hears of it walks,
-  as it already does for a paged move (`movesMark`).
-
-What a "simplification" would cost: building paths from parents before this
-is done shows a note at a path it is not at, or not at all, and a move then
-moves the wrong rows.
-
-## Paths built from parents: the switch
-
-*Stage 4, started 2026-10-25* (`apps/convex/functions/lib/nodes/paths.ts`).
-
-- `treePaths` builds a row's path from its parents and names (`pathOf`) and
-  finds the row at a path by walking down from the top (`rowAt`, `liveAt`),
-  remembering the folders one request has walked. A chain that loops, leaves
-  the workspace, or reaches a missing parent has no path, never a wrong one.
-  Every reader that leaves the stored `path` goes through it.
-- **Why one switch per workspace, not reader by reader.** (Moves were paged in
-  the control plane then; they left it on 2026-12-31.) While stored paths
-  were read, a folder bigger than one transaction moves its root first and
-  its rows a page at a time, and readers and writers fold names through the
-  move in flight. A writer that found
-  rows by built path during such a move would make a second folder row at a
-  name whose old row has not moved yet. So the readers and writers that use
-  built paths run together, behind a per-workspace switch flipped only with
-  no row move in flight; after it a move patches the moved row and nothing
-  else, and nothing reads a stored path again. Workspaces flip one at a time
-  and the stored column goes once every one has.
-
-## Every reader asks the tree, not the stored column
-
-*Stage 4b, built 2026-10-25* (`apps/convex/functions/lib/nodes/paths.ts`).
-
-- No function outside `paths.ts` finds a row by its stored path. (The
-  `by_workspace_path` index is still read for "any row at all" and for a
-  purge of every row, which no path decides, and by the paged move and the
-  parent check, which exist only on stored paths.) An exact name goes through `nodeAt` and `liveNodeAt`; a folder's
-  contents through `below` and `rowsBelow`; a resumable page
-  through `walk`, `rows` and `rowsAfter`; and a row found some other way (by
-  note id, by role, by parent) through `located` or `pathOf`. Each answers
-  from the stored column or from parents, by the workspace's switch.
-- **A row handed out carries its built path in `path`.** So code that reads
-  `row.path` after finding a row is right in either mode, and needs no
-  change when the column goes.
-- **Walk order.** Built mode walks depth first by name, stored mode in byte
-  order of the path; both resume after the last path read, so a cursor from
-  one page is good for the next in the same mode.
-- **The suite runs both ways.** `CONTEXT_TREE_PATHS=built` makes every
-  workspace build its paths (it is a test switch: production sets it
-  nowhere, and `deployEnv.test.ts` says why it is exempt). Tests that seed
-  rows by hand give them parents (`parentRows`); tests of what only stored
-  paths have (paged moves, their cap, the parent check) run on stored paths
-  either way (`storedPathsOnly`, `onStoredPaths`).
-
-What a "simplification" would cost: one reader left on the stored column
-shows a moved note at its old name, or misses it, the moment a workspace
-flips. Running the suite with `CONTEXT_TREE_PATHS=built` fails for each.
-
 ## A folder move is one row change
 
 *Stage 4c, built 2026-10-25, for the control plane's rows; since 2026-12-31 only the workspace object moves rows
@@ -278,35 +187,3 @@ flips. Running the suite with `CONTEXT_TREE_PATHS=built` fails for each.
 What a "simplification" would cost: reading every row of a big folder again
 brings back a move whose time grows with the folder, which is what the owner
 asked to be rid of.
-
-## The flip
-
-*Stage 4d, built 2026-10-25; its walk has no cron any more and was removed
-2026-12-31.*
-
-- A keyed workspace builds its paths from parents once a walk of its rows,
-  in stored-path order a page at a time, finds every live row at the path
-  its parents spell and the tree finding that row, and no other, at it. The
-  walk that ends clean sets `nodeTrees.paths` in its last transaction, unless
-  a row move is in flight then: a paged move carries its rows a page at a
-  time and would stop halfway once paths are built, so the workspace waits
-  for the next tick. A walk that finds anything out of place is walked again
-  from the next tick; nothing here sets it right (the parent check does).
-- A stored-path move keeps every row it carries where its parents put it, so
-  a move during the walk leaves a row behind the walk's position as right as
-  it was, and one clean walk is enough.
-- Gone rows whose built path differs are counted, not waited on: nothing
-  reads a gone row's name as where a live note is.
-- An unkeyed workspace never flips: its notes are read at their paths, so
-  moving a folder must move their bytes, which only stored paths do. A file
-  written by path after keying is left to the move, which refuses to carry
-  it (above).
-- A workspace born keyed (`keyIfBornEmpty`) is born on built paths: it has
-  no rows to walk. One keyed later by the cron is flipped by the next walk.
-- A cron starts the walks every half hour; the `Tree paths` workflow starts
-  them at once, for at most `limit` workspaces, and reports counts only.
-
-What a "simplification" would cost: flipping on the parent check alone
-trusts a check that never asked whether the tree finds the row it checked,
-so one of two live rows at a name vanishes; flipping with a move in flight
-leaves its last pages at the old name.

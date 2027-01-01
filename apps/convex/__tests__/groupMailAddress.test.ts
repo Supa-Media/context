@@ -10,7 +10,7 @@ import { migrate, pinnedWorld } from "./pinnedReaders.helpers";
 import { validateName } from "../functions/lib/names";
 import { groupMailWords } from "../functions/lib/groupMailAddress";
 import { claimChatLooks } from "../functions/lib/textGroupLooks";
-import { nodeAt } from "../functions/lib/nodes/paths";
+import { nodeAt } from "./standIn/paths.helpers";
 
 vi.setConfig({ testTimeout: 60_000 });
 

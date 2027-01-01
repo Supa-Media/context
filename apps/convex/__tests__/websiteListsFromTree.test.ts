@@ -16,7 +16,7 @@ import {
   publish,
   writeNote,
 } from "./website.helpers";
-import { nodeAt as treeNodeAt } from "../functions/lib/nodes/paths";
+import { nodeAt as treeNodeAt } from "./standIn/paths.helpers";
 
 // Each test keys a workspace and runs the tree to its end, which takes longer than the default five seconds.
 vi.setConfig({ testTimeout: 30_000 });

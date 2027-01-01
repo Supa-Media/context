@@ -8,7 +8,7 @@
 
 import type { Id } from "../../_generated/dataModel";
 import type { QueryCtx } from "../../_generated/server";
-import { accessRowsOf, accessVersionOf } from "../../functions/lib/nodes/accessRows";
+import { accessRowsOf, accessVersionOf } from "./accessRows.helpers";
 import type { Rules } from "../../functions/lib/nodes/log";
 import { renderAccess, rowsEtag, type AccessRow, type Audience } from "../../functions/lib/nodes/rowAccess";
 import type { PrivacyMirror } from "../../functions/lib/nodes/table";

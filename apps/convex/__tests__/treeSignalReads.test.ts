@@ -31,7 +31,7 @@ import type { Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { callerId, resolveFileAccess } from "../functions/files";
 import { READS_AS_GUEST } from "../functions/lib/privacy";
-import { nodeAt } from "../functions/lib/nodes/paths";
+import { nodeAt } from "./standIn/paths.helpers";
 import { setAccessRow, type GranteeInput } from "./standIn/setAccessRow.helpers";
 import { audiencesOf } from "../functions/lib/treeAudiences";
 import { newestTreeSignal } from "../functions/treeSignals";

@@ -22,7 +22,7 @@ import {
 import type { Id } from "../_generated/dataModel";
 import { routinePathsTouched } from "../functions/lib/routines/changes";
 import type { FileOperation, OperationResult } from "../functions/lib/filesFns/operationTypes";
-import { nodeAt as treeNodeAt } from "../functions/lib/nodes/paths";
+import { nodeAt as treeNodeAt } from "./standIn/paths.helpers";
 import { setTier } from "./rowAccess.helpers";
 import { saveNote } from "./saveNote.helpers";
 
