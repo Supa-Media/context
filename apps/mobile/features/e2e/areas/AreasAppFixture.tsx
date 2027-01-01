@@ -73,7 +73,7 @@ function filesFor(first: boolean) {
       ],
     };
     const block = renderFormBlock(form);
-    if (block.error !== undefined) throw new Error(block.error);
+    if ("error" in block && block.error !== undefined) throw new Error(block.error);
     files.push([`${folder}/about.md`, [
       "---", `title: ${title} check-in`, "source: check-in", `areas: [areas/${slug}]`,
       "every: week", "on: Monday", 'at: "9:00 AM"', "timezone: UTC", `asks: [${asks.join(", ")}]`, "---", "",

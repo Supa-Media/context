@@ -310,7 +310,7 @@ export function newCheckIn({ dataFolder, area, me, timeZone, taken }: NewCheckIn
       { name: "happening", type: "text", ask: "What’s happening?", max: 600 },
     ],
   });
-  if (block.error !== undefined) throw new Error(block.error);
+  if ("error" in block && block.error !== undefined) throw new Error(block.error);
   const handle = "@" + me.trim().replace(/^@+/, "");
   const note = [
     "---", `title: ${JSON.stringify(title)}`, "source: check-in",
@@ -346,7 +346,7 @@ export function withQuestion(note: string, question: QuestionToAdd): { text: str
   const name = columnName(ask, config);
   const field = { name, ask, type: question.type, ...(question.type === "line" ? { max: MAX_LINE_CAP } : {}) };
   const block = renderFormBlock({ ...config, fields: [field] });
-  if (block.error !== undefined) return { problem: block.error };
+  if ("error" in block && block.error !== undefined) return { problem: block.error };
   const entry = block.text.split("\n").find((line: string) => /^\s+-\s/.test(line));
   if (!entry) return { problem: "The question couldn’t be written." };
 
