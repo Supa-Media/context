@@ -13,7 +13,7 @@ every other workspace, and that "All Context users" is a level of its own.
 
 **Why the morning's version was not enough.** It left two meanings of `team`,
 one of them close to public, and its Members position did not work where it
-mattered: an ordinary MCP grant carries no granted names (`contextsForGrant`
+mattered: an ordinary MCP grant carries no granted names (the session
 hands them to the console's client only), so a `members` grant hid a note from
 every member's AI client. In production the Areas folder, which holds the `ai/`
 notes a benchmark runner reads through MCP, was set to Members and went dark for
@@ -45,7 +45,7 @@ cleared the way an outsider is: the rows rendered for guests, where `team` never
 appears. They hold `#reads-as-guest`, carried in `grantedNames` because every read path
 already carries those from where a caller is resolved to where a path is judged:
 `resolveFileAccess` (console reads, listings, the feed, forms, search),
-`contextsForGrant` (every MCP session, for every client, not only the console's),
+the person's object (`personRows.js`; every MCP session, for every client, not only the console's),
 `openStorageBinding` (the binding then hands the gateway a guest's rules), and
 `gatewayReadClearance` (the gateway's tree routes). Beside it they
 hold the name of every row open to every account. Since 2026-12-31 only the workspace object says which those are

@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { sessionSaid } from "./tokenSession.helpers";
 import { api } from "../_generated/api";
 import { addMember, asUser, captureError, createUser, createWorkspace, errorCode, gatewayPost, setupTest } from "./fixtures.helpers";
 import { hashToken } from "../functions/lib/crypto";
@@ -26,7 +27,7 @@ async function mint(t: ReturnType<typeof setupTest>, userId: Parameters<typeof a
 }
 
 async function resolves(t: ReturnType<typeof setupTest>, accessToken: string): Promise<boolean> {
-  const response = await gatewayPost(t, "/gateway/session", { accessToken });
+  const response = await sessionSaid(t, { accessToken });
   return (JSON.parse(await response.text()) as { session: unknown }).session !== null;
 }
 

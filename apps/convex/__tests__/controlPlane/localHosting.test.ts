@@ -1,4 +1,5 @@
 import { expect, test, vi } from "vitest";
+import { sessionSaid } from "../tokenSession.helpers";
 import { api, internal } from "../../_generated/api";
 import { MANAGED_R2_ACCOUNT_ID_ENV_VAR } from "../../functions/lib/managedStorage";
 import { addMember, asUser, createWorkspace, gatewayPost, seedStorageBinding } from "../fixtures.helpers";
@@ -16,7 +17,7 @@ async function setup(displayName = "Example") {
     (await bodyOf(await gatewayPost(t, "/gateway/workspaces/layout", { expectedWorkspaceId: workspaceId, approval, ...body }))).layout;
   const approve = (extra = {}) => ask({ hosting: "approve", accessToken, ...extra });
   const link = (extra = {}) => ask({ hosting: "local", accessToken: ACCESS_A, serverId, ...extra });
-  const session = async () => (await bodyOf(await gatewayPost(t, "/gateway/session", { accessToken: ACCESS_A }))).session;
+  const session = async () => (await bodyOf(await sessionSaid(t, { accessToken: ACCESS_A }))).session;
   return { t, workspaceId, alice, bob, aliceWs, owner, approve, link, session, accessToken };
 }
 

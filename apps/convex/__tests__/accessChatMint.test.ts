@@ -9,6 +9,7 @@
  * level, somebody new or gone, a phone paused or let in again, or a removed grant; an end the object has nothing for
  * taken as done; the first failure ending the rest; a chat with no home put; a removed account's chat connection left.
  */
+import { sessionSaid } from "./tokenSession.helpers";
 import { afterEach, expect, test, vi } from "vitest";
 import { PINNED_CONTEXT_SLUG } from "@context/shared";
 import { api, internal } from "../_generated/api";
@@ -53,7 +54,7 @@ async function world({ pinned = true } = {}) {
   const turn = async (sender = ALICE, participants = [ALICE, BO, LINE], extra: Record<string, unknown> = {}) => await agentPost(w.t, "/agent-texts/group", { line: LINE, groupId: GROUP, sender, participants, mint: true, ...extra });
   const tokenOf = async (...args: Parameters<typeof turn>) => String((await turn(...args)).body.accessToken);
   const kept = async (token: string) => (await w.sessionOf(token)) as unknown as ChatSession | null;
-  const convexSays = async (accessToken: string) => ((await (await gatewayPost(w.t, "/gateway/session", { accessToken })).json()) as { session: ChatSession | null }).session;
+  const convexSays = async (accessToken: string) => ((await (await sessionSaid(w.t, { accessToken })).json()) as { session: ChatSession | null }).session;
   /** Every queued telling, tried now. */
   const told = async () => {
     for (const job of await w.t.run((ctx) => ctx.db.query("accessTakeAways").collect())) await w.t.action(internal.functions.accessTakeAway.run, { id: job._id, attempt: job.attempt });
@@ -82,11 +83,11 @@ test("a turn's sign-in is its asker's object's, and says what Convex says of the
   expect(session.workspaces[1]!.readers).toBeUndefined();
 });
 
-test("a person whose object decides nothing keeps the token Convex answers", async () => {
-  const { bo, tokenOf, convexSays, ops } = await world();
-  const token = await tokenOf(BO);
-  expect(token).toMatch(/^cat_/);
-  expect(await convexSays(token)).toMatchObject({ actorUserId: bo });
+test("a chat whose person's object decides nothing yet is given no token", async () => {
+  const { turn, ops } = await world();
+  const { status, body } = await turn(BO);
+  expect(status).toBe(503);
+  expect(body).toEqual({ error: "connection_not_kept" });
   expect(ops()).not.toContain(PUT);
 });
 

@@ -1,9 +1,10 @@
 import { describe, expect, test, vi } from "vitest";
+import { sessionSaid } from "./tokenSession.helpers";
 import { api } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { DREAMS_CLIENT_ID, HEARTBEAT_CLIENT_ID } from "../functions/lib/texJobClients";
 import { HOUSEKEEPING_CLIENT_ID } from "../functions/lib/texJobClients";
-import { asUser, createUser, createWorkspace, gatewayPost, setupTest } from "./fixtures.helpers";
+import { asUser, createUser, createWorkspace, setupTest } from "./fixtures.helpers";
 
 /**
  * TEX'S OWN JOBS ON TEX'S OWN SCHEDULE: THE GRANT CONTEXT STILL HANDS OUT.
@@ -57,7 +58,7 @@ async function linked(t: T, slug = "ada", phone = PHONE) {
 }
 
 async function session(t: T, accessToken: string) {
-  const response = await gatewayPost(t, "/gateway/session", { accessToken });
+  const response = await sessionSaid(t, { accessToken });
   return ((await response.json()) as { session: Record<string, unknown> | null }).session;
 }
 

@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
+import { sessionSaid } from "./tokenSession.helpers";
 import { api } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
-import { addMember, asUser, createUser, createWorkspace, gatewayPost } from "./fixtures.helpers";
+import { addMember, asUser, createUser, createWorkspace, } from "./fixtures.helpers";
 import { migrate, pinnedWorld, type PinnedWorld } from "./pinnedReaders.helpers";
 import { syncSignInNumber } from "../functions/lib/numberList";
 
@@ -88,7 +89,7 @@ async function turn(t: T, sender: string, participants: string[], extra: Record<
 }
 
 async function resolves(t: T, accessToken: string): Promise<Session | null> {
-  const response = await gatewayPost(t, "/gateway/session", { accessToken });
+  const response = await sessionSaid(t, { accessToken });
   return ((await response.json()) as { session: Session | null }).session;
 }
 

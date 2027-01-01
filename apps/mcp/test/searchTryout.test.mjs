@@ -8,6 +8,7 @@
 //   letting GitHub's workflow token `try` (no person)        "a try-out takes a developer's own grant" fails
 // (2026-12-06) searchConfigFromDraft not filling main's settings  "draftSearchOf: no search steps is null; …" fails
 
+import "./stubSessions.mjs";
 import test from "node:test";
 import { forgetRerankScores } from "../src/search/rerank.js";
 import assert from "node:assert/strict";

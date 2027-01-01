@@ -4,6 +4,7 @@
  * control-plane routes and store calls timed beneath it, and never a path or a
  * word anyone wrote.
  */
+import "./stubSessions.mjs";
 import assert from "node:assert/strict";
 import { before, test } from "node:test";
 

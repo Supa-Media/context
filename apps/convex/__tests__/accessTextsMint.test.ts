@@ -7,12 +7,13 @@
  * that no object opened; the mail run claimed before its session is open; Convex not asked last; a pause pushed only where
  * `texting` is `object`; a failed push not tried again.
  */
+import { sessionSaid } from "./tokenSession.helpers";
 import { afterEach, expect, test, vi } from "vitest";
 import { internal } from "../_generated/api";
 import { lockOutPhone } from "../functions/signInAlerts";
 import { TEXTS_CLIENT_ID } from "../functions/textLinks";
 import { consoleWorld } from "./consoleWorld.helpers";
-import { addMember, createUser, createWorkspace, gatewayPost } from "./fixtures.helpers";
+import { addMember, createUser, createWorkspace, } from "./fixtures.helpers";
 import { AGENT_SECRET, agentPost, linkPhone } from "./routines.helpers";
 
 const OPEN = "person.texting.openFor";
@@ -29,7 +30,7 @@ async function world() {
   const w = await consoleWorld();
   vi.stubEnv("AGENT_WORKER_SECRET", AGENT_SECRET);
   await linkPhone(w.t, w.alice, PHONE);
-  const convexSays = async (accessToken: string) => ((await (await gatewayPost(w.t, "/gateway/session", { accessToken })).json()) as { session: Record<string, unknown> | null }).session;
+  const convexSays = async (accessToken: string) => ((await (await sessionSaid(w.t, { accessToken })).json()) as { session: Record<string, unknown> | null }).session;
   const app = async () => await agentPost(w.t, "/agent-texts/app-session", { userId: w.alice });
   const phone = async () => await agentPost(w.t, "/agent-texts/session", { phone: PHONE });
   return { ...w, convexSays, app, phone };
@@ -114,13 +115,20 @@ test("ATTACK: a phone the object was never told of opens nothing, so unlinking i
   expect((await agentPost(w.t, "/agent-texts/session", { phone: "+15555550111" })).status).toBe(200);
 });
 
-test("a person whose object decides nothing keeps the token Convex answers", async () => {
+test("a person whose object decides nothing yet is given no token, and one once it does", async () => {
   const w = await world();
   const bo = await createUser(w.t, "bo@example.invalid");
-  await createWorkspace(w.t, bo, "bo-made-up", { kind: "personal" });
+  const home = await createWorkspace(w.t, bo, "bo-made-up", { kind: "personal" });
   await addMember(w.t, w.shared, bo, "editor");
-  const token = String((await agentPost(w.t, "/agent-texts/app-session", { userId: bo })).body.accessToken);
-  expect(token).toMatch(/^cat_/);
+  const app = async () => await agentPost(w.t, "/agent-texts/app-session", { userId: bo });
+  expect(await app()).toEqual({ status: 503, body: { error: "connection_not_kept" } });
+  // The run their workspace started puts them there by itself.
+  const token = await vi.waitFor(async () => {
+    const { status, body } = await app();
+    expect(status).toBe(200);
+    return String(body.accessToken);
+  }, { timeout: 10_000, interval: 50 });
+  expect(token.startsWith(`cat1.${home}.`)).toBe(true);
   expect(await w.convexSays(token)).toMatchObject({ actorUserId: bo });
 });
 

@@ -2,7 +2,7 @@ import { ConvexError, v } from "convex/values";
 import { action, type MutationCtx } from "../_generated/server";
 import { internalMutation, internalMutationWriteBehind } from "./lib/rowWatch/mutations";
 import type { ObjectType } from "convex/values";
-import { keepConnection, objectPair, openConnectionsAhead, signedInPerson } from "./lib/accessHandOff/objectMint";
+import { keepConnection, objectPair, openConnectionsAhead, signedInPerson, answerable, notReadyYet } from "./lib/accessHandOff/objectMint";
 import { heldConnection, requireSwitched } from "./accessConnections";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
@@ -155,6 +155,7 @@ export const mintConsoleGrant = action({
     }
     // A person whose connections live in their object gets a token naming it (`lib/accessHandOff/objectMint.ts`).
     const { userId, sessionId, personal } = person;
+    if (!answerable(personal)) throw notReadyYet();
     const accessToken = personal === null ? `cat_${randomOpaqueToken(32)}` : objectPair(personal).accessToken;
     const expiresAt = Date.now() + CONSOLE_GRANT_TTL_MS;
 

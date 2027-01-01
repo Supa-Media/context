@@ -16,6 +16,7 @@
  * For Tex's system: minting before reading the two flags failed "with either flag off nothing is minted".
  */
 
+import { sessionOfHash } from "./tokenSession.helpers";
 import { describe, expect, test } from "vitest";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
@@ -50,7 +51,7 @@ async function mint(t: TestConvex, body: Record<string, unknown>, secret?: strin
 }
 
 async function sessionFor(t: TestConvex, accessToken: string) {
-  return (await t.query(internal.functions.controlPlane.resolveGatewaySession, { hashedAccessToken: await hashToken(accessToken) })).session;
+  return (await sessionOfHash(t, await hashToken(accessToken)));
 }
 
 describe("a bot's run grant", () => {

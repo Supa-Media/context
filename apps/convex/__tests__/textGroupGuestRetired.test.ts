@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { asUser, createUser, createWorkspace, gatewayPost } from "./fixtures.helpers";
+import { sessionSaid } from "./tokenSession.helpers";
+import { asUser, createUser, createWorkspace, } from "./fixtures.helpers";
 import { migrate, pinnedWorld, type PinnedWorld } from "./pinnedReaders.helpers";
 import { api } from "../_generated/api";
 
@@ -43,7 +44,7 @@ async function texter(t: PinnedWorld["t"], name: string, phone: string) {
 }
 
 async function resolves(t: PinnedWorld["t"], accessToken: string) {
-  const response = await gatewayPost(t, "/gateway/session", { accessToken });
+  const response = await sessionSaid(t, { accessToken });
   return ((await response.json()) as { session: unknown }).session;
 }
 

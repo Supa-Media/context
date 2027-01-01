@@ -11,7 +11,7 @@ import type { ActionCtx } from "../../../_generated/server";
 import { hashToken } from "../crypto";
 import { randomOpaqueToken } from "../gatewayAuth";
 import type { EndedGrant, MintedToken } from "../texJobs";
-import { objectPair, openConnectionsWithin, putConnection, switchedPerson } from "./objectMint";
+import { answerable, objectPair, openConnectionsWithin, putConnection, switchedPerson } from "./objectMint";
 
 type Minted<T> = { status: "granted"; accessToken: string; granted: T } | { status: "refused" } | { status: "not_kept" };
 
@@ -29,6 +29,7 @@ const PUT_TRIES = 2;
  */
 export async function mintJobGrant<T extends { grantId: Id<"oauthGrants">; fresh: boolean }>(ctx: ActionCtx, userId: Id<"users">, make: (token: MintedToken) => Promise<T | null>): Promise<Minted<T>> {
   const personal = await switchedPerson(ctx, userId);
+  if (!answerable(personal)) return { status: "not_kept" };
   const accessToken = personal === null ? `cat_${randomOpaqueToken(32)}` : objectPair(personal).accessToken;
   const granted = await make({ hashedAccessToken: await hashToken(accessToken), hashedRefreshToken: await hashToken(`unissued_${randomOpaqueToken(32)}`) });
   if (granted === null) return { status: "refused" };

@@ -160,7 +160,6 @@ describe("the gateway's HTTP routes", () => {
    * `/gateway/usage` was served and called unpinned for a while, the failure
    * this list exists to prevent; it is listed now, as is every later route. */
   const CONTRACT_ROUTES: Record<string, string> = {
-    "/gateway/session": "gatewaySession",
     "/gateway/agent/identity": "gatewayAgentIdentity",
     "/gateway/transcription/consent": "gatewayTranscriptionConsent",
     "/gateway/sessions/by-grant": "gatewaySessionsByGrant",

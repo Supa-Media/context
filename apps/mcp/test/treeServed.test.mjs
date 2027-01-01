@@ -430,7 +430,7 @@ test("a tree answer may be larger than the 256 KB every other control-plane answ
   const page = await controlPlane.readTreeManifest("tok", "ws_1", {});
   assert.equal(page.entries.length, 5000);
   // Every other route keeps the small cap.
-  await assert.rejects(controlPlane.resolveSession("tok"), /response too large/);
+  await assert.rejects(controlPlane.resolveGrantSessions("ws_1", ["g"]), /response too large/);
 });
 
 // `compareKeys` orders keys as S3 lists them, by UTF-8 bytes, without encoding them (src/tree/served.js).

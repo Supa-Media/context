@@ -1,7 +1,8 @@
 import { describe, expect, test } from "vitest";
+import { sessionSaid } from "./tokenSession.helpers";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
-import { addMember, asUser, createUser, createWorkspace, gatewayPost, setupTest } from "./fixtures.helpers";
+import { addMember, asUser, createUser, createWorkspace, setupTest } from "./fixtures.helpers";
 import { hashToken } from "../functions/lib/crypto";
 import { parseInvitee } from "../functions/lib/invitees";
 
@@ -18,7 +19,7 @@ import { parseInvitee } from "../functions/lib/invitees";
  *  - drop the owner check in `inviteEveryone`: "only an owner" fails;
  *  - drop the `kind !== "shared"` check in `invitedChat`: "never a personal workspace" fails;
  *  - drop `invitationsStillCount` from `groupStillShares`: "revoking one stops the chat's grant" fails;
- *  - drop the `taggerRole` clamp in `mintGroupGrant` and `contextsForGrant`: "acts through the binder" fails;
+ *  - drop the `taggerRole` clamp in `mintGroupGrant` and `chatPlaces`: "acts through the binder" fails;
  *  - pass `ownText: true` in `invitedTurn`: "only their own text counts as texting" fails;
  *  - skip `acceptPhoneInvitations` in `linkPhone`: "linking the number joins" fails;
  *  - drop `pendingInvitationOf` in `invitedChat`: "an invitation by name from Members counts" fails;
@@ -67,7 +68,7 @@ type Session = {
 };
 
 async function resolves(t: T, accessToken: string): Promise<Session | null> {
-  const response = await gatewayPost(t, "/gateway/session", { accessToken });
+  const response = await sessionSaid(t, { accessToken });
   return ((await response.json()) as { session: Session | null }).session;
 }
 

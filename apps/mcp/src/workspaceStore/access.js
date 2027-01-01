@@ -40,7 +40,7 @@ export const CONNECTION_STATES = Object.freeze(["active", "revoked"]);
  */
 export const ACCESS_OPS = Object.freeze({
   // Person object.
-  /** `{tokenHash}` → `{session}`: the control plane's `/gateway/session` payload, or `null`. One answer for every miss. */
+  /** `{tokenHash}` → `{session}`: what that token is and reaches, or `null`. One answer for every miss. */
   SESSION: "person.session",
   /** `{tokenHash, at}`: when a connection was last used. Never awaited by a request. */
   TOUCH: "person.connections.touch",

@@ -5,10 +5,10 @@
  * deployment (owner, 2026-10-14: "we should not be downloading items into
  * Convex and back").
  *
- * The switch is `STORAGE_MOVER_ORIGIN`, the gateway's origin. Unset, every
- * page runs in the action as before (`migrationRun.ts`), which is what a
- * self-hosted deployment without the variable gets, and the brake if the
- * mover misbehaves.
+ * `STORAGE_MOVER_ORIGIN` is the gateway's origin. Unset, a page runs in the
+ * action (`migrationRun.ts`). Every real deployment sets it, a self-hosted one
+ * too (`apps/mcp/SETUP.md`): without it nobody can be put on their object, and
+ * only an object answers a sign-in (`accessHandOff/objectMint.ts`).
  *
  * The request carries the gateway secret and a ticket, and nothing else: the
  * mover spends the ticket at `/gateway/mover/open` and gets the buckets back
