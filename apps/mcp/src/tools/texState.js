@@ -100,7 +100,7 @@ const LISTS = [
 const MAX_LIST = 100;
 /** The largest value one put writes: far over any of these records, so only a runaway is refused. */
 const MAX_VALUE = 1024 * 1024;
-/** The largest picture, kept-file or conversation record: a kept file is at most 10 MB as base64, a picture record 16M characters, a conversation 8M. */
+/** The largest picture, kept-file or conversation record: a kept file is at most 11 MB as base64, a picture record 16M characters, a conversation 8M. */
 const MAX_BIG_VALUE = 24 * 1024 * 1024;
 const MAX_CURSOR = 4096;
 const ARGUMENTS = new Set(["op", "key", "value", "prefix", "limit", "cursor"]);
