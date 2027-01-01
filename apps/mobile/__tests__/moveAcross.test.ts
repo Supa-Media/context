@@ -156,6 +156,16 @@ describe("the open note", () => {
     await settle();
     expect([browser.selectedPath, browser.notice]).toEqual(["note.md", "The computer is asleep"]);
   });
+  test("going to another note before live words are saved stops the move", async () => {
+    await open();
+    act(() => browser.setCollaborationOwned!("note.md", true));
+    act(() => browser.moveToContext("note.md", "w-mac", ""));
+    act(() => browser.deselect());
+    await act(async () => { await new Promise((go) => setTimeout(go, 250)); });
+    await settle();
+    expect([moves(), rows().includes("note.md")]).toEqual([[], true]);
+    expect(browser.notice).toContain("nothing was moved");
+  });
   test("a note typed in live stays open until its room has the words", async () => {
     await open();
     act(() => browser.setCollaborationOwned!("note.md", true));
@@ -189,6 +199,9 @@ describe("what is said when it is not known, or not allowed", () => {
     answer = { status: 503, body: { error: "storage_unavailable" } };
     expect(await go()).toContain("nothing was moved");
     answer = { status: 401, body: { error: "invalid_token" } };
+    // Asked twice, the second time on a new grant, whose answer may be the one that was lost.
+    expect(await go()).toContain("may have moved");
+    answer = { status: 400, body: { error: "invalid_request" } };
     expect(await go()).toContain("nothing was moved");
     answer = { status: 200, body: { ok: false, text: "not moved: permission denied: this folder is not yours" } };
     expect(await go()).toBe("This folder is not yours");

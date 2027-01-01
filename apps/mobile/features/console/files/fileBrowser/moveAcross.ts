@@ -30,20 +30,21 @@ function spoken(text: string): string {
  */
 export async function moveAcross(reach: ReachDeps, endpoint: string, cloud: string, from: AcrossEnd, to: AcrossEnd): Promise<string | null> {
   const own = (await reach.workspaces().catch(() => [])).find((one) => one.kind === "personal")?.workspaceId ?? cloud;
-  let asked = false;
+  let grants = 0;
   const token = async (refresh: false | { rejected: string }) => {
     const grant = await reach.mint(own, refresh);
-    asked = true;
+    grants += 1;
     return grant;
   };
   const reply = await moveNoteAcross.call((path, body) => postWithGrant({
     url: `${gatewayOriginFrom(endpoint)}${path}`, body: JSON.stringify(body), token, timeoutMs: WAIT_MS, retainDenial: true,
   }), { from, to });
-  if (!asked) throw new ConvexError({ code: "STORAGE_FAILED", message: "Couldn't reach Context. Nothing was moved; try again in a moment." });
+  if (grants === 0) throw new ConvexError({ code: "STORAGE_FAILED", message: "Couldn't reach Context. Nothing was moved; try again in a moment." });
   const said = reply?.body as { ok?: unknown; text?: unknown } | null | undefined;
   if (reply?.status === 403) throw new ConvexError({ code: "FORBIDDEN", message: "You can't move this there." });
   // Refused before the move began: the gateway's own answer, not a lost one.
-  const refused = reply !== null && (reply.status < 500 || (reply.status === 503 && typeof (reply.body as { error?: unknown } | null)?.error === "string"));
+  // A 401 after a second grant is the first answer kept: what the second asking did was never heard.
+  const refused = !(reply?.status === 401 && grants > 1) && reply !== null && (reply.status < 500 || (reply.status === 503 && typeof (reply.body as { error?: unknown } | null)?.error === "string"));
   if (refused && reply.status !== 200) throw new ConvexError({ code: "STORAGE_FAILED", message: NOTHING });
   if (reply?.status !== 200 || typeof said?.text !== "string") throw new ConvexError({ code: "STORAGE_FAILED", message: UNSURE });
   if (said.ok !== true) throw new ConvexError({ code: "STORAGE_FAILED", message: spoken(said.text) });
