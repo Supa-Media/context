@@ -5,7 +5,7 @@ Plan for an engineer who can ask nobody. Work through `steps.json` in order. Eve
 **What this is.** Organization becomes an app Context can ship without. Context keeps who a position reaches: mail,
 asks, approvals, grants, and who may act for whom (`apps/mcp/src/seats/`, `apps/mcp/src/approvals/`). Organization
 only says which positions there are and who holds them (`apps/mcp/src/organization/`). Part 1 is on main. Part 2, the
-workspace object asking an app for the chart, is written in `server2.patch` and has had no outside review. Part 3 here
+workspace object asking an app for the chart, is written in `server2-a.patch` and `server2-b.patch` and has had no outside review. Part 3 here
 is three small moves. Nobody using Context should see any change. The rule and its reasons:
 `docs/decisions/app-and-console/organization-apart.md`.
 
@@ -21,7 +21,7 @@ is three small moves. Nobody using Context should see any change. The rule and i
 
 | File | What it is |
 |---|---|
-| `server2.patch` | Part 2, made from main at `050158ab6`. It applied cleanly there, and the local check and 2,423 related tests passed |
+| `server2-a.patch` and `server2-b.patch` | Part 2, made from main at `050158ab6`. It applied cleanly there, and the local check and 2,423 related tests passed |
 | `app-removal-test.patch` | Two lines of `scripts/sdkAppRemoval.test.mjs` that part 2 makes out of date |
 | `tests/` | Locked tests at their final paths. Never edit them, here or where they are copied |
 | `steps.json` | The steps |

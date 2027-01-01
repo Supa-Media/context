@@ -60,12 +60,12 @@ const matcher = (glob) => new RegExp(`^${glob.replace(/[.+^${}()|[\]\\]/g, "\\$&
 /** Every file changed since the start that isn't this folder's to change. */
 function strays(folder, plan) {
   const mine = [...plan.owns, ...testsOf(folder).map(([, to]) => to), `overnight/${folder}/PROGRESS.json`, `overnight/${folder}/PROGRESS.md`, `overnight/${folder}/parked/**`, ...(plan.after ?? []).flatMap((other) => [...planOf(other).owns, ...testsOf(other).map(([, to]) => to), `overnight/${other}/PROGRESS.*`, `overnight/${other}/parked/**`])].map(matcher);
-  git("add", "-A", "-N");
-  const changed = git("diff", "--name-only", "--no-renames", "-z", START).split("\0").filter(Boolean);
+  const made = git("ls-files", "--others", "--exclude-standard", "-z").split("\0").filter(Boolean);
+  const changed = [...git("diff", "--name-only", "--no-renames", "-z", START).split("\0").filter(Boolean), ...made];
   const pathLine = plan.pathLinesOnly ? new RegExp(plan.pathLinesOnly) : null;
   return changed.filter((file) => {
     if (mine.some((pattern) => pattern.test(file))) return false;
-    if (pathLine === null || file.startsWith("overnight/") || !existsSync(file)) return true;
+    if (pathLine === null || file.startsWith("overnight/") || made.includes(file) || !existsSync(file)) return true;
     const added = git("diff", "-U0", START, "--", file).split("\n").filter((line) => /^\+(?!\+\+)/.test(line) && line.trim() !== "+");
     return !added.every((line) => pathLine.test(line));
   });
