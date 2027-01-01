@@ -42,7 +42,9 @@ export async function answerConflict(
   clock: { newId(): string; now(): number },
   active: () => boolean = store.maySend,
 ): Promise<boolean> {
-  if (!store.maySend() || change.theirs === undefined || change.refused !== undefined) return false;
+  if (!store.maySend()) return false;
+  if (change.refused !== undefined) return which === "theirs" && store.settle(change, null, active);
+  if (change.theirs === undefined) return false;
   const { theirs, tried: _oldAttempt, ...edit } = change;
   const next = which === "theirs" ? null : { ...edit, was: theirs, id: clock.newId(), at: clock.now() };
   return store.settle(change, next, active);

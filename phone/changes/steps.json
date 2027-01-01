@@ -6,10 +6,20 @@
     "apps/mobile/features/offline/keys.ts",
     "apps/mobile/features/offline/signOut.ts",
     "apps/mobile/features/offline/useFolderLists.ts",
-    "apps/mobile/__tests__/offlineChanges*"
+    "apps/mobile/__tests__/offlineChanges*",
+    "apps/mobile/features/console/files/FolderRow.tsx",
+    "apps/mobile/features/console/files/FolderView.tsx",
+    "apps/mobile/features/console/files/NestedRows.tsx",
+    "apps/mobile/features/console/files/pendingMarks.ts",
+    "apps/mobile/features/console/files/SyncSheet.tsx",
+    "apps/mobile/features/console/files/status.ts",
+    "apps/mobile/features/console/files/fileBrowser/usePendingOps.ts",
+    "apps/mobile/features/console/files/fileBrowser/useFileBrowserValue.ts",
+    "apps/mobile/features/console/files/folderPage/BoardCard.tsx",
+    "apps/mobile/features/console/files/folderPage/rowExtras.tsx",
+    "apps/mobile/features/offline/copy.ts"
   ],
   "later": [
-    "Wiring the question, the waiting sign and the header's count into the lists' own rows: after the app migration's Screens part has merged, because it moves those files.",
     "Editing a folder's status list, a description or a new note without signal.",
     "The same for apps built on the SDK."
   ],
@@ -149,6 +159,62 @@
         "node phone/types.mjs"
       ],
       "breaks": "A button that answers a question the person wasn't shown."
+    },
+    {
+      "id": "second",
+      "title": "What the second look found",
+      "needs": [
+        "question"
+      ],
+      "read": [
+        "apps/mobile/features/offline/changes/waitingLists.ts",
+        "apps/mobile/features/offline/changes/useWaitingLists.ts",
+        "apps/mobile/features/offline/changes/propertyChanges.ts",
+        "apps/mobile/features/offline/changes/sendChanges.ts",
+        "apps/mobile/features/offline/changes/changeIO.ts",
+        "apps/mobile/features/offline/changes/WaitingSign.tsx",
+        "apps/mobile/features/offline/epoch.ts",
+        "apps/mobile/__tests__/offlineChangesFaults.test.ts"
+      ],
+      "do": "The nine are mended and the dialog is good. The same reviewers looked again and reproduced these. A failing test first for each, in the new file apps/mobile/__tests__/offlineChangesSecond.test.ts. Smallest change that holds. (1) AN UNSEEN VALUE IS NOT WRITTEN OVER ONLINE EITHER. In `save`, online, over an entry that has `theirs`: compare `theirs` with the value the person saw, which is `seen`, or what the list holds where the caller gives no `seen`. Equal: save directly as now. Different: put the pick in the queue with the seen value as `was`, so it is asked, and never touch the question before. Test with a caller that passes no `seen`, as the folder page does. (2) AN UNDO DURING A HANGING SAVE COUNTS. While a direct save of a field is under way, remember the newest pick of that field, also one that goes back to the first value and so leaves no entry. When the older save then fails as the line goes, the newest pick is what is kept, with the failed value as its `tried`. When the older save succeeds after a newer pick was queued, that entry gets the saved value as its `tried`, so nobody is asked about their own value. (3) MOVED WHILE WRITING IS NOT A REFUSAL. MOVED and FILE_NOT_FOUND on a write are handled like a version conflict: read again, find it again, and after three times `gone` or `busy`, which are tried later. (4) AN UNANSWERED QUESTION COSTS NOTHING. Tell the lists only when a pass changed something: saved, newly asked or newly refused. Listen only to listings of a workspace that has something to send, and let a listing start one try without setting the delay back to one minute. Test: one asked entry and twenty listings make no extra folder read. (5) A PAGE WHOSE SESSION ENDED STAYS OUT. useWaitingLists takes the session's number once, when it mounts, as useOfflineNotes does, and still reads the account at each draw. After a sign-out begins, the same mounted page keeps and sends nothing, however often it draws again, and hands back its source untouched. (6) A READER CAN STILL SEE WHAT IS LEFT. `waiting` is there wherever this device keeps changes, also where the person may only read; only setProperty and setProperties depend on that. `waiting.answer(change, \"theirs\")` also lets go of a refused entry. (7) THE SIGN KEEPS THE ROW'S HEIGHT. WaitingSign is one text line high in all three states; \"Choose\" gets its 44 points through hitSlop, not through its own height. Refused reads \"Not saved\" with the same kind of link, \"Dismiss\", labelled \"Dismiss: <title>\". Known and accepted, don't mend: a value with a comment beside it or folded over lines is refused offline though the folder page saves it online.",
+      "prove": [
+        "test -f apps/mobile/__tests__/offlineChangesSecond.test.ts",
+        "pnpm --dir apps/mobile exec jest __tests__/offlineChanges __tests__/phone/propertyChanges.test.ts __tests__/phone/changeStore.test.ts __tests__/phone/sendChanges.test.ts __tests__/phone/waitingLists.test.ts __tests__/phone/waitingWired.test.ts __tests__/phone/conflicts.test.ts",
+        "pnpm --dir apps/mobile exec jest __tests__/signOut __tests__/folderList __tests__/useFolderListsEdit __tests__/filedByAccount",
+        "node phone/types.mjs"
+      ],
+      "breaks": "Telling the person \"saved\" for a pick that is in neither the queue nor the note."
+    },
+    {
+      "id": "show",
+      "title": "The lists say what waits, and ask",
+      "needs": [
+        "second"
+      ],
+      "read": [
+        "phone/changes/pictures/all-phone-light.png",
+        "phone/changes/pictures/5-desktop-light.png",
+        "apps/mobile/features/console/files/pendingMarks.ts",
+        "apps/mobile/features/console/files/fileBrowser/usePendingOps.ts",
+        "apps/mobile/features/console/files/fileBrowser/useFileBrowserValue.ts",
+        "apps/mobile/features/console/files/SyncSheet.tsx",
+        "apps/mobile/features/console/files/FolderRow.tsx",
+        "apps/mobile/features/console/files/FolderView.tsx",
+        "apps/mobile/features/console/files/NestedRows.tsx",
+        "apps/mobile/features/console/files/folderPage/BoardCard.tsx",
+        "apps/mobile/features/console/files/folderPage/rowExtras.tsx",
+        "apps/mobile/features/offline/copy.ts",
+        "apps/mobile/features/offline/changes/waitingLists.ts",
+        "apps/mobile/features/offline/changes/WaitingSign.tsx"
+      ],
+      "do": "The screens' files have stopped moving, so these are now yours. The app already has the header's words (\"2 notes need you\", \"3 notes waiting to sync\"), a mark for each row and a sheet that lists them, all for whole notes. Waiting fields join those; build no second pill, mark or sheet. (1) One hook in offline/changes/, `useWaitingChanges(workspaceId)`, answers this workspace's waiting changes and is told when they change, by the same telling the lists get. Every caller for a workspace shares one read of the store. Where the device keeps no changes, a browser included, it answers the same empty list for ever and reads nothing. (2) The header and the sheet: waiting fields are counted with the whole notes, by note and not by field, and a note in both queues is one. `theirs` and `refused` count as needing the person, the rest as waiting. The sheet lists such a note under its title, and pressing one that asks opens the question, not the note. Where the sheet or the pill says why, its words must be true of a field too: nobody's words were written over, and nothing tells the person to open the note. (3) The rows: FolderRow and BoardCard draw WaitingSign on a line of its own under the title, as the pictures do, for the note the row stands for. A project's row stands for its folder's front note. The sign takes the place of the small sync dot for that row; a row with nothing waiting is drawn exactly as today, with no new element, and no list reads the store once for each row. Two fields of one note: the one that asks comes first, then the refused, then the waiting. (4) The question: pressing \"Choose\" opens ConflictDialog once, hosted above the list, so a row that scrolls away or redraws doesn't close it. `say` and `mark` give a status and an owner the same words, colours and faces as the list around them. Answered, the next question of the same note opens only when the person presses again. \"Dismiss\" lets go of a refused change. Tests in the new file apps/mobile/__tests__/offlineChangesShown.test.tsx, and a .test.ts beside it if Jest needs one: the row, the card, the count with a note in both queues, the sheet, the question from a row and from the sheet, a project's row, and a browser with no new element and no read. FolderRow.tsx and FolderView.tsx are long: put new parts in offline/changes/.",
+      "prove": [
+        "ls apps/mobile/__tests__/offlineChangesShown.test.*",
+        "pnpm --dir apps/mobile exec jest __tests__/offlineChanges __tests__/phone/waitingLists.test.ts __tests__/phone/waitingWired.test.ts __tests__/phone/conflicts.test.ts",
+        "pnpm --dir apps/mobile exec jest --testPathPattern '__tests__/.*([Ff]older(Row|View|Page|Board)|[Ss]yncSheet|[Pp]endingMarks|[Ss]yncMark|offlineCopy|[Ss]tatus)'",
+        "node phone/types.mjs"
+      ],
+      "breaks": "A count that says two for one note, or a list that reads the store for every row."
     }
   ]
 }

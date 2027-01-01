@@ -40,17 +40,20 @@ export async function sendChanges(
   io: ChangeIO,
   onSaved?: (change: PropertyChange) => void,
   retryRefused = true,
+  onDecision?: () => void,
+  inFlight?: (change: PropertyChange) => boolean,
 ): Promise<SendResult> {
   const result: SendResult = { saved: 0, left: [], stopped: false };
   if (!store.maySend()) return { ...result, stopped: true };
   async function refuse(change: PropertyChange, reason: string) {
     const refused = { ...change, refused: reason };
-    if (change.refused !== reason) await store.settle(change, refused);
+    if (change.refused !== reason && await store.settle(change, refused)) onDecision?.();
     result.left.push({ change: refused, why: "refused" });
   }
   const byNote = new Map<string, PropertyChange[]>();
   for (const change of await store.list()) {
     if (!store.maySend()) return { ...result, stopped: true };
+    if (inFlight?.(change)) continue;
     if (change.theirs !== undefined) {
       result.left.push({ change, why: "asked" });
     } else if (change.refused !== undefined && !retryRefused) {
@@ -101,7 +104,7 @@ export async function sendChanges(
           case "ask": {
             const { refused: _refused, ...edit } = change;
             const asked = { ...edit, theirs: now };
-            await store.settle(change, asked);
+            if (await store.settle(change, asked)) onDecision?.();
             result.left.push({ change: asked, why: "asked" });
             break;
           }

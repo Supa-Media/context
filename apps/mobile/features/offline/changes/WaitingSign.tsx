@@ -13,28 +13,34 @@ interface Props {
   title: string;
   say: Say;
   onChoose(): void;
+  onDismiss?(): void;
 }
 
-export function WaitingSign({ change, title, say, onChoose }: Props) {
+export function WaitingSign({ change, title, say, onChoose, onDismiss }: Props) {
   const colors = useColors();
   const phone = densityFor(useWindowDimensions().width) === "compact";
   const fontSize = phone ? layout.phoneRowMeta : pointerType.meta;
   const type = { fontSize, lineHeight: leading(fontSize, 1.4) };
   const kind = markOf([change], change.noteId, change.key)?.kind;
-  if (kind !== "choose") {
-    return (
-      <StatusWords style={styles.status} tone={kind === "waiting" ? "waiting" : "blocked"} textStyle={type}>
-        {kind === "waiting" ? "Waiting to sync" : "Not saved"}
-      </StatusWords>
-    );
+  if (kind === "waiting") {
+    return <StatusWords numberOfLines={1} style={styles.status} tone="waiting" textStyle={type}>Waiting to sync</StatusWords>;
   }
-  const question = questionOf(change, title, say);
+  const refused = kind === "refused";
+  const label = refused ? "Dismiss" : "Choose";
+  const pad = Math.ceil((layout.minTouchTarget - type.lineHeight) / 2);
   return (
-    <View style={styles.row}>
-      <StatusWords tone="blocked" textStyle={type} style={styles.pick}>{question.row}</StatusWords>
+    <View style={[styles.status, styles.row]}>
+      <StatusWords tone="blocked" numberOfLines={1} textStyle={type} style={styles.pick}>
+        {refused ? "Not saved" : questionOf(change, title, say).row}
+      </StatusWords>
       <Text aria-hidden style={type}>·</Text>
-      <PressRow accessibilityLabel={`Choose: ${title}`} onPress={onChoose} style={styles.choose}>
-        <Text style={[type, { color: colors.accent }]}>Choose</Text>
+      <PressRow accessibilityLabel={`${label}: ${title}`} hitSlop={{ top: pad, bottom: pad }}
+        onPress={(event) => {
+          event.stopPropagation();
+          if (refused) onDismiss?.();
+          else onChoose();
+        }} style={styles.choose}>
+        <Text style={[type, { color: colors.accent }]}>{label}</Text>
       </PressRow>
     </View>
   );
@@ -44,5 +50,5 @@ const styles = StyleSheet.create({
   status: { marginTop: space.x1 },
   row: { flexDirection: "row", alignItems: "center", gap: space.x1 },
   pick: { alignSelf: "center", flexShrink: 1 },
-  choose: { minHeight: layout.minTouchTarget, minWidth: layout.minTouchTarget, justifyContent: "center" },
+  choose: { minWidth: layout.minTouchTarget, justifyContent: "center" },
 });

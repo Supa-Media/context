@@ -29,9 +29,11 @@ interface Inputs {
 }
 
 type Recent = { change: PropertyChange; until: number };
+type DirectPick = { key: string; value: FieldValue; path: string; noteId?: string; later?: PropertyChange; refused?: boolean };
 type Flight = { again: boolean; retryRefused: boolean; promise: Promise<SendResult> };
 interface Workspace {
   recent: Recent[];
+  direct: Set<DirectPick>;
   firstPick?: number;
   clockOffset?: number;
   expiry?: ReturnType<typeof setTimeout>;
@@ -56,7 +58,7 @@ function shared(workspaceId: string, store: ChangeStore): Workspace {
   }
   let space = spaces.get(id);
   if (!space) {
-    space = { recent: [], listeners: new Map() };
+    space = { recent: [], direct: new Set(), listeners: new Map() };
     spaces.set(id, space);
   }
   return space;
@@ -103,17 +105,19 @@ export function sendWaiting(workspaceId: string, store: ChangeStore, io: ChangeI
     let saved = 0;
     for (;;) {
       if (!store.maySend()) return { saved, stopped: true, left: [] };
+      let decided = false;
       const result = await sendChanges(store, io, (change) => {
         if (session !== currentEpoch() || !store.maySend()) return;
         const now = Date.now();
         space.recent = space.recent.filter((entry) => entry.until > now && !sameField(entry.change, change));
         space.recent.push({ change, until: now + 15_000 });
         expire(space, store);
-      }, retryRefused);
+      }, retryRefused, () => { decided = true; }, (entry) =>
+        [...space.direct].some(pick => pick.key === entry.key && pick.noteId === entry.noteId));
       saved += result.saved;
       if (session !== currentEpoch() || !store.maySend()) return { ...result, saved, stopped: true };
       if (result.saved) wrote?.();
-      if (result.saved || result.left.length) await notify(space);
+      if (result.saved || decided) await notify(space);
       if (session !== currentEpoch() || result.stopped || !space.flight?.again) return { ...result, saved };
       retryRefused = space.flight.retryRefused;
       space.flight.retryRefused = false;
@@ -127,6 +131,10 @@ export function sendWaiting(workspaceId: string, store: ChangeStore, io: ChangeI
 
 const unavailable = "That note could not be opened.";
 const failed = "That change could not be saved.";
+
+function trimmed(value: FieldValue): FieldValue {
+  return value === null ? null : typeof value === "string" ? value.trim() : value.map(item => item.trim());
+}
 
 export function waitingLists(source: Source, { workspaceId, store, online, mine, send, newId }: Inputs): WaitingSource {
   const space = shared(workspaceId, store);
@@ -173,6 +181,9 @@ export function waitingLists(source: Source, { workspaceId, store, online, mine,
     const refused = edits.find(([key]) => !isWritableProperty(key));
     if (refused) return whyNotWritable(refused[0]);
     if (options?.create) return direct();
+    // Keep the requests that were on the wire at the moment of the press,
+    // even if one finishes while this pick is looking up the note.
+    const earlier = [...space.direct].reverse();
     const picks = edits.map(([key, value]) => ({ key, value, id: newId(), at: pickedAt() }));
     space.firstPick ??= picks[0]?.at;
     try {
@@ -189,7 +200,7 @@ export function waitingLists(source: Source, { workspaceId, store, online, mine,
       const editing = (change: PropertyChange) => edits.some(([key]) => key === change.key);
       // Resolve a move by ID. An unrelated pending field must not block the usual online writer.
       let note: ListNote | undefined;
-      if (!options?.noteId && pending.some(editing)) {
+      if (!options?.noteId) {
         note = await lookup().catch(() => undefined);
         if (!active()) return unavailable;
         if (!note?.noteId && pending.some((entry) => waits(entry) && editing(entry) && entry.path === path)) return unavailable;
@@ -198,10 +209,27 @@ export function waitingLists(source: Source, { workspaceId, store, online, mine,
       const matches = (change: PropertyChange) => editing(change) &&
         (knownId ? change.noteId === knownId : change.path === path);
       const previous = pending.filter(matches);
+      if (knownId && !seen && !note && previous.some(entry => entry.theirs !== undefined)) {
+        note = await lookup();
+        if (!active() || note?.noteId !== knownId) return unavailable;
+      }
+      const shown = seen ?? note?.properties;
+      if (!shown && previous.some(entry => entry.theirs !== undefined)) return unavailable;
+      const unseen = shown && previous.some(entry =>
+        entry.theirs !== undefined && !sameValue(entry.theirs, shown[entry.key] ?? null));
       let attempted = false;
-      if (online() && !previous.some(waits)) {
+      if (online() && !unseen && !previous.some(waits)) {
         attempted = true;
-        const answer = await direct().catch(() => failed);
+        const writing: DirectPick[] = picks.map(({ key, value }) => ({ key, value: trimmed(value), path, noteId: knownId }));
+        for (const pick of writing) space.direct.add(pick);
+        let answer;
+        try {
+          answer = await direct();
+        } catch {
+          answer = failed;
+        } finally {
+          for (const pick of writing) space.direct.delete(pick);
+        }
         if (!active()) return unavailable;
         if (answer === null) {
           space.recent = space.recent.filter(({ change }) => !matches(change));
@@ -209,9 +237,20 @@ export function waitingLists(source: Source, { workspaceId, store, online, mine,
           // A successful write to a reused path cannot answer the old note's question.
           if (knownId) for (const entry of previous) await store.settle(entry, null);
           if (previous.length && active()) await notify(space, source);
+          if (writing.some(pick => pick.later) && online() && active()) send();
           return null;
         }
-        if (online()) return answer;
+        if (online()) {
+          // A definitive failure rules out a lost success, including for an undo.
+          for (const pick of writing) pick.refused = true;
+          const later = writing.flatMap(pick => pick.later ? [{ ...pick.later, value: pick.value }] : []);
+          if (later.length) {
+            await store.notWritten(later);
+            if (active()) await notify(space, source);
+            if (active() && online()) send();
+          }
+          return answer;
+        }
       }
       if (!active()) return unavailable;
       for (const { key, value } of picks) {
@@ -222,16 +261,22 @@ export function waitingLists(source: Source, { workspaceId, store, online, mine,
       note ??= await lookup();
       const noteId = note?.noteId;
       if (!note || !noteId || (options?.noteId && noteId !== options.noteId) || !active()) return unavailable;
-      const before = seen ?? (await draw([note]))[0]!.properties;
+      const before = seen ?? (unseen ? note.properties : (await draw([note]))[0]!.properties);
       if (!active()) return unavailable;
       const changes = picks.map(({ id, at, key, value: raw }) => {
         // The ordinary folder writer trims its inputs before saving.
-        const value = raw === null ? null : typeof raw === "string" ? raw.trim() : raw.map(item => item.trim());
-        return {
+        const value = trimmed(raw);
+        const prior = earlier.find(pick => !pick.refused && pick.key === key &&
+          pick.noteId === noteId);
+        // Persist the latest pick even when it undoes the field. The pending
+        // direct save can still land, with or without an answer reaching us.
+        const change = {
           id, at: at + offset, noteId, path, key, value, was: before[key] ?? null,
           ...(seen ? { cell: true } : {}),
-          ...(attempted ? { tried: value } : {}),
+          ...(attempted ? { tried: value } : prior ? { tried: prior.value } : {}),
         };
+        if (prior && !attempted) prior.later = change;
+        return change;
       });
       await store.addMany(changes);
       if (!active()) return unavailable;

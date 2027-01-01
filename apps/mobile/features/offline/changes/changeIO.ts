@@ -19,7 +19,7 @@ function refusal(error: unknown) {
   if (kind === "failed" || kind === "later" || file.code === "STORAGE_UNSAFE" ||
     /^(?:HTTP[_ -]?)?(?:429|5[0-9]{2})$/.test(file.code) ||
     status === 429 || (status !== undefined && status >= 500 && status < 600)) throw error;
-  return file.code === "CONFLICT" ? "conflict" : "refused";
+  return ["CONFLICT", "MOVED", "FILE_NOT_FOUND"].includes(file.code) ? "conflict" : "refused";
 }
 
 export function changeIO({ readNote, writeNote, whereIs, maySend }: Notes): ChangeIO {

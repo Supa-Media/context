@@ -113,7 +113,7 @@ test("an owner and a long note title are spoken by name", () => {
   draw(<WaitingSign change={owner} title={long} say={say} onChoose={onChoose} />);
   expect(document.body.textContent).toContain("You picked Ada");
   expect(labels()).toEqual(["Choose: " + long]);
-  expect(parseFloat(getComputedStyle(button("Choose: " + long)).minHeight)).toBeGreaterThanOrEqual(44);
+  expect(parseFloat(getComputedStyle(button("Choose: " + long)).minWidth)).toBeGreaterThanOrEqual(44);
   act(() => button("Choose: " + long).click());
   expect(onChoose).toHaveBeenCalledTimes(1);
   draw(<ConflictDialog change={owner} title={long} say={say} onAnswer={async () => true} onClose={() => {}} />);
@@ -139,10 +139,10 @@ test.each([
   { refused: undefined, expected: "Waiting to sync" },
   { refused: "read only", expected: "Not saved" },
 ])(
-  "$expected shows the state without an answer button", ({ refused, expected }) => {
+  "$expected offers dismissal only for a refusal", ({ refused, expected }) => {
     draw(<WaitingSign change={{ ...change, theirs: undefined, refused }} title={title} say={say} onChoose={() => {}} />);
     expect(document.body.textContent).toContain(expected);
-    expect(buttons()).toHaveLength(0);
+    expect(labels()).toEqual(refused ? ["Dismiss: " + title] : []);
   },
 );
 

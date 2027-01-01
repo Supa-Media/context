@@ -93,7 +93,10 @@ test.each(["asked", "refused"])("4. an online edit over a %s entry uses the ordi
     ? { ...note, text: note.text.replace("open", "parked") } : { ...note, readOnly: true } });
   online = true;
   let answer: string | null = "Try again.";
-  const list = lists({ setProperty: async () => answer });
+  const list = lists({
+    load: async () => ({ notes: [{ path, noteId: "a", properties: { status: "parked" } }], complete: true }),
+    setProperty: async () => answer,
+  });
   const first = await list.setProperty!(path, "status", "review");
   const kept = (await store.list()).length;
   answer = null;
@@ -218,7 +221,7 @@ test("3. switching accounts during a read stops the send and the store write", a
   expect([hook.writes, await store.list()]).toEqual([[], [change]]);
 });
 
-test("6. a missing note retries at 1, 5, 15 and 30 minutes and a mirror listing resets the delay", async () => {
+test("6. a missing note retries at 1, 5, 15 and 30 minutes and a mirror listing preserves the delay", async () => {
   jest.useFakeTimers();
   await store.add(change);
   online = true;
@@ -237,6 +240,8 @@ test("6. a missing note retries at 1, 5, 15 and 30 minutes and a mirror listing 
   await jest.advanceTimersByTimeAsync(0);
   expect(calls).toBe(7);
   await jest.advanceTimersByTimeAsync(60_000);
+  expect(calls).toBe(7);
+  await jest.advanceTimersByTimeAsync(29 * 60_000);
   expect(calls).toBe(8);
 });
 
@@ -273,7 +278,7 @@ test.each([true, false])("8. another workspace can find a moved private note wit
 test("a direct save to a reused path does not answer the former note's question", async () => {
   await store.add({ ...change, theirs: "review" });
   online = true;
-  const list = lists({ load: async () => null });
+  const list = lists({ load: async () => ({ notes: [{ path, noteId: "replacement", properties: {} }], complete: true }) });
   expect(await list.setProperty!(path, "status", "parked")).toBeNull();
   expect(await store.list()).toEqual([{ ...change, theirs: "review" }]);
 });

@@ -47,9 +47,9 @@ export function useWaitingLists(
   readNote: ReadNote,
   writeNote: WriteNote,
 ) {
-  const epoch = currentEpoch();
+  const epoch = useRef(currentEpoch()).current;
   const account = currentAccount();
-  const kv = deviceFirst() ? storeForSession(epoch, account) : undefined;
+  const kv = epoch === currentEpoch() && deviceFirst() ? storeForSession(epoch, account) : undefined;
   const online = reachability !== "offline";
   const request = useRef<() => void>(() => {});
   useEffect(() => {
@@ -58,6 +58,7 @@ export function useWaitingLists(
     let retry: ReturnType<typeof setTimeout> | undefined;
     let delay = 0;
     let generation = 0;
+    const retrying = new Set<string>();
     const mine = () => active && epoch === currentEpoch() && account === currentAccount() && maySend(kv);
     const send = async (workspace: string, retryRefused: boolean) => {
       const id = workspace as Id<"workspaces">;
@@ -73,7 +74,10 @@ export function useWaitingLists(
         },
       });
       const result = await sendWaiting(workspace, changeStore(kv, workspace), io, undefined, retryRefused);
-      return result.stopped || result.left.some(({ why }) => why === "busy" || why === "gone");
+      const pending = result.stopped || result.left.some(({ why }) => why === "busy" || why === "gone");
+      if (pending) retrying.add(workspace);
+      else retrying.delete(workspace);
+      return pending;
     };
     async function all(retryRefused: boolean, pass: number) {
       if (!mine()) return;
@@ -102,7 +106,11 @@ export function useWaitingLists(
       void all(retryRefused, ++generation);
     };
     request.current = () => restart(false);
-    const stop = onMirrorListed(() => restart(false));
+    // A fresh index may locate a moved note. Leave the timed retry schedule alone.
+    const stop = onMirrorListed((id) => {
+      if (!mine() || !retrying.delete(id)) return;
+      void send(id, false).catch(() => retrying.add(id));
+    });
     restart(true);
     return () => {
       active = false;
@@ -113,7 +121,7 @@ export function useWaitingLists(
   }, [kv, account, online, epoch, workspaceId, scope, readNote, writeNote]);
 
   return useMemo(() => {
-    if (!kv || !lists?.setProperty || !workspaceId) return lists;
+    if (!kv || !lists || !workspaceId) return lists;
     return waitingLists(lists, {
       workspaceId,
       store: changeStore(kv, workspaceId),
