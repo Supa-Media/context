@@ -7,7 +7,7 @@ import { appsOff } from "../src/workspaceStore/appsOff.js";
 import { durableSqlite } from "./durableSqlite.mjs";
 import { objectOf } from "./texBotsWorld.mjs";
 
-const RETRY = 5 * 60_000;
+const RETRY = 5 * 60_000, KEEP = 30 * 24 * 60 * 60_000;
 const type = "grove.picked";
 const sender = start => ({ id: "grove", emits: [{ id: type, about: "note", data: {} }], start });
 const listener = (id, heard) => ({ id, listens: [{ id: type }], start: () => ({ heard }) });
@@ -21,7 +21,9 @@ function fixture(t, ...listeners) {
   apps.start({ sql, rows: { byNoteId: () => ({ path: "a.md" }) } }, { together: transact, arm() {} });
   assert.equal(emit(grove, "n1", "first"), true);
   return {
+    sql,
     switches: appsOff(sql),
+    wake: () => apps.kinds({}).signals.wake(),
     alarm: () => apps.run((_kind, _failed, work) => work()),
   };
 }
@@ -128,4 +130,25 @@ test("a single changed save in a real object delivers its own signal once, from 
   await settle();
   await object.runAlarm();
   assert.deepEqual(got, [note]);
+});
+
+test("what was sent before an app was switched off is not delivered once it is on again", async t => {
+  const heard = [];
+  const { switches, alarm } = fixture(t, listener("basket", event => heard.push(event.id)));
+  t.mock.timers.tick(60_000);
+  switches.told(["basket"], ["grove"]);
+  t.mock.timers.tick(60_000);
+  switches.told([], ["grove", "basket"]);
+  await alarm();
+  assert.deepEqual(heard, []);
+});
+
+test("a signal is forgotten after 30 days, from an alarm it asked for", async t => {
+  const { sql, alarm, wake } = fixture(t, listener("basket", () => {}));
+  await alarm();
+  assert.equal(wake(), 1000 + KEEP);
+  t.mock.timers.tick(KEEP);
+  await alarm();
+  assert.deepEqual(sql.exec("SELECT id FROM ws_app_signals").toArray(), []);
+  assert.equal(wake(), null);
 });
