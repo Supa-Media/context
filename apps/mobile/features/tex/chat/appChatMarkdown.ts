@@ -17,7 +17,7 @@
  *    pictures) falls back to words, so nothing a message says disappears.
  */
 
-import { sitePlayerLink } from "@context/shared/src/siteDesign/spotify";
+import { sitePlayerLink } from "@context/shared/src/siteDesign/players";
 import { parseNote, type Block, type Inline } from "../../share/markdown";
 import { canonicalHrefFor, noteAddressFromLink } from "../../console/noteLink";
 import { httpsHref, textPieces } from "./appChatText";
