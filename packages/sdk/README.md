@@ -346,6 +346,8 @@ See [cost reporting and limits](../../docs/decisions/observability/call-counts.m
 
 ### Read a complete folder within a budget
 
+With a complete, authorized folder copy, `answerLocally(rows, input)` from `@context/sdk/localQuery.js` returns one page or aggregate using the server's filters and ordering. Reuse its cursor only with the same local rows and query. If it returns `null`, ask the server.
+
 Use `readNoteRows` with an authenticated page reader. Give each operation its own budget and reuse it across related reads in that operation.
 
 ```ts
