@@ -10,10 +10,11 @@ import { workspaceFacts } from "../../../mcp/src/workspaceStore/facts.js";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "../../_generated/api";
 import { bodyOf, registerClient, seedConnectedClient, token } from "../controlPlane/fixtures.helpers";
-import { createUser, createWorkspace, gatewayPost, setupTest } from "../fixtures.helpers";
+import { asUser, createUser, createWorkspace, gatewayPost, setupTest } from "../fixtures.helpers";
 import { withSession } from "../session.helpers";
 import { putOnObject } from "../treeCopyStop.helpers";
 import { world } from "../workspaceObjectWorld.helpers";
+import { saveNote } from "../saveNote.helpers";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -193,7 +194,7 @@ describe("a workspace with no storage yet", { timeout: 60_000 }, () => {
     const workspaceId = await createWorkspace(t, owner, "brand-new");
     const me = withSession(t, owner);
     for (const path of ["inbox/a.md", "notes/a.md"]) {
-      await expect(me.action(api.functions.files.writeNote, { workspaceId, path, text: "# A\n" } as never)).rejects.toMatchObject({ data: { code: "STORAGE_NOT_CONNECTED" } });
+      await expect(saveNote(asUser(t, owner), { workspaceId, path, text: "# A\n" } as never)).rejects.toMatchObject({ data: { code: "STORAGE_NOT_CONNECTED" } });
     }
     const shown = await me.action(api.functions.builtInFolders.jobs, { workspaceId });
     expect(shown.jobs.length).toBeGreaterThan(0);

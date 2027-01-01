@@ -24,6 +24,7 @@ import { routinePathsTouched } from "../functions/lib/routines/changes";
 import type { FileOperation, OperationResult } from "../functions/lib/filesFns/operationTypes";
 import { nodeAt as treeNodeAt } from "../functions/lib/nodes/paths";
 import { setTier } from "./rowAccess.helpers";
+import { saveNote } from "./saveNote.helpers";
 
 /**
  * ROUTINES: KEEPING THE CONTROL PLANE'S ROWS A DESCRIPTION OF THE BUCKET.
@@ -245,7 +246,7 @@ describe("who a routine runs as", () => {
       path: "routines",
       visibility: "team",
     });
-    await asUser(f.t, f.editor).action(api.functions.files.writeNote, {
+    await saveNote(asUser(f.t, f.editor), {
       workspaceId: f.workspaceId,
       path: DAILY,
       text: DAILY_TEXT,

@@ -23,7 +23,6 @@ import {
   removeCustomEmoji,
   renameCustomEmoji,
   storeCustomEmoji,
-  removeNoteEncryption as removeNoteEncryptionOp,
   syncManifest as syncManifestOp,
   writeFile,
   writeImage,
@@ -235,9 +234,6 @@ export async function executeOperation(
           path: operation.path,
           text: operation.text,
           expectedEtag: operation.expectedEtag,
-          ...(operation.expectedNoteId !== undefined ? { expectedNoteId: operation.expectedNoteId } : {}),
-          ...(operation.onlyCurrent ? { onlyCurrent: true } : {}),
-          ...(operation.pressedAt === undefined ? {} : { linked: { pressedAt: operation.pressedAt, sentPath: operation.sentPath ?? operation.path } }),
           clearance,
           now,
           actorName: actor?.name ?? null,
@@ -331,23 +327,6 @@ export async function executeOperation(
             to: operation.to,
           }),
         };
-      }
-      case "removeEncryption": {
-        const written = await removeNoteEncryptionOp(store, {
-          path: operation.path,
-          text: operation.text,
-          expectedEtag: operation.expectedEtag,
-          clearance,
-          actorName: actor?.name ?? null,
-        });
-        /*
-          No form seeding on this path, and that is not an omission. Removing a
-          note's encryption replaces ciphertext with the plaintext its owner
-          just decrypted on their device; the response file for any form inside
-          it was seeded when the form was written, and re-running the seed here
-          would create one for a form that has been collecting for months.
-        */
-        return { kind: "written", ...written, forms: { created: [], occupied: [] } };
       }
       case "createFolder": {
         const created = await createFolder(store, { path: operation.path, clearance, now });

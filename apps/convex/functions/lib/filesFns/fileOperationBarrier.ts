@@ -246,7 +246,6 @@ export async function runFileOperationHandler(
     const routing = await consoleWorkspaceRouting(ctx, args.workspaceId, {
       caller: `file:${args.operation.kind}`,
       links: args.operation.kind === "repairLinks",
-      cell: args.operation.kind === "write" && args.operation.onlyCurrent === true,
     });
     store = storeForBinding(routing.credential(credential), undefined, {
       ...routing.options, fetchImpl: meter.wrap(timeoutFetch),

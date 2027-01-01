@@ -7,9 +7,10 @@ import { CONTEXT_LC_IMAGE_LEAF } from './fixtures/staging-context-lc.mjs';
 import { stagingNotes } from './fixtures/staging-notes.mjs';
 import { stagingSignInCode } from './staging-sign-in-code.mjs';
 import { ruleAChecks } from './staging-rule-a.mjs';
-import { gatewayNoteReader, gatewaySharer } from "./gateway-read-note.mjs";
+import { gatewayNoteReader, gatewayNoteWriter, gatewaySharer } from "./gateway-read-note.mjs";
 
 const readGatewayNote = gatewayNoteReader("https://mcp-staging.context.lc");
+const writeGatewayNote = gatewayNoteWriter("https://mcp-staging.context.lc");
 const share = gatewaySharer("https://mcp-staging.context.lc");
 
 const deployment = process.env.STAGING_CONVEX_DEPLOYMENT;
@@ -91,7 +92,7 @@ for (const { slug, workspaceId, owner } of workspaces) {
     catch (error) { if (error?.data?.code !== "FILE_NOT_FOUND") throw error; }
     const exactProductionMirror = slug === 'context-lc';
     if (!existing || reset || (exactProductionMirror && existing.text !== text) || (path === 'index.md' && !existing.text.includes('staging-personas-v1'))) {
-      written = await client.action(ref('functions/files:writeNote'), { workspaceId, path, text, ...(existing ? { expectedEtag: existing.etag } : {}) });
+      written = await writeGatewayNote(client, { workspaceId, path, text, ...(existing ? { expectedEtag: existing.etag } : {}) });
       // Names only, never the text: a note written under a renamed built-in folder lands at its new name.
       if (written?.path !== path) console.log(`${slug}/${path}: written as ${written?.path ?? 'nothing'}`);
     }
@@ -162,15 +163,13 @@ for (const [persona, roles] of Object.entries(expected)) {
   }
   console.log(`${persona}: exact workspace roles and isolation verified.`);
 }
-await assert.rejects(clients.gamma.action(ref('functions/files:writeNote'), { workspaceId: ws.lumio, path: '0-inbox/should-not-exist.md', text: 'Must be refused.' }), error => error?.data?.code === "INSUFFICIENT_ROLE" && error.data.actualRole === 'member' && error.data.requiredRole === 'editor');
-// Pinned reach is computed without a membership row. Reads work as a member,
-// while the write path deliberately hides the workspace instead of revealing
-// that an unlisted account has no writable role there.
-await assert.rejects(clients.gamma.action(ref('functions/files:writeNote'), { workspaceId: ws['context-lc'], path: 'should-not-exist.md', text: 'Must be refused.' }), error => error?.data?.code === "WORKSPACE_NOT_FOUND");
+await assert.rejects(writeGatewayNote(clients.gamma, { workspaceId: ws.lumio, path: '0-inbox/should-not-exist.md', text: 'Must be refused.' }), error => error?.data?.code === "INSUFFICIENT_ROLE");
+// Pinned reach is computed without a membership row: reads work as a member, and a save is refused.
+await assert.rejects(writeGatewayNote(clients.gamma, { workspaceId: ws['context-lc'], path: 'should-not-exist.md', text: 'Must be refused.' }), error => error?.data?.code === "INSUFFICIENT_ROLE");
 // Prove that a shared-only editor can save using ordinary permissions.
 const editorPath = '1-projects/pulse-launch/roadmap.md';
 const editorNote = await readGatewayNote(clients.beta, { workspaceId: ws.lumio, path: editorPath });
-await clients.beta.action(ref('functions/files:writeNote'), { workspaceId: ws.lumio, path: editorPath, text: editorNote.text, expectedEtag: editorNote.etag });
+await writeGatewayNote(clients.beta, { workspaceId: ws.lumio, path: editorPath, text: editorNote.text, expectedEtag: editorNote.etag });
 const invites = await clients.epsilon.query(ref('functions/invitations:listMyInvitations'), {});
 assert.equal(invites.length, 1);
 assert.equal(invites[0].slug, 'lumio');

@@ -33,6 +33,7 @@ import { fixture, generationOf, isSealed, resetAfterEach, row } from "./managedE
 import { keyedFixture, keyOf } from "./keyedFixture.encrypt.helpers";
 import { bytesAtPath, type NoteBucket } from "./files/keyedNotes.helpers";
 import { readNoteAs } from "./readNoteAs.helpers";
+import { saveNote } from "./saveNote.helpers";
 
 const bucketOf = (f: { t: TestConvex; ours: Id<"workspaces">; backend: NoteBucket["backend"] }): NoteBucket => ({
   t: f.t,
@@ -134,7 +135,7 @@ describe("the workspace key rotates", () => {
     await makeKey(t, ours);
     await setRollout(t, "running");
     await setRow(t, ours, { state: "encrypting", phase: "seal" });
-    await asUser(t, staff).action(api.functions.files.writeNote, {
+    await saveNote(asUser(t, staff), {
       workspaceId: ours,
       path: "1-projects/before.md",
       text: "# Before\n",
@@ -142,7 +143,7 @@ describe("the workspace key rotates", () => {
     expect(generationOf(await bytesAtPath(bucket, "1-projects/before.md"))).toBe("k1");
 
     await t.action(internal.functions.encryptionKeys.startWorkspaceKeyRotation, { workspaceId: ours });
-    await asUser(t, staff).action(api.functions.files.writeNote, {
+    await saveNote(asUser(t, staff), {
       workspaceId: ours,
       path: "1-projects/after.md",
       text: "# After\n",

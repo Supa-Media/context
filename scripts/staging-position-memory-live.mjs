@@ -14,12 +14,9 @@
  *      lands; the same refusal for the editor's protocol (a Yjs update and a whole-text replacement);
  *   b. typing on `held`'s lesson lands, and the lesson is signed `written_by: "<Beta> for <position>"` after commit;
  *   c. the app's whole-note save (`/files/write`): `held`'s lesson saves and is signed, `other`'s is 403
- *      POSITION_READ_ONLY; `other`'s sheet is 403 POSITION_READ_ONLY, `held`'s sheet is handed to the control plane
- *      (409 not_object, as for every sheet) and saved there unsigned;
+ *      POSITION_READ_ONLY; `other`'s sheet is 403 POSITION_READ_ONLY, `held`'s sheet saves, unsigned;
  *   d. `write rows` on `other`'s existing sheet is refused; on `held`'s it appends, and the sheet stays unsigned.
  *  Gamma, who holds `other` but is a read-only member, is refused by the member's role before any position rule.
- *  A probe also tries the control plane's own `files.writeNote` on `other`'s records as Beta, the door the app falls
- *  back to, and fails the run if it writes.
  *
  * With SCREENSHOTS, each editor check saves a desktop screenshot. Logs carry check names, paths of the throwaway
  * notes, status codes and refusal codes: never a code, token, account id or note text. Everything it makes is
@@ -286,24 +283,9 @@ try {
   const otherSheetSave = await saveOver(beta, other.sheet, (text) => `${text.trimEnd()}\nwhole-${marker}\n`);
   check("c. the app's save of other's sheet by Beta is 403 POSITION_READ_ONLY", otherSheetSave.status === 403 && otherSheetSave.body?.code === POSITION_READ_ONLY, `HTTP ${otherSheetSave.status} ${otherSheetSave.body?.code ?? otherSheetSave.body?.error ?? ""}`);
   const heldSheetSave = await saveOver(beta, held.sheet, (text) => `${text.trimEnd()}\nwhole-${marker}\n`);
-  check("c. the app's save of held's sheet by Beta is handed to the control plane (409 not_object)", heldSheetSave.status === 409 && heldSheetSave.body?.error === "not_object", `HTTP ${heldSheetSave.status} ${heldSheetSave.body?.error ?? ""}`);
-  const current = await readNote(beta, held.sheet);
-  const fallback = await beta.convex
-    .action(ref("functions/files:writeNote"), { workspaceId: beta.workspaceId, path: held.sheet, text: `${current.text.trimEnd()}\nwhole-${marker}\n`, expectedEtag: current.etag })
-    .then(() => null, (error) => error?.data?.code ?? "error");
+  check("c. the app's whole-note save of held's sheet by Beta is written", heldSheetSave.status === 200 && heldSheetSave.body?.kind === "written", `HTTP ${heldSheetSave.status} ${heldSheetSave.body?.error ?? ""}`);
   const heldSheetAfter = await readNote(alpha, held.sheet);
-  check("c. the control plane saves held's sheet for Beta, unsigned", fallback === null && Boolean(heldSheetAfter?.text.includes(`whole-${marker}`)) && !/^---|written_by/m.test(heldSheetAfter.text), fallback ?? "");
-
-  // The control plane's own save is the app's fallback door: it must not write another position's records either.
-  for (const path of [other.lesson, other.sheet]) {
-    const before = await readNote(beta, path);
-    const text = `${before.text.trimEnd()}\nconvex-${marker}\n`;
-    const answer = await beta.convex
-      .action(ref("functions/files:writeNote"), { workspaceId: beta.workspaceId, path, text, expectedEtag: before.etag })
-      .then(() => "written", (error) => error?.data?.code ?? "error");
-    const after = await readNote(alpha, path);
-    check(`c. the control plane's writeNote refuses Beta on ${path.endsWith(".csv") ? "other's sheet" : "other's lesson"}`, answer !== "written" && !after.text.includes(`convex-${marker}`), answer);
-  }
+  check("c. held's sheet holds that save, unsigned", Boolean(heldSheetAfter?.text.includes(`whole-${marker}`)) && !/^---|written_by/m.test(heldSheetAfter.text));
 
   // -- d. write rows on an existing sheet.
   const rowsOther = await tool(beta, "write", { action: "rows", args: { path: other.sheet, append: [{ id: `rows-${marker}` }] } });

@@ -7,16 +7,33 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { QueryCtx } from "../../_generated/server";
 import { clearanceOf } from "../../functions/lib/clearance";
 import { normalizePath } from "../../functions/lib/fileOps";
-import { isCanonicalPath } from "../../functions/lib/filesFns/memberWrite";
 import { accessRowsOf } from "../../functions/lib/nodes/accessRows";
 import { blockedBy } from "../../functions/lib/blocks";
-import { governingRowOf } from "../../functions/lib/nodes/governingRow";
 import { accessNamesFor, editNameFor, renderAccess, viewNameFor, type AccessRow } from "../../functions/lib/nodes/rowAccess";
 import { canSee, type PrivacyOverrides, type PrivacyRule } from "../../functions/lib/privacy";
 import { ownedConfirmedEmailsOf } from "../../functions/lib/signInEmails";
 import { getMembership } from "../../functions/lib/workspaceAuth";
 import { isReservedReviewer } from "../../functions/lib/reviewerAccount";
 import { located, nodeAt } from "../../functions/lib/nodes/paths";
+
+/** No empty, `.` or `..` segments and no backslash, so the folder a path names by text is the one it is under. */
+function isCanonicalPath(path: string): boolean {
+  return path !== "" && !path.includes("\\") && path.split("/").every((segment) => segment !== "" && segment !== "." && segment !== "..");
+}
+
+/** The row whose setting decides `path`: an exact note row, else the nearest folder's that sets anything; or null. */
+function governingRowOf(rows: readonly AccessRow[], path: string): AccessRow | null {
+  let folder: AccessRow | null = null;
+  for (const row of rows) {
+    if (row.base === undefined && row.grantees.length === 0) continue;
+    if (row.kind === "file") {
+      if (row.path === path) return row;
+    } else if ((row.path === path || path.startsWith(`${row.path}/`)) && (folder === null || row.path.length > folder.path.length)) {
+      folder = row;
+    }
+  }
+  return folder;
+}
 
 /**
  * The most grant rows one lookup reads, across both indexes.

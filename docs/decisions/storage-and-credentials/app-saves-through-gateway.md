@@ -158,8 +158,21 @@ taking a lock off included, goes to `POST /files/write`, and what the gateway an
 - **parked for the person, words kept**: a conflict, and every refusal with a code.
 
 A refusal that turns on the person's access is asked once more with a fresh grant first. A save's workspace is looked up by its id
-(`listMyWorkspaces` with `workspaceId`), because the whole list stops at a hundred. App builds from before this one still call the
-control plane's save, which stays until the gateway's half has been live.
+(`listMyWorkspaces` with `workspaceId`), because the whole list stops at a hundred. The control plane's save went
+the same day (below).
 
 `gatewayNoteWrite.test.ts` fails if a save that may not have landed is parked or a refusal is retried, `appSavePathsThroughGateway.test.ts` if
 anything in the app asks the control plane to save, and `accountConnection.test.ts` if words typed by one person are sent with another's grant.
+
+## The control plane has no save (2027-01-01)
+
+`files.writeNote`, `files.removeNoteEncryption`, the member's edit path behind them (`memberWrite.ts`, `governingRow.ts`) and the
+write operation's cell, link and lock-removal fields are deleted. The write operation itself stays for what Convex still writes
+on its own: a published page, a plugin's file, and the save of somebody outside the workspace with an edit grant
+(`shares.writeGrantedNote`).
+
+An app build from before the gateway's half asks the gateway first. Where it would have gone on to Convex it is told the function is
+not there: its outbox keeps the words and sends them again, to the gateway first, and parks them after its usual tries. Nothing typed is lost; "Remove encryption" there says it failed.
+
+Preview and staging seeds save as the app does (`scripts/gateway-read-note.mjs` `gatewayNoteWriter`). Its test fails if a refusal is sent
+again, or if a try that landed unanswered is reported as a conflict. `check-convex-scope.mjs` fails if either function comes back.

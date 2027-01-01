@@ -40,6 +40,7 @@ import {
 import { renderPrivacyManifestForFolders } from "./seededRules.helpers";
 import { readNoteAs } from "./readNoteAs.helpers";
 import { setTier } from "./rowAccess.helpers";
+import { saveNote } from "./saveNote.helpers";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -178,7 +179,7 @@ describe("the console's writes move the right hints", { timeout: 60_000 }, () =>
   test("a shared note's creation moves the owner's hint and the member's", async () => {
     const f = await fixture();
     expect(await hint(f, f.member)).toBeNull();
-    await asUser(f.t, f.owner).action(api.functions.files.writeNote, {
+    await saveNote(asUser(f.t, f.owner), {
       workspaceId: f.workspaceId,
       path: "1-projects/launch.md",
       text: "# Launch\n",
@@ -189,7 +190,7 @@ describe("the console's writes move the right hints", { timeout: 60_000 }, () =>
 
   test("a private note moves the owner's hint and not a member's", async () => {
     const f = await fixture();
-    await asUser(f.t, f.owner).action(api.functions.files.writeNote, {
+    await saveNote(asUser(f.t, f.owner), {
       workspaceId: f.workspaceId,
       path: "2-areas/health.md",
       text: "# Health\n",
@@ -207,7 +208,7 @@ describe("the console's writes move the right hints", { timeout: 60_000 }, () =>
       workspaceId: f.workspaceId,
       path: "1-projects/plan.md",
     });
-    await asUser(f.t, f.owner).action(api.functions.files.writeNote, {
+    await saveNote(asUser(f.t, f.owner), {
       workspaceId: f.workspaceId,
       path: "1-projects/plan.md",
       text: "# Plan\n\nMore.\n",
@@ -230,7 +231,7 @@ describe("the console's writes move the right hints", { timeout: 60_000 }, () =>
   test("a refused operation announces nothing", async () => {
     const f = await fixture();
     await expect(
-      asUser(f.t, f.member).action(api.functions.files.writeNote, {
+      saveNote(asUser(f.t, f.member), {
         workspaceId: f.workspaceId,
         path: "1-projects/sneaky.md",
         text: "# no\n",

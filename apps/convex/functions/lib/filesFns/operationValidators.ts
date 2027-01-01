@@ -205,13 +205,9 @@ export const operationValidator = v.union(
   }),
   v.object({
     kind: v.literal("write"),
-    onlyCurrent: v.optional(v.literal(true)),
-    expectedNoteId: v.optional(v.string()),
     path: v.string(),
     text: v.string(),
     expectedEtag: v.optional(v.string()),
-    pressedAt: v.optional(v.number()),
-    sentPath: v.optional(v.string()),
   }),
   v.object({
     kind: v.literal("importVault"),
@@ -223,12 +219,6 @@ export const operationValidator = v.union(
     })),
   }),
   v.object({ kind: v.literal("clearVault"), countOnly: v.boolean() }),
-  v.object({
-    kind: v.literal("removeEncryption"),
-    path: v.string(),
-    text: v.string(),
-    expectedEtag: v.optional(v.string()),
-  }),
   v.object({ kind: v.literal("createFolder"), path: v.string() }),
   v.object({ kind: v.literal("removeNewFolder"), path: v.string() }),
   /**

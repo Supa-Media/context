@@ -43,6 +43,7 @@ import {
 import { renderPrivacyManifest } from "./seededRules.helpers";
 import { readNoteAs } from "./readNoteAs.helpers";
 import { setTier } from "./rowAccess.helpers";
+import { saveNote } from "./saveNote.helpers";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -131,7 +132,7 @@ async function fixture(options: MemoryS3Options & { conditionalWrite?: boolean }
     path: "1-projects",
     visibility: "team",
   });
-  await asUser(t, owner).action(api.functions.files.writeNote, {
+  await saveNote(asUser(t, owner), {
     workspaceId,
     path: FORM_NOTE,
     text: FORM_BLOCK,

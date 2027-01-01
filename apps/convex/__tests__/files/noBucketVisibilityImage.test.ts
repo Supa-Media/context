@@ -15,6 +15,7 @@ import {
 } from "./fixtures.helpers";
 import { readNoteAs } from "../readNoteAs.helpers";
 import { listFolderAs } from "../listing.helpers";
+import { saveNote } from "../saveNote.helpers";
 
 /* -------------------------------------------------------------------------- */
 /*                              no bucket connected                           */
@@ -54,7 +55,7 @@ describe("reading a pasted image", () => {
       workspaceId: f.workspaceId,
       path,
     });
-    await asUser(f.t, f.owner).action(api.functions.files.writeNote, {
+    await saveNote(asUser(f.t, f.owner), {
       workspaceId: f.workspaceId,
       path,
       text,

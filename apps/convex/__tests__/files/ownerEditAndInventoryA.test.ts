@@ -7,6 +7,7 @@ import { bodyAtPath } from "./keyedNotes.helpers";
 import { readNoteAs } from "../readNoteAs.helpers";
 import { listFolderAs } from "../listing.helpers";
 import { setTier } from "../rowAccess.helpers";
+import { saveNote } from "../saveNote.helpers";
 
 describe("an owner can edit their context", { timeout: 60_000 }, () => {
   test("migrates only reserved system objects and leaves notes untouched", async () => {
@@ -179,7 +180,7 @@ describe("an owner can edit their context", { timeout: 60_000 }, () => {
     const f = await fixture();
     const as = asUser(f.t, f.owner);
 
-    await as.action(api.functions.files.writeNote, {
+    await saveNote(as, {
       workspaceId: f.workspaceId,
       path: "1-projects/new.md",
       text: "# New\n",

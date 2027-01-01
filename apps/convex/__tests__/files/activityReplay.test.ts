@@ -18,6 +18,7 @@ import { activitySince } from "../../functions/lib/filesFns/noteReads";
 import type { ActivityEntry } from "../../functions/lib/activity";
 import { fixture, share } from "./fixtures.helpers";
 import { setTier } from "../rowAccess.helpers";
+import { saveNote } from "../saveNote.helpers";
 
 const BODY = `# Week\n\n${"a".repeat(600)}\n`;
 
@@ -28,7 +29,7 @@ describe("listActivity for a replay", () => {
     const owner = asUser(f.t, f.owner);
     await share(f);
     for (const path of ["1-projects/sub/x.md", "1-projects/sub/keep.md"]) {
-      await owner.action(api.functions.files.writeNote, { workspaceId: f.workspaceId, path, text: BODY });
+      await saveNote(owner, { workspaceId: f.workspaceId, path, text: BODY });
     }
     await objectMoved(f.t, f.workspaceId, f.owner, "1-projects/sub/x.md", "1-projects/x.md");
     // The line the gateway writes for that move.
@@ -65,7 +66,7 @@ describe("listActivity for a replay", () => {
   test("`since` cuts the feed at a time, through the real action", async () => {
     const f = await fixture();
     const owner = asUser(f.t, f.owner);
-    await owner.action(api.functions.files.writeNote, {
+    await saveNote(owner, {
       workspaceId: f.workspaceId,
       path: "1-projects/today.md",
       text: BODY,

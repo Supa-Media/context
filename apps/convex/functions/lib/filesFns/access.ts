@@ -19,7 +19,6 @@ import { grantedNamesFor } from "../grantedNames";
 import { READS_AS_GUEST_NAME } from "../pinnedReaders";
 import { reachesPinnedContext } from "../pinnedContext";
 import type { FileOperation } from "./operationTypes";
-import { type MemberWrite, memberMayWrite } from "./memberWrite";
 
 /**
  * A role's visibility clearance. See the module comment for why an `editor`
@@ -83,11 +82,10 @@ export function treeChangeOfResult(operation: FileOperation, result: unknown): T
 }
 
 /**
- * How a caller was let in: the three doors `resolveFileRole` has. Which one it was decides where their names come
+ * How a caller was let in: the two doors `resolveFileRole` has. Which one it was decides where their names come
  * from (`namesFor`), so it travels with the role rather than being guessed again.
  */
 type Admission =
-  | { via: "memberWrite" }
   | { via: "pinned" }
   | { via: "membership"; membership: Doc<"workspaceMembers"> };
 
@@ -104,13 +102,6 @@ export async function resolveFileRole(
   ctx: QueryCtx,
   args: FileAccessArgs,
 ): Promise<{ role: WorkspaceRole; scope: Scope; admission: Admission }> {
-  if (
-    args.minimum === "editor" &&
-    args.memberWrite !== undefined &&
-    (await memberMayWrite(ctx, args.workspaceId, args.actorUserId, args.memberWrite))
-  ) {
-    return { role: "member", scope: scopeForRole("member"), admission: { via: "memberWrite" } };
-  }
   if (args.minimum === "member") {
     // Tried before the membership read rather than after a caught failure:
     // `requireWorkspaceAccess` throws the same error for "not a member" and
@@ -157,7 +148,7 @@ export async function namesFor(
     ctx,
     args.workspaceId,
     args.actorUserId,
-    admission.via === "membership" ? admission.membership : undefined,
+    admission.membership,
   );
 }
 
@@ -174,12 +165,6 @@ export interface FileAccessArgs {
   actorUserId: Id<"users">;
   workspaceId: Id<"workspaces">;
   minimum: "member" | "editor" | "owner";
-  /**
-   * A body write that a `member` may make through an edit grant on the row
-   * that governs its path (`memberWrite.ts`). Only `editor` takes it: every
-   * other call still needs the role, and a member is refused as before.
-   */
-  memberWrite?: MemberWrite;
 }
 
 /**
@@ -202,15 +187,12 @@ export async function resolveFileAccess(
 
       This query is on the path of every file read, and a name is used by
       exactly one thing: the line `activity.md` writes about a change. The
-      five operations that record one all ask for `editor` or `owner`
-      (`writeNote`, `moveEntry`, `archiveEntry`, and the two visibility
-      actions), and every read asks for `member` — so the tier is already
+      operations that record one all ask for `editor` or `owner`, and every read asks for `member` — so the tier is already
       the question "could this call write", and a second flag saying the
       same thing would be a second thing to keep in step.
 
       A pinned reader is read-only (they only come in at `member`), so there
-      is nothing for a name to appear beside. A member writing through an edit
-      grant is named, as an editor is.
+      is nothing for a name to appear beside.
     */
     actorName:
       args.minimum === "member" ? null : await personalNameFor(ctx, args.actorUserId),

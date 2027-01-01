@@ -37,6 +37,7 @@ import { ADMIN, fixture, isSealed, resetAfterEach, row } from "./managedEncrypti
 import { keyedFixture, keyOf } from "./keyedFixture.encrypt.helpers";
 import { bytesAtPath, type NoteBucket } from "./files/keyedNotes.helpers";
 import { readNoteAs } from "./readNoteAs.helpers";
+import { saveNote } from "./saveNote.helpers";
 
 resetAfterEach();
 
@@ -80,7 +81,7 @@ describe("decrypting a workspace", () => {
     // Before the walk has run at all: the undo of strict reads is immediate.
     expect(await mode(t, ours)).toBe("decrypting");
     expect(await read(t, staff, ours, "1-projects/plan.md")).toContain("The words people typed.");
-    await asUser(t, staff).action(api.functions.files.writeNote, {
+    await saveNote(asUser(t, staff), {
       workspaceId: ours,
       path: "1-projects/new.md",
       text: "# New\n\nWritten on the way back.\n",
@@ -110,7 +111,7 @@ describe("decrypting a workspace", () => {
     backend.seed(stragglerKey, sealed);
     expect(await mode(t, ours)).toBe("decrypting");
     expect(await read(t, staff, ours, "0-inbox/straggler.md")).toBe("# Ours\n");
-    await asUser(t, staff).action(api.functions.files.writeNote, {
+    await saveNote(asUser(t, staff), {
       workspaceId: ours,
       path: "1-projects/after.md",
       text: "# After\n",

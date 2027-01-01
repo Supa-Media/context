@@ -74,6 +74,7 @@ import { asUser, copyTree, createUser, drainDueScheduled, createWorkspace, drain
 import { seedStorageBinding, setupTest, type TestConvex } from "./fixtures.helpers";
 import { renderPrivacyManifest } from "./seededRules.helpers";
 import { setTier } from "./rowAccess.helpers";
+import { saveNote } from "./saveNote.helpers";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -194,7 +195,7 @@ async function fixture(notify: string | null = "owner"): Promise<Fixture> {
     visibility: "team",
   });
   // The author's own save is what creates the empty answers file.
-  await asUser(t, owner).action(api.functions.files.writeNote, {
+  await saveNote(asUser(t, owner), {
     workspaceId,
     path: NOTE,
     text: formBody(notify),
@@ -519,7 +520,7 @@ describe("a burst is counted rather than mailed or dropped", () => {
       });
     });
     await bindSecondContext(f.t, f.owner, second);
-    await asUser(f.t, f.owner).action(api.functions.files.writeNote, {
+    await saveNote(asUser(f.t, f.owner), {
       workspaceId: second,
       path: SECOND_NOTE,
       text: secondFormBody(),

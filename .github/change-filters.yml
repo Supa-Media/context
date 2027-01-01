@@ -42,7 +42,6 @@ mobile:
   - 'apps/convex/functions/lib/fileOps/images.ts'
   - 'apps/convex/functions/lib/fileOps/store.ts'
   - 'apps/convex/functions/lib/fileOps/writing.ts'
-  - 'apps/convex/functions/lib/filesFns/noteWrites.ts'
   - 'apps/convex/functions/lib/metaConversion.ts'
   - 'apps/convex/functions/lib/premium.ts'
   - 'apps/convex/functions/lib/privacy.ts'

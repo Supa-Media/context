@@ -38,6 +38,7 @@ import { ADMIN, fixture, isSealed, resetAfterEach, row } from "./managedEncrypti
 import { keyOf, keyedFixture } from "./keyedFixture.encrypt.helpers";
 import { bytesAtPath } from "./files/keyedNotes.helpers";
 import { readNoteAs } from "./readNoteAs.helpers";
+import { saveNote } from "./saveNote.helpers";
 
 resetAfterEach();
 
@@ -125,7 +126,7 @@ describe("the walk", () => {
         updatedAt: Date.now(),
       }),
     );
-    await asUser(t, staff).action(api.functions.files.writeNote, {
+    await saveNote(asUser(t, staff), {
       workspaceId: ours,
       path: "1-projects/new.md",
       text: "# New\n\nWritten mid-walk.\n",
@@ -214,7 +215,7 @@ describe("failing closed", () => {
       }),
     );
     const error = await captureError(() =>
-      asUser(t, staff).action(api.functions.files.writeNote, {
+      saveNote(asUser(t, staff), {
         workspaceId: ours,
         path: "1-projects/new.md",
         text: "# New\n",

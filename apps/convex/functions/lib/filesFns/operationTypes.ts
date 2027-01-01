@@ -63,19 +63,12 @@ export type FileOperation =
   | { kind: "folderNotes"; folder: string; subfolders: boolean; cursor?: string }
   /** The chaos score for this reader, and one folder's own. See `chaosOps.ts`. */
   | { kind: "chaosScore"; folder?: string }
-  | { kind: "write"; path: string; text: string; expectedEtag?: string; pressedAt?: number; sentPath?: string; onlyCurrent?: true; expectedNoteId?: string }
+  | { kind: "write"; path: string; text: string; expectedEtag?: string }
   | {
       kind: "importVault";
       files: Array<{ path: string; bytes: ArrayBuffer; contentType: string; picture?: true }>;
     }
   | { kind: "clearVault"; countOnly: boolean }
-  /**
-   * Replace an encrypted note's content with plaintext. A separate operation
-   * from `write` rather than one more of its shapes — `writeFile` never
-   * accepts plaintext over an encrypted note, and this is the one narrow,
-   * explicit door that does. See `removeNoteEncryption` in `lib/fileOps.ts`.
-   */
-  | { kind: "removeEncryption"; path: string; text: string; expectedEtag?: string }
   | { kind: "createFolder"; path: string }
   /** Undo of a new folder, only while it holds nothing but its placeholder (`removeNewFolder`). */
   | { kind: "removeNewFolder"; path: string }

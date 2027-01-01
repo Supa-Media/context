@@ -37,6 +37,7 @@ import {
 import { renderPrivacyManifest } from "./seededRules.helpers";
 import { nodeAt as treeNodeAt } from "../functions/lib/nodes/paths";
 import { setTier } from "./rowAccess.helpers";
+import { saveNote } from "./saveNote.helpers";
 
 // Each test builds a workspace with a bucket and a copied tree, which takes longer than the default five seconds.
 vi.setConfig({ testTimeout: 30_000 });
@@ -235,7 +236,7 @@ describe("the id carries the link", () => {
     const f = await fixture();
     // A link on a note that will move away, and later a link on a new note at the same path.
     await move(f, ENTRY, "1-projects/transition/summary.md");
-    await asUser(f.t, f.owner).action(api.functions.files.writeNote, {
+    await saveNote(asUser(f.t, f.owner), {
       workspaceId: f.workspaceId,
       path: ENTRY,
       text: `# The new overview\n\n${IMPOSTOR_MARKER}\n`,
@@ -252,7 +253,7 @@ describe("the id carries the link", () => {
     const f = await fixture();
     const token = await teamLink(f);
     await move(f, ENTRY, "1-projects/transition/summary.md");
-    await asUser(f.t, f.owner).action(api.functions.files.writeNote, {
+    await saveNote(asUser(f.t, f.owner), {
       workspaceId: f.workspaceId,
       path: ENTRY,
       text: `# Something else entirely\n\n${IMPOSTOR_MARKER}\n`,
@@ -321,7 +322,7 @@ describe("links minted before the id are stamped", () => {
   /** ENTRY's note moves away, another is written there, and the link is made for the new one. */
   async function linkOnReplacement(f: Fixture): Promise<{ token: string; old: string }> {
     await move(f, ENTRY, "1-projects/transition/summary.md");
-    await asUser(f.t, f.owner).action(api.functions.files.writeNote, { workspaceId: f.workspaceId, path: ENTRY, text: `# The new overview\n\n${IMPOSTOR_MARKER}\n` });
+    await saveNote(asUser(f.t, f.owner), { workspaceId: f.workspaceId, path: ENTRY, text: `# The new overview\n\n${IMPOSTOR_MARKER}\n` });
     // The move is older than the link, by more than the clock's own tick.
     await f.t.run(async (ctx) => {
       for (const row of await ctx.db.query("forwardingEntries").collect()) await ctx.db.patch(row._id, { at: row.at - 1_000 });
@@ -348,7 +349,7 @@ describe("links minted before the id are stamped", () => {
       const share = await shareRow(f, token);
       await f.t.run((ctx) => ctx.db.patch(share!._id, { entryNoteId: old }));
       await move(f, LINKED, "1-projects/transition/plan.md");
-      await asUser(f.t, f.owner).action(api.functions.files.writeNote, { workspaceId: f.workspaceId, path: LINKED, text: "# Another proposal\n" });
+      await saveNote(asUser(f.t, f.owner), { workspaceId: f.workspaceId, path: LINKED, text: "# Another proposal\n" });
       await move(f, LINKED, "1-projects/transition/other.md");
 
       // A trashed note's link keeps its id, so a note written there later is not served through it.

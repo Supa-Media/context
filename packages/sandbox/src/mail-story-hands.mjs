@@ -5,7 +5,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { gatewayLister, gatewayMover, gatewayNoteReader, gatewaySharer } from "../../../scripts/gateway-read-note.mjs";
+import { gatewayLister, gatewayMover, gatewayNoteReader, gatewayNoteWriter, gatewaySharer } from "../../../scripts/gateway-read-note.mjs";
 import { sessionOf } from "./mail-shape-seed.mjs";
 
 export const wait = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -49,7 +49,7 @@ export async function persona(file, slug) {
   const readNote = gatewayNoteReader(gateway);
   const sharer = gatewaySharer(gateway);
   const held = (path) => ({ workspaceId: workspace.workspaceId, path, kind: "file", base: "private" });
-  const files = (name, args) => client.action(ref(`functions/files:${name}`), { workspaceId: workspace.workspaceId, ...args });
+  const writeNote = gatewayNoteWriter(gateway);
   return {
     state,
     account: session.account,
@@ -62,7 +62,7 @@ export async function persona(file, slug) {
       client.action(ref("functions/authorizations:approveAuthorization"), { requestId, workspaceId: personal ? all.find((each) => each.kind === "personal" && each.role === "owner").workspaceId : workspace.workspaceId }),
     root: async () => gatewayLister(gateway).folder(client, { workspaceId: workspace.workspaceId, path: "" }),
     read: (path) => readNote(client, { workspaceId: workspace.workspaceId, path }),
-    write: (path, text, expectedEtag) => files("writeNote", { path, text, ...(expectedEtag === undefined ? {} : { expectedEtag }) }),
+    write: (path, text, expectedEtag) => writeNote(client, { workspaceId: workspace.workspaceId, path, text, expectedEtag }),
     move: (from, to) => gatewayMover(gateway).move(client, { workspaceId: workspace.workspaceId, from, to }),
     /** Holds a note back from the team and lets one person read it. */
     readOnlyFor: (path, userId) => sharer.list(client, { ...held(path), grantees: [{ userId, role: "view" }] }),
@@ -74,12 +74,7 @@ export async function persona(file, slug) {
 /** A note written whole, over whatever is there. */
 export async function put(who, path, text) {
   const had = await who.read(path).catch(() => null);
-  return who.write(path, text, had?.etag).catch((error) => {
-    if (!/Server Error/.test(String(error?.message))) throw error;
-    // Said, never hidden: a write that only takes the second time is still a finding.
-    console.log(`NOTE a write to ${path.split("/").pop()} failed and was sent once more: ${String(error.message).replace(/\s+/g, " ").slice(0, 200)}`);
-    return who.write(path, text, had?.etag);
-  });
+  return who.write(path, text, had?.etag);
 }
 
 /**

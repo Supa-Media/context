@@ -6,6 +6,7 @@ import { bodyAtPath, noteBodies } from "./keyedNotes.helpers";
 import { readNoteAs } from "../readNoteAs.helpers";
 import { listFolderAs } from "../listing.helpers";
 import { setTier } from "../rowAccess.helpers";
+import { saveNote } from "../saveNote.helpers";
 
 /* -------------------------------------------------------------------------- */
 /*                                   roles                                    */
@@ -32,7 +33,7 @@ describe("read access and write access are different grants", { timeout: 60_000 
     const f = await fixture();
     await share(f);
     const error = await captureError(() =>
-      asUser(f.t, f.reader).action(api.functions.files.writeNote, {
+      saveNote(asUser(f.t, f.reader), {
         workspaceId: f.workspaceId,
         path: "1-projects/shared.md",
         text: "# Vandalised\n",
@@ -78,65 +79,10 @@ describe("read access and write access are different grants", { timeout: 60_000 
     expect(noteBodies(f.backend)).toEqual(before);
   });
 
-  /**
-   * AND THE ENUMERATION WENT STALE AGAIN, THE MOMENT A NEW WRITE DOOR OPENED.
-   *
-   * `removeNoteEncryption` is the one action in this file that writes plaintext
-   * over an encrypted note, and it arrived after the list above was last
-   * checked. Measured the way that comment says to measure: with its
-   * `minimum: "editor"` lowered to `"member"`, the whole `apps/convex` run
-   * stayed green — 2170 of 2170 — so nothing at all was holding the bar on the
-   * most destructive write the console has. A read-only member could have
-   * replaced a locked note they were shared with by plaintext of their own
-   * choosing, destroying ciphertext nobody — not the owner, not us — can
-   * reconstruct.
-   *
-   * It gets its own test rather than a tenth entry in the loop above because
-   * the loop's notes are all `# Shared\n`, and this door refuses an unencrypted
-   * note (`NOTE_NOT_ENCRYPTED`) before its role gate would ever matter: a row
-   * there would assert the wrong refusal and stay green with the bar on the
-   * floor. Here the note really is encrypted, so a lowered bar lands the write
-   * and both halves of the assertion fail — the refusal and the bytes.
-   */
-  test("a read-only member cannot remove a locked note's encryption", async () => {
-    const f = await fixture();
-    await share(f);
-    const locked = [
-      "---",
-      "context_encryption: v1",
-      "---",
-      "",
-      "> [!NOTE] This note is encrypted.",
-      "",
-      "```context-encrypted",
-      '{"v":1,"alg":"A256GCM","iv":"AAAAAAAAAAAAAAAA","ct":"AAAA",' +
-        '"aad":"context-note-v1:ws_x","recipients":[{"kind":"passphrase","id":"p1",' +
-        '"alg":"A256GCM","iv":"BBBBBBBBBBBBBBBB","wrapped":"CCCC"}]}',
-      "```",
-      "",
-    ].join("\n");
-    await asUser(f.t, f.owner).action(api.functions.files.writeNote, {
-      workspaceId: f.workspaceId,
-      path: "1-projects/locked.md",
-      text: locked,
-    });
-
-    const error = await captureError(() =>
-      asUser(f.t, f.reader).action(api.functions.files.removeNoteEncryption, {
-        workspaceId: f.workspaceId,
-        path: "1-projects/locked.md",
-        text: "# I took the lock off a note I can only read\n",
-      }),
-    );
-
-    expect(errorCode(error)).toBe("INSUFFICIENT_ROLE");
-    expect(await bodyAtPath(f, "1-projects/locked.md")).toBe(locked);
-  });
-
   test("an editor may write", async () => {
     const f = await fixture();
     await share(f);
-    await asUser(f.t, f.editor).action(api.functions.files.writeNote, {
+    await saveNote(asUser(f.t, f.editor), {
       workspaceId: f.workspaceId,
       path: "1-projects/from-editor.md",
       text: "# Editor\n",
@@ -228,7 +174,7 @@ describe("a team-scoped caller cannot read, list, or infer a private note", { ti
     const f = await fixture();
     await share(f);
     const owner = asUser(f.t, f.owner);
-    await owner.action(api.functions.files.writeNote, {
+    await saveNote(owner, {
       workspaceId: f.workspaceId,
       path: "1-projects/secret-client/brief.md",
       text: "# Brief\n",
@@ -269,7 +215,7 @@ describe("a team-scoped caller cannot read, list, or infer a private note", { ti
     await share(f);
     const as = asUser(f.t, f.editor);
     const hidden = await captureError(() =>
-      as.action(api.functions.files.writeNote, {
+      saveNote(as, {
         workspaceId: f.workspaceId,
         path: "2-areas/sneaky.md",
         text: "# Sneaky\n",

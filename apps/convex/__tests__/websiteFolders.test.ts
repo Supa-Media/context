@@ -22,6 +22,7 @@ import { api } from "../_generated/api";
 import { asUser, copyTree } from "./fixtures.helpers";
 import { fixture, pressPublish, publish, type Fixture, writeNote } from "./website.helpers";
 import { setNamed, setTier } from "./rowAccess.helpers";
+import { saveNote } from "./saveNote.helpers";
 
 // Each test keys a workspace and runs its tree to the end, which takes longer than the default five seconds.
 vi.setConfig({ testTimeout: 30_000 });
@@ -129,7 +130,7 @@ describe("a folder never publishes what is held back", () => {
     const f = await site();
     // Written through the product, as a person would: a note seeded into the bucket after the tree was keyed has no row.
     for (const [path, title] of [["features/diary.md", "Diary"], ["features/private/plan.md", "Plan"], ["features/leads.md", "Leads"]] as const) {
-      await asUser(f.t, f.owner).action(api.functions.files.writeNote, {
+      await saveNote(asUser(f.t, f.owner), {
         workspaceId: f.workspaceId,
         path,
         text: `---\ntitle: ${title}\n---\n\n${SECRET}\n`,

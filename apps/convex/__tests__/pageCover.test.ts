@@ -30,6 +30,7 @@ import { objectMoved, objectTrashed } from "./rowEdits.helpers";
 import { setTier } from "./rowAccess.helpers";
 import { memoryS3 } from "./storeStub.helpers";
 import { scenario, teamLink } from "./teamShare/fixtures.helpers";
+import { saveNote } from "./saveNote.helpers";
 
 const PAGE = "1-projects/trip/plan.page.md";
 const NOTE_ID = "note-page-0001";
@@ -160,7 +161,7 @@ describe("the picture", () => {
     const { ownerId, workspaceId } = await scenario(t);
     vi.stubGlobal("fetch", memoryS3(FAKE_STORAGE.bucket).fetchImpl);
     await seedStorageBinding(t, { workspaceId, boundBy: ownerId, status: "connected" });
-    await asUser(t, ownerId).action(api.functions.files.writeNote, { workspaceId, path: PAGE, text: "# Plan\n" });
+    await saveNote(asUser(t, ownerId), { workspaceId, path: PAGE, text: "# Plan\n" });
     await setTier(t, { workspaceId, path: "1-projects", visibility: "team" });
     const noteId = await t.run(async (ctx) => (await ctx.db.query("nodes").collect()).find((row) => row.path === PAGE && row.goneAt === undefined)!.noteId!);
     for (const leaf of [await coverLeaf(workspaceId, noteId, PICTURE), await newestCoverLeaf(workspaceId, noteId)]) {

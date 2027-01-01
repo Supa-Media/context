@@ -1,11 +1,11 @@
 /** A public form's answer finds the form's note where it is now, as the link's reads do (`lib/shares/objectEntry.ts`). */
 
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { api } from "../_generated/api";
 import { TURNSTILE_SECRET_ENV_VAR } from "../functions/lib/turnstile";
 import { asUser, captureError, errorCode } from "./fixtures.helpers";
 import { objectMoved } from "./rowEdits.helpers";
 import { FORM_NOTE, FORM_BODY, fixture, link, answer, responsesFile } from "./collectWorld.helpers";
+import { saveNote } from "./saveNote.helpers";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -35,7 +35,7 @@ describe("a form whose note was renamed after its link was made", () => {
     expect(await responsesFile(f)).toContain("Jordan");
 
     // Another form at the old path is another note: the link that named the first may not write through it.
-    await asUser(f.t, f.owner).action(api.functions.files.writeNote, { workspaceId: f.workspaceId, path: FORM_NOTE, text: FORM_BODY });
+    await saveNote(asUser(f.t, f.owner), { workspaceId: f.workspaceId, path: FORM_NOTE, text: FORM_BODY });
     await f.t.run(async (ctx) => {
       for (const row of await ctx.db.query("nodes").collect()) if (row.path === "1-projects/intake/questions.md") await ctx.db.patch(row._id, { goneAt: 2 });
     });

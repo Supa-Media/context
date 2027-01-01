@@ -8,8 +8,8 @@
  *
  * ## `minimum: "member"`, which is the whole point
  *
- * `files.writeNote` requires `editor`, correctly: it writes arbitrary text to
- * an arbitrary path. These require `member`, because a form exists to collect
+ * A note's save (the gateway's `/files/write`) needs an editor, correctly: it
+ * writes arbitrary text to an arbitrary path. These require `member`, because a form exists to collect
  * answers from people who cannot write notes, and a shared workspace whose
  * members can file nothing is the gap the feature was built to close.
  *

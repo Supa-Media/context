@@ -1,7 +1,7 @@
 /**
- * One note read, moved, archived or shared, or a workspace's files listed, as the app does it, for the preview seed and the live staging checks: a
- * console grant minted with the persona's own sign-in, then the gateway's `POST /files/read`, `/files/move`,
- * `/files/visibility` or `/files/tree`. The control plane reads, moves, shares and lists nothing (SUPA-93, 2026-12-31).
+ * One note read, saved, moved, archived or shared, or a workspace's files listed, as the app does it, for the preview seed and the live staging checks: a
+ * console grant minted with the persona's own sign-in, then the gateway's `POST /files/read`, `/files/write`,
+ * `/files/move`, `/files/visibility` or `/files/tree`. The control plane does none of it (SUPA-93, 2027-01-01).
  *
  * A refusal throws an error with `data.code`, as a Convex refusal does: `FILE_NOT_FOUND` for a note that is missing or
  * held back, and the minting's own code for a workspace the persona is not in. No origin or token is ever in a message.
@@ -22,6 +22,36 @@ const grants = new WeakMap();
 export function gatewayNoteReader(origin, options) {
   const ask = gatewayAsker(origin, options);
   return async (client, { workspaceId, path }) => await ask(client, workspaceId, "/files/read", { path });
+}
+
+/**
+ * `write(client, {workspaceId, path, text, expectedEtag?})`, as the app saves: no `expectedEtag` is a create. A refusal
+ * carries the gateway's own code (`CONFLICT`, `POSITION_READ_ONLY`), and `INSUFFICIENT_ROLE` for somebody who may not
+ * write there. A try that was not answered may have landed, so a conflict after one is a save when the note holds the text.
+ */
+export function gatewayNoteWriter(origin, options) {
+  const read = gatewayNoteReader(origin, options);
+  const ask = gatewayAsker(origin, options);
+  return async (client, { workspaceId, path, text, expectedEtag }) => {
+    let unanswered = false;
+    const told = (status) => { if (status === 0 || status >= 500) unanswered = true; };
+    try {
+      return await ask(client, workspaceId, "/files/write", { workspaceId, path, text, ...(expectedEtag === undefined ? {} : { expectedEtag }) }, { refusal: writeRefusal, told });
+    } catch (error) {
+      if (!unanswered || error?.data?.code !== "CONFLICT") throw error;
+      const held = await read(client, { workspaceId, path }).catch(() => null);
+      if (held?.text !== text) throw error;
+      return { kind: "written", path, etag: held.etag };
+    }
+  };
+}
+
+/** A save's refusal by name, or null for an answer worth asking again (a store just made, a gateway just deployed). */
+function writeRefusal(status, body) {
+  if (status < 400 || status >= 500 || status === 401 || status === 429) return null;
+  if (typeof body?.code === "string") return body.code;
+  if (status === 403) return "INSUFFICIENT_ROLE";
+  return status === 409 ? null : (CODES[status] ?? "INVALID");
 }
 
 /** `folder(client, {workspaceId, path})`: one folder's entries. `paths(client, {workspaceId})`: every note's path. */
@@ -78,8 +108,9 @@ function gatewayAsker(origin, { fetchImpl = (...args) => fetch(...args), pause =
     const own = all.find((one) => one.pinned !== true);
     return pin && own ? { grantFor: own.workspaceId, prefix: `/@${pin.slug}` } : null;
   };
-  return async (client, workspaceId, route, body) => {
+  return async (client, workspaceId, route, body, { refusal = (status) => CODES[status] ?? null, told = () => {} } = {}) => {
     let status = 0;
+    let code = null;
     let at = { grantFor: workspaceId, prefix: "" };
     try {
       await tokenFor(client, workspaceId, false);
@@ -99,9 +130,11 @@ function gatewayAsker(origin, { fetchImpl = (...args) => fetch(...args), pause =
       }).catch(() => null);
       status = response?.status ?? 0;
       if (status === 200) return await response.json();
-      if (CODES[status]) break;
+      told(status);
+      code = refusal(status, await response?.json().catch(() => null));
+      if (code !== null) break;
     }
-    const code = CODES[status] ?? "STORAGE_UNAVAILABLE";
+    code ??= "STORAGE_UNAVAILABLE";
     throw Object.assign(new Error(`The gateway did not answer ${route} (${code}, HTTP ${status}).`), { data: { code } });
   };
 }

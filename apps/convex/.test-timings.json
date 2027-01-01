@@ -36,7 +36,6 @@
  "__tests__/fileOps/sharedInsidePrivate.test.ts": 3625,
  "__tests__/files/activityReplay.test.ts": 2347,
  "__tests__/files/conflictsAndDeletion.test.ts": 2962,
- "__tests__/files/memberEditWrite.test.ts": 2454,
  "__tests__/files/noteCap.test.ts": 43502,
  "__tests__/files/obsidianInventoryB.test.ts": 2837,
  "__tests__/files/offlineMirrorAndAudit.test.ts": 3940,

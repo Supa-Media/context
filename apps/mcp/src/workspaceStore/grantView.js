@@ -64,7 +64,7 @@ function heldRules(held) {
 
 const text = (value, max) => typeof value === "string" && value !== "" && value.length <= max && !value.includes("\0");
 
-/** A canonical path: no empty, `.` or `..` segment, no backslash (`lib/filesFns/memberWrite.ts` `isCanonicalPath`). */
+/** A canonical path: no empty, `.` or `..` segment, no backslash. */
 function isCanonicalPath(path) {
   if (path === "" || path.includes("\\")) return false;
   return path.split("/").every((segment) => segment !== "" && segment !== "." && segment !== "..");

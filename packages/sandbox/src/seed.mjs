@@ -34,7 +34,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { ConvexHttpClient } from 'convex/browser';
 import { makeFunctionReference } from 'convex/server';
-import { gatewayLister, gatewayNoteReader, gatewaySharer } from '../../../scripts/gateway-read-note.mjs';
+import { gatewayLister, gatewayNoteReader, gatewayNoteWriter, gatewaySharer } from '../../../scripts/gateway-read-note.mjs';
 import { stagingNotes } from '../../../scripts/fixtures/staging-notes.mjs';
 
 export const PERSONAS = ['alpha', 'beta', 'gamma', 'delta', 'epsilon'];
@@ -91,7 +91,7 @@ export async function writeSetupNotes(client, { workspaceId, notes }) {
     if (existing && existing.text === text) {
       same++;
     } else {
-      await client.action(ref('functions/files:writeNote'), { workspaceId, path, text, ...(existing ? { expectedEtag: existing.etag } : {}) });
+      await client.writeNote({ workspaceId, path, text, ...(existing ? { expectedEtag: existing.etag } : {}) });
       written++;
     }
     await client.setTier({ workspaceId, kind: 'file', path, visibility: 'team' });
@@ -384,12 +384,12 @@ export async function writeFixtureNote(client, { workspaceId, path, text }) {
   catch (error) { if (error?.data?.code !== 'FILE_NOT_FOUND') throw error; }
   if (!existing || (path === 'index.md' && !existing.text.includes('staging-personas-v1'))) {
     try {
-      written = await client.action(ref('functions/files:writeNote'), { workspaceId, path, text, ...(existing ? { expectedEtag: existing.etag } : {}) });
+      written = await client.writeNote({ workspaceId, path, text, ...(existing ? { expectedEtag: existing.etag } : {}) });
     } catch (error) {
       if (error?.data?.code !== 'CONFLICT' || existing) throw error;
       const reread = await client.readNote({ workspaceId, path });
       if (path === 'index.md' && !reread.text.includes('staging-personas-v1')) {
-        written = await client.action(ref('functions/files:writeNote'), { workspaceId, path, text, expectedEtag: reread.etag });
+        written = await client.writeNote({ workspaceId, path, text, expectedEtag: reread.etag });
       } else {
         existing = reread;
       }
@@ -405,9 +405,11 @@ async function signIn(url, deployment, deployKey, name) {
   const result = await client.action(ref('auth:signIn'), { provider: 'email', params: { email, code } });
   if (!result.tokens?.token) throw new Error(`${name}: sign-in failed.`);
   client.setAuth(result.tokens.token);
-  // Notes are read, listed and shared as the app does it, through the preview's own gateway.
+  // Notes are read, saved, listed and shared as the app does it, through the preview's own gateway.
   const read = gatewayNoteReader(process.env.PREVIEW_MCP_ORIGIN);
   client.readNote = (args) => read(client, args);
+  const write = gatewayNoteWriter(process.env.PREVIEW_MCP_ORIGIN);
+  client.writeNote = (args) => write(client, args);
   const list = gatewayLister(process.env.PREVIEW_MCP_ORIGIN);
   client.notePaths = (args) => list.paths(client, args);
   const share = gatewaySharer(process.env.PREVIEW_MCP_ORIGIN);

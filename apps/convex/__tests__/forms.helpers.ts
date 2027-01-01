@@ -22,6 +22,7 @@ import {
 import { renderPrivacyManifest } from "./seededRules.helpers";
 import { readNoteAs } from "./readNoteAs.helpers";
 import { setTier } from "./rowAccess.helpers";
+import { saveNote } from "./saveNote.helpers";
 
 export const FORM_NOTE = "1-projects/feedback.md";
 export const RESPONSES = "1-projects/feedback-responses.md";
@@ -133,7 +134,7 @@ export async function fixture(options: MemoryS3Options & { conditionalWrite?: bo
   });
   // The form is written by the editor, which is also what creates the response
   // file — see `ensureFormResponseFiles`, and the test for it below.
-  await asUser(t, editor).action(api.functions.files.writeNote, {
+  await saveNote(asUser(t, editor), {
     workspaceId,
     path: FORM_NOTE,
     text: FORM_BLOCK,
@@ -154,7 +155,7 @@ export async function rewriteForm(f: Fixture, text: string): Promise<void> {
     workspaceId: f.workspaceId,
     path: FORM_NOTE,
   });
-  await asUser(f.t, f.editor).action(api.functions.files.writeNote, {
+  await saveNote(asUser(f.t, f.editor), {
     workspaceId: f.workspaceId,
     path: FORM_NOTE,
     text,
