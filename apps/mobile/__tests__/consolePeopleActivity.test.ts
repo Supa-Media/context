@@ -63,13 +63,20 @@ describe("Most active", () => {
     expect(activityScore({ ...some, activeDays: 5, texts: 0 })).toBeGreaterThan(activityScore({ ...some, texts: 10_000 }));
   });
 
-  it("draws the sort, and the three counts for the last 30 days, grey at zero", () => {
+  it("draws the sort, and the counts for the last 30 days with their own notes apart from AI's, grey at zero", () => {
     const html = render(data([person("top", "Top", 0, busy), person("new", "Newest", 0, quiet)]));
     expect(html).toContain('data-act="by"');
     expect(html).toContain(">Most active</option>");
     expect(html).toMatch(/title="Days they used Context in the last 30">Days<div class="sub"[^>]*>30 days<\/div><\/th>/);
-    expect(html).toContain('<td class="r hp hw">21</td><td class="r hp hw">140</td><td class="r hp hw">12</td>');
+    expect(html).toContain('<td class="r hp hw">21</td><td class="r hp hw">140</td><td class="r hp hw">9<div class="sub">3 by AI</div></td>');
     expect(html).toContain('<td class="r hp hw"><span class="sub">0</span></td>');
+  });
+
+  it("keeps notes AI made for a person apart from their own", () => {
+    const notes = (app: number, ai: number) => render(data([person("a", "Ada", 0, { ...some, created: { app, ai } })]));
+    expect(notes(0, 1064)).toContain('<td class="r hp hw"><span class="sub">0</span><div class="sub">1,064 by AI</div></td>');
+    expect(notes(5, 0)).toContain('<td class="r hp hw">5</td>');
+    expect(notes(0, 64)).not.toContain('<td class="r hp hw">64</td>');
   });
 
   it("a count nobody could read is a dash, never a zero", () => {
