@@ -37,7 +37,7 @@ import {
   pair as pairOf,
   writeAs,
 } from "./contextMove.helpers";
-import { nodeAt as treeNodeAt } from "../functions/lib/nodes/paths";
+import { nodeAt as treeNodeAt } from "./standIn/paths.helpers";
 import { rowsAsRead } from "./nodes/treeRows.helpers";
 
 vi.mock("../functions/lib/nodes/objectMoves", async () => await import("./objectOnRows.helpers"));

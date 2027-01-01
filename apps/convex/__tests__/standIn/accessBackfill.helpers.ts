@@ -8,10 +8,10 @@
  * `privacy.md` any more (`docs/decisions/storage-and-credentials/notes-by-id.md`).
  */
 
-import type { Id } from "../../../_generated/dataModel";
-import type { MutationCtx } from "../../../_generated/server";
-import { scanAccessRows } from "./accessRows";
-import type { AccessRow } from "./rowAccess";
+import type { Id } from "../../_generated/dataModel";
+import type { MutationCtx } from "../../_generated/server";
+import { scanAccessRows } from "./accessRows.helpers";
+import type { AccessRow } from "../../functions/lib/nodes/rowAccess";
 
 /** The most rows the snapshot holds. Past this (or `SNAPSHOT_MAX_BYTES`, which a document also has to fit under) the snapshot is not stored and readers scan the rows. */
 export const SNAPSHOT_MAX_ROWS = 4_000;

@@ -2,7 +2,7 @@
 
 import type { Id } from "../../_generated/dataModel";
 import type { DatabaseReader } from "../../_generated/server";
-import { nodeAt, nodePaths } from "../../functions/lib/nodes/paths";
+import { nodeAt, nodePaths } from "./paths.helpers";
 
 /** Names one ask may carry. */
 export const TAKEN_PATHS = 100;

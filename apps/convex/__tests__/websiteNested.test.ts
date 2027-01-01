@@ -29,7 +29,7 @@ import { publishedNotes, visibleSiteNotes } from "../functions/lib/websites/site
 import { realSitePath, siteNameOf } from "../functions/lib/websites/siteRoot";
 import { asUser, copyTree } from "./fixtures.helpers";
 import { fixture, type Fixture } from "./website.helpers";
-import { nodeAt as treeNodeAt } from "../functions/lib/nodes/paths";
+import { nodeAt as treeNodeAt } from "./standIn/paths.helpers";
 import { parentRows } from "./nodes/treeRows.helpers";
 import { listFolderAs } from "./listing.helpers";
 import { setTier } from "./rowAccess.helpers";

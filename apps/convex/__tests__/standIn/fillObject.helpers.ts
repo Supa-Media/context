@@ -7,7 +7,7 @@
 import { internal } from "../../_generated/api";
 import type { Id } from "../../_generated/dataModel";
 import type { ActionCtx } from "../../_generated/server";
-import { rowsAfter } from "../../functions/lib/nodes/paths";
+import { rowsAfter } from "./paths.helpers";
 import { objectRowOf } from "../../functions/lib/workspaceObjects/rows";
 import { objectDoor } from "../../functions/lib/rowWatch/objectDoor";
 import type { TestConvex } from "../fixtures.helpers";

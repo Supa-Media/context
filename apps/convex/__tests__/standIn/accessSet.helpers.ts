@@ -8,8 +8,8 @@
 import type { Id } from "../../_generated/dataModel";
 import type { QueryCtx } from "../../_generated/server";
 import { pinnedContextWorkspace } from "../../functions/lib/pinnedContext";
-import { accessStateOf, accessVersionOf, settingRowsOf } from "../../functions/lib/nodes/accessRows";
-import { livePending } from "../../functions/lib/nodes/pendingAccess";
+import { accessStateOf, accessVersionOf, settingRowsOf } from "./accessRows.helpers";
+import { livePending } from "./pendingAccess.helpers";
 import type { Grantee } from "../../functions/lib/nodes/rowAccess";
 import { sealsChatHomes } from "../../functions/lib/nodes/sealedChats";
 import { chatHomeKeys } from "../../functions/lib/nodes/firstAccess";

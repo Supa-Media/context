@@ -41,7 +41,7 @@ import {
   world,
   type World,
 } from "./outsider.helpers";
-import { nodeAt as treeNodeAt } from "../../functions/lib/nodes/paths";
+import { nodeAt as treeNodeAt } from "../standIn/paths.helpers";
 import { listFolderAs } from "../listing.helpers";
 
 // Each test builds a whole workspace with a bucket and a copied tree, which takes longer than the default five seconds.

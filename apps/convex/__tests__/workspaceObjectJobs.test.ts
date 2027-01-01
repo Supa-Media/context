@@ -19,8 +19,8 @@ import { READS_AS_GUEST } from "../../mcp/src/privacy/engine.js";
 
 // The paths' own row lookups are the control plane's indexed reads; the fake db below answers the two indexes the
 // jobs read uses, and the path of a row is the path it was given (what `located` would find).
-vi.mock("../functions/lib/nodes/paths", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../functions/lib/nodes/paths")>();
+vi.mock("./standIn/paths.helpers", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./standIn/paths.helpers")>();
   return {
     ...actual,
     nodePaths: async () => ({}),

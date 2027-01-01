@@ -10,7 +10,7 @@
 import { afterEach, beforeEach, vi } from "vitest";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
-import { nodePaths } from "../../functions/lib/nodes/paths";
+import { nodePaths } from "../standIn/paths.helpers";
 import { nameOf } from "../../functions/lib/nodes/table";
 
 /** The folder a path sits in, or `null` at the top level. A folder marker `a/` sits in `a`. */

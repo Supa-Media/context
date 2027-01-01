@@ -29,7 +29,7 @@ import {
   copyTree,
 } from "./fixtures.helpers";
 import { renderPrivacyManifestForFolders } from "./seededRules.helpers";
-import { nodeAt as treeNodeAt } from "../functions/lib/nodes/paths";
+import { nodeAt as treeNodeAt } from "./standIn/paths.helpers";
 import { listFolderAs } from "./listing.helpers";
 import { setNamed } from "./rowAccess.helpers";
 

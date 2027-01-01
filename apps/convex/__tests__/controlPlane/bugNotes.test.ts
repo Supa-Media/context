@@ -61,7 +61,7 @@ import {
 } from "../fixtures.helpers";
 import { ACCESS_A, bodyOf, twoConnectedTenants } from "./fixtures.helpers";
 import { renderPrivacyManifestForFolders } from "../seededRules.helpers";
-import { nodeAt as treeNodeAt } from "../../functions/lib/nodes/paths";
+import { nodeAt as treeNodeAt } from "../standIn/paths.helpers";
 import { everyAccountNames } from "../../functions/lib/workspaceObjects/rowNames";
 import { setList, setTier } from "../rowAccess.helpers";
 import { factsFrom, forgetFactStores } from "../factsStandIn.helpers";

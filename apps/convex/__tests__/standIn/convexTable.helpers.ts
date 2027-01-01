@@ -17,7 +17,7 @@ import { readerMirror } from "./readerRules.helpers";
 import { NODE_LOG_PRUNE, audiencesNow, expiredBefore, mirrorRules, nextSeq, type Rules } from "../../functions/lib/nodes/log";
 import { newNoteId } from "../../functions/lib/nodes/noteIds";
 import { applyPendingAccess } from "./pendingAccessRow.helpers";
-import { pathsBuilt, storedPaths, treePaths, type TreePaths } from "../../functions/lib/nodes/paths";
+import { pathsBuilt, storedPaths, treePaths, type TreePaths } from "./paths.helpers";
 
 /**
  * The fields a patch may set. A key passed as `undefined` clears the field

@@ -5,7 +5,7 @@
  */
 
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { scanAccessRows } from "../functions/lib/nodes/accessRows";
+import { scanAccessRows } from "./standIn/accessRows.helpers";
 import { renderAccess } from "../functions/lib/nodes/rowAccess";
 import { canSee } from "../functions/lib/privacy";
 import { readIntoTree } from "./fixtures.helpers";

@@ -18,7 +18,7 @@ import { chatHomesOf } from "../../functions/lib/noteIds/texHome";
 import { texKeyFor } from "../../../mcp/src/store/texRouting.js";
 import { canonicalJobPath } from "./folderJobs.helpers";
 import type { DatabaseReader } from "../../_generated/server";
-import { located, nodeAt } from "../../functions/lib/nodes/paths";
+import { located, nodeAt } from "./paths.helpers";
 
 /**
  * The row a keyed path is looked up at: a built-in folder's default name reaches the folder doing that job

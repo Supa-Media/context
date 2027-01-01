@@ -5,7 +5,7 @@ import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { addMember, asUser, createUser, createWorkspace, gatewayPost } from "./fixtures.helpers";
 import { MEL_TOKEN, migrate, pinnedWorld, type PinnedWorld } from "./pinnedReaders.helpers";
-import { nodeAt } from "../functions/lib/nodes/paths";
+import { nodeAt } from "./standIn/paths.helpers";
 import { setAccessRow } from "./standIn/setAccessRow.helpers";
 import { ensureChatHome, HOME_FOLDERS } from "../functions/lib/textGroupHome";
 import { homeTold } from "./homeTold.helpers";

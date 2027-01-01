@@ -9,7 +9,7 @@
 import type { Id } from "../_generated/dataModel";
 import { FileOpError, notFound } from "../functions/lib/fileOps/errors";
 import type { ObjectMoves } from "../functions/lib/fileOps/moving";
-import { nodeAt } from "../functions/lib/nodes/paths";
+import { nodeAt } from "./standIn/paths.helpers";
 import type { TestConvex } from "./fixtures.helpers";
 import { moveRows, trashRows } from "./rowEdits.helpers";
 
