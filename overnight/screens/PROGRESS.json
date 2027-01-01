@@ -15,9 +15,10 @@
     "at": "2027-01-01T14:16:26.962Z"
   },
   "mail-doors": {
-    "state": "open",
+    "state": "parked",
     "tries": 3,
     "failed": "node scripts/precheck-tests.mjs --suite mobile --base $START",
-    "at": "2027-01-01T15:44:18.864Z"
+    "at": "2027-01-01T15:44:30.567Z",
+    "why": "All ten boundary tests and typechecking passed, but the three mobile runs failed on varying timeouts and Mail double presses."
   }
 }
