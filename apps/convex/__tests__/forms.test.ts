@@ -30,12 +30,7 @@ import { describe, expect, test } from "vitest";
 import { clearanceOf } from "../functions/lib/clearance";
 import { api } from "../_generated/api";
 import { PRIVACY_KEY } from "../functions/lib/privacy";
-import {
-  emptyResponsesFile,
-  parseFormBlocks,
-  parseResponsesFile,
-  renderResponsesFile,
-} from "../../mcp/src/forms.js";
+import { emptyResponsesFile, parseFormBlocks, parseResponsesFile, renderResponsesFile } from "../../mcp/src/forms.js";
 import { runFormAction } from "../functions/lib/formOps";
 import type { FileStore } from "../functions/lib/fileOps";
 import { memoryStore, type MemoryStore } from "./storeStub.helpers";
