@@ -439,7 +439,7 @@ export async function readThroughShare(
   actorUserId: Id<"users"> | null,
   openToAnyone: boolean,
   scope: "private" | "team" = "team",
-  // An outsider's names (`lib/grants/outsider.ts`), read through the same barrier. Empty for every other share.
+  // An outsider's names (`lib/grants/fromObject.ts`), read through the same barrier. Empty for every other share.
   grantedNames: readonly string[] = [],
   /**
    * Keep the note's comments: only for an outsider who may edit it

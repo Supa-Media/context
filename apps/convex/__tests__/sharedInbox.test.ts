@@ -15,17 +15,14 @@
  *
  *   drop the dedupe in listSharedWithMeHandler                     1
  *   sharedByHandle always null                                     1
- *   title ignores front matter `title:`                            1
  *   markSharedSeen patches without the `now > seenAt` guard         0 (time only moves forward in one process)
  *   drop the sharedInboxReads sweep from personalRows              1
  */
 
 import { describe, expect, test } from "vitest";
-import { api, internal } from "../_generated/api";
+import { api } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { asUser, createUser, createWorkspace, setupTest, type TestConvex } from "./fixtures.helpers";
-import { nodeAt as treeNodeAt } from "../functions/lib/nodes/paths";
-import { parentRows } from "./nodes/treeRows.helpers";
 
 async function scenario(t: TestConvex) {
   const ana = await createUser(t, "ana@example.invalid");
@@ -38,37 +35,6 @@ async function scenario(t: TestConvex) {
 
 function share(t: TestConvex, by: Id<"users">, workspaceId: Id<"workspaces">, path: string) {
   return asUser(t, by).mutation(api.functions.shares.createShare, { workspaceId, path, recipient: "@lk" });
-}
-
-/**
- * Set a folder's or a note's base tier on its access row, as its owner. Access lives on the rows (there is no
- * `privacy.md` to seed), so a title's rules are whatever this writes.
- */
-async function setTier(
-  t: TestConvex,
-  workspaceId: Id<"workspaces">,
-  owner: Id<"users">,
-  path: string,
-  base: "private" | "team",
-  kind: "file" | "folder",
-): Promise<void> {
-  // A grant on a path with no tree row waits as pending, and is not rendered until the row exists. A folder
-  // the tree has not seen yet is given its row first, as a bucket listing would have done.
-  await t.run(async (ctx) => {
-    const existing = await treeNodeAt(ctx.db, workspaceId, path);
-    if (existing === null && kind === "folder") {
-      await ctx.db.insert("nodes", { workspaceId, path, name: path.split("/").pop()!, kind: "folder", observedAt: 1 });
-    }
-    await parentRows(ctx, workspaceId);
-  });
-  const answer = await t.mutation(internal.functions.testAccess.setAccess, {
-    workspaceId,
-    path,
-    base,
-    kind,
-    actor: { userId: owner, role: "owner" },
-  });
-  if (!answer.ok) throw new Error(`setting ${path} to ${base} was refused: ${answer.code}`);
 }
 
 describe("what @shared lists", () => {
@@ -116,102 +82,12 @@ describe("what @shared lists", () => {
     });
   });
 
-  test("each row carries the note's own title and its sharer's name", async () => {
-    const t = setupTest();
-    const { ana, lk, anaOwn, atlas } = await scenario(t);
-    await share(t, ana, anaOwn, "1-projects/beneath-the-chaos.md");
-    await share(t, ana, atlas, "1-projects/plan.md");
-    await share(t, ana, atlas, "1-projects/sealed.md");
-    await t.run(async (ctx) => {
-      await ctx.db.patch(ana, { name: "Ana Ruiz" });
-      const row = { kind: "file" as const, observedAt: 1 };
-      await ctx.db.insert("nodes", {
-        ...row,
-        workspaceId: anaOwn,
-        path: "1-projects/beneath-the-chaos.md",
-        name: "beneath-the-chaos.md",
-        props: JSON.stringify({ properties: {}, heading: "Beneath  the\nChaos" }),
-      });
-      await ctx.db.insert("nodes", {
-        ...row,
-        workspaceId: atlas,
-        path: "1-projects/plan.md",
-        name: "plan.md",
-        props: JSON.stringify({ properties: { title: "Launch week plan" }, heading: "Plan" }),
-      });
-      // Sealed: no props, so no title.
-      await ctx.db.insert("nodes", {
-        ...row,
-        workspaceId: atlas,
-        path: "1-projects/sealed.md",
-        name: "sealed.md",
-      });
-      for (const workspaceId of [anaOwn, atlas]) await parentRows(ctx, workspaceId);
-    });
-    // The rules these notes are shared under. A title is re-derived against
-    // the access rows (`lib/shares/inboxTitle.ts`), so a fixture without them
-    // is a fixture where nothing is readable and every title is withheld.
-    for (const workspaceId of [anaOwn, atlas]) {
-      await setTier(t, workspaceId, ana, "1-projects", "team", "folder");
-    }
-
-    const rows = await asUser(t, lk).query(api.functions.shares.listSharedWithMe, {});
-    const byPath = new Map(rows.map((row) => [row.entryPath, row]));
-    expect(byPath.get("1-projects/beneath-the-chaos.md")).toMatchObject({ title: "Beneath the Chaos", sharedByName: "Ana Ruiz" });
-    expect(byPath.get("1-projects/plan.md")?.title).toBe("Launch week plan");
-    expect(byPath.get("1-projects/sealed.md")?.title).toBeNull();
-  });
-
-  test("a note the recipient may no longer read keeps its title out of the row", async () => {
-    /*
-      THE ROW'S TITLE IS NOT ENTITLED TO OUTLIVE THE READ.
-
-      `sharedNoteTitle` justified itself on "a person share already lets its
-      reader open the whole note, so its heading discloses nothing the row's
-      link does not". True when the share is made, and false the moment the
-      owner narrows the note — which is the case the product is built around:
-      `shareStillStands` says in as many words that it "does NOT decide what
-      the reader may see … the only place that answer can be current is the
-      read itself", and `readThroughShare` duly refuses the body. The row went
-      on carrying the heading, which is the note's own first line of prose and
-      says more than the file name beside it.
-
-      Same shape as the website menu that kept the titles of newly-private
-      notes, and the same answer: the title is re-derived, or it is not sent.
-
-      Two halves, so the withheld title is about the rule and not about a
-      title that was never there: while the folder is team the title shows,
-      and once the owner narrows it to private it does not.
-    */
+  test("each row carries its sharer's name, and no title: only the workspace's object tells one (`sharedTitles.test.ts`)", async () => {
     const t = setupTest();
     const { ana, lk, anaOwn } = await scenario(t);
-    await share(t, ana, anaOwn, "2-areas/comp/review.md");
-    await t.run(async (ctx) => {
-      await ctx.db.insert("nodes", {
-        kind: "file" as const,
-        observedAt: 1,
-        workspaceId: anaOwn,
-        path: "2-areas/comp/review.md",
-        name: "review.md",
-        props: JSON.stringify({ properties: {}, heading: "Pay review: LK, below band" }),
-      });
-      await parentRows(ctx, anaOwn);
-    });
-    const titleNow = async () => {
-      const rows = await asUser(t, lk).query(api.functions.shares.listSharedWithMe, {});
-      const row = rows.find((entry) => entry.entryPath === "2-areas/comp/review.md");
-      expect(row, "the share row itself still stands; only its title is in question").toBeDefined();
-      return row?.title;
-    };
-
-    // Positive control: readable to the recipient, so the title is shown.
-    await setTier(t, anaOwn, ana, "2-areas", "team", "folder");
-    expect(await titleNow()).toBe("Pay review: LK, below band");
-
-    // What the owner changed their mind to: the folder is private, so a
-    // reader at `team` with no names sees nothing here.
-    await setTier(t, anaOwn, ana, "2-areas", "private", "folder");
-    expect(await titleNow()).toBeNull();
+    await share(t, ana, anaOwn, "1-projects/beneath-the-chaos.md");
+    await t.run(async (ctx) => await ctx.db.patch(ana, { name: "Ana Ruiz" }));
+    expect(await asUser(t, lk).query(api.functions.shares.listSharedWithMe, {})).toMatchObject([{ title: null, sharedByName: "Ana Ruiz" }]);
   });
 
   test("nobody else sees the row", async () => {

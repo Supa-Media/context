@@ -99,18 +99,12 @@ export async function grantsInObjects(ctx: ActionCtx, userId: Id<"users">, perso
   });
 }
 
-type Listed = { kind: "share" | "grant"; workspaceId: string; entryPath: string; noteId?: string };
-
-/** `found` without what a share already lists: one note is one row, and the share wins (`grantedInbox.ts` `itemKey`). */
-export function besideShares(found: readonly GrantedItem[], items: readonly Listed[]): GrantedItem[] {
-  const shared = new Set(items.flatMap((item) => (item.kind === "share" ? [`${item.workspaceId}/${item.entryPath}`] : [])));
-  return found.filter((item) => !shared.has(`${item.workspaceId}/${item.entryPath}`));
-}
-
-/** The one list, newest first. The object's own row replaces Convex's copy of it, whose path may be an old one. */
-export function withObjectGrants<T extends Listed & { createdAt: number }>(items: readonly T[], found: readonly GrantedItem[]): (T | GrantedItem)[] {
-  const ids = new Set(found.map((item) => `${item.workspaceId}/${item.noteId}`));
-  const paths = new Set(found.map((item) => `${item.workspaceId}/${item.entryPath}`));
-  const kept = items.filter((item) => item.kind === "share" || (!ids.has(`${item.workspaceId}/${item.noteId}`) && !paths.has(`${item.workspaceId}/${item.entryPath}`)));
-  return [...kept, ...found].sort((a, b) => b.createdAt - a.createdAt);
+/** `found` without what a share already lists, by its path or by its note's id wherever that went: one note is one row, and the share wins. */
+export function besideShares(
+  found: readonly GrantedItem[],
+  shares: readonly { workspaceId: string; entryPath: string }[],
+  named: readonly { workspaceId: string; noteId: string }[],
+): GrantedItem[] {
+  const shared = new Set([...shares.map((item) => `${item.workspaceId}/${item.entryPath}`), ...named.map((ask) => `${ask.workspaceId}/${ask.noteId}`)]);
+  return found.filter((item) => !shared.has(`${item.workspaceId}/${item.entryPath}`) && !shared.has(`${item.workspaceId}/${item.noteId}`));
 }

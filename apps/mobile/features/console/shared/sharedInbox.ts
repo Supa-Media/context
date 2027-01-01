@@ -283,13 +283,9 @@ export function withObjectTitles(items: SharedItem[], titles: readonly ObjectTit
 }
 
 /**
- * The list with the grants the workspace objects hold (`sharedTitles.now`'s `found`), newest first. The object's row
- * stands in for the list's own copy of the same grant, whose path may be an old one; a share is never replaced
- * (the server leaves out a grant a share already lists).
+ * The shares with the grants the workspace objects hold (`sharedTitles.now`'s `found`), newest first. The server leaves
+ * out a grant a share already lists.
  */
 export function withFoundGrants(items: SharedItem[], found: readonly SharedItem[]): SharedItem[] {
-  if (found.length === 0) return items;
-  const keys = new Set(found.flatMap((item) => [`p\u0000${item.workspaceId}\u0000${item.entryPath}`, ...(item.kind === "grant" ? [`n\u0000${item.workspaceId}\u0000${item.noteId}`] : [])]));
-  const kept = items.filter((item) => item.kind !== "grant" || (!keys.has(`p\u0000${item.workspaceId}\u0000${item.entryPath}`) && !keys.has(`n\u0000${item.workspaceId}\u0000${item.noteId}`)));
-  return [...kept, ...found].sort((a, b) => b.createdAt - a.createdAt);
+  return found.length === 0 ? items : [...items, ...found].sort((a, b) => b.createdAt - a.createdAt);
 }

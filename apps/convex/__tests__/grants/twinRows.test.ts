@@ -5,10 +5,8 @@
  */
 import { afterEach, describe, expect, test, vi } from "vitest";
 vi.setConfig({ testTimeout: 60_000 });
-import { api } from "../../_generated/api";
 import type { Id } from "../../_generated/dataModel";
-import { asUser } from "../fixtures.helpers";
-import { grantUser, PLAN, world } from "./outsider.helpers";
+import { grantUser, noteIdOf, PLAN, PLAN_MARKER, readByNoteId, world } from "./outsider.helpers";
 import { refreshSnapshot } from "../../functions/lib/nodes/accessBackfill";
 import { onePerPath } from "../../functions/lib/nodes/accessRows";
 import type { AccessRow } from "../../functions/lib/nodes/rowAccess";
@@ -19,10 +17,11 @@ const row = (noteId: string, base: "private" | "team", grantees: AccessRow["gran
 const KOLA = { kind: "user" as const, id: "u_kola", role: "edit" as const };
 
 describe("two rows with a setting at one path", () => {
-  test("Shared with me still answers, from the scan and from a snapshot stored with both", async () => {
+  test("a granted note still opens, from the scan and from a snapshot stored with both", async () => {
     const w = await world();
     await grantUser(w, PLAN, w.kola);
-    const list = () => asUser(w.t, w.kola).query(api.functions.shares.listSharedWithMe, {});
+    const noteId = await noteIdOf(w, PLAN);
+    const read = async () => (await readByNoteId(w, w.kola, noteId)).text;
     const ids = await w.t.run(async (ctx) => {
       const made: Id<"nodes">[] = [];
       for (const goneAt of [1, undefined]) {
@@ -31,7 +30,7 @@ describe("two rows with a setting at one path", () => {
       await refreshSnapshot(ctx as never, w.ws);
       return made;
     });
-    expect(await list()).toHaveLength(1);
+    expect(await read()).toContain(PLAN_MARKER);
 
     await w.t.run(async (ctx) => {
       const state = (await ctx.db.query("nodeAccessState").withIndex("by_workspace", (q) => q.eq("workspaceId", w.ws)).unique())!;
@@ -39,7 +38,7 @@ describe("two rows with a setting at one path", () => {
       const twins = ids.map((id) => ({ path: "twin", noteId: id as string, kind: "folder" as const, base: "private" as const, grantees: [] }));
       await ctx.db.patch(state._id, { snapshot: [...others, ...twins] });
     });
-    expect(await list()).toHaveLength(1);
+    expect(await read()).toContain(PLAN_MARKER);
   });
 
   test("the live row decides, in either order: a trashed row's wider setting opens nothing", () => {

@@ -99,19 +99,19 @@ appears in their @shared as a grant, with no share token. Each such row now
 has the same Report (or block) control a named share has.
 
 - **A grant is reported by its workspace and stable note id**, never a path:
-  `{ kind: "grant", workspaceId, noteId }`. It resolves through
-  `outsiderGrantsFor`, the re-derivation @shared lists it with, so a grant the
-  list would not show does not resolve, and the receipt is the same either
-  way. The person blocked is the grant row's `grantedBy`; a row that records
-  none offers the report without the block.
-- **A block reaches grants as a fourth reader.** `guestViewOf` drops the names
+  `{ kind: "grant", workspaceId, noteId }`. *Since access moved to the workspace
+  objects (2026-12-26) such a report reaches the team unresolved and blocks
+  nobody:* only the object knows whose grant it is, and a report is a mutation,
+  which cannot ask it. Resolving it again needs the report to ask the object.
+- **A block reaches grants as a fourth reader.** The object's grant view
+  (`workspaceStore/grantView.js`) drops the names
   a caller holds in a workspace only through grants written by people they
   blocked, so the note leaves @shared and refuses to open with the one
   refusal every closed grant gets. A row someone the caller has not blocked
   also named them on stays open. Nothing is deleted; unblocking restores it.
 
 What a simplification would cost: reporting a grant by path forwards the
-owner's words; resolving it from any note id in the workspace makes the report
-an existence probe; and a block that leaves grants in place offers a "Report or
+owner's words; resolving it without asking whether the caller holds it makes the
+report an existence probe; and a block that leaves grants in place offers a "Report or
 block" that does not block. `__tests__/grants/grantReportBlock.test.ts` fails
 on each.

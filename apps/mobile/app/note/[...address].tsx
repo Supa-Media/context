@@ -4,7 +4,6 @@ import { useConvexAuth, useQuery } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import { DeadLinkScreen } from "../../features/app/DeadLinkScreen";
 import { GuestNoteScreen } from "../../features/guest/GuestNoteScreen";
-import { grantHrefOf } from "../../features/console/shared/SharedGrantView";
 import { useColors } from "../../features/design/theme";
 import {
   canonicalHrefFor,
@@ -63,10 +62,10 @@ import {
  * own home with no word about the note (the owner, 2026-10-27: a chat guest
  * with an account tapped Tex's link and saw his own workspace). So a signed-in
  * caller is asked where the link opens for them (`noteLinks.target`): a member
- * goes to the console as before, someone named on the note or a folder above it
- * reads it in @shared, where every outsider grant opens, someone invited there
- * still goes to the console (which shows the invitation), and anyone else is
- * told the note isn't open to them.
+ * goes to the console as before, someone invited there still goes to the console
+ * (which shows the invitation), and anyone else is told the note isn't open to
+ * them. Someone named on the note opens it from @shared instead: only the
+ * workspace's object knows they are, and that query cannot ask it.
  */
 export default function NoteLinkRoute() {
   const params = useLocalSearchParams<{ address?: string | string[]; environment?: string | string[]; provider?: string | string[] }>();
@@ -96,9 +95,6 @@ function SignedInNoteLink({ address, environment, provider }: { address: NoteAdd
   // An invitation not yet answered: the console address takes them to it, carrying the note.
   const invitations = useQuery(api.functions.invitations.listMyInvitations, {});
   if (target === undefined) return <Waiting />;
-  if (target.kind === "granted") {
-    return <Redirect href={grantHrefOf({ workspaceId: target.workspaceId, ref: { by: "path", path: target.path }, folder: false })} />;
-  }
   if (target.kind === "none" && invitations === undefined) return <Waiting />;
   if (target.kind === "none" && !invitations?.some((invitation) => invitation.slug === address.slug)) {
     return (

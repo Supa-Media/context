@@ -346,7 +346,7 @@ describe("the home's notes", () => {
     // Somebody in the workspace homes are kept in holds a home's names as its member: Cy is one, Bo is not.
     await addMember(w.t, w.pinned, w.cy, "member", w.staff);
     // What every read and every save of a shared note asks first (`shares.ts`).
-    const may = async (userId: Id<"users">) => (await w.t.query(internal.functions.shares.authorizeGrantRead, { userId, workspaceId: w.pinned, path }))?.canEdit;
+    const may = async (userId: Id<"users">) => (await w.t.query(internal.functions.testRows.grant, { userId, workspaceId: w.pinned, path }))?.canEdit;
     const read = () => asUser(w.t, w.bo).action(api.functions.shares.readGrantedNote, { workspaceId: w.pinned, path });
     const save = () => asUser(w.t, w.bo).action(api.functions.shares.writeGrantedNote, { workspaceId: w.pinned, path, text: "# Flights\n\nchanged\n", expectedEtag: "the-version-they-opened" });
     const home = await w.t.run(async (ctx) => (await nodeAt(ctx.db, w.pinned, w.home))!.noteId);

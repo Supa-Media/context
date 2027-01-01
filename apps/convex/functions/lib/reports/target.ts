@@ -8,13 +8,8 @@
  *
  *  - a share: `shareStillStands`, the one predicate every share channel uses;
  *  - a grant (a note or folder shared with the caller by name, from a
- *    workspace they are not in): `outsiderGrantsFor`, the one @shared lists
- *    them with, so a grant the list would not show does not resolve. A
- *    stopped or persistently marked copy (`copyStale`) resolves no grant: this
- *    runs in a mutation, which cannot ask the workspace object (`resolveGrant`
- *    is an action), so it fails closed. Interim narrowing (SUPA-93): a valid
- *    object-side grant cannot be reported or blocked by id until this reader
- *    moves to the object;
+ *    workspace they are not in): never. Only the workspace's object holds who
+ *    it names, and this runs in a mutation, which cannot ask it;
  *  - an invitation: `invitationForCaller`, the one `acceptInvitation` uses;
  *  - a workspace note: the caller's own membership;
  *  - a public page: a share link through `shareStillStands`, or a website by
@@ -30,13 +25,10 @@
 import { v, type Infer } from "convex/values";
 import type { QueryCtx } from "../../../_generated/server";
 import type { Id } from "../../../_generated/dataModel";
-import { outsiderGrantsFor } from "../grants/outsider";
 import { invitationForCaller } from "../invitations/forCaller";
 import { findName } from "../nameClaims";
 import { shareStillStands } from "../shares/standing";
 import { getMembership } from "../workspaceAuth";
-import { nodeAt } from "../nodes/paths";
-import { copyStale } from "../nodes/treeCopyStop";
 
 /**
  * Strings, not `v.id`, on purpose: a malformed id would otherwise fail the
@@ -95,23 +87,8 @@ export async function resolveReportTarget(
         personId: share.createdBy,
       };
     }
-    case "grant": {
-      if (target.noteId.length === 0 || target.noteId.length > MAX_TOKEN) return UNRESOLVED;
-      const workspaceId = ctx.db.normalizeId("workspaces", target.workspaceId);
-      if (workspaceId === null) return UNRESOLVED;
-      // Deliberate interim fail-closed narrowing (SUPA-93): this mutation cannot ask the workspace object, so a
-      // stopped (or marked stale) copy names no grant to report or block, even a valid object-side one.
-      if (await copyStale(ctx, workspaceId)) return UNRESOLVED;
-      // Re-derived from the live rows, exactly as @shared lists it: a revoked grant, a member, a stranger and a
-      // note id from another workspace are all the one UNRESOLVED.
-      const grant = (await outsiderGrantsFor(ctx, userId)).find(
-        (candidate) => candidate.workspaceId === workspaceId && candidate.noteId === target.noteId,
-      );
-      if (grant === undefined) return UNRESOLVED;
-      const ids: Record<string, string> = { workspaceId, noteId: grant.noteId };
-      if (grant.grantedBy !== null) ids.personId = grant.grantedBy;
-      return { resolved: true, ids, personId: grant.grantedBy };
-    }
+    case "grant":
+      return UNRESOLVED;
     case "invitation": {
       if (target.token.length > MAX_TOKEN) return UNRESOLVED;
       const invitation = await invitationForCaller(ctx, target.token, userId, now);
@@ -130,11 +107,8 @@ export async function resolveReportTarget(
       const workspaceId = ctx.db.normalizeId("workspaces", target.workspaceId);
       if (workspaceId === null) return UNRESOLVED;
       if ((await getMembership(ctx, workspaceId, userId)) === null) return UNRESOLVED;
-      const ids: Record<string, string> = { workspaceId };
-      // The note's stable id, never its path: a name is the owner's words.
-      const node = await nodeAt(ctx.db, workspaceId, target.path);
-      if (node?.noteId !== undefined) ids.noteId = node.noteId;
-      return { resolved: true, ids, personId: null };
+      // Never the path: a name is the owner's words.
+      return { resolved: true, ids: { workspaceId }, personId: null };
     }
     case "public_page": {
       if (target.token !== undefined) {

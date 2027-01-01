@@ -40,8 +40,7 @@ export const nodeAccessTables = {
     .index("by_workspace_user", ["workspaceId", "granteeUserId"])
     .index("by_workspace_group", ["workspaceId", "granteeGroupId"])
     .index("by_workspace_email", ["workspaceId", "granteeEmail"])
-    // Across every workspace, for the outsider path (`lib/grants/outsider.ts`): the grants one account holds
-    // anywhere. Candidates only; each is re-derived from its workspace's live rows before anything is shown.
+    // Across every workspace: counted for the review accounts (`reviewerReachAudit.ts`), and read by nothing else.
     .index("by_grantee_user", ["granteeUserId"])
     .index("by_grantee_email", ["granteeEmail"]),
 

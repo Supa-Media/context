@@ -82,21 +82,17 @@ export const release = internalMutation({
 
 /** The entries the object took, gone; `true` while more wait (the lease is kept), else the lease goes too. */
 export const ack = internalMutation({
-  args: { workspaceId: v.id("workspaces"), entryIds: v.array(v.id("accessObjectOutbox")), retryShared: v.optional(v.boolean()), now: v.number(), facts: v.optional(v.array(v.id("workspaces"))) },
+  args: { workspaceId: v.id("workspaces"), entryIds: v.array(v.id("accessObjectOutbox")), now: v.number(), facts: v.optional(v.array(v.id("workspaces"))) },
   returns: v.boolean(),
-  handler: async (ctx, { workspaceId, entryIds, now, facts, retryShared }) => {
+  handler: async (ctx, { workspaceId, entryIds, now, facts }) => {
     // Workspaces whose grant facts did not land with this round: each has its own entry and its own retry.
     for (const owed of facts ?? []) {
       await ctx.db.insert("accessObjectOutbox", { workspaceId: owed, tables: ["grantFacts"], at: now });
       await ctx.scheduler.runAfter(RETRY_MS, internal.functions.accessObjectPush.drain, { workspaceId: owed });
     }
-    let retried = false;
     for (const id of entryIds) {
       const entry = await ctx.db.get(id);
-      if (entry !== null && entry.workspaceId === workspaceId) {
-        if (entry.sharedRetry) retried = true;
-        await ctx.db.delete(id);
-      }
+      if (entry !== null && entry.workspaceId === workspaceId) await ctx.db.delete(id);
     }
     const next = await ctx.db
       .query("accessObjectOutbox")
@@ -106,13 +102,7 @@ export const ack = internalMutation({
       .query("accessObjectPushLeases")
       .withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId))
       .unique();
-    if (retryShared) {
-      // Keep only the incomplete table outstanding and release the lease.
-      // Let the scheduled retry pick it up instead of spinning in this drain.
-      await ctx.db.insert("accessObjectOutbox", { workspaceId, tables: ["sharedToMe"], at: now, sharedRetry: retried ? "parked" : "waiting" });
-      if (!retried || next !== null) await ctx.scheduler.runAfter(next && !next.sharedRetry ? 0 : RETRY_MS, internal.functions.accessObjectPush.drain, { workspaceId });
-    }
-    if (next === null || retryShared) {
+    if (next === null) {
       if (held !== null) await ctx.db.delete(held._id);
       return false;
     }
@@ -147,7 +137,7 @@ export const stale = internalQuery({
   handler: async (ctx, { before }) => {
     const found = new Set<Id<"workspaces">>();
     for await (const entry of ctx.db.query("accessObjectOutbox")) {
-      if (entry.sharedRetry === "parked" || entry.at >= before) continue;
+      if (entry.at >= before) continue;
       found.add(entry.workspaceId);
       if (found.size >= SWEEP_LIMIT) break;
     }
@@ -280,7 +270,6 @@ export async function drainOnce(
       // A list may name the address of somebody who just joined, so a join sends the facts too.
       const sendFacts = (named.delete("grantFacts") || (homes.workspace === "object" && adds.userIds.length > 0)) && homes.workspace !== "convex";
       const tables = ([...new Set([...named, ...addTables])].sort() as AccessTable[]).filter(sendable);
-      let retryShared = false;
       const owed: Id<"workspaces">[] = [];
       for (const scope of ["workspace", "person"] as const) {
         const sending = tables.filter((table) => scopeOf(table) === scope);
@@ -298,12 +287,6 @@ export async function drainOnce(
         const door = openDoor(workspaceId, scope);
         if (door === null) throw new Error("access push: the object cannot take access tables yet");
         for (const table of sending) {
-          // Never replace the complete listing with a partial snapshot.
-          if (table === "sharedToMe" && expected.sharedSkipped) {
-            retryShared = true;
-            console.warn(JSON.stringify({ event: "access_shared_incomplete", skipped: expected.sharedSkipped }));
-            continue;
-          }
           await writeTable(door, table, expected.tables[table] ?? [], epoch);
         }
       }
@@ -322,7 +305,6 @@ export async function drainOnce(
       }
       const more = await ctx.runMutation(internal.functions.accessObjectPush.ack, {
         workspaceId,
-        retryShared,
         entryIds: entries.map((entry) => entry.id),
         now: Date.now(),
         ...(owed.length > 0 ? { facts: owed } : {}),

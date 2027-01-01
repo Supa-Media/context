@@ -435,20 +435,6 @@ export const readSharedImage = action({
 /*     an outsider's read: what was granted to an account that is not a member */
 /* -------------------------------------------------------------------------- */
 
-/** The live decision for one grant, from the caller's guest view of the rows. INTERNAL. */
-export const authorizeGrantRead = internalQuery({
-  args: grantedRead.authorizeGrantReadArgs,
-  returns: grantedRead.authorizeGrantReadReturns,
-  handler: grantedRead.authorizeGrantReadHandler,
-});
-
-/** Of these paths, the ones the caller's guest view opens. INTERNAL. */
-export const visibleGrantedPaths = internalQuery({
-  args: grantedRead.visibleGrantedPathsArgs,
-  returns: grantedRead.visibleGrantedPathsReturns,
-  handler: grantedRead.visibleGrantedPathsHandler,
-});
-
 /** Read one note granted to the signed-in caller, who is not a member. See `lib/shares/grantedRead.ts`. */
 export const readGrantedNote = action({
   args: grantedRead.readGrantedNoteArgs,
