@@ -11,8 +11,11 @@
  * words and picks who gets them (`apps/mcp/src/redMain/`).
  *
  * The notice always names the run that first turned main red, whichever failed run started this, so a second red run
- * on an already red main repeats a notice the gateway has sent, and nobody is written to twice. The reminder asks
- * whether a full run has passed since that one, and nothing else, so later red, cancelled or timed-out runs can't stop it.
+ * on an already red main repeats a notice the gateway has sent, and nobody is written to twice. One exception: two full
+ * runs can go at once, so an older one can fail last. It is then the first, and a second, narrower first mail goes out.
+ * The reminder asks whether a full run has passed since that one, and nothing else, so later red, cancelled or timed-out
+ * runs can't stop it. Then it reads the red spell again, so it says what is true by then, and leaves an older red run's
+ * reminder to that run's own job.
  *
  * DRILL=<run id>, only by hand, sends the same two mails about a failed full run on a branch, marked as a test, so the
  * whole path can be tried without breaking main:
@@ -141,16 +144,22 @@ export async function main(env, { request = fetch, sleep = pause, now = Date.now
   if (!late && env.NOTICE !== "red") throw new Error("NOTICE is red or still-red");
   const drill = String(env.DRILL ?? "").trim();
   const get = steady(api(env, request, { now, sleep, log }), { sleep, log });
-  let spell = drill ? await drillSpell(get, drill) : await redSpell(await fullRuns(get), async (sha) => get(`/commits?sha=${sha}&per_page=100`));
+  const history = async (sha) => get(`/commits?sha=${sha}&per_page=100`);
+  let spell = drill ? await drillSpell(get, drill) : await redSpell(await fullRuns(get), history);
   if (spell && late) {
     const left = Math.min(WAIT_MS, spell.failedAt + WAIT_MS - now());
     if (left > 0) await sleep(left);
     // Green in between, even if red again since: that is a new red run, with 30 minutes and a job of its own.
-    const red = drill ? await drillSpell(get, drill) : stillRed(await fullRuns(get), spell.run);
-    if (!red) spell = null;
+    const runs = drill ? [] : await fullRuns(get);
+    const red = drill ? await drillSpell(get, drill) : stillRed(runs, spell.run);
+    // An older run that ended meanwhile clears merges with a pass. Red, it is the first one, and its own job reminds 30
+    // minutes after it. A newer first one means only that ours has left GitHub's list.
+    const told = red && !drill ? await redSpell(runs, history) : null;
+    if (!red || (told && Number(told.run) < Number(spell.run))) spell = null;
+    else if (told?.run === spell.run) spell = told;
   }
   if (!spell) {
-    log(drill ? "That run is not failed, so there is nothing to test with." : "Main is not red now. No mail.");
+    log(drill ? "That run is not failed, so there is nothing to test with." : "Main is not red now, or an older red run's job reminds. No mail.");
     return { sent: 0 };
   }
   const { run, green, suspects } = spell;

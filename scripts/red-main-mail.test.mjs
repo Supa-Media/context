@@ -112,6 +112,20 @@ test("no green run in reach: a later red run keeps the first one's name, and the
   assert.deepEqual(w.sent[0].body, { kind: "still-red", run: "2", green: null, suspects: [] });
 });
 
+test("an older run that ends in the 30 minutes narrows the reminder, or sends it from its own job", async () => {
+  // Run 3 went red while run 2, which is older, was still going.
+  const newer = run(3, sha("d"), "failure");
+  const going = [newer, run(2, sha("c"), null, { status: "in_progress" }), GREEN];
+  const cleared = world({ runs: going, env: { NOTICE: "still-red" } });
+  cleared.whileAsleep = () => (cleared.runs = [newer, run(2, sha("c"), "success"), GREEN]);
+  await cleared.go();
+  assert.deepEqual(cleared.sent[0].body, { kind: "still-red", run: "3", green: "2", suspects: [sha("d")] });
+  // Red too: it is the first one, and its own job reminds, 30 minutes after it failed.
+  const first = world({ runs: going, env: { NOTICE: "still-red" } });
+  first.whileAsleep = () => (first.runs = [newer, RED, GREEN]);
+  assert.deepEqual(await first.go(), { sent: 0 });
+});
+
 test("the reminder keeps its run when that one has left the list, and stops for a green run all the same", async () => {
   for (const [last, sent] of [["failure", 1], ["success", 0]]) {
     const w = world({ runs: [RED], env: { NOTICE: "still-red" } });
@@ -148,7 +162,7 @@ test("one bad answer from GitHub, on any read, does not cost the notice", async 
     for (const NOTICE of ["red", "still-red"]) {
       const clean = world({ env: { NOTICE } });
       await clean.go();
-      assert.equal(clean.reads, NOTICE === "red" ? 2 : 3, "the runs, main's commits, and for the reminder the runs again");
+      assert.equal(clean.reads, NOTICE === "red" ? 2 : 4, "the runs and main's commits, and for the reminder both again");
       for (let read = 1; read <= clean.reads; read += 1) {
         const w = world({ env: { NOTICE } });
         w.faults = { [read]: fault };

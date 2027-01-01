@@ -3,7 +3,7 @@
  * instead of the rows (`nodeAccessState.snapshot`).
  *
  * The rows are the only source of access. An owner's write (`setAccess`,
- * `consoleAccess`, a grant) lands on a row, and `refreshSnapshot` rebuilds
+ * a grant) lands on a row, and `refreshSnapshot` rebuilds
  * the snapshot from the rows as they are. Nothing is derived from a
  * `privacy.md` any more (`docs/decisions/storage-and-credentials/notes-by-id.md`).
  */

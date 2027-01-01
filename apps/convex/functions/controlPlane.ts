@@ -64,7 +64,6 @@ import {
   type OpenedGatewayBinding,
 } from "./lib/controlPlane/bindingShapes";
 import type { ClaimedGatewayJob, LeasedGatewayJob, OpenedGatewayJob } from "./lib/controlPlane/gatewayJobs";
-import * as grantCache from "./lib/controlPlane/grantCache";
 import * as grantCacheRows from "./lib/controlPlane/grantCacheRows";
 import * as session from "./lib/controlPlane/session";
 import * as authorization from "./lib/controlPlane/authorization";
@@ -104,7 +103,6 @@ export const resolveGatewaySession = internalQuery({
     session: session.resolveGrantByAccessTokenReturns,
     touchDue: v.boolean(),
     flags: v.array(v.string()),
-    remember: v.union(v.null(), v.object(grantCache.rememberGrantResolveArgs)),
     // A staging persona's group grant on a staging-only chat: that chat's home (`lib/stagingChat.ts`). Null for anyone else.
     stagingChat: v.union(v.null(), v.object({ workspaceId: v.string(), chatHome: v.string() })),
     // A named staging developer's Lab group grant: that chat's home (`lib/stagingChat.ts` `labChatHomeFor`). Null for anything else.
@@ -119,13 +117,6 @@ export const resolveGatewaySession = internalQuery({
     const labChat = await labChatHomeFor(ctx, answer.session.grantId, answer.session.texChatId, answer.session.actorUserId);
     return { ...answer, flags: await flagsFor(ctx, answer.session.actorUserId), stagingChat, labChat };
   },
-});
-
-/** Save a grant's workspace list after a miss, when the fingerprint still matches. */
-export const rememberGrantResolve = internalMutation({
-  args: grantCache.rememberGrantResolveArgs,
-  returns: grantCache.rememberGrantResolveReturns,
-  handler: grantCache.rememberGrantResolveHandler,
 });
 
 /** Drop saved workspace lists whose token has expired, and rows from before expiry was stored. */
@@ -223,9 +214,8 @@ export const openStorageBinding = internalAction({
       workspaces: Array<{ workspaceId: Id<"workspaces">; role: string; grantedNames?: string[] }>;
     } | null = await ctx.runQuery(
       internal.functions.controlPlane.resolveGrantByAccessToken,
-      // Only the row selected below is kept, so only its names are read (`ContextsOptions`, `liveGrants.ts`); the
-      // id is compared there, as here, and selects nothing.
-      { hashedAccessToken: args.hashedAccessToken, namesOnlyFor: args.expectedWorkspaceId },
+      // The one place asked about, or the grant's own (`placesForGrant`, `liveGrants.ts`).
+      { hashedAccessToken: args.hashedAccessToken, places: [args.expectedWorkspaceId] },
     );
     if (session === null) return null;
 

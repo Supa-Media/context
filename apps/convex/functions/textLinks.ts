@@ -5,7 +5,7 @@ import { ConvexError, v } from "convex/values";
 import { action, internalQuery, query, type MutationCtx, type QueryCtx } from "../_generated/server";
 import { internalMutation, mutation } from "./lib/rowWatch/mutations";
 import { internal } from "../_generated/api";
-import type { Doc, Id } from "../_generated/dataModel";
+import type { Id } from "../_generated/dataModel";
 import { recordAudit } from "./lib/audit";
 import {
   SCOPE_PRIVATE,
@@ -20,11 +20,12 @@ import { getMembership } from "./lib/workspaceAuth";
 import { accountTimeZone } from "./lib/routines/access";
 import { effectiveTimeZone } from "./lib/routines/model";
 import { acceptPhoneInvitations } from "./lib/invitations/join";
-import { refreshTexting } from "./lib/textingRefresh";
+import { chatKey, heldBy } from "./lib/accessHandOff/chatConnection";
+import { refreshTexting, textingAt } from "./lib/textingRefresh";
+import { personRow, settingsOf, textSettingsValidator } from "./lib/texChatRules";
 import { wipeStagingAccount, type WipeAnswer } from "./lib/account/stagingWipe";
 import { hashOneTimeCode } from "./lib/oneTimeCodes";
 import { clearTextingStopped, markTextingStopped, syncSignInNumber } from "./lib/numberList";
-import { forgetGrantResolveCache } from "./lib/controlPlane/grantCacheRows";
 
 /**
  * Linking a phone to an account, so the person can text the Context assistant.
@@ -289,7 +290,6 @@ async function removeLinksOf(ctx: MutationCtx, userId: Id<"users">, action: stri
     .collect();
   for (const grant of grants) {
     if (grant.clientId === TEXTS_CLIENT_ID && grant.status === "active") {
-      await forgetGrantResolveCache(ctx, { grantId: grant._id, hashedAccessToken: grant.hashedAccessToken });
       await ctx.db.patch(grant._id, { status: "revoked" });
     }
   }
@@ -482,39 +482,56 @@ export const consumeLinkCode = internalMutation({
   },
 });
 
-/**
- * Mint a grant for whoever linked `phone`, on their personal workspace. The
- * token hashes come from the calling action; the plaintext never reaches here.
- */
-export const applyTextsGrant = internalMutation({
-  args: {
-    phone: v.string(),
-    hashedAccessToken: v.string(),
-    hashedRefreshToken: v.string(),
-    expiresAt: v.number(),
-  },
-  returns: v.union(v.literal("linked"), v.literal("unlinked")),
-  handler: async (ctx, args) => await keepTextsGrant(ctx, args),
+const grantedTexts = v.object({
+  userId: v.id("users"),
+  /** Whose object is to open the session (`lib/accessHandOff/textsMint.ts`), or null where Convex answers the token. */
+  personal: v.union(v.id("workspaces"), v.null()),
+  /** The workspace whose object answers this phone's next text, once its texting is there. */
+  texting: v.union(v.id("workspaces"), v.null()),
+  /** Their clock, so a turn knows the time where they are, and how their own Tex talks: only what is set. */
+  timeZone: v.string(),
+  settings: textSettingsValidator,
 });
 
 /**
- * The same grant for the in-app chat (`appChat.ts`): the person is named by user id, not phone, and nothing else
- * about the grant changes. An id that is not a user's (malformed, or none) is "unlinked", never a throw.
+ * Mint the texting grant on somebody's own personal workspace: whoever linked `phone`, or `userId` for the app's chat
+ * with Tex. The plaintext never reaches the database; an id that is not a user's is "unlinked", never a throw.
  */
-export const applyAppTextsGrant = internalMutation({
+export const applyTextsGrant = internalMutation({
   args: {
-    userId: v.string(),
+    phone: v.optional(v.string()),
+    userId: v.optional(v.string()),
     hashedAccessToken: v.string(),
     hashedRefreshToken: v.string(),
+    /** What the token is made of when their own object opens it. Never stored. */
+    secret: v.optional(v.string()),
     expiresAt: v.number(),
   },
-  returns: v.union(v.literal("linked"), v.literal("unlinked")),
-  handler: async (ctx, args) => {
-    const userId = ctx.db.normalizeId("users", args.userId);
+  returns: v.union(grantedTexts, v.literal("unlinked")),
+  handler: async (ctx, { phone, userId: named, secret, ...hashes }) => {
+    const userId = phone === undefined ? ctx.db.normalizeId("users", named ?? "") : (await linkOf(ctx, phone))?.userId ?? null;
     if (userId === null) return "unlinked";
-    return await keepTextsGrantForUser(ctx, userId, { ...args, via: "app" });
+    const key = chatKey({ secret, hashedAccessToken: hashes.hashedAccessToken });
+    await heldBy(ctx, key, userId);
+    const status = await keepTextsGrantForUser(ctx, userId, { ...hashes, hashedAccessToken: key.hashedAccessToken, ...(phone === undefined ? { via: "app" as const } : {}) });
+    if (status !== "linked") return status;
+    return {
+      userId,
+      personal: key.personal,
+      texting: await textingAt(ctx, userId),
+      timeZone: await zoneOfUser(ctx, userId),
+      settings: settingsOf((await personRow(ctx, userId)) ?? {}),
+    };
   },
 });
+
+async function linkOf(ctx: QueryCtx, phone: string) {
+  if (!isPhoneNumber(phone)) return null;
+  return await ctx.db
+    .query("phoneLinks")
+    .withIndex("by_phone", (q) => q.eq("phone", phone))
+    .first();
+}
 
 /**
  * The texting grant for whoever linked `phone`, with this token's hash: re-checked (linked, not paused, a member who
@@ -526,17 +543,13 @@ export async function keepTextsGrant(
   ctx: MutationCtx,
   args: { phone: string; hashedAccessToken: string; hashedRefreshToken: string; expiresAt: number; personalWorkspaceId?: Id<"workspaces"> },
 ): Promise<"linked" | "unlinked"> {
-  if (!isPhoneNumber(args.phone)) return "unlinked";
-  const link = await ctx.db
-    .query("phoneLinks")
-    .withIndex("by_phone", (q) => q.eq("phone", args.phone))
-    .first();
+  const link = await linkOf(ctx, args.phone);
   if (link === null) return "unlinked";
   return await keepTextsGrantForUser(ctx, link.userId, args);
 }
 
 /**
- * `keepTextsGrant` once the person is known: the in-app chat's session comes straight here (`applyAppTextsGrant`),
+ * `keepTextsGrant` once the person is known: the in-app chat's session comes straight here (`applyTextsGrant` with `userId`),
  * with no phone. Every other check is the same for both: not paused, a personal workspace the person is a member of
  * who may operate, one live texting grant, and the re-armed schedules and audit row.
  */
@@ -633,29 +646,9 @@ export async function deleteTextLinksOf(ctx: MutationCtx, userId: Id<"users">): 
 }
 
 /**
- * The zone a linked phone's texts are answered in: the account's own (the app
- * keeps it in step with their device), else the routines' default. The same
- * zone their reminders run in, so "in 2 minutes" lands two minutes from now.
+ * The zone a person's Tex answers in: the account's own (the app keeps it in step with their device), else the routines'
+ * default. The same zone their reminders run in, so "in 2 minutes" lands two minutes from now.
  */
-export const textsTimeZone = internalQuery({
-  args: { phone: v.string() },
-  returns: v.string(),
-  handler: async (ctx, args) => {
-    const link = await ctx.db
-      .query("phoneLinks")
-      .withIndex("by_phone", (q) => q.eq("phone", args.phone))
-      .first();
-    return await zoneOfUser(ctx, link === null ? null : link.userId);
-  },
-});
-
-/** The same zone for an in-app chat, by user id (`appChat.ts`): a malformed id has the routines' default, as an unlinked phone does. */
-export const textsTimeZoneOfUser = internalQuery({
-  args: { userId: v.string() },
-  returns: v.string(),
-  handler: async (ctx, args) => await zoneOfUser(ctx, ctx.db.normalizeId("users", args.userId)),
-});
-
 async function zoneOfUser(ctx: QueryCtx, userId: Id<"users"> | null): Promise<string> {
   return effectiveTimeZone(undefined, userId === null ? null : await accountTimeZone(ctx, userId));
 }
@@ -666,7 +659,7 @@ const APP_SENDER = /^app:([a-z0-9]{16,64})$/;
 /**
  * The workspace a 1:1 text's decision is metered against: the sender's personal workspace, resolved as
  * `applyTextsGrant` resolves it (a phone linked by code, texting not paused). Null when they would get no session.
- * An in-app chat's sender is `app:<userId>`, with no phone: its user's personal workspace, as `applyAppTextsGrant`
+ * An in-app chat's sender is `app:<userId>`, with no phone: its user's personal workspace, as `applyTextsGrant`
  * resolves it. Before this every app chat's decide was refused as `no_group`, so two waiting texts were always
  * joined into one turn by the fallback (2026-11-21: a lost turn's day-old ask answered again beside a new question).
  */

@@ -11,9 +11,12 @@ import { useCallback, useMemo } from "react";
 import { cardSlug } from "@context/shared/src/areaRoutines.cjs";
 import type { ListNote } from "../../listBlock/model";
 import type { FolderPageHost, PropertyChanges } from "../useFolderPage";
-import { areaBotOf, budgetOf, draftChanges, draftOf, folderOf, movedPath, newRoutineNote, pulseNow, pulsePlan, pulseTitles, routineNotesOf, routineRows, type Draft, type RoutineStateNow } from "./areaRoutines";
+import type { RoutineStateNow } from "../routineState";
+import { areaBotOf, budgetOf, draftChanges, draftOf, folderOf, movedPath, newRoutineNote, pulseNow, pulsePlan, pulseTitles, routineNotesOf, routineRows, type Draft } from "./areaRoutines";
 import type { PanelRoutinesTools } from "./PanelRoutines";
-import { areaTitle, cardPath, type AreaNode, type Card } from "./seat";
+import { cardPath, type Card } from "../cards";
+import { areaTitle } from "../noteLines";
+import type { AreaNode } from "../areaSeat";
 
 const parentOf = (path: string) => path.slice(0, path.lastIndexOf("/"));
 

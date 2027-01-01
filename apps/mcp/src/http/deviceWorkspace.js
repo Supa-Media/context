@@ -58,7 +58,7 @@ export async function handleDeviceWorkspace(request, env, { path, slug, origin }
   let session, controlPlane;
   try {
     controlPlane = deps.controlPlane ?? createControlPlane(env);
-    session = await resolvePresentedSession(request, { pathToken: null, path, slug: null, controlPlane });
+    session = await resolvePresentedSession(request, { pathToken: null, path, slug: null, controlPlane, hosting: true });
   } catch (error) {
     if (!(error instanceof SessionRefusal)) return offline();
     return error.status === 403 ? forbiddenResponse(origin, null, error) : unauthorizedResponse(origin, null, error, "");
@@ -113,6 +113,9 @@ export async function handleDeviceWorkspace(request, env, { path, slug, origin }
     const machine = request.headers.get("x-device-id");
     // Shares used to be dialled one reader at a time. A Mac app that still does is told no, and asks no more.
     if (request.headers.get("x-device-access") !== "own") return forbidden();
+    // The Mac was told yes a moment before this sign-in's list of workspaces was (`personRows.js` reach): a 403 has
+    // it rest five minutes, so it is told to try again.
+    if (row.hosting !== "local") return offline();
     const identity = ownIdentity(session, workspace);
     const share = request.headers.get("x-share-id");
     if (identity === null) return forbidden();

@@ -102,13 +102,13 @@ fallbacks ... everything should be on convex"). This replaces every "else the
 bucket" below.
 
 - **The tree answers once its first copy has finished**, whatever its parity
-  check says (`treeReadiness` in `lib/nodes/listing.ts`: `served` for a
+  check says (until 2026-12-31 `treeReadiness` in `lib/nodes/listing.ts`: `served` for a
   `ready` tree, `loading` before, `unsupported` for a store no sweep can
   copy). Parity is a staff alarm: admin › Search › Indexes still shows
   matches and differs, and a difference marks the tree dirty so the next
   sweep repairs it, but it sends no reader anywhere.
 - **Pause stops copying, not reading.** Staff's Pause holds the background
-  sweeps and the facts fill; readers keep the tree, a console change still
+  sweeps; readers keep the tree, a console change still
   re-checks the rows it touched, and a folder move made while paused goes
   the one-go way rather than queue behind a worker that is held.
 - **"Still loading" is a state, never a bucket read.** The credential
@@ -137,7 +137,7 @@ bucket" below.
 
 What stays on the bucket, each for a reason: opening and editing a note; a
 website Publish (below); the background work that keeps the tree equal to the
-bucket (sweeps, touches, parity, the facts fill, the move worker); a folder
+bucket (sweeps, touches, parity, the move worker); a folder
 page's inherited statuses, read by
 name from the front notes above it (`serverFrontNotes`); and search.
 
@@ -519,7 +519,7 @@ listing code, and since 2026-10-13 with no bucket fallback (above):
 
 - **A one-folder `list`** (the console's fallback, a shared folder link, a
   share card, the routines scan, an Obsidian plugin's vault listing) is the
-  live listing's own answer (`nodesListing.listServed`), given at the
+  workspace object's own answer (`objectFolderListing`), given at the
   clearance the barrier already decided, before a bucket credential is
   opened (`lib/nodes/treeReads.ts`).
 - **Link completion and quick open** (`notePaths`), **the folder picker**
@@ -584,7 +584,7 @@ old Sidebar tree's D1 health, as "Lists, Boards and map details", and the
 folder moves still copying; Start all and Fill all went, because
 `keepCurrent` copies every due workspace every 15 minutes and a row's Repair
 covers the rest. The switch
-is one `nodeMigration` row. A pause is obeyed before a sweep or a facts fill
+is one `nodeMigration` row. A pause is obeyed before a sweep
 is scheduled and again at the top of every such pass, so a running sweep
 stops at its next pass. Since 2026-10-13 it stops nothing else: readers keep
 the tree, and a console change still re-checks the rows it touched.

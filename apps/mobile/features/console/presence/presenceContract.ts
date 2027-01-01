@@ -11,6 +11,8 @@ import type { DurableCollaboration, LiveUpdate } from "../collaboration/durable"
 
 export interface Presence {
   members: PresenceMember[];
+  /** Whose carets are drawn: `members`, and your own other devices, which are not counted as somebody here. */
+  carets?: PresenceMember[];
   phase: PresencePhase;
   /** "2 here", "Reconnecting", or "" when there is nothing worth saying. */
   summary: string;

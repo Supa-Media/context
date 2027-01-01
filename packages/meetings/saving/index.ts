@@ -8,6 +8,7 @@ export { meetingLanding, landingKey, rejectionNotice, FOLDER_REJECTED_NOTICE, me
 export { QUEUED_ON_THIS_MACHINE, MEETING_RECORD_VERSION, emptyAck, metadataFingerprint, pendingSteps, isSynced, notesOnlyOnDevice, ackStep, classifySyncFailure, MAX_SYNC_ATTEMPTS, markSyncFailed, markSyncRejected, retrySync, standingRefusal, reopenFinalize, parseRecord, type MetadataFingerprint, type MeetingAck, type MeetingRecord, type SyncStep, type SyncOutcome } from "./record";
 export { MEETING_WRITE_SENTENCES } from "./sentences";
 export { hasNothingCaptured, isLive } from "./state";
+export { normalizeProject } from "../src/project.js";
 export { wouldBeLost, unsavedMeetings, type StoredMeetings } from "./unsaved";
 export { meetingsWaiting, type MeetingsWaiting } from "./waiting";
 export { MeetingGatewayError, MeetingHeldByDevice, type MeetingAddress, type LeavingWords, type MeetingsGateway } from "./port";

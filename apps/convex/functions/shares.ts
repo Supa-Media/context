@@ -34,6 +34,7 @@ import {
   notTeamVisible,
   notTeamVisibleFolder,
 } from "./lib/shares/errors";
+import { publishedNotes } from "./lib/websites/siteNotes";
 import { mintTeamShare } from "./lib/shares/mint";
 import * as mint from "./lib/shares/mint";
 import * as linkRow from "./lib/shares/linkRow";
@@ -188,26 +189,23 @@ async function mintUnlistedLink(
 
     // The courtesy check. `team` scope, not the owner's own `private` — the
     // question is what the link's readers will be able to see, and they read at
-    // `team` like every other share. Asked of the tree's rows and rules mirror,
-    // never by opening the note (decided by the owner, 2026-10-14). A note the
+    // `team` like every other share. Asked of the workspace object's rows,
+    // rules and facts, never by opening the note (decided by the owner, 2026-10-14). A note the
     // manifest hides and one that is not there answer identically, by design:
     // that is what stops a team-scoped reader enumerating private paths.
-    const shareable = await ctx.runQuery(internal.functions.nodes.teamShareable, {
-      workspaceId: args.workspaceId,
-      path: pathCheck.path,
-    });
-    if (shareable === null) throw await notServed(ctx, args.workspaceId);
-    if (!shareable.visible) throw notTeamVisible();
+    const seen = await publishedNotes(ctx, args.workspaceId, [pathCheck.path]);
+    if (seen === null) throw await notServed(ctx, args.workspaceId);
+    if (seen[0] === undefined) throw notTeamVisible();
     /*
       AN UNLISTED LINK IS NOT MINTED OVER AN ENCRYPTED NOTE.
 
       `docs/decisions/encryption.md`, "Sharing": an unlisted link is the one
       audience with no name and no session, and an encrypted note is one the
-      owner was told is stored unreadable. A courtesy, read off the tree's
+      owner was told is stored unreadable. A courtesy, read off the note's
       facts: `readThroughShare` refuses again, live, which also covers a note
-      encrypted after its facts were last read.
+      too large for its facts to be held (`unread`).
     */
-    if (shareable.sealed) throw notLinkableEncrypted();
+    if (seen[0].sealed && !seen[0].unread) throw notLinkableEncrypted();
 
     return await ctx.runMutation(internal.functions.shares.mintLinkShare, {
       workspaceId: args.workspaceId,
@@ -416,20 +414,8 @@ export const authorizeShareRead = internalQuery({
   handler: recipients.authorizeShareReadHandler,
 });
 
-/**
- * Where a share's note is now, from Convex's tree copy. INTERNAL, and read only by `withObjectEntry`
- * (`./lib/shares/objectEntry.ts`) when the object cannot answer: the same `liveEntryOf` the read path used before the
- * `files.share-cards-in-objects` flag, so the fallback is that answer exactly.
- */
-export const liveEntry = internalQuery({
-  args: { shareId: v.id("noteShares") },
-  returns: v.union(v.null(), v.object({ path: v.string(), byId: v.boolean() })),
-  handler: async (ctx: QueryCtx, args: { shareId: Id<"noteShares"> }): Promise<{ path: string; byId: boolean } | null> => {
-    const share = await ctx.db.get(args.shareId);
-    if (share === null) return null;
-    return await entryNote.liveEntryOf(ctx.db, share);
-  },
-});
+/** Asks the workspace object which note a share names, and keeps its id: one share as it is minted, or every one the daily pass finds. */
+export const liveEntry = internalAction({ args: entryNote.liveEntryArgs, returns: v.null(), handler: entryNote.stampFromObjects });
 
 /** Read a note through a share: see `readSharedNoteHandler` in `./lib/shares/readPath.ts`. */
 export const readSharedNote = action({
@@ -495,20 +481,11 @@ export const listGrantedFolder = action({
 /*     a share follows its note by id                                          */
 /* -------------------------------------------------------------------------- */
 
-/**
- * Fill `entryNoteId` on shares minted before it existed, a page at a time,
- * until the walk ends. Started by the daily cron. See `lib/shares/entryNote.ts`.
- */
+/** The shares `liveEntry` asks about, and where it writes the answers. See `lib/shares/entryNote.ts`. */
 export const stampEntryNoteIds = internalMutation({
   args: entryNote.stampEntryNoteIdsArgs,
   returns: entryNote.stampEntryNoteIdsReturns,
-  handler: async (ctx, args) => {
-    const result = await entryNote.stampEntryNoteIdsPage(ctx, args);
-    if (result.next !== null) {
-      await ctx.scheduler.runAfter(0, internal.functions.shares.stampEntryNoteIds, { cursor: result.next });
-    }
-    return result;
-  },
+  handler: entryNote.stampEntryNoteIdsPage,
 });
 
 export const previewForNote = query({

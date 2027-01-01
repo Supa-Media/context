@@ -25,7 +25,7 @@
  *     ("the guest mark shuts team even under a member's rules"), since every path here renders a guest's rules.
  *  3. `readerAudience` answering `member` for every pass (`fileOperationBarrier.ts`). → "reads a guide's body"
  *     fails: the guide is hidden, since a member's rules render it `team` and the mark shuts that.
- *  4. `listFolderFromNodes` reading a member's view for everybody (`lib/nodes/listing.ts`). → "the listing" fails.
+ *  4. `listFolderFromNodes` reading a member's view for everybody (`standIn/listingRows.helpers.ts`). → "the listing" fails.
  *  5. `openStorageBinding` dropping `audience` (`controlPlane.ts`). → "the binding hands the gateway a guest's
  *     rules" fails.
  *  6. `liveGrants` giving the pinned row no names for a non-console client. → "an MCP session carries the guest
@@ -76,14 +76,6 @@ describe("before the migration", () => {
     // The Members position keeps the plan and the Areas folder from them, exactly as on the day the Members position shipped.
     expect(await visibleToPerson(w, w.tess)).toEqual([...OPEN_TO_ACCOUNTS, OLD_BUG].sort());
     expect((await sessionEntry(w, TESS_TOKEN))?.grantedNames).toBeUndefined();
-  });
-
-  test("a real member's MCP connection holds the members grant's names, so it reads under the Members folder", async () => {
-    // Until 2026-11-03 an AI connection held no names, and this folder went dark for every member's AI client.
-    const w = await pinnedWorld();
-    const entry = await sessionEntry(w, MEL_TOKEN);
-    expect(entry).toMatchObject({ role: "member" });
-    expect(await visibleTo(w, "team", entry?.grantedNames)).toContain(BENCH);
   });
 });
 
@@ -191,23 +183,6 @@ describe("after the migration, a real member", () => {
     const clearance = await clearanceOf(w, w.mel);
     expect(clearance.grantedNames).not.toContain(READS_AS_GUEST_NAME);
     expect(await visibleToPerson(w, w.mel)).toEqual([...OPEN_TO_ACCOUNTS, BENCH, OLD_BUG, PLAN].sort());
-  });
-
-  test("the gateway's tree manifest lists a member's AI connection what its names open, and no private note", async () => {
-    // 2026-11-03: the tree routes dropped every non-guest's names, so a note opened by a grant was missing there.
-    const w = await pinnedWorld();
-    await migrate(w);
-    const list = async () => {
-      const answer = (await (
-        await gatewayPost(w.t, "/gateway/tree/manifest", { accessToken: MEL_TOKEN, expectedWorkspaceId: w.pinned })
-      ).json()) as { served?: boolean; entries?: Array<{ path: string }> };
-      expect(answer.served).toBe(true);
-      return (answer.entries ?? []).map((entry) => entry.path);
-    };
-    expect(await list()).not.toContain(SECRET);
-    // Shared with Mel by name: her names open it, and the manifest now judges by them.
-    await setRow(w, SECRET, "private", [{ kind: "user", userId: w.mel, role: "view" }]);
-    expect(await list()).toContain(SECRET);
   });
 
   test("an ordinary MCP session reads a note under the folder that was in the Members position, and no private one", async () => {

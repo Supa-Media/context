@@ -350,6 +350,19 @@ export async function runForwardingChecks(check) {
     );
   }
 
+  /* -- a note that took another's old name is not sent on after it -------- */
+
+  {
+    // `plan.md` is archived, then `draft.md` takes its name. Sabotage: let a hop use an older entry and this fails.
+    let state = addForwarding(parseForwarding(null), [{ from: "plan.md", to: "4-archive/plan.md" }], { now: 1 });
+    state = addForwarding(state, [{ from: "draft.md", to: "plan.md" }], { now: 2 });
+    check("a note renamed to a name another had left stops there", forwardPath(state, "draft.md") === "plan.md");
+    // A note moved into a folder that is renamed later is still followed by the second move.
+    state = addForwarding(state, [{ from: "1-projects", to: "5-projects", kind: "folder" }], { now: 3 });
+    state = addForwarding(state, [{ from: "5-projects/a.md", to: "done/a.md" }], { now: 4 });
+    check("a later move out of a renamed folder is followed", forwardPath(state, "1-projects/a.md") === "done/a.md");
+  }
+
   /* -- a path is never forwarded outside the bucket ----------------------- */
 
   {

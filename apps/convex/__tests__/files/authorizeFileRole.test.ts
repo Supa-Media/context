@@ -10,8 +10,8 @@
  *    addresses). Every role, every refusal, the pinned reader and a member writing through an edit grant answer the
  *    same through both, and the same as before.
  *  - `grantedNamesFor` takes the membership row its caller just read rather than reading it again, gathers only the
- *    handles (not the addresses and numbers it dropped), and proves the caller's addresses only when a row grants an
- *    address.
+ *    handles (not the addresses and numbers it dropped), and reads no access row: the workspace's object answers for
+ *    those (SUPA-93, 2026-12-31).
  *  - The workspace's `nodeTrees` row is read once per query (`treeRowOf`), not once per row lookup.
  *
  * Every value is fake. This repository is public.
@@ -23,12 +23,11 @@
  *  1. `resolveFileRole` skips `requireWorkspaceAccess` for `minimum: "member"` (answers `member` to anyone). →
  *     "every role answers as before" fails (the stranger and the removed member are let in).
  *  2. `namesFor` answers `[]` for a member let in by their membership (names dropped for a caller that needs them). →
- *     "every role answers as before" fails (Kola's address and group grants vanish).
+ *     "every role answers as before" fails (Kola's group and handle vanish).
  *  3. `grantedNamesFor` trusts a handed-in membership without checking whose it is. → "a membership of another
  *     workspace grants nothing" fails.
- *  4. `grantedNamesFor` never proves addresses (`emails` always `[]`). → "every role answers as before" fails.
- *  5. `blendedSearch` switched back to `authorizeFileAccess` → "role-only callers ask the narrow query" fails.
- *  6. `resolveFileRole` skips the pin check. → "a pin reader ... answer as before" fails (Tess is refused).
+ *  4. `blendedSearch` switched back to `authorizeFileAccess` → "role-only callers ask the narrow query" fails.
+ *  5. `resolveFileRole` skips the pin check. → "a pin reader ... answer as before" fails (Tess is refused).
  */
 
 import { describe, expect, test } from "vitest";
@@ -43,12 +42,9 @@ import { personalNameFor, resolveFileAccess, resolveFileRole, scopeForRole } fro
 import { memberMayWrite, type MemberWrite } from "../../functions/lib/filesFns/memberWrite";
 import { grantedNamesFor } from "../../functions/lib/grantedNames";
 import { identifiersForUser, resolveAddressedUser } from "../../functions/lib/identities";
-import { accessRowsOf } from "../../functions/lib/nodes/accessRows";
 import { nodeAt } from "../../functions/lib/nodes/paths";
-import { accessNamesFor } from "../../functions/lib/nodes/rowAccess";
 import { setAccessRow, type GranteeInput } from "../../functions/lib/nodes/setAccess";
 import { pinReaderNames } from "../../functions/lib/pinnedReaders";
-import { ownedConfirmedEmailsOf } from "../../functions/lib/signInEmails";
 import { requireWorkspaceAccess, requireWorkspaceRole } from "../../functions/lib/workspaceAuth";
 import { addMember, createUser, createWorkspace, seedTreeRows, setupTest, type TestConvex } from "../fixtures.helpers";
 import { countingReader, total } from "../nodes/readCounter.helpers";
@@ -66,7 +62,6 @@ async function previousGrantedNamesFor(ctx: QueryCtx, workspaceId: Id<"workspace
     .unique();
   if (membership === null) return [];
   const names = new Set<string>();
-  const groupIds: Id<"workspaceGroups">[] = [];
   const groupRows = await ctx.db
     .query("workspaceGroupMembers")
     .withIndex("by_user", (q) => q.eq("userId", userId))
@@ -76,17 +71,12 @@ async function previousGrantedNamesFor(ctx: QueryCtx, workspaceId: Id<"workspace
     const group = await ctx.db.get(row.groupId);
     if (group === null || group.workspaceId !== workspaceId) continue;
     names.add(group.name);
-    groupIds.push(group._id);
   }
   for (const identifier of await identifiersForUser(ctx, userId)) {
     if (identifier.kind !== "name") continue;
     const owner = await resolveAddressedUser(ctx, identifier);
     if (owner !== userId) continue;
     names.add(identifier.value);
-  }
-  const emails = await ownedConfirmedEmailsOf(ctx, userId);
-  for (const name of accessNamesFor({ userId, groupIds, emails, member: true, account: true }, await accessRowsOf(ctx, workspaceId))) {
-    names.add(name.slice(1));
   }
   return [...names];
 }
@@ -254,8 +244,8 @@ describe("authorizeFileAccess answers as before", () => {
       return row!.noteId ?? row!._id;
     });
     const kola = (await ask(w.kola)) as { ok: { grantedNames: string[] } };
-    // The group's name, Kola's own handle, the address grant's view name and the group's edit name.
-    expect(kola.ok.grantedNames).toEqual(expect.arrayContaining(["leads", "kola", `#${planToken}`]));
+    // The group's name and Kola's own handle; what the rows grant is not answered here.
+    expect([...kola.ok.grantedNames].sort()).toEqual(["kola", "leads"]);
     const eve = (await ask(w.eve)) as { ok: { grantedNames: string[] } };
     expect(eve.ok.grantedNames).not.toContain(`#${planToken}`);
     expect(await ask(w.dan)).toEqual({ refused: expect.objectContaining({ code: "WORKSPACE_NOT_FOUND" }) });
@@ -373,13 +363,10 @@ describe("fewer reads", () => {
       // One membership read for this workspace: `requireWorkspaceAccess`'s, handed on to the names.
       expect(now.calls.workspaceMembers).toBeLessThan(before.calls.workspaceMembers);
     }
-    // Addresses are proved only where a row grants one: Acme has one, so Kola's are read; a world with none reads none.
+    // What a row grants is the workspace object's to say (`lib/filesFns/fileAccess.ts`): neither the rows nor the
+    // addresses they are matched by are read here.
     const kola = await count(w, (ctx) => resolveFileAccess(ctx, { actorUserId: w.kola, workspaceId: w.ws, minimum: "member" }));
-    expect(kola.calls.signInEmails ?? 0).toBeGreaterThan(0);
-    await setRow(w.t, w.ws, w.owner, PLAN, "private", [{ kind: "group", groupId: w.leads, role: "edit" }]);
-    await setRow(w.t, w.ws, w.owner, MAILED, "private");
-    const none = await count(w, (ctx) => resolveFileAccess(ctx, { actorUserId: w.kola, workspaceId: w.ws, minimum: "member" }));
-    expect(none.calls.signInEmails ?? 0).toBe(0);
+    expect([kola.calls.signInEmails ?? 0, kola.calls.nodeAccessState ?? 0]).toEqual([0, 0]);
   });
 });
 
@@ -397,7 +384,6 @@ describe("callers", () => {
       "shares.ts": 1,
       "lib/filesFns/storageLayout.ts": 1,
       "lib/websites/publish.ts": 1,
-      "lib/filesFns/visibility.ts": 2,
     };
     for (const [path, calls] of Object.entries(narrow)) {
       expect(read(path).split("internal.functions.files.authorizeFileRole").length - 1, path).toBe(calls);
@@ -407,7 +393,7 @@ describe("callers", () => {
   test("no caller of the narrow query reads a name off it", () => {
     const files = [
       "obsidianPlugins.ts", "texLedgerExport.ts", "oldCopies.ts", "messagesExport.ts", "emoji.ts", "shares.ts",
-      "lib/filesFns/storageLayout.ts", "lib/websites/publish.ts", "lib/filesFns/visibility.ts",
+      "lib/filesFns/storageLayout.ts", "lib/websites/publish.ts",
     ];
     for (const path of files) {
       const source = read(path);

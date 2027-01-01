@@ -1,51 +1,12 @@
 /**
- * The chaos score's reads from the Convex tree's facts (`lib/nodes/facts.ts`):
- * the few notes it needs more than a key for, and its daily history. The
- * score itself is counted at read time from the served keys
- * (`apps/mcp/src/chaos/live.js`); before 2026-10-13 both of these were the
- * search database's (`tree_props`, `chaos_daily`), whose history was never
- * carried further than this table's first days.
+ * The chaos score's daily history, for "a week ago". The score itself is counted at read time from the served keys and
+ * what each workspace's object says of its notes (`apps/mcp/src/chaos/live.js`, `lib/nodes/objectFacts.ts`).
  */
 
 import { v } from "convex/values";
 import { internalQuery } from "../_generated/server";
 import { internalMutation } from "./lib/rowWatch/mutations";
-import { CHAOS_DAYS, chaosExtraOf, dayOf, factStateRow } from "./lib/nodes/facts";
-import { located, nodePaths } from "./lib/nodes/paths";
-
-const extraValidator = v.object({
-  path: v.string(),
-  lines: v.union(v.number(), v.null()),
-  exempt: v.boolean(),
-  review: v.boolean(),
-});
-
-/**
- * Long notes and contact pages waiting on review, by bucket key; `null`
- * until the facts have read every note once, and no score is shown. Names
- * and numbers, never text.
- */
-export const extras = internalQuery({
-  args: { workspaceId: v.id("workspaces") },
-  returns: v.union(v.null(), v.array(extraValidator)),
-  handler: async (ctx, { workspaceId }) => {
-    const state = await factStateRow(ctx.db, workspaceId);
-    if (state === null || !state.ready) return null;
-    const rows = await ctx.db
-      .query("nodes")
-      .withIndex("by_workspace_chaos", (q) => q.eq("workspaceId", workspaceId).eq("chaosNote", true))
-      .collect();
-    const found = [];
-    const paths = await nodePaths(ctx.db, workspaceId);
-    for (const chaos of rows) {
-      const row = chaos.kind === "file" && chaos.goneAt === undefined ? await located(ctx.db, chaos, paths) : null;
-      if (row === null) continue;
-      const extra = chaosExtraOf(row.path, row.props);
-      if (extra !== null) found.push({ path: row.path, ...extra });
-    }
-    return found;
-  },
-});
+import { CHAOS_DAYS, dayOf } from "./lib/nodes/facts";
 
 /** The score some days ago for both audiences: the closest recorded day at or before then. */
 export const history = internalQuery({

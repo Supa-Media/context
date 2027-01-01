@@ -80,15 +80,63 @@ The object keeps the app's connection without a refresh-token index: that hash
 is of a value nobody was given, so the index could never be asked for, and
 writing it made a new object, for good, on every mint.
 
-Some grants stay decided by the control plane, never held by an object: the
-texting grants, and the ones the texting assistant's own scheduled turns run
-under. Each job grant is minted for one run after the same questions the
-texting grant asks (a linked phone that is not paused), and those answers live
-in the control plane. The
-set is `CONVEX_ONLY_CLIENTS` in Convex and `CONTROL_PLANE_CLIENTS` in the
-gateway, and a test holds the two equal: a client in one and not the other
-would be refused by the object and never written behind, or held by the object
-while the control plane still answers its token.
+A 1:1 text's grant is put by nobody (`NEVER_PUT` in the gateway): the object opens it
+itself, for a phone it holds that is not paused (`personTexting.js`). Where no text came
+in (the app's chat with Tex, a job's next part, a run answering their mail) the control
+plane has it opened for the person the object belongs to (`openFor`), by the same record.
+
+## A group chat's connection (2026-12-31)
+
+A Tex group chat's turn reads by what the control plane works out as it mints the
+turn's token: the chat's home, and each workspace it reaches with the people it is
+judged by. The object of the person the turn acts as can keep that connection and
+answer its session whole (`apps/mcp/src/workspaceStore/chatConnection.js`), so a chat
+needs no second list of workspaces. The person's own `reach` is never read for it.
+
+- One row a token, gone after its fifteen minutes. A job's report mints while the
+  turn that asked still runs, and neither changes what the other reads.
+- Who is still a member is asked at every open. Each workspace answers for the row's
+  `people`, or its `readers` where a guest is in the chat, and closes when one left or
+  is below the role they had as it was put.
+- What only the control plane knows (who is in the chat, that it is muted, that
+  somebody in it paused texting) is put again by it as it changes, under the same key:
+  the turn then reads less, or ends. Texting paused by the person the turn acts as
+  also ends it here at once. A guest's invitation by number taken back is not asked
+  again within those minutes.
+- The object holds a row to a chat's shape: read and write at most, one home, no
+  names outside it, never a personal workspace as its owner.
+
+The control plane mints one for every turn, job report and lab text of a chat whose
+person's access is on their object, and hands out the token only once the object has
+taken the row. If it hasn't after two tries, the turn is told 503 `connection_not_kept`
+and there is no token: falling back to the control plane's own would keep the second list
+alive. A person not switched yet still gets a token the control plane answers.
+
+A change to the chat (who is in it, stopped or started, a phone's sign-in paused or let
+back, its grant removed in the app) queues one telling (`accessTakeAways`, kind `chat`),
+which works out every running turn of that chat again from the rows as they are then.
+Each token is told by itself, so one person's object that does not answer keeps nobody
+else's from hearing. It is tried again until all have. An end told before its sign-in
+arrives is asked again until it lands.
+
+Attacked in `apps/mcp/test/chatConnection.test.mjs` and
+`apps/convex/__tests__/accessChatMint.test.ts`.
+
+## A scheduled turn's connection
+
+Since 2026-12-31 a scheduled turn's grant (a routine, a check-in, a night) is
+held by its person's object. The control plane still asks whether the run may
+start and writes its row; the object keeps the connection and the token names the
+object (`accessHandOff/jobMint.ts`). One the object does not take is
+never handed out, and leaves no row; there is no second answer to fall back to. A put is given up
+after 8 seconds and asked twice, since Tex waits 30 for its answer; a routine that
+got none is due again in a few minutes. An end the object missed is queued like a
+removal (`connection.ts`), and its row is not used again. The control plane's
+copy of a person's connections carries neither kind (`CONVEX_ONLY_CLIENTS` in
+Convex, `CONTROL_PLANE_CLIENTS` in the gateway, held equal by a test), so a full
+copy never takes one away.
+This is a step to one list of a person's workspaces instead of two: the copies
+went apart once, and a workspace on a Mac would not open on a phone.
 
 ## Deleting an account or a workspace
 
@@ -162,7 +210,12 @@ also records whether the workspace holds a data key (`encryption`: `none` |
 `keyed`; `keyed` sticks, and it is written before the first key is made), so a
 reader knows when it must ask the control plane for the key.
 
-## The names a grant on a row gives travel with reach (2026-11-02)
+## The names a grant on a row gives travel with reach (2026-11-02, ended 2026-12-31)
+
+**No longer so.** The rows are the workspace object's, so it says who is named on them as it is opened
+([object-row-writes](../storage-and-credentials/object-row-writes.md#a-members-names-come-from-the-rows-themselves-2026-12-31)).
+The control plane works none out, sends none on reach and sends nobody's reach for a grant. What follows is why the
+names were once copied; the sockets' rule still holds.
 
 A grant on a row (a note or folder shared to a person by name, a group, every
 member, or a Tex chat's sealed home naming its people) gives each holder a
@@ -170,11 +223,9 @@ name, `#<noteId>` and `#<noteId>!edit`. The control plane's session gives the
 app's own client these names (`grantedNamesFor`); the person object's session
 gave only the groups, so once access moved into the objects the app opened no
 chat home and no note shared to the person by name inside a workspace they are
-a member of. Each reach row now carries `rowNames` (at most 1,000), copied from
-`grantedNamesFor`, and the person object gives them to the app's client and,
-since 2026-11-03, every AI connection ([ai-connection-names](../privacy-and-sharing/ai-connection-names.md)). A grant's change sends its holders' reach again (`record.ts`
-`targetsOf`: the person, the email's account, a group's members, or every
-member). A change to a person's confirmed emails is caught by the next copy.
+a member of. Each reach row carried those names until 2026-12-31. The workspace now says who is named on its notes at every
+open, to the app's client and every AI connection ([ai-connection-names](../privacy-and-sharing/ai-connection-names.md),
+[a member's names](../storage-and-credentials/object-row-writes.md)), so no reach row holds any and a grant sends nobody's.
 
 The app's live sockets (`live/treeRoute.js`, `live/accessRoute.js`) refused
 any reader holding a name that begins `@#`, meant for pin readers and Tex guest
@@ -182,10 +233,7 @@ chats. A row token begins the same way, so they now refuse only those readers'
 markers (`live/readerNames.js`), and carry a member's row names to the object.
 A reader carries at most 1,200 names.
 
-Tests: `apps/convex/__tests__/textGroupHome.test.ts` ("a member of the pin
-named on a home holds its names"), `apps/mcp/test/personObject.test.mjs` ("the
-app's own client holds the names its grants on rows give it"),
-`apps/convex/__tests__/accessHandOff.test.ts`. Each was sabotage-checked.
+Test: `apps/convex/__tests__/accessHandOff.test.ts` (a grant sends nobody's reach).
 
 ## A bot's login goes with its connection (2026-12-23)
 
@@ -223,8 +271,7 @@ check each fail it.
   pins each audience.
 - Trusting the token's id, or the person object's `reach`, without the
   workspace object's own membership check, makes a stale or forged locator a
-  way in. Leaving `rowNames` off reach closes every sealed chat home and every
-  note shared by name to the app. `apps/mcp/test/accessContract.test.mjs` pins the token format and
+  way in. `apps/mcp/test/accessContract.test.mjs` pins the token format and
   the write order; the person object's tests pin the tampered-token refusal,
   cross-tenant isolation and revocation on the next request.
 

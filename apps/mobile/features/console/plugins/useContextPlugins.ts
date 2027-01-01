@@ -35,12 +35,15 @@ function whyNotSaved(error: unknown): string {
  * controls are not — so the server's own answer is the one the panel draws.
  *
  * Called from `useLiveConsoleData`, which owns every subscription the console
- * makes — do not call this from a pane.
+ * makes — do not call this from a pane. The one other caller stands outside the
+ * console (`../../meetings/useOwnSwitchAgain.ts`).
  */
 export function useContextPlugins(options: {
   workspaceId: Id<"workspaces"> | null;
+  /** Another number asks again. */
+  times?: number;
 }): ContextPluginsView {
-  const { workspaceId } = options;
+  const { workspaceId, times = 0 } = options;
   const list = useAction(api.functions.contextPlugins.listPlugins);
   const set = useAction(api.functions.contextPlugins.setPluginEnabled);
 
@@ -54,7 +57,7 @@ export function useContextPlugins(options: {
     bucket lands after the new one and silently describes the wrong workspace.
   */
   const requested = useRef(0);
-  const loadedFor = useRef(workspaceId);
+  const loadedFor = useRef({ workspaceId, times });
 
   const apply = useCallback(
     (result: {
@@ -75,15 +78,12 @@ export function useContextPlugins(options: {
   );
 
   useEffect(() => {
-    loadedFor.current = workspaceId;
+    loadedFor.current = { workspaceId, times };
     requested.current += 1;
     const ticket = requested.current;
     setPending(undefined);
-    if (workspaceId === null) {
-      setView({ state: "loading" });
-      return;
-    }
-    setView({ state: "loading" });
+    setView((last) => (last.state === "loading" ? last : { state: "loading" }));
+    if (workspaceId === null) return;
     void (async () => {
       try {
         const result = await list({ workspaceId });
@@ -98,7 +98,7 @@ export function useContextPlugins(options: {
         });
       }
     })();
-  }, [apply, list, workspaceId]);
+  }, [apply, list, times, workspaceId]);
 
   const setEnabled = useCallback(
     (pluginId: string, enabled: boolean) => {
@@ -130,7 +130,7 @@ export function useContextPlugins(options: {
     [apply, set, workspaceId],
   );
 
-  if (loadedFor.current !== workspaceId) return { state: "loading" };
+  if (loadedFor.current.workspaceId !== workspaceId || loadedFor.current.times !== times) return { state: "loading" };
   if (view.state !== "ready") return view;
   // No controls while one is in flight: two switches pressed in the same second
   // are two read-modify-writes of one file, and the loser of that race is a

@@ -4,6 +4,9 @@ import worker from "../src/index.js";
 import { texObjects } from "../src/texStore/objects.js";
 import { workspaceRows } from "../src/workspaceStore/rows.js";
 import { personRows } from "../src/workspaceStore/personRows.js";
+import { grantFacts } from "../src/workspaceStore/grantFacts.js";
+import { memberRowGrants } from "../src/workspaceStore/rowNames.js";
+import { workspaceAccess } from "../src/workspaceStore/accessRows.js";
 import { workspaceMembers } from "../src/workspaceStore/members.js";
 import { bindingRows } from "../src/workspaceStore/bindingRows.js";
 import { workspaceMarks } from "../src/workspaceStore/marks.js";
@@ -50,12 +53,15 @@ function namespace() {
     get(id) {
       if (!objects.has(id.name)) {
         const sql = durableSql();
+        const rows = workspaceRows(sql);
+        const access = workspaceAccess(sql);
         const store = {
           sql,
           objects: texObjects(sql),
-          rows: workspaceRows(sql),
+          rows,
           person: personRows(sql),
-          members: workspaceMembers(sql),
+          access,
+          members: workspaceMembers(sql, { rowGrants: memberRowGrants(sql, access, rows, grantFacts(sql), { log: () => {} }) }),
           binding: bindingRows(sql),
           marks: workspaceMarks(sql),
           mirror: mirrorOutbox(sql),

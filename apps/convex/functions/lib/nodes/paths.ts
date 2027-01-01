@@ -332,29 +332,6 @@ export async function rowsAfter(
   return rows;
 }
 
-/**
- * Up to `limit` rows beneath `root` that are not folders, the folders the walk passed, and whether that was
- * everything. A removal that pages deletes the files and keeps the folders until a page is `whole`: a folder
- * row deleted first would cut what is still beneath it off from its parents, and a built path never reaches it.
- */
-export async function removalPage(
-  db: DatabaseReader,
-  workspaceId: Id<"workspaces">,
-  root: string,
-  limit: number,
-): Promise<{ files: Row[]; folders: Row[]; whole: boolean }> {
-  const files: Row[] = [];
-  const folders: Row[] = [];
-  const whole = await (
-    await nodePaths(db, workspaceId)
-  ).below(root, (row) => {
-    if (row.kind === "folder") folders.push(row);
-    else if (files.length === limit) return false;
-    else files.push(row);
-  });
-  return { files, folders, whole };
-}
-
 /** Every row beneath `path`, live and gone, each at its path: for a folder small enough to read whole. */
 export async function rowsBelow(db: DatabaseReader, workspaceId: Id<"workspaces">, path: string): Promise<Row[]> {
   const rows: Row[] = [];

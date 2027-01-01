@@ -8,11 +8,13 @@
  *  2. Somebody who can't change anything reads On or Off and gets no control.
  *  3. One change at a time, and one that wasn't saved is said.
  *  4. What an app that is off still has on this device is named under it, and deleting it asks first.
+ *  5. An app that stops routines says how many before it can be turned off.
  */
-import { afterEach, describe, expect, test } from "@jest/globals";
-import { act, createElement } from "react";
+import { afterEach, describe, expect, jest, test } from "@jest/globals";
+import { act, createElement, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { AppsPanel } from "../features/console/settings/panels/AppsPanel";
+import { AppsPanel, AppsWaitingOverride } from "../features/console/settings/panels/AppsPanel";
+import { AskStopsWith, stopsIn, stopsWords } from "../features/console/plugins/routineStops";
 import type { WaitingOnDevice } from "../features/console/settings/panels/AppWaiting";
 import type { AppsWaiting } from "../features/console/plugins/appsWaiting";
 import { settingsPreview } from "../features/console/settings/previews";
@@ -48,7 +50,7 @@ function page(view: ContextPluginsView, waiting: AppsWaiting = {}) {
     act(() => root.unmount());
     host.remove();
   });
-  act(() => root.render(createElement(AppsPanel, { view, workspace: "fixture", forHere: () => true, waiting })));
+  act(() => root.render(createElement(AppsWaitingOverride.Provider, { value: waiting ?? null }, createElement(AppsPanel, { view, workspace: "fixture", forHere: () => true }))));
   const at = (id: string) => host.querySelector<HTMLElement>(`[data-testid="${id}"]`);
   const press = (id: string) => act(() => at(id)!.click());
   return { host, at, press, text: () => host.textContent ?? "" };
@@ -167,6 +169,7 @@ describe("something an app that is off still has on this device", () => {
   });
   const off = (over = {}) => ready({ plugins: [{ ...LEDGER, enabled: false }, LEDGER_TOOLS], ...over });
   const with_ = (...lines: WaitingOnDevice[]): AppsWaiting => ({ [LEDGER.id]: () => lines });
+  const focused = () => document.activeElement?.getAttribute("data-testid");
   const settle = () => act(async () => { await Promise.resolve(); });
 
   test("is said while the app is off, to a member too, and not while it is on or when nothing waits", () => {
@@ -191,6 +194,42 @@ describe("something an app that is off still has on this device", () => {
     expect(deleted).toBe(1);
   });
 
+  test("the keyboard keeps its place through the question and a failure", async () => {
+    const { press, at } = page(off(), with_(line({ send: { ...line().send!, run: async () => false } })));
+    press("app-waiting-delete-kept");
+    expect(focused()).toBe("app-waiting-delete-no-kept");
+    press("app-waiting-delete-no-kept");
+    expect(focused()).toBe("app-waiting-delete-kept");
+    act(() => at("app-waiting-send-kept")!.focus());
+    press("app-waiting-send-kept");
+    await settle();
+    expect(at("app-waiting-problem-kept")).not.toBeNull();
+    expect(focused()).toBe("app-waiting-send-kept");
+  });
+
+  test.each([["an owner's", true], ["a member's", false]])("when the line goes, %s keyboard stays by the app, unless it moved on", async (_who, canManage) => {
+    for (const moved of [false, true]) {
+      let lines: WaitingOnDevice[] = [];
+      let draw = () => {};
+      lines = [line({ send: { ...line().send!, run: async () => { await Promise.resolve(); lines = []; draw(); return true; } } })];
+      const { press, at, host } = page(off(canManage ? {} : { canManage: false, actions: undefined }), { [LEDGER.id]: () => {
+        const [, again] = useState(0);
+        draw = () => again((n) => n + 1);
+        return lines;
+      } });
+      act(() => at("app-waiting-send-kept")!.focus());
+      press("app-waiting-send-kept");
+      const elsewhere = document.body.appendChild(document.createElement("button"));
+      act(() => (moved ? elsewhere.focus() : (document.activeElement as HTMLElement).blur()));
+      await settle();
+      expect(at("app-waiting-kept")).toBeNull();
+      if (moved) expect(document.activeElement).toBe(elsewhere);
+      else if (canManage) expect(focused()).toBe(`app-switch-${LEDGER.id}`);
+      else expect(document.activeElement).toBe(host.querySelector('[role="group"][aria-label="Ledger"]'));
+      elsewhere.remove();
+    }
+  });
+
   test("sending that doesn't work says it is still here", async () => {
     const { press, at } = page(off(), with_(line({ send: { ...line().send!, run: async () => false } })));
     press("app-waiting-send-kept");
@@ -205,5 +244,84 @@ describe("something an app that is off still has on this device", () => {
     press("app-waiting-copy-kept");
     await settle();
     expect(at("app-waiting-copy-kept")?.textContent).toBe("Copied");
+  });
+});
+
+describe("an app whose routines stop with it", () => {
+  const AREAS = row("context-app-areas", "Areas");
+  function asking(ask: () => Promise<number | null>) {
+    const { sent, view } = recorded();
+    const host = document.body.appendChild(document.createElement("div"));
+    const root = createRoot(host);
+    roots.push(() => {
+      act(() => root.unmount());
+      host.remove();
+    });
+    const asked: string[] = [];
+    const useAsk = () => (app: string) => (asked.push(app), ask());
+    act(() => root.render(createElement(AskStopsWith.Provider, { value: useAsk }, createElement(AppsPanel, { view: view({ plugins: [AREAS, LEDGER] }), workspace: "fixture", forHere: () => true }))));
+    const at = (id: string) => host.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+    const press = (id: string) => act(async () => at(id)!.click());
+    return { sent, asked, at, press };
+  }
+  const YES = "app-turn-off-yes-context-app-areas";
+
+  test("says how many before it can be turned off", async () => {
+    let answer: (count: number) => void = () => {};
+    const { sent, asked, at, press } = asking(() => new Promise((done) => (answer = done)));
+    expect(asked).toEqual([]);
+    await press("app-switch-context-app-areas");
+    expect(asked).toEqual(["context-app-areas"]);
+    expect(at("app-stops-context-app-areas")!.textContent).toBe("Counting its routines…");
+    await press(YES);
+    expect(sent).toEqual([]);
+    await act(async () => answer(3));
+    expect(at("app-stops-context-app-areas")!.textContent).toBe("3 routines stop.");
+    await press(YES);
+    expect(sent).toEqual([["context-app-areas", false]]);
+  });
+
+  test("a count that can't be had is said, and doesn't keep the app on", async () => {
+    const { sent, at, press } = asking(() => Promise.reject(new Error("offline")));
+    await press("app-switch-context-app-areas");
+    expect(at("app-stops-context-app-areas")!.textContent).toBe(stopsWords(null));
+    await press(YES);
+    expect(sent).toEqual([["context-app-areas", false]]);
+  });
+
+  test("a count that never comes keeps nobody waiting", async () => {
+    jest.useFakeTimers();
+    try {
+      const { at, press } = asking(() => new Promise(() => {}));
+      await press("app-switch-context-app-areas");
+      await act(async () => jest.advanceTimersByTime(8_000));
+      expect(at("app-stops-context-app-areas")!.textContent).toBe(stopsWords(null));
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  test("asked again, it is counted again", async () => {
+    let count = 1;
+    const { asked, at, press } = asking(async () => count);
+    await press("app-switch-context-app-areas");
+    expect(at("app-stops-context-app-areas")!.textContent).toBe("1 routine stops.");
+    await press("app-turn-off-no-context-app-areas");
+    count = 2;
+    await press("app-switch-context-app-areas");
+    expect(at("app-stops-context-app-areas")!.textContent).toBe("2 routines stop.");
+    expect(asked).toHaveLength(2);
+  });
+
+  test("an app with none is not asked about", async () => {
+    const { asked, at, press } = asking(async () => 9);
+    await press("app-switch-context-app-ledger");
+    expect(asked).toEqual([]);
+    expect(at("app-turn-off-yes-context-app-ledger")!.getAttribute("aria-disabled")).not.toBe("true");
+  });
+
+  test("only a whole number in the gateway's answer counts", () => {
+    expect(stopsIn({ known: true, routines: 2 })).toBe(2);
+    for (const body of [null, "2", { known: false }, { routines: 2 }, { known: true }, { known: true, routines: "2" }, { known: true, routines: -1 }, { known: true, routines: 1.5 }]) expect(stopsIn(body)).toBeNull();
   });
 });

@@ -10,7 +10,6 @@ import { SHEETS_INDEX } from "../src/workspaceStore/rows.js";
 import { botInbox, BOT_INBOX_KEPT_MS, MAX_PER_BOT } from "../src/workspaceStore/botInbox.js";
 import { askStates, LOOP_LIMIT_MS, withAskStates } from "../src/workspaceStore/askStates.js";
 import { botCheckAnswer } from "../src/orient/botCheck.js";
-import { sweepLifecycles } from "../src/projects/lifecycleSweep.js";
 import { pinnedWords } from "../src/tools/notes/mailClose.js";
 import { noCard } from "./cardRead.mjs";
 

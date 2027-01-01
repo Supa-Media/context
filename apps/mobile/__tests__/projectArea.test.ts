@@ -21,8 +21,8 @@ import { afterEach, beforeEach, describe, expect, test } from "@jest/globals";
 import type { ListNote } from "../features/console/files/listBlock/model";
 import { rowExtras } from "../features/console/files/folderPage/rowExtras";
 import type { FolderItem } from "../features/console/files/folderPage/model";
-import { projectAreaTag } from "../features/console/files/folderPage/areas/areaProjects";
-import { areaName } from "../features/console/files/folderPage/areas/useAreaChoices";
+import { projectAreaTag } from "../features/console/files/folderPage/projectAreas";
+import { areaName } from "../features/e2e/areaPieces";
 import { forgetViews } from "../features/console/files/folderPage/viewMemory";
 import { CAFE, NOTES, all, host, mount, one, press, strip, unmountAll, windowOf, type Write } from "./projectPage/fixtures";
 

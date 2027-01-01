@@ -21,7 +21,8 @@ import type { FolderListSource } from "../../listBlock/model";
 import { dataFolderNow } from "../../jobIcons/jobFoldersNow";
 import { useDataWorkspace, type DataWorkspace, type Listings } from "../../data/useDataWorkspace";
 import type { WorkspaceMetrics } from "./areaMetric";
-import { metricKey, type AreaNode } from "./seat";
+import { metricKey } from "../../data/metricLines";
+import type { AreaNode } from "../areaSeat";
 
 /** Every metric an area in `tree` tracks, by `metricKey`: what the Areas and Bots pages draw. */
 export function trackedMetrics(tree: AreaNode): Set<string> {

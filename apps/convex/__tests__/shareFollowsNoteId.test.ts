@@ -11,7 +11,9 @@
  *    id): "a renamed note opens with no forwarding left" fails;
  *  - forward the id-resolved path through the ledger anyway: "a note that moved
  *    away does not lend its old path's ledger entry to the note now there" fails;
- *  - drop the stamp at mint: "a new link carries its note's id" fails.
+ *  - drop the stamp at mint: "a new link carries its note's id" fails;
+ *  - have the repair re-derive every recent link from its path: "keeps the id where it was right" fails;
+ *  - forward an unstamped link by the whole ledger (`since: 0`): "before its stamp lands" fails.
  */
 
 import { afterEach, describe, expect, test, vi } from "vitest";
@@ -34,6 +36,7 @@ import {
 } from "./fixtures.helpers";
 import { renderPrivacyManifest } from "./seededRules.helpers";
 import { nodeAt as treeNodeAt } from "../functions/lib/nodes/paths";
+import { setTier } from "./rowAccess.helpers";
 
 // Each test builds a workspace with a bucket and a copied tree, which takes longer than the default five seconds.
 vi.setConfig({ testTimeout: 30_000 });
@@ -70,6 +73,7 @@ async function fixture(): Promise<Fixture> {
   backend.seed("index.md", "# Context\n");
   backend.seed(ENTRY, "# Chapter transition\n\nSee [the proposal](proposal.md).\n");
   backend.seed(LINKED, "# Proposal\n\nThe numbers.\n");
+  backend.seed("1-projects/transition/home.md", "# Home\n");
   vi.stubGlobal("fetch", backend.fetchImpl);
 
   const encryptedSecretAccessKey = await encryptSecret(
@@ -110,7 +114,7 @@ async function fixture(): Promise<Fixture> {
     if (privacy === null) await ctx.db.insert("nodePrivacy", { workspaceId, observedAt: 1, ...authorityRow });
     else await ctx.db.patch(privacy._id, authorityRow);
   });
-  await asUser(t, owner).action(api.functions.files.setDirectoryVisibility, {
+  await setTier(t, {
     workspaceId,
     path: "1-projects",
     visibility: "team",
@@ -124,6 +128,7 @@ async function shareEntry(f: Fixture, path: string = ENTRY): Promise<string> {
     path,
     recipient: "@lk",
   });
+  await stamped(f, token);
   return token;
 }
 
@@ -134,6 +139,7 @@ async function shareFolder(f: Fixture, path: string): Promise<string> {
     path,
     kind: "folder",
   });
+  await stamped(f, made.token);
   return made.token;
 }
 
@@ -166,6 +172,11 @@ async function shareRow(f: Fixture, token: string) {
   );
 }
 
+/** The mint asks the object for the note's id in a job of its own. */
+async function stamped(f: Fixture, token: string): Promise<void> {
+  await vi.waitFor(async () => expect((await shareRow(f, token))?.entryNoteId).toBeDefined());
+}
+
 async function noteIdAt(f: Fixture, path: string): Promise<string | undefined> {
   return await f.t.run(async (ctx) => {
     const row = await treeNodeAt(ctx.db, f.workspaceId, path);
@@ -179,6 +190,7 @@ async function teamLink(f: Fixture, path: string = ENTRY): Promise<string> {
     path,
     kind: "note",
   });
+  await stamped(f, made.token);
   return made.token;
 }
 
@@ -294,8 +306,7 @@ describe("links minted before the id are stamped", () => {
 
     expect((await read(f, f.lk, token)).path).toBe(fileName("1-projects/transition/summary.md"));
 
-    const stamped = await f.t.mutation(internal.functions.shares.stampEntryNoteIds, {});
-    expect(stamped.stamped).toBe(1);
+    await f.t.action(internal.functions.shares.liveEntry, {});
     expect((await shareRow(f, token))?.entryNoteId).toBe(await noteIdAt(f, "1-projects/transition/summary.md"));
 
     await wipeLedger(f);
@@ -307,8 +318,55 @@ describe("links minted before the id are stamped", () => {
     const token = await teamLink(f);
     const share = await shareRow(f, token);
     await f.t.run((ctx) => ctx.db.patch(share!._id, { entryNoteId: undefined, status: "revoked" }));
-    const stamped = await f.t.mutation(internal.functions.shares.stampEntryNoteIds, {});
-    expect(stamped.stamped).toBe(0);
+    await f.t.action(internal.functions.shares.liveEntry, {});
     expect((await shareRow(f, token))?.entryNoteId).toBeUndefined();
+  });
+
+  /** ENTRY's note moves away, another is written there, and the link is made for the new one. */
+  async function linkOnReplacement(f: Fixture): Promise<{ token: string; old: string }> {
+    await move(f, ENTRY, "1-projects/transition/summary.md");
+    await asUser(f.t, f.owner).action(api.functions.files.writeNote, { workspaceId: f.workspaceId, path: ENTRY, text: `# The new overview\n\n${IMPOSTOR_MARKER}\n` });
+    // The move is older than the link, by more than the clock's own tick.
+    await f.t.run(async (ctx) => {
+      for (const row of await ctx.db.query("forwardingEntries").collect()) await ctx.db.patch(row._id, { at: row.at - 1_000 });
+    });
+    return { token: await teamLink(f, ENTRY), old: (await noteIdAt(f, "1-projects/transition/summary.md"))! };
+  }
+
+  test("before its stamp lands, a link reads the note now at its path and not one that had left it", async () => {
+    const f = await fixture();
+    const { token } = await linkOnReplacement(f);
+    const share = await shareRow(f, token);
+    await f.t.run((ctx) => ctx.db.patch(share!._id, { entryNoteId: undefined }));
+    expect((await read(f, f.lk, token)).text).toContain(IMPOSTOR_MARKER);
+  });
+
+  test("the repair asks the object again for a recent link, and keeps the id where it was right", async () => {
+    vi.useFakeTimers({ now: Date.UTC(2026, 11, 31, 12), toFake: ["Date"] });
+    try {
+      const f = await fixture();
+      const { token, old } = await linkOnReplacement(f);
+      // Right, though its note was renamed since and another was written at its path and renamed in turn.
+      const right = await teamLink(f, LINKED);
+      const rightId = (await shareRow(f, right))?.entryNoteId;
+      const share = await shareRow(f, token);
+      await f.t.run((ctx) => ctx.db.patch(share!._id, { entryNoteId: old }));
+      await move(f, LINKED, "1-projects/transition/plan.md");
+      await asUser(f.t, f.owner).action(api.functions.files.writeNote, { workspaceId: f.workspaceId, path: LINKED, text: "# Another proposal\n" });
+      await move(f, LINKED, "1-projects/transition/other.md");
+
+      // A trashed note's link keeps its id, so a note written there later is not served through it.
+      const trashed = await teamLink(f, "1-projects/transition/home.md");
+      const trashedId = (await shareRow(f, trashed))?.entryNoteId;
+      await objectTrashed(f.t, f.workspaceId, f.owner, "1-projects/transition/home.md");
+
+      await f.t.action(internal.functions.shares.liveEntry, { repair: true });
+      expect((await shareRow(f, trashed))?.entryNoteId).toBe(trashedId);
+      expect((await shareRow(f, token))?.entryNoteId).toBe(await noteIdAt(f, ENTRY));
+      expect((await shareRow(f, right))?.entryNoteId).toBe(rightId);
+      expect((await read(f, f.lk, token)).text).toContain(IMPOSTOR_MARKER);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

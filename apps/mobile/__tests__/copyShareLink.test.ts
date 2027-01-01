@@ -59,7 +59,7 @@ function readBlob(blob: Blob): Promise<string> {
  * So this models the part of the spec that matters: `write` resolves each
  * item's promise, and **a part that rejects rejects the write and leaves the
  * clipboard untouched**. Making the fake more faithful is what
- * `meetingsCapture.test.ts` had to do for the same kind of hole.
+ * the recorder's fakes had to do for the same kind of hole.
  */
 function stubClipboard(options: { supportsItems: boolean; refuse?: boolean }) {
   const order: string[] = [];

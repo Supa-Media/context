@@ -50,10 +50,6 @@ async function giveReaderEdit(f: Fixture): Promise<void> {
 const WRITE_ACTIONS: Array<{ name: keyof typeof api.functions.files; args: (f: Fixture) => Record<string, unknown> }> = [
   { name: "createDirectory", args: (f) => ({ workspaceId: f.workspaceId, path: `${FOLDER}/new-folder` }) },
   { name: "removeNoteEncryption", args: (f) => ({ workspaceId: f.workspaceId, path: NOTE, text: "# plain\n" }) },
-  { name: "setNoteGroup", args: (f) => ({ workspaceId: f.workspaceId, path: NOTE, group: "anyone" }) },
-  { name: "setFolderGroup", args: (f) => ({ workspaceId: f.workspaceId, path: FOLDER, group: "anyone" }) },
-  { name: "setNoteVisibility", args: (f) => ({ workspaceId: f.workspaceId, path: NOTE, visibility: "team" }) },
-  { name: "setDirectoryVisibility", args: (f) => ({ workspaceId: f.workspaceId, path: FOLDER, visibility: "team" }) },
 ];
 
 describe("a member's edit grant opens writeNote and nothing else", () => {

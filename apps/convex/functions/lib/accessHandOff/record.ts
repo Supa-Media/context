@@ -38,12 +38,10 @@ export type ObjectTable = "members" | "invites" | "reach" | "connections" | "sha
 export const AUTHORITY_TABLES: ReadonlySet<ObjectTable> = new Set<ObjectTable>(["members", "invites", "connections"]);
 
 /**
- * Texting grants stay decided by Convex for now (thread B, 2026-11-01): their checks (a paused phone, a group chat's
- * co-viewers) live there. So do the grants Tex's own scheduled turns run under (a routine, the daytime check-in, the
- * nightly dream, housekeeping): Convex mints each one for a single run and asks the same questions first (a linked,
- * unpaused phone; `lib/texJobs.ts`), and their tokens are answered by Convex. Their writes never reach a person
- * object, and never trip the switch. The gateway's `CONTROL_PLANE_CLIENTS` (`apps/mcp/src/workspaceStore/personRows.js`)
- * is the same set; a test holds them equal.
+ * Context's own background clients, whose grants Convex never copies into a person object, and whose rows here never
+ * trip the switch: the texting ones, and those Tex's scheduled turns run under (a routine, a check-in, the nightly
+ * jobs). A scheduled turn's connection is put in the object when it is minted, one row (`jobMint.ts`). The gateway's
+ * `CONTROL_PLANE_CLIENTS` (`apps/mcp/src/workspaceStore/personRows.js`) is the same set; a test holds them equal.
  */
 export const CONVEX_ONLY_CLIENTS: ReadonlySet<string> = new Set([
   "context_texts",
@@ -53,6 +51,9 @@ export const CONVEX_ONLY_CLIENTS: ReadonlySet<string> = new Set([
   "context_dreams",
   "context_housekeeping",
 ]);
+
+/** The grants no object ever holds: Convex decides their checks (a paused phone, who is in a group chat). A chat's tokens are put there one by one (`chatRows.ts`). */
+export const NEVER_HELD_CLIENTS: ReadonlySet<string> = new Set(["context_texts", "context_texts_group"]);
 
 /**
  * Fields whose change alone moves nothing an object holds (`expected.ts` leaves them out of every row): a grant
@@ -90,10 +91,8 @@ export type Target =
   | { kind: "person"; userId: Id<"users">; table: ObjectTable }
   /** A `noteShares` recipient by handle or email: resolved to an account, if any, at flush. */
   | { kind: "recipient"; recipientKind: string; recipient: string; table: ObjectTable }
-  /** An address an account holds, or held: the workspaces whose rows name it, and the account's own reach. */
-  | { kind: "address"; userId: Id<"users">; email: string }
-  /** Everyone a grant on a row names by group, or as every member (`members`, `accounts`): resolved at flush. */
-  | { kind: "holders"; workspaceId: Id<"workspaces">; groupId: Id<"workspaceGroups"> | null; table: ObjectTable };
+  /** An address an account holds, or held: the workspaces whose rows name it. */
+  | { kind: "address"; email: string };
 
 const str = (value: unknown): string | null => (typeof value === "string" && value !== "" ? value : null);
 
@@ -131,29 +130,15 @@ export function targetsOf(write: AccessWrite): Target[] {
     case "signInEmails":
     case "users": {
       const email = str(doc.email);
-      const holder = table === "users" ? (write.id as Id<"users">) : userId;
-      return email === null || holder === null ? [] : [{ kind: "address", userId: holder, email }];
+      return email === null ? [] : [{ kind: "address", email }];
     }
     case "nodeAccess": {
-      // A grant on a row gives its holders a name (`grantedNamesFor`), which the person object keeps on their reach row
-      // (`rowNames`, 2026-11-02), so each holder's reach is sent again; a person named directly also sees it in Shared.
+      // A person named directly sees it in Shared with me. Who the row's groups and addresses are, for the
+      // workspace's object (`../accessObjects/grantFacts.ts`).
       const grantee = str(doc.granteeUserId) as Id<"users"> | null;
-      if (doc.granteeKind === "user") {
-        return grantee === null ? [] : [{ kind: "person", userId: grantee, table: "sharedToMe" }, { kind: "person", userId: grantee, table: "reach" }];
-      }
-      // Who the row's groups and addresses are, for the workspace's object (`../accessObjects/grantFacts.ts`).
-      const facts: Target[] = workspaceId === null ? [] : [{ kind: "workspace", workspaceId, table: "grantFacts" }];
-      if (doc.granteeKind === "email") {
-        const email = str(doc.granteeEmail);
-        return email === null ? [] : [...facts, { kind: "recipient", recipientKind: "email", recipient: email, table: "reach" }];
-      }
-      if (workspaceId === null) return [];
-      if (doc.granteeKind === "group") {
-        const groupId = str(doc.granteeGroupId) as Id<"workspaceGroups"> | null;
-        return groupId === null ? [] : [...facts, { kind: "holders", workspaceId, groupId, table: "reach" }];
-      }
-      if (doc.granteeKind === "members" || doc.granteeKind === "accounts") return [{ kind: "holders", workspaceId, groupId: null, table: "reach" }];
-      return [];
+      if (doc.granteeKind === "user") return grantee === null ? [] : [{ kind: "person", userId: grantee, table: "sharedToMe" }];
+      const outside = doc.granteeKind === "email" || doc.granteeKind === "group";
+      return outside && workspaceId !== null ? [{ kind: "workspace", workspaceId, table: "grantFacts" }] : [];
     }
   }
 }

@@ -15,6 +15,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import { asUser, copyTree, drainScheduled } from "./fixtures.helpers";
 import { fixture, publish, publishWebsiteFolder, writeNote, type Fixture } from "./website.helpers";
+import { setNamed, setTier } from "./rowAccess.helpers";
 
 // Each test keys a workspace and runs its tree to the end, which takes longer than the default five seconds.
 vi.setConfig({ testTimeout: 30_000 });
@@ -40,7 +41,7 @@ const resolveAs = (f: Fixture, routePath: string, user?: Fixture["owner"]) =>
 async function setNotePrivate(f: Fixture, path: string): Promise<void> {
   await publishWebsiteFolder(f.t, f.owner, f.workspaceId);
   await copyTree(f.t, f.workspaceId);
-  await asUser(f.t, f.owner).action(api.functions.files.setNoteVisibility, {
+  await setTier(f.t, {
     workspaceId: f.workspaceId,
     path,
     visibility: "private",
@@ -135,7 +136,7 @@ describe("a note held back is never served", () => {
         groupId: group.groupId,
         userId: f.member,
       });
-      await asUser(f.t, f.owner).action(api.functions.files.setNoteGroup, {
+      await setNamed(f.t, {
         workspaceId: f.workspaceId,
         path: "website/leads.md",
         group: group.name,
@@ -260,7 +261,7 @@ describe("turning a website on publishes its folder", () => {
     await copyTree(f.t, f.workspaceId);
     // The website folder needs a note before the console can set it: written through the product.
     await writeNote(f, "website/index.md", "---\ntitle: Home\n---\n\nHome\n");
-    await asUser(f.t, f.owner).action(api.functions.files.setDirectoryVisibility, {
+    await setTier(f.t, {
       workspaceId: f.workspaceId,
       path: "website",
       visibility: "private",
@@ -298,7 +299,7 @@ describe("turning a website on publishes its folder", () => {
 
     // Once repaired, a later owner choice stands.
     await copyTree(f.t, f.workspaceId);
-    await asUser(f.t, f.owner).action(api.functions.files.setDirectoryVisibility, {
+    await setTier(f.t, {
       workspaceId: f.workspaceId,
       path: "website",
       visibility: "private",

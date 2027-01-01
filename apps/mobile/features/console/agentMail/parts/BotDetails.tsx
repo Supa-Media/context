@@ -1,7 +1,7 @@
 /**
  * A bot's panel, the same wherever it opens (Seyi, 2026-12-24: "can we use the same bot panel as the /mail page?"):
  * beside its chat in Agent Mail (`Details.tsx`), and from the Bots page, its own page and the office
- * (`files/folderPage/areas/BotPanel.tsx`). Its face and position, how it is doing and what it runs on, the helpers it
+ * (`files/folderPage/bots/BotPanel.tsx`). Its face and position, how it is doing and what it runs on, the helpers it
  * has at work, its files, then how it is set up. Whoever opens it says what it knows as a `BotView`.
  */
 
@@ -18,11 +18,11 @@ import { TextLink } from "../../../design/components/TextLink";
 import { ViewSwitch } from "../../../design/components/ViewSwitch";
 import { layout, pointerType, space, touchType } from "../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../design/theme";
-import { isLive } from "../../files/folderPage/areas/botHelpers";
-import { BotHelpers } from "../../files/folderPage/areas/BotHelpers";
-import { BotLimit, BotSpend } from "../../files/folderPage/areas/BotSpend";
-import { serverFlash } from "../../files/folderPage/areas/runSetup";
-import { BotRunRows } from "../../files/folderPage/areas/BotRunRows";
+import { isLive } from "../../files/folderPage/bots/botHelpers";
+import { BotHelpers } from "../../files/folderPage/bots/BotHelpers";
+import { BotLimit, BotSpend } from "../../files/folderPage/bots/BotSpend";
+import { serverFlash } from "../../files/folderPage/bots/runSetup";
+import { BotRunRows } from "../../files/folderPage/bots/BotRunRows";
 import { baseName } from "../../files/paths";
 import type { BotView } from "../ports";
 import { listInset } from "./Bits";

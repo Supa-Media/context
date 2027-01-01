@@ -200,6 +200,7 @@ export function LiveEditor({
     onChange,
     onVersionedChange,
     collaboration: presence?.collaboration,
+    report: presence?.report,
     onSave,
     controls,
     onFocus,
@@ -225,6 +226,7 @@ export function LiveEditor({
     onChange,
     onVersionedChange,
     collaboration: presence?.collaboration,
+    report: presence?.report,
     onSave,
     controls,
     onFocus,
@@ -424,6 +426,7 @@ export function LiveEditor({
           onPickSuggestion: (index) =>
             handlers.current.onPickSuggestion?.(index) ?? Promise.resolve(null),
           ...listSink(() => handlers.current.folderLists),
+          onSelection: (anchor, head) => handlers.current.report?.(anchor, head),
           onThreadAt: (top) => scrollToThread(host.current, top, covering.current.windowHeight, handlers.current.onScrollBy),
         },
       ),
@@ -551,6 +554,8 @@ export function LiveEditor({
 
   useExtras(bridge, commenter, commentModerator === true, folderLists, onOpenNote !== undefined, accessibilityLabel, meetingLength);
   useWantedThread(bridge, notePath);
+  const carets = presence?.carets ?? presence?.members;
+  useEffect(() => bridge.setCarets(carets ?? []), [bridge, carets]);
 
   /**
    * KEEPING THE CARET OFF THE KEYBOARD, and it is answered differently at the

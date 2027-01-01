@@ -2,8 +2,8 @@
  * Parity between the access rules Convex pushes with a workspace's rows (`nodesPrivacy.authority`, beside `nodesPrivacy.accessSet`) and the rules
  * the workspace object renders from the same access set itself (`apps/mcp/src/workspaceStore/accessRows.js`, the
  * `check` the push's answer is compared with). The object judges reads by the rules Convex sent; this proves that
- * its own rendering of the set agrees with them, for a workspace whose grants were made through the real owner
- * mutation (`nodesAccess.setGrantees`), after a folder move, and with no snapshot held (the readers scan the rows).
+ * its own rendering of the set agrees with them, for a workspace whose grants were made through the rows'
+ * own writer, after a folder move, and with no snapshot held (the readers scan the rows).
  *
  * Sabotage, confirmed to fail four cases here: send the access set with every grantee list emptied
  * (`lib/nodes/accessSet.ts`).
@@ -19,6 +19,7 @@ import { modules } from "../../test.setup";
 import { located, nodePaths } from "../../functions/lib/nodes/paths";
 import { objectRowOf } from "../../functions/lib/workspaceObjects/rows";
 import { asUser, addMember, createUser, createWorkspace } from "../fixtures.helpers";
+import { setList } from "../rowAccess.helpers";
 import { parentRows } from "./treeRows.helpers";
 import { workspaceRows } from "../../../mcp/src/workspaceStore/rows.js";
 import { renderedRules } from "../../functions/nodesPrivacy";
@@ -97,9 +98,8 @@ type World = Awaited<ReturnType<typeof world>>;
 /** The grants the cases compare: a team folder, a private note with a user (edit) and an email (view) grant, a private
  *  subfolder, a folder with a group grant and no base, and a note with a `members` grant. */
 async function grantTheTree(w: World): Promise<void> {
-  const owner = asUser(w.t, w.owner);
   const set = (path: string, grantees: unknown[], base?: "private" | "team") =>
-    owner.mutation(api.functions.nodesAccess.setGrantees, { workspaceId: w.ws, path, grantees: grantees as never, ...(base ? { base } : {}) });
+    setList(w.t, { workspaceId: w.ws, path, grantees: grantees as never, ...(base ? { base } : {}) });
   expect(await set("plans", [], "team")).toMatchObject({ ok: true });
   expect(await set("plans/brief.md", [{ userId: w.kola, role: "edit" }, { email: PARTNER, role: "view" }], "private")).toMatchObject({ ok: true });
   expect(await set("plans/archive", [], "private")).toMatchObject({ ok: true });
@@ -221,7 +221,6 @@ describe("the workspace object renders the access rules Convex pushes, the same 
   test("a revoked user grant leaves the object's set, and once every grant on the note is gone its visibility is private again", async () => {
     const w = await world();
     await grantTheTree(w);
-    const owner = asUser(w.t, w.owner);
     const briefToken = async () => {
       const set = (await authorityOf(w)).access;
       return set.rows.find((row) => row.path === "plans/brief.md");
@@ -238,7 +237,7 @@ describe("the workspace object renders the access rules Convex pushes, the same 
     const grantedToken = grantedVisibility as string;
 
     // Revoke the user's grant, keeping the email grant.
-    expect(await owner.mutation(api.functions.nodesAccess.setGrantees, {
+    expect(await setList(w.t, {
       workspaceId: w.ws,
       path: "plans/brief.md",
       grantees: [{ email: PARTNER, role: "view" }] as never,
@@ -251,7 +250,7 @@ describe("the workspace object renders the access rules Convex pushes, the same 
     expect(checkParity(object, afterUser).audiences.member).toMatchObject({ equal: true });
 
     // Revoke the email grant too: the note is held by its own base alone, and its token is gone from both audiences.
-    expect(await owner.mutation(api.functions.nodesAccess.setGrantees, {
+    expect(await setList(w.t, {
       workspaceId: w.ws,
       path: "plans/brief.md",
       grantees: [] as never,

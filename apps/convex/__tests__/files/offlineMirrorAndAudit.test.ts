@@ -1,6 +1,5 @@
 import { describe, expect, test } from "vitest";
 import { api } from "../../_generated/api";
-import { ACTIVITY_PATH } from "@context/shared/src/activity.cjs";
 import {
   asUser,
   captureError,
@@ -14,6 +13,7 @@ import {
 } from "./fixtures.helpers";
 import { readNoteAs, readNotesAs } from "../readNoteAs.helpers";
 import { listFolderAs, walkAs } from "../listing.helpers";
+import { setTier } from "../rowAccess.helpers";
 
 /* -------------------------------------------------------------------------- */
 /*                         what the offline mirror is fed                     */
@@ -38,17 +38,11 @@ describe("the offline mirror sees exactly what its reader may", { timeout: 60_00
     });
 
     expect(owner.entries.map((entry) => entry.path).sort()).toEqual(
-      // `activity.md` is here because the writes above produced one, and it is
-      // the owner's: it is a note at the root of their own bucket, so the
-      // mirror carries it and the activity page works on a plane. The member's
-      // manifest below is the other half of that — it is private, so it is
-      // absent there, with no gap where it would have been.
       [
         "1-projects/README.md",
         "1-projects/shared.md",
         "2-areas/README.md",
         "2-areas/private-note.md",
-        ACTIVITY_PATH,
         "index.md",
       ].sort(),
     );
@@ -180,7 +174,7 @@ describe("a member cannot recover a hidden path out of the audit trail", { timeo
       path: SIBLING,
       text: "# Terms\n",
     });
-    await owner.action(api.functions.files.setNoteVisibility, {
+    await setTier(f.t, {
       workspaceId: f.workspaceId,
       path: HIDDEN,
       visibility: "private",

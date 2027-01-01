@@ -155,7 +155,6 @@ function browser(
     restoreMany: noop,
     destroyMany: noop,
     setVisibility: noop,
-    shareWithGroup: () => {},
     setScope: noop,
     openLinkPaths: new Set<string>(),
     linkPaths: [],

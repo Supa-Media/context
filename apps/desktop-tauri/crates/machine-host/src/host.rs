@@ -1,6 +1,6 @@
 //! The thread that owns the runner.
 
-use crate::computer::{output, Computer};
+use crate::computer::{output, Computer, Hold};
 use crate::register::{leave, read_key, register, Answer, Connection, Registration};
 use crate::status::{read_line, Line, MachineStatus, RunState};
 use std::ffi::OsString;
@@ -221,7 +221,7 @@ struct Host {
     epoch: u64,
     attempts: u32,
     restart_at: Option<Instant>,
-    awake: Option<Box<dyn Send>>,
+    awake: Option<Box<dyn Hold>>,
 }
 
 impl Host {
@@ -288,7 +288,7 @@ impl Host {
         let wanted = status.wants_awake() && self.computer.on_mains();
         if !wanted {
             self.awake = None;
-        } else if self.awake.is_none() {
+        } else if !self.awake.as_mut().is_some_and(|hold| hold.holds()) {
             self.awake = self.computer.hold_awake();
         }
         status.awake = self.awake.is_some();

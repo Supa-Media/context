@@ -18,7 +18,7 @@ import type { DatabaseReader, QueryCtx } from "../../../_generated/server";
 import { texKeyFor } from "../../../../mcp/src/store/texRouting.js";
 import { pinnedContextWorkspace } from "../pinnedContext";
 import { idKeyFor } from "../nodes/noteIds";
-import { nodeAt } from "./state";
+import { nodeAt } from "../nodes/paths";
 
 /** The Tex folder's path in this workspace, or `null`: the folder with the `tex` job, else a root `tex` folder with none. */
 export async function texFolderPath(db: DatabaseReader, workspaceId: Id<"workspaces">): Promise<string | null> {

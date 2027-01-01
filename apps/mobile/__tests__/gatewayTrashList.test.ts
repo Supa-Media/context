@@ -5,7 +5,7 @@ import { trashListThroughGateway, type TrashListTarget } from "../features/conso
  * The Trash page's list through the gateway's `POST /files/trash-list` (`features/console/trash/gatewayTrashList.ts`),
  * for everyone since 2026-12-09. A list the object answers is shown; only "this is not the
  * object's to answer" (`409 not_object`, no origin, no fetch, a failed mint, a network failure or a timeout, a 401 a
- * re-mint did not cure) falls back to Convex; every other answer is a refusal and shows no list.
+ * re-mint did not cure) reaches nobody to Convex; every other answer is a refusal and shows no list.
  *
  * Guards: a 403 must be a refusal, a 401 must be re-minted once, and a 200 whose fields do not read by name must be
  * refused rather than shown.
@@ -67,7 +67,7 @@ describe("a 200 the object answers", () => {
     expect(sent[0]!.init.body).toBe("{}");
   });
 
-  test("a malformed 200 is a refusal, never a fallback", async () => {
+  test("a malformed 200 is a refusal, and not only out of reach", async () => {
     const malformed = [
       { ...LISTING, kind: "something" },
       { ...LISTING, items: [{ ...ITEM, kind: "note" }] },
@@ -84,9 +84,9 @@ describe("a 200 the object answers", () => {
   });
 });
 
-describe("409 not_object falls back to Convex", () => {
+describe("409 not_object reaches nobody to Convex", () => {
   test("the object does not serve this workspace", async () => {
-    expect(await trashListThroughGateway(target(), fakeFetch([{ status: 409, body: { error: "not_object" } }]))).toEqual({ kind: "fallback" });
+    expect(await trashListThroughGateway(target(), fakeFetch([{ status: 409, body: { error: "not_object" } }]))).toEqual({ kind: "unreached" });
   });
 
   test("any other 409 is a refusal", async () => {
@@ -94,15 +94,15 @@ describe("409 not_object falls back to Convex", () => {
   });
 });
 
-describe("falls back to Convex when the gateway cannot be asked", () => {
+describe("reaches nobody to Convex when the gateway cannot be asked", () => {
   test("no origin: nothing is sent", async () => {
     const sent: { url: string; init: RequestInit }[] = [];
-    expect(await trashListThroughGateway(target({ origin: null }), fakeFetch([], sent))).toEqual({ kind: "fallback" });
+    expect(await trashListThroughGateway(target({ origin: null }), fakeFetch([], sent))).toEqual({ kind: "unreached" });
     expect(sent).toHaveLength(0);
   });
 
   test("no fetch: nothing is sent", async () => {
-    expect(await trashListThroughGateway(target(), null as never)).toEqual({ kind: "fallback" });
+    expect(await trashListThroughGateway(target(), null as never)).toEqual({ kind: "unreached" });
   });
 
   test("the first mint fails: nothing is sent", async () => {
@@ -115,16 +115,16 @@ describe("falls back to Convex when the gateway cannot be asked", () => {
       }),
       fakeFetch([], sent),
     );
-    expect(answer).toEqual({ kind: "fallback" });
+    expect(answer).toEqual({ kind: "unreached" });
     expect(sent).toHaveLength(0);
   });
 
-  test("a network failure falls back", async () => {
-    expect(await trashListThroughGateway(target(), fakeFetch(["network"]))).toEqual({ kind: "fallback" });
+  test("a network failure reaches nobody", async () => {
+    expect(await trashListThroughGateway(target(), fakeFetch(["network"]))).toEqual({ kind: "unreached" });
   });
 
-  test("a timeout falls back", async () => {
-    expect(await trashListThroughGateway(target({ timeoutMs: 5 }), fakeFetch(["hang"]))).toEqual({ kind: "fallback" });
+  test("a timeout reaches nobody", async () => {
+    expect(await trashListThroughGateway(target({ timeoutMs: 5 }), fakeFetch(["hang"]))).toEqual({ kind: "unreached" });
   });
 });
 
@@ -146,14 +146,14 @@ describe("401 is re-minted once", () => {
     expect((sent[1]!.init.headers as Record<string, string>).authorization).toBe("Bearer t2");
   });
 
-  test("401 twice falls back, and never loops", async () => {
+  test("401 twice reaches nobody, and never loops", async () => {
     const sent: { url: string; init: RequestInit }[] = [];
     const answer = await trashListThroughGateway(target(), fakeFetch([{ status: 401, body: {} }, { status: 401, body: {} }, { status: 200, body: LISTING }], sent));
-    expect(answer).toEqual({ kind: "fallback" });
+    expect(answer).toEqual({ kind: "unreached" });
     expect(sent).toHaveLength(2);
   });
 
-  test("a re-mint that fails falls back", async () => {
+  test("a re-mint that fails reaches nobody", async () => {
     const answer = await trashListThroughGateway(
       target({
         mint: async (rejected?: string) => {
@@ -163,7 +163,7 @@ describe("401 is re-minted once", () => {
       }),
       fakeFetch([{ status: 401, body: {} }]),
     );
-    expect(answer).toEqual({ kind: "fallback" });
+    expect(answer).toEqual({ kind: "unreached" });
   });
 });
 

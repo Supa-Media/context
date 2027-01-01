@@ -51,6 +51,7 @@ import {
   copyTree,
 } from "./fixtures.helpers";
 import { renderPrivacyManifest } from "./seededRules.helpers";
+import { setTier } from "./rowAccess.helpers";
 
 /** What a public link's reader is told of a path: the file name, no folder (Dev, 2026-12-26). */
 const fileName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
@@ -122,7 +123,7 @@ async function fixture(): Promise<Fixture> {
   );
 
   await copyTree(t, workspaceId);
-  await asUser(t, owner).action(api.functions.files.setDirectoryVisibility, {
+  await setTier(t, {
     workspaceId,
     path: "1-projects",
     visibility: "team",
@@ -756,7 +757,7 @@ describe("what a short link unfurls with", () => {
       }),
     );
     await copyTree(f.t, other);
-    await asUser(f.t, stranger).action(api.functions.files.setDirectoryVisibility, {
+    await setTier(f.t, {
       workspaceId: other,
       path: "1-projects",
       visibility: "team",

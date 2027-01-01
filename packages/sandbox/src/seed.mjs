@@ -34,7 +34,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { ConvexHttpClient } from 'convex/browser';
 import { makeFunctionReference } from 'convex/server';
-import { gatewayLister, gatewayNoteReader } from '../../../scripts/gateway-read-note.mjs';
+import { gatewayLister, gatewayNoteReader, gatewaySharer } from '../../../scripts/gateway-read-note.mjs';
 import { stagingNotes } from '../../../scripts/fixtures/staging-notes.mjs';
 
 export const PERSONAS = ['alpha', 'beta', 'gamma', 'delta', 'epsilon'];
@@ -94,7 +94,7 @@ export async function writeSetupNotes(client, { workspaceId, notes }) {
       await client.action(ref('functions/files:writeNote'), { workspaceId, path, text, ...(existing ? { expectedEtag: existing.etag } : {}) });
       written++;
     }
-    await client.action(ref('functions/files:setNoteVisibility'), { workspaceId, path, visibility: 'team' });
+    await client.setTier({ workspaceId, kind: 'file', path, visibility: 'team' });
   }
   return { written, same };
 }
@@ -110,14 +110,14 @@ export async function setSetupFolders(client, { workspaceId, log = () => {} }) {
   const paths = (await client.notePaths({ workspaceId })).filter((path) => isSetupPath(path));
   for (const path of SETUP_FOLDERS) {
     try {
-      await client.action(ref('functions/files:setDirectoryVisibility'), { workspaceId, path, visibility: 'team', accounts: true });
+      await client.setTier({ workspaceId, kind: 'folder', path, visibility: 'team', accounts: true });
       log(`context-lc: ${path}/ is shared with all Context users.`);
     } catch (error) {
       log(`context-lc: ${path}/ left as it is (${error?.data?.code ?? 'refused'}).`);
     }
   }
   for (const path of paths) {
-    await client.action(ref('functions/files:setNoteVisibility'), { workspaceId, path, visibility: 'team', accounts: true });
+    await client.setTier({ workspaceId, kind: 'file', path, visibility: 'team', accounts: true });
   }
   log(`context-lc: ${paths.length} setup notes shared with all Context users.`);
 }
@@ -405,11 +405,13 @@ async function signIn(url, deployment, deployKey, name) {
   const result = await client.action(ref('auth:signIn'), { provider: 'email', params: { email, code } });
   if (!result.tokens?.token) throw new Error(`${name}: sign-in failed.`);
   client.setAuth(result.tokens.token);
-  // Notes are read as the app reads them, through the preview's own gateway.
+  // Notes are read, listed and shared as the app does it, through the preview's own gateway.
   const read = gatewayNoteReader(process.env.PREVIEW_MCP_ORIGIN);
   client.readNote = (args) => read(client, args);
   const list = gatewayLister(process.env.PREVIEW_MCP_ORIGIN);
   client.notePaths = (args) => list.paths(client, args);
+  const share = gatewaySharer(process.env.PREVIEW_MCP_ORIGIN);
+  client.setTier = (args) => share.tier(client, args);
   return client;
 }
 
@@ -534,7 +536,7 @@ export async function seedPreview(env = process.env, { log = console.log } = {})
       // template made (`projects/`) and answers with that path, so the visibility goes to the path it reports.
       const notePath = written?.path ?? existing?.path ?? path;
       try {
-        await client.action(ref('functions/files:setNoteVisibility'), { workspaceId, path: notePath, visibility: visibilityFor(slug, path) });
+        await client.setTier({ workspaceId, kind: 'file', path: notePath, visibility: visibilityFor(slug, path) });
       } catch (error) {
         // Fixture slugs and paths are fake and safe to print; the error's own code says what refused it.
         throw new Error(`${slug}/${path}: setting visibility on ${notePath} failed (${error?.data?.code ?? 'unknown'}).`);

@@ -47,14 +47,14 @@ rules, each with a test in `apps/mcp/test/oneKindOfBot.test.mjs`:
 ## The bots list
 
 The bots page is "Tex and your bots": Tex first, the reader's own bots, then everyone else's
-(`areas/BotsPage.tsx`, `areas/TexFirst.tsx`). Each row's fact is where its card sends the bot (`areas/botPlace.ts`), and
+(`bots/BotsPage.tsx`, `bots/TexFirst.tsx`). Each row's fact is where its card sends the bot (`bots/botPlace.ts`), and
 a bot Context doesn't run says "Runs elsewhere". Someone with only Tex goes straight to the chat, once, and only when the
 whole folder has been read. Held by `apps/mobile/__tests__/botsTexFirst.test.ts`.
 
 - **A row claims only what is read.** Tex shows no status, and neither does a bot on a computer or our models: a webhook
   or a check-in says nothing about them, and "Offline" drawn from one would be false.
 - **Someone else's computer is never called yours**, and a `computer:` line that can't be read is "No computer chosen".
-- **The rows ask for their bots' statuses four at a time** (`areas/fewAtOnce.ts`), and only while the page is looked at.
+- **The rows ask for their bots' statuses four at a time** (`bots/fewAtOnce.ts`), and only while the page is looked at.
   Sent together, 57 rows' asks were refused together by a busy workspace, every minute the list was open (2026-12-26).
   Held by `apps/mobile/__tests__/botStatusReads.test.ts`.
 
@@ -101,7 +101,7 @@ The [one bot panel](./one-bot-panel.md) uses Overview, Settings and Work for bot
 Only a card with `system: tex` gets the Tex work list and plan editor. A bot still on the runner
 keeps the runner’s controls and helper threads.
 
-- `areas/TexBotView.tsx` fills the sections for the Bots page, the office and Agent Mail alike.
+- `bots/TexBotView.tsx` fills the sections for the Bots page, the office and Agent Mail alike.
 - How it runs writes card lines and nothing else (`botAnswers.ts`), so an agent makes the same change by writing the card.
   Choosing Context cloud or Tex's models clears `only_my_computers`, which would otherwise make the bot wait for ever.
 - The status line says what the card asks for ("Answers on Ada's Mac") and when that computer is offline. It does not
@@ -229,8 +229,8 @@ real once. The same day the owner said they hate leaving flags that might be for
 removed, never extended.
 
 - **Launched, with no flag left:** bots on Tex (`bots.on-tex`), a grant for each run (`bots.grant-per-run`) and the work
-  list (`bots.work-list`). One bot goes back by its card's `system:` line. All of them go back at once by Tex's own
-  `TEX_BOT_TURNS`, with no deploy.
+  list (`bots.work-list`). One bot goes back by its card's `system:` line. All of them go back by turning
+  the step `botRun` off in Tex's config and deploying Tex; its switch `TEX_BOT_TURNS` was removed 2026-12-30.
 - **Removed, because nothing read them:** `bots.one-home` and `bots.engine-choice`. Tex's own switch holds choosing an engine.
 - **A rule in place of a flag:** our cloud's box for a bot's coding helpers (`bots.helpers-box` until 2026-12-26) opens for
   bots whose person edits `@context-lc`, and for nobody else ([bot-box-helpers](./bot-box-helpers.md)). It is only for

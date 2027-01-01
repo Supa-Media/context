@@ -1,7 +1,10 @@
 import { useMemo, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { SourcesPanel } from "../settings/panels/SourcesPanel";
-import { MeetingsPanel } from "../settings/panels/MeetingsPanel";
+import { MeetingsPanel as MeetingsToday } from "../settings/panels/MeetingsPanel";
+import { MeetingsOffPanel } from "../settings/panels/MeetingsOffPanel";
+import { useMeetingsOn } from "../plugins/meetingsOn";
+import { eitherPart } from "../../meetings/rebuiltViews";
 import { MeaningSearchCardView } from "../search/MeaningSearchCard";
 import type { CheckoutOutcome } from "@context/shared";
 import { OverviewPanel } from "../settings/panels/OverviewPanel";
@@ -32,6 +35,8 @@ import { LeftBehindNotice } from "../storage/handoff/LeftBehindNotice";
 import { HandoffCard } from "../storage/handoff/HandoffCard";
 import type { SetupAgent } from "../../agentSetup/guides";
 import { DownloadRow } from "../settings/DownloadRow";
+
+const MeetingsPanel = eitherPart(MeetingsToday, (views) => views.MeetingsPanel);
 
 /**
  * A context's settings: its bucket, its credentials, and its ingestion rules.
@@ -97,6 +102,7 @@ export function SettingsPane({
   // which on storage the owner holds re-points (or re-keys) without copying.
   const [moving, setMoving] = useState(false);
 
+  const meetingsOn = useMeetingsOn(data);
   const show = (key: SettingsSectionKey) => section === key;
   const onMac = current?.kind === "shared" && current.hosting === "local";
   const owns = !data.demo && current?.role === "owner" && data.members?.actions?.iAmOwner !== false && actions?.workspaceId === current.id;
@@ -308,7 +314,7 @@ export function SettingsPane({
         </SettingsPage>
       ) : null}
 
-      {show("meetings") ? <MeetingsPanel data={data} /> : null}
+      {show("meetings") ? meetingsOn ? <MeetingsPanel data={data} /> : <MeetingsOffPanel data={data} onSelect={onSelect} /> : null}
 
       {show("workspaceApps") ? <AppsPanel view={data.contextPlugins} workspace={selectedContext(data)?.slug ?? null} forHere={forHere} /> : null}
 

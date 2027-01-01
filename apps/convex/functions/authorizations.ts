@@ -274,15 +274,17 @@ export const applyApproval = internalMutation({
  * `lib/machineGrant.ts` held: the client declared itself the desktop shell, the
  * code can only be delivered to a loopback listener on this machine, the
  * request is exactly the default with nothing added, and the approver's own
- * role can grant the tier that default names. Any one of them false and the
- * person gets the screen — this refuses to decide *for* somebody, and never
- * refuses them anything.
+ * role can grant the tier that default names. Any one false and the person gets
+ * the screen: it refuses to decide *for* somebody, and never refuses them.
  *
- * An **action** for `approveAuthorization`'s reason: minting the code means
- * hashing it, and hashing is Web Crypto.
+ * An **action**, as `approveAuthorization` is: hashing the code is Web Crypto.
  */
 export const approveOwnMachineGrant = action({
-  args: { requestId: v.string() },
+  args: {
+    requestId: v.string(),
+    /** The workspace moving to its owner's server, which named the request: it must be for that one and kept to it. */
+    hosting: v.optional(v.id("workspaces")),
+  },
   returns: v.object({
     redirectTo: v.string(),
     /** Which context this machine may now write to, so the card can say so. */
@@ -316,6 +318,7 @@ export const approveOwnMachineGrant = action({
         actorUserId: userId as Id<"users">,
         requestId: args.requestId,
         hashedCode: await hashToken(code),
+        hosting: args.hosting,
       },
     );
 
@@ -340,6 +343,7 @@ export const applyOwnMachineApproval = internalMutation({
     actorUserId: v.id("users"),
     requestId: v.string(),
     hashedCode: v.string(),
+    hosting: v.optional(v.id("workspaces")),
   },
   returns: v.object({
     redirectUri: v.string(),
@@ -387,6 +391,7 @@ export const applyOwnMachineApproval = internalMutation({
       request.requestedWorkspaceSlug,
     );
     if (resolved === null) throw noGrantableWorkspace();
+    if (args.hosting !== undefined && resolved._id !== args.hosting) throw authorizationRequestNotFound();
     const { membership } = await requireWorkspaceAccess(
       ctx,
       resolved._id,
@@ -399,6 +404,7 @@ export const applyOwnMachineApproval = internalMutation({
       requestRedirectUri: request.redirectUri,
       requestScope: request.scope,
       role: membership.role,
+      hosting: args.hosting !== undefined,
     });
     if (!decision.ok) throw machineApprovalRefused(decision.reason);
 

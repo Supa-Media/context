@@ -4,7 +4,7 @@ import { internalMutation } from "./lib/rowWatch/mutations";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { hashToken, TOKEN_HASH_PATTERN } from "./lib/crypto";
-import { contextsForGrant, resolveLiveGrant } from "./lib/controlPlane/liveGrants";
+import { placesForGrant, resolveLiveGrant } from "./lib/controlPlane/liveGrants";
 import { signOutSession } from "./lib/emailProof";
 import { tryConsumeRateLimit } from "./lib/rateLimit";
 
@@ -56,7 +56,7 @@ export const clearance = internalQuery({
     if (!TOKEN_HASH_PATTERN.test(args.hashedAccessToken)) return null;
     const live = await resolveLiveGrant(ctx, args.hashedAccessToken);
     if (live === null) return null;
-    const workspaces = await contextsForGrant(ctx, live);
+    const workspaces = await placesForGrant(ctx, live, [args.expectedWorkspaceId]);
     if (!mayRender(live.grant, workspaces, args.expectedWorkspaceId)) return null;
     const slug = workspaces.find((entry) => entry.workspaceId === args.expectedWorkspaceId)!.slug;
     return { userId: live.grant.userId, slug };

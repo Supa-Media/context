@@ -500,6 +500,7 @@ impl Engine {
                 Err(e) => return Err(e),
             };
             tx.execute("DELETE FROM revisions WHERE id=?1", [id])?;
+            crate::together::forget(&tx, id)?;
             tx.execute("DELETE FROM files WHERE id=?1", [id])?;
             index::remove(&tx, id)?;
             let text = if is_text(&node.name) && size <= LARGEST_TEXT {
@@ -518,6 +519,7 @@ impl Engine {
             }
         }
         in_cloud(&tx, id, hash, etag)?;
+        crate::looks::undated(&tx)?;
         tx.commit()?;
         Ok(())
     }

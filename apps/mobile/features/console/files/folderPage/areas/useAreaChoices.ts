@@ -10,15 +10,11 @@ import { useMemo } from "react";
 import type { ListNote } from "../../listBlock/model";
 import { ABOUT_NOTE, baseName, parentPath } from "../../paths";
 import { useFolderNotes, type FolderPageHost } from "../useFolderPage";
-import { areaKey } from "./areaProjects";
-import { areaTitle, areaTree, isArea, type AreaNode } from "./seat";
-
-export interface AreaChoices {
-  readonly choices: readonly string[];
-  readonly named: (folder: string) => string;
-  /** What an area calls itself, by its path from the Areas folder: its note's heading, else its folder in words. Null for a folder that is no area. */
-  readonly titled: (path: string) => string | null;
-}
+import type { AreaChoices } from "../areaReads";
+import { areaKey } from "../projectAreas";
+import { areaTitle } from "../noteLines";
+import type { AreaNode } from "../areaSeat";
+import { areaTree, isArea } from "./seat";
 
 /** `AreaChoices.titled`, over the Areas folder's notes. A path is matched in any case, as an `area:` line is. */
 export function areaTitles(root: string, notes: readonly ListNote[]): (path: string) => string | null {

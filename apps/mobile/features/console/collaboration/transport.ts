@@ -8,7 +8,7 @@ const COLLABORATION_REQUEST_TIMEOUT_MS = 30_000;
  * The gateway's `/collaboration` route at `origin`, with `mint` for its bearer.
  * Shared by an open note's controller and the closed-note sender.
  */
-export function collaborationTransport(origin: string, mint: (rejected?: string) => Promise<string>): CollaborationTransport {
+export function collaborationTransport(origin: string, mint: (rejected?: string) => Promise<string>, send?: typeof globalThis.fetch): CollaborationTransport {
   return {
     mint,
     request: async (token: string, body: { path: string; documentId?: string; update?: string; replacement?: { expectedEtag: string; text: string; unseen?: boolean } }): Promise<CollaborationResponse> => {
@@ -21,7 +21,7 @@ export function collaborationTransport(origin: string, mint: (rejected?: string)
       let response: Response;
       let value: unknown;
       try {
-        response = await fetch(new URL("/collaboration", origin).toString(), {
+        response = await (send ?? fetch)(new URL("/collaboration", origin).toString(), {
           method: "POST",
           headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
           body: JSON.stringify(body),
@@ -42,13 +42,14 @@ export function collaborationTransport(origin: string, mint: (rejected?: string)
       // refusal or outage landed on a generic error that never retried.
       if (!response.ok) {
         const fields = value !== null && typeof value === "object" ? (value as Record<string, unknown>) : null;
-        // Another person's delegate seat (`workspaceStore/seatCheck.js`): a refusal in its own words, never "revoked".
-        if (response.status === 403 && fields?.code === "SEAT_READ_ONLY") {
+        // Another person's delegate seat (`workspaceStore/seatCheck.js`), or a note shared with this person to view
+        // (`privacy/noteEdit.js`): a refusal in its own words, never "revoked".
+        if (response.status === 403 && (fields?.code === "SEAT_READ_ONLY" || fields?.code === "VIEW_ONLY")) {
           throw new RefusalError(
-            "SEAT_READ_ONLY",
+            fields.code,
             typeof fields.message === "string" && fields.message !== ""
               ? fields.message
-              : "refused: only a person may change their own delegate seat. Nothing was written.",
+              : "You can't change this note. Nothing was written.",
           );
         }
         throw new Error(String(response.status));

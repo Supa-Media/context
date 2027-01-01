@@ -1,11 +1,13 @@
 import { formatBytes } from "../../settings/panels/premium";
 import { formatCount } from "../../format";
+import { EXPERIMENTAL } from "./experimental";
 import type { HostingMovePlan, HostingMoveState, HostingPlace } from "../hostingMove";
 import type { StatusTone } from "../../../design/components/StatusWords";
 
 /** The words of a hosting move, apart from the screens that draw them (UI guide, section 8). */
 
-export const PLACE: Record<HostingPlace, string> = { cloud: "Context Cloud", mac: "this Mac" };
+/** `on`: the server's name, when it isn't the computer this window is on. */
+export const placeName = (place: HostingPlace, on?: string): string => (place === "cloud" ? "Context Cloud" : on ?? "this computer");
 
 const counted = (n: number, one: string) => `${formatCount(n)} ${one}${n === 1 ? "" : "s"}`;
 
@@ -16,29 +18,32 @@ export function whatMoves({ notes, files }: Pick<HostingMovePlan, "notes" | "fil
 }
 
 /** The button that starts it: a verb and what it does. An empty workspace has nothing to count. */
-export function moveLabel(plan: HostingMovePlan): string {
+export function moveLabel(plan: HostingMovePlan, on?: string): string {
   if (plan.notes + plan.files > 0) return `Move ${whatMoves(plan)}`;
-  return plan.to === "mac" ? "Move to this Mac" : "Move to the cloud";
+  return plan.to === "mac" ? `Move to ${placeName("mac", on)}` : "Move to the cloud";
 }
 
-export interface ReviewRow { icon: "device" | "phone" | "people" | "plugin" | "cloud"; title: string; value: string }
+export interface ReviewRow { icon: "device" | "drive" | "phone" | "people" | "plugin" | "cloud"; title: string; tag?: string; value: string }
 
 /** What is different afterwards, for the person deciding. */
-export function changes(plan: HostingMovePlan): ReviewRow[] {
+export function changes(plan: HostingMovePlan, on?: string): ReviewRow[] {
+  const computer = placeName("mac", on);
   const others = plan.people === 1 ? "1 other person" : `${formatCount(plan.people)} other people`;
   const people = (value: string): ReviewRow[] => (plan.people > 0 ? [{ icon: "people", title: others, value }] : []);
   if (plan.to === "mac") {
     return [
-      { icon: "device", title: "On this Mac", value: "Opens and saves with no internet." },
-      { icon: "phone", title: "Your other devices and AI apps", value: "Work while this Mac is awake and online." },
-      ...people("Keep opening and changing what’s shared with them, while this Mac is awake and online."),
+      on === undefined
+        ? { icon: "device", title: "On this computer", tag: EXPERIMENTAL, value: "Opens and saves with no internet." }
+        : { icon: "drive", title: `On ${on}`, tag: EXPERIMENTAL, value: "The notes are kept there. Nobody has to be signed in on it." },
+      { icon: "phone", title: on === undefined ? "Your other devices and AI apps" : "Your devices and AI apps", value: `Work while ${computer} is ${on === undefined ? "awake" : "on"} and online.` },
+      ...people(`Keep opening and changing what’s shared with them, while ${computer} is ${on === undefined ? "awake" : "on"} and online.`),
       { icon: "cloud", title: "Cloud copy", value: "Stays as a read-only backup, with the history and sharing." },
     ];
   }
   return [
-    { icon: "phone", title: "Every device", value: "Works any time, even when this Mac is off." },
+    { icon: "phone", title: "Every device", value: `Works any time, even when ${computer} is off.` },
     ...people("Open what you’ve shared with them. Everything else stays private to you."),
-    { icon: "device", title: "Copy on this Mac", value: "Stays as a read-only backup." },
+    { icon: on === undefined ? "device" : "drive", title: `Copy on ${computer}`, value: "Stays as a read-only backup." },
   ];
 }
 
@@ -48,12 +53,12 @@ export const planSize = (plan: HostingMovePlan): string =>
 export interface MoveStep { key: "copying" | "checking" | "switching"; title: string; tone: StatusTone; value: string }
 
 /** The three steps of a move under way. Nothing is new anywhere until the last one ends. */
-export function moveSteps(state: Extract<HostingMoveState, { kind: "moving" }>): MoveStep[] {
+export function moveSteps(state: Extract<HostingMoveState, { kind: "moving" }>, on?: string): MoveStep[] {
   const order = ["copying", "checking", "switching"] as const;
   const at = order.indexOf(state.step);
   const count = state.total === 0 ? "Getting ready" : `${formatCount(state.done)} of ${formatCount(state.total)}`;
   const words = {
-    copying: { title: `Copy to ${PLACE[state.to]}`, now: state.preparing ? "Getting storage ready in Context Cloud. This takes about 5 minutes." : count, done: "Everything copied", later: "" },
+    copying: { title: `Copy to ${placeName(state.to, on)}`, now: state.preparing ? "Getting storage ready in Context Cloud. This takes about 5 minutes." : count, done: "Everything copied", later: "" },
     checking: { title: "Check everything", now: state.total === 0 ? count : `${count} match`, done: "Everything matches", later: "Starts when the copy is done" },
     switching: { title: "Switch over", now: "Switching now", done: "Done", later: "Starts when everything matches" },
   };
@@ -65,8 +70,8 @@ export function moveSteps(state: Extract<HostingMoveState, { kind: "moving" }>):
 }
 
 /** The same three steps where one of them stopped it: what was done, why it stopped, and what never began. */
-export function stoppedSteps(to: HostingPlace, at: { step: MoveStep["key"]; done: number; total: number }, message: string): MoveStep[] {
-  const steps = moveSteps({ kind: "moving", to, ...at });
+export function stoppedSteps(to: HostingPlace, at: { step: MoveStep["key"]; done: number; total: number }, message: string, on?: string): MoveStep[] {
+  const steps = moveSteps({ kind: "moving", to, ...at }, on);
   const stopped = steps.findIndex(({ key }) => key === at.step);
   return steps.map((step, index) => (index < stopped ? step : index === stopped ? { ...step, tone: "blocked", value: message } : { ...step, value: "Not started" }));
 }

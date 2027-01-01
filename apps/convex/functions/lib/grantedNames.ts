@@ -24,6 +24,12 @@
  *    identifier belongs to". That instruction is followed literally below, and
  *    it is the difference between a handle and a claim to one.
  *
+ * ## A note or folder shared with somebody by name is not answered here
+ *
+ * The name such a grant gives (`#<noteId>`) comes from the workspace's own rows, which only its object holds: the
+ * gateway is told when it opens the workspace (`apps/mcp/src/store/heldNames.js`), and an action asks
+ * (`lib/filesFns/fileAccess.ts`). The copy of those rows here stopped following them on 2026-12-26.
+ *
  * ## Why the caller's membership is re-checked here
  *
  * Some callers already checked membership. This function returns a
@@ -45,9 +51,6 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { QueryCtx } from "../../_generated/server";
 import { nameIdentifiersForUser, resolveAddressedUser } from "./identities";
-import { accessRowsOf } from "./nodes/accessRows";
-import { accessNamesFor } from "./nodes/rowAccess";
-import { ownedConfirmedEmailsOf } from "./signInEmails";
 
 /**
  * The most rows one of these lookups will scan.
@@ -83,28 +86,6 @@ export async function grantedNamesFor(
    */
   held?: Doc<"workspaceMembers">,
 ): Promise<string[]> {
-  return await namesForMember(ctx, workspaceId, userId, held, () => accessRowsOf(ctx, workspaceId));
-}
-
-/** A shared room in one query. Only the workspace rows are common. Each
- * participant still proves their own membership, groups, handles and email. */
-export function roomGrants(ctx: QueryCtx, workspaceId: Id<"workspaces">) {
-  let pending: ReturnType<typeof accessRowsOf> | undefined;
-  const rows = () => (pending ??= accessRowsOf(ctx, workspaceId));
-  return {
-    rows,
-    namesFor: (userId: Id<"users">, membership: Doc<"workspaceMembers">) =>
-      namesForMember(ctx, workspaceId, userId, membership, rows),
-  };
-}
-
-async function namesForMember(
-  ctx: QueryCtx,
-  workspaceId: Id<"workspaces">,
-  userId: Id<"users">,
-  held: Doc<"workspaceMembers"> | undefined,
-  readRows: () => ReturnType<typeof accessRowsOf>,
-): Promise<string[]> {
   const membership =
     held !== undefined
       ? held.workspaceId === workspaceId && held.userId === userId
@@ -119,7 +100,6 @@ async function namesForMember(
   if (membership === null) return [];
 
   const names = new Set<string>();
-  const groupIds: Id<"workspaceGroups">[] = [];
 
   const groupRows = await ctx.db
     .query("workspaceGroupMembers")
@@ -134,7 +114,6 @@ async function namesForMember(
     const group = await ctx.db.get(row.groupId);
     if (group === null || group.workspaceId !== workspaceId) continue;
     names.add(group.name);
-    groupIds.push(group._id);
   }
 
   // Only the names: the addresses and numbers `identifiersForUser` also gathers were read and dropped here.
@@ -145,20 +124,6 @@ async function namesForMember(
     const owner = await resolveAddressedUser(ctx, identifier);
     if (owner !== userId) continue;
     names.add(identifier.value);
-  }
-
-  // A grant on a row names the caller by its token (`rowAccess.ts`). The membership check above has already run, so a
-  // person named by a grant who is no longer a member of this workspace gets nothing. The token is stored without
-  // its `@`, as the names above are.
-  // An email grant matches only an address this account alone holds (`ownedConfirmedEmailsOf`).
-  // The rows first, and the caller's addresses only when a row grants an address: an email grant is the one thing
-  // they match (`accessNamesFor`), and proving each address the caller's alone is several reads per address.
-  const rows = await readRows();
-  const emails = rows.some((row) => row.grantees.some((grantee) => grantee.kind === "email"))
-    ? await ownedConfirmedEmailsOf(ctx, userId)
-    : [];
-  for (const name of accessNamesFor({ userId, groupIds, emails, member: true, account: true }, rows)) {
-    names.add(name.slice(1));
   }
 
   return [...names];

@@ -145,16 +145,16 @@ const counted = (n, one, many) => (n === 1 ? `1 ${one}` : `${n.toLocaleString("e
 /** Why these notes cannot all be carried, in words for the owner, or null. */
 function blockedBy(store, odd, carries) {
   const locked = lockedNotes(store);
-  if (odd.files.length > 0 && carries) return `${counted(odd.files.length, "file is", "files are")} kept somewhere a Mac can't copy from, so the workspace can't move whole.`;
+  if (odd.files.length > 0 && carries) return `${counted(odd.files.length, "file is", "files are")} kept somewhere a computer can't copy from, so the workspace can't move whole.`;
   if (odd.files.length > 0) {
     const n = odd.files.length;
-    return `This Mac can't keep pictures, PDFs, sheets or other files yet, and this workspace has ${n.toLocaleString("en-US")}. It can move once ${n === 1 ? "it is" : "they are"} somewhere else.`;
+    return `This computer can't keep pictures, PDFs, sheets or other files yet, and this workspace has ${n.toLocaleString("en-US")}. It can move once ${n === 1 ? "it is" : "they are"} somewhere else.`;
   }
   if (locked.length > 0) return `${counted(locked.length, "note is", "notes are")} locked with a key. Unlock ${locked.length === 1 ? "it" : "them"} first.`;
   if (odd.hidden > 0) return `${counted(odd.hidden, "note here is", "notes here are")} not yours to open, so the workspace can't move whole.`;
-  if (odd.large.length > 0) return `${counted(odd.large.length, "file is", "files are")} over ${LARGEST_FILE / 1024 / 1024} MB, the most a Mac keeps. Make ${odd.large.length === 1 ? "it" : "them"} smaller first: ${odd.large[0]}`;
+  if (odd.large.length > 0) return `${counted(odd.large.length, "file is", "files are")} over ${LARGEST_FILE / 1024 / 1024} MB, the most a computer keeps. Make ${odd.large.length === 1 ? "it" : "them"} smaller first: ${odd.large[0]}`;
   if (odd.missing.length > 0) return `${counted(odd.missing.length, carries ? "note or file" : "note", carries ? "notes or files" : "notes")} could not be read in Context Cloud, so the workspace can't move whole.`;
-  if (odd.names.length > 0) return `${counted(odd.names.length, "name has", "names have")} characters or spaces this Mac can't keep. Rename ${odd.names.length === 1 ? "it" : "them"} first: ${odd.names[0]}`;
+  if (odd.names.length > 0) return `${counted(odd.names.length, "name has", "names have")} characters or spaces this computer can't keep. Rename ${odd.names.length === 1 ? "it" : "them"} first: ${odd.names[0]}`;
   if (odd.twice.length > 0) return `Two notes share one place, so a copy could lose one: ${odd.twice[0]}`;
   return null;
 }
@@ -305,7 +305,7 @@ async function applyOne(store, actor, workspaceId, op, writes) {
     // kept at all. An open folder never opens it.
     // One whoever reads its folder already read on the Mac is not (`matches` closes every other by name).
     if (op.placed !== true && teamsEye(store)(op.path)) {
-      const closed = run("ws.write.noteVisibility", { path: op.path, visibility: "private", actor: { userId: actor, role: "owner" } });
+      const closed = run("ws.write.sharing", { path: op.path, kind: "file", visibility: "private", actor: { userId: actor, role: "owner" } });
       if (closed.ok !== true) {
         run("ws.write.trash", { path: op.path });
         return refuse("PRIVATE");
@@ -318,7 +318,7 @@ async function applyOne(store, actor, workspaceId, op, writes) {
   if (op.op === "move") return text(op.path) ? run("ws.write.move", { from: row.path, to: op.path }) : refuse("BAD_CALL");
   if (op.op === "trash") return run("ws.write.trash", { path: row.path });
   // Put in a folder that was made private on the Mac: this side has no rule for that folder, so the note is closed.
-  if (op.op === "close") return row.kind === "file" ? run("ws.write.noteVisibility", { path: row.path, visibility: "private", actor: { userId: actor, role: "owner" } }) : refuse("BAD_CALL");
+  if (op.op === "close") return row.kind === "file" ? run("ws.write.sharing", { path: row.path, kind: "file", visibility: "private", actor: { userId: actor, role: "owner" } }) : refuse("BAD_CALL");
   if (op.op !== "text" || typeof op.text !== "string" || row.kind !== "file" || !NOTE_KEY.test(row.storageKey ?? "")) return refuse("BAD_CALL");
   return await saveText(store, workspaceId, row, op, writes);
 }

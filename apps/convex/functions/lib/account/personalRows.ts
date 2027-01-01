@@ -6,8 +6,8 @@ import { deleteUserPlaces } from "../places";
 import { deleteTextLinksOf } from "../../textLinks";
 import { deleteAccountTimeZoneOf } from "../routines/app";
 import { deleteEmailProofRowsOf } from "../emailProof";
+import { signalTex } from "../texCheckIn";
 import { deleteBlocksOf } from "../blocks";
-import { forgetGrantResolveCache } from "../controlPlane/grantCacheRows";
 
 /**
  * Everything `deleteAccount` removes that is the person's rather than a
@@ -169,6 +169,8 @@ export async function deletePersonalRows(
 
   // The phone they text the assistant from, and any code waiting to link one.
   await deleteTextLinksOf(ctx, userId);
+  // What Tex's chats saved of their notes and reach, to start their next reply on, is outside this database.
+  await signalTex(ctx, { signal: "forget", userId });
 
   // Account safety: emailed-code proofs, sign-in alerts, a paused phone, a
   // new email waiting out its seven days. Hashes, times and addresses.
@@ -224,18 +226,12 @@ export async function deletePersonalRows(
   // up above, or a co-owned context that lives on. The cascade already took
   // the ones on destroyed workspaces; this index walk is what makes revoking
   // the person's authority complete rather than incidental.
-  // Saved workspace lists name this person's slugs and granted notes. The
-  // grants below are deleted; lists written before `userId` was stored are
-  // reached by the token hash, including a texting token a later mint replaced.
-  await forgetGrantResolveCache(ctx, { userId });
   const grants = await ctx.db
     .query("oauthGrants")
     .withIndex("by_user", (q) => q.eq("userId", userId))
     .collect();
   for (const grant of grants) {
-    await forgetGrantResolveCache(ctx, { grantId: grant._id, hashedAccessToken: grant.hashedAccessToken });
     for (const earlier of await ctx.db.query("textsEarlierTokens").withIndex("by_grant", (q) => q.eq("grantId", grant._id)).collect()) {
-      await forgetGrantResolveCache(ctx, { hashedAccessToken: earlier.hashedAccessToken });
       await ctx.db.delete(earlier._id);
     }
     await ctx.db.delete(grant._id);

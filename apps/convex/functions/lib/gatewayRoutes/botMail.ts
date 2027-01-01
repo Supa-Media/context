@@ -111,7 +111,7 @@ function wakeAskOf(body: Record<string, unknown>): {
 }
 
 export async function gatewayBotMailHandler(ctx: ActionCtx, body: Record<string, unknown>): Promise<Response> {
-  // An area's routine that came due (`apps/mcp/src/workspaceStore/areaRoutines.js`): its note is the routine note. A
+  // An area's routine that came due (`apps/mcp/src/workspaceStore/routineClock.js`): its note is the routine note. A
   // comment that tagged the bot (`apps/mcp/src/workspaceStore/commentTags.js`) names any note and its thread, no area.
   const said = stringField(body, "type");
   // A wake (agent mail v2, change 9: `apps/mcp/src/workspaceStore/botWake.js`): asks waited unread past their first
@@ -226,10 +226,9 @@ export async function gatewayBotHookHandler(ctx: ActionCtx, body: Record<string,
   const accessToken = stringField(body, "accessToken");
   const expected = stringField(body, "expectedWorkspaceId");
   if (accessToken === null || expected === null) return json({ error: "refused" });
-  // A bot login bound here before bindings moved to the workspace's object, carried there once (`botLoginsCarry.ts`).
-  if (stringField(body, "action") === "carried") {
-    return json(await ctx.runQuery(internal.functions.botLoginsCarry.carriedBotFor, { hashedAccessToken: await hashToken(accessToken), expectedWorkspaceId: expected }));
-  }
+  // A gateway from before Dec 31 2026 asks this of every unbound connection, and reads any other answer as "a bot".
+  // Convex deploys first, so the answer stays until that gateway is gone.
+  if (stringField(body, "action") === "carried") return json({ bot: null });
   const cleared = await ctx.runQuery(internal.functions.controlPlane.editorClearanceForGateway, {
     hashedAccessToken: await hashToken(accessToken),
     expectedWorkspaceId: expected,

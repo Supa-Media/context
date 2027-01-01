@@ -1,17 +1,12 @@
 /**
- * The share dialog's "who has access" list, read from the workspace object (`files.share-cards-in-objects`).
+ * The share dialog's "who has access" list, read from the workspace object, which holds the only live copy of it.
  *
- * `nodesAccess.shareList` reads Convex's tree copy. Behind the flag, the app asks `shareListNow` once per change
- * instead of holding that live query: the object answers the row's own setting or the nearest folder's
- * (`shares.list`), and this action composes the same list `shareListHandler` gives, from the same frame (owner
- * check, access version, domains) and the same `entriesOf`. The app falls back to the live query on a timeout,
- * an unavailable object, or when the flag is off. A stale copy cannot supply a fallback list.
+ * The app asks `shareListNow` once when the dialog opens and again after each change: the object answers the row's own
+ * setting or the nearest folder's (`shares.list`), and this adds the names people are shown by (`entriesOf`). Owner
+ * only: anyone else gets `list: null`. `served: false` says the object could not answer just now.
  *
  * Asked with `opening`, `shareListNow` says instead who a copy, a move or an archive would newly open something to,
  * before it is made (`lib/nodes/opening.ts`). Any member may ask that; only an owner is told names.
- *
- * Owner only otherwise. A caller who is not the owner gets `list: null`, as the live query gives; a flag that is off, or a
- * workspace the object does not serve, gets `served: false`, which sends the app back to the live query.
  */
 
 import { v } from "convex/values";
@@ -19,8 +14,6 @@ import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { action, internalQuery } from "../_generated/server";
 import { getAuthUserId } from "./lib/signedIn";
-import { flagOnFor } from "./lib/featureFlags";
-import { SHARE_CARDS_IN_OBJECTS_FLAG as SHARE_CARDS_FLAG } from "./lib/shares/shareCardsFlag";
 import { objectTreeClient } from "./lib/nodes/objectTreeStore";
 import { openingFor, openingOf, openingArgs, openingPeopleArgs, openingValidator, type Opening } from "./lib/nodes/opening";
 import {
@@ -53,19 +46,17 @@ type ObjectShareAnswer =
 
 export type ShareListAnswer = { served: boolean; list: ShareList; opening?: Opening };
 
-/** Whether the list is the object's to give this person: `null` for a non-owner, `{on:false}` with the flag off. */
+/** What the control plane adds to the object's list: `null` for anyone but the owner. */
 export const shareListFrame = internalQuery({
   args: { workspaceId: v.id("workspaces"), userId: v.id("users") },
   returns: v.union(
     v.null(),
-    v.object({ on: v.literal(false) }),
-    v.object({ on: v.literal(true), version: v.number(), domains: v.array(v.string()) }),
+    v.object({ version: v.number(), domains: v.array(v.string()) }),
   ),
   handler: async (ctx, { workspaceId, userId }) => {
     const frame = await shareFrameOf(ctx, workspaceId, userId);
     if (frame === null) return null;
-    if (!(await flagOnFor(ctx, userId, SHARE_CARDS_FLAG))) return { on: false as const };
-    return { on: true as const, version: frame.version, domains: frame.domains };
+    return { version: frame.version, domains: frame.domains };
   },
 });
 
@@ -83,7 +74,7 @@ export const shareEntries = internalQuery({
 
 const unserved: ShareListAnswer = { served: false, list: null };
 
-/** The row's list from the object, composed as `shareListHandler` composes it; `served: false` where Convex must answer. */
+/** The row's list from the object, as the share dialog draws it; `served: false` where it could not answer. */
 export const shareListNow = action({
   args: { workspaceId: v.id("workspaces"), path: v.string(), opening: v.optional(openingArgs) },
   returns: v.object({ served: v.boolean(), list: shareListValidator, opening: v.optional(openingValidator) }),
@@ -96,7 +87,6 @@ export const shareListNow = action({
     }
     const frame = await ctx.runQuery(internal.functions.nodesAccessObjects.shareListFrame, { workspaceId, userId });
     if (frame === null) return { served: true, list: null };
-    if (!frame.on) return unserved;
 
     const client = await objectTreeClient(ctx, workspaceId);
     if (client === null) return unserved;

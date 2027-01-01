@@ -35,7 +35,7 @@ import { indexableText, isEncryptedNote } from "../encryption/format.js";
 import { isIndexableNote } from "../search/indexable.js";
 import { isWorkspaceObjectKey } from "./api.js";
 import { chaosExtraOf } from "../tree/chaosExtra.js";
-import { heldFolderJobs, folderSurvey } from "./jobsAnswer.js";
+import { claimedJobs, heldFolderJobs, folderSurvey } from "./jobsAnswer.js";
 import { botCardFacts } from "./botCardFacts.js";
 import { dateFactAsks } from "./dateFacts.js";
 import { INDEX_BYTES } from "../../../../packages/sdk/workspaceIndex.js";
@@ -319,8 +319,9 @@ export function workspaceFacts(sql, objects, { followsMoves = false, catalog = i
 
   const jobsFor = (folderSees) => heldFolderJobs(sql, folderSees);
 
+  const propertiesOf = notePropertiesOf({ sql, stale, parsed, read, preview });
   // What each app answers here and keeps in the index (`apps/objectFacts.js`).
-  const started = apps.start({ db: appDb(sql), notes, notesUnder, parsed, stale, read, propertiesOf: notePropertiesOf({ sql, stale, parsed, read, preview }), work, jobs: () => jobsFor(() => true).jobs, isHidden: underHiddenRoot, isSealed: isEncryptedNote, tooMuch: (code) => new ReadLimit(code) });
+  const started = apps.start({ db: appDb(sql), notes, notesUnder, parsed, stale, read, propertiesOf, work, jobs: () => jobsFor(() => true).jobs, isHidden: underHiddenRoot, isSealed: isEncryptedNote, tooMuch: (code) => new ReadLimit(code) });
   // Which notes hold an id, and each app's columns, kept as they change (`noteIndex.js`, SUPA-310, SUPA-474).
   const unread = unreadNotes(sql);
   const index = noteIndex({ sql, objects, read, unread, apps: started.indexes, work, filters: catalog.filters, values: catalog.values });
@@ -365,10 +366,10 @@ export function workspaceFacts(sql, objects, { followsMoves = false, catalog = i
      * - `links`: `{links: [[source, kind, target]], unparsed}`, every link of every live note, at their paths now.
      * - `chaos`: `{extras: [{path, lines, exempt, review}]}`, the notes the score needs more than a key for.
      * - `candidates` with `sources` and `names`: a move's link candidates, as the `links` ask answers them, unfiltered.
-     * - `linking` with `paths`: `{linking: [path]}`, the named notes that hold links of their own (the control plane's
-     *   `nodeLinkSources.linking`), and every named note whose facts cannot be trusted, so a move still reads it.
+     * - `linking` with `paths`: `{linking: [path]}`, the named notes that hold links of their own,
+     *   and every named note whose facts cannot be trusted, so a move still reads it.
      * - `neighborRows` with `path`: `{rows: {present, current, links, byPath, byName}}`, that note's links and the notes
-     *   pointing at it by path and by bare name, unfiltered (the control plane's `nodeFacts.neighbors`).
+     *   pointing at it by path and by bare name, unfiltered.
      * - `jobs`: `{served, jobs, roots}`, which folder does each built-in job and the root folder names, unfiltered (the
      *   control plane's `folderJobsOf`), for the barrier's job lens once Convex's copy of the tree has stopped (SUPA-93).
      * - `moveLinks`: `{links: {pointing, unparsed, shared, areas} | null}`, all a move's link rewrite needs, each looked
@@ -376,7 +377,7 @@ export function workspaceFacts(sql, objects, { followsMoves = false, catalog = i
      * `{served: false}` when more changed than one ask reads.
      */
     rows(fields) {
-      if (fields.ask === "jobs") return this.jobs(fields, () => true, () => true);
+      if (fields.ask === "jobs") return { ...this.jobs(fields, () => true, () => true), claimed: claimedJobs(sql) };
       if (fields.ask === "props") return { served: true, ...this.props({ paths: fields.paths }, () => true) };
       if (fields.ask === "candidates") return this.links({ sources: fields.sources, names: fields.names }, () => true);
       if (fields.ask === "moveLinks") return { served: true, links: linksOfMove(fields) };
@@ -483,8 +484,7 @@ export function workspaceFacts(sql, objects, { followsMoves = false, catalog = i
     },
 
     /**
-     * The rows a neighbors answer is resolved from, unfiltered, in the control plane's `nodeFacts.neighbors` shape:
-     * the control plane judges each path itself (`lib/nodes/gatewayFacts.ts`), when it answers for a reader the
+     * The rows a neighbors answer is resolved from, unfiltered: the control plane judges each path itself (`lib/nodes/gatewayFacts.ts`), when it answers for a reader the
      * object is behind for.
      */
     neighborRows({ path }) {
@@ -546,9 +546,6 @@ export function workspaceFacts(sql, objects, { followsMoves = false, catalog = i
 export const OBJECT_FACT_ASKS = new Set(["queryNotes", "props", "links", "neighbors", "jobs", "folderSurvey", "forwarding", "dates", "dateGaps", "rememberZone", "appsOff", "mail", "positionNext", "positionHeld", "botCard", "orgAreas", "workspaceIndex", ...appFacts.asks]);
 
 /**
- * The asks the control plane's own readers make through the door (`ws.facts.rows`): unfiltered, like the control
- * plane's internal queries they stand in for (`nodeFacts.propsAt`, `nodeFacts.page`, `nodeChaos.extras`,
- * `nodeFacts.neighbors`, `nodeLinkSources.linking`), because
- * every caller judges each path itself. Never sent on a person's behalf by the gateway.
+ * The asks the control plane's own readers make through the door (`ws.facts.rows`): unfiltered, because every caller judges each path itself. Never sent on a person's behalf by the gateway.
  */
 export const OBJECT_FACT_ROW_ASKS = new Set(["props", "links", "chaos", "candidates", "linking", "neighborRows", "moveLinks", "jobs"]);

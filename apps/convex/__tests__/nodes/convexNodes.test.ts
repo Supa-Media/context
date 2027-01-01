@@ -45,7 +45,7 @@ describe("nodes: read back", () => {
       { path: "root.md", etag: "e2" },
     ]);
 
-    const listed = await t.query(internal.functions.nodes.listLive, { workspaceId: ws, limit: 100 });
+    const listed = await t.query(internal.functions.testRows.listLive, { workspaceId: ws, limit: 100 });
     expect(rowsOf(listed)).toEqual(["1-projects/a.md", "root.md"]);
     expect(listed.rows[0]).toMatchObject({ path: "1-projects/a.md", etag: "e1", size: 3 });
     expect(listed.cursor).toBeNull();
@@ -56,10 +56,10 @@ describe("nodes: read back", () => {
     const ws = await workspace(t, "paged");
     await seedTreeRows(t, ws, ["a.md", "b.md", "c.md"].map((path) => ({ path, etag: path })));
 
-    const first = await t.query(internal.functions.nodes.listLive, { workspaceId: ws, limit: 2 });
+    const first = await t.query(internal.functions.testRows.listLive, { workspaceId: ws, limit: 2 });
     expect(rowsOf(first)).toEqual(["a.md", "b.md"]);
     expect(first.cursor).toBe("b.md");
-    const second = await t.query(internal.functions.nodes.listLive, { workspaceId: ws, limit: 2, after: first.cursor ?? undefined });
+    const second = await t.query(internal.functions.testRows.listLive, { workspaceId: ws, limit: 2, after: first.cursor ?? undefined });
     expect(rowsOf(second)).toEqual(["c.md"]);
     expect(second.cursor).toBeNull();
   });
@@ -78,12 +78,12 @@ describe("nodes: a folder's listing stays in the folder", () => {
     const ws = await workspace(t, "rooted");
     await seedTreeRows(t, ws, ["areas/x.md", "inbox/a.md", "inbox/sub/b.md", "projects/c.md", "z.md"].map((path) => ({ path, etag: path })));
 
-    const inbox = await t.query(internal.functions.nodes.listLive, { workspaceId: ws, limit: 100, root: "inbox" });
+    const inbox = await t.query(internal.functions.testRows.listLive, { workspaceId: ws, limit: 100, root: "inbox" });
     expect(rowsOf(inbox)).toEqual(["inbox/a.md", "inbox/sub/b.md"]);
     expect(inbox.cursor).toBeNull();
-    const after = await t.query(internal.functions.nodes.listLive, { workspaceId: ws, limit: 100, root: "inbox", after: "inbox/a.md" });
+    const after = await t.query(internal.functions.testRows.listLive, { workspaceId: ws, limit: 100, root: "inbox", after: "inbox/a.md" });
     expect(rowsOf(after)).toEqual(["inbox/sub/b.md"]);
-    const missing = await t.query(internal.functions.nodes.listLive, { workspaceId: ws, limit: 100, root: "nowhere" });
+    const missing = await t.query(internal.functions.testRows.listLive, { workspaceId: ws, limit: 100, root: "nowhere" });
     expect(rowsOf(missing)).toEqual([]);
   });
 });
@@ -97,12 +97,12 @@ describe("nodes: tenant isolation", () => {
     await seedTreeRows(t, beta, [{ path: "secret/beta.md", etag: "b" }]);
     await translateMirror(t, beta, { invalid: false, folders: [{ prefix: "secret/", visibility: "private" }], notes: [] });
 
-    const listed = await t.query(internal.functions.nodes.listLive, { workspaceId: alpha, limit: 100 });
+    const listed = await t.query(internal.functions.testRows.listLive, { workspaceId: alpha, limit: 100 });
     expect(listed.rows).toEqual([]);
-    expect(await t.query(internal.functions.nodes.served, { workspaceId: alpha })).toBeNull();
+    expect(await t.query(internal.functions.testRows.served, { workspaceId: alpha })).toBeNull();
 
     // And the other way round: beta sees its own rows, and only them.
-    expect(rowsOf(await t.query(internal.functions.nodes.listLive, { workspaceId: beta, limit: 100 }))).toEqual([
+    expect(rowsOf(await t.query(internal.functions.testRows.listLive, { workspaceId: beta, limit: 100 }))).toEqual([
       "secret/beta.md",
     ]);
   });

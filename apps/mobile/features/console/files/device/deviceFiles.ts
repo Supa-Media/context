@@ -16,17 +16,19 @@
  * question however deep it is, so a row renamed in another window can never be
  * answered from a stale id and a phone asking over the relay waits once.
  */
-import { withoutTextExtension } from "@context/shared/src/fileKinds.cjs";
+import { isNotePath, withoutTextExtension } from "@context/shared/src/fileKinds.cjs";
 import { DEFAULT_FOLDER } from "@context/shared/src/folderRoles.cjs";
 import { ConvexError } from "convex/values";
 import { listingJobs } from "../jobIcons/folderJobs";
 import { retitled } from "../linkedTitle";
 import { baseName, duplicateName, isMarkdown, joinPath, moveTargetFor, parentPath } from "../paths";
 import type { ConflictCheck, FileEntry, FolderListing, OpenNote } from "../types";
-import type { LocalNotes } from "@context/desktop-bridge";
+import { isDrawingPath } from "@context/drawings";
+import { refusalOf } from "../../collaboration/refusals";
 import { BrokenFile, deviceBytes } from "./deviceBytes";
 import { inTurns } from "./inTurns";
 import { MAC_ASLEEP, macAsleepWords } from "./macAsleep";
+import { documentOf, isShared, type NotesDoor } from "./notesDoor";
 
 interface DeviceNode {
   id: string;
@@ -38,7 +40,22 @@ interface DeviceNode {
   team?: boolean;
   /** Said to everybody but the owner, who may change anything there. */
   editable?: boolean;
+  /** How it is drawn (`engine/src/looks.rs`), where somebody set it; and when it was made and last written there. */
+  order?: number;
+  sort?: string;
+  made?: number;
+  saved?: number;
+  /** On a folder that was looked for: what its rows are sorted by, its own setting or one passed down to it. */
+  sorted_by?: string;
 }
+
+/** A row's place, its Sort setting and its times, in the console's names. */
+const drawnBy = ({ order, sort, made, saved }: DeviceNode) => ({
+  ...(order === undefined ? {} : { order }),
+  ...(sort === undefined ? {} : { sort }),
+  ...(made === undefined ? {} : { createdAt: made }),
+  ...(saved === undefined ? {} : { updatedAt: saved }),
+});
 
 /** Where Delete puts things: a folder of the same workspace, so a press never loses a note. */
 export const DEVICE_TRASH = "trash";
@@ -57,18 +74,18 @@ const refusal = (failure: Failure) => new ConvexError({ ...failure });
 
 /** What the Mac said no with (`local_notes` in the Mac app), or the way to it, in the console's words. */
 function failureOf(status: number, said: { error?: string; mac?: string | null; seen?: boolean } = {}, owner = true): Failure {
-  const mac = owner ? "Your Mac" : "The owner's Mac";
+  const mac = owner ? "Your computer" : "The owner's computer";
   switch (said.error) {
     case "mac_asleep":
       return { code: MAC_ASLEEP, message: macAsleepWords({ mac: said.mac ?? null, seen: said.seen !== false }, owner) };
     case "mac_old":
-      return { code: "STORAGE_FAILED", message: "The Context app on the owner's Mac is too old to open this for you. It works once that app is updated." };
+      return { code: "STORAGE_FAILED", message: "The Context app on the owner's computer is too old to open this for you. It works once that app is updated." };
     case "forbidden":
       return { code: "FORBIDDEN", message: owner ? "This isn't yours to change from here." : "You can't change this. Ask the owner to let you edit it." };
     case "mac_uncertain":
       return { code: "STORAGE_FAILED", message: `${mac} stopped answering before it confirmed this. It may have been done: check before you try again.` };
     case "unreachable":
-      return { code: "STORAGE_FAILED", message: `Couldn't reach ${owner ? "your" : "the owner's"} Mac from here. Check your connection and try again.` };
+      return { code: "STORAGE_FAILED", message: `Couldn't reach ${owner ? "your" : "the owner's"} computer from here. Check your connection and try again.` };
   }
   switch (status) {
     case 409:
@@ -78,18 +95,28 @@ function failureOf(status: number, said: { error?: string; mac?: string | null; 
     case 400:
       return { code: "PATH_INVALID", message: `${mac} couldn't save that. Check the name, and the properties at the top of the note.` };
     case 413:
-      return { code: "CONTENT_TOO_LARGE", message: `This note is too large to save on ${owner ? "your" : "the owner's"} Mac.` };
+      return { code: "CONTENT_TOO_LARGE", message: `This note is too large to save on ${owner ? "your" : "the owner's"} computer.` };
     case 401:
     case 403:
       // A failure and never a refusal, so what was typed is kept and tried again.
-      return { code: "STORAGE_FAILED", message: "This Mac isn't connected to the account that keeps this workspace. Connect it in Settings, Hosting." };
+      return { code: "STORAGE_FAILED", message: "This computer isn't connected to the account that keeps this workspace. Connect it in Settings, Hosting." };
     default:
-      return { code: "STORAGE_FAILED", message: "Couldn't reach the notes on this Mac. Restart Context and try again." };
+      return { code: "STORAGE_FAILED", message: "Couldn't reach the notes on this computer. Restart Context and try again." };
   }
 }
 
-/** `owner`: the person here owns the workspace. Everybody else is held to what is shared with them, by that Mac. */
-export function deviceFiles(workspace: string, localNotes: LocalNotes, owner = true) {
+/** How the whole workspace is drawn: its own Sort setting, and every icon by path. */
+export interface DrawnWith { sort: string | null; icons: { path: string; icon: string }[] }
+
+/** What the cloud orders in one press (`folderOrder.ts`), and the engine. */
+const MOST_ROWS = 500;
+
+/**
+ * `owner`: the person here owns the workspace. Everybody else is held to what is shared with them, by that Mac.
+ * `looked` hears how the whole workspace is drawn before each list of its top is answered, so a computer that was
+ * asleep, or a change made elsewhere, needs no reading of its own.
+ */
+export function deviceFiles(workspace: string, localNotes: NotesDoor, owner = true, looked?: (looks: DrawnWith) => void) {
   async function ask<T>(command: Record<string, unknown>): Promise<T> {
     let failure = failureOf(503);
     try {
@@ -135,6 +162,13 @@ export function deviceFiles(workspace: string, localNotes: LocalNotes, owner = t
     return node;
   }
 
+  async function folderAt(path: string): Promise<DeviceNode | undefined> {
+    if (path === "") return undefined;
+    const held = await find(path);
+    if (held?.kind !== "folder") throw refusal(failureOf(404));
+    return held;
+  }
+
   /** A folder's id, `undefined` for the root. `make` creates what is missing on the way down. */
   async function folderId(path: string, make = false): Promise<string | undefined> {
     if (path === "") return undefined;
@@ -159,6 +193,14 @@ export function deviceFiles(workspace: string, localNotes: LocalNotes, owner = t
     return { id: etag.slice(0, cut), expected: Number(etag.slice(cut + 1)) };
   }
 
+  /** Whether `at` changed since the version somebody saw. Typing carries on in the shared document, wherever the note goes. */
+  async function unchanged(path: string, at: DeviceNode, expectedEtag: string | undefined): Promise<void> {
+    if (expectedEtag === undefined || etagOf(at) === expectedEtag) return;
+    // Another note may have its name by now, and that one has another document.
+    if (isShared(expectedEtag) && at.kind === "note" && documentOf((await readTogether(path)).etag) === documentOf(expectedEtag)) return;
+    throw refusal({ ...failureOf(409), currentEtag: etagOf(at) });
+  }
+
   /** The folder doing Archive's job, whatever it is called now. */
   async function archive(): Promise<string> {
     for (const [path, job] of listingJobs("", await list(""))) if (job === "archive") return path;
@@ -166,23 +208,75 @@ export function deviceFiles(workspace: string, localNotes: LocalNotes, owner = t
   }
 
   async function list(path: string): Promise<FolderListing> {
-    const entries = (await children(await folderId(path))).map((node): FileEntry => ({
-      ...rightsOf(node), kind: node.kind === "folder" ? "folder" : "file", name: node.name, path: joinPath(path, node.name),
+    const folder = await folderAt(path);
+    const [rows, drawn] = await Promise.all([children(folder?.id), path === "" && looked !== undefined ? looks() : null]);
+    if (drawn !== null) looked!(drawn);
+    const entries = rows.map((node): FileEntry => ({
+      ...rightsOf(node), ...drawnBy(node), kind: node.kind === "folder" ? "folder" : "file", name: node.name, path: joinPath(path, node.name),
     }));
-    return { path, folderDefault: "private", entries, truncated: false, manifestUsable: true };
+    return { path, folderDefault: "private", entries, truncated: false, manifestUsable: true, ...(folder?.sorted_by === undefined ? {} : { sort: folder.sorted_by }) };
   }
 
-  async function read(path: string): Promise<OpenNote> {
+  /** The note, and whether that computer keeps shared documents and has none for these words yet. */
+  async function look(path: string): Promise<{ note: OpenNote; unbegun: boolean }> {
     const at = await resolve(path);
     if (at.kind !== "note") throw refusal(failureOf(404));
-    const { node, markdown } = await ask<{ node: DeviceNode; markdown: string }>({ op: "read", id: at.id });
-    return { ...rightsOf(node), path, noteId: node.id, text: markdown, etag: etagOf(node), rawEtag: etagOf(node) };
+    const { node, markdown, together } = await ask<{ node: DeviceNode; markdown: string; together?: string | null }>({ op: "read", id: at.id });
+    const note = { ...rightsOf(node), path, noteId: node.id, text: markdown, etag: together ?? etagOf(node), rawEtag: etagOf(node) };
+    return { note, unbegun: together === null };
+  }
+  const read = async (path: string) => (await look(path)).note;
+
+  const canBegin = (path: string) => localNotes.together !== undefined && isNotePath(path) && !isDrawingPath(path);
+
+  /** `read`, with its shared document begun, so whoever opens the note next types in the same one. */
+  async function readTogether(path: string): Promise<OpenNote> {
+    const { note, unbegun } = await look(path);
+    if (!unbegun || !canBegin(path)) return note;
+    try {
+      const { text, etag } = await localNotes.together!(workspace, { path });
+      return { ...note, text, etag };
+    } catch {
+      return note; // It is edited as it always was.
+    }
+  }
+
+  /** Words over the version of the shared document they were typed on. */
+  async function replace(path: string, text: string, expectedEtag: string): Promise<string> {
+    try {
+      return (await localNotes.together!(workspace, { path, replacement: { expectedEtag, text } })).etag;
+    } catch (error) {
+      const said = refusalOf(error);
+      if (said !== null) throw refusal({ code: said.code, message: said.sentence });
+      const status = Number((error as Error).message);
+      throw refusal(status >= 400 ? failureOf(status, {}, owner) : failureOf(503, { error: "unreachable" }, owner));
+    }
+  }
+
+  /** Each note opened here and the id it had there, so one moved from anywhere since is found at its new name. */
+  const opened = new Map<string, string>();
+  async function open(path: string): Promise<OpenNote> {
+    try {
+      const note = await readTogether(path);
+      if (note.noteId !== undefined) opened.set(path, note.noteId);
+      return note;
+    } catch (error) {
+      const id = opened.get(path);
+      if (id === undefined || codeOf(error) !== "FILE_NOT_FOUND") throw error;
+      const { node } = await ask<{ node: DeviceNode }>({ op: "read", id });
+      // In the trash it is gone, as far as anybody looking for it is concerned.
+      if (node.path === path || node.path.split("/")[0] === DEVICE_TRASH) throw error;
+      return await readTogether(node.path);
+    }
   }
 
   /** A save over the version it was typed on, or a new note. Never over anything else. */
   async function write(path: string, text: string, expectedEtag?: string): Promise<string> {
     try {
+      // A new note under a name another one had here is not that one.
+      if (expectedEtag === undefined) opened.delete(path);
       if (expectedEtag === undefined) return etagOf(await create(await folderId(parentPath(path), true), baseName(path), "note", text));
+      if (isShared(expectedEtag) && localNotes.together !== undefined) return await replace(path, text, expectedEtag);
       const at = versionIn(expectedEtag);
       const { version } = await ask<{ version: number }>({ op: "save", ...at, markdown: text });
       return `${at.id}-${version}`;
@@ -200,7 +294,7 @@ export function deviceFiles(workspace: string, localNotes: LocalNotes, owner = t
 
   async function relocate(from: string, to: string, expectedEtag?: string): Promise<DeviceNode> {
     const at = await resolve(from);
-    if (expectedEtag !== undefined && etagOf(at) !== expectedEtag) throw refusal({ ...failureOf(409), currentEtag: etagOf(at) });
+    await unchanged(from, at, expectedEtag);
     // Refused before any folder is made for it: a folder cannot go inside itself.
     if (to.startsWith(`${from}/`)) throw refusal({ code: "PATH_INVALID", message: "A folder can't be moved into itself." });
     const parent = await folderId(parentPath(to), true);
@@ -211,7 +305,7 @@ export function deviceFiles(workspace: string, localNotes: LocalNotes, owner = t
       if (codeOf(error) !== "CONFLICT") throw error;
       // One status for two things: a taken name, or a save that landed since. Only the second is worth asking again.
       const now = at.kind === "file" ? await resolve(from) : (await ask<{ node: DeviceNode }>({ op: "read", id: at.id })).node;
-      if (now.version === at.version || expectedEtag !== undefined) return await naming(Promise.reject(error));
+      if (now.version === at.version || (expectedEtag !== undefined && !isShared(expectedEtag))) return await naming(Promise.reject(error));
       return await naming(move(now.version));
     }
   }
@@ -224,7 +318,7 @@ export function deviceFiles(workspace: string, localNotes: LocalNotes, owner = t
       throw refusal({ code: "PATH_INVALID", message: `It is already in ${folder}.` });
     }
     const to = moveTargetFor(path, folder, await namesIn(folder));
-    return moved(path, to, await relocate(path, to, expectedEtag));
+    return moved(path, to, await relocate(path, to, expectedEtag), expectedEtag);
   }
 
   /**
@@ -240,7 +334,7 @@ export function deviceFiles(workspace: string, localNotes: LocalNotes, owner = t
       }
     }
     const at = await resolve(path);
-    if (expectedEtag !== undefined && etagOf(at) !== expectedEtag) throw refusal({ ...failureOf(409), currentEtag: etagOf(at) });
+    await unchanged(path, at, expectedEtag);
     await ask({ op: "trash", id: at.id, expected: at.version });
     const to = joinPath(DEVICE_TRASH, baseName(path));
     return { kind: "moved" as const, from: path, to, paths: [to] };
@@ -248,13 +342,13 @@ export function deviceFiles(workspace: string, localNotes: LocalNotes, owner = t
 
   async function restore(from: string, to: string) {
     if (!owner && (await find(from)) === undefined) {
-      throw refusal({ code: "FILE_NOT_FOUND", message: "It's in the trash on the owner's Mac. Ask them to bring it back." });
+      throw refusal({ code: "FILE_NOT_FOUND", message: "It's in the trash on the owner's computer. Ask them to bring it back." });
     }
     return moved(from, to, await relocate(from, to));
   }
 
-  const moved = (from: string, to: string, node: DeviceNode) =>
-    ({ kind: "moved" as const, from, to, paths: [to], ...(node.kind === "note" ? { etag: etagOf(node) } : {}) });
+  const moved = (from: string, to: string, node: DeviceNode, was?: string) =>
+    ({ kind: "moved" as const, from, to, paths: [to], ...(node.kind === "note" ? { etag: isShared(was) ? was : etagOf(node) } : {}) });
 
   const keepFile = <T = DeviceNode>(file: ArrayBuffer, place: Parameters<typeof bytes.keep>[1]) => whole(bytes.keep<T>(file, place));
 
@@ -269,6 +363,22 @@ export function deviceFiles(workspace: string, localNotes: LocalNotes, owner = t
     return made;
   }
 
+  /** What a Context app from before this could be kept doesn't know is a command. */
+  async function drawing(command: Record<string, unknown>): Promise<void> {
+    try {
+      await ask(command);
+    } catch (error) {
+      if (codeOf(error) !== "PATH_INVALID") throw error;
+      throw refusal({ code: "NOT_AVAILABLE", message: `Update the Context app on ${owner ? "the computer this workspace is on" : "the owner's computer"} to do this.` });
+    }
+  }
+
+  /** None of either from an app that keeps none. */
+  const looks = async () => await ask<DrawnWith>({ op: "looks" }).catch((error: unknown): DrawnWith => {
+    if (codeOf(error) !== "PATH_INVALID") throw error;
+    return { sort: null, icons: [] };
+  });
+
   const everyNote = (text?: string, folder?: string) =>
     ask<DeviceNode[]>({ op: "query", ...(text === undefined ? {} : { text }), ...(folder === undefined ? {} : { folder }) });
 
@@ -279,16 +389,30 @@ export function deviceFiles(workspace: string, localNotes: LocalNotes, owner = t
       if (at.kind !== "file") throw refusal(failureOf(404));
       return await whole(bytes.read({ id: at.id }));
     },
+    /** Draws a folder's rows in this order, for everybody there. */
+    arrangeRows: async (parent: string, paths: readonly string[]) => {
+      if (paths.length > MOST_ROWS) throw refusal({ code: "TOO_MANY", message: "That is too many rows to order at once." });
+      const folder = (await folderAt(parent))?.id;
+      const ids = new Map((await children(folder)).map((node) => [joinPath(parent, node.name), node.id]));
+      await drawing({ op: "arrange", ...(folder === undefined ? {} : { parent: folder }), ids: paths.flatMap((path) => ids.get(path) ?? []) });
+    },
+    /** A folder's Sort setting, or the workspace's (`""`). `inside` clears those of the folders beneath. */
+    sortFolder: async (path: string, sort: string | null, inside = false) => {
+      const folder = (await folderAt(path))?.id;
+      await drawing({ op: "sort", ...(folder === undefined ? {} : { id: folder }), sort, inside });
+    },
+    setIcon: async (path: string, icon: string | null) => await drawing({ op: "icon", id: (await resolve(path)).id, icon }),
     /** A picture or a file inside a note, by its own name. */
     readAttached: async (attachment: string, signal?: AbortSignal) => await whole(bytes.read({ attachment }, signal)),
     keepAttached: async (attachment: string, file: ArrayBuffer) => void (await keepFile<unknown>(file, { attachment })),
     listFiles: ({ path }: { path: string }) => list(path),
-    readNote: ({ path }: { path: string }) => read(path),
+    readNote: ({ path }: { path: string }) => open(path),
     readNotesAction: async ({ paths }: { paths: string[] }) => ({
       kind: "notes" as const,
       results: await inTurns(paths, AT_ONCE, async (path) => {
         try {
-          return { path, outcome: "read" as const, note: await read(path) };
+          const { note, unbegun } = await look(path);
+          return { path, outcome: "read" as const, note, ...(unbegun && canBegin(path) ? { unbegun } : {}) };
         } catch (error) {
           return { path, outcome: "error" as const, ...(error as ConvexError<{ code: string; message: string }>).data };
         }
@@ -322,14 +446,17 @@ export function deviceFiles(workspace: string, localNotes: LocalNotes, owner = t
     undoNewFolder: async ({ path }: { path: string }) => void (await trash(path)),
     moveEntry: async ({ from, to, expectedEtag, followHeading }: { from: string; to: string; expectedEtag?: string; followHeading?: boolean }) => {
       let node = await relocate(from, to, expectedEtag);
+      let etag = expectedEtag;
+      // Moved from here, so this app knows, and the name is free for another.
+      opened.delete(from);
       if (followHeading === true && node.kind === "note") {
         const note = await read(to);
         const text = retitled(from, to, note.text);
         // The move has landed: a heading that could not follow it is not a failed move.
-        if (text !== null) await write(to, text, note.etag).catch(() => undefined);
+        if (text !== null) etag = await write(to, text, note.etag).catch(() => etag);
         node = await resolve(to);
       }
-      return moved(from, to, node);
+      return moved(from, to, node, etag);
     },
     copyEntry: async ({ from, to }: { from: string; to: string }) => moved(from, to, await copy(from, to)),
     duplicateEntry: async ({ path }: { path: string }) => {
@@ -347,3 +474,5 @@ function codeOf(error: unknown): string | undefined {
 }
 
 export type DeviceFiles = ReturnType<typeof deviceFiles>;
+/** How the workspace is drawn: the part of it the tree's own hooks write. */
+export type DeviceLooks = Pick<DeviceFiles, "arrangeRows" | "sortFolder" | "setIcon">;

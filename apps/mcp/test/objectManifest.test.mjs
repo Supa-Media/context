@@ -213,11 +213,17 @@ test("a share taken back and not yet pushed: the object's own behind makes the l
   assert.ok(logged.includes("workspace_object_behind"));
 });
 
-test("a check-in's changed-since listing and an unserved answer go to the control plane; an object failure is busy", async () => {
+test("a check-in's changed-since listing is not served and asks nobody", async () => {
+  const cp = controlRead();
+  const ob = objectClient(OBJECT_PAGE);
+  assert.deepEqual(await objectFirstManifest(cp.read, reading(ob.client))({ changedSince: 5 }), { served: false });
+  assert.deepEqual([cp.asked, ob.asked], [[], []]);
+});
+
+test("an unserved answer goes to the control plane; an object failure is busy", async () => {
   const down = objectFirstManifest(controlRead().read, reading(objectClient(new Error("object down")).client));
   await assert.rejects(down({}, { timeoutMs: 9 }), WorkspaceBusy);
   for (const [answer, page] of [
-    [OBJECT_PAGE, { changedSince: 5 }],
     [{ served: false }, {}],
     [{ served: true, entries: "nope", cursor: null }, {}],
   ]) {
@@ -226,7 +232,6 @@ test("a check-in's changed-since listing and an unserved answer go to the contro
     const manifest = objectFirstManifest(cp.read, reading(ob.client));
     assert.deepEqual(paths(await manifest(page, { timeoutMs: 9 })), ["from/control.md"]);
     assert.deepEqual(cp.asked, [{ page, options: { timeoutMs: 9 } }]);
-    if (page.changedSince !== undefined) assert.deepEqual(ob.asked, [], "a changed-since listing never asks the object");
   }
 });
 

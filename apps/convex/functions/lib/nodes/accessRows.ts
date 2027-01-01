@@ -147,7 +147,7 @@ export async function accessStateOf(ctx: QueryCtx, workspaceId: Id<"workspaces">
 /**
  * The version of this workspace's access rows: bumped by every finished derivation, `0` before the first.
  * The small `nodeAccessVersions` row when it exists, so this does not load the snapshot. Absent until the
- * next derivation (or a grant resolve that records it), and then the snapshot's own version.
+ * next derivation, and then the snapshot's own version.
  */
 export async function accessVersionOf(ctx: QueryCtx, workspaceId: Id<"workspaces">): Promise<number> {
   const small = await ctx.db

@@ -13,4 +13,7 @@ const THIS_MAC = "this-mac.";
 export const onThisMac = (workspaceId: string): string => `${THIS_MAC}${workspaceId}`;
 
 /** Whether a queue is a local workspace's: only the Mac app's own notes may take it. */
+/** The workspace a queue is for, whichever way it is filed. */
+export const workspaceOf = (queueId: string): string => (belongsOnThisMac(queueId) ? queueId.slice(THIS_MAC.length) : queueId);
+
 export const belongsOnThisMac = (queueId: string): boolean => queueId.startsWith(THIS_MAC);

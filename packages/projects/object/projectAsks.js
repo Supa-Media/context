@@ -46,8 +46,8 @@ export const projectAsks = Object.freeze({
     },
     "lifecycle:": {
       kept: true,
-      says({ db }, row) {
-        const step = lifecycleRequest(db, row);
+      says({ db, app }, row) {
+        const step = app()?.lifecycleAsks?.request(row) ?? lifecycleRequest(db, row);
         return step === null ? null : { request: step.topic, expects: step.expects };
       },
       queued: queuedStep,

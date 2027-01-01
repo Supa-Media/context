@@ -157,7 +157,8 @@ export async function runContextPluginChecks(check) {
       if (!app) return plugin.context.tools.length > 0;
       const off = withDecision(noDecisions(), plugin.id, false);
       const tools = contextPluginById("context-" + app.id);
-      return tools?.context.tools.length > 0 && !pluginEnabled(tools, off);
+      // An app with no tool of its own is governed at its app reads, refused while it is off (`areasApp.test.mjs`).
+      return (tools?.context.tools.length > 0 || app.actions.length > 0) && !pluginEnabled(tools, off);
     })
   );
   check(
@@ -263,8 +264,8 @@ export async function runContextPluginChecks(check) {
   // ----------------------------------------------------------- the defaults
 
   check(
-    "a plugin nobody decided about takes its manifest default: Projects off, and its tools with it, the rest on",
-    CONTEXT_PLUGINS.filter((plugin) => !pluginEnabled(plugin, noDecisions())).map(({ id }) => id).join() === "context-app-projects,context-projects"
+    "a plugin nobody decided about takes its manifest default: Projects off, and its tools with it, Areas off, the rest on",
+    CONTEXT_PLUGINS.filter((plugin) => !pluginEnabled(plugin, noDecisions())).map(({ id }) => id).join() === "context-app-projects,context-projects,context-app-areas"
   );
   const quiet = { id: "context-quiet", context: { defaultEnabled: false } };
   check(
@@ -288,8 +289,8 @@ export async function runContextPluginChecks(check) {
 
   const { bucket, store } = makeStore();
   check(
-    "a bucket with no settings file reports every plugin on but Projects",
-    (await enabledPluginIds(store)).size === CONTEXT_PLUGINS.length - 2
+    "a bucket with no settings file reports every plugin on but Projects and Areas",
+    (await enabledPluginIds(store)).size === CONTEXT_PLUGINS.length - 3
   );
   check("nothing is written by reading", storedText(bucket) === undefined);
 
@@ -428,7 +429,7 @@ export async function runContextPluginChecks(check) {
   check(
     "an off plugin is reported as off, with what that costs",
     rendered.includes("(context-meetings) — off") &&
-      rendered.includes("The two meeting tools disappear")
+      rendered.includes("Assistants lose the two meeting tools")
   );
   check(
     "an on plugin names the tools it is the reason for",

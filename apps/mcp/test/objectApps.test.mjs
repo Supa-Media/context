@@ -3,6 +3,7 @@
  * `src/apps/bindings/object.js`, SUPA-542). Fake values only.
  */
 
+import { appsOnHere } from "./helpers/areasOn.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
@@ -10,7 +11,7 @@ import { objectBindings } from "../src/apps/bindings/object.js";
 import { objectApps } from "../src/apps/objectApps.js";
 import { compileSheets } from "../src/apps/sheetCatalog.js";
 import { defineApp } from "../../../packages/sdk/app.js";
-import { areaRoutinesWatch } from "../src/workspaceStore/areaRoutines.js";
+import { areaRoutinesWatch } from "../src/workspaceStore/routinesWatch.js";
 import { dueTimes } from "../src/workspaceStore/dueTimes.js";
 import { durableSqlite } from "./durableSqlite.mjs";
 import { objectOf } from "./texBotsWorld.mjs";
@@ -141,6 +142,7 @@ function areasOnTheContract() {
     objects: { get: (key) => (key === "notes/r1.md" ? { body: new TextEncoder().encode(note.text) } : null) },
     facts: { props: ({ paths }) => ({ served: true, props: paths.filter((path) => props[path]).map((path) => ({ path, sealed: false, props: JSON.stringify({ properties: props[path] }) })) }) },
   };
+  appsOnHere(store.sql);
   const apps = objectApps([{
     id: "areas",
     jobs: { routines: { failed: "area_routines_failed", wake: ({ routines }) => routines.wake(), run: ({ routines }) => routines.run() } },

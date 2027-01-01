@@ -143,6 +143,8 @@ export function workspaceStub(env, workspaceId) {
  * - `open(userId)` → `{home, backfilledAt, encryption, accessHome, member, rules, binding: {sealed, at}|null, epoch}`:
  *   what a request's store is built from, in one call; `open(userId, {setupRead: true})`, Tex's setup read: the member
  *   rules narrowed to the setup's folders (`setupRules.js`) and the binding, `setupRead: true` when it could answer;
+ *   `open(userId, {room: [userIds]})`, a group chat's: also `room`, who each of its people is here and what the rows
+ *   give them (`bindingRows.js` `peopleAnswer`);
  *   `binding.put({sealed, at, epoch})` → `{kept, epoch}`,
  *   `binding.clear()` → `{epoch}` (`workspaceStore/bindingRows.js`)
  */
@@ -188,7 +190,7 @@ export function workspaceClient(env, workspaceId, slug = null) {
       remove: async (ids, at, rulesVersion) => await ask("ws.rows.remove", { ids, at, ...(Number.isFinite(rulesVersion) ? { rulesVersion } : {}) }),
       get: async (ids) => await ask("ws.rows.get", { ids }),
       lookup: async ({ paths, scope, groups = [], audience = "member", userId = null, seatRun = false, chatNames = null, withBody = false, withSheets = false, metrics = false, workspaceKind = null, chatHome = null, setupRead = false }) => await ask("ws.rows.lookup", { paths, scope, groups, audience, ...(setupRead === true ? { setupRead: true } : {}), ...(userId ? { userId } : {}), ...(seatRun === true ? { seatRun: true } : {}), ...(Array.isArray(chatNames) ? { chatNames } : {}), ...(withBody === true ? { withBody: true } : {}), ...(withSheets === true ? { withSheets: true } : {}), ...(metrics === true ? { metrics: true } : {}), ...(workspaceKind === "personal" || workspaceKind === "shared" ? { workspaceKind } : {}), ...(chatHome && typeof chatHome === "object" ? { chatHome: { folder: chatHome.folder, chat: chatHome.chat } } : {}) }),
-      resolve: async ({ noteIds, scope, groups = [], audience = "member", userId = null, seatRun = false, chatNames = null }) => await ask("ws.rows.resolve", { noteIds, scope, groups, audience, ...(userId ? { userId } : {}), ...(seatRun === true ? { seatRun: true } : {}), ...(Array.isArray(chatNames) ? { chatNames } : {}) }),
+      resolve: async ({ noteIds, scope, groups = [], audience = "member", userId = null, seatRun = false, asPerson = false, chatNames = null }) => await ask("ws.rows.resolve", { noteIds, scope, groups, audience, ...(userId ? { userId } : {}), ...(seatRun === true ? { seatRun: true } : {}), ...(asPerson === true ? { asPerson: true } : {}), ...(Array.isArray(chatNames) ? { chatNames } : {}) }),
       list: async ({ after = null, limit = 1000 } = {}) => await ask("ws.rows.list", { after, limit }),
       listing: async (/** @type {{path: string, scope: string, groups?: string[], audience?: string}} */ options) =>
         await ask("ws.rows.listing", { path: options.path, scope: options.scope, groups: options.groups ?? [], audience: options.audience ?? "member" }),
@@ -204,11 +206,13 @@ export function workspaceClient(env, workspaceId, slug = null) {
         await ask("ws.rows.children", { folders, scope, groups, audience, ...(userId ? { userId } : {}), ...(seatRun === true ? { seatRun: true } : {}), ...(Array.isArray(chatNames) ? { chatNames } : {}) }),
       snapshot: async ({ epoch, rows, last = false, mode = "replace", expectedHome = /** @type {string | undefined} */ (undefined), rulesVersion = /** @type {number | undefined} */ (undefined) }) => await ask("ws.rows.snapshot", { epoch, rows, last, mode, expectedHome, ...(Number.isFinite(rulesVersion) ? { rulesVersion } : {}) }),
       digest: async () => await ask("ws.rows.digest"),
-      names: async ({ paths, canWrite }) => await ask("ws.rows.names", { paths, canWrite: canWrite === true }),
+      names: async ({ paths, canWrite, writing = false }) => await ask("ws.rows.names", { paths, canWrite: canWrite === true, ...(writing === true ? { writing: true } : {}) }),
     },
     // The Trash page's list (`trashList.js`): each trashed thing this reader may see, judged as a listing is.
     trash: {
       list: async ({ scope, groups = [], audience = "member", userId = null, seatRun = false }) => await ask("ws.trash.list", { scope, groups, audience, ...(userId ? { userId } : {}), ...(seatRun === true ? { seatRun: true } : {}) }),
+      // Where the note once at `path` went (`trashedPlace`).
+      place: async (/** @type {{path: string, scope: string, groups?: string[], audience?: string, userId?: string | null}} */ { path, scope, groups = [], audience = "member", userId = null }) => await ask("ws.trash.list", { path, scope, groups, audience, ...(userId ? { userId } : {}) }),
       // The stamp folder the daily emptying erases next (`dueStampFolder`), for the control plane once its copy has stopped.
       due: async () => await ask("ws.trash.due", {}),
     },
@@ -238,7 +242,7 @@ export function workspaceClient(env, workspaceId, slug = null) {
     // The red-main mail (`redMain/door.js`): each position's bot's mailbox, null for a person's or an empty one.
     redMain: { boxes: async ({ positions }) => await ask("ws.redmain.boxes", { positions }) },
     // Lifecycle steps in the bots' inboxes (`lifecycleAsks.js`): the sheets whose saves the object has not read, and
-    // one handed over (`projects/lifecycleSweep.js`), and the names with no inbox, each at a reader's clearance.
+    // one handed over (`apps/unreadSheets.js`), and the names with no inbox, each at a reader's clearance.
     lifecycle: {
       stale: async ({ scope, groups = [], audience = "member", userId = null, seatRun = false }) => await ask("ws.lifecycle.stale", { scope, groups, audience, ...(userId ? { userId } : {}), ...(seatRun === true ? { seatRun: true } : {}) }),
       saved: async ({ path, text, etag = null, sealed = false, scope, groups = [], audience = "member", userId = null, seatRun = false }) => await ask("ws.lifecycle.saved", { path, text, ...(typeof etag === "string" ? { etag } : {}), ...(sealed === true ? { sealed: true } : {}), scope, groups, audience, ...(userId ? { userId } : {}), ...(seatRun === true ? { seatRun: true } : {}) }),
@@ -297,7 +301,7 @@ export function workspaceClient(env, workspaceId, slug = null) {
       dropGrantee: async (body) => await written("ws.write.dropGrantee", body),
       narrowMoves: async (body) => await written("ws.write.narrowMoves", body),
       adopt: async (note) => await written("ws.write.adopt", note),
-      noteVisibility: async (body) => await written("ws.write.noteVisibility", body),
+      sharing: async (body) => await written("ws.write.sharing", body),
       trash: async (body) => await written("ws.write.trash", body),
       restore: async (body) => await written("ws.write.restore", body),
       erase: async (body) => await written("ws.write.erase", body),
@@ -329,8 +333,8 @@ export function workspaceClient(env, workspaceId, slug = null) {
       save: async (fields) => await ask("ws.links.save", fields),
       expire: async () => await ask("ws.links.expire"),
     },
-    // An area's routines and its bots' week (`workspaceStore/areaRoutines.js`), at a reader's clearance.
-    botsState: async ({ scope, groups = [], audience = "member", userId = null, seatRun = false, scorecards = false, feedback = false }) => await ask("ws.bots.state", { scope, groups, audience, ...(userId ? { userId } : {}), ...(seatRun === true ? { seatRun: true } : {}), ...(scorecards === true ? { scorecards: true } : {}), ...(feedback === true ? { feedback: true } : {}) }),
+    // An area's routines and its bots' week (`workspaceStore/routinesWatch.js`), at a reader's clearance.
+    botsState: async ({ scope, groups = [], audience = "member", userId = null, seatRun = false, scorecards = false, feedback = false, stops = false }) => await ask("ws.bots.state", { scope, groups, audience, ...(userId ? { userId } : {}), ...(seatRun === true ? { seatRun: true } : {}), ...(scorecards === true ? { scorecards: true } : {}), ...(feedback === true ? { feedback: true } : {}), ...(stops === true ? { stops: true } : {}) }),
     // The live office (`workspaceStore/orgLive.js`): positions, obligations, bot status and recent mail, at a reader's
     // clearance; with `from` and `to`, a past window to replay.
     // Each bot's obligations over 24h or 7d (`workspaceStore/obligationLog.js`, SUPA-255), at a reader's clearance.
@@ -424,7 +428,7 @@ export function workspaceClient(env, workspaceId, slug = null) {
     setEncryption: async (state) => await ask("ws.encryption", { state }),
     markBackfilled: async (at) => await ask("ws.backfilled", { at }),
     // `readPath`: a member's fetch read beside the open (`readBeside.js` `readAhead`, `store/readAhead.js`).
-    open: async (userId, { setupRead = false, audience = null, chatNames = null, readPath = null } = {}) =>
+    open: async (userId, { setupRead = false, audience = null, chatNames = null, readPath = null, room = null } = {}) =>
       await ask(
         "ws.open",
         setupRead === true
@@ -433,9 +437,7 @@ export function workspaceClient(env, workspaceId, slug = null) {
             ? { userId, audience }
             : audience === "chat" && Array.isArray(chatNames)
               ? { userId, audience, chatNames }
-              : typeof readPath === "string"
-                ? { userId, read: { path: readPath } }
-                : { userId },
+              : { userId, ...(typeof readPath === "string" ? { read: { path: readPath } } : {}), ...(Array.isArray(room) ? { room } : {}) },
       ),
     // The object's own word index (`searchIndex.js`): a search's queries, and a catch-up pass behind a response.
     search: async (asks) => await ask("ws.search", { asks }),
@@ -485,6 +487,8 @@ function membershipClient(ask) {
     members: {
       ...table("members", "userIds"),
       get: async (userId) => await ask("ws.members.get", { userId }),
+      // `{people}`: who each is here now and the names the rows give them (`bindingRows.js` `peopleAnswer`).
+      names: async (userIds) => await ask("ws.members.names", { userIds }),
       setHome: async (home) => await ask("ws.access.home", { home }),
       flushReach: async () => await ask("ws.reach.flush"),
     },

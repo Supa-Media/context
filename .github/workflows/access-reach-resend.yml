@@ -15,6 +15,10 @@ on:
           - staging
           - production
         default: staging
+      members:
+        description: "Send the members of groups instead, with their groups' ids."
+        type: boolean
+        default: false
       dry_run:
         description: "Count only; queue nothing."
         type: boolean
@@ -44,6 +48,7 @@ jobs:
         env:
           CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
           DRY_RUN: ${{ inputs.dry_run }}
+          MEMBERS: ${{ inputs.members }}
         run: |
           set -euo pipefail
           cursor=""
@@ -51,7 +56,7 @@ jobs:
           queued=0
           facts=0
           for page in $(seq 1 500); do
-            args=$(jq -cn --argjson dry "$DRY_RUN" '{dryRun: $dry}')
+            args=$(jq -cn --argjson dry "$DRY_RUN" --argjson members "$MEMBERS" '{dryRun: $dry, members: $members}')
             if [ -n "$cursor" ]; then args=$(echo "$args" | jq -c --arg cursor "$cursor" '. + {cursor: $cursor}'); fi
             answer=$(npx convex run functions/accessReachResend:resend "$args" 2>/dev/null)
             people=$((people + $(echo "$answer" | jq -r '.people')))

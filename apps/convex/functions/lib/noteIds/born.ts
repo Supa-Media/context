@@ -1,24 +1,17 @@
 /**
- * A new workspace is keyed from its first binding, not by the cron later
- * (`noteIds.keepCurrent`, which left a new workspace on path keys for its
- * first 15 to 30 minutes, 2026-10-22).
+ * What a workspace's first storage binding records about it.
  *
- * Only a workspace with nothing to copy is born keyed: no tree rows, no tree
- * state and no copy row yet, bound to its own managed bucket, which is new and empty by
- * construction. Its first notes are then written at their id keys from the
- * start (`idLayout.js`, a keyed write with no row creates one). A bucket the
- * person brings may already hold files, which the cron's first pass copies
- * in before it flips, so it is left to that.
+ * Its notes are written at their id keys and live in its workspace object from
+ * the start. A bucket the person brings may already hold files, and those are
+ * not picked up: nothing written outside the app is.
  */
 
 import type { Id } from "../../../_generated/dataModel";
 import type { MutationCtx } from "../../../_generated/server";
 import { gatewayReachable } from "../workspaceObjects/door";
-import { copyRowOf } from "./state";
 
-/** Mark `workspaceId` keyed with nothing left to flip, when it qualifies; whether it did. */
+/** Say `workspaceId`'s tree is whole when it holds nothing yet; whether it did. */
 export async function keyIfBornEmpty(ctx: MutationCtx, workspaceId: Id<"workspaces">): Promise<boolean> {
-  if ((await copyRowOf(ctx.db, workspaceId)) !== null) return false;
   const anyRow = await ctx.db
     .query("nodes")
     .withIndex("by_workspace_path", (q) => q.eq("workspaceId", workspaceId))
@@ -30,26 +23,8 @@ export async function keyIfBornEmpty(ctx: MutationCtx, workspaceId: Id<"workspac
     .unique();
   if (tree !== null) return false;
   const now = Date.now();
-  // Its tree is whole from the start: a keyed workspace is never swept (`nodeSweepDue`), so nothing else would say so,
-  // and an unready tree answers every reader "loading".
-  // Born on built paths: there is nothing to walk before the switch.
+  // Nothing else would say so, and an unready tree answers every reader "loading".
   await ctx.db.insert("nodeTrees", { workspaceId, status: "ready", dirty: false, files: 0, sweptAt: now, paths: "built" });
-  await ctx.db.insert("noteIdCopies", {
-    workspaceId,
-    status: "done",
-    runId: 1,
-    passSeq: 0,
-    files: 0,
-    copied: 0,
-    failed: 0,
-    failures: [],
-    updatedAt: now,
-    keyedAt: now,
-    keyedDoneAt: now,
-    // Nothing was keyed before the walks told rows: no recheck owed.
-    keyedRecheckAt: now,
-    flipped: 0,
-  });
   return true;
 }
 

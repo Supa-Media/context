@@ -46,7 +46,7 @@ const BYTES_ONLY = new Set(["etag", "size", "uploaded", "observedAt", "objectAt"
 /**
  * Fields of a `nodes` row that place it or decide who sees it: a patch naming one may narrow. Everything else on the
  * row (its bytes' version, parsed facts, order, chaos flag) never hides anything from anyone. `sealed` is a parsed
- * fact too (the note's text could not be read, so it keeps no props or links: `lib/nodes/facts.ts` `writeFacts`), not
+ * fact too (the note's text could not be read, so it keeps no props or links), not
  * the sealed chat homes, which are a rule (`lib/nodes/sealedChats.ts`); the object's row does not carry it.
  */
 const PLACES_OR_JUDGES = new Set(["workspaceId", "path", "parentId", "name", "kind", "goneAt", "access", "role", "archiveOf"]);

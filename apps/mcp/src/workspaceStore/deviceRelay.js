@@ -8,7 +8,8 @@
  */
 import { ACCESS_HOMES, ACCESS_OPS } from "./access.js";
 import { json } from "../http/responses.js";
-import { changesNotes, macBusy, macNames, macOld, macTooLarge, macUncertain, OWN_STALE_MS, OWN_TIMEOUT_MS, ownTooLarge, PERSON_RULES_BYTES, personAsleep, validOwnCommand, validPersonCommand } from "./ownMac.js";
+import { changesNotes, macBusy, macNames, macOld, macTooLarge, macUncertain, OWN_STALE_MS, OWN_TIMEOUT_MS, ownTooLarge, PERSON_RULES_BYTES, personAsleep, TOGETHER_BYTES, validOwnCommand, validPersonCommand, validTogetherCommand } from "./ownMac.js";
+import { macChange, macLive } from "./macLive.js";
 import { macPeople } from "./macPeople.js";
 
 export const DEVICE_PATH = "/device-workspace";
@@ -44,6 +45,7 @@ export function deviceRelay(state, store, deps = {}) {
   const { members } = store;
   const names = macNames(state.storage);
   const people = macPeople(state.storage?.sql, store);
+  const live = macLive(state, store, deps);
 
   function closed(ws) {
     for (const pending of waiting.values()) if (pending.ws === ws) pending.finish(null);
@@ -98,10 +100,16 @@ export function deviceRelay(state, store, deps = {}) {
 
   const ownMac = (actor) => open().find((ws) => facts(ws).actor === actor && current(ws));
 
+  /** `together`: the gateway made this one itself, for a note people type in together. */
+  function refusal(command, together, valid) {
+    if (!(together ? validTogetherCommand : valid)(command)) return invalid();
+    return ownTooLarge(command, together ? TOGETHER_BYTES : undefined) ? macTooLarge() : null;
+  }
+
   /** One command from an owner to their own Mac. */
-  async function askOwn(route, command) {
-    if (!validOwnCommand(command)) return invalid();
-    if (ownTooLarge(command)) return macTooLarge();
+  async function askOwn(route, command, together) {
+    const wrong = refusal(command, together, validOwnCommand);
+    if (wrong !== null) return wrong;
     const ws = ownMac(route.actor);
     if (!ws || !(await allowed(ws))) return await names.asleep(route.actor);
     if (waiting.size >= MAX_WAITING) return busy();
@@ -125,9 +133,9 @@ export function deviceRelay(state, store, deps = {}) {
   }
 
   /** One command from anybody else, held to what they may open now and to what they still may when it is answered. */
-  async function askFor(reader, command) {
-    if (!validPersonCommand(command)) return invalid();
-    if (ownTooLarge(command)) return macTooLarge();
+  async function askFor(reader, command, together) {
+    const wrong = refusal(command, together, validPersonCommand);
+    if (wrong !== null) return wrong;
     // Asked before anything about the Mac: somebody who is nobody here learns nothing of it.
     if (people.rulesFor(reader) === null) return refused();
     const { ws, old } = theMac();
@@ -177,6 +185,8 @@ export function deviceRelay(state, store, deps = {}) {
     state.acceptWebSocket(server, [TAG]);
     server.serializeAttachment(held);
     server.send(JSON.stringify(ready));
+    // It may have changed while it was away.
+    live.changed("tree");
     return deps.upgraded?.(pair[0]) ?? new Response(null, { status: 101, webSocket: pair[0] });
   }
 
@@ -213,14 +223,20 @@ export function deviceRelay(state, store, deps = {}) {
       const used = store.rows.home() !== "bucket" || store.rows.list({ limit: 1 }).rows.length !== 0;
       return used ? result({ error: "already_hosted" }, 409) : result({ ok: true });
     }
-    const { command, reader } = await request.json();
+    const { command, reader, together: made } = await request.json();
+    const together = made === true;
     const owns = route.own === true && (members.home() !== ACCESS_HOMES.OBJECT || members.member(route.actor)?.role === "owner");
     if (route.operation === "access") return owns ? access(command) : refused();
     if (route.operation === "share") return owns ? await share(command) : refused();
+    // Changed at the Mac itself, which asks nobody: its own window says so here.
+    if (route.operation === "touched") return owns ? (live.changed(command?.kind), result({ result: null })) : refused();
     if (route.operation !== "ask") return invalid();
     // Another owner's Mac answers an owner who has none here, as it would anybody else.
     const mine = route.own === true && (reader === null || ownMac(route.actor) !== undefined || theMac().ws === null);
-    return mine ? await askOwn(route, command) : reader === null ? refused() : await askFor({ ...reader, actor: route.actor }, command);
+    const answer = mine ? await askOwn(route, command, together) : reader === null ? refused() : await askFor({ ...reader, actor: route.actor }, command, together);
+    // 504: no answer came, so it may have landed.
+    if (answer.ok || answer.status === 504) live.changed(macChange(command?.op));
+    return answer;
   }
 
   function message(ws, raw) {
@@ -251,5 +267,5 @@ export function deviceRelay(state, store, deps = {}) {
     // The Mac is on and could not do it.
     else pending.finish(result({ error: "mac_failed" }, 502));
   }
-  return { fetch, owns: (ws) => ws.deserializeAttachment?.()?.tag === TAG, message, closed, people };
+  return { live, fetch, owns: (ws) => ws.deserializeAttachment?.()?.tag === TAG, message, closed, people };
 }

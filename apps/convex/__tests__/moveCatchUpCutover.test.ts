@@ -30,7 +30,6 @@ import { FAKE_STORAGE, createUser, createWorkspace, setupTest } from "./fixtures
 import { encryptSecret, requireKeyset } from "../functions/lib/crypto";
 import { managedBucketName } from "../functions/lib/managedStorage";
 import { idKeyFor } from "../functions/lib/nodes/noteIds";
-import { ensureCopyRow } from "../functions/lib/noteIds/state";
 import {
   CATCH_UP_CLOCK_MARGIN_MS,
   CATCH_UP_PASS_DELAYS_MS,
@@ -221,10 +220,6 @@ const BESIDE = "projects/plan (saved during the move).md";
 
 /** The workspace keyed, as every production workspace is, with one note's row at its id key. */
 async function keyedWithPlan(t: ReturnType<typeof setupTest>, workspaceId: Id<"workspaces">) {
-  await t.run(async (ctx) => {
-    const copies = await ensureCopyRow(ctx, workspaceId);
-    await ctx.db.patch(copies._id, { keyedAt: 1 });
-  });
   const adopted = await t.mutation(internal.functions.noteIdsKeyed.adoptKeyed, {
     workspaceId,
     path: PLAN_PATH,

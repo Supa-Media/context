@@ -1,5 +1,5 @@
 /**
- * Stable project ids in the gateway (`projects/projectIds.js`, `projects/projectPaths.js`, `projects/actions/number.js`;
+ * Stable project ids in the gateway (`projects/projectIds.js`, `packages/projects/rules/projectPlace.js`, `projects/actions/number.js`;
  * docs/decisions/app-and-console/project-ids.md, asked for by Dev 2026-12-07): the backfill numbers every project with no id, oldest
  * first, writing one `id:` line and nothing else, and logs its count; a save gives a new project its id and keeps an
  * existing one's.
@@ -20,7 +20,7 @@ import { readDocument } from "@context/collaboration";
 import { ENABLEMENT_KEY, projectsOnFile } from "./helpers/projectsOn.mjs";
 import { boundedStore } from "../src/apps/budget.js";
 import { fillProjectIdsPage, projectIdForWrite, stampProjectIdAfterSave } from "../src/projects/projectIds.js";
-import { projectIdNumber, projectIdPrefix, projectPlace } from "../src/projects/projectPaths.js";
+import { projectIdNumber, projectIdPrefix, projectPlace } from "../src/projects/rules.js";
 import { toolProjectIds } from "../src/projects/actions/number.js";
 
 function memoryStore({ projects = [], props = {} } = {}) {
@@ -255,7 +255,7 @@ test("another tracker's id outside a projects folder is left as written; inside 
 });
 
 test("ids start with a letter everywhere; a workspace named from a digit gets a P before its label", async () => {
-  const { isProjectId } = await import("../src/projects/projectPaths.js");
+  const { isProjectId } = await import("../src/projects/rules.js");
   assert.equal(isProjectId("SUPA-12"), true);
   assert.equal(isProjectId("2024-7"), false);
   assert.equal(projectIdNumber("2024-7"), null);

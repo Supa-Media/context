@@ -1,16 +1,20 @@
-// `orient { area }` and `orient { for }` (`src/orient/area.js`): a bot that
+// `orient { area }` and `orient { for }` (`src/areas/area.js`): a bot that
 // holds an area orients in that area alone, and a person's delegate in every
 // area they hold (the owner, 2026-11-25). Read at the connection's own
 // clearance: an area it cannot see answers exactly like one that is missing.
+import { ENABLEMENT_KEY } from "../src/plugins/enablement.js";
+import { areasOnFile } from "./helpers/areasOn.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { toolOrient } from "../src/orient/tool.js";
 import { callTool } from "../src/tools/dispatch.js";
 import { PRE_PARSED_RULES, PRIVACY_KEY } from "../src/privacy/engine.js";
-import { areaSeatsSection } from "../src/orient/area.js";
+import { areaSeatsSection } from "../src/areas/area.js";
+import { AREA_ORG } from "../src/orient/areaOrg.js";
 import { connectedBlock } from "../src/orient/workspaces.js";
 import { parsePrivacyManifest } from "../src/privacy/engine.js";
 
+const AREAS_ON = { etag: "on", text: async () => areasOnFile() };
 const HOUR = 60 * 60 * 1000;
 const at = (hoursAgo) => new Date(Date.now() - hoursAgo * HOUR);
 
@@ -180,7 +184,7 @@ test("an app that drops new arguments can ask the same with about", async () => 
 test("the overview says who holds each area, the acting bot first, and to mail the area that owns a problem", async () => {
   // The owner, 2026-11-25: agents should know who can help, "like reporting a slow CI to the Devops Area", and
   // "always reach out to delegate first".
-  const out = await areaSeatsSection(store(), "team", RULES, OVERRIDES);
+  const out = await areaSeatsSection(store(), "team", RULES, OVERRIDES, AREA_ORG);
   assert.match(out, /^Who holds each area:\n/);
   assert.match(out, /- `areas\/engineering\/` — owner @nora, Pipeline acting for them \(ask Pipeline first\) · mail `areas\/engineering\/mail\/`/);
   assert.match(out, /- `areas\/finance\/` — owner Finance · mail `areas\/finance\/mail\/`/);
@@ -192,16 +196,16 @@ test("the overview says who holds each area, the acting bot first, and to mail t
   assert.match(out, /The bot acting for its owner is alerted first; go to its owner only when no bot does, or for what its approvals name/);
   // An area this connection cannot see is never named; its owner sees it.
   assert.doesNotMatch(out, /secret/);
-  assert.match(await areaSeatsSection(store(), "private", RULES, OVERRIDES), /`areas\/secret\/` — owner @nora/);
+  assert.match(await areaSeatsSection(store(), "private", RULES, OVERRIDES, AREA_ORG), /`areas\/secret\/` — owner @nora/);
   // Said in the connected workspace's block, after its folders.
   const block = connectedBlock({ entry: null, page: null, survey: { total: 1, rootNotes: [], folders: [], recent: [], captured: [] }, areaSeats: out });
   assert.match(block, /Who holds each area:/);
 });
 
 test("no seats, or a map that cannot be read, says nothing", async () => {
-  assert.equal(await areaSeatsSection({ treeEntries: async () => [{ key: "notes.md", uploaded: at(1) }], treeFacts: async () => ({ served: false }) }, "team", RULES, OVERRIDES), "");
-  assert.equal(await areaSeatsSection({ treeEntries: async () => { throw new Error("down"); } }, "team", RULES, OVERRIDES), "");
-  assert.equal(await areaSeatsSection({}, "team", RULES, OVERRIDES), "");
+  assert.equal(await areaSeatsSection({ treeEntries: async () => [{ key: "notes.md", uploaded: at(1) }], treeFacts: async () => ({ served: false }) }, "team", RULES, OVERRIDES, AREA_ORG), "");
+  assert.equal(await areaSeatsSection({ treeEntries: async () => { throw new Error("down"); } }, "team", RULES, OVERRIDES, AREA_ORG), "");
+  assert.equal(await areaSeatsSection({}, "team", RULES, OVERRIDES, AREA_ORG), "");
 });
 
 test("orient area lists the area's routines, its bot's budget, the other bots, and that bots talk only in mail", async () => {
@@ -376,7 +380,7 @@ test("orient { area, all: true } through the tool call lists closed threads too"
     ...store(),
     // The dispatcher lists the tree through the control plane's manifest (`servedListing.cjs`).
     treeManifest: async () => ({ served: true, entries: ENTRIES.map(({ key, uploaded }) => ({ path: key, size: 10, updatedAt: uploaded.getTime() })), cursor: null }),
-    get: async (key) => (key === PRIVACY_KEY ? { etag: "p1", [PRE_PARSED_RULES]: { rules: RULES, overrides: OVERRIDES } } : null),
+    get: async (key) => (key === PRIVACY_KEY ? { etag: "p1", [PRE_PARSED_RULES]: { rules: RULES, overrides: OVERRIDES } } : key === ENABLEMENT_KEY ? AREAS_ON : null),
     objectMail: { threads: async (prefixes, { all }) => (asked.push(all), { notes: all ? [{ path: "areas/finance/mail/nora.md", folder: prefixes[0], threads: [closed] }] : [], truncated: false }) },
   };
   const out = text(await callTool("orient", { area: "areas/finance", all: true }, withMail, "team"));
@@ -404,6 +408,8 @@ function approvalStore(flag, overrides = {}) {
     env: { CONTEXT_AUTHORITY_PREVIEW: flag },
     treeEntries: async () => [...ENTRIES, ...Object.keys(notes).filter((key) => notes[key] !== null).map((key) => ({ key }))],
     get: async (key) => {
+      // The workspace's own app switches, which say Areas is on.
+      if (key === ENABLEMENT_KEY) return AREAS_ON;
       reads.push(key);
       assert.ok(notes[key], `unexpected read of ${key}`);
       return { text: async () => notes[key] };
@@ -473,12 +479,12 @@ test("where the workspace's object lists, the seats ask it for the area notes an
     },
   });
   for (const scope of ["team", "private"]) {
-    assert.equal(await areaSeatsSection(narrowed(), scope, RULES, OVERRIDES), await areaSeatsSection(store(), scope, RULES, OVERRIDES), scope);
+    assert.equal(await areaSeatsSection(narrowed(), scope, RULES, OVERRIDES, AREA_ORG), await areaSeatsSection(store(), scope, RULES, OVERRIDES, AREA_ORG), scope);
   }
   assert.deepEqual(asked.slice(0, 2), [{ folder: "areas", depth: 2, only: "abouts" }, { folder: "areas", depth: 2, only: "abouts" }]);
-  assert.doesNotMatch(await areaSeatsSection(narrowed(), "team", RULES, OVERRIDES), /areas\/secret/);
+  assert.doesNotMatch(await areaSeatsSection(narrowed(), "team", RULES, OVERRIDES, AREA_ORG), /areas\/secret/);
   const down = { ...narrowed(), treeManifest: async () => ({ served: false }) };
-  assert.equal(await areaSeatsSection(down, "team", RULES, OVERRIDES), "");
+  assert.equal(await areaSeatsSection(down, "team", RULES, OVERRIDES, AREA_ORG), "");
 });
 
 /** The same workspace in its own object: it narrows a listing as asked, and names an area's projects from its table. */

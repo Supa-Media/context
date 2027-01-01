@@ -15,13 +15,14 @@ import { action, type ActionCtx } from "../_generated/server";
 import { callerId } from "./lib/filesFns/access";
 import type { FolderNotesResult } from "./lib/filesFns/folderNotes";
 import { folderNotesValidator } from "./lib/filesFns/validators";
+import { fileAccessOf } from "./lib/filesFns/fileAccess";
 
 export async function folderNotesHandler(
   ctx: ActionCtx,
   args: { workspaceId: Id<"workspaces">; folder: string; subfolders: boolean; cursor?: string },
 ): Promise<FolderNotesResult> {
   const actorUserId = await callerId(ctx);
-  const { scope, grantedNames } = await ctx.runQuery(internal.functions.files.authorizeFileAccess, {
+  const { scope, grantedNames } = await fileAccessOf(ctx, {
     actorUserId,
     workspaceId: args.workspaceId,
     minimum: "member",

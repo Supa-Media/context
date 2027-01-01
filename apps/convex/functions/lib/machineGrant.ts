@@ -49,7 +49,7 @@
  * membership itself, in the transaction that writes.
  */
 
-import { SCOPE_PRIVATE, grantableTiers, parseScopeList } from "./consentScopes";
+import { SCOPE_HOST, SCOPE_PRIVATE, grantableTiers, parseScopeList } from "./consentScopes";
 
 /**
  * The `software_id` the desktop shell registers itself with.
@@ -74,6 +74,9 @@ export const MACHINE_GRANT_SCOPES: readonly string[] = Object.freeze([
   "context:write",
   SCOPE_PRIVATE,
 ]);
+
+/** What a server asks for when its owner moves one workspace to it: the same, kept to that workspace (`SCOPE_HOST`). */
+const HOST_GRANT_SCOPES: readonly string[] = Object.freeze([...MACHINE_GRANT_SCOPES, SCOPE_HOST]);
 
 /** Why an auto-approval was refused, as a word for the audit and the tests. */
 export type MachineApprovalRefusal =
@@ -102,6 +105,8 @@ export interface MachineApprovalFacts {
   requestScope: string;
   /** The approver's role in the workspace this would grant. */
   role: string;
+  /** The owner is moving a workspace to a server of theirs, which may have a grant kept to that workspace and no other. */
+  hosting?: boolean;
 }
 
 /**
@@ -163,7 +168,7 @@ export function isDesktopShellClient(client: {
 }
 
 /**
- * The requested scope, as a set, compared against the default exactly.
+ * The requested scope, as a set, compared exactly against what a machine asks for.
  *
  * Literal spellings only. `consentScopes.ts` honours aliases — `*`, `all`,
  * `context.private` all name the private tier — and none of them is normalised
@@ -171,10 +176,9 @@ export function isDesktopShellClient(client: {
  * request this app did not make and gets the screen rather than a translation.
  * Fail closed, and let the person read what is actually being asked for.
  */
-function isDefaultMachineScope(scope: string): boolean {
+function asksExactly(scope: string, scopes: readonly string[]): boolean {
   const asked = new Set(parseScopeList(scope));
-  if (asked.size !== MACHINE_GRANT_SCOPES.length) return false;
-  return MACHINE_GRANT_SCOPES.every((entry) => asked.has(entry));
+  return asked.size === scopes.length && scopes.every((entry) => asked.has(entry));
 }
 
 /**
@@ -196,7 +200,8 @@ export function decideMachineApproval(facts: MachineApprovalFacts): MachineAppro
   ) {
     return { ok: false, reason: "not-loopback" };
   }
-  if (!isDefaultMachineScope(facts.requestScope)) {
+  const scopes = facts.hosting === true ? HOST_GRANT_SCOPES : MACHINE_GRANT_SCOPES;
+  if (!asksExactly(facts.requestScope, scopes)) {
     return { ok: false, reason: "scope-is-not-the-default" };
   }
   // The tier is not decoration: a grant without `context:private` files every
@@ -206,5 +211,5 @@ export function decideMachineApproval(facts: MachineApprovalFacts): MachineAppro
   if (!grantableTiers(facts.role).includes("private")) {
     return { ok: false, reason: "tier-not-grantable" };
   }
-  return { ok: true, scopes: [...MACHINE_GRANT_SCOPES] };
+  return { ok: true, scopes: [...scopes] };
 }

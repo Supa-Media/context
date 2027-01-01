@@ -12,12 +12,15 @@ import { Platform } from "react-native";
  * day). `hoverName` gives shorter words where that name also carries a subject
  * ("Mark done: Fix the export").
  *
+ * An icon that is no button but means something, such as where a workspace
+ * lives in its menu row, says so too: `hoverName` on its own box.
+ *
  * Not every icon needs it. Left alone: a button that shows words, an × that
  * closes or removes what it sits on (unless it warns of unsaved changes), an
  * arrow that opens a row in place, and anything larger than a button.
  */
 
-const BUTTON = 'button, [role="button"], [role="link"], [role="tab"], [role="switch"], a[href]';
+const BUTTON = 'button, [role="button"], [role="link"], [role="tab"], [role="switch"], a[href], [data-hover-name]';
 const PLAIN_X = /^(close|dismiss|cancel|clear|remove)\b/i;
 /** The largest side of a thing people would call an icon. */
 const ICON_BUTTON_MAX = 64;

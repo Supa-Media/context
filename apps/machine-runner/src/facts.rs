@@ -79,6 +79,8 @@ pub async fn gather() -> MachineFacts {
         tools,
         repos: None,
         sign_in: Some(vec![Tool::Claude, Tool::Codex]),
+        // Whoever holds this computer's connection says it (`host.rs`).
+        hosts: None,
         run_settings: Some(true),
         when_rule: Some(true),
         // `Machine::hello` says these, only where the machine's key is out of a run's reach.

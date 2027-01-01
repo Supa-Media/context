@@ -90,6 +90,8 @@ jobs:
         env:
           # A runner's kernel refuses the sandbox WebKitGTK starts in.
           WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS: ${{ runner.os == 'Linux' && '1' || '' }}
+          # It must also make, write and read a workspace on this computer.
+          CONTEXT_SMOKE_DEVICE: "1"
         run: |
           set -eu
           app=target/release/context-desktop

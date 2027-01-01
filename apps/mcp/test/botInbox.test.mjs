@@ -5,11 +5,12 @@
 //
 // Sabotage: drop `inbox.clear(...)` from `botMail.js` → "the bot's own answer clears" fails; put `text` into an item
 // in `botInbox.js` `check` → "never a message's words" fails.
+import { appsOnHere } from "./helpers/areasOn.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import mail from "../../../packages/shared/src/mail.cjs";
 import areaBots from "../../../packages/shared/src/areaBots.cjs";
-import { areaRoutinesWatch } from "../src/workspaceStore/areaRoutines.js";
+import { areaRoutinesWatch } from "../src/workspaceStore/routinesWatch.js";
 import { botMailWatch } from "../src/workspaceStore/botMail.js";
 import { objectFirstBots } from "../src/store/objectBots.js";
 import { toolOrient } from "../src/orient/tool.js";
@@ -85,6 +86,7 @@ function world() {
     props: ({ paths }) => ({ served: true, props: paths.filter((path) => props.has(path)).map((path) => ({ path, sealed: false, props: JSON.stringify({ properties: props.get(path) }) })) }),
   };
   const sql = durableSql();
+  appsOnHere(sql);
   // No webhook: the control plane takes the call and wakes nobody.
   const routines = areaRoutinesWatch(sql, { rows, objects, facts, findAreasRoot: () => "areas", tell: () => ({ ok: false, status: 0 }), defer: (work) => work(), now: () => clock });
   const mailWatch = botMailWatch(sql, { rows, objects, facts, routines, tell: () => {}, defer: () => {}, now: () => clock });
@@ -136,7 +138,7 @@ test("the bot's own answer clears what waited in that note, and its answer to a 
   w.at("2026-11-25T14:05:00.000Z");
   w.save("k1", KIM, withMail(w.notes.get("k1").text, { from: "grok-bot", text: "Nothing yet.", at: "2026-11-25T14:05:00.000Z", replyTo: "2026-11-25T14:01:00.000Z" }));
   // A bot has one routine out at a time, so its next line in any of the area's mail notes answers it too
-  // (`areaRoutines.js` `recordMail`): Kim's mail, answered in its thread, and the routine are both cleared.
+  // (`botWork.js` `recordMail`): Kim's mail, answered in its thread, and the routine are both cleared.
   assert.deepEqual(w.routines.inbox.check("Grok Bot"), []);
   // Kim writes again after the answer: new again.
   w.at("2026-11-25T14:10:00.000Z");

@@ -55,7 +55,7 @@ test("the owner pairs the existing ID once without starting cloud provisioning",
   globalThis.fetch = request;
   render();
   await act(async () => container.querySelector<HTMLElement>('[data-testid="workspace-location-mac"]')!.click());
-  expect(container.textContent).toContain("Works offline. Other devices reach it while this Mac is awake.");
+  expect(container.textContent).toContain("Works offline. Other devices reach it while it’s awake.");
   const button = container.querySelector<HTMLElement>('[data-testid="workspace-location-continue"]')!;
   expect(container.textContent).toContain("Context Cloud");
   expect(container.textContent).not.toMatch(/bucket|S3/i);
@@ -79,27 +79,27 @@ test("a mismatched approval never reaches the native host", async () => {
   expect(container.textContent).not.toContain("Context Cloud");
 });
 
-test.each([[false, true], [true, false]])("owner %s and Mac %s cannot pair alone", (owner, mac) => {
+test.each([[false, true], [true, false]])("owner %s and computer %s cannot pair alone", (owner, mac) => {
   mockMac = mac;
   expect(render(owner)).toBeNull();
   expect(container.querySelector('[data-testid="workspace-location-mac"]')).toBeNull();
   expect(mockMint).not.toHaveBeenCalled();
 });
 
-test("a failed cloud availability check still lets the owner choose this Mac", async () => {
+test("a failed cloud availability check still lets the owner choose this computer", async () => {
   mockUnavailable = true;
   render();
   expect(container.textContent).toContain("Couldn’t check Context Cloud");
   await act(async () => container.querySelector<HTMLElement>('[data-testid="workspace-location-mac"]')!.click());
-  expect(container.textContent).toContain("Start on this Mac");
-  expect(container.textContent).toContain("Works offline. Other devices reach it while this Mac is awake.");
+  expect(container.textContent).toContain("Start on this computer");
+  expect(container.textContent).toContain("Works offline. Other devices reach it while it’s awake.");
   expect(mockCloud).not.toHaveBeenCalled();
 });
 
 test.each<[number, string]>([
-  [403, "The primary owner must set up this Mac."],
+  [403, "The primary owner must set up this computer."],
   [409, "Only an empty workspace"],
-  [500, "Couldn’t set this Mac up"],
+  [500, "Couldn’t set this computer up"],
 ])("hosting failure %i shows only safe copy", async (status, copy) => {
   globalThis.fetch = async () => ({ ok: false, status, statusText: "private detail" }) as Response;
   render();
@@ -111,12 +111,12 @@ test.each<[number, string]>([
   expect(mockHost).not.toHaveBeenCalled();
 });
 
-test("a disconnected Mac needs a separate click to connect and confirmation before pairing", async () => {
+test("a disconnected computer needs a separate click to connect and confirmation before pairing", async () => {
   mockConnection.get.mockResolvedValueOnce({ state: "disconnected" });
   render();
   await act(async () => container.querySelector<HTMLElement>('[data-testid="workspace-location-mac"]')!.click());
   const button = container.querySelector<HTMLElement>('[data-testid="workspace-location-continue"]')!;
-  expect(button.textContent).toContain("Connect this Mac");
+  expect(button.textContent).toContain("Connect this computer");
   expect(mockConnect).not.toHaveBeenCalled();
   await act(async () => button.click());
   expect(mockConnect).toHaveBeenCalledTimes(1);
@@ -126,19 +126,19 @@ test("a disconnected Mac needs a separate click to connect and confirmation befo
   expect(container.textContent).toContain("Couldn’t connect");
   expect(container.textContent).not.toContain("private detail");
   act(() => mockUpdate({ state: "connected" }));
-  expect(button.textContent).toContain("Start on this Mac");
+  expect(button.textContent).toContain("Start on this computer");
   expect(mockMint).not.toHaveBeenCalled();
   expect(mockHost).not.toHaveBeenCalled();
 });
 
-test("a Mac failure after approval is distinguishable from a gateway refusal", async () => {
+test("a computer failure after approval is distinguishable from a gateway refusal", async () => {
   globalThis.fetch = async () => ({ ok: true, json: async () => ({ workspaceId: "existing" }) }) as Response;
   mockHost.mockRejectedValueOnce(new Error("private detail"));
   render();
   await act(async () => container.querySelector<HTMLElement>('[data-testid="workspace-location-mac"]')!.click());
   await act(async () => container.querySelector<HTMLElement>('[data-testid="workspace-location-continue"]')!.click());
   expect(container.textContent).toContain("Keep Context in front");
-  expect(container.textContent).toContain("reconnect this Mac");
-  expect(container.textContent).not.toContain("Workspaces on This Mac");
+  expect(container.textContent).toContain("reconnect this computer");
+  expect(container.textContent).not.toContain("Workspaces on This computer");
   expect(container.textContent).not.toContain("private detail");
 });

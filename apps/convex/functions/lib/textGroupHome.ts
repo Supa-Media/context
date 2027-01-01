@@ -18,6 +18,7 @@ import { CHAT_HOMES_FOLDER } from "@context/shared";
 import { HOME_TEX_PARTS } from "@context/shared/src/folderJobInfo.cjs";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
+import { tellChat } from "./accessHandOff/chatConnection";
 import { pinnedContextWorkspace } from "./pinnedContext";
 import { liveNodeAt, nodeAt } from "./nodes/paths";
 import { chainAt, standFolders } from "./nodes/standFolders";
@@ -135,6 +136,7 @@ export async function narrowChatHome(ctx: MutationCtx, chat: Doc<"textGroups">, 
     if (!answer.ok) throw new Error(`chat_home_row_${answer.code}`);
   }
   await ctx.db.patch(chat._id, { homeUsers: wanted });
+  await tellChat(ctx, chat._id);
 }
 
 /**

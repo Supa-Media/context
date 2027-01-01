@@ -7,9 +7,9 @@
  */
 
 import { describe, expect, test } from "@jest/globals";
-import { botHealth, botLookups, CHECK_STALE_MS, mailWords } from "../features/console/files/folderPage/areas/botHealth";
-import { readRoutineState } from "../features/console/files/folderPage/areas/areaRoutines";
-import type { HookRow } from "../features/console/files/folderPage/areas/PanelBotHook";
+import { botHealth, botLookups, CHECK_STALE_MS, mailWords } from "../features/console/files/folderPage/bots/botHealth";
+import { readRoutineState } from "../features/console/files/folderPage/routineState";
+import type { HookRow } from "../features/console/files/folderPage/bots/PanelBotHook";
 
 const NOW = Date.UTC(2026, 10, 27, 17, 0);
 const MIN = 60_000;

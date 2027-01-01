@@ -474,7 +474,7 @@ export function askStates(sql, { bots = () => null, facts = null, areasRoot = ()
 
 /**
  * The bot queue (`botInbox.js`) with each ask's state kept beside it: the same methods, each telling `states` what it
- * did. Mail asks only: a routine has its own missed mark (`areaRoutines.js`) and a comment its own items
+ * did. Mail asks only: a routine has its own missed mark (`routineClock.js`) and a comment its own items
  * (`commentPings.js`).
  *
  * @param {ReturnType<import("./botInbox.js").botInbox>} inbox

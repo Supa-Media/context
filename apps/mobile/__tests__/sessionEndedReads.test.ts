@@ -20,7 +20,7 @@ import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 
 import { PushKeys } from "../features/console/files/data/PushKeys";
-import { BotHookFields } from "../features/console/files/folderPage/areas/PanelBotHook";
+import { BotHookFields } from "../features/console/files/folderPage/bots/PanelBotHook";
 import { useContextMoves } from "../features/console/files/fileBrowser/useContextMoves";
 import { useShares } from "../features/console/files/fileBrowser/useShares";
 import { useMeaningSearch } from "../features/console/search/useMeaningSearch";

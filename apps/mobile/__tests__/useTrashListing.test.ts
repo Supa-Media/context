@@ -3,13 +3,8 @@
  */
 
 /**
- * Which source the Trash page lists from (`features/console/trash/useTrashListing.ts`), for everyone since
- * 2026-12-09 (`files.app-trash-list-in-objects` launched and is gone): the gateway's answer is the list and Convex is
- * skipped; a fallback answer switches that workspace to Convex from then on; a refusal shows no list and never
- * reaches Convex.
- *
- * Guards: "gateway used" fails if the Convex query is not skipped (or if the hook still waits on a flag: the test
- * holds none); "403 is refused" fails if a refusal reaches Convex.
+ * What the Trash page lists (`features/console/trash/useTrashListing.ts`): the gateway's answer, and no other source. An
+ * ask that reaches nobody keeps a list already on screen, and with none says so.
  */
 
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
@@ -17,19 +12,6 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-
-const convexArgs: unknown[] = [];
-
-jest.mock("convex/react", () => {
-  const { getFunctionName: name } = jest.requireActual<typeof import("convex/server")>("convex/server");
-  return {
-    useQuery: (reference: never, args: unknown) => {
-      if (name(reference) === "functions/trash:listTrash") convexArgs.push(args);
-      if (args === "skip") return undefined;
-      return { items: [], more: false, keepDays: 30, fromConvex: true };
-    },
-  };
-});
 
 jest.mock("../features/agent/useConsoleGrant", () => ({
   useConsoleGrant: () => async () => ({ accessToken: "tok-1", expiresAt: Date.now() + 600_000, scopes: [] }),
@@ -44,7 +26,7 @@ const fetchMock = jest.fn(async (url: string) => {
 });
 globalThis.fetch = fetchMock as unknown as typeof fetch;
 
-import { useTrashListing } from "../features/console/trash/useTrashListing";
+import { TRASH_LIST_POLL_MS, useTrashListing } from "../features/console/trash/useTrashListing";
 
 const LISTING = { kind: "trashList", items: [], more: false, keepDays: 14 };
 
@@ -57,7 +39,6 @@ function Probe({ workspaceId }: { workspaceId: string }) {
 let container: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
-  convexArgs.length = 0;
   gatewayCalls.length = 0;
   gatewayReplies = [];
   fetchMock.mockClear();
@@ -82,13 +63,12 @@ const flush = async () => {
 };
 
 describe("the gateway lists the trash", () => {
-  test("the gateway's list is used and Convex is skipped", async () => {
+  test("the gateway's list is used", async () => {
     gatewayReplies = [{ status: 200, body: LISTING }];
     render("ws1");
     await flush();
     expect(gatewayCalls).toHaveLength(1);
     expect(gatewayCalls[0]!.url).toBe("https://mcp.context.lc/files/trash-list");
-    expect(convexArgs[convexArgs.length - 1]).toBe("skip");
     expect(seen).toEqual({ listing: { items: [], more: false, keepDays: 14 }, refused: false });
   });
 
@@ -96,23 +76,37 @@ describe("the gateway lists the trash", () => {
     fetchMock.mockImplementationOnce(() => new Promise(() => {}));
     render("ws1");
     expect(seen).toEqual({ listing: undefined, refused: false });
-    expect(convexArgs[convexArgs.length - 1]).toBe("skip");
   });
 
-  test("409 not_object falls back to trash.listTrash for that workspace", async () => {
-    gatewayReplies = [{ status: 409, body: { error: "not_object" } }];
+  test("409 not_object with no list yet says it can't be listed, and the next ask brings it", async () => {
+    jest.useFakeTimers();
+    gatewayReplies = [{ status: 409, body: { error: "not_object" } }, { status: 200, body: LISTING }];
     render("ws1");
     await flush();
-    expect(convexArgs[convexArgs.length - 1]).toEqual({ workspaceId: "ws1" });
-    expect(seen).toEqual({ listing: expect.objectContaining({ fromConvex: true }), refused: false });
+    expect(seen).toEqual({ listing: undefined, refused: true });
+    act(() => void jest.advanceTimersByTime(TRASH_LIST_POLL_MS));
+    await flush();
+    expect(seen).toEqual({ listing: { items: [], more: false, keepDays: 14 }, refused: false });
   });
 
-  test("403 is refused: no list, and Convex is still skipped", async () => {
+  test("a later ask that reaches nobody keeps the list; one that is refused takes it away", async () => {
+    jest.useFakeTimers();
+    gatewayReplies = [{ status: 200, body: LISTING }, { status: 409, body: { error: "not_object" } }, { status: 403, body: { error: "forbidden" } }];
+    render("ws1");
+    await flush();
+    act(() => void jest.advanceTimersByTime(TRASH_LIST_POLL_MS));
+    await flush();
+    expect(gatewayCalls).toHaveLength(2);
+    expect(seen).toMatchObject({ listing: { keepDays: 14 }, refused: false });
+    act(() => void jest.advanceTimersByTime(TRASH_LIST_POLL_MS));
+    await flush();
+    expect(seen).toEqual({ listing: undefined, refused: true });
+  });
+
+  test("403 is refused: no list", async () => {
     gatewayReplies = [{ status: 403, body: { error: "forbidden" } }];
     render("ws1");
     await flush();
     expect(seen).toEqual({ listing: undefined, refused: true });
-    expect(convexArgs[convexArgs.length - 1]).toBe("skip");
-    expect(convexArgs.every((args) => args !== undefined)).toBe(true);
   });
 });

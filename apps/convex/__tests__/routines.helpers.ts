@@ -90,9 +90,11 @@ export async function signal(
 /**
  * Run the debounced scans now rather than five seconds from now: each queued
  * `reconcileRoutines` is cancelled and run directly with its own arguments,
- * then everything else queued is drained.
+ * then everything else queued is drained. What a write left queued runs first: a scan that beat it
+ * finds the routine not readable yet, and the write's facts, landing after it, queue another five seconds out.
  */
 export async function runPendingScans(t: TestConvex): Promise<number> {
+  await drainScheduled(t, { except: "reconcileRoutines" });
   const jobs = await t.run(async (ctx) => {
     const pending = (await ctx.db.system.query("_scheduled_functions").collect()).filter(
       (job) => job.state.kind === "pending" && job.name.includes("reconcileRoutines"),
@@ -104,15 +106,6 @@ export async function runPendingScans(t: TestConvex): Promise<number> {
     // What the gateway wrote reaches the Convex tree (its touch, or the next
     // sweep) before the scan lists it: the scan reads the tree, never the bucket.
     await copyTree(t, args.workspaceId);
-    // ...and its front matter is read into the tree's facts, which is where
-    // the scan takes each schedule from.
-    for (let pass = 0; pass < 4; pass += 1) {
-      await t.action(internal.functions.files.runFileOperation, {
-        workspaceId: args.workspaceId,
-        scope: "private" as const,
-        operation: { kind: "nodesFactFill" as const },
-      });
-    }
     await t.action(internal.functions.routines.reconcileRoutines, args);
   }
   await drainScheduled(t);

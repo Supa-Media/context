@@ -15,6 +15,15 @@ owner could "reconnect it from their dashboard", which was never true.
   `manage` move and archive, in the usual shapes (`tools/localWorkspace.js`). Everything else says it isn't available
   there. Nothing is quietly skipped.
 
+**Every copy of who may reach a workspace says it is on a Mac** (2026-12-31). A person whose access is decided in their
+own object is signed in from the `reach` rows there, never from the control plane, and those rows first said nothing of
+it: the owner's phone and AI apps were told "no reachable storage", and the Mac's own dial was refused. So `reach` and
+the workspace object's record of itself carry `hosting: "local"`, and each switch sends both again
+(`lib/accessHandOff/refreshCopies.ts`). A Mac that dials before its sign-in's rows have caught up is told to try again
+(503), because after a refusal it rests five minutes. The workspace object is told without its members: writing
+those again from the control plane could bring back somebody it had just removed. Held by `apps/mcp/test/usernameAliases.test.mjs`,
+`apps/mcp/test/ownMac.test.mjs` and `apps/convex/__tests__/controlPlane/hostingMoves.test.ts`.
+
 ## Who is let in
 
 **Two questions, answered in two places, on every request.** The cloud knows the people, so it says who somebody is and
@@ -65,9 +74,10 @@ The older sockets, one for each reader, and the endpoint at `/mcp/device` are go
 
 ## What may be asked
 
-`list`, `find`, `read`, `history`, `query`, `create`, `save` and `move`, checked before the Mac hears of them. There is
+`list`, `find`, `read`, `history`, `versions`, `query`, `create`, `save` and `move`, and how rows are drawn (`arrange`, `sort`,
+`icon`, `looks`), checked before the Mac hears of them. There is
 no `delete` and no `reindex`: the app's Delete is a move to `trash`. A command is at most 1 MB. Anybody but the owner has
-`trash` as a command of its own, and no `history`, whose old versions may be from before a place was opened to them.
+`trash` as a command of its own, and no `history` or `versions`: old words may be from before a place was opened to them.
 A picture or another file crosses in pieces of 512 KB (`file_read`, `file_piece`, `file_keep`), so a big one is many small
 commands; keeping one needs write access, and the Mac checks its hash.
 
@@ -76,6 +86,13 @@ picture inside a note has no setting: it opens for whoever may read a note that 
 bytes arrive in a folder of their own (`arrivals`), so nobody learns by a hash that this Mac holds a file, or gets one by
 knowing its hash, and other bytes are never kept under a name in use (`engine/src/people.rs`,
 `an_editor_keeps_files_where_they_may_edit_and_learns_nothing_of_others`).
+
+**The order of rows, Sort settings and icons are kept on the Mac** (`engine/src/looks.rs`; Dev2, 2026-12-31, on moving a
+folder), by id beside the tree, so they follow a row and change no note's version. Whoever may edit a folder may arrange
+it; the top is its owners'. Orders are numbered afresh in every answer, so no gap says a closed row is there. When a row
+was made and last written is kept too, because two of the sorts go by it; what arrived in a move has no times until it
+is written there. An older app refuses these four, and the console says to update it. A move between the cloud and a
+computer doesn't carry any of this yet. Held by `engine/src/looks/tests.rs`.
 
 **Between the switch and the copy's place** this Mac answers 503, not `not_here`: the workspace is on its way to it, and a
 console told "somewhere else" would go on using the relay.
@@ -101,9 +118,64 @@ The Mac's name, under its owner's account, told to that owner alone. No text, na
 and the activity log, search index, mail and usage figures of cloud workspaces have no part in this. The socket's
 attachment holds ids, the grant's id and two times.
 
+## Live updates
+
+An open window reads the workspace again when it changes (Dev2, 2026-12-31: "are we opening up websockets for notes"; it
+should "work the same local or cloud"). The object has none of the notes, so it can't push a listing. It pushes a signal.
+
+- The app opens the socket it opens for any workspace (`/presence/tree`). For an owner of one on a Mac the object
+  answers with a change signal alone (`apps/mcp/src/workspaceStore/macLive.js`): that a note's words changed, or the
+  list of files. No name, path or id. The app then asks the Mac what is there (`fileBrowser/useMacLive.ts`).
+- A change that went through the object is signalled when the Mac says it landed, or when no answer came. One made in
+  the Mac's own window never passes here, so that window says so (`touched`). A Mac that connects is signalled too.
+- **Members are not signalled.** That something changed is itself a fact, and only the Mac could say whether a member may
+  see it. Their app looks every 20 seconds while it is on screen. An owner's looks every minute behind the signal, for
+  a change made on the Mac outside the app.
+- **Words not saved yet are never replaced.** An open note is read again only when nothing typed is waiting. Otherwise the
+  save meets the newer version, as it always has.
+- A note moved from somewhere else is found by its id, by an app that had it open.
+
+Held by `apps/mcp/test/macLive.test.mjs` and `apps/mobile/__tests__/macLive.test.ts`.
+
+## Typing together
+
+Everybody in a note sees each other's cursors and words as they are typed, as in the cloud (Dev2, 2026-12-31: "I need to
+see cursors, super important"). The editor, the room and the merging are the cloud's own; only where the note is differs.
+
+- **The computer keeps the shared document**, as one record beside the note (`engine/src/together.rs`) that it never
+  reads itself. `packages/collaboration/src/oneNote.js` runs the ordinary engine over it in memory: one read, one write
+  that lands whole or not at all, and all of it again when somebody else's landed first. Words saved by something that
+  types in no document (an AI app, a file put back) are taken in as an edit, so neither side is lost.
+- **From elsewhere** the app uses the doors it uses for a cloud note, `/collaboration` and `/presence`
+  (`apps/mcp/src/live/localTyping.js`). The computer says each time who may read and who may type, for every keystroke
+  passed on too. Only the gateway may send it a record: one from an app is refused, or a person could write any history.
+- **On the computer itself** the app runs the same engine against its own door (`device/together.ts`), so typing needs
+  no connection. It tells the room what landed, by id.
+- **The room knows the note by its id.** Words and cursors pass through its memory; no name, path or word is stored or
+  logged. The older room, which keeps a log of the words typed, is refused for these notes.
+- **A device keeps only what that computer doesn't have yet** (`collaboration/localNote.ts`), and drops it once sent.
+- The kept version is replaced while the same people type on for five minutes, so a sentence is not fifty versions.
+- An older app on the computer keeps no document, and its notes are saved whole as before.
+- **A refusal to begin falls back to plain saves without a word on screen**, so the gateway logs `local_typing_refused`
+  with the status alone. On 2026-12-31 the owner's own door (`engine/src/device.rs`) refused these two commands in every
+  released app, and nothing said so: that list now names every command, so a new one does not build until it is settled.
+- **A list begins no shared document**, so its early read marks a note without one (`unbegun`) and opening asks again.
+
+Held by `apps/mcp/test/localTyping.test.mjs`, `packages/collaboration/test/oneNote.mjs`,
+`engine/src/together/tests.rs`, `engine/src/device.rs` (the owner's door), `apps/mobile/__tests__/typingOnAComputer.test.ts`
+and, in two real browsers, `apps/mcp/test/browser/localCursors.mjs`.
+
 ## Limits, on purpose
 
 - Search finds words, not meaning, and searching every workspace at once names this one as not searched.
+- Comments from an AI app use the ordinary comment tool over `store/macStore.js`, the computer as the store every other
+  workspace's tools run over; the tools here move onto it one by one. Context's own keys (`.context/`) are dropped there,
+  never kept in the cloud. A note's earlier versions are the computer's own (`engine/src/versions.rs`), listed, read
+  and restored by the ordinary tools for its owner alone; one saved before their times were kept, or that arrived from
+  elsewhere, has no time. Nobody is told of a comment yet, so `mention`, follow and mute are refused.
+- Forms are answered by the ordinary form tools (`tools/localForms.js`), by whoever may edit the answers file: the computer
+  judges that write like any other, so somebody who may only read the form can't answer it there yet. Answers go to a `.md`
+  note, never a `.csv`, and nobody is emailed about one.
 - A note can't be moved between a Mac and the cloud in one step from an AI app, and a move does not rewrite links.
 - A connection whose *own* workspace is on a Mac is told to connect to a cloud one and name it.
 - A Mac with an older app has no such connection, and reads as one that hasn't connected yet. One that connects but is

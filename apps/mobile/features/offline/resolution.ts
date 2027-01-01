@@ -62,9 +62,9 @@ const REFUSALS: Record<MergeRefusal, string> = {
   "ancestor-moved":
     "Merging needs the version you started from, and the copy on this device has already moved past it. You can still keep one side or the other.",
   offline:
-    "The version in your bucket has not been read yet, so there is nothing to merge with. Reconnect and this note will offer it.",
+    "The other version has not been read yet, so there is nothing to merge with. Reconnect and this note will offer it.",
   deleted:
-    "This note was deleted from your bucket, so there is no other text to merge. You can leave it deleted or recreate it with your version.",
+    "This note was deleted somewhere else, so there is no other text to merge. You can leave it deleted or recreate it with your version.",
   "too-far-apart":
     "These two versions are too far apart to line up, so a merge would be a guess rather than a proposal. You can still keep one side or the other.",
 };
@@ -111,7 +111,7 @@ export function offerMerge(input: {
  * same note, which is what this product is for. The sentence says what
  * happened; the buttons say what each answer will do.
  */
-export const CONFLICT_HEADLINE = "This note also changed in your bucket while you were editing it.";
+export const CONFLICT_HEADLINE = "This note also changed somewhere else while you were editing it.";
 
 export const CONFLICT_REASSURANCE =
   "Nothing has been written and nothing has been lost. Both versions are here — choose which one this note should be.";
@@ -120,12 +120,12 @@ export const CONFLICT_REASSURANCE =
 export const CHOICES = {
   theirs: {
     label: "Keep theirs",
-    detail: "Load the version in your bucket. What you typed here is discarded.",
+    detail: "Load the other version. What you typed here is discarded.",
   },
   mine: {
     label: "Keep mine",
     detail:
-      "Write what you typed over the version in your bucket. Unless you turned on versioning at your storage provider, the version it replaces is gone.",
+      "Write what you typed over the other version.",
   },
   merge: {
     label: "Merge them",
@@ -170,9 +170,9 @@ export function proposalLine(marked: number): string {
  */
 export function checkedAgainst(conditionalWrite: boolean | undefined): string {
   if (conditionalWrite === false) {
-    return "Whichever you choose is written only if your bucket still holds the version above. This bucket cannot do conditional writes, so that check is a re-read just before the write — an edit that lands in that gap can still be missed.";
+    return "Whichever you choose is written only if the note is still the version above. This workspace's storage cannot check that as it writes, so that check is a re-read just before the write — an edit that lands in that gap can still be missed.";
   }
-  return "Whichever you choose is written only if your bucket still holds the version above. If it has changed again, you will be asked again rather than overwriting it.";
+  return "Whichever you choose is written only if the note is still the version above. If it has changed again, you will be asked again rather than overwriting it.";
 }
 
 /** What "Keep mine" means when there is no connection to write it over. */

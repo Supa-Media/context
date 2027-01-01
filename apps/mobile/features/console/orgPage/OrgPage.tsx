@@ -14,6 +14,7 @@ import type { ListNote } from "../files/listBlock/model";
 import type { Position } from "../settings/organization/projectAuthority";
 import { OrgChartTree } from "./OrgChartTree";
 import { seatCounts } from "./orgTree";
+import { useAreasOn } from "../plugins/areasOn";
 import { useAreaNotes } from "./useAreaNotes";
 import { useOrgAreas, type OrgAreas } from "./useOrgAreas";
 import { useOrgChart, type OrgChartState } from "./useOrgChart";
@@ -68,8 +69,9 @@ export function OrgPage({
   const chart = given ?? read.state;
   // Read beside the positions, not after them, and the chart waits for both, so no box grows once it is drawn.
   const root = areasFolderNow();
-  const notes = useAreaNotes(areas === undefined && view === undefined ? host?.source : undefined, root);
-  const state: OrgChartState = chart.kind === "ready" && notes.kind === "loading" ? { kind: "loading" } : chart;
+  const areasOn = useAreasOn();
+  const notes = useAreaNotes(areasOn === true && areas === undefined && view === undefined ? host?.source : undefined, root);
+  const state: OrgChartState = chart.kind === "ready" && (notes.kind === "loading" || (areasOn === "pending" && areas === undefined && view === undefined)) ? { kind: "loading" } : chart;
   const [selected, setSelected] = useState<string | null>(null);
   const press = (position: Position) => {
     setSelected(position.id);

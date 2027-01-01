@@ -8,8 +8,7 @@
  */
 
 import { SUPPORTED_SCOPES } from "../session.js";
-import { CONTROL_PLANE_CLIENTS, WORLD_HELD_CLIENTS } from "../workspaceStore/personRows.js";
-import { TEXTS_CLIENT_ID } from "../workspaceStore/personTexting.js";
+import { TEXTS_GROUP_CLIENT_ID } from "../workspaceStore/chatConnection.js";
 import { checkGoogle, GoogleRefused } from "./google.js";
 
 /** A world's key: 32 hex characters, chosen by the caller (a fresh random one per conversation). */
@@ -132,10 +131,9 @@ export function checkPlan(world, input) {
     if (grants.length === 0 || grants.length > MAX_GRANTS) refuse(`1 to ${MAX_GRANTS} grants a person`);
     const checkedGrants = grants.map((g) => {
       if (!CLIENT_ID.test(g?.clientId ?? "")) refuse("a grant names its client");
-      // A 1:1 text's grant is opened by the person object itself (`personTexting.js`); a check-in's, a night's and a
-      // routine's are held by a world's person object as a connection (`personRows.js` `WORLD_HELD_CLIENTS`); a
-      // group chat's is the control plane's, which a world does not have yet.
-      if (CONTROL_PLANE_CLIENTS.has(g.clientId) && g.clientId !== TEXTS_CLIENT_ID && !WORLD_HELD_CLIENTS.has(g.clientId)) refuse(`${g.clientId} grants are held by the control plane, which bench worlds do not have yet`);
+      // A group chat's grant carries what its chat reaches (`chatConnection.js`), which the control plane works out and a
+      // world does not have yet.
+      if (g.clientId === TEXTS_GROUP_CLIENT_ID) refuse(`${g.clientId} grants are minted by the control plane, which bench worlds do not have yet`);
       const scopes = g.scopes ?? SUPPORTED_SCOPES;
       if (!Array.isArray(scopes) || scopes.length === 0 || !scopes.every((s) => SUPPORTED_SCOPES.includes(s))) refuse(`scopes are among ${SUPPORTED_SCOPES.join(", ")}`);
       const clientName = typeof g.clientName === "string" ? g.clientName.slice(0, 120) : g.clientId;

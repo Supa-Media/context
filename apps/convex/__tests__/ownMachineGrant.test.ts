@@ -62,7 +62,7 @@
 import { describe, expect, test } from "vitest";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { api } from "../_generated/api";
+import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import {
   DESKTOP_SOFTWARE_ID,
@@ -595,5 +595,66 @@ describe("the software id agrees with the app that declares it", () => {
     );
     const match = connect.match(/DESKTOP_SOFTWARE_ID = "([^"]+)"/);
     expect(match?.[1]).toBe(DESKTOP_SOFTWARE_ID);
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* A server its owner moves one workspace to                                  */
+/* -------------------------------------------------------------------------- */
+
+const HOST_SCOPE = `${MACHINE_SCOPE} context:host`;
+
+describe("a server's grant is kept to the workspace its owner is moving", () => {
+  const host = (t: TestConvex, userId: Id<"users">, requestId: string, hosting: Id<"workspaces">) =>
+    asUser(t, userId).action(api.functions.authorizations.approveOwnMachineGrant, { requestId, hosting });
+
+  test("it is armed with the scope that keeps it there", async () => {
+    const { t, alice, aliceWs } = await aMacAndItsOwner();
+    const requestId = await parkMachineRequest(t, { scope: HOST_SCOPE });
+    await host(t, alice, requestId, aliceWs);
+    const row = await rowOf(t, requestId);
+    expect(row.workspaceId).toBe(aliceWs);
+    expect(row.grantedScope).toBe(HOST_SCOPE);
+  });
+
+  // Threat: the server names the request, so it could name one that reaches everything its owner has.
+  test("A SERVER THAT NAMES A WIDER REQUEST, OR ANOTHER WORKSPACE'S, GETS NOTHING", async () => {
+    const { t, alice, aliceWs } = await aMacAndItsOwner();
+    const other = await createWorkspace(t, alice, "studio", { displayName: "Studio" });
+    const wide = await parkMachineRequest(t);
+    expect(refusalReason(await captureError(() => host(t, alice, wide, aliceWs)))).toBe("scope-is-not-the-default");
+    const elsewhere = await parkMachineRequest(t, { scope: HOST_SCOPE });
+    expect(errorCode(await captureError(() => host(t, alice, elsewhere, other)))).toBe("AUTHORIZATION_REQUEST_NOT_FOUND");
+    for (const requestId of [wide, elsewhere]) expect((await rowOf(t, requestId)).status).toBe("pending");
+  });
+
+  test("a hosting request is never approved as the desktop app's own", async () => {
+    const { t, alice } = await aMacAndItsOwner();
+    const requestId = await parkMachineRequest(t, { scope: HOST_SCOPE });
+    expect(refusalReason(await captureError(() => mint(t, alice, requestId)))).toBe("scope-is-not-the-default");
+  });
+
+  // Threat: a server's grant is bounded by the scope it carries, so a renewal that leaves it out would open every door.
+  test("a server's hosting grant is renewed as it is, whatever fewer it asks for", async () => {
+    const { t, alice, aliceWs } = await aMacAndItsOwner();
+    const scopes = ["context:write", "context:private", "context:host"];
+    await t.mutation(internal.functions.grants.createGrant, {
+      workspaceId: aliceWs,
+      userId: alice,
+      clientId: MACHINE_CLIENT,
+      scopes,
+      hashedRefreshToken: "d".repeat(64),
+      hashedAccessToken: "a".repeat(64),
+      accessTokenExpiresAt: Date.now() + 60 * 60 * 1000,
+    });
+    const rotated = await t.mutation(internal.functions.controlPlane.rotateGrant, {
+      hashedRefreshToken: "d".repeat(64),
+      clientId: MACHINE_CLIENT,
+      newHashedRefreshToken: "e".repeat(64),
+      newHashedAccessToken: "f".repeat(64),
+      accessTokenExpiresAt: Date.now() + 60 * 60 * 1000,
+      scopes: scopes.slice(0, 2),
+    });
+    expect((await t.run((ctx) => ctx.db.get(rotated!.grantId)))?.scopes).toEqual(scopes);
   });
 });

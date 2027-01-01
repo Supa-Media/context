@@ -467,9 +467,12 @@ async function openSessionStore(session, env, controlPlane) {
     writable: false,
     configurable: true,
   });
+  // Who a name or an account is, asked of the control plane for the app's share list (`live/noteVisibilityRoute.js`).
+  const resolveHandles = typeof controlAuthority?.resolveHandles === "function" ? controlAuthority.resolveHandles.bind(controlAuthority) : null;
+  Object.defineProperty(store, "resolveHandles", { value: resolveHandles, enumerable: false, writable: false, configurable: true });
   // Comments for the reader, a mention check, Subscribe and Mute, kept in its object (`store/objectComments.js`).
   Object.defineProperty(store, "objectComments", {
-    value: objectFirstComments(objectReading, { resolveHandles: typeof controlAuthority?.resolveHandles === "function" ? controlAuthority.resolveHandles.bind(controlAuthority) : null }),
+    value: objectFirstComments(objectReading, { resolveHandles }),
     enumerable: false,
     writable: false,
     configurable: true,

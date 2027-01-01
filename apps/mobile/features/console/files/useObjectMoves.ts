@@ -20,15 +20,20 @@ import {
   type ObjectRestoreBody,
   type ObjectTrashBody,
 } from "./objectFileOps";
-import { objectNoteVisibility, type ObjectVisibility, type ObjectVisibilityBody } from "./objectNoteVisibility";
+import {
+  objectNoteVisibility,
+  objectShareList,
+  type ObjectShareListBody,
+  type ObjectVisibility,
+  type ObjectVisibilityBody,
+} from "./objectNoteVisibility";
 
 /** One identity, so what is made here keeps its own across renders. */
 const NO_SLUG = () => null;
 
 /**
- * The gateway routes for trash, restore, moves, archives, copies and duplicates, with the console grant minted for the
- * workspace they act on. Each is made there or not at all (`entryMoves.ts`); the visibility change answers `null` for
- * the caller to send elsewhere.
+ * The gateway routes for trash, restore, moves, archives, copies, duplicates and who can see a file, with the console
+ * grant minted for the workspace they act on. Each is made there or not at all (`entryMoves.ts`).
  * `slugOf` names a workspace by its id, so each request is addressed to it
  * (`/@slug/files/...`); it must be stable across renders (a `useCallback`), and so must `onSaid`, which hears what the
  * gateway adds to an answer for the person.
@@ -59,8 +64,10 @@ export function useObjectMoves(slugOf: (workspaceId: string) => string | null = 
         throughObject(target(workspaceId), (to) => objectCopy(to, body)),
       duplicate: (workspaceId: string, body: ObjectDuplicateBody): Promise<ObjectMoved> =>
         throughObject(target(workspaceId), (to) => objectDuplicate(to, body)),
-      visibility: (workspaceId: string, body: ObjectVisibilityBody): Promise<ObjectVisibility | null> =>
+      visibility: (workspaceId: string, body: ObjectVisibilityBody): Promise<ObjectVisibility> =>
         objectNoteVisibility(target(workspaceId), body),
+      shareList: (workspaceId: string, body: ObjectShareListBody): Promise<string | null> =>
+        objectShareList(target(workspaceId), body),
     };
   }, [mintGrant, onSaid, origin, slugOf]);
 }

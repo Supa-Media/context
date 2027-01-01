@@ -10,7 +10,6 @@
  * for why.
  */
 
-import { reachOf } from "@context/shared/src/botApps.cjs";
 import type { OwnerSearch } from "../../owners";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
@@ -18,65 +17,55 @@ import { Button } from "../../../../design/components/Button";
 import { Dialog, DialogActions } from "../../../../design/components/Dialog";
 import { TextField } from "../../../../design/components/Input";
 import { Text } from "../../../../design/components/Text";
-import { useScheme, useThemedStyles, type Colors } from "../../../../design/theme";
+import { useThemedStyles, type Colors } from "../../../../design/theme";
 import type { ListNote } from "../../listBlock/model";
 import type { Face } from "../Glyphs";
 import type { PropertyChanges } from "../useFolderPage";
 import { AreaPanel, type AreaPanelProps } from "./AreaPanel";
 import { AreasChart } from "./AreasChart";
 import { AreasList } from "./AreasList";
-import { SeatDialog } from "./SeatDialog";
+import { RebuiltAreas, useRebuiltAreas } from "./rebuiltAreas";
+import { RebuiltPicker } from "./rebuiltPicker";
+import { RebuiltPanel } from "./rebuiltPanel";
+import type { AreaParts } from "./areaParts";
 import { SeatMenu } from "./SeatMenu";
 import { seatMenuModel, type SeatMenuId } from "./seatMenuParts";
 import type { Listings } from "../../data/useDataWorkspace";
 import { useDataMaking } from "../../data/useDataMaking";
 import type { FolderPageHost } from "../useFolderPage";
-import { areaReading, metricOptions, pickedEdit, workspaceMetricFor } from "./areaMetric";
+import { workspaceMetricFor } from "../../data/metrics";
+import { areaReading, metricOptions, pickedEdit } from "./areaMetric";
 import { MetricPicker } from "./MetricPicker";
 import { useReadings, type ReadBody } from "./useReadings";
 import { trackedMetrics, useWorkspaceMetrics } from "./useWorkspaceMetrics";
-import { newBotMailName, newCardPath, sameOwnerClash } from "@context/shared/src/botFolders.cjs";
 import {
-  AREA_KEY,
-  areaTree,
-  botCardsIn,
   botsFolder,
   isBotCardPath,
-  avatarFor,
   cardChanges,
   cardOf,
   cardPath,
-  areaTitle,
   cardSlug,
-  notesUnder,
   cardsFolderOf,
-  PEOPLE_ABOUT,
   reachLine,
-  seatChanges,
-  type AreaNode,
   type Card,
-  type Seat,
-  type SeatEdit,
-} from "./seat";
-import { mailNotesOf } from "./areaMail";
-import { BotsPage, type BotsPageProps } from "./BotsPage";
-import { api } from "@context/convex/_generated/api";
-import type { Id } from "@context/convex/_generated/dataModel";
-import { BotLookupsScope, botLookups, type BotLookups } from "./botHealth";
-import type { HookRow } from "./PanelBotHook";
+} from "../cards";
+import { areaTitle } from "../noteLines";
+import { AREA_KEY, type AreaNode, type Seat, type SeatEdit } from "../areaSeat";
+import { areaTree, notesUnder, PEOPLE_ABOUT, seatChanges } from "./seat";
+import { mailNotesOf } from "../areaMail";
+import { BotLookupsScope, botLookups, MailCounts, useBotMail, type BotLookups } from "../bots/botHealth";
+import { HookRows, type HookRow } from "../bots/HookRows";
 import { useAreaProjects } from "./useAreaProjects";
-import { useAreaCards } from "./useAreaCards";
-import { useAreaRoutineState } from "./useAreaRoutineState";
+import { useHolders } from "../useHolders";
+import { useAreaRoutineState } from "../useAreaRoutineState";
 import { useAreaRoutineTools } from "./useAreaRoutineTools";
 import { projectsFolderNow } from "../../jobIcons/jobFoldersNow";
-import { noteAvatar, themedCardKey } from "../../../faces/botPictures";
-import { botIdentityFor, shownAgentName } from "../../../faces/botIdentity";
-import { useQueryWhileSignedIn } from "../../../useQueryWhileSignedIn";
 
-export type AreasPageView = "list" | "chart" | "bots";
+export type AreasPageView = "list" | "chart";
 
 export interface AreasViewProps {
-  directory?: BotsPageProps["directory"];
+  /** Who holds an area and what they may decide, drawn by whoever has it (`areaParts.ts`). */
+  parts: AreaParts;
   folder: string;
   /** The Areas folder, by job. */
   root: string;
@@ -115,13 +104,7 @@ export interface AreasViewProps {
    */
   listings?: Listings;
   host?: FolderPageHost;
-  /** On a bot's own folder page (`bots/<bot>/`), that bot's slug: the page is that bot. */
-  bot?: string;
-  /** Whether every note of the folder has been read. */
-  complete?: boolean;
 }
-
-const NO_METRICS: ReadonlySet<string> = new Set();
 
 /** Two presses on one area this close together are a double click: they open it. */
 export const DOUBLE_PRESS_MS = 400;
@@ -129,17 +112,15 @@ export const DOUBLE_PRESS_MS = 400;
 const parentOf = (path: string) => (path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "");
 
 export function AreasView(props: AreasViewProps) {
-  const { folder, root, rootName, notes, view, compact, canEdit, faceOf: plainFace, label, isAgent, people, agents, addAgent, workspace: handle, chooseMany, onSelect, readBody, onPanel, listings, host, bot, complete = false } = props;
+  const { parts, folder, root, rootName, notes, view, compact, canEdit, faceOf: plainFace, label, isAgent, people, agents, addAgent, workspace: handle, chooseMany, onSelect, readBody, onPanel, listings, host } = props;
   const tree = useMemo(() => areaTree(folder, root, notes), [folder, root, notes]);
-  // The bots folder's page draws bots, never an area's reading or projects: it reads none of them.
-  const onBots = view === "bots";
-  const readings = useReadings(tree, notes, onBots ? undefined : readBody);
+  const readings = useReadings(tree, notes, readBody);
   // The projects that serve each area: the Projects folder's own read, front matter only.
-  const projectTools = useAreaProjects(onBots ? undefined : host, projectsFolderNow());
+  const projectTools = useAreaProjects(host, projectsFolderNow());
   // The workspace's metrics, worked out as they are read; an area naming one reads it, any other its metrics.csv. Only
   // the metrics these areas track are worked out, and so only their sheets read, until a picker or builder wants all.
   const [everyMetric, setEveryMetric] = useState(false);
-  const tracked = useMemo(() => (everyMetric ? null : onBots ? NO_METRICS : trackedMetrics(tree)), [everyMetric, onBots, tree]);
+  const tracked = useMemo(() => (everyMetric ? null : trackedMetrics(tree)), [everyMetric, tree]);
   const { metrics: workspace, ws } = useWorkspaceMetrics(host?.source, listings, tracked, host?.workspaceId ?? null);
   const readingOf = useCallback(
     (seat: Seat) => areaReading(seat.metrics[0], workspace, readings.get(seat.folder)),
@@ -157,66 +138,7 @@ export function AreasView(props: AreasViewProps) {
   const [editing, setEditing] = useState<{ seat: Seat; start?: "metric" } | null>(null);
   const [adding, setAdding] = useState<Seat | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  // Who a new conversation in an area's mail is from: the reader's own @handle, as the owner search knows them.
-  const directory = props.directory;
-  const [handleFound, setMyHandle] = useState<string | undefined>(undefined);
-  useEffect(() => {
-    if (directory) return;
-    let live = true;
-    people("", [])
-      .then((found) => live && setMyHandle(found.people.find((person) => person.isMe && person.value.startsWith("@"))?.value))
-      .catch(() => undefined);
-    return () => {
-      live = false;
-    };
-  }, [people, directory]);
-  const myHandle = directory ? directory.me : handleFound;
-
-  // The `people/` cards sit beside the areas, so an area's own page reads them from the Areas folder.
-  const withCards = useAreaCards(directory ? undefined : host?.source, root, folder, notes);
-  const cardFor = useCallback(
-    (holder: string, kind: Card["kind"]) => cardOf(holder, kind, root, withCards),
-    [root, withCards],
-  );
-  // A bot whose card names its logo is drawn as that logo, read through its card (the owner, 2026-11-25).
-  const readPicture = host?.source.readPicture;
-  const keptPicture = host?.source.keptPicture;
-  // A logo made for one theme is drawn by its card's other one in the other (Dev, 2026-11-27).
-  const scheme = useScheme();
-  const faceOf = useCallback(
-    (owner: string | null): Face => {
-      const plain = plainFace(owner);
-      // An agent with no logo here is its character, never the robot (Seyi, 2026-12-05).
-      const face: Face = owner !== null && plain.kind === "agent" && plain.picture === undefined ? { kind: "agent", name: botIdentityFor(owner)?.name ?? shownAgentName(owner) } : plain;
-      if (owner === null || readPicture === undefined) return face;
-      // A bot is known by its card too: `Tex Quality · Tex reply quality` is on the agents list as Tex Quality (Dev, 2026-11-26).
-      const written = cardFor(owner, "agent");
-      if (face.kind !== "agent" && (written.creates || written.kind !== "agent")) return face;
-      const avatar = avatarFor(written, scheme);
-      // A bot with no logo is its character, never the robot (Seyi, 2026-12-05): it still has a name.
-      const shown = botIdentityFor(owner)?.name ?? shownAgentName(owner);
-      if (avatar === "") return { kind: "bot", name: shown, src: null };
-      const card = cardPath(root, owner, withCards);
-      const workspace = host?.workspaceId ?? "";
-      // Agent Mail draws this bot from here without reading its card again (`botPictures.ts`), in either theme.
-      noteAvatar(themedCardKey(`${workspace}|${card}`, "light"), avatarFor(written, "light"));
-      noteAvatar(themedCardKey(`${workspace}|${card}`, "dark"), avatarFor(written, "dark"));
-      return {
-        kind: "agent",
-        name: shown,
-        picture: { key: `${workspace}|${avatar}`, read: () => readPicture(card, avatar), ...(keptPicture === undefined ? {} : { kept: () => keptPicture(avatar) }) },
-      };
-    },
-    [plainFace, readPicture, keptPicture, cardFor, root, withCards, host?.workspaceId, scheme],
-  );
-  // A mail note is named for its sender (`pipeline`): a bot's is drawn with its face.
-  const senderFace = useCallback(
-    (sender: string): Face | null => {
-      const agent = agents.find((name) => cardSlug(name) === sender || name.toLowerCase() === sender.toLowerCase());
-      return agent === undefined ? null : faceOf(agent);
-    },
-    [agents, faceOf],
-  );
+  const { cardNotes, cardFor, faceOf, senderFace, me: myHandle } = useHolders({ root, folder, notes, agents, people, faceOf: plainFace, host });
   // Every area a holder names itself the owner of, from the Areas folder down: a bot's setup prompt covers them all.
   const ownedAreas = useCallback(
     (holder: string) => {
@@ -246,16 +168,16 @@ export function AreasView(props: AreasViewProps) {
       if (wrote !== null) return wrote;
       // A card is written only when it says something new: opening a seat never creates one.
       const same = (a: Card, b: Card) => JSON.stringify(cardChanges(a)) === JSON.stringify(cardChanges(b));
-      const changed = cards.filter((card) => card.holder.trim() !== "" && !same(card, cardOf(card.holder, card.kind, root, withCards)));
+      const changed = cards.filter((card) => card.holder.trim() !== "" && !same(card, cardOf(card.holder, card.kind, root, cardNotes)));
       if (changed.length === 0) return null;
       const marked = new Set<string>();
       for (const card of changed) {
-        const was = cardOf(card.holder, card.kind, root, withCards);
+        const was = cardOf(card.holder, card.kind, root, cardNotes);
         // A cards' folder in the Areas folder (`people/`, or the old `bots/`) says it is not an area before its first
         // card is written there; the bots folder beside the Areas folder needs nothing.
         const cardsFolder = cardsFolderOf(root, was.path);
         const folderAbout = cardsFolder === null ? null : `${cardsFolder}/about.md`;
-        if (folderAbout !== null && !marked.has(folderAbout) && !withCards.some((note) => note.path === folderAbout)) {
+        if (folderAbout !== null && !marked.has(folderAbout) && !cardNotes.some((note) => note.path === folderAbout)) {
           const made = await chooseMany(folderAbout, PEOPLE_ABOUT, true);
           if (made !== null) return made;
         }
@@ -265,31 +187,7 @@ export function AreasView(props: AreasViewProps) {
       }
       return null;
     },
-    [chooseMany, root, withCards],
-  );
-
-  // A bot added from the bots folder's page: its name joins the workspace's agents, and its card is written in its own
-  // folder (`bots/<bot>/about.md`). It holds no area until an area's Owner menu gives it one.
-  const addBot = useCallback(
-    async (name: string, whose: string, app: string, extra: PropertyChanges = []): Promise<string | null> => {
-      if (addAgent === undefined) return "Bots can’t be added here.";
-      const same = (agent: string) => agent.trim().toLowerCase() === name.trim().toLowerCase();
-      if (!agents.some(same)) {
-        const why = await addAgent(name);
-        if (why !== null) return why;
-      }
-      // A name is unique only in one person's folder (bots grouped by owner, Dev2 2026-11-28): a second Muse of theirs
-      // is refused, another person's Muse is fine and goes in `bots/<whose>/muse/`, signing `muse-<whose>`.
-      const cards = botCardsIn(root, withCards);
-      const clash = sameOwnerClash(cards, name, whose);
-      if (clash !== null) return clash;
-      const path = newCardPath(botsFolder(root), name, whose);
-      if (withCards.some((note) => note.path === path)) return `${name} is already a bot here.`;
-      const was = cardOf(name, "agent", root, withCards, path);
-      const card: Card = { ...was, holder: name, kind: "agent", bot: app, belongsTo: whose, reach: reachOf(null, app) };
-      return chooseMany(path, [...cardChanges(card), ["mail_name", newBotMailName(cards, name, whose)] as const, ...extra], true);
-    },
-    [addAgent, agents, chooseMany, root, withCards],
+    [chooseMany, root, cardNotes],
   );
 
   const addArea = useCallback(
@@ -343,20 +241,19 @@ export function AreasView(props: AreasViewProps) {
   const peekNode = peek === null ? undefined : findNode(tree, peek);
   // The routines' runs, asked while an area is in the panel and again when a routine is added or moved.
   const routinePaths = useMemo(() => notes.filter((note) => note.path.includes("/routines/")).map((note) => note.path).join("\n"), [notes]);
-  // Asked on the bots page too, where every bot's health reads its routines' answers (`botHealth.tsx`).
-  const { state: routineState, run: runRoutine } = useAreaRoutineState(peekNode !== undefined || (onBots && (!directory || directory.inspecting)), routinePaths);
+  const { state: routineState, run: runRoutine } = useAreaRoutineState(peekNode !== undefined, routinePaths);
   // The workspace's saved webhooks, which every member reads: whether each bot is reached, and how its last call went.
   const [hooks, setHooks] = useState<readonly HookRow[] | undefined>(undefined);
   const lookups = useMemo(() => (hooks === undefined ? undefined : botLookups(hooks, routineState, Date.now())), [hooks, routineState]);
   // A bot's own page, `bots/<bot>/`, where its setup and health are (Dev, 2026-11-27).
   const openBot = useCallback(
     (holder: string) => {
-      const at = cardPath(root, holder, withCards);
+      const at = cardPath(root, holder, cardNotes);
       onSelect(isBotCardPath(root, at) ? at.slice(0, -"/about.md".length) : `${botsFolder(root)}/${cardSlug(holder)}`);
     },
-    [root, withCards, onSelect],
+    [root, cardNotes, onSelect],
   );
-  const routinesFor = useAreaRoutineTools({ root, notes, cardNotes: withCards, cardFor, canEdit, host, chooseMany, open: onSelect, state: routineState, run: runRoutine });
+  const routinesFor = useAreaRoutineTools({ root, notes, cardNotes, cardFor, canEdit, host, chooseMany, open: onSelect, state: routineState, run: runRoutine });
   // The panel's contents follow this view's every render through a slot of
   // their own, so the page only hears when the panel opens or closes.
   const slot = useRef(panelSlot()).current;
@@ -392,7 +289,8 @@ export function AreasView(props: AreasViewProps) {
             faceOf: senderFace,
           },
           ...(lookups === undefined ? {} : { lookups }),
-          tools: { people, agents, isAgent, cardFor, label, openBot, cardPath: (holder: string) => cardPath(root, holder, withCards), ownedAreas, ...(canEdit && host?.source.storePicture !== undefined ? { storePicture: host.source.storePicture } : {}), ...(addAgent === undefined ? {} : { addAgent }), ...(handle === undefined ? {} : { workspace: handle }), ...(host === undefined ? {} : { workspaceId: host.workspaceId }) },
+          tools: { people, agents, isAgent, cardFor, label, openBot, cardPath: (holder: string) => cardPath(root, holder, cardNotes), ownedAreas, ...(canEdit && host?.source.storePicture !== undefined ? { storePicture: host.source.storePicture } : {}), ...(addAgent === undefined ? {} : { addAgent }), ...(handle === undefined ? {} : { workspace: handle }), ...(host === undefined ? {} : { workspaceId: host.workspaceId }) },
+          parts,
           onPeek: setPeek,
           onOpen: (area) => {
             setPeek(null);
@@ -401,54 +299,36 @@ export function AreasView(props: AreasViewProps) {
           onClose: closePeek,
         };
   useEffect(() => slot.set(panelProps));
-  // The bots folder's page keeps the side panel for a bot (`BotsPage.tsx`); an area's panel stays out of its way.
-  const botsView = view === "bots";
-  const peekOpen = peekNode !== undefined && !botsView;
+  const peekOpen = peekNode !== undefined;
   useEffect(() => {
-    if (botsView) return;
     onPanel?.(peekOpen ? (width: number) => <PanelSlot slot={slot} width={width} /> : null);
-  }, [onPanel, peekOpen, slot, botsView]);
+  }, [onPanel, peekOpen, slot]);
   useEffect(() => () => onPanel?.(null), [onPanel]);
   const countNotes = useCallback((path: string) => notesUnder(path, notes), [notes]);
   const shared = { tree, rootTitle, notesUnder: countNotes, compact, faceOf, label, reach, onMenu: openMenu, readingOf, ...(projectTools === null ? {} : { projectsOf: projectTools.of }), ...(host === undefined ? {} : { remember: { workspaceId: host.workspaceId, folder } }) };
+  const rebuilt = useRebuiltAreas();
+  const Picker = rebuilt ? RebuiltPicker : MetricPicker;
   const pickingTitle = picking === null ? "" : picking.folder === folder ? rootTitle : areaTitle(picking.name);
   return (
     <View testID="areas-view">
-      {host === undefined || (directory && !directory.inspecting) ? null : <HookRows workspaceId={host.workspaceId} onRows={setHooks} />}
+      {host === undefined ? null : <HookRows workspaceId={host.workspaceId} onRows={setHooks} />}
       {problem !== null ? (
         <Text variant="treeMeta" role="alert" testID="areas-problem">
           {problem}
         </Text>
       ) : null}
-      {botsView ? (
-        <BotsPage
-          {...(directory ? { directory } : {})}
-          root={root}
-          {...(bot === undefined ? {} : { only: bot })}
-          notes={withCards}
-          {...(host?.source === undefined ? {} : { source: host.source })}
-          compact={compact}
-          canEdit={canEdit}
-          {...(myHandle === undefined ? {} : { me: myHandle })}
-          // A mail note is named for its sender (`grok-bot`, `seyi`): a bot's is drawn with its face, a person's with their name.
-          faceOf={(who) => (who === null ? faceOf(null) : (senderFace(who) ?? (isAgent(who) || who.startsWith("@") || !cardFor(who, "agent").creates ? faceOf(who) : { kind: "person", name: who })))}
-          label={label}
-          {...(readBody === undefined ? {} : { read: readBody })}
-          {...(canEdit && host?.tasks !== undefined ? { create: (path: string, text: string) => host.tasks!.io.create(path, text) } : {})}
-          chooseMany={chooseMany}
-          open={onSelect}
-          {...(onPanel === undefined ? {} : { onPanel })}
-          {...(canEdit && addAgent !== undefined ? { people, addBot } : {})}
-          {...(host === undefined ? {} : { workspaceId: host.workspaceId })}
-          {...(handle === undefined ? {} : { workspace: handle })}
-          {...(hooks === undefined ? {} : { hooks })}
-          routineState={routineState}
-          complete={complete}
-          {...(host?.botsOnTex === undefined ? {} : { onTex: host.botsOnTex })}
-          {...(host?.seat === undefined ? {} : { seat: host.seat })}
-          {...(host?.botRun === undefined ? {} : { run: host.botRun })}
-          {...(canEdit && host?.source.storePicture !== undefined ? { storePicture: host.source.storePicture } : {})}
-          {...(host?.source.readPicture === undefined ? {} : { readPicture: host.source.readPicture })}
+      {rebuilt ? (
+        <RebuiltAreas
+          {...shared}
+          key={view}
+          view={view}
+          inside={folder !== root}
+          Mail={SeatMail}
+          onArea={onArea}
+          selected={peek}
+          rootPeeks={onPanel !== undefined}
+          onAdd={canEdit ? setAdding : null}
+          onAssign={canEdit ? (seat) => setEditing({ seat }) : null}
         />
       ) : view === "chart" ? (
         <AreasChart
@@ -481,7 +361,7 @@ export function AreasView(props: AreasViewProps) {
         />
       ) : null}
       {editing !== null ? (
-        <SeatDialog
+        <parts.SeatEditor
           seat={editing.seat}
           {...(editing.start === undefined ? {} : { start: editing.start })}
           cardFor={cardFor}
@@ -495,7 +375,7 @@ export function AreasView(props: AreasViewProps) {
         />
       ) : null}
       {picking !== null ? (
-        <MetricPicker
+        <Picker
           area={pickingTitle}
           face={faceOf(picking.owner)}
           owner={picking.owner === null ? null : label(picking.owner)}
@@ -521,9 +401,9 @@ export function AreasView(props: AreasViewProps) {
                   making.connect?.();
                 },
               })}
-          onSave={async (option, mode, value) => {
+          onSave={async (option, mode, value, target) => {
             const seat = picking;
-            const why = await save(seat, pickedEdit(seat, option.name, mode, value), []);
+            const why = await save(seat, pickedEdit(seat, option.name, mode, value, target), []);
             if (why === null) host?.tasks?.say(`${pickingTitle} now tracks ${option.name}.`);
             return why;
           }}
@@ -546,6 +426,12 @@ export function AreasView(props: AreasViewProps) {
   );
 }
 
+/** The mail waiting for the bot that owns an area, else the one that acts for its owner. */
+function SeatMail({ seat }: { seat: Seat }) {
+  const bot = [seat.owner, seat.delegate].find((holder) => holder !== null && !holder.startsWith("@")) ?? null;
+  return <MailCounts mail={useBotMail(bot)} testID={`area-box-mail-${seat.folder}`} />;
+}
+
 type PanelProps = (Omit<AreaPanelProps, "width"> & { lookups?: BotLookups }) | null;
 
 /** The side panel's latest contents, which the panel reads as they change. */
@@ -565,23 +451,14 @@ function panelSlot() {
   };
 }
 
-/** Reads the workspace's saved webhooks and hands them up; drawn only where the page names its workspace. */
-function HookRows({ workspaceId, onRows }: { workspaceId: string; onRows: (rows: readonly HookRow[] | undefined) => void }) {
-  const rows = useQueryWhileSignedIn(api.functions.botHooks.botHookList, { workspaceId: workspaceId as Id<"workspaces"> });
-  // Handed up only when what they say changes: a new array with the same rows would draw the page again for nothing.
-  const said = rows === undefined ? "" : JSON.stringify(rows);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => onRows(rows), [said, onRows]);
-  return null;
-}
-
 function PanelSlot({ slot, width }: { slot: ReturnType<typeof panelSlot>; width: number }) {
   const props = useSyncExternalStore(slot.subscribe, slot.get, slot.get);
+  const Panel = useRebuiltAreas() ? RebuiltPanel : AreaPanel;
   if (props === null) return null;
   const { lookups, ...panel } = props;
   return (
     <BotLookupsScope lookups={lookups}>
-      <AreaPanel {...panel} width={width} />
+      <Panel {...panel} width={width} />
     </BotLookupsScope>
   );
 }

@@ -489,7 +489,8 @@ describe("words kept for a note that then goes somewhere", () => {
     await act(async () => browser.rename(NOTE, "Launch"));
     await settle();
     await wait(1_000);
-    expect(JSON.stringify({ ...window.localStorage })).toContain("my words");
+    // Put in before the rename, so they are safe with the note.
+    expect(files.get(RENAMED)!.text).toBe(MINE);
     failWrites = () => null;
     await everyWait();
     expect(files.get(RENAMED)!.text).toBe(MINE);

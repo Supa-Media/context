@@ -91,6 +91,30 @@ test("a person not switched yet, or with no personal workspace of their own in r
   assert.deepEqual(open(homeless).answer, { status: "unlinked" });
 });
 
+test("a person's own instructions fit in any script", { skip }, () => {
+  for (const letter of ["語", "\u0001"]) assert.deepEqual(person().texting.put(record({ settings: { instructions: letter.repeat(1_500) } })), { kept: true, revoked: 0 });
+});
+
+test("the person's own session, with no phone named: the app's chat, for this person alone", { skip }, () => {
+  const store = person();
+  // Nobody who never linked a phone loses the chat they are in when their record is written again.
+  store.texting.put(record({ phoneHashes: [] }));
+  const ask = (over = {}) => store.texting.openFor({ userId: "user_dev", tokenHash: hex("0d"), refreshHash: hex("ee"), expiresAt: NOW + TEXTING_TOKEN_MS, at: NOW, ...over }, NOW);
+  assert.equal(ask().status, "linked");
+  const session = sessionFor(store, hex("0d"), NOW + 1);
+  assert.deepEqual([session.clientId, session.actorUserId, session.defaultWorkspaceId], [TEXTS_CLIENT_ID, "user_dev", "ws_dev"]);
+  assert.deepEqual(store.texting.put(record({ phoneHashes: [], timeZone: "Europe/London", at: 11 })), { kept: true, revoked: 0 });
+  assert.notEqual(sessionFor(store, hex("0d"), NOW + 1), null);
+  for (const userId of ["user_other", undefined, null, ""]) assert.deepEqual(ask({ userId, tokenHash: hex("0c") }), { status: "unlinked" }, String(userId));
+  // A text's names its phone: only one held here opens it.
+  for (const phoneHash of [PHONE, null]) assert.deepEqual(ask({ phoneHash, tokenHash: hex("0c") }), { status: "unlinked" });
+  assert.throws(() => ask({ expiresAt: NOW + 60 * 60 * 1000 }), AccessRowRefused);
+  store.texting.put(record({ phoneHashes: [], paused: true, at: 12 }));
+  assert.equal(sessionFor(store, hex("0d"), NOW + 2), null, "a pause ends it");
+  assert.deepEqual(ask({ tokenHash: hex("0c") }), { status: "unlinked" });
+  assert.deepEqual(person().texting.openFor({ userId: "user_dev", tokenHash: hex("0c"), refreshHash: hex("ee"), expiresAt: NOW + 1, at: NOW }, NOW), { status: "unlinked" }, "no record");
+});
+
 test("ATTACK: a pause refuses the next text and every token already open, at once", { skip }, () => {
   const store = person();
   store.texting.put(record());
@@ -164,7 +188,7 @@ test("a session asks for a fifteen-minute token with a refresh hash nobody holds
   assert.throws(() => store.texting.put({ ...record(), phoneHashes: ["+15555550100"] }), AccessRowRefused, "a phone is kept as its hash, never the number");
 });
 
-test("ATTACK: the control plane's door may write the record but never open a text's session", async () => {
+test("ATTACK: the control plane's door may write the record but never open a text's session by its phone", async () => {
   const env = { GATEWAY_SECRET: "gateway-secret" };
   const request = new Request("https://mcp.example/internal/workspace-store", {
     method: "POST",
@@ -188,6 +212,12 @@ test("the object serves the record and the session by name, and refuses a call m
   assert.equal((await call(TEXTING_OPS.GET, {})).record.timeZone, "America/New_York");
   const opened = await call(TEXTING_OPS.OPEN, { phoneHash: PHONE, tokenHash: hex("0f"), refreshHash: hex("ee"), expiresAt: NOW + TEXTING_TOKEN_MS, at: NOW });
   assert.equal(opened.status, "linked");
+  // An account deleted: its Tex sessions go with its phones (`apps/convex/functions/accessTakeAway.ts`). One sign-in's end leaves them.
+  const { PHONES_OPS } = await import("../src/workspaceStore/personPhones.js");
+  await call(PHONES_OPS.SIGNED_OUT, { signIn: "s1" });
+  assert.notEqual(sessionFor(store.person, hex("0f"), NOW + 1), null);
+  await call(PHONES_OPS.SIGNED_OUT, { all: true });
+  assert.equal(sessionFor(store.person, hex("0f"), NOW + 1), null);
   const elsewhere = await servePersonCall(store, TEXTING_OPS.OPEN, { personalWorkspaceId: "ws_someone_else", phoneHash: PHONE, tokenHash: hex("0e"), refreshHash: hex("ee"), expiresAt: NOW + TEXTING_TOKEN_MS }, NOW);
   assert.notEqual(elsewhere.status, 200, "an object pinned to one person never answers for another");
 });

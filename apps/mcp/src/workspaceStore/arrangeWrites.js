@@ -15,11 +15,11 @@ import { folderVisibleAtScope } from "./listing.js";
 import { judgeOf } from "./treeWrites.js";
 import { WriteOpRefused } from "./writeRefusal.js";
 
-/** Rows one call may order, as `folderOrder.ts` `FOLDER_ORDER_MAX`. */
+/** Rows one call may order. */
 export const ARRANGE_MAX = 500;
-/** Folders beneath whose own setting one call may clear, as `folderSort.ts` `FOLDER_SORT_INSIDE_MAX`. */
+/** Folders beneath whose own setting one call may clear. */
 export const ARRANGE_INSIDE_MAX = 2_000;
-/** The step between two neighbours' `order`, as `folderOrder.ts` `ORDER_STEP`. */
+/** The step between two neighbours' `order`. */
 const ORDER_STEP = 10;
 /** The highest code point, so `prefix .. prefix + END` is every path under `prefix`. */
 const END = "\u{10FFFF}";

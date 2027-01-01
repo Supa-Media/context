@@ -10,8 +10,8 @@ import { useReachability } from "../../../offline/reachability";
 import { TexChatTab } from "../../../tex/chat/TexChatTab";
 import { useOptionalConsoleData } from "../../ConsoleDataContext";
 import type { FolderListSource } from "../../files/listBlock/model";
-import { askToAddBot } from "../../files/folderPage/areas/addBotMemory";
-import { BOTS_FOLDER } from "../../files/folderPage/areas/seat";
+import { askToAddBot } from "../../files/folderPage/bots/addBotMemory";
+import { BOTS_FOLDER } from "../../files/folderPage/cards";
 import { texChatTarget } from "../../layout/slots";
 import { settingsHref } from "../../nav";
 import type { MailRoute } from "../../mailPage/MailRouteContext";
@@ -35,6 +35,8 @@ import { liveFiles } from "./liveFiles";
 import { liveOutbox } from "./liveOutbox";
 import { liveMail } from "./liveSocket";
 import { savedFor } from "./savedPort";
+import { pageReturnFor } from "../../pageReturnMemory";
+import { useFlagWhereConnected } from "../../../flags/useFlag";
 import { useLiveBot } from "./useLiveBot";
 import { newChatWith, Wire } from "./wire";
 
@@ -81,6 +83,9 @@ export function useLivePorts({ route, presence, folderLists, onOpen }: { route: 
   // Nothing is drawn from a saved copy, or kept, until the reader and their role are known.
   const tier = visibilityTierForRole(data?.contexts.find((each) => each.id === workspaceId)?.role);
   const saved = useMemo(() => (tier === "unknown" || me === "" ? null : savedFor(workspaceId, tier, me, mail.wire)), [workspaceId, tier, me, mail.wire]);
+  // What the page remembers across closing and reopening while the flag is on (SUPA-527); off is today's fresh page.
+  const keepPages = useFlagWhereConnected("app.page-return-memory");
+  const pageReturn = useMemo(() => (keepPages && tier !== "unknown" && me !== "" ? pageReturnFor(workspaceId, tier, me) : null), [keepPages, workspaceId, tier, me]);
 
   const outbox = useMemo(() => (me === "" ? null : liveOutbox(workspaceId, me)), [workspaceId, me]);
 
@@ -117,6 +122,7 @@ export function useLivePorts({ route, presence, folderLists, onOpen }: { route: 
     files: mail.files,
     speech: useLiveSpeech(),
     saved,
+    pageReturn,
     outbox,
     chatWith: (id) => mail.wire.chatOf(id) ?? newChatWith(id),
     sides: (chat, people) => mail.wire.sides(chat, people),

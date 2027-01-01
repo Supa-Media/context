@@ -1,4 +1,5 @@
 {
+  "areas": [],
   "meetings": [
     "apps/convex/__tests__/meetingTranscribe/budgetAndPrivacy.test.ts",
     "apps/convex/functions/lib/fileOps/writing.ts",
@@ -69,14 +70,5 @@
     "packages/desktop-bridge/src/contract.ts",
     "scripts/sdkNoteDirectory.test.mjs"
   ],
-  "projects": [
-    "apps/mcp/test/projectSaveHooks.test.mjs",
-    "apps/mcp/test/projectSheets.test.mjs",
-    "apps/mcp/test/projectsApp.test.mjs",
-    "apps/mcp/test/workspaceIndex.test.mjs",
-    "scripts/sdkPreferences.test.mjs",
-    "scripts/sdkProjectController.test.mjs",
-    "scripts/sdkProjectDiagnosis.test.mjs",
-    "scripts/sdkProjectDirectory.test.mjs"
-  ]
+  "projects": []
 }

@@ -11,7 +11,7 @@ import { v } from "convex/values";
 import type { Doc, Id } from "../../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../../_generated/server";
 import { recordAudit } from "../audit";
-import { forgetGrantResolveCache } from "../controlPlane/grantCacheRows";
+import { tellChat } from "./chatConnection";
 import { objectHolding, personHome } from "./heldGrants";
 import type { TakeAwayStep } from "./takeAway";
 import { bookTry } from "./tries";
@@ -48,8 +48,9 @@ export async function removalsOf(ctx: QueryCtx, grants: readonly Doc<"oauthGrant
 
 /** Convex's row ended, and the record of who ended it. */
 export async function endGrantRow(ctx: MutationCtx, grant: Doc<"oauthGrants">, actorId: Id<"users">): Promise<void> {
-  await forgetGrantResolveCache(ctx, { grantId: grant._id, hashedAccessToken: grant.hashedAccessToken });
   await ctx.db.patch(grant._id, { status: "revoked", revokedAt: Date.now() });
+  // A group chat's grant is ended here, and the turns it signed in are told (`chatConnection.ts`).
+  if (grant.texGroup !== undefined) await tellChat(ctx, grant.texGroup.groupId, grant._id);
   await recordAudit(ctx, {
     workspaceId: grant.workspaceId,
     actorUserId: actorId,

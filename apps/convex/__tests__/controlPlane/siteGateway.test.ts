@@ -20,6 +20,7 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { api } from "../../_generated/api";
 import { addMember, createUser, gatewayPost } from "../fixtures.helpers";
+import { siteKey } from "../../functions/lib/websites/siteVisits";
 import { fixture, publish, writeNote } from "../website.helpers";
 import { bodyOf, registerClient, seedConnectedClient, token } from "./fixtures.helpers";
 
@@ -38,7 +39,7 @@ const STRANGER = token("site_stranger");
 const CLIENT = "mcp_client_site";
 
 async function siteFixture() {
-  // Production's origin, the one deployment that also serves `ctxlc.site`.
+  // Production's origin.
   vi.stubEnv("APP_ORIGIN", "https://context.lc");
   const f = await fixture();
   const editor = await createUser(f.t, "atlas-editor@example.invalid");
@@ -95,7 +96,7 @@ describe("/gateway/site", () => {
     const f = await siteFixture();
     const before = await site(f, EDITOR, { action: "status" });
     expect(before).toMatchObject({ enabled: true, handle: "atlas" });
-    expect(before!.addresses).toEqual(["https://context.lc/@atlas", "https://atlas.ctxlc.site"]);
+    expect(before!.addresses).toEqual(["https://context.lc/@atlas"]);
     expect(before!.draft).toMatch(/^[0-9a-f]{16}$/);
     expect(before!.pages.filter((page) => page.changed)).toEqual([]);
 
@@ -105,6 +106,31 @@ describe("/gateway/site", () => {
     expect(after!.pages.filter((page) => page.changed).map((page) => page.path)).toEqual(["website/about.md"]);
     expect(after!.pages.find((page) => page.path === "website/about.md")!.address).toBe("/about");
     expect(after!.publishedRevision).toBe(before!.publishedRevision);
+  });
+
+  test("status says how often the site was opened, under its own key, and says nothing when nobody can tell", async () => {
+    const f = await siteFixture();
+    expect((await site(f, EDITOR, { action: "status" }))!.visits).toBeNull();
+
+    vi.stubEnv("CLOUDFLARE_ANALYTICS_TOKEN", "fake-token");
+    vi.stubEnv("CLOUDFLARE_ANALYTICS_ACCOUNT_ID", "0".repeat(32));
+    const asked: string[] = [];
+    const real = globalThis.fetch;
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (!String(input).includes("/analytics_engine/sql")) return await real(input, init);
+      asked.push(String(init?.body));
+      return Response.json({ data: [{ page: "/", month: "12", week: 5 }, { page: "/about", month: 3, week: 0 }] });
+    });
+    expect((await site(f, EDITOR, { action: "status" }))!.visits).toEqual({
+      week: 5,
+      month: 15,
+      pages: [{ address: "/", week: 5, month: 12 }, { address: "/about", week: 0, month: 3 }],
+    });
+    expect(asked).toHaveLength(1);
+    expect(asked[0]).toContain(`index1 = '${await siteKey(f.workspaceId)}'`);
+    // Somebody who may not see the site asks nothing.
+    expect(await site(f, MEMBER, { action: "status" })).toBeNull();
+    expect(asked).toHaveLength(1);
   });
 
   test("status names the app's Website settings and each page, for a person to open and write", async () => {
@@ -135,7 +161,7 @@ describe("/gateway/site", () => {
     const fresh = await site(f, EDITOR, { action: "publish", draft: stale!.draft });
     expect(fresh).toMatchObject({ published: true, draft: stale!.draft, problems: [] });
     expect(typeof fresh!.revision).toBe("number");
-    expect(fresh!.addresses).toContain("https://atlas.ctxlc.site");
+    expect(fresh!.addresses).toEqual(["https://context.lc/@atlas"]);
     expect(await aboutText(f)).toBe("Third words\n");
     const status = await site(f, EDITOR, { action: "status" });
     expect(status!.publishedRevision).toBe(fresh!.revision);

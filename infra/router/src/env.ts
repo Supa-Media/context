@@ -1,3 +1,5 @@
+import type { VisitCounter } from "./siteVisits";
+
 /** The bindings and variables context-router reads (wrangler.jsonc). */
 export interface Env {
   /** Optional legacy upstream for self-hosted configurations without Static Assets. */
@@ -13,5 +15,6 @@ export interface Env {
   CLEAN_URLS?: string; // "on" to enable Clean URLs (SUPA-233 Option A); off by default
   NOTE_READER?: string; // "off" to stop offering the note reader on note addresses (`noteReader.ts`); on by default
   BING_SITE_VERIFICATION?: string; // Bing Webmaster Tools' code for the homepage (`bingVerification.ts`); none when unset
+  SITE_VISITS?: VisitCounter; // counts hosted pages opened (`siteVisits.ts`); nothing is counted without it
   MCP_ENDPOINT?: string; // the gateway's MCP endpoint the note reader reads through; the app's default when unset
 }

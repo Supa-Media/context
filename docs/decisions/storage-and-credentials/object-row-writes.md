@@ -449,6 +449,29 @@ entry points at someone who no longer exists and grants nobody. Entries are kept
 re-claimed by someone new is resolved afresh within it, and a group resolves only within its own workspace. The
 tests are `accessHandles.test.mjs`, `objectAddGrantees.test.mjs` and `apps/convex/__tests__/gatewayHandles.test.ts`.
 
+## The app changes who can see something in the object (2026-12-31)
+
+The app's visibility menus and share dialog go to `POST /files/visibility` (`apps/mcp/src/live/noteVisibilityRoute.js`),
+for a note, any other file's list, and a folder, and `ws.write.sharing` (`workspaceStore/sharingWrite.js`) decides and
+commits the change through `writeAccess`. They went to Convex until now, whose rows stopped on 2026-12-26: a file or
+folder made since then has no row there, so sharing it, or changing who could see it, was refused as not found.
+
+- **Nothing falls back.** A workspace its object does not answer for is `unavailable`, and nothing was changed.
+- **The owner only, from the app only,** and the actor is the session's, never the body's.
+- **A name the object can't place is asked for once** (`RESOLVE`), with nothing written. By account id, only a member or
+  a person some list there already names is taken.
+- **A list is written over the row the dialog read** (`expectedRow`). A change made meanwhile is `CONFLICT`, and the
+  dialog reads the list again.
+- **Convex is told for its audit line,** the activity line, the website's index and the search retier
+  (`functions/objectAccessMirror.ts`). An address is audited as its SHA-256.
+
+Two switches stay registered and on, `notes.app-visibility-in-objects` and `files.share-cards-in-objects`, though the
+app no longer asks them: installed apps from before this still do, and without them would write to Convex.
+
+What a simplification would cost: a fallback to Convex's functions would answer from rows five days old, or refuse
+everything made since. Tests: `apps/mcp/test/sharingOp.test.mjs`, `noteVisibilityRoute.test.mjs`,
+`apps/mobile/__tests__/objectNoteVisibility.test.ts` and `useShareGrants.test.ts`.
+
 ## Convex keeps no copy (2026-12-31)
 
 Decided by the owner, 2026-12-30: take an axe to everything in Convex except sign-in, with no fallback to it kept. The
@@ -488,7 +511,47 @@ move, from the object's own log of moves, which keeps seven days. Tests:
   editor. The object's rules are asked for as each operation opens, before its own mark; a change on its way there is
   waited for a few seconds, then the operation is refused, never judged by Convex's rows.
 
-**Known gap.** Shared with me finds an outsider's grants through Convex's `nodeAccess` indexes, so a grant made in an
-object since the copy stopped opens from its link and is not listed. The design that closes it is in
-[privacy-from-the-object](./privacy-from-the-object.md), "A workspace object tells people about their grants itself".
+## A member's names come from the rows themselves (2026-12-31)
 
+Naming a member on a private note or folder gives them a token for that row (`@#<row id>`, with `!edit` for edit). The
+gateway put the tokens on a session from the control plane's rows, which stopped changing when workspaces moved to their
+objects. A member named since then was told about the share and could not open it.
+
+Now `ws.open` answers a member's names from the object's own rows (`rowNames.js` `held`), and the gateway adds them to the
+session as the store opens (`store/heldNames.js`). Live trees do the same each time they judge a reader, so taking somebody
+off closes the note without a reconnect.
+
+- **Only what is surely known counts.** A grant to a user, to every member, to a group the member is in, or to an address
+  known to be theirs. Nothing is given while the rules held might not be the rows' own (`decides`), and nothing the rules
+  themselves leave out: in a chat's home only people named themselves, and every account only in the pinned workspace.
+- **A group is known by its id.** Member rows carry `groupIds` beside the names, because a deleted group's name can be
+  taken by a new group with other people. A row sent before that opens nothing by a group until it is sent again: run the
+  `Access reach resend` workflow with `members`.
+- **Only a session that reads as its person gets them.** A group chat's room, a sealed chat, a seat's run and a client that
+  holds no names by policy (`holdsGrantedNames`) get none: the asker's private notes must not reach the group. The check is
+  in the gateway because the object sees only a user id.
+- **An address that belongs to a member is saved as the member**, so the grant is known without another lookup. The control
+  plane says so to an owner only, and only for members, so it never tells whether a stranger has an account.
+- **Being named decides who edits.** On a note held to named people, the app's saves and live typing ask for the `!edit`
+  name, not the role: an editor named to view can't change it, and a member named to edit can (`privacy/noteEdit.js`). A save
+  through Convex asks the same (`lib/fileOps/mayChange.ts`).
+  Putting it in the trash asks the same, in the object. The app itself still offers an editor only to owners and editors.
+- **The object's answer replaces the copied names.** A member's session drops any row name it brought once the object can
+  say which it holds, so a change from edit to view, or being taken off, counts at once. An owner's are only added to.
+  For a member row kept before `groupIds`, a name from a group called like one of theirs is neither given nor taken
+  (`namesUnsure`). An address with no account known keeps nobody's name: a removal wins.
+- **A move is no way round "can view".** A file that takes its access from a folder its mover may only view can't go to a
+  folder they may edit (`MOVE_VIEW_ONLY`, `privacy/landing.js`). One with its own access keeps that wherever it goes.
+- **A queued leave is left out of every member row.** Convex keeps a person's group row until the object has taken the
+  leave. A row sent meanwhile would be newer than the leave's and win (`expected.ts` `leavingGroups`).
+- **Live typing asks the workspace too** (2026-12-31). On something held to named people, who may receive each keystroke
+  is the workspace's own answer (`ws.members.names`, `live/relayAuthorization.js`), so a person named since Dec 26 gets
+  them and one taken off since doesn't. While the workspace can't say, they keep what they joined with, as every read does. Tex's run in a note
+  reads another workspace by the same names as its person.
+- **Convex works no name out** (2026-12-31). `grantedNamesFor` answers groups and handles alone. An action that reads or
+  writes as a person asks the object (`lib/filesFns/fileAccess.ts`, `ws.members.names`), and one that can't be reached
+  gives none, so the person is refused rather than let in. The one reader of the old rows left is a member's save
+  through `files.writeNote` (`memberMayWrite`), which goes when the gateway takes those saves.
+- **Known limit:** An address named before its person joined opens for them as a member once the list is saved again.
+
+Tests: `apps/mcp/test/heldNames.test.mjs`, `namedNoteEdits.test.mjs`.

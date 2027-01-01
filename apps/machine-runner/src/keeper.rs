@@ -24,6 +24,7 @@
 //! everything else about it is what the keeper saw Context say (`keeper/runs.rs`).
 
 use crate::conn::{self, Asked, Dial, Heard, Link};
+use crate::host::Host;
 use crate::machine::Stop;
 use crate::protocol::{hello_signing_text, GoodbyeReason, RunnerMsg, ServerMsg};
 use crate::state::State;
@@ -255,10 +256,13 @@ pub async fn keep(
     dial: Dial,
     mut worker: Pair,
     mut runs: Runs,
+    host: Option<Host>,
 ) -> Result<GoodbyeReason> {
+    // Answers outlive the connection that asked, and one nobody waits for any more is dropped by the gateway.
+    let mut hosting = Hosting::new(host);
     let mut attempt = 0u32;
     loop {
-        match connection(state, &dial, &mut worker, &mut runs).await {
+        match connection(state, &dial, &mut worker, &mut runs, &mut hosting).await {
             Ok(Stop::Goodbye(reason)) => return Ok(reason),
             Ok(Stop::No) => attempt = 0,
             Err(e) => eprintln!("connection: {e:#}"),
@@ -285,6 +289,7 @@ async fn connection(
     dial: &Dial,
     worker: &mut Pair,
     runs: &mut Runs,
+    hosting: &mut Hosting,
 ) -> Result<Stop> {
     let Some(mut socket) = meanwhile(conn::dial_gateway(dial), worker, runs).await?? else {
         return Ok(Stop::Goodbye(GoodbyeReason::Revoked));
@@ -302,9 +307,9 @@ async fn connection(
         .await
         .context("the part that starts runs did not answer")??;
     let mut out = Out::default();
-    let hello = signed(state, dial, &nonce, hello)?;
+    let hello = signed(state, dial, &nonce, hello, hosting.host.is_some())?;
     out.during(socket.say(hello), worker, runs).await?;
-    pass(&mut socket, worker, runs, out).await
+    pass(&mut socket, worker, runs, out, hosting).await
 }
 
 /// Waits for the gateway without leaving the worker unheard: a run may end, or ask, while nothing answers out there.
@@ -321,6 +326,26 @@ async fn meanwhile<T>(
                 let line = line.context(WORKER_GONE)?;
                 from_worker(&line, worker, runs).await?;
             }
+        }
+    }
+}
+
+/// The workspaces kept here, and the way their answers come back to the connection.
+struct Hosting {
+    host: Option<Host>,
+    out: mpsc::Sender<RunnerMsg>,
+    answers: mpsc::Receiver<RunnerMsg>,
+}
+
+impl Hosting {
+    fn new(host: Option<Host>) -> Hosting {
+        let (out, answers) = mpsc::channel(16);
+        Hosting { host, out, answers }
+    }
+
+    fn ask(&self, ask: crate::protocol::Host) {
+        if let Some(host) = &self.host {
+            host.answer(ask, self.out.clone());
         }
     }
 }
@@ -366,7 +391,9 @@ fn signed(
     dial: &Dial,
     nonce: &str,
     mut hello: Box<crate::protocol::Hello>,
+    hosts: bool,
 ) -> Result<String> {
+    hello.facts.hosts = Some(hosts).filter(|h| *h);
     hello.machine_id = dial.machine_id.clone();
     hello.signature = state.sign(&hello_signing_text(&dial.machine_id, nonce))?;
     Ok(serde_json::to_string(&RunnerMsg::Hello(hello))?)
@@ -377,6 +404,7 @@ async fn pass(
     worker: &mut Pair,
     runs: &mut Runs,
     mut out: Out,
+    hosting: &mut Hosting,
 ) -> Result<Stop> {
     let mut ping = tokio::time::interval(conn::PING_EVERY);
     let mut last_heard = tokio::time::Instant::now();
@@ -389,6 +417,11 @@ async fn pass(
                         let said = serde_json::from_str::<ServerMsg>(&frame).ok();
                         if let Some(said) = &said {
                             runs.context_said(said);
+                        }
+                        // Never the worker's to see: it carries the owner's answer to a sign-in, or their approval.
+                        if let Some(ServerMsg::Host(ask)) = said {
+                            hosting.ask(ask);
+                            continue;
                         }
                         let goodbye = match said {
                             Some(ServerMsg::Goodbye(g)) => Some(g.reason),
@@ -407,6 +440,9 @@ async fn pass(
                     Heard::Beat => {}
                     Heard::Closed => return Ok(Stop::No),
                 }
+            }
+            Some(answer) = hosting.answers.recv(), if out.idle() => {
+                out.own(serde_json::to_string(&answer)?);
             }
             line = worker.next(), if out.idle() => {
                 out.take(line.context(WORKER_GONE)?, worker, runs).await?;
@@ -451,7 +487,7 @@ mod tests {
             grant: String::new(),
             machine_id: "m_mine".into(),
         };
-        let out = signed(&state, &dial, "nonce", hello("sign this instead")).unwrap();
+        let out = signed(&state, &dial, "nonce", hello("sign this instead"), false).unwrap();
         let out: serde_json::Value = serde_json::from_str(&out).unwrap();
         assert_eq!(out["machineId"], "m_mine");
         assert_eq!(
@@ -553,7 +589,7 @@ mod tests {
             runs.context_said(&runs::tests::assign("run_1", serde_json::json!({})));
             let (worker, keeper) = pairs();
             let ask = worker.asker();
-            let keeping = tokio::spawn(async move { keep(&state, dial, keeper, runs).await });
+            let keeping = tokio::spawn(async move { keep(&state, dial, keeper, runs, None).await });
             was_taken.await.unwrap();
             let second = Duration::from_secs(1);
             let held = tokio::time::timeout(second, ask("run_1".into()))
@@ -586,7 +622,7 @@ mod tests {
         };
         let (mut worker, keeper) = pairs();
         let runs = Runs::new(&state, &dial, "https://mcp.example.com", false).unwrap();
-        let keeping = tokio::spawn(async move { keep(&state, dial, keeper, runs).await });
+        let keeping = tokio::spawn(async move { keep(&state, dial, keeper, runs, None).await });
         let (tcp, _) = l.accept().await.unwrap();
         let mut ws = tokio_tungstenite::accept_async(tcp).await.unwrap();
         let challenge = serde_json::json!({ "type": "challenge", "protocol": 1, "nonce": "nonce_0123456789abcdef0123456789abcdef" });

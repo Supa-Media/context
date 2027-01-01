@@ -114,3 +114,6 @@ export function projectIdIn(text) {
   const value = noteProperties(text)[PROJECT_ID_KEY];
   return projectIdNumber(value) === null ? null : String(value).trim();
 }
+
+/** Why a note may not be copied beside itself, or null: the copy would hold the id too, and a project has one note. */
+export const copyProblem = (text) => (projectIdIn(text) === null ? null : "it is a project's own note, and its copy would hold the same id");

@@ -13,11 +13,12 @@ import { forgetSetupProgress, forgetSetupProgressFor } from "../agentSetup/useSe
 import { setupKeys, setupKeysForWorkspace } from "../agentSetup/progress";
 import { forgetPlace, placeKeys } from "../console/lastPlace";
 import { forgetAllMeetings } from "../meetings/local";
+import { forgetMeetingsOff } from "../meetings/switchedOff";
 import { forgetSpooledAudio } from "../recordings";
 import { meetingKeys } from "../meetings/keys";
 import type { OutboxCounts } from "./outbox";
 import { openMailStore } from "./mailStore";
-import { openStore } from "./store";
+import { clearTabCopies, openStore } from "./store";
 import { openMirrorStore } from "./mirrorStore";
 import { forgetMirrorStatus } from "./mirrorStatus";
 import { forgetDownloadChoices } from "./downloadChoice";
@@ -25,8 +26,10 @@ import { forgetMirrorLists } from "./mirrorLists";
 import { forgetPageCache } from "../console/files/folderPage/pageCache";
 import { forgetNoteLedes } from "../console/home/noteLedes";
 import { forgetOrgDrafts } from "../console/orgApp/draft";
-import { forgetReadings } from "../console/files/folderPage/areas/keptReadings";
+import { forgetAreaReadings } from "../console/files/folderPage/areasHere";
 import { forgetTexPages } from "../tex/page/texPageMemory";
+import { forgetPageReturn, forgetPageReturnExcept, forgetPageReturnOf } from "../console/pageReturnMemory";
+import { forgetPageScrolls } from "../console/panes/browsePane/pageScroll";
 import { forgetMirrorSearch } from "./mirrorSearch";
 import { accountLeaving, currentAccount } from "./account";
 import { clearSavedRecords, deviceOf, everyCopy, parseFiled } from "./filed";
@@ -257,6 +260,8 @@ export async function forgetSavedCopies(): Promise<ForgetResult> {
 }
 
 function forgetInMemory(): void {
+  // The copies of notes a browser tab holds (`tabCopies.ts`), even while its disk can't be written.
+  clearTabCopies?.();
   // The tokens this page reads with, in memory only.
   forgetConsoleGrants();
   // A browser tab's tree: names of notes, in memory and this tab's session.
@@ -265,6 +270,7 @@ function forgetInMemory(): void {
   forgetSavedMail();
   forgetMirrorStatus();
   forgetDownloadChoices();
+  forgetMeetingsOff();
   // The device search's in-memory copy of the same bodies (`mirrorSearch.ts`).
   forgetMirrorSearch();
   forgetMirrorLists();
@@ -273,7 +279,10 @@ function forgetInMemory(): void {
   forgetNoteLedes();
   forgetTexPages();
   forgetOrgDrafts();
-  forgetReadings();
+  forgetAreaReadings?.();
+  // What Notes and Mail remember of where somebody was: drafts, last Mail place, scroll offsets (SUPA-527).
+  forgetPageReturn();
+  forgetPageScrolls();
 }
 
 async function clearSavedCopies(): Promise<ForgetResult> {
@@ -440,9 +449,12 @@ async function clearContext(workspaceId: string): Promise<ForgetResult> {
     forgetNoteLedes();
     forgetTexPages();
     forgetOrgDrafts(workspaceId);
-    forgetReadings(workspaceId);
+    forgetAreaReadings?.(workspaceId);
     forgetServerTree(workspaceId);
     forgetSavedMailOf(workspaceId);
+    // And what Notes and Mail remembered of this workspace before it was left (SUPA-527).
+    forgetPageReturnOf(workspaceId);
+    forgetPageScrolls();
     const mirror = await openMirrorStore();
     const mirrorRoots =
       mirror === null
@@ -523,6 +535,9 @@ export async function forgetDepartedContexts(
 ): Promise<ForgetResult> {
   if (known.length === 0) return { verdict: "unmeasured" };
   forgetSavedMailExcept(known);
+  // A workspace this person is no longer in keeps no page memory either (SUPA-527).
+  forgetPageReturnExcept(known);
+  forgetPageScrolls();
   return withDeadline(clearDeparted(known), "departed contexts", () => ({
     verdict: "unmeasured",
   }));

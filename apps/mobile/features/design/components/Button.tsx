@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, type ReactNode } from "react";
+import { createContext, useContext, useState, type ReactNode, type Ref } from "react";
 import { Platform, Pressable, StyleSheet, View, type GestureResponderEvent, type ViewStyle } from "react-native";
 import { leading as lineHeightOf, pointerType as t, radii } from "../tokens";
 import { useThemedStyles, type Colors } from "../theme";
@@ -148,6 +148,8 @@ export interface ButtonProps {
   hasPopup?: "menu" | "dialog";
   /** Whether the menu or dialog this button opens is open right now. */
   expanded?: boolean;
+  /** The button itself, for a question that gives the keyboard back to it. */
+  buttonRef?: Ref<View>;
   testID?: string;
 }
 
@@ -177,6 +179,7 @@ function SizedButton({
   tip,
   hasPopup,
   expanded,
+  buttonRef,
   testID,
 }: ButtonProps & { shape: Shape }) {
   const styles = useThemedStyles(makeSizedStyles);
@@ -192,6 +195,7 @@ function SizedButton({
 
   return (
     <Pressable
+      ref={buttonRef}
       role="button"
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={{ disabled }}

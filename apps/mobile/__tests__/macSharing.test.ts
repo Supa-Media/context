@@ -85,7 +85,7 @@ test("a folder shared from the dialog opens for them with what is in it, and not
   expect(listOf(await sharing.read("plans/a.md"), directory)).toMatchObject({ from: "plans", grantees: [{ kind: "user", userId: "u2", label: "Ana", member: true }] });
 });
 
-test("what is kept away from the Mac is ids: no path and no name of a place", async () => {
+test("what is kept away from the computer is ids: no path and no name of a place", async () => {
   const { sharing } = await workspace();
   await sharing.setTier("plans", "team");
   await sharing.read("secret/pay.md");

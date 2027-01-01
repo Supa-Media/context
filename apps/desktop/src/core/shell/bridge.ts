@@ -34,8 +34,8 @@
  *
  * A promise rejected inside `ipcMain.handle` reaches the renderer as
  * `Error: Error invoking remote method 'context:console-capture-start': …`, and the
- * page renders `error.message` at a person — `capture/desktop.ts` says so:
- * *"The message is the shell's own sentence when it gave one"*. So the main
+ * page renders `error.message` at a person — the
+ * message is the shell's own sentence when it gave one. So the main
  * process answers `{ ok: false, message }` with a sentence `capture/plan.ts`
  * owns, and this file turns that into a thrown `Error` carrying only that
  * sentence. A channel that genuinely could not be reached — no handler, a

@@ -59,7 +59,7 @@ export function VoiceSheet({
   notePath: string | null;
   compact: boolean;
   onDictate: () => void;
-  onRecordMeeting: () => void;
+  onRecordMeeting: (() => void) | null;
   onCancel: () => void;
 }) {
   const styles = useThemedStyles(makeStyles);
@@ -133,7 +133,7 @@ export function VoiceSheet({
             </View>
           </PressRow>
 
-          <PressRow
+          {onRecordMeeting === null ? null : <PressRow
             onPress={onRecordMeeting}
             accessibilityLabel={MEETING_TITLE}
             testID="voice-sheet-meeting"
@@ -148,7 +148,7 @@ export function VoiceSheet({
               <Text variant="rowTitle">{MEETING_TITLE}</Text>
               <Text variant="rowSub">{MEETING_SUB}</Text>
             </View>
-          </PressRow>
+          </PressRow>}
 
           <Text variant="foot" style={styles.disclosure} testID="voice-sheet-disclosure">
             {DICTATION_SENTENCE}

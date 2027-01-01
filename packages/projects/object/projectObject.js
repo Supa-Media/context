@@ -40,6 +40,7 @@ function start(host) {
     rows,
     noteText,
     facts,
+    steps: () => app.lifecycleAsks,
     people,
     bots,
     inbox,
@@ -69,14 +70,18 @@ function start(host) {
     pinned: () => env?.CONTEXT_LIFECYCLE_PINNED === "on",
     waitingOn: () => env?.CONTEXT_LIFECYCLE_WAITING_ON === "on",
     holderOf: (about) => (app.projectHandoff === true ? app.projectStalls.heldBy(about) : null),
+    sheets: (noteIds) => host.sheetsWhole("lifecycle", noteIds, true),
+    fromRows: () => env?.CONTEXT_LIFECYCLE_ROWS === "steps",
     // The project's row reads its open steps (`projectIndex.js`).
     changed: (path) => facts.projectStepsNoted?.(path),
     // A step ask to a seat dark over 2 hours is relayed once to its manager; `LIFECYCLE_DARK_RELAY = "off"` is the rollback switch (SUPA-301).
     dark: { seats: () => db.seats(), lastCheck: (bot) => inbox()?.lastCheck?.(bot) ?? null, enabled: () => env?.LIFECYCLE_DARK_RELAY !== "off" },
   });
-  // `CONTEXT_LIFECYCLE_ROWS = "on"` reads each sheet's steps from its rows in the row index (off by default). Both are
+  // `CONTEXT_LIFECYCLE_ROWS = "on"` reads each sheet's steps from its rows in the row index (off by default), and
+  // `"steps"` also what waits, on whom and until when (`stepsAnswered.js`), and nothing from its own copy of a sheet. Both are
   // kept at every save, so turning it on or off changes only which is read (`projectSheets.js`).
-  facts.projectSheetRows?.(env?.CONTEXT_LIFECYCLE_ROWS === "on" ? (noteIds, withRows) => host.sheetsWhole("lifecycle", noteIds, withRows) : null);
+  facts.projectSheetRows?.(["on", "steps"].includes(env?.CONTEXT_LIFECYCLE_ROWS) ? (noteIds, withRows) => host.sheetsWhole("lifecycle", noteIds, withRows) : null, env?.CONTEXT_LIFECYCLE_ROWS === "steps");
+  facts.projectStepsFrom?.(app.lifecycleAsks.nextDue);
   app.projectHandoff = projectHandoffOn(env);
   app.projectHolders = projectHolders(db, {
     props,

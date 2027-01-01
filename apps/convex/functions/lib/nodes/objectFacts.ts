@@ -4,10 +4,9 @@
  * extras and the map's links. Where a workspace's notes live in its object, the object holds their text and reads
  * their facts from it the moment it is asked (`apps/mcp/src/workspaceStore/facts.js`), so these never lag a save.
  *
- * Every source here falls back to the control plane's own copy (`factSources.ts`, `linkTable.ts`) for whatever the
- * object does not answer: a workspace not on its object, an object that fails or has more changed notes than one ask
- * reads, or a path the object does not hold (a row whose push has not landed yet). The answers are unfiltered, as
- * the control plane's internal queries are: each caller judges every path with `canSee` itself.
+ * It is the only copy. Where the object does not answer (it fails, or has more changed notes than one ask reads) the
+ * caller says so, and never fills in for it. The answers are unfiltered: each caller judges every path with `canSee`
+ * itself.
  */
 
 import { internal } from "../../../_generated/api";
@@ -16,9 +15,9 @@ import type { ActionCtx } from "../../../_generated/server";
 import type { ChaosSource } from "../filesFns/chaosOps";
 import type { PropSource } from "../filesFns/folderNotes";
 import type { FileStore } from "../fileOps/store";
-import type { MoveLinks } from "../fileOps/treeChecks";
+import type { MoveLinks, TreeJobs } from "../fileOps/treeChecks";
 import { consoleWorkspaceClient } from "../workspaceObjects/door";
-import { isFactNote, PROPS_AT_PATHS } from "./facts";
+import { dayOf, isFactNote, PROPS_AT_PATHS } from "./facts";
 import type { LinkTable } from "./linkTable";
 import { servedKeys } from "./manifestStore";
 
@@ -61,43 +60,77 @@ export async function objectFileKeys(ctx: Ctx, workspaceId: Id<"workspaces">, ro
   return found;
 }
 
-/** Each note's props from the object; the paths it does not answer, from `fallback`. */
-export function objectPropSource(rows: FactRows | null, fallback: PropSource): PropSource {
-  if (rows === null) return fallback;
+/**
+ * Which of `paths` the object holds a file at, and which a folder, unfiltered, for a write that needs a free name.
+ * `writing`: the asker may have opened a mark there itself, and must not wait for its own. `null` without an answer.
+ */
+export async function objectNamesTaken(ctx: Ctx, workspaceId: Id<"workspaces">, paths: readonly string[]): Promise<{ files: string[]; folders: string[] } | null> {
+  if (paths.length === 0) return { files: [], folders: [] };
+  const client = consoleWorkspaceClient(ctx, workspaceId, { caller: "names" });
+  const answer = (await client?.rows.names({ paths: [...paths], canWrite: true, writing: true }).catch(() => null)) as { served?: boolean; files?: string[]; folders?: string[] } | null | undefined;
+  if (answer?.served !== true || !Array.isArray(answer.files) || !Array.isArray(answer.folders)) return null;
+  return { files: answer.files, folders: answer.folders };
+}
+
+export type NodeKind = "file" | "folder";
+
+/** The path of the one live row of this kind holding `noteId`, `null` when none or two do. Throws where the object does not answer. */
+export async function objectPathOf(ctx: Ctx, workspaceId: Id<"workspaces">, noteId: string, kind: NodeKind): Promise<string | null> {
+  const client = consoleWorkspaceClient(ctx, workspaceId, { caller: "share" });
+  const answer = (await client?.shares.entry({ noteId, kind })) as { served?: boolean; path?: string | null } | undefined;
+  if (answer?.served !== true) throw new Error("the workspace object did not answer where a note is");
+  return typeof answer.path === "string" ? answer.path : null;
+}
+
+/** The live row at `path`: its kind and note id, or `null` when nothing is there. Throws where the object does not answer. */
+export async function objectRowAt(ctx: Ctx, workspaceId: Id<"workspaces">, path: string): Promise<{ kind: NodeKind; noteId: string | null } | null> {
+  const client = consoleWorkspaceClient(ctx, workspaceId, { caller: "share" });
+  const answer = (await client?.shares.list({ path })) as { served?: boolean; row?: { kind: NodeKind; noteId?: string | null } | null } | undefined;
+  // A gateway from before the id was in the answer has not answered: its caller asks again later.
+  if (answer?.served !== true || (answer.row && answer.row.noteId === undefined)) throw new Error("the workspace object did not answer what is at a path");
+  return answer.row ? { kind: answer.row.kind, noteId: answer.row.noteId ?? null } : null;
+}
+
+/** Which folder does each built-in job, and the folders whose job is written on them, unfiltered. Throws where the object does not answer. */
+export async function objectJobs(rows: FactRows | null): Promise<TreeJobs> {
+  const answer = rows === null ? null : await rows({ ask: "jobs" });
+  if (answer?.served !== true || answer.jobs === null || typeof answer.jobs !== "object" || !Array.isArray(answer.roots)) throw new Error("the workspace object did not answer its folder jobs");
+  return { jobs: answer.jobs as TreeJobs["jobs"], roots: answer.roots as string[], claimed: Array.isArray(answer.claimed) ? (answer.claimed as TreeJobs["claimed"]) : [] };
+}
+
+/** Each note's props from the object. A path it does not answer is absent, and its List says it may have a gap. */
+export function objectPropSource(rows: FactRows | null): PropSource {
   return {
     rows: async (paths) => {
       const found = new Map<string, { noteId?: string; version: string | null; encrypted: boolean; props: string | null }>();
-      let missing = paths;
-      try {
-        for (let at = 0; at < paths.length; at += PROPS_AT_PATHS) {
-          const answer = await rows({ ask: "props", paths: paths.slice(at, at + PROPS_AT_PATHS) });
-          if (answer.served !== true || !Array.isArray(answer.props)) throw new Error("not served");
-          for (const row of answer.props as Array<{ path: string; noteId?: string; version: string | null; sealed: boolean; props: string | null }>) {
-            found.set(row.path, { ...(row.noteId ? { noteId: row.noteId } : {}), version: row.version, encrypted: row.sealed, props: row.props });
-          }
+      if (rows === null) return found;
+      for (let at = 0; at < paths.length; at += PROPS_AT_PATHS) {
+        const answer = await rows({ ask: "props", paths: paths.slice(at, at + PROPS_AT_PATHS) }).catch(() => null);
+        if (answer?.served !== true || !Array.isArray(answer.props)) continue;
+        for (const row of answer.props as Array<{ path: string; noteId?: string; version: string | null; sealed: boolean; props: string | null }>) {
+          found.set(row.path, { ...(row.noteId ? { noteId: row.noteId } : {}), version: row.version, encrypted: row.sealed, props: row.props });
         }
-        missing = paths.filter((path) => !found.has(path));
-      } catch {
-        found.clear();
-        missing = paths;
       }
-      if (missing.length === 0) return found;
-      for (const [path, row] of await fallback.rows(missing)) found.set(path, row);
       return found;
     },
   };
 }
 
 /** The chaos score's extras from the object; its history stays the control plane's (`nodeChaosDays`). */
-export function objectChaosSource(rows: FactRows | null, fallback: ChaosSource): ChaosSource {
-  if (rows === null) return fallback;
+export function objectChaosSource(ctx: Pick<ActionCtx, "runQuery" | "runMutation">, workspaceId: Id<"workspaces">, rows: FactRows | null): ChaosSource {
   return {
-    ...fallback,
     extras: async () => {
-      const answer = await rows({ ask: "chaos" }).catch(() => null);
-      if (answer?.served !== true || !Array.isArray(answer.extras)) return await fallback.extras();
+      const answer = rows === null ? null : await rows({ ask: "chaos" }).catch(() => null);
+      if (answer?.served !== true || !Array.isArray(answer.extras)) return null;
       const extras = answer.extras as Array<{ path: string; lines: number | null; exempt: boolean; review: boolean }>;
       return new Map(extras.map(({ path, ...extra }) => [path, extra]));
+    },
+    weekAgo: async (audience) => {
+      const history = await ctx.runQuery(internal.functions.nodeChaos.history, { workspaceId, daysAgo: 7, now: Date.now() });
+      return history.then === null ? null : history.then[audience];
+    },
+    record: async (totals) => {
+      await ctx.runMutation(internal.functions.nodeChaos.recordDay, { workspaceId, today: { day: dayOf(Date.now()), ...totals } });
     },
   };
 }
@@ -138,31 +171,29 @@ export async function objectPropsAt(rows: FactRows | null, paths: readonly strin
 }
 
 /**
- * A move's link candidates from the object (`nodeFacts.candidates`' shape, unfiltered): the notes pointing at what
- * moved, and those whose links cannot be trusted. `undefined` where the object is not asked or does not answer, and
- * the caller asks the control plane.
+ * A move's link candidates from the object, unfiltered: the notes pointing at what moved, and those whose links
+ * cannot be trusted. `null` where the object is not asked or does not answer, and the move reads every note.
  */
 export async function objectCandidates(
   rows: FactRows | null,
   sources: string[],
   names: string[],
-): Promise<{ pointing: string[]; unparsed: string[] } | null | undefined> {
-  if (rows === null) return undefined;
+): Promise<{ pointing: string[]; unparsed: string[] } | null> {
+  if (rows === null) return null;
   const answer = await rows({ ask: "candidates", sources, names }).catch(() => null);
-  if (answer?.served !== true) return undefined;
+  if (answer?.served !== true) return null;
   const candidates = answer.candidates as { pointing: string[]; unparsed: string[] } | null;
   return candidates === null ? null : { pointing: candidates.pointing, unparsed: candidates.unparsed };
 }
 
 /**
- * Which of `paths` hold links of their own, from the object (`nodeLinkSources.linking`'s answer, unfiltered), with
- * every note it cannot vouch for counted as linking. `undefined` where the object is not asked or does not answer,
- * and the caller asks the control plane.
+ * Which of `paths` hold links of their own, from the object, unfiltered, with every note it cannot vouch for counted
+ * as linking: all of them where the object is not asked or does not answer.
  */
-export async function objectLinking(rows: FactRows | null, paths: readonly string[]): Promise<string[] | undefined> {
-  if (rows === null) return undefined;
+export async function objectLinking(rows: FactRows | null, paths: readonly string[]): Promise<string[]> {
+  if (rows === null) return [...paths];
   const answer = await rows({ ask: "linking", paths: [...paths] }).catch(() => null);
-  if (answer?.served !== true || !Array.isArray(answer.linking)) return undefined;
+  if (answer?.served !== true || !Array.isArray(answer.linking)) return [...paths];
   return answer.linking.filter((path): path is string => typeof path === "string");
 }
 
@@ -183,7 +214,7 @@ export async function objectMoveLinks(
   return lists.every((list) => Array.isArray(list) && list.every((path) => typeof path === "string")) ? (links as MoveLinks) : null;
 }
 
-/** A note's link rows as the object holds them now, in `nodeFacts.neighbors`' shape (unfiltered). */
+/** A note's link rows as the object holds them now (unfiltered). */
 export interface NeighborRows {
   present: boolean;
   current: boolean;
@@ -194,11 +225,11 @@ export interface NeighborRows {
 
 /**
  * One note's neighbor rows from the object: its links, and the notes pointing at it by path and by bare name.
- * `undefined` where the object is not asked or does not answer, and the caller asks the control plane.
+ * `null` where the object is not asked or does not answer.
  */
-export async function objectNeighborRows(rows: FactRows | null, path: string): Promise<NeighborRows | undefined> {
-  if (rows === null) return undefined;
+export async function objectNeighborRows(rows: FactRows | null, path: string): Promise<NeighborRows | null> {
+  if (rows === null) return null;
   const answer = await rows({ ask: "neighborRows", path }).catch(() => null);
-  if (answer?.served !== true || answer.rows === null || typeof answer.rows !== "object") return undefined;
+  if (answer?.served !== true || answer.rows === null || typeof answer.rows !== "object") return null;
   return answer.rows as NeighborRows;
 }

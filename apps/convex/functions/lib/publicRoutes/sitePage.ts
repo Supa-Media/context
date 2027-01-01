@@ -16,17 +16,50 @@
  */
 
 import type { ResolvedWebsiteAddress, WebsiteNavigationItem } from "@context/shared";
-import { api } from "../../../_generated/api";
+import { api, internal } from "../../../_generated/api";
 import type { ActionCtx } from "../../../_generated/server";
 import { json, readJsonBody, stringField } from "../gatewayAuth";
 import { resolveWebsiteAddressAs } from "../websites/addresses";
+import { base64 } from "../websites/images";
+import { siteIconHandler } from "../websites/siteIcon";
+import { siteKey } from "../websites/siteVisits";
+import { noteStillPublishes } from "../websites/treeFacts";
 
+/** Under the router's limit for this ask (`SITE_NOTE_CHECK_TIMEOUT_MS`), so a slow note costs `stands` and never the rest of the answer. */
+const STANDS_LIMIT_MS = 2_000;
+
+/**
+ * With a `routePath`, also whether the site has that page for anyone to open
+ * (`page`), so the router can answer 404 before it sends the app. Rows only,
+ * and only the plan every page is resolved from: members-only, draft and
+ * absent are all "missing", so none is told from another. "Unknown" for every
+ * page of a site no scan has reached, or with a restriction pending: its rows
+ * still hold the page being restricted. It says nothing about the live note, which
+ * `/site/page` still checks before any word of it is served.
+ *
+ * With `check: true` as well, `stands: true` when the live note was asked too and still publishes the page. The router
+ * asks it for a page it holds and has not checked for a few minutes. Absent is no answer, never a no: the router then
+ * asks `/site/page` to check, the long way, which also notes a restriction nobody reported.
+ *
+ * `memberParts` as in `/site/page` below, said here too so such a page's visitor on context.lc gets the app at once.
+ */
 export async function siteRevisionRouteHandler(ctx: ActionCtx, request: Request): Promise<Response> {
   const body = await readJsonBody(request);
   const handle = body === null ? null : stringField(body, "handle");
   if (handle === null) return json({ revision: null });
-  const revision = await ctx.runQuery(api.functions.websites.siteRevision, { handle });
-  return json({ revision });
+  const routePath = body === null ? null : stringField(body, "routePath");
+  if (routePath === null) return json({ revision: await ctx.runQuery(api.functions.websites.siteRevision, { handle }) });
+  const [revision, plan] = await Promise.all([
+    ctx.runQuery(api.functions.websites.siteRevision, { handle }),
+    ctx.runQuery(internal.functions.websites.websiteResolutionPlan, { handle, routePath, actorUserId: null }),
+  ]);
+  const page = plan.kind === "probe" || revision?.endsWith(":pending") ? "unknown" : plan.kind === "read" && plan.audience === "public" ? "published" : "missing";
+  const stands =
+    body?.check === true && page === "published" && plan.kind === "read" && (await noteStillPublishes(ctx, plan.workspaceId, plan.objectKey, STANDS_LIMIT_MS));
+  // What the router counts a visit under (`infra/router/src/siteVisits.ts`): the page's one address, however it was typed.
+  const visit = page === "published" && plan.kind === "read" ? { site: await siteKey(plan.workspaceId), page: plan.routePath } : null;
+  const memberParts = page === "published" && plan.kind === "read" && plan.memberParts === true;
+  return json({ revision, page, ...(memberParts ? { memberParts } : {}), ...(stands ? { stands } : {}), ...(visit === null ? {} : { visit }) });
 }
 
 /**
@@ -37,6 +70,15 @@ export async function siteRevisionRouteHandler(ctx: ActionCtx, request: Request)
  * false too while a restriction is pending or before a site's first scan
  * (`siteRevisionHandler`'s last segment): then the page is judged from its
  * live bytes on every visit, as it has to be.
+ *
+ * With `check: true`, only `{ revision, kind }`: every decision above, the
+ * live note read again included, and none of what draws the page. The router
+ * asks it before serving a copy it has not checked for a few minutes, so a
+ * page taken back is refused as soon as it was when the copy itself expired.
+ * An answer that could not be read is "unknown", never the page's own kind.
+ *
+ * `memberParts` says a signed-in member may be shown more than this answer
+ * holds, so the router leaves such a page to the app where people are signed in.
  */
 export async function sitePageHandler(ctx: ActionCtx, request: Request): Promise<Response> {
   const body = await readJsonBody(request);
@@ -47,11 +89,16 @@ export async function sitePageHandler(ctx: ActionCtx, request: Request): Promise
   }
   const legacySlug = stringField(body, "legacySlug") ?? undefined;
   const revision = await ctx.runQuery(api.functions.websites.siteRevision, { handle });
-  const address = await resolveWebsiteAddressAs(
-    ctx,
-    { handle, routePath, ...(legacySlug === undefined ? {} : { legacySlug }) },
-    null,
-  );
+  const ask = { handle, routePath, ...(legacySlug === undefined ? {} : { legacySlug }) };
+  if (body.check === true) {
+    const judged = await resolveWebsiteAddressAs(ctx, ask, null, async (_ctx, { page }) => page);
+    return json({ revision, kind: "incomplete" in judged && judged.incomplete === true ? "unknown" : judged.kind });
+  }
+  const [address, plan, icon] = await Promise.all([
+    resolveWebsiteAddressAs(ctx, ask, null),
+    ctx.runQuery(internal.functions.websites.websiteResolutionPlan, { handle, routePath, actorUserId: null }),
+    siteIcon(ctx, handle),
+  ]);
   // Part of the page could not be read (its design, or the note itself): never
   // kept, and, on a settled revision, the router may serve the copy it kept
   // for this same revision instead (`stale`), since nothing a visitor may see
@@ -61,8 +108,16 @@ export async function sitePageHandler(ctx: ActionCtx, request: Request): Promise
     revision,
     cacheable: settled(revision) && address.kind !== "unavailable" && !incomplete,
     ...(incomplete && settled(revision) ? { stale: true } : {}),
-    address: named(address),
+    ...(plan.kind === "read" && plan.memberParts === true ? { memberParts: true } : {}),
+    address: named(address, icon),
   });
+}
+
+/** The workspace's icon as the page carries it: its emoji, or its picture inline. Absent when it could not be read. */
+async function siteIcon(ctx: ActionCtx, handle: string): Promise<string | undefined> {
+  const icon = await siteIconHandler(ctx, { handle }).catch(() => null);
+  if (icon === null) return undefined;
+  return icon.kind === "emoji" ? icon.emoji : `data:${icon.contentType};base64,${base64(new Uint8Array(icon.bytes))}`;
 }
 
 function settled(revision: string | null): revision is string {
@@ -81,7 +136,7 @@ function menu(items: WebsiteNavigationItem[]): WebsiteNavigationItem[] {
  * Named rather than spread, for the reason `http.ts` states over every
  * unauthenticated route: a spread is a shape nobody reviewed.
  */
-function named(address: ResolvedWebsiteAddress): ResolvedWebsiteAddress {
+function named(address: ResolvedWebsiteAddress, icon?: string): ResolvedWebsiteAddress {
   switch (address.kind) {
     case "page":
       return {
@@ -102,6 +157,7 @@ function named(address: ResolvedWebsiteAddress): ResolvedWebsiteAddress {
         // And its design, already sanitized; see `lib/websites/design.ts`.
         // Without it every signed-out visitor got the default look.
         design: address.design,
+        siteIcon: icon,
       };
     case "authentication_required":
       return {

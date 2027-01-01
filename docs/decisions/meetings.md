@@ -129,6 +129,10 @@ Moved to [The Mac app is signed by a workflow nobody's branch can start, and bui
 
 Moved to [What is deliberately not built](./meetings/namespacing-and-signing.md#what-is-deliberately-not-built).
 
+### Meetings is an app with a switch, and it is on until an owner turns it off
+
+Moved to [Meetings turned off](./meetings/turned-off.md).
+
 ### Consent is the customer's, and the product may never make recording invisible
 
 Moved to [Consent is the customer's, and the product may never make recording invisible](./meetings/namespacing-and-signing.md#consent-is-the-customers-and-the-product-may-never-make-recording-invisible).
@@ -276,6 +280,12 @@ Moved to [Cloud transcription consent](./meetings/transcription-consent.md): no 
 A 39-minute meeting recorded in a browser was filed as its first two minutes. Every tab of context.lc shares one `localStorage`, and `recoverInterruptedRecordings` ended any meeting it read back as `recording`, on the phone's argument that no other process can be holding its microphone. A second tab is that other process. It filed the meeting early; when the recording tab ended it, its create-only write met that note at its own path, read the `CONFLICT` as "already written", and the rest was written nowhere but the device.
 
 Two rules close it. The tab that records holds a Web Lock named for the meeting until End (`features/recordings/recordingLease.ts`); recovery leaves a leased meeting alone, and the browser drops the lock when that tab closes or crashes, so a dead tab's meeting is still recovered as before. And a finalize that meets its own note no longer trusts it to be complete: `missingMeetingPart` (`@context/meetings/missingPart`) reads what the note lacks by its last clock and its words, and the writer splices that tail in after a seam over the version it read, keeping the note's own text byte for byte. Removing the lease brings back the early filing (`__tests__/meetingsController/twoTabs.test.ts`); removing the completion brings back the silent drop (`__tests__/meetingsNoteCompletion.test.ts`, `packages/meetings/test/missingPart.test.mjs`).
+
+## A meeting's project is one line of its note (2026-12-31)
+
+A meeting can belong to a project. Its note says so in one front matter line, `project: SUPA-12`: the project's own ID and nothing else, so a renamed or moved project keeps its meetings, and with no Projects app here it is a property like any other. The line is written only when there is one, so notes without a project read as they always did. Until the meeting ends its page sets it (`setProject`); from then on it is a property of the note, edited there. A project set or changed after the note's first save is written as the note is finished, unless somebody gave the note itself another one meanwhile: theirs stays. The gateway writes the whole note again when a finish is retried, and a finished note keeps the project it has, in whatever form it was written. What is not an ID is passed over, and never refuses a meeting.
+
+Turned back by: `packages/meetings/test/project.test.mjs`, `meetingsController/meetingProject.test.ts`, `apps/mcp/test/meetings/project.test.mjs`.
 
 ## A meeting is saved as it records, healed on opening, and keeps its workspace (2026-12-01)
 

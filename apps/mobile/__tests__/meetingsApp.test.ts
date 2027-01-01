@@ -270,6 +270,7 @@ describe("what a press answers", () => {
     if (!part.ok) throw Error(part.why);
     expect(app.state.meeting(part.id)).toMatchObject({ continuing: notePath, notePath: null, meetingId: first, offsetMs: 60_000, title: "Interview" });
     expect(app.actions.setTitle(part.id, "Renamed")).toBe(false);
+    expect(app.actions.setProject(part.id, "SUPA-12")).toBe(false);
     expect(app.state.canResume({ id: first })).toBe(false);
     expect(await app.actions.resumeMeeting({ id: first })).toEqual({ ok: false, why: "already-recording", id: part.id });
     app.recorder.emit(fakeSegment("s2", 0, "closing"));

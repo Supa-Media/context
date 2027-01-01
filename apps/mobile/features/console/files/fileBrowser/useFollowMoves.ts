@@ -22,6 +22,7 @@
  * already holds as trashed is its own delete, and is left alone.
  */
 import { useEffect } from "react";
+import type { FileBrowserOptions } from "./types";
 import type { BrowserStateValues } from "./useBrowserState";
 import type { FileActionsValues } from "./useFileActions";
 import type { ListingsValues } from "./useListings";
@@ -36,6 +37,7 @@ export const MOVED_ELSEWHERE =
   "This note was moved or deleted somewhere else";
 
 type FollowDeps =
+  & { options: Pick<FileBrowserOptions, "device"> }
   & Pick<FileActionsValues, "readNote" | "workspaceId" | "workspaceGenerationRef">
   & Pick<BrowserStateValues, "editorRef" | "openRun" | "renamingRef" | "setNotice">
   & Pick<ListingsValues, "subscribeVanished">
@@ -45,8 +47,9 @@ type FollowDeps =
 export function useFollowMoves(deps: FollowDeps): void {
   const {
     readNote, workspaceId, workspaceGenerationRef, editorRef, openRun, renamingRef, setNotice, subscribeVanished, followRename,
-    holdOpen, lookUpTrashed, markTrashed, trashedRef,
+    holdOpen, lookUpTrashed, markTrashed, trashedRef, options,
   } = deps;
+  const onMac = options.device !== undefined;
   useEffect(() => {
     if (workspaceId === null) return;
     let live = true;
@@ -68,9 +71,11 @@ export function useFollowMoves(deps: FollowDeps): void {
         if (!still()) return;
         void (async () => {
           let moved: string | null = null;
+          let text = "";
           try {
             const note = await readNote({ workspaceId, path });
             moved = note.path;
+            text = note.text;
           } catch {
             if (!still()) return;
             const trashed = await lookUpTrashed(path);
@@ -81,6 +86,11 @@ export function useFollowMoves(deps: FollowDeps): void {
           }
           // Still at the same name: it came back, or the listing was briefly behind.
           if (!still() || moved === path) return;
+          // Words not saved yet, over a note on a Mac that was changed as well as moved: carried on, they would go over
+          // the change with nothing asked. They stay here, and their save says so.
+          const { draft, baseline, collaborationEtag } = editorRef.current;
+          // Typed in together they go into the note wherever it is.
+          if (onMac && collaborationEtag === undefined && draft !== baseline && text !== baseline) return setNotice(MOVED_ELSEWHERE);
           movePage(path, moved, workspaceId);
           followRename(path, moved);
         })();
@@ -90,5 +100,5 @@ export function useFollowMoves(deps: FollowDeps): void {
       live = false;
       unsubscribe();
     };
-  }, [workspaceId, subscribeVanished, readNote, followRename, holdOpen, lookUpTrashed, markTrashed]);
+  }, [workspaceId, subscribeVanished, readNote, followRename, holdOpen, lookUpTrashed, markTrashed, onMac]);
 }

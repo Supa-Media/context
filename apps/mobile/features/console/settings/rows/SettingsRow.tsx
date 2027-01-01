@@ -7,6 +7,7 @@ import { Icon } from "../../../design/components/Icon";
 import { PageTitle } from "../../../design/components/PageTitle";
 import { SketchBox } from "../../../design/components/sketch/SketchBox";
 import { StatusWords, type StatusTone } from "../../../design/components/StatusWords";
+import { TapeTag } from "../../../design/components/TapeTag";
 import { Text } from "../../../design/components/Text";
 import { fonts, leading, pointerType, settingsRowType, space } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
@@ -109,6 +110,8 @@ export function SettingsGroup({ title, aside, children, testID }: { title?: stri
 
 export interface SettingsRowProps {
   title: string;
+  /** One word taped beside the title ("Experimental"). */
+  tag?: string;
   /** The setting's value, one line: "3 people", never a sentence about the setting. */
   value?: string | null;
   /** When the value is a state ("Connected"), the state it is: its drawn icon goes before the words. */
@@ -144,6 +147,7 @@ export interface SettingsRowProps {
 
 export function SettingsRow({
   title,
+  tag,
   value,
   tone,
   icon,
@@ -180,6 +184,11 @@ export function SettingsRow({
         <SketchBox look="pick" color={colors.pickWash} seed={`row:${title}`} arrives={justPicked} style={styles.pick}>
           {name}
         </SketchBox>
+      ) : tag !== undefined ? (
+        <View style={styles.named}>
+          {name}
+          <TapeTag word={tag} seed={title} />
+        </View>
       ) : (
         name
       )}
@@ -378,6 +387,8 @@ const makeStyles = (colors: Colors) =>
     titleTouch: { fontSize: pointerType.title, lineHeight: leading(pointerType.title, 1.15) },
     groupHead: { flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", gap: space.x3, marginBottom: space.x1 },
     groupName: { fontFamily: fonts.body, fontSize: pointerType.lede, lineHeight: 20, fontWeight: "600", color: colors.text, flexShrink: 1 },
+    /* The name, and what is taped beside it: under it where both do not fit. */
+    named: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: space.x3, rowGap: 2 },
     groupNameTouch: { fontSize: pointerType.body, lineHeight: 22 },
     aside: { fontFamily: fonts.body, fontSize: pointerType.ui, lineHeight: 18, fontWeight: "500", color: colors.muted },
     firstLine: { position: "absolute", top: 0, left: 0, right: 0, height: 1 },

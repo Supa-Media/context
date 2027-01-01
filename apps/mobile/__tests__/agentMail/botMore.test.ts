@@ -17,13 +17,13 @@ import { afterEach, describe, expect, jest, test } from "@jest/globals";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { LiveBotMore } from "../../features/console/agentMail/live/LiveBotMore";
-import { botsOf } from "../../features/console/files/folderPage/areas/bots";
+import { botsOf } from "../../features/console/files/folderPage/bots/bots";
 import type { FolderListSource, ListNote, ListSource } from "../../features/console/files/listBlock/model";
 import { one, strip } from "../projectPage/fixtures";
 
 jest.mock("../../features/console/mailPage/useMailIO", () => ({ useMailIO: () => ({}) }));
 jest.mock("../../features/console/files/useWriteNote", () => ({ useWriteNote: () => async () => undefined }));
-jest.mock("../../features/console/files/folderPage/areas/useAreaRoutineState", () => ({ useAreaRoutineState: () => ({ state: null }) }));
+jest.mock("../../features/console/files/folderPage/useAreaRoutineState", () => ({ useAreaRoutineState: () => ({ state: null }) }));
 
 const CARD: ListNote = { path: "bots/nora/wren/about.md", properties: { kind: "agent", holder: "Wren", bot: "claude", belongs_to: "@nora", reach: "mail" } };
 const AREA: ListNote = { path: "areas/garden/about.md", properties: { owner: "Wren" } };

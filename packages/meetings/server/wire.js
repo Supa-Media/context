@@ -1,5 +1,6 @@
 /** What every meeting route answers with and reads: the refusals, the ack, the JSON body, and the metadata a body may change. */
 
+import { normalizeProject } from "../src/project.js";
 import { ERRORS } from "../src/protocol.js";
 import { normalizeFlag, normalizeTranscription } from "../src/session.js";
 import { LIMITS, MeetingRefusal, assertEventWithinLimits, fold, invalid, sessionNotFound, sessionSummary } from "./sessions.js";
@@ -109,7 +110,7 @@ export async function readJsonBody(request) {
 /**
  * Fold the metadata a body carries into a session, as contract events.
  *
- * Convenience fields, not a second shape: `title`, `source`, `attendees` and
+ * Convenience fields, not a second shape: `title`, `project`, `source`, `attendees` and
  * `notes` each become the event `applyEvent` already knows, so there is exactly
  * one implementation of what each of them means. A field the body does not
  * carry leaves the stored value alone — a phone re-sending what it knows after
@@ -123,6 +124,8 @@ export async function readJsonBody(request) {
 export function foldMetadata(session, body) {
   let next = session;
   if (typeof body.title === "string") next = fold(next, { type: "title", title: body.title });
+  // `null` takes it off again. What is not an ID is passed over: a meeting is never refused over its project.
+  if (body.project === null || normalizeProject(body.project) !== null) next = fold(next, { type: "project", project: body.project });
   if (body.source !== undefined && body.source !== null) {
     next = fold(next, { type: "source", source: body.source });
   }

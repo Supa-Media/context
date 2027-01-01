@@ -6,8 +6,9 @@ test policy._
 ## One check before a merge
 
 _Asked for by Dev2, 2026-12-24: "why can't we just have 1 workflow that is the
-same as pnpm check"._ A pull request waits for one job, `Merge check`
-(`merge-check.yml`), which runs `pnpm check` on one machine (`pnpm precheck`
+same as pnpm check"._ A pull request waits for one check, `Merge check`
+(`merge-check.yml`), which runs `pnpm check`, [in parts](#the-merge-check-runs-in-parts)
+since 2026-12-31 (`pnpm precheck`
 stays as an alias for the same script, `scripts/precheck.mjs`, and Tex's
 repository uses the same `pnpm check` name): every fast
 guard (leaked secrets, public values, keys near branch code), the app
@@ -25,9 +26,10 @@ three before any guard reads them and compares them in its last step
 (`scripts/check-pr-unchanged.mjs`, 2026-12-25). Dropping either step, or putting
 anything slow after the last one, opens that gap again; its self-test fails.
 
-Everything else runs on main, in `full-checks.yml`. One run goes at a time, and
-merges that land meanwhile wait as one group and are tested once, on the
-newest. Production deploys only a commit that run passed on.
+Everything else runs on main, in `full-checks.yml`. Two runs go at a time at most
+([two lanes](./main-two-lanes.md)), and merges that land
+meanwhile wait as a group and are tested once, on the newest. Production deploys
+only a commit that run passed on.
 
 **Why.** Before this a pull request ran 45 to 62 jobs, 23 to 53 minutes of
 machine time, and took about 50 minutes from push to merge, most of it waiting
@@ -60,10 +62,11 @@ So main is sometimes red, and the answer is to undo the merge. The red run lists
 the merges since the last green one. Nothing deploys until main is green again.
 
 **Undoing it is one press** (Seyi, 2026-12-24). `revert-red-main.yml` runs after
-every failed full run on main (`scripts/revert-red-main.mjs`). The suspects are
+every full run on main that passed or failed, and acts on a red one
+(`scripts/revert-red-main.mjs`). The suspects are
 the merges from the last green run up to the first red one; merges that landed on
 an already red main are not what turned it red. When there is exactly one and no
-newer full run is still going, it opens that merge's revert as a draft pull
+full run is still going, it opens that merge's revert as a draft pull
 request from `revert-main-<sha>`, with "Reverts #N" on a line of its own. Marking
 it ready undoes the merge, through the same Merge check and auto-merge as any
 other change. With several suspects it opens nothing, and its run summary lists
@@ -140,6 +143,42 @@ unchecked.
 
 Sections below that say what runs "on a pull request" describe the jobs as they
 were before this; the jobs are the same and run in the full set.
+
+## The merge check runs in parts
+
+_Dev2, 2026-12-31: "please optimize the dev experience for other threads to ship
+fast"._ `pnpm check` is still one command on a builder's machine. On GitHub each
+part has a machine of its own (`scripts/precheck-parts.mjs`): `guards`, the guards
+that read only the code; `types`, both typechecks, lint, the SDK checks and the
+architecture check; and the `gateway`, `mobile` and `convex` tests the change
+reaches. The job named `Merge check` starts beside them. It runs `words`, every guard
+that reads the title, description, labels or branch, then asks GitHub how the parts
+ended, and fails unless each succeeded.
+
+**Why.** On one machine the parts fought for four cores: guards that take about a
+minute alone took three to four, and the check 6.3 minutes at the median and 8.4 at
+the slow end (47 passing runs, Dec 31). 12 of 19 failed checks were about the
+description, said after two to three minutes, and each edit to fix the words ran
+every test again on the same code.
+
+**An edit to the words reuses the code's pass.** When a code part passes, it keeps
+a note of the commit, the base branch and the time in the Actions cache. A later run
+for the same commit and base, within three hours, reads it and stops (`scripts/merge-check-parts.mjs`).
+GitHub already lets a commit's green check stand while main moves, so this allows
+nothing new, and three hours keeps an old draft from landing on a main it never
+met. A push is another commit, so every part runs. `words` never reuses anything.
+
+What would break if "simplified":
+
+- **A code part told about the pull request.** Its pass would be reused after the
+  words it judged had changed. A step that sets one of those names in `env:` runs in
+  `words`, and the code parts are given none of them.
+- **`needs:` on the required job** instead of asking. A job that needs others has no
+  check until they end, so after a `hold` label or an edit the older green one would
+  still let a merge through for those minutes (found in review). Skipped, it would
+  count as a pass.
+- **A part missing from the matrix** runs nowhere before a merge.
+  `precheck.mjs --self-test` compares the two lists.
 
 ## The machine runner's tests run when the runner changed
 

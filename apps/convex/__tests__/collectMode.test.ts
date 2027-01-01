@@ -40,6 +40,7 @@ import { FAKE_STORAGE, asUser, captureError, copyTree, createUser, createWorkspa
 import { errorCode, setupTest, type TestConvex } from "./fixtures.helpers";
 import { renderPrivacyManifest } from "./seededRules.helpers";
 import { readNoteAs } from "./readNoteAs.helpers";
+import { setTier } from "./rowAccess.helpers";
 
 /** What a public link's reader is told of a path: the file name, no folder (Dev, 2026-12-26). */
 const fileName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
@@ -208,11 +209,7 @@ async function fixture(options: { managed?: boolean } = {}): Promise<Fixture> {
   process.env[TURNSTILE_SECRET_ENV_VAR] = "test-secret-not-a-real-key";
   // Key the seeded notes first: every write below then goes through the keyed app, as in production.
   await copyTree(t, workspaceId);
-  await asUser(t, owner).action(api.functions.files.setDirectoryVisibility, {
-    workspaceId,
-    path: "1-projects",
-    visibility: "team",
-  });
+  await setTier(t, { workspaceId, path: "1-projects", visibility: "team" });
   // The author's own save is what creates the empty answers file.
   await asUser(t, owner).action(api.functions.files.writeNote, {
     workspaceId,

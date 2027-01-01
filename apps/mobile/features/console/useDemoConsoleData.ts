@@ -92,19 +92,6 @@ export const DEMO_CONTEXT_PLUGINS = [
       "read_image disappears from connected clients, so an AI client can no longer open a picture from this context. Every image stays exactly where it is, still shows in your notes, and still renders in Obsidian.",
   },
   {
-    id: "context-meetings",
-    name: "Meetings",
-    description: "Recorded meetings, their transcripts and their summaries, read as notes.",
-    version: "1.0.0",
-    author: "Context",
-    enabled: true,
-    defaultEnabled: true,
-    tools: ["list_meetings", "read_meeting"],
-    surfaces: ["Console"],
-    offMeans:
-      "The two meeting tools disappear from connected clients, so an AI client can no longer list or read them. Nothing stops being recorded, no transcript is deleted, and the console still shows them.",
-  },
-  {
     id: "context-chats",
     name: "Chat history",
     description: "A day of a connected chat channel, read as a note.",

@@ -102,12 +102,10 @@ export type FileOperation =
   | { kind: "projectIndex"; passes?: number }
   /** Remove a `ready` database's rows for notes that are gone. See `prunePass.ts`. */
   | { kind: "pruneIndex"; passes?: number }
-  /** The Convex tree's facts fill (`lib/nodes/run.ts`): scheduled only, never sent by a client. */
-  | { kind: "nodesFactFill"; passes?: number }
   /** Write `privacy.md` from the rules held as the authority (`nodesPrivacy.ts`). */
   /** Import the icons, emoji and forwarding files once, then write them from Convex (`lib/smallData/sync.ts`). */
   | { kind: "nodesSmallData" }
-  /** A folder List's notes from the Convex tree's facts. See `folderNotes.ts`. */
+  /** A folder List's notes from the object's facts. See `folderNotes.ts`. */
   | { kind: "folderNotes"; folder: string; subfolders: boolean; cursor?: string }
   /** The chaos score for this reader, and one folder's own. See `chaosOps.ts`. */
   | { kind: "chaosScore"; folder?: string }
@@ -131,8 +129,8 @@ export type FileOperation =
   | { kind: "contextMoveImport"; objects: ContextMoveObject[]; root?: string }
   | { kind: "contextMoveDelete"; sources: Array<{ path: string; etag: string }> }
   | { kind: "contextMoveFinish"; from: string; survivors: string[] }
-  /** A trashed note's text, read-only, at the key its trail names (`fileOps/trashedReading.ts`); run by the barrier. */
-  | { kind: "readTrashed"; path: string; trash: string; key?: string }
+  /** A trashed note's text, read-only, at the key the workspace object names (`fileOps/trashedReading.ts`); run by the barrier. */
+  | { kind: "readTrashed"; path: string; trash: string; key: string }
   /** Hidden old copies' text for the owner's Download as folders (`lib/oldCopies/hiding.ts`); run by the barrier. */
   | { kind: "readOldCopies"; paths: string[] }
   /** A page of the Messages backup's log for the owner's Download as folders (`lib/messagesBackup/exportLog.ts`); run by the barrier. */

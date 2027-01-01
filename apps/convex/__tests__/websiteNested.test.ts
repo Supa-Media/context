@@ -15,7 +15,7 @@
  * SABOTAGE (each a temporary local edit, reverted):
  *  - drop the `siteLens` call at the top of `runFileOperationHandler`
  *    (`fileOperationBarrier.ts`): nothing publishes from the nested folder;
- *  - drop `sitePaths` in `nodeFacts.ts`: the tree's answer case fails (the
+ *  - drop `sitePaths` in `siteNotes.ts`: the tree's answer case fails (the
  *    design notes, lists, probes and history read the tree by the site's name);
  *  - judge at the asked name in `siteLens.ts` (`realSitePath` returning its
  *    path): the nested site is empty;
@@ -24,6 +24,8 @@
 
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "../_generated/api";
+import type { ActionCtx } from "../_generated/server";
+import { publishedNotes, visibleSiteNotes } from "../functions/lib/websites/siteNotes";
 import { markNestedSiteWrite } from "../functions/lib/websites/routeChangeAt";
 import { realSitePath, siteNameOf } from "../functions/lib/websites/siteRoot";
 import { asUser, copyTree } from "./fixtures.helpers";
@@ -31,6 +33,7 @@ import { fixture, type Fixture } from "./website.helpers";
 import { nodeAt as treeNodeAt } from "../functions/lib/nodes/paths";
 import { parentRows } from "./nodes/treeRows.helpers";
 import { listFolderAs } from "./listing.helpers";
+import { setTier } from "./rowAccess.helpers";
 
 // Each test keys a workspace and runs its tree to the end, which takes longer than the default five seconds.
 vi.setConfig({ testTimeout: 30_000 });
@@ -55,10 +58,9 @@ async function nested(earlier = 0): Promise<Fixture> {
   f.backend.seed(`${ROOT}/held.md`, HELD);
   f.backend.seed("Work/plans.md", "# Plans\n");
   await copyTree(f.t, f.workspaceId);
-  const owner = asUser(f.t, f.owner);
   await copyTree(f.t, f.workspaceId);
-  await owner.action(api.functions.files.setDirectoryVisibility, { workspaceId: f.workspaceId, path: ROOT, visibility: "team" });
-  await owner.action(api.functions.files.setNoteVisibility, { workspaceId: f.workspaceId, path: `${ROOT}/held.md`, visibility: "private" });
+  await setTier(f.t, { workspaceId: f.workspaceId, path: ROOT, visibility: "team" });
+  await setTier(f.t, { workspaceId: f.workspaceId, path: `${ROOT}/held.md`, visibility: "private" });
   await f.t.run(async (ctx) => {
     const row = await treeNodeAt(ctx.db, f.workspaceId, ROOT);
     await ctx.db.patch(row!._id, { role: "website" });
@@ -77,7 +79,7 @@ async function nested(earlier = 0): Promise<Fixture> {
       updatedAt: Date.now(),
     });
   });
-  await owner.action(api.functions.websites.refreshRouteStatuses, { workspaceId: f.workspaceId });
+  await asUser(f.t, f.owner).action(api.functions.websites.refreshRouteStatuses, { workspaceId: f.workspaceId });
   return f;
 }
 
@@ -149,7 +151,7 @@ describe("a website nested in another folder", () => {
   test("the real folder made private takes every page off the site", async () => {
     const f = await nested();
     await copyTree(f.t, f.workspaceId);
-    await asUser(f.t, f.owner).action(api.functions.files.setDirectoryVisibility, {
+    await setTier(f.t, {
       workspaceId: f.workspaceId,
       path: ROOT,
       visibility: "private",
@@ -200,17 +202,10 @@ describe("a website nested in another folder", () => {
 
   test("the tree answers for a page by the site's name where the folder is", async () => {
     const f = await nested();
-    const published = await f.t.query(internal.functions.nodeFacts.publishedRows, {
-      workspaceId: f.workspaceId,
-      paths: ["website/about.md", "website/held.md"],
-    });
+    const ctx = { runQuery: f.t.query } as unknown as ActionCtx;
+    const published = await publishedNotes(ctx, f.workspaceId, ["website/about.md", "website/held.md"]);
     expect(published?.map((row) => row.path)).toEqual(["website/about.md"]);
-    const visible = await f.t.query(internal.functions.nodeFacts.visibleNotes, {
-      workspaceId: f.workspaceId,
-      paths: ["website/about.md", "website/held.md"],
-      scope: "private",
-      names: [],
-    });
+    const visible = await visibleSiteNotes(ctx, f.workspaceId, ["website/about.md", "website/held.md"], { scope: "private", names: new Set() });
     expect(visible).toEqual(["website/about.md", "website/held.md"]);
   }, 30_000);
 

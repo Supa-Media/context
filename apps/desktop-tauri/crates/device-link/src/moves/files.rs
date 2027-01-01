@@ -30,7 +30,7 @@ impl<D: Door> Run<'_, D> {
         let free = self.device(|d| Ok(d.free()))?;
         Ok(free.filter(|free| *free < needed).map(|free| {
             format!(
-                "This workspace needs {} free on this Mac, which has {}. Make some room, then try again.",
+                "This workspace needs {} free on this computer, which has {}. Make some room, then try again.",
                 size(needed),
                 size(free)
             )

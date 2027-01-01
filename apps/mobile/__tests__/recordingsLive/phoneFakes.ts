@@ -24,6 +24,12 @@ export const mockPhone = {
   onScreen: true,
   /** This build is refused background audio, so a meeting records only while on the screen. */
   foregroundOnly: false,
+  /** The phone refuses every audio session, so nothing may be opened. */
+  noSession: false,
+  /** A recorder told to stop answers with an error instead. */
+  wontClose: false,
+  /** Every audio session asked for, in order. */
+  sessions: [] as Record<string, unknown>[],
   /** `null` is a phone with no speech recognition of its own; a function answers for one clip. */
   speech: null as (() => Promise<string>) | null,
   devices: [] as MockMicrophone[],
@@ -36,6 +42,11 @@ const HEADER = 44;
 function join(parts: unknown[]): string {
   return parts.map((part) => (typeof part === "string" ? part : (part as { uri: string }).uri)).join("/");
 }
+
+/** iOS answers a listing of the cache with the folder's other address, `/private/…`. Both open the same file. */
+const PRIVATE = "file:///private/cache/";
+const onDisk = (uri: string) => uri.replace(PRIVATE, "file:///cache/");
+const asListed = (uri: string) => (mockPhone.os === "ios" ? uri.replace("file:///cache/", PRIVATE) : uri);
 
 function header(): Uint8Array {
   const bytes = new Uint8Array(HEADER);
@@ -63,7 +74,7 @@ export class MockMicrophone {
   private believes: "prepared" | "recording" | "paused" = "prepared";
   private readonly listeners = new Set<(status: { hasError: boolean }) => void>();
 
-  constructor() {
+  constructor(readonly options: Record<string, unknown> = {}) {
     const id = String(++MockMicrophone.made).padStart(36, "0");
     this.uri = mockPhone.os === "android"
       ? `file:///cache/Audio/recording-${id}.m4a` : `file:///cache/ExpoAudio/recording-${id}.wav`;
@@ -110,7 +121,11 @@ export class MockMicrophone {
     // A hard link is another name for the same file, so it grows too.
     for (const [name, body] of [...mockDisk]) if (body === before) mockDisk.set(name, grown);
   }
-  async stop() { this.flush(); this.open = false; }
+  async stop() {
+    this.flush();
+    this.open = false;
+    if (mockPhone.wontClose) throw Error("The recorder would not stop.");
+  }
   release() { this.released = true; }
   /**
    * The recorder fails while it is running, which is the only loss `expo-audio` reports.
@@ -128,8 +143,8 @@ export const mockFile = class MockFile {
   uri: string;
   constructor(...parts: unknown[]) { this.uri = join(parts); }
   private seen() {
-    mockPhone.devices.find((device) => device.uri === this.uri)?.flush();
-    return mockDisk.get(this.uri);
+    mockPhone.devices.find((device) => device.uri === onDisk(this.uri))?.flush();
+    return mockDisk.get(onDisk(this.uri));
   }
   private must() {
     const body = this.seen();
@@ -137,7 +152,7 @@ export const mockFile = class MockFile {
     return body;
   }
   get name() { return this.uri.slice(this.uri.lastIndexOf("/") + 1); }
-  get exists() { return mockDisk.has(this.uri); }
+  get exists() { return mockDisk.has(onDisk(this.uri)); }
   get size() { return this.seen()?.length ?? 0; }
   create() { mockDisk.set(this.uri, new Uint8Array()); }
   textSync() { return Buffer.from(this.must()).toString(); }
@@ -148,7 +163,7 @@ export const mockFile = class MockFile {
     mockDisk.set(to.uri, body);
     this.uri = to.uri;
   }
-  delete() { if (!mockDisk.delete(this.uri)) throw Error("No such file."); }
+  delete() { if (!mockDisk.delete(onDisk(this.uri))) throw Error("No such file."); }
   async base64() { return Buffer.from(this.must()).toString("base64"); }
   open() {
     const body = this.must();
@@ -171,7 +186,7 @@ export const mockDirectory = class MockDirectory {
   list() {
     const inside = (uri: string) => uri.startsWith(`${this.uri}/`) && !uri.slice(this.uri.length + 1).includes("/");
     return [...[...mockFolders].filter(inside).map((uri) => new mockDirectory(uri)),
-      ...[...mockDisk.keys()].filter(inside).map((uri) => new mockFile(uri))];
+      ...[...mockDisk.keys()].filter(inside).map((uri) => new mockFile(asListed(uri)))];
   }
   delete() {
     for (const folder of [...mockFolders]) if (`${folder}/`.startsWith(`${this.uri}/`)) mockFolders.delete(folder);
@@ -182,7 +197,9 @@ export const mockDirectory = class MockDirectory {
 export const mockAudioModule = {
   RecordingPresets: { HIGH_QUALITY: {} },
   AudioModule: { AudioRecorder: MockMicrophone },
-  setAudioModeAsync: async (mode: { allowsBackgroundRecording?: boolean }) => {
+  setAudioModeAsync: async (mode: Record<string, unknown>) => {
+    mockPhone.sessions.push(mode);
+    if (mockPhone.noSession) throw Error("No audio session");
     if (mockPhone.foregroundOnly && mode.allowsBackgroundRecording) throw Error("No background audio");
   },
   getRecordingPermissionsAsync: async () => {
@@ -212,7 +229,7 @@ export const mockLinkWav = (source: string, destination: string) => {
 export function resetPhone(os: "android" | "ios") {
   mockDisk.clear();
   mockFolders.clear();
-  Object.assign(mockPhone, { os, granted: true, asked: [], busy: false, inCall: false, meter: null, deaf: false, onScreen: true, foregroundOnly: false, speech: null, devices: [] });
+  Object.assign(mockPhone, { os, granted: true, asked: [], busy: false, inCall: false, meter: null, deaf: false, onScreen: true, foregroundOnly: false, noSession: false, wontClose: false, sessions: [], speech: null, devices: [] });
 }
 
 /** `AudioModule.swift`, `handleInterruptionBegan`. */

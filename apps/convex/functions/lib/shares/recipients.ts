@@ -18,9 +18,6 @@ import { getMembership, roleAtLeast } from "../workspaceAuth";
 import { grantedItemValidator, grantedItemsFor, itemKey } from "./grantedInbox";
 import { shareableRules, sharedNoteTitle, sharerName, type TitleAsk } from "./inboxTitle";
 import { MAX_SHARES_RETURNED, isLive, shareStillStands } from "./standing";
-import { liveEntryOf } from "./entryNote";
-import { SHARE_CARDS_IN_OBJECTS_FLAG } from "./shareCardsFlag";
-import { flagOnFor } from "../featureFlags";
 
 export const resolveShareArgs = { token: v.string() };
 
@@ -217,7 +214,7 @@ export async function sharedWithUser(ctx: QueryCtx, userId: Id<"users">, now: nu
       createdAt: row.createdAt,
     };
     summaries.push(summary);
-    locators?.entries.set(summary, { entryPath: row.entryPath, workspaceId: row.workspaceId, entryNoteId: row.entryNoteId, entryKind: row.entryKind });
+    locators?.entries.set(summary, { entryPath: row.entryPath, workspaceId: row.workspaceId, entryNoteId: row.entryNoteId, entryKind: row.entryKind, createdAt: row.createdAt });
   }
 
   // The grants I hold in other people's workspaces, minus any note a share already lists. Then one list, newest first.
@@ -227,7 +224,7 @@ export async function sharedWithUser(ctx: QueryCtx, userId: Id<"users">, now: nu
 
 /** One share item as the handler builds it, before the list is joined with grants. */
 // Internal locators stay separate from the public inbox response.
-export type ShareEntry = Pick<Doc<"noteShares">, "entryPath" | "workspaceId" | "entryNoteId" | "entryKind">;
+export type ShareEntry = Pick<Doc<"noteShares">, "entryPath" | "workspaceId" | "entryNoteId" | "entryKind" | "createdAt">;
 type SharedSummary = Infer<typeof sharedItemValidator>;
 
 export const authorizeShareReadArgs = {
@@ -251,10 +248,10 @@ export const authorizeShareReadReturns = v.union(
   v.object({
     shareId: v.id("noteShares"),
     workspaceId: v.id("workspaces"),
-    /** Where the share's note is now when `byId`; otherwise the path it was minted on, for the ledger to forward. */
+    /** The path it was minted on. The read action finds where its note is now. */
     entryPath: v.string(),
-    /** `entryPath` was resolved from the note's id (`entryNote.ts`), so it is live and must not be forwarded again. */
-    byId: v.boolean(),
+    /** When it was minted: a move before that was another note's. */
+    mintedAt: v.number(),
     /**
      * Whether `entryPath` is one note or a folder whose subtree this reaches.
      *
@@ -309,12 +306,7 @@ export const authorizeShareReadReturns = v.union(
      * that leads to a refusal.
      */
     editableInContext: v.union(v.string(), v.null()),
-    /**
-     * Where the share's note is, asked of the workspace object instead (`objectEntry.ts`). Present only with the
-     * `files.share-cards-in-objects` flag on for the share's creator and the note has an id: then `entryPath` and
-     * `byId` are the minted path, not yet resolved, and the read action resolves them. Absent otherwise, so a
-     * flag-off answer is exactly what it was.
-     */
+    /** The note's id, for the read action to ask the workspace object where it is (`objectEntry.ts`). Absent until stamped. */
     objectEntry: v.optional(v.object({ noteId: v.string(), kind: v.union(v.literal("file"), v.literal("folder")) })),
   }),
 );
@@ -351,11 +343,6 @@ export async function authorizeShareReadHandler(
   // share whose workspace document is gone, and one whose sharer is no longer
   // the owner, both returned the note's text.
   if ((await shareStillStands(ctx, share, args.actorUserId, now)) === null) return null;
-  // The note it follows, by id where one live row holds it (`entryNote.ts`). With the flag on the read action asks
-  // the workspace object for it instead (`objectEntry.ts`), so this query reads no `nodes` row for the share.
-  const objectEntryOn = share.entryNoteId !== undefined && (await flagOnFor(ctx, share.createdBy, SHARE_CARDS_IN_OBJECTS_FLAG));
-  const entry = objectEntryOn ? { path: share.entryPath, byId: false } : await liveEntryOf(ctx.db, share);
-
   // Their own membership, and only ever their own. `member` is deliberately
   // not enough: the console is read-only for that role too, so a route
   // offered to them would lead to the same page they are already on.
@@ -371,8 +358,8 @@ export async function authorizeShareReadHandler(
   return {
     shareId: share._id,
     workspaceId: share.workspaceId,
-    entryPath: entry.path,
-    byId: entry.byId,
+    entryPath: share.entryPath,
+    mintedAt: share.createdAt,
     // Absent means a note. Defaulted here, at the one place every reader
     // goes through, rather than at each call site — a call site that forgot
     // would widen an old row from one note to a subtree.
@@ -383,7 +370,7 @@ export async function authorizeShareReadHandler(
     addressedToPerson:
       share.recipientKind === "name" || share.recipientKind === "email",
     editableInContext,
-    ...(objectEntryOn && share.entryNoteId !== undefined
+    ...(share.entryNoteId !== undefined
       ? { objectEntry: { noteId: share.entryNoteId, kind: share.entryKind === "folder" ? ("folder" as const) : ("file" as const) } }
       : {}),
   };

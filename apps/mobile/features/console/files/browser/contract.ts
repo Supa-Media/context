@@ -49,6 +49,7 @@ import type { TitleEdit } from "../fileBrowser/useLinkedTitle";
 import type { OpeningNotice } from "../fileBrowser/openingNotice";
 import type { MacAsleep } from "../device/macAsleep";
 import type { MacReach } from "../device/relayedNotes";
+import type { NotesDoor } from "../device/notesDoor";
 import type { MacSharingDoor } from "../fileBrowser/useMacSharing";
 import type { ArchiveHow, OpeningNoticeValues } from "../fileBrowser/useOpeningNotice";
 
@@ -67,6 +68,8 @@ export interface FileBrowser extends BesideEditing, TrashedEditing, Downloads {
   readOnlyReason?: string;
   /** The notes are on their owner's Mac, and this browser reads them there: at that Mac, or from another device. */
   onAMac?: boolean;
+  /** The way to them, for whoever types in the open one (`useNoteRoom`). */
+  notesDoor?: NotesDoor;
   /** This window is on that Mac. */
   onThisMac?: boolean;
   /** Set while the notes are read from another device and their Mac is asleep or offline. A fresh listing asks it again. */
@@ -597,22 +600,6 @@ export interface FileBrowser extends BesideEditing, TrashedEditing, Downloads {
   /** `destroy` for several paths: one trip to the trash, one Undo. */
   destroyMany: (paths: readonly string[]) => void;
   setVisibility: (path: string, kind: "file" | "folder", visibility: SettableVisibility) => void;
-  /**
-   * Point one note **or folder** at a group or a person, by name.
-   *
-   * Beside `setVisibility` rather than a third value on it: that setter takes
-   * the two tiers and stays that way, because widening it would make every
-   * caller of it a way to mint a rule.
-   *
-   * **`kind` is not optional, and that is the whole repair.** This took a path
-   * and a name, and sent both to the note action — so sharing a FOLDER with a
-   * group answered "Only markdown notes can have their own visibility", from
-   * the bottom of the stack, with advice naming a control that cannot express
-   * a group. The dialog knew the kind the whole time and the callback threw it
-   * away. Required rather than defaulted, so a new call site has to say which
-   * it means instead of quietly getting the note path again.
-   */
-  shareWithGroup: (path: string, kind: "file" | "folder", group: string) => void;
   /**
    * Move an entry between the three positions of the visibility control —
    * private, team, and a link anybody who has it can open.

@@ -28,6 +28,7 @@ import { askedWords, pageName } from "./data/words";
 import { useDoublePress } from "./data/useDoublePress";
 import { useDoneFind } from "./data/useDoneFind";
 import { useDrafts } from "./data/useDrafts";
+import { useMailScrolls } from "./data/useMailScrolls";
 import { useEscape } from "./data/useEscape";
 import { useMailAddress } from "./data/useMailAddress";
 import { useMailStore } from "./data/useMailStore";
@@ -115,7 +116,7 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
   const closePrompt = prompts.close;
   const [info, setInfo] = useState(false);
   const [file, setFile] = useState<OpenFile | null>(null);
-  const { draftOf, setDraft } = useDrafts();
+  const { draftOf, setDraft } = useDrafts(ports.pageReturn ?? null);
   const [open, setOpen] = useState<OpenThread | null>(null);
   const { state, start, reply, going, readdress, onUnsent } = useOutgoing(ports, store, held, open?.thread ?? null, (landed) => {
     follow.quietly();
@@ -347,6 +348,9 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
   const listed = { pins: state.pins, people, onPin: store.pin.bind(store), quiet: quietActs(ports.api, store, { thread: open?.thread ?? null, leave: hide }) };
   const openKey = inShell ? (chat ?? open?.chat ?? null) : null;
   const chatMore = usePhoneChat(openKey === null ? null : rowFor(openKey, parties, [...state.pins, ...rows]), listed);
+  const { listScroll, topicScroll, topicRef, topicStartAt } = useMailScrolls({
+    keep: ports.pageReturn ?? null, view, list: state.chats[view], place, threads, doneOn, asks: state.asks, closed,
+  });
   const listColumn =
     mode === "group" ? (
       <NewGroup api={ports.api} me={ports.me} yours={yours} group={making} onGroup={setMaking} onBack={() => setMode("new")} onStart={(picked) => {
@@ -373,6 +377,7 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
         tex={ports.Tex === null ? null : ports.tex}
         status={status}
         ways={first?.screen ?? null}
+        scroll={listScroll}
         {...listed}
         onAsk={(ask) => {
           // Back returns to this list, wherever the thread is kept; one asked on a page returns to the asks.
@@ -413,6 +418,7 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
         onExpect={(row) => store.expect({ chat: row.chat })}
         {...listed}
         ways={first === null || stacked ? first : { ...first, screen: null }}
+        scroll={listScroll}
         onMore={() => void store.moreChats(view)}
         onRetry={() => void store.readChats(view)}
         onHold={(held) => store.hold(held)}
@@ -478,7 +484,9 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
   const topicColumn = (
     <View {...DROP_AREA} style={split ? [styles.topics, { width: fit.topics }] : styles.middle} testID="agent-mail-topics">
       {middleBar}
-      <ScrollView style={styles.grow} contentContainerStyle={[split ? styles.topicsNarrow : [styles.column, compact && styles.columnTouch], place?.kind === "asks" && state.asks.sections === null && styles.waitFill]} keyboardShouldPersistTaps="handled" scrollEventThrottle={64} onScroll={(event) => {
+      <ScrollView testID="agent-mail-topics-scroll" ref={topicRef} contentOffset={topicStartAt} style={styles.grow} contentContainerStyle={[split ? styles.topicsNarrow : [styles.column, compact && styles.columnTouch], place?.kind === "asks" && state.asks.sections === null && styles.waitFill]} keyboardShouldPersistTaps="handled" scrollEventThrottle={64} onScroll={(event) => {
+        if (topicRef.current === null) return;
+        topicScroll?.keep(Math.max(0, event.nativeEvent.contentOffset.y));
         if (!nearEnd(event.nativeEvent)) return;
         if (place?.kind === "asks") void store.readAsks(true);
         else if (place?.kind === "closed") void readClosed(true);

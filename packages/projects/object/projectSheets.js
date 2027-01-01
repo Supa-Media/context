@@ -26,6 +26,7 @@
  * row index (`drawnRows`): what `drawnSheet` keeps, and also of a sheet whose first line is blank or whose header has a
  * column's width or a space in it, which `drawnSheet` misses. A sheet with a row left out there, a blank or sealed one, or
  * one of over `KEPT_CHARS` bytes is still answered from here, which is kept as before, so the switch can go either way.
+ * With `"steps"` those are not told at all, as one too large to keep never was: whoever draws or checks one reads the file.
  *
  * **Which sheet governs.** As the app finds it (`apps/mobile/.../projects/lifecycle.ts` `lifecycleCandidates`,
  * `useNearestLifecycle.ts`): the project's own copy, then the `lifecycle.csv` of each folder above it, the first that
@@ -117,6 +118,8 @@ export function projectSheets({ db, isSealed, now = Date.now }) {
   let made = false;
   /** `(noteIds, withRows) => Map`: the sheets the row index keeps whole (`sheetIndex.js` `whole`), or null while it is off. */
   let rowIndex = null;
+  /** Whether it alone answers, and nothing kept here does. */
+  let rowsAlone = false;
   /** Where the next sweep's look starts (`stale`): in memory, so a restart only starts it over. */
   let sweptTo = "";
   /**
@@ -135,13 +138,22 @@ export function projectSheets({ db, isSealed, now = Date.now }) {
     made = true;
   }
 
+  /** What is kept here of the sheets at `paths`, `steps` its first `chars`. */
+  const keptOf = (paths, chars = -1) => (rowsAlone || paths.length === 0 ? [] : all(db.exec(
+    `SELECT path, etag, blank, sealed, ${chars < 0 ? "steps" : `substr(steps, 1, ${chars}) AS steps`} FROM ws_project_sheets WHERE path IN (SELECT value FROM json_each(?))`,
+    JSON.stringify(paths),
+  )));
+
   /** The live row at `path` that wins it: `{etag}`, or null. */
   const rowAt = (path) => all(db.exec("SELECT etag, note_id, size FROM ws_rows WHERE path = ? AND gone = 0 AND kind = 'file' ORDER BY at DESC LIMIT 1", path))[0] ?? null;
 
   /** Of live rows of sheets, by path, the ones the row index answers for: `{etag, text?}`, the text with `withText`. */
   function indexed(rows, withText = false) {
     const out = new Map();
-    const small = rowIndex === null ? [] : rows.filter((row) => typeof row.note_id === "string" && typeof row.etag === "string" && typeof row.size === "number" && row.size <= KEPT_CHARS);
+    // A file whose row doesn't say how long it is, as an older import's may not, is left to the copy here; with none to
+    // leave it to, its rows answer, however long.
+    const fits = ({ size }) => (typeof size === "number" ? size <= KEPT_CHARS : rowsAlone);
+    const small = rowIndex === null ? [] : rows.filter((row) => typeof row.note_id === "string" && typeof row.etag === "string" && fits(row));
     if (small.length === 0) return out;
     const whole = rowIndex(small.map((row) => row.note_id), withText);
     for (const { path, note_id: noteId, etag } of small) {
@@ -205,7 +217,7 @@ export function projectSheets({ db, isSealed, now = Date.now }) {
       if (!read.has(path)) read.set(path, indexed([{ ...row, path }], true).get(path));
       const answered = read.get(path);
       if (answered !== undefined) return { path, own: at === 0, ...answered };
-      const kept = all(db.exec("SELECT etag, blank, sealed, steps FROM ws_project_sheets WHERE path = ?", path))[0];
+      const [kept] = keptOf([path]);
       if (kept === undefined || kept.etag !== row.etag) return null;
       // A blank sheet still governs, as it does where the app reads it.
       if (Number(kept.blank) === 1) return { path, own: at === 0, etag: kept.etag, text: "" };
@@ -231,7 +243,7 @@ export function projectSheets({ db, isSealed, now = Date.now }) {
     if (row === null) return { etag: "", text: null };
     const answered = indexed([{ ...row, path }], true).get(path);
     if (answered !== undefined) return answered;
-    const kept = all(db.exec("SELECT etag, blank, sealed, steps FROM ws_project_sheets WHERE path = ?", path))[0];
+    const [kept] = keptOf([path]);
     if (kept === undefined || kept.etag !== row.etag) return { etag: null, text: null };
     return readOwn(kept);
   }
@@ -243,12 +255,7 @@ export function projectSheets({ db, isSealed, now = Date.now }) {
     schema();
     const answered = rowIndex === null ? new Map() : indexed(liveRows(paths), true);
     const rest = paths.filter((path) => !answered.has(path));
-    if (!rest.length) return answered;
-    const found = all(db.exec(
-      "SELECT path, etag, blank, sealed, steps FROM ws_project_sheets WHERE path IN (SELECT value FROM json_each(?))",
-      JSON.stringify(rest),
-    ));
-    for (const row of found) answered.set(row.path, readOwn(row));
+    for (const row of keptOf(rest)) answered.set(row.path, readOwn(row));
     return answered;
   }
 
@@ -271,7 +278,7 @@ export function projectSheets({ db, isSealed, now = Date.now }) {
     const rows = liveRows(paths);
     const answered = indexed(rows);
     const rest = rows.filter((row) => !answered.has(row.path)).map((row) => row.path);
-    const kept = new Map(rest.length === 0 ? [] : all(db.exec("SELECT path, etag, blank, sealed, substr(steps, 1, 32) AS steps FROM ws_project_sheets WHERE path IN (SELECT value FROM json_each(?))", JSON.stringify(rest))).map((row) => [row.path, row]));
+    const kept = new Map(keptOf(rest, 32).map((row) => [row.path, row]));
     return new Map(rows.map(({ path, etag, size }) => {
       const held = kept.get(path);
       const told = answered.has(path) || (held !== undefined && held.etag === etag && (Number(held.blank) === 1 || Number(held.sealed) === 1 || String(held.steps ?? "").startsWith(`{"version":${KEPT_VERSION},`)));
@@ -341,5 +348,10 @@ export function projectSheets({ db, isSealed, now = Date.now }) {
     treeChanged({ paths: null });
   }
 
-  return { saved, readRows: (from) => void (rowIndex = from), lifecycleOf, own, ownPage, versions, stale, treeChanged, forget };
+  function readRows(from, alone = false) {
+    rowIndex = from;
+    rowsAlone = from !== null && alone;
+  }
+
+  return { saved, readRows, lifecycleOf, own, ownPage, versions, stale, treeChanged, forget };
 }

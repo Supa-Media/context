@@ -51,6 +51,14 @@ export async function announceCommittedToPresence(store, path, result, actor = n
   await run();
 }
 
+/**
+ * The same for a note kept on somebody's own computer, whose room knows it by its id (`localTyping.js`). Without
+ * `committed`, something that types in no room saved it: everybody there reads it again.
+ */
+export async function announceLocalNote(env, workspaceId, noteId, committed = null, ctx = null) {
+  const defer = typeof ctx?.waitUntil === "function" ? (work) => ctx.waitUntil(work) : undefined;
+  await announceCommittedToPresence({ presenceRooms: env.PRESENCE_ROOM, actor: { workspaceId }, defer }, noteId, committed ?? { documentId: "changed", etag: "changed" });
+}
 
 /**
  * The name a caret is labelled with.

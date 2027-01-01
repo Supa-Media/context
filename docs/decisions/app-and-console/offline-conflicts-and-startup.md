@@ -614,3 +614,46 @@ holds one note: typing in another writes the waiting one at once.
 Only untitled Markdown notes are covered: a note is not renamed before its
 first save. `apps/mobile/__tests__/newNoteKeptOnDevice.test.ts` fails without
 this.
+
+## A full browser drops saved copies, never unsent words (2026-12-31)
+
+Every note opened on the web leaves its live-sync record in `localStorage`, and
+nothing bounded them. Once the browser's five megabytes were full, a store
+opened as one that can't be written, so Record took typed notes only and a
+reload lost the meeting: its page said "That meeting is not on this device." A
+write that doesn't fit now drops copies the server can give again (cached notes
+and listings, and live-sync records with nothing pending and no recovery), the
+largest first, until it fits with a megabyte to spare, and is tried once more.
+Queued edits, drafts, meetings, the live-sync record of a note with either, and
+any record that can't be read are never dropped, whoever's they are. Where the
+write still doesn't fit, the copies are put back, and it fails and says so as
+before. In the desktop app nothing goes that its second copy also holds until
+the two have been compared. What it costs is a note read again from the server.
+`apps/mobile/__tests__/offlineMakeRoom.test.ts` fails without this.
+
+## A browser writes down words that wait, not copies of notes (2026-12-31)
+
+Offline reading belongs to the desktop and phone apps (decided by the owner,
+2026-10-08), yet a browser tab kept the live-sync record of every note opened,
+for good: 61% of a full browser when it was measured. In a browser,
+`features/offline/tabCopies.ts` now holds what is only a copy in the tab's
+memory, where every reader of the store still finds it, so opening a note again
+in the same tab costs what it did. On disk:
+
+- a live-sync record while it has words the server hasn't confirmed, or while a
+  draft or queued edit of its note waits, since what is sent of those is decided
+  by comparing them with the record. One that a draft or queued edit comes to
+  need is written down before it;
+- the text of opened notes only with `app.browser-copy` on
+  ([the read-only copy](./offline-mirror-and-tree.md), 2026-12-22), at most
+  `MAX_ENTRIES` of them, or beside a draft or queued edit that a merge would
+  need it for. Text that earlier versions left there ages out (`sweep`).
+
+A tab never removes a record holding words it hasn't seen: they are another
+tab's to send. Records that earlier versions left are taken off the disk when
+the console opens. A sign-out, or another account, in another tab clears this
+one's memory too, and a note's copy removed in one tab goes from every tab.
+What it costs: after a page reload, typing starts when the server has answered,
+as on any first open; the text shows as soon as before. The desktop and phone
+apps are unchanged.
+`apps/mobile/__tests__/offlineTabCopies.test.ts` fails without this.

@@ -87,14 +87,18 @@ date the gateway, the console and the SDK itself all failed to build without
   takes minutes, so a pull request gets the quick half: the import list in
   `sdkAppRemoval.test.mjs`, and `withoutApps.test.ts`, which draws both folders
   on the plain files.
+- **Areas is taken out the same way** (2026-12-31, `without-app.mjs areas`),
+  and its registration in the console goes as any app's does. Its screens are not all in
+  its package yet, so its folders in the console go too, and the files that hand
+  them over become plain ones (`handedOver`).
 - **The gateway is built with it really gone too** (2026-12-31). The app's folder
   there, `apps/mcp/src/projects/`, is its adapter: it wires the package to the
   gateway and goes with it. So its files left the shrinking list, and what the
   folder takes from the gateway is a list of its own in `appFolders.test.mjs`,
   which only shrinks (51 files on this date). The adapter is not a second home:
   a rule Projects decides belongs in the package, and the ones still in the
-  folder move there. The script leaves each file in `apps/bindings/` as
-  `export * from "../noApps.js"`, and the same workflow bundles that gateway and
+  folder move there. The script leaves each file in `apps/bindings/` that registers the app as
+  `export * from "../noApps.js"` and the rest as they are, and the same workflow bundles that gateway and
   runs ordinary tests on it.
 - **One workspace's data goes through removal and back.**
   `apps/mcp/test/withoutProjects.test.mjs` uses Projects, puts a gateway without
@@ -123,7 +127,9 @@ date the gateway, the console and the SDK itself all failed to build without
   would load every app's screens then. What an app draws over every page is in
   `bundledEverywhere.ts` (plain version: `noEverywhere.ts`). Those files are not on the shrinking
   list, because registering an app is their job. They hold wiring and no rules
-  of any app.
+  of any app. The script takes one app's lines out of both sides' files. In the
+  gateway's an entry is found by its line, so a file that registers two apps
+  gives each a line of its own (2026-12-31).
 - **The console needs Projects nowhere else** (2026-12-30). Its screens moved
   whole into `packages/projects/screens`, so no console file is on the shrinking
   list. That says where the code is, and not that the old pages are gone: they
@@ -133,9 +139,9 @@ date the gateway, the console and the SDK itself all failed to build without
   the phone and web app's jest, which has the renderer. Tests that open Projects
   inside the console's real pages are in `apps/mobile/__tests__/apps/projects/`
   and go when the app goes, so that folder may name it.
-- **Every app is on the list from the start, before it moves.** Meetings is
-  listed although it has no manifest yet, so nothing new ties itself to it while
-  Projects goes first. Its list shows that the SDK still needs it by one
+- **Every app is on the list from the start, before it moves.** Meetings was
+  listed before it had a manifest, so nothing new tied itself to it while
+  Projects went first. Its list shows that the SDK still needs it by one
   remove: `packages/desktop-bridge` imports it, and the SDK's recording code
   imports the bridge.
 
@@ -188,8 +194,9 @@ most workspaces never show, so nobody could find the one for Projects.
   Off.
 - **Two groups, because they do different things.** An app's switch takes away
   its screens and automatic work for everyone. "What assistants can use" only
-  decides what connected assistants can read or do. Meetings is in the second
-  group until it is an app that can be turned off whole.
+  decides what connected assistants can read or do. Meetings was in the second
+  group until it became an app that can be turned off whole (2026-12-31;
+  [what its switch does](../meetings/turned-off.md)).
 - **Turning an app off asks first**, with the app's own `offMeans`: what stops
   and what stays. Turning one on, and every assistants switch, acts at once.
 - **The page names no app.** Rows come from each app's presentation, so a new

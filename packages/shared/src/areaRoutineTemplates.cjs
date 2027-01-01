@@ -11,7 +11,7 @@
  *
  * The body is the job, in general words. What a run needs to know (the area, its seat, the metric's value now, the
  * budget, who does heavy lifting) is not written here: it changes, so Context adds it below the note every time the
- * bot fetches it (`apps/mcp/src/orient/routineBrief.js`). Pure and dependency-free, so the gateway and the app read
+ * bot fetches it (`apps/mcp/src/areas/routineBrief.js`). Pure and dependency-free, so the gateway and the app read
  * one list.
  */
 

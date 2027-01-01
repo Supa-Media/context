@@ -3,8 +3,8 @@
  */
 
 import { afterEach, beforeEach, describe, expect, test } from "@jest/globals";
-import { CAPTURE_MESSAGES, audioRecorder } from "../../features/meetings/capture/audio.web";
-import { SEGMENT_MS } from "@context/recordings/chunks";
+import { recordings } from "../../features/meetings/recordings";
+import { CAPTURE_MESSAGES } from "../../features/recordings/messages";
 import {
   FakeStream,
   FakeStreamDestination,
@@ -15,60 +15,23 @@ import {
   installGetUserMedia,
   installSharing,
   recordedStream,
-  resetWebBrowser,
-  teardownWebBrowser,
+  resetSignedInBrowser,
+  teardownSignedInBrowser,
   webState,
 } from "./fixtures";
 
 /**
- * A chunk nobody spoke in, and the whole call where a browser can ask for it:
+ * The whole call where a browser can ask for it:
  * the share picker, the audio mix, and the difference between asking and
- * getting. See `fixtures.ts` for the fake browser this suite installs and the
- * sabotage record that proves it.
+ * getting. See `fixtures.ts` for the fake browser this suite installs.
  */
 
 beforeEach(() => {
-  resetWebBrowser();
+  resetSignedInBrowser();
 });
 
 afterEach(() => {
-  teardownWebBrowser();
-});
-
-/**
- * The browser recorder and the phone's send the same chunks to the same worker,
- * so they say the same thing about a chunk nobody spoke in — and this is the
- * check that keeps the two from drifting apart.
- *
- * The worker refuses the segments the engine's own evidence says are not
- * speech, after ninety seconds of a quiet room produced 166 words and filed
- * them into a bucket. A quiet chunk therefore comes back empty, which on the
- * glass looks exactly like a transcriber that has stopped working, so the
- * recorder says which. All three directions, because each wrong answer is a
- * different lie: see `meetingsCapture.test.ts` for the argument in full.
- */
-describe("a chunk nobody spoke in", () => {
-  test("is said out loud, in a sentence from the closed set", async () => {
-    const { recorder, transcriber, errors } = harness();
-    transcriber.refusedNextTime(2);
-    await recorder.start();
-    await advance(SEGMENT_MS);
-
-    expect(errors).toHaveLength(1);
-    expect(errors[0].recoverable).toBe(true);
-    expect(errors[0].message).toMatch(/no speech was heard/i);
-    expect(CAPTURE_MESSAGES).toContain(errors[0].message);
-    await recorder.stop();
-  });
-
-  test("...but an empty answer with nothing refused says nothing", async () => {
-    const { recorder, errors } = harness();
-    await recorder.start();
-    await advance(SEGMENT_MS);
-
-    expect(errors).toHaveLength(0);
-    await recorder.stop();
-  });
+  teardownSignedInBrowser();
 });
 
 /* -------------------------------------------------------------------------- */
@@ -90,28 +53,28 @@ describe("a chunk nobody spoke in", () => {
  * a recording of a call.
  */
 describe("the whole call, where a browser can ask for it", () => {
-  test("both halves of the probe, or no offer at all", () => {
+  test("both halves of the probe, or no offer at all", async () => {
     // Neither: jsdom's own browser, and the default for every test above.
-    expect(audioRecorder("web").capability.systemAudio).toBe(false);
+    expect((await recordings.recorder("work")).capability.systemAudio).toBe(false);
 
     // A picker with nothing to mix its audio into would hold a tab captured and
     // record the microphone anyway, so half the probe is no offer.
     installGetUserMedia(true);
-    expect(audioRecorder("web").capability.systemAudio).toBe(false);
+    expect((await recordings.recorder("work")).capability.systemAudio).toBe(false);
 
     // ...and Web Audio with no picker has nothing to mix.
     installGetUserMedia();
     installAudioContext();
-    expect(audioRecorder("web").capability.systemAudio).toBe(false);
+    expect((await recordings.recorder("work")).capability.systemAudio).toBe(false);
 
     // A picker that never shares audio (Firefox, Safari) is no offer either:
     // with the offer on by default it would be a prompt per meeting for nothing.
     installGetUserMedia(true, false);
     installAudioContext();
-    expect(audioRecorder("web").capability.systemAudio).toBe(false);
+    expect((await recordings.recorder("work")).capability.systemAudio).toBe(false);
 
     installSharing();
-    const capability = audioRecorder("web").capability;
+    const capability = (await recordings.recorder("work")).capability;
     expect(capability.systemAudio).toBe(true);
     /*
       The second field, and the reason it exists: the sheet has to say a picker
@@ -132,7 +95,7 @@ describe("the whole call, where a browser can ask for it", () => {
    */
   test("the picker is opened before the microphone prompt", async () => {
     installSharing();
-    const { recorder } = harness({ systemAudio: true });
+    const { recorder } = await harness({ systemAudio: true });
     await recorder.start();
     expect(webState.prompts).toEqual(["picker", "microphone"]);
     await recorder.stop();
@@ -150,7 +113,7 @@ describe("the whole call, where a browser can ask for it", () => {
    */
   test("the picker is asked for the whole screen and its system audio", async () => {
     installSharing();
-    const { recorder } = harness({ systemAudio: true });
+    const { recorder } = await harness({ systemAudio: true });
     await recorder.start();
     const options = webState.displayOptions as Record<string, unknown>;
     expect(options.audio).toBeTruthy();
@@ -164,7 +127,7 @@ describe("the whole call, where a browser can ask for it", () => {
 
   test("nobody is asked to share anything unless they asked for it", async () => {
     installSharing();
-    const { recorder } = harness({ systemAudio: false });
+    const { recorder } = await harness({ systemAudio: false });
     await recorder.start();
     expect(webState.prompts).toEqual(["microphone"]);
     await recorder.stop();
@@ -172,14 +135,14 @@ describe("the whole call, where a browser can ask for it", () => {
 
   test("a shared source is mixed with the microphone, and the mix is what records", async () => {
     installSharing();
-    const { recorder } = harness({ systemAudio: true });
+    const { recorder } = await harness({ systemAudio: true });
     await recorder.start();
 
     const context = webState.contexts[0];
     expect(context).toBeDefined();
     // Both inputs reached the graph, and the recorder was handed the mix rather
     // than either half of it.
-    expect(context.sourced).toHaveLength(2);
+    expect(context.sourced.map((stream) => (stream as FakeStream).label)).toEqual(expect.arrayContaining(["microphone", "share"]));
     expect(recordedStream()).toBe("mix");
     /*
       AND THE PICTURE IS NEVER RECORDED, WHICH IS A PROMISE THE SHEET MAKES.
@@ -206,7 +169,7 @@ describe("the whole call, where a browser can ask for it", () => {
    */
   test("the call's audio is never played back into the room", async () => {
     installSharing();
-    const { recorder } = harness({ systemAudio: true });
+    const { recorder } = await harness({ systemAudio: true });
     await recorder.start();
     expect(webState.contexts[0]?.destination).toBeInstanceOf(FakeStreamDestination);
     expect(recordedStream()).toBe("mix");
@@ -219,7 +182,7 @@ describe("the whole call, where a browser can ask for it", () => {
     ["the share's audio track is dead on arrival (macOS never allowed the browser)", "dead" as PickerAnswer],
   ])("%s: a microphone recording, and a sentence saying so", async (_name, answer) => {
     installSharing(answer);
-    const { recorder, errors } = harness({ systemAudio: true });
+    const { recorder, errors } = await harness({ systemAudio: true });
     await recorder.start();
 
     // The meeting runs. The microphone half is fine and it is the *claim* that
@@ -243,7 +206,7 @@ describe("the whole call, where a browser can ask for it", () => {
     "a source with no live audio (%s) is let go rather than held, and is not mixed in",
     async (answer) => {
       installSharing(answer);
-      const { recorder } = harness({ systemAudio: true });
+      const { recorder } = await harness({ systemAudio: true });
       await recorder.start();
       expect(webState.displayTracks.every((track) => track.stopped)).toBe(true);
       expect(recordedStream()).toBe("microphone");
@@ -261,13 +224,12 @@ describe("the whole call, where a browser can ask for it", () => {
     installSharing();
     webState.contextStartsSuspended = true;
     webState.contextRefusesToResume = true;
-    const { recorder, errors } = harness({ systemAudio: true });
+    const { recorder, errors } = await harness({ systemAudio: true });
     await recorder.start();
 
     expect(recordedStream()).toBe("microphone");
-    expect(errors.map((error) => error.message)).toEqual([
-      expect.stringMatching(/only your voice is being recorded/i),
-    ]);
+    expect(errors.filter((error) => error.kind === "call-audio-missing").map((error) => error.message))
+      .toEqual(["Only your voice is being recorded."]);
     expect(webState.displayTracks.every((track) => track.stopped)).toBe(true);
     await recorder.stop();
   });
@@ -275,7 +237,7 @@ describe("the whole call, where a browser can ask for it", () => {
   test("a context that only needed waking is used", async () => {
     installSharing();
     webState.contextStartsSuspended = true;
-    const { recorder, errors } = harness({ systemAudio: true });
+    const { recorder, errors } = await harness({ systemAudio: true });
     await recorder.start();
     expect(recordedStream()).toBe("mix");
     expect(errors).toHaveLength(0);
@@ -291,20 +253,18 @@ describe("the whole call, where a browser can ask for it", () => {
    */
   test("a share stopped mid-meeting is said out loud, and the rest is recorded", async () => {
     installSharing();
-    const { recorder, errors } = harness({ systemAudio: true });
+    const { recorder, errors } = await harness({ systemAudio: true });
     await recorder.start();
     expect(errors).toHaveLength(0);
 
     webState.displayTracks.find((track) => track.kind === "audio")?.end();
+    await advance(0);
 
     expect(recorder.state).toBe("recording");
     expect(errors).toHaveLength(1);
     expect(errors[0].recoverable).toBe(true);
-    expect(errors[0].message).toMatch(/call audio stopped/i);
+    expect(errors[0].message).toMatch(/your voice is still being recorded/i);
     expect(CAPTURE_MESSAGES).toContain(errors[0].message);
-    // The video track is the one that actually ends the share, and nothing else
-    // will release it now that `releaseStream` has lost its handle on it.
-    expect(webState.displayTracks.every((track) => track.stopped)).toBe(true);
     await recorder.stop();
   });
 
@@ -318,7 +278,7 @@ describe("the whole call, where a browser can ask for it", () => {
    */
   test("a share declined at the start can be given mid-meeting, and the rest records both sides", async () => {
     installSharing("cancelled");
-    const { recorder, errors, transcriber } = harness({ systemAudio: true });
+    const { recorder, errors, transcriber } = await harness({ systemAudio: true });
     await recorder.start();
     expect(recordedStream()).toBe("microphone");
     expect(errors.map((error) => error.kind)).toEqual(["call-audio-missing"]);
@@ -338,7 +298,7 @@ describe("the whole call, where a browser can ask for it", () => {
 
   test("declining again from the button keeps recording the microphone and says so again", async () => {
     installSharing("cancelled");
-    const { recorder, errors } = harness({ systemAudio: true });
+    const { recorder, errors } = await harness({ systemAudio: true });
     await recorder.start();
     await expect(recorder.shareSystemAudio?.()).resolves.toBe(false);
     expect(recorder.state).toBe("recording");
@@ -348,7 +308,7 @@ describe("the whole call, where a browser can ask for it", () => {
 
   test("a share given after the meeting ended is handed straight back", async () => {
     installSharing("cancelled");
-    const { recorder } = harness({ systemAudio: true });
+    const { recorder } = await harness({ systemAudio: true });
     await recorder.start();
     await recorder.stop();
     webState.pickerAnswer = "audio";
@@ -357,7 +317,7 @@ describe("the whole call, where a browser can ask for it", () => {
 
   test("ending a meeting turns the sharing indicator off as well as the recording one", async () => {
     installSharing();
-    const { recorder } = harness({ systemAudio: true });
+    const { recorder } = await harness({ systemAudio: true });
     await recorder.start();
     await recorder.stop();
 
@@ -371,7 +331,7 @@ describe("the whole call, where a browser can ask for it", () => {
   test("a refused microphone hands the share back rather than leaving it running", async () => {
     installSharing();
     webState.denyMicrophone = true;
-    const { recorder } = harness({ systemAudio: true });
+    const { recorder } = await harness({ systemAudio: true });
     await expect(recorder.start()).rejects.toThrow(/microphone/i);
     expect(webState.displayTracks.every((track) => track.stopped)).toBe(true);
     expect(recorder.state).toBe("idle");

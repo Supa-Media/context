@@ -90,6 +90,7 @@ export async function gatewayFeedbackHandler(ctx: ActionCtx, body: Record<string
 
   const session = await ctx.runQuery(internal.functions.controlPlane.resolveGrantByAccessToken, {
     hashedAccessToken: await hashToken(accessToken),
+    places: [],
   });
   if (session === null) return json({ report: null });
 

@@ -3,11 +3,10 @@ export const METER_FLOOR_DB = -55;
 /**
  * What a browser can hear and can be asked for, probed rather than assumed.
  *
- * Split out of `audio.web.ts`: everything here answers a yes/no question about
+ * Everything here answers a yes/no question about
  * the environment (can it record at all, can it share a tab's audio, can it
  * build a Web Audio graph to mix and meter two inputs) rather than driving a
- * recording in progress. `mediaRecorderRecorder` in `recorder.ts` is the only
- * caller.
+ * recording in progress. `browserHost.ts` drives the recording.
  */
 
 /**

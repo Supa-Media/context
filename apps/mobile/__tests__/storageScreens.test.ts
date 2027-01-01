@@ -27,6 +27,8 @@ jest.mock("react-native-safe-area-context", () => ({
 
 // Moving to a Mac asks for a grant, which is made by a signed-in console.
 jest.mock("../features/agent/useConsoleGrant", () => ({ useConsoleGrant: () => async () => ({ accessToken: "console-only" }) }));
+// The servers a workspace can move to are asked of the control plane, which nothing here has.
+jest.mock("../features/console/storage/useHostingServers", () => ({ useHostingServers: () => ({ servers: [], through: () => undefined }) }));
 
 import { StorageChoice } from "../features/console/storage/StorageChoice";
 import { SettingsPane } from "../features/console/panes/SettingsPane";

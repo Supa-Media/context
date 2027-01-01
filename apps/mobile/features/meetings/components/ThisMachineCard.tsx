@@ -180,6 +180,9 @@ function MachineCard({ bridge, focus }: { bridge: DesktopBridge; focus?: Machine
   );
 }
 
+/** The signed-in person's own yes to a computer of theirs. Also a server's, for the one workspace it is to keep (`useHostingServers`). */
+export const useApproveOwnMachine = () => useAction(api.functions.authorizations.approveOwnMachineGrant);
+
 /**
  * Answer the machine approval the shell is holding, with this page's session.
  *
@@ -206,7 +209,7 @@ export function useMachineApproval(
   connection: ConnectionView | null,
 ): string | null {
   const auth = useConvexAuth();
-  const mint = useAction(api.functions.authorizations.approveOwnMachineGrant);
+  const mint = useApproveOwnMachine();
   const [pending, setPending] = useState<PendingMachineApproval | null>(null);
   const [state, setState] = useState<"idle" | "minting" | "granted" | "refused">("idle");
   const [granted, setGranted] = useState<string | null>(null);

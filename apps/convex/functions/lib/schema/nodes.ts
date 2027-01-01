@@ -53,23 +53,16 @@ export const nodeTables = {
      */
     objectAt: v.optional(v.number()),
     /**
-     * What a note's text says about it, read by the facts fill
-     * (`lib/nodes/facts.ts`, decided by the owner, 2026-10-13): `props` is its
-     * front matter, first heading, first paragraph, inline tags and length as
-     * JSON (`propsOf` in `apps/mcp/src/tree/props.js`), what Lists, Boards and
-     * the chaos score read. `parsed` is the version it was read at: a row
-     * whose `etag` has moved on since is stale, and a reader reads that note
-     * again rather than trust it.
+     * retired 2026-12-31, with `sealed` and `chaosNote` below: what a note's
+     * text says about it is read from the workspace object (`objectFacts.ts`).
+     * Nothing writes them. A row the drop missed may still carry them, and
+     * a title in Shared with me or on the triage desk may still show from it.
      */
     parsed: v.optional(v.string()),
     props: v.optional(v.string()),
-    /** The note is sealed (`indexableText` cannot read it): it keeps no props and no links. */
+    /** retired 2026-12-31. */
     sealed: v.optional(v.boolean()),
-    /**
-     * Set on the few notes the chaos score needs more than a key for (a note
-     * past the long-note line, or a contact page waiting on review), so the
-     * score reads them by index instead of every row's props.
-     */
+    /** retired 2026-12-31. */
     chaosNote: v.optional(v.boolean()),
     /**
      * The note's stable id (`lib/nodes/noteIds.ts`): assigned when the row is
@@ -157,11 +150,6 @@ export const nodeTables = {
     .index("by_workspace_path", ["workspaceId", "path"])
     .index("by_workspace_role", ["workspaceId", "role"])
     .index("by_workspace_noteId", ["workspaceId", "noteId"])
-    /** A key a row keys its bytes at: the old-copy cleanup's re-check and count look a key up here (`lib/cleanup/`). */
-    .index("by_workspace_storageKey", ["workspaceId", "storageKey"])
-    .index("by_workspace_chaos", ["workspaceId", "chaosNote"])
-    /** The folders with a Sort setting of their own: "Apply to folders inside" clears these (`functions/folderSort.ts`). */
-    .index("by_workspace_sort", ["workspaceId", "sort"])
     .index("by_parent_name", ["workspaceId", "parentId", "name"])
     .index("by_workspace_observed", ["workspaceId", "observedAt"])
     /** The rows that carry an access setting of their own: the access scan reads these, never the whole tree (`accessRows.ts`). */
@@ -278,54 +266,6 @@ export const nodeTables = {
   }).index("by_workspace_seq", ["workspaceId", "seq"]),
 
   /**
-   * Which note links to which (decided by the owner, 2026-10-13: the tree's
-   * link table moves from the workspace's search database into Convex). A
-   * note's links were read at its row's `parsed` version.
-   *
-   * One row per link a note's text holds, parsed by the same `linkRowsOf` a
-   * move's link rewrite runs (`apps/mcp/src/tree/links.js`): `source` is the
-   * note's bucket key, `kind` is `path` for a link that names a path (relative
-   * links resolved against the note's folder) or `name` for a bare
-   * `[[name]]`, resolved only when read. Names of notes, as the `nodes` rows
-   * are; **never note text**, and never who may see either end: the map and a
-   * move judge that with `canSee` when they read.
-   */
-  nodeLinks: defineTable({
-    workspaceId: v.id("workspaces"),
-    source: v.string(),
-    kind: v.union(v.literal("path"), v.literal("name")),
-    target: v.string(),
-  })
-    .index("by_workspace_source", ["workspaceId", "source"])
-    .index("by_workspace_target", ["workspaceId", "target", "kind"]),
-
-  /**
-   * How far the facts fill (links and front matter) has followed the tree. A
-   * first fill walks every note (`after` is the last key it reached,
-   * `startSeq` the change log's position when it began); after that, `seq` is
-   * the last change-log row whose note has been read. Positions, never text.
-   */
-  nodeFactState: defineTable({
-    workspaceId: v.id("workspaces"),
-    ready: v.boolean(),
-    seq: v.number(),
-    after: v.optional(v.string()),
-    startSeq: v.optional(v.number()),
-    /** A pass that ran this recently holds the fill. */
-    leaseAt: v.optional(v.number()),
-    /** Notes whose read failed, tried again by the next pass and counted as unparsed until then. */
-    retry: v.optional(v.array(v.string())),
-    /** Why most of them failed, a `readFailure.js` word: what admin says. */
-    retryKind: v.optional(v.string()),
-    /** Passes in a row that read and still failed some, so a hiccup is told from a note that never reads. */
-    retryPasses: v.optional(v.number()),
-    /** The props version (`PROPS_VERSION`) every row has been read at: an older one re-reads the rows predating it. */
-    propsVersion: v.optional(v.number()),
-    /** How far that re-read has walked, by path (`""` before the first). */
-    upgradeAfter: v.optional(v.string()),
-  }).index("by_workspace", ["workspaceId"]),
-
-  /**
    * The chaos score's closing number each day, for both audiences, so the
    * app and `orient` can say what it was a week ago (moved from the search
    * database's `chaos_daily` with the facts, 2026-10-13). Numbers only.
@@ -337,95 +277,6 @@ export const nodeTables = {
     all: v.number(),
     team: v.number(),
   }).index("by_workspace_day", ["workspaceId", "day"]),
-
-  /**
-   * One workspace's id-copy pass (phase "copy" of the move from path keys to
-   * id keys): how far it has got, what it found, and whether it is done.
-   * Counts, times and fixed labels only, never a path; `cursor` is the last
-   * path paged, read only by the pass. `runId` names one pass, so a page that
-   * was handed out before a restart records nothing.
-   */
-  noteIdCopies: defineTable({
-    workspaceId: v.id("workspaces"),
-    status: v.union(v.literal("idle"), v.literal("copying"), v.literal("done"), v.literal("failed")),
-    runId: v.number(),
-    cursor: v.optional(v.string()),
-    /** Live files the pass has scanned, and how many have a copy that is still true at the end. */
-    files: v.number(),
-    copied: v.number(),
-    failed: v.number(),
-    /** At most `FAILURES_MAX` path-free entries: the note's id and a fixed reason. */
-    failures: v.array(v.object({ noteId: v.string(), reason: v.string() })),
-    error: v.optional(v.string()),
-    /** The last check against the bucket: how many id copies were checked, and how many were missing or differed. */
-    diagnosis: v.optional(
-      v.object({ checkedAt: v.number(), checked: v.number(), missing: v.number(), differs: v.number() }),
-    ),
-    /** A page in flight holds the pass; another one waits. */
-    leaseAt: v.optional(v.number()),
-    /**
-     * The change log's newest `seq` when this pass began (`beginCopyPass`). The
-     * cron starts a finished pass again only once the log has moved past it, so
-     * an unchanged tree is not read again every fifteen minutes.
-     */
-    passSeq: v.optional(v.number()),
-    /**
-     * The workspace's flip to keyed rows started at this time (`keys` mode).
-     * Every workspace is keyed now (2026-10-22) and nothing reads this to
-     * decide it; kept on the row as history.
-     */
-    keyedAt: v.optional(v.number()),
-    /** The one recheck of this keyed workspace's rows against their keys was started then; the recheck is finished and gone. */
-    keyedRecheckAt: v.optional(v.number()),
-    /** The flip found no live file row left unkeyed: every row a copy covers is keyed. */
-    keyedDoneAt: v.optional(v.number()),
-    /** Rows the flip has keyed so far: a counter, so the admin report never reads a whole tree. */
-    flipped: v.optional(v.number()),
-    /**
-     * The old-copy cleanup (`lib/cleanup/`, `functions/noteIdsCleanup.ts`): a Count
-     * of the path copies a Delete would remove, and a Delete's progress. Counts,
-     * times and fixed labels only; `cursor` is the bucket listing's position.
-     * `runId` names the run, so a page of an earlier run records nothing.
-     */
-    cleanup: v.optional(
-      v.object({
-        runId: v.number(),
-        running: v.optional(v.union(v.literal("count"), v.literal("delete"))),
-        /** What the staff asked for, and when: written by the public function, read by the gate's record. */
-        mode: v.optional(v.union(v.literal("count"), v.literal("delete"))),
-        requestedAt: v.optional(v.number()),
-        countedAt: v.optional(v.number()),
-        /** Keys a Delete would remove, and how many of them no tree row's path or key ever named. */
-        toDelete: v.number(),
-        unclaimed: v.number(),
-        /** Live notes still read from a path rather than their id key. A Delete needs zero. */
-        readingPaths: v.number(),
-        startedAt: v.optional(v.number()),
-        finishedAt: v.optional(v.number()),
-        deleted: v.number(),
-        /** Keys a page could not delete, by fixed reason, with a count per reason. */
-        failed: v.array(v.object({ reason: v.string(), count: v.number() })),
-        cursor: v.optional(v.string()),
-        /** A fixed label when the run stopped on a failure it could not retry. */
-        error: v.optional(v.string()),
-      }),
-    ),
-    updatedAt: v.number(),
-  }).index("by_workspace", ["workspaceId"]),
-
-  /**
-   * RETIRED 2026-10-22 (`docs/decisions/storage-and-credentials/notes-by-id.md`).
-   * The switch and its pause are gone: every workspace is keyed. The row stays
-   * only because prod holds it at `keys` and the id-layout query still reads
-   * `mode`. Nothing writes it now. Remove the table, and the
-   * rows, with those readers.
-   */
-  noteIdLayout: defineTable({
-    paused: v.boolean(),
-    mode: v.union(v.literal("paths"), v.literal("ids"), v.literal("keys")),
-    updatedAt: v.number(),
-    updatedBy: v.optional(v.string()),
-  }),
 
   /**
    * The migration's one switch, a single row (absent means running). Staff

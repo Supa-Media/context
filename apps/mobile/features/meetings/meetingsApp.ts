@@ -7,6 +7,7 @@ import type {
   DeviceView, Done, LiveNotices, MeetingPhase, MeetingsActions, MeetingsApp, MeetingsState, MeetingView, OpenNote, Refusal, StartMeeting,
   Started, TranscriptLine, TranscriptSegment,
 } from "./protocol";
+import { normalizeProject } from "./protocol";
 import type { MeetingRecord } from "./record";
 import { continuationFromNote, continuationFromRecord, destinationForNote, mayResume, meetingIdOf, recentMeetingToResume, recordedSoFarMs } from "./resume";
 import { hasNothingCaptured, isLive, UNTITLED_MEETING } from "./session";
@@ -58,6 +59,7 @@ function viewOf(record: MeetingRecord, snapshot: MeetingsSnapshot, noticed: Read
     transcribedOn: session.transcription === null ? null : session.transcription === "on-device" ? "device" : "cloud",
     destination: record.destination === null ? null : { workspace: record.destination.contextSlug, folder: record.destination.folder },
     notePath: session.notePath,
+    project: session.project ?? null,
     summary: session.enhanced,
     outcome: landing === null ? null : { kind: landing.kind, title: landing.title, detail: landing.detail, retry: landing.retry !== null },
     looseEnds: session.state === "complete" ? savedLoose(record).filter(({ id }) => id !== LEFT_OVER) : [],
@@ -325,6 +327,14 @@ function actionsOver(controller: MeetingsController): MeetingsActions {
       const record = find(id);
       if (record === undefined || DISCARDED(record) || !isLive(record.session.state) || record.continues !== undefined) return false;
       controller.setTitle(id, title);
+      return true;
+    },
+    setProject: (id, project) => {
+      const record = find(id);
+      if (record === undefined || DISCARDED(record) || !isLive(record.session.state) || record.continues !== undefined) return false;
+      const to = normalizeProject(project);
+      if (project !== null && to === null) return false;
+      controller.setProject(id, to);
       return true;
     },
     discard: async (id) => {

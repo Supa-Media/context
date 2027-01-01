@@ -23,7 +23,7 @@ import { copyStale } from "../nodes/treeCopyStop";
 import { objectDoor, ObjectUnreachable } from "../rowWatch/objectDoor";
 
 /** The object's grant view refuses a locator outside these at its door (`grantView.js` `checkFields`). */
-const NOTE_ID = /^[a-z0-9-]{1,64}$/;
+const NOTE_ID = /^[a-z0-9_-]{1,64}$/;
 const MAX_PATH = 4096;
 
 /** Who judges this workspace's grants: Convex's rows, or the object alone. */

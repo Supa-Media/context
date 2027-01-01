@@ -14,7 +14,7 @@ import { act, createElement, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
 import { FieldButton } from "../features/design/components/FieldButton";
 import { TextField, type InputSize } from "../features/design/components/Input";
-import { PanelMail } from "../features/console/files/folderPage/areas/PanelMail";
+import { PanelMail } from "../features/e2e/areaPieces";
 import { DuePanel, TagPanel } from "../features/console/files/folderPage/tasks/QuickAddParts";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -117,7 +117,7 @@ describe("a button beside a field", () => {
     ["admin/FeatureKit.tsx", 2],
     ["admin/FeatureGroups.tsx", 2],
     ["console/files/folderPage/areas/PanelMail.tsx", 1],
-    ["console/files/folderPage/areas/SeatMail.tsx", 1],
+    ["console/files/folderPage/bots/SeatMail.tsx", 1],
     ["console/files/folderPage/tasks/QuickAddComposer.tsx", 1],
   ])("%s draws the button beside its field with the field", (file, many) => {
     expect(source(file).match(/<FieldButton\b/g)).toHaveLength(many);

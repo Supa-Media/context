@@ -27,12 +27,10 @@ import { pinnedContextRow } from "../pinnedContext";
 import { pinReaderNames } from "../pinnedReaders";
 import { liveEntryOf } from "../shares/entryNote";
 import { nodePaths, type TreePaths } from "../nodes/paths";
-import { ledgerOf, ledgerRows } from "../smallData/forwarding";
-import { forwardPath } from "../../../../mcp/src/forwarding.js";
+import { forwardedSince, ledgerOf, ledgerRows } from "../smallData/forwarding";
 import { sharedWithUser, type ShareEntry } from "../shares/recipients";
 import { CONVEX_ONLY_CLIENTS } from "../accessHandOff/record";
-import { grantedNamesFor } from "../grantedNames";
-import { aliasesField } from "../workspaces/aliases";
+import { aliasesField, hostingField } from "../workspaces/aliases";
 
 export type AccessTable = "members" | "invites" | "reach" | "sharedToMe" | "connections";
 export const WORKSPACE_TABLES: readonly AccessTable[] = ["members", "invites"];
@@ -64,6 +62,27 @@ const capped = <T>(rows: T[], what: string): T[] => {
  * the person's own handle is added when a session is built (contract).
  */
 export async function groupNames(ctx: QueryCtx, workspaceId: Id<"workspaces">, userId: Id<"users">, without?: Id<"workspaceGroups">): Promise<string[]> {
+  return (await groupsOf(ctx, workspaceId, userId, without)).groups;
+}
+
+/**
+ * The groups a queued leave is taking `userId` out of (`accessHandOff/ungroup.ts`). Convex keeps their rows until the
+ * object has taken it, and a row sent meanwhile with the group still on it is newer than the leave's own, which the
+ * object would then drop: they would keep the group there for good.
+ */
+async function leavingGroups(ctx: QueryCtx, workspaceId: Id<"workspaces">, userId: Id<"users">): Promise<Set<Id<"workspaceGroups">>> {
+  const jobs = capped(
+    await ctx.db
+      .query("accessTakeAways")
+      .withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId))
+      .take(ROWS_CAP + 1),
+    "queued leaves",
+  );
+  return new Set(jobs.flatMap((job) => (job.kind === "ungroup" && job.groupId !== undefined && (job.wholeGroup === true || job.userIds?.includes(userId)) ? [job.groupId] : [])));
+}
+
+/** The same groups by name and by id: a grant on a row names a group by its id, and a name can pass to another group. */
+export async function groupsOf(ctx: QueryCtx, workspaceId: Id<"workspaces">, userId: Id<"users">, without?: Id<"workspaceGroups">): Promise<{ groups: string[]; groupIds: string[] }> {
   const rows = capped(
     await ctx.db
       .query("workspaceGroupMembers")
@@ -72,27 +91,16 @@ export async function groupNames(ctx: QueryCtx, workspaceId: Id<"workspaces">, u
     "group rows",
   );
   const names = new Set<string>();
+  const ids = new Set<string>();
+  const leaving = await leavingGroups(ctx, workspaceId, userId);
   for (const row of rows) {
-    if (row.workspaceId !== workspaceId || row.groupId === without) continue;
+    if (row.workspaceId !== workspaceId || row.groupId === without || leaving.has(row.groupId)) continue;
     const group = await ctx.db.get(row.groupId);
-    if (group !== null && group.workspaceId === workspaceId) names.add(group.name);
+    if (group === null || group.workspaceId !== workspaceId) continue;
+    names.add(group.name);
+    ids.add(String(group._id));
   }
-  return [...names].sort();
-}
-
-/** The most row names one reach row carries (`MAX_ROW_NAMES` in `apps/mcp/src/workspaceStore/access.js`). */
-export const MAX_ROW_NAMES = 1000;
-
-/**
- * The names `userId` holds in `workspaceId` by a grant on a row (`#<noteId>`, `#<noteId>!edit`), sorted: the row-token
- * part of `grantedNamesFor`, which the control plane's session gives the app's own client. The person object keeps them
- * on the reach row so its session gives the same (2026-11-02: without them the app opened none of a person's Tex chat
- * homes, nor a note shared to them by name). Past `MAX_ROW_NAMES` the copy throws, never cuts short.
- */
-export async function rowNamesOf(ctx: QueryCtx, workspaceId: Id<"workspaces">, userId: Id<"users">): Promise<string[]> {
-  const held = (await grantedNamesFor(ctx, workspaceId, userId)).filter((name) => name.startsWith("#")).sort();
-  if (held.length > MAX_ROW_NAMES) throw new Error("access rows: too many row names");
-  return held;
+  return { groups: [...names].sort(), groupIds: [...ids].sort() };
 }
 
 /** One page of `workspaceId`'s members; a member with no personal workspace is skipped. */
@@ -124,7 +132,7 @@ export async function memberRow(ctx: QueryCtx, member: Doc<"workspaceMembers">, 
     userId: String(member.userId),
     personalWorkspaceId: String(personal._id),
     role: member.role,
-    groups: await groupNames(ctx, member.workspaceId, member.userId, without),
+    ...(await groupsOf(ctx, member.workspaceId, member.userId, without)),
     at: now,
   };
 }
@@ -176,15 +184,14 @@ export async function reachOf(ctx: QueryCtx, userId: Id<"users">, now: number): 
     const workspace = await ctx.db.get(membership.workspaceId);
     if (workspace === null) continue;
     covered.add(workspace._id);
-    const rowNames = await rowNamesOf(ctx, workspace._id, userId);
     rows.push({
       workspaceId: String(workspace._id),
       slug: workspace.slug.toLowerCase(),
       ...aliasesField(workspace),
+      ...hostingField(workspace),
       kind: workspace.kind,
       role: membership.role,
       groups: await groupNames(ctx, workspace._id, userId),
-      ...(rowNames.length > 0 ? { rowNames } : {}),
       pinned: false,
       at: now,
     });
@@ -271,7 +278,7 @@ export async function sharedToMeOf(ctx: QueryCtx, userId: Id<"users">, now: numb
     if (!entry.byId) {
       const ledger = ledgers.get(from) ?? ledgerOf(await ledgerRows(ctx.db, from));
       ledgers.set(from, ledger);
-      path = forwardPath(ledger, entry.path);
+      path = forwardedSince(ledger, entry.path, share.createdAt);
     }
     if (path === null) {
       reasons.shareHiddenByLedger++;
@@ -337,8 +344,8 @@ async function grantRole(ctx: QueryCtx, nodeId: Id<"nodes">, userId: Id<"users">
 
 /**
  * `userId`'s AI client connections, active and revoked (a revoked one is kept
- * so a reused refresh token is still named). Tex group chats' grants and the
- * texting clients stay with the control plane. A grant whose access token was
+ * so a reused refresh token is still named). Tex group chats' grants and
+ * Context's background clients are never copied (`record.ts`). A grant whose access token was
  * never minted has `tokenHash: null`; one with no expiry has `expiresAt: 0`.
  */
 export async function connectionsOf(ctx: QueryCtx, userId: Id<"users">, now: number): Promise<Rows> {

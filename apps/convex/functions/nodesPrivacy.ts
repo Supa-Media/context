@@ -114,22 +114,6 @@ export const isPinnedWorkspace = internalQuery({
   handler: async (ctx, { workspaceId }) => (await pinnedContextWorkspace(ctx))?._id === workspaceId,
 });
 
-/** The rules Convex readers judge by (`lib/nodes/readerRules.ts`), as plain values a query can return. */
-export const readerRules = internalQuery({
-  args: { workspaceId: v.id("workspaces"), audience: v.optional(audienceValidator) },
-  returns: v.object({
-    rules: v.array(v.object({ prefix: v.string(), vis: v.string() })),
-    overrides: v.array(v.object({ path: v.string(), vis: v.string() })),
-  }),
-  handler: async (ctx, { workspaceId, audience }) => {
-    const held = await rulesForReaders(ctx, workspaceId, audience ?? "member");
-    return {
-      rules: held.rules.map((rule) => ({ prefix: rule.prefix, vis: rule.vis })),
-      overrides: [...held.overrides].map(([path, vis]) => ({ path, vis })),
-    };
-  },
-});
-
 /** How many times a new workspace's rows are looked for, and how far apart: rows come with the first tree listing. */
 const SCAFFOLD_DEFAULTS_TRIES = 40;
 const SCAFFOLD_DEFAULTS_RETRY_MS = 15_000;

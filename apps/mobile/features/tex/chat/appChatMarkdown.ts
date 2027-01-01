@@ -17,6 +17,7 @@
  *    pictures) falls back to words, so nothing a message says disappears.
  */
 
+import { spotifyPlayerLink } from "@context/shared/src/siteDesign/spotify";
 import { parseNote, type Block, type Inline } from "../../share/markdown";
 import { canonicalHrefFor, noteAddressFromLink } from "../../console/noteLink";
 import { httpsHref, textPieces } from "./appChatText";
@@ -99,6 +100,8 @@ function blockOf(block: Block): ChatBlock[] {
     case "images":
       // Nothing is fetched. A picture in a message is its alt text, or its name.
       return [paragraphOf([{ kind: "text", text: block.images.map((image) => (image.alt.trim() !== "" ? image.alt : image.target)).join(" ") }])];
+    case "player":
+      return [paragraphOf(inlinesOf([{ kind: "link", text: "Open in Spotify", href: spotifyPlayerLink(block.player) }]))];
     case "rule":
       return [];
   }

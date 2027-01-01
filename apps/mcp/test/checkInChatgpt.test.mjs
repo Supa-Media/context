@@ -3,6 +3,8 @@
 // `write { action: "mail" }`. These call the orient tool itself, not the word swap. Fake values only.
 //
 // Sabotage: drop `say` from `botCheckAnswer`'s closing lines → "the lines a check-in ends with" fails.
+import { ENABLEMENT_KEY } from "../src/plugins/enablement.js";
+import { areasOnFile } from "./helpers/areasOn.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { toolOrient } from "../src/orient/tool.js";
@@ -38,7 +40,7 @@ async function check(contract = explicitOrientation(async () => tools), extra = 
     objectReading: { client: { mail: { bound: async () => ({ served: true, bots: [{ bot: "forge", name: "Forge" }] }) } }, home: "object", scope: "team", names: [], workspaceId: "ws_chatgpt" },
     treeFacts: noCard,
     treeEntries: async () => [],
-    get: async () => null,
+    get: async (key) => (key === ENABLEMENT_KEY ? { etag: "on", text: async () => areasOnFile() } : null),
     ...(contract ? { explicitToolContract: contract } : {}),
   };
   const result = await toolOrient(store, "team", [], new Map(), { for: "Forge", check: true });

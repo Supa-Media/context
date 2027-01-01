@@ -43,6 +43,7 @@
  * it is the single most important property in this file's neighbourhood.
  */
 
+import { SCOPE_HOST, keptToOne } from "./hostScope.js";
 import { carryOpened } from "./store/openedHere.js";
 import { StorageUnavailable } from "./store/factory.js";
 import { ControlPlaneError } from "./controlPlane.js";
@@ -90,6 +91,9 @@ export { visibilityTierForGrant, reachForRole };
  * faithfully is the one that breaks.
  */
 export const SUPPORTED_SCOPES = [SCOPE_READ, SCOPE_WRITE, SCOPE_CAPTURE, SCOPE_PRIVATE];
+
+/** What `/oauth/authorize` and `/oauth/token` take, advertised or not. */
+export const ASKABLE_SCOPES = [...SUPPORTED_SCOPES, SCOPE_HOST];
 
 /**
  * May this connection take part in a form — submit, edit its own answer, vote?
@@ -180,7 +184,13 @@ export async function resolveSession(token, slug, controlPlane, transport = null
  * its caller can see, so a session there never holds it.
  */
 export function sessionFromPayload(resolved, slug, token, options = {}) {
-  const session = normalizeSession(resolved);
+  const normalized = normalizeSession(resolved);
+  // Refused at every other door exactly as a token that does not work, so it reads and writes nothing there.
+  const hosts = normalized.scopes.includes(SCOPE_HOST);
+  if (hosts && options.hosting !== true) {
+    throw new SessionRefusal(401, "invalid_token", "The access token is invalid or expired.");
+  }
+  const session = hosts ? keptToOne(normalized) : normalized;
   // A seat run's bounded token (SUPA-254, `tools/seatRun.js`) is honoured only where its caller says it may be: Tex's
   // door and `/tex/mail-run`. Everywhere else it is refused exactly as a token that does not work.
   if (session.seatRun !== undefined && options.seatRun !== true) {

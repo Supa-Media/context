@@ -23,6 +23,7 @@ import { runEnhanceChecks } from "./enhance.test.mjs";
 import { runMissingPartChecks } from "./missingPart.test.mjs";
 import { runNoteChecks } from "./note.test.mjs";
 import { runPathChecks } from "./paths.test.mjs";
+import { runProjectChecks } from "./project.test.mjs";
 import { runRecorderChecks } from "./recorder.test.mjs";
 import { runRecoveryChecks } from "./recovery.test.mjs";
 import { runScheduledChecks } from "./scheduled.test.mjs";
@@ -102,6 +103,7 @@ check(
       "flag",
       "notes",
       "pause",
+      "project",
       "resume",
       "segment",
       "segments",
@@ -297,6 +299,7 @@ runNoteChecks(check);
 runContinuationChecks(check);
 runMissingPartChecks(check);
 runDetectChecks(check);
+runProjectChecks(check);
 runRecorderChecks(check);
 runEnhanceChecks(check);
 runChunkChecks(check);

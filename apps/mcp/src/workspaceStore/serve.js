@@ -124,7 +124,7 @@ const READERS = new Set([...AUDIENCES, "chat"]);
  * The check every answer about a note goes through: the audience's rules (fail closed when none are held) and `canSee` over the row's path, with
  * the grant's scope and row tokens. A chat reads by the guest rules as its own names render them (`chatRules.js`); a chat with no names given sees nothing.
  */
-export function judgeFor(rows, { scope, groups, audience = "member", userId = null, chatNames = null, setupRead = false, seatRun = false }, members = null, access = null) {
+export function judgeFor(rows, { scope, groups, audience = "member", userId = null, chatNames = null, setupRead = false, seatRun = false, asPerson = false }, members = null, access = null) {
   if (!SCOPES.has(scope)) throw new WorkspaceRowRefused("a read needs its scope");
   if (!READERS.has(audience)) throw new WorkspaceRowRefused("not an audience");
   // Tex's setup read (`setupRules.js`): a member reading at `team` with no names, by the member rules narrowed to the
@@ -148,7 +148,7 @@ export function judgeFor(rows, { scope, groups, audience = "member", userId = nu
   // `judgedReader`): a member read that names nobody, or somebody who is not a member, sees nothing. A guest's or a
   // chat's reading is not a member's: it is judged by its own, narrower rules, for the reader the gateway resolved.
   if (audience === "member" && members !== null && members.home() === ACCESS_HOMES.OBJECT) {
-    reader = typeof userId === "string" ? judgedReader(members, { userId, scope, groups, seatRun: seatRun === true }) : null;
+    reader = typeof userId === "string" ? judgedReader(members, { userId, scope, groups, seatRun: seatRun === true, asPerson: asPerson === true }) : null;
   }
   const guestHeld = audience === "chat" ? rows.rules("guest") : null;
   const tokens = audience === "chat" ? chatTokens(chatNames) : null;
@@ -412,11 +412,11 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
       return Response.json(serveThreads(store, fields, judgeFor(rows, fields, store.members ?? null)));
     }
     if (isBotRowsOp(op)) return Response.json(await settledAnswer(store, () => serveBotRows(store, op, fields, judgeFor(rows, fields, isOwnSpend(op, fields) ? null : store.members ?? null)))); // `botStores.js`, `botSpend.js`
-    // An area's routines and its bots' week (`areaRoutines.js`), each path judged as a read is.
+    // An area's routines and its bots' week (`routinesWatch.js`), each path judged as a read is.
     if (op === "ws.bots.state") {
       if (store.areaRoutines === undefined || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
       const judge = judgeFor(rows, fields, store.members ?? null);
-      return Response.json({ served: true, ...store.areaRoutines.state((path) => judge.sees({ path }), undefined, { scorecards: fields.scorecards === true, feedback: fields.feedback === true }) });
+      return Response.json({ served: true, ...store.areaRoutines.state((path) => judge.sees({ path }), undefined, { scorecards: fields.scorecards === true, feedback: fields.feedback === true, stops: fields.stops === true }) });
     }
     if (op === ORG_LIVE_OP || op === OBLIGATION_LOG_OP) return Response.json((op === ORG_LIVE_OP ? serveOrgLive : serveObligations)(store, fields, judgeFor(rows, fields, store.members ?? null)));
     // A bot's check-in (`botInbox.js`): its time kept, and what waits for it in notes this reader may read.
@@ -470,7 +470,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
       if (row === null || row.kind !== "file" || !judge.sees(row)) return Response.json({ served: true, given: false, why: "invalid" });
       return Response.json({ served: true, ...store.areaRoutines.giveFeedback({ giver: fields.giver, to: fields.to, kind: fields.kind, reason: fields.reason, evidence: row.path, link: fields.link ?? null }) });
     }
-    // One routine sent now (`areaRoutines.js` `runNow`), only one this reader may read: an unseen path is "no routine".
+    // One routine sent now (`routineClock.js` `runNow`), only one this reader may read: an unseen path is "no routine".
     if (op === "ws.bots.run_now") {
       if (store.areaRoutines === undefined || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
       const judge = judgeFor(rows, fields, store.members ?? null);
@@ -590,7 +590,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
       case "ws.rows.names":
         // A writer's "is that name taken?", unfiltered (`namesTaken.js`); before the notes live here, the control plane's.
         if (rows.home() !== HOMES.OBJECT || !store.sql) return Response.json({ served: false });
-        return Response.json(await settledAnswer(store, () => namesTaken(rows, store.sql, fields)));
+        return Response.json(await settledAnswer(store, () => namesTaken(rows, store.sql, fields), fields.writing === true));
       case "ws.facts":
         if (fields.ask === "appAction") return Response.json(admitAction(store.sdkBudget, fields));
         if (fields.ask === "queryNotes" && store.sdkBudget) {
@@ -681,10 +681,10 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
           }));
         }
         return Response.json(await settledAnswer(store, () => ROW_PAGES[op](rows, fields, judgeFor(rows, fields, store.members ?? null))));
-      case "ws.trash.list": // The Trash page's list (members only, as `listTrash` is), or what the emptying erases next (`trashList.js`).
+      case "ws.trash.list": // The Trash page's list (members only) or where one note went, or what the emptying erases next (`trashList.js`).
       case "ws.trash.due":
         if (rows.home() !== HOMES.OBJECT || !store.sql || (op === "ws.trash.list" && fields.audience !== "member")) return Response.json({ served: false });
-        return Response.json(await settledAnswer(store, () => trashAsk(op, store.sql, () => judgeFor(rows, fields, store.members ?? null))));
+        return Response.json(await settledAnswer(store, () => trashAsk(op, store.sql, () => judgeFor(rows, fields, store.members ?? null), fields.path)));
       case "ws.mark.open":
         if (!store.marks) throw new WorkspaceRowRefused("this object keeps no marks");
         return Response.json(store.marks.open(fields.token, fields.ttlMs));

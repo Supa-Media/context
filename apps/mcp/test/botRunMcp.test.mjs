@@ -3,6 +3,7 @@
  * what the panel does, an agent does, and a key is never taken through it, only linked to.
  */
 
+import { chooseAreas } from "./helpers/areasOn.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
@@ -17,6 +18,7 @@ const OTHER = '---\nholder: Money\nkind: agent\nbot: grok\nbelongs_to: "@kim"\nm
 
 async function world({ on = "on", name = "@nora", runner = {} } = {}) {
   const base = createMemoryStore();
+  await chooseAreas(base);
   await base.put("bots/nora/ledger/about.md", CARD);
   await base.put("bots/kim/money/about.md", OTHER);
   const store = withPrivacyAuthority(withServedTree(base), {
@@ -321,7 +323,6 @@ test("MCP manual wake denies bots, helpers, unknown bindings, read-only grants a
     ({ store }) => { store.objectReading.client.mail.bound = async () => ({ served: true, bots: [{ bot: "ledger" }] }); },
     ({ store }) => { store.objectReading.client.mail.bound = async () => ({ served: false }); },
     ({ store }) => { store.objectReading.client.mail.bound = async () => { throw Error("offline"); }; },
-    ({ store }) => { store.botHooks = async () => ({ bot: "bound" }); },
     ({ store }) => { delete store.objectReading; },
     ({ session, store }) => { session.actorClientId = store.actor.clientId = "context_bot_runner_ledger"; },
     ({ session }) => { session.helper = { bot: "ledger" }; },
@@ -763,7 +764,6 @@ test("migration holds old mail, checks webhooks without waking and restores the 
   await store.put(path,original);
   let hooked=true;
   store.botHooks=async({action})=>{
-    if(action==="carried")return {bot:null};
     assert.equal(action,"list");
     return {hooks:hooked?[{bot}]:[]};
   };

@@ -12,11 +12,13 @@
  * functions, so the rules cannot drift between the fast path and the tools.
  */
 
+import { tellChat } from "./accessHandOff/chatConnection";
 import { refreshTexting } from "./textingRefresh";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { consumeRateLimit } from "./rateLimit";
-import { applyInstructionsChange, type InstructionsChange, type SpeaksUp, type TexUpdates } from "./texInstructions";
+import { v } from "convex/values";
+import { applyInstructionsChange, texUpdatesValidator, type InstructionsChange, type SpeaksUp, type TexUpdates } from "./texInstructions";
 
 /** Generous for someone trying every option, small for a client stuck in a loop. */
 export const TEX_STYLE_WRITES_PER_HOUR = 120;
@@ -37,6 +39,7 @@ export async function muteChat(ctx: MutationCtx, group: Doc<"textGroups">, setBy
   const now = speaksUpOf(group);
   if (now === "off") return;
   await ctx.db.patch(group._id, { speaksUp: "off", speaksUpBefore: now, speaksUpSetBy: setBy, speaksUpSetAt: Date.now() });
+  await tellChat(ctx, group._id);
 }
 
 /** Anyone in the chat may start Tex again, at the level it had before. */
@@ -44,11 +47,14 @@ export async function unmuteChat(ctx: MutationCtx, group: Doc<"textGroups">, set
   if (speaksUpOf(group) !== "off") return;
   const back = group.speaksUp === undefined ? group.engagement : group.speaksUpBefore;
   await ctx.db.patch(group._id, { speaksUp: back ?? "followAlong", speaksUpBefore: undefined, speaksUpSetBy: setBy, speaksUpSetAt: Date.now() });
+  await tellChat(ctx, group._id);
 }
 
 /** When Tex speaks up in a chat, with who set it. */
 export async function setSpeaksUp(ctx: MutationCtx, group: Doc<"textGroups">, level: Exclude<SpeaksUp, "off">, setBy: string): Promise<void> {
   await ctx.db.patch(group._id, { speaksUp: level, speaksUpBefore: undefined, speaksUpSetBy: setBy, speaksUpSetAt: Date.now() });
+  // Any level starts a stopped chat again.
+  if (speaksUpOf(group) === "off") await tellChat(ctx, group._id);
 }
 
 /** What a settings change asks: an instructions change, a progress updates level, or both. */
@@ -98,6 +104,9 @@ export async function personRow(ctx: { db: QueryCtx["db"] }, userId: Id<"users">
 }
 
 /** Only what is set: an empty object is no instructions and normal updates. */
+/** What `settingsOf` answers. */
+export const textSettingsValidator = v.object({ instructions: v.optional(v.string()), updates: v.optional(texUpdatesValidator) });
+
 export function settingsOf(kept: { instructions?: string; updates?: TexUpdates }): Settings {
   return { ...(kept.instructions ? { instructions: kept.instructions } : {}), ...(kept.updates ? { updates: kept.updates } : {}) };
 }

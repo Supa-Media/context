@@ -25,7 +25,6 @@ import type { ActionCtx } from "../../_generated/server";
 import { ADMIN_EMAILS_ENV_VAR } from "../../functions/lib/admin";
 import { consoleIdLayoutHooks } from "../../functions/lib/noteIds/consoleLayer";
 import { ADMIN, boundWorkspace, bucket, rowAt, storeWithHead, tester, type T } from "./noteIds.helpers";
-import { ensureCopyRow } from "../../functions/lib/noteIds/state";
 
 let previous: string | undefined;
 beforeEach(() => {
@@ -52,29 +51,11 @@ async function appStore<S extends object>(t: T, ws: Id<"workspaces">, store: S):
   return hooks === null ? store : (withIdLayout(store, hooks as never) as S);
 }
 
-async function setMode(t: T, mode: "paths" | "ids" | "keys") {
-  await t.run(async (ctx) => {
-    const existing = await ctx.db.query("noteIdLayout").first();
-    if (existing === null) await ctx.db.insert("noteIdLayout", { mode, paused: false, updatedAt: 1, updatedBy: "test" });
-    else await ctx.db.patch(existing._id, { mode });
-  });
-}
-
-/** The switch at `keys` and the flip begun: a keyed workspace. */
-async function keyedWorkspace(t: T, ws: Id<"workspaces">) {
-  await setMode(t, "keys");
-  await t.run(async (ctx) => {
-    const copies = await ensureCopyRow(ctx, ws);
-    await ctx.db.patch(copies._id, { keyedAt: 1 });
-  });
-}
-
 describe("the app's store and the id switch", () => {
   test("on keys, the app's new note lands at its own id key, never its path, and gets a keyed row", async () => {
     const t = tester();
     const ws = await boundWorkspace(t, "console-keys-create");
     const store = bucket({});
-    await keyedWorkspace(t, ws);
     const wrapped = await appStore(t, ws, storeWithHead(store));
     await wrapped.put("1-projects/new.md", "# New\n");
     const row = await rowAt(t, ws, "1-projects/new.md");
@@ -87,7 +68,6 @@ describe("the app's store and the id switch", () => {
     const t = tester();
     const ws = await boundWorkspace(t, "console-keys-read");
     const store = bucket({});
-    await keyedWorkspace(t, ws);
     const wrapped = await appStore(t, ws, storeWithHead(store));
     await wrapped.put("1-projects/new.md", "# New\n");
     const row = (await rowAt(t, ws, "1-projects/new.md"))!;
@@ -102,7 +82,6 @@ describe("the app's store and the id switch", () => {
     const t = tester();
     const ws = await boundWorkspace(t, "console-keys-delete");
     const store = bucket({});
-    await keyedWorkspace(t, ws);
     const wrapped = await appStore(t, ws, storeWithHead(store));
     await wrapped.put("1-projects/new.md", "# New\n");
     const { storageKey } = (await rowAt(t, ws, "1-projects/new.md"))!;
@@ -115,7 +94,6 @@ describe("the app's store and the id switch", () => {
     const t = tester();
     const ws = await boundWorkspace(t, "console-keys-retire");
     const store = bucket({});
-    await keyedWorkspace(t, ws);
     const wrapped = await appStore(t, ws, storeWithHead(store));
     await wrapped.put("1-projects/new.md", "# New\n");
     const { storageKey } = (await rowAt(t, ws, "1-projects/new.md"))!;

@@ -7,7 +7,7 @@
  *    path that comes back has passed `canSee` at it: a team reader is never
  *    told a private note points at what moved, or that a private note is long;
  *  - every refusal is the same bytes as a tree that does not serve;
- *  - facts not yet whole say so (`candidates: null`, `chaos: null`), and the
+ *  - an object that does not answer says so (`candidates: null`, `chaos: null`), and the
  *    gateway falls back;
  *  - today's score is kept only from an owner's private read;
  *  - a note's props (front matter, heading, first paragraph) come back only
@@ -37,7 +37,7 @@
  */
 
 import { seedTreeRows } from "../fixtures.helpers";
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { convexTest } from "convex-test";
 import { internal } from "../../_generated/api";
 import type { Id } from "../../_generated/dataModel";
@@ -46,17 +46,22 @@ import schema from "../../schema";
 import { modules } from "../../test.setup";
 import { gatewayPost, responseFingerprint, seedStorageBinding } from "../fixtures.helpers";
 import { registerClient, seedConnectedClient, token } from "../controlPlane/fixtures.helpers";
+import { factRowsOver, type NoteFacts } from "../factsStandIn.helpers";
 import { translateMirror } from "../seededRules.helpers";
 
 type T = ReturnType<typeof convexTest>;
 
 /** What a workspace object answers, where a test says the notes live there; `undefined`: as built (none here). */
-const object = vi.hoisted(() => ({ rows: undefined as undefined | ((request: Record<string, unknown>) => Promise<Record<string, unknown>>) }));
+const object = vi.hoisted(() => ({ rows: undefined as undefined | ((request: Record<string, unknown>) => Promise<Record<string, unknown>>), of: undefined as undefined | ((workspaceId: string) => unknown) }));
 vi.mock("../../functions/lib/nodes/objectFacts", async (importOriginal) => {
   const real = await importOriginal<typeof import("../../functions/lib/nodes/objectFacts")>();
-  return { ...real, objectFactRows: async (...args: Parameters<typeof real.objectFactRows>) => (object.rows === undefined ? await real.objectFactRows(...args) : object.rows) };
+  return { ...real, objectFactRows: async (...args: Parameters<typeof real.objectFactRows>) => object.rows ?? object.of?.(args[1]) ?? null };
+});
+beforeEach(() => {
+  object.of = (workspaceId) => (said.has(workspaceId) ? factRowsOver(async () => said.get(workspaceId)!) : null);
 });
 afterEach(() => {
+  said.clear();
   object.rows = undefined;
 });
 
@@ -135,21 +140,18 @@ async function fixture() {
   return { t, ...ids };
 }
 
+/** What each workspace's object says of its notes, by path; a workspace not here has no object that answers. */
+const said = new Map<string, Map<string, NoteFacts>>();
+const LONG = JSON.stringify({ properties: {}, lines: 1_500 });
+
 async function withFacts(t: T, workspaceId: Id<"workspaces">) {
+  const note = (path: string, links: string[][], props: string | null = LONG): [string, NoteFacts] => [path, { version: `e-${path}`, sealed: false, props, links }];
+  said.set(workspaceId, new Map([
+    note("1-projects/later.md", [["path", "1-projects/plan.md"]]),
+    note("1-projects/secret/codes.md", [["name", "plan"]], null),
+    note("2-areas/mine.md", [["path", "1-projects/plan.md"]]),
+  ]));
   await t.run(async (ctx) => {
-    await ctx.db.insert("nodeFactState", { workspaceId, ready: true, seq: Number.MAX_SAFE_INTEGER });
-    const link = (source: string, kind: "path" | "name", target: string) => ctx.db.insert("nodeLinks", { workspaceId, source, kind, target });
-    await link("1-projects/later.md", "path", "1-projects/plan.md");
-    await link("1-projects/secret/codes.md", "name", "plan");
-    await link("2-areas/mine.md", "path", "1-projects/plan.md");
-    const long = JSON.stringify({ properties: {}, lines: 1_500 });
-    for (const path of ["1-projects/later.md", "2-areas/mine.md"]) {
-      const row = await (ctx.db as unknown as MutationCtx["db"])
-        .query("nodes")
-        .withIndex("by_workspace_path", (q) => q.eq("workspaceId", workspaceId).eq("path", path))
-        .unique();
-      await ctx.db.patch(row!._id, { parsed: row!.etag, props: long, chaosNote: true });
-    }
     await ctx.db.insert("nodeChaosDays", { workspaceId, day: new Date(Date.now() - 8 * 86_400_000).toISOString().slice(0, 10), all: 55, team: 33 });
   });
 }
@@ -163,10 +165,12 @@ async function facts(t: T, body: Record<string, unknown>) {
 const LINKS = { ask: "links", sources: ["1-projects/plan.md"], names: ["plan"] };
 const NEIGHBORS = { ask: "neighbors", path: "1-projects/plan.md" };
 
-async function addLinks(t: T, workspaceId: Id<"workspaces">, links: Array<[string, "path" | "name", string]>) {
-  await t.run(async (ctx) => {
-    for (const [source, kind, target] of links) await ctx.db.insert("nodeLinks", { workspaceId, source, kind, target });
-  });
+function addLinks(workspaceId: Id<"workspaces">, links: Array<[string, "path" | "name", string]>) {
+  const notes = said.get(workspaceId)!;
+  for (const [path, kind, target] of links) {
+    const held = notes.get(path) ?? { version: `e-${path}`, sealed: false, props: null, links: [] };
+    notes.set(path, { ...held, links: [...held.links, [kind, target]] });
+  }
 }
 
 describe("POST /gateway/tree/facts", () => {
@@ -181,7 +185,7 @@ describe("POST /gateway/tree/facts", () => {
     }
   });
 
-  test("facts not yet whole say so", async () => {
+  test("an object that does not answer says so", async () => {
     const { t, ws } = await fixture();
     expect(await facts(t, { accessToken: OWNER, expectedWorkspaceId: ws, ...LINKS })).toEqual({ served: true, candidates: null });
     expect(await facts(t, { accessToken: OWNER, expectedWorkspaceId: ws, ask: "chaos" })).toEqual({ served: true, chaos: null });
@@ -261,15 +265,8 @@ describe("POST /gateway/tree/facts", () => {
   test("props are only for notes the reader may see, and a note never read is absent", async () => {
     const { t, ws } = await fixture();
     await withFacts(t, ws);
-    await t.run(async (ctx) => {
-      const db = ctx.db as unknown as MutationCtx["db"];
-      const rowOf = (path: string) =>
-        db.query("nodes").withIndex("by_workspace_path", (q) => q.eq("workspaceId", ws).eq("path", path)).unique();
-      const secret = await rowOf("1-projects/secret/codes.md");
-      await ctx.db.patch(secret!._id, { parsed: secret!.etag, props: JSON.stringify({ properties: { owner: "x" } }) });
-      const plan = await rowOf("1-projects/plan.md");
-      await ctx.db.patch(plan!._id, { parsed: plan!.etag, sealed: true });
-    });
+    said.get(ws)!.set("1-projects/secret/codes.md", { version: "e-codes", sealed: false, props: JSON.stringify({ properties: { owner: "x" } }), links: [] });
+    said.get(ws)!.set("1-projects/plan.md", { version: "e-1-projects/plan.md", sealed: true, props: null, links: [] });
     const paths = ["1-projects/later.md", "1-projects/plan.md", "1-projects/secret/codes.md", "2-areas/mine.md", "2-areas/shared.md", "1-projects/nope.md"];
     const owner = await facts(t, { accessToken: OWNER, expectedWorkspaceId: ws, ask: "props", paths });
     expect(owner.props.map((row: { path: string }) => row.path).sort()).toEqual([
@@ -296,7 +293,7 @@ describe("POST /gateway/tree/facts", () => {
   test("another workspace's links never answer", async () => {
     const { t, ws, other } = await fixture();
     await withFacts(t, ws);
-    await t.run(async (ctx) => ctx.db.insert("nodeFactState", { workspaceId: other, ready: true, seq: Number.MAX_SAFE_INTEGER }));
+    said.set(other, new Map());
     const theirs = await facts(t, { accessToken: OTHER, expectedWorkspaceId: other, ...LINKS });
     expect(theirs.candidates).toEqual({ pointing: [], unparsed: [] });
   });
@@ -353,7 +350,7 @@ describe("POST /gateway/tree/facts", () => {
   test("a note's links resolve paths and bare names, and name only what the reader may see", async () => {
     const { t, ws } = await fixture();
     await withFacts(t, ws);
-    await addLinks(t, ws, [
+    addLinks(ws, [
       ["1-projects/later.md", "name", "shared"],
       ["1-projects/later.md", "path", "1-projects/secret/codes.md"],
       ["1-projects/later.md", "path", "1-projects/missing.md"],
@@ -370,7 +367,7 @@ describe("POST /gateway/tree/facts", () => {
     const { t, ws } = await fixture();
     await withFacts(t, ws);
     await seedTreeRows(t, ws, [{ path: "1-projects/secret/plan.md", etag: "e-twin" }, { path: "2-areas/x/later.md", etag: "e-later2" }]);
-    await addLinks(t, ws, [["2-areas/mine.md", "name", "later"]]);
+    addLinks(ws, [["2-areas/mine.md", "name", "later"]]);
     const owner = await facts(t, { accessToken: OWNER, expectedWorkspaceId: ws, ...NEIGHBORS });
     // codes.md's [[plan]] now means the plan.md beside it.
     expect(owner.neighbors.backlinks).toEqual(["1-projects/later.md", "2-areas/mine.md"]);
@@ -383,16 +380,12 @@ describe("POST /gateway/tree/facts", () => {
     const { t, ws } = await fixture();
     await withFacts(t, ws);
     // The seed's own links read, so its answer is whole and anything that made it short would show.
-    await t.run(async (ctx) => {
-      const db = ctx.db as unknown as MutationCtx["db"];
-      const plan = await db.query("nodes").withIndex("by_workspace_path", (q) => q.eq("workspaceId", ws).eq("path", "1-projects/plan.md")).unique();
-      await ctx.db.patch(plan!._id, { parsed: plan!.etag });
-    });
+    addLinks(ws, [["1-projects/plan.md", "name", "nobody"]]);
     const ask = async () => responseFingerprint(await gatewayPost(t, "/gateway/tree/facts", { accessToken: MEMBER, expectedWorkspaceId: ws, ...NEIGHBORS }));
     const before = await ask();
     expect(before).toContain('"complete":true');
     await seedTreeRows(t, ws, Array.from({ length: 250 }, (_, n) => ({ path: `2-areas/hidden-${n}.md`, etag: `e-h${n}` })));
-    await addLinks(t, ws, Array.from({ length: 250 }, (_, n): [string, "path", string] => [`2-areas/hidden-${n}.md`, "path", "1-projects/plan.md"]));
+    addLinks(ws, Array.from({ length: 250 }, (_, n): [string, "path", string] => [`2-areas/hidden-${n}.md`, "path", "1-projects/plan.md"]));
     expect(await ask()).toBe(before);
   });
 
@@ -400,7 +393,7 @@ describe("POST /gateway/tree/facts", () => {
     const { t, ws } = await fixture();
     await withFacts(t, ws);
     await seedTreeRows(t, ws, [{ path: "1-projects/road map.md", etag: "e-road" }]);
-    await addLinks(t, ws, [["1-projects/later.md", "path", "1-projects/road%20map.md"]]);
+    addLinks(ws, [["1-projects/later.md", "path", "1-projects/road%20map.md"]]);
     const later = await facts(t, { accessToken: OWNER, expectedWorkspaceId: ws, ask: "neighbors", path: "1-projects/later.md" });
     expect(later.neighbors.links).toEqual(["1-projects/plan.md", "1-projects/road map.md"]);
   });
@@ -414,7 +407,7 @@ describe("POST /gateway/tree/facts", () => {
     expect(hidden).not.toContain("plan");
   });
 
-  test("a note's neighbors before the facts are whole say so", async () => {
+  test("a note's neighbors where the object does not answer say so", async () => {
     const { t, ws } = await fixture();
     expect(await facts(t, { accessToken: OWNER, expectedWorkspaceId: ws, ...NEIGHBORS })).toEqual({ served: true, neighbors: null });
   });
@@ -452,13 +445,5 @@ describe("where the notes live in their object", () => {
 
     const chaos = await facts(t, { accessToken: MEMBER, expectedWorkspaceId: ws, ask: "chaos" });
     expect(chaos.chaos.extras.map((extra: { path: string }) => extra.path)).toEqual(["1-projects/plan.md"]);
-  });
-
-  test("an object that does not answer leaves the control plane's own copy", async () => {
-    const { t, ws } = await fixture();
-    await withFacts(t, ws);
-    object.rows = async () => ({ served: false });
-    const member = await facts(t, { accessToken: MEMBER, expectedWorkspaceId: ws, ...LINKS });
-    expect(member.candidates.pointing).toEqual(["1-projects/later.md"]);
   });
 });

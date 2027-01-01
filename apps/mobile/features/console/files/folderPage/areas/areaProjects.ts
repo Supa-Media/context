@@ -23,7 +23,9 @@ import type { ListNote } from "../../listBlock/model";
 import { baseName, folderLabel } from "../../paths";
 import { summarizeFolder } from "../model";
 import { folderStatuses, groupOfStatus, type StatusGroup } from "../statuses";
-import { AREA_KEY, areaTitle } from "./seat";
+import { areaTitle } from "../noteLines";
+import { AREA_KEY } from "../areaSeat";
+import { areaKey, areaOf } from "../projectAreas";
 
 export interface AreaProject {
   /** The project's folder, `projects/stripe-sync`. */
@@ -42,22 +44,10 @@ export interface AreaProject {
   readonly creates: boolean;
 }
 
-/** An area line as compared: no `@`, no slashes at either end, any case. */
-export function areaKey(value: string): string {
-  return value.trim().replace(/^@+/, "").replace(/^\/+|\/+$/g, "").toLowerCase();
-}
-
 function text(value: unknown): string {
   if (typeof value === "string") return value.trim();
   if (Array.isArray(value)) return String(value[0] ?? "").trim();
   return "";
-}
-
-/** The area a front note names, or null: `area: true` and `area: false` are an Areas folder's own words, never a project's. */
-function areaOf(value: unknown): string | null {
-  const said = text(value).replace(/^\/+|\/+$/g, "");
-  if (said === "" || /^(true|false)$/i.test(said)) return null;
-  return said;
 }
 
 const parentOf = (path: string) => (path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "");
@@ -168,18 +158,6 @@ export function areaLabelOf(project: AreaProject, areas: ReadonlySet<string>): s
   const key = areaKey(project.area);
   for (const folder of areas) if (areaKey(folder) === key) return folder;
   return null;
-}
-
-/**
- * The tag a project's row on the Projects List shows: the area it serves, by
- * its last folder's name, which opens it; "No area" for a project in progress
- * that serves none; nothing for any other (a list of old finished projects
- * does not fill with grey).
- */
-export function projectAreaTag(properties: Readonly<Record<string, unknown>>, tone: string | null): { folder: string | null; label: string } | undefined {
-  const area = areaOf(properties[AREA_KEY]);
-  if (area !== null) return { folder: area, label: areaTitle(area.slice(area.lastIndexOf("/") + 1)) };
-  return tone === "in-progress" ? { folder: null, label: "No area" } : undefined;
 }
 
 /** Where a project sits under the area it is counted for: "" when it is this area's own, else the sub-area's last folder. */

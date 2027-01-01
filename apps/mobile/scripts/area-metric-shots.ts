@@ -65,7 +65,7 @@ const { ExplorerToolbar } = require("../features/console/files/explorer/Explorer
 const { jobIconMarker } = require("../features/console/files/jobIcons/marker") as typeof import("../features/console/files/jobIcons/marker");
 const { JobIcon } = require("../features/console/files/jobIcons/JobIcon") as typeof import("../features/console/files/jobIcons/JobIcon");
 const { setJobFoldersNow } = require("../features/console/files/jobIcons/jobFoldersNow") as typeof import("../features/console/files/jobIcons/jobFoldersNow");
-const { AreasView } = require("../features/console/files/folderPage/areas/AreasView") as typeof import("../features/console/files/folderPage/areas/AreasView");
+const { AreasPage } = require("../features/console/files/folderPage/AreasPage") as typeof import("../features/console/files/folderPage/AreasPage");
 const { ViewSwitch, AREA_VIEWS } = require("../features/console/files/folderPage/Head") as typeof import("../features/console/files/folderPage/Head");
 const { PageHead } = require("../features/console/files/data/PageHead") as typeof import("../features/console/files/data/PageHead");
 const { SourceSheetView } = require("../features/console/files/data/SourceSheetView") as typeof import("../features/console/files/data/SourceSheetView");
@@ -276,7 +276,7 @@ function AreasBoard({ board, compact, w }: { board: Board; compact: boolean; w: 
       lede: compact ? null : "Who holds what, and how each area is doing.",
       compact,
     }),
-    h(AreasView, {
+    h(AreasPage, {
       folder: "areas",
       root: "areas",
       rootName: "Supa",

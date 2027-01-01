@@ -33,10 +33,9 @@ const ARGS = { workspaceId: WS, scope: "private" as const };
 const D1_KINDS = new Set(["sweepTree", "touchTree", "treeState"]);
 
 /**
- * An action context in which the Convex tree serves (or not), its facts are
- * whole (or not), and every query, mutation and schedule is recorded.
+ * An action context in which the Convex tree serves (or not), and every query, mutation and schedule is recorded.
  */
-function fakeCtx(options: { served: boolean; factsReady?: boolean; rows?: string[] }) {
+function fakeCtx(options: { served: boolean; rows?: string[] }) {
   const events: string[] = [];
   const asked: string[] = [];
   const scheduled: { kind: string }[] = [];
@@ -44,15 +43,8 @@ function fakeCtx(options: { served: boolean; factsReady?: boolean; rows?: string
     runQuery: vi.fn(async (ref: unknown) => {
       const name = getFunctionName(ref as never);
       asked.push(name);
-      if (name === "functions/nodes:served") return options.served ? { mirror: null } : null;
-      if (name === "functions/nodes:listLive") return { rows: (options.rows ?? []).map((path) => ({ path })), cursor: null };
-      if (name === "functions/nodes:paused") return false;
-      if (name === "functions/nodeFacts:ready") return options.factsReady === true;
-      if (name === "functions/nodeFacts:readiness") return { ready: options.factsReady === true, unparsed: 0 };
-      // No note has props yet: a List asked anyway would read every note from the bucket and answer.
-      if (name === "functions/nodeFacts:propsAt") return [];
-      if (name === "functions/nodeChaos:extras") return options.factsReady === true ? [] : null;
-      if (name === "functions/nodeChaos:history") return { then: null };
+      if (name === "functions/testRows:served") return options.served ? { mirror: null } : null;
+      if (name === "functions/testRows:listLive") return { rows: (options.rows ?? []).map((path) => ({ path })), cursor: null };
       throw new Error(`unexpected query ${name}`);
     }),
     runAction: vi.fn(async (ref: unknown) => {
@@ -96,40 +88,21 @@ describe("which store a walk reads", () => {
 });
 
 describe("a console change", () => {
-  test("Cloudflare keeps facts for object writes, including text-only edits, and tree audiences still hear changes", async () => {
+  test("a change that touches no name tells nobody", async () => {
     const fake = fakeCtx({ served: true });
-    const args = { ...ARGS, factsInObject: true };
-    await ops.keepTreeAndAnnounce(fake.ctx, args, { paths: ["a.md"], files: [], audiences: ["private"] });
-    await ops.announceTreeChange(fake.ctx, bucket(), args, null, { kind: "nodesKept", complete: true }, null, ["b.md"]);
-    expect(fake.scheduled).toEqual([]);
-    expect(fake.events).toEqual(["functions/treeSignals:markTreeChanged"]);
-  });
-
-  test("tells its audiences, and schedules nothing but the facts fill", async () => {
-    const fake = fakeCtx({ served: true });
-    await ops.keepTreeAndAnnounce(fake.ctx, ARGS, { paths: ["1-projects/a.md"], files: [], audiences: ["private", "team"] });
-    expect(fake.events.some((event) => event.endsWith("treeSignals:markTreeChanged"))).toBe(true);
-    const markCall = (fake.ctx as unknown as { runMutation: ReturnType<typeof vi.fn> }).runMutation.mock.calls.find(
-      ([ref]) => getFunctionName(ref as never).endsWith("treeSignals:markTreeChanged"),
-    );
-    expect(markCall?.[1]).toEqual({ workspaceId: WS, audiences: ["private", "team"] });
-    expect(fake.scheduled.map((operation) => operation.kind)).toEqual(["nodesFactFill"]);
-    expectNoD1(fake);
-  });
-
-  test("the audiences are told at once, with no listing of the bucket scheduled", async () => {
-    const fake = fakeCtx({ served: true });
-    await ops.keepTreeAndAnnounce(fake.ctx, ARGS, { paths: ["a.md"], files: [], audiences: ["private"] });
-    expect(fake.scheduled.filter((operation) => operation.kind !== "nodesFactFill")).toEqual([]);
-    expect(fake.events).toContain("functions/treeSignals:markTreeChanged");
-    expectNoD1(fake);
-  });
-
-  test("a change with no audience tells nobody, and a change naming nothing touches nothing", async () => {
-    const fake = fakeCtx({ served: true });
-    await ops.keepTreeAndAnnounce(fake.ctx, ARGS, { paths: [], files: [], audiences: [] });
+    await ops.announceTreeChange(fake.ctx, bucket(), ARGS, null, { kind: "nodesKept", complete: true }, null);
     expect(fake.events).toEqual([]);
     expect(fake.scheduled).toEqual([]);
+  });
+
+  test("a new note tells the audiences that can see it, and schedules nothing", async () => {
+    const fake = fakeCtx({ served: true });
+    await ops.announceTreeChange(fake.ctx, bucket(), ARGS, { paths: ["1-projects/a.md"], narrows: false }, { kind: "nodesKept", complete: true }, null);
+    const marked = (fake.ctx as unknown as { runMutation: ReturnType<typeof vi.fn> }).runMutation.mock.calls;
+    expect(marked.map(([ref]) => getFunctionName(ref as never))).toEqual(["functions/treeSignals:markTreeChanged"]);
+    expect(marked[0]![1]).toEqual({ workspaceId: WS, audiences: ["private"] });
+    expect(fake.scheduled).toEqual([]);
+    expectNoD1(fake);
   });
 
   test("a deleted note is re-checked as gone and its audiences told, with nothing scheduled for a D1 copy", async () => {

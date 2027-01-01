@@ -131,7 +131,7 @@ export async function saveList(sharing: MacSharing, path: string, write: GrantWr
   try {
     const now = await sharing.read(path);
     const people = peopleIn(write.grantees, directory, now.people);
-    if (people === null || write.base === "inherit") return "Only people and groups in this workspace can be added while it’s on a Mac.";
+    if (people === null || write.base === "inherit") return "Only people and groups in this workspace can be added while it’s on a computer.";
     await sharing.write(now, write.base, people, expected);
     return null;
   } catch (error) {
@@ -141,13 +141,13 @@ export async function saveList(sharing: MacSharing, path: string, write: GrantWr
 
 export function sharingWords(error: unknown): string {
   if (!(error instanceof MacSharingError)) return "That didn’t save. Try again.";
-  if (error.reason === "mac_asleep") return "The Mac is asleep or offline, so this can’t be shared now. Wake it and try again.";
-  if (error.reason === "mac_uncertain") return "The Mac stopped answering. Close this and open it again to see who has access.";
-  if (error.reason === "mac_old") return "Update Context on the Mac to share notes that live there.";
+  if (error.reason === "mac_asleep") return "The computer is asleep or offline, so this can’t be shared now. Wake it and try again.";
+  if (error.reason === "mac_uncertain") return "The computer stopped answering. Close this and open it again to see who has access.";
+  if (error.reason === "mac_old") return "Update Context on the computer to share notes that live there.";
   if (error.reason === "unreachable") return "Couldn’t reach Context. Check your connection and try again.";
   if (error.status === 403) return "Only owners can change who this is shared with.";
   if (error.status === 404) return "This was moved or deleted. Close this and open it again.";
   if (error.status === 409) return "Sharing changed somewhere else just now. Try again.";
-  if (error.status === 400) return "Only people and groups in this workspace can be added while it’s on a Mac.";
+  if (error.status === 400) return "Only people and groups in this workspace can be added while it’s on a computer.";
   return "That didn’t save. Try again.";
 }

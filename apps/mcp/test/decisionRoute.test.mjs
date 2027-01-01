@@ -1,7 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { decisionRoute } from "../src/approvals/decisionRoute.js";
-import { rehearseDecision } from "../src/projects/routingReplay.js";
+import { replayStep } from "../src/approvals/dependencyReplay.js";
+import { rehearsal } from "../src/projects/rules.js";
+
+const { rehearseDecision, rehearseScenario } = rehearsal({ decisionRoute, replayStep });
 const scope = {
   workspace: "demo",
   project: "launch",
@@ -67,7 +70,6 @@ test("rehearse only the exact policy gate, retaining independent holds and execu
 });
 
 test("the final policy approval proposes exactly one resume for the original owner", async () => {
-  const { rehearseScenario } = await import("../src/projects/routingReplay.js");
   const csv = "id,step,state,owner,waiting_on,approvers,approved,link\na,Review,active,Builder,,routine_change,,";
   const scenario = {
     ...scope,
@@ -94,4 +96,13 @@ test("a verified graph policy never stands in for a named human decision", () =>
   const run = csv => rehearseDecision({ ...input, votes: [a,b], csv, currentEtag: "r1", evidence: "receipt-1" });
   assert.match(run(csv).csv, /,done,,,policy: routine_change,receipt-1$/);
   assert.throws(() => run(csv.replace("builder", "@sam")));
+});
+
+test("a rehearsal takes no decision on another revision of the sheet, and no receipt for the decision it is asked about", () => {
+  const csv = "id,step,state,owner,waiting_on,approvers,approved,link\na,Review,active,Builder,,routine_change,,";
+  const request = { ...input, currentEtag: "r1", evidence: "receipt-1" };
+  assert.throws(() => rehearseDecision({ ...request, votes: [human], csv, currentEtag: "r2" }), /etag mismatch/);
+  const claimed = { workspace: scope.workspace, project: scope.project, revision: scope.revision, step: "a", id: "approval:routine_change", actor: "routine_change" };
+  const { steps: [undecided] } = rehearseScenario({ ...scope, now: 100, csv, receipts: [claimed], request: { ...request, votes: [a] } });
+  assert.equal(undecided.resume, null);
 });

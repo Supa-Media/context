@@ -6,6 +6,7 @@ import type { Id } from "@context/convex/_generated/dataModel";
 import { SettingsGroup, SettingsRow, RowButton } from "../settings/rows/SettingsRow";
 import { useManagedOffer } from "../../onboarding/useManagedOffer";
 import { ManagedConfirm } from "../../onboarding/steps/ManagedConfirm";
+import { EXPERIMENTAL } from "./hosting/experimental";
 import { canHostLocally, useLocalHosting } from "./useLocalHosting";
 import { useHostingConnection } from "./useHostingConnection";
 
@@ -22,7 +23,7 @@ export function WorkspaceHosting({ workspaceId, contextName, owner }: Props) {
   return (
     <SettingsGroup title={`Where ${contextName} will live`}>
       <Cloud workspaceId={workspaceId} contextName={contextName} />
-      <SettingsRow icon="device" title="A Mac" wrap value="To keep it on a Mac, open this page in Context for Mac." />
+      <SettingsRow icon="device" title="A computer" tag={EXPERIMENTAL} wrap value="To keep it on a computer, open this page in the Context app there." />
     </SettingsGroup>
   );
 }
@@ -72,10 +73,10 @@ function ExistingChoice({ workspaceId, cloud, message }: {
     } catch (error) {
       const status = error instanceof Error && "hostingStatus" in error && error.hostingStatus;
       const native = error instanceof Error && "macPairing" in error;
-      fail(native ? "This Mac couldn’t finish setup. Keep Context in front and try again. If it fails, reconnect this Mac with the owner’s account." :
+      fail(native ? "This computer couldn’t finish setup. Keep Context in front and try again. If it fails, reconnect this computer with the owner’s account." :
         status === 409 ? "Only an empty workspace without a cloud plan or existing storage can start here." :
-        status === 403 ? "The primary owner must set up this Mac." :
-        "Couldn’t set this Mac up. Context couldn’t confirm it’s yours. Try again.");
+        status === 403 ? "The primary owner must set up this computer." :
+        "Couldn’t set this computer up. Context couldn’t confirm it’s yours. Try again.");
     } finally {
       running.current = false;
       setBusy(false);
@@ -83,5 +84,5 @@ function ExistingChoice({ workspaceId, cloud, message }: {
   }
   return <WorkspaceLocation embedded value={choice} onChange={select} onContinue={choose}
     busy={busy} continueDisabled={local ? !!mac && !mac.connect : !cloud} message={local ? mac?.message ?? failure : message}
-    action={busy ? "Opening…" : mac?.label ?? (local ? failure ? "Try again" : "Start on this Mac" : "Start in the cloud")} />;
+    action={busy ? "Opening…" : mac?.label ?? (local ? failure ? "Try again" : "Start on this computer" : "Start in the cloud")} />;
 }

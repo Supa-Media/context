@@ -12,6 +12,7 @@
 import { isTextedSource } from "@context/shared";
 import { internal } from "../../../_generated/api";
 import type { ActionCtx } from "../../../_generated/server";
+import { openTexts, textsNotKept, textsSecret } from "../accessHandOff/textsMint";
 import { hashToken } from "../crypto";
 import { APP_ORIGIN_ENV_VAR, badRequest, json, randomOpaqueToken, stringField } from "../gatewayAuth";
 import { isIsolatedPreview } from "../previewDeployment";
@@ -45,35 +46,15 @@ export async function agentTextsLinkHandler(
 /**
  * `POST /agent-texts/session` — `{ phone }` → a fresh grant for whoever linked
  * it, with the zone to answer in, or `{ status: "unlinked" }`. The plaintext token is returned once and
- * only its hash is stored.
+ * only its hash is stored. `personalWorkspaceId` is whose person object answers this phone's next text
+ * (`functions/textingObjects.ts`).
  */
 export async function agentTextsSessionHandler(
   ctx: ActionCtx,
   body: Record<string, unknown>,
 ): Promise<Response> {
   const phone = stringField(body, "phone");
-  if (phone === null) return badRequest();
-  const accessToken = `cat_${randomOpaqueToken(32)}`;
-  const status: "linked" | "unlinked" = await ctx.runMutation(
-    internal.functions.textLinks.applyTextsGrant,
-    {
-      phone,
-      hashedAccessToken: await hashToken(accessToken),
-      // The hash of a value nobody was given: this grant has no refresh token,
-      // and a constant here would make every texting grant refreshable by one
-      // guess (same reasoning as `agentGrant.ts`).
-      hashedRefreshToken: await hashToken(`unissued_${randomOpaqueToken(32)}`),
-      expiresAt: Date.now() + TEXTS_GRANT_TTL_MS,
-    },
-  );
-  if (status !== "linked") return json({ status });
-  // Their clock, so a texted turn knows the time where they are (`localNow.js`).
-  const timeZone: string = await ctx.runQuery(internal.functions.textLinks.textsTimeZone, { phone });
-  // How their own Tex talks (`functions/texStyle.ts`): their instructions and progress updates, only what is set.
-  const settings = await ctx.runQuery(internal.functions.texStyle.textsStyle, { phone });
-  // Whose person object answers this phone's next text, once its texting is there (`functions/textingObjects.ts`).
-  const personalWorkspaceId: string | null = await ctx.runMutation(internal.functions.textingObjects.sessionHint, { phone });
-  return json({ status, accessToken, timeZone, ...settings, ...(personalWorkspaceId === null ? {} : { personalWorkspaceId }) });
+  return phone === null ? badRequest() : await textsSession(ctx, { phone });
 }
 
 /**
@@ -87,22 +68,22 @@ export async function agentTextsAppSessionHandler(
 ): Promise<Response> {
   const userId = stringField(body, "userId");
   if (userId === null || userId.length > 64 || !/^[a-z0-9]+$/.test(userId)) return badRequest();
-  const accessToken = `cat_${randomOpaqueToken(32)}`;
-  const status: "linked" | "unlinked" = await ctx.runMutation(
-    internal.functions.textLinks.applyAppTextsGrant,
-    {
-      userId,
-      hashedAccessToken: await hashToken(accessToken),
-      // The same as `session`: a refresh token nobody was given, so this grant cannot be refreshed.
-      hashedRefreshToken: await hashToken(`unissued_${randomOpaqueToken(32)}`),
-      expiresAt: Date.now() + TEXTS_GRANT_TTL_MS,
-    },
-  );
-  if (status !== "linked") return json({ status });
-  const timeZone: string = await ctx.runQuery(internal.functions.textLinks.textsTimeZoneOfUser, { userId });
-  const settings = await ctx.runQuery(internal.functions.texStyle.textsStyleOfUser, { userId });
-  // No personal-object hint: an app chat's turn runs in the gateway's chat object, not a person object (`appChat.ts`).
-  return json({ status, accessToken, timeZone, ...settings });
+  return await textsSession(ctx, { userId });
+}
+
+async function textsSession(ctx: ActionCtx, who: { phone: string } | { userId: string }): Promise<Response> {
+  const mint = await textsSecret();
+  const expiresAt = Date.now() + TEXTS_GRANT_TTL_MS;
+  const granted = await ctx.runMutation(internal.functions.textLinks.applyTextsGrant, { ...who, ...mint, expiresAt });
+  if (granted === "unlinked") return json({ status: "unlinked" });
+  const accessToken = await openTexts(ctx, granted.personal, granted.userId, mint, expiresAt, "phone" in who ? who.phone : undefined);
+  if (accessToken === null) return textsNotKept();
+  // Convex last, as for a text the object opened: a phone unlinked, paused or linked to somebody else meanwhile gets no token.
+  const still = await ctx.runQuery(internal.functions.textLinks.textsDecideWorkspace, { phone: "phone" in who ? who.phone : `app:${who.userId}` });
+  if (still === null || (granted.personal !== null && still !== granted.personal)) return json({ status: "unlinked" });
+  // No personal-object hint for the app's chat: its turn runs in the gateway's chat object (`appChat.ts`).
+  const hint = "phone" in who && granted.texting !== null ? { personalWorkspaceId: granted.texting } : {};
+  return json({ status: "linked", accessToken, timeZone: granted.timeZone, ...granted.settings, ...hint });
 }
 
 /**

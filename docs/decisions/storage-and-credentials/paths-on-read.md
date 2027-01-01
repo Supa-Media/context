@@ -244,7 +244,7 @@ moves the wrong rows.
   `by_workspace_path` index is still read for "any row at all" and for a
   purge of every row, which no path decides, and by the paged move and the
   parent check, which exist only on stored paths.) An exact name goes through `nodeAt` and `liveNodeAt`; a folder's
-  contents through `below`, `rowsBelow` and `removalPage`; a resumable page
+  contents through `below` and `rowsBelow`; a resumable page
   through `walk`, `rows` and `rowsAfter`; and a row found some other way (by
   note id, by role, by parent) through `located` or `pathOf`. Each answers
   from the stored column or from parents, by the workspace's switch.
@@ -253,9 +253,7 @@ moves the wrong rows.
   change when the column goes.
 - **Walk order.** Built mode walks depth first by name, stored mode in byte
   order of the path; both resume after the last path read, so a cursor from
-  one page is good for the next in the same mode. A removal deletes files
-  first and folders only from a walk that read the whole subtree
-  (`removalPage`), so no page leaves a row whose parent is gone.
+  one page is good for the next in the same mode.
 - **The suite runs both ways.** `CONTEXT_TREE_PATHS=built` makes every
   workspace build its paths (it is a test switch: production sets it
   nowhere, and `deployEnv.test.ts` says why it is exempt). Tests that seed

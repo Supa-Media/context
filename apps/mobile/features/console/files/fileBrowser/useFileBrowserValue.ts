@@ -145,7 +145,7 @@ type FileBrowserValueDeps =
     | "share"
     | "shares"
   >
-  & Pick<ShareScopeValues, "setScope" | "setSharePreviewTitle" | "shareWithGroup">
+  & Pick<ShareScopeValues, "setScope" | "setSharePreviewTitle">
   & Pick<PendingOpsValues, "answerOp" | "pending">
   & Pick<OlderEditsValues, "olderEdits">
   & Pick<FolderIconsValues, "iconOf" | "setIcon" | "suggestIcon">
@@ -171,7 +171,7 @@ export function useFileBrowserValue(deps: FileBrowserValueDeps): FileBrowser {
     selectedPath, setClipboard, setCollaborationDraft, setCollaborationOwned,
     setCollaborationState, setDraft, focusTitle, setTitleCaret, titleEdit, titleFocus, setScope,
     setShareCollecting, setSharePreviewTitle,
-    setShareSlug, setVisibility, macSharing, share, shareWithGroup, shares, said, stayingLine, storeImage, submitForm, toasts,
+    setShareSlug, setVisibility, macSharing, share, shares, said, stayingLine, storeImage, submitForm, toasts,
     toggleFolder, updateFormResponse, updateStorageLayout, useTheirs, voteForm, iconOf, setIcon, suggestIcon,
     addBuiltInFolder, folderJobs, setFolderJob, prefetch, prefetchShown, left, leaving, landed, trashed, restoreTrashed, restoringTrashed, keptOpen, moveFolder,
     placeFolder, setFolderSort, archiveOpens, checkingOpening, mayMove, openingNotice,
@@ -197,6 +197,7 @@ export function useFileBrowserValue(deps: FileBrowserValueDeps): FileBrowser {
       canEdit: options.canEdit,
       onThisMac: options.device !== undefined && !("asleep" in options.device),
       onAMac: options.device !== undefined,
+      notesDoor: options.device,
       macAsleep,
       macReach,
       iconOf,
@@ -322,7 +323,7 @@ export function useFileBrowserValue(deps: FileBrowserValueDeps): FileBrowser {
       restoreMany,
       destroyMany,
       setVisibility,
-      shareWithGroup,
+     
       setScope,
       openLinkPaths,
       linkPaths,
@@ -464,7 +465,7 @@ export function useFileBrowserValue(deps: FileBrowserValueDeps): FileBrowser {
       setCollaborationOwned,
       setCollaborationDraft,
       setVisibility,
-      shareWithGroup,
+     
       setScope,
       openLinkPaths,
       share,

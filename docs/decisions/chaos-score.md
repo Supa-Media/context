@@ -58,8 +58,8 @@ The rules, all the owner's:
 Tests: `apps/mcp/test/chaosRubric.test.mjs`, one per rule; the A to Z and
 contacts rules are "folders named A to Z are one run" and "contacts are scored
 on hygiene, not on how many there are". "a contact page's review: question
-reaches the score" travels from frontmatter through the Convex facts
-(`apps/convex/__tests__/nodes/nodeFacts.test.ts`, `servedChaos.test.ts`).
+reaches the score" travels from frontmatter through the object's facts
+(`apps/convex/__tests__/nodes/servedChaos.test.ts`).
 
 ## It reports; it never tidies
 

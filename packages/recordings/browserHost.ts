@@ -85,6 +85,8 @@ export function createBrowserHost(store: BrowserJournal, scope?: RecordingScope)
         for (const track of stream.getAudioTracks()) track.onended = () => {
           if (released || stream !== shared) return;
           shared = null;
+          // The picture is still shared, and the browser keeps its sharing bar up until every track is let go.
+          for (const other of stream.getTracks()) other.stop();
           scope?.onInput?.("unshared");
         };
       }

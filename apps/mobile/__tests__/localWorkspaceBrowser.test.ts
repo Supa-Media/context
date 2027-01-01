@@ -1,7 +1,7 @@
 /** @jest-environment jsdom */
 /* eslint-disable @typescript-eslint/no-explicit-any -- the stand-ins for the app's server are loose on purpose */
 /**
- * A workspace hosted on this Mac opens, saves and moves in the ordinary window, and nothing it does reaches the cloud
+ * A workspace hosted on this Mac opens, saves and moves in the ordinary window, and nothing in it reaches the cloud
  * (SUPA-544).
  */
 import { createHash, webcrypto } from "node:crypto";
@@ -27,6 +27,7 @@ jest.mock("convex/react", () => ({
   useMutation: (ref: any) => called(ref),
   useAction: (ref: any) => called(ref),
 }));
+import { workspaceSortNow } from "../features/console/files/listingOrder";
 import { useFileBrowser } from "../features/console/files/useFileBrowser";
 import { relayedNotes } from "../features/console/files/device/relayedNotes";
 import { getOutbox, putDraft, putOutbox } from "../features/offline/cache";
@@ -35,6 +36,9 @@ import { openStore } from "../features/offline/store";
 import { onThisMac } from "../features/offline/thisMac";
 
 if (globalThis.crypto?.subtle === undefined) Object.defineProperty(globalThis, "crypto", { value: webcrypto, configurable: true });
+
+/** The one thing asked of the cloud: a ticket for the socket that says something changed. It names no note. */
+const asksForSignal = (url: unknown, init: any) => String(url).endsWith("/presence/ticket") && init?.body === JSON.stringify({ socket: "/presence/tree" });
 
 let mac: FakeMac, files: any, unmount: () => void, device: any;
 const tick = async (ms: number) => { await act(async () => { await jest.advanceTimersByTimeAsync(ms); }); };
@@ -48,7 +52,7 @@ const onMac = async (op: string, rest: object = {}) => (await mac.localNotes("w1
 
 beforeEach(async () => {
   jest.useFakeTimers(); localStorage.clear(); cloud.length = 0;
-  (globalThis as any).fetch = async (url: unknown, init: any) => { cloud.push({ name: `fetch ${String(url)}`, args: init?.body }); return { ok: false, status: 500, json: async () => ({}) }; };
+  (globalThis as any).fetch = async (url: unknown, init: any) => { if (!asksForSignal(url, init)) cloud.push({ name: `fetch ${String(url)}`, args: init?.body }); return { ok: false, status: 500, json: async () => ({}) }; };
   mac = fakeMac();
   await mac.localNotes("w1", { op: "create", kind: "note", name: "plan.md", private: true, markdown: "# Plan\n\nold words" });
   await openWith(mac.localNotes);
@@ -64,7 +68,7 @@ async function openWith(door: unknown, livesIn?: "cloud" | "mac" | "elsewhere") 
 }
 afterEach(() => { unmount(); jest.useRealTimers(); });
 
-test("a note opens and what is typed is saved on the Mac, and nothing goes to the cloud", async () => {
+test("a note opens and what is typed is saved on the computer, and nothing goes to the cloud", async () => {
   expect(files).toMatchObject({ onThisMac: true, onAMac: true });
   await run(() => files.select("plan.md"));
   expect(files.editor).toMatchObject({ path: "plan.md", draft: "# Plan\n\nold words" });
@@ -75,7 +79,7 @@ test("a note opens and what is typed is saved on the Mac, and nothing goes to th
   expect(cloud).toEqual([]);
 });
 
-test("typing while the Mac doesn't answer stays on screen and Save sends it to the Mac, never sent to the cloud", async () => {
+test("typing while the computer doesn't answer stays on screen and Save sends it to the computer, never sent to the cloud", async () => {
   await run(() => files.select("plan.md"));
   mac.refuseWith(503);
   await run(() => files.setDraft("# Plan\n\nkept words"));
@@ -88,7 +92,7 @@ test("typing while the Mac doesn't answer stays on screen and Save sends it to t
   expect(cloud).toEqual([]);
 });
 
-test("a picture pasted into a note is kept on the Mac and drawn from it, and a PDF's row leaves the note open", async () => {
+test("a picture pasted into a note is kept on the computer and drawn from it, and a PDF's row leaves the note open", async () => {
   await run(() => files.select("plan.md"));
   let stored: any, src: any;
   await run(async () => { stored = await files.storeImage({ bytes: Uint8Array.from([137, 80, 78, 71]).buffer, contentType: "image/png" }); });
@@ -121,6 +125,33 @@ test("a folder and a note are made, and Delete puts the note in trash", async ()
   expect(cloud).toEqual([]);
 });
 
+test("a folder dropped between two others, a sort and an icon are kept on the computer, and nothing goes to the cloud", async () => {
+  for (const name of ["a", "b", "c"]) await mac.localNotes("w1", { op: "create", kind: "folder", name, private: true });
+  await openWith(mac.localNotes);
+  await run(() => files.placeFolder("c", "", ["c", "a", "b", "plan.md"]));
+  const order = (await onMac("list")).sort((x: any, y: any) => x.order - y.order).map((row: any) => row.name);
+  expect(order).toEqual(["c", "a", "b", "plan.md"]);
+  expect((await onMac("looks")).sort).toBe("custom");
+  await run(() => files.moveFolder("c", "down"));
+  expect((await onMac("list")).find((row: any) => row.name === "a").order).toBe(0);
+  await run(() => files.setFolderSort("a", "name-desc"));
+  expect((await onMac("find", { path: "a" })).sorted_by).toBe("name-desc");
+  await run(() => files.setIcon("a", "🍳"));
+  expect(files.iconOf("a")).toBe("🍳");
+  expect((await onMac("looks")).icons).toEqual([{ path: "a", icon: "🍳" }]);
+  expect(cloud).toEqual([]);
+  // Opened again, it is as it was left.
+  await openWith(mac.localNotes);
+  expect(files.iconOf("a")).toBe("🍳");
+  expect(workspaceSortNow()).toBe("custom");
+  // Changed from somewhere else, it is seen with the next look at the list.
+  await mac.localNotes("w1", { op: "icon", id: (await onMac("find", { path: "a" })).id, icon: "🥘" } as any);
+  await mac.localNotes("w1", { op: "sort", sort: "name-asc" } as any);
+  await tick(61_000);
+  expect(files.iconOf("a")).toBe("🥘");
+  expect(workspaceSortNow()).toBe("name-asc");
+});
+
 test("Share is offered and goes by id; no link is made and no path is told to the cloud", async () => {
   const shared: any[] = [];
   await openWith(async (workspace: string, command: any) => {
@@ -139,11 +170,11 @@ test("Share is offered and goes by id; no link is made and no path is told to th
   expect(cloud).toEqual([]);
 });
 
-test("on a phone the same browser reads and saves through the Mac, and says when it falls asleep", async () => {
+test("on a phone the same browser reads and saves through the computer, and says when it falls asleep", async () => {
   let awake = true;
   const answer = (status: number, body: object) => ({ ok: status === 200, status, json: async () => body }) as Response;
   await openWith(relayedNotes("https://gateway.test/mcp", async () => "token", (async (_url: unknown, init: any) => {
-    if (!awake) return answer(503, { error: "mac_asleep", mac: "Test Mac", seen: true });
+    if (!awake) return answer(503, { error: "mac_asleep", mac: "Test computer", seen: true });
     const { workspaceId, command } = JSON.parse(init.body);
     const reply: any = await mac.localNotes(workspaceId, command);
     return reply.ok ? answer(200, { result: reply.value }) : answer(reply.status, { error: "conflict" });
@@ -154,7 +185,7 @@ test("on a phone the same browser reads and saves through the Mac, and says when
   awake = false;
   await run(() => files.setDraft("# Plan\n\nfrom the phone"));
   await tick(20_000);
-  expect(files.macAsleep).toEqual({ mac: "Test Mac", seen: true });
+  expect(files.macAsleep).toEqual({ mac: "Test computer", seen: true });
   // The note stays open with what was typed, and lands once the Mac is back.
   expect(files.editor.draft).toBe("# Plan\n\nfrom the phone");
   awake = true;
@@ -194,7 +225,7 @@ test("words typed before the workspace moved here arrive as a conflict, and over
   expect(cloud).toEqual([]);
 });
 
-test("until the server has said where it lives, nothing is taken over; on a Mac out of reach, nothing is sent", async () => {
+test("until the server has said where it lives, nothing is taken over; on a computer out of reach, nothing is sent", async () => {
   await typedInTheCloud();
   await openWith(mac.localNotes);
   await tick(20_000);

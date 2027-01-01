@@ -29,7 +29,7 @@ const GROUP_KEY = /^[0-9a-f]{64}$/;
 export type TexterGroup = { key: string; name: string; named: boolean; people: string[]; lastSeenAt: number };
 
 export async function texterGroupsHandler(ctx: QueryCtx, args: { hashedAccessToken: string; expectedWorkspaceId: string }): Promise<TexterGroup[] | null> {
-  const session = await resolveGrantByAccessTokenHandler(ctx, { hashedAccessToken: args.hashedAccessToken });
+  const session = await resolveGrantByAccessTokenHandler(ctx, { hashedAccessToken: args.hashedAccessToken, places: [args.expectedWorkspaceId] });
   if (session === null || session.clientId !== TEXTS_CLIENT_ID) return null;
   const userId = session.actorUserId as Id<"users">;
   const home = await personalWorkspaceOf(ctx, userId);

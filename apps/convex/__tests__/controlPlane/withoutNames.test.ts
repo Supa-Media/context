@@ -9,9 +9,9 @@
  * the same rows in the same order with every field the same, less `grantedNames`; and no name is read at all.
  *
  * Sabotage (run by hand 2026-12-02, each fails a test here):
- *  - drop `options.withoutNames !== true &&` from `includeGrantedNames`: "reads no names" fails;
+ *  - drop `options.withoutNames !== true &&` from `memberPlace`: "reads no names" fails;
  *  - drop the `withoutNames` early returns in `groupSetupRow`: "reads no names" (pin names read) and the group rows fail;
- *  - drop `options.withoutNames === true ||` at the pin: "reads no names" fails and the pin's row carries names.
+ *  - drop `options.withoutNames === true` in `pinPlace`: "reads no names" fails and the pin's row carries names.
  */
 
 import { afterEach, expect, test, vi } from "vitest";
@@ -19,7 +19,7 @@ import { api } from "../../_generated/api";
 import type { Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { hashToken } from "../../functions/lib/crypto";
-import { contextsForGrant, resolveLiveGrant, type LiveGrant } from "../../functions/lib/controlPlane/liveGrants";
+import { contextsForGrant, placesForGrant, resolveLiveGrant, type LiveGrant } from "../../functions/lib/controlPlane/liveGrants";
 import * as grantedNames from "../../functions/lib/grantedNames";
 import * as pinnedReaders from "../../functions/lib/pinnedReaders";
 import { setAccessRow } from "../../functions/lib/nodes/setAccess";
@@ -27,19 +27,9 @@ import { addMember, asUser, createUser, createWorkspace } from "../fixtures.help
 import { registerClient, seedConnectedClient, token } from "./fixtures.helpers";
 import { GUIDE, MEL_TOKEN, TESS_TOKEN, migrate, pinnedWorld, type PinnedWorld } from "../pinnedReaders.helpers";
 
-const roomRead = vi.hoisted(() => vi.fn());
 vi.mock("../../functions/lib/grantedNames", async (importOriginal) => {
   const real = await importOriginal<typeof import("../../functions/lib/grantedNames")>();
-  return {
-    ...real, grantedNamesFor: vi.fn(real.grantedNamesFor),
-    roomGrants: (...args: Parameters<typeof real.roomGrants>) => {
-      const room = real.roomGrants(...args);
-      return { ...room, namesFor: (...params: Parameters<typeof room.namesFor>) => {
-        roomRead();
-        return room.namesFor(...params);
-      } };
-    },
-  };
+  return { ...real, grantedNamesFor: vi.fn(real.grantedNamesFor) };
 });
 vi.mock("../../functions/lib/pinnedReaders", async (importOriginal) => {
   const real = await importOriginal<typeof import("../../functions/lib/pinnedReaders")>();
@@ -78,7 +68,6 @@ async function texter(t: T, name: string, phone: string) {
 }
 
 const counted = () =>
-  roomRead.mock.calls.length +
   vi.mocked(grantedNames.grantedNamesFor).mock.calls.length +
   vi.mocked(pinnedReaders.pinReaderNames).mock.calls.length +
   vi.mocked(pinnedReaders.guestNamesIn).mock.calls.length;
@@ -151,9 +140,10 @@ async function grants(w: Awaited<ReturnType<typeof world>>): Promise<Array<[stri
   ];
 }
 
-test("the same rows in the same order, less grantedNames, for every kind of grant", async () => {
+test("the same rows in the same order, less grantedNames, and each on its own, for every kind of grant", async () => {
   const w = await world();
   let namedRows = 0;
+  let outside = 0;
   for (const [who, liveOf] of await grants(w)) {
     const { full, bare } = await w.t.run(async (ctx) => {
       const live = await liveOf(ctx);
@@ -162,13 +152,27 @@ test("the same rows in the same order, less grantedNames, for every kind of gran
     expect(full.length, who).toBeGreaterThan(0);
     expect(bare, who).toEqual(stripped(full));
     for (const row of bare) expect(Object.keys(row), who).not.toContain("grantedNames");
-    // No-names wins over `namesOnlyFor`.
-    const both = await w.t.run(async (ctx) => await contextsForGrant(ctx, await liveOf(ctx), { withoutNames: true, namesOnlyFor: full[0]!.workspaceId }));
-    expect(both, who).toEqual(bare);
+    // Asked for on its own, each place is the row the whole list holds, with names and without; one it doesn't hold is none.
+    for (const [at, row] of full.entries()) {
+      const alone = await w.t.run(async (ctx) => {
+        const live = await liveOf(ctx);
+        return [await placesForGrant(ctx, live, [row.workspaceId]), await placesForGrant(ctx, live, [row.workspaceId], { withoutNames: true })];
+      });
+      expect(alone, `${who} ${row.slug}`).toEqual([[row], [bare[at]]]);
+    }
+    const reached = new Set(full.map((row) => String(row.workspaceId)));
+    const elsewhere = await w.t.run(async (ctx) => {
+      const live = await liveOf(ctx);
+      const others = (await ctx.db.query("workspaces").collect()).map((row) => String(row._id)).filter((id) => !reached.has(id));
+      return { others, rows: await placesForGrant(ctx, live, [...others, "not-an-id", String(live.grant._id)]) };
+    });
+    expect(elsewhere.rows, who).toEqual([]);
+    outside += elsewhere.others.length;
     namedRows += full.filter((row) => (row.grantedNames?.length ?? 0) > 0).length;
   }
   // The rows this proves anything about carry names without the option: Mel's in her workspaces, the pin reader's, the chat's.
   expect(namedRows).toBeGreaterThanOrEqual(5);
+  expect(outside).toBeGreaterThan(0);
   const mel = await w.t.run(async (ctx) => await contextsForGrant(ctx, (await resolveLiveGrant(ctx, await hashToken(MEL_TOKEN)))!));
   expect(mel.map((row) => row.workspaceId)).toEqual([w.melOwn, w.pinned, w.ember]);
   expect(mel.find((row) => row.workspaceId === w.pinned)?.grantedNames).toEqual(expect.arrayContaining(["pin-leads"]));
@@ -179,7 +183,6 @@ test("reads no names with the option, and the same names as before without it", 
   const w = await world();
   for (const [who, liveOf] of await grants(w)) {
     const live = await w.t.run(async (ctx) => await liveOf(ctx));
-    roomRead.mockClear();
     vi.mocked(grantedNames.grantedNamesFor).mockClear();
     vi.mocked(pinnedReaders.pinReaderNames).mockClear();
     vi.mocked(pinnedReaders.guestNamesIn).mockClear();

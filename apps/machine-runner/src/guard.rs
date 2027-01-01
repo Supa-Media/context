@@ -16,6 +16,9 @@
 //! `docker` group) would reach the key all the same: the install refuses it, and
 //! a computer set up that way later stops taking bots.
 
+mod uninstall;
+pub use uninstall::uninstall;
+
 use crate::account::{self, Account, ROOT_PATH};
 use crate::boxes::environment;
 use crate::service::{self, Platform};
@@ -384,7 +387,20 @@ pub async fn install(
     };
     let p = places();
     let keeper = account::ensure_system(p.account)?;
+    let first = !p.exe.exists();
     place_program(&update::this_exe()?, &p)?;
+    // Said before anything else changes: what the earlier runner keeps in the person's account stays there.
+    let free = as_account(&p.exe, &person, None, &["keeps-none"])
+        .stdin(Stdio::null())
+        .status()
+        .await?;
+    if !free.success() {
+        // Left there, it would read as a system service, and `forget` would go to that one.
+        if first {
+            let _ = std::fs::remove_file(&p.exe);
+        }
+        bail!("nothing was set up");
+    }
     own_folder(&p.state, &keeper)?;
     if !p.state.join("grant").exists() {
         println!();
@@ -465,6 +481,9 @@ fn own_folder(dir: &Path, who: &Account) -> Result<()> {
 /// Context forgets that computer, and deletes its key. When Context doesn't confirm, the grant stays for the next
 /// install to try again, and the person is told what is still true: a copy of that key would go on working.
 pub async fn retire(state: &State, home: &Path) -> Result<()> {
+    if let Some(why) = crate::host::still_here(state) {
+        bail!("{why}");
+    }
     if service::is_installed(home) {
         println!("{}", service::uninstall(home)?);
     }
@@ -499,49 +518,6 @@ async fn forget_sessions(exe: &Path, person: &Account, server: bool) -> bool {
         .status()
         .await
         .is_ok_and(|s| s.success())
-}
-
-/// `service uninstall --system`; with `forget`, the pairing and the program go too.
-pub async fn uninstall(forget: bool) -> Result<()> {
-    if !here() {
-        println!("No system service was installed.");
-        return Ok(());
-    }
-    need_root("removing the system service")?;
-    // Read before the service's file goes. A half-done install has none.
-    let said = service::system_person();
-    let guessed = said.is_none();
-    let person = said.or_else(|| std::env::var("SUDO_USER").ok());
-    let server = service::system_is_server().unwrap_or(false);
-    service::stop_system()?;
-    println!("Stopped the runner and removed the system service.");
-    if !forget {
-        return Ok(());
-    }
-    let p = places();
-    let person = person.and_then(|name| account::named(&name).ok().flatten());
-    let forgotten = match person.filter(|who| who.uid != 0) {
-        Some(who) if p.exe.exists() => forget_sessions(&p.exe, &who, server).await,
-        _ => false,
-    };
-    // Whoever typed `sudo` need not be who the runs worked as (`--for`).
-    if guessed || !forgotten {
-        println!("Conversations kept for bots may be left in .context-machine, in the home folder of the account they worked in. Delete its folders codex-sessions and boxes too.");
-    }
-    if let Some(keeper) = account::named(p.account)? {
-        if p.state.exists() && p.exe.exists() {
-            let left = as_account(&p.exe, &keeper, Some(&p.state), &["leave"])
-                .stdin(Stdio::null())
-                .status()
-                .await;
-            if !left.is_ok_and(|s| s.success()) {
-                println!("Remove this computer in Context too, under Computers.");
-            }
-        }
-    }
-    let _ = std::fs::remove_dir_all(&p.state);
-    let _ = std::fs::remove_dir_all(&p.folder);
-    Ok(())
 }
 
 #[cfg(test)]

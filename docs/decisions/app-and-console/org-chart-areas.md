@@ -6,11 +6,11 @@ underneath that role", with several areas and several metrics each: "It's
 mainly for the metric, really".
 
 **What it is.** One box per position, drawn with the Areas chart's own lines
-and metric (`areas/ChartLines.tsx`, `areas/ChartMetric.tsx`, so the two charts
+and metric (`ChartLines.tsx`, `areas/ChartMetric.tsx` handed in, so the two charts
 cannot drift): the role, who holds it, then each area it is responsible for
 with its first metric. A second metric is behind "1 more metric", a position's
 reports behind "2 reports"; both are remembered per viewer
-(`areas/foldMemory.ts`, view `org`). On a phone, where the tree is one long
+(`foldMemory.ts`, view `org`). On a phone, where the tree is one long
 column, only the top position starts open. The seat panel, the Office view and the
 Areas page are unchanged.
 

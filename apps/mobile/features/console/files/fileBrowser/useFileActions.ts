@@ -17,8 +17,7 @@ import type { Id } from "@context/convex/_generated/dataModel";
 import type { FileBrowserOptions } from "./types";
 import type { FolderIconsValues } from "./useFolderIcons";
 import { useObjectMoves } from "../useObjectMoves";
-import { NOTE_VISIBILITY_FLAG, visibilityThroughObject } from "../objectNoteVisibility";
-import { useFlag } from "../../../flags/useFlag";
+import type { ObjectVisibilityBody } from "../objectNoteVisibility";
 import { visibleNotePaths } from "./visibleNotePaths";
 import { useConsoleGrant } from "../../../agent/useConsoleGrant";
 import { MCP_ENDPOINT } from "../../placeholderData";
@@ -36,6 +35,9 @@ import { setMockReader } from "../mockFrame/host";
 import { collectBotStores } from "../botStoresDownload";
 import { gatewayOriginFrom } from "../../../meetings/gateway";
 import { deviceActionsLater } from "../device/deviceCodeEntry";
+
+/** One tier, for one path of one workspace. */
+type TierArgs = Omit<ObjectVisibilityBody, "kind"> & { workspaceId: Id<"workspaces"> };
 
 type FileActionsDeps = { options: FileBrowserOptions; folderIcons: FolderIconsValues };
 
@@ -241,22 +243,15 @@ function useCloudFileActions(deps: FileActionsDeps) {
     },
     [moved, objectMoves],
   );
-  // A note's visibility goes to the object through the gateway when the flag is on, and to the Convex action otherwise
-  // or when the object does not decide (`objectNoteVisibility.ts`); a refusal from the object is thrown, not retried.
-  const setNoteVisibilityAction = useAction(api.functions.files.setNoteVisibility);
-  const noteVisibilityOn = useFlag(NOTE_VISIBILITY_FLAG);
-  const setNoteVisibility = useMemo<typeof setNoteVisibilityAction>(
-    () =>
-      visibilityThroughObject({
-        flagOn: noteVisibilityOn,
-        object: objectMoves.visibility,
-        action: setNoteVisibilityAction,
-      }),
-    [noteVisibilityOn, objectMoves, setNoteVisibilityAction],
+  // Who can see a note or a folder: the workspace's object says, through the gateway (`objectNoteVisibility.ts`).
+  const setNoteVisibility = useCallback(
+    ({ workspaceId: id, ...tier }: TierArgs) => objectMoves.visibility(id, tier),
+    [objectMoves],
   );
-  const setNoteGroupAction = useAction(api.functions.files.setNoteGroup);
-  const setFolderGroupAction = useAction(api.functions.files.setFolderGroup);
-  const setDirectoryVisibility = useAction(api.functions.files.setDirectoryVisibility);
+  const setDirectoryVisibility = useCallback(
+    ({ workspaceId: id, ...tier }: TierArgs) => objectMoves.visibility(id, { ...tier, kind: "folder" }),
+    [objectMoves],
+  );
   const updateStorageLayoutAction = useAction(api.functions.files.updateStorageLayout);
 
   return {
@@ -266,7 +261,7 @@ function useCloudFileActions(deps: FileActionsDeps) {
     voteFormAction, updateSubmissionAction, retractSubmissionAction, createDirectory, undoNewFolder, moveEntry,
     startContextMoveAction, resumeContextMoveAction, dismissContextMoveMutation,
     copyEntry, duplicateEntry, archiveEntry, trashEntry, restoreTrashEntry, setNoteVisibility,
-    setNoteGroupAction, setFolderGroupAction, setDirectoryVisibility,
+    setDirectoryVisibility,
     updateStorageLayoutAction,
     /** Opens a file that is not text, and says what became of it. Only a workspace on a Mac can, so far. */
     openFile: undefined as ((path: string) => Promise<string>) | undefined,
@@ -280,9 +275,10 @@ export function useFileActions(deps: FileActionsDeps): FileActionsValues {
   const cloud = useCloudFileActions(deps);
   const { device, isOwner } = deps.options;
   const { moved, workspaceId } = cloud;
+  const { looked } = deps.folderIcons;
   const local = useMemo(
-    () => (device === undefined || workspaceId === null ? null : deviceActionsLater(workspaceId, device, moved, isOwner === true)),
-    [device, isOwner, moved, workspaceId],
+    () => (device === undefined || workspaceId === null ? null : deviceActionsLater(workspaceId, device, moved, isOwner === true, (looks) => looked(workspaceId, looks))),
+    [device, isOwner, looked, moved, workspaceId],
   );
   // The live mocks of a note, read where the note is; the cloud's own reader stands aside above.
   useEffect(() => {

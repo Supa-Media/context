@@ -272,27 +272,28 @@ export function forwardPath(state, path) {
   const start = cleanPath(path);
   if (start === null) return path;
   let current = start;
+  // Each hop looks only at the moves recorded after the one before it: an older entry from where this note landed is
+  // about another note, which had left that place first (`plan.md` archived, then `draft.md` renamed to `plan.md`).
+  // A cycle ends at the start path (a split's displaced-then-restored visible content returns there); returning
+  // an intermediate aside path would send old links to a path that does not exist.
+  let entries = state.entries;
   const seen = new Set([current]);
-  // A hop only chains into a move recorded after the one that led here. A path whose move came later was
-  // reoccupied by a different item (an archive clash's visible item landing where a hidden one moved aside),
-  // and following its older entry would send the visible item's old links to the hidden one.
-  let after = -1;
   for (let hop = 0; hop < FORWARD_MAX_HOPS; hop += 1) {
-    const next = forwardOnce(state.entries, current, after);
-    if (next === null) return current;
-    if (next.path === null) return null;
-    // A cycle ends at the start path (a split's displaced-then-restored visible content returns there); returning
-    // an intermediate aside path would send old links to a path that does not exist.
-    if (seen.has(next.path)) return start;
-    seen.add(next.path);
-    current = next.path;
-    after = next.index;
+    const at = hopFrom(entries, current);
+    if (at === -1) return current;
+    const { from, to } = entries[at];
+    if (to === null) return null;
+    const next = repoint(current, from, to);
+    if (seen.has(next)) return start;
+    seen.add(next);
+    current = next;
+    entries = entries.slice(at + 1);
   }
   return current;
 }
 
 /**
- * One hop, and **the most specific rule wins** — never the newest.
+ * One hop's entry (-1 for none), and **the most specific rule wins** — never the newest.
  *
  * Rule 3 is this rule: an exact entry outranks a folder entry because it says
  * more about the path in question. The same reasoning decides between two
@@ -302,23 +303,14 @@ export function forwardPath(state, path) {
  * holds both rules, the second is newer, and it is the *first* that says where
  * `2-areas/apps/x.md` went. Longest prefix, then newest to break a tie.
  */
-function forwardOnce(entries, path, after) {
-  for (let index = entries.length - 1; index > after; index -= 1) {
-    if (entries[index].from === path) return { path: entries[index].to ?? null, index };
+function hopFrom(entries, path) {
+  let best = -1;
+  for (let index = entries.length - 1; index >= 0; index -= 1) {
+    const { from, kind } = entries[index];
+    if (from === path) return index;
+    if (kind === "folder" && underPrefix(path, from) && (best === -1 || from.length > entries[best].from.length)) best = index;
   }
-  let best = null;
-  let bestIndex = -1;
-  for (let index = 0; index < entries.length; index += 1) {
-    if (index <= after) continue;
-    const entry = entries[index];
-    if (entry.kind !== "folder" || !underPrefix(path, entry.from)) continue;
-    if (best === null || entry.from.length >= best.from.length) {
-      best = entry;
-      bestIndex = index;
-    }
-  }
-  if (best === null) return null;
-  return { path: best.to === null ? null : repoint(path, best.from, best.to), index: bestIndex };
+  return best;
 }
 
 /* ------------------------------- the two I/O ------------------------------ */

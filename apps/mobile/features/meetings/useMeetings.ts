@@ -11,7 +11,7 @@ import { useWriteNote } from "../console/files/useWriteNote";
 import { useReadNote } from "../console/files/useReadNote";
 import { createConvexGateway, trashNoteWith, writeNoteWith } from "./convexGateway";
 import { meetingsWriterFor } from "./desktopGateway";
-import { automaticDestination, meetingWorkspaceId, type RoutableContext } from "./destination";
+import { automaticDestination, hostedOnAComputer, meetingWorkspaceId, type RoutableContext } from "./destination";
 import { type MeetingsGateway } from "./gateway";
 import { meetings, type MeetingsSnapshot } from "./controller";
 import { UNTITLED_MEETING } from "./session";
@@ -309,6 +309,7 @@ export function useMeetingsSetup(
         recorder,
         device: { platform: platformFor(), appVersion: undefined },
         selfName: () => ownName(directory.current),
+        onAComputer: (slug) => hostedOnAComputer(directory.current, slug),
         defaultDestination: () => {
           const choice = automaticDestination({ contexts: directory.current });
           return choice.kind === "destination" ? choice.destination : null;

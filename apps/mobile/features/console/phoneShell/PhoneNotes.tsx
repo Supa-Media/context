@@ -234,7 +234,7 @@ export function PhoneNotes({
         </Text>
       ) : source.retry !== undefined ? (
         <View style={styles.more} testID="phone-notes-unanswered">
-          <Text style={styles.unanswered}>The Mac didn’t answer, so its notes can’t be listed.</Text>
+          <Text style={styles.unanswered}>The computer didn’t answer, so its notes can’t be listed.</Text>
           <Button kind="quiet" size="lg" label={source.asking === true ? "Trying again…" : "Try again"} onPress={source.asking === true ? () => {} : source.retry} testID="phone-notes-retry" />
         </View>
       ) : (

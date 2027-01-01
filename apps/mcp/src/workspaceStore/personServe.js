@@ -6,7 +6,7 @@
  */
 
 import { ACCESS_OPS, AccessRowRefused } from "./access.js";
-import { CONSOLE_CLIENT_ID, sessionFor, withoutHashes } from "./personRows.js";
+import { neverRefreshed, sessionFor, withoutHashes } from "./personRows.js";
 import { TEXTING_OPS } from "./personTexting.js";
 import { FLAGS_OPS } from "./personFlags.js";
 import { PHONES_OPS } from "./personPhones.js";
@@ -18,6 +18,23 @@ const TABLE_OF = { reach: "reach", shared: "shared", connections: "connections" 
 function tableCall(op) {
   const match = /^person\.(reach|shared|connections)\.(put|remove|list|snapshot|digest)$/.exec(op);
   return match === null ? null : { table: TABLE_OF[match[1]], verb: match[2] };
+}
+
+/**
+ * `{userId, emails}` → `{workspaces: [{workspaceId, at, grants}]}`: where rows were shared with this person by name, from
+ * the inboxes of their account and of each address the control plane says they have confirmed (`grantInbox.js`). One
+ * entry a workspace and inbox, only a suggestion: each workspace's own object judges its rows (`ws.grants.list`).
+ */
+export const SHARED_FIND = "person.shared.find";
+const MAX_ADDRESSES = 20;
+
+async function sharedFound(store, { userId, emails }) {
+  if (typeof userId !== "string" || userId === "" || (store.person.person() ?? userId) !== userId) throw new AccessRowRefused("this object is another person's");
+  if (!Array.isArray(emails) || emails.length > MAX_ADDRESSES || !emails.every((email) => typeof email === "string" && email !== "")) throw new AccessRowRefused("a person's confirmed addresses");
+  const inboxes = store.inboxes ?? null;
+  if (inboxes === null) return { workspaces: [] };
+  const found = await Promise.all([{ kind: "user", id: userId }, ...emails.map((id) => ({ kind: "email", id }))].map((who) => inboxes.list(who)));
+  return { workspaces: found.flat() };
 }
 
 export const isPersonCall = (op) => typeof op === "string" && op.startsWith("person.");
@@ -74,6 +91,8 @@ export async function servePersonCall(store, op, fields, now = Date.now()) {
         return Response.json({ record: person.texting.get() });
       case TEXTING_OPS.OPEN:
         return Response.json(person.texting.open(fields, now));
+      case TEXTING_OPS.OPEN_FOR:
+        return Response.json(person.texting.openFor(fields, now));
       case FLAGS_OPS.PUT:
         return Response.json(person.flags.put(fields.record));
       case FLAGS_OPS.GET:
@@ -84,7 +103,11 @@ export async function servePersonCall(store, op, fields, now = Date.now()) {
       case PHONES_OPS.OPEN:
       case PHONES_OPS.SIGNED_OUT:
       case PHONES_OPS.ALERT:
+        // The account goes: every Tex session it still has, as its connections do.
+        if (op === PHONES_OPS.SIGNED_OUT && fields.all === true) person.texting.revokeAll(now);
         return Response.json(await servePhones(store, op, fields, now, PHONES_OPS));
+      case SHARED_FIND:
+        return Response.json(await sharedFound(store, fields));
       case ACCESS_OPS.PERSON_STATE:
         return Response.json({ home: person.home(), person: person.person() });
       default:
@@ -100,14 +123,14 @@ export async function servePersonCall(store, op, fields, now = Date.now()) {
  * Write the index for every refresh hash a kept connection carries, before answering, so a copy that reported done
  * is findable from its old refresh token. A failed index fails the call, and the copy is sent again.
  *
- * The app's own connection has none: its refresh hash is of a value nobody was given (`apps/convex/functions/
+ * The app's own connection has none, nor has a bot run's or a scheduled turn's: its refresh hash is of a value nobody was given (`apps/convex/functions/
  * agentGrant.ts`), so no token can ever ask for it. Indexing it made a new object on every mint, for good, and every
  * read in the app waited for that (2026-12-23).
  */
 async function indexConnections(store, rows, personalWorkspaceId) {
   if (typeof store.indexRefresh !== "function" || !Array.isArray(rows)) return;
   const hashes = new Set();
-  for (const row of rows) if (row?.clientId !== CONSOLE_CLIENT_ID) for (const hash of [row?.refreshHash, row?.previousRefreshHash]) if (typeof hash === "string") hashes.add(hash);
+  for (const row of rows) if (!neverRefreshed(row?.clientId ?? "")) for (const hash of [row?.refreshHash, row?.previousRefreshHash]) if (typeof hash === "string") hashes.add(hash);
   for (const hash of hashes) await store.indexRefresh(hash, personalWorkspaceId);
 }
 

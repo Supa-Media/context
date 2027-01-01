@@ -23,8 +23,11 @@
 
 import { internal } from "../../../_generated/api";
 import type { ActionCtx } from "../../../_generated/server";
+import { textsAhead, textsNotKept } from "../accessHandOff/textsMint";
 import { hashToken } from "../crypto";
 import { json, randomOpaqueToken, stringArrayField, stringField } from "../gatewayAuth";
+import { OWN_SESSION } from "../../texMail";
+import { TEXTS_GRANT_TTL_MS } from "../../textLinks";
 
 export async function gatewayMailJoinHandler(ctx: ActionCtx, body: Record<string, unknown>): Promise<Response> {
   const accessToken = stringField(body, "accessToken");
@@ -227,12 +230,19 @@ export async function gatewayMailChatHandler(ctx: ActionCtx, body: Record<string
 /**
  * `POST /agent-texts/mail-runs/due` (the texting Worker's secret) `{ owner }` → `{ runs: [{ runId, accessToken,
  * workspaceId, path, mailboxId }] }`: the Tex-in-mail runs waiting for this personal workspace's person, each with a
- * texting session of theirs (`functions/texMail.ts`). The plaintext tokens are made here and returned once; only their
- * hashes reach the database.
+ * texting session of theirs, or a seat run's bounded token (`functions/texMail.ts`). The plaintext tokens are made here and
+ * returned once; only their hashes reach the database.
  */
 export async function agentTexMailDueHandler(ctx: ActionCtx, body: Record<string, unknown>): Promise<Response> {
   const owner = stringField(body, "owner");
   if (owner === null || owner.length > 64) return json({ runs: [] });
+  const workspaceId = await ctx.runQuery(internal.functions.textingObjects.workspaceIdOf, { id: owner });
+  const record = workspaceId === null ? null : await ctx.runQuery(internal.functions.textingObjects.recordFor, { workspaceId });
+  // The person's own session, one for every run claimed here. Opened first: a run is claimed once, and must not be lost to
+  // an object that did not answer. Somebody who gets none (paused, not a member) claims without one, and is refused there.
+  const expiresAt = Date.now() + TEXTS_GRANT_TTL_MS;
+  const own = record === null || record.paused || record.scopes.length === 0 ? null : await textsAhead(ctx, record.userId, expiresAt);
+  if (own === null && record !== null && !record.paused && record.scopes.length > 0) return textsNotKept();
   const plaintext: string[] = [];
   const tokens: Array<{ hashedAccessToken: string; hashedRefreshToken: string }> = [];
   const runIds: string[] = [];
@@ -242,6 +252,6 @@ export async function agentTexMailDueHandler(ctx: ActionCtx, body: Record<string
     tokens.push({ hashedAccessToken: await hashToken(accessToken), hashedRefreshToken: await hashToken(`unissued_${randomOpaqueToken(32)}`) });
     runIds.push(`texmail_${randomOpaqueToken(16)}`);
   }
-  const claimed = await ctx.runMutation(internal.functions.texMail.claimTexMailRuns, { ownerWorkspaceId: owner, runIds, tokens });
-  return json({ runs: claimed.map(({ token, ...run }) => ({ ...run, accessToken: plaintext[token]! })) });
+  const claimed = await ctx.runMutation(internal.functions.texMail.claimTexMailRuns, { ownerWorkspaceId: owner, runIds, tokens, ...(own === null ? {} : { own: { ...own.hashes, expiresAt } }) });
+  return json({ runs: claimed.map(({ token, ...run }) => ({ ...run, accessToken: token === OWN_SESSION ? own!.accessToken : plaintext[token]! })) });
 }

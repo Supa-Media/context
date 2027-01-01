@@ -15,8 +15,6 @@
  * Sabotage (temporary local edits, reverted):
  *  - dropping the role check in `writableWorkspace`: the member is answered;
  *  - dropping the `context:write` check: the read-only grant is answered;
- *  - `treeTaken` ignoring pending moves: the moved-name case calls the old
- *    name taken and the new one free;
  *  - `namesFor` answering `NOT_SERVED` for a loading tree: the loading case
  *    loses `served: false`.
  */

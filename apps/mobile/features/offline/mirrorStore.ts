@@ -30,7 +30,7 @@ import { guardMirror, type MirrorRoot, type MirrorSlot, type MirrorStore } from 
  *
  * **`expo-file-system` is `core`** in `native-deps.json`, so this is a static
  * import with no `NativeModules` gate and no `runtimeVersion` bump —
- * `features/meetings/capture/audio.ts` already uses the same `File`/`Directory`
+ * `packages/recordings/expo/spool.ts` already uses the same `File`/`Directory`
  * API on every build.
  *
  * **No directory listing decides what a file *is*.** A listed entry comes back

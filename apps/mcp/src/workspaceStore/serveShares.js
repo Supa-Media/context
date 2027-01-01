@@ -5,7 +5,7 @@
  * - `ws.share.entry` `{noteId, kind}` → `{served, path}`: the path of the one live row of that kind holding the note
  *   id, or `null` when there is none or two hold it (a duplicate the repair has not fixed). Mirrors
  *   `lib/shares/entryNote.ts` `liveEntryOf`.
- * - `ws.share.list` `{path}` → `{served, row, own, inherited}`: the live row at `path` (`row: null` when none), its own
+ * - `ws.share.list` `{path}` → `{served, row, own, inherited}`: the live row at `path` (its kind and note id; `row: null` when none), its own
  *   grant record when that has a setting, else the nearest folder above it that has one. Mirrors `lib/nodes/shareList.ts`.
  * - `ws.share.opening` `{action, items, owner}` → `{served, pairs, leaves}`: the settings a copy, move or archive would take
  *   each item between (`../privacy/opening.js`), before anything is written. An archive names no `to`.
@@ -60,7 +60,7 @@ function listAnswer(store, fields) {
   const row = store.rows.byPath(fields.path);
   if (row === null) return { served: true, row: null };
   const set = typeof store.access?.set === "function" ? store.access.set() : null;
-  const answer = { served: true, row: { kind: row.kind }, own: null, inherited: null };
+  const answer = { served: true, row: { kind: row.kind, noteId: row.noteId ?? null }, own: null, inherited: null };
   // No access set held: nothing is shown as granted, and the control plane's own list answers.
   if (set === null) return answer;
   const own = recordOf(set, row);

@@ -6,6 +6,7 @@ import { WorkspaceNameField } from "./WorkspaceNameField";
 import { selectedContext, type ConsoleData } from "../../types";
 import type { SettingsSectionKey } from "../sections";
 import { useCustomEmoji } from "../../emoji/context";
+import { useMeetingsOffWords, useMeetingsOn } from "../../plugins/meetingsOn";
 import { INBOX_FOLDER } from "../../../meetings/destination";
 import { useWorkspaceIcons } from "../../useWorkspaceIcons";
 import { lazyView } from "../../../app/lazyView";
@@ -57,6 +58,8 @@ export function OverviewPanel({
   const name = current?.displayName?.trim() || atName(current?.slug ?? "—");
   const address = atName(current?.slug ?? "—");
   const copy = useCopy(address);
+  const meetingsOn = useMeetingsOn(data);
+  const meetingsOffWords = useMeetingsOffWords(data);
   const emoji = useCustomEmoji()?.names?.length ?? null;
 
   return (
@@ -106,7 +109,7 @@ export function OverviewPanel({
           {(
             [
               { key: "folders", icon: "folder", title: "Built-in folders", value: "Inbox, Projects, Archive…", label: "Change" },
-              { key: "meetings", icon: "mic", title: "Meetings", value: INBOX_FOLDER, label: "View" },
+              { key: "meetings", icon: "mic", title: "Meetings", value: meetingsOn ? INBOX_FOLDER : meetingsOffWords, label: "View" },
               { key: "emoji", icon: "smile", title: "Custom emoji", value: emoji === null ? null : emoji === 0 ? "None yet" : String(emoji), label: "Manage" },
             ] as const
           ).map((row) => (

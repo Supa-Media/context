@@ -32,7 +32,7 @@ import { OwnerFace, PriorityGlyph } from "./Glyphs";
 import type { ItemActions } from "./items";
 import { NEW_FRONT_NOTE, type FolderItem } from "./model";
 import { progressPercent } from "./ProgressMeter";
-import { projectAreaTag } from "./areas/areaProjects";
+import { projectAreaTag } from "./projectAreas";
 import { PropertyValue } from "./PropertyValue";
 import { faceFor } from "./taskFace";
 import { allTagsOf, dueOf, dueWord, estimateOf, ownersOf, percentOf } from "./taskProps";

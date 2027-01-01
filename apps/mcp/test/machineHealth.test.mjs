@@ -34,13 +34,13 @@ const SAMPLE = {
 const statusWith = (healthV1) => ({ ...STATUS_BASE, healthV1 });
 const parse = (frame) => protocol.parseRunnerFrame(JSON.stringify(frame));
 
-test("the runner allowlist names the exact crate version and rejects anything else", () => {
+test("the runner allowlist names the exact crate version, the one before it that is still out, and rejects anything else", () => {
   const cargo = readFileSync(new URL("../../machine-runner/Cargo.toml", import.meta.url), "utf8");
   const version = /^version = "([^"]+)"/m.exec(cargo)?.[1];
-  assert.equal(version, "0.3.4");
-  assert.deepEqual(HEALTH_RUNNER_VERSIONS, [version]);
+  assert.equal(version, "0.4.1");
+  assert.deepEqual(HEALTH_RUNNER_VERSIONS, ["0.3.4", "0.4.0", version]);
   assert.equal(healthRunnerAllowed(version), true);
-  for (const bad of ["0.3.3", "0.3.40", "0.3.4 ", "", null, 0.34, undefined]) assert.equal(healthRunnerAllowed(bad), false);
+  for (const bad of ["0.3.3", "0.3.40", "0.3.4 ", "0.4.2", "", null, 0.34, undefined]) assert.equal(healthRunnerAllowed(bad), false);
   assert.equal(negotiateHealth({ flagOn: true, runnerVersion: version }), true);
   assert.equal(negotiateHealth({ flagOn: false, runnerVersion: version }), false);
   assert.equal(negotiateHealth({ flagOn: true, runnerVersion: "0.3.3" }), false);

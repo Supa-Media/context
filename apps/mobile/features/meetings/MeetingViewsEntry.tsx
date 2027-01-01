@@ -16,16 +16,16 @@ export const MeetingPage: ComponentType<ComponentProps<Views["MeetingPage"]>> =
   process.env.EXPO_PUBLIC_CODE_SPLIT === "1"
     ? lazyView(() => import("../console/files/workspaceViews").then((m) => m.MeetingPage), undefined, () => workspaceViewsNow()?.MeetingPage ?? null)
     : // eslint-disable-next-line @typescript-eslint/no-require-imports
-      require("./page/MeetingPage").MeetingPage;
+      require("./eitherViews").MeetingPage;
 
 export const MeetingsTable: ComponentType<ComponentProps<Views["MeetingsTable"]>> =
   process.env.EXPO_PUBLIC_CODE_SPLIT === "1"
     ? lazyView(() => import("../console/files/workspaceViews").then((m) => m.MeetingsTable), undefined, () => workspaceViewsNow()?.MeetingsTable ?? null)
     : // eslint-disable-next-line @typescript-eslint/no-require-imports
-      require("./table/MeetingsTable").MeetingsTable;
+      require("./eitherViews").MeetingsTable;
 
 export const MeetingsListScreen: ComponentType<ComponentProps<Views["MeetingsListScreen"]>> =
   process.env.EXPO_PUBLIC_CODE_SPLIT === "1"
     ? lazyView(() => import("../console/files/workspaceViews").then((m) => m.MeetingsListScreen), undefined, () => workspaceViewsNow()?.MeetingsListScreen ?? null)
     : // eslint-disable-next-line @typescript-eslint/no-require-imports
-      require("./MeetingsListScreen").MeetingsListScreen;
+      require("./eitherViews").MeetingsListScreen;

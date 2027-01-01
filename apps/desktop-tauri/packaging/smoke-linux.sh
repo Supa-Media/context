@@ -14,7 +14,7 @@ work="$(mktemp -d)"
 export WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1 APPIMAGE_EXTRACT_AND_RUN=1
 
 start() {
-  timeout 150 xvfb-run -a "$1" --smoke-load --fake-signals "--user-data-dir=$work/$2"
+  CONTEXT_SMOKE_DEVICE=1 timeout 150 xvfb-run -a "$1" --smoke-load --fake-signals "--user-data-dir=$work/$2"
   echo "$2 opened."
 }
 

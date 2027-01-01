@@ -226,8 +226,8 @@ export type TranscribesAt = "device" | "cloud" | "nowhere";
  * What a finished capture amounts to.
  *
  * Note what is not in it: no file, no path, no bytes, no duration of audio kept
- * anywhere. Audio is transient on this bridge in the same way it is transient
- * in `capture/audio.web.ts` — by there being nothing to hand over.
+ * anywhere. Audio never crosses this bridge, because there is nothing here to
+ * hand it over.
  */
 export interface CaptureSummary {
   sessionId: string;
@@ -560,6 +560,11 @@ export interface DesktopBridge {
    * older Mac apps.
    */
   moveWorkspace?: MoveWorkspace;
+  /**
+   * Whether this computer stays awake while it is plugged in and keeps a workspace; with a value, sets that first.
+   * Answers what holds now. Absent on older apps.
+   */
+  stayAwake?(on?: boolean): Promise<boolean>;
   /** Older Mac apps only, without `localNotes`: their separate window for these notes. No app since then has one. */
   openLocalWorkspaces?(): Promise<void>;
   /** Bind an existing workspace using the signed-in owner's short-lived approval. */

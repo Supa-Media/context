@@ -1,7 +1,7 @@
 /**
- * A folder List or Board's notes, from the Convex tree's facts: each note's
- * front matter, heading and first paragraph from its own row
- * (`lib/nodes/facts.ts`), instead of a read of every note from the bucket
+ * A folder List or Board's notes, each note's front matter, heading and
+ * first paragraph from the workspace object's facts
+ * (`lib/nodes/objectFacts.ts`), instead of a read of every note from the bucket
  * (decided by the owner, 2026-10-09; moved from the search database's
  * `tree_props` on 2026-10-13, which phase 7 retired).
  *
@@ -12,9 +12,8 @@
  * answers as an empty one.
  *
  * **From the Convex tree, no note read** (`folderNotesFromNodes`, decided by
- * the owner, 2026-10-13). A row parsed at another version than the tree's
- * shows what was last parsed until the facts fill catches up; a note never
- * parsed is a gap (`missing`).
+ * the owner, 2026-10-13). A note parsed at another version than the
+ * tree's shows what was last parsed; one never parsed is a gap (`missing`).
  */
 
 import { canSee } from "../privacy";
@@ -36,17 +35,14 @@ export interface FolderNotesResult {
   cursor: string | null;
   /** Visible notes that could not be read this time: a gap, not an absence. */
   missing: string[];
-  /** A fill pass would help: the caller schedules one. */
-  fill: boolean;
 }
 
-const unavailable = (fill: boolean): FolderNotesResult => ({
+const unavailable = (): FolderNotesResult => ({
   kind: "folderNotes",
   available: false,
   notes: [],
   cursor: null,
   missing: [],
-  fill,
 });
 
 function inFolder(path: string, prefix: string, subfolders: boolean): boolean {
@@ -64,8 +60,7 @@ export interface PropSource {
 /**
  * One page of a folder's List from the Convex tree (`servedNodesStore`):
  * which notes sit in the folder, and at which version, are the rows; only the
- * front matter comes from `source` (the rows' own props, `factPropSource`),
- * and a row parsed at another version than the tree's is read again.
+ * front matter comes from `source` (the object's facts, `objectPropSource`).
  * `privacy.md` is the tree's mirror, through the store.
  */
 export async function folderNotesFromNodes(
@@ -78,7 +73,7 @@ export async function folderNotesFromNodes(
   const prefix = folder === "" ? "" : `${folder}/`;
   const state = await loadPrivacyState(served);
   if (folder !== "" && !folderVisibleAtScope(folder, clearance, state.rules, state.overrides)) {
-    return { kind: "folderNotes", available: true, notes: [], cursor: null, missing: [], fill: false };
+    return { kind: "folderNotes", available: true, notes: [], cursor: null, missing: [] };
   }
   const list = !operation.subfolders && served.listLevel ? served.listLevel : served.list;
   const listing = await list.call(served, {
@@ -97,8 +92,8 @@ export async function folderNotesFromNodes(
   try {
     props = await source.rows(tree.map((object) => object.key));
   } catch {
-    // No props yet, or a source that cannot be read: not available, and a fill is asked for.
-    return unavailable(true);
+    // A source that cannot be read: not available.
+    return unavailable();
   }
   const visible: PropRow[] = tree.map((object) => {
     const meta = object as { key: string; etag?: unknown; size?: unknown; uploaded?: Date };
@@ -110,7 +105,6 @@ export async function folderNotesFromNodes(
       etag,
       uploaded: uploaded === undefined ? null : new Date(uploaded).getTime(),
       size: typeof meta.size === "number" && Number.isFinite(meta.size) ? meta.size : null,
-      stale: row === undefined || (etag !== null && etag !== row.version),
       encrypted: row?.encrypted === true,
       props: row?.props ?? null,
       factsVersion: row?.version ?? null,
@@ -124,22 +118,18 @@ export async function folderNotesFromNodes(
  * Visible rows to an answer, reading no note (decided by the owner,
  * 2026-10-13: nothing before opening a note reads storage). A note whose
  * facts were parsed at an older version shows what was last parsed, as the
- * List drew it a moment ago; the facts fill the change started catches it up,
- * and the List redraws. A note never parsed yet is `missing`, a gap the List
- * says it may have, and `fill` asks the caller to start the facts fill.
+ * List drew it a moment ago. A note with no facts is `missing`, a gap the List
+ * says it may have.
  */
 export function answerFromFacts(visible: readonly PropRow[], cursor: string | null): FolderNotesResult {
   const notes: FolderNotesResult["notes"] = [];
   const missing: string[] = [];
-  let fill = false;
   for (const row of visible) {
-    if (row.stale) fill = true;
     // Encrypted notes are left out, as from the bucket: their front matter is sealed.
     if (row.encrypted) continue;
     // Never parsed (no facts for it yet): a gap, never an empty note.
     if (row.props === null) {
       missing.push(row.path);
-      fill = true;
       continue;
     }
     notes.push({
@@ -152,7 +142,7 @@ export function answerFromFacts(visible: readonly PropRow[], cursor: string | nu
       ...(row.factsVersion ? { rawEtag: row.factsVersion } : {}),
     });
   }
-  return { kind: "folderNotes", available: true, notes, cursor, missing, fill };
+  return { kind: "folderNotes", available: true, notes, cursor, missing };
 }
 
 /** One note of the page: its tree version, and the props its row holds, if any. */
@@ -164,7 +154,6 @@ interface PropRow {
   noteId?: string;
   /** The note's bytes, as the tree lists them; the AI tab draws a prompt's size from it. */
   size?: number | null;
-  stale: boolean;
   encrypted: boolean;
   props: string | null;
 }

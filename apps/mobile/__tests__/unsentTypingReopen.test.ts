@@ -126,19 +126,21 @@ const on = (surface: string) => {
 };
 const wait = async (ms: number) => { for (let at = 0; at < ms; at += 100) await tick(100); };
 const open = async (ms: number) => { await act(async () => { files.select(PATH); }); await wait(ms); };
+/** What one tab held in memory is gone with its page (`tabCopies.ts`). */
+const reloaded = () => { if (!mockApp) window.dispatchEvent(new StorageEvent("storage", { key: null })); };
 /** One visit's typing while sync is refused, then the page is reloaded. */
 const typeThenReload = async (refused: "limit" | "503", text: string) => {
   mockRefused = refused;
   const unmount = mount(); await tick(1000);
   await open(5000);
   await act(async () => { room.onChange(text); }); await tick(20_000);
-  unmount();
+  unmount(); reloaded();
   const again = mount(); await tick(1000);
   return again;
 };
 /** Sync works again, and the note is opened once more: what the server ends up with. */
 const syncAgain = async (unmount: () => void) => {
-  unmount(); mockRefused = null;
+  unmount(); mockRefused = null; reloaded();
   const last = mount(); await tick(1000);
   await open(0); await tick(60_000);
   return last;
@@ -154,6 +156,8 @@ for (const refused of ["limit", "503"] as const) for (const surface of SURFACES)
     unmount = await syncAgain(unmount);
     const saved = server.markdown(); unmount();
     expect({ afterReload, saved }).toEqual({ afterReload: `${BASE}FIRST `, saved: `${BASE}FIRST SECOND` });
+    // Sent, the words leave the disk (`tabCopies.ts`).
+    expect(Object.keys(localStorage).filter((key) => key.includes("collaboration"))).toEqual([]);
   });
 }
 

@@ -23,10 +23,10 @@ export function LocalHostingRow({ workspaceId }: { workspaceId: string }) {
   const busy = state === "opening";
   return (
     <SettingsRow
-      icon="device" title="This Mac" wrap
+      icon="device" title="This computer" wrap
       value={state === "failed"
         ? "Couldn’t open this workspace. Reconnect the owner’s account and try again."
-        : "Opens in a window of its own. The latest Context for Mac opens it in this one."}
+        : "Opens in a window of its own. The latest Context app opens it in this one."}
       control={<RowButton testID="host-on-mac" disabled={busy} onPress={open}
         label={busy ? "Opening…" : state === "failed" ? "Try again" : "Open"} />}
     />

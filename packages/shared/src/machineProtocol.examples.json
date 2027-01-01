@@ -178,6 +178,9 @@
               {"type": "signIn", "signInId": "si_1", "tool": "claude"},
               {"type": "signIn", "signInId": "si_1", "tool": "claude", "code": "fakeCode123#fakeState456"},
               {"type": "install", "installId": "in_1", "tool": "codex"},
+              {"type": "host", "askId": "ask_1", "workspaceId": "ws_1", "op": "begin", "slug": "studio"},
+              {"type": "host", "askId": "ask_2", "workspaceId": "ws_1", "op": "finish", "answer": "http://127.0.0.1:41233/context-hook/callback?code=fake&state=fake"},
+              {"type": "host", "askId": "ask_3", "workspaceId": "ws_1", "op": "move", "action": "step", "to": "mac", "approval": "abababababababababababababababababababababababababababababababab"},
               {"type": "goodbye", "reason": "revoked"}
             ],
   "runner": [
@@ -285,6 +288,7 @@
               {"type": "signInState", "signInId": "si_1", "tool": "claude", "state": "failed", "error": "That code wasn't accepted."},
               {"type": "signInState", "signInId": "si_2", "tool": "codex", "state": "link", "url": "https://auth.openai.com/codex/device", "userCode": "7K2Q-M9XFD"},
               {"type": "installState", "installId": "in_1", "tool": "codex", "state": "working", "step": "downloading", "percent": 62},
+              {"type": "hosted", "askId": "ask_3", "status": 200, "body": "{\"ok\":true}"},
               {"type": "installState", "installId": "in_1", "tool": "codex", "state": "done", "version": "0.166.0"},
               {"type": "delivered", "runId": "run_4", "messageId": "msg_4", "state": "written"},
               {"type": "runState", "askId": "ask_1", "runId": "run_4", "state": "running", "idleMs": 1200},

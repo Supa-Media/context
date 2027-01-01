@@ -25,5 +25,7 @@ export const projectsApp = defineApp({
     { id: "list", version: 1, fields: listFields },
   ],
   sheets: [lifecycleSheet],
+  // What other apps may show of Projects, if it is here (packages/sdk/README.md, "Show another app's things").
+  offers: [{ folder: "projects", columns: { id: "text", title: "text", status: "text" }, filter: ["id"] }],
   views: [{ id: "controller", index: "controller" }, { id: "list", index: "list" }],
 });

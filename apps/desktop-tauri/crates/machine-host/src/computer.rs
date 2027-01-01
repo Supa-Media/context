@@ -11,7 +11,15 @@ pub trait Computer: Send + 'static {
     /// A computer with no battery is on mains.
     fn on_mains(&self) -> bool;
     /// Keeps it from sleeping until what is returned is dropped. `None` when it could not.
-    fn hold_awake(&self) -> Option<Box<dyn Send>>;
+    fn hold_awake(&self) -> Option<Box<dyn Hold>>;
+}
+
+/// Keeps the computer awake until it is dropped, or until it ends by itself.
+pub trait Hold: Send {
+    /// `false` once nothing holds any more: the program that did was refused or ended.
+    fn holds(&mut self) -> bool {
+        true
+    }
 }
 
 pub struct ThisComputer;
@@ -47,6 +55,12 @@ pub(crate) fn output(command: &mut Command, limit: Duration) -> Option<String> {
 
 struct Holder(Child);
 
+impl Hold for Holder {
+    fn holds(&mut self) -> bool {
+        matches!(self.0.try_wait(), Ok(None))
+    }
+}
+
 impl Drop for Holder {
     fn drop(&mut self) {
         let _ = self.0.kill();
@@ -75,7 +89,7 @@ impl Computer for ThisComputer {
         linux_on_mains(Path::new("/sys/class/power_supply"))
     }
 
-    fn hold_awake(&self) -> Option<Box<dyn Send>> {
+    fn hold_awake(&self) -> Option<Box<dyn Hold>> {
         let me = std::process::id().to_string();
         let mut hold = if cfg!(target_os = "macos") {
             // Tied to this process, so a crash does not leave the Mac awake for ever.
@@ -87,7 +101,7 @@ impl Computer for ThisComputer {
             hold.args([
                 "--what=idle:sleep",
                 "--who=Context",
-                "--why=Tex can run jobs on this computer",
+                "--why=Context is used from your other devices",
                 "tail",
                 "--pid",
                 &me,
@@ -111,7 +125,8 @@ fn linux_on_mains(root: &Path) -> bool {
     for supply in std::fs::read_dir(root).into_iter().flatten().flatten() {
         match read(&supply.path().join("type")).trim() {
             "Mains" | "USB" if read(&supply.path().join("online")).trim() == "1" => return true,
-            "Battery" => battery = true,
+            // A wireless mouse has a battery of its own, and says it is a device's.
+            "Battery" => battery |= read(&supply.path().join("scope")).trim() != "Device",
             _ => {}
         }
     }
@@ -207,10 +222,27 @@ mod tests {
             std::fs::write(dir.path().join(name).join("online"), online).unwrap();
         };
         assert!(linux_on_mains(dir.path()));
+        supply("hidpp_battery_0", "Battery\n", "");
+        std::fs::write(dir.path().join("hidpp_battery_0/scope"), "Device\n").unwrap();
+        assert!(linux_on_mains(dir.path()));
         supply("BAT0", "Battery\n", "");
         supply("AC", "Mains\n", "0\n");
         assert!(!linux_on_mains(dir.path()));
         supply("AC", "Mains\n", "1\n");
         assert!(linux_on_mains(dir.path()));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_hold_whose_program_ended_holds_no_more() {
+        let run =
+            |program: &str, wait: &str| Holder(Command::new(program).arg(wait).spawn().unwrap());
+        assert!(run("sleep", "60").holds());
+        let mut ended = run("sleep", "0");
+        let limit = Instant::now() + Duration::from_secs(10);
+        while ended.holds() {
+            assert!(Instant::now() < limit);
+            std::thread::sleep(Duration::from_millis(5));
+        }
     }
 }

@@ -4,9 +4,9 @@ One Tauri window on the hosted console, a menu bar, and the native work behind
 `window.desktop`. The public Mac release has used this shell since the Rust rollout.
 The Electron launcher under `engine/local/console/desktop` is a development harness.
 
-## Workspaces on this Mac
+## Workspaces on this computer (a Mac or Linux)
 
-A workspace hosted on this Mac opens in the main window, beside the ones in Context Cloud. The console sends the app
+A workspace hosted on this computer opens in the main window, beside the ones in Context Cloud. The console sends the app
 one command at a time over the bridge (`localNotes`), and the app answers for the signed-in account's hosted workspaces
 only. The app links Context Engine directly: no HTTP listener, no Python process. Hosting, and moving a workspace here
 or back, are in the console under **Settings → Hosting**.

@@ -6,7 +6,7 @@
  */
 
 import type { UsageFunnelId, UsageStepId } from "@context/shared";
-import type { UsageAudience } from "@context/convex/functions/lib/adminFns/usageAnalyticsShape";
+import type { UsageAnalytics, UsageAudience } from "@context/convex/functions/lib/adminFns/usageAnalyticsShape";
 import { formatDuration } from "../../usage";
 import { delta, percentChange, type Delta } from "./homeData";
 
@@ -15,9 +15,11 @@ export type UsageTile = { key: string; label: string; value: string; detail: str
 type Site = { host: string; visits: number; visitors: number; priorVisits: number };
 type Time = { sessions: number; people: number; medianSeconds: number; totalSeconds: number };
 
+type Hosted = { hosted?: UsageAnalytics["hosted"] };
+
 export type AnalyticsLike =
-  | { connected: false }
-  | { connected: true; error: string }
+  | ({ connected: false } & Hosted)
+  | ({ connected: true; error: string } & Hosted)
   | {
       connected: true;
       error: null;
@@ -27,6 +29,7 @@ export type AnalyticsLike =
       /** Null when PostHog could not count it; missing from a backend older than this page. */
       audience?: UsageAudience | null;
       funnels?: { id: string; steps: { key: string; people: number }[] }[];
+      hosted?: UsageAnalytics["hosted"];
     };
 
 export function analyticsReady(a: AnalyticsLike | undefined): a is Extract<AnalyticsLike, { error: null }> {

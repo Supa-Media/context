@@ -1,12 +1,11 @@
 /** File waiting edits by account. */
+import { LAST_ACCOUNT as KEY } from "./account";
 import { memoryStore, type KeyValueStore } from "./memory";
 import { placeKeys } from "../console/lastPlace";
 import { ownedKeys } from "./keys";
 import { mirrorSupported, openMirrorStore } from "./mirrorStore";
 import { setCleanUpOwed } from "./savedCopies";
 import { openStore } from "./store";
-
-const KEY = "context.lc.last-account";
 
 export type LastAccount =
   /** `unread`: the record could not be read at this start, so what it says is not known and it is left as it is. */

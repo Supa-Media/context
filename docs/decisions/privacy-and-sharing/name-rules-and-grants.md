@@ -45,7 +45,7 @@ people in the group included.
 
 Everything around it was built. The manifest grammar parses and validates a
 group scope; `workspaceGroups` and `workspaceGroupMembers` exist with their
-intersection rule; `setNoteGroup` writes the rule with its own audit line;
+intersection rule; an action wrote the rule with its own audit line;
 `GroupMaker` in the share dialog makes a group out of the people in front of
 you. The clearance those all rest on was never handed out, and no test noticed
 because every test asserted the *refusal* — which passed for the wrong reason,
@@ -153,9 +153,8 @@ which compiles everywhere and silently keeps the bug on every call site nobody
 remembered. Making it required turned the compiler into the search: the fix
 started at two call sites in the Browse pane and the type error named two more
 in the console frame, which would otherwise have gone on calling the note
-action. `__tests__/shareWithGroupRouting.test.ts` lists all four by name and
-carries its own self-test, because the matcher passing everything is the way a
-structural test fails silently.
+action. The callback and its two Convex actions are gone (2026-12-31): the share dialog writes a row's list to the
+workspace's object, and `kind` is still required there (`objectNoteVisibility.ts`).
 
 **One resolver for the note and the folder alike.** `resolveNamedAudience`
 answers both, so the two cannot start disagreeing about the same name — which
@@ -325,7 +324,7 @@ longer shows. The gateway sends `grantees` only when the caller passes one, and
 the console's tier verb sends none. Before this, a tier change cleared the list,
 so making a note `team` quietly removed every person the owner had named.
 
-The owner names people with `nodesAccess.setGrantees`: a handle (a group of
+The owner names people on a row's list (`POST /files/visibility`): a handle (a group of
 this workspace, or any person's own `@name`), a group id, or an email. Someone
 outside the workspace may be named by their handle (decided by the owner,
 2026-10-25, reversing "outsiders by email only": people share by `@seyi`, and
@@ -352,7 +351,7 @@ whether a handle exists. A reset to inherit by an editor, on a row with an
 owner's list, is `FORBIDDEN`, since it changes the list. `setAccess.test.ts`,
 `setAccessLists.test.ts` ("a tier change keeps the owner's list", "101
 grantees are refused", "a missing account and a deleted one") and
-`setGrantees.test.ts` ("one refusal for every grantee that does not resolve")
+`grants/addGrantees.test.ts` ("one identical refusal")
 fail if either is reverted. The gateway's `setAccessBody.test.mjs` fails if
 it sends `grantees` for a tier.
 
@@ -380,8 +379,7 @@ console write takes the member path.
 ## Email grants match a member's confirmed addresses
 
 An email grant on a row (`nodeAccess`, `granteeKind: "email"`, stored lower
-case) used to match nobody: `grantedNamesFor` passed the caller's user and
-groups to `accessNamesFor` and no emails. Now a member holds the grant when the
+case) used to match nobody. Now a member holds the grant when the
 address is one they have proved they read: their main `users.email` once it is
 verified, or an added sign-in email. `ownedConfirmedEmailsOf` (`lib/signInEmails.ts`)
 gives that list, and drops any address that `accountForEmail` does not give to
@@ -402,11 +400,11 @@ wider grant than the owner named. Dropping the `emails` argument turns every
 email grant back into a silent no-op, and the owner sees a grant that never
 works. Counting an unverified address as proved lets anyone who typed a
 person's address into their own unverified profile read notes granted to that
-address. `emailGrants.test.ts` fails on each of these: "an added, confirmed
-address grants a member the note", "an address two accounts hold grants neither
-of them" and "an unverified users.email grants nothing" (which needs both
-verified checks broken, since the ownership lookup refuses an unverified
-address too).
+address. `ownedEmails.test.ts` fails on each of these: "a full account", "an address two
+accounts hold is neither's" and "an unverified main address is not held" (which
+needs both verified checks broken, since the ownership lookup refuses an
+unverified address too). Whose a listed address is reaches the workspace's
+object as a fact (`grantFacts`), and `accessAddresses.test.ts` holds that.
 
 ## Outsiders read what they were granted, through the share path
 

@@ -13,6 +13,7 @@
 //   spacing can't slip another member's change past the guard" (Bug Basher's find, Dec 9).
 // - Returning null from `seatChangeRefusal` always fails "another member can't move @ana's seat with a plain write".
 // - Dropping the owner check in `toolSetSeat` fails "a seat is only ever your own bot".
+import { chooseAreas } from "./helpers/areasOn.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
@@ -94,6 +95,7 @@ const card = (holder, handle, owner) => `---\nholder: ${holder}\nkind: agent\nbo
 
 async function world({ seat = true, as = "@ana" } = {}) {
   const base = createMemoryStore();
+  await chooseAreas(base);
   await base.put("bots/ana/rex/about.md", card("Rex", "rex", "@ana"));
   await base.put("bots/ana/quill/about.md", card("Quill", "quill", "@ana"));
   await base.put("bots/ben/tally/about.md", card("Tally", "tally", "@ben"));
@@ -263,10 +265,11 @@ test("mail to a role @ana holds reaches her seat, not the area's old line", asyn
 test("orient's area lines name the seat as the executive assistant in an area @ana owns", async () => {
   const { store, base } = await world();
   await base.put("areas/people/ana.md", "---\nkind: person\nholder: \"@ana\"\ndelegate: Rex\n---\n\n# Ana\n");
-  const { areaAnswer, holderAnswer } = await import("../src/orient/area.js");
-  const one = said(await areaAnswer(store, "team", RULES, new PrivacyOverrides(), "areas/devops"));
+  const { areaAnswer, holderAnswer } = await import("../src/areas/area.js");
+  const { AREA_ORG } = await import("../src/orient/areaOrg.js");
+  const one = said(await areaAnswer(store, "team", RULES, new PrivacyOverrides(), "areas/devops", { org: AREA_ORG }));
   assert.match(one, /Executive assistant: Rex/);
-  const forRex = said(await holderAnswer(store, "team", RULES, new PrivacyOverrides(), "Rex"));
+  const forRex = said(await holderAnswer(store, "team", RULES, new PrivacyOverrides(), "Rex", { org: AREA_ORG }));
   assert.match(forRex, /areas\/devops\/`\) — executive assistant, acting for @ana/);
 });
 

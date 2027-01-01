@@ -1,9 +1,8 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { addMember, createUser, createWorkspace, setupTest } from "./fixtures.helpers";
-import { GROUP_RULE_A_FLAG, groupRuleAOn, liveReach, ownerRoomNames } from "../functions/lib/textGroupReach";
+import { GROUP_RULE_A_FLAG, groupRuleAOn, liveReach } from "../functions/lib/textGroupReach";
 import * as workspaceAuth from "../functions/lib/workspaceAuth";
 import { turnOnFlagFor } from "./featureFlags.helpers";
-import { putOnObject } from "./treeCopyStop.helpers";
 import type { TestConvex } from "./fixtures.helpers";
 import type { Id } from "../_generated/dataModel";
 
@@ -23,9 +22,7 @@ import type { Id } from "../_generated/dataModel";
  *   `liveReach` caching people between calls             -> "someone demoted is re-read on the next call" fails
  *   `liveReach` carrying people beside a guest's number  -> "a guest keeps today's rule" fails
  *   `liveReach` ignoring `room` (the asker alone)          -> "an ask's grant is judged by the whole chat" fails
- *   `ownerRoomNames` adding a sealed folder's token        -> "an owner gets the others' tokens outside sealed folders" fails
  *   `displayNameOf` passing an address through              -> "roomRoles name people, never addresses" fails
- *   `personalRoomOf` ignoring `copyStale`                    -> "a stale copy names no guest in the asker's personal room" fails
  */
 
 afterEach(() => {
@@ -115,7 +112,7 @@ describe("tex.group-rule-a", () => {
     });
   });
 
-  test("a shared room reads each membership and the common access rows once, and skips rows without names", async () => {
+  test("a shared room reads each membership once and no access rows, and without names reads none", async () => {
     const w = await world();
     await w.t.run(async (ctx) => {
       // Handle resolution and display names also query workspaceMembers, by different indexes.
@@ -128,75 +125,19 @@ describe("tex.group-rule-a", () => {
         const named = await read(true);
         expect(named[0].people).toHaveLength(3);
         expect(membership).toHaveBeenCalledTimes(3);
-        expect(reads("nodeAccessState")).toBe(1);
+        expect(reads("nodeAccessState")).toBe(0);
+        expect(reads("workspaceGroupMembers")).toBe(3);
         query.mockClear();
         membership.mockClear();
         const plain = await read(false);
         expect(plain[0].people?.map(person => person.grantedNames)).toEqual([[], [], []]);
         expect(membership).toHaveBeenCalledTimes(3);
-        expect(reads("nodeAccessState")).toBe(0);
+        expect(reads("workspaceGroupMembers")).toBe(0);
       } finally {
         query.mockRestore();
         membership.mockRestore();
       }
     });
-  });
-
-  test("row grants stay personal and local to a workspace, and a later read sees revocation", async () => {
-    const w = await world();
-    const other = await createWorkspace(w.t, w.ana, "elsewhere-made-up", { kind: "shared" });
-    await addMember(w.t, other, w.ben, "member");
-    await addMember(w.t, other, w.cal, "member");
-    const id = await w.t.run(async ctx => {
-      const ben = await ctx.db.query("workspaceMembers")
-        .withIndex("by_workspace_user", q => q.eq("workspaceId", w.meadow).eq("userId", w.ben)).unique();
-      await ctx.db.patch(ben!._id, { role: "member" });
-      const snapshot = [{ path: "trip.md", noteId: "trip-made-up-01", kind: "file" as const,
-        grantees: [{ kind: "user" as const, id: w.cal, role: "edit" as const }] }];
-      const state = await ctx.db.query("nodeAccessState").withIndex("by_workspace", q => q.eq("workspaceId", w.meadow)).unique();
-      if (!state) return await ctx.db.insert("nodeAccessState", { workspaceId: w.meadow, version: 1, orphans: [], snapshot });
-      await ctx.db.patch(state._id, { snapshot });
-      return state._id;
-    });
-    const read = () => w.t.run(async ctx => await liveReach(ctx, [w.meadow, other], [w.ana, w.ben, w.cal], w.ana));
-    const rows = await read();
-    const tokens = (ws: Id<"workspaces">) => rows.find(row => row.workspace._id === ws)?.people
-      ?.map(person => person.grantedNames.filter(name => name.startsWith("#trip")));
-    const grant = ["#trip-made-up-01", "#trip-made-up-01!edit"];
-    expect(tokens(w.meadow)).toEqual([grant, [], grant]);
-    expect(tokens(other)).toEqual([[], [], []]);
-    await w.t.run(async ctx => await ctx.db.patch(id, { snapshot: [] }));
-    expect(JSON.stringify(await read())).not.toContain("#trip");
-  });
-
-  test("a stale copy names no guest in the asker's personal room", async () => {
-    const w = await world();
-    // Ana's own personal workspace, with a note granted to Ben by name.
-    const personal = await createWorkspace(w.t, w.ana, "ana-made-up", { kind: "personal" });
-    await w.t.run(async (ctx) => {
-      await ctx.db.insert("nodeAccessState", {
-        workspaceId: personal,
-        version: 1,
-        orphans: [],
-        snapshot: [{
-          path: "plan.md",
-          noteId: "ana-note-made-up-01",
-          kind: "file" as const,
-          grantees: [{ kind: "user" as const, id: w.ben, role: "view" as const }],
-        }],
-      });
-    });
-    const room = { people: [w.ana, w.ben], guests: [] };
-    const guestNames = async () => {
-      const rows = await w.t.run(async (ctx) => await liveReach(ctx, [personal], [w.ana], w.ana, [], Date.now(), true, room));
-      expect(rows[0]).toMatchObject({ askerOwn: true });
-      return rows[0].people?.find((person) => person.userId === w.ben)?.grantedNames ?? [];
-    };
-
-    expect(await guestNames()).toContain("#ana-note-made-up-01");
-
-    await putOnObject(w.t, personal);
-    expect(await guestNames()).toEqual([]);
   });
 
   test("someone demoted is re-read on the next call", async () => {
@@ -250,13 +191,15 @@ describe("tex.group-rule-a", () => {
     });
   });
 
-  test("an owner gets the others' tokens outside sealed folders, never inside", () => {
-    const rows = [
-      { path: "trips/plan.md", noteId: "trip-made-up-01", kind: "file" as const, grantees: [] },
-      { path: "homes", noteId: "homes-made-up-00", kind: "folder" as const, grantees: [], sealed: true as const },
-      { path: "homes/one", noteId: "home-made-up-02", kind: "folder" as const, grantees: [] },
-    ];
-    const names = ownerRoomNames(["crew"], rows, [["#trip-made-up-01", "#home-made-up-02", "crew-made-up"]]);
-    expect(names.sort()).toEqual(["#trip-made-up-01", "crew"]);
+  test("nobody else in the chat is given a name in the asker's own workspace, whatever Convex's old rows say", async () => {
+    const w = await world();
+    const personal = await createWorkspace(w.t, w.ana, "ana-made-up", { kind: "personal" });
+    await w.t.run(async (ctx) => {
+      const snapshot = [{ path: "plan.md", noteId: "ana-note-made-up-01", kind: "file" as const, grantees: [{ kind: "user" as const, id: w.ben, role: "view" as const }] }];
+      await ctx.db.insert("nodeAccessState", { workspaceId: personal, version: 1, orphans: [], snapshot });
+    });
+    const rows = await w.t.run(async (ctx) => await liveReach(ctx, [personal], [w.ana], w.ana, [], Date.now(), true, { people: [w.ana, w.ben], guests: [] }));
+    expect(rows[0]).toMatchObject({ askerOwn: true });
+    expect(rows[0].people?.find((person) => person.userId === w.ben)).toMatchObject({ role: "member", tier: "team", grantedNames: [] });
   });
 });

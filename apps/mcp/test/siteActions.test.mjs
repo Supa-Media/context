@@ -35,7 +35,7 @@ const STATUS = {
   draft: DRAFT,
   publishedRevision: 4,
   publishedAt: Date.UTC(2026, 9, 3, 7, 30),
-  addresses: ["https://context.lc/@studio", "https://studio.ctxlc.site"],
+  addresses: ["https://context.lc/@studio", "https://studio.example.com"],
   pages: [
     { path: "website/index.md", address: "/", status: "live", audience: "public", role: null, changed: false, problems: [] },
     { path: "website/about.md", address: "/about", status: "live", audience: "public", role: null, changed: true, problems: [] },
@@ -185,11 +185,18 @@ export async function runSiteActionChecks(check) {
     check("an editor's status names the draft, the published revision and the addresses", !status.isError &&
       status.text.includes(`draft ${DRAFT}`) &&
       status.text.includes("published revision 4 (2026-10-03 07:30 UTC)") &&
-      status.text.includes("https://studio.ctxlc.site"));
+      status.text.includes("https://studio.example.com"));
     check("...what changed and what publishing takes down",
       status.text.includes("website/about.md → /about") &&
       status.text.includes("website/layout.html.md") &&
       status.text.includes("publishing takes down (1): website/old.md → /old"));
+    check("...and nothing about visits when nobody can say", !status.text.includes("visits"));
+    const plain = answer;
+    answer = { ...STATUS, visits: { week: 5, month: 15, pages: [{ address: "/", week: 5, month: 12 }, { address: "/about", week: 0, month: 3 }] } };
+    const visited = await call(env, EDITOR_TOKEN, { path: "website/index.md", site: { action: "status" } });
+    check("...and how often its pages were opened, when that is known",
+      visited.text.includes("5 in the last 7 days, 15 in the last 30; most opened in 30 days: / 12, /about 3."));
+    answer = plain;
     // The six tools (2026-10-16) refuse write_note's `site`; manage website is
     // the call every client can make.
     // Dev, 2026-12-11: one call publishes, with no draft to copy.
@@ -272,17 +279,20 @@ export async function runSiteActionChecks(check) {
     shotAnswer = {
       shots: [
         { size: "phone", width: 390, height: 2400, truncated: false, jpeg: "AAAA", measurements: measured({ overflowX: 42, wide: [{ element: "header.masthead", by: 42 }] }), errors: [] },
-        { size: "desktop", width: 1280, height: 5000, truncated: true, jpeg: "BBBB", measurements: measured({ bottomReachable: false, clipped: [{ element: "div.hero", hidden: 300 }], brokenImages: ["Logo"] }), errors: ["TypeError: x"] },
+        { size: "desktop", width: 1280, height: 5000, truncated: true, below: 1200, jpeg: "BBBB", measurements: measured({ bottomReachable: false, clipped: [{ element: "div.hero", hidden: 300 }], brokenImages: ["Logo"] }), errors: ["TypeError: x"] },
       ],
       failures: [{ size: "tablet", reason: "Navigation timeout" }],
     };
     const photo = await call(env, EDITOR_TOKEN, { path: "website/index.md", site: { action: "screenshot", page: "/about", sizes: ["phone", "tablet", "desktop"] } });
-    const raw = await rawCall(env, EDITOR_TOKEN, { path: "website/index.md", site: { action: "screenshot", page: "/about" } });
+    const raw = await rawCall(env, EDITOR_TOKEN, { path: "website/index.md", site: { action: "screenshot", page: "/about", section: " Photos " } });
     check("a screenshot asks the control plane for that page, then photographs only the address it built",
       sent()?.action === "screenshot" && sent()?.path === "/about" &&
       shots.length === 2 && shots[0].url === "https://site-shots/shoot" &&
       shots[0].body.url === "https://context.lc/@studio/about" &&
       JSON.stringify(shots[0].body.sizes) === JSON.stringify(["phone", "tablet", "desktop"]));
+    check("a picture cut short says what was changed may be below it, and a section is where the next one starts",
+      photo.text.includes("(1200px are below it)") && photo.text.includes("with section set to that part's heading") &&
+      shots[0].body.section === undefined && shots[1].body.section === "Photos" && JSON.stringify(raw).includes('from \\"Photos\\" down'));
     check("...and reports each width's sideways scroll, bottom, hidden boxes, broken pictures and errors",
       !photo.isError &&
       photo.text.includes("published revision 5") &&
@@ -304,11 +314,12 @@ export async function runSiteActionChecks(check) {
     shotAnswer = null;
     const busy = await call(env, EDITOR_TOKEN, { path: "website/index.md", site: { action: "screenshot" } });
     check("a browser that cannot answer is an error, never an empty success", busy.isError && busy.text.startsWith("no screenshot"));
+    const badSection = await call(env, EDITOR_TOKEN, { path: "website/index.md", site: { action: "check", section: "Photos" } });
     const badSize = await call(env, EDITOR_TOKEN, { path: "website/index.md", site: { action: "screenshot", sizes: ["watch"] } });
     const badPage = await call(env, EDITOR_TOKEN, { path: "website/index.md", site: { action: "screenshot", page: "https://evil.test/" } });
     const pageOnCheck = await call(env, EDITOR_TOKEN, { path: "website/index.md", site: { action: "check", page: "/" } });
     check("an unknown size, a page that is not an address, and a page on another action are refused before anything is sent",
-      badSize.isError && badPage.isError && pageOnCheck.isError && shots.length === 3);
+      badSection.isError && badSize.isError && badPage.isError && pageOnCheck.isError && shots.length === 3);
     const unbound = await call({ ...env, SITE_SHOTS: undefined }, EDITOR_TOKEN, { path: "website/index.md", site: { action: "screenshot" } });
     check("a deployment with no browser says so", unbound.isError && unbound.text.includes("not available on this deployment"));
 
@@ -369,7 +380,7 @@ export async function runSiteActionChecks(check) {
     check("publish passes the checked draft through and answers with the revision and live addresses",
       !published.isError && sent()?.draft === DRAFT && sent()?.action === "publish" &&
       published.text.includes(`published draft ${DRAFT} as revision 5`) &&
-      published.text.includes("live at: https://context.lc/@studio, https://studio.ctxlc.site"));
+      published.text.includes("live at: https://context.lc/@studio, https://studio.example.com"));
 
     answer = { action: "publish", published: false, conflict: true, draft: NEWER, revision: 4, addresses: [], problems: [] };
     const conflict = await call(env, EDITOR_TOKEN, { path: "website/index.md", site: { action: "publish", draft: DRAFT } });
@@ -399,7 +410,7 @@ export async function runSiteActionChecks(check) {
       oneCall.text.includes("published revision 5.") &&
       oneCall.text.includes("now live (2): /about, website/layout.html.md") &&
       oneCall.text.includes("taken down (1): /old") &&
-      oneCall.text.includes("live at: https://context.lc/@studio, https://studio.ctxlc.site"));
+      oneCall.text.includes("live at: https://context.lc/@studio, https://studio.example.com"));
 
     asked.length = 0;
     let conflicts = 1;

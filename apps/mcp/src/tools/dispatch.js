@@ -69,11 +69,11 @@ import {
   toolReadChannelDay,
   toolReadContact,
 } from "./communications.js";
-import { toolListMeetings, toolReadMeeting } from "./meetings.js";
 import { toolReadCalendar } from "./calendarRead.js";
 import { toolListNotes, toolReadNote, toolReadNotes } from "./notes/read.js";
 import { withSyncLine } from "../data/sync/aboutStatus.js";
-import { withRoutineBrief } from "../orient/routineBrief.js";
+import { appPartHere } from "../apps/parts.js";
+import { AREA_ORG } from "../orient/areaOrg.js";
 import { toolListPlugins } from "../plugins/listPluginsTool.js";
 import { toolMigrateStorageLayout } from "../notes/storage.js";
 import { toolMoveFolder } from "./moves/folder.js";
@@ -111,7 +111,7 @@ import { toolEvaluateLists } from "./evaluateLists.js";
 import { toolConnectApp, toolSlackApi } from "./connectors.js";
 import { toolAppChange, toolAppRead } from "./apps.js";
 import { servedListingStore, TreeUnavailable } from "../tree/served.js";
-import { ORIENT_NARROW_LISTING_FLAG } from "../orient/area.js";
+import { ORIENT_NARROW_LISTING_FLAG } from "../orient/entries.js";
 import { ORIENT_BATCHED_READS_FLAG } from "./notes/personSeat.js";
 import { CHECK_SWEEP_BEHIND_FLAG } from "../orient/checkSweep.js";
 import { flagOn } from "../flags.js";
@@ -152,7 +152,7 @@ function pathsNamed(value, found = []) {
 
 /**
  * One orient call's store with its reads batched (`ORIENT_BATCHED_READS_FLAG`): marked `orientBatchedReads` for the
- * callers that batch (`personSeat.js`, `botCards.js`, `projects/lifecycleSweep.js`), and which folder does each job
+ * callers that batch (`personSeat.js`, `botCards.js`, `apps/unreadSheets.js`), and which folder does each job
  * (`treeFacts({ask: "jobs"})`) asked once, where every area owner's seat and every bot card lookup asked it again
  * (21 times in one overview of ten person-owned areas, `test/orientBatchedReads.test.mjs`). A failed answer is not
  * remembered. The view lives for this call only.
@@ -194,7 +194,7 @@ export async function callTool(name, args, store, scope, options = {}) {
     // One orient call's reads, batched and read once (`ORIENT_BATCHED_READS_FLAG`): marked on a view of its own, so
     // what it remembers lives only as long as this call.
     let oriented = name === "orient" && flagOn(options.session, ORIENT_BATCHED_READS_FLAG) ? batchedReadsView(view) : view;
-    // A check-in waits only briefly for its lifecycle sweep; the rest finishes behind the answer (`projects/lifecycleSweep.js`).
+    // A check-in waits only briefly for its lifecycle sweep; the rest finishes behind the answer (`apps/unreadSheets.js`).
     if (oriented !== view && flagOn(options.session, CHECK_SWEEP_BEHIND_FLAG)) oriented.sweepBehind = true;
     // And where the original of a converted page did not follow its note, that is said with it (`notes/originalsTold.js`).
     const result = await withOriginalsTold(name, await runTool(name, args, oriented, scope, options), store);
@@ -267,7 +267,7 @@ async function runTool(name, args, store, scope, options = {}) {
       if (args.version !== undefined) return toolReadNoteVersion(store, scope, rules, overrides, args);
       if (wantsPart(args)) return toolReadNotePart(store, scope, rules, overrides, args);
       // A model's fetch of a long note is its outline and first part unless it asks for full (`readCapped.js`).
-      // An area's routine comes with its run brief after the note, never cut by the cap (`orient/routineBrief.js`), worked
+      // An area's routine comes with its run brief after the note, never cut by the cap (`areas/routineBrief.js`), worked
       // out over the tree's listing as `orient` is: the plain store lists nothing, and the brief came back empty.
       {
         let read = await toolReadNote(store, scope, rules, overrides, args.path, { before: args.before, job: args.job });
@@ -279,7 +279,9 @@ async function runTool(name, args, store, scope, options = {}) {
         // A group chat's Tex is told the notes beside it named alike (`notes/namedAlike.js`).
         if (options.namedAlike === true) read = await readWithNamedAlike(read, servedListingStore(store), scope, rules, overrides);
         if (options.fetchCap === true && args.full !== true) read = capWhole(read);
-        return withRoutineBrief(read, servedListingStore(store), scope, rules, overrides, args.path);
+        // Only a note that may be a routine asks whether Areas is on.
+        const brief = String(args.path).includes("/routines/") ? await appPartHere(store, "withRoutineBrief") : null;
+        return brief === null ? read : await brief(read, servedListingStore(store), scope, rules, overrides, args.path, AREA_ORG);
       }
     case "read_notes":
       if (options.fetchCap === true) return capBatch(await toolReadNotes(store, scope, rules, overrides, args.paths));
@@ -291,12 +293,8 @@ async function runTool(name, args, store, scope, options = {}) {
         return toolError("routing suggestions are unavailable on this deployment; pick the folder yourself");
       }
       return store.suggestDestination(args);
-    case "list_meetings":
-      return toolListMeetings(store, scope, rules, overrides, args);
     case "read_calendar":
       return toolReadCalendar(store, scope, rules, overrides, args);
-    case "read_meeting":
-      return toolReadMeeting(store, scope, rules, overrides, args);
     case "list_channel_days":
       return toolListChannelDays(store, scope, rules, overrides, args);
     case "read_channel_day":

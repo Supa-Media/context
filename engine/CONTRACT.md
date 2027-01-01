@@ -17,6 +17,10 @@ Success returns `{"ok":true,"result":...}`. Failures return `{"ok":false,"error"
 | delete | id, expected | deleted ID under deleted |
 | query | optional text, properties, folder | matching note Nodes ordered by path |
 | reindex | none | count under indexed |
+| arrange | optional parent, ids | count under arranged |
+| sort | optional id, sort (or null), inside | sets how a folder, or the workspace, is sorted |
+| icon | id, icon (or null) | the icon |
+| looks | none | the workspace sort and every icon by path |
 
 Node fields are id (UUID), parent (UUID or null), name, kind, private (explicit flag), version (integer), path (derived relative path). A missing or null parent means root, including on move. To rename in place send the current parent. Names are case sensitive and unique among siblings. Only empty folders can be deleted. A move cannot introduce a cycle.
 

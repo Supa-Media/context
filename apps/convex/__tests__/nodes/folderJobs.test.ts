@@ -39,30 +39,6 @@ describe("folder jobs on rows", () => {
     expect((await jobs(f)).jobs.projects).toBe("Work");
   });
 
-  test("a note's visibility set under a default name lands on the note in the renamed folder", async () => {
-    // The staging seed wrote `1-projects/weekly-plan.md` into a workspace whose Projects folder had been renamed: the
-    // write and the read found the note, and the console's visibility change answered "That file does not exist".
-    const f = await keyedFixture();
-    await start(f, "1-projects", "Work");
-    const answer = await f.t.mutation(internal.functions.nodesAccess.consoleAccess, {
-      workspaceId: f.ws,
-      actorUserId: f.ownerId,
-      path: "1-projects/keep.md",
-      kind: "note",
-      tier: "team",
-    });
-    expect(answer).toMatchObject({ ok: true, path: "Work/keep.md", visibility: "team" });
-    // A path no job reaches still does not exist.
-    const missing = await f.t.mutation(internal.functions.nodesAccess.consoleAccess, {
-      workspaceId: f.ws,
-      actorUserId: f.ownerId,
-      path: "1-projects/nothing-here.md",
-      kind: "note",
-      tier: "team",
-    });
-    expect(missing).toEqual({ ok: false, code: "NOT_FOUND" });
-  });
-
   test("a default name written after a rename lands in the renamed folder, not a new one", async () => {
     const f = await keyedFixture();
     await start(f, "1-projects", "Work");
@@ -134,19 +110,14 @@ describe("folder jobs on rows", () => {
 
   test("an order set on rows decides the drawing order", async () => {
     const f = await keyedFixture();
-    const written = await f.t.mutation(internal.functions.folderOrder.write, {
-      workspaceId: f.ws,
-      parent: "",
-      folders: ["3-resources", "1-projects"],
+    await f.t.run(async (ctx) => {
+      const rows = await ctx.db.query("nodes").withIndex("by_workspace_path", (q) => q.eq("workspaceId", f.ws)).collect();
+      const at = { "3-resources": 0, "1-projects": 10 } as Record<string, number>;
+      for (const row of rows) if (row.parentId === undefined && row.name in at) await ctx.db.patch(row._id, { order: at[row.name] });
     });
-    expect(written).toBe(2);
     const listing = await listFolderAs(f.owner, { workspaceId: f.ws, path: "" });
     const names = listing!.entries.filter((entry: { kind: string }) => entry.kind === "folder").map((entry: { name: string }) => entry.name);
     expect(names).toEqual(["3-resources", "1-projects"]);
-    // A folder that is not directly under the parent is not ordered there.
-    expect(
-      await f.t.mutation(internal.functions.folderOrder.write, { workspaceId: f.ws, parent: "", folders: ["1-projects/launch"] }),
-    ).toBe(0);
   });
 
   test("settings that name a folder follow it when it moves", async () => {

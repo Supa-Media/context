@@ -12,22 +12,10 @@ import { nodeAt, nodePaths } from "../../functions/lib/nodes/paths";
 
 export const NOTE_ID = (n: number) => `0190a000-0000-7000-8000-${String(n).padStart(12, "0")}`;
 
-/** A keyed fixture: the switch is at `keys`, the flip has started, and every live file row is keyed at its id. */
+/** A keyed fixture: every live file row is keyed at its id. */
 export async function keyedFixture(): Promise<Fixture> {
   const f = await fixture();
   await f.t.run(async (ctx) => {
-    await ctx.db.insert("noteIdLayout", { paused: false, mode: "keys", updatedAt: 1 });
-    await ctx.db.insert("noteIdCopies", {
-      workspaceId: f.ws,
-      status: "done",
-      runId: 1,
-      files: 0,
-      copied: 0,
-      failed: 0,
-      failures: [],
-      updatedAt: 1,
-      keyedAt: 1,
-    });
     const rows = await ctx.db.query("nodes").withIndex("by_workspace_path", (q) => q.eq("workspaceId", f.ws)).collect();
     for (const row of rows) {
       if (row.kind !== "file" || row.noteId === undefined) continue;

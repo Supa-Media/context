@@ -57,46 +57,9 @@ import { toolWriteNote } from "../notes/write.js";
  * replaced somebody's note would be the worst kind of convenience.
  */
 export async function toolCreateForm(store, scope, rules, overrides, args) {
-  const path = normalizePath(args.path);
-  if (!path || !path.endsWith(".md")) {
-    return toolError("path must be a note path ending in .md; pass the form's full path");
-  }
-  const stem = path.slice(0, -3);
-  const responses = normalizePath(args.responses || `${stem}-responses.md`);
-  if (!responses || !isResponsesFilePath(responses)) {
-    return toolError("responses must be a path ending in .csv or .md; pass a full path like forms/rsvp/rsvp.csv");
-  }
-  if (responses === path) {
-    return toolError(
-      "the answers go in a note of their own, never on the form's own page: who may read them " +
-        "is that note's own privacy rule, and there is no second access-control path here. Pass responses as a note path of its own."
-    );
-  }
-
-  const rendered = renderFormBlock({
-    id: args.id || defaultFormId(stem),
-    responses,
-    layout: args.layout || "table",
-    submit: args.submit || "member",
-    edit_own: args.edit_own !== false,
-    show_responses: args.show_responses === true,
-    votes: args.votes === "named" ? "named" : "off",
-    ...(typeof args.notify === "string" && args.notify ? { notify: args.notify } : {}),
-    fields: args.fields,
-  });
-  if (rendered.error) return toolError(`that form cannot be written: ${rendered.error}. Fix that and write it again`);
-
-  const parsed = parseFormBlocks(rendered.text);
-  if (!parsed.length || parsed[0].error) {
-    return toolError(`that form is not valid: ${parsed[0]?.error ?? "it produced no block"}`);
-  }
-  const heading = typeof args.title === "string" && args.title.trim() ? args.title.trim() : null;
-  const intro = typeof args.intro === "string" && args.intro.trim() ? args.intro.trim() : null;
-  const content = [
-    ...(heading ? [`# ${heading}`] : []),
-    ...(intro ? [intro] : []),
-    rendered.text,
-  ].join("\n\n") + "\n";
+  const form = formNote(args);
+  if (form.refusal) return form.refusal;
+  const { path, content, responses, config } = form;
 
   const written = await toolWriteNote(
     store,
@@ -108,7 +71,7 @@ export async function toolCreateForm(store, scope, rules, overrides, args) {
       content,
       visibility: args.visibility,
       confirm_team_publish: args.confirm_team_publish,
-      summary: args.summary || `added the ${parsed[0].config.id} form`,
+      summary: args.summary || `added the ${config.id} form`,
     },
     { mustCreate: true }
   );
@@ -152,19 +115,19 @@ export async function toolCreateForm(store, scope, rules, overrides, args) {
     : `answers go to: ${responses}`;
   return toolText(
     `${body}\n\n${destination}` +
-      `\nsubmitting: ${parsed[0].config.submit} and above` +
+      `\nsubmitting: ${config.submit} and above` +
       /*
         Who gets told, said in the same breath as where the answers land, and
         said honestly: this worker cannot resolve a handle to a person, a
         membership or a mailbox, so it reports what the block asks for rather
         than claiming a delivery it has no way to confirm.
       */
-      (parsed[0].config.notify
-        ? `\nemails on every answer: ${parsed[0].config.notify} — a member of this context, at the ` +
+      (config.notify
+        ? `\nemails on every answer: ${config.notify} — a member of this context, at the ` +
           "address on their account, and only if they can read the answers note. The mail carries " +
           "the answers."
         : "") +
-      (parsed[0].config.layout === "table"
+      (config.layout === "table"
         ? "\nlayout: table — one row per answer, so keep paragraph fields few"
         : "\nlayout: sections — one heading per answer") +
       /*
@@ -177,12 +140,60 @@ export async function toolCreateForm(store, scope, rules, overrides, args) {
         — and only for a form that takes `member` answers, because a form
         restricted to editors cannot be answered through a link at all.
       */
-      (parsed[0].config.submit === "member"
+      (config.submit === "member"
         ? "\n\nTo let people WITHOUT an account fill this in, publish it: create_link with " +
           "mode=collect on this note, or — if create_link is not in your tool list — write_note " +
           "with share=collect. Without one, only people who can already see this context can answer."
         : "")
   );
+}
+
+const refused = (words) => ({ refusal: toolError(words) });
+
+/** The note a form's fields make, and the block in it as the parser reads it back, or `{ refusal }`. Nothing is written. */
+export function formNote(args) {
+  const path = normalizePath(args.path);
+  if (!path || !path.endsWith(".md")) {
+    return refused("path must be a note path ending in .md; pass the form's full path");
+  }
+  const stem = path.slice(0, -3);
+  const responses = normalizePath(args.responses || `${stem}-responses.md`);
+  if (!responses || !isResponsesFilePath(responses)) {
+    return refused("responses must be a path ending in .csv or .md; pass a full path like forms/rsvp/rsvp.csv");
+  }
+  if (responses === path) {
+    return refused(
+      "the answers go in a note of their own, never on the form's own page: who may read them " +
+        "is that note's own privacy rule, and there is no second access-control path here. Pass responses as a note path of its own."
+    );
+  }
+
+  const rendered = renderFormBlock({
+    id: args.id || defaultFormId(stem),
+    responses,
+    layout: args.layout || "table",
+    submit: args.submit || "member",
+    edit_own: args.edit_own !== false,
+    show_responses: args.show_responses === true,
+    votes: args.votes === "named" ? "named" : "off",
+    ...(typeof args.notify === "string" && args.notify ? { notify: args.notify } : {}),
+    fields: args.fields,
+  });
+  if (rendered.error) return refused(`that form cannot be written: ${rendered.error}. Fix that and write it again`);
+
+  const parsed = parseFormBlocks(rendered.text);
+  if (!parsed.length || parsed[0].error) {
+    return refused(`that form is not valid: ${parsed[0]?.error ?? "it produced no block"}`);
+  }
+  const heading = typeof args.title === "string" && args.title.trim() ? args.title.trim() : null;
+  const intro = typeof args.intro === "string" && args.intro.trim() ? args.intro.trim() : null;
+  const content = [
+    ...(heading ? [`# ${heading}`] : []),
+    ...(intro ? [intro] : []),
+    rendered.text,
+  ].join("\n\n") + "\n";
+
+  return { path, content, responses, config: parsed[0].config };
 }
 
 export async function toolSubmitForm(store, scope, rules, overrides, args) {

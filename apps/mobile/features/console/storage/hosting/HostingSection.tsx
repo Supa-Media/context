@@ -5,9 +5,11 @@ import { settingsSectionLabel } from "../../settings/sections";
 import { SettingsPage } from "../../settings/rows/SettingsRow";
 import { selectedContext, type ConsoleData } from "../../types";
 import type { HostingMove, HostingPlace } from "../hostingMove";
+import type { KnownServer } from "../serverDoor";
 import { canHostLocally } from "../useLocalHosting";
 import { useHostingConnection, type HostingConnection } from "../useHostingConnection";
 import { useHostingMove } from "../useHostingMove";
+import { useStayAwake } from "../useStayAwake";
 import { ConnectMacPage } from "./ConnectMacPage";
 import { HostingMovePage, moveHasPage } from "./HostingMovePage";
 import { HostingPlaces } from "./HostingPlaces";
@@ -64,6 +66,8 @@ function HostingStep({ data, owner, mac, move, connection, onClose, children, co
   opening: () => void;
 }) {
   const current = selectedContext(data);
+  const here = data.files.onThisMac === true;
+  const stayAwake = useStayAwake(here && owner);
   const ready = connection === null;
   const { plan } = move;
   useEffect(() => {
@@ -80,9 +84,10 @@ function HostingStep({ data, owner, mac, move, connection, onClose, children, co
     return <ConnectMacPage handle={handle} email={email} connection={connection} onLeave={() => setConnecting(null)} />;
   }
 
-  const choose = (to: HostingPlace) => {
+  const choose = (to: HostingPlace, server?: KnownServer) => {
     opening();
-    if (to === "mac" && !ready) setConnecting("move");
+    if (server !== undefined) move.planOn?.(to, server);
+    else if (to === "mac" && !ready) setConnecting("move");
     else plan?.(to);
   };
   return (
@@ -94,11 +99,11 @@ function HostingStep({ data, owner, mac, move, connection, onClose, children, co
         owner={owner}
         shared={current.kind === "shared"}
         macApp={mac}
-        here={data.files.onThisMac === true}
+        here={here}
         move={move}
         connection={connection}
         host={data.macHost}
-        hosting={data.macHosting}
+        hosting={stayAwake === undefined ? data.macHosting : { ...data.macHosting, stayAwake }}
         now={Date.now()}
         onMove={choose}
         onConnect={() => {

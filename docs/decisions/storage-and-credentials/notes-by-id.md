@@ -60,19 +60,25 @@ notes by id and every fallback"). Production was 29 of 31 workspaces keyed, with
 none of their notes off their id keys; the other two have no storage or are
 archived with no rows.
 
-What was removed: the switch (`noteIds.setMode`, `setPaused`, `startAll`,
-`start`, `restart`), the workflow that started every workspace and verified its
-rows, the cron's copy starts (`keepCurrent` now only re-checks keyed rows),
-the copy-pass counts in the admin report, and the cleanup's pause gate. Still
-to go: the gateway's unlayered session arm and the `keyed` flag on the lookup
-answer. What stays is the keyed row, the old-copy cleanup, the diagnosis and
-the shared-id repair.
+Removed that day: the switch, the workflow that started every workspace, the
+cron's copy starts and the cleanup's pause gate.
+
+*The rest went on 2026-12-31 (SUPA-93).* The copy pass, its check ("diagnosis"),
+the shared-id repair, the old-copy cleanup, the staff page "Notes by id", the
+gateway's mover pages for them, and the tables `noteIdCopies` and
+`noteIdLayout`. Every one judged a bucket by Convex's rows, and those rows
+stopped changing when notes moved into their workspace's object: each pass
+already did nothing for a workspace there, except the cleanup, whose list of
+what a note still reads would have been out of date. Do not build a cleanup of
+old path copies on Convex's rows again: ask the object what it reads. The daily
+trash pass (`trash.emptyDue`) used to walk those two tables, so a deployment
+that never ran the migration never emptied its trash; it now walks
+`workspaceObjectHomes` (`trash/emptying.test.ts`).
 
 The keyed predicate went on 2026-10-26 (Dev2's go to delete the not-keyed
 branches): `keyedWorkspace` and the queries asking it (`nodes.isKeyed`,
 `noteIds.keyedFor`, `nodeRowMoves.keyedNow`) are gone, and every caller acts
-as it did for a keyed workspace. `keyedAt` on the copy row is still written
-at birth and is history, never a question. The wire still says `keyed: true`
+as it did for a keyed workspace. The wire still says `keyed: true`
 on the binding, the ingest binding and the lookup, because a gateway or email
 worker deployed a step behind refuses an answer without it. Nothing is
 `not_keyed` any more: a storage move keeps the rows, the trash empties on
@@ -81,13 +87,8 @@ verification counts from the tree. The vault replacement's clear, which
 deleted the bucket by key, refuses in every workspace (it always did once
 every workspace was keyed) and needs rebuilding on rows before it can come
 back. Reintroducing the predicate as a branch fails, among others,
-`noteIds/keyedStorageMove.test.ts` ("a workspace whose copy row was never
-flipped") and `trash/emptying.test.ts`.
-
-The copy pass itself (`beginCopyPass`, `noteIdsCopy.run`, `copyPage`, `flip`)
-is kept only because the test fixture keys a test workspace through it. No
-production path starts it. Removing it means rewriting that fixture to write
-keyed rows directly.
+`noteIds/keyedStorageMove.test.ts` ("a workspace whose rows have no
+keys yet") and `trash/emptying.test.ts`.
 
 **The migration** (owner, 2026-10-15). Every row gets its `noteId`. The
 mover copies each object to its id key, and the row records the version of the
@@ -112,30 +113,13 @@ What a "simplification" would cost: reading a name, a folder or a rule from
 the bucket again brings back a second answer that disagrees with the rows,
 and keying bytes by path brings back copies on every move.
 
-## A workspace made after the switch is keyed by the cron
-
-*Found 2026-10-22: five workspaces made that morning showed "Differs" in the
-console.* `startAll` and the switch to `keys` reach only the workspaces that
-exist when they run, and the 15-minute `noteIds.keepCurrent` used to continue
-only passes that had already started. A workspace made later had no copy row,
-so nothing ever copied or flipped it: it stayed on path keys, and the console
-fell back to the old bucket check. Now, with the switch at `ids` or `keys`,
-the cron starts the first pass of any live workspace with no copy row (or an
-idle one) once its tree is ready, at most `FIRST_COPIES_PER_TICK` a tick, and
-that pass's end flips it. A finished, complete pass that is still unkeyed in
-keys mode (its flip ran before the tree was ready) is flipped again. Removing
-either fails `__tests__/noteIds/firstCopy.test.ts`.
-
 ## A new workspace is born keyed
 
 *Decided by the owner, 2026-10-22* ("make sure that new and current workspaces
-are all notes by id"). A workspace bound to its own new managed bucket, with no
-tree rows, tree state or copy row yet, is keyed at that binding
-(`lib/noteIds/born.ts`, from `storage.applyBinding`): its copy row is written
-done and keyed, and its tree ready (a keyed workspace is never swept, so
-nothing else would make it serve). Its first notes are written at their id
-keys. The born-keyed call no longer checks a switch, since there is none.
-Removing it fails `__tests__/noteIds/bornKeyed.test.ts`.
+are all notes by id"). A workspace's first notes are written at their id keys.
+Its first storage binding marks its tree ready when it holds nothing yet
+(`lib/noteIds/born.ts`, from `storage.applyBinding`), since nothing else would
+make it serve. Removing it fails `__tests__/noteIds/bornKeyed.test.ts`.
 
 ## A storage move keeps a keyed workspace's tree
 
@@ -144,9 +128,8 @@ storage moved to another bucket, because the rows used to be copies of the old
 bucket's names. In a keyed workspace the rows are the only names there are, and
 the keys (`notes/<noteId>.md`) move as they are, so forgetting them left the
 workspace empty with nothing able to rebuild it. A keyed workspace now keeps
-its rows, links, grants and log (`keepKeyedTreeForStorage`); only queued byte
-moves and the small-data sync state go, and a diagnosis checks every key in the
-new bucket so rows take its versions (a move may seal or unseal them).
+its rows, links, grants and log (`keepKeyedTreeForStorage`); only the small-data
+sync state goes.
 Forgetting the rows again fails `__tests__/noteIds/keyedStorageMove.test.ts`.
 
 ## Moves in a keyed workspace are row changes
@@ -273,24 +256,23 @@ never automatic before; the 7 days elsewhere in this file are for old copies.
   "Erased for good on <day> unless you restore it." There is no Delete forever
   (the owner, 2026-10-14).
 - **Who may open the trash (2026-12-24).** The list, an open trashed note, its
-  text and Restore are judged by one answer (`rulesAsTrashed`,
-  `lib/trash/bin.ts`): the setting a row took to the trash, its own or that of a
+  text and Restore are judged by one answer, the workspace
+  object's (`rulesOfTrashed`, `workspaceStore/trashList.js`): the setting a row took to the trash, its own or that of a
   folder trashed with it. A row with neither is its owner's only. Restore puts a private
   setting on what it brings back with none of its own, in the same transaction
   (`workspaceStore/trashRules.js`). The cost: a teammate no longer
   finds such a note in the trash, nor undoes their own delete of it, and its
   owner opens a restored one by hand. Where the workspace's object answers it
   goes by more ([object-row-writes](./object-row-writes.md)).
-  `apps/convex/__tests__/trash/trashedAccess.test.ts`.
+  `apps/mcp/test/trashListRoute.test.mjs`.
 - **One stamp folder is one trash.** Each trash takes its own
   `.context/trash/<stamp>` folder, so its age is the stamp, and what was trashed
-  comes from the audit trail (`file.archive`, `trash: true`), or from its rows
-  when there is no trail.
-- **Rows first, in one transaction** (`trash.claimErasure`): it re-asks that the
-  workspace is keyed and the trash is past its date, deletes the rows and their
-  grants, drops links a trashed note left at a name nothing lives at now, writes
-  `file.delete` with `erasedFromTrash` to the audit, and records the notes' id
-  keys and trash names in `trashErasures`. From then nothing can restore a note
+  comes from the object's own record of it (`trashMovers.js`), or from its rows
+  when there is none.
+- **Rows first, in the workspace object** (`lib/trash/objectErase.ts`): it says
+  what is past its date and deletes the rows, a page at a time. The control
+  plane writes `file.delete` with `erasedFromTrash` to the audit, and records
+  the notes' id keys in `trashErasures`. From then nothing can restore a note
   whose bytes are going.
 - **The bucket after** (`functions/trashEmptying.ts`, `lib/trash/erase.ts`):
   the id keys, then each Markdown note's collaboration history
@@ -332,90 +314,24 @@ control plane has no tenant to check it against, so it is served on the
 gateway's own say-so, and the tenant boundary is a comment. The guard is `test/controlPlaneRequired.test.mjs`, which fails if the entry check is
 removed (sabotaged on the commit that added it).
 
-## Old copies are counted, then deleted, by staff
-
-*Built 2026-10-16 (`functions/noteIdsCleanup.ts`, `lib/cleanup/`,
-`apps/mcp/src/moves/cleanupPage.js`).* The owner's rule: old keys are deleted
-seven days after the owner confirms the switch to keys.
-
-- **Count** is a dry run. It pages the bucket through the mover, counts the
-  keys a delete would remove, and how many no row's path or key names. It also
-  counts live notes still keyed at something other than their id key. Nothing
-  is deleted. A count is fresh for one day.
-- **Delete** is refused by name unless: the workspace is keyed, seven days have
-  passed since the flip (`keyedAt`), a fresh count finished, and no live note
-  still reads from a path. It is also refused while paused or while a run is
-  going. The refusal says why in plain words (`lib/cleanup/gate.ts`).
-- **What may go:** every key outside `notes/` and `files/`, plus, under
-  `.context/`, only `trash/`, `moves/` and `access/`. `.context/collaboration/`
-  is customer-owned history and is never deleted, and every other dot-prefixed
-  root (`.obsidian/` plugins, `.audit/`, `.history/`) is kept. The gateway repeats this rule
-  (`cleanupKeys.js`) before it deletes.
-- **Each key is checked again** against the rows as its page is spent. A key
-  that a live row is keyed at, or a live unkeyed row sits at, is kept. The page
-  plan does the same check, so a row that starts to read a key after the count
-  keeps it.
-- **A page** lists from a stored cursor, keeps what may go, deletes, and records
-  it. A page recorded at a cursor the run has moved past counts nothing. Deleting
-  an absent key is a no-op, so a page that failed is simply repeated.
-- **Liveness of "reads a path".** A row counts as keyed at its id key when its
-  storage key is `notes/<noteId>` or `files/<noteId>.<ext>` for its own note
-  id, whatever the extension. A rename that changes the extension does not make
-  the note look like it reads its path.
-
-What a "simplification" would cost: deleting without the row re-check deletes a
-key a note reads, which loses the note's bytes. That is the failure the
-re-check guards. Dropping the wait or the fresh-count gate lets a delete run
-before the flip has settled or on a stale view of the rows. Both are guarded by
-`__tests__/cleanup/cleanupGate.test.ts` and `cleanupPass.test.ts`, and the
-gateway's key rule by `apps/mcp/test/cleanupPage.test.mjs`.
-
-## Two live rows never share an id: the repair
-
-*Built 2026-10-16 on the id copy (staff: Notes by id, "Check for shared ids").*
-
-Before the stop, two live rows could hold one `noteId`. They share one
-key, so one would read the other's body once keys are read. `noteIds.sharedIdReport`
-pages through a workspace's live file rows by `noteId` and lists each group with its
-copy state. `noteIds.repairSharedIds` schedules `repairSharedIdsPage`, which runs
-page by page and, per group:
-
-- keeps the id on the row whose copy is fresh under that id's key, else the oldest row;
-- gives every other row a new UUIDv7 and clears its copy record, so the next copy
-  pass copies its own bytes to its own key;
-- carries the id change into `nodeAccessState.snapshot`, the derived copy of each
-  row's id that the access derivation keeps (grants are keyed by the row's `_id`, not its id).
-
-In a keyed workspace, a group whose re-id'd row has `storageKey` equal to the shared
-key is left untouched and reported `needsLook`: its bytes may be the other row's.
-
-Two rows sharing an id also meant one row's access tokens (`@#<noteId>`) held for the
-other, so the repair closes that too. A copy page still in flight when the id changes
-records its copy only under the key it was handed (`CopyResult.key`), never under the
-row's new key.
-
-What a "simplification" would cost: keeping the newest row, or re-id'ing without the
-fresh-copy rule, leaves a note reading another's body; a repair that clears no copy
-record leaves the old copy marked fresh under a key that is no longer the row's.
-`sharedIds.test.ts` fails for each (the keeper sabotage, and the in-flight copy case).
-
 ## A share link follows its note by id
 
-*Built on 2026-10-17.* A share row records the `noteId` of the row it was
-minted on (`noteShares.entryNoteId`), stamped at every mint and re-mint. The
-read path (`lib/shares/entryNote.ts`, `liveEntryOf`) resolves the share's note by
-that id when exactly one live row of the share's kind holds it, and then does
-not forward the path again: forwarding a live path could hand the link to
+*Built on 2026-10-17; asked of the workspace object since 2026-12-31.* A share
+row records the id of the note it was minted on (`noteShares.entryNoteId`). Only
+the workspace object knows which note is at a path, and a mutation cannot ask
+it, so every mint and re-mint schedules `shares.liveEntry`, which asks and
+stamps. The read path (`lib/shares/objectEntry.ts`) asks the object where the
+one live row of the share's kind holding that id is, and then does not forward
+the path again; where the object does not answer, the read is refused: forwarding a live path could hand the link to
 whatever moved away from it. A link therefore reaches its note after any number
 of row moves, and a different note later created at the old path never borrows
 it.
 
-Where the id cannot answer, the minted path goes through the forwarding ledger
-exactly as before: a row minted before the field, a move in a workspace whose
-rows are not keyed yet (a byte move that does not carry the id gives the moved
-note a new one), and an id two live rows hold. A daily cron
-(`shares.stampEntryNoteIds`) fills the id on older rows, resolving each through
-the ledger first. Links stay share rows, never a value of a row's access, and
+Where the id cannot answer (not stamped yet, or no single live row holds it),
+the minted path goes through the forwarding ledger, by the moves made since the
+share was minted and no older one: an older entry is about a note that had left
+the path before. A daily cron stamps the shares the mint could not, resolving
+each the same way. Links stay share rows, never a value of a row's access, and
 nothing about who may read changes: the path reached is read at `team` scope
 through the live access rows, so a link followed into a private folder is
 absent.
@@ -425,7 +341,8 @@ ledger forgets a move, and serves a new note at an old path. Forwarding the
 id-resolved path again lets a note that moved away lend its old address's
 ledger entry to the link of the note now there. `shareFollowsNoteId.test.ts`
 fails on each ("a renamed note opens with no forwarding left", "a note that
-moved away does not lend its old path's ledger entry to the note now there").
+moved away does not lend its old path's ledger entry to the note now there"),
+and on forwarding by the whole ledger ("before its stamp lands").
 
 ## The id layout is a constant, not a row
 

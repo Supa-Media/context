@@ -52,6 +52,8 @@ pub struct Machine {
     pub room: Option<Room>,
     /// Who opens a run's forwarder, if anybody.
     pub logins: Option<crate::logins::Source>,
+    /// The workspaces kept here, in a runner that is one process; the keeper has them otherwise (`host.rs`).
+    pub host: Option<crate::host::Host>,
     sign_ins: Arc<Mutex<SignIns>>,
     /// One `auth status` at a time: several at once can race the tool's own token refresh.
     probe: Arc<Mutex<()>>,
@@ -110,6 +112,7 @@ impl Machine {
             by_keeper: false,
             room: None,
             logins: crate::logins::source(),
+            host: None,
             sign_ins: Arc::new(Mutex::new(HashMap::new())),
             probe: Arc::new(Mutex::new(())),
             installs: Arc::new(Mutex::new(std::collections::HashSet::new())),
@@ -151,6 +154,7 @@ impl Machine {
         facts.repos = Some(crate::facts::repos_in(&inner.rules.folders)).filter(|r| !r.is_empty());
         let takes = Some(self.key_apart).filter(|apart| *apart);
         (facts.bot_runs, facts.turn_runs, facts.helper_runs) = (takes, takes, takes);
+        facts.hosts = self.host.as_ref().map(|_| true);
         facts.sized_runs = self.room.map(|_| true);
         facts.environments = facts.sized_runs;
         facts.keeps_mb = self.room.map(|_| boxes::room::KEEPS_MB);
@@ -323,6 +327,11 @@ impl Machine {
             ServerMsg::CheckRun(c) => self.check_run(c).await,
             ServerMsg::SignIn(s) => self.sign_in(s).await,
             ServerMsg::Install(i) => self.install(i).await,
+            ServerMsg::Host(ask) => {
+                if let Some(host) = &self.host {
+                    host.answer(ask, self.out.clone());
+                }
+            }
             ServerMsg::Goodbye(g) => return Stop::Goodbye(g.reason),
         }
         Stop::No

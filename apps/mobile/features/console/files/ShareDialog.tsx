@@ -222,7 +222,7 @@ export function ShareDialog({
     ...(domain === null ? [] : [domain]),
   ];
   const emptyHint = suggestions.length === 0 && recipient.trim() !== "" && onMac
-    ? `Nobody in ${handle} by that name. While it’s on a Mac, it can be shared with people and groups already in it.`
+    ? `Nobody in ${handle} by that name. While it’s on a computer, it can be shared with people and groups already in it.`
     : suggestions.length === 0 ? noMatchHint(recipient, HandleProbe === undefined ? false : handleFound) : undefined;
   const submit = () => {
     // With a list, Enter picks a row; a bare string is never minted as a share.

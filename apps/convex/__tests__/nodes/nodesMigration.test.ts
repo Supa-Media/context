@@ -14,9 +14,7 @@ import type { Id } from "../../_generated/dataModel";
 import schema from "../../schema";
 import { modules } from "../../test.setup";
 import { ADMIN_EMAILS_ENV_VAR } from "../../functions/lib/admin";
-import { PROPS_VERSION } from "../../functions/lib/nodes/facts";
 import * as archived from "../../functions/lib/archivedWorkspaces";
-import * as listing from "../../functions/lib/nodes/listing";
 import { seedTreeRows } from "../fixtures.helpers";
 import { withSession } from "../session.helpers";
 
@@ -73,7 +71,7 @@ async function boundWorkspace(t: T, slug: string): Promise<Id<"workspaces">> {
 
 
 describe("migration report", () => {
-  test("staff see every bound workspace's counts and facts, never a path", async () => {
+  test("staff see every bound workspace, never a path", async () => {
     const t = convexTest(schema, modules);
     const staff = withSession(t, await user(t, ADMIN));
     const copied = await boundWorkspace(t, "copied");
@@ -85,7 +83,7 @@ describe("migration report", () => {
     expect(report.phase).toBe(3);
     const bySlug = Object.fromEntries(report.rows.map((row) => [row.slug, row]));
     expect(bySlug.copied).toMatchObject({ archived: false });
-    expect(bySlug.fresh).toMatchObject({ archived: false, facts: null });
+    expect(bySlug.fresh).toMatchObject({ archived: false, facts: { ready: true, retrying: 0 } });
     expect(JSON.stringify(report)).not.toMatch(/secret-plan|1-projects|bucket-/);
   });
 
@@ -100,39 +98,8 @@ describe("migration report", () => {
   });
 });
 
-describe("keeping every copy current", () => {
-  test("the cron starts the facts fill where a served tree's facts are behind, and only there", async () => {
-    const t = convexTest(schema, modules);
-    const serve = async (slug: string) => {
-      const workspaceId = await boundWorkspace(t, slug);
-      await seedTreeRows(t, workspaceId, [{ path: "a.md", etag: "e1" }]);
-      return workspaceId;
-    };
-    const never = await serve("never-filled");
-    const current = await serve("caught-up");
-    const held = await serve("held");
-    const oldProps = await serve("old-props");
-    await boundWorkspace(t, "not-served");
-    await t.run(async (ctx) => {
-      // Caught up, its rows read at today's props version.
-      await ctx.db.insert("nodeFactState", { workspaceId: current, ready: true, seq: Number.MAX_SAFE_INTEGER, propsVersion: PROPS_VERSION });
-      await ctx.db.insert("nodeFactState", { workspaceId: held, ready: false, seq: 0, leaseAt: Date.now() });
-      // Caught up, but read before the props carried what readers now ask of them.
-      await ctx.db.insert("nodeFactState", { workspaceId: oldProps, ready: true, seq: Number.MAX_SAFE_INTEGER });
-    });
-    await t.mutation(internal.functions.nodesMigration.keepCurrent, {});
-    const fills = await t.run(async (ctx) =>
-      (await ctx.db.system.query("_scheduled_functions").collect())
-        .filter((job) => (job.args[0] as { operation?: { kind?: string } })?.operation?.kind === "nodesFactFill")
-        .map((job) => (job.args[0] as { workspaceId: Id<"workspaces"> }).workspaceId),
-    );
-    expect([...fills].sort()).toEqual([never, oldProps].sort());
-  });
-});
-
-
 describe("migration recovery reads", () => {
-  test("a settled object needs no tree or account checks", async () => {
+  test("a settled object needs no account checks", async () => {
     const t = convexTest(schema, modules);
     const workspaceId = await boundWorkspace(t, "settled");
     await t.run(async (ctx) => {
@@ -142,14 +109,11 @@ describe("migration recovery reads", () => {
       });
     });
     const accounts = vi.spyOn(archived, "workspaceArchived");
-    const trees = vi.spyOn(listing, "treeServesNow");
     try {
       await t.mutation(internal.functions.nodesMigration.keepCurrent, {});
       expect(accounts).not.toHaveBeenCalled();
-      expect(trees).not.toHaveBeenCalled();
     } finally {
       accounts.mockRestore();
-      trees.mockRestore();
     }
   });
 
@@ -175,7 +139,7 @@ describe("migration recovery reads", () => {
     await t.mutation(internal.functions.nodesMigration.keepCurrent, {});
     const jobs = await t.run(async (ctx) => (await ctx.db.system.query("_scheduled_functions").collect())
       .map(job => job.args[0] as { workspaceId?: string; operation?: { kind?: string } })
-      .filter(args => args?.operation?.kind === "nodesSmallData" || args?.operation?.kind === "nodesFactFill"));
+      .filter(args => args?.operation?.kind === "nodesSmallData"));
     expect(jobs).toMatchObject([{ workspaceId: retry, operation: { kind: "nodesSmallData" } }]);
   });
 });

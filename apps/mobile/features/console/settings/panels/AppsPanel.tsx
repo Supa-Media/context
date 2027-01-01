@@ -1,15 +1,19 @@
-import { Fragment, useRef, useState, type Ref } from "react";
-import type { View } from "react-native";
+import { createContext, Fragment, useContext, useEffect, useRef, useState, type Ref } from "react";
+import { StyleSheet, View } from "react-native";
 import { FormError } from "../../../design/components/Input";
 import { Loading } from "../../../design/components/Loading";
 import { Switch } from "../../../design/components/Switch";
 import { atName } from "../../format";
 import { appsWaiting, type AppsWaiting, type ForWorkspace } from "../../plugins/appsWaiting";
 import { appsAndTools, contextCountLabel, settingsErrorNote, type AppSwitches, type ContextPlugin, type ContextPluginsView } from "../../plugins/contextPlugins";
+import { hasRoutines, stopsWords, useRoutineStops } from "../../plugins/routineStops";
 import { RowButton, RowButtons, RowDetail, RowNote, RowProblem, SettingsGroup, SettingsPage, SettingsRow } from "../rows/SettingsRow";
-import { SETTINGS_ICONS, type SettingsIconName } from "../rows/settingsDrawings";
+import { settingsIconFor, type SettingsIconName } from "../rows/settingsDrawings";
 import { settingsSectionLabel } from "../sections";
 import { AppWaiting, type WaitingOnDevice } from "./AppWaiting";
+
+/** What the apps have waiting, given by a fixture or a test that has no device to read it from. */
+export const AppsWaitingOverride = createContext<AppsWaiting | null>(null);
 
 /**
  * Context's own apps in one workspace, and their switches (Dev2, 2026-12-30:
@@ -21,7 +25,8 @@ import { AppWaiting, type WaitingOnDevice } from "./AppWaiting";
  * group only decides what connected assistants can use, so those switches act
  * at once. A member reads On or Off and is shown no control.
  */
-export function AppsPanel({ view, workspace, forHere, waiting = appsWaiting }: { view: ContextPluginsView; workspace: string | null; forHere: ForWorkspace; waiting?: AppsWaiting }) {
+export function AppsPanel({ view, workspace, forHere }: { view: ContextPluginsView; workspace: string | null; forHere: ForWorkspace }) {
+  const waiting = useContext(AppsWaitingOverride) ?? appsWaiting;
   const here = workspace === null ? "this workspace" : atName(workspace);
   return (
     <SettingsPage title={settingsSectionLabel("workspaceApps")}>
@@ -48,10 +53,7 @@ function Switches({ view, here, forHere, waiting }: { view: Ready; here: string;
       {apps.length === 0 ? null : (
         <SettingsGroup title={`In ${here}`} aside={view.canManage ? contextCountLabel(apps.map(({ app }) => app)) : "Owners can change these"} testID="apps-installed">
           {apps.map((entry) => (
-            <Fragment key={entry.app.id}>
-              <AppRow entry={entry} view={view} here={here} />
-              {entry.app.enabled || waiting[entry.app.id] === undefined ? null : <StillWaiting forHere={forHere} useWaiting={waiting[entry.app.id]!} />}
-            </Fragment>
+            <AppRow key={entry.app.id} entry={entry} view={view} here={here} forHere={forHere} useWaiting={waiting[entry.app.id]} />
           ))}
         </SettingsGroup>
       )}
@@ -72,15 +74,24 @@ function Switches({ view, here, forHere, waiting }: { view: Ready; here: string;
   );
 }
 
+type UseWaiting = (here: ForWorkspace) => readonly WaitingOnDevice[];
+
 /** What an app that is off still has on this device. It is this device's, so a member sees it too. */
-function StillWaiting({ forHere, useWaiting }: { forHere: ForWorkspace; useWaiting: (here: ForWorkspace) => readonly WaitingOnDevice[] }) {
-  return useWaiting(forHere).map((each) => <AppWaiting key={each.id} waiting={each} />);
+function StillWaiting({ forHere, useWaiting, onGone }: { forHere: ForWorkspace; useWaiting: UseWaiting; onGone: () => void }) {
+  return useWaiting(forHere).map((each) => <AppWaiting key={each.id} waiting={each} onGone={onGone} />);
 }
 
-function AppRow({ entry: { app, assistants }, view, here }: { entry: AppSwitches; view: Ready; here: string }) {
+function AppRow({ entry: { app, assistants }, view, here, forHere, useWaiting }: { entry: AppSwitches; view: Ready; here: string; forHere: ForWorkspace; useWaiting: UseWaiting | undefined }) {
   const [open, setOpen] = useState(false);
-  const [asking, setAsking] = useState(false);
+  const [asking, setAskingNow] = useState(false);
+  const [counted, setCounted] = useState(false);
+  const setAsking = (open: boolean) => {
+    setCounted(false);
+    setAskingNow(open);
+  };
   const appSwitch = useRef<View>(null);
+  // Where the keyboard goes for a member, who has no switch.
+  const row = useRef<View>(null);
   const set = view.actions?.setEnabled;
   // The answered question leaves the page, so the keyboard goes back to the switch that asked it.
   const answered = () => {
@@ -89,7 +100,7 @@ function AppRow({ entry: { app, assistants }, view, here }: { entry: AppSwitches
   };
   const hasMore = app.enabled && assistants !== null;
   return (
-    <>
+    <View ref={row} role="group" accessibilityLabel={app.name} tabIndex={-1} style={styles.app}>
       <SettingsRow
         icon={iconOf(app)}
         title={app.name}
@@ -105,13 +116,15 @@ function AppRow({ entry: { app, assistants }, view, here }: { entry: AppSwitches
       {asking && app.enabled ? (
         <RowDetail testID={`app-turn-off-${app.id}`}>
           <RowNote strong>{`Turn off ${app.name} for everyone in ${here}?`}</RowNote>
+          {hasRoutines(app.id) ? <Stopping id={app.id} onCounted={() => setCounted(true)} /> : null}
           <RowNote>{app.offMeans}</RowNote>
           <RowButtons>
             <RowButton
               label="Turn off"
               accessibilityLabel={`Turn off ${app.name}`}
               kind="primary"
-              disabled={set === undefined}
+              // Nobody turns it off before the page has said how many stop.
+              disabled={set === undefined || (hasRoutines(app.id) && !counted)}
               onPress={() => {
                 answered();
                 setOpen(false);
@@ -128,9 +141,24 @@ function AppRow({ entry: { app, assistants }, view, here }: { entry: AppSwitches
           <NotSaved plugin={assistants} view={view} />
         </>
       ) : null}
-    </>
+      {app.enabled || useWaiting === undefined ? null : <StillWaiting forHere={forHere} useWaiting={useWaiting} onGone={() => (appSwitch.current ?? row.current)?.focus()} />}
+    </View>
   );
 }
+
+/** How many routines stop with the app, counted as its question opens. `onCounted` also when it couldn't be. */
+function Stopping({ id, onCounted }: { id: string; onCounted: () => void }) {
+  const stops = useRoutineStops(id);
+  const said = useRef(onCounted);
+  said.current = onCounted;
+  useEffect(() => {
+    if (stops !== "counting") said.current();
+  }, [stops]);
+  return <RowNote testID={`app-stops-${id}`}>{stopsWords(stops)}</RowNote>;
+}
+
+// Focused only by code, so it draws no mark.
+const styles = StyleSheet.create({ app: { outlineStyle: "none" } as never });
 
 /** The switch, or the state in words for somebody who can't change it. Off while a change is being saved. */
 function Toggle({ plugin, label, view, switchRef, onPress }: { plugin: ContextPlugin; label: string; view: Ready; switchRef?: Ref<View>; onPress?: () => void }) {
@@ -160,13 +188,11 @@ const firstSentence = (words: string) => words.split(/\.(?:\s|$)/, 1)[0];
 const TOOL_ICONS: Readonly<Record<string, SettingsIconName>> = {
   "context-forms": "note",
   "context-images": "camera",
-  "context-meetings": "mic",
   "context-chats": "chat",
   "context-contacts": "person",
 };
 
 /** The drawing that has the app's own name, so this page names no app. */
 function iconOf(app: ContextPlugin): SettingsIconName {
-  const id = app.id.replace(/^context-app-/, "");
-  return SETTINGS_ICONS.find((name) => name === id) ?? "plugin";
+  return settingsIconFor(app.id.replace(/^context-app-/, "")) ?? "plugin";
 }

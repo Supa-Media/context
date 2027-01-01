@@ -5,8 +5,8 @@
  * and judges them by the rules the object holds, through the gateway's real door into a real object on node:sqlite.
  *
  * Parity first: after a real push, the object's store answers exactly what Convex's rows answer, for an owner and for
- * a team member kept out of a private folder. Then: Convex's rows answer only while the object cannot be the whole
- * answer (not on its object, a push that may narrow or replace the tree, the object behind), and a walk that finds the
+ * a team member kept out of a private folder. Then: while the object cannot be the whole answer (a push that may narrow
+ * or replace the tree, the object behind) nothing answers, and a walk that finds the
  * object behind part way fails rather than mixing the two. A content edit still waiting is read from the object.
  *
  * Sabotage, each confirmed to fail a case here: drop the object branch from `servedNodesStore` (the object-only rows
@@ -15,16 +15,22 @@
  */
 
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { api, internal } from "../_generated/api";
+import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import type { ActionCtx } from "../_generated/server";
 import { canSee } from "../functions/lib/privacy";
 import { loadPrivacyState } from "../functions/lib/fileOps";
+import { objectPathOf, objectRowAt } from "../functions/lib/nodes/objectFacts";
 import { NO_BUCKET, servedKeys, servedNodesStore } from "../functions/lib/nodes/manifestStore";
-import { ObjectTreeBehind, objectFolderListing } from "../functions/lib/nodes/objectTreeStore";
+import { ObjectTreeBehind, objectFolderListing, objectTreeClient } from "../functions/lib/nodes/objectTreeStore";
+import { workspaceFacts } from "../../mcp/src/workspaceStore/facts.js";
+import { attachTreeListing } from "../functions/lib/nodes/treeNames";
+import { fileInTree, treeJobs } from "../functions/lib/fileOps/treeChecks";
+import { texFolderOf } from "../functions/lib/routines/texFolder";
 import type { TestConvex } from "./fixtures.helpers";
-import { asUser, drainScheduled, seedStorageBinding, seedTreeRows } from "./fixtures.helpers";
+import { drainScheduled, seedStorageBinding, seedTreeRows } from "./fixtures.helpers";
 import { drain, setFolder, setHome, world } from "./workspaceObjectWorld.helpers";
+import { setList } from "./rowAccess.helpers";
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -105,6 +111,51 @@ describe("the control plane's tree reads come from the workspace object", () => 
     expect(keys).toContain("plans/c.md");
   });
 
+  // Until 2026-12-31 these three asked Convex's rows, which stopped on Dec 26: a routine made later had no run log,
+  // and a name taken later read as free. Sabotage: answer either from `functions/testRows` and this fails.
+  test("a name taken and a folder's job are the object's word, not the rows Convex stopped keeping", async () => {
+    const { t, workspaceId, stores } = await pushedWorld();
+    const held = stores.get(`workspace:${workspaceId}`)!;
+    held.rows.put([
+      { id: "later-note", path: "plans/later.md", kind: "file", etag: "l", at: Date.now() + 1000 },
+      { id: "later-tex", path: "helper", kind: "folder", role: "tex", at: Date.now() + 1000 },
+    ]);
+    Object.assign(held, { facts: workspaceFacts(held.sql, held.objects) });
+    const store = Object.create(NO_BUCKET) as typeof NO_BUCKET;
+    attachTreeListing(actionCtx(t), workspaceId, store);
+    expect(await fileInTree(store, "plans/later.md")).toBe(true);
+    expect(await fileInTree(store, "plans/never.md")).toBe(false);
+    expect((await treeJobs(store))?.jobs.tex).toBe("helper");
+    expect((await treeJobs(store))?.claimed).toContainEqual({ path: "helper", role: "tex" });
+    expect(await texFolderOf(actionCtx(t), workspaceId)).toBe("helper");
+  });
+
+  // Sabotage: answer "nothing taken" or no jobs where the object fails, and this fails.
+  test("an object that fails says nothing is free and names no job", async () => {
+    const { t, workspaceId, fail } = await pushedWorld();
+    const store = Object.create(NO_BUCKET) as typeof NO_BUCKET;
+    attachTreeListing(actionCtx(t), workspaceId, store);
+    fail(["ws.rows.names", "ws.facts.rows"]);
+    await expect(fileInTree(store, "plans/a.md")).rejects.toMatchObject({ data: { code: "NOT_SERVED" } });
+    await expect(treeJobs(store)).rejects.toThrow();
+    expect(await texFolderOf(actionCtx(t), workspaceId)).toBeNull();
+  });
+
+  // Sabotage: answer either from `functions/testRows` and this fails.
+  test("which note is at a path, and where a note is, are the object's word; a failing object says neither", async () => {
+    const { t, workspaceId, stores, fail } = await pushedWorld();
+    const id = "0199b000-0000-7000-8000-000000000009";
+    stores.get(`workspace:${workspaceId}`)!.rows.put([{ id: "later-share", noteId: id, path: "plans/shared.md", kind: "file", etag: "s", at: Date.now() + 1000 }]);
+    const ctx = actionCtx(t);
+    expect(await objectRowAt(ctx, workspaceId, "plans/shared.md")).toEqual({ kind: "file", noteId: id });
+    expect(await objectRowAt(ctx, workspaceId, "plans/none.md")).toBeNull();
+    expect(await objectPathOf(ctx, workspaceId, id, "file")).toBe("plans/shared.md");
+    expect(await objectPathOf(ctx, workspaceId, id, "folder")).toBeNull();
+    fail(["ws.share.list", "ws.share.entry"]);
+    await expect(objectRowAt(ctx, workspaceId, "plans/shared.md")).rejects.toThrow();
+    await expect(objectPathOf(ctx, workspaceId, id, "file")).rejects.toThrow();
+  });
+
   test("single levels skip descendants and unrelated pages, including across a folder cursor", async () => {
     const { t, workspaceId, stores, ops } = await pushedWorld();
     const held = stores.get(`workspace:${workspaceId}`)!;
@@ -135,10 +186,10 @@ describe("the control plane's tree reads come from the workspace object", () => 
   });
 
   test("a share taken back and not yet pushed is not answered at all, never from the object's older rules or Convex's rows", async () => {
-    const { t, owner, workspaceId, ops } = await pushedWorld();
+    const { t, workspaceId, ops } = await pushedWorld();
     // The object stays reachable; only the push has not run yet (its scheduled drain waits below).
     expect(
-      await asUser(t, owner).mutation(api.functions.nodesAccess.setGrantees, { workspaceId, path: "plans", grantees: [], base: "private" }),
+      await setList(t, { workspaceId, path: "plans", grantees: [], base: "private" }),
     ).toMatchObject({ ok: true });
     const before = ops().length;
     expect(await servedNodesStore(actionCtx(t), workspaceId, NO_BUCKET)).toBeNull();
@@ -224,7 +275,7 @@ describe("the object's file pages", () => {
 
 describe("one folder's listing comes from the workspace object", () => {
   const listServed = (t: TestConvex, workspaceId: Id<"workspaces">, path: string, scope: "private" | "team") =>
-    t.query(internal.functions.nodesListing.listServed, { workspaceId, path, scope });
+    t.query(internal.functions.testRows.listServed, { workspaceId, path, scope });
 
   test("parity: the object's listing equals Convex's for every folder, owner and team", async () => {
     const { t, workspaceId } = await pushedWorld();
@@ -246,9 +297,9 @@ describe("one folder's listing comes from the workspace object", () => {
   });
 
   test("a change waiting in the outbox, or a mark open, leaves the listing to Convex", async () => {
-    const { t, owner, workspaceId, stores } = await pushedWorld();
+    const { t, workspaceId, stores } = await pushedWorld();
     expect(
-      await asUser(t, owner).mutation(api.functions.nodesAccess.setGrantees, { workspaceId, path: "plans", grantees: [], base: "private" }),
+      await setList(t, { workspaceId, path: "plans", grantees: [], base: "private" }),
     ).toMatchObject({ ok: true });
     expect(await objectFolderListing(actionCtx(t), workspaceId, { path: "plans", scope: "team", grantedNames: [], audience: "member" })).toBeNull();
     await drainScheduled(t);
@@ -258,11 +309,10 @@ describe("one folder's listing comes from the workspace object", () => {
     expect(await objectFolderListing(actionCtx(t), workspaceId, { path: "", scope: "team", grantedNames: [], audience: "member" })).toBeNull();
   });
 
-  test("a bucket workspace's listing never asks its object", async () => {
-    const { t, owner, workspaceId, ops } = await world();
+  test("a workspace not on its object has no tree client", async () => {
+    const { t, workspaceId, ops } = await world();
     await seedTreeRows(t, workspaceId, PATHS);
-    await setFolder(t, workspaceId, owner, "secret", "private");
-    expect(await objectFolderListing(actionCtx(t), workspaceId, { path: "", scope: "team", grantedNames: [], audience: "member" })).toBeNull();
+    expect(await objectTreeClient(actionCtx(t), workspaceId)).toBeNull();
     expect(ops()).not.toContain("ws.rows.listing");
   });
 });

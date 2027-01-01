@@ -74,7 +74,7 @@ export async function queueReportAnswerHandler(
   ctx: MutationCtx,
   args: { hashedAccessToken: string; reference: string; message: string; now?: number },
 ): Promise<QueueAnswer | null> {
-  const session = await resolveGrantByAccessTokenHandler(ctx, { hashedAccessToken: args.hashedAccessToken });
+  const session = await resolveGrantByAccessTokenHandler(ctx, { hashedAccessToken: args.hashedAccessToken, places: [] });
   if (session === null || session.clientId === HEARTBEAT_CLIENT_ID) return null;
   const staff = session.actorUserId as Id<"users">;
   if (!(await userIsStaff(ctx, staff))) return null;
@@ -124,7 +124,7 @@ export async function closeReportHandler(
   ctx: MutationCtx,
   args: { hashedAccessToken: string; reference: string; now?: number },
 ): Promise<CloseReport | null> {
-  const session = await resolveGrantByAccessTokenHandler(ctx, { hashedAccessToken: args.hashedAccessToken });
+  const session = await resolveGrantByAccessTokenHandler(ctx, { hashedAccessToken: args.hashedAccessToken, places: [] });
   if (session === null || session.clientId === HEARTBEAT_CLIENT_ID) return null;
   const staff = session.actorUserId as Id<"users">;
   if (!(await userIsStaff(ctx, staff))) return null;
@@ -143,7 +143,7 @@ export async function closeReportHandler(
 
 /** The check-in's own person, or null: its own grant, owner of their own personal workspace. */
 async function checkInPerson(ctx: MutationCtx, hashedAccessToken: string, expectedWorkspaceId: string): Promise<Id<"users"> | null> {
-  const session = await resolveGrantByAccessTokenHandler(ctx, { hashedAccessToken });
+  const session = await resolveGrantByAccessTokenHandler(ctx, { hashedAccessToken, places: [expectedWorkspaceId] });
   if (session === null || session.clientId !== HEARTBEAT_CLIENT_ID) return null;
   const workspaceId = gatewayOwnerClearance(session, expectedWorkspaceId);
   if (workspaceId === null) return null;

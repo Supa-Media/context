@@ -107,7 +107,10 @@ jest.mock("expo-router", () => ({
 }));
 
 let mockFlags: string[] = [];
-jest.mock("../features/flags/useFlag", () => ({ useFlagWhereConnected: (flag: string) => mockFlags.includes(flag) }));
+jest.mock("../features/flags/useFlag", () => {
+  const on = (flag: string) => mockFlags.includes(flag);
+  return { useFlagWhereConnected: on, useFlagOrDefaultWhereConnected: on, useFlagOnceKnown: on };
+});
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

@@ -26,6 +26,7 @@
 
 import { isDrawingPath } from "@context/drawings";
 import { isolateForDisplay } from "@context/shared/src/displayText.cjs";
+import { entriesIn } from "@context/shared/src/noteEntries.cjs";
 import { FRONT_NOTES } from "../../../../../mcp/src/lists/grammar.js";
 import { compareGroups, isDoneStatus } from "../../../../../mcp/src/lists.js";
 import type { ListNote, PropertyValue } from "../listBlock/model";
@@ -325,28 +326,9 @@ export function compareTasks(
 
 /**
  * A folder's entries as the device's notes describe it, for a folder whose
- * listing is not on screen — a task folder inside the page: every markdown
- * note directly in it, and every folder directly in it that holds a note.
- * A folder holding nothing the device can read is not an entry: it has
- * nothing to say for itself.
+ * listing is not on screen: a task folder inside the page.
  */
-export function entriesIn(folder: string, notes: readonly ListNote[]): ItemEntry[] {
-  const prefix = inside(folder);
-  const entries: ItemEntry[] = [];
-  const folders = new Set<string>();
-  for (const note of notes) {
-    if (!note.path.startsWith(prefix)) continue;
-    const rest = note.path.slice(prefix.length);
-    const slash = rest.indexOf("/");
-    if (slash === -1) {
-      entries.push({ kind: "file", path: note.path, name: rest, ...(note.updatedAt === undefined ? {} : { updatedAt: note.updatedAt }) });
-    } else if (!folders.has(rest.slice(0, slash))) {
-      folders.add(rest.slice(0, slash));
-      entries.push({ kind: "folder", path: `${prefix}${rest.slice(0, slash)}`, name: rest.slice(0, slash) });
-    }
-  }
-  return entries;
-}
+export { entriesIn };
 
 /**
  * What a task folder holds, one level down: its subtasks (the items in it

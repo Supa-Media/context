@@ -87,7 +87,7 @@ export async function requestDreamNowHandler(
   ctx: MutationCtx,
   args: { hashedAccessToken: string; expectedWorkspaceId: string },
 ): Promise<DreamNowAnswer | DreamNowAllowed | null> {
-  const session = await resolveGrantByAccessTokenHandler(ctx, { hashedAccessToken: args.hashedAccessToken });
+  const session = await resolveGrantByAccessTokenHandler(ctx, { hashedAccessToken: args.hashedAccessToken, places: [args.expectedWorkspaceId] });
   if (session === null || session.clientId === DREAMS_CLIENT_ID) return null;
   const workspaceId = gatewayOwnerClearance(session, args.expectedWorkspaceId);
   if (workspaceId === null) return null;

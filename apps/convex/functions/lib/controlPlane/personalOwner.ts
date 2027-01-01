@@ -15,7 +15,7 @@
 import type { Doc, Id } from "../../../_generated/dataModel";
 import type { QueryCtx } from "../../../_generated/server";
 import { TOKEN_HASH_PATTERN } from "../crypto";
-import { contextsForGrant, resolveLiveGrant } from "./liveGrants";
+import { placesForGrant, resolveLiveGrant } from "./liveGrants";
 
 export type PersonalOwner = { workspace: Doc<"workspaces">; userId: Id<"users"> };
 
@@ -26,7 +26,7 @@ export async function personalOwnerReadClearance(
   if (!TOKEN_HASH_PATTERN.test(args.hashedAccessToken)) return null;
   const live = await resolveLiveGrant(ctx, args.hashedAccessToken);
   if (live === null) return null;
-  const covered = (await contextsForGrant(ctx, live)).find((entry) => entry.workspaceId === args.expectedWorkspaceId);
+  const covered = (await placesForGrant(ctx, live, [args.expectedWorkspaceId])).find((entry) => entry.workspaceId === args.expectedWorkspaceId);
   if (covered === undefined || covered.role !== "owner" || covered.kind !== "personal") return null;
   if (!live.grant.scopes.includes("context:private")) return null;
   const workspace = await ctx.db.get(covered.workspaceId as Id<"workspaces">);

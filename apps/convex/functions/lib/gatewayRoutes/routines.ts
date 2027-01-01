@@ -4,7 +4,8 @@
  *  - `POST /gateway/routines` (gateway secret): a write touched a routine
  *    root (`routines/` or `tex/routines/`).
  *  - `POST /agent-texts/routines/due` (texting Worker's secret): the runs due
- *    now, each with a short-lived grant.
+ *    now, each with a short-lived grant its writer's object holds
+ *    (`accessHandOff/jobMint.ts`). A run whose object does not take it is recorded `failed` and due again in a few minutes.
  *  - `POST /agent-texts/routines/result` (same): how one went, as a code.
  *  - `POST /gateway/time-zone` (gateway secret and the person's token): the workspace owner's zone, which the
  *    gateway writes a note's date properties in.
@@ -17,6 +18,7 @@ import { internal } from "../../../_generated/api";
 import type { Id } from "../../../_generated/dataModel";
 import type { ActionCtx } from "../../../_generated/server";
 import { hashToken } from "../crypto";
+import { endJobGrants, mintJobGrant } from "../accessHandOff/jobMint";
 import { badRequest, json, randomOpaqueToken, stringField } from "../gatewayAuth";
 import { INVALID_SCOPE } from "../routines/runs";
 import { confirmRoutines } from "../routines/sync";
@@ -78,23 +80,11 @@ export async function agentRoutinesDueHandler(
 ): Promise<Response> {
   const scope = dueScopeOf(body.scope);
   if (scope === "invalid") return badRequest();
-  const plaintext: string[] = [];
-  const tokens: Array<{ hashedAccessToken: string; hashedRefreshToken: string }> = [];
-  const runIds: string[] = [];
-  for (let i = 0; i < MAX_DUE_RUNS; i += 1) {
-    const accessToken = `cat_${randomOpaqueToken(32)}`;
-    plaintext.push(accessToken);
-    tokens.push({
-      hashedAccessToken: await hashToken(accessToken),
-      hashedRefreshToken: await hashToken(`unissued_${randomOpaqueToken(32)}`),
-    });
-    runIds.push(`run_${randomOpaqueToken(16)}`);
-  }
+  const runIds = Array.from({ length: MAX_DUE_RUNS }, () => `run_${randomOpaqueToken(16)}`);
   let claimed;
   try {
     claimed = await ctx.runMutation(internal.functions.routines.claimDueRoutines, {
       runIds,
-      tokens,
       ...(scope === null ? {} : { scope }),
     });
   } catch (error) {
@@ -102,10 +92,25 @@ export async function agentRoutinesDueHandler(
     if (scope !== null && error instanceof ConvexError && error.data === INVALID_SCOPE) return badRequest();
     throw error;
   }
-  return json({
+  // Each writer's sign-in at once, so one person's slow object holds up nobody else's run.
+  const minting = new Map<string, Promise<string | null>>();
+  const handed = await Promise.all(claimed.map(async ({ writer, workspaceId, ...run }) => {
     // A chat routine's run carries no token: the chat's own turn mints one.
-    runs: claimed.map(({ token, ...run }) => (token === undefined ? run : { ...run, accessToken: plaintext[token]! })),
-  });
+    if (writer === undefined || workspaceId === undefined) return run;
+    const key = `${workspaceId}:${writer}`;
+    const minted = minting.get(key) ?? mintJobGrant(ctx, writer, async (token) => await ctx.runMutation(internal.functions.texJobGrants.grantTexJob, { userId: writer, job: "routine", workspaceId, token }))
+      .then((answer) => (answer.status === "granted" ? answer.accessToken : null), () => null);
+    minting.set(key, minted);
+    const accessToken = await minted;
+    return accessToken === null ? { ...run, notStarted: true as const } : { ...run, accessToken };
+  }));
+  const runs = [];
+  for (const run of handed) {
+    // No token, no run: its lease goes and it is due again in a few minutes.
+    if ("notStarted" in run) await ctx.runMutation(internal.functions.routines.recordRoutineResult, { runId: run.runId, outcome: "failed", notStarted: true }).catch(() => null);
+    else runs.push(run);
+  }
+  return json({ runs });
 }
 
 /** The scope a due call names: none (`null`, the cron's), one routine, or `"invalid"`. */
@@ -130,7 +135,8 @@ export async function agentRoutinesResultHandler(
   const runId = stringField(body, "runId");
   const outcome = body.outcome;
   if (runId === null || runId.length > 128 || !isRoutineOutcome(outcome)) return badRequest();
-  const status = await ctx.runMutation(internal.functions.routines.recordRoutineResult, { runId, outcome });
+  const { status, ended } = await ctx.runMutation(internal.functions.routines.recordRoutineResult, { runId, outcome });
+  if (ended !== undefined) await endJobGrants(ctx, ended.userId, ended.grants);
   return json({ status });
 }
 
@@ -146,6 +152,7 @@ export async function gatewayTimeZoneHandler(ctx: ActionCtx, body: Record<string
   if (accessToken === null || expected === null || expected.length > 256) return json({ timeZone: null });
   const session = await ctx.runQuery(internal.functions.controlPlane.resolveGrantByAccessToken, {
     hashedAccessToken: await hashToken(accessToken),
+    places: [expected],
   });
   const entry = session?.workspaces.find((workspace) => workspace.workspaceId === expected);
   if (!entry) return json({ timeZone: null });

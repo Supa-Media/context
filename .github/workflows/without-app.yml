@@ -29,7 +29,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        app: [projects]
+        app: [areas, projects]
     steps:
       - uses: actions/checkout@v5
 
@@ -61,7 +61,7 @@ jobs:
         run: pnpm --filter @context/mobile typecheck
 
       # Same cache rule as browser.yml: Metro keys every entry on content and
-      # transform config, so a warm export matches a cold one.
+      # transform config, and its EXPO_PUBLIC_ values are fixed, so warm equals cold.
       - name: Restore Metro's cache
         uses: actions/cache@v4
         with:
@@ -97,7 +97,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        app: [projects]
+        app: [areas, projects]
     steps:
       - uses: actions/checkout@v5
 
@@ -124,4 +124,4 @@ jobs:
         working-directory: apps/mcp/test
         run: >-
           node --test folderNotesRoute.test.mjs noteReadRoute.test.mjs moveWrites.test.mjs mailThreads.test.mjs appSearch.test.mjs
-          orientArea.test.mjs orientLatency.test.mjs checkInTimes.test.mjs botTeamRead.test.mjs objectAccessWrite.test.mjs
+          ${{ matrix.app != 'areas' && 'orientArea.test.mjs' || '' }} orientLatency.test.mjs checkInTimes.test.mjs botTeamRead.test.mjs objectAccessWrite.test.mjs

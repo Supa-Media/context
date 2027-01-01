@@ -9,6 +9,8 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { api } from "../_generated/api";
 import { workspaceAccess } from "../../mcp/src/workspaceStore/accessRows.js";
+import { workspaceMembers } from "../../mcp/src/workspaceStore/members.js";
+import { memberRowGrants } from "../../mcp/src/workspaceStore/rowNames.js";
 import { sharedFolders, type Person } from "./sharedFolders.helpers";
 
 vi.setConfig({ testTimeout: 90_000 });
@@ -17,11 +19,21 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
+interface Held {
+  sql: Parameters<typeof workspaceAccess>[0];
+  rows: Parameters<typeof memberRowGrants>[2];
+  access?: ReturnType<typeof workspaceAccess>;
+  members?: ReturnType<typeof workspaceMembers>;
+}
+
 /** The shared folders, their object holding its own access rows as a real one does. */
 async function folders() {
   const f = await sharedFolders();
-  const held = f.stores.get(`workspace:${f.workspaceId}`) as { sql: Parameters<typeof workspaceAccess>[0]; access?: unknown };
+  const held = f.stores.get(`workspace:${f.workspaceId}`) as Held;
   held.access = workspaceAccess(held.sql);
+  held.members = workspaceMembers(held.sql, { rowGrants: memberRowGrants(held.sql, held.access, held.rows) as never });
+  const member = (who: Person, role: string) => ({ userId: String(f.people[who]), personalWorkspaceId: `${who}-home`, role, groups: [], groupIds: [], at: 1 });
+  held.members.put("members", [member("owner", "owner"), member("ann", "editor"), member("ben", "editor"), member("cal", "editor")]);
   await f.t.run(async (ctx) => {
     await ctx.db.insert("workspaceObjectOutbox", { workspaceId: f.workspaceId, nodeIds: [], all: true, access: true, at: Date.now() });
   });

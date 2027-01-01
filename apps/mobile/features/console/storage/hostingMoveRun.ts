@@ -9,6 +9,13 @@ import type { HostingMovePlan, HostingMoveState, HostingPlace } from "./hostingM
  */
 export interface MoveDoors {
   mac: MoveWorkspace;
+  /**
+   * Gives a server its access to this workspace, or answers why not. Only ever for what the owner just pressed: a
+   * review, a start, a retry. Hearing again about an old switch gives nobody anything.
+   */
+  connect?: (workspaceId: string) => Promise<MoveWorkspaceReply | null>;
+  /** Its name, when it isn't the one this window is on: a server of the owner's (`serverDoor.ts`). */
+  on?: string;
   /** The owner's approval of one switch, given to Context Cloud first. Refusals carry words for the person. */
   approve: (to: HostingPlace) => Promise<string>;
   /** "@studio" */
@@ -18,6 +25,8 @@ export interface MoveDoors {
 export interface HostingMoveRun {
   get: () => HostingMoveState;
   onChange: (listener: () => void) => () => void;
+  /** An ask is under way: its computer can't be changed for another. */
+  busy: () => boolean;
   /** The doors of the page showing it now. */
   through: (doors: MoveDoors) => void;
   plan: (to: HostingPlace) => void;
@@ -25,7 +34,7 @@ export interface HostingMoveRun {
   cancel: () => void;
   retry: () => void;
   close: () => void;
-  /** Hears again about a switch whose answer was lost before this page opened. Never starts or approves one. */
+  /** Hears again about a switch whose answer was lost before this page opened. Never starts or approves one. Once for each computer. */
   resume: () => void;
 }
 
@@ -40,10 +49,10 @@ function planOf(value: unknown, to: HostingPlace): HostingMovePlan | null {
 }
 
 /** What went wrong, and that nothing moved. The gateway's own words come first where it had some. */
-function words(reply: MoveWorkspaceReply & { ok: false }): string {
+function words(reply: MoveWorkspaceReply & { ok: false }, on: string | undefined): string {
   if (reply.message) return reply.message;
   if (reply.items?.length) return "Some things could not be moved, so nothing was.";
-  if (reply.status === 401 || reply.status === 403) return `Context Cloud did not accept this Mac. Reconnect it in Settings, then try again.`;
+  if (reply.status === 401 || reply.status === 403) return `Context Cloud did not accept ${on ?? "this computer"}. ${on === undefined ? "Reconnect it in Settings, then try" : "Go back and try"} again.`;
   if (reply.status === 409) return `Something else was changing it. Try again to carry on.`;
   return `Context Cloud could not be reached. Try again to carry on.`;
 }
@@ -53,7 +62,7 @@ export function hostingMoveRun(workspaceId: string, first: MoveDoors): HostingMo
   let state: HostingMoveState = IDLE;
   let running = false;
   let stopping = false;
-  let asked = false;
+  const asked = new Set<string | undefined>();
   /** Whether trying again means the move, or only its review. */
   let begun = false;
   const listeners = new Set<() => void>();
@@ -72,6 +81,12 @@ export function hostingMoveRun(workspaceId: string, first: MoveDoors): HostingMo
     }
     return { ok: false, status: 503 };
   };
+  /** A refusal of the connection itself, or `null`: go on. */
+  const connect = async (): Promise<(MoveWorkspaceReply & { ok: false }) | null> => {
+    if (doors.connect === undefined) return null;
+    const refused = await doors.connect(workspaceId).catch((): MoveWorkspaceReply => ({ ok: false, status: 503 }));
+    return refused === null || refused.ok ? null : refused;
+  };
   const pending = async (): Promise<HostingPlace | null> => {
     const reply = await mac({ action: "status" });
     const found = reply.ok && record(reply.value) ? reply.value.pending : null;
@@ -84,7 +99,7 @@ export function hostingMoveRun(workspaceId: string, first: MoveDoors): HostingMo
     const unanswered = (await pending()) === to;
     const message = unanswered
       ? `Nothing is lost, but ${doors.name} can't be changed until Context Cloud confirms the switch.`
-      : words(reply);
+      : words(reply, doors.on);
     say({ kind: "failed", to, message, ...at, ...items, ...(unanswered ? { unsure: true as const } : {}) });
   };
 
@@ -102,11 +117,19 @@ export function hostingMoveRun(workspaceId: string, first: MoveDoors): HostingMo
     begun = true;
     let approvals = 0;
     let approval: string | undefined;
+    // A server that lost its access, or gave it back, is given it again once.
+    let connects = doors.connect !== undefined;
     say({ kind: "moving", to, step: "copying", done: 0, total: 0 });
     try {
       for (;;) {
         const reply = await mac({ action: "step", to, ...(approval === undefined ? {} : { approval }) });
         approval = undefined;
+        if (!reply.ok && reply.status === 401 && connects) {
+          connects = false;
+          const refused = await connect();
+          if (refused === null) continue;
+          return await failed(refused, to);
+        }
         if (!reply.ok) return await (stopping && reply.status !== 409 ? stop(to) : failed(reply, to));
         const at = record(reply.value) ? reply.value : {};
         if (at.step === "done") return say({ kind: "done", to });
@@ -136,7 +159,7 @@ export function hostingMoveRun(workspaceId: string, first: MoveDoors): HostingMo
     begun = false;
     say({ kind: "planning", to });
     try {
-      const reply = await mac({ action: "plan", to });
+      const reply = (await connect()) ?? (await mac({ action: "plan", to }));
       const found = reply.ok ? planOf(reply.value, to) : null;
       if (stopping) say(IDLE);
       else if (found) say({ kind: "review", plan: found });
@@ -149,6 +172,7 @@ export function hostingMoveRun(workspaceId: string, first: MoveDoors): HostingMo
 
   return {
     get: () => state,
+    busy: () => running,
     onChange: (listener) => {
       listeners.add(listener);
       return () => void listeners.delete(listener);
@@ -173,8 +197,8 @@ export function hostingMoveRun(workspaceId: string, first: MoveDoors): HostingMo
       if (!running) say(IDLE);
     },
     resume: () => {
-      if (asked) return;
-      asked = true;
+      if (asked.has(doors.on)) return;
+      asked.add(doors.on);
       void pending().then(async (to) => {
         if (to === null || running) return;
         running = begun = true;

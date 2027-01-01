@@ -51,9 +51,13 @@ export function shownIn(file, source) {
 
 const TESTS = /(^|\/)(tests?|__tests__|node_modules)(\/|$)/;
 
+/** Every file of a package, by its path in it. Never into `node_modules`: the packages there link back to each other without end. */
+const filesIn = (folder, under = "") => readdirSync(join(folder, under), { withFileTypes: true }).flatMap(entry =>
+  entry.isDirectory() ? (entry.name === "node_modules" ? [] : filesIn(folder, `${under}${entry.name}/`)) : [`${under}${entry.name}`]);
+
 /** What is wrong with how one app says what it uses. `folder` is its package. */
 export function usesProblems(app, folder, offered = offeredBy(APPS)) {
-  const files = readdirSync(folder, { recursive: true }).map(file => file.split("\\").join("/")).filter(file => /\.[jt]sx?$/.test(file) && !TESTS.test(file));
+  const files = filesIn(folder).filter(file => /\.[jt]sx?$/.test(file) && !TESTS.test(file));
   const shown = new Set();
   const problems = [];
   for (const file of files) {

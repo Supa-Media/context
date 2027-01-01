@@ -52,6 +52,8 @@ interface Marker {
 export interface NativeCopy {
   /** Settles when a read may be answered. Never rejects. */
   ready(): Promise<void>;
+  /** Whether what the app holds has been compared with `localStorage`. False for good when the app could not be asked. */
+  readonly settled: boolean;
   /** What could not be put back, because `localStorage` is full. */
   readonly heldBack: ReadonlyMap<string, string>;
   /** Call after every write or removal of a kept key. */
@@ -182,6 +184,9 @@ export function nativeCopy(storage: Local, app: UnsentStore, now: () => number =
   void send();
   return {
     ready: () => patience,
+    get settled() {
+      return settled;
+    },
     heldBack,
     changed(key) {
       touched.add(key);

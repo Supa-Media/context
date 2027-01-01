@@ -16,9 +16,6 @@ import {
 
 /**
  * THE RECORDER PEOPLE USE IN A BROWSER, end to end: `appRecorder` over `@context/recordings`' browser driver.
- *
- * `__tests__/meetingsCaptureWeb/captureLifecycle`, `sendPath` and `transcriptionAndSharing` test
- * `capture/audio.web.ts`, which no app build reaches any more.
  */
 
 const MEETING = `mtg_${"a".repeat(20)}`;
@@ -153,7 +150,10 @@ describe("the microphone and the shared tab", () => {
     await start();
     await advance(4_500);
     webState.displayTracks.find((track) => track.kind === "audio")!.end();
-    expect(errors.map((error) => error.kind)).toEqual(["call-audio-missing"]);
+    expect(errors.map((error) => [error.kind, error.message])).toEqual([["call-audio-missing", "Call audio stopped. Your voice is still being recorded."]]);
+    // The picture goes too, or the browser's sharing bar stays up for the rest of the meeting.
+    expect(webState.displayTracks.map((track) => track.readyState)).toEqual(["ended", "ended"]);
+    expect(live()).toEqual(["audio"]);
     await advance(4_000);
     await finish();
     expect(rows.length).toBeGreaterThan(1);
@@ -210,6 +210,23 @@ describe("the microphone and the shared tab", () => {
     expect(recorder.heldPieces?.()).toBe(1);
   });
 
+  test("a clip that cannot be put together mid-meeting costs its own words, and recording goes on", async () => {
+    const { recorder, start, rows } = await open();
+    await start();
+    webState.blobConstructionFails = true;
+    await advance(4_000);
+    webState.blobConstructionFails = false;
+    expect(recorder.state).toBe("recording");
+    expect(live()).toContain("audio");
+    await advance(4_000);
+    // As above: the meeting is not closed as if all of it were heard.
+    const ended = recorder.stop().then(() => "ended", () => "refused");
+    await advance(100);
+    expect(await ended).toBe("refused");
+    expect(live()).toEqual([]);
+    expect(rows.map((row) => row.startMs)).toContain(4_000);
+  });
+
   test("End cannot be undone", async () => {
     const { recorder, start, finish } = await open();
     await start();
@@ -219,6 +236,137 @@ describe("the microphone and the shared tab", () => {
     await advance(10_000);
     expect(live()).toEqual([]);
     expect(recorder.state).toBe("stopped");
+  });
+});
+
+test("a share the person stopped does not count as this browser not sharing", async () => {
+  for (const answer of ["shared", "cancelled", "last"] as const) {
+    const { start, finish } = await open();
+    if (answer === "cancelled") webState.pickerAnswer = "cancelled";
+    webState.prompts.length = 0;
+    await start();
+    // One stopped, then one cancelled: only two that gave nothing stop it asking.
+    expect(webState.prompts).toContain("picker");
+    if (answer === "shared") webState.displayTracks.filter((track) => track.kind === "audio").at(-1)!.end();
+    await finish();
+  }
+});
+
+describe("what is said about words that do not come", () => {
+  const answer = { now: "words" as "words" | "quiet" | "fail" };
+  async function talking() {
+    answer.now = "words";
+    const opened = await open();
+    const cloud = fakeTranscriber();
+    setTranscriber({ ...cloud, async transcribe(clip) {
+      if (answer.now === "fail") throw Error("Unreachable");
+      return answer.now === "quiet" ? { segments: [], refusedSegments: 1 } : { segments: [{
+        id: clip.chunkId + "-0", startMs: clip.offsetMs, endMs: clip.offsetMs + clip.durationMs,
+        channel: "mic", text: "words", speaker: null, confidence: null,
+      }], refusedSegments: 0 };
+    } });
+    await opened.start();
+    return opened;
+  }
+  const NOT_YET = "Not transcribed yet. The audio is saved and will be sent later.";
+
+  test("a clip that cannot be sent says it is kept, once, until clips go again", async () => {
+    const { finish, errors, spool } = await talking();
+    answer.now = "fail";
+    await advance(12_500);
+    expect(errors).toEqual([{ recoverable: true, message: NOT_YET }]);
+    expect(spool.list()).toHaveLength(3);
+    answer.now = "words";
+    await advance(4_000);
+    expect(errors.slice(1)).toEqual([{ recoverable: true, kind: "capture-back", message: NOT_YET }]);
+    await finish();
+  });
+
+  test("a pause says nothing, a long quiet stretch says so once, and the line goes when somebody speaks", async () => {
+    const { finish, errors } = await talking();
+    answer.now = "quiet";
+    await advance(12_500);
+    answer.now = "words";
+    await advance(4_000);
+    answer.now = "quiet";
+    await advance(16_000);
+    expect(errors).toEqual([]);
+    await advance(8_000);
+    expect(errors).toEqual([{ recoverable: true, message: expect.stringMatching(/^No speech was heard/) }]);
+    answer.now = "words";
+    await advance(4_000);
+    expect(errors).toHaveLength(2);
+    expect(errors[1]).toMatchObject({ kind: "capture-back", message: errors[0]!.message });
+    await finish();
+  });
+
+  test.each(["pause", "stop"] as const)("neither line outlives the recording, nor starts as it ends (%s)", async (action) => {
+    for (const how of ["quiet", "fail"] as const) {
+      const { recorder, finish, errors } = await talking();
+      answer.now = how;
+      await advance(24_500);
+      expect(errors).toHaveLength(1);
+      const done = recorder[action]();
+      await advance(50);
+      await done;
+      await recorder.drain?.();
+      expect(errors.slice(1)).toEqual([{ recoverable: true, kind: "capture-back", message: errors[0]!.message }]);
+      await finish();
+      expect(errors).toHaveLength(2);
+    }
+  });
+
+  test("nothing is promised for later once the yes to the cloud is gone, or the microphone is", async () => {
+    const consent = await talking();
+    answer.now = "fail";
+    await advance(2_000);
+    // The answer went missing, which stops the recording without erasing it.
+    setTranscriptionConsent(null);
+    await advance(500);
+    expect(consent.errors.map((error) => error.message)).toEqual([NO_TRANSCRIPTION_CONSENT]);
+    await consent.finish().catch(() => {});
+
+    const lost = await talking();
+    answer.now = "fail";
+    await advance(2_000);
+    webState.tracks.at(-1)!.end();
+    await advance(500);
+    expect(lost.errors.map((error) => error.message)).toEqual([expect.stringMatching(/rest of this meeting is typed/)]);
+    await lost.finish().catch(() => {});
+  });
+
+  test("the signed-out demo is not told its audio will be sent later", async () => {
+    setCurrentAccount(null);
+    setTranscriber({ ...fakeTranscriber(), transcribe: async () => { throw Error("Unreachable"); } });
+    setTranscriptionConsent(CLOUD_TRANSCRIPTION_CONSENT_VERSION);
+    const recorder = await recordings.recorder("work", "visitor");
+    const errors: RecorderError[] = [];
+    recorder.onError((error) => errors.push(error));
+    recorder.onSegment(() => {});
+    await recorder.start({ sessionId: MEETING, systemAudio: false });
+    await advance(4_500);
+    expect(errors.map((error) => error.message)).toContainEqual(expect.stringMatching(/not being transcribed/));
+    expect(errors.map((error) => error.message)).not.toContain(NOT_YET);
+    const done = recorder.stop();
+    await advance(50);
+    await done.catch(() => {});
+  });
+
+  test("neither takes the place of the line that says the microphone is taken", async () => {
+    const { finish, errors } = await talking();
+    const mute = (muted: boolean) => {
+      Object.assign(webState.tracks[0]!, { muted });
+      webState.tracks[0]!.dispatchEvent(new Event(muted ? "mute" : "unmute"));
+    };
+    mute(true);
+    answer.now = "quiet";
+    await advance(30_000);
+    answer.now = "fail";
+    await advance(4_000);
+    expect(errors.map((error) => error.message)).toEqual([expect.stringMatching(/picks up when it is free/)]);
+    mute(false);
+    expect(errors.at(-1)!.kind).toBe("capture-back");
+    await finish();
   });
 });
 

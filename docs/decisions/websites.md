@@ -89,9 +89,9 @@ tree learns of it: at the next sweep, or at the product's own write touch
 (`websiteRouteIndex.test.ts` pins this). That is the owner's rule that nothing
 outside the app writing into the bucket is picked up, and it is why the
 five-minute bound on a served copy (see "Edits wait for Publish") is the only
-thing that limits such a page's visibility between sweeps. A row whose facts
-lag its note is read first ([lagging-facts](./websites/lagging-facts.md)).
-Where the notes live in the workspace object, all of this is asked of it:
+thing that limits such a page's visibility between sweeps. All of
+this is asked of the workspace object, which reads a changed note's facts as it
+answers, so an edited page never drops off a list while they catch up:
 [object-sites](./websites/object-sites.md).
 
 The serving side does **not** fall back to a moved page's old key. A page a
@@ -204,8 +204,8 @@ the same page for everybody, and so does anyone the router cannot answer.
 What may be kept is decided by Convex, not the router: never "unavailable"
 (it is also what a bucket outage looks like), and nothing while a restriction
 is pending or before a site's first scan, when a page is judged from its live
-bytes on every visit. A copy is also dropped after five minutes whatever the
-revision says. That is the bound on the one restriction a revision cannot see:
+bytes on every visit. A copy older than five minutes is served only after the
+live note is judged again ([finished-pages](./websites/finished-pages.md)). That is the bound on the one restriction a revision cannot see:
 one written straight to the bucket, outside Context, before a sweep notices
 it. Every restriction made through Context moves the revision and takes effect
 on the next visit. The copy is a CDN's copy of a public page, like the

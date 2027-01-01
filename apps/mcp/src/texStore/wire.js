@@ -97,10 +97,10 @@ export async function serveTexStore(stored, request, timers = null, live = null,
       // A group chat's write lock (`writeLock.js`): only a chat's own store has one.
       case "write_lock":
         if (!locks) return unknownOp();
-        return Response.json(locks.take({ turn: call.turn, tool: call.tool }));
+        return Response.json(locks.take({ turn: call.turn, tool: call.tool, pages: call.pages, job: call.job, ended: call.ended }));
       case "write_unlock":
         if (!locks) return unknownOp();
-        return Response.json(locks.give({ turn: call.turn }));
+        return Response.json(locks.give({ turn: call.turn, ended: call.ended }));
       case "head":
         return new Response(null, { headers: { [META]: pack(objects.head(call.key)) } });
       case "get": {

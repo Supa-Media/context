@@ -54,14 +54,14 @@ export function SeatPanel({ seat }: { seat: OrgSeat }) {
       </View>
       {holder === null || load === undefined ? null : <WaitingOn holder={holder} load={load} />}
       {holder === null ? null : <HolderProjects holder={holder} />}
-      <Group title="Metrics">
+      {ui.areasOn === false ? null : <Group title="Metrics">
         {metrics.map(({ area, metric }) => <MetricRow key={metric.id} area={area} metric={metric} />)}
         {/* An area with no number yet is still theirs to run. */}
         {areas.filter((area) => area.metrics.length === 0).map((area) => (
           <PanelRow key={area.id} name={areaName(model, area, ui.workspace.name)} sub="No metric yet" onPress={() => ui.openPanel({ kind: "area", id: area.id }, true)} testID={`org-panel-row-${area.id}`} />
         ))}
         {areas.length > 0 ? null : <Text variant="paneSub" style={styles.quiet}>No metric is set for this position.</Text>}
-      </Group>
+      </Group>}
       <Group title="The position">
         {up === null ? null : can ? <PanelRow label="Reports to" name={up.title} picks onPress={pick("parent")} testID="org-reports-to" /> : <PanelRow label="Reports to" name={up.title} testID="org-reports-to" />}
         {can ? <PanelRow label="Held by" name={holderWords(holder)} picks onPress={pick("holder")} testID="org-held-by" /> : <PanelRow label="Held by" name={holderWords(holder)} testID="org-held-by" />}

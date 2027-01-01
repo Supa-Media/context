@@ -334,6 +334,22 @@ describe("FileBrowser.prefetch", () => {
     expect(browser.editor.path).toBe(NOTE);
   });
 
+  test("a listed note on somebody's computer that nobody has typed in together is read for itself when tapped", async () => {
+    actions[name("readNotes")] = async () => ({ kind: "notes", results: [{ path: NOTE, outcome: "read", note: openNote(NOTE, false), unbegun: true }] });
+    unmount = mount({ canEdit: true });
+    await settle();
+    await act(async () => {
+      browser.prefetchShown?.([NOTE]);
+    });
+    await settle();
+    await act(async () => {
+      browser.select(NOTE);
+    });
+    await settle();
+    expect(reads()).toHaveLength(1);
+    expect(browser.editor.path).toBe(NOTE);
+  });
+
   test("a folder is never read as a note", async () => {
     unmount = mount({ canEdit: true });
     await settle();

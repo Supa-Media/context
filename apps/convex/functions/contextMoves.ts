@@ -69,6 +69,7 @@ import { internalMutation, mutation } from "./lib/rowWatch/mutations";
 import { CONTEXT_MOVE_CONFLICT_RETRIES, carryHere } from "./lib/contextMoveBatches";
 import { requireWorkspaceRole, workspaceNotFound } from "./lib/workspaceAuth";
 import { authorizeMove, messageOf, normalizeMovePath, TOO_MANY_PASSES } from "./lib/contextMoveAuthorize";
+import { fileAccessOf } from "./lib/filesFns/fileAccess";
 
 /**
  * Batches one scheduled link may run before handing on to the next.
@@ -574,12 +575,12 @@ export const advanceContextMove = internalAction({
     let source: { scope: "private" | "team"; grantedNames: string[] };
     let destination: { scope: "private" | "team"; grantedNames: string[] };
     try {
-      source = await ctx.runQuery(internal.functions.files.authorizeFileAccess, {
+      source = await fileAccessOf(ctx, {
         actorUserId: row.actorUserId,
         workspaceId: row.sourceWorkspaceId,
         minimum: "owner",
       });
-      destination = await ctx.runQuery(internal.functions.files.authorizeFileAccess, {
+      destination = await fileAccessOf(ctx, {
         actorUserId: row.actorUserId,
         workspaceId: row.destinationWorkspaceId,
         minimum: "editor",

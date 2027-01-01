@@ -63,14 +63,30 @@ export function bindingRows(sql) {
   };
 }
 
+/** The most people one call asks about (`sessionPayload.js` keeps a chat to as many). */
+const MAX_PEOPLE = 64;
+
+/**
+ * People as this workspace holds them now, a group chat's with `room`, each `{userId, role, names?, unsure?}` in the order asked:
+ * `role` null for somebody who is no live member, and no names while the rows can't say (`rowNames.js` `heldByEach`).
+ */
+export function peopleAnswer(members, asked, { room = false } = {}) {
+  if (!Array.isArray(asked) || asked.length === 0 || asked.length > MAX_PEOPLE || asked.some((userId) => typeof userId !== "string")) throw new BindingRowRefused("people come as a list of ids");
+  const people = asked.map((userId) => ({ userId, row: members.member(userId) }));
+  const live = people.filter(({ row }) => row !== null);
+  const held = members.rowGrants?.heldByEach?.(live.map(({ row }) => row), { room }) ?? null;
+  return people.map(({ userId, row }) => ({ userId, role: row?.role ?? null, ...(row === null || held === null ? {} : held[live.findIndex((one) => one.userId === userId)]) }));
+}
+
 /** The calls this module answers. `ws.open` and `ws.binding.put` are the gateway's own: the door refuses both. */
 export const BINDING_OPS = Object.freeze({ OPEN: "ws.open", PUT: "ws.binding.put", CLEAR: "ws.binding.clear" });
 
 /**
- * `ws.open {userId, audience?, chatNames?}`: everything a request's store is built from, in one call. Where this
+ * `ws.open {userId, audience?, chatNames?, room?}`: everything a request's store is built from, in one call. Where this
  * object decides access (`accessHome: "object"`) and `userId` is a live member, the member rules and the sealed binding;
  * for a guest's or a chat's reading (`audience`), its own rules and the binding; for anybody else, neither, so the
- * gateway asks the control plane as before. It answers once no mark is open, or after the object's wait
+ * gateway asks the control plane as before. With `room`, a group chat's people, the answer says who each of them is here
+ * and what the rows give them (`peopleAnswer`). It answers once no mark is open, or after the object's wait
  * with `behind: true` (`marks.js`). `ws.binding.put`, `ws.binding.clear` as above.
  * Answers `null` for any other op.
  */
@@ -127,6 +143,8 @@ export function serveBindingCall(store, op, fields, accessHomeObject, { behind =
           behind: behind === true,
         });
       }
+      const room = member && Array.isArray(fields.room) ? peopleAnswer(members, fields.room, { room: true }) : null;
+      const held = member && room === null ? (members.rowGrants?.held?.(row) ?? null) : null;
       return Response.json({
         home: store.rows.home(),
         backfilledAt: store.rows.backfilledAt(),
@@ -134,6 +152,10 @@ export function serveBindingCall(store, op, fields, accessHomeObject, { behind =
         accessHome,
         member,
         ...(member ? { reader: "member" } : {}),
+        // The names the rows here give this person, which nobody else keeps (`store/heldNames.js`).
+        // Absent while the rows can't say. An owner's are only added to: their place opens rows that don't name them.
+        ...(held === null ? {} : { names: held.names, ...(row.role === "owner" ? {} : { namesWhole: true, namesUnsure: held.unsure }) }),
+        ...(room === null ? {} : { room }),
         // The member rules as they apply to this member (`rowNames.js`).
         rules: member ? (members.rowGrants?.rules(row, store.rows.rules("member")) ?? store.rows.rules("member")) : null,
         binding: member && kept.sealed !== null ? { sealed: kept.sealed, at: kept.at } : null,

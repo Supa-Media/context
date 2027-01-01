@@ -8,8 +8,7 @@
  * **Its own module, with no imports at all**, and that is the point rather than
  * tidiness. The console's rail is what navigates here, and the console must not
  * pull the meetings controller, the capture modules and their audio plumbing
- * into its own module graph to learn one path. `features/meetings/index.ts`
- * re-exports it for anyone already inside the feature.
+ * into its own module graph to learn one path.
  *
  * It is not a `ConsoleRoute`. `/meetings` sits outside `/console`, so putting it
  * in that union would mean `routeForPath` pretending it can parse a URL it never

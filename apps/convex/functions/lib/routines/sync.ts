@@ -10,7 +10,7 @@
  */
 
 import { internal } from "../../../_generated/api";
-import { objectFactRows, objectFileKeys, objectPropsAt } from "../nodes/objectFacts";
+import { objectFactRows, objectFileKeys, objectJobs, objectPropsAt } from "../nodes/objectFacts";
 import type { Doc, Id } from "../../../_generated/dataModel";
 import type { DatabaseReader } from "../../../_generated/server";
 import type { ActionCtx, MutationCtx } from "../../../_generated/server";
@@ -195,11 +195,9 @@ export async function scanRoutines(
   let complete = true;
   const files: string[] = [];
   // `tex/routines` is listed where Tex's folder is now (owner, 2026-10-18).
-  // Where the notes live in their object, it alone knows the folders, the routines in them and where their text is:
-  // Convex's rows are what they were when it stopped copying them (`object-row-writes.md`, "Convex keeps no copy").
+  // Where the notes live in their object, it alone knows the folders, the routines in them and where their text is.
   const objectRows = await objectFactRows(ctx, workspaceId);
-  const jobs = objectRows === null ? await ctx.runQuery(internal.functions.nodesGateway.folderJobs, { workspaceId }) : ((await objectRows({ ask: "jobs" })) as { jobs?: { tex?: string } });
-  const tex = jobs.jobs?.tex ?? null;
+  const tex = (await objectJobs(objectRows)).jobs.tex ?? null;
   const there = (path: string) => (tex !== null && (path === TEX_FOLDER || path.startsWith(`${TEX_FOLDER}/`)) ? `${tex}${path.slice(TEX_FOLDER.length)}` : path);
   scan: for (const rootPath of ROUTINE_SCAN_ROOTS) {
     const root = await list(there(rootPath));
@@ -238,13 +236,13 @@ export async function scanRoutines(
     ...homes.files.map((file) => file.path),
   ];
   // Where the notes live in their object, its props are read at the text it holds, so a routine never waits on them.
-  // A home routine keeps the tree's row: its times are read through the seal there, which the object's facts do not.
+  // A home routine's times are read through the seal, in Tex's objects (`texFacts.ts`).
   for (let at = 0; at < candidates.length; at += PROPS_AT_PATHS) {
     const page = candidates.slice(at, at + PROPS_AT_PATHS);
-    const rows =
-      keys === null
-        ? await ctx.runQuery(internal.functions.nodeFacts.propsNow, { workspaceId, paths: page })
-        : page.filter((path) => keys.has(path)).map((path) => ({ path, current: false, sealed: false, props: null, key: keys.get(path) ?? null }));
+    // Where the object does not list its files, every routine waits: nothing else holds their times.
+    const rows = page
+      .filter((path) => keys === null || keys.has(path))
+      .map((path) => ({ path, current: false, sealed: false, props: null as string | null, key: keys?.get(path) ?? null }));
     const held = await objectPropsAt(objectRows, page.filter((path) => !chatOf.has(path)));
     // Tex's own notes (a person's routines, a chat's home routines) keep their text in Tex's objects, whose facts
     // neither the workspace object nor, for an object-home workspace, the control plane keeps: read there (`texFacts.ts`).

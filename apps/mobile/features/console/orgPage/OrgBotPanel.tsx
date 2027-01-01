@@ -1,7 +1,7 @@
 import { space } from "../../design/tokens";
 import { View } from "react-native";
 import { FolderPage } from "../files/folderPage/FolderPageEntry";
-import { botsFolder } from "../files/folderPage/areas/seat";
+import { botsFolder } from "../files/folderPage/cards";
 import type { FolderPageHost } from "../files/folderPage/useFolderPage";
 import { areasFolderNow } from "../files/jobIcons/jobFoldersNow";
 import type { FileEntry } from "../files/types";

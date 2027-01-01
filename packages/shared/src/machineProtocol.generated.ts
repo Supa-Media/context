@@ -56,6 +56,8 @@ export type MachineFacts = {
   signIn?: Tool[];
   /** The coding tools this runner can install when the owner asks from the app (`install`). */
   install?: Tool[];
+  /** This runner can keep a workspace's notes on its computer when the owner moves one there (`host`). An older runner does not know the frame, so the gateway sends it only when this is true. */
+  hosts?: boolean;
   /** This runner takes an assignment's `settings` (model, wait after the answer, system prompt). An older runner refuses a field it does not know, so the gateway sends them only when this is true. */
   runSettings?: boolean;
   /** This runner enforces `rules.when` (it can tell whether the computer is being used). An older runner refuses a field it does not know, so the gateway sends `when` only when this is true, and treats `away` as `never` for a runner without it. */
@@ -287,6 +289,22 @@ export type Install = {
   tool: Tool;
 };
 
+/** The machine's owner moves a workspace to this computer or away from it, from the app. begin: ask Context for a grant that reaches this workspace and nothing else. finish: the owner's yes to that grant. move: one bounded step of the move (`context_device_link::Moves`). leave: give the grant back. Answered with `hosted`. The answer to `finish` works only with a secret this runner made and never sent. */
+export type Host = {
+  type: "host";
+  askId: Id;
+  workspaceId: Id;
+  op: "begin" | "finish" | "move" | "leave";
+  /** With begin: the workspace's name. */
+  slug?: string;
+  /** With finish: where the approval sends the runner back to. Never kept or logged. */
+  answer?: string;
+  action?: "plan" | "step" | "cancel" | "status";
+  to?: "mac" | "cloud";
+  /** The owner's approval of one switch, good once and for a few minutes. */
+  approval?: string;
+};
+
 /** The first frame on every connection. The runner signs it to prove it holds the machine's private key. */
 export type Challenge = {
   type: "challenge";
@@ -319,7 +337,7 @@ export type Goodbye = {
 };
 
 /** Every frame the workspace object sends a runner. Nothing here runs a command: assign hands words to an agent the runner starts under its own rules. */
-export type ServerMessage = Challenge | Welcome | RulesChanged | Assign | Deliver | Mail | Interrupt | Cancel | CheckRun | SignIn | Install | Goodbye;
+export type ServerMessage = Challenge | Welcome | RulesChanged | Assign | Deliver | Mail | Interrupt | Cancel | CheckRun | SignIn | Install | Host | Goodbye;
 
 /** A run the runner still has after a reconnect, so the job resumes instead of starting over. */
 export type HeldRun = {
@@ -512,6 +530,14 @@ export type InstallState = {
   error?: string;
 };
 
+/** The answer to `host`: a status as HTTP has them, and what was found as JSON text. Counts, and the names of notes that could not move; never a note's text. */
+export type Hosted = {
+  type: "hosted";
+  askId: Id;
+  status: number;
+  body?: string;
+};
+
 /** What became of a message that asked for an `ack`. written: in the tool's session, which does not say the model has read it. queued: held until the tool's turn ends (Codex), or until the step it interrupts stops; written or gone follows. gone: the run ended first and nobody will read it. */
 export type Delivered = {
   type: "delivered";
@@ -531,7 +557,7 @@ export type RunState = {
 };
 
 /** Every frame a runner sends. Anything else closes the connection. */
-export type RunnerMessage = Hello | Accept | Refuse | Session | Step | Said | Usage | Result | Status | SignInState | InstallState | Delivered | RunState;
+export type RunnerMessage = Hello | Accept | Refuse | Session | Step | Said | Usage | Result | Status | SignInState | InstallState | Delivered | Hosted | RunState;
 
 /** POST /machines/pair: a runner asks to be paired. The private key never leaves the machine. */
 export type PairStart = {

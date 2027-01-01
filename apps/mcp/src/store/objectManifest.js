@@ -11,7 +11,6 @@
  * object call, so a share just taken back is never listed from the object's older rows.
  *
  * The control plane still answers:
- * - a check-in's "what changed since" (`changedSince`), which reads its change index;
  * - a reader the object cannot judge (no rules held: `served: false`) and a malformed answer, logged.
  *
  * A failure of the object, or an object still behind after its wait, is `WorkspaceBusy` (decided by the owner,
@@ -41,8 +40,9 @@ export function objectFirstManifest(readControl, options) {
   const { client, workspaceId, log, judged, settledBehind } = reader;
 
   return async (page = {}, readOptions) => {
+    // "What changed since" has no index in the object yet: the asker lists the whole tree instead (`tools/texNotes.js`).
+    if (Number.isFinite(page?.changedSince)) return { served: false };
     const control = () => (readOptions === undefined ? readControl(page) : readControl(page, readOptions));
-    if (Number.isFinite(page?.changedSince)) return await control();
     const started = Date.now();
     let answer;
     try {

@@ -119,22 +119,12 @@ describe("which object a write lands in", () => {
     expect(targetsOf({ id: "x", op: "insert", table: "oauthGrants", doc: { userId: "u", clientId: "claude" } })).toEqual([{ kind: "person", userId: "u", table: "connections" }]);
     expect(targetsOf({ id: "x", op: "insert", table: "oauthGrants", doc: { userId: "u", clientId: "claude", texGroup: {} } })).toEqual([]);
     expect(targetsOf({ id: "x", op: "insert", table: "oauthGrants", doc: { userId: "u", clientId: "context_texts" } })).toEqual([]);
-    // A grant on a row gives its holders a name the person object keeps on their reach row (`rowNames`).
-    expect(targetsOf({ id: "x", op: "insert", table: "nodeAccess", doc: { granteeKind: "members", workspaceId: "w" } })).toEqual([
-      { kind: "holders", workspaceId: "w", groupId: null, table: "reach" },
-    ]);
-    expect(targetsOf({ id: "x", op: "insert", table: "nodeAccess", doc: { granteeKind: "user", granteeUserId: "u", workspaceId: "w" } })).toEqual([
-      { kind: "person", userId: "u", table: "sharedToMe" },
-      { kind: "person", userId: "u", table: "reach" },
-    ]);
-    expect(targetsOf({ id: "x", op: "insert", table: "nodeAccess", doc: { granteeKind: "group", granteeGroupId: "g", workspaceId: "w" } })).toEqual([
-      { kind: "workspace", workspaceId: "w", table: "grantFacts" },
-      { kind: "holders", workspaceId: "w", groupId: "g", table: "reach" },
-    ]);
-    expect(targetsOf({ id: "x", op: "insert", table: "nodeAccess", doc: { granteeKind: "email", granteeEmail: "a@example.invalid", workspaceId: "w" } })).toEqual([
-      { kind: "workspace", workspaceId: "w", table: "grantFacts" },
-      { kind: "recipient", recipientKind: "email", recipient: "a@example.invalid", table: "reach" },
-    ]);
+    // Who holds a grant on a row is the workspace object's to say, so no holder's reach is sent for one.
+    const grant = (doc: Record<string, unknown>) => targetsOf({ id: "x", op: "insert", table: "nodeAccess", doc: { ...doc, workspaceId: "w" } });
+    expect(grant({ granteeKind: "members" })).toEqual([]);
+    expect(grant({ granteeKind: "user", granteeUserId: "u" })).toEqual([{ kind: "person", userId: "u", table: "sharedToMe" }]);
+    expect(grant({ granteeKind: "group", granteeGroupId: "g" })).toEqual([{ kind: "workspace", workspaceId: "w", table: "grantFacts" }]);
+    expect(grant({ granteeKind: "email", granteeEmail: "a@example.invalid" })).toEqual([{ kind: "workspace", workspaceId: "w", table: "grantFacts" }]);
     const group = (op: "insert" | "before" | "after") => targetsOf({ id: "g", op, table: "workspaceGroups", doc: { workspaceId: "w" } }).map((target) => "table" in target && target.table);
     expect([group("insert"), group("before"), group("after")]).toEqual([["members"], ["members", "grantFacts"], ["members", "grantFacts"]]);
   });
@@ -342,5 +332,30 @@ describe("sending every person's reach again", () => {
       expect(real).toMatchObject({ people: 2, queued: 1 });
       expect(await outbox(t)).toEqual([{ workspaceId: ownerPersonal, tables: ["reach"] }]);
     }
+  });
+
+  test("a resend tells the object of a workspace on a Mac that it is there, so the reach rows it writes say so", async () => {
+    const { t, shared: workspaceId } = await world();
+    await setHomes(t, workspaceId, { access: "object" });
+    await t.run((ctx) => ctx.db.patch(workspaceId, { localServerHash: "a".repeat(64) }));
+    const jobs = () => t.run(async (ctx) => (await ctx.db.query("accessTakeAways").collect()).map((job) => [job.kind, job.workspaceId]));
+    await t.mutation(internal.functions.accessReachResend.resend, { dryRun: true });
+    expect(await jobs()).toEqual([]);
+    await t.mutation(internal.functions.accessReachResend.resend, { dryRun: false });
+    expect(await jobs()).toEqual([["rename", workspaceId]]);
+  });
+
+  test("with `members`, queues the people in a group of each workspace, and nothing else", async () => {
+    const { t, shared, guest, ownerPersonal } = await world();
+    await setHomes(t, shared, { access: "object" });
+    await setHomes(t, ownerPersonal, { access: "object", personAccess: "object" });
+    await t.run(async (ctx) => {
+      const groupId = await ctx.db.insert("workspaceGroups", { workspaceId: shared, name: "crew", createdBy: guest, createdAt: 1 } as never);
+      await ctx.db.insert("workspaceGroupMembers", { groupId, workspaceId: shared, userId: guest, addedBy: guest, addedAt: 1 });
+    });
+    expect(await t.mutation(internal.functions.accessReachResend.resend, { dryRun: true, members: true })).toMatchObject({ people: 1, queued: 1, done: true });
+    expect(await t.run((ctx) => ctx.db.query("accessObjectOutbox").collect())).toEqual([]);
+    await t.mutation(internal.functions.accessReachResend.resend, { dryRun: false, members: true });
+    expect(await t.run((ctx) => ctx.db.query("accessObjectOutbox").collect())).toMatchObject([{ workspaceId: shared, tables: [], adds: { userIds: [String(guest)], inviteIds: [] } }]);
   });
 });

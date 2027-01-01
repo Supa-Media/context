@@ -5,12 +5,12 @@
  * shared with the team so its member can answer its form.
  */
 import { vi } from "vitest";
-import { api } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { PRIVACY_KEY } from "../functions/lib/privacy";
 import { renderPrivacyManifest } from "./seededRules.helpers";
 import { memoryS3 } from "./storeStub.helpers";
-import { asUser, copyTree, drainDueScheduled, seedStorageBinding, type TestConvex } from "./fixtures.helpers";
+import { copyTree, drainDueScheduled, seedStorageBinding, type TestConvex } from "./fixtures.helpers";
+import { setTier } from "./rowAccess.helpers";
 
 export async function bindSecondContext(
   t: TestConvex,
@@ -29,5 +29,5 @@ export async function bindSecondContext(
   await seedStorageBinding(t, { workspaceId, boundBy: owner, bucket: "second-bucket" });
   await copyTree(t, workspaceId);
   await drainDueScheduled(t);
-  await asUser(t, owner).action(api.functions.files.setDirectoryVisibility, { workspaceId, path: "1-projects", visibility: "team" });
+  await setTier(t, { workspaceId, path: "1-projects", visibility: "team" });
 }

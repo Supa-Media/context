@@ -53,6 +53,10 @@ export class SnapshotTypingMixin {
     this.updateMeetingActivity(meetingId);
   }
 
+  setProject(this: MeetingsControllerShape, meetingId: string, project: string | null): void {
+    this.apply(meetingId, { type: "project", project });
+  }
+
   /** Mirror the controller's truth into optional native lock-screen chrome. */
   updateMeetingActivity(this: MeetingsControllerShape, meetingId: string): void {
     const record = this.find(meetingId);

@@ -14,7 +14,8 @@ import {
   supported as collaborationSupported,
 } from "@context/collaboration";
 import { LIST_PAGE_CAP, type FileStore } from "./store";
-import { FileOpError, notFound } from "./errors";
+import { FileOpError } from "./errors";
+import { assertMayChange } from "./mayChange";
 import { requirePath } from "./paths";
 import { loadPrivacyState } from "./privacyState";
 import { assertWritablePath } from "./writing";
@@ -214,9 +215,7 @@ async function listMoveCandidates(
       "privacy.md could not be read in the context this is moving out of. Nothing was moved.",
     );
   }
-  if (!canSee(from, options.clearance.scope, state.rules, state.overrides, options.clearance.names)) {
-    throw notFound();
-  }
+  assertMayChange(from, options.clearance, state);
 
   const limit = options.limit ?? CONTEXT_MOVE_BATCH_OBJECTS;
   const skip = new Set(options.skip ?? []);

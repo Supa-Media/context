@@ -110,7 +110,7 @@ export const recordAgentTurn = internalMutation({
   },
   returns: v.boolean(),
   handler: async (ctx, args) => {
-    const session = await resolveGrantByAccessTokenHandler(ctx, { hashedAccessToken: args.hashedAccessToken });
+    const session = await resolveGrantByAccessTokenHandler(ctx, { hashedAccessToken: args.hashedAccessToken, places: [] });
     if (session === null) return false;
     // The turn belongs to the workspace the grant answers in, and only that one.
     if (args.expectedWorkspaceId !== null && args.expectedWorkspaceId !== session.workspaceId) return false;

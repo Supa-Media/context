@@ -61,6 +61,7 @@ import { APP_TIMINGS_PATH, handleAppTimings } from "../observability/appTimings.
 import { handleTexPageLive, TEX_PAGE_SOCKET_PATH } from "./texPage/live.js";
 import { ACCESS_SOCKET_PATH, handleAccess, handleAgentActivity, handlePresence, handleTree, TREE_SOCKET_PATH } from "../live/presenceRoute.js";
 import { handleCollaboration } from "../live/collaborationRoute.js";
+import { handleLocalCollaboration, isLocal } from "../live/localTyping.js";
 import { recordPersonSheetRead } from "../data/sync/sheetReads.js";
 import { handleNoteRead, NOTE_READ_PATH } from "../live/noteReadRoute.js";
 import { handleNoteReadMany, NOTE_READ_MANY_PATH } from "../live/noteReadManyRoute.js";
@@ -422,7 +423,8 @@ export async function route(request, env, ctx) {
       // connection's default workspace may clamp the person to `member` where
       // they are an `editor` in the one they asked to write into. Clamping
       // the route here would 403 them there, and they could never approve it.
-      const needed = summaryRoute || messagesBackupRoute || fileOpRoute || noteWriteRoute || noteVisibilityRoute
+      // `/files/write` needs only read here: a member named to edit one note saves that one (`privacy/noteEdit.js`).
+      const needed = summaryRoute || messagesBackupRoute || fileOpRoute || noteVisibilityRoute
         ? SCOPE_WRITE
         : appRoute
         ? SCOPE_READ
@@ -455,6 +457,9 @@ export async function route(request, env, ctx) {
 
       // A person's phones are in their own object, not this session's own store, so none is opened.
       if (phonesRoute) return handlePhones(request, session, { env });
+
+      // A note on somebody's own computer has no store here: that computer keeps its shared document (`live/localTyping.js`).
+      if (path === "/collaboration" && isLocal(session)) return await handleLocalCollaboration(request, env, session, ctx);
 
       // A tool call that names another workspace opens it beside this one, not after (`contextOpener.js`).
       const openOnce = onceEach((target) => storeForSession(target, env, controlPlane));

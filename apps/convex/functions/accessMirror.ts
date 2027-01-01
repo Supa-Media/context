@@ -26,13 +26,13 @@ import { recordAudit } from "./lib/audit";
 import { getMembership } from "./lib/workspaceAuth";
 import { deleteMemberPlaces } from "./lib/places";
 import { removeUserGrantsIn } from "./lib/grants/removeUserGrants";
+import { removeAtObjectFirst } from "./lib/accessHandOff/connection";
 import { bookDrop } from "./lib/grants/takeGrantsOut";
 import { personalWorkspaceOf } from "./lib/faces/people";
 import { isPending } from "./lib/invitations/forCaller";
 import { invalidateInvitationSignInCode } from "./invitationEmail";
 import { TOKEN_HASH_PATTERN } from "./lib/crypto";
 import { clampAccessTokenExpiry } from "./lib/consentScopes";
-import { forgetGrantResolveCache } from "./lib/controlPlane/grantCacheRows";
 
 export const accessChangeValidator = v.union(
   v.object({ op: v.literal("remove_member"), userId: v.string(), at: v.number(), by: v.string() }),
@@ -55,9 +55,9 @@ export const accessChangeValidator = v.union(
 export type MirrorAnswer = { applied: boolean; refused?: "NOT_FOUND" | "OWNER" | "WRONG_WORKSPACE" };
 
 export const apply = internalMutationMirrored({
-  args: { workspaceId: v.id("workspaces"), change: accessChangeValidator, failedMintHash: v.optional(v.string()) },
+  args: { workspaceId: v.id("workspaces"), change: accessChangeValidator, failedMintHash: v.optional(v.string()), missed: v.optional(v.union(v.literal("queue"), v.literal("drop"))) },
   returns: v.object({ applied: v.boolean(), refused: v.optional(v.union(v.literal("NOT_FOUND"), v.literal("OWNER"), v.literal("WRONG_WORKSPACE"))) }),
-  handler: async (ctx, { workspaceId, change, failedMintHash }): Promise<MirrorAnswer> => {
+  handler: async (ctx, { workspaceId, change, failedMintHash, missed }): Promise<MirrorAnswer> => {
     const actor = "by" in change && change.by !== undefined ? ctx.db.normalizeId("users", change.by) : null;
     const now = Date.now();
 
@@ -132,7 +132,6 @@ export const apply = internalMutationMirrored({
       if (grant.hashedRefreshToken === change.refreshHash || grant.previousHashedRefreshToken === change.refreshHash) return { applied: false };
       // Narrowing only, as the object did: a copy never holds a scope the grant did not.
       const scopes = change.scopes.filter((scope) => grant.scopes.includes(scope));
-      await forgetGrantResolveCache(ctx, { hashedAccessToken: grant.hashedAccessToken });
       await ctx.db.patch(grant._id, {
         previousHashedRefreshToken: grant.hashedRefreshToken,
         hashedRefreshToken: change.refreshHash,
@@ -147,7 +146,13 @@ export const apply = internalMutationMirrored({
     if (failedMintHash !== undefined && grant.hashedAccessToken !== failedMintHash) return { applied: false };
     // Revoked by the person, or by their own client: either way the person acted.
     const by = actor ?? grant.userId;
-    await forgetGrantResolveCache(ctx, { grantId: grant._id, hashedAccessToken: grant.hashedAccessToken });
+    // The object missed this, and may still answer a token this row held: queued to end there, and here behind it.
+    if (missed === "queue" && (await removeAtObjectFirst(ctx, grant, by))) return { applied: true };
+    // A row made for a token nobody was given: gone, so an object that is down leaves none behind.
+    if (missed === "drop") {
+      await ctx.db.delete(grant._id);
+      return { applied: true };
+    }
     await ctx.db.patch(grant._id, { status: "revoked", revokedAt: now });
     await recordAudit(ctx, {
       workspaceId: grant.workspaceId,

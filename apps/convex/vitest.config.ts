@@ -17,6 +17,23 @@ const compiledWasm = {
   },
 };
 
+/**
+ * Most worlds in the tests keep their rows in Convex and have no workspace object, which is where every note's facts
+ * are read. These modules are met first by a file of the same name in `__tests__/standIn/`: a workspace whose home is
+ * `object` goes on to the real code, any other is answered from its notes' text (`__tests__/factsStandIn.helpers.ts`).
+ */
+const STOOD_IN = ["nodes/objectFacts", "nodes/objectTreeStore", "websites/siteNotes", "routines/texFacts"];
+const objectStandIn = {
+  name: "object-stand-in",
+  enforce: "pre" as const,
+  async resolveId(this: { resolve(source: string, importer: string | undefined, options: object): Promise<{ id: string } | null> }, source: string, importer: string | undefined) {
+    const module = STOOD_IN.find((name) => source.endsWith(name.slice(name.indexOf("/"))) || source.endsWith(`${name}.ts`));
+    if (module === undefined || importer === undefined) return null;
+    const found = await this.resolve(source, importer, { skipSelf: true });
+    return found?.id === `${import.meta.dirname}/functions/lib/${module}.ts` ? `${import.meta.dirname}/__tests__/standIn/${module.slice(module.indexOf("/") + 1)}.helpers.ts` : found;
+  },
+};
+
 refuseWholeSuite(process.argv.slice(2).filter((arg) => !["run", "watch"].includes(arg)), "pnpm exec vitest run __tests__/<file>");
 
 const TESTS = "__tests__/**/*.test.ts";
@@ -46,7 +63,7 @@ const fresh = globSync(TESTS, { cwd: HERE }).filter(
  * the AES-GCM code under test is the code that ships.
  */
 export default defineConfig({
-  plugins: [compiledWasm],
+  plugins: [compiledWasm, objectStandIn],
   resolve: {
     alias: [
       { find: /^convex-test$/, replacement: `${HERE}/convexTest.testing.ts` },
@@ -60,10 +77,8 @@ export default defineConfig({
       { extends: true, test: { name: "shared", include: [TESTS], exclude: fresh, isolate: RECORDING } },
       { extends: true, test: { name: "fresh", include: fresh } },
     ],
-    // Every fixture workspace is keyed through the real copy pass and flip
-    // (`__tests__/fixtures.helpers.ts`, `keyWorkspace`), and a file's first
-    // test also pays for loading every function module: past 5s on a loaded
-    // runner without anything being wrong.
+    // A file's first test also pays for loading every function module: past 5s
+    // on a loaded runner without anything being wrong.
     testTimeout: 30_000,
     // On pushes to main CI records which files each test used, for the next
     // pull request to pick its tests from (testImpact.setup.ts).

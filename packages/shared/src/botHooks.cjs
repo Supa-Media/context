@@ -145,7 +145,7 @@ function hookInstructions({ type, workspace, note, area, bot, answer_in, thread,
   // responder"): the run that gets this call reads and wakes the bot's main chat, which answers in the note itself.
   const read = type === "mail" ? `fetch ${args}id: ${JSON.stringify(note)}, args: { mail: true } }` : `fetch ${args}id: ${JSON.stringify(note)} }`;
   // A routine's note comes back with its run brief after it (the metric now, the seat, the budget left): the bot's
-  // main chat reads that, never the call, so the brief is worked out at its clearance (`orient/routineBrief.js`).
+  // main chat reads that, never the call, so the brief is worked out at its clearance (`areas/routineBrief.js`).
   const brief = type === "routine" ? " It comes back with its run brief after the note: the area, its metric worked out now, its budget left and where heavy lifting goes." : "";
   const where = JSON.stringify(answerIn({ type, area, note, bot, answer_in }));
   if (type === "comment") {

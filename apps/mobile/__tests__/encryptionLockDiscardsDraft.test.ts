@@ -86,13 +86,14 @@ jest.mock("convex/react", () => {
     useQueries: () => ({}),
     useAction: (ref: never) => {
       const name = getFunctionName(ref);
+      // An owner can use the controls once the access check has answered an empty list.
+      if (name.endsWith(":shareListNow")) {
+        bound[name] ??= async () => ({ list: { version: 1, kind: "file", base: null, tier: "team", from: null, domains: [], grantees: [] } });
+      }
       bound[name] ??= (args: never) => actions[name]!(args);
       return bound[name];
     },
-    // An owner can use the controls once the access check has returned an empty list.
-    useQuery: (ref: never, args: unknown) => args !== "skip" && getFunctionName(ref).endsWith(":shareList")
-      ? { version: 1, kind: "file", base: null, tier: "team", from: null, domains: [], grantees: [] }
-      : undefined,
+    useQuery: () => undefined,
     useConvex: () => ({ query: async () => undefined }),
     useMutation: () => async () => undefined,
   };
@@ -110,7 +111,7 @@ import { emptyEditor } from "../features/console/files/editor";
 import { useFileBrowser } from "../features/console/files/useFileBrowser";
 import * as cache from "../features/offline/cache";
 import { emptyOutbox, enqueue } from "../features/offline/outbox";
-import { openStore } from "../features/offline/store.web";
+import { openDeviceStore, openStore } from "../features/offline/store.web";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -288,6 +289,7 @@ async function settle(turns = 6) {
 async function lockWith(passphrase: string): Promise<void> {
   press(document.body, "browse-share");
   // Encryption is a rare act, so it sits in the share dialog's header menu.
+  await act(async () => {});
   press(document.body, "share-more");
   // The trigger measures itself on a zero-delay timer; the shared `Menu` opens
   // at its rect once that has run.
@@ -480,11 +482,12 @@ describe("discardLocalCopies, against the real offline layer", () => {
     value in `localStorage` and greps it can, and is the only shape of this
     assertion that keeps working when a fifth kind is added.
   */
-  function plaintextHolders(): string[] {
+  async function plaintextHolders(): Promise<string[]> {
     const found: string[] = [];
-    for (let index = 0; index < window.localStorage.length; index += 1) {
-      const key = window.localStorage.key(index)!;
-      if ((window.localStorage.getItem(key) ?? "").includes(PLAINTEXT)) {
+    // The device's store lists `localStorage` and the copies this tab holds in memory (`tabCopies.ts`).
+    const store = openDeviceStore();
+    for (const key of await store.keys()) {
+      if (((await store.get(key)) ?? "").includes(PLAINTEXT)) {
         // Rendered readable: the separator is a control character, so a
         // failure message would otherwise print keys that look identical.
         // Split-and-join rather than a regex — a control character in one is
@@ -528,7 +531,7 @@ describe("discardLocalCopies, against the real offline layer", () => {
 
     // The fixture, before the fix can be credited with anything: the body is
     // on the device, under a key nothing in this file used to look at.
-    expect(plaintextHolders()).toEqual([
+    expect(await plaintextHolders()).toEqual([
       `context.lc.offline|v2|note|private|${WORKSPACE}|${PATH}`,
     ]);
 
@@ -544,7 +547,7 @@ describe("discardLocalCopies, against the real offline layer", () => {
     });
     await settle();
 
-    expect(plaintextHolders()).toEqual([]);
+    expect(await plaintextHolders()).toEqual([]);
     // And across a reload, which is the whole point of it being durable.
     const after = openStore();
     expect(await cache.getNote(after, "private", WORKSPACE, PATH)).toBeNull();

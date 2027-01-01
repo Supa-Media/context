@@ -40,7 +40,7 @@ import { clearanceKey, HEAD_GATHER_MS, headFiles, headFor, movedNarrower } from 
 
 export const TREE_READER_HEADER = "x-tree-reader";
 const SCOPES = new Set(["private", "team"]);
-/** Group names and row names one reader carries: 100 groups and 1,000 row names (`MAX_ROW_NAMES`), with room. */
+/** Group names and row names one reader carries: 100 groups and 1,000 row names, with room. */
 const MAX_GROUPS = 1200;
 /** Writes are gathered this long before watchers are listed again, so a burst is one pass. */
 const NOTICE_GATHER_MS = 25;
@@ -83,6 +83,7 @@ export function readerOf(raw) {
     deadline: reader.deadline,
     behind: reader.behind === true,
     ...(reader.userId ? { userId: reader.userId } : {}),
+    ...(reader.asPerson === true ? { asPerson: true } : {}),
   };
 }
 
@@ -145,7 +146,7 @@ export function treeSockets(state, sql, store, deps = {}) {
     const members = store.members ?? null;
     if (members === null || members.home() !== ACCESS_HOMES.OBJECT) return { scope: reader.scope, names: new Set(reader.groups) };
     if (typeof reader.userId !== "string") return null;
-    const judged = judgedReader(members, { userId: reader.userId, scope: reader.scope, groups: reader.groups });
+    const judged = judgedReader(members, { userId: reader.userId, scope: reader.scope, groups: reader.groups, asPerson: reader.asPerson === true });
     return judged === null ? null : { scope: judged.scope, names: judged.tokens };
   };
 

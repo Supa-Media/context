@@ -14,7 +14,7 @@ console never gets a path or a credential.
 **Nobody loses notes the console can't open.** The old window could make and import workspaces that no account hosts. A
 workspace hosted here may also be gone from the cloud, or its owner may no longer be one, and each return leaves a
 `backup-<n>`. While a Mac has any of these, or any hosted workspace, the app's Context menu offers **Save Notes Kept on
-This Mac…**: a copy of every note as Markdown, in a folder the person picks. It covers workspaces no account hosts and
+This Computer…**: a copy of every note as Markdown, in a folder the person picks. It covers workspaces no account hosts and
 those of the signed-in account, whatever the cloud says of them, and never another account's. The originals are never
 changed or removed.
 
@@ -36,4 +36,22 @@ workspace lives. `preload/localWorkspaces.test.mjs` fails if the bridge can open
   (`features/offline/otherSide.ts`). Each keeps the version it was typed on, so it arrives as a conflict to resolve
   and overwrites nothing. It waits for the server's own word on where the workspace lives, never a remembered list.
 - **Which Mac.** "Local" says a Mac holds it, not which. The Mac app answers `not_here` for one it doesn't hold, and the
-  window then goes through the gateway to the Mac that does, and stops saying "On this Mac".
+  window then goes through the gateway to the Mac that does, and stops saying "On this computer".
+
+## Linux keeps a workspace too, and either can stay awake (2026-12-31)
+
+Dev2, 2026-12-31: "'its on a mac' is not correct, it could also be hosted on linux right?", then "yes add keep awake
+switch and linux hosting".
+
+- **The desktop app hosts on Linux as on a Mac**: the same engine, connection and moves (`app/src/device.rs`). The page
+  asks for the bridge's members and never for the system, so an older app that lacks them offers nothing.
+- **What people read says "computer"**, in the app, in what AI apps are told and in the refusals. Names in the code
+  (`onAMac`, `mac_asleep`, `to: "mac"`) are kept: older apps and gateways say them to each other.
+- **"Stay awake while plugged in"** (Settings, Hosting) is the owner's to turn on, and starts off: a computer that never
+  sleeps is not something to decide for somebody. It holds only while a workspace of the signed-in account is kept
+  here and the computer is on mains power (`app/src/awake.rs`), through `caffeinate` or `systemd-inhibit`. A closed lid
+  still sleeps, and the row says so.
+- **Saving the notes kept here** is in the tray menu on Linux, and on Ctrl+Shift+S, because the application menu is
+  hidden there.
+- **A Linux computer with no keyring** keeps the app's sign-in in memory only, as before: after a restart its notes wait
+  for the owner to connect it again. A server has no window to do that in, and is the runner's job, not this app's.

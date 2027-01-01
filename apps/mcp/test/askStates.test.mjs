@@ -11,7 +11,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import mail from "../../../packages/shared/src/mail.cjs";
-import { areaRoutinesWatch } from "../src/workspaceStore/areaRoutines.js";
+import { areaRoutinesWatch } from "../src/workspaceStore/routinesWatch.js";
 import { botMailWatch } from "../src/workspaceStore/botMail.js";
 import { askDueAt, easternLabel } from "../src/workspaceStore/askDue.js";
 import { DEAD_AFTER_MS, LOOP_LIMIT_MS, PERSON_LIMIT_MS, RETRY_BACKOFF_MS } from "../src/workspaceStore/askStates.js";
@@ -471,7 +471,7 @@ test("an ask handed to another bot carries its state, its clock starting for the
 // Hermes t_yrxi (2026-12-09): a line to a bot that is no member of the note's mail is never seen there. Past the limit
 // it goes back to its sender as "recipient not a member", escalates to nobody, and comes back to life when the bot
 // joins: the join hands the bot the ask (`mailRedeliver.js`).
-// Sabotage: make `memberOfNote` in `areaRoutines.js` always answer true → the first test fails on the escalation; drop
+// Sabotage: make `memberOfNote` in `botWork.js` always answer true → the first test fails on the escalation; drop
 // `redeliver(...)` from `botMail.js` `check` → the second fails on the redelivered row.
 test("an ask to a bot that is no member of the note goes back to its sender, never escalated (Hermes t_yrxi)", { skip }, async () => {
   const w = world();

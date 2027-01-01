@@ -14,7 +14,7 @@
  *    when a changed file is in its import closure; the distance is the number
  *    of import hops, and the nearest tests run first. Any change under
  *    `test/` also runs the source guards (`GATEWAY_GUARD`), and any change the
- *    workspace object is built from, the row counts (`GATEWAY_ROWS`).
+ *    workspace object is built from, the row counts (`gatewayCosts.mjs`).
  *  - mobile (apps/mobile): the change must touch a path in the mobile change
  *    list in .github/change-filters.yml; then jest asks which tests relate to the changed
  *    source files. A change to a file a committed bundle is built from also
@@ -40,7 +40,7 @@
  * CI, which runs every selected test and the rest of its suite, still catches
  * such a change.
  *
- *   node scripts/precheck-tests.mjs [--root <dir>] [--base <sha>] [--dry-run] [--quick-until <time>]
+ *   node scripts/precheck-tests.mjs [--root <dir>] [--base <sha>] [--dry-run] [--quick-until <time>] [--suite gateway|mobile|convex]
  *
  * `--quick-until` is for the quick check (scripts/quick-check.mjs): fewer tests, no whole suite, and what is still
  * running at that time (milliseconds, as Date.now() gives) is stopped and left to GitHub.
@@ -52,6 +52,7 @@ import { fileURLToPath } from "node:url";
 import { CHANGE_FILTERS, changeFilter, matches, workspacePaths } from "./check-ci-path-gates.mjs";
 import { appPackages, importsOf } from "./import-reach.mjs";
 import { fullRunReason, onBotMachine } from "./bot-machine.mjs";
+import { COSTS_FOLDERS, costTests } from "./gatewayCosts.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const GATEWAY = "apps/mcp";
@@ -62,16 +63,6 @@ const GATEWAY_SUITE = "apps/mcp/test/test.mjs";
  * that way, and main was red, with every deploy held, until the line was added.
  */
 const GATEWAY_GUARD = "apps/mcp/test/gatewaySourceGuards.test.mjs";
-/**
- * Count the rows each common request reads in a workspace the size of a busy real one, and what each thing the Projects app
- * does reads and writes. They bundle the workspace object from a string, so no import links them to a change either: any
- * change the object is built from runs both (about 4 and 6 seconds).
- */
-const PROJECT_COSTS = "apps/mcp/test/projectCosts.workerd.test.mjs";
-const GATEWAY_ROWS = ["apps/mcp/test/requestRows.workerd.test.mjs", PROJECT_COSTS];
-/** Projects' own queries run in the app, not the object, so a change there reaches its costs by folder, and the gateway's
- * integration suite too. */
-const COSTS_FOLDERS = /^packages\/(?:projects|sdk)\/.*\.js$/;
 const WORKSPACE_OBJECT = "apps/mcp/src/workspaceStore.js";
 const MOBILE = "apps/mobile";
 const CONVEX = "apps/convex";
@@ -191,8 +182,7 @@ export function selectGateway({ root, changed, graph = gatewayGraph(root) }) {
   }
   const guarded = changed.some((file) => file.startsWith(`${GATEWAY}/test/`));
   if (guarded) distance.set(GATEWAY_GUARD, 0);
-  if (distance.has(WORKSPACE_OBJECT)) for (const rows of GATEWAY_ROWS) distance.set(rows, 0);
-  if (changed.some((file) => COSTS_FOLDERS.test(file))) distance.set(PROJECT_COSTS, 0);
+  for (const rows of costTests(changed, distance.has(WORKSPACE_OBJECT))) distance.set(rows, 0);
   // Added whether or not unit.list names it: if it is ever dropped from the list, the runner refuses it by name.
   const tests = [...new Set([...graph.tests, ...(guarded ? [GATEWAY_GUARD] : [])])]
     .filter((file) => distance.has(file) && existsSync(join(root, file)))
@@ -523,7 +513,7 @@ function runInherit(command, args, cwd) {
  * saying what it reached and ran, and returns 1 when a suite that ran failed or
  * could not select its tests, else 0.
  */
-export async function main({ root = ROOT, base, dryRun = false, quickUntil, log = (line) => console.log(line) } = {}) {
+export async function main({ root = ROOT, base, dryRun = false, quickUntil, suite: only, log = (line) => console.log(line) } = {}) {
   const quick = quickUntil !== undefined;
   const caps = quick ? QUICK_CAPS : capsFor();
   const start = quick ? (command, args, cwd) => runUntil(command, args, cwd, quickUntil) : runInherit;
@@ -603,7 +593,8 @@ export async function main({ root = ROOT, base, dryRun = false, quickUntil, log 
     return code === 0;
   };
 
-  for (const suite of suites) {
+  // One part of the merge check runs one of them. The gateway's part is both of its suites.
+  for (const suite of suites.filter(({ name }) => only === undefined || name.split(" ")[0] === only)) {
     if (quick && suite.whole) continue;
     if (quick && Date.now() >= quickUntil) {
       log(`precheck tests: ${suite.name} — not started, out of time. GitHub runs it`);
@@ -658,6 +649,10 @@ function parseArgs(argv) {
     else if (arg === "--quick-until") {
       options.quickUntil = Number(argv[++i]);
       if (!Number.isFinite(options.quickUntil)) throw new Error("--quick-until takes a time in milliseconds");
+    }
+    else if (arg === "--suite") {
+      options.suite = argv[++i];
+      if (!["gateway", "mobile", "convex"].includes(options.suite)) throw new Error("--suite takes gateway, mobile or convex");
     }
     else if (arg === "--root" || arg === "--base") {
       const value = argv[++i];

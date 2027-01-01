@@ -25,6 +25,12 @@ to do with projects.
   folder query asks `apps/bindings/query.js`. With no app there, an id is not
   found and the rest treat the note as any other. An app answers with words
   and paths, never access: the tool still opens the note under its own checks.
+- **An app's gateway folder only passes calls through.** Projects' folder imports
+  nothing from the gateway but `apps/`, and each of its files has its reason in
+  `appFolders.test.mjs`: a new one fails until it has one. A rule goes in the
+  package. What any app could use goes in `apps/`, and the app declares its part:
+  which sheets its object has not read (`apps/unreadSheets.js`), and which line of
+  a folder's front matter says who hears its mail (`apps/folderMail.js`).
 - **A read only an app's screens need is declared, not routed.** The app's
   manifest names it (`agent` in place of `mcp`) with the tool call that gives
   an agent the same answer, and `POST /files/app-action` serves every such
@@ -59,8 +65,8 @@ The labels say who owns the files of other apps still in it.
 |---|---|
 | Organization | `org*`, `position*`, `actorLinks`, `cutOver`, `commentRoles` |
 | Shared approvals and obligations | `decisionLedger`, `obligations`, `obligationLog` |
-| Areas | `areaRoutines` |
 | Bots | `bot*`, `darkRelay`, `serveBotCheck` |
+| Shared by Areas and Bots | `routinesWatch` |
 | Mail | `mail*`, `texInbox`, `threadMail`, `privateOwnerMail` |
 
 What mail, bots and asks also use is in a file of its own, not in a Projects
@@ -124,7 +130,8 @@ whether only a save of the note moves it on. No rule and no age closes one.
 
 **Mail inside an app's own folder** is listed in `apps/bindings/mail.js`
 (contract: `apps/folderMail.js`): which note holds it and who answers it, for
-Projects `mail.md` and the first bot its `owner:` names. The thread list still
+Projects `mail.md` and its `owner:` line. That the first bot named there with a
+card hears it is Context's rule, the same for every app. The thread list still
 calls the folder a thread belongs to its `project`, which is that API's word.
 
 **What bot runs used** (`runUse.js`) is Bots': a run names what it is for, and
@@ -204,6 +211,16 @@ own tool call, so a hold, a limit and the history are the ones any call has.
 
 `sessionNotes.test.mjs` holds these.
 
+`seatsAs(...)` (`apps/seats.js`): a seat's title, who is starting a check, who
+sees a folder's mail, the one-time ticket and its answer. The rules are the
+ones `ask_lead` uses, so a ticket still belongs to the computer run that took
+it (`apps/seatRun.js`). `seatCheck.test.mjs` holds these.
+
+**Projects' folder takes nothing else from the gateway** (2026-12-31, from 51
+files the day before). It imports `apps/` and packages alone, and
+`appFolders.test.mjs` fails on anything more. What an app needs next is a
+helper here for every app, or a rule in its own package.
+
 ## What an app is handed in the object
 
 An app never holds the object or its database. `start` gets what
@@ -279,7 +296,8 @@ with a manager and counts as an update, so writing `ws_project_raised` or an
 alert there would undo it. And three of the copies say who was told last, which
 is how one change tells somebody once.
 
-The number counter, `ws_project_ids`, is the object's and not in the sixteen.
+The number counter, `ws_project_ids`, is the object's and not in the sixteen. So is `ws_last_asked`, whom an app's note asked at its last save (`db.lastAsked()`), and
+`ws_last_read`, which save of it the app last read (`db.lastRead()`).
 Notes hold the numbers in use, not one whose note was deleted, so a rebuilt
 counter could give a number out twice.
 

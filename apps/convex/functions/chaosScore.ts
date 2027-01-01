@@ -17,6 +17,7 @@ import { NO_CHAOS, type ChaosScoreResult } from "./lib/filesFns/chaosOps";
 /** The app's chaos score; off (Dev2, 2026-12-16). */
 const CHAOS_SCORE_ON = false;
 import { chaosScoreValidator } from "./lib/filesFns/validators";
+import { fileAccessOf } from "./lib/filesFns/fileAccess";
 
 export async function chaosScoreHandler(
   ctx: ActionCtx,
@@ -26,7 +27,7 @@ export async function chaosScoreHandler(
   // every change. Answered as a workspace that has not been scored, which every surface draws as nothing.
   if (!CHAOS_SCORE_ON) return NO_CHAOS;
   const actorUserId = await callerId(ctx);
-  const { scope, grantedNames } = await ctx.runQuery(internal.functions.files.authorizeFileAccess, {
+  const { scope, grantedNames } = await fileAccessOf(ctx, {
     actorUserId,
     workspaceId: args.workspaceId,
     minimum: "member",

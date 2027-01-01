@@ -38,6 +38,7 @@ export async function gatewayBrowserProfileHandler(ctx: ActionCtx, body: Record<
 
   const session = await ctx.runQuery(internal.functions.controlPlane.resolveGrantByAccessToken, {
     hashedAccessToken: await hashToken(accessToken),
+    places: [expected],
   });
   const covered = session?.workspaces.find((entry) => entry.workspaceId === expected) ?? null;
   if (covered === null || covered.setupOnly === true) return json({ profileId: null });

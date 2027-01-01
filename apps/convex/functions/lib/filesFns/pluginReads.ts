@@ -11,6 +11,7 @@ import type { Id } from "../../../_generated/dataModel";
 import type { ActionCtx } from "../../../_generated/server";
 import { callerId } from "./access";
 import type { OperationResult } from "./operationTypes";
+import { fileAccessOf } from "./fileAccess";
 
 /**
  * Structured Obsidian plugin compatibility for the first-party console.
@@ -28,7 +29,7 @@ export async function listObsidianPluginsHandler(
   },
 ): Promise<Extract<OperationResult, { kind: "pluginInventory" }>> {
   const actorUserId = await callerId(ctx);
-  const { scope, grantedNames } = await ctx.runQuery(internal.functions.files.authorizeFileAccess, {
+  const { scope, grantedNames } = await fileAccessOf(ctx, {
     actorUserId,
     workspaceId: args.workspaceId,
     minimum: "owner",
@@ -60,7 +61,7 @@ export async function listManagedPluginsHandler(
   },
 ): Promise<Extract<OperationResult, { kind: "pluginManagedInstalls" }>> {
   const actorUserId = await callerId(ctx);
-  const { scope, grantedNames } = await ctx.runQuery(internal.functions.files.authorizeFileAccess, {
+  const { scope, grantedNames } = await fileAccessOf(ctx, {
     actorUserId,
     workspaceId: args.workspaceId,
     minimum: "owner",

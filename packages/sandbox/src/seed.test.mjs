@@ -210,6 +210,11 @@ function fakeFixtureClient(handlers) {
       return handlers.readNote(args);
     },
     notePaths: async (args) => handlers.notePaths(args),
+    setTier: async (args) => {
+      calls.push("setTier");
+      if (!handlers.setTier) throw new Error("unexpected share");
+      return handlers.setTier(args);
+    },
   };
 }
 
@@ -285,7 +290,7 @@ test("the setup is written where missing or changed, and every note is made team
   const client = fakeFixtureClient({
     "readNote": ({ path }) => { if (!stored[path]) throw convexError("FILE_NOT_FOUND"); return stored[path]; },
     "functions/files:writeNote": (args) => { writes.push(args); return { path: args.path }; },
-    "functions/files:setNoteVisibility": (args) => { visibility.push(args); return null; },
+    setTier: (args) => { visibility.push(args); return null; },
   });
   const result = await writeSetupNotes(client, { workspaceId: "pin", notes: SETUP.notes });
   assert.deepEqual(result, { written: 1, same: 1 });
@@ -304,12 +309,11 @@ test("the setup folders and notes are shared with all Context users as productio
   const notes = [];
   const client = fakeFixtureClient({
     notePaths: () => ["ai/production/texting-assistant.md", "people/fixture-person.md", "ai/production/skills/onboarding.md"],
-    "functions/files:setDirectoryVisibility": (args) => {
+    setTier: (args) => {
       if (args.path === "ai/agents") throw convexError("FILE_NOT_FOUND");
-      folders.push([args.path, args.visibility, args.accounts]);
+      (args.kind === "folder" ? folders : notes).push([args.path, args.visibility, args.accounts]);
       return null;
     },
-    "functions/files:setNoteVisibility": (args) => (notes.push([args.path, args.visibility, args.accounts]), null),
   });
   const lines = [];
   await setSetupFolders(client, { workspaceId: "pin", log: (line) => lines.push(line) });

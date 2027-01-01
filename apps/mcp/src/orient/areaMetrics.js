@@ -18,7 +18,10 @@ import { canSee } from "../privacy/engine.js";
 import { parseSheet } from "../sheets/csv.js";
 import { getWithLegacyFallback } from "../storageLayout.js";
 import { factProps } from "../tree/facts.js";
+import areaLines from "../../../../packages/shared/src/areaLines.cjs";
 import { isNotePath, withoutTextExtension } from "../../../../packages/shared/src/fileKinds.cjs";
+
+const { parseMetric, text } = areaLines;
 
 /** Periods a reading lists, the current one last. */
 const PERIODS_SHOWN = 6;
@@ -26,19 +29,6 @@ const PERIODS_SHOWN = 6;
 const MAX_SHEETS = 12;
 
 const word = (value) => (typeof value === "string" ? value.trim() : Array.isArray(value) ? String(value[0] ?? "").trim() : "");
-
-/**
- * `Monthly cost · target under $600` → `{name: "Monthly cost", target: "under $600"}`. A target not agreed yet,
- * `· proposed target 200`, adds `proposed: true` (the app draws it with no verdict: `areas/seat.ts` `parseMetric`).
- */
-export function metricOfLine(line) {
-  const text = word(line);
-  if (text === "") return null;
-  const match = /^(.*?)\s*·\s*(proposed\s+)?target\s+(.+)$/i.exec(text);
-  if (!match) return { name: text, target: null };
-  const metric = { name: match[1].trim(), target: match[3].trim() };
-  return match[2] ? { ...metric, proposed: true } : metric;
-}
 
 /** The metric note this connection sees whose `metric:` (or file name) is `name`: `{path, properties}` or null. */
 async function metricNote(store, entries, dataFolder, name) {
@@ -257,7 +247,7 @@ function said(result, format, empty = "") {
  * missing: true}` when no metric note it can see has that name. `now` and each of `recent` are words.
  */
 export async function metricReading(store, scope, rules, overrides, entries, dataFolder, line, at = Date.now()) {
-  const metric = metricOfLine(line);
+  const metric = text(line) === "" ? null : parseMetric(text(line));
   if (metric === null) return null;
   const note = dataFolder ? await metricNote(store, entries, dataFolder, metric.name) : null;
   if (note === null) return { ...metric, missing: true };

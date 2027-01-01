@@ -210,7 +210,7 @@ describe("what one account may spend", () => {
    * A meeting is longer than a minute. Twenty chunks is under seven minutes of
    * recording, so a limit that never rolls over would silently stop
    * transcribing every meeting in the product at the seven-minute mark and
-   * produce the half-empty note `capture/audio.ts` calls worse than no feature.
+   * produce the half-empty note that is worse than no feature.
    */
   test("the budget is per window, so a long meeting keeps transcribing", async () => {
     const { send } = await budgetFixture();
@@ -484,7 +484,7 @@ describe("the audio goes nowhere", () => {
  * ever exceeds `MAX_SEGMENT_ID_CHARS`, every segment from this path is refused
  * at the merge — and refused *silently* from the user's seat, because the ack
  * carries a `rejected` count that no client reads yet. The meeting would simply
- * produce an empty transcript, which `capture/audio.ts` calls the one outcome
+ * produce an empty transcript, which is the one outcome
  * this feature exists to prevent.
  *
  * So the relationship is asserted rather than described. `segmentsPerRequest` is

@@ -33,6 +33,8 @@ import { useMeetingsSetup } from "../../features/meetings/useMeetings";
 import { useRecordingsHost } from "../../features/recordings/useRecordingsHost";
 import { useKeptDictationNo } from "../../features/voice/dictationAnswer";
 import { useScheduledMeetingsSource } from "../../features/meetings/scheduled";
+import { useMeetingsOff } from "../../features/meetings/switchedOff";
+import { useOwnSwitchAgain } from "../../features/meetings/useOwnSwitchAgain";
 import { useMeetingJoinPreferencesSource } from "../../features/meetings/joinPreferences";
 import { useAttemptedHref } from "../../features/auth/attemptedHref";
 import { useRememberedContexts } from "../../features/offline/useRememberedContexts";
@@ -215,8 +217,6 @@ export default function AppLayout() {
   // the phone check and setup gates below: the server only takes it within an
   // hour of the account being made, and a person can sit at those gates longer.
   useSignupChannel({ enabled: authed });
-  // Today's meetings from the person's own calendars, for Join and take notes.
-  useScheduledMeetingsSource({ enabled: authed });
   useMeetingJoinPreferencesSource({ enabled: authed });
   // With the code split flag on, the folder and note views chunk: at boot with
   // `app.instant-pages` on (SUPA-272), else on idle once signed in (S5).
@@ -258,6 +258,11 @@ export default function AppLayout() {
   const asked = resumeAsked() || resumeOnAccount === true;
   const entry = authed ? sessionEntry(pathname) : null;
   const ownId = ownPersonalWorkspace(rows)?.workspaceId;
+  // Today's meetings from the person's own calendars, for Join and take notes. Not asked with Meetings off in their own
+  // workspace, where every meeting is filed: the Mac's menu bar would go on offering to record them.
+  const meetingsOff = useMeetingsOff();
+  useOwnSwitchAgain(authed ? ownId : null);
+  useScheduledMeetingsSource({ enabled: authed && meetingsOff.read && !meetingsOff.own });
   // The Messages extension's key for cards that show this person's own data (features/cards/useCardKey.ts).
   useCardKey({ workspaceId: ownId, signedOut: !auth.isLoading && !auth.isAuthenticated });
   // Not before the account has said whether it was asked: a gate that cannot

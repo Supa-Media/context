@@ -14,7 +14,7 @@ import { internalQuery } from "../_generated/server";
 import { internalMutation } from "./lib/rowWatch/mutations";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
-import { addressable, contextsForGrant, resolveLiveGrant, resolveRunGrant } from "./lib/controlPlane/liveGrants";
+import { addressable, placesForGrant, resolveLiveGrant, resolveRunGrant } from "./lib/controlPlane/liveGrants";
 import { resolveHelperGrant } from "./lib/controlPlane/helperGrants";
 import { liveSeatAsks, seatAttempt, MAX_SEAT_ASKS, resolveSeatRunGrant, type SeatRunAsk, type SeatRunInfo } from "./lib/controlPlane/seatRunGrants";
 import { getMembership } from "./lib/workspaceAuth";
@@ -137,8 +137,7 @@ async function ownMailbox(ctx: QueryCtx, hashedAccessToken: string, mailboxId: s
     .unique();
   if (row === null || !mayUse(live, row)) return null;
   if (live.seatRun !== null) return row.workspaceId === live.seatRun.workspaceId && row.path === live.seatRun.path ? row : null;
-  const reach = addressable(await contextsForGrant(ctx, live, NO_NAMES));
-  if (!reach.some((entry) => entry.workspaceId === row.workspaceId)) return null;
+  if (addressable(await placesForGrant(ctx, live, [row.workspaceId], NO_NAMES)).length === 0) return null;
   return row;
 }
 
@@ -216,7 +215,7 @@ export const joinMailbox = internalMutation({
       if (machine === null || machine.ownerId !== live.grant.userId || !(await deviceStillLive(ctx, machine))) return refused;
       machineId = machine._id;
     }
-    const target = addressable(await contextsForGrant(ctx, live, NO_NAMES)).find((entry) => entry.workspaceId === args.workspaceId);
+    const target = addressable(await placesForGrant(ctx, live, [args.workspaceId], NO_NAMES))[0];
     if (!target) return refused;
     // A group chat's home in the pin is the one place in the pin it may hold a mailbox: its folder, never the pin.
     if (target.homeOnly === true && !(typeof target.chatHome === "string" && args.path.startsWith(`${target.chatHome}/`))) return refused;
@@ -328,7 +327,7 @@ export const handOverBotJoins = internalMutation({
     // The bot's own login only: never a helper's or a job part's token, which act as another grant.
     const live = await resolveLiveGrant(ctx, args.hashedAccessToken);
     if (live === null) return refused;
-    const target = addressable(await contextsForGrant(ctx, live, NO_NAMES)).find((entry) => entry.workspaceId === args.workspaceId);
+    const target = addressable(await placesForGrant(ctx, live, [args.workspaceId], NO_NAMES))[0];
     if (!target || target.homeOnly === true || target.askerOwn === true) return refused;
     // Binding a bot is an owner's or an editor's (`botBind.js`); so is taking over its joins.
     const membership = await getMembership(ctx, target.workspaceId, live.grant.userId);
@@ -418,7 +417,7 @@ export const jobMailboxes = internalQuery({
     if (rows.length === 0) return [];
     const live = await mailGrant(ctx, args.hashedAccessToken);
     if (live === null) return [];
-    const target = addressable(await contextsForGrant(ctx, live, NO_NAMES)).find((entry) => entry.workspaceId === workspaceId);
+    const target = addressable(await placesForGrant(ctx, live, [workspaceId], NO_NAMES))[0];
     if (!target) return [];
     if (target.homeOnly === true && !(typeof target.chatHome === "string" && args.path.startsWith(`${target.chatHome}/`))) return [];
     if (target.askerOwn === true) return [];
@@ -616,7 +615,7 @@ export const askTexMail = internalMutation({
     if (!args.path || args.path.length > MAX_PATH || !/^mb_[a-z0-9]{8,32}$/.test(args.mailboxId)) return null;
     const live = await mailGrant(ctx, args.hashedAccessToken);
     if (live === null) return null;
-    const target = addressable(await contextsForGrant(ctx, live, NO_NAMES)).find((entry) => entry.workspaceId === args.workspaceId);
+    const target = addressable(await placesForGrant(ctx, live, [args.workspaceId], NO_NAMES))[0];
     if (!target || target.askerOwn === true) return null;
     if (target.homeOnly === true && !(typeof target.chatHome === "string" && args.path.startsWith(`${target.chatHome}/`))) return null;
     const row = await ctx.db
@@ -696,7 +695,7 @@ async function chatSeatMailbox(
   chatId: Id<"textGroups">,
   args: { workspaceId: string; path: string; mailboxId: string },
 ): Promise<string | null> {
-  const target = addressable(await contextsForGrant(ctx, live, NO_NAMES)).find((entry) => entry.workspaceId === args.workspaceId);
+  const target = addressable(await placesForGrant(ctx, live, [args.workspaceId], NO_NAMES))[0];
   if (!target || target.askerOwn === true) return null;
   if (target.homeOnly === true && !(typeof target.chatHome === "string" && args.path.startsWith(`${target.chatHome}/`))) return null;
   const existing = await ctx.db
@@ -751,7 +750,7 @@ export const askChatMail = internalMutation({
     if (!args.path || args.path.length > MAX_PATH || !/^mb_[a-z0-9]{8,32}$/.test(mailboxId)) return false;
     const live = await mailGrant(ctx, args.hashedAccessToken);
     if (live === null) return false;
-    const target = addressable(await contextsForGrant(ctx, live, NO_NAMES)).find((entry) => entry.workspaceId === args.workspaceId);
+    const target = addressable(await placesForGrant(ctx, live, [args.workspaceId], NO_NAMES))[0];
     if (!target || target.askerOwn === true) return false;
     if (target.homeOnly === true && !(typeof target.chatHome === "string" && args.path.startsWith(`${target.chatHome}/`))) return false;
     const row = await ctx.db

@@ -172,8 +172,8 @@ jobs:
           node scripts/mcp-entry-check.mjs --self-test
           node scripts/mcp-entry-check.mjs
 
-      - name: The Projects app keeps its own rules
-        run: node --test packages/projects/tests/*.test.mjs
+      - name: The Areas and Projects apps keep their own rules
+        run: node --test packages/areas/tests/*.test.mjs packages/projects/tests/*.test.mjs
 
       # The mirror of the check above: the gateway imports none of the desktop
       # bridge, and the control plane imports plenty of the gateway — so its
@@ -423,10 +423,10 @@ jobs:
       # build for a reason that is not the one this job is asking about.
       # Metro's transform cache from an earlier run of this job (2026-10-07).
       # Metro keys every entry on the file's content and the transform config,
-      # and re-reads EXPO_PUBLIC_ values per export (checked: a warm export
-      # with a different EXPO_PUBLIC_CONVEX_URL carried the new value), so a
-      # warm export produces byte-identical output to a cold one (diffed) —
-      # measured 110s cold against 19s warm. The lockfile is in the key so a
+      # not on EXPO_PUBLIC_ values: a warm export keeps the ones the cache was
+      # made with (seen 2026-12-31). They are fixed here, so warm equals cold —
+      # measured 110s cold against 19s warm. Never use this cache for a build
+      # that ships. The lockfile is in the key so a
       # dependency change starts cold; each run saves under its own commit.
       - name: Restore Metro's cache
         uses: actions/cache@v4
@@ -488,7 +488,7 @@ jobs:
       # the other leans on it (docs/decisions/app-and-console/app-removal.md).
       - name: The SDK checks pass
         if: ${{ !cancelled() }}
-        run: node --test scripts/sdk*.test.mjs packages/projects/tests/*.test.mjs && node scripts/sdk-guard.mjs
+        run: node --test scripts/sdk*.test.mjs packages/areas/tests/*.test.mjs packages/projects/tests/*.test.mjs && node scripts/sdk-guard.mjs
 
   # The Convex deploy's own `tsc` reads gateway JSDoc through fileOps.ts; the package
   # `tsc` does not, so a stranded `@param` block once passed PR CI and broke staging.

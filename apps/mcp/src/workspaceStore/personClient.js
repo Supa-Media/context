@@ -39,6 +39,7 @@ export function personAccessClient(ask, personalWorkspaceId) {
     put: async (record) => await call(TEXTING_OPS.PUT, { record }),
     get: async () => (await call(TEXTING_OPS.GET)).record ?? null,
     open: async ({ phoneHash, tokenHash, refreshHash, expiresAt, at }) => await call(TEXTING_OPS.OPEN, { phoneHash, tokenHash, refreshHash, expiresAt, at }),
+    openFor: async ({ userId, phoneHash, tokenHash, refreshHash, expiresAt, at }) => await call(TEXTING_OPS.OPEN_FOR, { userId, phoneHash, tokenHash, refreshHash, expiresAt, at }),
   };
   // Feature flags (`personFlags.js`): the person's whole set, written by the control plane.
   access.flags = {

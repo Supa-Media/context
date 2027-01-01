@@ -15,7 +15,7 @@ import type { Anchor } from "../../../../design/components/popoverPlacement";
 import { Text } from "../../../../design/components/Text";
 import { space } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
-import { CONTRIBUTIONS, type Contribution } from "./seat";
+import { CONTRIBUTIONS, type Contribution } from "../areaSeat";
 
 const NONE = "none";
 

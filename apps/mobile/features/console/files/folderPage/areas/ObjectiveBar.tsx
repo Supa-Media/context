@@ -8,8 +8,8 @@
 
 import { StyleSheet, View } from "react-native";
 import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
-import type { Headline } from "./headline";
-import { progressOf } from "./verdict";
+import type { Headline } from "../../data/headline";
+import { progressOf } from "../../data/verdict";
 
 export function ObjectiveBar({ headline, target, now = Date.now() }: { headline: Headline; target: string | null; now?: number }) {
   const styles = useThemedStyles(makeStyles);

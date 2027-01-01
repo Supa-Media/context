@@ -3,5 +3,5 @@ export {
   readNote, readNotes, queryNotes, type NoteQueryInput, type OfferQueryInput, type NoteRow,
   botKey, botEnvironmentStatus, botEnvironmentDisconnect, botEnvironmentOpenRouterShare,
   botLoginsStatus, botLoginsApprove, botLoginsWithdraw, botRestart,
-  mailLater, mailArchive, mailBringBack, readApp,
+  mailLater, mailArchive, mailBringBack, readApp, hostOnServer,
 } from "./data.js";

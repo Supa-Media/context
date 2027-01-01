@@ -34,7 +34,7 @@ test("a workspace that cannot be carried whole says why, in words, and nothing i
   }
 });
 
-test("a workspace born on its Mac gets a place here, closed to all but that Mac, before a note is sent", async () => {
+test("a workspace born on its computer gets a place here, closed to all but that computer, before a note is sent", async () => {
   const m = await moving({});
   m.plane.local = SERVER;
   m.raw.rows.setHome("bucket");
@@ -68,7 +68,7 @@ test("a workspace born on its Mac gets a place here, closed to all but that Mac,
   assert.equal(m.mark(), "cloud");
 });
 
-test("no place here is said in words, and only the Mac that has the notes can ask for one", async () => {
+test("no place here is said in words, and only the computer that has the notes can ask for one", async () => {
   const m = await moving({});
   m.plane.local = SERVER;
   assert.equal((await m.step({ action: "room", serverId: OTHER, start: true })).code, "NO_ROOM");
@@ -151,7 +151,7 @@ test("held still while it is compared, then the cloud copy takes no more changes
   assert.equal(m.raw.hosting.refuses("ws.apply"), false);
 });
 
-test("stopping, or a Mac that goes quiet, leaves the cloud as it was", async () => {
+test("stopping, or a computer that goes quiet, leaves the cloud as it was", async () => {
   const m = await moving();
   await m.step({ action: "hold", token: TOKEN });
   assert.equal((await m.step({ action: "hold", token: "someone_elses_hold" })).code, "BUSY");
@@ -232,7 +232,7 @@ test("a switch nobody came back for is settled by what the control plane says, n
   assert.equal(await m.write("projects/a.md", "open again"), "saved");
 });
 
-test("coming back: what changed on the Mac lands with its history, a deleted note goes to the trash, the rest is untouched", async () => {
+test("coming back: what changed on the computer lands with its history, a deleted note goes to the trash, the rest is untouched", async () => {
   const m = await moving({ "projects/a.md": "# A\n", "projects/b.md": "# B\n", "projects/gone.md": "bye\n", "projects/same.md": "same\n", "hr/pay.md": "secret\n" });
   await m.save("projects/a.md", "# A two\n");
   const items = await m.toMac();
@@ -258,8 +258,8 @@ test("coming back: what changed on the Mac lands with its history, a deleted not
   assert.equal(await m.write("projects/same.md", "x"), "refused");
 
   const now = await m.listed();
-  assert.equal(now.find((item) => item.path === "projects/mine.md").team, false, "closed on the Mac, closed here");
-  assert.equal(now.find((item) => item.path === "projects/new/deep/n.md").team, false, "made on the Mac, closed even in a folder the team reads");
+  assert.equal(now.find((item) => item.path === "projects/mine.md").team, false, "closed on the computer, closed here");
+  assert.equal(now.find((item) => item.path === "projects/new/deep/n.md").team, false, "made on the computer, closed even in a folder the team reads");
   const local = now;
   assert.equal((await m.back(local.map((item) => (item.path === "projects/a.md" ? { ...item, etag: etag("other") } : item)))).code, "CHANGED");
   assert.equal((await m.back(local)).code, "NOT_SWITCHED"); // Not approved.
@@ -273,7 +273,7 @@ test("coming back: what changed on the Mac lands with its history, a deleted not
   assert.equal((await m.back(local)).ok, true);
 });
 
-test("another Mac cannot bring the backup up to date or take it over", async () => {
+test("another computer cannot bring the backup up to date or take it over", async () => {
   const m = await moving();
   const items = await m.toMac();
   assert.equal((await m.apply([{ op: "trash", id: items.at(-1).id }], { serverId: OTHER })).code, "ANOTHER_MAC");
@@ -285,7 +285,7 @@ test("another Mac cannot bring the backup up to date or take it over", async () 
   assert.equal((await fresh.apply([{ op: "trash", id: fresh.idAt("projects/a.md") }])).code, "ANOTHER_MAC");
 });
 
-test("a note that was never on the Mac is left alone when it comes back", async () => {
+test("a note that was never on the computer is left alone when it comes back", async () => {
   const m = await moving();
   const items = await m.toMac();
   await m.raw.hosting.during(() => m.add("projects/filed.md", "filed meanwhile"));
@@ -295,7 +295,7 @@ test("a note that was never on the Mac is left alone when it comes back", async 
 });
 
 /** The same three lines are in `engine/src/moves.rs`: the two sides must agree to the letter. */
-test("the digest is the Mac engine's own", () => {
+test("the digest is the computer engine's own", () => {
   const items = [
     { id: "0190a000-0000-7000-8000-00000000000a", path: "team/one.md", kind: "note", etag: etag("one"), team: true },
     { id: "f1", path: "team", kind: "folder", team: true },
@@ -306,7 +306,7 @@ test("the digest is the Mac engine's own", () => {
   assert.equal(digestOf(items, { access: false }), "4a9b32ebbf673f567381bf5a8f152e6c");
 });
 
-test("what was private on the Mac stays private wherever it was moved to", async () => {
+test("what was private on the computer stays private wherever it was moved to", async () => {
   const m = await moving({ "projects/a.md": "# A\n", "hr/pay.md": "secret\n", "hr/deep/more.md": "secret\n" });
   const items = await m.toMac();
   const id = (path) => items.find((item) => item.path === path).id;

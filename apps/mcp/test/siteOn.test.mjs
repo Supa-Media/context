@@ -43,7 +43,7 @@ function storeWith(notes, { on = true, answer } = {}) {
     },
     async site(request) {
       calls.push(request);
-      return answer ?? { action: "on", turnedOn: true, addresses: ["https://studio.ctxlc.site"], settingsUrl: null };
+      return answer ?? { action: "on", turnedOn: true, addresses: ["https://context.lc/@studio"], settingsUrl: null };
     },
   };
   if (on) Object.defineProperty(store, "siteSwitch", { value: true, enumerable: false });
@@ -67,7 +67,7 @@ test("a form's page turns the site on, and the answer names the address", async 
   const result = await call(store, { action: "on", form: "website/serve.md" });
   assert.notEqual(result.isError, true);
   assert.deepEqual(calls, [{ action: "on", form: "website/serve.md" }]);
-  assert.match(text(result), /the website is on: https:\/\/studio\.ctxlc\.site/);
+  assert.match(text(result), /the website is on: https:\/\/context\.lc\/@studio/);
   assert.match(text(result), /take the site down/);
 });
 

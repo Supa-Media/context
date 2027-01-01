@@ -22,7 +22,7 @@ asked, and answered under the name asked:
 - the credential barrier's `read`, `readMany`, a folder `manifest` and
   `writeWebsiteRelease` (`lib/websites/siteLens.ts`, asked first thing in
   `runFileOperationHandler`);
-- the tree's `publishedRows` and `visibleNotes` (`nodeFacts.ts`), which the
+- `publishedNotes` and `visibleSiteNotes` (`lib/websites/siteNotes.ts`), which the
   design notes, lists, probes, history and the homepage ask.
 
 Judging at the real folder gives exactly what reading it by its real name

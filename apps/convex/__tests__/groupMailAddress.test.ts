@@ -144,13 +144,6 @@ describe("a group chat's address", () => {
 
   test("a capture's note is adopted in the home's email folder, where the home's rule reaches it", async () => {
     const { w, words } = await chatWithHome();
-    await w.t.run(async (ctx) => {
-      const layout = await ctx.db.query("noteIdLayout").first();
-      const fields = { mode: "keys" as const, updatedAt: 1 };
-      if (layout === null) await ctx.db.insert("noteIdLayout", { paused: false, ...fields });
-      else await ctx.db.patch(layout._id, fields);
-      await ctx.db.insert("noteIdCopies", { workspaceId: w.pinned, status: "done", runId: 1, files: 0, copied: 0, failed: 0, failures: [], updatedAt: 1, keyedAt: 1 });
-    });
     const body = JSON.parse((await resolve(w.t, `group-${words}`)).text) as { ingestion: { ticket: string } };
     await ingestPost(w.t, "/gateway/ingest/binding", { ticket: body.ingestion.ticket });
     const path = `tex/groups/${words}/email/0123456789abcdef01234567.md`;

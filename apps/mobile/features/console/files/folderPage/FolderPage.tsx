@@ -26,6 +26,7 @@
 
 import { useOptionalConsoleData } from "../../ConsoleDataContext";
 import { installedView, projectAppId, projectList } from "../../plugins/appViews";
+import { useAreasOn } from "../../plugins/areasOn";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { StyleSheet, useWindowDimensions, View } from "react-native";
 import { Loading } from "../../../design/components/Loading";
@@ -57,14 +58,14 @@ import { useTaskOwners } from "./useTaskOwners";
 import { estimateOf } from "./taskProps";
 import { PhoneWorkPage, usePhoneShell } from "../../phoneShell/PhoneShellContext";
 import { AREA_VIEWS, FOCUS_VIEWS, FolderHead, PROJECT_VIEWS, PropertyLine, ViewSwitch } from "./Head";
-import { AreasView } from "./areas/AreasView";
-import { areaTree } from "./areas/seat";
+import { AreasPage as AreasView } from "./AreasPage";
+import { USE_AREA_CHOICES } from "./areaChoicesHere";
+import { AREAS } from "./areasHere";
 import { areasFolderNow, dataFolderNow, inAreasNow, projectsFolderNow } from "../jobIcons/jobFoldersNow";
-import { projectAreaTag } from "./areas/areaProjects";
-import { useAreaChoices } from "./areas/useAreaChoices";
-import { TEX_AND_BOTS } from "./areas/TexFirst";
-import { useBotDirectory } from "./areas/useBotDirectory";
-import { botsShelfOf, useBotsFolderNotes } from "./areas/useBotsFolder";
+import { projectAreaTag } from "./projectAreas";
+import { TEX_AND_BOTS } from "./bots/TexFirst";
+import { useBotDirectory } from "./bots/useBotDirectory";
+import { botsShelfOf, useBotsFolderNotes } from "./bots/useBotsFolder";
 import type { LedeEditing } from "./LedeEditor";
 import { AboutBlock } from "./AboutBlock";
 import { AboutSheet } from "./AboutSheet";
@@ -130,6 +131,8 @@ const AREA_SIDE_WIDTH = 300;
 
 const NO_WORDS: readonly string[] = [];
 const NO_NOTES: readonly ListNote[] = [];
+/** The areas a project can serve; none where this build has no Areas app. */
+const useAreaChoices = USE_AREA_CHOICES ?? (() => undefined);
 /** A redesign lane's width at rest, as the approved mock draws it. */
 const LANE_WANT = 300;
 
@@ -213,6 +216,7 @@ function ActiveFolderPage({
   bare?: boolean;
 }) {
   const styles = useThemedStyles(makeStyles);
+  const areasOn = useAreasOn();
   const botsShelf = host === undefined || host.personal === true || isProjectsFolder(folder) ? null : botsShelfOf(areasFolderNow(), folder);
   const directory = useBotDirectory(host?.botsByOwner && !bare && botsShelf ? host : undefined, areasFolderNow(), folder, rows, listingLoading || host?.botsByOwner === "pending", aboutPath, onSelect);
   const loaded = useFolderNotes(host, folder, directory?.notes);
@@ -438,7 +442,7 @@ function ActiveFolderPage({
   // A project's own page offers the areas it can serve.
   // The Projects List's rows show the areas too, so the page reads them as a project's page does. The org chart knows
   // where the Areas folder is before anybody has opened the folder holding it.
-  const areaChoices = useAreaChoices(host, appPage.areasRoot ?? areasFolderNow(), projectPage || drawsRedesign);
+  const areaChoices = useAreaChoices(host, appPage.areasRoot ?? areasFolderNow(), areasOn === true && (projectPage || drawsRedesign));
   // The folder's projects with the Backlog folder left out: the Board, Lanes and panel write these.
   const projectItems = useMemo(() => items.filter((item) => item.path !== parkedIn?.path), [items, parkedIn]);
   const isDone = useCallback((status: string) => groupOfStatus(status, list) === "done", [list]);
@@ -446,7 +450,7 @@ function ActiveFolderPage({
   const holders = usePeopleCapability();
   const places = folderApp.page.usePlaces({
     page: appPage,
-    view: picked === "areas" ? "areas" : "leads",
+    view: picked === "areas" && areasOn !== false ? "areas" : "leads",
     items: projectItems,
     held: derived.held,
     areaTitled: areaChoices?.titled,
@@ -488,9 +492,9 @@ function ActiveFolderPage({
   // listing rather than a blank page.
   // A personal workspace has one owner for every area, so its Areas folder is the plain listing.
   const botsHere = botsShelf !== null;
-  const areasHere = !tracks && host.personal !== true && inAreasNow(folder) && !botsHere;
-  const seats = (areasHere && notes !== null) || (botsHere && botsNotes !== null);
-  const seatsWaiting = ((areasHere && notes === null) || (botsHere && botsNotes === null)) && gaveUp !== folder;
+  const areasHere = AREAS !== null && areasOn !== false && !tracks && host.personal !== true && inAreasNow(folder) && !botsHere;
+  const seats = (areasHere && areasOn === true && notes !== null) || (botsHere && botsNotes !== null);
+  const seatsWaiting = ((areasHere && !(areasOn === true && notes !== null)) || (botsHere && botsNotes === null)) && gaveUp !== folder;
   // A phone draws a pressed area's panel full width in place of the list, the area's own screen; its X goes back.
   const phoneAreas = seats && compact && !botsHere;
   const phonePanel = phoneAreas && areaPanel !== null ? areaPanel(pageWidth > 0 ? pageWidth : screen.width - 32) : null;
@@ -498,7 +502,7 @@ function ActiveFolderPage({
   // Lanes is drawn as the Board until its own drawing lands; with the redesign off it is not a view.
   const lanesOff = picked === "lanes" && !drawsRedesign;
   const projectView: FolderPageView = focusHere
-    ? picked === "board" || picked === "areas" ? picked : "list"
+    ? picked === "board" || (picked === "areas" && areasOn !== false) ? picked : "list"
     : picked === "chart" || picked === "bots" || picked === "areas" || lanesOff ? "list" : (picked ?? "list");
   const view: FolderPageView = tracks ? projectView : seats || seatsWaiting ? seatView : "list";
   // The Board, and Lanes while it draws as the Board.
@@ -618,7 +622,7 @@ function ActiveFolderPage({
   // The ranked List's drawn width (it stops at its widest row), so an open panel starts right after it.
   const rankedMain = rankedWide === null ? null : rankedDrawn > 0 ? Math.min(rankedDrawn, rankedWide) : rankedWide;
   // The Areas chart spreads like the Board: one column per area, plus its "Add area".
-  const chartColumns = seats && view === "chart" && !compact && pageWidth > 0 ? areaTree(folder, areasFolderNow(), notes ?? NO_NOTES).areas.length + 1 : 0;
+  const chartColumns = seats && view === "chart" && !compact && pageWidth > 0 && AREAS !== null ? AREAS.areaTree(folder, areasFolderNow(), notes ?? NO_NOTES).areas.length + 1 : 0;
   // Each column is 232 wide with 20 between (the owner's board, 2026-11-24).
   const wideChart = chartColumns === 0 ? null : Math.min(pageWidth - 96, Math.max(chartColumns * 252, boardWidth(1, 1, pageWidth)));
   // The Areas list and a projects List keep the page's own column, so their edges line up with the
@@ -755,7 +759,7 @@ function ActiveFolderPage({
         onOpenTitle={summary !== null && !summary.creates && summary.title !== null ? () => onSelect(summary.target) : undefined}
         switcher={
           tracks ? (
-            <ViewSwitch view={view} onChange={choose} compact={compact} {...(focusHere ? { views: FOCUS_VIEWS } : drawsRedesign ? { views: PROJECT_VIEWS } : {})} />
+            <ViewSwitch view={view} onChange={choose} compact={compact} {...(focusHere ? { views: areasOn === false ? FOCUS_VIEWS.filter((each) => each.view !== "areas") : FOCUS_VIEWS } : drawsRedesign ? { views: PROJECT_VIEWS } : {})} />
           ) : (seats || seatsWaiting) && !botsHere ? (
             <ViewSwitch view={view} onChange={choose} compact={compact} views={AREA_VIEWS} />
           ) : null

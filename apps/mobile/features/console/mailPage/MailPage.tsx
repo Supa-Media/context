@@ -25,7 +25,7 @@ import { useThemedStyles } from "../../design/theme";
 import { SINCE, groupsFor, waitingCount, type Conversation, type MailView } from "./model";
 import { conversationShown, emptyFilterWords, type AskFilter } from "./askFilters";
 import { AskFilterRow } from "./AskFilterRow";
-import { cardSlug } from "../files/folderPage/areas/seat";
+import { cardSlug } from "../files/folderPage/cards";
 import { OwnerFace } from "../files/folderPage/Glyphs";
 import { useBotFaces } from "./useBotFaces";
 import { onWantedThread, takeWantedThread, type MailRoute } from "./MailRouteContext";

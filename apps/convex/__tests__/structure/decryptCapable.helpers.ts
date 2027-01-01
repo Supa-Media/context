@@ -104,23 +104,8 @@ export const DECRYPT_CAPABLE_FUNCTIONS: readonly string[] = [
       // the move switched to. Internal-only, reached by one schedule edge
       // from the switch-over and by its own reschedules.
       "functions.moveCatchUp.runMoveCatchUp",
-      // The id copy's two passes (`functions/noteIdsCopy.ts`, `lib/noteIds/`).
-      // Each internalAction copies or checks one page of a workspace's files,
-      // by the gateway's mover when one is set, or here through the bucket's
-      // own credential when it is not. Reached only by schedule edges from the
-      // staff surface, the cron and themselves; nothing returns a credential,
-      // and each page records ids, etags and counts, never a path or a byte.
-      "functions.noteIdsCopy.run",
-      "functions.noteIdsCopy.runCheck",
-      // The old-copy cleanup's two passes (`functions/noteIdsCleanupRun.ts`, `lib/cleanup/pass.ts`).
-      // Each internalAction lists one page of a workspace's bucket (a count) or lists and deletes one
-      // page of old path copies (a delete), through the gateway's mover when one is set, or here through
-      // the bucket's own credential when it is not. Reached only by schedule edges from the two staff
-      // mutations and from themselves; the pages record counts, times and fixed labels, never a key.
-      "functions.noteIdsCleanupRun.runCount",
-      "functions.noteIdsCleanupRun.runDelete",
       // A cron-scheduled bucket pass that returns no credential and records ids, counts and fixed labels only:
-      // emptying the trash (`trashEmptying.ts`, from `trash.emptyDue`, for erasures `trash.claimErasure` made).
+      // emptying the trash (`trashEmptying.ts`, from `trash.emptyDue`, for erasures the workspace object made).
       "functions.trashEmptying.eraseWorkspace",
       // THE FILE EDITOR'S CREDENTIAL BARRIER. Builds one S3Store for one
       // file operation and hands it to lib/fileOps.ts, which never sees the

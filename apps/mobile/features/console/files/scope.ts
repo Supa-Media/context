@@ -41,7 +41,7 @@ export type NoteScope = "private" | "members" | "team" | "anyone";
 /**
  * The step a visibility move writes: a tier, the Members position, or All Context users (`accounts`, the pinned
  * workspace only: base `team` plus the accounts grant). The server writes Members in the pinned workspace as the
- * pin readers read it then (`nodesAccess.consoleAccess`), and as base `private` plus every member elsewhere.
+ * pin readers read it then (`apps/mcp/src/workspaceStore/accessWrite.js`), and as base `private` plus every member elsewhere.
  */
 export type ScopeVisibility = SettableVisibility | "members" | "accounts";
 

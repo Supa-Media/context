@@ -45,8 +45,6 @@ export async function copiesFixture(): Promise<Fixture> {
   await seedTreeFromStore(f.t, f.ws, f.store);
   await f.t.run(async (ctx) => {
     await ctx.db.patch(f.ws, { kind: "personal" });
-    await ctx.db.insert("noteIdLayout", { paused: false, mode: "keys", updatedAt: 1 });
-    await ctx.db.insert("noteIdCopies", { workspaceId: f.ws, status: "done", runId: 1, files: 0, copied: 0, failed: 0, failures: [], updatedAt: 1, keyedAt: 1 });
     const rows = await ctx.db.query("nodes").withIndex("by_workspace_path", (q) => q.eq("workspaceId", f.ws)).collect();
     for (const row of rows) {
       if (row.kind !== "file" || row.noteId === undefined) continue;

@@ -8,11 +8,8 @@
  * whose chart it shares: its own window, a workspace filter, a tile per view
  * that also picks what the rest of the tab shows.
  *
- * Three views: Indexes, is every workspace indexed (`./IndexesView`); Notes by
- * id, how far each workspace's notes are copied to their id keys
- * (`./NoteIdsView`); and Speed, how fast searches are (this file). The owner
- * approved the first two from the mockup on 2026-10-08; Notes by id was added
- * after, as its own tab next to Indexes. Indexes is the default and carries a count of the workspaces
+ * Two views: Indexes, is every workspace indexed (`./IndexesView`), and Speed,
+ * how fast searches are (this file). Indexes is the default and carries a count of the workspaces
  * that need attention, so Speed still says when something is wrong. The view
  * is a prop so the console's router can keep it in the address.
  *
@@ -31,7 +28,6 @@ import { ListRow, RowValue } from "./AdminTable";
 import { TableHead, TableRow, type Column } from "../design/components/Table";
 import { AgentChart } from "./AgentChart";
 import { IndexesView, useIndexesAttention } from "./IndexesView";
-import { NoteIdsView } from "./NoteIdsView";
 import { whenLabel } from "./agent";
 import { ViewSwitch } from "../design/components/ViewSwitch";
 import {
@@ -49,11 +45,10 @@ import {
 } from "./search";
 import { formatCount } from "./report";
 
-export type SearchSubview = "indexes" | "notes" | "speed";
+export type SearchSubview = "indexes" | "speed";
 
 export const SEARCH_SUBVIEWS: readonly { value: SearchSubview; label: string }[] = [
   { value: "indexes", label: "Indexes" },
-  { value: "notes", label: "Notes by id" },
   { value: "speed", label: "Speed" },
 ];
 
@@ -79,13 +74,7 @@ export function SearchSection({ view, onView }: { view?: SearchSubview; onView?:
         wrap
         testID="admin-search-subview"
       />
-      {shown === "indexes" ? (
-        <IndexesView />
-      ) : shown === "notes" ? (
-        <NoteIdsView />
-      ) : (
-        <SpeedView />
-      )}
+      {shown === "indexes" ? <IndexesView /> : <SpeedView />}
     </View>
   );
 }

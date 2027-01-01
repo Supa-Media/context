@@ -4,10 +4,9 @@
  * A note's bytes live only at `notes/<noteId>.md`. The email worker builds the
  * id layer when the binding says so (`infra/email-worker/src/index.ts`,
  * `mailIdLayout`), so the route must say so. Every workspace is keyed
- * (2026-10-22), so it says so for every one, whatever is or is not left of the
- * old switch rows.
+ * (2026-10-22), so it says so for every one.
  *
- * Sabotage: the route dropping the `keyed` sibling fails both cases.
+ * Sabotage: the route dropping the `keyed` sibling fails it.
  */
 
 import { describe, expect, test } from "vitest";
@@ -23,16 +22,8 @@ async function bindingBody(t: TestConvex) {
 const COLD = 30_000;
 
 describe("the ingest binding's keyed flag", () => {
-  test("a workspace with no switch or copy rows at all is sent as keyed", async () => {
+  test("every workspace is sent as keyed", async () => {
     const { t } = await ready();
     expect((await bindingBody(t)).keyed).toBe(true);
   }, COLD);
-
-  test("a workspace whose copy row was never flipped is sent as keyed too", async () => {
-    const { t, workspaceId } = await ready();
-    await t.run(async (ctx) => {
-      await ctx.db.insert("noteIdCopies", { workspaceId, status: "done", runId: 1, files: 0, copied: 0, failed: 0, failures: [], updatedAt: 1 });
-    });
-    expect((await bindingBody(t)).keyed).toBe(true);
-  });
 });

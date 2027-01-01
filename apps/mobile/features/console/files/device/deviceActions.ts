@@ -7,15 +7,15 @@
  * words of a local workspace stay on the Mac, and who a place is open to is
  * kept by id (`macSharing.ts`).
  */
-import type { LocalNotes } from "@context/desktop-bridge";
 import { ConvexError } from "convex/values";
 import type { FileActionsValues } from "../fileBrowser/useFileActions";
 import { dataUrlFor } from "../imageBytes";
 import { saveFile } from "../saveFile";
 import { baseName } from "../paths";
 import { deviceFileType, leafOf, pastedName } from "./deviceBytes";
-import { deviceFiles } from "./deviceFiles";
+import { deviceFiles, type DrawnWith } from "./deviceFiles";
 import { NOT_ON_THIS_MAC } from "./deviceWords";
+import type { NotesDoor } from "./notesDoor";
 import { macSharing, sharingWords } from "./macSharing";
 
 /** What `useFileActions` keeps for either kind of workspace. */
@@ -31,11 +31,12 @@ const refuse = async (): Promise<never> => {
 
 export function deviceActions(
   workspace: string,
-  localNotes: LocalNotes,
+  localNotes: NotesDoor,
   moved: (from: string, to: string) => void,
   owner = true,
+  looked?: (looks: DrawnWith) => void,
 ): DeviceActions {
-  const { readFile, readAttached, keepAttached, ...files } = deviceFiles(workspace, localNotes, owner);
+  const { readFile, readAttached, keepAttached, arrangeRows: _order, sortFolder: _sort, setIcon: _icon, ...files } = deviceFiles(workspace, localNotes, owner, looked);
   /** A picture or a file a note names, or `null` when it is not here. */
   const attached = async (target: string, signal?: AbortSignal) => {
     const leaf = leafOf(target);
@@ -106,8 +107,6 @@ export function deviceActions(
     resumeContextMoveAction: refuse,
     dismissContextMoveMutation: refuse,
     setNoteVisibility: setTier,
-    setNoteGroupAction: refuse,
-    setFolderGroupAction: refuse,
     setDirectoryVisibility: setTier,
     updateStorageLayoutAction: refuse,
   } satisfies Record<keyof DeviceActions, unknown>;

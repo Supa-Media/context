@@ -1,4 +1,5 @@
 import type { HostingMovePlan, HostingMoveState } from "../console/storage/hostingMove";
+import type { KnownServer } from "../console/storage/serverDoor";
 import type { HostingAnswers } from "../console/storage/hosting/HostingSection";
 import type { HostingConnection } from "../console/storage/useHostingConnection";
 import type { ConsoleData } from "../console/types";
@@ -10,7 +11,8 @@ import type { ConsoleData } from "../console/types";
 const nothing = () => {};
 const TO_MAC: HostingMovePlan = { from: "cloud", to: "mac", notes: 214, files: 31, bytes: 1_288_490_189, people: 2 };
 const TO_CLOUD: HostingMovePlan = { from: "mac", to: "cloud", notes: 218, files: 31, bytes: 1_288_490_189, people: 2 };
-const NOT_CONNECTED: HostingConnection = { state: "connect", label: "Connect this Mac", connect: nothing };
+const SERVER: KnownServer = { id: "mch_1", name: "studio-server", workspaceId: "ws", online: true };
+const NOT_CONNECTED: HostingConnection = { state: "connect", label: "Connect this computer", connect: nothing };
 
 interface Made {
   place: "cloud" | "mac" | "away";
@@ -22,6 +24,11 @@ interface Made {
   old?: boolean;
   asleep?: boolean;
   member?: boolean;
+  /** The owner's servers, and the one a move is to. */
+  servers?: readonly KnownServer[];
+  on?: string;
+  /** The computer it is on, when that is on now. */
+  awake?: string;
   /** The bucket it had in the cloud is still on the record, as after a move. */
   bucket?: boolean;
 }
@@ -37,7 +44,7 @@ const STATES: Record<string, Made> = {
   "hosting-planning": { place: "cloud", move: { kind: "planning", to: "mac" } },
   "hosting-review-mac": { place: "cloud", move: { kind: "review", plan: TO_MAC } },
   "hosting-review-cloud": { place: "mac", move: { kind: "review", plan: TO_CLOUD } },
-  "hosting-blocked": { place: "cloud", move: { kind: "review", plan: { ...TO_MAC, blocked: "This Mac doesn’t have room for it. Free 2 GB, then try again." } } },
+  "hosting-blocked": { place: "cloud", move: { kind: "review", plan: { ...TO_MAC, blocked: "This computer doesn’t have room for it. Free 2 GB, then try again." } } },
   "hosting-moving": { place: "cloud", move: { kind: "moving", to: "mac", step: "checking", done: 146, total: 245 } },
   "hosting-failed": { place: "cloud", move: { kind: "failed", to: "mac", at: { step: "checking", done: 146, total: 245 }, message: "Lost the connection while checking the notes. Nothing changed." } },
   "hosting-failed-items": { place: "cloud", move: { kind: "failed", to: "mac", at: { step: "copying", done: 211, total: 245 }, message: "Some things could not be moved, so nothing was.", items: ["Packing list", "Winter reading", "Soup for six"] } },
@@ -45,6 +52,10 @@ const STATES: Record<string, Made> = {
   "hosting-away": { place: "away", browser: true },
   "hosting-away-asleep": { place: "away", browser: true, asleep: true, bucket: true },
   "hosting-away-old-app": { place: "away", old: true },
+  "hosting-cloud-server": { place: "cloud", browser: true, servers: [SERVER, { ...SERVER, id: "mch_2", name: "old-box", online: false }] },
+  "hosting-review-server": { place: "cloud", browser: true, on: SERVER.name, move: { kind: "review", plan: TO_MAC } },
+  "hosting-moving-server": { place: "cloud", browser: true, on: SERVER.name, move: { kind: "moving", to: "mac", step: "checking", done: 146, total: 245 } },
+  "hosting-server": { place: "away", browser: true, awake: SERVER.name, servers: [{ ...SERVER, here: true, pending: null }] },
   "hosting-away-member": { place: "away", browser: true, member: true },
 };
 
@@ -65,6 +76,7 @@ export function hostingFixture(state: string | undefined, data: ConsoleData): { 
       members: { ...data.members, members: data.members.members.map((member) => (member.isMe ? { ...member, email: "dana@example.com" } : member)) },
       files: { ...data.files, onThisMac: made.place === "mac" },
       ...(made.place === "away" && made.asleep ? { macHost: { state: "asleep", name: "Dana’s MacBook Pro", lastSeenAt: Date.now() - 3_600_000, retry: nothing } } : {}),
+      ...(made.awake ? { macHost: { state: "awake", name: made.awake } } : {}),
       ...(made.place === "mac"
         ? {
             macHosting: {
@@ -82,7 +94,7 @@ export function hostingFixture(state: string | undefined, data: ConsoleData): { 
     answers: {
       mac: made.browser !== true,
       connection: made.connection ?? null,
-      move: { state: made.move ?? { kind: "idle" }, ...(made.browser || made.old ? {} : { plan: nothing }), start: nothing, cancel: nothing, retry: nothing, close: nothing },
+      move: { state: made.move ?? { kind: "idle" }, ...(made.browser || made.old ? {} : { plan: nothing }), ...(made.servers ? { servers: made.servers, planOn: nothing } : {}), ...(made.on ? { on: made.on } : {}), start: nothing, cancel: nothing, retry: nothing, close: nothing },
     },
   };
 }

@@ -1,5 +1,54 @@
 {
   "actions": {},
-  "folders": {},
-  "indexes": {}
+  "folders": {
+    "areas": {
+      "columns": {
+        "owner": {
+          "text": true
+        },
+        "status": {
+          "text": true
+        },
+        "title": {
+          "text": true
+        }
+      }
+    },
+    "projects": {
+      "columns": {
+        "id": {
+          "text": true,
+          "filter": true
+        },
+        "status": {
+          "text": true
+        },
+        "title": {
+          "text": true
+        }
+      }
+    }
+  },
+  "indexes": {
+    "meetings.notes": {
+      "columns": {
+        "attendees": {
+          "list": true
+        },
+        "duration": {
+          "text": true
+        },
+        "project": {
+          "text": true,
+          "filter": true
+        },
+        "started": {
+          "text": true
+        },
+        "title": {
+          "text": true
+        }
+      }
+    }
+  }
 }

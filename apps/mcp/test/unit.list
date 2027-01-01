@@ -1,5 +1,6 @@
 test/gatewaySourceGuards.test.mjs
 test/dataSyncStatusLine.test.mjs
+test/localTyping.test.mjs
 test/texContractGateway.test.mjs
 test/texMachineTools.test.mjs
 test/vaultType.test.mjs
@@ -29,6 +30,7 @@ test/texLedger.test.mjs
 test/texSessionCheck.test.mjs
 test/texState.test.mjs
 test/texStateSession.test.mjs
+test/chatConnection.test.mjs
 test/chatLedgerShared.test.mjs
 test/texModel.test.mjs
 test/texModelTryIt.test.mjs
@@ -180,6 +182,7 @@ test/dependencyReplay.test.mjs
 test/routingMetrics.test.mjs
 test/routingReplay.test.mjs
 test/appFolders.test.mjs
+test/appHandovers.test.mjs
 test/declaredSheets.test.mjs
 test/sheetIndex.test.mjs
 test/sheetsFlagged.test.mjs
@@ -265,6 +268,7 @@ test/openProject.test.mjs
 test/recordAnswer.test.mjs
 test/seatCheckInObject.test.mjs
 test/seatCheck.test.mjs
+test/seatRun.test.mjs
 test/askLead.test.mjs
 test/botSignInBound.test.mjs
 test/assigneeInbox.test.mjs
@@ -404,7 +408,22 @@ test/projectObjectPeople.test.mjs
 test/objectFactsContract.test.mjs
 test/localWorkspace.test.mjs
 test/ownMac.test.mjs
+test/macLive.test.mjs
 test/macPeople.test.mjs
 test/hostingMove.test.mjs
 test/hostingFiles.test.mjs
 test/fileCopyFolder.test.mjs
+test/sharingOp.test.mjs
+test/grantNews.test.mjs
+test/heldNames.test.mjs
+test/namedFormAnswers.test.mjs
+test/namedNoteEdits.test.mjs
+test/stepsKept.test.mjs
+test/areaCosts.workerd.test.mjs
+test/areaOwners.test.mjs
+test/stepsAnswered.test.mjs
+test/appParts.test.mjs
+test/machineHost.test.mjs
+test/meetingsApp.test.mjs
+test/areasApp.test.mjs
+test/sessionFromConvex.test.mjs

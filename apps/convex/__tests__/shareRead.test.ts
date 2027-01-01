@@ -49,6 +49,7 @@ import {
 import { renderPrivacyManifest } from "./seededRules.helpers";
 import { readNoteAs } from "./readNoteAs.helpers";
 import { listFolderAs } from "./listing.helpers";
+import { setTier } from "./rowAccess.helpers";
 
 // Each test builds a workspace with a bucket and a copied tree, which takes longer than the default five seconds.
 vi.setConfig({ testTimeout: 30_000 });
@@ -143,7 +144,7 @@ async function fixture(options: MemoryS3Options = {}): Promise<Fixture> {
 
   // `1-projects` is what a share can reach; `2-areas` stays private.
   await copyTree(t, workspaceId);
-  await asUser(t, owner).action(api.functions.files.setDirectoryVisibility, {
+  await setTier(t, {
     workspaceId,
     path: "1-projects",
     visibility: "team",
@@ -295,7 +296,7 @@ describe("a note shared with a named person opens wherever it lives", () => {
     const token = await shareEntry(f);
     expect((await read(f, f.lk, token)).path).toBe(ENTRY);
 
-    await asUser(f.t, f.owner).action(api.functions.files.setNoteVisibility, {
+    await setTier(f.t, {
       workspaceId: f.workspaceId,
       path: ENTRY,
       visibility: "private",

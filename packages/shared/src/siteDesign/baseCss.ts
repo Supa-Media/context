@@ -17,6 +17,7 @@ export const SITE_BASE_CSS = [
   `${S} p, ${S} ul, ${S} ol, ${S} blockquote, ${S} pre, ${S} table, ${S} figure { margin: 0 0 1em; }`,
   `${S} a { color: var(--accent); }`,
   `${S} img { max-width: 100%; height: auto; }`,
+  `${S} iframe.spotify-player { display: block; width: 100%; border: 0; border-radius: 12px; margin: 0 0 1em; }`,
   `${S} pre { overflow-x: auto; padding: 1em; background: rgba(127, 127, 127, 0.1); border-radius: 8px; }`,
   `${S} code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.9em; }`,
   `${S} blockquote { padding-left: 1em; border-left: 3px solid var(--line); color: var(--muted); }`,

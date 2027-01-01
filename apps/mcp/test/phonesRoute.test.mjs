@@ -3,7 +3,7 @@
  * tapped alert names a note only to somebody who may open it now, every refusal alike.
  *
  * Sabotage, each confirmed to fail here: dropping the console-client check ("only the app"), answering the path without
- * asking the workspace's object ("closed to them since").
+ * asking the workspace's object ("closed to them since"), the reader's names sent as a Set, `asPerson` left out.
  */
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -75,6 +75,25 @@ test("a tapped alert opens its note, and says the same nothing once it is closed
   assert.equal((await bo({ open: data.alert })).body.opens.path, PAIR);
   w.leave("bo");
   assert.deepEqual(await bo({ open: data.alert }), nothing);
+});
+
+test("a tapped alert opens a private note shared with them, by their account or their name, and nobody else's", { skip }, async (t) => {
+  const w = await world(t);
+  const bo = await signedIn(w, "bo");
+  const cy = await signedIn(w, "cy");
+  await bo({ save: phone("bo"), platform: "ios" });
+  await w.write(DIRECT, PAIR, noteOf([`- ${iso(NOW)} atlas to bo: hello`]));
+  const [{ data }] = await w.later();
+  const shared = (visibility, grantees) => {
+    w.store.access.put({ version: 2, rows: [{ token: DIRECT, kind: "file", path: PAIR, base: "private", grantees }], pending: [], accounts: true, sealsChats: false, moving: 0 });
+    w.store.access.recordParity({ version: 2, audiences: { member: { equal: true }, guest: { equal: true } } }, 1);
+    w.rules([{ path: PAIR, visibility }]);
+  };
+  shared(`@#${DIRECT}`, [{ kind: "user", id: "u_bo", role: "view" }]);
+  assert.equal((await bo({ open: data.alert })).body.opens?.path, PAIR);
+  assert.equal((await cy({ open: data.alert })).body.opens, null);
+  shared("@bo", []);
+  assert.equal((await bo({ open: data.alert })).body.opens?.path, PAIR);
 });
 
 test("somebody who never turned alerts on frees the phone the last person left, whose own sign-out never reached us", { skip }, async (t) => {

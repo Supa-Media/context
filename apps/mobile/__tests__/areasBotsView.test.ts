@@ -43,9 +43,9 @@ jest.mock("../features/agent/useConsoleGrant", () => ({
 import type { ListNote } from "../features/console/files/listBlock/model";
 import type { FolderListing } from "../features/console/files/types";
 import { forgetViews } from "../features/console/files/folderPage/viewMemory";
-import { BOT_CHECK_MS, checkHealth, firstMailNote, threadOf } from "../features/console/files/folderPage/areas/areaMail";
+import { BOT_CHECK_MS, checkHealth, firstMailNote, threadOf } from "../features/console/files/folderPage/areaMail";
 import { resetAppearanceForTests } from "../features/design/appearance";
-import { resetRefreshes } from "../features/console/files/folderPage/areas/refreshBot";
+import { resetRefreshes } from "../features/console/files/folderPage/bots/refreshBot";
 import { all, entry, host, mount, one, press, strip, unmountAll, windowOf, type Write } from "./projectPage/fixtures";
 
 const NOTES: ListNote[] = [
@@ -121,6 +121,15 @@ describe("The bots folder", () => {
     await press(one("bot-panel-tab-works"));
     expect(all("bot-panel-area-areas/scorecard")).toHaveLength(1);
     expect(all("bot-panel-cap-Weekly cap for Scorecard")).toHaveLength(1);
+  });
+
+  // SABOTAGE: `AreasPage.tsx` handing the bots page no `seatBar` draws the page without it.
+  test("the reader's own delegate seat is above the list, handed in from Organization", async () => {
+    windowOf(1280);
+    const seat = { load: async () => ({ on: true, seat: "Grok Bot", dead_letter: "", bots: [{ name: "Grok Bot", mail: "grok-bot" }] }), set: async () => ({ on: true }) };
+    await mount({ ...host([], { notes: NOTES, bodies: BODIES, files: [] }), seat }, BOTS);
+    await settle();
+    expect(one("delegate-bar-seat")).not.toBeNull();
   });
 
   test("a bot whose card says more words than its name on the agents list is drawn with its logo", async () => {

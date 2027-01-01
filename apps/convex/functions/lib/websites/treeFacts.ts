@@ -12,7 +12,7 @@ import { internal } from "../../../_generated/api";
 import type { Id } from "../../../_generated/dataModel";
 import type { ActionCtx } from "../../../_generated/server";
 import type { Clearance } from "../clearance";
-import { publishedNotes, visibleSiteNotes } from "./siteNotes";
+import { publishedNoteNow, publishedNotes, visibleSiteNotes } from "./siteNotes";
 
 type ReadNote = {
   path: string;
@@ -85,6 +85,17 @@ export async function treeRows(
 }
 
 /**
+ * Whether the live note still publishes to anyone: it is there, the publication clearance sees it, it is not encrypted,
+ * and no `draft` or `audience` line holds it back. `false` also when nobody can say, or not within `limitMs`: a visitor
+ * waits on this.
+ */
+export async function noteStillPublishes(ctx: ActionCtx, workspaceId: Id<"workspaces">, path: string, limitMs: number): Promise<boolean> {
+  const row = await publishedNoteNow(ctx, workspaceId, path, limitMs);
+  const facts = row === null || row.sealed ? null : factsOf(row.props);
+  return facts !== null && !facts.site.draft && !facts.site.restricts;
+}
+
+/**
  * The paths among `paths` the tree holds as a live note `clearance` may see:
  * existence only, never a note's bytes. Null when the tree cannot say.
  */
@@ -146,39 +157,4 @@ export async function readBatches(
     pending.unshift(...deferred);
   }
   return notes;
-}
-
-/**
- * `treeRows`, after the facts of any row that lags its note have been read.
- *
- * The facts fill runs after a change, not with it, and a write through the
- * gateway (an agent, the live editor) waits for the next pass, up to the
- * quarter-hour sweep. A website that took "no current facts" as "not
- * published" dropped a just-edited note from its lists and its stylesheet
- * from every page until then (reported 2026-10-28). So a lagging row runs one
- * fill pass here, and the tree is asked again: the notes are still opened only
- * by the fill, and a row still lagging after it (another pass holds the fill,
- * or the note changed again while it read) is left out as before.
- */
-export async function currentRows(
-  ctx: ActionCtx,
-  workspaceId: Id<"workspaces">,
-  paths: readonly string[],
-): Promise<Map<string, TreeRow> | null> {
-  const rows = await treeRows(ctx, workspaceId, paths);
-  if (rows === null) return null;
-  const lagging = [...rows].filter(([, row]) => row.facts === null && !row.sealed).map(([path]) => path);
-  if (lagging.length === 0) return rows;
-  const filled = await ctx
-    .runAction(internal.functions.files.runFileOperation, {
-      workspaceId,
-      scope: "private",
-      operation: { kind: "nodesFactFill" },
-    })
-    .catch(() => null);
-  if (filled === null) return rows;
-  const again = await treeRows(ctx, workspaceId, lagging);
-  if (again === null) return rows;
-  for (const [path, row] of again) rows.set(path, row);
-  return rows;
 }

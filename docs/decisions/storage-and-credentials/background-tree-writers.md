@@ -18,19 +18,14 @@ one of three kinds:
 | Writer | What it did | Why it has no meaning in the object |
 | --- | --- | --- |
 | `treeParents.checkDue` / `checkWorkspace` | Set each row's `name` and `parentId` from its stored path (the stage-3 backfill of [paths-on-read](./paths-on-read.md)) | The object keeps its own tree; a placing patch from Convex's paths would be pushed into it as a move. `report` counts such a workspace as `inObject`, never as waiting |
-| `nodeFacts.record` | Wrote a fill pass's links and front matter | The control plane keeps no facts for such a workspace ([facts-in-objects](./facts-in-objects.md)); a pass in flight when the home switched wrote them back |
-| `noteIds.keepCurrent` and the id check chain | Compared the bucket's keys with the rows and cleared `idCopy` | The bucket is a backup written behind; comparing it to Convex's rows proves nothing, and its patches would reach the object |
-| `noteIds.repairSharedIds` | Re-id'd rows that shared a note id | The object's ids are the record; a Convex re-id would rename a note under the object |
+| `nodeFacts.record`, `nodeFactsDrop.drop` | Wrote and cleared the control plane's copy of facts | Deleted 2026-12-31 with the copy ([facts-in-objects](./facts-in-objects.md)) |
+| `noteIds.keepCurrent`, the id check chain, `noteIds.repairSharedIds`, the id copy pass and the old-copy cleanup | Compared the bucket's keys with the rows, copied, re-id'd or deleted by them | Deleted 2026-12-31 ([notes-by-id](./notes-by-id.md)): the bucket is a backup written behind and the object's ids are the record |
 | `nodesPurge.resetForStorage`, `noteIdsCopy.carryMoved`, `textGroupGuests.ensureChatFolderGrant` | Deleted: nothing called them | |
-
-The id copy pass, its backfill and its flip (`noteIdsCopy.run`, `backfill`, `flip`) have no production starter
-(`beginCopyPass` is reached only from tests) and touch only workspaces still on path keys, so they are left for the
-notes-by-id cleanup rather than gated here.
 
 ## Moves onto the object's write ops
 
-- **Trash** (moved 2026-11-03): where the notes live in the object, `trashEmptying.eraseWorkspace` no longer claims
-  rows in Convex (`trash.claimErasure`). The object removes the due stamp folder itself (`ws.write.erase`,
+- **Trash** (moved 2026-11-03): `trashEmptying.eraseWorkspace` claims
+  no rows in Convex. The object removes the due stamp folder itself (`ws.write.erase`,
   `apps/mcp/src/workspaceStore/treeWrites.js`, on `treeOps.remove`), at most 400 rows a call so each mirror change
   stays inside the mirror's 500; the change is a `tree` change with `erase: true`, which deletes Convex's rows and
   their grants, and the answer waits for it. The control plane only names the folder (`trashObject.dueFolder`) and
@@ -68,7 +63,6 @@ pending record mixes the two kinds of key, so treat its keys as candidates. A na
 
 - `nodesPurge.purge` / `forgetWorkspaceTree`: workspace and account deletion. The object goes with the workspace;
   this clears Convex's copy.
-- `nodeFactsDrop.drop`: clears Convex's copy of facts for an object-home workspace.
 - `accessMirror.apply`: applies the object's member, invite and connection changes, and is `internalMutationMirrored`
   (no row outbox entry) since 2026-11-03. Where the notes live in the object, a member removal no longer deletes that
   person's grants in Convex: it schedules `accessMirrorGrants.drop`, which asks the object to drop them
@@ -84,8 +78,7 @@ pending record mixes the two kinds of key, so treat its keys as candidates. A na
 ## What a simplification would cost
 
 Letting a retired job run on an object-home workspace puts Convex's bucket-era view back over the object's newer
-rows: a parent check renames or moves a note, a fact fill brings back a copy the control plane is not to keep, an id
-check marks a note as missing from a bucket nobody reads. Tests: `__tests__/nodes/factsDrop.test.ts`, `__tests__/noteIds/objectHomeChecks.test.ts`,
+rows: a parent check renames or moves a note, an id
+check marks a note as missing from a bucket nobody reads. Tests: `__tests__/noteIds/objectHomeChecks.test.ts`,
 each with an object-home workspace left as it was beside a bucket one that
-is still repaired. `__tests__/workspaceObjectBackgroundMarks.test.ts` keeps the fact fill's case (it now writes
-nothing there) and adds the facts drop, which clears an encrypted note's `sealed` without counting as a narrowing.
+is still repaired.

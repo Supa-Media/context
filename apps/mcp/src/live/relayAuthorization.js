@@ -9,10 +9,13 @@ import {
   hasScope,
   resolveSession,
   SCOPE_READ,
-  SCOPE_WRITE,
   storeForSession,
 } from "../session.js";
-import { canSee, readsAsChat } from "../privacy/engine.js";
+import { canSee, effectiveVisibility, READS_AS_GUEST, readsAsChat } from "../privacy/engine.js";
+import { takePersonNames } from "../store/heldNames.js";
+import { workspaceClient } from "../workspaceStore/api.js";
+import { authorizeLocalRelay, isLocal } from "./localTyping.js";
+import { mayEditNote } from "../privacy/noteEdit.js";
 import { collaborationHead } from "./collaborationHttp.js";
 import { createControlPlane } from "../controlPlane.js";
 import { presenceClientKey as livePresenceClientKey } from "./presence.js";
@@ -52,18 +55,26 @@ export async function authorizeLiveRelay(env, { sender, accessToken, documentId,
     session = await resolveSession(accessToken, sender.workspaceSlug || null, controlPlane);
     if (
       session.grantId !== sender.grantId || session.workspaceId !== sender.workspaceId ||
-      !hasScope(session, SCOPE_READ) || !hasScope(session, SCOPE_WRITE) ||
+      !hasScope(session, SCOPE_READ) ||
       await presenceClientKey(session.actorClientId) !== sender.clientKey
     ) {
       return refused;
     }
-    store = await storeForSession(session, env, controlPlane);
   } catch {
     return refused;
   }
 
   const uniqueGrantIds = [...new Set(recipients.map((recipient) => recipient?.grantId))];
   if (uniqueGrantIds.some((grantId) => typeof grantId !== "string" || !grantId)) return refused;
+  const recipientRows = () => (uniqueGrantIds.length > 0 ? controlPlane.resolveGrantSessions(sender.workspaceId, uniqueGrantIds) : Promise.resolve([]));
+
+  try {
+    // Kept on somebody's computer: that computer says who may read it and who may change it. Its room knows it by its id.
+    if (isLocal(session)) return await authorizeLocalRelay(env, session, { noteId: sender.path, documentId, recipients, rows: await recipientRows() });
+    store = await storeForSession(session, env, controlPlane);
+  } catch {
+    return refused;
+  }
 
   let privacy;
   let head;
@@ -74,16 +85,15 @@ export async function authorizeLiveRelay(env, { sender, accessToken, documentId,
       loadPrivacyState(store),
       collaborationHead(store, sender.path),
       objectExists(store, sender.path, { metadataOnly: true }),
-      uniqueGrantIds.length > 0
-        ? controlPlane.resolveGrantSessions(sender.workspaceId, uniqueGrantIds)
-        : Promise.resolve([]),
+      recipientRows(),
     ]);
   } catch {
     return refused;
   }
   if (
     privacy.error || !physicallyPresent || head?.status !== "active" || head.documentId !== documentId ||
-    !canSee(sender.path, session.scope, privacy.rules, privacy.overrides, session.grantedGroups)
+    !canSee(sender.path, session.scope, privacy.rules, privacy.overrides, session.grantedGroups) ||
+    !mayEditNote(session, sender.path, privacy.rules, privacy.overrides)
   ) {
     return refused;
   }
@@ -101,11 +111,34 @@ export async function authorizeLiveRelay(env, { sender, accessToken, documentId,
     const access = accessForLiveGrant(rows[index], sender.workspaceId);
     if (access?.grantId === uniqueGrantIds[index]) accessByGrant.set(access.grantId, access);
   }
+  await nameRecipients(env, sender, rows, accessByGrant, privacy);
   const allowed = new Set();
   for (const recipient of recipients) {
     if (recipientMaySee(session, accessByGrant.get(recipient.grantId), sender.path, privacy)) allowed.add(recipient.id);
   }
   return { sender: true, recipients: allowed };
+}
+
+/**
+ * On something held to named people, who is named is the workspace's own answer (`ws.members.names`): each recipient
+ * keeps no name of a row the control plane gave them, and gets the ones the rows give them now. While the
+ * workspace can't say, a recipient keeps what they joined with, as every read does (`heldNames.js`): dropping them here
+ * would close a socket that joins again at once.
+ */
+async function nameRecipients(env, sender, rows, accessByGrant, privacy) {
+  if (accessByGrant.size === 0 || !effectiveVisibility(sender.path, privacy.rules, privacy.overrides).startsWith("@#")) return;
+  const userOf = new Map(rows.filter((row) => typeof row?.userId === "string").map((row) => [row.grantId, row.userId]));
+  const asked = [...new Set([...accessByGrant.keys()].map((grantId) => userOf.get(grantId)).filter((userId) => userId !== undefined))];
+  let people;
+  try {
+    people = asked.length === 0 ? [] : (await workspaceClient(env, sender.workspaceId)?.members.names(asked))?.people;
+  } catch {
+    return;
+  }
+  if (!Array.isArray(people)) return;
+  const byUser = new Map(people.map((person) => [person.userId, person]));
+  // A reader of the pinned workspace is no member: what every account was given is the control plane's to say.
+  for (const access of accessByGrant.values()) if (!access.grantedGroups.has(READS_AS_GUEST)) takePersonNames(access.grantedGroups, byUser.get(userOf.get(access.grantId)));
 }
 
 /**

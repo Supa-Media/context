@@ -22,7 +22,7 @@ import { FindList } from "../features/console/agentMail/parts/FindList";
 import { PickPeople } from "../features/console/agentMail/parts/PickPeople";
 import { PlacePicker } from "../features/console/files/PlacePicker";
 import { TagsSheet } from "../features/console/files/TagsSheet";
-import { RoutineEditor } from "../features/console/files/folderPage/areas/RoutineEditor";
+import { RoutineEditor } from "../features/e2e/areaPieces";
 import { ShortLinkRow } from "../features/console/files/shareDialog/ShortLinkRow";
 import { TextField } from "../features/design/components/Input";
 import { darkColors } from "../features/design/tokens";

@@ -1,11 +1,13 @@
 // An area's routines, run by the workspace object, and its bot's weekly budget there
-// (`src/workspaceStore/areaRoutines.js`, `packages/shared/src/areaRoutines.cjs`; decided by the owner, 2026-11-25:
+// (`src/workspaceStore/routineClock.js`, `packages/shared/src/areaRoutines.cjs`; decided by the owner, 2026-11-25:
 // routines are the area's and Context runs them, and a bot's person caps how much of its week an area may spend).
+import { appsOnHere } from "./helpers/areasOn.mjs";
+import { appsOff } from "../src/workspaceStore/appsOff.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import mail from "../../../packages/shared/src/mail.cjs";
 import areaRoutines from "../../../packages/shared/src/areaRoutines.cjs";
-import { areaRoutinesWatch } from "../src/workspaceStore/areaRoutines.js";
+import { areaRoutinesWatch } from "../src/workspaceStore/routinesWatch.js";
 import { botMailWatch } from "../src/workspaceStore/botMail.js";
 
 const { areaRoutineOf, areaRoutineNext, parseWorksIn, botCapIn, botCardPaths, weekOf } = areaRoutines;
@@ -73,6 +75,7 @@ function world({ owner = "Grok Bot", delegate, worksIn, routineText = DAILY, rep
     }),
   };
   const sql = durableSql();
+  appsOnHere(sql);
   const routines = areaRoutinesWatch(sql, { rows, objects, facts, findAreasRoot: () => "areas", tell: (message) => (told.push(message), reply?.(message)), defer: (work) => work(), now: () => clock });
   const mailWatch = botMailWatch(sql, { rows, objects, facts, routines, tell: (message) => told.push({ type: "mail", ...message }), defer: () => {} });
   const save = (id, path, text) => {
@@ -88,6 +91,12 @@ function world({ owner = "Grok Bot", delegate, worksIn, routineText = DAILY, rep
     props,
     save,
     notes,
+    /** Areas turned on or off here, as the object is told of it; `tell: false` leaves the clock to find out. */
+    switched: (on, tell = true) => {
+      const changed = appsOff(sql, { now: () => clock }).told(on ? [] : ["areas"], on ? ["areas"] : []);
+      if (tell) routines.switched();
+      return changed.length > 0;
+    },
     at: (iso) => {
       clock = Date.parse(iso);
     },
@@ -295,6 +304,61 @@ test("a routine that is paused or not a schedule never runs, and says why", { sk
   const row = odd.routines.state().routines.find((item) => item.path.endsWith("someday/x.md"));
   assert.equal(row.nextAt, null);
   assert.match(row.problem, /isn't a schedule/);
+});
+
+// Dev2, 2026-12-31: turning Areas off stops its bots' routines, and on again restarts them without sending what fell due.
+// Sabotage, confirmed: `isOn` dropped from the scan or from `run`, or `onSince` from the next time → these fail.
+test("with Areas off its routines are kept and none is sent, and on again none that fell due while it was off", { skip }, () => {
+  const w = world();
+  w.save("e1", `${AREA}/routines/when-server-down/look.md`, "Look.\n");
+  w.routines.run();
+  w.at("2026-11-25T14:00:01.000Z");
+  assert.deepEqual(w.routines.run(), [{ path: ROUTINE, outcome: "sent" }]);
+  w.told.length = 0;
+  const said = { path: ROUTINE, lastAt: Date.parse("2026-11-25T14:00:01.000Z"), outcome: "sent" };
+  const seen = () => w.routines.state().routines.filter((row) => row.path === ROUTINE).map(({ path, lastAt, outcome }) => ({ path, lastAt, outcome }));
+
+  assert.deepEqual(w.routines.state(() => true, undefined, { stops: true }).stops, { areas: 2 });
+  assert.equal(w.switched(false), true);
+  for (const day of ["26", "27"]) {
+    w.at(`2026-11-${day}T14:00:01.000Z`);
+    assert.deepEqual(w.routines.run(), []);
+  }
+  assert.deepEqual(w.routines.happened("server-down"), []);
+  assert.deepEqual(w.routines.runNow(ROUTINE), { outcome: null });
+  assert.deepEqual(w.told, []);
+  assert.deepEqual(seen(), [said], "its last run is kept");
+  assert.equal(w.routines.state().routines.every((row) => row.nextAt === null), true);
+  assert.deepEqual(w.routines.state(() => true, undefined, { stops: true }).stops, {}, "nothing is left to stop");
+
+  // Turned on on the 27th at noon: that morning's is passed over, and the next is the day after's.
+  w.at("2026-11-27T17:00:00.000Z");
+  w.switched(true);
+  assert.deepEqual(w.routines.run(), []);
+  assert.equal(w.routines.state().routines.find((row) => row.path === ROUTINE).nextAt, Date.parse("2026-11-28T14:00:00.000Z"));
+  w.at("2026-11-28T14:00:01.000Z");
+  assert.deepEqual(w.routines.run(), [{ path: ROUTINE, outcome: "sent" }]);
+});
+
+test("off without the clock being told, a routine already due is still not sent", { skip }, () => {
+  const w = world();
+  w.routines.run();
+  w.switched(false, false);
+  w.at("2026-11-25T14:00:01.000Z");
+  assert.deepEqual(w.routines.run(), []);
+  assert.deepEqual(w.told, []);
+});
+
+test("what turning Areas off stops is only what runs now, and only what the reader may see", { skip }, () => {
+  const stops = (w, sees = () => true) => (w.routines.run(), w.routines.state(sees, undefined, { stops: true }).stops);
+  assert.deepEqual(stops(world()), { areas: 1 });
+  assert.deepEqual(stops(world(), () => false), {});
+  assert.deepEqual(stops(world({ routineText: "---\nat: 9:00 am\npaused: true\n---\nScore.\n" })), {});
+  assert.deepEqual(stops(world({ owner: "@nora" })), {}, "no bot holds it");
+  const waits = world({ routineText: "---\npaused: true\nat: 9:00 am\n---\n" });
+  waits.save("e1", `${AREA}/routines/when-server-down/look.md`, "---\npaused: true\n---\nLook.\n");
+  assert.deepEqual(stops(waits), {});
+  assert.equal(world().routines.state().stops, undefined, "counted only when asked");
 });
 
 test("a routine renamed or trashed leaves the list on the next scan", { skip }, () => {

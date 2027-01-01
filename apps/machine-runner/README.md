@@ -166,6 +166,21 @@ unless `prerelease` is unticked. The tag must name the
 version in `Cargo.toml`, and the release's words are
 `release-notes/<version>.md`.
 
+## Keeping a workspace on a server
+
+A paired computer can keep a shared workspace its owner moves to it, with no screen: in the Context app, on any device,
+open the workspace, then Settings, Hosting, and pick the computer by name. The same page moves it back to Context Cloud.
+Nothing is typed on the server.
+
+- The first move signs the server in to that one workspace, with the owner's yes in the app. That access opens nothing
+  else, and is given back when the notes return to the cloud.
+- The notes are in `hosting/` in the runner's own folder. With `service install --system` that is the
+  `context-machine` account's, which no bot's work can open. Back that folder up as you would any other.
+- It is reachable while the server is on and online. No port is opened: the runner calls out.
+- `forget`, `leave` and an uninstall that deletes everything refuse while a workspace is kept there.
+
+The reasoning is in [server-hosting](../../docs/decisions/app-and-console/server-hosting.md).
+
 ## What the machine enforces itself
 
 The gateway checks the rules too, but the runner never trusts it to: every

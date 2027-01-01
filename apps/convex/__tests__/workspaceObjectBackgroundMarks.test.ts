@@ -3,25 +3,24 @@
  * so the gateway can stop asking the control plane, beside every object read, whether the object is behind.
  *
  * Production's report of narrowing writes that opened no mark (`workspaceObjectMarks.report`, 2026-11-02, 72 hours)
- * named the fact fill's `nodeFacts.record` (43 writes) and `bugNotes.shareWithTeam` (3). Here: a fact fill is not a narrowing at all; the trash's
+ * named `bugNotes.shareWithTeam` (3) and the facts Convex once kept (43). Here: the trash's
  * erasure is the object's own (`ws.write.erase`), and a narrowing that still
  * skipped the object is held to "behind" by the push that carries it, even when that push fails.
  *
- * Sabotage, each confirmed to fail a case here: put `sealed` back among the fields that place a row (the facts drop is
- * recorded as unmarked), let the trash's erasure claim rows in Convex again where the notes live in the object (the erase case sees no `ws.write.erase`),
+ * Sabotage, each confirmed to fail a case here: let the trash's erasure claim rows in Convex again where the notes live in the object (the erase case sees no `ws.write.erase`),
  * and drop the drain's cover for
  * unmarked entries (the object serves the old share with no behind while the push fails).
  */
 
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { api, internal } from "../_generated/api";
+import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
-import { asUser, seedStorageBinding, seedTreeRows, type TestConvex } from "./fixtures.helpers";
+import { seedStorageBinding, seedTreeRows, type TestConvex } from "./fixtures.helpers";
 import { atHome, drain, outbox, setFolder, setHome, world } from "./workspaceObjectWorld.helpers";
 import { idKeyFor } from "../functions/lib/nodes/noteIds";
-import { ensureCopyRow } from "../functions/lib/noteIds/state";
 import { setAccessRow } from "../functions/lib/nodes/setAccess";
 import type { MutationCtx } from "../_generated/server";
+import { setList } from "./rowAccess.helpers";
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -55,29 +54,6 @@ async function inObject(paths: string[] = []) {
 }
 
 describe("background writers tell the object first", () => {
-  test("a fact fill that lands where the notes live in the object writes nothing, and is not recorded as unmarked", async () => {
-    const { t, workspaceId } = await inObject();
-    await t.mutation(internal.functions.nodeFacts.record, { workspaceId, notes: [{ path: "plans/a.md", links: [], props: null }] });
-    const row = await t.run(async (ctx) => await ctx.db.query("nodes").withIndex("by_workspace_path", (q) => q.eq("workspaceId", workspaceId).eq("path", "plans/a.md")).first());
-    // The object keeps this note's facts (`facts-in-objects.md`); the control plane keeps none, so the pass leaves the
-    // row as it was (`background-tree-writers.md`).
-    expect(row?.sealed).toBeUndefined();
-    expect(await unmarked(t)).toEqual([]);
-  });
-
-  test("dropping an encrypted note's facts where the notes live in the object narrows nothing, and is not recorded as unmarked", async () => {
-    const { t, workspaceId } = await inObject();
-    // Seeded straight into the table, as a fill from before the home switched left it.
-    await t.run(async (ctx) => {
-      const row = await ctx.db.query("nodes").withIndex("by_workspace_path", (q) => q.eq("workspaceId", workspaceId).eq("path", "plans/a.md")).first();
-      if (row !== null) await ctx.db.patch(row._id, { sealed: true });
-    });
-    await t.mutation(internal.functions.nodeFactsDrop.drop, { workspaceId, cursor: null });
-    const row = await t.run(async (ctx) => await ctx.db.query("nodes").withIndex("by_workspace_path", (q) => q.eq("workspaceId", workspaceId).eq("path", "plans/a.md")).first());
-    expect(row?.sealed).toBeUndefined();
-    expect(await unmarked(t)).toEqual([]);
-  });
-
   test("emptying the trash where the notes live in the object asks the object to erase, and opens no mark", async () => {
     const trashed = ".context/trash/2026-09-01T05-00-00-000Z/plans/old.md";
     const { t, workspaceId, ops, stores } = await inObject([trashed]);
@@ -97,11 +73,6 @@ describe("background writers tell the object first", () => {
 
   test("a new note brings back a gone row and clears a bare tombstone folder without a narrowing", async () => {
     const { t, workspaceId } = await inObject();
-    // A keyed workspace: the switch at `keys` and the flip begun.
-    await t.run(async (ctx) => {
-      await ctx.db.insert("noteIdLayout", { paused: false, mode: "keys", updatedAt: 1, updatedBy: "test" });
-      await ctx.db.patch((await ensureCopyRow(ctx, workspaceId))._id, { keyedAt: 1 });
-    });
     const note = (n: string) => `0190a000-0000-7000-8000-00000000000${n}`;
     const adopt = (path: string, noteId: string, at: number) =>
       t.mutation(internal.functions.noteIdsKeyed.adoptKeyed, { workspaceId, path, noteId, key: idKeyFor(noteId, path), etag: `k-${noteId}`, at });
@@ -131,10 +102,6 @@ describe("background writers tell the object first", () => {
 
   test("a new note born with the access asked for it before it existed narrows nothing", async () => {
     const { t, owner, workspaceId, lookup } = await inObject();
-    await t.run(async (ctx) => {
-      await ctx.db.insert("noteIdLayout", { paused: false, mode: "keys", updatedAt: 1, updatedBy: "test" });
-      await ctx.db.patch((await ensureCopyRow(ctx, workspaceId))._id, { keyedAt: 1 });
-    });
     const path = "plans/secret.md";
     // Asked private before the note exists: it waits as a pending entry, and readers already treat the path as closed.
     expect(await t.run(async (ctx) => setAccessRow(ctx as MutationCtx, { workspaceId, path, base: "private", grantees: [], actor: { userId: owner, role: "owner" } }))).toMatchObject({ ok: true });
@@ -151,10 +118,10 @@ describe("background writers tell the object first", () => {
   });
 
   test("a narrowing that skipped the object still says behind while its push fails, and the push closes it", { timeout: 60_000 }, async () => {
-    const { t, owner, workspaceId, lookup, fail } = await inObject();
+    const { t, workspaceId, lookup, fail } = await inObject();
     fail(["ws.apply"]);
     // The old app path: a public mutation, which cannot tell the object first.
-    expect(await asUser(t, owner).mutation(api.functions.nodesAccess.setGrantees, { workspaceId, path: "plans", grantees: [], base: "private" })).toMatchObject({ ok: true });
+    expect(await setList(t, { workspaceId, path: "plans", grantees: [], base: "private" })).toMatchObject({ ok: true });
     expect(await unmarked(t)).toHaveLength(1);
     await drain(t, workspaceId);
     expect(await lookup("plans/a.md", "team")).toMatchObject({ found: true, behind: true });

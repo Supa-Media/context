@@ -334,7 +334,7 @@ export async function runFileOperationHandler(
   // The plaintext credential below only constructs the stores. Never log it, return it
   // or pass it to fileOps, which receives the store alone.
   let store: FileStore;
-  const announcement = { workspaceId: args.workspaceId, scope: args.scope, factsInObject: false };
+  const announcement = { workspaceId: args.workspaceId, scope: args.scope };
   // The owner's Download of old copies reads each at the key its row names, a pinned path included, so past the id layer (`lib/oldCopies/folders.ts`).
   let keyStore: FileStore | null = null;
   // A note under a chat's home is kept in that chat's object, so the ticket and the store name it (`chatHomePaths.ts`).
@@ -367,7 +367,6 @@ export async function runFileOperationHandler(
       links: args.operation.kind === "repairLinks",
       cell: args.operation.kind === "write" && args.operation.onlyCurrent === true,
     });
-    announcement.factsInObject = routing.home === "object";
     const { notesHome, notesBehind, notesBackfilledAt } = credential;
     store = storeForBinding(routing.credential(credential), undefined, {
       ...routing.options, fetchImpl: meter.wrap(timeoutFetch),
@@ -430,8 +429,7 @@ export async function runFileOperationHandler(
 
   // A read, through the pending moves and nothing after this (`fileOps/trashedReading.ts`).
   if (args.operation.kind === "readTrashed") {
-    const clearance = clearanceOf(args.scope, args.grantedNames ?? []);
-    return await readTrashedText(store, { ...args.operation, clearance }).catch((error) => rethrowUnreadable(toConvexError(error)));
+    return await readTrashedText(store, args.operation).catch((error) => rethrowUnreadable(toConvexError(error)));
   }
 
   // Old copies (`lib/oldCopies/hiding.ts`): the owner's export reading them back.
@@ -557,7 +555,7 @@ export async function runFileOperationHandler(
 
   const indexChange = indexChangeOf(args.operation as FileOperation, result);
   const landedChange = treeChange ?? treeChangeOfResult(args.operation as FileOperation, result);
-  await announceTreeChange(ctx, store, announcement, landedChange, result, privacyBefore, indexChange?.written);
+  await announceTreeChange(ctx, store, announcement, landedChange, result, privacyBefore);
   await followPlaces();
 
   /*

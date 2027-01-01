@@ -7,8 +7,11 @@ import { afterEach, describe, expect, jest, test } from "@jest/globals";
 jest.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => ({ top: 47, bottom: 34, left: 0, right: 0 }),
 }));
-import { act, createElement } from "react";
+import { act, createElement, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
+import { NoteResume } from "../features/meetings/page/noteRecording";
+import { ConsoleDataProvider } from "../features/console/ConsoleDataContext";
+import type { ConsoleData } from "../features/console/types";
 
 /**
  * The property chips under a note's name (`noteEditor/chips/`).
@@ -68,7 +71,8 @@ function mount({
   path = "projects/cafe/untitled-2026-10-14.md",
   folderLists,
   madeHere = false,
-}: { madeHere?: boolean; width?: number; canEdit?: boolean; draft?: string; path?: string; folderLists?: FolderListSource } = {}) {
+  meetingsOn,
+}: { madeHere?: boolean; meetingsOn?: boolean; width?: number; canEdit?: boolean; draft?: string; path?: string; folderLists?: FolderListSource } = {}) {
   const changes: string[] = [];
   Object.defineProperty(document.documentElement, "clientWidth", { value: width, configurable: true });
   Object.defineProperty(document.documentElement, "clientHeight", { value: 956, configurable: true });
@@ -82,9 +86,14 @@ function mount({
     container.remove();
   });
   let state: EditorState = { ...emptyEditor, status: "clean", path, baseline: draft, draft, ...(madeHere ? { madeHere: true as const } : {}) };
+  /** In a console, over a meeting that can be carried on, with Meetings' switch as given. */
+  const placed = (editor: ReactElement) => meetingsOn === undefined ? editor : createElement(ConsoleDataProvider, {
+    value: { demo: false, contexts: [], selectedContextId: "w", contextPlugins: { state: "ready", settingsError: null, plugins: [{ id: "context-app-meetings", enabled: meetingsOn }] } } as unknown as ConsoleData,
+    children: createElement(NoteResume.Provider, { value: { onResume: () => {}, writing: false, failed: false } }, editor),
+  });
   const render = () =>
     root.render(
-      createElement(NoteEditor, {
+      placed(createElement(NoteEditor, {
         state,
         canEdit,
         ...(folderLists === undefined ? {} : { folderLists }),
@@ -97,7 +106,7 @@ function mount({
         onDiscard: jest.fn() as () => void,
         onUseTheirs: jest.fn() as () => void,
         onKeepMine: jest.fn() as () => void,
-      }),
+      })),
     );
   act(render);
 
@@ -400,5 +409,11 @@ describe("a meeting's note", () => {
     expect(app.chip("note-meeting-facts")!.textContent).toMatch(/ · 32 min · Mara, Jonah$/);
     expect(app.chip("note-chip-type")).toBeNull();
     expect(app.changes).toEqual([]);
+  });
+
+  test.each([[true, true], [false, false]])("offers Resume with Meetings on %s", (meetingsOn, offered) => {
+    const app = mount({ path: "meetings/pricing.md", draft, meetingsOn });
+    expect(app.chip("note-meeting-facts")).not.toBeNull();
+    expect(app.chip("meeting-resume") !== null).toBe(offered);
   });
 });

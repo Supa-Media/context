@@ -9,7 +9,7 @@ import { AppFrameVisualFixture } from "./AppFrameVisualFixture";
 import { BotPresencePage } from "./BotPresenceFixture";
 import { SideBody } from "../console/aside/SideBody";
 import { PageSideProvider, usePageSide } from "../console/aside/pageSide";
-import { BotLookupsScope } from "../console/files/folderPage/areas/botHealth";
+import { BotLookupsScope } from "../console/files/folderPage/bots/botHealth";
 import { BotsFixturePage, useBotsFixtureHost } from "./BotsPageFixture";
 import { ComputersPanelBody } from "./ComputersPanelFixture";
 import { MembersFixture } from "./MembersFixture";

@@ -10,9 +10,11 @@
 use crate::{
     body,
     files::{self, Into as Place},
-    index, record, tree, Command, Engine, Error, Node, Result, Role,
+    index, looks, record,
+    together::{self, Change},
+    tree, Command, Engine, Error, Node, Result, Role,
 };
-use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
+use rusqlite::{Connection, OptionalExtension, TransactionBehavior};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
@@ -81,6 +83,29 @@ enum Asked {
         id: String,
         expected: i64,
     },
+    Arrange {
+        parent: Option<String>,
+        ids: Vec<String>,
+    },
+    Sort {
+        id: Option<String>,
+        sort: Option<String>,
+        #[serde(default)]
+        inside: bool,
+    },
+    Icon {
+        id: String,
+        icon: Option<String>,
+    },
+    Looks,
+    TogetherRead {
+        id: Option<String>,
+        path: Option<String>,
+        document: Option<String>,
+        #[serde(default)]
+        brief: bool,
+    },
+    TogetherSave(Change),
 }
 
 /// The same person's word on files. Their bytes are beside the database, so these are not one transaction with it.
@@ -108,39 +133,6 @@ enum AskedFile {
         expected: Option<i64>,
         attachment: Option<String>,
     },
-}
-
-/// The owner's own word on a place, passed on by the workspace object once it is kept there.
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Shared {
-    pub id: String,
-    /// Open to somebody besides the owner.
-    pub open: bool,
-    /// Open to everybody in the workspace.
-    pub team: bool,
-    /// Places with a setting of their own, which this one does not reach.
-    #[serde(default)]
-    pub kept: HashSet<String>,
-}
-
-/// `own`: open to the team by its own setting, whatever folder it is in.
-pub(crate) fn init(db: &Connection) -> Result<()> {
-    db.execute_batch(
-        "CREATE TABLE IF NOT EXISTS placed(
-             id TEXT PRIMARY KEY NOT NULL REFERENCES nodes(id) ON DELETE CASCADE,
-             parent TEXT, own INTEGER NOT NULL DEFAULT 0) WITHOUT ROWID;",
-    )?;
-    Ok(())
-}
-
-fn place(db: &Connection, id: &str, own: bool) -> Result<()> {
-    db.execute(
-        "INSERT INTO placed(id,parent,own) SELECT id,parent,?2 FROM nodes WHERE id=?1
-         ON CONFLICT(id) DO UPDATE SET parent=excluded.parent, own=excluded.own",
-        params![id, own],
-    )?;
-    Ok(())
 }
 
 struct Row {
@@ -244,6 +236,15 @@ impl<'a> Seen<'a> {
             return Err(Error::Forbidden);
         }
         Ok(held)
+    }
+
+    /// A folder whose rows they may put in order. The top of a workspace is its owners'.
+    fn arranges(&self, folder: Option<&String>) -> Result<()> {
+        match (folder, &self.rules.root) {
+            (Some(id), _) => self.editable(id).map(|_| ()),
+            (None, Some(Reach(level, _))) if *level >= EDIT => Ok(()),
+            (None, _) => Err(Error::Forbidden),
+        }
     }
 
     /// Whose it is, what they put in this folder: the audience that lets them edit there.
@@ -355,7 +356,12 @@ impl Engine {
             .map_err(|_| Error::Invalid("Invalid command".into()))?;
         let reads = matches!(
             asked,
-            Asked::List { .. } | Asked::Find { .. } | Asked::Read { .. } | Asked::Query { .. }
+            Asked::List { .. }
+                | Asked::Find { .. }
+                | Asked::Read { .. }
+                | Asked::Query { .. }
+                | Asked::TogetherRead { .. }
+                | Asked::Looks
         );
         if self.still && !reads {
             return Err(Error::Conflict("this workspace is moving".into()));
@@ -467,56 +473,6 @@ impl Engine {
             }
         }
     }
-
-    /// The owner shared a place or closed it. What is in it follows, but for what has a setting of its own.
-    pub fn share(&mut self, shared: &Shared) -> Result<()> {
-        if self.still {
-            return Err(Error::Conflict("this workspace is moving".into()));
-        }
-        let tx = self
-            .db
-            .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        tree::get(&tx, &shared.id, Role::Owner)?;
-        let mut pending = vec![shared.id.clone()];
-        while let Some(id) = pending.pop() {
-            tx.execute(
-                "UPDATE nodes SET private=?2 WHERE id=?1",
-                params![id, !shared.team],
-            )?;
-            if shared.open {
-                place(&tx, &id, shared.team && id == shared.id)?;
-            }
-            let inside: Vec<String> = tx
-                .prepare_cached("SELECT id FROM nodes WHERE parent=?1")?
-                .query_map([&id], |r| r.get(0))?
-                .collect::<rusqlite::Result<_>>()?;
-            pending.extend(inside.into_iter().filter(|id| !shared.kept.contains(id)));
-        }
-        tx.commit()?;
-        Ok(())
-    }
-
-    /// Everything that came from the cloud is where the cloud's own rules know it.
-    pub(crate) fn place_all(&mut self) -> Result<()> {
-        self.db.execute(
-            "INSERT OR REPLACE INTO placed(id,parent,own)
-             SELECT n.id, n.parent, n.private=0 AND COALESCE(p.private,1)=1
-             FROM nodes n LEFT JOIN nodes p ON p.id=n.parent",
-            [],
-        )?;
-        Ok(())
-    }
-
-    /// The notes here that whoever is let into their folder may read. The rest are the owner's alone.
-    pub fn placed(&self) -> Result<HashSet<String>> {
-        Ok(self
-            .db
-            .prepare(
-                "SELECT n.id FROM nodes n JOIN placed p ON p.id=n.id AND p.parent IS n.parent",
-            )?
-            .query_map([], |r| r.get(0))?
-            .collect::<rusqlite::Result<_>>()?)
-    }
 }
 
 fn answer(db: &Connection, rules: &Rules, asked: Asked) -> Result<Value> {
@@ -534,30 +490,58 @@ fn answer(db: &Connection, rules: &Rules, asked: Asked) -> Result<Value> {
             if let Some(id) = &parent {
                 folder(&seen, id)?;
             }
-            sorted(
+            let mut listed = sorted(
                 seen.rows
                     .iter()
                     .filter(|(id, row)| row.parent == parent && seen.shown(id))
                     .map(|(id, _)| id)
                     .collect(),
-            )
+            )?;
+            looks::onto(db, parent.as_deref(), &mut listed, |id| {
+                seen.reach(id).is_some()
+            })?;
+            Ok(listed)
         }
         Asked::Find { path } => match tree::find(db, &path, Role::Owner)? {
-            Some(node) if seen.shown(&node.id) => seen.node(&node.id),
+            Some(node) if seen.shown(&node.id) => {
+                crate::found(db, seen.node(&node.id)?, |id| seen.reach(id).is_some())
+            }
             _ => Ok(Value::Null),
         },
         Asked::Read { id } => {
             if !seen.shown(&id) {
                 return Err(Error::NotFound);
             }
-            let markdown = match seen.rows[&id].kind.as_str() {
-                "note" => {
-                    seen.open(&id)?;
-                    Some(body(db, &id, None)?)
-                }
-                _ => None,
-            };
-            Ok(json!({"node":seen.node(&id)?,"markdown":markdown}))
+            if seen.rows[&id].kind != "note" {
+                return Ok(json!({"node":seen.node(&id)?,"markdown":null}));
+            }
+            seen.open(&id)?;
+            Ok(
+                json!({"node":seen.node(&id)?,"markdown":body(db, &id, None)?,"together":together::etag(db, &id)?}),
+            )
+        }
+        Asked::TogetherRead {
+            id,
+            path,
+            document,
+            brief,
+        } => {
+            // One closed to them and one that isn't there are the same answer.
+            let id = together::which(db, id, path, document)?;
+            seen.open(&id)?;
+            crate::note(db, &id)?;
+            together::read(db, seen.node(&id)?, &id, brief)
+        }
+        // Whoever opens a note first starts its shared document, which changes none of its words.
+        Asked::TogetherSave(change) => {
+            if change.markdown.is_some() {
+                seen.editable(&change.id)?;
+            } else {
+                seen.open(&change.id)?;
+            }
+            let id = change.id.clone();
+            together::save(db, change)?;
+            Seen::new(db, rules)?.node(&id)
         }
         Asked::Query { text, folder: at } => {
             let within: Option<HashSet<&str>> = at
@@ -638,6 +622,29 @@ fn answer(db: &Connection, rules: &Rules, asked: Asked) -> Result<Value> {
             place(db, &id, own)?;
             Seen::new(db, rules)?.node(&id)
         }
+        Asked::Arrange { parent, ids } => {
+            seen.arranges(parent.as_ref())?;
+            looks::arrange(db, parent.as_deref(), &ids, |id| seen.shown(id))
+        }
+        Asked::Sort { id, sort, inside } => {
+            seen.arranges(id.as_ref())?;
+            let mut within = vec![];
+            if inside {
+                within = looks::sorted_inside(db, id.as_deref())?;
+                within.retain(|id| seen.editable(id).is_ok());
+            }
+            looks::sort(db, id.as_deref(), sort.as_deref(), &within)
+        }
+        Asked::Icon { id, icon } => {
+            seen.editable(&id)?;
+            looks::icon(db, &id, icon.as_deref())
+        }
+        Asked::Looks => looks::all(db, |id| {
+            if seen.reach(id).is_none() {
+                return Ok(None);
+            }
+            Ok(seen.node(id)?["path"].as_str().map(str::to_owned))
+        }),
         Asked::Trash { id, expected } => {
             seen.editable(&id)?;
             seen.whole(&id)?;
@@ -682,6 +689,11 @@ fn free(name: &str, taken: &HashSet<String>) -> String {
     }
     found
 }
+
+mod placed;
+pub(crate) use placed::init;
+use placed::place;
+pub use placed::Shared;
 
 #[cfg(test)]
 mod tests;

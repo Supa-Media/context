@@ -21,6 +21,7 @@ import { websiteFolderPath, websiteFolderReference } from "@context/shared";
 import { api } from "../_generated/api";
 import { asUser, copyTree } from "./fixtures.helpers";
 import { fixture, pressPublish, publish, type Fixture, writeNote } from "./website.helpers";
+import { setNamed, setTier } from "./rowAccess.helpers";
 
 // Each test keys a workspace and runs its tree to the end, which takes longer than the default five seconds.
 vi.setConfig({ testTimeout: 30_000 });
@@ -54,7 +55,7 @@ async function site(slug = "atlas"): Promise<Site> {
 
 async function folderVisibility(f: Fixture, path: string, visibility: "team" | "private") {
   await copyTree(f.t, f.workspaceId);
-  await asUser(f.t, f.owner).action(api.functions.files.setDirectoryVisibility, {
+  await setTier(f.t, {
     workspaceId: f.workspaceId,
     path,
     visibility,
@@ -134,7 +135,7 @@ describe("a folder never publishes what is held back", () => {
         text: `---\ntitle: ${title}\n---\n\n${SECRET}\n`,
       });
     }
-    await asUser(f.t, f.owner).action(api.functions.files.setNoteVisibility, {
+    await setTier(f.t, {
       workspaceId: f.workspaceId,
       path: "features/diary.md",
       visibility: "private",
@@ -150,7 +151,7 @@ describe("a folder never publishes what is held back", () => {
       groupId: group.groupId,
       userId: f.member,
     });
-    await asUser(f.t, f.owner).action(api.functions.files.setNoteGroup, {
+    await setNamed(f.t, {
       workspaceId: f.workspaceId,
       path: "features/leads.md",
       group: group.name,
@@ -195,7 +196,7 @@ describe("a folder never publishes what is held back", () => {
     expect(JSON.stringify(await resolve(f, "/features/forms"))).toContain("Half-typed words");
 
     await copyTree(f.t, f.workspaceId);
-    await asUser(f.t, f.owner).action(api.functions.files.setNoteVisibility, {
+    await setTier(f.t, {
       workspaceId: f.workspaceId,
       path: "features/forms.md",
       visibility: "private",

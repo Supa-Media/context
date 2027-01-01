@@ -1,6 +1,6 @@
 /**
  * Whether the bots' server is up, looked at every five minutes (`src/workspaceStore/serverWatch.js`), the routines that
- * wait for it (`areaRoutines.js` `happened`), and the hourly sheet (`src/data/sync/runServer.js`). Seyi, 2026-12-27: "it
+ * wait for it (`routineClock.js` `happened`), and the hourly sheet (`src/data/sync/runServer.js`). Seyi, 2026-12-27: "it
  * doesn't have to notify me, just update the metric and alert torvalds maybe".
  */
 
@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 
 import { FACTS, machineWorld, sqlite } from "./machineWorld.mjs";
 import { arm, dataObject, NOW, noteId, RULES, skip, world } from "./dataSyncWorld.mjs";
-import { areaRoutinesWatch } from "../src/workspaceStore/areaRoutines.js";
+import { areaRoutinesWatch } from "../src/workspaceStore/routinesWatch.js";
 import { LOOK_MS, serverWatch } from "../src/workspaceStore/serverWatch.js";
 import { keptForAll } from "../src/workspaceStore/machineRoom.js";
 import { parseSheet } from "../src/sheets/csv.js";

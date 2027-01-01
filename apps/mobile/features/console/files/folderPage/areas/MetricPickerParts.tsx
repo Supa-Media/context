@@ -11,7 +11,8 @@ import { pointerType, radii, touchType } from "../../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
 import { DatabaseGlyph, PlusGlyph } from "../../data/Marks";
 import { DataButton, Spark } from "../../data/Parts";
-import type { MetricOption, TargetMode } from "./areaMetric";
+import type { TargetMode } from "../../data/targets";
+import type { MetricOption } from "./areaMetric";
 
 /** One metric as the picker lists it: a radio, its name over its sources and users, its trend and latest value. */
 export function OptionRow({ option, on, first, phone, onPick }: { option: MetricOption; on: boolean; first: boolean; phone: boolean; onPick: () => void }) {

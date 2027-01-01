@@ -59,7 +59,7 @@ test("the production Meetings adapter waits for the shell's last words and the n
 });
 
 test("the same production adapter in a tab keeps a failed note write for recovery", async () => {
-  const { transcriber } = harness();
+  const { transcriber } = await harness();
   const spool = memorySpool();
   setAudioSpool(spool);
   transcriber.answerWith([{ id: id + "-0-2", startMs: 0, endMs: 100, text: "test", channel: "mic", speaker: null, confidence: null }]);
@@ -98,7 +98,7 @@ test("Mac confirms an attached local segment only after the editor write succeed
 });
 
 test("ending before a delayed microphone grant immediately releases the late stream", async () => {
-  harness();
+  await harness();
   const recorder = await appRecorder("work");
   let grant!: (stream: FakeStream) => void;
   const waiting = new Promise<FakeStream>(resolve => { grant = resolve; });
@@ -113,7 +113,7 @@ test("ending before a delayed microphone grant immediately releases the late str
 });
 
 test("a cloud clip has no per-row confirmation when the page fails on its last row", async () => {
-  harness();
+  await harness();
   const host = fakeDesktopBridge({ capabilities: { mic: true, localSpeech: false },
     started: { transcribesAt: "cloud" } });
   const actions: string[] = [];
@@ -136,7 +136,7 @@ test("a cloud clip has no per-row confirmation when the page fails on its last r
 });
 
 test("withdrawal stops an active SDK mic before a later allowance can upload more", async () => {
-  const { transcriber } = harness();
+  const { transcriber } = await harness();
   const recorder = await appRecorder("work");
   await recorder.start({ sessionId: id, systemAudio: false, persistTranscript: async () => {} });
   await advance(500);
@@ -148,7 +148,7 @@ test("withdrawal stops an active SDK mic before a later allowance can upload mor
 });
 
 test("a visitor's final words arrive before stop returns to the empty check", async () => {
-  const { transcriber } = harness();
+  const { transcriber } = await harness();
   transcriber.answerWith([{ id: id + "-0-0", startMs: 0, endMs: 100, text: "hello", channel: "mic", speaker: null, confidence: null }]);
   const recorder = await appRecorder("work", "visitor");
   const rows: string[] = [];
@@ -163,7 +163,7 @@ test("a visitor's final words arrive before stop returns to the empty check", as
 
 test("the Mac binds a private queue before capture and readdresses live words to its own note", async () => {
   const host = shell();
-  harness(); // consent starts enabled
+  await harness(); // consent starts enabled
   const confirmed: string[] = [];
   Object.defineProperty(globalThis, "desktop", { configurable: true, value: Object.freeze({
     ...host.bridge,
@@ -225,7 +225,7 @@ test("a recovered local clip waits for a durable save in the original workspace"
 });
 
 test("a consent query becoming unavailable keeps uncommitted audio", async () => {
-  harness();
+  await harness();
   const spool = memorySpool();
   setAudioSpool(spool);
   const recorder = await appRecorder("work");
@@ -240,7 +240,7 @@ test("a consent query becoming unavailable keeps uncommitted audio", async () =>
 });
 
 test("losing a mic releases shared audio before displaying the typed-only warning", async () => {
-  harness();
+  await harness();
   installSharing();
   const recorder = await appRecorder("work");
   const stopped: boolean[] = [];
@@ -256,7 +256,7 @@ test("losing a mic releases shared audio before displaying the typed-only warnin
 });
 
 test("a visitor can retry the held final slice without touching signed-in storage", async () => {
-  const { transcriber } = harness();
+  const { transcriber } = await harness();
   const recorder = await recordings.recorder("work", "visitor");
   recorder.onSegment(() => {});
   await recorder.start({ sessionId: id, systemAudio: false });
@@ -275,7 +275,7 @@ test("a visitor can retry the held final slice without touching signed-in storag
 });
 
 test("in the signed-out demo, words the cloud was late with still reach the meeting", async () => {
-  const { transcriber } = harness();
+  const { transcriber } = await harness();
   setCurrentAccount(null);
   const controller = new MeetingsController();
   await controller.configure({

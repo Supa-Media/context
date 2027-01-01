@@ -78,14 +78,17 @@ crons.interval(
  * had one (`functions/dreams.ts`). It writes only a schedule row; whether the
  * dream runs, and as whom, is asked again when it is handed out.
  */
-// A share follows its note by id (`lib/shares/entryNote.ts`). Fills the id on shares minted before it existed,
-// and on any a mint could not stamp because its note was not in the tree yet.
 // Each person's feature flags in their person object, pushed again only where the set moved (`functions/flagObjects.ts`):
 // a failed push, a person switched since, a new account, a flag launched or removed in code.
 crons.interval("reconcile feature flags in person objects", { hours: 1 }, internal.functions.flagObjects.reconcile, {});
 /** Daily recovery for missed setup events. Each page schedules the next. */
 crons.interval("lay out starting folders that never landed", { hours: 24 }, internal.functions.layoutHeal.relayMissingLayouts, { page: null });
-crons.interval("stamp share links with their note's id", { hours: 24 }, internal.functions.shares.stampEntryNoteIds, {});
+// A share follows its note by id (`lib/shares/entryNote.ts`): fills the id where the object did not answer at the mint.
+// bounded-read: a page of 100 shares at a time, by the index of those with no id.
+crons.interval("stamp share links from the workspace object", { hours: 24 }, internal.functions.shares.liveEntry, {});
+// Asks again for the shares made since Convex's tree copy stopped. Drop with `repair` once it has run (January 3, 2027).
+// bounded-read: a page of 100 shares at a time.
+crons.interval("ask again which note recent share links name", { hours: 24 }, internal.functions.shares.liveEntry, { repair: true });
 
 /**
  * One refresh a day for each Google grant marked revoked, so a single
@@ -119,10 +122,9 @@ crons.interval("arm group chats' first looks", { hours: 24 }, internal.functions
  * The fourth job that acts outside this database, so it owes the two
  * paragraphs. It holds no decision: the 30 days were chosen by the owner, and
  * every trashed note shows the date it goes, on the Trash page and on the note
- * itself, from the day it was trashed. It re-asks at the moment it acts, in
- * the one transaction that removes the rows (`claimErasure`): the workspace is
- * still keyed, the trash is still there and not restored, and it is past its
- * date. Only then does the bucket half remove the notes' id keys and history,
+ * itself, from the day it was trashed. The workspace's object says what is past
+ * its date at the moment it is asked, and removes the rows itself
+ * (`lib/trash/objectErase.ts`). Only then does the bucket half remove the notes' id keys and history,
  * and a bucket that fails keeps the erasure for the next day.
  */
 crons.interval("empty the trash", { hours: 24 }, internal.functions.trash.emptyDue, {});
@@ -144,9 +146,7 @@ crons.interval(
 
 /**
  * Keeps every workspace's Convex copy of its file tree current
- * (`functions/nodesMigration.ts`): starts the facts fill of each copy that is
- * due, so a workspace nobody opens is covered too. Staff can pause it from
- * admin. The same pass imports each workspace's icons, emoji and forwarding
+ * (`functions/nodesMigration.ts`). Staff can pause it from admin. The pass imports each workspace's icons, emoji and forwarding
  * files once, and writes them from Convex where a write is owed
  * (`lib/smallData/`). Rows are written by the product's seam, never by
  * listing the bucket.
@@ -363,9 +363,8 @@ crons.interval("sweep spent image upload tickets", { hours: 1 }, internal.functi
 
 /**
  * Drop saved workspace lists whose access token has expired (`grantCacheRows.ts`).
- * The list is a derivative of a resolve: slugs and granted note names, rebuilt
- * on the next miss. Nothing here decides who may read. A revoked grant is
- * refused at resolve time whether or not its row is still here.
+ * Nothing writes or reads one any more: this empties the last of them, and then
+ * goes with its tables.
  */
 crons.interval("drop expired grant workspace lists", { hours: 1 }, internal.functions.controlPlane.pruneGrantResolveCache, {});
 

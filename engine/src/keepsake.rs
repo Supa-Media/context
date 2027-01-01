@@ -159,7 +159,7 @@ impl Device {
         if found.is_empty() {
             return Err(Error::NotFound);
         }
-        let (dest, ()) = fresh(into, "Context notes from this Mac", |path| {
+        let (dest, ()) = fresh(into, "Context notes from this computer", |path| {
             fs::create_dir(path)
         })?;
         for (path, backup) in found {
@@ -219,7 +219,9 @@ mod tests {
                 unread: 0
             }
         );
-        let dest = out.path().join("Context notes from this Mac/Field notes");
+        let dest = out
+            .path()
+            .join("Context notes from this computer/Field notes");
         assert_eq!(text(dest.join("area/plan.md")), "newest");
         assert!(text(dest.join("Welcome.md")).contains("# Welcome"));
 
@@ -227,7 +229,10 @@ mod tests {
         fs::write(dest.join("Welcome.md"), "mine").unwrap();
         device.copy_kept(out.path()).unwrap();
         assert_eq!(text(dest.join("Welcome.md")), "mine");
-        assert!(out.path().join("Context notes from this Mac 2").is_dir());
+        assert!(out
+            .path()
+            .join("Context notes from this computer 2")
+            .is_dir());
         assert!(device.keeps_any());
     }
 
@@ -273,7 +278,7 @@ mod tests {
                 unread: 0
             }
         );
-        let dest = out.path().join("Context notes from this Mac");
+        let dest = out.path().join("Context notes from this computer");
         assert_eq!(text(dest.join("Team/a.md")), "after");
         assert_eq!(text(dest.join("Team (backup 1)/a.md")), "before");
     }

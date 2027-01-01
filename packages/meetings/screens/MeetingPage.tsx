@@ -45,7 +45,8 @@ export interface MeetingPageProps {
   /** Its note is written, and says everything there is to say: go to it, in this page's place. */
   readonly onNote: (note: NotePlace) => void;
   readonly onGone: () => void;
-  readonly onRecordAgain: () => void;
+  /** Null where nothing new is recorded. */
+  readonly onRecordAgain: (() => void) | null;
   /** Puts the whole meeting on the clipboard; false when it could not. */
   readonly onCopy: (id: string) => Promise<boolean>;
 }
@@ -203,7 +204,7 @@ function Written({ app, meeting, live, wide, copied, typing, onDoneTyping, hear,
       </View>
     </>
   );
-  const transcript = <Said app={app} meeting={meeting} hearWords={hearWords} wide={wide} silent={live ? notices.notesOnly : phase === "empty"} />;
+  const transcript = <Said app={app} meeting={meeting} hearWords={hearWords} wide={wide} silent={live ? notices.notesOnly : phase === "empty"} boxed={live && !WEB} />;
 
   const column = [styles.column, wide && styles.columnWide];
   return (
@@ -218,7 +219,7 @@ function Written({ app, meeting, live, wide, copied, typing, onDoneTyping, hear,
           {head}
           {warnings}
           <View style={styles.fill}>{notes}</View>
-          {typing ? null : <ScrollView style={styles.said}>{transcript}</ScrollView>}
+          {typing ? null : transcript}
         </View>
       )}
       {!live ? null : <View style={styles.overFoot}><RecorderBar app={app} meeting={meeting} hear={hear} wide={wide} /></View>}
@@ -301,7 +302,6 @@ const makeStyles = (colors: Colors) =>
     body: { fontFamily: fonts.reading, fontSize: touchType.body, lineHeight: 26, color: colors.text },
     bodyWide: { fontSize: pointerType.body, lineHeight: 24 },
     faint: { color: colors.muted },
-    said: { flexGrow: 0, maxHeight: "45%" },
     writeKeys: { height: 48, paddingHorizontal: space.x2, flexDirection: "row", alignItems: "center", borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
     writeKey: { minWidth: layout.minTouchTarget, height: layout.minTouchTarget, alignItems: "center", justifyContent: "center" },
     ink: { color: colors.text },

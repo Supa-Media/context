@@ -115,7 +115,7 @@ describe("files.addBuiltInFolder", () => {
     expect(failure).toBeInstanceOf(Error);
   });
 
-  test("a workspace on this Mac gets the folder from the Mac, under the next free number", async () => {
+  test("a workspace on this computer gets the folder from the computer, under the next free number", async () => {
     here.listFiles.mockResolvedValueOnce({ entries: [{ path: "1-projects" }] } as never);
     const unmount = mount({ workspaceId: "w1", canEdit: true, device: jest.fn() }, async () => {});
     await act(async () => { await api.addBuiltInFolder("clients"); });

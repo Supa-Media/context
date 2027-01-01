@@ -50,7 +50,7 @@ async function mint(t: TestConvex, body: Record<string, unknown>, secret?: strin
 }
 
 async function sessionFor(t: TestConvex, accessToken: string) {
-  return await t.query(internal.functions.controlPlane.resolveGrantByAccessToken, { hashedAccessToken: await hashToken(accessToken) });
+  return (await t.query(internal.functions.controlPlane.resolveGatewaySession, { hashedAccessToken: await hashToken(accessToken) })).session;
 }
 
 describe("a bot's run grant", () => {

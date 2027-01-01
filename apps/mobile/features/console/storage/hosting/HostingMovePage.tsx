@@ -6,7 +6,7 @@ import { FlowButton } from "../../../flow/Flow";
 import { RowNote, RowProblem, SettingsGroup, SettingsPage, SettingsRow } from "../../settings/rows/SettingsRow";
 import type { HostingMove, HostingMovePlan, HostingMoveState } from "../hostingMove";
 import { HostingFoot, WayOut } from "./HostingFoot";
-import { changes, failedItems, moveLabel, movePercent, moveSteps, PLACE, planSize, stoppedSteps, whatMoves } from "./hostingWords";
+import { changes, failedItems, moveLabel, movePercent, moveSteps, placeName, planSize, stoppedSteps, whatMoves } from "./hostingWords";
 
 type Moving = Extract<HostingMoveState, { kind: "moving" }>;
 type Failed = Extract<HostingMoveState, { kind: "failed" }>;
@@ -15,7 +15,7 @@ type Failed = Extract<HostingMoveState, { kind: "failed" }>;
 export const moveHasPage = (state: HostingMoveState): boolean => state.kind !== "idle" && state.kind !== "done";
 
 /**
- * A move between Context Cloud and this Mac: what changes, how it is going, and what stopped it.
+ * A move between Context Cloud and a computer: what changes, how it is going, and what stopped it.
  *
  * It says only what `HostingMove` knows. Every page says where the notes are now, because that is the one thing
  * somebody whose notes are moving wants to be sure of.
@@ -37,16 +37,16 @@ export function HostingMovePage({ handle, move, onKeepWriting }: {
 function Review({ handle, plan, move }: { handle: string; plan: HostingMovePlan; move: HostingMove }) {
   const blocked = plan.blocked !== undefined;
   return (
-    <SettingsPage title={`Move ${handle} to ${PLACE[plan.to]}?`} back={{ to: "Hosting", onPress: move.close }}>
+    <SettingsPage title={`Move ${handle} to ${placeName(plan.to, move.on)}?`} back={{ to: "Hosting", onPress: move.close }}>
       <SettingsGroup title="What moves" testID="hosting-review">
         <SettingsRow icon="note" title={plan.notes + plan.files === 0 ? "Nothing in it yet" : whatMoves(plan)} value={planSize(plan)} wrap />
         {blocked ? <RowProblem testID="hosting-blocked">{plan.blocked}</RowProblem> : null}
       </SettingsGroup>
       <SettingsGroup title="What changes">
-        {changes(plan).map((row) => <SettingsRow key={row.title} {...row} wrap />)}
+        {changes(plan, move.on).map((row) => <SettingsRow key={row.title} {...row} wrap />)}
       </SettingsGroup>
       <HostingFoot>
-        {blocked ? null : <FlowButton kind="primary" label={moveLabel(plan)} onPress={move.start} testID="hosting-move-start" />}
+        {blocked ? null : <FlowButton kind="primary" label={moveLabel(plan, move.on)} onPress={move.start} testID="hosting-move-start" />}
         <WayOut label={blocked ? "Back" : "Not now"} onPress={move.close} />
       </HostingFoot>
     </SettingsPage>
@@ -58,14 +58,14 @@ function Progress({ handle, state, move, onKeepWriting }: { handle: string; stat
   const percent = movePercent(state);
   const switching = state.step === "switching";
   return (
-    <SettingsPage title={`Moving to ${PLACE[state.to]}`}>
+    <SettingsPage title={`Moving to ${placeName(state.to, move.on)}`}>
       <View role="progressbar" aria-label={`Moving ${handle}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} style={styles.track} testID="hosting-progress">
         <View style={[styles.fill, { width: `${percent}%` }]} />
       </View>
       <SettingsGroup title="Progress">
-        {moveSteps(state).map(({ key, ...step }) => <SettingsRow key={key} {...step} testID={`hosting-step-${key}`} />)}
+        {moveSteps(state, move.on).map(({ key, ...step }) => <SettingsRow key={key} {...step} testID={`hosting-step-${key}`} />)}
       </SettingsGroup>
-      <RowNote>{`${handle} stays ${state.to === "mac" ? "in the cloud" : "on this Mac"} until every note is checked.`}</RowNote>
+      <RowNote>{`${handle} stays ${state.to === "mac" ? "in the cloud" : `on ${placeName("mac", move.on)}`} until every note is checked.`}</RowNote>
       <HostingFoot>
         {onKeepWriting === undefined ? null : <FlowButton kind="primary" label="Keep writing" onPress={onKeepWriting} testID="hosting-keep-writing" />}
         {switching ? null : <WayOut label={state.stopping ? "Stopping…" : "Cancel move"} disabled={state.stopping === true} onPress={move.cancel} testID="hosting-move-cancel" />}
@@ -76,15 +76,15 @@ function Progress({ handle, state, move, onKeepWriting }: { handle: string; stat
 
 function Stopped({ handle, state, move }: { handle: string; state: Failed; move: HostingMove }) {
   const { shown, more } = failedItems(state.items);
-  const stays = state.to === "mac" ? "in the cloud" : "on this Mac";
+  const stays = state.to === "mac" ? "in the cloud" : `on ${placeName("mac", move.on)}`;
   return (
     <SettingsPage title={state.unsure ? "The switch isn’t confirmed" : "The move stopped"} back={{ to: "Hosting", onPress: move.close }}>
       <SettingsGroup title="What happened" testID="hosting-stopped">
         {state.at === undefined ? (
-          <SettingsRow title={`Move to ${PLACE[state.to]}`} tone="blocked" value={state.message} wrap />
+          <SettingsRow title={`Move to ${placeName(state.to, move.on)}`} tone="blocked" value={state.message} wrap />
         ) : (
           // Things that didn’t copy are the copy’s, whichever step found them.
-          stoppedSteps(state.to, shown.length === 0 ? state.at : { ...state.at, step: "copying" }, state.message).map(({ key, ...step }) => <SettingsRow key={key} {...step} wrap testID={`hosting-stopped-${key}`} />)
+          stoppedSteps(state.to, shown.length === 0 ? state.at : { ...state.at, step: "copying" }, state.message, move.on).map(({ key, ...step }) => <SettingsRow key={key} {...step} wrap testID={`hosting-stopped-${key}`} />)
         )}
       </SettingsGroup>
       {shown.length === 0 ? null : (

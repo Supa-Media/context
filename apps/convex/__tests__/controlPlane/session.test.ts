@@ -15,8 +15,7 @@ import {
 } from "../fixtures.helpers";
 import {
   token,
-  ACCESS_A,
-  ACCESS_B,
+  ACCESS_A, ACCESS_B,
   ACCESS_A_SIBLING,
   CLIENT_A,
   CLIENT_A_SIBLING,
@@ -189,7 +188,7 @@ describe("the gateway secret is never sufficient", () => {
 
 describe("/gateway/session", () => {
   test("resolves live relay grant metadata and preserves invalid batch slots", async () => {
-    const { t, aliceWs, grantA } = await twoConnectedTenants();
+    const { t, alice, aliceWs, grantA } = await twoConnectedTenants();
     const body = await bodyOf(
       await gatewayPost(t, "/gateway/sessions/by-grant", {
         expectedWorkspaceId: aliceWs,
@@ -205,6 +204,7 @@ describe("/gateway/session", () => {
         role: "owner",
         kind: "personal",
         grantedNames: ["alfa"], // an AI connection holds its person's names (2026-11-03): her handle
+        userId: alice,
       },
       null,
       null,
@@ -266,6 +266,7 @@ describe("/gateway/session", () => {
         role: "member",
         kind: "personal",
         grantedNames: ["alfa"],
+        userId: alice,
       },
     ]);
 
@@ -342,6 +343,7 @@ describe("/gateway/session", () => {
         scopes: ["context:read", "context:write"],
         role: "member",
         kind: "shared",
+        userId: alice,
       },
     ]);
     expect(JSON.stringify(body)).not.toContain(aliceWs);
@@ -656,7 +658,7 @@ describe("resolveGatewaySession (the read behind lastUsedAt)", () => {
   test("an unknown token resolves to no session and asks for no touch", async () => {
     const { t } = await twoConnectedTenants();
     // No feature flags either: there is nobody to have any, and no staging chat (`lib/stagingChat.ts`).
-    expect(await resolve(t, await hashToken("not-a-token"))).toEqual({ session: null, touchDue: false, flags: [], remember: null, stagingChat: null, labChat: null });
+    expect(await resolve(t, await hashToken("not-a-token"))).toEqual({ session: null, touchDue: false, flags: [], stagingChat: null, labChat: null });
   });
 
   test("a live grant never stamped is due, and the session names that grant", async () => {

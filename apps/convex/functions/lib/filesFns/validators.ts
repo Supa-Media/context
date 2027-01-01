@@ -18,9 +18,7 @@ import { v } from "convex/values";
 /**
  * What a console caller may ASK for. Two-valued, and it stays that way.
  *
- * A rule naming a group reaches `privacy.md` from the console's own group
- * controls or a person's editor — never from `setNoteVisibility` or
- * `setFolderVisibility`, whose whole job is the two tiers. Widening this
+ * A group is named on a row's list, never here. Widening this
  * would make every path that takes a visibility a way to mint a rule, which
  * is the opposite of the gateway's position that no AI client can.
  */
@@ -191,14 +189,13 @@ export const manifestValidator = v.object({
   source: v.optional(v.union(v.literal("tree"), v.literal("nodes"))),
 });
 
-/** One page of a folder List's notes from the Convex tree's facts. See `folderNotes.ts`. */
+/** One page of a folder List's notes from the tree and its object's facts. See `folderNotes.ts`. */
 export const folderNotesValidator = v.object({
   kind: v.literal("folderNotes"),
   available: v.boolean(),
   notes: v.array(v.object({ path: v.string(), updatedAt: v.optional(v.number()), size: v.optional(v.number()), rawEtag: v.optional(v.string()), noteId: v.optional(v.string()), props: v.string() })),
   cursor: v.union(v.string(), v.null()),
   missing: v.array(v.string()),
-  fill: v.boolean(),
 });
 
 /**
@@ -398,13 +395,3 @@ export const chaosScoreValidator = v.object({
   longNotes: v.array(v.object({ path: v.string(), lines: v.number() })),
   folder: v.union(chaosFolderValidator, v.null()),
 });
-
-/**
- * The share dialog's built-in positions, beside a tier write (`setNoteVisibility`, `setDirectoryVisibility`;
- * `docs/decisions/privacy-and-sharing/all-context-users.md`). Rows mode only.
- *
- *  - `members`, with `private`: Members (every real member); in the pinned workspace written as its pin readers read
- *    it then (`nodesAccess.consoleAccess`).
- *  - `accounts`, with `team`: All Context users (every signed-in account). The pinned workspace only.
- */
-export const builtInGrantArgs = { members: v.optional(v.boolean()), accounts: v.optional(v.boolean()) };

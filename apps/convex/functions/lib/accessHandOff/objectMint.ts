@@ -18,7 +18,7 @@ import { objectToken } from "../../../../mcp/src/workspaceStore/access.js";
 import { consoleWorkspaceClient } from "../workspaceObjects/door";
 
 /** 32 random bytes, base64url: the secret a token naming its object carries. */
-function objectSecret(): string {
+export function objectSecret(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(32));
   let binary = "";
   for (const byte of bytes) binary += String.fromCharCode(byte);
@@ -45,11 +45,24 @@ export function objectPair(personalWorkspaceId: Id<"workspaces">): { accessToken
 
 type Put = (rows: unknown[]) => Promise<unknown>;
 export type OpenConnections = (ctx: ActionCtx, personalWorkspaceId: Id<"workspaces">) => Put | null;
-function connectionsPut(ctx: ActionCtx, personalWorkspaceId: Id<"workspaces">, ticketAhead?: (settled: Promise<void>) => void): Put | null {
-  const client = consoleWorkspaceClient(ctx, personalWorkspaceId, { caller: "objectMint", ticketAhead }) as unknown as { access?: { connections?: { put?: Put } } } | null;
+function connectionsPut(ctx: ActionCtx, personalWorkspaceId: Id<"workspaces">, options: { ticketAhead?: (settled: Promise<void>) => void; timeoutMs?: number } = {}): Put | null {
+  const client = consoleWorkspaceClient(ctx, personalWorkspaceId, { caller: "objectMint", ...options }) as unknown as { access?: { connections?: { put?: Put } } } | null;
   return client?.access?.connections?.put ?? null;
 }
 const openConnections: OpenConnections = (ctx, personalWorkspaceId) => connectionsPut(ctx, personalWorkspaceId);
+/** The same door, giving each call up after `timeoutMs`. */
+export const openConnectionsWithin = (timeoutMs: number): OpenConnections => (ctx, personalWorkspaceId) => connectionsPut(ctx, personalWorkspaceId, { timeoutMs });
+
+/** Whether the object took this connection. Never throws. */
+export async function putConnection(ctx: ActionCtx, personalWorkspaceId: Id<"workspaces">, row: unknown, open: OpenConnections): Promise<boolean> {
+  try {
+    const put = row === null ? null : open(ctx, personalWorkspaceId);
+    const answer = put === null ? null : await put([row]);
+    return answer !== null && typeof answer === "object" && typeof (answer as { error?: unknown }).error !== "string";
+  } catch {
+    return false;
+  }
+}
 
 /**
  * The door to `personalWorkspaceId`'s connections with its ticket already on its way, so the grant's row and the ticket
@@ -58,8 +71,10 @@ const openConnections: OpenConnections = (ctx, personalWorkspaceId) => connectio
  */
 export function openConnectionsAhead(ctx: ActionCtx, personalWorkspaceId: Id<"workspaces">): { open: OpenConnections; settled: Promise<void> } {
   let settled: Promise<void> = Promise.resolve();
-  const put = connectionsPut(ctx, personalWorkspaceId, (ticket) => {
-    settled = ticket;
+  const put = connectionsPut(ctx, personalWorkspaceId, {
+    ticketAhead: (ticket) => {
+      settled = ticket;
+    },
   });
   return { open: () => put, settled };
 }
@@ -75,15 +90,7 @@ export async function keepConnection(
   connection?: unknown,
 ): Promise<void> {
   const row = connection ?? await ctx.runQuery(internal.functions.accessConnections.connectionOf, { grantId });
-  let kept = false;
-  try {
-    const put = row === null ? null : open(ctx, personalWorkspaceId);
-    const answer = put === null ? null : await put([row]);
-    kept = answer !== null && typeof answer === "object" && typeof (answer as { error?: unknown }).error !== "string";
-  } catch {
-    kept = false;
-  }
-  if (kept) return;
+  if (await putConnection(ctx, personalWorkspaceId, row, open)) return;
   const failedMintHash = (row as { tokenHash?: unknown } | null)?.tokenHash;
   if (typeof failedMintHash === "string") await ctx.runMutation(internal.functions.accessMirror.apply, {
     failedMintHash,

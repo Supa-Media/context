@@ -10,6 +10,7 @@ export {
   type SiteCssOptions,
   type SiteRemoval,
 } from "./css";
+export { spotifyPlayerHtml, spotifyPlayerLine, spotifyPlayerLink, type SpotifyPlayer } from "./spotify";
 export { decodeEntities, escapeHtml } from "./entities";
 export {
   DEFAULT_SITE_FRAME,

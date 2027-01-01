@@ -1,3 +1,4 @@
+use super::super::Hosting;
 use super::*;
 use crate::conn::{Dial, Heard};
 use crate::keeper::runs::tests::{assign, listens};
@@ -82,7 +83,14 @@ async fn passing(
     let ask = worker.asker();
     let passing = tokio::spawn(async move {
         let _d = d;
-        pass(&mut gateway, &mut keeper, &mut runs, Out::default()).await
+        pass(
+            &mut gateway,
+            &mut keeper,
+            &mut runs,
+            Out::default(),
+            &mut Hosting::new(None),
+        )
+        .await
     });
     let held = tokio::time::timeout(SOON, ask("run_1".into()))
         .await
@@ -170,7 +178,14 @@ async fn a_gateway_that_takes_nothing_loses_the_connection() {
             ..Gateway::default()
         };
         let started = tokio::time::Instant::now();
-        let ended = pass(&mut gateway, &mut keeper, &mut runs, Out::default()).await;
+        let ended = pass(
+            &mut gateway,
+            &mut keeper,
+            &mut runs,
+            Out::default(),
+            &mut Hosting::new(None),
+        )
+        .await;
         let Err(why) = ended else {
             panic!("still connected");
         };
@@ -218,15 +233,21 @@ async fn a_worker_that_dies_takes_its_forwarders_with_it() {
                     grant: "cmg_made-up".into(),
                     machine_id: "m_1".into(),
                 };
-                return keep(&state, dial, keeper, runs).await.is_err();
+                return keep(&state, dial, keeper, runs, None).await.is_err();
             }
             let mut link = Gateway {
                 takes_pings: gateway == "reads",
                 ..Gateway::default()
             };
-            pass(&mut link, &mut keeper, &mut runs, Out::default())
-                .await
-                .is_err()
+            pass(
+                &mut link,
+                &mut keeper,
+                &mut runs,
+                Out::default(),
+                &mut Hosting::new(None),
+            )
+            .await
+            .is_err()
         });
         let (reader, mut writer) = a.into_split();
         let ask = json!({ "say": "openLogins", "ask": 1, "run": "run_1" });

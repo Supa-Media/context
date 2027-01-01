@@ -35,6 +35,8 @@ import { PINNED_CONTEXT_SLUG } from "@context/shared";
 
 vi.setConfig({ testTimeout: 30_000 });
 
+vi.mock("../../functions/lib/workspaceObjects/rowNames", async () => ({ rowNamesFromObject: (await import("../rowNames.helpers")).rowNamesFromRows }));
+
 /** What the pinned context's workspace object answers, where a test says its notes live there; `undefined`: as built. */
 const object = vi.hoisted(() => ({ rows: undefined as undefined | ((request: { ask: string; paths?: string[] }) => Promise<Record<string, unknown>>) }));
 vi.mock("../../functions/lib/nodes/objectFacts", async (importOriginal) => {
@@ -48,8 +50,11 @@ import { listOf, onTheDesk, reviewRowOf, stampOf, themeRowOf, triageFolders, wit
 import { PRIVACY_KEY } from "../../functions/lib/privacy";
 import { LEGACY_PARA_FOLDERS } from "../../functions/lib/scaffold";
 import { memoryS3, type MemoryS3 } from "../storeStub.helpers";
+import { oldRowProps } from "../factsStandIn.helpers";
 import { addMember, asUser, createUser, createWorkspace, readIntoTree, seedStorageBinding, setupTest, type TestConvex } from "../fixtures.helpers";
 import { renderPrivacyManifestForFolders } from "../seededRules.helpers";
+import { setTier } from "../rowAccess.helpers";
+import { answerRowNamesFrom } from "../rowNames.helpers";
 
 const PINNED_BUCKET = "pinned-context";
 const BUG = "areas/tex-bugs/team/2026-10-24 1200 calendar made two events abc123.md";
@@ -78,6 +83,7 @@ afterEach(() => {
 
 async function world() {
   const t: TestConvex = setupTest();
+  answerRowNamesFrom(t);
   const staff = await createUser(t, "staff@example.invalid");
   const otherStaff = await createUser(t, "other-staff@example.invalid");
   const alice = await createUser(t, "alice@example.invalid");
@@ -96,12 +102,13 @@ async function world() {
   backend.seed("areas/secret.md", "# Not on the desk\n");
   await seedStorageBinding(t, { workspaceId: pinned, boundBy: staff, bucket: PINNED_BUCKET });
   await readIntoTree(t, pinned);
+  await oldRowProps(t, pinned);
   // The desk's folders are the team's to read, which is what puts staff on them at all...
   for (const folder of ["areas/tex-bugs", "areas/tex-reviews"]) {
-    await asUser(t, staff).action(api.functions.files.setDirectoryVisibility, { workspaceId: pinned, path: folder, visibility: "team" });
+    await setTier(t, { workspaceId: pinned, path: folder, visibility: "team" });
   }
   // ...and one report held back by name, by the owner, through the product.
-  await asUser(t, staff).action(api.functions.files.setNoteVisibility, { workspaceId: pinned, path: PRIVATE_BUG, visibility: "private" });
+  await setTier(t, { workspaceId: pinned, path: PRIVATE_BUG, visibility: "private" });
   return { t, staff, otherStaff, alice, pinned };
 }
 
@@ -136,7 +143,7 @@ describe("what the desk lists", () => {
     const { t, staff, otherStaff, pinned } = await world();
     // Staff, and on the context, but a member rather than an owner: the second lock passes and `canSee` still decides.
     await addMember(t, pinned, otherStaff, "member", staff);
-    const desk = await asUser(t, otherStaff).query(api.functions.texDashboard.triage, {});
+    const desk = await asUser(t, otherStaff).action(api.functions.texDashboard.triageNow, {});
     if (!desk.available) throw new Error(`desk unavailable: ${desk.reason}`);
     expect(desk.bugs.map((bug) => bug.path).sort()).toEqual([BUG, USER_BUG]);
     // Not its path, and not the heading the row carries either.
@@ -198,7 +205,7 @@ describe("reading and acting on a report", () => {
     const { t, staff, alice, pinned } = await world();
     await addMember(t, pinned, alice, "member", staff);
     // As `bugNotes.shareWithTeam` leaves every report: readable by the context's members.
-    await asUser(t, staff).action(api.functions.files.setNoteVisibility, { workspaceId: pinned, path: BUG, visibility: "team" });
+    await setTier(t, { workspaceId: pinned, path: BUG, visibility: "team" });
     expect((await asUser(t, alice).action(api.functions.texDashboard.readNote, { path: BUG })).text).toContain("Calendar made two events");
     await expect(asUser(t, alice).action(api.functions.texDashboard.act, { path: BUG, action: "retire" })).rejects.toThrow();
     expect(await noteText(t, pinned, BUG)).toContain("status: open");

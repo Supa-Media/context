@@ -59,6 +59,7 @@ export async function runOrientationWebsiteGuideChecks(check, harness) {
     "...and the contract an agent otherwise learns by breaking a site: scoping, scrolling, the base sheet, addresses, Publish",
     withSite.includes("never write `.ctx-site`") &&
       withSite.includes("scrolls by itself") &&
+      withSite.includes("Words, links and pictures go in the page's note") &&
       withSite.includes("not its file (`/index`)") &&
       withSite.includes("Saving is not publishing") &&
       withSite.includes('action: \"publish\" }` publishes every saved change in one call') &&

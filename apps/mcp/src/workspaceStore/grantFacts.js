@@ -27,6 +27,10 @@ export function grantFacts(sql) {
   for (const statement of SCHEMA) sql.exec(statement);
   const heldAt = () => Number(all(sql.exec("SELECT value FROM ws_meta WHERE name = ?", AT))[0]?.value ?? -1);
   return {
+    /** The addresses named here that are `userId`'s account. */
+    addressesOf(userId) {
+      return all(sql.exec("SELECT id FROM ws_grant_facts WHERE kind = 'email' AND value = ?", userId)).map((row) => row.id);
+    },
     /** Replace them all, unless those held were read later. Inside the caller's transaction. */
     put(rows, at) {
       if (!Array.isArray(rows) || rows.length > MAX_GRANT_FACTS || !Number.isFinite(at) || at < 0) throw new WorkspaceRowRefused("grant facts come as a list and a clock");

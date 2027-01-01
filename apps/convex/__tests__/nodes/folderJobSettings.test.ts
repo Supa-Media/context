@@ -1,66 +1,16 @@
 /**
  * Which folder does each built-in job, chosen by a person or an AI client
  * (owner, 2026-10-18, `docs/decisions/app-and-console/folder-jobs.md`):
- * `builtInFolders.jobs` / `builtInFolders.setJob`, `decideJobChange`, and the
- * guesses offered after an import (`guessFolderJobs`).
- *
- * Every value here is obviously fake. This repository is public.
- *
- * Sabotage, each confirmed to fail a case here:
- *  - `writeJob` not marking the old holder `NO_JOB`: "giving Projects to a
- *    nested folder leaves the old one doing nothing, even by its name";
- *  - `jobs` returning paths unfiltered: "a member never learns where a
- *    private folder doing a job is";
- *  - `setJob` asking for `editor` instead of `owner`: "only an owner changes
- *    a job".
+ * `decideJobChange`, and the guesses offered after an import
+ * (`guessFolderJobs`). Through the app and the object: `arrangeInObject.test.ts`.
  */
 
 import { describe, expect, test } from "vitest";
-import { api } from "../../_generated/api";
-import type { Doc, Id } from "../../_generated/dataModel";
-import { folderJobsOf } from "../../functions/lib/nodes/folderJobs";
-import { decideJobChange, isRefusal } from "../../functions/lib/nodes/folderJobSettings";
+import { decideJobChange, type JobChange, type JobRefusal } from "@context/shared/src/folderJobChange.cjs";
 import { folderJobs } from "@context/shared/src/folderRoles.cjs";
 import { guessFolderJobs } from "@context/shared/src/folderJobInfo.cjs";
-import { fixture, type Fixture } from "./moveFixture.helpers";
-import { nodeAt as treeNodeAt } from "../../functions/lib/nodes/paths";
 
-/** A live folder row at `path`, its parent row already there. */
-async function addFolder(f: Fixture, path: string, role?: string): Promise<void> {
-  await f.t.run(async (ctx) => {
-    const slash = path.lastIndexOf("/");
-    let parentId: Id<"nodes"> | undefined;
-    if (slash >= 0) {
-      const parent = await ctx.db
-        .query("nodes")
-        .withIndex("by_workspace_path", (q) => q.eq("workspaceId", f.ws).eq("path", path.slice(0, slash)))
-        .unique();
-      parentId = parent!._id;
-    }
-    await ctx.db.insert("nodes", {
-      workspaceId: f.ws,
-      path,
-      name: path.slice(slash + 1),
-      kind: "folder",
-      observedAt: 1,
-      ...(parentId === undefined ? {} : { parentId }),
-      ...(role === undefined ? {} : { role }),
-    });
-  });
-}
-
-/** The live row at `path`, as the database holds it. */
-async function rowOf(f: Fixture, path: string): Promise<Doc<"nodes">> {
-  const row = await f.t.run(
-    async (ctx) => await treeNodeAt(ctx.db, f.ws, path),
-  );
-  return row!;
-}
-
-async function jobsNow(f: Fixture) {
-  return (await f.t.run(async (ctx) => await folderJobsOf(ctx.db, f.ws))).jobs;
-}
-
+const isRefusal = (value: JobChange | JobRefusal): value is JobRefusal => "code" in value;
 const empty = folderJobs([]);
 const folderAt = () => true;
 
@@ -115,85 +65,6 @@ describe("guessFolderJobs", () => {
     expect(guessFolderJobs(folders, folderJobs([]))).toEqual([]);
   });
 });
-
-describe("builtInFolders.jobs and setJob", () => {
-  test("an owner gives an imported vault's folders their jobs, and nothing is guessed twice", async () => {
-    const f = await fixture();
-    await addFolder(f, "00 Inbox");
-    await addFolder(f, "Library");
-    const before = await f.owner.action(api.functions.builtInFolders.jobs, { workspaceId: f.ws });
-    // Resources is already `3-resources`, so `Library` is not offered for it.
-    expect(before.guesses).toEqual([{ job: "inbox", path: "00 Inbox", why: "name says Inbox" }]);
-    expect(before.missingNeeded).toContain("inbox");
-    expect(before.jobs.find((job) => job.job === "inbox")).toMatchObject({ group: "needed", canChange: true, canRemove: false });
-
-    await f.owner.action(api.functions.builtInFolders.setJob, { workspaceId: f.ws, job: "inbox", path: "00 Inbox" });
-    const after = await f.owner.action(api.functions.builtInFolders.jobs, { workspaceId: f.ws });
-    expect(after.jobs.find((job) => job.job === "inbox")?.path).toBe("00 Inbox");
-    expect(after.guesses.map((guess) => guess.job)).not.toContain("inbox");
-    expect(after.missingNeeded).not.toContain("inbox");
-    expect(after.inboxParts.map((part) => part.name)).toContain("email");
-  });
-
-  test("giving Projects to a nested folder leaves the old one doing nothing, even by its name", async () => {
-    const f = await fixture();
-    await addFolder(f, "Work");
-    await addFolder(f, "Work/Projects");
-    await f.owner.action(api.functions.builtInFolders.setJob, { workspaceId: f.ws, job: "projects", path: "Work/Projects" });
-    expect((await jobsNow(f)).projects).toBe("Work/Projects");
-    expect((await rowOf(f, "1-projects")).role).toBe("none");
-    expect((await rowOf(f, "Work/Projects")).role).toBe("projects");
-  });
-
-  test("Tex's folder can live nested anywhere, and an optional job can be taken away", async () => {
-    const f = await fixture();
-    await addFolder(f, "Life");
-    await addFolder(f, "Life/Assistant");
-    await addFolder(f, "Clients", "clients");
-    await f.owner.action(api.functions.builtInFolders.setJob, { workspaceId: f.ws, job: "tex", path: "Life/Assistant" });
-    await f.owner.action(api.functions.builtInFolders.setJob, { workspaceId: f.ws, job: "clients", path: null });
-    const jobs = await jobsNow(f);
-    expect(jobs.tex).toBe("Life/Assistant");
-    expect(jobs.clients).toBeNull();
-    expect((await rowOf(f, "Clients")).role).toBe("none");
-  });
-
-  test("refusals reach the caller in words, and change nothing", async () => {
-    const f = await fixture();
-    await addFolder(f, "Life");
-    await addFolder(f, "Life/Old");
-    await expect(
-      f.owner.action(api.functions.builtInFolders.setJob, { workspaceId: f.ws, job: "archive", path: "Life/Old" }),
-    ).rejects.toThrow(/Archive stays at the top/);
-    await expect(
-      f.owner.action(api.functions.builtInFolders.setJob, { workspaceId: f.ws, job: "resources", path: "1-projects" }),
-    ).rejects.toThrow(/already your Projects folder/);
-    expect((await jobsNow(f)).projects).toBe("1-projects");
-  });
-
-  test("only an owner changes a job", async () => {
-    const f = await fixture();
-    // A folder the member can see (`1-projects` is team), so only the role refuses.
-    await expect(
-      f.member.action(api.functions.builtInFolders.setJob, { workspaceId: f.ws, job: "clients", path: "1-projects/launch" }),
-    ).rejects.toThrow();
-    expect((await jobsNow(f)).clients).toBeNull();
-  });
-
-  test("a member never learns where a private folder doing a job is, and is offered no changes", async () => {
-    const f = await fixture();
-    // `1-projects/secret` is private in the fixture.
-    await f.owner.action(api.functions.builtInFolders.setJob, { workspaceId: f.ws, job: "tex", path: "1-projects/secret" });
-    const seen = await f.member.action(api.functions.builtInFolders.jobs, { workspaceId: f.ws });
-    expect(seen.jobs.find((job) => job.job === "tex")?.path).toBeNull();
-    expect(seen.jobs.find((job) => job.job === "projects")?.path).toBe("1-projects");
-    expect(seen.jobs.every((job) => !job.canChange && !job.canRemove)).toBe(true);
-    expect(seen.guesses).toEqual([]);
-    expect(JSON.stringify(seen)).not.toContain("secret");
-  });
-});
-
-
 
 describe("the data folder's own folders", () => {
 

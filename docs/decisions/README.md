@@ -21,6 +21,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - Usage is counted, never logged
 - [Product analytics records outcomes and named interactions](./observability/product-analytics.md) (2026-10-21)
 - [Visits are sorted into people, signed in, unclear and known bots](./observability/product-analytics.md#visits-are-sorted-into-people-signed-in-unclear-and-known-bots-2026-12-22) (2026-12-22)
+- [Visits to hosted sites are counted by the router, per site and page](./observability/site-visits.md) (2026-12-31)
 - [Token usage at the MCP boundary](./observability/token-usage.md) (2026-10-08)
 - [MCP calls have speed budgets, judged from production's own timings](./observability/mcp-speed-budgets.md) (2026-11-03)
 - [Every request and every workspace object call is counted by who made it](./observability/call-counts.md) (2026-11-06)
@@ -49,7 +50,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Every row write reaches the workspace object](./storage-and-credentials/workspace-object-rows.md) (2026-11-01)
 - [Tree writes go to the workspace object first](./storage-and-credentials/object-row-writes.md) (2026-11-02)
 - [Notes' facts live in the workspace object](./storage-and-credentials/facts-in-objects.md) (2026-11-02)
-- [Moving a workspace between Context Cloud and a Mac](./storage-and-credentials/hosting-moves.md) (2026-12-31); [it opens in the main window](./app-and-console/one-window-on-the-mac.md)
+- [Moving a workspace between Context Cloud and a Mac](./storage-and-credentials/hosting-moves.md) (2026-12-31); [it opens in the main window](./app-and-console/one-window-on-the-mac.md); [on a server with no screen](./app-and-console/server-hosting.md)
 - [An object-home workspace's access rules are judged from its object](./storage-and-credentials/privacy-from-the-object.md) (2026-12-22)
 - [Background tree writers, once the object writes the tree](./storage-and-credentials/background-tree-writers.md) (2026-11-03)
 - [The control plane's tree reads come from the workspace object](./storage-and-credentials/object-tree-reads.md) (2026-11-03)
@@ -95,6 +96,9 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - The app opens a note through the gateway, read by the object's one engine
 - An owner may purge a note's earlier versions
 - `activity.md` keeps no editing history
+
+### [Carets in a shared note](./collaboration/carets.md)
+- Carets: everybody else's, and your own other device while you type there (2026-12-31)
 
 ## [Premium, Stripe, and the promise money may not touch](./billing.md)
 - A plan belongs to a workspace, never to a person
@@ -387,9 +391,11 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - A page's emoji travel with the page
 - [A website's design is code notes](./websites/code-notes.md)
 - [A site draws its own forms, and answers go through the form's collect link](./websites/site-forms.md)
+- [A site can draw Spotify's player, and no other frame](./websites/spotify-player.md)
 - [A site page reads its address's query, but never draws it as text](./websites/url-params.md)
-- [A lagging row is read before a page is left out](./websites/lagging-facts.md)
 - [A site on its workspace object asks the object, never Convex's rows](./websites/object-sites.md)
+- [A site's page is asked for with its document](./websites/load-speed.md)
+- [A public page is sent finished, without the app](./websites/finished-pages.md)
 - [A page the scan could not read is not a page that left the site](./websites/scan-read-errors.md)
 - [Publish keeps a site's look; a visit never rebuilds it into "no design"](./websites/kept-design.md)
 - [A page's large pictures have their own address](./websites/picture-addresses.md)
@@ -553,7 +559,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Context fills a note's date created and date modified itself](./app-and-console/date-properties.md) (2026-11-10)
 - [Every project has a stable id, `<WORKSPACE>-<n>`](./app-and-console/project-ids.md) (2026-12-07)
 - [Context builds without an optional app](./app-and-console/app-removal.md) (2026-12-30)
-- [An app's screens draw with the SDK's controls](./app-and-console/app-screens.md) (2026-12-30)
+- [An app's screens draw with the SDK's controls](./app-and-console/app-screens.md) (2026-12-30); [Areas, Organization and Bots apart](./app-and-console/areas-apart.md) (2026-12-31)
 - [The planning step closes itself once the project note has the facts](./app-and-console/planning-closes-itself.md) (2026-12-24)
 - [Each folder has a Sort setting, shared by everyone in the workspace](./app-and-console/folder-sort.md) (2026-11-04)
 - [Areas are seats: the Areas folder is a List and a Chart of who holds what](./app-and-console/areas-as-seats.md) (2026-11-23); [Sheet sources: a key adds rows to one sheet from anything that can send an HTTP request](./app-and-console/sheet-sources.md) (2026-11-24); [Bots hold areas: a Grok bot is an owner you can pick, prompt and talk to](./app-and-console/area-bots.md) (2026-11-25); [An area's routines and its bot's budget are the area's, and Context keeps the clock](./app-and-console/area-routines.md) (2026-11-25); [A bot's helpers are its visible sub-agents, never a bare "Claude"](./app-and-console/bot-helpers.md) (2026-11-27); [Bots are grouped by whose they are: `bots/<owner>/<bot>/`, and a mail name on the card](./app-and-console/bots-by-owner.md) (2026-11-28); [A bot's mail keeps its history: asked, read, answered, closed](./app-and-console/bot-mail-history.md) (2026-12-01); [Every bug report becomes a named ask to its area's holder](./app-and-console/bug-report-routing.md) (2026-12-04); [An agent's work shows its bot, never its app](./app-and-console/agent-identity.md) (2026-12-04); [The workspace board, and a project that stalls says so](./app-and-console/mail-board-and-stalls.md) (2026-12-05); [Agent Mail shows a press within 0.2 seconds, 95 times in 100](./app-and-console/agent-mail-speed.md) (2026-12-23); [The org chart shows each position's areas and their metrics](./app-and-console/org-chart-areas.md) (2026-12-24); [The Organization app: one chart, areas as pills, and changes kept back until Publish](./app-and-console/organization-app.md) (2026-12-25)
@@ -704,6 +710,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - A meeting lands at an ordinary path, and nothing about it is namespaced
 - The Mac app is signed by a workflow nobody's branch can start, and builds honestly unsigned until then
 - What is deliberately not built
+- Meetings is an app with a switch, and it is on until an owner turns it off
 - Consent is the customer's, and the product may never make recording invisible
 - A `finalizing` session has a deadline, because the gateway does not need one
 - Silence is not a transcript, and the engine's own evidence is what says so
@@ -905,6 +912,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [The report-only policy is enforced against the browser specs before production](./testing/csp-candidate.md)
 - [Per-branch preview environments (2026-11-19)](./testing/preview-environments.md)
 - [A red main mails the bots that must act](./testing/red-main-mail.md)
+- [Main tests two groups of merges at once](./testing/main-two-lanes.md)
 
 ## [Vocabulary and the workspace model](./vocabulary-and-workspaces.md)
 - Vocabulary

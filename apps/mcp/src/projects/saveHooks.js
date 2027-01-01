@@ -3,18 +3,11 @@ import { projectsApp } from "../../../../packages/projects/manifest.js";
 import { workspaceNotes } from "../apps/workspaceNotes.js";
 import { notesAs } from "../apps/callerNotes.js";
 import { recordLifecycleActivity } from "../../../../packages/projects/lifecycleActivity.js";
-import { inboxRules } from "../../../../packages/projects/rules/inbox.js";
-import { projectOfLifecycle } from "../../../../packages/projects/object/lifecycleAsks.js";
-import { assigneeOf, isFinished } from "../../../../packages/projects/rules/ownedProjects.js";
+import { workInbox } from "../../../../packages/projects/rules/workInbox.js";
 import { unreachedNames } from "./assigneeInbox.js";
 import { keepLifecycleComments, lifecycleEvidenceProblem, newProjectFields, newProjectLines } from "./lifecycleOnCreate.js";
 import { projectIdForWrite } from "./projectIds.js";
-import { DEFAULT_PROJECT_ROOTS, PROJECT_ID_KEY, isProjectId, projectPlace } from "./projectPaths.js";
 import { seatStepProblem } from "../../../../packages/projects/rules/seatSteps.js";
-
-const inbox = inboxRules({
-  roots: DEFAULT_PROJECT_ROOTS, idKey: PROJECT_ID_KEY, isProjectId, projectPlace, assigneeOf, isFinished, projectOfLifecycle,
-});
 
 // Only trusted gateway code sees the writer and authorizes follow-up writes.
 // The app gets capabilities bound to the original note and principal.
@@ -24,7 +17,7 @@ export function checkSave(store, { path, previous, content, sheet, options }) {
     evidence: next => lifecycleEvidenceProblem(path, previous, next),
     // Only the `seat_check` action decides a seat's step, and it says so in `options`.
     seatStep: next => options.seatCheck === true ? null : seatStepProblem(path, previous, next),
-    inbox: next => inbox.problem({ path, previous, next, sheet }, names => unreachedNames(store, names)),
+    inbox: next => workInbox.problem({ path, previous, next, sheet }, names => unreachedNames(store, names)),
   });
 }
 
@@ -46,9 +39,7 @@ export async function prepareSave(store, { path, previous, content, as, mailbox,
 }
 
 export async function sheetSaved([store, scope, rules, overrides], _save, saved) {
-  // The append is an ordinary guarded save. Only lifecycle.csv can emit it,
-  // so the activity sheet's own save cannot fan out again.
-  if (!saved.path.endsWith("/lifecycle.csv")) return;
+  // The append is an ordinary guarded save. Only lifecycle.csv emits one, so the activity sheet's own save can't fan out.
   try {
     await recordLifecycleActivity(notesAs({ store, scope, rules, overrides }), saved);
   } catch {

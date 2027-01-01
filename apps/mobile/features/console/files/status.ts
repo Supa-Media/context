@@ -245,7 +245,7 @@ export function saveChip(facts: SaveFacts): StatusSegment | null {
       }
       return {
         id: "save",
-        text: `Saved${facts.onThisMac === true ? " on this Mac" : ""}${savedAt === undefined ? "" : ` ${relativeTime(savedAt, now)}`}`,
+        text: `Saved${facts.onThisMac === true ? " on this computer" : ""}${savedAt === undefined ? "" : ` ${relativeTime(savedAt, now)}`}`,
         tone: "quiet",
         detail: message,
       };
@@ -285,7 +285,7 @@ export function saveChip(facts: SaveFacts): StatusSegment | null {
       };
 
     case "saved":
-      return { id: "save", text: facts.onThisMac === true ? "Saved on this Mac" : "Saved", tone: "ok", detail: message };
+      return { id: "save", text: facts.onThisMac === true ? "Saved on this computer" : "Saved", tone: "ok", detail: message };
 
     case "queued":
       /*

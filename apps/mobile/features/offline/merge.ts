@@ -53,7 +53,7 @@ export interface Line {
 export const MERGE_MARKERS = {
   mine: "<<<<<<< Yours, on this device",
   split: "=======",
-  theirs: ">>>>>>> Theirs, in your bucket",
+  theirs: ">>>>>>> Theirs",
 } as const;
 
 /**

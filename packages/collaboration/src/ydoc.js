@@ -37,6 +37,13 @@ export function docFromSnapshot(snapshot) {
   return doc;
 }
 
+/** The same document, everybody's place in it kept, without the words deleted from it. */
+export function withoutDeleted(snapshot) {
+  const doc = new Y.Doc({ gc: true });
+  Y.applyUpdate(doc, base64ToBytes(snapshot));
+  return snapshotOf(doc);
+}
+
 export function snapshotOf(doc) {
   return bytesToBase64(Y.encodeStateAsUpdate(doc));
 }

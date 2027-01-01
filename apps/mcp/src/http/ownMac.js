@@ -9,6 +9,7 @@ import { changesNotes, MAC_ASLEEP, MAC_OLD, MAC_UNCERTAIN } from "../workspaceSt
 import { readsAsMember } from "../store/objectLookup.js";
 import { MACHINE_RUN_CLIENT_ID } from "../tools/machineRun.js";
 import { StorageUnavailable } from "../store/factory.js";
+import { announceLocalNote } from "../live/presence.js";
 import { json } from "./responses.js";
 
 const reply = (value, status) => json(value, status, { "Cache-Control": "no-store" });
@@ -29,11 +30,16 @@ export function hostedOnMac(session, workspaceId) {
   return row?.hosting === "local" ? row : null;
 }
 
+/** The app itself, or an AI app somebody connected. Tex and the bots have clients of their own and are not let in. */
+const isPersonsClient = (client) => client === "context_console" || client?.startsWith("mcp_") === true;
+
 /** A person's own connection to a workspace they are in: never a group chat, a bot's helper or a bounded run. */
 function plainRow(session, workspaceId) {
   const row = hostedOnMac(session, workspaceId);
   if (row === null || row.setupOnly || row.homeOnly || row.people || row.askerOwn) return null;
   if (session.room || session.texChatId || session.helper || session.seatRun || session.actorClientId === MACHINE_RUN_CLIENT_ID) return null;
+  // The owner too: Tex's texting sign-in holds `context:private`, and would otherwise be handed the whole Mac.
+  if (!isPersonsClient(session.actorClientId)) return null;
   return validId(session.actorUserId) && validId(workspaceId) ? row : null;
 }
 
@@ -48,16 +54,13 @@ export function ownIdentity(session, workspaceId) {
   return validId(person) ? { own: true, workspace: workspaceId, actor: session.actorUserId, person } : null;
 }
 
-/** The app itself, or an AI app somebody connected. Tex and the bots have clients of their own and are not let in. */
-const isPersonsClient = (client) => client === "context_console" || client?.startsWith("mcp_") === true;
-
 /**
  * Who somebody is to the Mac that holds a workspace they are in, or null: a member on a connection of their own. The
  * workspace object settles what they may open from this and what it knows itself (`workspaceStore/macPeople.js`).
  */
 export function readerOf(session, workspaceId) {
   const row = plainRow(session, workspaceId);
-  if (row === null || !["owner", "editor", "member"].includes(row.role) || !isPersonsClient(session.actorClientId)) return null;
+  if (row === null || !["owner", "editor", "member"].includes(row.role)) return null;
   const names = grantedGroupsOf(row.grantedNames);
   // Somebody only let in to what is shared with them is not in the workspace.
   if (!readsAsMember(names)) return null;
@@ -65,8 +68,10 @@ export function readerOf(session, workspaceId) {
   return { role: row.role, private: row.role === "owner" && scopes.includes(SCOPE_PRIVATE), canWrite: scopes.includes(SCOPE_WRITE), names: [...names] };
 }
 
-/** What an owner asks the workspace itself rather than the Mac: who a place is open to, and sharing it. */
-const SHARING = { access: { scope: SCOPE_READ, fields: ({ ids }) => ({ ids }) }, share: { scope: SCOPE_WRITE, fields: ({ op: _op, ...change }) => change } };
+/** What an owner asks the workspace itself rather than the Mac: who a place is open to, sharing it, and that the Mac's own window changed something. */
+const SHARING = { access: { scope: SCOPE_READ, fields: ({ ids }) => ({ ids }) }, share: { scope: SCOPE_WRITE, fields: ({ op: _op, ...change }) => change }, touched: { scope: SCOPE_WRITE, fields: ({ kind }) => ({ kind }) } };
+
+const noteIdIn = (value) => typeof value === "string" && value.length > 0 && value.length <= 256;
 
 /** Runs one command on the Mac as the person who asked. Answers `{result}`, or an error the relay named. */
 export async function askOwnMac(env, session, workspaceId, command) {
@@ -79,10 +84,40 @@ export async function askOwnMac(env, session, workspaceId, command) {
   if (sharing !== null) {
     // From the app alone, where a person sees who it is they are letting in.
     if (own === null || session.actorClientId !== "context_console" || !scopes.includes(sharing.scope)) return forbidden();
+    // Typed in the Mac's own window, which saves on its own disk: whoever else has the note open is told here.
+    if (command.op === "touched" && command.kind === "typed") {
+      const { id, document: documentId, etag } = command;
+      if (![id, documentId, etag].every(noteIdIn)) return reply({ error: "invalid_request" }, 400);
+      await announceLocalNote(env, workspaceId, id, { documentId, etag });
+      return reply({ result: null });
+    }
+    // Saved there by something that types in no shared document.
+    if (command.op === "touched" && noteIdIn(command.id)) await announceLocalNote(env, workspaceId, command.id);
     return await forward(env, own, command.op, { command: sharing.fields(command) });
   }
   if (changesNotes(command) && !scopes.includes(SCOPE_WRITE)) return forbidden();
-  return await forward(env, own ?? { workspace: workspaceId, actor: session.actorUserId }, "ask", { command, reader });
+  const answer = await forward(env, own ?? { workspace: workspaceId, actor: session.actorUserId }, "ask", { command, reader });
+  if (command?.op === "save" && (answer.ok || answer.status === 504)) await announceLocalNote(env, workspaceId, command.id);
+  return answer;
+}
+
+/**
+ * The gateway's own question about a note people type in together (`live/localTyping.js`), as the person it is for.
+ * Never what a caller sent: the record in it is made here, so no client may send one.
+ */
+export async function askTogether(env, session, workspaceId, command) {
+  const own = ownIdentity(session, workspaceId);
+  const reader = readerOf(session, workspaceId);
+  const scopes = session.grantScopes ?? [];
+  if ((own === null && reader === null) || !scopes.includes(SCOPE_READ)) return reply({ error: "forbidden" }, 403);
+  if (command.markdown !== undefined && !scopes.includes(SCOPE_WRITE)) return reply({ error: "forbidden" }, 403);
+  return await forward(env, own ?? { workspace: workspaceId, actor: session.actorUserId }, "ask", { command, reader, together: true });
+}
+
+/** Whether that computer lets somebody else, known by their live grant, read the note `command` names. */
+export async function macSaid(env, workspaceId, { userId, reader }, command) {
+  if (!validId(userId) || !readsAsMember(reader.names)) return false;
+  return (await forward(env, { workspace: workspaceId, actor: userId }, "ask", { command, reader, together: true })).ok;
 }
 
 /**
@@ -91,7 +126,7 @@ export async function askOwnMac(env, session, workspaceId, command) {
  */
 export class HostedOnMac extends StorageUnavailable {
   constructor(env, session, target) {
-    super("hosted on a Mac");
+    super("hosted on a computer");
     this.name = "HostedOnMac";
     this.target = target;
     this.run = (command) => askOwnMac(env, session, target.workspaceId, command);
@@ -100,29 +135,29 @@ export class HostedOnMac extends StorageUnavailable {
 }
 
 /** What a person may be told about a workspace on a Mac that this connection does not open. */
-export const onMacWords = (name) => `${name} is kept on a Mac, and this connection can't open it.`;
+export const onMacWords = (name) => `${name} is kept on a computer, and this connection can't open it.`;
 
 /** What to tell somebody when the Mac did not do it, in the words every door uses. */
 export function macWords(name, error, { mac = null, seen = true } = {}, role = "owner") {
-  const whose = role === "owner" ? "your Mac" : "its owner's Mac";
+  const whose = role === "owner" ? "your computer" : "its owner's computer";
   if (error === MAC_ASLEEP) {
-    if (role !== "owner") return `${name} is on its owner's Mac, which is asleep or offline. It opens again when that Mac is on.`;
+    if (role !== "owner") return `${name} is on its owner's computer, which is asleep or offline. It opens again when that computer is on.`;
     return seen
-      ? `${name} is on your Mac${mac ? ` (${mac})` : ""}, which is asleep or offline. Open the Mac to reach it.`
-      : `${name} is on your Mac, which hasn't connected from your account yet. Open the newest Context app on that Mac to reach it from here.`;
+      ? `${name} is on your computer${mac ? ` (${mac})` : ""}, which is asleep or offline. Open the computer to reach it.`
+      : `${name} is on your computer, which hasn't connected from your account yet. Open the newest Context app on that computer to reach it from here.`;
   }
   if (error === MAC_OLD) return `${name} is on ${whose}, and the Context app there is too old to open it for you. It works once that app is updated.`;
   if (error === MAC_UNCERTAIN) return `${name} is on ${whose}, and it stopped answering during this change. It may have been saved: read the note again before changing it.`;
-  if (error === "too_large") return `That is too large to send to ${whose} from here.${role === "owner" ? " Open Context on the Mac instead." : ""}`;
-  if (error === "busy") return `${role === "owner" ? "Your Mac" : "The owner's Mac"} is busy right now. Try again in a moment.`;
+  if (error === "too_large") return `That is too large to send to ${whose} from here.${role === "owner" ? " Open Context on the computer instead." : ""}`;
+  if (error === "busy") return `${role === "owner" ? "Your computer" : "The owner's computer"} is busy right now. Try again in a moment.`;
   return role === "owner"
-    ? `Your Mac couldn't do that for ${name}. Open Context on the Mac and try again.`
-    : `The owner's Mac couldn't do that for ${name}. Try again in a moment.`;
+    ? `Your computer couldn't do that for ${name}. Open Context on the computer and try again.`
+    : `The owner's computer couldn't do that for ${name}. Try again in a moment.`;
 }
 
 /** Why a connection whose own workspace has no store in the cloud was refused. */
 export function noStorageWords(session) {
   return hostedOnMac(session, session?.workspaceId)
-    ? `This workspace is kept on a Mac, not in Context's cloud. Connect to your own workspace and name this one as context: "@${session.workspaceSlug}".`
+    ? `This workspace is kept on a computer, not in Context's cloud. Connect to your own workspace and name this one as context: "@${session.workspaceSlug}".`
     : "This context has no reachable storage. Reconnect it from the dashboard.";
 }

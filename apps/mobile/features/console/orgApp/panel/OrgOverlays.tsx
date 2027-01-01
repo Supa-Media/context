@@ -63,7 +63,7 @@ export function OrgOverlays() {
   const items: MenuItem<Act>[] =
     menu === null
       ? []
-      : menuActs(model, menu.subject).map((each) => {
+      : menuActs(model, menu.subject, ui.areasOn !== false).map((each) => {
           const icon = ICONS[each.id];
           return { ...each, leading: icon === "org" ? <AccessoryGlyph name="org" size={16} color={colors.accent} /> : <Icon name={icon} size={16} />, testID: `org-menu-${each.id}` };
         });

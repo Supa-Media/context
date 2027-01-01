@@ -3,7 +3,9 @@ import { interactionOf } from "../../sdk/interactions.js";
 import { parseDue } from "../../shared/src/dueWords.cjs";
 import { runsSeatCheck } from "../rules/seatSteps.js";
 
-const THREAD = "lifecycle:";
+/** The queue's thread key prefix for a step's row (`botInbox.js` exempts these from its age and size limits). */
+export const LIFECYCLE_THREAD = "lifecycle:";
+const THREAD = LIFECYCLE_THREAD;
 const all = (cursor) => cursor.toArray();
 
 /** A bounded projection of open human steps, including those with no bot queue. */

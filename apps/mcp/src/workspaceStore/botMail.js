@@ -18,7 +18,7 @@
  * A bot's answer in a routine's own note (`<area>/routines/…`) is counted too, and tells nobody: it marks that
  * routine answered and adds what the bot used (`checkRoutine`).
  *
- * And the bot's person lets it work here, with this area's share of its week not yet spent (`areaRoutines.js`); the
+ * And the bot's person lets it work here, with this area's share of its week not yet spent (`routineClock.js` `budget`); the
  * `[used N%]` its own lines say are counted on the way.
  *
  * A new note's bytes land before its row (`createNote.js` puts them, then adopts the row; a deferred create gets its
@@ -253,7 +253,7 @@ export function botMailWatch(sql, { rows, objects, facts, tell, unified = () => 
     if (folderBot === null && helperOfNote(row.path) !== null) return;
     // The bot that holds this folder, or null where a person holds it with no delegate bot.
     const bot = holder === null ? null : (folderBot ?? bots.mailOf(holder));
-    // What the bot said it used, and the routines it answered (`areaRoutines.js`).
+    // What the bot said it used, and the routines it answered (`botWork.js`).
     if (bot !== null) routines?.recordMail(noteId, area, folderBot ?? holder);
     // One wake per bot and thread for a save, however many of its lines it brought.
     const told = new Map();

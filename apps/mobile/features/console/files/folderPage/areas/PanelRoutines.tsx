@@ -21,7 +21,8 @@ import { StatusWords, type StatusTone } from "../../../../design/components/Stat
 import { TextLink } from "../../../../design/components/TextLink";
 import { radii, space } from "../../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
-import { blankDraft, clockAt, type Draft, type Outcome, type RoutineBudget, type RoutineRow } from "./areaRoutines";
+import { clockAt, type Outcome } from "../routineState";
+import { blankDraft, type Draft, type RoutineBudget, type RoutineRow } from "./areaRoutines";
 import { RoutineEditor } from "./RoutineEditor";
 
 export interface PanelRoutinesTools {
@@ -319,7 +320,7 @@ function Row({ routine, tools, onPress }: { routine: RoutineRow; tools: PanelRou
 }
 
 /** What a screen reader says for a row: everything the row shows, in the order it shows it. */
-function rowLabel(routine: RoutineRow, next: string | null, bot: string | null, now: number): string {
+export function rowLabel(routine: RoutineRow, next: string | null, bot: string | null, now: number): string {
   const parts = [routine.title];
   if (routine.mode !== null) parts.push(`for the ${routine.mode}`);
   if (routine.problem !== null) return [...parts, `won't run: ${routine.problem}`].join(", ");
@@ -334,7 +335,7 @@ function rowLabel(routine: RoutineRow, next: string | null, bot: string | null, 
 }
 
 /** A last run as words: the outcome and what follows it. */
-function lastWords(last: NonNullable<RoutineRow["last"]>, bot: string | null, now: number): [string, string, "ok" | "muted" | "warn" | "crit"] {
+export function lastWords(last: NonNullable<RoutineRow["last"]>, bot: string | null, now: number): [string, string, "ok" | "muted" | "warn" | "crit"] {
   if (last.at === null || last.outcome === null) return ["Hasn't run yet", "", "muted"];
   const at = clockAt(last.at, now);
   const said: Record<Outcome, [string, string, "ok" | "muted" | "warn" | "crit"]> = {
@@ -367,7 +368,7 @@ function Last({ last, bot, now }: { last: NonNullable<RoutineRow["last"]>; bot: 
 }
 
 /** A last run's tone as the status words draw it: green underline answered, amber waiting, red highlighter failed. */
-function lastTone(tone: "ok" | "muted" | "warn" | "crit"): StatusTone {
+export function lastTone(tone: "ok" | "muted" | "warn" | "crit"): StatusTone {
   return tone === "ok" ? "ok" : tone === "warn" ? "waiting" : tone === "crit" ? "blocked" : "quiet";
 }
 

@@ -321,8 +321,8 @@ const REFERENCE_READ_AHEAD = 8;
 const CANDIDATE_BATCH = 1_000;
 
 /**
- * The notes a rewrite for `renames` must read, at their names after the move, from the tree's link facts
- * (`nodeLinks`), as the gateway narrows its own (`apps/mcp/src/tree/facts.js`): every note pointing at a
+ * The notes a rewrite for `renames` must read, at their names after the move, from the workspace
+ * object's link facts, as the gateway narrows its own (`apps/mcp/src/tree/facts.js`): every note pointing at a
  * renamed path by path or at its bare name, every note changed since its links were read, and every renamed
  * note that holds links of its own (its relative links move with it). `null` where the facts cannot answer
  * (not whole yet), and every visible note is read as before.

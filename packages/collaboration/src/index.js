@@ -60,3 +60,4 @@ export const noteOfDocument = scopedEntry(documentNote);
 export const fileHeadsByNote = scopedEntry(fileHeads);
 export { pathHeadLive };
 export { isCurrentEtag } from "./records.js";
+export { answerOneNote, commitOneNote, readOneNote, replaceOneNote } from "./oneNote.js";

@@ -79,44 +79,4 @@ describe("public list blocks read the tree", () => {
     expect(resolved.markdown).toContain("Open post");
     expect(resolved.markdown).not.toContain("Held post");
   });
-
-  test("a listed note whose facts predate the website flags is read by the list's own fill pass", async () => {
-    const f = await fixture();
-    f.backend.seed(
-      "website/index.md",
-      "---\ntitle: Home\n---\n\n```list\nfrom: website/posts\nsort: title\n```\n",
-    );
-    f.backend.seed("website/posts/old.md", "---\ntitle: Old facts\n---\n\nOld\n");
-    await publish(f);
-    await readIntoTree(f.t, f.workspaceId);
-    // Facts as a fill before the flags wrote them, and a fill state from then.
-    await f.t.run(async (ctx) => {
-      const row = await treeNodeAt(
-        ctx.db,
-        f.workspaceId,
-        "website/posts/old.md",
-      );
-      const props = JSON.parse(row!.props!) as Record<string, unknown>;
-      delete props.site;
-      await ctx.db.patch(row!._id, { props: JSON.stringify(props) });
-      const state = await ctx.db
-        .query("nodeFactState")
-        .withIndex("by_workspace", (q) => q.eq("workspaceId", f.workspaceId))
-        .unique();
-      await ctx.db.patch(state!._id, { propsVersion: undefined, upgradeAfter: undefined });
-    });
-    // Facts that cannot be trusted are read again before the list is drawn
-    // (`currentRows`), rather than the note left out until the next fill
-    // (reported 2026-10-28, websiteLaggingFacts.test.ts).
-    const resolved = await f.t.action(api.functions.websites.resolvePage, { handle: "atlas", routePath: "/" });
-    if (resolved.kind !== "page") throw new Error("expected a website page");
-    expect(resolved.markdown).toContain("Old facts");
-    const state = await f.t.run((ctx) =>
-      ctx.db
-        .query("nodeFactState")
-        .withIndex("by_workspace", (q) => q.eq("workspaceId", f.workspaceId))
-        .unique(),
-    );
-    expect(state).toMatchObject({ ready: true, propsVersion: 2 });
-  });
 });

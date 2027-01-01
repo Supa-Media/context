@@ -13,6 +13,7 @@
  *   {t: "head", token}                 what this reader may see changed when the token moves
  *                                     (`apps/mcp/src/workspaceStore/treeHead.js`); sent on watch and on each move.
  *                                     Its second half moves only when access does (`headAccess`)
+ *                                     A workspace on a Mac sends heads and no listings (`macHead`)
  *   {t: "not_served"}                 this workspace's tree is not read from its object: use Convex
  *   {t: "pong"}
  *
@@ -81,6 +82,13 @@ function decodeServerFrame(raw) {
  */
 const headAccess = (token) => (typeof token === "string" && /^[0-9a-f]{64}$/.test(token) ? token.slice(32) : null);
 
+/**
+ * A head from a workspace kept on a Mac (`workspaceStore/macLive.js`): new each time, and its first digit says whether
+ * a note's words changed (`note`) or the list of files did (`tree`). Anything else reads as `tree`, which asks for both.
+ */
+const macHead = (kind) => (kind === "note" ? "1" : "0") + globalThis.crypto.randomUUID().replace(/-/g, "").slice(1);
+const macHeadKind = (token) => (typeof token === "string" && token.startsWith("1") ? "note" : "tree");
+
 const watchFrame = (folders, { head = false } = {}) =>
   JSON.stringify({ t: "watch", folders: [...folders].slice(0, TREE_WATCH_MAX), ...(head ? { head: true } : {}) });
 const pingFrame = () => JSON.stringify({ t: "ping" });
@@ -99,6 +107,8 @@ module.exports = {
   decodeClientFrame,
   decodeServerFrame,
   headAccess,
+  macHead,
+  macHeadKind,
   watchFrame,
   pingFrame,
   listingFrame,

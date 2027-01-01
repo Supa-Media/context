@@ -5,7 +5,8 @@ import { AsideStrip } from "../console/aside/AsideStrip";
 import { OrgPage } from "../console/orgPage/OrgPage";
 import { OrgRouteProvider, type OrgRoute } from "../console/orgPage/OrgRouteContext";
 import { usePanelOpener } from "../console/orgPage/usePanelOpener";
-import { headlineOf } from "../console/files/folderPage/areas/headline";
+import { AREA_CHART } from "../console/files/folderPage/areaChartHere";
+import { headlineOf } from "./areaPieces";
 import { areasByPosition } from "../console/orgPage/orgAreas";
 import type { OrgAreas } from "../console/orgPage/useOrgAreas";
 import type { OrgChartState } from "../console/orgPage/useOrgChart";
@@ -80,7 +81,8 @@ function fixtureAreas(): OrgAreas {
   const notes = AREAS.map(([folder, metrics]) => ({ path: `${at(folder)}/about.md`, properties: { area: "true", metrics: [...metrics] } }));
   const said = new Map(AREAS.map(([folder, , values]) => [at(folder), values]));
   return {
-    ...areasByPosition(ORG_FIXTURE, "areas", notes),
+    ...AREA_CHART!,
+    ...areasByPosition(ORG_FIXTURE, "areas", notes, AREA_CHART),
     headline: (area, metric) => {
       const value = said.get(area.folder)?.[area.metrics.indexOf(metric)] ?? "";
       const status = value === "" ? "none" : value === "…" ? "loading" : value === "Hidden" ? "hidden" : "ok";

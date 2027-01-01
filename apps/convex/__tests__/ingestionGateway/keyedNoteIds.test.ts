@@ -44,27 +44,6 @@ const OTHER_NOTE = "0190c0de-0000-7000-8000-00000000b002";
 // The first route call in a file pays the cold start of the whole function bundle.
 const COLD = 30_000;
 
-/** The keyed layout: the switch at `keys` and the flip begun (`lib/noteIds/keyedState.ts`). */
-async function keyOn(t: TestConvex, workspaceId: Id<"workspaces">) {
-  await t.run(async (ctx) => {
-    const layout = await ctx.db.query("noteIdLayout").first();
-    const fields = { mode: "keys" as const, updatedAt: 1 };
-    if (layout === null) await ctx.db.insert("noteIdLayout", { paused: false, ...fields });
-    else await ctx.db.patch(layout._id, fields);
-    await ctx.db.insert("noteIdCopies", {
-      workspaceId,
-      status: "done",
-      runId: 1,
-      files: 0,
-      copied: 0,
-      failed: 0,
-      failures: [],
-      updatedAt: 1,
-      keyedAt: 1,
-    });
-  });
-}
-
 /** A ticket minted by resolve and spent on the credential route, as the worker does before any id call. */
 async function boundTicket(t: TestConvex, name: string): Promise<string> {
   const ticket = await resolvedTicket(t, name);
@@ -83,26 +62,25 @@ function adoptBody(ticket: string, overrides: Record<string, unknown> = {}) {
 describe("the id-layer routes for a capture", () => {
   test("a keyed workspace adopts a capture at its id key, and lookup reports the row", async () => {
     const { t, workspaceId } = await ready();
-    await keyOn(t, workspaceId);
     const ticket = await boundTicket(t, "nora");
 
     const adopted = await (await ingestPost(t, ADOPT, adoptBody(ticket))).json();
     expect(adopted).toEqual({ ok: true, adopted: true, taken: null });
 
     const body = await (await lookup(t, ticket, [PATH])).json();
-    expect(Object.keys(body).sort()).toEqual(["copies", "keyed", "notes"]);
+    expect(Object.keys(body).sort()).toEqual(["keyed", "notes"]);
     expect(body.keyed).toBe(true);
     expect(body.notes[PATH]).toMatchObject({ state: "keyed", key: NOTE_KEY, etag: "e1", noteId: NOTE });
   }, COLD);
 
-  test("lookup of a path no row holds answers keyed, with no notes, in a workspace never flipped", async () => {
+  test("lookup of a path no row holds answers keyed, with no notes", async () => {
     const { t } = await ready();
     const ticket = await boundTicket(t, "nora");
     const body = await (await lookup(t, ticket, [PATH])).json();
-    expect(body).toEqual({ copies: {}, keyed: true, notes: {} });
+    expect(body).toEqual({ keyed: true, notes: {} });
   });
 
-  test("a capture checks its ticket, then reads copies and notes in a single query", async () => {
+  test("a capture checks its ticket, then reads the notes in a single query", async () => {
     const { t, workspaceId } = await ready();
     const ticket = await boundTicket(t, "nora");
     const calls: unknown[] = [];
@@ -113,13 +91,12 @@ describe("the id-layer routes for a capture", () => {
       },
     } as unknown as ActionCtx;
     const response = await ingestNoteIdsLookupHandler(ctx, { ticket, paths: [PATH, PATH] });
-    expect(await response.json()).toEqual({ copies: {}, keyed: true, notes: {} });
-    expect(calls).toEqual([{ hashedTicket: expect.any(String) }, { workspaceId, seen: [PATH], paths: [PATH] }]);
+    expect(await response.json()).toEqual({ keyed: true, notes: {} });
+    expect(calls).toEqual([{ hashedTicket: expect.any(String) }, { workspaceId, paths: [PATH] }]);
   });
 
   test("wrote records the key's new version on the row", async () => {
     const { t, workspaceId } = await ready();
-    await keyOn(t, workspaceId);
     const ticket = await boundTicket(t, "nora");
     await ingestPost(t, ADOPT, adoptBody(ticket));
 
@@ -133,7 +110,6 @@ describe("the id-layer routes for a capture", () => {
 
   test("wrote with the wrong key, or without keyed, records nothing", async () => {
     const { t, workspaceId } = await ready();
-    await keyOn(t, workspaceId);
     const ticket = await boundTicket(t, "nora");
     await ingestPost(t, ADOPT, adoptBody(ticket));
 
@@ -151,7 +127,6 @@ describe("the id-layer routes for a capture", () => {
 
   test("adopt names the holder when the name is taken by another note", async () => {
     const { t, workspaceId } = await ready();
-    await keyOn(t, workspaceId);
     const ticket = await boundTicket(t, "nora");
     await ingestPost(t, ADOPT, adoptBody(ticket));
 
@@ -165,7 +140,6 @@ describe("the id-layer routes for a capture", () => {
 describe("what a ticket may reach", () => {
   test("a ticket whose credential was never issued is refused", async () => {
     const { t, workspaceId } = await ready();
-    await keyOn(t, workspaceId);
     const ticket = await resolvedTicket(t, "nora");
     expect(await (await lookup(t, ticket, [PATH])).json()).toEqual({ served: false });
     expect(await (await ingestPost(t, ADOPT, adoptBody(ticket))).json()).toEqual({ served: false });
@@ -185,7 +159,6 @@ describe("what a ticket may reach", () => {
 
   test("an expired ticket is refused", async () => {
     const { t, workspaceId } = await ready();
-    await keyOn(t, workspaceId);
     const ticket = await boundTicket(t, "nora");
     await t.run(async (ctx) => {
       for (const row of await ctx.db.query("ingestionTickets").collect()) await ctx.db.patch(row._id, { expiresAt: 1 });
@@ -195,14 +168,12 @@ describe("what a ticket may reach", () => {
 
   test("a ticket opens its own workspace, and never another one's rows", async () => {
     const { t, workspaceId } = await ready();
-    await keyOn(t, workspaceId);
     const nora = await boundTicket(t, "nora");
     await ingestPost(t, ADOPT, adoptBody(nora));
 
     const beaId = await createUser(t, "bea@example.test");
     const bea = await createWorkspace(t, beaId, "bea", { kind: "personal" });
     await seedStorageBinding(t, { workspaceId: bea, boundBy: beaId, status: "connected" });
-    await keyOn(t, bea);
     const beaTicket = await boundTicket(t, "bea");
 
     const seen = await (await lookup(t, beaTicket, [PATH])).json();
@@ -222,14 +193,12 @@ describe("the inbox bound", () => {
     ["the inbox folder itself", "inbox/"],
   ])("adopt refuses %s", async (_label, path) => {
     const { t, workspaceId } = await ready();
-    await keyOn(t, workspaceId);
     const ticket = await boundTicket(t, "nora");
     expect(await (await ingestPost(t, ADOPT, adoptBody(ticket, { path }))).json()).toEqual({ served: false });
   });
 
   test("lookup refuses the whole request if one path is outside the inbox", async () => {
     const { t, workspaceId } = await ready();
-    await keyOn(t, workspaceId);
     const ticket = await boundTicket(t, "nora");
     expect(await (await lookup(t, ticket, [PATH, "1-projects/plan.md"])).json()).toEqual({ served: false });
   });

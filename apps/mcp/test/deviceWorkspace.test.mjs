@@ -19,7 +19,7 @@ test("the gateway requires a bearer for every device endpoint", async () => {
   }
 });
 
-test("hosting requires separate console approval and Mac channels, owner identity, and a vacant object", async () => {
+test("hosting requires separate console approval and computer channels, owner identity, and a vacant object", async () => {
   const requests = [];
   const { request, config } = deviceWorld({ layoutWorkspace: async (_access, workspaceId, params) => {
     requests.push(params);

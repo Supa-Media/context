@@ -1,5 +1,6 @@
 import { FlowButton } from "../../../flow/Flow";
 import { RowNote, SettingsGroup, SettingsPage, SettingsRow } from "../../settings/rows/SettingsRow";
+import { EXPERIMENTAL } from "./experimental";
 import { HostingFoot, WayOut } from "./HostingFoot";
 import type { HostingConnection } from "../useHostingConnection";
 
@@ -18,16 +19,17 @@ export function ConnectMacPage({ handle, email, connection, onLeave }: {
   const waiting = state === "checking" || state === "connecting";
   const failed = state === "reconnect" || state === "failed";
   return (
-    <SettingsPage title="Connect this Mac" back={{ to: "Hosting", onPress: onLeave, testID: "hosting-connect-back" }}>
+    <SettingsPage title="Connect this computer" back={{ to: "Hosting", onPress: onLeave, testID: "hosting-connect-back" }}>
       <RowNote>
         {failed
           ? "Only the workspace’s owner can connect it. Nothing has changed."
-          : "Context needs your OK before this Mac can hold a workspace. You do this once."}
+          : "Context needs your OK before this computer can hold a workspace. You do this once."}
       </RowNote>
       <SettingsGroup title="Connecting">
         <SettingsRow
           icon="device"
-          title="This Mac"
+          title="This computer"
+          tag={EXPERIMENTAL}
           wrap
           tone={failed ? "blocked" : "waiting"}
           value={state === "failed" ? "Couldn’t check the connection" : failed ? "Couldn’t connect with that account" : state === "connecting" ? "Finish connecting in your browser" : state === "checking" ? "Checking" : "Not connected yet"}
@@ -36,7 +38,7 @@ export function ConnectMacPage({ handle, email, connection, onLeave }: {
         <SettingsRow icon="mail" title={failed ? "Account needed" : "Account"} wrap value={`${email ?? "Your own account"}, the owner of ${handle}`} />
       </SettingsGroup>
       <HostingFoot>
-        <FlowButton kind="primary" label={waiting ? "Connecting…" : failed ? "Try again" : "Connect this Mac"} disabled={waiting} onPress={() => connection.connect?.()} testID="hosting-connect" />
+        <FlowButton kind="primary" label={waiting ? "Connecting…" : failed ? "Try again" : "Connect this computer"} disabled={waiting} onPress={() => connection.connect?.()} testID="hosting-connect" />
         <WayOut label="Not now" onPress={onLeave} />
       </HostingFoot>
     </SettingsPage>

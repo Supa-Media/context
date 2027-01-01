@@ -63,9 +63,10 @@ import { useMeetingSlot } from "../../meetingPage/useMeetingSlot";
 import { ownPersonalContext } from "../../identity";
 import { isHistoryView } from "../../files/ledgerDownload";
 import { HistoryFileView } from "../../../tex/history/HistoryFileView";
-import { useSeatIO } from "../../files/folderPage/areas/useSeatIO";
+import { useSeatIO } from "../../files/folderPage/organization/useSeatIO";
 import { useFlagOnceKnown } from "../../../flags/useFlag";
-import { useBotRunIO } from "../../files/folderPage/areas/useBotRunIO";
+import { notePageReturn } from "../../pageReturnMemory";
+import { useBotRunIO } from "../../files/folderPage/bots/useBotRunIO";
 
 /**
  * Whatever is in front of somebody: the empty state or the phone's landing
@@ -175,6 +176,9 @@ export function BrowseDocument({
   const botRun = useBotRunIO(data.visitor !== undefined ? undefined : cloudId);
   // One kind of bot on the bots page (SUPA-367): Tex first, for a reader with a Tex of their own.
   const botsByOwner = useFlagOnceKnown("app.bots-by-owner") ?? ("pending" as const);
+  const pageReturnOn = useFlagOnceKnown("app.page-return-memory") === true;
+  const contextId = current?.id, contextRole = current?.role, viewerName = data.viewer?.name;
+  const pageReturn = useMemo(() => notePageReturn(pageReturnOn, contextId === undefined ? null : { id: contextId, role: contextRole }, viewerName), [pageReturnOn, contextId, contextRole, viewerName]);
   const hasTex = texChatTarget(data) !== null;
   const botsOnTex = useMemo(() => (data.visitor === undefined ? { tex: hasTex } : undefined), [hasTex, data.visitor]);
   const folderPage = useMemo(
@@ -545,6 +549,7 @@ export function BrowseDocument({
       routineNote(
       <NoteEditor
         state={files.editor}
+        pageReturn={pageReturn}
         canEdit={files.canEdit}
         reading={reading}
         presence={presence}

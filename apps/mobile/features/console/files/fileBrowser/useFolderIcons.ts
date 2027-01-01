@@ -17,7 +17,10 @@ import { useAction } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { iconFor, iconMapOf, movedIcons, removedIcons, shownIcon, withIcon, type IconMap } from "../folderIcons";
-import { NOT_ON_THIS_MAC } from "../device/deviceWords";
+import { setWorkspaceSort } from "../listingOrder";
+import { isListingSort } from "@context/shared/src/listingSort.cjs";
+import type { DrawnWith } from "../device/deviceFiles";
+import { useDeviceLooks } from "./useDeviceLooks";
 import { cloudWorkspace, type FileBrowserOptions } from "./types";
 
 /** Suggestions kept for the session, oldest dropped first. */
@@ -41,10 +44,13 @@ export interface FolderIconsValues {
   moved: (from: string, to: string) => void;
   /** A folder is gone for good: its icon goes too. */
   removed: (path: string) => void;
+  /** What the computer that keeps workspace `id` says it is drawn with. */
+  looked: (id: string, looks: DrawnWith) => void;
 }
 
 export function useFolderIcons(options: FileBrowserOptions): FolderIconsValues {
   const workspaceId = cloudWorkspace(options) as Id<"workspaces"> | null;
+  const here = useDeviceLooks(options);
   const listIcons = useAction(api.functions.folderIcons.list);
   const setIconAction = useAction(api.functions.folderIcons.set);
   const suggestAction = useAction(api.functions.folderIcons.suggest);
@@ -65,6 +71,7 @@ export function useFolderIcons(options: FileBrowserOptions): FolderIconsValues {
   useEffect(() => {
     const mine = ++scope.current;
     apply({});
+    // One on somebody's computer says its own with each list of its top (`looked`).
     if (workspaceId === null) return;
     void (async () => {
       try {
@@ -74,24 +81,32 @@ export function useFolderIcons(options: FileBrowserOptions): FolderIconsValues {
         // No icons, so every folder draws the plain folder icon. Nothing to say about that.
       }
     })();
-  }, [apply, listIcons, workspaceId]);
+  }, [apply, listIcons, workspaceId, options.workspaceId]);
+
+  const open = useRef(options);
+  open.current = options;
+  const looked = useCallback((id: string, looks: DrawnWith) => {
+    if (open.current.device === undefined || open.current.workspaceId !== id) return;
+    apply(iconMapOf(looks.icons));
+    setWorkspaceSort(isListingSort(looks.sort) ? looks.sort : null);
+  }, [apply]);
 
   const setIcon = useCallback(
     async (path: string, icon: string | null) => {
-      if (options.device !== undefined) throw new Error(NOT_ON_THIS_MAC);
-      if (workspaceId === null) return;
+      if (workspaceId === null && here === null) return;
       const mine = scope.current;
       const before = iconFor(current.current, path);
       apply(withIcon(current.current, path, icon));
       try {
-        const answer = await setIconAction({ workspaceId, path, icon });
+        if (here !== null) return await here.setIcon(path, icon);
+        const answer = await setIconAction({ workspaceId: workspaceId!, path, icon });
         if (mine === scope.current) apply(iconMapOf(answer));
       } catch (error) {
         if (mine === scope.current) apply(withIcon(current.current, path, before));
         throw error;
       }
     },
-    [apply, options.device, setIconAction, workspaceId],
+    [apply, here, setIconAction, workspaceId],
   );
 
   const moved = useCallback(
@@ -137,5 +152,5 @@ export function useFolderIcons(options: FileBrowserOptions): FolderIconsValues {
     [suggestAction, workspaceId],
   );
 
-  return { iconOf, setIcon, suggestIcon, moved, removed };
+  return { iconOf, setIcon, suggestIcon, moved, removed, looked };
 }

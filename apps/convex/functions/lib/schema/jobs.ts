@@ -165,20 +165,11 @@ export const jobTables = {
     workspaceId: v.id("workspaces"),
     migrationId: v.optional(v.id("managedStorageMigrations")),
     walkRunId: v.optional(v.number()),
-    /**
-     * A page of the path-to-id copy (`id_copy`) or its check (`id_check`): the
-     * copy pass's run, and the items this ticket may copy or check, each with
-     * the row's etag and key when it was handed out (`lib/noteIds/mover.ts`).
-     */
+    /** Retired with the move from path keys to id keys, and its old-copy cleanup; kept so leftover rows still validate. */
     idRunId: v.optional(v.number()),
     idItems: v.optional(
       v.array(v.object({ path: v.string(), key: v.string(), etag: v.string(), size: v.optional(v.number()) })),
     ),
-    /**
-     * A page of the old-copy cleanup (`lib/cleanup/`): the run it belongs to, and for a
-     * delete page the keys the control plane approved, re-checked when the ticket is
-     * spent (`lib/cleanup/mover.ts`). A list page's cursor travels in `expectedCursor`.
-     */
     cleanupRunId: v.optional(v.number()),
     /** Retired with context moves; kept so leftover rows still validate. */
     contextMoveId: v.optional(v.id("contextMoves")),
@@ -193,7 +184,7 @@ export const jobTables = {
       v.literal("check"),
       v.literal("unseal"),
       v.literal("confirm"),
-      // Retired with context moves; kept so leftover rows still validate.
+      // Retired, all five; kept so leftover rows still validate.
       v.literal("carry"),
       v.literal("id_copy"),
       v.literal("id_check"),

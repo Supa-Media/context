@@ -59,6 +59,8 @@ export interface OrgUiInput {
   readonly address: OrgAddress;
   readonly go: (to: OrgAddress, how: "push" | "replace") => void;
   readonly canEdit: boolean;
+  /** Whether areas are offered; absent is yes. */
+  readonly areasOn?: boolean;
   readonly compact: boolean;
   readonly now: number;
   /** Sends a message to a position as the reader; absent where mail can't be sent. Answers what went wrong, or null. */
@@ -82,7 +84,9 @@ export function useOrgUi(input: OrgUiInput) {
   const workspaceId = input.workspace.id;
   const { edits, settling } = useOrgDraft(workspaceId);
   const setEdits = useCallback((make: (was: readonly OrgEdit[]) => readonly OrgEdit[]) => setOrgDraft(workspaceId, (was) => ({ edits: make(was.edits) })), [workspaceId]);
-  const [show, setShow] = useState<OrgShow>(SHOW_FIRST);
+  const [picked, setShow] = useState<OrgShow>(SHOW_FIRST);
+  // With Areas off no card has an area, so nobody is folded away for having none.
+  const show = useMemo(() => (input.areasOn === false ? { ...picked, areas: false } : picked), [input.areasOn, picked]);
   // A project somebody finished or added elsewhere never moves the cards while their names are being read: what is drawn
   // is kept until the reader changes what is shown, or the news is as tall.
   const drawn = useRef(input.projects);

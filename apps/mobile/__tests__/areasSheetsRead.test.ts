@@ -14,7 +14,7 @@ import type { FileEntry, FolderListing } from "../features/console/files/types";
 import { sourcesIn } from "../features/console/files/data/sources";
 import { metricOf } from "../features/console/files/data/metrics";
 import { chosenMetrics, sheetsRead, splitElsewhere } from "../features/console/files/data/useDataWorkspace";
-import { metricKey } from "../features/console/files/folderPage/areas/seat";
+import { metricKey } from "../features/console/files/data/metricLines";
 
 function entry(path: string, kind: "file" | "folder" = "file"): FileEntry {
   return { kind, path, name: path.slice(path.lastIndexOf("/") + 1), visibility: "team", inherited: "team", exception: false, readOnly: false };

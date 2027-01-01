@@ -6,10 +6,10 @@
  * the rules every operation keeps.
  */
 
-import { canSee } from "../privacy";
 import { type Clearance } from "../clearance";
 import { type FileStore } from "./store";
-import { FileOpError, notFound } from "./errors";
+import { FileOpError } from "./errors";
+import { assertMayChange } from "./mayChange";
 import { pasteImageLeaf, writeImage } from "./images";
 import { requirePath } from "./paths";
 import { loadPrivacyState } from "./privacyState";
@@ -109,7 +109,7 @@ export async function importVaultFiles(
     if (path.split("/").some((segment) => segment.startsWith("."))) {
       throw new FileOpError("PATH_INVALID", "Hidden folders are not uploaded from an Obsidian vault.");
     }
-    if (!canSee(path, options.clearance.scope, state.rules, state.overrides, options.clearance.names)) throw notFound();
+    assertMayChange(path, options.clearance, state);
     if (file.bytes.byteLength > MAX_VAULT_IMPORT_FILE_BYTES) {
       throw new FileOpError(
         "CONTENT_TOO_LARGE",

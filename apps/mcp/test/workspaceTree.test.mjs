@@ -440,6 +440,26 @@ test("the tree route opens the grant's workspace with a reader it wrote itself, 
   assert.equal(sent.get("Sec-WebSocket-Protocol"), null, "the token never crosses into the object");
 });
 
+test("the tree route marks the owner of a workspace on a Mac, and nobody else, whatever the client claims", async () => {
+  const onMac = (role, given = {}) => ({
+    ...session(role), clientId: "context_console", scopes: ["context:read", "context:write", "context:private"],
+    workspaces: [
+      { workspaceId: "w1", slug: "studio", role, kind: "shared", hosting: "local", grantedNames: [] },
+      { workspaceId: "w_own", slug: "person", role: "owner", kind: "personal", grantedNames: [] },
+    ], ...given,
+  });
+  const marked = async (resolved) => {
+    const { ask, forwarded } = routeWorld(resolved);
+    await ask({ [TREE_READER_HEADER]: JSON.stringify({ ownMac: true }) });
+    return JSON.parse(forwarded[0].request.headers.get(TREE_READER_HEADER)).ownMac;
+  };
+  assert.equal(await marked(onMac("owner")), true);
+  for (const role of ["editor", "member"]) assert.equal(await marked(onMac(role)), undefined, role);
+  assert.equal(await marked(onMac("owner", { scopes: ["context:read", "context:write"] })), undefined);
+  assert.equal(await marked(onMac("owner", { clientId: "context_texts" })), undefined);
+  assert.equal(await marked(session("owner")), undefined, "a workspace in the cloud");
+});
+
 test("the tree route refuses no token, a read-less grant, a guest's names, and a plain GET", async () => {
   const none = await routeWorld(null).ask();
   assert.equal(none.status, 401);

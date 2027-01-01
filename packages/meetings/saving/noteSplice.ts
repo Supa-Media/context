@@ -7,6 +7,7 @@
 import { leftOut, liveReceipt, liveBatch, receiptHolds } from "./liveReceipt";
 import { missingMeetingPart } from "../src/missingPart.js";
 import { continueMeetingNote, continuesMeetingNote, meetingNoteFacts, parseDuration, parseMeetingNote, renderMeetingNote, RESUMED_PREFIX, splitTranscript, type MeetingPart } from "../src/note.js";
+import { projectSince } from "../src/project.js";
 import { MeetingGatewayError, type LeavingWords, type MeetingAddress } from "./port";
 import { ERRORS, foreignSegmentSessions, type MeetingSession } from "../src/protocol.js";
 import { resendable, settledAs, type MeetingCheckpoint } from "./checkpoint";
@@ -236,8 +237,10 @@ export function createNoteSplicer(options: {
         with the name. A heading somebody changed in the note is theirs.
       */
       (text) => {
+        const found = text;
         text = prepared ?? text;
         if (how.status !== "complete") return text;
+        text = projectSince(text, found, how.checkpoint?.project, session.project);
         const was = how.checkpoint?.title;
         if (was === undefined || was === session.title) return text;
         return text.replace(`\n# ${was}\n`, `\n# ${session.title}\n`);
@@ -295,7 +298,8 @@ export function createNoteSplicer(options: {
     const segmentWords = session.transcript.map(row => row.text);
     const flagOffsets = (session.flags ?? []).map(flag => flag.at);
     const segmentIds = session.transcript.map(row => row.id);
-    const next: MeetingCheckpoint = { path, title, segmentIds, segmentWords, flagOffsets };
+    const wrote = previous === null ? session.project ?? undefined : previous.project;
+    const next: MeetingCheckpoint = { path, title, ...(wrote === undefined ? {} : { project: wrote }), segmentIds, segmentWords, flagOffsets };
     // Resolve an uncertain create before another write can replace its
     // evidence. Read failures leave the original attempt available.
     let create = previous === null;
@@ -320,6 +324,8 @@ export function createNoteSplicer(options: {
         if (codeOf(error) !== "CONFLICT") throw asGatewayError(error);
       }
     }
+    // A note already there was not written with this project, so the finish writes it.
+    if (previous === null) delete next.project;
     const landed = await completeInto(workspaceId, path, live, { status: live.state, checkpoint: previous ?? { path, title }, next, current, keep });
     if (landed === null) return null;
     confirmed.add(segmentIds);
@@ -368,7 +374,7 @@ export function createNoteSplicer(options: {
     keep: Keep | undefined,
   ): Promise<void> {
     if (keep === undefined) return;
-    const { settled: _answered, trying: _older, ...last } = before ?? { path: next.path, title: next.title };
+    const { settled: _answered, trying: _older, ...last } = before ?? { path: next.path, title: next.title, ...(next.project === undefined ? {} : { project: next.project }) };
     await keep({
       ...last,
       trying: {

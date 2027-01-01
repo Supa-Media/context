@@ -12,19 +12,15 @@
  *    claim it. It is freed only with the workspace, as the current name is.
  *  - **Twice in a lifetime.** `slugChanges` counts every change, a change back to a former name included, and the
  *    third is refused. The count lives on the personal workspace, which lives and dies with the account.
- *  - **Copies of the handle are refreshed.** Saved session lists are forgotten (`forgetGrantResolveCache`), every
- *    member's reach is sent to their object again, and a workspace object that decides its own members is told its new
+ *  - **Copies of the handle are refreshed.** Every member's reach is sent to their object again, and a workspace object that decides its own members is told its new
  *    name through the take-away queue, so the reach rows it writes later carry it.
  */
 
 import { ConvexError } from "convex/values";
-import { internal } from "../../_generated/api";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { recordAudit } from "./audit";
-import { accessHomeOf } from "./accessObjects/home";
-import { bookTry } from "./accessHandOff/tries";
-import { forgetGrantResolveCache } from "./controlPlane/grantCacheRows";
+import { refreshCopies } from "./accessHandOff/refreshCopies";
 import { personalWorkspaceOf } from "./faces/people";
 import { checkAvailability, claimName, findName, nameRejectionError } from "./nameClaims";
 import { validateName } from "./names";
@@ -59,30 +55,6 @@ export async function usernameState(ctx: QueryCtx, userId: Id<"users">): Promise
 }
 
 const refused = (code: string, message: string) => new ConvexError({ code, message });
-
-/** Tell every copy of the handle: saved sessions, each member's reach, and the workspace object's own name. */
-async function refreshCopies(ctx: MutationCtx, workspaceId: Id<"workspaces">, now: number): Promise<void> {
-  await forgetGrantResolveCache(ctx, { workspaceId });
-  const members = await ctx.db
-    .query("workspaceMembers")
-    .withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId))
-    .take(500);
-  const persons = new Set<Id<"workspaces">>();
-  for (const member of members) {
-    const personal = await personalWorkspaceOf(ctx, member.userId);
-    if (personal !== null) persons.add(personal._id);
-  }
-  for (const person of persons) {
-    if ((await accessHomeOf(ctx.db, person, "person")) === "convex") continue;
-    await ctx.db.insert("accessObjectOutbox", { workspaceId: person, tables: ["reach"], at: now });
-    await ctx.scheduler.runAfter(0, internal.functions.accessObjectPush.drain, { workspaceId: person });
-  }
-  // A workspace object that decides its members writes reach rows itself, with the name it was last told: tell it.
-  if ((await accessHomeOf(ctx.db, workspaceId, "workspace")) === "object") {
-    const id = await ctx.db.insert("accessTakeAways", { kind: "rename", workspaceId, at: now, attempt: 0 });
-    await bookTry(ctx, id, "rename");
-  }
-}
 
 /** Why a change to `raw` would be refused, as `{ code, message }`, or null when it would go through. */
 export type UsernameRefusal = { code: string; message: string } & Record<string, string>;

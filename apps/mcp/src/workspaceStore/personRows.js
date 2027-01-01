@@ -21,7 +21,9 @@ import {
   checkSharedRow,
   isAccessHome,
 } from "./access.js";
+import { checkChatConnection, chatSessionFor, TEXTS_GROUP_CLIENT_ID } from "./chatConnection.js";
 import { personTexting, TEXTS_CLIENT_ID, TEXTING_GRANT_PREFIX } from "./personTexting.js";
+import { SCOPE_HOST } from "../hostScope.js";
 import { personFlags } from "./personFlags.js";
 import { personPhones } from "./personPhones.js";
 
@@ -36,11 +38,9 @@ const SCHEMA = [
 ];
 
 /**
- * Clients whose sessions carry checks only the control plane runs today (a texting number's pause, a group chat's
- * members), and the grants Tex's own scheduled turns run under, minted by the control plane for one run each: no copy
- * of their connections is taken here. The one exception is a 1:1 text's session, which this object opens itself
- * (`personTexting.js`) and the control plane never writes. Convex's
- * `CONVEX_ONLY_CLIENTS` is the same set; a test holds them equal.
+ * Context's own background clients: Tex's texting, a group chat's, and the ones Tex's scheduled turns run under. None is
+ * a connection the person made, so no list shows one. Convex's `CONVEX_ONLY_CLIENTS` is the same set until it mints the
+ * scheduled turns' grants here; a test holds them equal.
  */
 export const CONTROL_PLANE_CLIENTS = new Set([
   "context_texts",
@@ -50,11 +50,13 @@ export const CONTROL_PLANE_CLIENTS = new Set([
   "context_dreams",
   "context_housekeeping",
 ]);
+/** The clients Tex's scheduled turns run under, each on one run's short grant. */
+export const SCHEDULED_CLIENTS = new Set([...CONTROL_PLANE_CLIENTS].filter((clientId) => clientId !== TEXTS_CLIENT_ID && clientId !== "context_texts_group"));
 /** The app's own client: its sessions carry the names the person answers to in every workspace. */
 export const CONSOLE_CLIENT_ID = "context_console";
-/** A managed bot run's own client, one a bot. Like the app's own, its access token is never refreshed (`apps/convex/functions/lib/botRunGrants.ts`). */
+/** A managed bot run's own client, one a bot. Like the app's own and a scheduled turn's, its access token is never refreshed (`apps/convex/functions/lib/botRunGrants.ts`). */
 const BOT_RUNNER_CLIENT_PREFIX = "context_bot_runner_";
-const neverRefreshed = (clientId) => clientId === CONSOLE_CLIENT_ID || clientId.startsWith(BOT_RUNNER_CLIENT_PREFIX);
+export const neverRefreshed = (clientId) => clientId === CONSOLE_CLIENT_ID || CONTROL_PLANE_CLIENTS.has(clientId) || clientId.startsWith(BOT_RUNNER_CLIENT_PREFIX);
 /** The most workspaces one session carries, as the control plane's `MAX_SESSION_CONTEXTS`; the pin is added after. */
 export const MAX_SESSION_CONTEXTS = 50;
 
@@ -64,31 +66,27 @@ function checkReach(row) {
   return row && typeof row === "object" && row.chatId !== undefined ? checkChatReachRow(row) : checkReachRow(row);
 }
 /**
- * The control-plane clients a bench world's person object may hold itself (`benchWorld/world.js`): a world has no
- * control plane to mint a check-in's, a night's or a routine's grant. Only the bench objects' class asks for this
- * (`searchBench/store.js` `personOptions`); a real person object never does. A group chat's grant is not among them.
+ * The client whose connection nobody may put here: a 1:1 text's is one this object opens itself (`personTexting.js`). A
+ * scheduled turn's (a routine, a check-in, a night) is one run's short grant, kept like any other, and a group chat's
+ * is one turn's, with what the chat reaches on it (`chatConnection.js`).
  */
-export const WORLD_HELD_CLIENTS = new Set(["context_routines", "context_heartbeat", "context_dreams", "context_housekeeping"]);
+export const NEVER_PUT = new Set([TEXTS_CLIENT_ID]);
 
-function connectionCheck({ worldClients = false } = {}) {
-  return (row) => {
-    const checked = checkConnectionRow(row);
-    if (CONTROL_PLANE_CLIENTS.has(checked.clientId) && !(worldClients === true && WORLD_HELD_CLIENTS.has(checked.clientId))) {
-      throw new AccessRowRefused("a control-plane client's connection stays with the control plane");
-    }
-    return checked;
-  };
+function checkConnection(row) {
+  if (row?.clientId === TEXTS_GROUP_CLIENT_ID) return checkChatConnection(row);
+  const checked = checkConnectionRow(row);
+  if (NEVER_PUT.has(checked.clientId)) throw new AccessRowRefused("a control-plane client's connection stays with the control plane");
+  return checked;
 }
-const CHECKS = { reach: checkReach, shared: checkSharedRow, connections: connectionCheck() };
+const CHECKS = { reach: checkReach, shared: checkSharedRow, connections: checkConnection };
 export const PERSON_TABLES = Object.freeze(Object.keys(CHECKS));
 
-export function personRows(sql, options = {}) {
+export function personRows(sql) {
   for (const statement of SCHEMA) sql.exec(statement);
-  const checks = options.worldClients === true ? { ...CHECKS, connections: connectionCheck({ worldClients: true }) } : CHECKS;
   const meta = (name) => all(sql.exec(`SELECT value FROM access_meta WHERE name = ?`, name))[0]?.value ?? null;
   const setMeta = (name, value) => sql.exec(`INSERT INTO access_meta (name, value) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET value = excluded.value`, name, value);
   const tableOf = (tbl) => {
-    if (!Object.hasOwn(checks, tbl)) throw new AccessRowRefused("not a person table");
+    if (!Object.hasOwn(CHECKS, tbl)) throw new AccessRowRefused("not a person table");
     return tbl;
   };
 
@@ -122,10 +120,18 @@ export function personRows(sql, options = {}) {
   function put(tbl, rows) {
     tableOf(tbl);
     if (!Array.isArray(rows) || rows.length > MAX_ROWS_PER_CALL) throw new AccessRowRefused(`a put carries at most ${MAX_ROWS_PER_CALL} rows`);
-    const checked = rows.map((row) => checks[tbl](row));
+    const checked = rows.map((row) => CHECKS[tbl](row));
+    if (tbl === "connections" && checked.some((row) => row.clientId === TEXTS_GROUP_CLIENT_ID)) sweepChats(Date.now());
     let kept = 0;
     for (const row of checked) if (keep(tbl, row)) kept += 1;
     return { kept };
+  }
+
+  /** A chat's connections past their time go outright: a turn makes one, and nothing copies them here. */
+  function sweepChats(now) {
+    for (const row of live("connections")) {
+      if (row.clientId === TEXTS_GROUP_CLIENT_ID && row.expiresAt <= now) sql.exec(`DELETE FROM access_rows WHERE tbl = 'connections' AND key = ?`, row.grantId);
+    }
   }
 
   function remove(tbl, keys, at) {
@@ -175,8 +181,8 @@ export function personRows(sql, options = {}) {
     const incoming = all(sql.exec(`SELECT key, row FROM access_stage WHERE tbl = ? AND epoch = ?`, tbl, epoch)).map((entry) => JSON.parse(entry.row));
     if (mode === "replace") {
       const wanted = new Set(incoming.map((row) => ROW_KEYS[tbl](row)));
-      // A texting connection is this object's own (`personTexting.js`): the control plane's copy never carries one, and never takes one away.
-      const stale = all(sql.exec(`SELECT key, at, row FROM access_rows WHERE tbl = ? AND gone = 0`, tbl)).filter((entry) => !wanted.has(entry.key) && !(tbl === "connections" && JSON.parse(entry.row).clientId === TEXTS_CLIENT_ID));
+      // A connection of Tex's, a text's (`personTexting.js`) or a scheduled turn's, is put here at its mint: the control plane's copy never carries one, and never takes one away.
+      const stale = all(sql.exec(`SELECT key, at, row FROM access_rows WHERE tbl = ? AND gone = 0`, tbl)).filter((entry) => !wanted.has(entry.key) && !(tbl === "connections" && CONTROL_PLANE_CLIENTS.has(JSON.parse(entry.row).clientId)));
       for (const entry of stale) remove(tbl, [entry.key], Math.max(Number(entry.at), Date.now()));
     }
     for (const row of incoming) keep(tbl, row);
@@ -189,9 +195,9 @@ export function personRows(sql, options = {}) {
     const rows = live(tbl);
     const full = await accessDigest(tbl, rows);
     if (tbl !== "connections") return full;
-    // Text sessions are minted only here. Report the replicated subset
+    // Text sessions are minted only here, and a scheduled turn's or a group chat's is put here alone. Report the replicated subset
     // separately, keeping the original full digest for every switch decision.
-    const copied = rows.filter((row) => !(row.clientId === TEXTS_CLIENT_ID && row.grantId.startsWith(TEXTING_GRANT_PREFIX)));
+    const copied = rows.filter((row) => !SCHEDULED_CLIENTS.has(row.clientId) && row.clientId !== TEXTS_GROUP_CLIENT_ID && !(row.clientId === TEXTS_CLIENT_ID && row.grantId.startsWith(TEXTING_GRANT_PREFIX)));
     return copied.length === rows.length ? full : { ...full, copied: await accessDigest(tbl, copied) };
   }
 
@@ -208,7 +214,11 @@ export function personRows(sql, options = {}) {
     const held = all(sql.exec(`SELECT row, at FROM access_rows WHERE tbl = 'connections' AND key = ? AND gone = 0`, grantId))[0];
     if (held === undefined) return { revoked: false };
     const row = JSON.parse(held.row);
-    if (row.status === "revoked") return { revoked: true };
+    if (row.status === "revoked") {
+      // Ended again later: a put worked out between the two, still on its way, is older than this end and must not undo it.
+      if (at > Number(held.at)) sql.exec(`UPDATE access_rows SET row = ?, at = ? WHERE tbl = 'connections' AND key = ?`, JSON.stringify({ ...row, at }), at, grantId);
+      return { revoked: true };
+    }
     const next = { ...row, status: "revoked", at: Math.max(at, Number(held.at)) };
     sql.exec(`UPDATE access_rows SET row = ?, at = ?, token_hash = NULL, refresh_hash = NULL WHERE tbl = 'connections' AND key = ?`, JSON.stringify(next), next.at, grantId);
     told(next);
@@ -253,9 +263,10 @@ export function personRows(sql, options = {}) {
     // A client refreshes only its own grant, and nobody refreshes their way back into a workspace they left.
     if (typeof clientId !== "string" || row.clientId !== clientId) return { connection: null };
     if (!live("reach").some((held) => held.workspaceId === row.workspaceId && !held.pinned)) return { connection: null };
-    const scopes = Array.isArray(next?.scopes) && next.scopes.length > 0 ? next.scopes.filter((scope) => row.scopes.includes(scope)) : row.scopes;
+    // A hosting grant's scope takes away, so asking for fewer would give more: it is renewed as it is (`hostScope.js`).
+    const scopes = Array.isArray(next?.scopes) && next.scopes.length > 0 && !row.scopes.includes(SCOPE_HOST) ? next.scopes.filter((scope) => row.scopes.includes(scope)) : row.scopes;
     if (scopes.length === 0) return { connection: null };
-    const rotated = checks.connections({ ...row, scopes, previousRefreshHash: row.refreshHash, tokenHash: next?.tokenHash, refreshHash: next?.refreshHash, expiresAt: next?.expiresAt, at: Math.max(Number.isFinite(at) ? at : now, row.at) });
+    const rotated = CHECKS.connections({ ...row, scopes, previousRefreshHash: row.refreshHash, tokenHash: next?.tokenHash, refreshHash: next?.refreshHash, expiresAt: next?.expiresAt, at: Math.max(Number.isFinite(at) ? at : now, row.at) });
     sql.exec(`INSERT INTO access_spent (refresh_hash, grant_id) VALUES (?, ?) ON CONFLICT(refresh_hash) DO NOTHING`, refreshHash, row.grantId);
     keep("connections", rotated);
     return { connection: { ...withoutHashes(rotated), userId: meta("person.userId") } };
@@ -343,8 +354,8 @@ export function holdsGrantedNames(clientId) {
   return clientId === CONSOLE_CLIENT_ID || !String(clientId).startsWith("context_");
 }
 
-/** A connection as a listing shows it: never a hash or its sign-in, so a list can be handed to a screen. */
-export function withoutHashes({ tokenHash, refreshHash, previousRefreshHash, signIn, signInEnds, ...row }) {
+/** A connection as a listing shows it: never a hash, its sign-in or its chat, so a list can be handed to a screen. */
+export function withoutHashes({ tokenHash, refreshHash, previousRefreshHash, signIn, signInEnds, chat, ...row }) {
   return row;
 }
 
@@ -359,23 +370,31 @@ export function sessionFor(store, tokenHash, now = Date.now()) {
   if (actorUserId === null) return null;
   const connection = store.connectionByToken(tokenHash);
   if (connection === null || connection.status !== "active" || !(connection.expiresAt > now)) return null;
+  if (connection.clientId === TEXTS_GROUP_CLIENT_ID) {
+    // Texting paused by the person it acts as ends their chats' turns at once, as it ends their own.
+    if (connection.chat === undefined || store.texting?.get()?.paused === true) return null;
+    return chatSessionFor(connection, actorUserId, store.flags?.ids() ?? []);
+  }
   const reach = store.live("reach").filter((row) => row.workspaceId !== undefined);
   const own = reach.find((row) => row.workspaceId === connection.workspaceId && !row.pinned);
   if (own === undefined) return null;
   const withNames = holdsGrantedNames(connection.clientId);
-  // The person's own handle is a name they answer to everywhere: their personal workspace's slug.
-  const handle = reach.find((row) => row.kind === "personal" && row.role === "owner" && !row.pinned)?.slug ?? null;
-  // The app's own client, and every AI connection, also holds the names its grants on rows give it (`rowNames`), as the
-  // control plane's session gives them (`grantedNamesFor`): without them a note shared to the person by name, and a Tex
-  // chat's sealed home, open to no one (2026-11-02; AI connections since 2026-11-03).
+  // The person's own handle is a name they answer to everywhere: their personal workspace's slug, and the ones it had
+  // before, which stay theirs (the control plane's `handlesOf`): something shared with the old name is still open.
+  const personal = reach.find((row) => row.kind === "personal" && row.role === "owner" && !row.pinned);
+  const handles = personal === undefined ? [] : [personal.slug, ...(personal.aliases ?? [])];
+  // The app's own client, and every AI connection, also holds the groups and handles the person answers to. What a grant on a
+  // row gives them is added by the workspace itself when it is opened (`store/heldNames.js`).
   const namesOf = (row) =>
-    row.pinned ? row.groups : withNames ? [...row.groups, ...(row.rowNames ?? []), ...(handle === null ? [] : [handle])] : [];
+    row.pinned ? row.groups : withNames ? [...row.groups, ...handles] : [];
   const entry = (row) => ({
     workspaceId: row.workspaceId,
     slug: row.slug,
     ...(Array.isArray(row.aliases) && row.aliases.length > 0 ? { aliases: row.aliases } : {}),
     role: row.role,
     kind: row.kind,
+    // On its owner's Mac: without it the call opened a store that isn't there (2026-12-31).
+    ...(row.hosting === "local" ? { hosting: "local" } : {}),
     ...(namesOf(row).length > 0 ? { grantedNames: [...new Set(namesOf(row))] } : {}),
   });
   const others = reach.filter((row) => row !== own && !row.pinned).slice(0, MAX_SESSION_CONTEXTS - 1);

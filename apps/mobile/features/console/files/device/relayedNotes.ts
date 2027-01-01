@@ -1,6 +1,8 @@
-import type { LocalNotes, LocalNotesReply } from "@context/desktop-bridge";
+import type { LocalNotesReply } from "@context/desktop-bridge";
 import { isDefinitiveGrantRefusal } from "../../../agent/grantRefusal";
+import { collaborationTransport } from "../../collaboration/transport";
 import type { MacAsleep } from "./macAsleep";
+import type { NotesDoor } from "./notesDoor";
 
 /** Longer than the gateway waits for the Mac, so its answer about the Mac is the one heard. */
 const WAIT_MS = 20_000;
@@ -16,7 +18,7 @@ export type MacReach = "checking" | "awake" | "asleep" | "unreachable";
 const CHANGES = new Set(["create", "save", "move", "trash", "share", "file_keep"]);
 
 /** `LocalNotes` for whoever is not at the Mac that holds them, with whether that Mac answered last. */
-export type RelayedNotes = LocalNotes & {
+export type RelayedNotes = NotesDoor & Required<Pick<NotesDoor, "together">> & {
   asleep: () => MacAsleep | undefined;
   reach: () => MacReach;
   subscribe: (listener: () => void) => () => void;
@@ -104,7 +106,30 @@ export function relayedNotes(
     }
   }
 
+  // The gateway's own door for typing together, which hands it to that Mac (`apps/mcp/src/live/localTyping.js`).
+  const typing = collaborationTransport(new URL(endpoint).origin, (rejected) => token(rejected === undefined ? false : { rejected }), send);
+  async function together(_workspaceId: string, asked: Parameters<typeof typing.request>[1]) {
+    const access = await typing.mint();
+    // Opening a note is asked again while the way there is busy: given up on, it would be typed in alone. Typing has retries of its own.
+    const waits = asked.update === undefined && asked.replacement === undefined ? BUSY_MS.slice(0, 2) : [];
+    let bearer = access;
+    let renewed = false;
+    for (;;) {
+      try {
+        return await typing.request(bearer, asked);
+      } catch (error) {
+        const said = (status: string) => error instanceof Error && error.message === status;
+        if (said("401") && !renewed) {
+          renewed = true;
+          bearer = await typing.mint(access);
+        } else if (said("429") && waits.length > 0) await pause(waits.shift()!);
+        else throw error;
+      }
+    }
+  }
+
   return Object.assign(ask, {
+    together,
     asleep: () => asleep,
     reach: () => reach,
     subscribe: (listener: () => void) => {

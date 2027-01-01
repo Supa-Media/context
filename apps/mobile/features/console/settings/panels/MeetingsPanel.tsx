@@ -3,10 +3,8 @@ import { Linking } from "react-native";
 
 import { selectedContext, type ConsoleData } from "../../types";
 /*
-  Component and constants by their own paths rather than the meetings barrel:
-  that barrel re-exports `useMeetingFlow`, which imports `expo-router`, and a
-  navigator has no business in a settings panel. `destination.ts` and
-  `DestinationSheet.tsx` are both free of it.
+  Component and constants by their own paths, none of which imports
+  `expo-router`: a navigator has no business in a settings panel.
 */
 import { ThisMachineCard } from "../../../meetings/components/ThisMachineCard";
 import { useMeetingsSnapshot } from "../../../meetings/useMeetings";

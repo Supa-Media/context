@@ -80,6 +80,7 @@ import { setMeetingLength } from "../transcript/extension";
 import { takeWantedThread, useThreadAsks } from "../comments/wantedThread";
 import { redrawDiagrams } from "../livePreview/diagram";
 import { useOpenUrl } from "./openUrl";
+import { rememberEditorScroll } from "./editorScroll";
 
 export function LiveEditor({
   value,
@@ -121,7 +122,7 @@ export function LiveEditor({
   onSuggest,
   onPickSuggestion,
   onPreviewLinks,
-  onDictate,
+  onDictate, scrollMemory = null,
 }: LiveEditorProps) {
   const host = useRef<HTMLDivElement | null>(null);
   const view = useRef<EditorView | null>(null);
@@ -389,6 +390,10 @@ export function LiveEditor({
     view.current?.dispatch({ effects: setEditorName.of(accessibilityLabel) });
   }, [accessibilityLabel]);
 
+  // Back to where this note was scrolled to before a switch to Mail, and kept as it scrolls (SUPA-527). Declared after the
+  // effect that builds the editor, so the view exists when it runs.
+  useEffect(() => (view.current !== null && scrollMemory !== null ? rememberEditorScroll(view.current, scrollMemory) : undefined), [scrollMemory]);
+
   // Tex in this note appears or goes: the editor's Tex facet follows. The
   // first answer is the one the editor was built with, so nothing is sent then.
   const hasTex = texInNote !== null && texInNote !== undefined;
@@ -487,8 +492,8 @@ export function LiveEditor({
     const current = view.current;
     if (!current) return;
     const members = presence?.members ?? [];
-    current.dispatch({ effects: [setRemoteCarets.of(members), setPeerTexRuns.of(peerRunsOf(members))] });
-  }, [presence?.members]);
+    current.dispatch({ effects: [setRemoteCarets.of(presence?.carets ?? members), setPeerTexRuns.of(peerRunsOf(members))] });
+  }, [presence?.members, presence?.carets]);
 
   // A cast keeps whoever is writing in view; a real room never moves the page.
   const followWriter = presence?.demo === true;

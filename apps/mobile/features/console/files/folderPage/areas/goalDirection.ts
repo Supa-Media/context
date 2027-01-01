@@ -16,7 +16,7 @@
  * Pure, so every split and join is tested without drawing anything.
  */
 
-import { directedTarget, leadingNumber } from "./readings";
+import { directedTarget, leadingNumber } from "../../data/targets";
 
 export type GoalWord = "At least" | "At most";
 
@@ -33,6 +33,9 @@ export interface GoalParts {
 }
 
 const LEADING = /^(under|below|less than|at most|<=|<|≤|over|above|more than|at least|>=|>|≥)\s*/i;
+
+/** Whether a target says which way is good: `under $5`, `10 or more`. */
+export const saysDirection = (target: string) => LEADING.test(directedTarget(target.trim()));
 
 function wordOf(said: string): GoalWord {
   return /^(at most|<=|≤|under|below|less than|<)$/i.test(said) ? "At most" : "At least";

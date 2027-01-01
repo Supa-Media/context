@@ -60,7 +60,6 @@ test/globalOrientNote.test.mjs
 test/historyRoute.test.mjs
 test/historyMirrorWrites.test.mjs
 test/historyTable.test.mjs
-test/idCopyPage.test.mjs
 test/noteIdResolve.test.mjs
 test/inlineTags.test.mjs
 test/laps.test.mjs
@@ -151,7 +150,6 @@ test/v2Actions.test.mjs
 test/v2SearchFetch.test.mjs
 test/orientV2.test.mjs
 test/controlPlaneRequired.test.mjs
-test/cleanupPage.test.mjs
 test/searchHeldPasses.test.mjs
 test/workspaceSetup.test.mjs
 test/workspaceInvite.test.mjs
@@ -351,7 +349,6 @@ test/workspaceAccessRows.test.mjs
 test/shareReads.test.mjs
 test/shareTokensInObjects.test.mjs
 test/accessWrite.test.mjs
-test/noteVisibilityOp.test.mjs
 test/tierWrite.test.mjs
 test/tierSeen.test.mjs
 test/accessPending.test.mjs

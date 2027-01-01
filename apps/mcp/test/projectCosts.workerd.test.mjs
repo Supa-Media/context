@@ -33,7 +33,10 @@ const { Miniflare, convertV4MiniflareOptions } = fromWrangler("miniflare");
  * over the baseline. Lower one when a step gets cheaper; raise one only with the reason, in the same pull request.
  */
 const STEPS = {
-  "the index, first build": { read: 18_000, written: 4_600, says: /^172 projects/ },
+  // Two reads of the list since both apps offer a column to be found by: one takes in 500 notes of a little more here, and
+  // the notes are walked for its answer meanwhile. The second takes in the rest.
+  "the index, first build": { read: 32_000, written: 3_000, says: /^172 projects/ },
+  "the index, the rest of a first build": { read: 5_700, written: 190, says: /^172 projects/ },
   "the index, warm": { read: 5_500, written: 10, says: /^172 projects/ },
   "the projects page, first": { read: 4_700, written: 0, says: /^172 projects/ },
   "the projects page, warm": { read: 2_400, written: 0, says: /^172 projects/ },
@@ -60,11 +63,12 @@ const STEPS = {
   // Into a folder that is there: only its own names are looked at, never the 170 projects beside it.
   "another note in a project": { read: 560, written: 160, says: /^written/ },
   "edit an ordinary note": { read: 470, written: 80, says: /^written/ },
-  "the index, built again": { read: 17_500, written: 5_500, says: /^192 projects/ },
+  "the index, built again": { read: 32_000, written: 5_000, says: /^192 projects/ },
+  "the index, the rest of building it again": { read: 5_700, written: 370, says: /^192 projects/ },
   // Three projects past their next dated step: their owner's bot is told of each.
   "three stall alerts sent": { read: 7_500, written: 120, says: /^3 told/ },
-  // The same limits hold with the steps read from the row index: `LIFECYCLE_ROWS=on` runs all of this so. It reads a row
-  // a step where today's copy reads one a sheet.
+  // Steps come from the row index, as in production: a row a step, where Projects' own copy reads one a sheet. The same
+  // limits hold for that copy: `LIFECYCLE_ROWS=off` runs all of this so, and `on` reads the drawn steps alone from the index.
   "the index, every lifecycle read": { read: 6_400, written: 10, says: /^192 projects with 61 sheets/ },
   "the projects page, every lifecycle read": { read: 3_700, written: 0, says: /^174 projects/ },
   "off: the index": { read: 50, written: 0, says: /^app_disabled/ },
@@ -76,8 +80,10 @@ const STEPS = {
   "off: edit a project": { read: 660, written: 90, says: /^written/ },
   "off: the stall alerts": { read: 20, written: 0, says: /^3 told/ },
   // The heaviest step of a first build too long for one call, without the walk of the notes that answers meanwhile.
-  // Twice: with every note's text still to read, then with its facts kept. A column offered as a filter halves a step.
-  "a step of a longer first build": { read: 30_000, written: 20_000, says: /^built in 7 steps, then in [24]$/ },
+  // Twice: with every note's text still to read, then with its facts kept. Each thing the index
+  // looks notes up by takes its share of a step: `type: meeting`, Meetings' offered `project` and Projects' offered `id`
+  // make the second 8 steps where it was 2, each well under half the reads (24,100 rows to 10,000).
+  "a step of a longer first build": { read: 13_000, written: 5_000, says: /^built in 8 steps, then in 8$/ },
 };
 
 const WORKER = `
@@ -144,6 +150,7 @@ export class WorkspaceStore extends BenchStore {
       for (const { path, etag } of store.sql.exec("SELECT path, etag FROM ws_rows WHERE gone = 0 AND path LIKE '%/lifecycle.csv'").toArray()) store.sheets.saved({ path, text, etag }), store.facts.projectSheetSaved({ path, text, etag });
       return Response.json({});
     }
+    if (path === "/test/looked") return Response.json(this.ready().sheets.stale());
     if (path === "/test/sql") return Response.json(this.ready().sql.exec(await request.text()).toArray());
     const answer = await super.fetch(request);
     await settled(this.behind);
@@ -258,7 +265,9 @@ async function calls(real) {
   const fresh = (path, run) => ({ before: () => etagOf(path), run });
   const PLAIN = "notes/plain.md", front = (i) => "projects/p" + i + "/about.md";
   return { inside, steps: {
-    "the index, first build": { run: index },
+    // The row index of CSV files looks its own up by an index made as an object starts to use it, not by Projects.
+    "the index, first build": { before: () => inside("/test/looked"), run: index },
+    "the index, the rest of a first build": { run: index },
     "the index, warm": { run: index },
     "the projects page, first": { run: () => page("controller") },
     "the projects page, warm": { run: () => page("controller") },
@@ -283,6 +292,7 @@ async function calls(real) {
     "edit an ordinary note": fresh(PLAIN, (etag) => save(PLAIN, note("state: closed"), etag)),
     // What "forget" in projectIndex.js does, as an upgrade that starts the index over would.
     "the index, built again": { before: async () => { for (const table of ["ws_project_index", "ws_project_dirty", "ws_project_index_state"]) await inside("/test/sql", "DELETE FROM " + table); }, run: index },
+    "the index, the rest of building it again": { run: index },
     "three stall alerts sent": { before: () => void (ahead += 4 * DAY), run: () => inside("/test/stalls") },
     // A check-in's sweep has handed over every sheet by then, so the object tells each project's steps itself.
     "the index, every lifecycle read": { before: async () => (await inside("/test/sheets", sheet("done", "active")), await index()), run: async () => (await index()).replace("projects", "projects with " + (await inside("/test/sql", "SELECT count(*) AS n FROM ws_project_sheets"))[0].n + " sheets") },
@@ -348,7 +358,7 @@ test("each thing the Projects app does reads and writes a bounded number of rows
       script: bundle.outputFiles[0].text,
       compatibilityDate: "2026-08-01",
       compatibilityFlags: ["nodejs_compat"],
-      bindings: { GATEWAY_SECRET: "a".repeat(32), CONTROL_PLANE_URL: "https://control.example.invalid", CONTROL_PLANE_SECRET: "c".repeat(40), SEARCH_SUBREQUEST_BUDGET: "600", CONTEXT_PROJECT_INDEX: "serve", ...(process.env.LIFECYCLE_ROWS === "on" ? { CONTEXT_LIFECYCLE_ROWS: "on" } : {}), ...on },
+      bindings: { GATEWAY_SECRET: "a".repeat(32), CONTROL_PLANE_URL: "https://control.example.invalid", CONTROL_PLANE_SECRET: "c".repeat(40), SEARCH_SUBREQUEST_BUDGET: "600", CONTEXT_PROJECT_INDEX: "serve", CONTEXT_LIFECYCLE_ROWS: process.env.LIFECYCLE_ROWS ?? "steps", ...on },
       durableObjects: { WORKSPACE_STORE: { className: "WorkspaceStore", useSQLite: true } },
       handleRuntimeStdio: (stdout, stderr) => (stdout.resume(), stderr.resume()),
     }),

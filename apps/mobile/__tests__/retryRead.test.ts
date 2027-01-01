@@ -1,5 +1,6 @@
 import { describe, expect, test } from "@jest/globals";
 import { ConvexError } from "convex/values";
+import { NotReadAhead } from "../features/console/files/fileBrowser/notePrefetch";
 import { READ_RETRY_DELAYS_MS, retryUnfinishedRead } from "../features/console/files/fileBrowser/retryRead";
 
 /**
@@ -35,6 +36,14 @@ describe("a read the server could not finish is asked again", () => {
     const r = run(["the note"]);
     await expect(r.result).resolves.toBe("the note");
     expect(r.asked()).toBe(1);
+  });
+
+  test("a list's read that had nothing for the note is replaced at once by the note's own", async () => {
+    const r = run([new NotReadAhead(), "the note"]);
+    await expect(r.result).resolves.toBe("the note");
+    expect(r.waited).toEqual([]);
+    expect(r.asked()).toBe(2);
+    await expect(run([new NotReadAhead(), "x"], () => false).result).rejects.toBeInstanceOf(NotReadAhead);
   });
 
   test("it gives up with the server's own answer, never a loop", async () => {

@@ -122,7 +122,7 @@ export function matchMeetingRoute(path) {
  *  - `unclaimedPath(path, id)`: the path, or the next free name beside it.
  *  - `publishNote(note)`: what writing the note means, its visibility and the
  *    audit line, is Context's. This module decides *what* Markdown to write and
- *    where.
+ *    where; `note.over(previous)` is that Markdown over the note already there.
  *  - `findNote(session)`: where a finished meeting's note is now, since it may
  *    have been moved. Absent hands back the stored path unchanged.
  *  - `transcribe(request, id)`: the one call that carries sound. Consent, the

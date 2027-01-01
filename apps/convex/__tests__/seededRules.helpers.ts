@@ -8,9 +8,7 @@
  * text becomes data:
  *
  * - `translateSeededRules` / `translateBucketRules` read a seeded `privacy.md`,
- *   set the equivalent rows through the product as the owner
- *   (`files.setDirectoryVisibility`, `setNoteVisibility`, `setFolderGroup`,
- *   `setNoteGroup`), then delete the file. Called at the end of `copyTree` and the
+ *   set the equivalent rows as the owner (`rowAccess.helpers.ts`), then delete the file. Called at the end of `copyTree` and the
  *   other fixture builders, so a test's seeding calls are unchanged.
  * - `setFolderVisibility`, `setVisibility`, `setExactVisibility` and
  *   `ensureFolderVisibility` edit the seeded text on a store (a `MemoryStore` or
@@ -35,7 +33,7 @@ import {
 } from "../functions/lib/privacy";
 import { INDEX_KEY, PARA_FOLDERS, type ContextKind, type CustomFolder, type StructureTemplate } from "../functions/lib/scaffold/store";
 import type { Id } from "../_generated/dataModel";
-import { internal } from "../_generated/api";
+import { setNamed, setTier } from "./rowAccess.helpers";
 import type { TestConvex } from "./fixtures.helpers";
 import { bucketView, type RulesSource } from "./bucketRegistry.helpers";
 
@@ -336,49 +334,6 @@ export async function ensureFolderVisibility(
 /* -------------------------------------------------------------------------- */
 
 /**
- * Who a seeded rule is written as: the workspace's owner, or, for a fixture that never made a membership row, the
- * person who created the workspace. Only the audit trail reads the name; the rows writer checks nothing about it.
- */
-async function ownerOf(t: TestConvex, workspaceId: Id<"workspaces">): Promise<Id<"users">> {
-  const found = await t.run(async (ctx) => {
-    const member = (await ctx.db.query("workspaceMembers").collect()).find(
-      (row) => row.workspaceId === workspaceId && row.role === "owner",
-    );
-    if (member !== undefined) return member.userId;
-    return (await ctx.db.get(workspaceId))?.createdBy ?? null;
-  });
-  if (found === null) throw new Error("a seeded privacy.md needs a workspace with an owner to translate it");
-  return found;
-}
-
-/**
- * The rows writer the console's own visibility actions call (`nodesAccess.consoleAccess`), after their
- * owner check. The translator calls it directly so a fixture with no bucket bound (the store-level move suites)
- * can still carry its rules into the rows: the storage check the public actions make is not what is under test here.
- */
-async function writeRow(
-  t: TestConvex,
-  workspaceId: Id<"workspaces">,
-  actorUserId: Id<"users">,
-  change: { path: string; kind: "note" | "folder"; tier?: "private" | "team"; group?: string },
-): Promise<void> {
-  const answer = await t.mutation(internal.functions.nodesAccess.consoleAccess, { workspaceId, actorUserId, ...change });
-  if (answer.ok) return;
-  if (answer.code !== "NOT_FOUND" || change.tier === undefined) {
-    throw new Error(`seeded rule for ${change.path} refused: ${answer.code}`);
-  }
-  // A rule for a path with no row yet is what the file mode allowed (a rule waiting for a note to arrive): the rows
-  // hold it as pending, and the row is born with the access when the path is written (`lib/nodes/pendingAccess.ts`).
-  await t.mutation(internal.functions.nodesAccess.setAccess, {
-    workspaceId,
-    path: change.path,
-    base: change.tier,
-    kind: change.kind === "note" ? "file" : "folder",
-    actor: { userId: actorUserId, role: "owner" },
-  });
-}
-
-/**
  * Read a seeded `privacy.md` from `source`, set its rules as rows through the product's rows writer as the owner, and
  * delete the file.
  */
@@ -419,24 +374,18 @@ async function applyRules(
   rules: readonly PrivacyRule[],
   overrides: ReadonlyMap<string, Visibility>,
 ): Promise<void> {
-  const actor = await ownerOf(t, workspaceId);
-  const groupOf = async (name: string) => {
-    const resolved = await t.query(internal.functions.files.namedAudience, { workspaceId, name: name.replace(/^@/, "") });
-    if (resolved === null) throw new Error(`seeded rule names ${name}, which is not a group of this workspace`);
-    return resolved;
-  };
   for (const rule of [...rules].sort((a, b) => a.prefix.length - b.prefix.length)) {
     if (isGroupScope(rule.vis)) {
-      await writeRow(t, workspaceId, actor, { path: rule.prefix, kind: "folder", group: await groupOf(rule.vis) });
+      await setNamed(t, { workspaceId, path: rule.prefix, group: rule.vis });
     } else {
-      await writeRow(t, workspaceId, actor, { path: rule.prefix, kind: "folder", tier: rule.vis as "private" | "team" });
+      await setTier(t, { workspaceId, path: rule.prefix, visibility: rule.vis as "private" | "team" });
     }
   }
   for (const [path, vis] of overrides) {
     if (isGroupScope(vis)) {
-      await writeRow(t, workspaceId, actor, { path, kind: "note", group: await groupOf(vis) });
+      await setNamed(t, { workspaceId, path, group: vis });
     } else {
-      await writeRow(t, workspaceId, actor, { path, kind: "note", tier: vis as "private" | "team" });
+      await setTier(t, { workspaceId, path, visibility: vis as "private" | "team" });
     }
   }
 }

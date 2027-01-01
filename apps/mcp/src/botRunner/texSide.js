@@ -21,7 +21,7 @@ import { THREAD_ID, workListOf } from "../../../../packages/shared/src/texContra
 import botRunner from "../../../../packages/shared/src/botRunner.cjs";
 import { loadPrivacyState } from "../privacy/state.js";
 import { hasScope, SCOPE_WRITE } from "../session.js";
-import { change } from "../tools/notes/setArea.js";
+import { change } from "../tools/notes/noteChange.js";
 import { ownBotCard } from "./texBotCard.js";
 
 const FIELDS = {

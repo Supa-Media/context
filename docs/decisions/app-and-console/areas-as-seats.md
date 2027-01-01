@@ -18,7 +18,7 @@ who to ask and what is not covered. No new concept: an area is the seat.
   (one line each, `Name, target <what good looks like>`) and `approvals`
   (one rule a line). Every line is a plain property a person, Tex or any agent
   edits as text; nothing new is stored anywhere else
-  (`apps/mobile/features/console/files/folderPage/areas/seat.ts`).
+  (`packages/areas/rules/seat.js`).
 - **Which folders are areas.** Every folder directly in the Areas folder (by
   job, `inAreasNow`) unless its `about.md` says `area: false`, and any deeper
   folder whose `about.md` has a seat line or `area: true`. Everything else is a
@@ -30,7 +30,7 @@ who to ask and what is not covered. No new concept: an area is the seat.
   viewer like a projects folder's List and Board. Which areas a viewer has
   unfolded is remembered too, per viewer, workspace, folder and view, List
   and Chart apart (the owner, 2026-11-26: "dont want to have to keep
-  reopening"; `areas/foldMemory.ts`, `areasList.test.ts`). A right-click or ⋯ on a row
+  reopening"; `foldMemory.ts`, `areasList.test.ts`). A right-click or ⋯ on a row
   or box opens the seat menu; Edit seat opens the pop-up that writes the
   lines; Add a sub-area writes a new folder's `about.md`.
 - **Both views draw the approved prototype, not an approximation of it**
@@ -45,7 +45,7 @@ who to ask and what is not covered. No new concept: an area is the seat.
   hard to know whether we're doing good or bad"). A box shows its first
   metric's latest value, green on target and amber off it, beside its short
   target and over "On target" or "Off target". Times compare
-  across units (`readings.ts`), and a missed target turns the title dot amber.
+  across units (`data/targets.ts`), and a missed target turns the title dot amber.
   An empty seat says "No owner" itself, as a dashed box with Assign owner.
   "No manager loop", flagged for modes without Manager, was removed the same
   day: modes are labels, never rules.
@@ -143,7 +143,7 @@ who to ask and what is not covered. No new concept: an area is the seat.
 would hide them from every agent that reads notes and from Download as
 folders. Enforcing modes would turn labels people try on into rules they fight.
 
-**Tests.** `apps/mobile/__tests__/areasSeat.test.ts`, `areasPage.test.ts`, `areasList.test.ts`, `areaVerdict.test.ts`.
+**Tests.** `apps/mobile/__tests__/apps/areas/areasSeat.test.ts`, `areasPage.test.ts`, `areasList.test.ts`, `areaVerdict.test.ts`.
 
 ## How to reach a holder is a card per workspace that everyone in it sees
 

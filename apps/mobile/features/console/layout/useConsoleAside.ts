@@ -10,16 +10,17 @@ import { meetingPlace } from "../../meetings/useMeetingPlace";
 import { NOTHING_OVER, showNote, meetingWorkspaces, useConsoleMeetingRoute, type MeetingRoute } from "../meetingPage/MeetingRouteContext";
 import { useCarriesMeeting } from "../../meetings/carried";
 import { RESUME_RECENT_WINDOW_MS, resumeRowFor } from "../../meetings/resume";
-import { useMeetingFlow } from "../../meetings/useMeetingFlow";
+import { useEitherMeetingFlow } from "../../meetings/rebuiltViews";
 import { useMeetingsSnapshot, useTick } from "../../meetings/useMeetings";
 import { useResumeMeeting } from "../../meetings/useResumeMeeting";
-import { meetingsAskAction, type MeetingsPanelAsk } from "../../meetings/route";
+import { MEETINGS_ALL, meetingsAskAction, type MeetingsPanelAsk } from "../../meetings/route";
 import type { VoiceHost } from "../../voice/VoiceHost";
 import { canCreateAnything } from "../files/createSheet";
 import type { entryAt } from "../files/tree";
 import { useContextHref, useContextPlaces } from "../useLastPlace";
 import type { ConsoleContext, ConsoleData } from "../types";
 import type { ConsoleRouter } from "./types";
+import { useMeetingsSwitch } from "../plugins/meetingsOn";
 import { useConsoleVaultRoute } from "../vault/route";
 import { TEX_ROUTE } from "../../tex/texComputer";
 
@@ -152,6 +153,16 @@ export function useConsoleAside({
     just started and one resumed from anywhere.
   */
   const { openMeeting, closeMeeting } = meetingPage;
+  /*
+    Meetings turned off, here or in the person's own workspace: nothing starts
+    one and its pages go. A meeting that is recording keeps its pill, its own
+    page and End, so only the table of them closes.
+  */
+  const { on: meetingsOn, read: switchRead } = useMeetingsSwitch(data);
+  const tableOff = !meetingsOn && meetingPage.at === MEETINGS_ALL;
+  useEffect(() => {
+    if (tableOff) closeMeeting();
+  }, [tableOff, closeMeeting]);
   const here = insideContext ? (current?.slug ?? null) : null;
   const goToMeeting = useCallback(
     (id?: string) => {
@@ -197,7 +208,7 @@ export function useConsoleAside({
     route that needs an account. See `features/home/meeting`.
   */
   const visitorMeetings = data.visitor?.meetings;
-  const { startMeetingFlow, joinMeetingFlow, sheet: meetingSheet } = useMeetingFlow({
+  const { startMeetingFlow, joinMeetingFlow, sheet: meetingSheet } = useEitherMeetingFlow({
     contexts: data.contexts,
     destination: visitorMeetings?.destination,
     onClaimName: data.demo ? undefined : () => router.push(WELCOME_ROUTE),
@@ -205,10 +216,10 @@ export function useConsoleAside({
     visitor: visitorMeetings !== undefined,
   });
 
-  /** Recording, or `null` on a console with no controller behind one. */
-  const startMeeting = data.demo && visitorMeetings === undefined ? null : startMeetingFlow;
+  /** Recording, or `null` on a console with no controller behind one, or with Meetings off. */
+  const startMeeting = !meetingsOn || (data.demo && visitorMeetings === undefined) ? null : startMeetingFlow;
   /** Join and take notes, for a meeting on the calendar. Never on the demo or the homepage, which have no calendar. */
-  const joinMeeting = data.demo ? null : joinMeetingFlow;
+  const joinMeeting = data.demo || !meetingsOn ? null : joinMeetingFlow;
   /*
     Whether the phone's `+` has anything to offer — asked through the same
     function that decides which rows its sheet draws, so the key and its contents
@@ -229,7 +240,8 @@ export function useConsoleAside({
   const [openAsideAt, setOpenAsideAt] = useState<number | null>(null);
 
   const meetingsSnapshot = useMeetingsSnapshot();
-  useMeetingOverlay(data.demo || visitorMeetings ? null : ownPersonalContext(data.contexts)?.id ?? null, data.endpoint, startMeetingFlow, joinMeetingFlow, meetingsSnapshot);
+  // Off, the Mac's panel has nothing to start, and still holds a meeting that is running.
+  useMeetingOverlay(data.demo || visitorMeetings || (!meetingsOn && meetingsSnapshot.live === null) ? null : ownPersonalContext(data.contexts)?.id ?? null, data.endpoint, startMeetingFlow, joinMeetingFlow, meetingsSnapshot);
 
   /*
     `/meetings` on a layout with a panel lands here with `?meetings=`. Open the
@@ -246,8 +258,8 @@ export function useConsoleAside({
       handledMeetingsAsk.current = false;
       return;
     }
-    if (handledMeetingsAsk.current) return;
-    const action = meetingsAskAction({
+    if (handledMeetingsAsk.current || !switchRead) return;
+    const action = !meetingsOn ? "clear" : meetingsAskAction({
       ask: meetingsAsked,
       hasAside,
       canRecord: startMeeting !== null,
@@ -259,7 +271,7 @@ export function useConsoleAside({
     router.setParams({ meetings: undefined });
     if (action === "record") startMeeting?.();
     else if (action === "open") showMeetings();
-  }, [meetingsAsked, hasAside, startMeeting, meetingsSnapshot.status, meetingsSnapshot.live, showMeetings, router]);
+  }, [meetingsAsked, hasAside, meetingsOn, switchRead, startMeeting, meetingsSnapshot.status, meetingsSnapshot.live, showMeetings, router]);
   /*
     What the egress gate is holding for this person, in any of their contexts, drawn as
     cards inside the Tex chat, with the waiting count on the Tex tab (there is no Approvals tab since
@@ -304,7 +316,7 @@ export function useConsoleAside({
   const editorBaseline = data.files.editor.baseline;
   const editorLocked = data.files.editor.readOnly || data.files.editor.encrypted;
   const resumeRow = useMemo(() => {
-    if (data.demo || !data.files.canEdit || !insideContext || current === null) return null;
+    if (data.demo || !meetingsOn || !data.files.canEdit || !insideContext || current === null) return null;
     if (meetingsSnapshot.status !== "ready") return null;
     const row = resumeRowFor({
       records: meetingsSnapshot.records,
@@ -320,6 +332,7 @@ export function useConsoleAside({
     return { detail: row.detail, path: row.input.continues.path, slug: row.input.destination?.contextSlug ?? null, onResume: () => void resumeMeeting(row.input) };
   }, [
     data.demo,
+    meetingsOn,
     data.files.canEdit,
     insideContext,
     current,
@@ -333,8 +346,8 @@ export function useConsoleAside({
 
   /** What the microphone over the note needs, which is only what this layout already knows. */
   const meetingRoute = useMemo<MeetingRoute>(
-    () => ({ ...meetingPage, from: meetingWorkspaces({ demo: data.demo, contexts: data.contexts, selectedContextId: data.selectedContextId }), onNewMeeting: startMeeting }),
-    [meetingPage, data.demo, data.contexts, data.selectedContextId, startMeeting],
+    () => ({ ...meetingPage, at: tableOff ? null : meetingPage.at, from: meetingWorkspaces({ demo: data.demo, contexts: data.contexts, selectedContextId: data.selectedContextId }), onNewMeeting: startMeeting }),
+    [meetingPage, tableOff, data.demo, data.contexts, data.selectedContextId, startMeeting],
   );
 
   const voiceHost = useMemo<VoiceHost>(
@@ -352,7 +365,7 @@ export function useConsoleAside({
         */
         noteVisibility: selectedEntry?.kind === "file" ? selectedEntry.visibility : undefined,
       },
-      onRecordMeeting: startMeetingFlow,
+      onRecordMeeting: meetingsOn ? startMeetingFlow : null,
       /*
         The corner is the `+` at every pointer density, so the editor draws no
         resting microphone there. Published rather than derived, because the
@@ -361,9 +374,10 @@ export function useConsoleAside({
       */
       createButton: !phone,
     }),
-    [insideContext, current, selectedEntry, startMeetingFlow, phone],
+    [insideContext, current, selectedEntry, meetingsOn, startMeetingFlow, phone],
   );
   return {
+    meetingsOn,
     meetingsAt,
     showMeetings,
     vaultAt,

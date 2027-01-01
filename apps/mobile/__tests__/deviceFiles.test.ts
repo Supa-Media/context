@@ -26,7 +26,7 @@ const codeOf = async (run: Promise<unknown>) => {
 const names = async (path: string) => (await files.listFiles({ path })).entries.map((entry) => entry.name).sort();
 const put = (path: string, text: string) => files.writeNote({ path, text });
 
-describe("notes on this Mac", () => {
+describe("notes on this computer", () => {
   test("a note is made in folders that did not exist, listed, read and saved again", async () => {
     const made = await put("projects/site/plan.md", "# Plan\n");
     expect(await names("")).toEqual(["projects"]);
@@ -45,6 +45,22 @@ describe("notes on this Mac", () => {
       .rejects.toMatchObject({ data: { code: "CONFLICT", currentEtag: newer.etag } });
     expect(await codeOf(put("a.md", "a second new note"))).toBe("CONFLICT");
     expect((await files.readNote({ path: "a.md" })).text).toBe("two");
+  });
+
+  test("a note opened here and moved from anywhere else is read at its new name, until it is in the trash", async () => {
+    await put("plan.md", "words");
+    await files.readNote({ path: "plan.md" });
+    const elsewhere = deviceFiles("w1", mac.localNotes);
+    await elsewhere.moveEntry({ from: "plan.md", to: "area/renamed.md" });
+    expect(await files.readNote({ path: "plan.md" })).toMatchObject({ path: "area/renamed.md", text: "words" });
+    await put("plan.md", "another note");
+    expect(await files.readNote({ path: "plan.md" })).toMatchObject({ path: "plan.md", text: "another note" });
+    // A name freed from here, or given to a new note, never leads to the one that had it before.
+    await files.moveEntry({ from: "plan.md", to: "titled.md" });
+    expect(await codeOf(files.readNote({ path: "plan.md" }))).toBe("FILE_NOT_FOUND");
+    await files.readNote({ path: "area/renamed.md" });
+    await elsewhere.moveEntry({ from: "area/renamed.md", to: "trash/renamed.md" });
+    expect(await codeOf(files.readNote({ path: "area/renamed.md" }))).toBe("FILE_NOT_FOUND");
   });
 
   test("moving keeps the words, follows the heading when asked, and refuses a taken name", async () => {
@@ -97,6 +113,39 @@ describe("notes on this Mac", () => {
     expect((await files.searchContext("  ")).hits).toEqual([]);
   });
 
+  test("rows put in order, a Sort setting and an icon are kept there and follow the folder", async () => {
+    for (const path of ["a", "b", "c", "c/in"]) await files.createDirectory({ path });
+    await files.arrangeRows("", ["c", "gone", "a", "b"]);
+    const orders = async () => (await files.listFiles({ path: "" })).entries.sort((x, y) => x.order! - y.order!).map((entry) => entry.name);
+    expect(await orders()).toEqual(["c", "a", "b"]);
+    await files.sortFolder("c", "name-desc");
+    await files.sortFolder("", "edited-desc");
+    await files.setIcon("c", "🍳");
+    await files.moveEntry({ from: "c", to: "z" });
+    expect(await orders()).toEqual(["z", "a", "b"]);
+    expect((await files.listFiles({ path: "z/in" })).sort).toBe("name-desc");
+    expect((await files.listFiles({ path: "a" })).sort).toBeUndefined();
+    // Said with the list of the top, to whoever draws the tree.
+    const looked: unknown[] = [];
+    await deviceFiles("w1", mac.localNotes, true, (looks) => looked.push(looks)).listFiles({ path: "" });
+    expect(looked).toEqual([{ sort: "edited-desc", icons: [{ path: "z", icon: "🍳" }] }]);
+    expect(await codeOf(files.arrangeRows("", Array.from({ length: 501 }, (_, at) => `f${at}`)))).toBe("TOO_MANY");
+    await files.sortFolder("", null, true);
+    expect((await files.listFiles({ path: "z" })).sort).toBeUndefined();
+  });
+
+  test("an older Context app there is said to need an update, and draws no icons", async () => {
+    await files.createDirectory({ path: "a" });
+    const looked: unknown[] = [];
+    const older = deviceFiles("w1", async (workspace, command) =>
+      ["arrange", "sort", "icon", "looks"].includes(String(command.op)) ? { ok: false, status: 400 } : await mac.localNotes(workspace, command), true, (looks) => looked.push(looks));
+    for (const run of [older.arrangeRows("", ["a"]), older.sortFolder("a", "custom"), older.setIcon("a", "🍳")]) {
+      await expect(run).rejects.toMatchObject({ data: { code: "NOT_AVAILABLE", message: "Update the Context app on the computer this workspace is on to do this." } });
+    }
+    expect((await older.listFiles({ path: "" })).entries).toHaveLength(1);
+    expect(looked).toEqual([{ sort: null, icons: [] }]);
+  });
+
   test("the list of notes leaves sheets out unless they are asked for", async () => {
     await put("a.md", "a");
     await put("b.csv", "x,y");
@@ -104,7 +153,7 @@ describe("notes on this Mac", () => {
     expect((await files.notePathsAction({ withSheets: true })).paths.sort()).toEqual(["a.md", "b.csv"]);
   });
 
-  test("a Mac that can't answer is a failure to try again, never a refusal of the words", async () => {
+  test("a computer that can't answer is a failure to try again, never a refusal of the words", async () => {
     mac.refuseWith(403);
     expect(await codeOf(put("a.md", "words"))).toBe("STORAGE_FAILED");
     const dead = deviceFiles("w1", async () => { throw new Error("gone"); });
@@ -112,8 +161,8 @@ describe("notes on this Mac", () => {
   });
 });
 
-test("what the Mac can't do yet says so, and asks nobody", async () => {
+test("what the computer can't do yet says so, and asks nobody", async () => {
   const actions = deviceActions("w1", mac.localNotes, () => undefined);
-  await expect(actions.setNoteGroupAction({} as never)).rejects.toMatchObject({ data: { message: NOT_ON_THIS_MAC } });
+  await expect(actions.submitFormAction({} as never)).rejects.toMatchObject({ data: { message: NOT_ON_THIS_MAC } });
   expect(mac.asked).toEqual([]);
 });

@@ -73,7 +73,7 @@ import { endSession } from "../features/offline/epoch";
 import * as cache from "../features/offline/cache";
 import { ownedKeys } from "../features/offline/keys";
 import { parseFiled } from "../features/offline/filed";
-import { openStore } from "../features/offline/store.web";
+import { openDeviceStore, openStore } from "../features/offline/store.web";
 
 const WORKSPACE = "w1";
 const NOTE_PATH = "1-projects/pay.md";
@@ -105,15 +105,17 @@ function allKeys(): string[] {
   return found;
 }
 
-function ownedNow(): string[] {
+async function ownedNow(): Promise<string[]> {
   // This feature's copies, and what waits, filed by account (`offline/filed.ts`).
-  return allKeys().filter((key) => ownedKeys([key]).length > 0 || parseFiled(key) !== null);
+  return [...new Set([...allKeys(), ...(await openDeviceStore().keys())])].filter((key) => ownedKeys([key]).length > 0 || parseFiled(key) !== null);
 }
 
 /** Everything on the device, as one string. A leak is a substring of this. */
-function deviceHolds(): string {
-  return allKeys()
-    .map((key) => `${key}=${window.localStorage.getItem(key) ?? ""}`)
+async function deviceHolds(): Promise<string> {
+  // The browser's disk, and the copies this tab holds in memory (`tabCopies.ts`).
+  const store = openDeviceStore();
+  const kept = [...new Set([...allKeys(), ...(await store.keys())])];
+  return (await Promise.all(kept.map(async (key) => `${key}=${window.localStorage.getItem(key) ?? ""}${(await store.get(key)) ?? ""}`)))
     // An escape, never the raw byte. `features/offline/keys.ts` makes that rule
     // for the separator it picks and gives the reason: a control character in a
     // source file makes it binary to `grep` and invisible in every diff it
@@ -207,7 +209,7 @@ describe("a read that lands after the session ended", () => {
     // Sign-out, as the layout performs it: clear, then end the session.
     const verdict = await forgetLocalCopies();
     expect(verdict.verdict).toBe("cleared");
-    expect(ownedNow()).toEqual([]);
+    expect(await ownedNow()).toEqual([]);
 
     // The console goes with the session.
     unmount();
@@ -220,8 +222,8 @@ describe("a read that lands after the session ended", () => {
     });
     await settle();
 
-    expect(deviceHolds()).not.toContain(SECRET);
-    expect(ownedNow()).toEqual([]);
+    expect(await deviceHolds()).not.toContain(SECRET);
+    expect(await ownedNow()).toEqual([]);
   });
 
   test("and one that lands *during* the clear is dropped too", async () => {
@@ -257,7 +259,7 @@ describe("a read that lands after the session ended", () => {
     });
     await settle();
 
-    expect(deviceHolds()).not.toContain(SECRET);
+    expect(await deviceHolds()).not.toContain(SECRET);
     expect(verdict!.verdict).toBe("cleared");
   });
 
@@ -277,7 +279,7 @@ describe("a read that lands after the session ended", () => {
     });
     await settle();
 
-    expect(deviceHolds()).toContain(SECRET);
+    expect(await deviceHolds()).toContain(SECRET);
   });
 });
 
@@ -332,7 +334,7 @@ describe("a drain that settles after the session ended", () => {
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 1_100));
     });
-    expect(ownedNow().length).toBeGreaterThan(0);
+    expect((await ownedNow()).length).toBeGreaterThan(0);
 
     act(() => {
       offline.drain();
@@ -340,7 +342,7 @@ describe("a drain that settles after the session ended", () => {
     await settle(1);
 
     await forgetLocalCopies();
-    expect(ownedNow()).toEqual([]);
+    expect(await ownedNow()).toEqual([]);
 
     unmount();
     unmount = null;
@@ -351,8 +353,8 @@ describe("a drain that settles after the session ended", () => {
     });
     await settle();
 
-    expect(deviceHolds()).not.toContain(SECRET);
-    expect(ownedNow()).toEqual([]);
+    expect(await deviceHolds()).not.toContain(SECRET);
+    expect(await ownedNow()).toEqual([]);
   });
 
   test("a debounced draft does not land in the gap either", async () => {
@@ -376,14 +378,14 @@ describe("a drain that settles after the session ended", () => {
     });
 
     await forgetLocalCopies();
-    expect(ownedNow()).toEqual([]);
+    expect(await ownedNow()).toEqual([]);
 
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 1_100));
     });
 
-    expect(deviceHolds()).not.toContain(SECRET);
-    expect(ownedNow()).toEqual([]);
+    expect(await deviceHolds()).not.toContain(SECRET);
+    expect(await ownedNow()).toEqual([]);
   });
 });
 
@@ -432,7 +434,7 @@ describe("every writer drops a write from a session that has ended", () => {
     });
     await settle();
 
-    expect(deviceHolds()).not.toContain(SECRET);
+    expect(await deviceHolds()).not.toContain(SECRET);
   });
 
   test("the four cache writers, and the queue", async () => {
@@ -474,7 +476,7 @@ describe("every writer drops a write from a session that has ended", () => {
     });
     await settle();
 
-    const held = deviceHolds();
+    const held = await deviceHolds();
     expect(held).not.toContain(SECRET);
     // The listing is note *names*, which disclose on their own.
     expect(held).not.toContain("quiet.md");

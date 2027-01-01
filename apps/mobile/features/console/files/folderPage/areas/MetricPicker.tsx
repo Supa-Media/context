@@ -22,7 +22,8 @@ import { Text } from "../../../../design/components/Text";
 import { pointerType, radii } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
 import { OwnerFace, type Face } from "../Glyphs";
-import { optionMatches, splitTarget, targetHint, type MetricOption, type TargetMode } from "./areaMetric";
+import { splitTarget, type TargetMode } from "../../data/targets";
+import { optionMatches, targetHint, type MetricOption } from "./areaMetric";
 import { EmptyPicker, NewMetricRow, OptionRow, Segment } from "./MetricPickerParts";
 
 export interface MetricPickerProps {
@@ -46,8 +47,8 @@ export interface MetricPickerProps {
   onNewMetric?: () => void;
   /** Connect a source; absent for someone who may not. */
   onConnect?: () => void;
-  /** Writes the seat line; resolves null once saved, or why not. */
-  onSave: (option: MetricOption, mode: TargetMode, value: string) => Promise<string | null>;
+  /** Writes the seat line; resolves null once saved, or why not. `target`, when given, is the goal's line as it is written. */
+  onSave: (option: MetricOption, mode: TargetMode, value: string, target?: string | null) => Promise<string | null>;
   onClose: () => void;
 }
 

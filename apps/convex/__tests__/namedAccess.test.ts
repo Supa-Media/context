@@ -45,6 +45,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 vi.setConfig({ testTimeout: 30_000 });
 import { api } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
+import type { MutationCtx } from "../_generated/server";
 import {
   PRIVACY_KEY,
   PRIVACY_RULES_BEGIN,
@@ -53,6 +54,7 @@ import {
 import { encryptSecret, requireKeyset } from "../functions/lib/crypto";
 import { grantedNamesFor } from "../functions/lib/grantedNames";
 import { refreshSnapshot } from "../functions/lib/nodes/accessBackfill";
+import { setAccessRow } from "../functions/lib/nodes/setAccess";
 import { memoryS3, type MemoryS3 } from "./storeStub.helpers";
 import {
   FAKE_STORAGE,
@@ -69,6 +71,9 @@ import {
 import { nodeAt as treeNodeAt } from "../functions/lib/nodes/paths";
 import { readNoteAs } from "./readNoteAs.helpers";
 import { listFolderAs } from "./listing.helpers";
+import { answerRowNamesFrom } from "./rowNames.helpers";
+
+vi.mock("../functions/lib/workspaceObjects/rowNames", async () => ({ rowNamesFromObject: (await import("./rowNames.helpers")).rowNamesFromRows }));
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -140,6 +145,7 @@ interface Fixture {
  */
 async function fixture(rule: { folder: string; name: string }): Promise<Fixture> {
   const t = setupTest();
+  answerRowNamesFrom(t);
   const owner = await createUser(t, "owner@example.invalid");
   const insider = await createUser(t, "insider@example.invalid");
   const outsider = await createUser(t, "outsider@example.invalid");
@@ -339,8 +345,23 @@ describe("a member outside the named set reaches nothing", () => {
     expect(f.backend.snapshot()["2-areas/sneaky.md"]).toBeUndefined();
   });
 
-  test("an editor inside it can", async () => {
+  test("an editor inside it can once it is shared to edit, and not while it is shared to view", async () => {
     const f = await fixture({ folder: "2-areas", name: "@atlas-leads" });
+    const write = { workspaceId: f.workspaceId, path: "2-areas/allowed.md", text: "# Allowed\n" };
+    const refused = await captureError(() => asUser(f.t, f.editorInside).action(api.functions.files.writeNote, write));
+    expect(errorCode(refused)).toBe("VIEW_ONLY");
+    const [{ groupId }] = await grantsAt(f, "2-areas");
+    const shared = await f.t.run(async (ctx) =>
+      await setAccessRow(ctx as unknown as MutationCtx, {
+        workspaceId: f.workspaceId,
+        path: "2-areas",
+        kind: "folder",
+        base: "private",
+        grantees: [{ kind: "group", groupId: groupId as Id<"workspaceGroups">, role: "edit" }],
+        actor: { userId: f.owner, role: "owner" },
+      }),
+    );
+    expect(shared.ok).toBe(true);
     await asUser(f.t, f.editorInside).action(api.functions.files.writeNote, {
       workspaceId: f.workspaceId,
       path: "2-areas/allowed.md",
@@ -463,8 +484,8 @@ describe("a granted name is intersected with live membership", () => {
     expect(theirs.name).toBe("elsewhere-leads");
 
     /*
-      THE ATTACK, IN ROWS. The writer refuses a group that is not this workspace's (`consoleAccess` resolves every
-      name against the workspace first), so the grant an attacker needs is written past it, straight into the rows
+      THE ATTACK, IN ROWS. The writer refuses a group that is not this workspace's (`setAccessRow` checks
+      every group against the workspace first), so the grant an attacker needs is written past it, straight into the rows
       of the folder, and the snapshot is refreshed so the reader sees exactly what was written. Without the
       workspace check in `grantedNamesFor`, `outsider` reads the folder through the other workspace's group.
     */

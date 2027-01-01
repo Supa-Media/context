@@ -12,6 +12,7 @@ import type { Id } from "../../../_generated/dataModel";
 import type { ActionCtx } from "../../../_generated/server";
 import type { ActivityEntry } from "../activity";
 import { callerId } from "./access";
+import { fileAccessOf } from "./fileAccess";
 
 /**
  * The activity this caller may see, newest first.
@@ -37,9 +38,7 @@ export async function listActivityHandler(
   },
 ): Promise<ActivityEntry[]> {
   const actorUserId: Id<"users"> = await callerId(ctx);
-  const { scope, grantedNames } = await ctx.runQuery(
-    internal.functions.files.authorizeFileAccess,
-    { actorUserId, workspaceId: args.workspaceId, minimum: "member" },
+  const { scope, grantedNames } = await fileAccessOf(ctx, { actorUserId, workspaceId: args.workspaceId, minimum: "member" },
   );
   const result = await ctx.runAction(internal.functions.files.runFileOperation, {
     workspaceId: args.workspaceId,

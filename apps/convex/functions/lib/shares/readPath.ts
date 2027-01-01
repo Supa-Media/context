@@ -110,7 +110,7 @@ export async function readSharedNoteHandler(
     if (actorUserId === null) throw notAuthenticated();
     throw shareUnavailable();
   }
-  // The note's place, from the workspace object where the flag asks for it (`objectEntry.ts`); otherwise unchanged.
+  // The note's place, from the workspace object (`objectEntry.ts`).
   const grant = await withObjectEntry(ctx, rawGrant);
 
   const asked =
@@ -160,6 +160,7 @@ export async function readSharedNoteHandler(
   const [forwardedEntry, forwardedAsked] = (await ctx.runQuery(internal.functions.smallData.forward, {
     workspaceId: grant.workspaceId,
     paths: [grant.entryPath, asked],
+    since: grant.mintedAt,
   })) as [string, string];
   const entryPath = grant.byId ? grant.entryPath : forwardedEntry;
   const requested = grant.byId && args.path === undefined ? grant.entryPath : forwardedAsked;
@@ -451,8 +452,7 @@ export async function readThroughShare(
     /*
       THE TREE DECIDES SEALED BEFORE THE BUCKET IS ASKED FOR THE BODY.
 
-      The tree records each note's sealed state when its facts are read
-      (`writeFacts`, from the same envelope the body check looks for), so it
+      The tree's facts say whether each note is sealed (read from the same envelope the body check looks for), so it
       can refuse a sealed note without opening the object. A body rewritten in
       the bucket since then still reads as sealed here until the tree catches
       up, and that is the point: the tree is the answer for names and front
