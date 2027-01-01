@@ -10,13 +10,14 @@
 import type { Doc, Id } from "../../../_generated/dataModel";
 import type { ActionCtx, QueryCtx } from "../../../_generated/server";
 import { resolveAddressedUser } from "../identities";
+import { forwardedSince, ledgerOf, ledgerRows } from "../smallData/forwarding";
 import { isLive } from "../shares/standing";
 import { getMembership } from "../workspaceAuth";
 import { consoleWorkspaceClient } from "../workspaceObjects/door";
 
 const SHARE_LIMIT = 1000;
 
-/** The ids of the note and the folders above it, by the object, or `null` when a row there names somebody outside or nothing can say. */
+/** What a link would name to open the note, each by its id and its path: the note, the folders above it and the notes that link to it. By the object, or `null` when a row there names somebody outside or nothing can say. */
 export async function insideByRows(ctx: ActionCtx, workspaceId: string, path: string): Promise<string[] | null> {
   try {
     const object = consoleWorkspaceClient(ctx, workspaceId as Id<"workspaces">, { caller: "seatNoteShares" });
@@ -27,22 +28,29 @@ export async function insideByRows(ctx: ActionCtx, workspaceId: string, path: st
   }
 }
 
-/** Whether `share` is for the note: by the id it was stamped with, and by its path until it has one. */
-function covers(share: Doc<"noteShares">, path: string, ids: readonly string[]): boolean {
-  if (share.entryNoteId !== undefined) return ids.includes(share.entryNoteId);
-  return share.entryPath === path || (share.entryKind === "folder" && path.startsWith(`${share.entryPath.replace(/\/+$/, "")}/`));
-}
-
-/** Whether a live link, or a share by name, opens the note to somebody outside. `ids` is `insideByRows`'s answer. */
+/** Whether a live link, a share by name, or the published website opens the note to somebody outside. `ids` is `insideByRows`'s answer. */
 export async function linkedOutside(ctx: QueryCtx, workspaceId: Id<"workspaces">, path: string, ids: readonly string[]): Promise<boolean> {
+  // A page of the site, or a note a page's `folder:` published.
+  const page = await ctx.db.query("websiteRouteIndex").withIndex("by_workspace_object", (q) => q.eq("workspaceId", workspaceId).eq("objectKey", path)).first();
+  if (page !== null) return true;
   const shares = await ctx.db
     .query("noteShares")
     .withIndex("by_workspace_status", (q) => q.eq("workspaceId", workspaceId).eq("status", "active"))
     .take(SHARE_LIMIT + 1);
   if (shares.length > SHARE_LIMIT) return true;
   const now = Date.now();
+  const named = new Set(ids);
+  let ledger: ReturnType<typeof ledgerOf> | undefined;
+  /** A share names its entry by the id it was stamped with, by its path, or, until it has an id, by where that path went since. */
+  const covers = async (share: Doc<"noteShares">): Promise<boolean> => {
+    if (named.has(share.entryPath.replace(/\/+$/, ""))) return true;
+    if (share.entryNoteId !== undefined) return named.has(share.entryNoteId);
+    ledger ??= ledgerOf(await ledgerRows(ctx.db, workspaceId));
+    const moved = forwardedSince(ledger, share.entryPath, share.createdAt);
+    return moved !== null && named.has(moved.replace(/\/+$/, ""));
+  };
   for (const share of shares) {
-    if (!isLive(share, now) || share.recipientKind === "members" || !covers(share, path, ids)) continue;
+    if (!isLive(share, now) || share.recipientKind === "members" || !(await covers(share))) continue;
     if (share.recipientKind !== "name" && share.recipientKind !== "email") return true;
     const userId = await resolveAddressedUser(ctx, { kind: share.recipientKind, value: share.recipient });
     if (userId === null || (await getMembership(ctx, workspaceId, userId)) === null) return true;

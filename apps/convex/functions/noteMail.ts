@@ -598,7 +598,7 @@ export const askTexMail = internalMutation({
       v.object({
         owner: v.string(),
         since: v.number(),
-        /** The note and the folders above it, which the object says name nobody outside (`insideByRows`). */
+        /** What a link would name to open the note, whose rows the object says name nobody outside (`insideByRows`). */
         ids: v.array(v.string()),
         asks: v.array(v.object({ at: v.string(), from: v.string(), writer: v.string(), attempt: v.optional(v.number()) })),
       }),

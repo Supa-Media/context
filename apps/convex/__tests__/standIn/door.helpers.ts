@@ -21,8 +21,10 @@ const keepsAll = {
 };
 
 const ASKS = new Set(["groups", "seatNoteShares"]);
-/** What an object's rows are said to name, where none stands: a test sets it, and puts it back. */
-export const rowsSay = { groups: [] as { id: string; rows: number }[], emails: [] as string[], outside: false, ids: [] as string[] };
+type RowsSay = { groups: { id: string; rows: number }[]; emails: string[]; outside: boolean; ids: string[] };
+const held = globalThis as { __rowsSay?: RowsSay };
+/** What an object's rows are said to name, where none stands: a test sets it, and puts it back. One for every copy of this module a worker loads. */
+export const rowsSay: RowsSay = (held.__rowsSay ??= { groups: [], emails: [], outside: false, ids: [] });
 const saysWho = { grantFacts: { named: async () => rowsSay, outside: async () => rowsSay } };
 
 export const gatewayReachable = real.gatewayReachable;

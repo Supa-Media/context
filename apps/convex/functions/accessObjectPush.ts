@@ -277,7 +277,8 @@ export async function drainOnce(
       // Back on `dual`, the object holds a copy again: joins and invitations go as the whole tables.
       const addTables: AccessTable[] = homes.workspace === "dual" ? [...(adds.userIds.length > 0 ? ["members" as const] : []), ...(adds.inviteIds.length > 0 ? ["invites" as const] : [])] : [];
       const named = new Set(entries.flatMap((entry) => entry.tables));
-      const sendFacts = named.delete("grantFacts") && homes.workspace !== "convex";
+      // A list may name the address of somebody who just joined, so a join sends the facts too.
+      const sendFacts = (named.delete("grantFacts") || (homes.workspace === "object" && adds.userIds.length > 0)) && homes.workspace !== "convex";
       const tables = ([...new Set([...named, ...addTables])].sort() as AccessTable[]).filter(sendable);
       let retryShared = false;
       const owed: Id<"workspaces">[] = [];
@@ -308,8 +309,17 @@ export async function drainOnce(
       }
       // At `object`, joins and invitations go row by row (`lib/accessHandOff/adds.ts`); at `convex` nothing holds them.
       if (homes.workspace === "object" && (adds.userIds.length > 0 || adds.inviteIds.length > 0)) await pushAdds(ctx, workspaceId, adds, openAdds);
-      // Last, so nothing else in the round waits on it.
-      if (sendFacts) await pushFacts(ctx, workspaceId, openAdds);
+      if (sendFacts) {
+        const rest = tables.length > 0 || adds.userIds.length > 0 || adds.inviteIds.length > 0;
+        try {
+          await pushFacts(ctx, workspaceId, openAdds);
+        } catch (error) {
+          // The rest of the round landed: it is acknowledged, and the facts wait in an entry of their own.
+          if (!rest) throw error;
+          console.warn(JSON.stringify({ event: "grant_facts_push_failed", ...failureOf(error) }));
+          owed.push(workspaceId);
+        }
+      }
       const more = await ctx.runMutation(internal.functions.accessObjectPush.ack, {
         workspaceId,
         retryShared,

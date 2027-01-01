@@ -109,6 +109,8 @@ function fakeDoor() {
 function fakeAdds() {
   const calls: Array<{ op: string; args: unknown[] }> = [];
   let refusing = false;
+  let refusingFacts = false;
+  let names: { groups: { id: string; rows: number }[]; emails: string[] } = { groups: [], emails: [] };
   const answer = (op: string, args: unknown[], ok: unknown) => {
     calls.push({ op, args });
     return refusing ? { error: "refused" } : ok;
@@ -119,9 +121,9 @@ function fakeAdds() {
       put: async (rows) => answer("invites.put", [rows], { kept: rows.length }),
       remove: async (ids, at) => answer("invites.remove", [ids, at], { removed: ids.length }),
     },
-    grantFacts: { named: async () => answer("grantFacts.named", [], { groups: [], emails: [] }), put: async (rows, at) => answer("grantFacts.put", [rows, at], { kept: true }) },
+    grantFacts: { named: async () => (refusingFacts ? { error: "unknown_op" } : answer("grantFacts.named", [], names)), put: async (rows, at) => answer("grantFacts.put", [rows, at], { kept: true }) },
   };
-  return { calls, refuse: (value: boolean) => (refusing = value), open: (() => object) as OpenAdds };
+  return { calls, refuse: (value: boolean) => (refusing = value), refuseFacts: (value: boolean) => (refusingFacts = value), names: (said: typeof names) => (names = said), open: (() => object) as OpenAdds };
 }
 
 const callsOf = (adds: ReturnType<typeof fakeAdds>, op: string) => adds.calls.filter((call) => call.op === op);
@@ -308,6 +310,37 @@ describe("drainOnce carries the adds to the object", () => {
     expect(await drain(t, shared, fakeDoor(), adds)).toBe("done");
     expect(await outbox(t)).toEqual([]);
     expect(callsOf(adds, "members.put")).toHaveLength(2);
+  });
+
+  test("a join sends who the groups and addresses on the object's rows are", async () => {
+    const { t, owner, shared, guest } = await world();
+    const crew = await t.run((ctx) => ctx.db.insert("workspaceGroups", { workspaceId: shared, name: "crew", createdBy: owner, createdAt: 1 }));
+    await setHomes(t, shared, { access: "object" });
+    await watched(t, (db) => join(db, shared, guest));
+    const adds = fakeAdds();
+    adds.names({ groups: [{ id: crew, rows: 1 }], emails: ["adds-guest@example.com", "adds-nobody@example.com"] });
+    expect(await drain(t, shared, fakeDoor(), adds)).toBe("done");
+    const rows = callsOf(adds, "grantFacts.put").at(-1)!.args[0] as unknown[];
+    expect(rows).toHaveLength(3);
+    expect(rows).toEqual(expect.arrayContaining([
+      { kind: "group", id: crew, value: "crew" },
+      { kind: "email", id: "adds-guest@example.com", value: guest },
+      { kind: "email", id: "adds-nobody@example.com", value: null },
+    ]));
+  });
+
+  test("facts the object can't take yet hold no join back, and wait alone", async () => {
+    const { t, shared, guest } = await world();
+    await setHomes(t, shared, { access: "object" });
+    await watched(t, (db) => join(db, shared, guest));
+    const adds = fakeAdds();
+    adds.refuseFacts(true);
+    expect(await drain(t, shared, fakeDoor(), adds)).toBe("failed");
+    expect(callsOf(adds, "members.put")).toHaveLength(1);
+    expect((await outbox(t)).map(({ tables, adds: more }) => ({ tables, more }))).toEqual([{ tables: ["grantFacts"], more: undefined }]);
+    adds.refuseFacts(false);
+    expect(await drain(t, shared, fakeDoor(), adds)).toBe("done");
+    expect(await outbox(t)).toEqual([]);
   });
 
   test("switched back to dual before the push, it sends the members table whole and calls no adds", async () => {

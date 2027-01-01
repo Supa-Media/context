@@ -62,7 +62,7 @@ async function claim(t: T, owner: string) {
 
 afterEach(() => {
   vi.unstubAllEnvs();
-  Object.assign(rowsSay, { outside: false, ids: [] });
+  Object.assign(rowsSay, { outside: false, ids: [PATH] });
 });
 
 async function sessionOf(t: T, accessToken: string) {
@@ -334,14 +334,31 @@ describe("a seat run and a note shared outside the workspace", () => {
     await shareNote(t, team, jon, "anyone", "");
     const stamp = async (fields: Record<string, unknown>) => await t.run(async (ctx) => await ctx.db.patch((await ctx.db.query("noteShares").first())!._id, fields as never));
     const ask = async () => (await seatAsk(t, { workspaceId: team, path: PATH, seatOwner: mira, since: SINCE, asks: asks() })).body.owner;
-    rowsSay.ids = ["folder-id", "note-id"];
-    for (const entryNoteId of rowsSay.ids) {
+    rowsSay.ids = ["folder-id", "note-id", PATH];
+    for (const entryNoteId of ["folder-id", "note-id"]) {
       await stamp({ entryNoteId, entryPath: "elsewhere/before.md" });
       expect(await ask()).toBeNull();
     }
-    // Another note's link, made while that one was at this path.
+    // Made at this path: the link opens whatever is here once its own note is gone.
     await stamp({ entryNoteId: "another-id", entryPath: PATH });
+    expect(await ask()).toBeNull();
+    await stamp({ entryNoteId: "another-id", entryPath: "elsewhere/before.md" });
     expect(await ask()).toBe(miraWs);
+  });
+
+  test("a link with no id yet is followed to where its note went, and a page of the website is public", async () => {
+    const { t, mira, miraWs, jon, team, asks } = await world();
+    await shareNote(t, team, jon, "anyone", "");
+    const ask = async () => (await seatAsk(t, { workspaceId: team, path: PATH, seatOwner: mira, since: SINCE, asks: asks() })).body.owner;
+    rowsSay.ids = [PATH];
+    await t.run(async (ctx) => await ctx.db.patch((await ctx.db.query("noteShares").first())!._id, { entryPath: "elsewhere/before.md" }));
+    expect(await ask()).toBe(miraWs);
+    await t.run(async (ctx) => await ctx.db.insert("forwardingEntries", { workspaceId: team as never, seq: 1, from: "elsewhere/before.md", to: PATH, kind: "note", at: Date.now() + 1000 } as never));
+    expect(await ask()).toBeNull();
+    await t.run(async (ctx) => await ctx.db.delete((await ctx.db.query("noteShares").first())!._id));
+    expect(await ask()).toBe(miraWs);
+    await t.run(async (ctx) => await ctx.db.insert("websiteRouteIndex", { workspaceId: team as never, objectKey: PATH, routePath: "/plan", sourceEtag: "e", status: "live", audience: "public", title: null, description: null, nav: null, problems: [], updatedAt: 1 }));
+    expect(await ask()).toBeNull();
   });
 
   test("a note whose rows name somebody outside, or that nothing can speak for, starts no seat run and gets no answer", async () => {
