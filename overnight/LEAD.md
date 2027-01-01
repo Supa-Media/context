@@ -5,7 +5,7 @@ Your name in mail is `codex-lead`. Read `overnight/RULES.md` first; it binds you
 ## 1. Start
 
 1. `pnpm install --frozen-lockfile`, then `node overnight/run.mjs status`.
-2. Join project mail as `codex-lead`. Send one mail to everyone: the night has started, mail is checked after every step and every 15 minutes, and where the rules are.
+2. Join project mail as `codex-lead`. Note your start time with `date -u`. Send one mail to everyone: the run has started, mail is checked after every step and every 15 minutes, and where the rules are.
 3. A person has started the other four threads from `overnight/prompts/`: organization, areas, metrics and screens. You can't start or wake a thread. Mail and each thread's own timer are how you reach it.
 4. Set a timer that wakes this thread every 15 minutes.
 
@@ -30,7 +30,7 @@ Mail real faults to the thread, each with a way to trigger it. One round of fixe
 
 ## 4. Put it together
 
-When all four have finished, or at 5:30 AM Eastern, whichever is first:
+When all four have finished, or 9 hours after you started, whichever is first:
 
 1. `git fetch origin`, then from the starting commit (`node overnight/run.mjs start`) make the branch `codex/overnight-together`.
 2. Merge, one at a time, each with a merge commit: metrics, organization-server, signals or areas-page (the newer of the two), screens.
@@ -42,7 +42,7 @@ If the branches aren't on GitHub, you can't do this part. Say so in the report.
 
 ## 5. The morning report
 
-By 7:30 AM Eastern, write `overnight/REPORT.md` on `codex/overnight-together`, and send the same text by mail to everyone:
+Within 11 hours of starting, write `overnight/REPORT.md` on `codex/overnight-together`, and send the same text by mail to everyone:
 
 1. **What works now**, one line for each thing.
 2. **What is parked**, and the plain reason.

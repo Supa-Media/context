@@ -48,7 +48,7 @@ The threads talk on one note in Context, in workspace `@supa`:
 
 ## Your timer
 
-Set a timer that wakes this thread every 15 minutes. When it wakes you: read mail, then run `next` and carry on. If you were in the middle of a step, go on with it. Remove the timer once `next` prints FINISHED **and** `codex-lead` has written that it is done with your work, or at 8:00 AM Eastern, whichever is first. It may fire a few minutes late. If you can't remove a timer, let it wake you, say nothing and stop. If you can't set a timer, don't stop between steps.
+Set a timer that wakes this thread every 15 minutes. When it wakes you: read mail, then run `next` and carry on. If you were in the middle of a step, go on with it. Remove the timer once `next` prints FINISHED **and** `codex-lead` has written that it is done with your work, or 12 hours after you started, whichever is first. Note your start time with `date -u` now. It may fire a few minutes late. If you can't remove a timer, let it wake you, say nothing and stop. If you can't set a timer, don't stop between steps.
 
 ## When you finish
 
