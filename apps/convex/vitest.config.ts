@@ -22,7 +22,7 @@ const compiledWasm = {
  * are read. These modules are met first by a file of the same name in `__tests__/standIn/`: a workspace whose home is
  * `object` goes on to the real code, any other is answered from its notes' text (`__tests__/factsStandIn.helpers.ts`).
  */
-const STOOD_IN = ["nodes/objectFacts", "nodes/objectTreeStore", "websites/siteNotes", "routines/texFacts"];
+const STOOD_IN = ["nodes/objectFacts", "nodes/objectTreeStore", "websites/siteNotes", "routines/texFacts", "chatHomes/askObject"];
 const objectStandIn = {
   name: "object-stand-in",
   enforce: "pre" as const,

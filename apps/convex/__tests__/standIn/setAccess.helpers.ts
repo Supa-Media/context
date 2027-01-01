@@ -11,6 +11,7 @@ import { setAccessRow, type GranteeInput, type SetAccessAnswer } from "../../fun
 import { renderAccess } from "../../functions/lib/nodes/rowAccess";
 import { visibilityOf } from "../../functions/lib/privacy";
 import { nodeAt } from "../../functions/lib/nodes/paths";
+import { standHome as homeStood } from "./chatHomeRows.helpers";
 import { listForTier } from "./membersPosition.helpers";
 
 const roleValidator = v.union(v.literal("view"), v.literal("edit"));
@@ -111,4 +112,11 @@ export const setAccess = internalMutation({
     if (grantees === null) return { ok: false, code: "INVALID" };
     return await setAccessRow(ctx, { ...args, grantees });
   },
+});
+
+/** A group chat's home on Convex's own rows (`askObject.helpers.ts`). */
+export const standHome = internalMutation({
+  args: { pinned: v.id("workspaces"), words: v.string(), people: v.array(v.id("users")), folders: v.array(v.string()), actor: v.id("users") },
+  returns: v.union(v.string(), v.null()),
+  handler: async (ctx, ask) => await homeStood(ctx, ask),
 });

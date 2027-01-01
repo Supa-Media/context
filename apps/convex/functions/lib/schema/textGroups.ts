@@ -108,6 +108,9 @@ export const textGroupTables = {
      */
     homeWords: v.optional(v.string()),
     homeUsers: v.optional(v.array(v.id("users"))),
+    /** The token the workspace object grants the home by, and the stamp of the last change of its people, which only rises. */
+    homeNote: v.optional(v.string()),
+    homeAt: v.optional(v.number()),
     /**
      * The newest member list the messaging app gave for the chat (`lib/chatRoster.ts`): when its read began, who is on it,
      * who the app said went since and when, and the address a turn last found each account by. Keyed hashes

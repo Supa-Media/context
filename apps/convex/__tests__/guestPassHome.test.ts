@@ -25,7 +25,8 @@ import type { Id } from "../_generated/dataModel";
 import { visibleGrantedPaths } from "../functions/lib/grants/outsider";
 import { guestPhoneHash } from "../functions/lib/guestPhones";
 import { nodeAt } from "../functions/lib/nodes/paths";
-import { ensureChatHome } from "../functions/lib/textGroupHome";
+import { homeTold } from "./homeTold.helpers";
+import { homeGiven } from "./standIn/chatHomeRows.helpers";
 import { asUser, createUser, createWorkspace, seedTreeRows } from "./fixtures.helpers";
 import { GUIDE, OLD_BUG, PLAN, SECRET, BENCH, clearanceOf, migrate, pinnedWorld, visibleTo, type PinnedWorld } from "./pinnedReaders.helpers";
 
@@ -100,7 +101,7 @@ async function world() {
   // A note in the home, and one in another chat's home.
   const other = await w.t.run(async (ctx) => {
     const made = await ctx.db.insert("textGroups", { groupKey: "e".repeat(64), lastSeenAt: 1 });
-    return await ensureChatHome(ctx as never, (await ctx.db.get(made))!, [w.tess], w.tess);
+    return await homeGiven(ctx as never, (await ctx.db.get(made))!, [w.tess], w.tess);
   });
   await seedTreeRows(w.t, w.pinned, [`${home}/flights.md`, `${other}/theirs.md`]);
   return { ...w, ada, bo, chatId: chat._id, home, other: other as string };
@@ -108,12 +109,14 @@ async function world() {
 type World = Awaited<ReturnType<typeof world>>;
 
 const accountsWith = (w: World, phone: string) => w.t.run(async (ctx) => await ctx.db.query("users").withIndex("by_phone", (q) => q.eq("phone", phone)).collect());
-const homePeople = (w: World) =>
-  w.t.run(async (ctx) => {
+const homePeople = async (w: World) => {
+  await homeTold(w.t);
+  return await w.t.run(async (ctx) => {
     const row = await nodeAt(ctx.db, w.pinned, w.home);
     const grants = await ctx.db.query("nodeAccess").withIndex("by_node", (q) => q.eq("nodeId", row!._id)).collect();
     return grants.map((grant) => ({ user: grant.granteeUserId, role: grant.role })).sort((a, b) => String(a.user).localeCompare(String(b.user)));
   });
+};
 
 async function enrolFriend(w: World): Promise<Id<"users">> {
   expect(await w.t.action(api.functions.guestPass.start, { phone: FRIEND, slug: "@context-lc" })).toEqual({ status: "sent", phone: FRIEND });
@@ -143,6 +146,7 @@ describe("a number in a chat answered from its home", () => {
     const w = await world();
     const userId = await enrolFriend(w);
     const mine = `${w.home}/flights.md`;
+    await homeTold(w.t);
     expect(await w.t.run(async (ctx) => await visibleGrantedPaths(ctx, { userId, workspaceId: w.pinned, paths: [mine, `${w.other}/theirs.md`, PLAN, SECRET, BENCH, OLD_BUG, GUIDE] }))).toEqual([mine]);
     // What the pin gives every account is the same for this one as for any other (Tess reaches it by the pin alone).
     const everyone = await clearanceOf(w, w.tess);

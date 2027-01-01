@@ -21,7 +21,7 @@ import { phoneSignInPaused } from "./emailProof";
 import { ensureGroupClient } from "./textGroupClient";
 import { textTokensAfter } from "./groupTexter";
 import { keepEarlierToken } from "./controlPlane/earlierTokens";
-import { ensureChatHome, chatHomeOf } from "./textGroupHome";
+import { ensureChatHome, chatHomeOf, type MadeHome } from "./textGroupHome";
 import { chatPerson, handleOf, linkedUser } from "./textGroupAccounts";
 import { syncHomePhones } from "./guestPhones";
 import { namesOnTurn, numberStands, type Found } from "./chatRoster";
@@ -63,6 +63,8 @@ export interface HomeOnlyArgs {
   named?: string[];
   /** Tex's `fd.groupEmailSenders` is on: an email here may be matched to its account (`textGroupAccounts.ts`). */
   emailSenders?: boolean;
+  /** The home the workspace object made for this turn, when its chat had none recorded (`textGroupHome.ts` `NEEDS_HOME`). */
+  home?: MadeHome;
 }
 
 /** A home-only turn's answer, before the chat's style and mail are added (`functions/textGroups.ts`). */
@@ -174,6 +176,7 @@ export async function homeOnlyTurn(
       expiresAt: args.expiresAt,
       participants: others.length,
       present,
+      home: args.home,
     });
     if (!ok) return null;
     // The numbers of the people with no account, kept so a guest's code can open the home (`functions/guestPass.ts`).
@@ -247,11 +250,12 @@ async function mintHomeOnlyGrant(
     expiresAt: number;
     participants: number;
     present: string[];
+    home: MadeHome | undefined;
   },
 ): Promise<boolean> {
   const meterWorkspace = (await phoneSignInPaused(ctx, input.sponsor)) ? null : await personalWorkspaceOf(ctx, input.sponsor);
   if (meterWorkspace === null) return false;
-  const folder = await ensureChatHome(ctx, (await ctx.db.get(input.chat._id)) ?? input.chat, await namesOnTurn(ctx, input.chat._id, input.found), input.sponsor);
+  const folder = await ensureChatHome(ctx, (await ctx.db.get(input.chat._id)) ?? input.chat, await namesOnTurn(ctx, input.chat._id, input.found), input.sponsor, input.home);
   if (folder === null) return false;
   await ensureGroupClient(ctx, TEXTS_GROUP_CLIENT_ID, TEXTS_GROUP_CLIENT_NAME);
   await heldBy(ctx, input.key, input.holder);
@@ -382,7 +386,7 @@ export async function homeOnlyRows(
 /**
  * Whether a guest's light account may be named on this chat's home, and who it is named under: the chat has a home in
  * the pin, is not muted, and its sponsor (or the person who bound it) may still text. A home is written in the
- * sponsor's name (`ensureChatHome` tells `setAccessRow` `role: "owner"`), so a chat with nobody left to stand behind it
+ * sponsor's name, so a chat with nobody left to stand behind it
  * names nobody. Null when it may not.
  */
 export async function homeBinder(ctx: QueryCtx, chat: Doc<"textGroups">): Promise<Id<"users"> | null> {

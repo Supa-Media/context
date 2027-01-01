@@ -51,8 +51,9 @@ export const accessObjectOutboxTables = {
      * `signout`: `authSessionId` was signed out, and the app's own tokens it minted go (`accessHandOff/signedOut.ts`).
      * `connection`: `actorId` removed `userId`'s connection `grantId` in the app (`accessHandOff/connection.ts`).
      * `chat`: what the group chat `chatId` reads changed; its running turns' connections are worked out again and put (`accessHandOff/chatConnection.ts`). It is no deletion either.
+     * `home`: who the home of the group chat `chatId` names changed, or its token isn't known yet; the pinned workspace's object is told (`chatHomes/tell.ts`). `actorId` is who it changed for.
      */
-    kind: v.union(v.literal("account"), v.literal("workspace"), v.literal("leave"), v.literal("fold"), v.literal("ungroup"), v.literal("rename"), v.literal("role"), v.literal("signout"), v.literal("connection"), v.literal("chat")),
+    kind: v.union(v.literal("account"), v.literal("workspace"), v.literal("leave"), v.literal("fold"), v.literal("ungroup"), v.literal("rename"), v.literal("role"), v.literal("signout"), v.literal("connection"), v.literal("chat"), v.literal("home")),
     /** `role`: the role `userId` gets, and who changed it. `connection`: `actorId` alone, who removed it. */
     role: v.optional(v.union(v.literal("owner"), v.literal("editor"), v.literal("member"))),
     actorId: v.optional(v.id("users")),

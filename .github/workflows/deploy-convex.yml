@@ -75,11 +75,9 @@ jobs:
         env:
           CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
 
-      # The pinned workspace's object takes its access set again, so it holds
-      # every chat home's key by its words and places a new note in a home
-      # without asking the control plane (`functions/chatHomesPush.ts`). Best
-      # effort: without it, those notes are placed by the control plane as
-      # before. Prints only whether a push was queued.
+      # Every group chat's home whose token isn't kept yet is asked of the
+      # pinned workspace's object once (`functions/chatHomesPush.ts`). Best
+      # effort: without it, a chat's next turn asks. Prints only how many.
       - name: Send the chat homes to the pinned workspace's object
         continue-on-error: true
         env:

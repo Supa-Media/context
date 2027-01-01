@@ -7,6 +7,8 @@ import { MEL_TOKEN, migrate, pinnedWorld, type PinnedWorld } from "./pinnedReade
 import { nodeAt } from "../functions/lib/nodes/paths";
 import { setAccessRow } from "../functions/lib/nodes/setAccess";
 import { ensureChatHome, HOME_FOLDERS } from "../functions/lib/textGroupHome";
+import { homeTold } from "./homeTold.helpers";
+import { homeGiven } from "./standIn/chatHomeRows.helpers";
 import { PERSON_ONLY_TEX_PARTS, TEX_PARTS } from "@context/shared/src/folderJobInfo.cjs";
 import { renderedRules } from "../functions/nodesPrivacy";
 
@@ -90,6 +92,7 @@ async function chatRow(t: T) {
 
 /** The home's row and the accounts it names, sorted. */
 async function homeRow(w: PinnedWorld, folder: string) {
+  await homeTold(w.t);
   return await w.t.run(async (ctx) => {
     const row = await nodeAt(ctx.db, w.pinned, folder);
     if (row === null) return null;
@@ -129,19 +132,24 @@ describe("a chat's home", () => {
     expect((await chatRow(w.t))?.homeWords).toBe(chat!.homeWords);
   });
 
-  test("a home made before it held its folders gets them on the chat's next turn", async () => {
+  test("a home from before its token was kept gets it, and the folders it lacks, after a deploy; after that nothing is asked", async () => {
     const w = await world();
     await turn(w.t, ADA, [ADA, BO, CY, LINE]);
     const folder = `tex/groups/${(await chatRow(w.t))!.homeWords}`;
-    // As every home made before 2026-11-02 stands: the folder alone.
+    const { homeNote, homeAt } = (await chatRow(w.t))!;
     await w.t.run(async (ctx) => {
+      await ctx.db.patch((await ctx.db.query("textGroups").first())!._id, { homeNote: undefined, homeAt: undefined });
       for (const inner of ["skills", "routines"]) {
         const row = await nodeAt(ctx.db, w.pinned, `${folder}/${inner}`);
         if (row !== null) await ctx.db.delete(row._id);
       }
     });
     expect(await homeRow(w, `${folder}/skills`)).toBeNull();
-    await turn(w.t, BO, [ADA, BO, CY, LINE]);
+    expect(await w.t.mutation(internal.functions.chatHomesPush.push, {})).toEqual({ queued: 1 });
+    await homeTold(w.t);
+    expect(await chatRow(w.t)).toMatchObject({ homeNote });
+    expect((await chatRow(w.t))!.homeAt).toBeGreaterThanOrEqual(homeAt!);
+    expect(await w.t.mutation(internal.functions.chatHomesPush.push, {})).toEqual({ queued: 0 });
     for (const inner of PERSON_TEX_FOLDERS) expect((await homeRow(w, `${folder}/${inner}`))?.row.kind).toBe("folder");
     expect((await homeRow(w, folder))?.people).toEqual(sorted([w.ada, w.bo, w.cy]));
   });
@@ -174,25 +182,17 @@ describe("a chat's home", () => {
     expect((await homeRow(w, folder))?.people).toEqual(sorted([w.ada, w.bo, w.cy]));
   });
 
-  test("asked to run without a mark, a turn that takes somebody off the home undoes itself whole; one that takes nobody off runs", async () => {
+  test("a turn that takes somebody off the home writes no row here that needs a mark", async () => {
     const w = await world();
-    const people = [ADA, BO, CY, LINE];
-    await turn(w.t, ADA, people);
-    const folder = `tex/groups/${(await chatRow(w.t))!.homeWords}`;
-    const unmarked = async (participants: string[], n: string) =>
-      await w.t.mutation(internal.functions.textGroups.applyGroupTurn, {
-        line: LINE, groupKey: (await chatRow(w.t))!.groupKey, sender: ADA, participants, mint: true, unlessNarrows: true,
-        hashedAccessToken: `access_${n}`, hashedRefreshToken: `refresh_${n}`, expiresAt: Date.now() + 60_000,
-      });
-    const grants = async () => await w.t.run(async (ctx) => (await ctx.db.query("oauthGrants").collect()).map((grant) => [grant._id, grant.hashedAccessToken]));
-    expect(await unmarked(people, "same")).toMatchObject({ status: "ready", minted: true });
-    const before = { chat: await chatRow(w.t), grants: await grants() };
-    await expect(unmarked([ADA, BO, LINE], "fewer")).rejects.toThrow(/needs_mark/);
-    expect({ chat: await chatRow(w.t), grants: await grants() }).toEqual(before);
-    expect((await homeRow(w, folder))?.people).toEqual(sorted([w.ada, w.bo, w.cy]));
-    // Through the door the same turn runs again, marked, and he is off.
-    expect(await turn(w.t, ADA, [ADA, BO, LINE])).toMatchObject({ status: "ready", minted: true });
-    expect((await homeRow(w, folder))?.people).toEqual(sorted([w.ada, w.bo]));
+    await turn(w.t, ADA, [ADA, BO, CY, LINE]);
+    const answer = await w.t.mutation(internal.functions.textGroups.applyGroupTurn, {
+      line: LINE, groupKey: (await chatRow(w.t))!.groupKey, sender: ADA, participants: [ADA, BO, LINE], mint: true, unlessNarrows: true,
+      hashedAccessToken: "access_fewer", hashedRefreshToken: "refresh_fewer", expiresAt: Date.now() + 60_000,
+    });
+    expect(answer).toMatchObject({ status: "ready", minted: true });
+    const chat = (await chatRow(w.t))!;
+    expect([...chat.homeUsers!].sort()).toEqual([w.ada, w.bo].sort());
+    expect((await homeRow(w, `tex/groups/${chat.homeWords}`))?.people).toEqual(sorted([w.ada, w.bo]));
   });
 
   test("no home where there is no pin", async () => {
@@ -245,7 +245,7 @@ describe("what the chat's session carries in the pin", () => {
     // Another chat, somebody else's, with its own home.
     const other = await w.t.run(async (ctx) => {
       const chat = await ctx.db.insert("textGroups", { groupKey: "e".repeat(64), lastSeenAt: 1 });
-      return await ensureChatHome(ctx as unknown as MutationCtx, (await ctx.db.get(chat))!, [w.tess], w.tess);
+      return await homeGiven(ctx as unknown as MutationCtx, (await ctx.db.get(chat))!, [w.tess], w.tess);
     });
     expect(other).toMatch(/^tex\/groups\//);
     const setup = (await resolves(w.t, answer.accessToken as string))?.workspaces.find((entry) => entry.homeOnly === true);

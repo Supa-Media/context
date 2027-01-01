@@ -37,6 +37,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
+import { homeTold } from "./homeTold.helpers";
 import { nodeAt } from "../functions/lib/nodes/paths";
 import { setAccessRow } from "../functions/lib/nodes/setAccess";
 import { nameOutsider } from "../functions/lib/textGroupGuestSync";
@@ -121,6 +122,7 @@ type World = Awaited<ReturnType<typeof world>>;
 
 /** Who the home's row names, which must be who the chat says it names. */
 async function people(w: World): Promise<Id<"users">[]> {
+  await homeTold(w.t);
   return await w.t.run(async (ctx) => {
     const row = await nodeAt(ctx.db, w.pinned, w.home);
     const grants = await ctx.db.query("nodeAccess").withIndex("by_node", (q) => q.eq("nodeId", row!._id)).collect();
@@ -773,6 +775,7 @@ describe("the home's notes", () => {
     expect(refusalOf(await captureError(read))).not.toBe(stranger);
     expect(refusalOf(await captureError(save))).not.toBe(stranger);
     await list(w, [ADA, LINE], w.t0);
+    await homeTold(w.t);
     expect(await may(w.bo)).toBeUndefined();
     expect(await reaches()).toBe(false);
     expect(refusalOf(await captureError(read))).toBe(stranger);

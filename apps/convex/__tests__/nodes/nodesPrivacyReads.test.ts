@@ -22,7 +22,7 @@ import { chatRules } from "../../functions/lib/nodes/chatFolders";
 import { privacyEtagOf, rulesForReaders } from "../../functions/lib/nodes/readerRules";
 import type { Audience } from "../../functions/lib/nodes/rowAccess";
 import { setupRules } from "../../functions/lib/texSetupRead";
-import { ensureChatHome } from "../../functions/lib/textGroupHome";
+import { homeGiven } from "../standIn/chatHomeRows.helpers";
 import { createUser, createWorkspace } from "../fixtures.helpers";
 import { pinnedWorld, setRow, PLAN, type PinnedWorld } from "../pinnedReaders.helpers";
 import { renderedRules } from "../../functions/nodesPrivacy";
@@ -67,7 +67,7 @@ async function world() {
   await setRow(w, "guides/private", "private");
   await w.t.run(async (ctx) => {
     const chat = await ctx.db.insert("textGroups", { groupKey: "e".repeat(64), lastSeenAt: 1 });
-    await ensureChatHome(ctx as unknown as MutationCtx, (await ctx.db.get(chat))!, [w.tess], w.tess);
+    await homeGiven(ctx as unknown as MutationCtx, (await ctx.db.get(chat))!, [w.tess], w.tess);
   });
   return w;
 }

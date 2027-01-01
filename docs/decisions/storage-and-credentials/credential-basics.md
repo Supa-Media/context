@@ -74,8 +74,8 @@ to prevent:
   name none) or the chat's own grant. A guest's saves are recorded in the
   object when its grant may write with a role the control plane's record takes
   (`context:write` and owner, editor or member, as `memberWritableWorkspace`
-  checks). The pin's set is sent again after every deploy
-  (`functions/chatHomesPush.ts`), so the map never waits for an access change.
+  checks). The object keeps the map itself as it makes each home
+  (`chatHomeWrite.js`), so it never waits for an access change.
   A note under the chat homes in no home the map names is a plain note, as the
   control plane places it; folders not standing yet are stood up by the
   adoption. What is still asked of the control plane, and why: a set with no
