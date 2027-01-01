@@ -95,6 +95,19 @@ export function doorFor(ctx: ActionCtx, workspaceId: Id<"workspaces">, scope: Ac
 /** Another run is at this workspace's access: waited for, where a failure is not. */
 export class AccessBusy extends Error {}
 
+/** How long a run waits for another push's lease, which lasts a moment, before it says busy. */
+const BUSY_WAITS_MS = [20, 80, 300, 1000] as const;
+
+/** The workspace's push lease, waited for briefly: a new workspace must not open seconds late over one push. */
+async function claimed(ctx: ActionCtx, workspaceId: Id<"workspaces">, until?: number): Promise<boolean> {
+  for (const wait of [...BUSY_WAITS_MS, null]) {
+    if (await ctx.runMutation(internal.functions.accessObjectPush.claim, { workspaceId, now: Date.now() })) return true;
+    if (wait === null || (until !== undefined && Date.now() + wait >= until)) break;
+    await new Promise((resolve) => setTimeout(resolve, wait));
+  }
+  return false;
+}
+
 /** Copies of one scope a run takes before it leaves the rest to its next try. */
 const COPIES_MAX = 5;
 
@@ -117,7 +130,7 @@ export async function accessOntoObject(ctx: ActionCtx, workspaceId: Id<"workspac
     return left;
   };
   if ((await undecided()).length === 0) return;
-  if (!(await ctx.runMutation(internal.functions.accessObjectPush.claim, { workspaceId, now: Date.now() }))) throw new AccessBusy("access: a push is running");
+  if (!(await claimed(ctx, workspaceId, until))) throw new AccessBusy("access: a push is running");
   try {
     // Asked again under the lease: another run may have finished since, and an object that decides is never copied over.
     for (const scope of await undecided()) {
