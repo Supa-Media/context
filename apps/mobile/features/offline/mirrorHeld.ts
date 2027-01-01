@@ -1,3 +1,4 @@
+import { during } from "../observability/timing/stalls";
 import type { CacheScope } from "./keys";
 import { treeFollows } from "./mirrorTree";
 import { parseIndex, serialiseIndex, type MirrorEntry, type MirrorIndex } from "./mirrorIndex";
@@ -186,11 +187,11 @@ export async function commitDraft(
   before: MirrorIndex | null,
   draft: MirrorIndex & { entries: DraftEntries },
 ): Promise<boolean> {
-  const { put, remove } = draft.entries.changes();
+  const { put, remove } = during("list-write", () => draft.entries.changes());
   const { entries: _entries, ...rest } = draft;
   const folders = before !== null && sameFolders(before.folders, draft.folders) ? before.folders : draft.folders;
   if (store.applyIndex !== undefined) {
-    const meta = JSON.stringify({ ...rest, folders: [...folders] });
+    const meta = during("list-write", () => JSON.stringify({ ...rest, folders: [...folders] }));
     // The rows first and what the list says of itself last. Stopping between
     // the two leaves an older statement over newer rows, which the next sync
     // compares and corrects. A list that does not exist yet needs it first.
@@ -208,9 +209,13 @@ export async function commitDraft(
   // Copied, so whoever is still walking the list it had sees that list whole.
   // The rows themselves are shared: this is a table of pointers.
   // And the same table where no row changed, which says so to what is drawn from it.
-  const entries = before !== null && put.length === 0 && remove.length === 0 ? before.entries : new Map(before?.entries);
-  for (const path of remove) entries.delete(path);
-  for (const entry of put) entries.set(entry.path, entry);
+  const entries = during("list-write", () => {
+    if (before !== null && put.length === 0 && remove.length === 0) return before.entries;
+    const updated = new Map(before?.entries);
+    for (const path of remove) updated.delete(path);
+    for (const entry of put) updated.set(entry.path, entry);
+    return updated;
+  });
   if (before !== null) treeFollows(before.entries, entries);
   keep(store, scope, workspaceId, { index: { ...rest, folders, entries }, revision });
   return true;

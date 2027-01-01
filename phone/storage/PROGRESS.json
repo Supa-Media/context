@@ -1,0 +1,27 @@
+{
+  "stalls": {
+    "state": "done",
+    "tries": 0,
+    "at": "2027-01-01T20:07:06.681Z"
+  },
+  "open-first": {
+    "state": "done",
+    "tries": 0,
+    "at": "2027-01-01T20:09:40.958Z"
+  },
+  "database-store": {
+    "state": "done",
+    "tries": 0,
+    "at": "2027-01-01T20:11:48.539Z"
+  },
+  "move-over": {
+    "state": "done",
+    "tries": 0,
+    "at": "2027-01-01T20:14:43.551Z"
+  },
+  "connect": {
+    "state": "done",
+    "tries": 0,
+    "at": "2027-01-01T20:19:00.872Z"
+  }
+}

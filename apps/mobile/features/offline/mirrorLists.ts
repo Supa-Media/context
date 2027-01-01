@@ -1,3 +1,4 @@
+import { during } from "../observability/timing/stalls";
 import { inlineTags, noteHeading, noteProperties } from "../../../mcp/src/lists.js";
 import { noteLede } from "../console/files/folderPage/lede";
 import { currentEpoch } from "./epoch";
@@ -46,7 +47,7 @@ async function kept(store: MirrorStore, scope: CacheScope, workspaceId: string):
   try {
     const text = await store.readBody(scope, workspaceId, "lists", KEPT_PATH);
     if (text === null) return notes;
-    const saved = JSON.parse(text) as { v?: unknown; notes?: unknown };
+    const saved = during("titles-read", () => JSON.parse(text)) as { v?: unknown; notes?: unknown };
     if (saved.v !== KEPT_VERSION || !Array.isArray(saved.notes)) return notes;
     for (const line of saved.notes as Array<{ etag?: unknown; note?: { path?: unknown } }>) {
       if (typeof line?.etag !== "string" || typeof line.note?.path !== "string") continue;
@@ -158,7 +159,7 @@ export async function mirroredListNotes(
     changed = true;
   }
   if (changed) {
-    const json = JSON.stringify({ v: KEPT_VERSION, notes: [...memo.notes.values()] });
+    const json = during("titles-write", () => JSON.stringify({ v: KEPT_VERSION, notes: [...memo.notes.values()] }));
     try {
       await store.writeBody(epoch, scope, workspaceId, "lists", KEPT_PATH, json);
       // A clear, or a note removed, while this was writing must not leave titles behind it.

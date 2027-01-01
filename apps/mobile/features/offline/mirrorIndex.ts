@@ -6,6 +6,7 @@
  */
 
 import type { Visibility } from "../console/files/types";
+import { during } from "../observability/timing/stalls";
 
 export const MIRROR_INDEX_VERSION = 1;
 
@@ -148,6 +149,10 @@ export function parseEntry(value: unknown): MirrorEntry | null {
  * next sync rebuilds it — rather than as entries with `undefined` in them.
  */
 export function parseIndex(raw: string | null): MirrorIndex | null {
+  return during("list-read", () => decodeIndex(raw));
+}
+
+function decodeIndex(raw: string | null): MirrorIndex | null {
   if (raw === null) return null;
   try {
     const parsed = JSON.parse(raw) as Partial<Omit<SerialisedIndex, "v">> & { v?: unknown };
@@ -194,9 +199,11 @@ interface SerialisedIndex extends Omit<MirrorIndex, "entries" | "folders"> {
 }
 
 export function serialiseIndex(index: MirrorIndex): string {
-  const { entries, folders, ...meta } = index;
-  const out: SerialisedIndex = { ...meta, entries: [...entries.values()], folders: [...folders] };
-  return JSON.stringify(out);
+  return during("list-write", () => {
+    const { entries, folders, ...meta } = index;
+    const out: SerialisedIndex = { ...meta, entries: [...entries.values()], folders: [...folders] };
+    return JSON.stringify(out);
+  });
 }
 
 function isChangeCursor(value: unknown): value is ChangeCursor {
