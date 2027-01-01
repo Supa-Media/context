@@ -125,6 +125,8 @@ export interface MirrorStore {
    * caller is a clear or its verification, and "nothing" means *done* to them.
    */
   roots(): Promise<MirrorRoot[]>;
+  /** How many bodies still await transfer, or null if the requesting session ended. */
+  carry?(epoch: number, limit: number): Promise<number | null>;
   forgetWorkspace(workspaceId: string): Promise<void>;
   clearAll(): Promise<void>;
 }
@@ -155,6 +157,7 @@ export type RawMirrorStore = {
   removeBody: MirrorStore["removeBody"];
   readNote?: MirrorStore["readNote"];
   roots: MirrorStore["roots"];
+  carry?(limit: number): Promise<number>;
   forgetWorkspace: MirrorStore["forgetWorkspace"];
   clearAll: MirrorStore["clearAll"];
 };
@@ -243,6 +246,16 @@ export function guardMirror(raw: RawMirrorStore): MirrorStore {
               return applyIndex(scope, workspaceId, put, remove, meta);
             }),
         }),
+    ...(raw.carry === undefined ? {} : {
+      carry: (epoch: number, limit: number) => run(async () => {
+        if (epoch !== currentEpoch()) return null;
+        const left = await raw.carry!(limit).catch((error) => {
+          if (epoch !== currentEpoch()) return null;
+          throw error;
+        });
+        return epoch === currentEpoch() ? left : null;
+      }),
+    }),
     ...(raw.readNote === undefined ? {} : { readNote: raw.readNote.bind(raw) }),
     readIndex: (scope, workspaceId) =>
       run(() => raw.readIndex(scope, workspaceId)).catch(() => null),
