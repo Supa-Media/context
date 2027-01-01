@@ -8,7 +8,7 @@
  * - Answers are kept in a Markdown note. A `.csv` answers sheet is a file there, not a note.
  */
 import { ACTIVITY_PATH } from "../../../../packages/shared/src/activity.cjs";
-import { parseFormBlocks } from "../forms.js";
+import { parseFormBlocks, parseResponsesFile, renderResponsesFile } from "../forms.js";
 import { isCsvResponses } from "../forms/csvResponses.js";
 import { normalizePath } from "../notes/paths.js";
 import { overrideFor } from "../privacy/engine.js";
@@ -26,6 +26,25 @@ export const answerForm = (name, ...args) => CHANGES[name](...args);
 const CLOSED = "@#answers-closed";
 
 /**
+ * Whether saving by `config` writes back every line of `text`. A form is a note, and anybody can write one that names the
+ * same answers with other fields, or with votes off: its save would drop what others answered, in a file neither they nor
+ * whoever answers can look into. A form whose fields only grew loses nothing.
+ */
+function keepsAll(text, config) {
+  const parsed = parseResponsesFile(text, config);
+  // The form tools have the words for a file that can't be read.
+  if (parsed.error) return true;
+  const plain = (held) => held.split("\n").map((line) => line.replace(/\s+/g, " ").replace(/-{3,}/g, "---").trim()).filter(Boolean);
+  const left = new Map();
+  for (const line of plain(renderResponsesFile(config, parsed.responses))) left.set(line, (left.get(line) ?? 0) + 1);
+  return plain(text).every((line) => {
+    const count = left.get(line) ?? 0;
+    left.set(line, count - 1);
+    return count > 0;
+  });
+}
+
+/**
  * Readies `store` for somebody who may open `form` and is not the computer's own owner: each answers file it names that
  * they can't edit is read and saved by the form's own say. What they may do there is judged by the form tools at the team
  * tier, as for anybody in the cloud who can't open the file: every fault in it has one answer.
@@ -33,13 +52,14 @@ const CLOSED = "@#answers-closed";
 export async function answersFor(mac, store, overrides, form) {
   const text = (await (await store.get(form.path))?.text()) ?? "";
   overrides.set(form.path, "team");
-  const closed = new Set();
+  /** @type {Map<string, object[]>} each closed answers file, by every form here that names it */
+  const closed = new Map();
   for (const { config } of parseFormBlocks(text)) {
     const path = config === undefined ? null : normalizePath(config.responses);
     if (path === null || path === form.path || isCsvResponses(config)) continue;
     const editable = (await mac.find(path))?.editable === true;
     overrides.set(path, editable ? "team" : CLOSED);
-    if (!editable) closed.add(path);
+    if (!editable) closed.set(path, [...(closed.get(path) ?? []), config]);
   }
   const { get, put } = store;
   const kept = async (command) => {
@@ -54,7 +74,7 @@ export async function answersFor(mac, store, overrides, form) {
   store.get = async (key) => {
     if (!closed.has(key)) return await get(key);
     const held = await kept({ op: "answers_read", path: key });
-    return held === null ? null : { etag: `${held.id}-${held.version}`, text: async () => held.markdown };
+    return held === null || !closed.get(key).every((config) => keepsAll(held.markdown, config)) ? null : { etag: `${held.id}-${held.version}`, text: async () => held.markdown };
   };
   store.put = async (key, value, options = {}) => {
     if (!closed.has(key)) return await put(key, value, options);

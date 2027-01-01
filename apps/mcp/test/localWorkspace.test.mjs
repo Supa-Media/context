@@ -271,6 +271,37 @@ test("somebody who may read a form answers it, and learns nothing of the answers
   w.mac.localNotesFor = (rules, command) => (command.op === "answers_read" ? { ok: false, status: 400 } : localNotesFor(rules, command));
   assert.match((await answer("member")).text, /needs the newest Context app/);
   w.mac.localNotesFor = localNotesFor;
+  // Another note's form that names the same answers and would drop part of them: nothing is saved by it.
+  const long = [{ name: "what", type: "text", max: 99 }, { name: "where", type: "line", max: 9 }];
+  const made = await w.tool("create_form", { path: "projects/long.md", layout: "sections", votes: "named", fields: long });
+  assert.equal(made.error, false, made.text);
+  const longId = (await (await w.app({ op: "find", path: "projects/long.md" })).json()).result.id;
+  await w.app({ op: "share", id: longId, kind: "note", base: "team", people: [], expected: 0 });
+  const values = [{ field: "what", value: "one\n\ntwo" }, { field: "where", value: "here" }];
+  const say = (path, who, given = values) => w.tool("write", { action: "answer", args: { path, values: given } }, who);
+  const first = await say("projects/long.md", "member");
+  assert.equal(first.error, false, first.text);
+  const voted = await w.tool("write", { action: "vote", args: { path: "projects/long.md", response_id: /submitted: (\S+)/.exec(first.text)[1] } }, "editor");
+  assert.equal(voted.error, false, voted.text);
+  const LONG = "projects/long-responses.md";
+  const before = (await w.fetch(LONG)).text;
+  const real2 = (await w.fetch("projects/long.md")).text.split("\n\n").slice(1).join("\n\n");
+  for (const [name, text] of [["fewer", real2.replace(/^.*name: where.*\n/m, "")], ["unvoted", real2.replace("votes: named", "votes: off")]]) {
+    assert.notEqual(text, real2);
+    const path = `copies/${name}.md`;
+    const saved = await w.save({ path, content: text });
+    assert.equal(saved.error, false, saved.text + text);
+    const copy = (await (await w.app({ op: "find", path })).json()).result.id;
+    await w.app({ op: "share", id: copy, kind: "note", base: "team", people: [], expected: 0 });
+    assert.match((await say(path, "editor", values.slice(0, name === "fewer" ? 1 : 2))).text, unusable, name);
+  }
+  assert.equal((await w.fetch(LONG)).text, before);
+  // One that only asks for more loses nothing.
+  const asks = await w.fetch("projects/long.md");
+  const more = real2.replace(/^(.*)name: where(.*)$/m, "$1name: where$2\n$1name: when$2");
+  await w.save({ path: "projects/long.md", content: more, expected_etag: /^etag: (\S+)|"etag":"([^"]+)"/m.exec(asks.text).slice(1).find(Boolean) });
+  assert.equal((await say("projects/long.md", "editor")).error, false);
+  assert.match((await w.fetch(LONG)).text, /one\n\ntwo[^]*@editor/);
   // Two forms of an editor's own: one's answers can be made, the other's name is taken by a note they can't see.
   await w.save({ path: "team/seen.md", content: "x" });
   await w.save({ path: "team/secret.md", content: "mine" });

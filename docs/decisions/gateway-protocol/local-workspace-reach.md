@@ -194,6 +194,10 @@ there is already marked as the answers of a form with that id, and stays so. Any
 a form at somebody's private note reaches nothing. What the person may then do (their own answer, a vote) is the form
 tools' to say, at the team tier, as in the cloud; an editor of the workspace who can't edit that note is no editor of it.
 
+Anybody can write a form that names the same answers with fewer fields or its votes off, and its save would drop what
+others answered, unseen. So for somebody who can't open the file, a form that wouldn't write back every line of it isn't
+collecting (`keepsAll`). The cloud has no such check yet.
+
 A computer with an older app refuses the commands, and the person is told it needs the newest one.
 
 Tests: `engine/src/people/tests.rs`, `apps/mcp/test/localWorkspace.test.mjs`.

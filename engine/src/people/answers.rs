@@ -39,32 +39,47 @@ pub(super) fn marker(markdown: &str) -> Option<&str> {
     (!id.is_empty() && matches!(layout, "table" | "sections")).then_some(id)
 }
 
-/// Whether a form block in `text` has this id and keeps its answers at `path`. The gateway is who reads a form whole.
+/// Whether a form block in `text` has this id and keeps its answers at `path`. The gateway reads a form whole; fences are
+/// told here as it tells them (`apps/mcp/src/forms/parseBlock.js`).
 fn collects(text: &str, id: &str, path: &str) -> bool {
-    let mut fence: Option<(&str, bool)> = None;
+    let mut open: Option<(&str, bool)> = None;
     let (mut named, mut kept) = (false, false);
     for line in text.lines() {
-        let at = line.trim();
-        let mark = &at[..at.len() - at.trim_start_matches(['`', '~']).len()];
-        let Some((opened, form)) = fence else {
-            if mark.len() >= 3 && line.len() - line.trim_start().len() <= 3 {
-                fence = Some((mark, at[mark.len()..].trim().eq_ignore_ascii_case("form")));
+        match (open, fence(line)) {
+            (None, Some((mark, info))) => {
+                open = Some((mark, info.eq_ignore_ascii_case("form")));
                 (named, kept) = (false, false);
             }
-            continue;
-        };
-        if at == mark && mark.len() >= opened.len() && mark.as_bytes()[0] == opened.as_bytes()[0] {
-            if form && named && kept {
-                return true;
+            (Some((with, form)), Some((mark, ""))) if mark.starts_with(with) => {
+                if form && named && kept {
+                    return true;
+                }
+                open = None;
             }
-            fence = None;
-        } else if let Some((key, value)) = line.split_once(':').filter(|_| form) {
-            match key.trim_end() {
-                "id" => named = value.trim() == id,
-                "responses" => kept = value.trim().trim_start_matches('/') == path,
+            (Some((_, true)), _) => match line.split_once(':') {
+                Some((key, value)) if key.trim_end() == "id" => named = value.trim() == id,
+                Some((key, value)) if key.trim_end() == "responses" => {
+                    let parts = value.trim().split('/').filter(|part| !part.is_empty());
+                    kept = parts.eq(path.split('/'));
+                }
                 _ => {}
-            }
+            },
+            _ => {}
         }
     }
     false
+}
+
+/// A line that opens or closes a fence: its mark, and the one word after it.
+fn fence(line: &str) -> Option<(&str, &str)> {
+    let at = line.trim();
+    let first = at
+        .chars()
+        .next()
+        .filter(|first| matches!(first, '`' | '~'))?;
+    let info = at.trim_start_matches(first);
+    let mark = &at[..at.len() - info.len()];
+    let info = info.trim_start();
+    let plain = !info.contains(|c: char| c.is_whitespace() || matches!(c, '`' | '~'));
+    (mark.len() >= 3 && line.len() - line.trim_start().len() <= 3 && plain).then_some((mark, info))
 }

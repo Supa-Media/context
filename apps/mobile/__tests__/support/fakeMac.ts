@@ -226,7 +226,7 @@ function inMemory() {
       command = { ...command, id: row.id };
     }
     if (command.op === "answers_read" || command.op === "answers_save") {
-      const form = rows.get(command.form!);
+      const form = rows.get(raw.form as string);
       const kept = [...rows.values()].find((row) => pathOf(row) === command.path);
       const id = /^<!-- context:form responses id=(\S+) /.exec(kept?.markdown ?? "")?.[1];
       const names = form?.markdown.includes("```form\n") && form.markdown.includes(`\nid: ${id}\n`) && form.markdown.includes(`\nresponses: ${command.path}\n`);

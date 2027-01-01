@@ -532,3 +532,22 @@ fn answers_stay_answers_and_a_quoted_form_is_no_form() {
     let read = json!({"op":"answers_read","form":"open","path":"mine/answers.md"});
     assert!(matches!(w.ask(&reader, read), Err(Error::NotFound)));
 }
+
+#[test]
+fn a_form_is_told_from_the_words_around_it_as_the_gateway_tells_it() {
+    let (mut w, _) = asking();
+    let reader = rules(1, false);
+    let around = [
+        format!("```npm run x```\n\n{FORM}"),
+        format!("```md\n    ```\nstill quoted\n```\n{FORM}"),
+        FORM.replace("mine/answers.md", "/mine//answers.md"),
+        FORM.replace("```form", "~~~ Form")
+            .replace("\n```\n", "\n~~~~\n"),
+    ];
+    for text in around {
+        let version = w.own(json!({"op":"read","id":"open"}))["node"]["version"].clone();
+        w.own(json!({"op":"save","id":"open","expected":version,"markdown":text}));
+        let read = json!({"op":"answers_read","form":"open","path":"mine/answers.md"});
+        assert!(w.ask(&reader, read).is_ok(), "{text}");
+    }
+}
