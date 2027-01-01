@@ -4,7 +4,6 @@ import { captureOffline } from "./connectivity";
 import { currentTypingEpoch } from "../offline/epoch";
 import { currentAccount } from "../offline/account";
 import { speechHost } from "./appleSpeech";
-import { forgetLanguages, noteLanguage, usualLanguage } from "./meetingLanguage";
 import { deviceSpeech } from "./localSpeech";
 import { makeFunctionReference } from "convex/server";
 import { CLOUD_TRANSCRIPTION_CONSENT_VERSION, NO_TRANSCRIPTION_CONSENT } from "@context/shared";
@@ -55,8 +54,6 @@ export type TranscribeChunkArgs = {
   /** Milliseconds from the start of the session to the start of this chunk. */
   offsetMs: number;
   durationMs: number;
-  /** The language this recording has been in so far. Added here, never by a recorder. */
-  usualLanguage?: string;
 };
 
 /**
@@ -115,7 +112,7 @@ export interface ChunkTranscriber {
 export const TRANSCRIBE_CHUNK = makeFunctionReference<
   "action",
   TranscribeChunkArgs,
-  { segments: TranscriptSegment[]; refusedSegments?: number; language?: string }
+  { segments: TranscriptSegment[]; refusedSegments?: number }
 >("functions/meetings/transcribe:transcribeChunk");
 
 /**
@@ -131,7 +128,7 @@ export interface ActionRunner {
   action(
     reference: typeof TRANSCRIBE_CHUNK,
     args: TranscribeChunkArgs,
-  ): Promise<{ segments: TranscriptSegment[]; refusedSegments?: number; language?: string }>;
+  ): Promise<{ segments: TranscriptSegment[]; refusedSegments?: number }>;
 }
 
 /**
@@ -154,15 +151,13 @@ export function cloudTranscriber(client: ActionRunner): ChunkTranscriber {
       // The action can wait forever on a broken socket. Let the spool
       // retry under the original id and ignore a late response.
       let timeout: ReturnType<typeof setTimeout> | undefined;
-      const usual = usualLanguage(input.chunkId);
       const answer = await Promise.race([
-        client.action(TRANSCRIBE_CHUNK, usual ? { ...input, usualLanguage: usual } : input),
+        client.action(TRANSCRIBE_CHUNK, input),
         new Promise<never>((_, reject) => {
           timeout = setTimeout(() => reject(new Error("Transcription timed out")), 45_000);
         }),
       ]).finally(() => clearTimeout(timeout));
       if (!Array.isArray(answer?.segments)) throw new Error("Missing transcription response");
-      noteLanguage(input.chunkId, answer.language);
       return {
         segments: (answer?.segments ?? []).map(intoSegment),
         refusedSegments: readRefused(answer?.refusedSegments),
@@ -350,7 +345,6 @@ export function onTranscriptionConsentChange(listener: () => void): () => void {
  */
 export function setTranscriptionClient(client: ActionRunner | null): void {
   installedClient = client;
-  if (client === null) forgetLanguages();
 }
 
 /**
