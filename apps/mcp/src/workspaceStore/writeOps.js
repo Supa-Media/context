@@ -17,6 +17,7 @@ import { ARRANGE_WRITE_OPS } from "./arrangeWrites.js";
 import { MOVE_WRITE_OPS } from "./moveWrites.js";
 import { PAGE_COPY_WRITE_OPS } from "./pageCopies.js";
 import { MOVE_MANY_WRITE_OPS } from "./moveManyWrites.js";
+import { CHAT_HOME_WRITE_OPS } from "./chatHomeWrite.js";
 import { WriteOpRefused } from "./writeRefusal.js";
 import { noteBorn } from "./moveLog.js";
 import { treeOps } from "./treeOps.js";
@@ -196,4 +197,5 @@ export const WRITE_OPS = Object.freeze({
   ...PAGE_COPY_WRITE_OPS,
   ...ARRANGE_WRITE_OPS,
   ...FOLDER_JOB_WRITE_OPS,
+  ...CHAT_HOME_WRITE_OPS,
 });

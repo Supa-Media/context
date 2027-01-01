@@ -311,6 +311,8 @@ export function workspaceClient(env, workspaceId, slug = null) {
       arrange: async (body) => await ask("ws.write.arrange", body),
       meetingMonths: async (body) => await ask("ws.write.meetingMonths", body),
       folderJob: async (body) => await ask("ws.write.folderJob", body),
+      // A group chat's home: its folders, its people and its words (`workspaceStore/chatHomeWrite.js`).
+      chatHome: async (body) => await ask("ws.write.chatHome", body),
     },
     // A whole-note save's editing history, run in the object (`workspaceStore/collabReplace.js`).
     collab: {

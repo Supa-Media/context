@@ -23,6 +23,12 @@ Sayo decided on 2026-11-30 that a chat's notes are readable only by the chat's p
 
 Tests: `apps/convex/__tests__/chatNotesSealed.test.ts` (Sayo's CEO and staff chats: a member outside the chat, another chat's turn, a member of neither and the owner cannot read, list, search, write, set access on, or see in the audit trail a chat's old notes; it fails on main), `apps/mcp/test/workspaceAccessRows.test.mjs`, `apps/mcp/test/accessWrite.test.mjs` and `apps/mcp/test/treeOpsMove.test.mjs`.
 
+## The workspace makes the home (2026-12-31)
+
+The control plane knows who is in a chat; the pinned workspace's object holds the home. `ws.write.chatHome` (`apps/mcp/src/workspaceStore/chatHomeWrite.js`) takes the words, the chat's key and the people, and in one transaction stands the folders, names exactly those people on the home's folder and keeps which chat the words belong to. Before it, the control plane wrote its own copies of the folder and its grants and pushed them over, and a push is refused once the object has made an access change of its own. Asking again changes nothing, so a lost answer is asked again. Each ask carries when it was made and an older one is refused, so a late answer never puts back somebody who left. Words another chat has are refused, and so is a folder that stands with no chat known for it, unless the control plane says it is this chat's own from before, so one chat never opens another's home. The control plane calls it from the change after this one.
+
+Test: `apps/mcp/test/chatHomeMade.test.mjs`.
+
 ## The grant
 
 - **A home is made on the chat's first turn with a session**, in every mode: the three words, the folders, and a row naming each person in the chat who has an account, to edit. Each later turn names exactly who is in the chat now. Only account ids are kept, never a number.

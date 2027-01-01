@@ -327,6 +327,16 @@ export function workspaceAccess(sql) {
       const held = JSON.parse(header);
       return held.sealsChats === true && held.chatHomes && typeof held.chatHomes === "object" ? held.chatHomes : null;
     },
+    /** Keep that `words` name the home of the chat whose key is `key`, as asked `at` (`chatHomeWrite.js`). Inside the caller's transaction. */
+    nameChatHome(words, key, at) {
+      const header = JSON.parse(meta("access:set"));
+      if (header.chatHomes?.[words] !== key) setMeta("access:set", JSON.stringify({ ...header, chatHomes: checkChatHomes({ ...header.chatHomes, [words]: key }) }));
+      if (at !== this.chatHomeAt(words)) setMeta(`chatHome:${words}`, String(at));
+    },
+    /** When the last ask kept for the home named `words` was made, or 0. */
+    chatHomeAt(words) {
+      return Number(meta(`chatHome:${words}`) ?? 0);
+    },
     /** Whether a grant to every account counts here (the pinned workspace). */
     honoursAccounts() {
       const header = meta("access:set");

@@ -38,7 +38,7 @@ const BASES = new Set(["private", "team", "inherit"]);
 const KINDS = new Set(["user", "group", "email", "members", "accounts"]);
 const ROLES = new Set(["view", "edit"]);
 const ACTOR_ROLES = new Set(["owner", "editor", "member"]);
-const MAX_GRANTEES = 100;
+export const MAX_GRANTEES = 100;
 /**
  * Whether a narrowing answers only once Convex has it. Off: every read the gateway serves is judged by this object,
  * and the owner's bar is 0.1 s for every write (2026-11-03), which a Convex round trip cannot meet. The cost is a
