@@ -8,7 +8,6 @@ import type { AreaNode, Seat } from "../areaSeat";
 import { useFolds, type FoldHome } from "../foldMemory";
 import type { Face } from "../Glyphs";
 import { areaTitle } from "../noteLines";
-import { useFlagOrDefaultWhereConnected } from "../../../../flags/useFlag";
 import { metricTip } from "./AreaMetricCell";
 import { areaStatus } from "./areaStatus";
 import { metricWords } from "./ChartMetric";
@@ -16,16 +15,6 @@ import { ObjectiveBar } from "./ObjectiveBar";
 import { headlineOf, periodBeside } from "./headline";
 import { pressPoint } from "./pressPoint";
 import type { Reading } from "./readings";
-
-export const REBUILT_AREAS_FLAG = "areas.rebuilt-pages";
-
-/** For a fixture or a test: which version is drawn, whatever the switch says. */
-export const rebuiltAreas: { forced: boolean | null } = { forced: null };
-
-export function useRebuiltAreas(): boolean {
-  const on = useFlagOrDefaultWhereConnected(REBUILT_AREAS_FLAG);
-  return rebuiltAreas.forced ?? on;
-}
 
 /** An area's number as the app draws it, from its latest reading. */
 export function metricFor(seat: Seat, reading: Reading | undefined): AreaMetric | null {

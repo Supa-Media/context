@@ -745,7 +745,7 @@ export interface FileBrowser extends BesideEditing, TrashedEditing, Downloads {
   macSharing?: MacSharingDoor;
 
   /**
-   * Send one filled-in ```form block on the open note.
+   * Send a filled-in form on the open note, or on the note named by a folder page.
    *
    * Here rather than on `NoteEditor` because it is a bucket write like every
    * other member of this interface, and because of what makes it unlike them:
@@ -759,7 +759,7 @@ export interface FileBrowser extends BesideEditing, TrashedEditing, Downloads {
    * that sent it, beside the button that was pressed, and a rejected promise
    * there is a widget that has to phrase the failure itself.
    */
-  submitForm(submission: FormSubmission): Promise<FormOutcome>;
+  submitForm(submission: FormSubmission, at?: string): Promise<FormOutcome>;
 
   /**
    * The bytes behind an image the open note embeds, as an `<img>` src.

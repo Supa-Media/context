@@ -78,6 +78,7 @@ const CONFIG_KEYS: ReadonlyArray<FormChoice> = [
 const FIELD_KEYS: ReadonlyArray<FormChoice> = [
   { label: "name", insert: "name: ", detail: "[a-z][a-z0-9_]*, not id/by/at/votes" },
   { label: "type", insert: "type: line", detail: "line, text, select, number, date, checkbox" },
+  { label: "ask", insert: 'ask: ""', caretBack: 1, detail: "the question people see" },
   { label: "max", insert: "max: 120", detail: "required on line and text" },
   { label: "min", insert: "min: 0", detail: "number only" },
   { label: "required", insert: "required: true" },

@@ -63,7 +63,7 @@ export const CONFIG_KEYS = new Set([
 ]);
 
 /** Every key one field entry accepts. */
-export const FIELD_KEYS = new Set(["name", "type", "max", "min", "required", "options"]);
+export const FIELD_KEYS = new Set(["name", "type", "ask", "max", "min", "required", "options"]);
 
 export const LAYOUTS = new Set(["table", "sections"]);
 export const SUBMIT_ROLES = new Set(["member", "editor", "owner"]);
@@ -151,6 +151,7 @@ export function isSecretFieldName(name) {
 }
 
 export const MAX_FIELDS = 24;
+export const MAX_ASK_LENGTH = 200;
 export const MAX_OPTIONS = 24;
 export const MAX_OPTION_LENGTH = 64;
 export const MAX_LINE_CAP = 500;

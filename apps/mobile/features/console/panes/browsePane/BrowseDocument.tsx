@@ -54,6 +54,7 @@ import { TrashPage } from "../../trash/TrashPage";
 import { useTrashRoute } from "../../trash/TrashRouteContext";
 import { HOME_LABEL, goToLevel } from "../../home/phoneBack";
 import { useMailSlot } from "../../mailPage/MailSlot";
+import { useAreasAppSlot } from "../../files/folderPage/areasSlotHere";
 import { useOrgAppSlot } from "../../orgApp/OrgAppSlot";
 import { useVaultPage } from "../../vault/VaultPage";
 import { usePhoneShell } from "../../phoneShell/PhoneShellContext";
@@ -274,6 +275,13 @@ export function BrowseDocument({
   const orgSlot = useOrgAppSlot(compact, { ...(folderPage === undefined ? {} : { host: folderPage }), listings: folderNesting, onSelect: files.select }); // The Organization app, in this slot
   const meetingSlot = useMeetingSlot(files, current?.slug); // A meeting, or the table of them, in this slot
   const vaultPage = useVaultPage();
+  const viewingFile = selected?.kind === "file" && selected.path === files.selectedPath;
+  const covered = viewingFile || vaultPage != null || trashRoute?.open || mailSlot !== null || meetingSlot !== null || orgSlot !== null || mapRoute?.open;
+  const areasSlot = useAreasAppSlot(compact, {
+    host: data.visitor !== undefined || covered ? undefined : folderPage,
+    listings: folderNesting, selected: files.selectedPath, onSelect: files.select, submit: files.submitForm,
+    isOwner: capabilitiesForRole(current?.role).isOwner,
+  });
   // The phone's first page is Inbox, and All opens Folders (`home/homeView.ts`).
   const homeView = useHomeView();
   // Notes draws before its folder has answered, and the workspace's own page does not.
@@ -379,7 +387,7 @@ export function BrowseDocument({
           }}
         />
       </DocumentPage>
-    ) : mailSlot !== null ? mailSlot : meetingSlot !== null ? meetingSlot : orgSlot !== null ? orgSlot : mapRoute?.open && current !== null && current !== undefined ? (
+    ) : mailSlot !== null ? mailSlot : meetingSlot !== null ? meetingSlot : orgSlot !== null ? orgSlot : areasSlot !== null ? areasSlot : mapRoute?.open && current !== null && current !== undefined ? (
       /*
         The live map (`?map=1`), where a note would be, filling the slot: the
         tree stays beside it. A note in this workspace opens as the tree opens
