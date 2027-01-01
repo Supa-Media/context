@@ -1,0 +1,71 @@
+name: Phone speech
+
+# Nothing else compiles the iPhone app before a native release. This does, without signing or submitting anything,
+# and runs the phone's Parakeet code on a spoken sentence in a simulator. Started by hand: run it on a branch that
+# changes packages/recordings/ios or adds a native module.
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/project-thread-r2olei]
+
+permissions:
+  contents: read
+
+jobs:
+  hears:
+    name: Parakeet hears a sentence in the simulator
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - name: Speak a sentence
+        run: |
+          say -o /tmp/speech.wav --data-format=LEI16@16000 "Our next meeting is on Monday morning."
+          afinfo /tmp/speech.wav
+          xcodebuild -version
+      - name: Test on an iPhone simulator
+        working-directory: packages/recordings/phone
+        env:
+          TEST_RUNNER_SPEECH: /tmp/speech.wav
+        run: |
+          set -o pipefail
+          phone=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')
+          xcodebuild test -scheme Parakeet -destination "id=$phone" -skipMacroValidation 2>&1 | tee /tmp/test.log | grep -E "error:|decoded in|Test Case|TEST|failed" || { tail -60 /tmp/test.log; exit 1; }
+
+  compiles:
+    name: The iPhone app compiles
+    runs-on: macos-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Write the Xcode project
+        working-directory: apps/mobile
+        env:
+          CI: "1"
+          SENTRY_DISABLE_AUTO_UPLOAD: "true"
+        run: npx expo prebuild --platform ios --no-install
+      - name: Install pods
+        working-directory: apps/mobile/ios
+        run: |
+          pod install
+          grep -A1 -E "^  - (FluidAudio|ContextRecordings)" Podfile.lock
+      - name: Build for a phone, unsigned
+        working-directory: apps/mobile/ios
+        env:
+          SENTRY_DISABLE_AUTO_UPLOAD: "true"
+        run: |
+          set -o pipefail
+          app=$(basename *.xcworkspace .xcworkspace)
+          xcodebuild build -workspace "$app.xcworkspace" -scheme "$app" -configuration Release \
+            -destination "generic/platform=iOS" -derivedDataPath /tmp/build \
+            CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO 2>&1 | tee /tmp/build.log | grep -E "error:|BUILD" || { tail -80 /tmp/build.log; exit 1; }
+          built=$(find /tmp/build/Build/Products -maxdepth 2 -name "$app.app")
+          du -sh "$built"
+          /usr/libexec/PlistBuddy -c "Print :MinimumOSVersion" "$built/Info.plist"
+          nm "$built/$app" 2>/dev/null | grep -c FluidAudio || true

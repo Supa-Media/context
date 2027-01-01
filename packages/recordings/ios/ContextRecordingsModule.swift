@@ -15,6 +15,8 @@ public final class ContextRecordingsModule: Module {
     AsyncFunction("draftSpeech") { (id: String, action: String) -> String in
       DraftSpeech.command(id, action)
     }
+    Function("voiceModelState") { Parakeet.state.rawValue }
+    Function("turnVoiceModel") { (on: Bool) in Parakeet.turn(on: on) }
     Function("speechReady") { MeetingSpeech.available() }
     AsyncFunction("authorizeSpeech") { () async -> Bool in
       await withCheckedContinuation { continuation in
