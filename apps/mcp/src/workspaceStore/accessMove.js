@@ -248,9 +248,9 @@ export function pinFoldCoveredBy(ctx, from, to = from) {
       work.set(child.id, { row: child, desired: pairAt(beforeRules, child.path) });
     }
   }
-  const simM = { folders: tM.folders.map((folder) => ({ ...folder })), overrides: new PrivacyOverrides() };
+  const simM = { folders: jmt.folders.map((folder) => ({ ...folder })), overrides: new PrivacyOverrides() };
   for (const note of tM.notes) simM.overrides.set(note.path, note.visibility);
-  const simG = { folders: tG.folders.map((folder) => ({ ...folder })), overrides: new PrivacyOverrides() };
+  const simG = { folders: jgt.folders.map((folder) => ({ ...folder })), overrides: new PrivacyOverrides() };
   for (const note of tG.notes) simG.overrides.set(note.path, note.visibility);
   const liveOf = ctx.access.liveOf();
   const version = Math.max(ctx.now, set.version + 1);
@@ -281,16 +281,29 @@ export function pinFoldCoveredBy(ctx, from, to = from) {
     const grantees = mergedGrantees(lists);
     return { base: "private", grantees };
   };
+  const representable = (desired) => {
+    const tokenM = desired.m.startsWith("@#");
+    const tokenG = desired.g.startsWith("@#");
+    if (!tokenM && !tokenG) return desired.m === "team" || desired.m === "private";
+    if (desired.m === "team" && tokenG) return true;
+    return tokenM && tokenG && desired.m === desired.g;
+  };
+  const planned = [];
   for (const { row, desired } of [...work.values()].sort(byDepth)) {
     const atPath = leaving(row.path) ? mapPath(row.path) : row.path;
     const currentM = effectiveVisibility(atPath, simM.folders, simM.overrides);
     const currentG = effectiveVisibility(atPath, simG.folders, simG.overrides);
     if (currentM === desired.m && currentG === desired.g) continue;
+    // A single record cannot render (member token, guest private), a (private, token) pair, or two different
+    // member and guest tokens: refuse before writing anything rather than widen the guest audience or copy a
+    // foreign list onto this row.
+    if (!representable(desired)) return { ready: false, change: null };
     const token = row.note_id ?? row.id;
     const { base, grantees } = recordFor(desired, row);
-    ctx.access.writeRecord({ token, kind: row.kind, path: row.path, base, grantees }, version);
     const writtenM = base === "team" ? "team" : grantees.length > 0 ? `@#${token}` : "private";
     const writtenG = grantees.length > 0 ? `@#${token}` : "private";
+    if (reach(writtenM) > reach(desired.m) || reach(writtenG) > reach(desired.g)) return { ready: false, change: null };
+    planned.push({ row, base, grantees });
     for (const [sim, vis] of [[simM, writtenM], [simG, writtenG]]) {
       if (row.kind === "folder") {
         const at = sim.folders.findIndex((folder) => folder.prefix === atPath);
@@ -298,9 +311,13 @@ export function pinFoldCoveredBy(ctx, from, to = from) {
         else sim.folders.push({ prefix: atPath, vis });
       } else sim.overrides.set(atPath, vis);
     }
+  }
+  if (planned.length === 0) return { ready: true, change: null };
+  for (const { row, base, grantees } of planned) {
+    const token = row.note_id ?? row.id;
+    ctx.access.writeRecord({ token, kind: row.kind, path: row.path, base, grantees }, version);
     pinned.push({ row, base, grantees });
   }
-  if (pinned.length === 0) return { ready: true, change: null };
   keepRules(ctx, version);
   return {
     ready: true,

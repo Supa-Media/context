@@ -656,7 +656,10 @@ function moveTo(ctx, body, to, judge, ops, trash, archived) {
     // A whole-folder move carries hidden rows; a narrowing note override it moves away must not leave a folded twin
     // behind that widens to team.
     covered = pinFoldCoveredBy(ctx, body.from, to);
-    if (!covered.ready) return answerOnly("NOT_READY");
+    if (!covered.ready) {
+      if (narrowing !== null) throw new WriteBatchStopped({ ok: false, code: "NOT_READY" });
+      return answerOnly("NOT_READY");
+    }
   }
   const result = ops.move(asked);
   // Every refusal was decided by the check above in this same transaction, so this cannot refuse; if it ever does,
