@@ -12,9 +12,9 @@ asks it by name. Approvals do so now; "What is left" below is not there yet.
 
 | Folder in `apps/mcp/src` | Owner | Holds |
 |---|---|---|
-| `seats/` | Context | A position's id and names, the tree over them, assistants' powers, a person's one assistant, and `positionsHere.js`, which asks for the chart |
+| `seats/` | Context | A position's id and names, position numbers, the tree over them, assistants' powers, a person's one assistant, and `positionsHere.js`, which asks for the chart |
 | `approvals/` | Context | Votes, routes, the decision grants and who may publish them, and where policies live |
-| `organization/` | Organization | The position notes as a chart, numbers, memory, and the simulator |
+| `organization/` | Organization | The position notes as a chart, memory, and the simulator |
 
 - **The chart is a part of Organization's** (`organization/parts.js`, registered
   in `apps/bindings/parts.js`). Two apps that both offer one are refused, so a

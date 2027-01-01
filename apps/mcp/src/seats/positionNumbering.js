@@ -17,9 +17,9 @@ import { noteProperties } from "../lists/properties.js";
 import { isEncryptedNote } from "../encryption.js";
 import { replaceNoteText } from "../tools/notes/replaceInObject.js";
 import { announceCommittedToPresence } from "../live/presence.js";
-import { positionNumber } from "../seats/positionIds.js";
-import { positionSlugOf } from "../seats/positionPaths.js";
-import { orgCoreOn } from "../seats/orgCore.js";
+import { positionNumber } from "./positionIds.js";
+import { positionSlugOf } from "./positionPaths.js";
+import { orgCoreOn } from "./orgCore.js";
 
 const KEY = "pos";
 

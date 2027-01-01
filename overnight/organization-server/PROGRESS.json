@@ -13,5 +13,10 @@
     "state": "done",
     "tries": 0,
     "at": "2027-01-01T12:35:46.900Z"
+  },
+  "move-position-numbers": {
+    "state": "done",
+    "tries": 0,
+    "at": "2027-01-01T12:36:19.011Z"
   }
 }
