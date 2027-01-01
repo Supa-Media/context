@@ -402,9 +402,10 @@ function carryChild(ctx, body, from, to, ops) {
   // A hidden row that inherited its setting from an ancestor left behind keeps its own copy on its record, so the
   // move into a visible folder never widens it. Every live twin its narrowing override folds onto is pinned first
   // too, so moving the override away never widens that twin to team.
-  const covered = pinFoldCoveredBy(ctx, from);
+  const beforePins = ctx.access.memberRules(ctx.now);
+  const covered = pinFoldCoveredBy(ctx, from, to);
   if (!covered.ready) return answerOnly("NOT_READY");
-  const pinned = pinCarriedAccess(ctx, [{ from, to }]);
+  const pinned = pinCarriedAccess(ctx, [{ from, to }], { member: beforePins });
   if (!pinned.ready) return answerOnly("NOT_READY");
   const result = ops.move(asked);
   if (!result.ok) throw new WriteOpRefused(`the carry refused after its check: ${result.reason}`);
@@ -654,7 +655,7 @@ function moveTo(ctx, body, to, judge, ops, trash, archived) {
   if (!trash && whole) {
     // A whole-folder move carries hidden rows; a narrowing note override it moves away must not leave a folded twin
     // behind that widens to team.
-    covered = pinFoldCoveredBy(ctx, body.from);
+    covered = pinFoldCoveredBy(ctx, body.from, to);
     if (!covered.ready) return answerOnly("NOT_READY");
   }
   const result = ops.move(asked);

@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { renderAccess } from "../src/privacy/rowAccess.js";
 import { effectiveVisibility } from "../src/privacy/engine.js";
 import { withChatSeal } from "./helpers/chatSeal.mjs";
-import { TEAM, TAKEN, objectStore, setOf, toAccessRow, push, callMove, pathOf } from "./helpers/wholeFolderStore.mjs";
+import { TEAM, objectStore, setOf, toAccessRow, push, callMove, pathOf } from "./helpers/wholeFolderStore.mjs";
 
 function memberRules(store) {
   const after = store.access.set();
