@@ -21,7 +21,7 @@ export { MEETING_WRITE_SENTENCES };
  * anything — which this file did — surfaces the code of any object that happens
  * to have one, and then classifies a meeting on it. And `error.message` is not
  * the server's message at all: on the real wire Convex builds it as
- * `` `[CONVEX A(functions/files:writeNote)] ${message}\n  Called by client` ``,
+ * `` `[CONVEX A(functions/files:readNote)] ${message}\n  Called by client` ``,
  * so forwarding it puts a stack-trace-shaped string carrying whatever the
  * storage adapter said — a bucket name, a host, a signed URL, a provider's raw
  * XML — on a meeting card.
@@ -30,10 +30,10 @@ export { MEETING_WRITE_SENTENCES };
  * `features/offline/sync.ts` already treats a dropped socket as. That is the
  * honest reading: nobody on the far end evaluated this request.
  *
- * ## The codes are the ones `files.writeNote` actually sends
+ * ## The codes are the ones a save actually answers
  *
- * This mapping used to name `FORBIDDEN` and `NOT_FOUND`, and that action
- * produces neither, so the branch was dead and **every real refusal parked the
+ * This mapping used to name `FORBIDDEN` and `NOT_FOUND`, and a save
+ * then produced neither, so the branch was dead and **every real refusal parked the
  * meeting permanently.** What it does send: `NOT_AUTHENTICATED` from
  * `callerId`; `WORKSPACE_NOT_FOUND` / `INSUFFICIENT_ROLE` from
  * `authorizeFileAccess`; `STORAGE_NOT_CONNECTED` / `STORAGE_UNUSABLE` /
@@ -58,6 +58,8 @@ export { MEETING_WRITE_SENTENCES };
  *  - **`STORAGE_NOT_CONNECTED`, `STORAGE_UNUSABLE`** — retried, then parked by
  *    `MAX_SYNC_ATTEMPTS` with a sentence, which is the right shape for
  *    something a person fixes elsewhere in the app and comes back from.
+ *  - **`RATE_LIMITED`, `WRITE_BUDGET_EXCEEDED`** — this person's grants for the hour, or the workspace's saves for
+ *    the minute, are used up. Nothing was sent, or nothing was written.
  *  - **`UNKNOWN`** — see above.
  *
  * `FILE_NOT_FOUND`, `INSUFFICIENT_ROLE` and `WORKSPACE_NOT_FOUND` park as
@@ -78,7 +80,7 @@ export function asGatewayError(error: unknown): MeetingGatewayError {
   if (code === "NOT_AUTHENTICATED") {
     return new MeetingGatewayError(ERRORS.unavailable, MEETING_WRITE_SENTENCES.signedOut);
   }
-  if (code === "STORAGE_FAILED" || code === "STORAGE_UNSAFE" || code === "PRIVACY_MANIFEST_BUSY") {
+  if (code === "STORAGE_FAILED" || code === "STORAGE_UNSAFE" || code === "PRIVACY_MANIFEST_BUSY" || code === "RATE_LIMITED" || code === "WRITE_BUDGET_EXCEEDED") {
     return new MeetingGatewayError(ERRORS.unavailable, MEETING_WRITE_SENTENCES.unreachable);
   }
   if (code === "STORAGE_NOT_CONNECTED" || code === "STORAGE_UNUSABLE") {

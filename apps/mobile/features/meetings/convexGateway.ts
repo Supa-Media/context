@@ -145,7 +145,7 @@ import { MEETING_WRITE_SENTENCES, asGatewayError } from "./writeRefusals";
 /** What the app hands this writer to reach the control plane. */
 export interface ConvexGatewayOptions {
   /**
-   * Run `files.writeNote`. Injected rather than a `ConvexReactClient`, so the
+   * Save the note (`useWriteNote`). Injected, so the
    * whole writer is testable with no client, no socket and no auth — the shape
    * `browser.ts` uses for file operations.
    */
@@ -301,7 +301,7 @@ export function createConvexGateway(options: ConvexGatewayOptions): MeetingsGate
 
         `docs/decisions/meetings.md` names the asymmetry directly: the desktop
         has a gateway door (`apps/mcp`'s `appendSegments` and `foldLog`) that no
-        client can talk past; this path has none, because `files.writeNote` is
+        client can talk past; this path has none, because `useWriteNote` is
         the same generic write every note save uses and has no idea a meeting
         exists. Routing a meeting through the MCP gateway instead would need
         this app to hold the kind of credential `docs/decisions/meetings.md`'s
@@ -545,4 +545,4 @@ function notePathFor(session: MeetingSession, to: MeetingAddress): string {
 export { MEETING_WRITE_SENTENCES } from "./writeRefusals";
 
 // The Convex calls a meeting's writer takes, in their own file (`noteCalls.ts`).
-export { trashNoteWith, writeNoteThrough, writeNoteWith } from "./noteCalls";
+export { trashNoteWith, writeNoteWith } from "./noteCalls";

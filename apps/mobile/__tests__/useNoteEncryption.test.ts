@@ -3,19 +3,17 @@
  */
 
 /**
- * `useNoteEncryption` wired against mocked Convex actions.
+ * `useNoteEncryption` wired against a mocked save.
  *
  * `passphraseOps.test.ts` already proves the passphrase never reaches a
  * request; this file is the one layer above it — the layer that decides
- * *which* Convex action a given operation calls, and that keeps the session
+ * *which* save a given operation makes, and that keeps the session
  * in step with what was just written. Two things matter that no test below
  * `useNoteEncryption` can see:
  *
- *  - **`remove` calls a different action from every other operation.**
- *    `removeNoteEncryption`, never `writeNote` — mixing the two up would
- *    either send a plaintext body through the door that refuses it, or send a
- *    passphrase-change through the door meant only for the one legitimate
- *    plaintext-over-encrypted write.
+ *  - **`remove` alone says `unlock`.** It is the one save that puts plain words
+ *    over an envelope. Without it the gateway refuses the removal; with it on any
+ *    other operation, a mistake there could put plain words over a locked note.
  *  - **The session reacts correctly to each outcome**: locking or unlocking a
  *    note leaves it open, removing its passphrase leaves it closed, and a
  *    wrong passphrase changes nothing about the session at all.
@@ -41,26 +39,11 @@ if (!(globalThis as { crypto?: { subtle?: unknown } }).crypto?.subtle) {
   });
 }
 
-const actions: Record<string, (args: never) => Promise<unknown>> = {};
-const bound: Record<string, (args: never) => Promise<unknown>> = {};
-
-// `useWriteNote` mints a console grant and reads the save flag; without the flag (an empty answer) it saves through
-// `files.writeNote`, the action this file stands in.
-jest.mock("../features/agent/useConsoleGrant", () => ({
-  useConsoleGrant: () => async () => {
-    throw new Error("No fixture gateway session");
-  },
-}));
-jest.mock("convex/react", () => {
-  const { getFunctionName } = require("convex/server") as typeof import("convex/server");
-  return {
-    useConvex: () => ({ query: async () => [] }),
-    useAction: (ref: never) => {
-      const name = getFunctionName(ref);
-      bound[name] ??= (args: never) => actions[name]!(args);
-      return bound[name];
-    },
-  };
+type Save = { path: string; text: string; expectedEtag?: string; unlock?: boolean };
+let mockSave: (args: Save) => Promise<{ etag: string }>;
+jest.mock("../features/console/files/useWriteNote", () => {
+  const write = (args: Save) => mockSave(args);
+  return { useWriteNote: () => write };
 });
 
 // Imported after the mock, which `jest.mock` hoists above it anyway.
@@ -70,10 +53,6 @@ import {
   useNoteEncryption,
   type NoteEncryptionController,
 } from "../features/console/encryption/useNoteEncryption";
-
-function name(fn: string): string {
-  return `functions/files:${fn}`;
-}
 
 /**
  * A trivial, fast stand-in for Argon2id — a different passphrase makes a
@@ -119,24 +98,11 @@ describe("useNoteEncryption", () => {
   beforeEach(() => {
     writeCalls = [];
     removeCalls = [];
-    actions[name("writeNote")] = (async (args: {
-      workspaceId: string;
-      path: string;
-      text: string;
-      expectedEtag?: string;
-    }) => {
-      writeCalls.push({ path: args.path, text: args.text, expectedEtag: args.expectedEtag });
-      return { etag: `etag-${writeCalls.length}`, conflictCheck: "conditional" };
-    }) as (args: never) => Promise<unknown>;
-    actions[name("removeNoteEncryption")] = (async (args: {
-      workspaceId: string;
-      path: string;
-      text: string;
-      expectedEtag?: string;
-    }) => {
-      removeCalls.push({ path: args.path, text: args.text, expectedEtag: args.expectedEtag });
-      return { etag: `removed-${removeCalls.length}`, conflictCheck: "conditional" };
-    }) as (args: never) => Promise<unknown>;
+    mockSave = async ({ path, text, expectedEtag, unlock }) => {
+      const calls = unlock === true ? removeCalls : writeCalls;
+      calls.push({ path, text, expectedEtag });
+      return { etag: `${unlock === true ? "removed" : "etag"}-${calls.length}` };
+    };
 
     unmount = mount();
   });
@@ -247,7 +213,7 @@ describe("useNoteEncryption", () => {
     expect(writeCalls).toHaveLength(0);
   });
 
-  test("remove calls removeNoteEncryption, never writeNote, and closes the session", async () => {
+  test("remove says unlock, which nothing else does, and closes the session", async () => {
     let stored = "";
     await act(async () => {
       await controller.protect({

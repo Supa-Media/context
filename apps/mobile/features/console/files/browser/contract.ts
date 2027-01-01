@@ -331,7 +331,7 @@ export interface FileBrowser extends BesideEditing, TrashedEditing, Downloads {
    * enumerates the store after a lock whose reopen fails.
    *
    * **The one caller today is the moment a note becomes encrypted** — a
-   * first lock, or a re-lock after `removeNoteEncryption` put it back — where
+   * first lock, or a re-lock after its encryption was removed — where
    * a passphrase-protected note's whole promise is that nothing this codebase
    * runs can read it. A plaintext typed before the lock and never saved would
    * otherwise sit in `features/offline`'s durable store, at a path that is
@@ -750,7 +750,7 @@ export interface FileBrowser extends BesideEditing, TrashedEditing, Downloads {
    * Here rather than on `NoteEditor` because it is a bucket write like every
    * other member of this interface, and because of what makes it unlike them:
    * it is the **only** one a `member` may call. `canEdit` is false for that
-   * role and stays false — `files.writeNote` requires `editor` and must — so a
+   * role and stays false — a save requires `editor` and must — so a
    * console that offered this through the editor's write path would either have
    * to widen that path or would refuse every submission. It is its own action
    * with its own `minimum: "member"`, and this is where it comes out.

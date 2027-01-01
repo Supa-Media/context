@@ -43,7 +43,7 @@ export type { LeavingWords, MeetingAddress, MeetingsGateway } from "./protocol";
  * and it is not a substitute for the capability.
  *
  * It is settled now, and not here: **this app writes a meeting the way it
- * writes a note**, through `files.writeNote` over its control-plane session.
+ * writes a note**, through `useWriteNote`.
  * See `convexGateway.ts`. This implementation stays and is not deprecated — it
  * is the right answer for a client that really does hold a grant, which is the
  * desktop app, where the gateway's enhancement pass, its session records under

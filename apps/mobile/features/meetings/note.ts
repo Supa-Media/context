@@ -10,7 +10,7 @@
  * Why the app needs it at all, and it is no longer the reason first written
  * here. This module arrived while the app could not reach the bucket at all, so
  * Copy was the only way a meeting got off the device. That is fixed —
- * `convexGateway.ts` writes the note through `files.writeNote` — and the app
+ * `convexGateway.ts` writes the note through `useWriteNote` — and the app
  * needs the renderer *more* rather than less, because it is now the thing
  * composing the file. Copy is the way out for a meeting the queue has not
  * landed yet: offline, a bucket that is not connected, a refusal parked for a

@@ -21,7 +21,8 @@ import { createSharedDoc, fromBase64, toBase64 } from "../features/console/prese
 let mockCache: any;
 let mockRefused = false;
 const mockGrant = ({ workspaceId }: any, refresh: any = false) => mockCache.get(workspaceId, async () => {
-  if (mockRefused) throw new ConvexError({ code: "RATE_LIMITED", retryAfterMs: 1_800_000 });
+  // A fresh whole-note save still mints its grant; a refused live sync is the refresh that fails.
+  if (mockRefused && refresh !== false) throw new ConvexError({ code: "RATE_LIMITED", retryAfterMs: 1_800_000 });
   return { accessToken: "g", expiresAt: Date.now() + 3_600_000, scopes: [] };
 }, refresh);
 jest.mock("../features/agent/useConsoleGrant", () => ({ useConsoleGrant: () => mockGrant }));
@@ -31,7 +32,7 @@ const actions: any = {};
 const bound: any = {};
 jest.mock("convex/react", () => {
   const { getFunctionName } = require("convex/server");
-  return { useQueries: () => ({}), useConvex: () => ({ query: async () => null }), useQuery: () => undefined, useMutation: () => async () => undefined,
+  return { useQueries: () => ({}), useConvex: () => ({ query: async (ref: any) => getFunctionName(ref).endsWith(":listMyWorkspaces") ? [{ workspaceId: "w1", slug: "w1" }] : null }), useQuery: () => undefined, useMutation: () => async () => undefined,
     useAction: (ref: any) => { const name = getFunctionName(ref); bound[name] ??= (args: any) => actions[name]!(args); return bound[name]; } };
 });
 import { useFileBrowser } from "../features/console/files/useFileBrowser";
@@ -104,6 +105,7 @@ beforeEach(() => {
   };
   (globalThis as any).fetch = async (url: any, init: any) => {
     if (!String(url).endsWith("/collaboration")) return answer(409, { error: "not_object" });
+    if (mockRefused) return answer(401, {});
     const body = JSON.parse(init.body);
     if (sendsIn > 0) await new Promise((done) => setTimeout(done, sendsIn));
     if (body.update) { server.applyRemote(body.update); revise(); }

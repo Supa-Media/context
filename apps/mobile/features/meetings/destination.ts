@@ -230,7 +230,7 @@ export interface RoutableContext extends DestinationContext {
  * account's to write".
  *
  * The only translation between a `MeetingDestination`'s `@slug` and the
- * `workspaceId` `files.writeNote` takes, and it lives here rather than inside
+ * `workspaceId` a save takes, and it lives here rather than inside
  * `useMeetingsSetup` for the reason at the top of this file: **a rule about
  * where somebody's meeting lands must be reachable from a test without a
  * renderer.** It was not, and the case below is what that cost.
