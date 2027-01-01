@@ -308,8 +308,8 @@ describe("a workspace born on its computer", () => {
   });
 
   test("its new storage names its object as the home only once its owner asked for it", async () => {
-    vi.stubEnv(STORAGE_MOVER_ORIGIN_ENV_VAR, "https://gateway.invalid");
     const { t, workspaceId, room, bind, jobs } = await born();
+    vi.stubEnv(STORAGE_MOVER_ORIGIN_ENV_VAR, "https://gateway.invalid");
     expect(await t.run((ctx) => bornOnObject(ctx as MutationCtx, workspaceId, 1))).toBe(false);
     await room({ start: true });
     const before = await jobs("workspaceObjectsMove");

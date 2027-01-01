@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
+import { sessionSaid } from "./tokenSession.helpers";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
@@ -69,7 +70,7 @@ async function turn(t: T, sender: string, participants: string[]) {
 type SessionRow = { workspaceId: string; slug?: string; role?: string; grantedNames?: string[]; setupOnly?: true; homeOnly?: true; chatHome?: string; askerOwn?: true };
 
 async function resolves(t: T, accessToken: string): Promise<{ workspaces: SessionRow[] } | null> {
-  const response = await gatewayPost(t, "/gateway/session", { accessToken });
+  const response = await sessionSaid(t, { accessToken });
   return (JSON.parse(await response.text()) as { session: { workspaces: SessionRow[] } | null }).session;
 }
 

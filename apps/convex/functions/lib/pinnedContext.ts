@@ -4,7 +4,7 @@
  *
  * `packages/shared/src/pinnedContext.ts` argues *why* this is reach rather than
  * membership; this file is the whole of *how*, and it is one file on purpose.
- * Three call sites consume it — `contextsForGrant` (what an MCP session
+ * Three call sites consume it — `placesForGrant` (what an MCP session
  * covers), `listMyWorkspaces` (what the console lists) and `authorizeFileAccess`
  * (whether a note may be read) — and a fourth place deciding the same question
  * slightly differently is exactly how one of them comes to grant more than the
@@ -172,7 +172,7 @@ export interface PinnedContextRow {
  *
  * `covered` is the ids the caller has already resolved from real memberships.
  * Passing it in rather than re-reading is what keeps the "a real membership
- * wins" rule honest at both call sites: `contextsForGrant` and
+ * wins" rule honest at both call sites: `placesForGrant` and
  * `listMyWorkspaces` each build that set for their own reasons, and a row that
  * is already in it must not appear twice — a duplicate `@context-lc` in the
  * rail is a visible bug, and a duplicate in `session.workspaces` would make

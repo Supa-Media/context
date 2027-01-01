@@ -15,7 +15,7 @@ import { objectToken } from "../../../../mcp/src/workspaceStore/access.js";
 import { hashToken } from "../crypto";
 import { GATEWAY_SECRET_ENV_VAR, json, randomOpaqueToken } from "../gatewayAuth";
 import { consoleWorkspaceClient } from "../workspaceObjects/door";
-import { objectSecret, switchedPerson } from "./objectMint";
+import { answerable, objectSecret, switchedPerson } from "./objectMint";
 
 /** How long the object may take each time, asked twice, with a push of 8 seconds at most between: Tex gives up at 30. */
 const OPEN_TIMEOUT_MS = 4_000;
@@ -49,7 +49,7 @@ type Texting = { openFor?: (ask: Record<string, unknown>) => Promise<Opened | nu
  * A text's session names its `phone`, which the object must hold: so unlinking it ends every session it opened.
  */
 export async function openTexts(ctx: ActionCtx, personal: Id<"workspaces"> | null, userId: Id<"users">, mint: TextsSecret, expiresAt: number, phone?: string): Promise<string | null> {
-  if (personal === null) return `cat_${mint.secret}`;
+  if (personal === null) return answerable(null) ? `cat_${mint.secret}` : null;
   const token = objectToken("access", personal, mint.secret);
   // A hash that could not be made is null, which no record holds.
   const named = phone === undefined ? {} : { phoneHash: await textingPhoneHash(process.env[GATEWAY_SECRET_ENV_VAR], phone) };

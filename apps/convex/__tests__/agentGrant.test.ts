@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { sessionSaid } from "./tokenSession.helpers";
 import { api } from "../_generated/api";
 import {
   addMember,
@@ -7,8 +8,7 @@ import {
   createUser,
   createWorkspace,
   errorCode,
-  gatewayPost,
-  seedGrant,
+    seedGrant,
   setupTest,
 } from "./fixtures.helpers";
 import { hashToken } from "../functions/lib/crypto";
@@ -65,7 +65,7 @@ async function mint(t: ReturnType<typeof setupTest>, userId: Parameters<typeof a
 
 /** Spend a token on the route the gateway actually calls with it. */
 async function resolves(t: ReturnType<typeof setupTest>, accessToken: string): Promise<boolean> {
-  const response = await gatewayPost(t, "/gateway/session", { accessToken });
+  const response = await sessionSaid(t, { accessToken });
   const body = JSON.parse(await response.text()) as { session: unknown };
   return body.session !== null;
 }

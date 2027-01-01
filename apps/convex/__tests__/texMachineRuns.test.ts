@@ -3,6 +3,7 @@
  * grant, under its own client id, and every check on the parent applies on every request. Every value here is fake.
  */
 
+import { sessionOfHash } from "./tokenSession.helpers";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
@@ -92,7 +93,7 @@ async function mintedToken(t: TestConvex, machineId: Id<"texMachines">, body: Pa
 
 /** What `/gateway/session` sees for a presented token: the session the gateway would use, or null. */
 async function sessionFor(t: TestConvex, accessToken: string) {
-  return (await t.query(internal.functions.controlPlane.resolveGatewaySession, { hashedAccessToken: await hashToken(accessToken) })).session;
+  return (await sessionOfHash(t, await hashToken(accessToken)));
 }
 
 describe("minting and resolving a run grant", () => {

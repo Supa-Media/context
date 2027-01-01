@@ -12,7 +12,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { hashToken } from "../functions/lib/crypto";
-import { asUser, createUser, createWorkspace, gatewayPost } from "./fixtures.helpers";
+import { asUser, createUser, captureError, createWorkspace, errorCode } from "./fixtures.helpers";
 import { workspaceClient } from "../../mcp/src/workspaceStore/api.js";
 import { accessOntoObject } from "../functions/accessObjects";
 import { opOf, world } from "./workspaceObjectWorld.helpers";
@@ -87,12 +87,12 @@ describe("somebody new", () => {
     for (const job of await w.jobs()) await w.t.run((ctx) => ctx.scheduler.cancel(job._id));
     const from = Date.now();
     let done = 0;
-    const minting = w.mint().then((minted) => ((done = Date.now()), minted));
+    const minting = captureError(w.mint).then((error) => ((done = Date.now()), error));
     await vi.waitFor(async () => {
       await vi.advanceTimersByTimeAsync(100);
       expect(done).toBeGreaterThan(0);
     }, { timeout: 15_000, interval: 5 });
-    expect((await minting).accessToken).toMatch(/^cat_/);
+    expect(errorCode(await minting)).toBe("NOT_READY");
     expect(done - from).toBeLessThan(6_000);
     // The lease went with it, so the next run is not turned away once the push that follows every copy is through.
     await vi.waitFor(async () => {
@@ -133,18 +133,18 @@ describe("somebody new", () => {
     expect(sent).toEqual([{ userIds: [w.person] }]);
   });
 
-  test("whose object fails still signs in, without waiting, and the run tries again by itself", async () => {
+  test("whose object fails is told so at once, given no token nobody would answer, and the run tries again by itself", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout"] });
     const w = await newcomer();
     w.fail([REACH]);
-    const token = (await w.mint()).accessToken;
-    expect(token).toMatch(/^cat_/);
-    expect(((await (await gatewayPost(w.t, "/gateway/session", { accessToken: token })).json()) as { session: unknown }).session).not.toBeNull();
+    expect(errorCode(await captureError(w.mint))).toBe("NOT_READY");
+    expect(await w.t.run(async (ctx) => (await ctx.db.query("oauthGrants").collect()).length)).toBe(0);
     expect(w.ops().filter((op) => op === REACH)).toHaveLength(1);
     await w.advance();
     expect((await w.jobs()).map((job) => job.args[0].attempt ?? 0).sort()).toEqual([0, 1]);
     w.fail([]);
     await w.advance();
     expect(await w.record()).toMatchObject({ personAccess: "object", texting: "object" });
+    expect((await w.mint()).accessToken.startsWith(`cat1.${w.personal}.`)).toBe(true);
   });
 });

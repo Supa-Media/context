@@ -7,7 +7,7 @@ import { CONTROL_PLANE_SITE_TIMEOUT_MS, ControlPlaneError } from "./client.js";
 import { TREE_RESPONSE_BYTE_CAP } from "./tree.js";
 import { zoneOrNull } from "./timeZone.js";
 import { sha256Hex } from "./client.js";
-import { parseToken } from "../workspaceStore/access.js";
+import { sessionOfToken } from "./tokenSession.js";
 import { workspaceClient } from "../workspaceStore/api.js";
 import { timedAccessStep } from "../workspaceStore/personClient.js";
 import { holdOpened } from "../store/openedHere.js";
@@ -15,7 +15,7 @@ import { stagingPersonaOf } from "../http/stagingPersona.js";
 
 /**
  * A token that names its person object (`workspaceStore/access.js`) is answered there, with its hash and nothing else,
- * and never by the control plane: the object is the one copy of that connection. No answer (no object binding, a
+ * and never by the control plane (`tokenSession.js`). No answer (no object binding, a
  * hash the object does not hold) is the same `null` every other miss is. An object that cannot be reached is a
  * `ControlPlaneError`, which `session.js` turns into the same refusal.
  */
@@ -38,8 +38,8 @@ async function sessionFromObject(env, sessionObjects, parsed, accessToken) {
 
 /**
  * The control plane's word that a person object's session is Tex's staging test account (`/gateway/staging-persona`).
- * `/gateway/session` adds it to the sessions the control plane answers; a token its person object answers never passed
- * there, so without this the staging doors refused the test account as `not_test_account` (2026-12-06). Asked only
+ * The object doesn't know it, and without it the staging doors refuse the test account as `not_test_account`
+ * (2026-12-06). Asked only
  * when `TEX_STAGING_PERSONA` names the session's person, so nobody else's request makes the call; any failure leaves the
  * word off, which closes staging and nothing else.
  */
@@ -55,37 +55,20 @@ async function withStagingPersonaWord(session, env, post) {
   }
 }
 
-/**
- * Who still signs in through the control plane, for the log: one of Context's own clients by name, `seat_run` or
- * `helper` for a token bounded to one, `bot_runner`, `app` for anybody's AI client, `none` for a token it refused. Never a person or a token.
- * It goes with `/gateway/session`, once nobody is left (SUPA-93).
- */
-export function kindOfClient(session) {
-  if (session === null || typeof session !== "object") return "none";
-  if (session.seatRun) return "seat_run";
-  if (session.helper) return "helper";
-  const client = typeof session.clientId === "string" ? session.clientId : "";
-  if (client.startsWith("context_bot_runner")) return "bot_runner"; // its id names one runner
-  return /^context_[a-z_]{1,40}$/.test(client) ? client : "app";
-}
-
 export function createSessionMethods({ post, required, env = null, sessionObjects = null }) {
   return {
     /**
      * @param {string} accessToken the bearer token exactly as presented
      * @param {{kind: "path", route: string} | {kind: "header"} | null} [transport]
-     *   how it came; only the path form is sent, with its route's coarse name.
+     *   how it came.
      * @returns {Promise<object|null>} the session, or null for no live grant.
      */
     async resolveSession(accessToken, transport = null) {
-      const parsed = parseToken(accessToken);
-      // A refresh token is never an access token, whichever door it came through.
-      if (parsed?.kind === "refresh") return null;
-      if (parsed?.format === "object") return await withStagingPersonaWord(await sessionFromObject(env, sessionObjects, parsed, accessToken), env, post);
-      const pathRoute = transport?.kind === "path" ? { transport: "path", route: transport.route } : {};
-      const session = required(await post("/gateway/session", { accessToken, ...pathRoute }), "session");
-      console.log(JSON.stringify({ event: "session_from_convex", client: kindOfClient(session) }));
-      return session;
+      return await sessionOfToken(
+        accessToken,
+        async (parsed) => await withStagingPersonaWord(await sessionFromObject(env, sessionObjects, parsed, accessToken), env, post),
+        { post, required, transport }
+      );
     },
 
     /** Re-authorize the bounded set of grants currently seated in one room. */

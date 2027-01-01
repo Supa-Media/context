@@ -19,7 +19,7 @@
 import { internal } from "../../../_generated/api";
 import type { Id } from "../../../_generated/dataModel";
 import type { ActionCtx } from "../../../_generated/server";
-import { keepConnection, objectPair, switchedPerson } from "../accessHandOff/objectMint";
+import { answerable, keepConnection, objectPair, switchedPerson } from "../accessHandOff/objectMint";
 import { TOKEN_HASH_PATTERN, hashToken } from "../crypto";
 import { badRequest, json, randomOpaqueToken, stringField } from "../gatewayAuth";
 import { BOT_MAIL_NAME, MAX_ENDED_GRANTS, cleanBotName, ownerHandle } from "../botRunGrants";
@@ -48,6 +48,11 @@ export async function gatewayBotRunGrantHandler(ctx: ActionCtx, body: Record<str
   const botName = rawName === null ? null : cleanBotName(rawName);
   if (run === null || botName === null) return badRequest();
   const person = await switchedOwner(ctx, run.owner);
+  // A handle that is nobody's is refused by the mint itself, as before; its person's object not answering is asked again.
+  if (!answerable(person?.personal ?? null)) {
+    const nobody = (await ctx.runQuery(internal.functions.botRunGrants.botRunOwner, { owner: run.owner })) === null;
+    return nobody ? json({ grant: null }) : json({ error: "connection_not_kept" }, 503);
+  }
   const accessToken = person === null ? `cat_${randomOpaqueToken(32)}` : objectPair(person.personal).accessToken;
   const args = {
     ...run,

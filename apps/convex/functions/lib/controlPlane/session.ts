@@ -16,13 +16,14 @@ import type { Id } from "../../../_generated/dataModel";
 import { TOKEN_HASH_PATTERN } from "../crypto";
 import {
   addressable,
-  contextsForGrant,
+  chatPlaces,
   placesForGrant,
   holdsGrantedNames,
   resolveLiveGrant,
   resolveRunGrant,
   texChatIdOf,
   validateLiveGrantRecord,
+  type GrantPlace,
   type LiveGrant,
   type RunGrantInfo,
 } from "./liveGrants";
@@ -271,33 +272,13 @@ export const resolveGrantByAccessTokenReturns = v.union(
  * to. Two fields for two questions: which context did this person approve, and
  * which may this connection reach.
  */
-/** How often a grant's `lastUsedAt` is stamped at most (`grants.ts` `touchGrant`). */
-export const TOUCH_GRANT_EVERY_MS = 5 * 60 * 1000;
-
-/**
- * The session, and whether `touchGrant` would write anything now: the same
- * test `touchGrant` makes, read in this query so `/gateway/session` skips the
- * mutation round trip on the requests where it would write nothing.
- */
-export async function resolveGatewaySessionHandler(
-  ctx: QueryCtx,
-  args: ObjectType<typeof resolveGrantByAccessTokenArgs>,
-) {
-  const session = await resolveGrant(ctx, args, contextsForGrant);
-  if (session === null) return { session: null, touchDue: false };
-  const grant = await ctx.db.get(session.grantId);
-  const lastUsedAt = grant?.lastUsedAt;
-  const touchDue = lastUsedAt === undefined || Date.now() - lastUsedAt >= TOUCH_GRANT_EVERY_MS;
-  return { session, touchDue };
-}
-
-/** The session a token resolves to, as `/gateway/session` answers it. */
+/** What a token resolves to: who it is, and the workspaces asked about that it reaches. */
 type ResolvedSession = NonNullable<Infer<typeof resolveGrantByAccessTokenReturns>>;
 
 async function resolveGrant(
   ctx: QueryCtx,
   args: ObjectType<typeof resolveGrantByAccessTokenArgs>,
-  placesOf: (ctx: QueryCtx, live: LiveGrant) => ReturnType<typeof contextsForGrant>,
+  placesOf: (ctx: QueryCtx, live: LiveGrant) => Promise<GrantPlace[]>,
 ): Promise<ResolvedSession | null> {
   const live: (LiveGrant & { run?: RunGrantInfo; helper?: HelperInfo }) | null =
     (await resolveLiveGrant(ctx, args.hashedAccessToken)) ??
@@ -381,7 +362,7 @@ export async function resolveGrantByAccessTokenHandler(
 
 /** A group chat's session with every workspace its grant reaches, for the copy its object keeps (`accessHandOff/chatRows.ts`). */
 export async function resolveChatGrant(ctx: QueryCtx, hashedAccessToken: string) {
-  return await resolveGrant(ctx, { hashedAccessToken }, contextsForGrant);
+  return await resolveGrant(ctx, { hashedAccessToken }, async (_, live) => (await chatPlaces(ctx, live, {})) ?? []);
 }
 
 export function gatewayOwnerClearance(

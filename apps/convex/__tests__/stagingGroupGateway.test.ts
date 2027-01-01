@@ -1,23 +1,25 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { api } from "../_generated/api";
-import { asUser, createUser, createWorkspace, gatewayPost } from "./fixtures.helpers";
+import { asUser, createUser, createWorkspace } from "./fixtures.helpers";
 import { migrate, pinnedWorld, type PinnedWorld } from "./pinnedReaders.helpers";
+import { chatRow } from "../functions/lib/accessHandOff/chatRows";
+import { hashToken } from "../functions/lib/crypto";
 import { stagingChatRowHolds } from "../functions/lib/stagingChat";
 
 /**
  * THE CONTROL PLANE'S WORD THAT A GROUP CHAT IS STAGING-ONLY (Sayo via Billy, 2026-12-06, six conditions;
- * `functions/lib/stagingChat.ts`, read in `controlPlane.resolveGatewaySession`). `GatewayStaging` admits a group
+ * `functions/lib/stagingChat.ts`, read when a chat's connection is made for its person's object, `accessHandOff/chatRows.ts`). `GatewayStaging` admits a group
  * grant only on this word (`apps/mcp/src/http/stagingGroup.js`). Fake values only.
  *
  * ## Sabotage record (2026-12-07; each applied, the named test seen failing, reverted)
  *
  *   `stagingChatRowHolds` not reading `staging`        -> "a row holds only when marked staging…" and "…the word follows the row" fail
  *   `stagingChatRowHolds` not reading `reachGuests`    -> the same two fail
- *   `/gateway/session` not sending `texStagingChat`    -> "the simulator's group grant carries the word…" fails
+ *   `chatRow` not sending `stagingChat`                 -> "the simulator's group grant carries the word…" fails
  *
  * A real person joining a staging-marked chat: the turn that first sees them rewrites `reachPeople` and `reachGuests`
- * (`lib/textGroupHomeOnly.ts`) in the same mutation that mints its grant, before the token exists, and every request's
- * `/gateway/session` reads the row live ("the word follows the row"), so no turn runs on the staging door with them.
+ * (`lib/textGroupHomeOnly.ts`) in the same mutation that mints its grant, before the token exists, and the connection is read
+ * off the row as it then stands ("the word follows the row"), so no turn runs on the staging door with them.
  */
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -43,9 +45,11 @@ async function agentPost(t: T, path: string, body: unknown, secret: string) {
   return { status: response.status, body: (text.startsWith("{") ? JSON.parse(text) : {}) as Record<string, unknown> };
 }
 
-type Session = { texLivePersona?: boolean; texStagingChat?: { workspaceId: string; chatHome: string }; texChatId?: string; workspaces: { workspaceId: string; homeOnly?: boolean; chatHome?: string }[] };
-async function resolves(t: T, accessToken: string): Promise<Session | null> {
-  return ((await (await gatewayPost(t, "/gateway/session", { accessToken })).json()) as { session: Session | null }).session;
+type Kept = { stagingChat?: { workspaceId: string; chatHome: string }; workspaces: { workspaceId: string; homeOnly?: boolean; chatHome?: string }[] };
+/** The chat's connection for this token, as its person's object is given it. */
+async function resolves(t: T, accessToken: string): Promise<Kept | null> {
+  const tokenHash = await hashToken(accessToken);
+  return ((await t.run(async (ctx) => await chatRow(ctx, tokenHash, Date.now() + 60_000))) as { chat: Kept } | null)?.chat ?? null;
 }
 
 /** The staging test account with a linked fictional phone, on a deployment with a pinned workspace. */
@@ -84,12 +88,11 @@ describe("the staging-only chat word", () => {
     const answer = await simTurn(w.t);
     expect(answer.status).toBe("ready");
     const session = await resolves(w.t, answer.accessToken as string);
-    expect(session?.texLivePersona).toBe(true);
     // The word is the chat's own home, the one row of the grant that is a home.
     const homes = (session?.workspaces ?? []).filter((row) => row.homeOnly === true);
     expect(homes).toHaveLength(1);
-    expect(session?.texStagingChat).toEqual({ workspaceId: homes[0].workspaceId, chatHome: homes[0].chatHome });
-    expect(session?.texStagingChat?.chatHome).toMatch(/^tex\/groups\//);
+    expect(session?.stagingChat).toEqual({ workspaceId: homes[0].workspaceId, chatHome: homes[0].chatHome });
+    expect(session?.stagingChat?.chatHome).toMatch(/^tex\/groups\//);
     for (const row of session?.workspaces ?? []) expect(row.homeOnly === true || row.workspaceId === w.personaWs).toBe(true);
   });
 
@@ -99,8 +102,8 @@ describe("the staging-only chat word", () => {
     const answer = (await agentPost(w.t, "/agent-texts/group", { line: "+15555550001", groupId: "8F2C3D1A-A5B7-4E9F-8C1D-2A3B4C5D6E70", sender: PERSONA_PHONE, participants: [PERSONA_PHONE, "+12025551234", "+15555550001"], mint: true }, AGENT_SECRET)).body;
     expect(answer.status).toBe("ready");
     const session = await resolves(w.t, answer.accessToken as string);
-    expect(session?.texLivePersona).toBe(true);
-    expect(session?.texStagingChat).toBeUndefined();
+    expect(session).not.toBeNull();
+    expect(session?.stagingChat).toBeUndefined();
   });
 
   test("a row with a real number, another account, or no staging mark is not staging-only; the word follows the row", async () => {
@@ -109,20 +112,12 @@ describe("the staging-only chat word", () => {
     const token = answer.accessToken as string;
     const row = async () => await w.t.run(async (ctx) => (await ctx.db.query("textGroups").collect()).find((r) => r.staging === true || r.reachGuests !== undefined)!);
     const chat = await row();
-    expect((await resolves(w.t, token))?.texStagingChat).toBeDefined();
+    expect((await resolves(w.t, token))?.stagingChat).toBeDefined();
     await w.t.run(async (ctx) => void (await ctx.db.patch(chat._id, { reachGuests: [FICTIONAL, "+12025551234"] })));
-    expect((await resolves(w.t, token))?.texStagingChat).toBeUndefined();
+    expect((await resolves(w.t, token))?.stagingChat).toBeUndefined();
     await w.t.run(async (ctx) => void (await ctx.db.patch(chat._id, { reachGuests: [FICTIONAL], reachPeople: [w.persona, w.staff] })));
-    expect((await resolves(w.t, token))?.texStagingChat).toBeUndefined();
+    expect((await resolves(w.t, token))?.stagingChat).toBeUndefined();
     await w.t.run(async (ctx) => void (await ctx.db.patch(chat._id, { reachPeople: [w.persona], staging: undefined })));
-    expect((await resolves(w.t, token))?.texStagingChat).toBeUndefined();
-  });
-
-  test("nobody's group grant carries the word while the persona is not the test account", async () => {
-    const w = await world();
-    const token = (await simTurn(w.t)).accessToken as string;
-    vi.stubEnv("TEX_LIVE_EMAIL", "someone-else@example.invalid");
-    const session = await resolves(w.t, token);
-    expect(session?.texStagingChat).toBeUndefined();
+    expect((await resolves(w.t, token))?.stagingChat).toBeUndefined();
   });
 });

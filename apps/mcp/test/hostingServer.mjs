@@ -4,6 +4,7 @@
 // the app and what the test looks at.
 import { createServer } from "node:http";
 import { handleAuthorize, handleRegister, handleRevoke, handleToken, authorizationServerMetadata, protectedResourceMetadata } from "../src/oauth.js";
+import "./stubSessions.mjs";
 import { sha256Hex } from "../src/controlPlane.js";
 import { moving } from "./hostingMove.helpers.mjs";
 import { workspaceId } from "./moveLinks.helpers.mjs";
@@ -45,7 +46,7 @@ const owner = {
   // The control plane's own half of this is `approveOwnMachineGrant`, covered by `ownMachineGrant.test.ts`.
   yes: async ({ request, scopes }) => {
     const { redirectUri, state, ...asked } = requests.get(request);
-    codes.set("code_1", { ...asked, redirectUri, scope: scopes ?? asked.scope, workspaceId, userId: "owner", person: null });
+    codes.set("code_1", { ...asked, redirectUri, scope: scopes ?? asked.scope, workspaceId, userId: "owner" });
     const back = new URL(redirectUri);
     back.searchParams.set("code", "code_1");
     back.searchParams.set("state", state);

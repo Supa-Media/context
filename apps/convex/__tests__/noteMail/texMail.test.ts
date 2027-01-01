@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { sessionSaid } from "../tokenSession.helpers";
 import { addMember, createUser, createWorkspace, gatewayPost, setupTest } from "../fixtures.helpers";
 import { bodyOf, registerClient, seedConnectedClient, token } from "../controlPlane/fixtures.helpers";
 import { TEXTS_CLIENT_ID } from "../../functions/textLinks";
@@ -78,10 +79,10 @@ describe("Tex in mail", () => {
     const runs = await claim(t, devWs);
     expect(runs).toHaveLength(1);
     expect(runs[0]).toMatchObject({ workspaceId: devWs, path: PATH, mailboxId });
-    const session = (await bodyOf(await gatewayPost(t, "/gateway/session", { accessToken: runs[0]!.accessToken }))) as { session: { clientId: string; actorUserId: string } | null };
+    const session = (await bodyOf(await sessionSaid(t, { accessToken: runs[0]!.accessToken }))) as { session: { clientId: string; actorUserId: string } | null };
     expect(session.session).toMatchObject({ clientId: TEXTS_CLIENT_ID, actorUserId: dev });
     // The texting token it replaced still works for the turn that holds it.
-    expect(((await bodyOf(await gatewayPost(t, "/gateway/session", { accessToken: TEX }))) as { session: unknown }).session).not.toBeNull();
+    expect(((await bodyOf(await sessionSaid(t, { accessToken: TEX }))) as { session: unknown }).session).not.toBeNull();
     expect(await claim(t, devWs)).toEqual([]);
   });
 

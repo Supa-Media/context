@@ -4,7 +4,7 @@
  *
  * The invite card asks it on every render (`referrals.mine`, through
  * `allowanceFor`). Answered from the grants themselves it read up to a hundred
- * rows, and re-ran each time any of them was stamped (`touchGrant`, a refresh,
+ * rows, and re-ran each time any of them was stamped (a use, a refresh,
  * the console renewing its hourly token): 17 GB of Convex reads in eighteen
  * days for a fact that, once true, never changes (Convex invoice, owner
  * 2026-10-30). The grant stamps write this row once; a person without it is

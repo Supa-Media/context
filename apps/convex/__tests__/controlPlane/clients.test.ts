@@ -1,4 +1,5 @@
 import { readFileSync, readdirSync } from "node:fs";
+import { sessionSaid } from "../tokenSession.helpers";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "vitest";
@@ -37,7 +38,7 @@ describe("a dump of the grants table plus the gateway secret is inert", () => {
 
     expect(
       await bodyOf(
-        await gatewayPost(t, "/gateway/session", { accessToken: storedAccess }),
+        await sessionSaid(t, { accessToken: storedAccess }),
       ),
     ).toEqual({ session: null });
 
@@ -76,7 +77,7 @@ describe("a dump of the grants table plus the gateway secret is inert", () => {
     // …and the real token still works, so the grant was not collaterally killed
     // by the attempts above.
     expect(
-      (await bodyOf(await gatewayPost(t, "/gateway/session", { accessToken: ACCESS_A })))
+      (await bodyOf(await sessionSaid(t, { accessToken: ACCESS_A })))
         .session,
     ).not.toBeNull();
   });

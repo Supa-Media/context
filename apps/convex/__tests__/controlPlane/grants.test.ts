@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { sessionSaid } from "../tokenSession.helpers";
 import { hashToken } from "../../functions/lib/crypto";
 import {
   gatewayPost,
@@ -47,7 +48,7 @@ describe("/gateway/grants/create", () => {
     expect(typeof created.grantId).toBe("string");
 
     const session = await bodyOf(
-      await gatewayPost(t, "/gateway/session", { accessToken: FRESH_ACCESS }),
+      await sessionSaid(t, { accessToken: FRESH_ACCESS }),
     );
     expect((session.session as { grantId: string }).grantId).toBe(created.grantId);
     expect((session.session as { defaultWorkspaceId: string }).defaultWorkspaceId).toBe(
@@ -63,7 +64,7 @@ describe("/gateway/grants/create", () => {
     expect(response.status).toBe(400);
     expect(
       await bodyOf(
-        await gatewayPost(t, "/gateway/session", { accessToken: FRESH_ACCESS }),
+        await sessionSaid(t, { accessToken: FRESH_ACCESS }),
       ),
     ).toEqual({ session: null });
   });
@@ -166,13 +167,13 @@ describe("/gateway/grants/rotate", () => {
     expect(
       (
         await bodyOf(
-          await gatewayPost(t, "/gateway/session", { accessToken: NEXT_ACCESS }),
+          await sessionSaid(t, { accessToken: NEXT_ACCESS }),
         )
       ).session,
     ).not.toBeNull();
     // …and the old one does not.
     expect(
-      await bodyOf(await gatewayPost(t, "/gateway/session", { accessToken: ACCESS_A })),
+      await bodyOf(await sessionSaid(t, { accessToken: ACCESS_A })),
     ).toEqual({ session: null });
   });
 
@@ -194,7 +195,7 @@ describe("/gateway/grants/rotate", () => {
 
     // The access token minted a moment ago dies with it.
     expect(
-      await bodyOf(await gatewayPost(t, "/gateway/session", { accessToken: NEXT_ACCESS })),
+      await bodyOf(await sessionSaid(t, { accessToken: NEXT_ACCESS })),
     ).toEqual({ session: null });
     expect(
       await bodyOf(
@@ -229,7 +230,7 @@ describe("/gateway/grants/rotate", () => {
     expect(
       (
         await bodyOf(
-          await gatewayPost(t, "/gateway/session", { accessToken: ACCESS_A_SIBLING }),
+          await sessionSaid(t, { accessToken: ACCESS_A_SIBLING }),
         )
       ).session,
     ).not.toBeNull();
@@ -344,7 +345,7 @@ describe("/gateway/grants/revoke", () => {
     expect((await t.run((ctx) => ctx.db.get(grantASibling)))?.status).toBe("revoked");
     expect((await t.run((ctx) => ctx.db.get(grantA)))?.status).toBe("active");
     expect(
-      (await bodyOf(await gatewayPost(t, "/gateway/session", { accessToken: ACCESS_A })))
+      (await bodyOf(await sessionSaid(t, { accessToken: ACCESS_A })))
         .session,
     ).not.toBeNull();
   });

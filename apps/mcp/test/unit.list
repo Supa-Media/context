@@ -431,7 +431,7 @@ test/appParts.test.mjs
 test/machineHost.test.mjs
 test/meetingsApp.test.mjs
 test/areasApp.test.mjs
-test/sessionFromConvex.test.mjs
+test/tokenSession.test.mjs
 test/objectIdHooks.test.mjs
 test/boundTokens.test.mjs
 test/organizationApart.test.mjs

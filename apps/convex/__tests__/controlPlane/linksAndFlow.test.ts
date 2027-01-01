@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { sessionSaid } from "../tokenSession.helpers";
 import type { Id } from "../../_generated/dataModel";
 import { hashToken } from "../../functions/lib/crypto";
 import {
@@ -198,7 +199,7 @@ describe("the full authorization flow produces a working, isolated grant", () =>
     expect(typeof created.grantId).toBe("string");
 
     const session = await bodyOf(
-      await gatewayPost(t, "/gateway/session", { accessToken }),
+      await sessionSaid(t, { accessToken }),
     );
     expect((session.session as { defaultWorkspaceId: string }).defaultWorkspaceId).toBe(
       aliceWs,
@@ -262,7 +263,7 @@ describe("what the person approved is what the session carries", () => {
       accessTokenExpiresAt: Date.now() + 3_600_000,
     });
 
-    const session = await bodyOf(await gatewayPost(t, "/gateway/session", { accessToken }));
+    const session = await bodyOf(await sessionSaid(t, { accessToken }));
     return (session.session as { scopes: string[] }).scopes;
   }
 

@@ -1,7 +1,7 @@
 /**
  * Whether a group chat is staging Tex's simulated chat, and its home if so (Sayo via Billy, 2026-12-06, conditions 2 and
  * 3). `GatewayStaging` admits a group grant only on this word, and only reaching that one home
- * (`apps/mcp/src/http/stagingGroup.js`). Read inside `/gateway/session`'s own query (`controlPlane.resolveGatewaySession`),
+ * (`apps/mcp/src/http/stagingGroup.js`). Read when a chat's connection is made for its object (`accessHandOff/chatRows.ts`),
  * so it adds no Convex function (Convex keeps sign-in only; `projects/off-convex`), and only for the staging persona's own
  * grant, so no one else's resolve reads a row for it.
  */

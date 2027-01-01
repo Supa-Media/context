@@ -57,8 +57,7 @@ export const NEVER_HELD_CLIENTS: ReadonlySet<string> = new Set(["context_texts",
 
 /**
  * Fields whose change alone moves nothing an object holds (`expected.ts` leaves them out of every row): a grant
- * touched on use, a membership's last visit. A patch naming only these is not recorded, so a `touchGrant` every five
- * minutes costs no push and is never refused.
+ * touched on use, a membership's last visit. A patch naming only these is not recorded, so a stamp costs no push and is never refused.
  */
 const VOLATILE: Partial<Record<AccessSource, ReadonlySet<string>>> = {
   // Staff flag decisions stay on the grant. Neither field is part of the object's connectionRow.

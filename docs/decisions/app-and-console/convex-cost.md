@@ -31,8 +31,8 @@ patterns combined to produce the bill:
 - Bookkeeping that changes per save, per request or per keystroke never
   lives on a document that subscribed listings read. It gets its own row:
   `nodeTreeEdits`, not `nodeTrees`.
-- "Last seen" stamps are throttled. `touchGrant` writes at most once every
-  five minutes.
+- "Last seen" stamps are written when a client renews its token, not on
+  every use.
 - A tree read of a workspace on its object stays on the object while the only
   push still waiting is a content edit. A push that may narrow, replace the
   tree, or clear the binding, and a waiting list too long to see the end of,

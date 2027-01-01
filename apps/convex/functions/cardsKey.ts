@@ -3,7 +3,7 @@ import { ConvexError, v } from "convex/values";
 import { action, type MutationCtx } from "../_generated/server";
 import { internalMutation, internalMutationWriteBehind } from "./lib/rowWatch/mutations";
 import type { ObjectType } from "convex/values";
-import { keepConnection, objectPair, switchedPerson } from "./lib/accessHandOff/objectMint";
+import { keepConnection, objectPair, switchedPerson, answerable, notReadyYet } from "./lib/accessHandOff/objectMint";
 import { requireSwitched } from "./accessConnections";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
@@ -63,6 +63,7 @@ export const mintCardsKey = action({
     if (!DEVICE_ID.test(args.deviceId)) throw new ConvexError({ code: "INVALID_ARGUMENT", message: "Invalid device." });
     // A person whose connections live in their object gets a pair naming it (`lib/accessHandOff/objectMint.ts`).
     const personal = await switchedPerson(ctx, userId as Id<"users">);
+    if (!answerable(personal)) throw notReadyYet();
     const { accessToken, refreshToken } =
       personal === null ? { accessToken: `cat_${randomOpaqueToken(32)}`, refreshToken: `crt_${randomOpaqueToken(32)}` } : objectPair(personal);
     const expiresAt = Date.now() + CARDS_KEY_TTL_MS;

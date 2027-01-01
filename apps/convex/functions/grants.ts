@@ -16,7 +16,6 @@
  * and it means we structurally cannot "just email you your token".
  */
 
-import { TOUCH_GRANT_EVERY_MS } from "./lib/controlPlane/session";
 import { ConvexError, v } from "convex/values";
 import { requireAuthId } from "./lib/signedIn";
 import { internalQuery, query } from "../_generated/server";
@@ -25,7 +24,6 @@ import { internalMutation, mutation } from "./lib/rowWatch/mutations";
 import type { Doc, Id } from "../_generated/dataModel";
 import { CONSOLE_CLIENT_ID } from "./agentGrant";
 import { isDesktopShellClient } from "./lib/machineGrant";
-import { noteAgentUse } from "./lib/agentUse";
 import { grantsNewestFirst } from "./lib/grants/newestFirst";
 import { getMembership, workspaceNotFound } from "./lib/workspaceAuth";
 import { RATE_LIMIT_RETENTION_MS, consumeRateLimit } from "./lib/rateLimit";
@@ -474,27 +472,6 @@ export const resolveGrantByRefreshToken = internalQuery({
       scopes: grant.scopes,
       role: membership.role,
     };
-  },
-});
-
-export { TOUCH_GRANT_EVERY_MS };
-
-/**
- * Stamp `lastUsedAt`: the "last seen 3 minutes ago" line by which a person
- * notices a client they do not recognize. At most every five minutes: every
- * gateway request resolves a session, and each stamp re-ran every owner's grant list.
- */
-export const touchGrant = internalMutation({
-  args: { grantId: v.id("oauthGrants") },
-  returns: v.null(),
-  handler: async (ctx, args) => {
-    const grant = await ctx.db.get(args.grantId);
-    if (grant === null || grant.status !== "active") return null;
-    const now = Date.now();
-    if (grant.lastUsedAt !== undefined && now - grant.lastUsedAt < TOUCH_GRANT_EVERY_MS) return null;
-    await ctx.db.patch(args.grantId, { lastUsedAt: now });
-    await noteAgentUse(ctx.db, grant, now);
-    return null;
   },
 });
 

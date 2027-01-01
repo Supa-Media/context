@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { sessionSaid } from "../tokenSession.helpers";
 import { internal } from "../../_generated/api";
 import { addMember, createUser, createWorkspace, gatewayPost, setupTest, TEST_GATEWAY_SECRET } from "../fixtures.helpers";
 import { bodyOf, registerClient, removeMembership, seedConnectedClient, token } from "../controlPlane/fixtures.helpers";
@@ -59,7 +60,7 @@ async function claim(t: T, owner: string) {
 }
 
 async function sessionOf(t: T, accessToken: string) {
-  return ((await bodyOf(await gatewayPost(t, "/gateway/session", { accessToken }))) as { session: Session | null }).session;
+  return ((await bodyOf(await sessionSaid(t, { accessToken }))) as { session: Session | null }).session;
 }
 
 async function readClearance(t: T, accessToken: string, expectedWorkspaceId: string) {

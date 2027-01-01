@@ -9,6 +9,7 @@
  * Sabotage (checked 2026-12-31): skip the membership read in `onePlace` and "a workspace outside the set" fails.
  */
 
+import { sessionOfHash } from "../tokenSession.helpers";
 import { afterEach, expect, test, vi } from "vitest";
 import { internal } from "../../_generated/api";
 import { hashToken } from "../../functions/lib/crypto";
@@ -30,7 +31,7 @@ for (const [who, accessToken] of [
     const w = await pinnedWorld();
     await migrate(w);
     const hashedAccessToken = await hashToken(accessToken);
-    const full = (await w.t.query(internal.functions.controlPlane.resolveGatewaySession, { hashedAccessToken })).session!;
+    const full = (await sessionOfHash(w.t, hashedAccessToken))!;
     const resolve = async (places: (string | null)[]) => await w.t.query(internal.functions.controlPlane.resolveGrantByAccessToken, { hashedAccessToken, places });
     expect(full.workspaces.length).toBeGreaterThan(1);
     expect(full.workspaces.find((row) => row.workspaceId === w.pinned)?.grantedNames?.length).toBeGreaterThan(0);

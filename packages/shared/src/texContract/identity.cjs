@@ -92,7 +92,7 @@ function actorFor(session) {
  * is easy to leave out.** `session.workspaces` is every context this connection
  * may address, so a personal context in it is *not* evidence that it is this
  * person's: a personal workspace "may gain more members when that person shares
- * it" (`schema.ts`), and `contextsForGrant` puts the context the grant was
+ * it" (`schema.ts`), and the session puts the context the grant was
  * approved against at the head of the set. A guest who connected to
  * `/@alice/mcp` therefore has Alice's personal context first in their own
  * covered set, and a copy of this predicate missing the role clause named that

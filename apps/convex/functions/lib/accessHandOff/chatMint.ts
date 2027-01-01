@@ -8,7 +8,7 @@ import { objectToken } from "../../../../mcp/src/workspaceStore/access.js";
 import { hashToken } from "../crypto";
 import { json, randomOpaqueToken } from "../gatewayAuth";
 import type { KeptChat } from "./chatConnection";
-import { objectSecret, openConnectionsWithin, putConnection } from "./objectMint";
+import { answerable, objectSecret, openConnectionsWithin, putConnection } from "./objectMint";
 
 /** How long the object may take, and how often it is asked, while somebody waits for Tex. */
 const PUT_TIMEOUT_MS = 4_000;
@@ -28,7 +28,7 @@ export async function chatMint(): Promise<ChatMint> {
     // The refresh hash is of a value nobody was given: a chat's grant has no refresh token.
     args: { secret, hashedAccessToken: await hashToken(own), hashedRefreshToken: await hashToken(`unissued_${randomOpaqueToken(32)}`) },
     token: async (ctx, kept) => {
-      if (kept === undefined) return own;
+      if (kept === undefined) return answerable(null) ? own : null;
       for (let tried = 0; tried < PUT_TRIES; tried += 1) {
         if (await putConnection(ctx, kept.personal, kept.row, openConnectionsWithin(PUT_TIMEOUT_MS))) return objectToken("access", kept.personal, secret);
       }
