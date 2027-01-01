@@ -20,7 +20,6 @@ import { accessOntoObject } from "./accessObjects";
 import { fillFirstTexts } from "./lib/scaffold/fillTexts";
 import { firstAccessInObject } from "./lib/scaffold/inObject";
 import { TEXTS_DONE } from "./lib/scaffold/missedTexts";
-import { renderedRules } from "./lib/nodes/renderedRules";
 import { objectDoor } from "./lib/rowWatch/objectDoor";
 import { consoleWorkspaceClient, gatewayReachable } from "./lib/workspaceObjects/door";
 import { failureOf } from "./lib/workspaceObjects/failures";
@@ -51,12 +50,8 @@ async function openNotes(ctx: ActionCtx, workspaceId: Id<"workspaces">): Promise
     after = page.after ?? undefined;
   } while (after !== undefined);
   // The rules with the settings they are drawn from: the object writes access only once it has seen the two agree.
-  const [member, guest, access] = await Promise.all([
-    ctx.runQuery(internal.functions.nodesPrivacy.authority, { workspaceId, audience: "member" }).then(renderedRules),
-    ctx.runQuery(internal.functions.nodesPrivacy.authority, { workspaceId, audience: "guest" }).then(renderedRules),
-    ctx.runQuery(internal.functions.nodesPrivacy.accessSet, { workspaceId }),
-  ]);
-  await objectDoor(ctx, workspaceId, { caller: "born" })("ws.apply", { rows: [], removed: [], at, rules: { member, guest }, access });
+  const { rules, access } = await ctx.runQuery(internal.functions.nodesPrivacy.accessSet, { workspaceId });
+  await objectDoor(ctx, workspaceId, { caller: "born" })("ws.apply", { rows: [], removed: [], at, rules, access });
   const keyed = await ctx.runQuery(internal.functions.encryptionKeys.listDataKeyRows, { workspaceId });
   await client.setEncryption(keyed.length > 0 ? "keyed" : "none");
   // Nothing was ever kept anywhere else, so a key the object lacks is a key that does not exist.

@@ -21,7 +21,7 @@ import { internal } from "../../_generated/api";
 import type { Id } from "../../_generated/dataModel";
 import schema from "../../schema";
 import { modules } from "../../test.setup";
-import { readerMirror } from "../../functions/lib/nodes/readerRules";
+import { readerMirror } from "../standIn/readerRules.helpers";
 import { mirrorFile } from "../../functions/lib/nodes/privacyMirror";
 import { loadPrivacyState } from "../../functions/lib/fileOps/privacyState";
 import { PRE_PARSED_RULES } from "../../../mcp/src/privacy/engine.js";

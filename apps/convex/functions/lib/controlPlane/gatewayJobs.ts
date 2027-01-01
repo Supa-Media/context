@@ -72,12 +72,6 @@ export interface OpenedGatewayJob {
   managedEncryption?: { mode: "migrating" | "encrypted" | "decrypting" };
   /** Whether the workspace is keyed (`lib/noteIds/keyedStore.ts`). A path-based job is refused when it is. */
   keyed?: boolean;
-  /** The privacy rules while they are the authority, as on `/gateway/binding` (phase 3). */
-  privacy?: {
-    etag: string;
-    folders: { prefix: string; visibility: string }[];
-    notes: { path: string; visibility: string }[];
-  };
 }
 
 export function gatewayJobError(message: string | undefined): string | undefined {

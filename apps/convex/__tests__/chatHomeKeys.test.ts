@@ -1,11 +1,11 @@
 import { describe, expect, test } from "vitest";
-import { chatHomeKeys } from "../functions/lib/nodes/accessSet";
+import { chatHomeKeys } from "../functions/lib/nodes/firstAccess";
 import { internal } from "../_generated/api";
 import { setupTest } from "./fixtures.helpers";
 
 /**
  * THE PIN'S ACCESS SET NAMES EACH CHAT HOME'S KEY BY ITS WORDS, AS `chatKeyOfHome` WOULD (2026-11-20;
- * `functions/lib/nodes/accessSet.ts` `chatHomeKeys`).
+ * `functions/lib/nodes/firstAccess.ts` `chatHomeKeys`).
  *
  * The workspace object places a new note in a group chat's home in that chat's Tex object from this map, without
  * asking the control plane, so it must answer exactly what `chatKeyOfHome` answers: a home's one chat, and nothing for

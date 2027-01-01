@@ -319,7 +319,7 @@ test("a taken-back grant stays taken back, even when its older set is replayed",
   assert.equal(JSON.stringify(await renderedVia(object, "member")).includes(`@#${REVOKED_NOTE}`), false);
 });
 
-// The pin's set carries each chat home's key by its words (`lib/nodes/accessSet.ts` `chatHomeKeys`), kept beside the
+// The pin's set carries each chat home's key by its words (`lib/nodes/firstAccess.ts` `chatHomeKeys`), kept beside the
 // set and read back by `chatHomes()` only where the homes are sealed; a malformed map is refused whole, and a later
 // set's map replaces the earlier one. Sabotage: drop `chatHomes` from `checkAccessSet` and the first assertion fails.
 test("a sealed set's chat homes are kept by their words, refused when malformed, and none outside the pin", { skip }, async () => {

@@ -146,7 +146,7 @@ export async function listFolder(
     path: string;
     clearance: Clearance;
     /**
-     * The rules to judge by, when the caller already holds them (`lib/nodes/readerRules.ts`); else
+     * The rules to judge by, when the caller already holds them; else
      * `privacy.md` is read from the store. `manifestUsable` is the answer the file would give.
      */
     judged?: { rules: readonly PrivacyRule[]; overrides: ReadonlyMap<string, Visibility>; manifestUsable: boolean };

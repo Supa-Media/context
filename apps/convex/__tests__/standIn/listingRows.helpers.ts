@@ -10,7 +10,7 @@ import { folderVisibleAtScope, listFolder, type FolderListing } from "../../func
 import { requireFolderPath } from "../../functions/lib/fileOps/paths";
 import type { FileStore } from "../../functions/lib/fileOps/store";
 import { mirrorFile } from "../../functions/lib/nodes/privacyMirror";
-import { readerView } from "../../functions/lib/nodes/readerRules";
+import { readerView } from "./readerRules.helpers";
 import { audienceOfNames } from "../../functions/lib/pinnedReaders";
 import { NODE_PRIVACY_KEY, type PrivacyMirror } from "../../functions/lib/nodes/table";
 import { folderJobsOf } from "../../functions/lib/nodes/folderJobs";

@@ -51,8 +51,8 @@ export interface Grantee {
   role: Role;
   /**
    * Who wrote the grant (`nodeAccess.grantedBy`), on a `user` or `email` grantee only: what the block rule needs to
-   * drop an outsider's names held only through grants a blocked account wrote (`grantView.js` in the gateway), carried to
-   * the workspace object with its access set (`accessSet.ts`, SUPA-93 step 2). Nothing here judges by it.
+   * drop an outsider's names held only through grants a blocked account wrote (`grantView.js` in the gateway), which
+   * the workspace object applies. Nothing here judges by it.
    */
   grantedBy?: string;
   /** When the grant was given (`nodeAccess.at`), on a `user` or `email` grantee only. Carried as `grantedBy` is; nothing here judges by it. */
@@ -177,4 +177,15 @@ export function accessNamesFor(caller: Caller, rows: readonly AccessRow[]): stri
     }
   }
   return [...names].sort();
+}
+
+/** A version of the rows' rules: a 32-bit FNV-1a of what they say, so it moves exactly when they do. */
+export function rowsEtag(folders: { prefix: string; visibility: string }[], notes: { path: string; visibility: string }[]): string {
+  const text = JSON.stringify([folders, notes]);
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < text.length; i += 1) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return `rows:${hash.toString(16)}`;
 }

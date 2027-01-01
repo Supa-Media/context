@@ -30,7 +30,7 @@ import { PARA_FOLDERS } from "../../functions/lib/scaffold/store";
 import { PENDING_TTL_MS } from "../../functions/lib/nodes/pendingAccess";
 import { PENDING_MAX } from "../standIn/pendingAccessRow.helpers";
 import { convexNodeTable } from "../standIn/convexTable.helpers";
-import { rulesForReaders } from "../../functions/lib/nodes/readerRules";
+import { rulesForReaders } from "../standIn/readerRules.helpers";
 import { setAccessRow } from "../standIn/setAccessRow.helpers";
 import { NOTE_ID, keyedFixture } from "./keyedFixture.helpers";
 import { listed, type Fixture } from "./moveFixture.helpers";

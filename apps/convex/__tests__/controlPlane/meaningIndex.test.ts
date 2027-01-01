@@ -10,6 +10,9 @@ import type { Id } from "../../_generated/dataModel";
 import { FAKE_D1, TEST_GATEWAY_SECRET, gatewayPost, seedAppSecret, type TestConvex } from "../fixtures.helpers";
 import { ACCESS_A, twoConnectedTenants } from "./fixtures.helpers";
 
+/** The answer as the gateway's store takes it: the rules come from the workspace's object, never from Convex. */
+const withObjectRules = (wire: string) => JSON.stringify({ ...JSON.parse(wire), privacy: { etag: "fake", folders: [], notes: [] } });
+
 async function configureD1(t: TestConvex): Promise<void> {
   await seedAppSecret(t, "SEARCH_D1_API_TOKEN", FAKE_D1.apiToken);
   await seedAppSecret(t, "SEARCH_D1_ACCOUNT_ID", FAKE_D1.accountId);
@@ -80,9 +83,9 @@ describe("/gateway/binding — the meaning index", () => {
     const { t, aliceWs } = await twoConnectedTenants();
     await seedMeaningIndex(t, aliceWs);
     const body = JSON.parse(await bindingText(t, aliceWs)) as Record<string, unknown>;
-    // The rows' access rules and `keyed` (every workspace is) ride beside the binding on every answer, and
+    // `keyed` (every workspace is) rides beside the binding on every answer, and
     // the owner's switch (a bare `true`), and nothing else does: no meaning index, and no credential for one.
-    expect(Object.keys(body).sort()).toEqual(["binding", "idLayout", "keyed", "meaningOn", "ownerTimeZone", "privacy"]);
+    expect(Object.keys(body).sort()).toEqual(["binding", "idLayout", "keyed", "meaningOn", "ownerTimeZone"]);
     expect(body.meaningOn).toBe(true);
     expect(body).not.toHaveProperty("meaningIndex");
   });
@@ -133,7 +136,7 @@ describe("/gateway/binding — the meaning index", () => {
     const { storeForSession } = await import("../../../mcp/src/session.js");
     const controlPlane = createControlPlane(
       { CONTROL_PLANE_URL: "https://control-plane.test", GATEWAY_SECRET: TEST_GATEWAY_SECRET },
-      { fetchImpl: async () => new Response(wire, { status: 200, headers: { "Content-Type": "application/json" } }) },
+      { fetchImpl: async () => new Response(withObjectRules(wire), { status: 200, headers: { "Content-Type": "application/json" } }) },
     );
     const store = (await storeForSession({ workspaceId: aliceWs, accessToken: ACCESS_A }, {}, controlPlane)) as unknown as {
       meaningOn: boolean;

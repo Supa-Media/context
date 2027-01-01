@@ -80,8 +80,10 @@ export async function gatewayPrivacyHandler(ctx: ActionCtx, body: Record<string,
     if (!Array.isArray(body.items) || !body.items.every(isItem)) return refused();
     const items = body.items.map(({ from, to }) => ({ from, ...(to === undefined ? {} : { to }) }));
     const opening = await openingFor(ctx, { workspaceId, userId: actor.userId, action, items, asEditor });
+    // Nobody could say, which is never "nobody new": the gateway makes no move it could not ask about.
+    if (opening === null) return json({ error: "opening_unknown" }, 503);
     // The marks for the app's Undo and its second look stay with the app.
-    return json({ ok: true, opening: opening === null ? null : { readers: opening.readers, ...(opening.refused === undefined ? {} : { refused: opening.refused }) } });
+    return json({ ok: true, opening: { readers: opening.readers, ...(opening.refused === undefined ? {} : { refused: opening.refused }) } });
   }
   return refused();
 }

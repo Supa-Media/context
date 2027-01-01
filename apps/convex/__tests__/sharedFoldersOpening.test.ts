@@ -1,7 +1,6 @@
 /**
  * WHO A COPY, A MOVE OR AN ARCHIVE WOULD NEWLY OPEN SOMETHING TO, asked before it is made (`functions/lib/nodes/opening.ts`,
- * `apps/mcp/src/privacy/opening.js`). Every case is asked twice, of the workspace object and of the control plane's own
- * rows, and both must give the same people. Every value is fake.
+ * `apps/mcp/src/privacy/opening.js`). Every case is asked of the workspace object. Every value is fake.
  */
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { api } from "../_generated/api";
@@ -28,7 +27,7 @@ type Item = { from: string; to?: string };
 
 type Answer = { readers: Record<string, unknown> | null; refused?: string; seen?: string; before?: string };
 
-/** The answer from both, which must be one answer. */
+/** The answer, which must come from the object. */
 async function whole(f: World, who: Person, action: Action, items: Item[], before?: string): Promise<Answer> {
   const ask = async () => {
     const real = globalThis.fetch;
@@ -50,14 +49,9 @@ async function whole(f: World, who: Person, action: Action, items: Item[], befor
       vi.stubGlobal("fetch", real);
     }
   };
-  const byObject = await ask();
-  const origin = process.env.STORAGE_MOVER_ORIGIN!;
-  vi.stubEnv("STORAGE_MOVER_ORIGIN", "");
-  const byRows = await ask();
-  vi.stubEnv("STORAGE_MOVER_ORIGIN", origin);
-  expect([byObject.object, byRows.object]).toEqual([true, false]);
-  expect(byRows.said).toEqual(byObject.said);
-  return byObject.said;
+  const { object, said } = await ask();
+  expect(object).toBe(true);
+  return said;
 }
 
 /** Who it is, as the notice says it. */
@@ -199,7 +193,7 @@ describe("a group chat's folder", () => {
     await f.t.run(async (ctx) => {
       const row = (await ctx.db.query("nodes").withIndex("by_workspace_path", (q) => q.eq("workspaceId", f.workspaceId).eq("path", CHAT)).first())!;
       for (const granteeUserId of [f.people.ann, f.people.ben]) {
-        await ctx.db.insert("nodeAccess", { workspaceId: f.workspaceId, nodeId: row._id, granteeKind: "user", granteeUserId, role: "edit", grantedBy: f.people.owner, at: 0, source: "owner" });
+        await ctx.db.insert("nodeAccess", { workspaceId: f.workspaceId, nodeId: row._id, granteeKind: "user", granteeUserId, role: "edit", grantedBy: f.people.owner, at: 1, source: "owner" });
       }
       await refreshSnapshot(ctx as MutationCtx, f.workspaceId);
     });
@@ -296,6 +290,17 @@ test("an AI client's question is answered with the people and any refusal, and n
   expect(await ask("owner", { action: "copy", items })).not.toHaveProperty("opening");
 });
 
+test("an AI client is told nobody could say, never that nobody is new, when the object does not answer", async () => {
+  const f = await sharedFolders();
+  await registerClient(f.t, CLIENT_A);
+  await seedConnectedClient(f.t, { workspaceId: f.workspaceId, userId: f.people.owner, clientId: CLIENT_A, accessToken: token("opening_owner"), scopes: connections.full });
+  f.fail(["ws.share.opening"]);
+  const answer = await gatewayPost(f.t, "/gateway/privacy", { accessToken: token("opening_owner"), expectedWorkspaceId: f.workspaceId, op: "opening", action: "move", items: [{ from: "just/plain.md", to: "pair/a.md" }] });
+  // The gateway makes no move it could not ask about (`apps/mcp/src/tools/session.js`), and only an error tells it so.
+  expect(answer.status).toBe(503);
+  expect(await bodyOf(answer)).not.toHaveProperty("opening");
+});
+
 test("an owner's AI client that may not act as an owner is answered as an editor: no name, no number, and any refusal", async () => {
   const f = await sharedFolders();
   await f.share("pair", "private", ["owner", "ann", "ben"]);
@@ -320,6 +325,13 @@ test("a question that can't be answered is no answer, not an error", async () =>
   const ask = (items: Item[]) => f.as("owner").action(api.functions.nodesAccessObjects.shareListNow, { workspaceId: f.workspaceId, path: "held/plain.md", opening: { action: "move", items } });
   expect(await ask([])).toEqual({ served: true, list: null });
   expect(await ask([{ from: "held/plain.md" } as Item])).toEqual({ served: true, list: null });
+  // Nor can one whose object does not answer: the app then warns that it can't tell.
+  const real = globalThis.fetch;
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const sent = `${new Headers(init?.headers).get("x-tex-call") ?? ""} ${typeof init?.body === "string" ? init.body : ""}`;
+    return sent.includes("ws.share.opening") ? new Response("{}", { status: 503 }) : await real(input, init);
+  });
+  expect(await ask([{ from: "held/plain.md", to: "pair/plain.md" }])).toEqual({ served: true, list: null });
 });
 
 test("asking changes nothing", async () => {

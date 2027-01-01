@@ -69,7 +69,7 @@ to prevent:
   Tex home is placed by the workspace's object (`lookupMiss.js` `texHomeOwner`), and its row adopted there: a
   personal workspace's Tex folder in its person's object, and a group chat's
   home in the pin in the chat's object, by the key the pin's access set names
-  for the home's words (`accessSet.ts` `chatHomeKeys`; words two chats share
+  for the home's words (`firstAccess.ts` `chatHomeKeys`; words two chats share
   name none) or the chat's own grant. A guest's saves are recorded in the
   object when its grant may write with a role the control plane's record takes
   (`context:write` and owner, editor or member, as `memberWritableWorkspace`

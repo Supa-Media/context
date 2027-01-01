@@ -13,7 +13,7 @@ import type { Id } from "../_generated/dataModel";
 import { serveWorkspaceStore } from "../../mcp/src/workspaceStore/serve.js";
 import { addMember, asUser, copyTree, createUser, drainScheduled, seedStorageBinding, TEST_GATEWAY_SECRET } from "./fixtures.helpers";
 import { memoryS3 } from "./storeStub.helpers";
-import { atHome, fillObject, noteIdAt, setHome, world } from "./workspaceObjectWorld.helpers";
+import { atHome, fillObject, noteIdAt, setHome, wholeObject, world } from "./workspaceObjectWorld.helpers";
 import { rowNamesHeld } from "./rowNames.helpers";
 import { setList } from "./rowAccess.helpers";
 
@@ -24,6 +24,7 @@ export type Person = "owner" | "ann" | "ben" | "cal" | "guest";
 
 export async function sharedFolders(extra: Record<string, string> = {}) {
   const w = await world();
+  wholeObject(w, w.workspaceId);
   const door = globalThis.fetch;
   const backend = memoryS3(BUCKET);
   const seeds: Record<string, string> = {

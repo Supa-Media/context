@@ -337,7 +337,7 @@
     "functions/nodesGateway.ts": ["readClearance"],
     "functions/nodesListing.ts": ["listFolder"],
     "functions/nodesMigration.ts": ["keepCurrent","report","setPaused"],
-    "functions/nodesPrivacy.ts": ["accessSet","authority","isPinnedWorkspace","scaffoldFolderDefaults"],
+    "functions/nodesPrivacy.ts": ["accessSet","isPinnedWorkspace","scaffoldFolderDefaults"],
     "functions/nodesPurge.ts": ["purge","purgeSmallData"],
     "functions/noteLinks.ts": ["target"],
     "functions/noteMail.ts": ["askChatMail","askTexMail","getMailbox","handOverBotJoins","jobMailboxes","joinMailbox","leaveMailbox","markMailRead","texSeatMailbox"],

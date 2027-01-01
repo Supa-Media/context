@@ -405,6 +405,9 @@ that is all; after, the reverse transfer comes first.
 
 ## `/gateway/binding` sends no privacy rules once the tree copy has stopped (SUPA-93, step 1)
 
+**Since 2027-01-01** it sends none to anybody, and `nodesPrivacy.authority` is deleted
+([privacy-from-the-object](./privacy-from-the-object.md)). What follows is how it got there.
+
 Decided by Seyi (yes on 2026-12-22, context#1174). `/gateway/binding` asked `nodesPrivacy.authority` on every open. For a
 workspace on its object whose copy of the tree has stopped (`copyStale`), those rows are
 the stale side, so `nodesPrivacy.authority` (called with `failWhenCopyStopped`) throws and the route leaves `privacy` out. The gateway then

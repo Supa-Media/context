@@ -28,11 +28,9 @@
  *  3. `readerAudience` answering `member` for every pass (`fileOperationBarrier.ts`). → "reads a guide's body"
  *     fails: the guide is hidden, since a member's rules render it `team` and the mark shuts that.
  *  4. `listFolderFromNodes` reading a member's view for everybody (`standIn/listingRows.helpers.ts`). → "the listing" fails.
- *  5. `openStorageBinding` dropping `audience` (`controlPlane.ts`). → "the binding hands the gateway a guest's
- *     rules" fails.
- *  6. `liveGrants` giving the pinned row no names for a non-console client. → "an MCP session carries the guest
+ *  5. `liveGrants` giving the pinned row no names for a non-console client. → "an MCP session carries the guest
  *     mark" fails.
- *  7. `gatewayReadClearance` dropping the names (`lib/nodes/gatewayManifest.ts`). → "the gateway's tree manifest"
+ *  6. `gatewayReadClearance` dropping the names (`lib/nodes/gatewayManifest.ts`). → "the gateway's tree manifest"
  *     fails.
  */
 
@@ -119,21 +117,6 @@ describe("after the migration, a pin reader", () => {
     expect(entry).toMatchObject({ role: "member" });
     expect(entry?.grantedNames).toContain(READS_AS_GUEST_NAME);
     expect(await visibleTo(w, "team", await withEveryAccount(w, entry?.grantedNames))).toEqual(OPEN_TO_ACCOUNTS);
-  });
-
-  test("the binding hands the gateway a guest's rules, where no row is team", async () => {
-    const w = await pinnedWorld();
-    await migrate(w);
-    const opened = (await (
-      await gatewayPost(w.t, "/gateway/binding", { accessToken: TESS_TOKEN, expectedWorkspaceId: w.pinned })
-    ).json()) as { privacy?: { folders: Array<{ visibility: string }>; notes: Array<{ visibility: string }> } };
-    expect(opened.privacy).toBeDefined();
-    const visibilities = [...opened.privacy!.folders, ...opened.privacy!.notes].map((rule) => rule.visibility);
-    expect(visibilities).not.toContain("team");
-    const member = (await (
-      await gatewayPost(w.t, "/gateway/binding", { accessToken: MEL_TOKEN, expectedWorkspaceId: w.pinned })
-    ).json()) as { privacy?: { folders: Array<{ visibility: string }> } };
-    expect(member.privacy?.folders.map((rule) => rule.visibility)).toContain("team");
   });
 
   test("the gateway's tree manifest from Convex's rows opens them nothing", async () => {

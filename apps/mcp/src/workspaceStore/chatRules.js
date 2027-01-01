@@ -1,8 +1,7 @@
 /**
- * The rules a Tex guest chat reads a workspace by, rendered in the workspace's object from the guest rules it holds,
- * exactly as the control plane renders them (`apps/convex/functions/lib/nodes/chatFolders.ts` `chatRules`): a row
+ * The rules a Tex guest chat reads a workspace by, rendered in the workspace's object from the guest rules it holds: a row
  * whose visibility is a row token the chat holds is `team`, every other row `private`. The gateway's chat reader is
- * then judged at its own scope with no names, as it is against the control plane's rendering.
+ * then judged at its own scope with no names.
  *
  * `chatNames` are the names the chat's grant holds (`session.workspaces[].grantedNames`), with or without `@`.
  */
