@@ -4,6 +4,7 @@
  * lacks (`completeInto`), and the note saved as the meeting records
  * (`checkpointNote`). Split out of `convexGateway.ts`, the writer that uses it.
  */
+import { lacking } from "./lacking";
 import { leftOut, liveReceipt, liveBatch, receiptHolds } from "./liveReceipt";
 import { missingMeetingPart } from "../src/missingPart.js";
 import { continueMeetingNote, continuesMeetingNote, meetingNoteFacts, parseDuration, parseMeetingNote, renderMeetingNote, RESUMED_PREFIX, splitTranscript, type MeetingPart } from "../src/note.js";
@@ -192,7 +193,14 @@ export function createNoteSplicer(options: {
           const cutoff = Math.max(facts.recordedMs, Math.min(upper, elapsed));
           const filed = filedSegments(note.transcript ?? "", session);
           const exact = note.frontmatter["duration-ms"];
-          if (exact === String(session.recordedMs) && facts.endedAt === session.endedAt) return null;
+          if (exact === String(session.recordedMs) && facts.endedAt === session.endedAt) {
+            // This device finished it and never heard so. Words that came in meanwhile are in no note, and are named.
+            if (how.leaving) {
+              const left = lacking(note.transcript ?? "", session, how.checkpoint?.segmentIds);
+              if (left?.length) how.leaving.left = left;
+            }
+            return null;
+          }
           const uncertain = session.transcript.slice(filed).some(row =>
             row.startMs < cutoff);
           if (uncertain) {
