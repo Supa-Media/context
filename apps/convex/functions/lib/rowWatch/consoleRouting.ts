@@ -18,10 +18,8 @@ type Home = "bucket" | "dual" | "object";
 
 export type ConsoleWorkspaceRouting = {
   home: Home;
-  /** Background projection alone. The workspace's index covers all visibility tiers. */
-  indexKeys?: (paths: string[]) => Promise<unknown>;
-  /** The fully copied object's own permission-checked rows, on the same door as its texts. */
-  lookupRows?: (fields: Record<string, unknown>) => Promise<unknown>;
+  /** One `ws.*` call to the object, on the same door as its texts. Absent where the notes don't live in one. */
+  call?: (op: string, fields: Record<string, unknown>) => Promise<unknown>;
   /**
    * The binding with its workspace and home on it, as the factory reads them (`workspaceId`, `notesHome`,
    * `notesBackfilledAt`). The console's credential names no workspace of its own, and the factory routes nothing for
@@ -64,12 +62,7 @@ export async function consoleWorkspaceRouting(
     : {};
   return {
     home,
-    ...(home === "object" && backfilledAt !== null
-      ? {
-        lookupRows: (fields: Record<string, unknown>) => call("ws.rows.lookup", fields),
-        indexKeys: (paths: string[]) => call("ws.rows.indexKeys", { paths }),
-      }
-      : {}),
+    ...(home === "object" ? { call: (op: string, fields: Record<string, unknown>) => call(op, fields) } : {}),
     credential: (credential) => ({
       ...credential,
       workspaceId,

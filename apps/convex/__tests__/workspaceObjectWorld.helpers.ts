@@ -167,6 +167,8 @@ export async function moveOnto(w: Pick<Awaited<ReturnType<typeof world>>, "t" | 
 export function atHome({ stores, workspaceId }: Pick<Awaited<ReturnType<typeof world>>, "workspaceId" | "stores">) {
   const held = stores.get(`workspace:${workspaceId}`)!;
   held.rows.setHome("object");
+  // Every production workspace's object holds all its notes before it is home to them (`workspaceObjectsMove.ts`).
+  (held.rows as unknown as { markBackfilled: (at: number) => void }).markBackfilled(1);
   const kept = held as { facts?: unknown };
   kept.facts ??= workspaceFacts(held.sql, held.objects);
 }

@@ -65,7 +65,6 @@ import { repairLinks } from "../nodes/linkRepair";
 import { toConvexError } from "./operationErrors";
 import { afterMaintenance } from "./maintenanceFollowUps";
 import { consoleTexRouting } from "../texStore";
-import { markedIfNarrowing } from "../rowWatch/objectFirst";
 import { readerAudience } from "./readerAudience";
 import { withActorSaver } from "./actorSaver";
 
@@ -369,14 +368,13 @@ export async function runFileOperationHandler(
       links: args.operation.kind === "repairLinks",
       cell: args.operation.kind === "write" && args.operation.onlyCurrent === true,
     });
-    const { notesHome, notesBehind, notesBackfilledAt } = credential;
     store = storeForBinding(routing.credential(credential), undefined, {
       ...routing.options, fetchImpl: meter.wrap(timeoutFetch),
       noteCap,
       // The cap counts the tree's rows, never the bucket (`store/noteCap.js`).
       noteCount: async () => (await servedNoteCount(ctx, args.workspaceId))?.notes ?? null,
       managedEncryption,
-      idLayout: consoleIdLayoutHooks(ctx, args.workspaceId, { routing, readiness: { notesHome, notesBehind, notesBackfilledAt }, args }),
+      idLayout: consoleIdLayoutHooks(ctx, args.workspaceId, { routing, args }),
       // Tex's notes, through the gateway (`lib/texStore.ts`).
       ...consoleTexRouting(ctx, args.workspaceId, landingChats.length === 0 ? {} : { ticketOwners: [`person:${args.workspaceId}`, ...landingChats.map((chat) => `chat:${chat}`)] }),
       texChats: landingChats,
@@ -481,8 +479,7 @@ export async function runFileOperationHandler(
   attachTreeListing(ctx, args.workspaceId, listing.store);
   const followPlaces = attachPlacesFollower(ctx, args.workspaceId, listing.store);
   const sheetSaves = watchSheetSaves(listing.store as never, args.operation.kind); // reach the form wake (`../formWakeHandOver.ts`)
-  // An operation that may narrow tells the workspace's object first (`../rowWatch/objectFirst.ts`).
-  const operate = () => markedIfNarrowing(ctx, args, () => executeOperation(
+  const operate = () => executeOperation(
     listing.store,
     clearanceOf(args.scope, args.grantedNames ?? []),
     operation as FileOperation,
@@ -501,7 +498,7 @@ export async function runFileOperationHandler(
       dueNotification = material;
     },
     args.workspaceId,
-  ));
+  );
   const result = await sheetSaves.after<Awaited<ReturnType<typeof operate>>>(ctx, args.workspaceId, operate().catch(rethrowUnreadable));
 
   // Website rows are a derivative of bucket bytes: mark them stale after the

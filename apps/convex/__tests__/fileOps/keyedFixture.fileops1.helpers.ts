@@ -20,7 +20,7 @@ import { withIdLayout } from "../../../mcp/src/store/idLayout.js";
 import { internal } from "../../_generated/api";
 import { attachTreeListing } from "../../functions/lib/nodes/treeNames";
 import type { TreeNames } from "../../functions/lib/fileOps/treeChecks";
-import { consoleIdLayoutHooks } from "../../functions/lib/noteIds/consoleLayer";
+import { rowsLayoutHooks } from "../standIn/consoleLayer.helpers";
 import { type FileStore } from "../../functions/lib/fileOps";
 import { setFolderVisibility, setVisibility, translateSeededRules, renderPrivacyManifest } from "../seededRules.helpers";
 import { clearanceOf } from "../../functions/lib/clearance";
@@ -160,7 +160,7 @@ export async function keyedBucket(
   // The tree must be served before the seams answer: a served tree for the empty bucket.
   await seedTreeFromStore(t, workspaceId, raw);
 
-  const store = withIdLayout(raw, consoleIdLayoutHooks(ctx, workspaceId) as unknown as Parameters<typeof withIdLayout>[1]) as unknown as FileStore & MemoryStore;
+  const store = withIdLayout(raw, rowsLayoutHooks(ctx, workspaceId) as unknown as Parameters<typeof withIdLayout>[1]) as unknown as FileStore & MemoryStore;
   attachFreshTree(ctx, workspaceId, store);
 
   for (const [path, body] of Object.entries(seed)) {
