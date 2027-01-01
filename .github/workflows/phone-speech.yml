@@ -11,6 +11,26 @@ permissions:
   contents: read
 
 jobs:
+  hears:
+    name: Parakeet hears a sentence in the simulator
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - name: Speak a sentence
+        run: |
+          say -o /tmp/speech.wav --data-format=LEI16@16000 "Our next meeting is on Monday morning."
+          afinfo /tmp/speech.wav
+          xcodebuild -version
+      - name: Test on an iPhone simulator
+        working-directory: packages/recordings/phone
+        env:
+          TEST_RUNNER_SPEECH: /tmp/speech.wav
+        run: |
+          set -o pipefail
+          phone=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')
+          xcodebuild test -scheme Parakeet -destination "id=$phone" -skipMacroValidation 2>&1 | tee /tmp/test.log | grep -E "error:|decoded in|Test Case|TEST|failed" || { tail -60 /tmp/test.log; exit 1; }
+
   compiles:
     name: The iPhone app compiles
     runs-on: macos-latest

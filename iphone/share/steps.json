@@ -1,0 +1,100 @@
+{
+  "thread": "iPhone release: Sharing and links",
+  "goal": "What somebody shares from another app becomes a note in their own workspace, and a context.lc link opens in the app. A link may take a person somewhere and never does anything by itself.",
+  "owns": [
+    "apps/mobile/app/+native-intent.ts",
+    "apps/mobile/features/shareIn/**",
+    "apps/mobile/app/(app)/(workspace)/_layout.tsx",
+    "infra/router/src/appLinks.ts",
+    "infra/router/src/route.ts",
+    "infra/router/src/index.ts",
+    "infra/router/src/env.ts"
+  ],
+  "later": [],
+  "steps": [
+    {
+      "id": "links",
+      "title": "Decide what an address may do before the app opens it",
+      "needs": [],
+      "read": [
+        "apps/mobile/__tests__/iphone/shareLinks.test.ts",
+        "apps/mobile/features/auth/redirect.ts",
+        "apps/mobile/app/(app)/meetings/index.tsx",
+        "apps/mobile/app/(app)/meetings/[id].tsx",
+        "docs/decisions/app-and-console.md"
+      ],
+      "do": "Expo Router calls redirectSystemPath({ path, initial }) from app/+native-intent.ts with every address the phone opens the app with, and never on the web. New features/shareIn/address.ts, pure: openedWith(given, home) answers { kind: 'shared', url } for exactly context://dataUrl=<letters and digits>#media|file|weburl|text (the share sheet's own address; any other dataUrl= shape is the home page), and { kind: 'page', path } otherwise. An address that isn't http(s) passes unchanged, so the app's own context:// links go on working. A web address must be https, on context.lc or www.context.lc, and under /console, /meetings or /alert; anything else is home. From a web address take away every query part whose name begins with quickAction, activityAction or controlToken, in any case: the app acts on those, and a stranger's link would otherwise start the microphone with nobody asked. shareKeyOf(url) answers the key in a share's address. New arrived.ts: shareArrived, shareWaiting, shareTaken(url) (lets go only of that one) and onShare(listener); it holds the newest share and nothing older. +native-intent.ts hands a share to shareArrived and answers CONSOLE_ROUTE, and answers the path otherwise.",
+      "breaks": "Checking the name of a query part before it is decoded, or only in one spelling.",
+      "prove": [
+        "pnpm --dir apps/mobile exec jest __tests__/iphone/shareLinks.test.ts __tests__/routeReachability.test.ts",
+        "node iphone/types.mjs",
+        "pnpm -s architecture"
+      ]
+    },
+    {
+      "id": "note",
+      "title": "Turn what was shared into the words of a note",
+      "needs": [
+        "links"
+      ],
+      "read": [
+        "apps/mobile/__tests__/iphone/shareSaved.test.ts",
+        "apps/mobile/node_modules/expo-share-intent/ios/ExpoShareIntentModule.swift",
+        "apps/mobile/node_modules/expo-share-intent/build",
+        "apps/mobile/native-deps.json",
+        "apps/mobile/features/console/phoneShell/useMakes.ts"
+      ],
+      "do": "Four files in features/shareIn/. shared.ts, pure: sharedFrom(said) reads what the phone hands over, a JSON text or an object { text, weburls: [{ url, meta }], files: [{ path, fileName, mimeType, fileSize }] }, without trusting its shape: { text, link: { url, title }, files } or null where there is nothing. A link is http or https only; text that is only an address is the link; at most 20 files. sharedNote(shared, pictures, texts) writes '# ' and the page's title as plain words on one line, with Markdown's signs escaped (write that here: the same helper for the lock screen is another thread's file), or an empty title, then the link, the text, the text files' words and ![[picture]] for each picture, a blank line between. save.ts: saveShare(shared, door) with door { bytes(file), store({ bytes, contentType }), make(text), say(words) }: pictures (not SVG) up to 25 MB are stored, text and Markdown files up to 200,000 bytes are read as words, anything else isn't kept. Never read a file before its kind and size are known. Nothing kept means no note and one plain sentence why; something lost means the note and 'One file wasn't saved.' or 'N files weren't saved.'; the other sentences are 'Saving what you shared.', 'What you shared wasn't saved. Share it again.' and 'Context can save pictures, links and text. That file wasn't saved.' take.ts: takeShared(url) uses requireOptionalNativeModule('ExpoShareIntentModule') from expo-modules-core, never the package, which older apps don't have: listen to onChange { value } and onError, call getShareIntent(url), wait 10 seconds at most, and always clearShareIntent(key) and stop listening. fileBytes.ts: a file's bytes with expo-file-system's File, with file:// put in front where it is missing.",
+      "breaks": "Importing expo-share-intent in any file: the App Store app would stop at launch. And a page's title drawing its own link or heading.",
+      "prove": [
+        "pnpm --dir apps/mobile exec jest __tests__/iphone/shareSaved.test.ts __tests__/iphone/shareLinks.test.ts __tests__/supa-framework.test.js __tests__/nativeImportGuard.test.js",
+        "node iphone/types.mjs",
+        "pnpm -s architecture"
+      ]
+    },
+    {
+      "id": "save",
+      "title": "Save it in the person's own workspace",
+      "needs": [
+        "note"
+      ],
+      "read": [
+        "apps/mobile/__tests__/iphone/shareHost.test.ts",
+        "apps/mobile/app/(app)/(workspace)/_layout.tsx",
+        "apps/mobile/features/console/phoneShell/useMakes.ts",
+        "apps/mobile/features/console/files/noteWriter.ts",
+        "apps/mobile/features/console/ConsoleBottomBar.tsx",
+        "apps/mobile/features/console/types.ts"
+      ],
+      "do": "New features/shareIn/ShareHost.tsx, a component that draws nothing, and one line for it in app/(app)/(workspace)/_layout.tsx, where the page's other overlays are and with the same data. A share waits until the workspace on screen is the person's own: kind personal AND role owner, with its files loaded (data.files.contextId is its id) and writable. Anywhere else it goes to /console/<their own slug> and waits; it is never saved into a shared workspace or somebody else's personal one. Then shareTaken, takeShared and saveShare, with make as useMakes' addPhoto does it: createUntitled(quickNoteInbox(data), 'note'), and when a new untitled note opens, noteWriter writes the words. Write only into an empty note ('' or '# '), so another untitled note that happened to open keeps its words; give up after 15 seconds and say so. One share at a time: a second waits and is then saved too. Import from features/console, and change nothing in it.",
+      "breaks": "Saving a private page into whichever shared workspace was open, or over a note that has words.",
+      "prove": [
+        "pnpm --dir apps/mobile exec jest __tests__/iphone/share __tests__/supa-framework.test.js __tests__/nativeImportGuard.test.js",
+        "node iphone/types.mjs",
+        "pnpm -s architecture"
+      ]
+    },
+    {
+      "id": "apple",
+      "title": "Tell the iPhone which links open in the app",
+      "needs": [
+        "links"
+      ],
+      "read": [
+        "infra/router/src/appLinks.test.ts",
+        "infra/router/src/route.test.ts",
+        "infra/router/src/route.ts",
+        "infra/router/src/index.ts",
+        "infra/router/src/env.ts",
+        "infra/router/src/bingVerification.ts"
+      ],
+      "do": "New infra/router/src/appLinks.ts answers /.well-known/apple-app-site-association: appLinksResponse(method, appId), APP_LINKS_PATH. appId comes from a new optional variable APPLE_APP_ID in env.ts, `<team>.<bundle id>`. The real value is an account identifier and is never written in this repository, not even in a comment. Unset or not shaped like one: 404, no-store, and no 'applinks' in it. Set: JSON with one details entry, appIDs and components; first the exclusions, one for each of quickAction, activityAction and controlToken in the query with any value, then /console, /console/*, /meetings, /meetings/* and /alert/*. GET and HEAD only. route.ts answers { kind: 'app-links' } for that exact path, beside robots and before the crawler branch, and its comment about /.well-known/ says so; index.ts serves it.",
+      "breaks": "The exclusions coming after the pages: iOS takes the first part that fits.",
+      "prove": [
+        "pnpm --dir infra/router exec vitest run",
+        "pnpm --dir infra/router exec tsc --noEmit",
+        "pnpm -s architecture"
+      ]
+    }
+  ]
+}

@@ -3,7 +3,8 @@ import UniformTypeIdentifiers
 import UserNotifications
 
 /// Draws what the server asked for and decides nothing. The alert's data says it:
-/// `show: { picture: "https://…", as: "sender" | "picture", name, thread }`.
+/// `show: { picture: "https://…", key, as: "sender" | "picture", name, thread }`.
+/// `key` opens the picture and goes in a header, so it is never part of an address.
 /// Anything missing, slow or refused leaves the alert exactly as it was sent.
 final class NotificationService: UNNotificationServiceExtension {
   private var deliver: ((UNNotificationContent) -> Void)?
@@ -44,7 +45,9 @@ final class NotificationService: UNNotificationServiceExtension {
 
   private static func draw(_ show: [String: Any], on content: UNNotificationContent) async throws -> UNNotificationContent {
     guard let link = show["picture"] as? String, let url = URL(string: link), url.scheme == "https" else { return content }
-    let (file, response) = try await URLSession.shared.download(from: url)
+    var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
+    if let key = show["key"] as? String { request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization") }
+    let (file, response) = try await URLSession.shared.download(for: request)
     defer { try? FileManager.default.removeItem(at: file) }
     guard let http = response as? HTTPURLResponse, http.statusCode == 200,
       let mime = http.mimeType, let type = UTType(mimeType: mime), type.conforms(to: .image)
