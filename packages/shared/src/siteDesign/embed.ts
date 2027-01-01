@@ -23,15 +23,15 @@ const NOT_EMBEDDED = /(?:^|\.)(?:context\.lc|ctxlc\.site|tex\.lc|localhost|local
  * Services whose embed is drawn at once. Any other address first shows a button
  * naming it (`infra/router/src/embedFrame.ts`): the visitor sees context.lc in
  * the address bar, and a page's own CSS could crop a line that only said whose it is.
- * Nobody can put a page of their own at these addresses.
+ * None of these can be made to look like a page of ours.
  */
 const KNOWN = [
   /^www\.youtube(?:-nocookie)?\.com\/embed\//, /^player\.vimeo\.com\//, /^www\.tiktok\.com\/embed\//, /^platform\.twitter\.com\/embed\//,
   /^w\.soundcloud\.com\/player/, /^embed\.(?:music|podcasts)\.apple\.com\//, /^bandcamp\.com\/EmbeddedPlayer\//, /^player\.twitch\.tv\//,
   /^www\.loom\.com\/embed\//, /^fast\.wistia\.(?:net|com)\/embed\//, /^www\.dailymotion\.com\/embed\//, /^streamable\.com\/[eo]\//,
   /^www\.google\.com\/maps[/?]/, /^maps\.google\.com\/maps\?/, /^www\.openstreetmap\.org\/export\/embed\.html/,
-  /^docs\.google\.com\/(?:forms|presentation|spreadsheets|document)\//, /^calendar\.google\.com\/calendar\//,
-  /^calendly\.com\//, /^www\.canva\.com\/design\//, /^(?:www|embed)\.figma\.com\//, /^airtable\.com\/embed\//, /^www\.facebook\.com\/plugins\//,
+  /^docs\.google\.com\/forms\//, /^calendar\.google\.com\/calendar\//,
+  /^calendly\.com\//, /^www\.facebook\.com\/plugins\//,
 ];
 
 const MIN_SIDE = 80;
@@ -55,7 +55,9 @@ export function embedAddress(raw: string): string | null {
   if (host === undefined) return null;
   const src = host.toLowerCase() + typed.slice(host.length);
   const match = ADDRESS.exec(src);
-  return match === null || NOT_EMBEDDED.test(match[1]!) ? null : src;
+  // `/maps/../url` is another page by the time a browser asks for it.
+  const path = match?.[2]!.replace(/[?#].*$/, "").replace(/%2e/gi, ".");
+  return match === null || NOT_EMBEDDED.test(match[1]!) || /\/\.{1,2}(?:\/|$)/.test(path!) ? null : src;
 }
 
 /** `www.youtube.com/embed/x` is `youtube.com` to a reader. */

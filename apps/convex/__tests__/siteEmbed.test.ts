@@ -39,7 +39,7 @@ test("only a public https address is an embed, and never one of ours", () => {
     "javascript:alert(1)", "data:text/html,x", "blob:https://a.org/1", "ftp://a.org/", "/login", "a.org/x", "",
     "https://context.lc/login", "https://mcp.context.lc/", "https://CONTEXT.LC/", "https://nora.ctxlc.site/", "https://tex.lc/lab",
     "https://localhost/", "https://a.localhost/", "https://127.0.0.1/", "https://2130706433/", "https://0x7f.1/", "https://[::1]/", "https://printer.local/", "https://a.internal/",
-    "https://a.org:8443/", "https://me@a.org/", "https://a.org@evil.org/", "https://a.org\\@evil.org/", "https://a.org/x y", "https://a.org/\nx", 'https://a.org/"x', "https://a.org/<b>", "https://context.lc./", `https://a.org/${"x".repeat(2000)}`,
+    "https://a.org:8443/", "https://me@a.org/", "https://a.org@evil.org/", "https://a.org\\@evil.org/", "https://a.org/x y", "https://a.org/\nx", 'https://a.org/"x', "https://a.org/<b>", "https://context.lc./", "https://www.google.com/maps/../url?q=x", "https://www.google.com/maps/%2E%2e/url?q=x", `https://a.org/${"x".repeat(2000)}`,
   ]) {
     expect(sitePlayerLine(`<iframe src='${src}'></iframe>`), src).toBeNull();
     expect(sanitizeSiteHtml(`<iframe src='${src}'></iframe>`).html, src).toBe("");
@@ -79,7 +79,12 @@ test("a service's credit line, encoded address, calendar box and upright shape a
   expect(players(note)).toEqual(["https://w.soundcloud.com/player/?url=https%3A//api.soundcloud.com/tracks/293&color=%23ff5500", "https://www.canva.com/design/DAF/view?embed", "https://calendly.com/a/30min?x=1&y=2", "paragraph"]);
   expect(rawHtmlShown(note)).toEqual([]);
   expect(sitePlayerLine('<div style="padding:177.78% 0 0 0"><iframe src="https://player.vimeo.com/video/1" style="position:absolute"></iframe></div>')).toMatchObject({ width: 400, height: 711 });
+  // Words of the writer's own are never taken for a credit.
   expect(players(`${YOUTUBE}<div>our own words</div>`)).toEqual(["paragraph"]);
+  const rsvp = '<p>Doors open at 7pm. <a href="https://church.org/rsvp">RSVP</a> by Friday.</p>';
+  expect(players(`${YOUTUBE}${rsvp}`)).toEqual(["paragraph"]);
+  expect(players(`${YOUTUBE}\n${rsvp}`)).toEqual(["https://www.youtube.com/embed/aqz-KE-bpKQ?si=abc&start=5", "paragraph"]);
+  expect(sitePlayerLine(`<div style="padding-left:25%">${YOUTUBE}</div>`)).toMatchObject({ width: 560, height: 315 });
 });
 
 test("words around the code, another script or a frame left open are not an embed", () => {

@@ -9,7 +9,7 @@ and its own exact address" in [Spotify's player](./spotify-player.md). Part of
 lines in a page's note or anywhere in a layout: YouTube, Vimeo, Maps, Calendly,
 a form. It may sit in the box a service wraps it in, and run over several lines.
 Code that is a quote or an empty box and a script (TikTok, X, Calendly) is read
-for the address it names, and the script never runs.
+for the address it names in a note, and the script never runs; a layout takes the `<iframe>`.
 
 **The page frames us, and we frame the service.** A site is drawn on context.lc,
 where people are signed in, so its policy names the outside hosts it may frame.
@@ -29,8 +29,14 @@ enough: a review cropped it off with the page's own CSS and was left with a
 sign-in form on context.lc. So an unknown address is a button, "Show this from
 example.com", and is framed when the visitor presses it, over a line that names
 it. Services that only ever draw their own player, map, form or calendar
-(`KNOWN` in `embed.ts`) are drawn at once. Add one only if nobody can put a page
-of their own at that address.
+(`KNOWN` in `embed.ts`) are drawn at once. Add one only if nobody can make it
+look like a page of ours.
+
+What is left: a page made to deceive can lay a picture over the button and have
+it pressed. No rule of ours reaches what an author's CSS puts on top. A site's
+own forms leave the same gap ([site-forms](./site-forms.md)): an author draws
+them as they like and gets the answers. Closing it means asking in the app's own
+screen, or sites leaving context.lc.
 
 A service may refuse to be framed, which nothing on our side can change. Opened
 as a page, and not in a frame, the address shows nothing.

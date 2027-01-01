@@ -3,7 +3,7 @@
  * out from an id; any other https embed is drawn inside a frame of ours (`./embed.ts`).
  */
 
-import { boxedEmbed, quotedEmbed, siteEmbed, siteEmbedHtml, siteEmbedLink, embedHost, type SiteEmbed } from "./embed";
+import { boxedEmbed, embedAddress, quotedEmbed, siteEmbed, siteEmbedHtml, siteEmbedLink, embedHost, type SiteEmbed } from "./embed";
 import { decodeEntities } from "./entities";
 import { instagramPost, instagramPostHtml, instagramPostLink, instagramQuoted, type InstagramPost } from "./instagram";
 import { spotifyPlayer, spotifyPlayerHtml, spotifyPlayerLink, type SpotifyPlayer } from "./spotify";
@@ -39,9 +39,14 @@ export function isEmbedScriptLine(line: string): boolean {
 const FRAME = /^<iframe\s([^<>]{1,4000})>[^<>]{0,500}<\/iframe>/i;
 /** The box some services wrap their frame in, to give it a shape. */
 const BOX = /^<(?:div|p|center)(?:\s[^<>]{0,1000})?>/i;
-/** The link some services add under their frame, crediting themselves. */
+/** The links some services add under their frame, crediting themselves. Words with any other link in them are the writer's. */
 const CREDIT = /^<(?:div|p|a)\s?[^<>]{0,1000}>(?:[^<>]{0,300}<\/?(?:a|b|i|em|strong|p|div|br)(?:\s[^<>]{0,1000})?>){1,20}[^<>]{0,300}$/i;
-const isCredit = (text: string) => text.length < 3_000 && /<a\s/i.test(text) && CREDIT.test(text);
+function isCredit(text: string, player: SitePlayer): boolean {
+  if (player.service !== "embed" || text.length > 3_000 || !CREDIT.test(text)) return false;
+  const own = embedHost(player.src).split(".").slice(-2).join(".");
+  const links = [...text.matchAll(/<a\s[^<>]*?href="([^"]*)"/gi)].map((link) => embedAddress(link[1]!));
+  return links.length > 0 && links.every((link) => link !== null && `.${embedHost(link)}`.endsWith(`.${own}`));
+}
 
 const BOX_END = /^<\/(?:div|p|center)>/i;
 
@@ -75,17 +80,18 @@ export function sitePlayerLine(line: string): SitePlayer | null {
   text = afterScript(text.slice(tag[0].length).trim());
   for (; boxes > 0 && BOX_END.test(text); boxes -= 1) text = text.replace(BOX_END, "").trim();
   text = afterScript(text);
-  if (boxes > 0 || (text !== "" && !isCredit(text))) return null;
+  if (boxes > 0) return null;
+  const credited = (player: SitePlayer | null) => (player === null || text === "" || isCredit(text, player) ? player : null);
   const attribute = (name: string) => {
     const found = new RegExp(`(?:^|\\s)${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, "i").exec(tag[1]!);
     return found === null ? undefined : (found[1] ?? found[2]);
   };
   const src = decodeEntities(attribute("src") ?? "");
   // A shape given to the box is the frame's: as tall as this share of the width.
-  const share = Number(/padding[a-z-]*:\s*([0-9.]{1,8})%/i.exec(boxed)?.[1]);
-  if (!(share >= 20 && share <= 400)) return sitePlayer(src, attribute("height"), attribute("width"));
+  const share = Number(/padding(?:-top|-bottom)?:\s*([0-9.]{1,8})%/i.exec(boxed)?.[1]);
+  if (!(share >= 20 && share <= 400)) return credited(sitePlayer(src, attribute("height"), attribute("width")));
   const width = share < 65 ? 1_000 : share <= 110 ? 600 : 400;
-  return sitePlayer(src, String(Math.round((width * share) / 100)), String(width));
+  return credited(sitePlayer(src, String(Math.round((width * share) / 100)), String(width)));
 }
 
 const MAX_CODE = 12_000;
@@ -99,7 +105,7 @@ const CODE_OPENS = /^\s*<(?:iframe(?:\s|$)|blockquote\s[^<>]{0,500}class="(?:ins
 export function sitePlayerAt(lines: readonly string[], at: number): { player: SitePlayer; next: number } | null {
   const first = lines[at]!;
   if (first.length > MAX_CODE || !/^\s{0,20}</.test(first)) return null;
-  const found = (player: SitePlayer, next: number) => ({ player, next: isCredit(lines[next]?.trim() ?? "") ? next + 1 : next });
+  const found = (player: SitePlayer, next: number) => ({ player, next: isCredit(lines[next]?.trim() ?? "", player) ? next + 1 : next });
   const one = sitePlayerLine(first);
   if (one !== null) return found(one, at + 1);
   if (!CODE_OPENS.test(first)) return null;
