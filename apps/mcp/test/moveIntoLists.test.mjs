@@ -66,8 +66,8 @@ const NOTES = {
 };
 
 /** `roles`: who is a member here and as what, for an object that decides that itself. */
-async function ready(roles = null) {
-  const entries = [...Object.entries(FOLDERS), ...Object.entries(NOTES)].map(([path, access], n) => ({ path, access, token: id(n), kind: path.endsWith(".md") ? "file" : "folder" }));
+async function ready(roles = null, more = {}) {
+  const entries = [...Object.entries(FOLDERS), ...Object.entries(NOTES), ...Object.entries(more)].map(([path, access], n) => ({ path, access, token: id(n), kind: path.endsWith(".md") ? "file" : "folder" }));
   const { sql, transact } = durableSqlite();
   const rows = workspaceRows(sql);
   rows.pinWorkspace(WS);
@@ -102,7 +102,7 @@ async function ready(roles = null) {
     if (await sees("team", { emails: [guest.id] }, "guest")) out.push("guest");
     return out;
   };
-  const move = async (from, to, scope = "private", groups = []) => await call("ws.write.move", { from, to, scope, groups });
+  const move = async (from, to, scope = "private", groups = [], more = {}) => await call("ws.write.move", { from, to, scope, groups, ...more });
   /** The same move by a member, who holds the names their lists give them. */
   const moveAs = async (name, from, to, op = "ws.write.move", scope = "team") => {
     const groups = [...accessNamesFor({ userId: name }, store.access.set().rows.map(({ token, ...row }) => ({ ...row, noteId: token })))];
@@ -154,17 +154,18 @@ for (const [from, to, openers, pinned] of [
   ["pair/plain.md", "held/h.md", ["owner"], false],
   ["open/plain.md", "outside/i.md", ["owner", "guest"], false],
 ]) {
-  test(`${from} to ${to}`, async () => {
+  // Every move from the app and the tools asks for the whole folder, and a note's says the same.
+  for (const more of [{}, { wholeFolder: true }]) test(`${from} to ${to}${more.wholeFolder ? ", asked for as the whole folder" : ""}`, async () => {
     const f = await ready();
-    assert.equal((await f.move(from, to)).ok, true);
+    assert.equal((await f.move(from, to, "private", [], more)).ok, true);
     assert.deepEqual(await f.openers(to), openers);
     assert.deepEqual(f.changes(), pinned ? ["narrowBases", "tree"] : ["tree"]);
   });
 }
 
-test("a folder: every note and subfolder inside it, and a note's own list goes with it", async () => {
+for (const more of [{}, { wholeFolder: true }]) test(`a folder: every note and subfolder inside it, and a note's own list goes with it${more.wholeFolder ? ", asked for whole" : ""}`, async () => {
   const f = await ready();
-  assert.equal((await f.move("held/box", "pair/moved")).ok, true);
+  assert.equal((await f.move("held/box", "pair/moved", "private", [], more)).ok, true);
   assert.deepEqual(await f.openers("pair/moved/item.md"), ["owner", "ann", "ben"]);
   assert.deepEqual(await f.openers("pair/moved/sub/deep.md"), ["owner", "ann", "ben"]);
   assert.deepEqual(await f.openers("pair/moved/for-ann.md"), ["owner", "ann"]);
@@ -176,9 +177,9 @@ test("a list that cannot be read counts as somebody new", () => {
   assert.equal(opensToSomebodyNew("team", "@#gone", []), false);
 });
 
-test("a folder with mixed contents: what follows its folder opens to the new one's people, and what has its own access keeps it", async () => {
+for (const more of [{}, { wholeFolder: true }]) test(`a folder with mixed contents: what follows its folder opens to the new one's people, and what has its own access keeps it${more.wholeFolder ? ", asked for whole" : ""}`, async () => {
   const f = await ready();
-  assert.equal((await f.move("pair/mixed", "outside/mixed")).ok, true);
+  assert.equal((await f.move("pair/mixed", "outside/mixed", "private", [], more)).ok, true);
   assert.deepEqual(await f.openers("outside/mixed/plain.md"), ["owner", "guest"]);
   assert.deepEqual(await f.openers("outside/mixed/for-ann.md"), ["owner", "ann"]);
   assert.deepEqual(await f.openers("outside/mixed/open.md"), ["owner", "ann", "ben", "cal"]);
@@ -291,4 +292,30 @@ test("an editor's batch with one such move moves nothing", async () => {
   assert.deepEqual(await f.openers("pair/for-ann.md"), ["owner", "ann"]);
   assert.deepEqual(await f.openers("open/a.md"), []);
   assert.deepEqual(f.changes(), []);
+});
+
+const WHOLE = { wholeFolder: true };
+
+test("a note a folded twin's setting held back stays held back where its new folder is open to more people", async () => {
+  const f = await ready(null, { "pair/tw.md": null, "pair/TW.md": { base: "private", grantees: [] } });
+  assert.deepEqual(await f.openers("pair/tw.md"), ["owner"]);
+  assert.equal((await f.move("pair/tw.md", "solo/tw.md", "private", [], WHOLE)).ok, true);
+  assert.deepEqual(await f.openers("solo/tw.md"), ["owner"]);
+});
+
+test("a note, and one inside a folder, that lands beside a folded twin does not take the twin's list", async () => {
+  const twins = { closed: { base: "private", grantees: [] }, "closed/box": null, "closed/box/a.md": { base: "private", grantees: [viewer("cal"), guest] }, "closed/box/Sub": null, "closed/box/Sub/b.md": { base: "private", grantees: [viewer("cal"), guest] }, "closed/Box": null, "held/a.md": null, "held/Sub": null, "held/Sub/b.md": null };
+  const f = await ready(null, twins);
+  assert.equal((await f.move("held/a.md", "closed/Box/a.md", "private", [], WHOLE)).ok, true);
+  assert.deepEqual(await f.openers("closed/Box/a.md"), ["owner"]);
+  assert.equal((await f.move("held/Sub", "closed/Box/Sub", "private", [], WHOLE)).ok, true);
+  assert.deepEqual(await f.openers("closed/Box/Sub/b.md"), ["owner"]);
+});
+
+test("archiving a shared folder into one already in the archive keeps who could open what was inside", async () => {
+  const f = await ready(null, { archive: { base: "private", grantees: [] }, "archive/just": { base: "private", grantees: [guest] }, "archive/just/old.md": null });
+  const answer = await f.move("just", undefined, "private", [], { ...WHOLE, archive: { root: "archive", roots: ["archive"], merge: true } });
+  assert.equal(answer.ok, true);
+  assert.deepEqual(await f.openers("archive/just/plain.md"), ["owner", "ann"]);
+  assert.deepEqual(await f.openers("archive/just/old.md"), ["owner", "guest"]);
 });

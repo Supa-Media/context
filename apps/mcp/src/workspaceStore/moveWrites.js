@@ -21,7 +21,7 @@
  * (`archivePath`, `mergeInto`), and `moves` names each move made. Where the place's folder is there under another case,
  * that folder is used.
  *
- * With `wholeFolder` (`files.whole-folder-moves`) a folder move or archive carries the hidden rows under it too, with
+ * With `wholeFolder` a folder move or archive carries the hidden rows under it too, with
  * their access records; the answer counts and names only what the caller may see, and a hidden row already holding a
  * destination name takes a number so the visible one lands where it would with nothing hidden there. A hidden
  * arrival takes a numbered name clear of every live row and every case fold (so a hidden private note never narrows
@@ -389,7 +389,7 @@ function mergeSize(ctx, ops, from, dest) {
 }
 
 /**
- * Moves a row the caller cannot see as part of a merge into Archive (`files.whole-folder-moves`): the rows travel
+ * Moves a row the caller cannot see as part of a merge into Archive: the rows travel
  * with their access records by token, nothing is narrowed and the caller's answer never names this row.
  */
 function carryChild(ctx, body, from, to, ops) {
@@ -576,7 +576,7 @@ function mergeTo(ctx, body, dest, judge, ops, keepPaths) {
       // planned target: it takes the next numbered name clear of every fold, silently.
       if (whole && !rowShown && !hiddenFreeAt(candidate)) continue;
       result = rowVisible && (whole || visible(to))
-        ? move(ctx, { ...caller, from: row.path, to: candidate, ...(whole ? { wholeFolder: true } : {}) })
+        ? move(ctx, { ...caller, from: row.path, to: candidate, ...(whole ? { wholeFolder: true, leavesFolder: true } : {}) })
         : carryChild(ctx, body, row.path, candidate, ops);
     }
     // Everything here was seen where it was, so what cannot be found is the place it goes to.
@@ -655,7 +655,8 @@ function moveTo(ctx, body, to, judge, ops, trash, archived) {
   if (!trash && whole) {
     // A whole-folder move carries hidden rows; a narrowing note override it moves away must not leave a folded twin
     // behind that widens to team.
-    covered = pinFoldCoveredBy(ctx, body.from, to);
+    // A merge moves what is inside and leaves the folder's own setting behind, so each row keeps what it had from it.
+    covered = pinFoldCoveredBy(ctx, body.from, to, body.leavesFolder === true ? {} : { sees: (path) => judge.sees({ path }) });
     if (!covered.ready) {
       if (narrowing !== null) throw new WriteBatchStopped({ ok: false, code: "NOT_READY" });
       return answerOnly("NOT_READY");

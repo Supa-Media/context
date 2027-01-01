@@ -105,14 +105,6 @@ const FLAGS = Object.freeze({
     defaultOn: true,
     staff: true,
   },
-  "files.whole-folder-moves": {
-    guarded: true,
-    label: "Whole-folder moves",
-    description: "Moving, renaming or archiving a folder acts on the whole folder as one step, hidden items included, and the answer, counts and activity read the same whatever the folder holds. Off: today's refusals return.",
-    added: "2026-12-30",
-    expires: "2027-01-06",
-    defaultOn: true,
-  },
   "tex.invite-confirm": {
     label: "Tex asks about workspace invites",
     description: "When someone who texts Tex is invited to a workspace, Context tells Tex (an id and a zone, nothing else), and Tex texts them once to ask whether they want to join.",
@@ -310,7 +302,7 @@ const FLAGS = Object.freeze({
  * tab left open). Everybody is told they have them, so those builds keep the feature until they take the newer one.
  * No code here may read one. Take them all out from 2027-01-14.
  */
-const LAUNCHED_FLAGS_OLD_APPS_ASK = Object.freeze(["design.kit-loading", "mobile.message-alerts", "notes.editor-ux-web", "projects.rebuilt-pages", "meetings.rebuilt-pages", "mobile.small-page-fixes", "app.bots-by-owner", "offline.older-edits"]);
+const LAUNCHED_FLAGS_OLD_APPS_ASK = Object.freeze(["design.kit-loading", "mobile.message-alerts", "notes.editor-ux-web", "projects.rebuilt-pages", "meetings.rebuilt-pages", "mobile.small-page-fixes", "app.bots-by-owner", "offline.older-edits", "files.whole-folder-moves"]);
 
 const FLAG_MODES = Object.freeze(["off", "people", "everyone"]);
 

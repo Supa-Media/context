@@ -234,11 +234,8 @@ async function strayBotsMove(store, scope, rules, overrides, destinations, folde
   return null;
 }
 
-/** The rollback switch for whole-folder moves (`packages/shared/src/texShared/flags.cjs`). */
-const WHOLE_FOLDER_MOVES_FLAG = "files.whole-folder-moves";
-
 async function runTool(name, args, store, scope, options = {}) {
-  const wholeFolder = flagOn(options.session, WHOLE_FOLDER_MOVES_FLAG);
+  const wholeFolder = true; // A folder moves, and is archived, with everything in it, hidden items included.
   const privacy = await loadPrivacyState(store);
   if (privacy.error) {
     return toolError(

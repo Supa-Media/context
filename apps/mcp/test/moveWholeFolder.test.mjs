@@ -1,4 +1,4 @@
-// `ws.write.move` with `wholeFolder` (`files.whole-folder-moves`, `workspaceStore/moveWrites.js`): a folder move or
+// `ws.write.move` with `wholeFolder` (`workspaceStore/moveWrites.js`): a folder move or
 // archive carries hidden rows with their access records, and the caller's answer names and counts only what it sees.
 import { test } from "node:test";
 import assert from "node:assert/strict";
