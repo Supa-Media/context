@@ -6,7 +6,7 @@ import type { Id } from "@context/convex/_generated/dataModel";
 import { sessionOfToken } from "../auth/sessionOfToken";
 import { ConsoleGrantCache, type ConsoleGrant, type GrantRefresh } from "./consoleGrantCache";
 import { noteReaderHandoff } from "../console/files/noteReaderHandoff";
-import { mailAhead } from "../console/mail/page/mailAhead";
+import { mailAhead } from "../console/appDoors/mail/ahead";
 
 const sessions = new WeakMap<object, { session: string | null; cache: ConsoleGrantCache; socketScope: object }>();
 
