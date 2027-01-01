@@ -250,6 +250,12 @@ const FLAGS = Object.freeze({
     longLived: true,
     defaultOn: true,
   },
+  "app.quiet-note-bar": {
+    label: "The phone's bars redraw only on a change",
+    description: "Over an open note on a phone, the top and bottom bars are redrawn when somebody arrives, leaves or the note's shared state changes, and no longer each time the page behind them redraws. The rest of the screen stops redrawing when the room changes. Off: they redraw every time (SUPA-430).",
+    added: "2026-12-30",
+    expires: "2027-01-06",
+  },
   "app.page-return-memory": {
     label: "Notes and Mail remember where you were",
     description: "Switching between Notes and Mail keeps the page state in memory — compose drafts, the last Mail place and scroll positions — so going back does not rebuild the page. Cleared on account or workspace change, sign-out and revocation; stale scroll offsets are dropped. Off: every return starts fresh (SUPA-527).",
@@ -282,7 +288,7 @@ const FLAGS = Object.freeze({
  * tab left open). Everybody is told they have them, so those builds keep the feature until they take the newer one.
  * No code here may read one. Take them all out from 2027-01-14.
  */
-const LAUNCHED_FLAGS_OLD_APPS_ASK = Object.freeze(["design.kit-loading", "mobile.message-alerts", "notes.editor-ux-web", "projects.rebuilt-pages", "meetings.rebuilt-pages", "mobile.small-page-fixes", "app.bots-by-owner", "offline.older-edits", "files.whole-folder-moves", "files.offline-single-send", "notes.linked-create", "app.quiet-note-bar"]);
+const LAUNCHED_FLAGS_OLD_APPS_ASK = Object.freeze(["design.kit-loading", "mobile.message-alerts", "notes.editor-ux-web", "projects.rebuilt-pages", "meetings.rebuilt-pages", "mobile.small-page-fixes", "app.bots-by-owner", "offline.older-edits", "files.whole-folder-moves", "files.offline-single-send", "notes.linked-create"]);
 
 const FLAG_MODES = Object.freeze(["off", "people", "everyone"]);
 
