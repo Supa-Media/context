@@ -591,8 +591,8 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
       const concurrent = error instanceof Error && error.message === PRIVACY_CONCURRENT_ERROR;
       if (!concurrent && !(error instanceof StorageUnavailable)) throw error;
       tierRefused = concurrent
-        ? "who can see it was changed while this save was in progress. Read it again before asking for team."
-        : "the workspace did not answer in time. It may still be private; ask for team again in a moment.";
+        ? "its visibility was not changed: who can see it was changed while this save was in progress. Read it again before asking for team."
+        : "its visibility could not be confirmed: the workspace did not answer in time. Read it again, and ask for team again if it is still private.";
     }
   }
   const savedVisibility = tierRefused ? "private" : desiredVisibility;
@@ -641,7 +641,7 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
     await announceWriteToPresence(store, { path, noteId: put.noteId, content: body, etag: put.etag, actor: caretActor });
   }
   if (tierRefused) {
-    return toolError(`saved: ${path} (etag ${put.etag}), but its visibility was not changed: ${tierRefused}`);
+    return toolError(`saved: ${path} (etag ${put.etag}), but ${tierRefused}`);
   }
   // After the note is safely stored, never before: a response file for a note
   // whose own write then failed is a file referring to a form that does not
