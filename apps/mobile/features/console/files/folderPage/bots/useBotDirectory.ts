@@ -106,7 +106,8 @@ export function useBotDirectory(
         active.current = null;
         busy.current = false;
         setWaiting(false);
-        setResult({ scope, info: null });
+        // With no connection the directory can't be asked, so the page draws the cards this device kept instead.
+        setResult({ scope, info: scope.source.isOffline?.() ? { direct: true, cards: NONE } : null });
         setExtra(undefined);
       });
     };

@@ -33,6 +33,8 @@ test("Areas has a switch of its own, off until somebody turns it on, and holds n
 test("turned off, nobody holds an area and none can be set; on again, everything is as it was", () =>
   inSwitched(NOTES, async (w) => {
     const area = () => w.tool("orient", { area: "areas/finance" });
+    // The answer says when it was read, to the minute, and a minute can pass while this runs.
+    const undated = (text) => text.replace(/as of [\dT:-]+Z/g, "as of now");
     const set = (args) => w.tool("manage", { action: "area", args: { area: "areas/finance", ...args } });
     const waiting = () => w.store.sql.exec("SELECT COUNT(*) AS n FROM ws_area_routines WHERE next_at IS NOT NULL").toArray()[0].n;
     // The console tells the object as the switch is pressed; a gateway that reads the switches for its tools does too.
@@ -40,7 +42,7 @@ test("turned off, nobody holds an area and none can be set; on again, everything
     w.store.areaRoutines.run();
     assert.equal(waiting(), 1);
     assert.match((await w.tool("fetch", { id: ROUTINE })).text, /# Run brief/);
-    const before = (await area()).text;
+    const before = undated((await area()).text);
     assert.match(before, /Owner: Ledger/);
     const words = () => Promise.all([ABOUT, "bots/ledger/about.md"].map((path) => w.read(path)));
     const written = await words();
@@ -64,7 +66,7 @@ test("turned off, nobody holds an area and none can be set; on again, everything
     await told();
     w.store.areaRoutines.run();
     assert.equal(waiting(), 1);
-    assert.equal((await area()).text, before);
+    assert.equal(undated((await area()).text), before);
     assert.deepEqual(await words(), written);
   }));
 
