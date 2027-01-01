@@ -76,8 +76,8 @@ beforeEach(() => {
 });
 afterEach(close);
 
-test("the switch is on for staff only", () => {
-  expect(FLAGS[REBUILT_AREAS_FLAG]).toMatchObject({ defaultOn: false, staff: true });
+test("the switch is on for everyone", () => {
+  expect(FLAGS[REBUILT_AREAS_FLAG]).toMatchObject({ defaultOn: true });
 });
 
 describe("the list", () => {

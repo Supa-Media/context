@@ -113,7 +113,7 @@ Organization is to follow. Their screens and the bots' shared one folder,
   `@context/sdk/screens`. `folderPage/areas/rebuiltAreas.tsx` hands them what the
   page knows: each area's number already read and judged, whether its sub-areas
   are showing, and where a press goes. They stand beside today's versions behind
-  `areas.rebuilt-pages`, on for staff since 2026-12-31; the switch
+  `areas.rebuilt-pages`, on for everyone since 2027-01-01; the switch
   lives a week, and the old files go with it. How a number stands is said in
   words, never by its colour, and a target nobody has agreed is marked as proposed.
 - **How a metric's line is written is Context's**

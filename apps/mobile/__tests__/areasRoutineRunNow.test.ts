@@ -86,7 +86,8 @@ describe("Run now", () => {
     await press(button);
     await press(button);
     expect(runs).toEqual([DAILY]);
-    expect(strip(button.textContent)).toBe("Running…");
+    // Busy while it runs: it keeps its words, with a turning mark, and can't be pressed.
+    expect(one(`area-panel-routine-run-${DAILY}`).getAttribute("aria-disabled")).toBe("true");
     expect(all(`area-panel-routine-edit-${DAILY}`)).toHaveLength(0);
     await act(async () => {
       release?.();
@@ -95,6 +96,7 @@ describe("Run now", () => {
     // Its cap was spent: held, as the clock would have held it.
     expect(strip(one(`area-panel-routine-${DAILY}`).textContent)).toContain("Held");
     expect(strip(one(`area-panel-routine-run-${DAILY}`).textContent)).toBe("Run now");
+    expect(one(`area-panel-routine-run-${DAILY}`).getAttribute("aria-disabled")).not.toBe("true");
   });
 
   test("a paused routine has nothing to send", async () => {

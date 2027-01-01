@@ -5,7 +5,7 @@ import { RebuiltRoutines } from "../../console/files/folderPage/areas/rebuiltRou
 import { useColors } from "../../design/theme";
 
 /**
- * `screen=area-routines[&rebuilt=1]`: an area panel's Routines on its own, at the panel's width, with a routine in each
+ * `screen=area-routines[&rebuilt=0]`: an area panel's Routines on its own, at the panel's width, with a routine in each
  * state its last run can be in, then a loading one, an area with none and one no bot holds. Nothing here reaches a gateway.
  */
 const NOW = Date.UTC(2026, 11, 9, 15);
@@ -50,7 +50,7 @@ const AREAS: PanelRoutinesTools[] = [
   tools({ routines: ROWS.slice(0, 1).map((each) => ({ ...each, last: { at: NOW - HOUR, outcome: "no_bot", answeredAt: null } })), budget: null }),
 ];
 
-export function AreaRoutinesFixture({ rebuilt = false }: { rebuilt?: boolean }) {
+export function AreaRoutinesFixture({ rebuilt = true }: { rebuilt?: boolean }) {
   const colors = useColors();
   const compact = useWindowDimensions().width < 700;
   return (

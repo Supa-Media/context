@@ -177,7 +177,7 @@ export interface FixtureParams {
   slow?: string | string[];
   /** `screen=projects`: `1` draws the Projects page redesign mock (`projectsLook.ts`). */
   redesign?: string | string[];
-  /** `screen=projects`: `0` draws the old versions of the pages rebuilt inside the Projects app. */
+  /** `0` draws the old versions of the pages rebuilt inside the Projects app, or the Areas app. */
   rebuilt?: string | string[];
   areas?: string | string[];
   reader?: string | string[];
@@ -284,8 +284,8 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
   // The Organization app, on a made-up company. See its own header.
   if (first(params.screen) === "org-app") return <OrgAppFixture at={first(params.at)} address={{ view: first(params.view), team: first(params.team), seat: first(params.seat), area: first(params.area) }} />;
   if (first(params.screen) === "area-mail") return <AreaMailFixture write={first(params.at) === "write"} />;
-  if (first(params.screen) === "area-routines") return <AreaRoutinesFixture rebuilt={first(params.rebuilt) === "1"} />;
-  if (first(params.screen) === "metric-picker") return <MetricPickerFixture rebuilt={first(params.rebuilt) === "1"} none={first(params.at) === "none"} />;
+  if (first(params.screen) === "area-routines") return <AreaRoutinesFixture rebuilt={first(params.rebuilt) !== "0"} />;
+  if (first(params.screen) === "metric-picker") return <MetricPickerFixture rebuilt={first(params.rebuilt) !== "0"} none={first(params.at) === "none"} />;
   if(first(params.screen)==="managed-setup")return <ManagedSetupFixture/>;
   // SUPA-361 synthetic fixture route: Bots -> bot -> Setup -> Harness (opened by `bot=<slug>&connect=codex`), at 390px
   // and 1440px, never the phone's bot chat. Fixture-only; see BotsPageFixture's `?harness=` states.
@@ -296,7 +296,7 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
   // The seat settings panel open beside the live office. See its own header.
   if (first(params.screen) === "seat-settings") return <SeatSettingsFixture />;
   // An area panel's Owner and Delegate lists over many bots and agents.
-  if (first(params.screen) === "bot-picker") return <BotPickerFixture rebuilt={first(params.rebuilt) === "1"} none={first(params.areas) === "none"} reader={first(params.reader) === "1"} states={first(params.states) === "1"} />;
+  if (first(params.screen) === "bot-picker") return <BotPickerFixture rebuilt={first(params.rebuilt) !== "0"} none={first(params.areas) === "none"} reader={first(params.reader) === "1"} states={first(params.states) === "1"} />;
   // The Run panel's Box row in each state (SUPA-241). See its own header.
   if (first(params.screen) === "bot-run-box") return <BotRunBoxFixture />;
   // The Run order row in each state its mock draws (SUPA-359). See its own header.
