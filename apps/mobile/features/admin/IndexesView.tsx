@@ -1,110 +1,44 @@
 /**
- * The Search tab's Indexes view: is every workspace indexed, and the button
- * that fixes the ones that are not.
+ * The Search tab's Indexes view: is every workspace indexed, and why one is not.
  *
  * Replaced the stacked Tree index and Search by meaning tables (the owner,
- * 2026-10-08, approved from the mockup): a summary card per index, then one
- * table with a row per workspace and a column per index, opening on the rows
- * that need attention. The rows are `./searchIndexes`; a row's detail and
- * buttons are `./IndexRows`.
- *
- * Two cards since every reader moved to the Convex tree (the owner approved
- * the board, 2026-10-13): the file tree card is the tree's facts. The card
- * carries the switch that pauses the facts fill (`nodesMigration.setPaused`).
- * Copying, Check all and a row's Repair and Check went with the copy of the
- * bucket they acted on, once notes were kept by id:
- * `nodesMigration.keepCurrent` starts every facts fill that is due, every 15
- * minutes.
- *
- * Search by meaning, the copy and its facts are all live queries.
+ * 2026-10-08, approved from the mockup): a summary card, then one table with a
+ * row per workspace, opening on the rows that need attention. The rows are
+ * `./searchIndexes`; a row's detail is `./IndexRows`. The file tree's card and
+ * column went on 2027-01-01 with the Convex copy they watched.
  */
 
 import { useMemo, useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { useMutation, useQuery } from "convex/react";
+import { useQuery } from "convex/react";
 import { api } from "@context/convex/_generated/api";
-import type { Id } from "@context/convex/_generated/dataModel";
-import { Button, Card, Text, TextField, space, useThemedStyles, type Colors } from "../design";
+import { Card, Text, TextField, space, useThemedStyles, type Colors } from "../design";
 import { StatusIcon } from "../design/components/StatusWords";
 import { EmptyNote, NoticeLine, Panel, Skeleton } from "./AdminKit";
-import { IndexRows, type IndexActions } from "./IndexRows";
-import { messageFor } from "./SecretDialogs";
+import { IndexRows } from "./IndexRows";
 import { ViewSwitch } from "../design/components/ViewSwitch";
-import { whenLabel } from "./agent";
 import {
-  INDEXES,
   countParts,
   healthCounts,
   healthTone,
-  joinIndexes,
+  indexRows,
   matchesFind,
   needsAttention,
-  type IndexKey,
   type WorkspaceIndexes,
 } from "./searchIndexes";
-
-type Said = { text: string; tone: "ok" | "crit" } | null;
 
 /** How many workspaces need attention, for the red count on the Indexes switch. Null while loading. */
 export function useIndexesAttention(): number | null {
   const report = useQuery(api.functions.meaningAdmin.meaningIndexReport, {});
-  const migration = useQuery(api.functions.nodesMigration.report, {});
-  return useMemo(
-    () =>
-      report === undefined
-        ? null
-        : joinIndexes(report.rows, migration?.rows ?? null, migration?.paused ?? false).filter(needsAttention).length,
-    [report, migration],
-  );
+  return useMemo(() => (report === undefined ? null : indexRows(report.rows).filter(needsAttention).length), [report]);
 }
 
 export function IndexesView() {
   const styles = useThemedStyles(makeStyles);
   const report = useQuery(api.functions.meaningAdmin.meaningIndexReport, {});
-  const migration = useQuery(api.functions.nodesMigration.report, {});
-  const setMigrationPaused = useMutation(api.functions.nodesMigration.setPaused);
-  const reseal = useMutation(api.functions.managedEncryption.resealWorkspace);
-  const [busy, setBusy] = useState<string | null>(null);
-  const [said, setSaid] = useState<Said>(null);
   const [show, setShow] = useState<"attention" | "all">("attention");
   const [find, setFind] = useState("");
-
-  const rows = useMemo(
-    () =>
-      report === undefined ? null : joinIndexes(report.rows, migration?.rows ?? null, migration?.paused ?? false),
-    [report, migration],
-  );
-  const paused = migration?.paused ?? false;
-
-  async function act(key: string, work: () => Promise<string>) {
-    setBusy(key);
-    setSaid(null);
-    try {
-      setSaid({ text: await work(), tone: "ok" });
-    } catch (caught) {
-      setSaid({ text: messageFor(caught, "That didn't work. Try again."), tone: "crit" });
-    } finally {
-      setBusy(null);
-    }
-  }
-
-  const togglePaused = () => {
-    const next = !paused;
-    return act("convex:pause", async () => {
-      await setMigrationPaused({ paused: next });
-      if (next) return "Facts paused. Each fill stops at its next pass; everyone still reads the file tree.";
-      return "Facts running again. The next round starts each fill that is due.";
-    });
-  };
-
-  const actions: IndexActions = {
-    busy,
-    reseal: (workspaceId) =>
-      void act(`reseal:${workspaceId}`, async () => {
-        await reseal({ workspaceId: workspaceId as Id<"workspaces"> });
-        return "Walking the bucket again. Its notes open meanwhile, and are sealed as it goes.";
-      }),
-  };
+  const rows = useMemo(() => (report === undefined ? null : indexRows(report.rows)), [report]);
 
   if (rows === null) return <Loading />;
 
@@ -114,49 +48,10 @@ export function IndexesView() {
   return (
     <View style={styles.view} testID="admin-indexes">
       <View style={styles.cards}>
-        {INDEXES.map((index) => (
-          <SummaryCard
-            key={index.key}
-            indexKey={index.key}
-            what={index.what}
-            rows={rows}
-            label={index.label}
-            loading={index.key === "files" && migration === undefined}
-            foot={
-              index.key === "files" ? (
-                migration === undefined ? null : (
-                  <>
-                    <Text variant="meta" style={styles.grow}>
-                      {paused
-                        ? migration.changedAt === null
-                          ? "Facts paused · served live to everyone"
-                          : `Facts paused since ${whenLabel(migration.changedAt, Date.now())} · served live to everyone`
-                        : "Served live to everyone"}
-                    </Text>
-                    <Button
-                      label={busy === "convex:pause" ? "Saving…" : paused ? "Resume facts" : "Pause facts"}
-                      disabled={busy !== null}
-                      onPress={() => void togglePaused()}
-                      testID="admin-files-serve"
-                    />
-                  </>
-                )
-              ) : (
-                <Text variant="meta" style={styles.grow}>
-                  Keeps itself current after every change.
-                </Text>
-              )
-            }
-          />
-        ))}
+        <SummaryCard rows={rows} />
       </View>
 
-      {said ? (
-        <NoticeLine tone={said.tone}>
-          {said.text}
-        </NoticeLine>
-      ) : null}
-      {report?.truncated || migration?.truncated ? (
+      {report?.truncated ? (
         <NoticeLine tone="warn">
           There are more workspaces than this view reads at once; the ones that need attention come first.
         </NoticeLine>
@@ -204,12 +99,12 @@ export function IndexesView() {
               find.trim() !== ""
                 ? "Check the spelling, or clear the box."
                 : show === "attention"
-                  ? "Every workspace's indexes are ready. Pick All to see them."
+                  ? "Every workspace's index is ready. Pick All to see them."
                   : "The rollout reaches every workspace with storage, a batch every 15 minutes."
             }
           />
         ) : (
-          <IndexRows rows={shown} actions={actions} />
+          <IndexRows rows={shown} />
         )}
       </Panel>
 
@@ -217,33 +112,17 @@ export function IndexesView() {
   );
 }
 
-function SummaryCard({
-  indexKey,
-  label,
-  what,
-  rows,
-  loading,
-  foot,
-}: {
-  indexKey: IndexKey;
-  label: string;
-  what: string;
-  rows: readonly WorkspaceIndexes[];
-  loading: boolean;
-  foot: React.ReactNode;
-}) {
+function SummaryCard({ rows }: { rows: readonly WorkspaceIndexes[] }) {
   const styles = useThemedStyles(makeStyles);
-  const parts = countParts(indexKey, healthCounts(rows, indexKey));
+  const parts = countParts(healthCounts(rows));
   return (
-    <Card style={styles.card} testID={`admin-indexes-card-${indexKey}`}>
+    <Card style={styles.card} testID="admin-indexes-card-meaning">
       <Text variant="rowTitle" role="heading" aria-level={2}>
-        {label}
+        Search by meaning
       </Text>
-      <Text variant="meta">{what}</Text>
+      <Text variant="meta">Finds notes on the same topic in different words.</Text>
       <View style={styles.counts}>
-        {loading ? (
-          <Skeleton width={160} height={14} />
-        ) : parts.length === 0 ? (
+        {parts.length === 0 ? (
           <Text variant="rowSub">No workspaces yet</Text>
         ) : (
           parts.map((part) => (
@@ -256,7 +135,11 @@ function SummaryCard({
           ))
         )}
       </View>
-      <View style={styles.foot}>{foot}</View>
+      <View style={styles.foot}>
+        <Text variant="meta" style={styles.grow}>
+          Keeps itself current after every change.
+        </Text>
+      </View>
     </Card>
   );
 }
@@ -265,13 +148,11 @@ function Loading() {
   const styles = useThemedStyles(makeStyles);
   return (
     <View style={styles.cards} aria-busy testID="admin-loading">
-      {INDEXES.map((index) => (
-        <Card key={index.key} style={styles.card}>
-          <Skeleton width={120} height={14} />
-          <Skeleton width="100%" height={12} />
-          <Skeleton width={160} height={14} />
-        </Card>
-      ))}
+      <Card style={styles.card}>
+        <Skeleton width={120} height={14} />
+        <Skeleton width="100%" height={12} />
+        <Skeleton width={160} height={14} />
+      </Card>
     </View>
   );
 }

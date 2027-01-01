@@ -576,19 +576,10 @@ or renaming a folder changes its own row and nothing beneath it. That is
 phase 4. Phase 1 still stores each row's full `path`, because the bucket is
 still where moves happen.
 
-**Staff can see it and stop it** (asked for by the owner, 2026-10-12). Admin ›
-Search › Indexes has a File tree column and card: each workspace's stage
-(not started, copying, copied, matches, differs, stuck, skipped), Pause
-copying / Resume copying, and Check all (`functions/nodesMigration.ts`).
-Since 2026-10-13 (the owner approved the board) that column also carries the
-old Sidebar tree's D1 health, as "Lists, Boards and map details", and the
-folder moves still copying; Start all and Fill all went, because
-`keepCurrent` copies every due workspace every 15 minutes and a row's Repair
-covers the rest. The switch
-is one `nodeMigration` row. A pause is obeyed before a sweep
-is scheduled and again at the top of every such pass, so a running sweep
-stops at its next pass. Since 2026-10-13 it stops nothing else: readers keep
-the tree, and a console change still re-checks the rows it touched.
+**Staff could see it and stop it** (asked for by the owner, 2026-10-12), from
+a File tree column and a Pause switch in admin › Search › Indexes. Both went
+on 2027-01-01 with the `nodeMigration` row: each workspace's object holds its
+own tree, so there was no copy left to report on or to stop.
 
 **How the tree stays equal to the bucket, and how we know** (2026-10-13).
 Four things write the rows, and one thing decides whether they may be served.
@@ -672,9 +663,6 @@ What fails if reversed:
   `nodesOperationRouting.test.ts`: a finished sweep re-checks a stale or
   differing proof, and a difference is confirmed before it stops the tree
   serving.
-- `apps/convex/__tests__/nodes/nodesMigration.test.ts` and
-  `nodesOperationRouting.test.ts`: only staff read or flip the switch, and a
-  pause schedules no sweep or fill and stops one before it lists the bucket.
 - `apps/convex/__tests__/nodes/queuedMoves.test.ts`: a folder move is one
   row, draws at once at every clearance, carries and releases privacy,
   collapses chains, reserves old names, and Undo/Retry work;

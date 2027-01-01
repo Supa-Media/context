@@ -1,8 +1,6 @@
 /**
  * The workspace's access rows, read from the database as `rowAccess.ts`
- * takes them. Shared by the parity check (`accessParity.ts`) and every reader
- * that answers from rows once `nodeMigration.accessSource` is `rows`
- * (`grantedNames.ts`), so they cannot read rows differently.
+ * takes them.
  *
  * Readers read the snapshot one derivation leaves on `nodeAccessState` (one
  * document, not a scan of the tree). The snapshot is absent while a derivation

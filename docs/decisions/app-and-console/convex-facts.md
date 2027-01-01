@@ -117,7 +117,7 @@ facts answer what the bucket's answer, at every clearance, a moving folder
 too); `servedChaos.test.ts` (the chaos score from the
 facts); `gatewayFacts.test.ts` (the
 gateway route answers at the grant's clearance, and every refusal is the same
-bytes); `nodesPurge.test.ts`, `nodesMigration.test.ts`; and
+bytes); `nodesPurge.test.ts`; and
 `apps/mcp/test/treeFacts.test.mjs` (the gateway's rewrite and orient read the
 facts), `treeServed.test.mjs` (the listing tools answer as the bucket does
 and open no note) and `listingProps.test.mjs` (what a row says when the props
@@ -156,6 +156,5 @@ the bucket and hide the chaos score in every workspace until the walk ended.
 **Tests.** `apps/convex/__tests__/websiteListsFromTree.test.ts` (a list opens
 none of the notes it lists; a bare `draft` added since Publish takes a note
 off; a row whose props predate the flags is left out and is re-read with the
-fill staying ready); `nodes/nodesMigration.test.ts` (the cron starts a fill
-for a caught-up workspace whose props predate the version);
+fill staying ready);
 `apps/mcp/test/siteFlags.test.mjs` (the flags are as strict as the text check).

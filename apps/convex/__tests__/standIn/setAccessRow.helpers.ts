@@ -2,8 +2,7 @@
  * Access rows put straight into Convex's tables, for a test to start from. Nothing in the product writes them any more:
  * a workspace's own object decides and keeps its access (`apps/mcp/src/workspaceStore/accessWrite.js`).
  *
- * Setting one tree row's access in rows mode (`nodeMigration.accessSource` =
- * `rows`), where the rows are the truth (`docs/decisions/app-and-console/
+ * Setting one tree row's access in rows mode, where the rows are the truth (`docs/decisions/app-and-console/
  * convex-tree.md`, privacy-rows plan PR 3).
  *
  * A row's base is `nodes.access` (`private` or `team`, or unset to inherit);

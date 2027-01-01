@@ -97,10 +97,6 @@ export async function pinnedWorld(): Promise<PinnedWorld> {
   await seedStorageBinding(t, { workspaceId: pinned, boundBy: staff, bucket: BUCKET });
   await copyTree(t, pinned);
   await t.run(async (ctx) => {
-    const migration = await ctx.db.query("nodeMigration").first();
-    const flags = { accessSource: "rows" as const, privacyAuthority: true };
-    if (migration === null) await ctx.db.insert("nodeMigration", { paused: false, updatedAt: 1, ...flags });
-    else await ctx.db.patch(migration._id, flags);
     const privacy = await ctx.db.query("nodePrivacy").withIndex("by_workspace", (q) => q.eq("workspaceId", pinned)).first();
     const authorityRow = { etag: "e1", invalid: false, folders: [], notes: [] };
     if (privacy === null) await ctx.db.insert("nodePrivacy", { workspaceId: pinned, observedAt: 1, ...authorityRow });

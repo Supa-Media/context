@@ -132,7 +132,6 @@ describe("/gateway/jobs/* image uploads", () => {
     // then 2026-11-25 a large workspace's rows). It reads no rules now.
     const { t, aliceWs } = await twoConnectedTenants();
     await t.run(async (ctx) => {
-      await ctx.db.insert("nodeMigration", { paused: false, privacyAuthority: true, accessSource: "rows", updatedAt: 1 });
       await ctx.db.insert("nodePrivacy", {
         workspaceId: aliceWs as Id<"workspaces">,
         etag: "ctx-1",

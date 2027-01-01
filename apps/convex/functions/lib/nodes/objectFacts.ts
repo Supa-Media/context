@@ -60,6 +60,15 @@ export async function objectFileKeys(ctx: Ctx, workspaceId: Id<"workspaces">, ro
   return found;
 }
 
+/** The key of the text of each live file the object holds at one of `paths`, unjudged; 500 at most. Throws without an answer. */
+export async function objectKeysAt(ctx: Ctx, workspaceId: Id<"workspaces">, paths: readonly string[]): Promise<Map<string, string>> {
+  if (paths.length === 0) return new Map();
+  const client = consoleWorkspaceClient(ctx, workspaceId, { caller: "files" });
+  const answer = (await client?.rows.indexKeys({ paths: [...paths] })) as { rows?: { path: string; found: boolean; kind?: string; key?: string | null }[] } | undefined;
+  if (!Array.isArray(answer?.rows)) throw new Error("the workspace object did not answer its files");
+  return new Map(answer.rows.flatMap((row) => (row.found && row.kind === "file" && typeof row.key === "string" ? [[row.path, row.key] as const] : [])));
+}
+
 /**
  * Which of `paths` the object holds a file at, and which a folder, unfiltered, for a write that needs a free name.
  * `null` without an answer.

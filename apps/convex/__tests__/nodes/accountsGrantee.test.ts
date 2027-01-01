@@ -46,7 +46,6 @@ async function world() {
   const pinned = await createWorkspace(t, staff, PINNED_CONTEXT_SLUG, { kind: "shared", displayName: "Context" });
   const acme = await createWorkspace(t, staff, "acme", { kind: "shared", displayName: "Acme" });
   await t.run(async (ctx) => {
-    await ctx.db.insert("nodeMigration", { paused: false, accessSource: "rows", updatedAt: 1 });
     for (const workspaceId of [pinned, acme]) {
       for (const path of ["guides", NOTE]) {
         await ctx.db.insert("nodes", {

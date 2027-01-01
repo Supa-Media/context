@@ -277,22 +277,4 @@ export const nodeTables = {
     all: v.number(),
     team: v.number(),
   }).index("by_workspace_day", ["workspaceId", "day"]),
-
-  /**
-   * The finished migration's one row. Staff can still set `paused` from admin › Search › Indexes, which stops
-   * nothing any more; both go with that page's File tree column.
-   */
-  nodeMigration: defineTable({
-    paused: v.boolean(),
-    // retired 2026-10-22: the rows are the only authority; no flag is read.
-    privacyAuthority: v.optional(v.boolean()),
-    // retired 2026-10-22: reads always answer from `nodeAccess`; no source switch.
-    accessSource: v.optional(v.union(v.literal("file"), v.literal("shadow"), v.literal("rows"))),
-    // retired 2026-12-31: the pinned workspace's move to "team means members" finished in October; nothing reads these.
-    pinnedAccountsAt: v.optional(v.number()),
-    pinnedAccountsPageAt: v.optional(v.number()),
-    pinnedAccountsDoneAt: v.optional(v.number()),
-    updatedAt: v.number(),
-    updatedBy: v.optional(v.id("users")),
-  }),
 };

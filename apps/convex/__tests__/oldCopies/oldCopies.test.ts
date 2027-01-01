@@ -5,7 +5,7 @@
  *
  * Sabotage, each confirmed to fail a case here:
  *  - drop the owner check in `listForExport` and a member is told the hidden names;
- *  - drop the `held` check in `readOldCopyTexts` and a name outside the folder is read;
+ *  - drop the old-copies folder from the names `readOldCopyTexts` asks for and a live note is read;
  */
 
 import { describe, expect, test } from "vitest";

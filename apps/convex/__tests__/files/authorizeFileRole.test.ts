@@ -171,7 +171,6 @@ async function world(): Promise<World> {
     await ctx.db.insert("phoneLinks", { userId: kola, phone: "+15550000001", linkedAt: now } as never);
     const group = await ctx.db.insert("workspaceGroups", { workspaceId: ws, name: "leads", createdBy: owner, createdAt: now } as never);
     await ctx.db.insert("workspaceGroupMembers", { groupId: group, workspaceId: ws, userId: kola, addedBy: owner, addedAt: now } as never);
-    await ctx.db.insert("nodeMigration", { paused: false, accessSource: "rows", updatedAt: 1 });
     return group;
   });
   await seedTreeRows(t, ws, ["1-projects/", PLAN, OPEN, "2-areas/", SHARED, MAILED, "index.md"]);

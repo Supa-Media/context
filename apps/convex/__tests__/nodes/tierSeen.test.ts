@@ -36,7 +36,6 @@ async function world({ folder, base, named }: Start) {
   const ws = await createWorkspace(t, oz, "acme", { kind: "shared", displayName: "Acme" });
   await addMember(t, ws, kola, "editor", oz);
   await t.run(async (ctx) => {
-    await ctx.db.insert("nodeMigration", { paused: false, accessSource: "rows", updatedAt: 1 });
     for (const path of [FOLDER, PLAN, OTHER]) {
       await ctx.db.insert("nodes", { workspaceId: ws, path, name: path.slice(path.lastIndexOf("/") + 1), kind: path.endsWith(".md") ? "file" : "folder", observedAt: 1 });
     }
