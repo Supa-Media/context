@@ -8,15 +8,7 @@
  *
  * Every test runs offline, and every value here is obviously fake.
  */
-import { DatabaseSync } from "node:sqlite";
-import { workspaceClient } from "../../../apps/mcp/src/workspaceStore/api.js";
-import { serveWorkspaceStore } from "../../../apps/mcp/src/workspaceStore/serve.js";
-import { workspaceRows } from "../../../apps/mcp/src/workspaceStore/rows.js";
-import { workspaceMembers } from "../../../apps/mcp/src/workspaceStore/members.js";
-import { workspaceAccess } from "../../../apps/mcp/src/workspaceStore/accessRows.js";
-import { workspaceFacts } from "../../../apps/mcp/src/workspaceStore/facts.js";
-import { mirrorOutbox } from "../../../apps/mcp/src/workspaceStore/mirrorOutbox.js";
-import { texObjects } from "../../../apps/mcp/src/texStore/objects.js";
+import { workspaceObject } from "./objectWorld.helpers";
 import { describe, expect, it, vi } from "vitest";
 import { handleEmail, type Env, type InboundMessage } from "./index";
 import { AUTHSERV, rawMessage, streamOf } from "./fixtures.test-helpers";
@@ -63,62 +55,6 @@ const RESOLUTION = {
   maxMessageBytes: 5_000_000,
   policy: { allowedSenders: ["alice@example.com"], allowedDomains: [], allowAnySender: false },
 };
-
-/** One workspace's own object, the real one over in-memory SQLite, holding `folders` (path to the job it does). */
-async function workspaceObject(folders: Record<string, string | null> = { Capture: "inbox" }) {
-  const db = new DatabaseSync(":memory:");
-  const sql = {
-    exec(query: string, ...binds: unknown[]) {
-      const statement = db.prepare(query);
-      const rows = /^\s*SELECT/i.test(query) ? statement.all(...(binds as never[])) : (statement.run(...(binds as never[])), []);
-      return { toArray: () => rows };
-    },
-  };
-  const objects = texObjects(sql);
-  const ops: string[] = [];
-  let down: string | null = null;
-  const store = {
-    sql,
-    objects,
-    facts: workspaceFacts(sql, objects),
-    rows: workspaceRows(sql),
-    members: workspaceMembers(sql),
-    access: workspaceAccess(sql),
-    mirror: mirrorOutbox(sql),
-    transact: (work: () => unknown) => work(),
-    mirrorSoon: () => {},
-    now: () => 1_791_450_000_000,
-  };
-  const env = {
-    WORKSPACE_STORE: {
-      idFromName: (name: string) => ({ name }),
-      get: () => ({
-        fetch: async (request: Request) => {
-          const { op } = JSON.parse(decodeURIComponent(request.headers.get("x-tex-call") ?? "{}"));
-          ops.push(op);
-          if (op === down) return new Response(null, { status: 500 });
-          return await serveWorkspaceStore(store as never, request);
-        },
-      }),
-    },
-  };
-  const client = workspaceClient(env as never, "ws-1")!;
-  const made = Object.entries(folders).map(([path, role], n) => ({ id: `row-${n}`, noteId: null, path, kind: "folder", role, storageKey: null, etag: null, size: null, collaborates: false, uploaded: 1, at: 1 }));
-  if (made.length > 0) await client.rows.put(made as never);
-  await client.apply({ rules: { member: RULES, guest: RULES } } as never);
-  await client.markBackfilled(1);
-  await client.setHome("object");
-  ops.length = 0;
-  return {
-    env,
-    ops,
-    fail: (op: string | null) => { down = op; },
-    notes: () => db.prepare("SELECT path, storage_key AS key FROM ws_rows WHERE gone = 0 AND kind = 'file' ORDER BY path").all() as { path: string; key: string }[],
-    text: async (key: string) => await (await client.bodies.get(key))?.text(),
-  };
-}
-
-const RULES = { etag: "m.1", accessVersion: 1, folders: [], notes: [] };
 
 function controlPlane(workspaceId: string | null = "ws-1") {
   const calls: string[] = [];

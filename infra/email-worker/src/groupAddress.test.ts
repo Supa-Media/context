@@ -6,11 +6,12 @@
  * group's name to a person's context; a group capture is filed in the chat's home under `email/` and says so; and an
  * unknown group is refused exactly as an unknown username is.
  */
+import { run } from "./objectWorld.helpers";
 import { describe, expect, it, vi } from "vitest";
 import { classifyRecipient } from "./ingest";
 import { assertRecipientContext, createIngestControlPlane } from "./controlPlane";
 import { rawMessage } from "./fixtures.test-helpers";
-import { RESOLUTION, fingerprint, offlineGuards, run } from "./workerHarness.test-helpers";
+import { RESOLUTION, fingerprint, offlineGuards } from "./workerHarness.test-helpers";
 
 offlineGuards();
 

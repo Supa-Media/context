@@ -22,6 +22,7 @@
  * Every test in this file runs offline. `fetch` is stubbed to throw, so a stray
  * network call fails loudly rather than silently succeeding.
  */
+import { run } from "./objectWorld.helpers";
 import { describe, expect, it } from "vitest";
 import { handleEmail, type InboundMessage } from "./index";
 import { R2Store } from "../../../apps/mcp/src/store/r2.js";
@@ -36,7 +37,6 @@ import {
   inbound,
   fingerprint,
   controlPlaneStub,
-  run,
   offlineGuards,
 } from "./workerHarness.test-helpers";
 
@@ -370,9 +370,9 @@ describe("a rejection is one answer", () => {
     "storage is inactive": async () =>
       (await run(rawMessage(), { stub: { binding: { ...BINDING, status: "pending" } } })).observed,
     "the write failed": async () =>
-      (await run(rawMessage(), { bucket: bucketStub({ failPut: true }) })).observed,
+      (await run(rawMessage(), { fail: "write" })).observed,
     "the read failed": async () =>
-      (await run(rawMessage(), { bucket: bucketStub({ failGet: true }) })).observed,
+      (await run(rawMessage(), { fail: "read" })).observed,
     "the credential call failed": async () =>
       (await run(rawMessage(), { stub: { bindingThrows: true } })).observed,
     "the message is too large": async () => {

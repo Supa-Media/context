@@ -13,7 +13,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { handleEmail, type Env, type InboundMessage } from "./index";
 import { REFUSAL } from "./refusal";
-import { controlPlaneStub } from "./workerHarness.test-helpers";
+import { workspaceObject } from "./objectWorld.helpers";
 import { AUTHSERV, rawMessage, streamOf } from "./fixtures.test-helpers";
 
 const ENV: Env = {
@@ -70,7 +70,7 @@ async function deliver(bucket: ReturnType<typeof bytesBucket>, siblings: { manag
     },
     async forward() {},
   };
-  const ids = controlPlaneStub();
+  const world = await workspaceObject({});
   const controlPlane = {
     async resolveIngestion() {
       return {
@@ -85,6 +85,7 @@ async function deliver(bucket: ReturnType<typeof bytesBucket>, siblings: { manag
     async getBinding() {
       return {
         binding: {
+          notesHome: "object",
           workspaceId: "ws-1",
           provider: "r2-binding",
           bindingName: "TEST_BUCKET",
@@ -97,13 +98,12 @@ async function deliver(bucket: ReturnType<typeof bytesBucket>, siblings: { manag
     },
     async record() {},
   };
-  await handleEmail(message, { ...ENV, TEST_BUCKET: bucket } as unknown as Env, {
+  await handleEmail(message, { ...ENV, ...world.env, TEST_BUCKET: bucket } as unknown as Env, {
     controlPlane: controlPlane as never,
-    notes: () => ids.notes,
     now: () => new Date("2026-08-26T09:00:00.000Z"),
     nonce: () => "0123456789abcdef",
   });
-  lastRows = ids.rows;
+  lastRows = new Map(world.notes().map((row) => [row.path, row]));
   return rejected;
 }
 
