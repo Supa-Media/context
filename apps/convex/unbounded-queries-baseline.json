@@ -131,7 +131,6 @@
     "restart stalled encryption walks",
     "restart stalled search backfills",
     "retry managed buckets that never landed",
-    "stamp share links with their note",
     "sweep agent turns past their retention",
     "sweep app vitals past their retention",
     "sweep closed rate-limit windows",

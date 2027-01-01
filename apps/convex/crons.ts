@@ -84,8 +84,10 @@ crons.interval("reconcile feature flags in person objects", { hours: 1 }, intern
 /** Daily recovery for missed setup events. Each page schedules the next. */
 crons.interval("lay out starting folders that never landed", { hours: 24 }, internal.functions.layoutHeal.relayMissingLayouts, { page: null });
 // A share follows its note by id (`lib/shares/entryNote.ts`): fills the id where the object did not answer at the mint.
+// bounded-read: a page of 100 shares at a time, by the index of those with no id.
 crons.interval("stamp share links from the workspace object", { hours: 24 }, internal.functions.shares.liveEntry, {});
 // Asks again for the shares made since Convex's tree copy stopped. Drop with `repair` once it has run (January 3, 2027).
+// bounded-read: a page of 100 shares at a time.
 crons.interval("ask again which note recent share links name", { hours: 24 }, internal.functions.shares.liveEntry, { repair: true });
 
 /**
