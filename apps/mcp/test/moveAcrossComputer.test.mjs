@@ -198,6 +198,7 @@ test("a private note is not put in a folder on somebody else's computer, where t
   w.people.editor.push({ workspaceId: "pAlice", slug: "cloud", role: "owner", kind: "shared", grantedNames: [] });
   await w.tool("write_note", { context: "@cloud", path: "mine/secret.md", content: "secret" });
   const secret = { source: "mine/secret.md", source_context: "@cloud", destination: "shared/secret.md", destination_context: "@studio" };
+  assert.match((await w.call({ ...secret, dry_run: true }, "editor")).text, /the note is private/);
   const said = await w.call(secret, "editor");
   assert.match(said.text, /^not moved: the note is private, and what you make in @studio is open to everybody/);
   assert.equal((await w.at("shared/secret.md")).text, "not found");

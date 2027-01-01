@@ -108,6 +108,7 @@ export async function moveNoteAcrossComputer(source, destination, args) {
     if (args.expected_source_etag !== undefined && bareEtag(args.expected_source_etag) !== note.etag) {
       return toolError(`conflict: source changed since you read it (current etag ${note.etag}); re-read and retry`);
     }
+    await next.accepts?.(to, note.tier);
     if (await next.taken(to)) return toolError(`conflict: destination already exists: ${next.name}/${to}. Nothing was moved.`);
     if (args.dry_run === true) return toolText(`preflight ok: 1 moves\n- ${old.name}/${from} → ${next.name}/${to}`);
     copy = await next.create(to, note.text, note.tier);
