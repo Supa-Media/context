@@ -4,6 +4,7 @@
  * Sabotage:
  *   name a live table in `GONE`: "names only tables that have left the schema" fails
  *   read a frozen table anywhere: "nothing reads a frozen table" fails
+ *   notice writes to `nodeAccess` (`lib/rowWatch/watch.ts`): "an old grant goes without telling any object" fails
  *   delete without rescheduling: "deletes every old row, and nothing else" fails
  */
 
@@ -68,6 +69,25 @@ describe("the job", () => {
       (await ctx.db.get(workspaceId)) !== null,
     ]);
     expect(kept).toEqual([1, 1, true]);
+  });
+
+  test("an old grant goes without telling any object", async () => {
+    vi.useFakeTimers();
+    const t = setupTest();
+    const workspaceId = await seeded(t);
+    await t.run(async (ctx) => {
+      const nodeId = (await ctx.db.query("nodes").first())!._id;
+      const granteeUserId = (await ctx.db.query("users").first())!._id;
+      // An object that decides its own access, which every change recorded here would be sent to.
+      await ctx.db.insert("workspaceObjectHomes", { workspaceId, home: "object", since: 1, backfilledAt: 1, access: "object" });
+      const grant = { workspaceId, nodeId, role: "view" as const, at: 1, source: "owner" as const };
+      await ctx.db.insert("nodeAccess", { ...grant, granteeKind: "email", granteeEmail: "friend@example.invalid" });
+      await ctx.db.insert("nodeAccess", { ...grant, granteeKind: "user", granteeUserId });
+      for (const row of await ctx.db.query("nodeTreeEdits").collect()) await ctx.db.delete(row._id);
+      for (const row of await ctx.db.query("accessObjectOutbox").collect()) await ctx.db.delete(row._id);
+    });
+    expect(await t.mutation(internal.functions.nodesPurge.purge, { old: "delete" })).toEqual({ nodeAccess: 2 });
+    expect(await t.run(async (ctx) => await ctx.db.query("accessObjectOutbox").collect())).toEqual([]);
   });
 
   test("a call that names neither, or both, deletes nothing", async () => {

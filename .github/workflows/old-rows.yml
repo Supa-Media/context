@@ -2,7 +2,8 @@
 # schema, and its stopped copy of the file tree's access rows
 # (`apps/convex/functions/lib/oldRows.ts` names every table).
 #
-# `count` reads only, and stops counting one table at 500. `delete` starts
+# `count` reads only. It stops counting one table at 500, and at 5 for
+# `nodeAccessState` and `nodePrivacy`, whose rows are large. `delete` starts
 # deleting them for good, a batch a second, and goes on by itself after this
 # job ends: run `count` again until it says `{}`. Table names and counts only:
 # this log is public.
@@ -55,7 +56,8 @@ jobs:
           counts=$(npx convex run functions/nodesPurge:purge "{\"old\":\"$RUN\"}" 2>/dev/null | jq -c .)
           echo "$RUN: $counts"
           echo "$RUN: \`$counts\`" >> "$GITHUB_STEP_SUMMARY"
-          # Tables the server still holds that the schema doesn't name, so none left behind is missed.
-          npx convex data 2>/dev/null | sort > "$RUNNER_TEMP/held"
+          # Tables the server still holds that the schema doesn't name, so none left behind is missed. Sign-in's come
+          # from a package, so `scope.json` doesn't name them.
+          npx convex data 2>/dev/null | grep -vE '^(auth|users$)' | sort > "$RUNNER_TEMP/held"
           jq -r '.tables | keys[]' apps/convex/scope.json | sort > "$RUNNER_TEMP/named"
           echo "not in the schema: $(comm -23 "$RUNNER_TEMP/held" "$RUNNER_TEMP/named" | paste -sd' ' -)"
