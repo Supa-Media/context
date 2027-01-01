@@ -14,12 +14,15 @@ must check whether the reader can open each note it mentions.
 **Save together, deliver later.** The workspace object records the signal
 and who should hear it in one transaction. If the save rolls back, so does
 the signal. The object's alarm calls each listener's `heard(event)` after the
-save so a slow or failing listener cannot hold up the writer. Each listener
-gets its own retries. Turning an app off ends its pending deliveries.
+save so a slow or failing listener cannot hold up the writer. The alarm
+waits up to 300 ms for each listener. A timeout counts as a failure. A slow
+listener may still finish later, so retries must be safe. The listening
+app cannot send signals until its callback settles. Turning an app off
+ends its pending deliveries.
 
-**Recognize repeats.** The object keeps each signal type and sender's key
-for 30 days so a repeated save can reuse the key. A crash can still happen
-after a listener has acted and before the object records success. The same
+**Recognize repeats.** The object keeps each signal type and a fingerprint
+of the sender's key for 30 days so a repeated save can reuse the key.
+A crash can still happen after a listener has acted and before the object records success. The same
 signal can then arrive twice. Use `event.id` to recognize work already done.
 
 `scripts/sdkSignals.test.mjs` checks the manifest promises.

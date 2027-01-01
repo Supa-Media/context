@@ -3,16 +3,24 @@
  * Keep the signal for deduplication even when nobody listens. Only the object's alarm calls a listener.
  */
 import { record } from "../../../../packages/sdk/declare.js";
+import { etagHex } from "../texStore/sha256.js";
 import { appsOff } from "../workspaceStore/appsOff.js";
 
 const KEEP = 30 * 24 * 60 * 60 * 1000;
 const RETRY = 5 * 60 * 1000;
 const BATCH = 50;
+// Match the short wait used for app sheet handovers. Even 50 stalled callbacks must leave time for other jobs.
+const HEARD_MS = 300;
 const SCHEMA = [
   "CREATE TABLE IF NOT EXISTS ws_app_signals (id TEXT PRIMARY KEY, type TEXT NOT NULL, key TEXT NOT NULL, about TEXT NOT NULL, data TEXT NOT NULL, at INTEGER NOT NULL, UNIQUE(type, key))",
   "CREATE INDEX IF NOT EXISTS ws_app_signals_at ON ws_app_signals(at)",
-  "CREATE TABLE IF NOT EXISTS ws_app_signal_tells (id TEXT NOT NULL REFERENCES ws_app_signals(id) ON DELETE CASCADE, app TEXT NOT NULL, due INTEGER NOT NULL, tries INTEGER NOT NULL, PRIMARY KEY(id, app))",
+  "CREATE TABLE IF NOT EXISTS ws_app_signal_tells (id TEXT NOT NULL REFERENCES ws_app_signals(id) ON DELETE CASCADE, app TEXT NOT NULL, due INTEGER NOT NULL, tries INTEGER NOT NULL, heard_as TEXT NOT NULL, PRIMARY KEY(id, app))",
   "CREATE INDEX IF NOT EXISTS ws_app_signal_tells_due ON ws_app_signal_tells(due)",
+  // onSince can't distinguish a switch and a save in the same millisecond. Remove that tick's tells at switch-off.
+  ...["INSERT", "UPDATE"].map(operation => `CREATE TRIGGER IF NOT EXISTS ws_signal_off_${operation}
+    AFTER ${operation} ON ws_app_switches WHEN NEW.is_off = 1 BEGIN
+      DELETE FROM ws_app_signal_tells WHERE due = NEW.at AND app = NEW.app;
+    END`),
 ];
 
 const noteId = (value) => typeof value === "string" && /^[A-Za-z0-9-]{1,128}$/.test(value);
@@ -24,7 +32,8 @@ function read(signal, said) {
   if (!noteId(about) || !Object.values(notes).every(noteId) || typeof key !== "string" || !key.length || key.length > 200) {
     throw new TypeError("Invalid signal");
   }
-  return { about, data: notes, key };
+  // Keep only a fingerprint. JSON escapes unpaired surrogates before UTF-8 encoding.
+  return { about, data: notes, key: etagHex(new TextEncoder().encode(JSON.stringify(key))) };
 }
 
 // A listener can put arbitrary text in an error's name, too. Only log known codes.
@@ -44,16 +53,9 @@ function reasonOf(error) {
 }
 
 export function objectSignals({ sql, rows }, given, apps, of, log) {
-  for (const statement of SCHEMA) sql.exec(statement);
   const switches = appsOff(sql);
+  for (const statement of SCHEMA) sql.exec(statement);
   const listeners = new Map();
-  // A pending tell can outlive its sender.
-  for (const app of apps) {
-    for (const { id } of app.listens ?? []) {
-      if (!listeners.has(id)) listeners.set(id, new Map());
-      listeners.get(id).set(app.id, id);
-    }
-  }
   // Index by every name to handle a signal sent just before a rename. Each app hears one name it declared.
   for (const { emits = [] } of apps) {
     for (const { id, was = [] } of emits) {
@@ -67,11 +69,24 @@ export function objectSignals({ sql, rows }, given, apps, of, log) {
     }
   }
 
-  let telling = false;
+  // During the call no nested emits are allowed. Across an await only the listener is busy:
+  // an unrelated app can still receive a save in this same object.
+  let calling = false;
+  const hearing = new Map();
+  // A timeout stops the alarm waiting, but cannot cancel the callback. Keep the guard until it settles.
+  function guarded(app, result) {
+    hearing.set(app, (hearing.get(app) ?? 0) + 1);
+    return Promise.resolve(result).finally(() => {
+      const left = hearing.get(app) - 1;
+      if (left) hearing.set(app, left);
+      else hearing.delete(app);
+    });
+  }
+
   function events(sender, emits) {
     return Object.freeze({
       emit(type, said) {
-        if (telling) throw new TypeError("Cannot send a signal while hearing one");
+        if (calling || hearing.has(sender)) throw new TypeError("Cannot send a signal while hearing one");
         const signal = emits.find((item) => item.id === type);
         if (!signal) throw new TypeError("Undeclared signal");
         const { about, data, key } = read(signal, said);
@@ -87,8 +102,8 @@ export function objectSignals({ sql, rows }, given, apps, of, log) {
           }
           const id = crypto.randomUUID();
           sql.exec("INSERT INTO ws_app_signals (id, type, key, about, data, at) VALUES (?, ?, ?, ?, ?, ?)", id, type, key, about, JSON.stringify(data), at);
-          for (const app of listeners.get(type).keys()) {
-            if (switches.isOn(app)) sql.exec("INSERT INTO ws_app_signal_tells (id, app, due, tries) VALUES (?, ?, ?, 0)", id, app, at);
+          for (const [app, name] of listeners.get(type)) {
+            if (switches.isOn(app)) sql.exec("INSERT INTO ws_app_signal_tells (id, app, due, tries, heard_as) VALUES (?, ?, ?, 0, ?)", id, app, at, name);
           }
           return true;
         });
@@ -98,13 +113,27 @@ export function objectSignals({ sql, rows }, given, apps, of, log) {
     });
   }
 
-  async function tell({ id, type, at, about, data, app, tries }) {
-    const heardAs = listeners.get(type)?.get(app);
-    if (heardAs && at + KEEP > Date.now() && switches.isOn(app) && switches.onSince(app) <= at) {
+  async function tell({ id, type, at, about, data, app, tries, heard_as }) {
+    // If the sender was removed, the listener must still declare the name it originally asked for.
+    const heardAs = listeners.get(type)?.get(app) ??
+      (apps.find(item => item.id === app)?.listens?.some(item => item.id === heard_as) ? heard_as : null);
+    const since = switches.onSince(app);
+    if (heardAs && at + KEEP > Date.now() && switches.isOn(app) && since <= at) {
+      // An earlier callback in this batch could have switched this app off and on again in the same tick.
+      if (since === at &&
+          !sql.exec("SELECT 1 FROM ws_app_signal_tells WHERE id = ? AND app = ?", id, app).toArray().length) return;
       const event = Object.freeze({ id, type: heardAs, created: at, about, data: Object.freeze(JSON.parse(data)) });
+      let timer;
       try {
-        telling = true;
-        await of(app).heard(event);
+        calling = true;
+        const result = of(app).heard(event);
+        calling = false;
+        if (typeof result?.then === "function") {
+          const deadline = new Promise((_, reject) => {
+            timer = setTimeout(() => reject(new DOMException("Listener timed out", "TimeoutError")), HEARD_MS);
+          });
+          await Promise.race([guarded(app, result), deadline]);
+        }
       } catch (error) {
         const reason = reasonOf(error);
         log({ event: "app_signal_failed", app, reason });
@@ -115,7 +144,8 @@ export function objectSignals({ sql, rows }, given, apps, of, log) {
         }
         log({ event: "app_signal_dropped", app, reason });
       } finally {
-        telling = false;
+        if (timer !== undefined) clearTimeout(timer);
+        calling = false;
       }
     }
     sql.exec("DELETE FROM ws_app_signal_tells WHERE id = ? AND app = ?", id, app);
@@ -137,7 +167,7 @@ export function objectSignals({ sql, rows }, given, apps, of, log) {
         const now = Date.now();
         // Bound cleanup too. Any remainder is already due on the next alarm.
         sql.exec("DELETE FROM ws_app_signals WHERE id IN (SELECT id FROM ws_app_signals WHERE at <= ? ORDER BY at LIMIT ?)", now - KEEP, BATCH);
-        const waiting = sql.exec(`SELECT s.id, s.type, s.at, s.about, s.data, t.app, t.tries
+        const waiting = sql.exec(`SELECT s.id, s.type, s.at, s.about, s.data, t.app, t.tries, t.heard_as
           FROM ws_app_signal_tells t JOIN ws_app_signals s ON s.id = t.id
           WHERE t.due <= ? ORDER BY t.due, t.rowid LIMIT ?`, now, BATCH).toArray();
         for (const delivery of waiting) await tell(delivery);
