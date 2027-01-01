@@ -99,9 +99,8 @@ starts on Convex's rows and a bucket and moves off them minutes later.
   `workspaceStore` routes note keys whatever else it was asked for). Until
   2027-01-01 a layout laid on an object went to the bucket alone, which from
   context#2875 was every new workspace's: its first notes were listed and did
-  not open. The hourly sweep looks at each workspace once and fills them in,
-  bucket to object, only what the object lacks (`lib/scaffold/fillTexts.ts`,
-  temporary).
+  not open. Each of those was filled in from its bucket that day, so nothing
+  looks in a bucket for a first note any more.
 - **Who may reach it is copied holding the push's lease**, and the switch to
   `object` is one transaction that finds nothing waiting in the outbox since the
   copy was read. A member removed or a connection revoked in that second would
