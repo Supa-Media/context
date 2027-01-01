@@ -1,21 +1,23 @@
 # Phone storage
 
-All six open steps passed on their first proof. Nothing is parked.
+All seven open steps passed on their first proof. Nothing is parked.
 
-## What changed
+## What works now
 
-- Reads can pass unrelated writes. The phone reuses its parsed list and records delays with fixed labels that contain no note content.
-- SQLite answers individual notes by path and version. Older builds use files. Merge ancestors, pictures and pending upload records stay in files.
-- Migration copies a workspace’s notes before removing any of its files, with up to eight copy or removal operations per turn. Missing bodies are marked for download.
+- Reads can pass unrelated writes. The phone reuses its parsed list and records delays without note content.
+- SQLite finds notes by path and version. Older builds use files. Merge ancestors, pictures and pending upload records stay in files.
+- Migration copies notes before removing files. If interrupted, a files-only start downloads missing notes even at unchanged versions.
 
-## Review and checks
+## What review found
 
-Review found interrupted syncs, stale data after sign-out, and risks to unsent work. The phone now replaces the first list atomically. Later updates cannot start a list or restore a forgotten workspace. A stale draft cannot overwrite a repair.
+The first review found nine faults involving interrupted sync, stale data after sign-out and risks to unsent work. The phone now publishes the first list atomically and protects repairs from stale drafts.
 
-Only SQLite corruption triggers deletion and retry. If the reset marker fails, files stay usable. A build with SQLite retries the marker when clearing and reports failure if it still cannot invalidate old rows. Log cleanup runs after a burst of removals or replacements and on reopening.
+The second review found that forgetting one workspace could stop all syncs. Other workspaces now keep saving, and conflicting list updates retry up to three attempts. Locked and deleted notes lose old copies. Reading an ancestor requires a listed, available, unlocked note.
 
-The nine reported faults reproduced before the fixes. All 17 new tests passed, including real database and log checks. The proof passed 301 targeted tests, 854 broader tests and the app typecheck. The test groups overlap.
+Failed sign-out blocks database access until restart. Failed workspace removal blocks only that workspace. Either failure or detected corruption schedules a reset. A busy log cleanup can wait.
 
-## Still unverified
+## Checks and limits
 
-Expo and the phone filesystem were mocked. Device latency, native recovery and battery cost remain unmeasured. No desktop changes, app build or release were made.
+The latest proof passed 314 targeted tests, 922 broader tests and the app typecheck. The groups overlap. A real SQLite test damaged a body page and checked that old text disappeared from the database and log after restart.
+
+Expo and phone files were mocked. Device latency, battery cost and native recovery remain unmeasured. Files-only use forces a fresh download on return to SQLite. After damage, an inaccessible old file may remain until workspace removal. Desktop and release work remain outside this run.
