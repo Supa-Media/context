@@ -14,6 +14,14 @@ Several Codex threads are moving parts of Context into apps of their own. The pe
 
 If a proof fails, read the first error, find the cause, and try a **different** way. After three failed proofs the runner tells you to park the step: say in one plain sentence what you found. It keeps your attempt and prints the next step you can still do. Parking is a good result. Forcing a step through is not.
 
+## When the planner updates this folder
+
+Mail may tell you that `overnight/` on the branch `claude/project-thread-8bineb` has changed. Take it with `git fetch origin +claude/project-thread-8bineb:refs/remotes/origin/claude/project-thread-8bineb` and then `git checkout origin/claude/project-thread-8bineb -- <the files the mail names>`. Never take `overnight/START`. The runner accepts those files only as they are on that branch.
+
+- A step the plan lists under `again` may be opened once more: `node overnight/run.mjs again <folder> <step> "<why>"`. It is for a proof that failed for a reason outside the step's code.
+- Fixing a real fault a reviewer found in a finished step: change your own files, then `node overnight/run.mjs fix <folder> "<what you fixed>"`. It proves every finished step again, commits and pushes. Never edit `PROGRESS.json` by hand.
+- Two tests depend on the clock or the machine, not on your code. `areaCosts.workerd` fails on every branch, `main` too, when it starts between about 12:35 and 13:00 UTC: run it after that. The write validator's microseconds and other time limits fail on a busy machine: run a proof with nothing else running, subagents included.
+
 ## Never
 
 - Change or skip a test to make it pass, or raise a number a test holds. Files in `overnight/*/tests/` are the agreed design and are copied over yours at every proof. An existing test may change only where a step says so.
