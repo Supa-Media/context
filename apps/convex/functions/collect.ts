@@ -250,7 +250,7 @@ export const submitThroughLink = action({
     }
 
     // Where the form's note is now, which a rename changes, and asked before a slot is spent on an answer with nowhere to go.
-    const path = normalizePath(await entryPathNow(ctx, target));
+    const path = normalizePath((await entryPathNow(ctx, target)) ?? "");
     if (path === null) throw linkNotCollecting();
 
     const room = await ctx.runMutation(internal.functions.collect.spendCollectSlot, {

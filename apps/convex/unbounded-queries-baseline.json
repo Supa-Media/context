@@ -65,7 +65,6 @@
     "apps/convex/functions/lib/rowWatch/watch.ts": 1,
     "apps/convex/functions/lib/shares/gatewayLinks.ts": 1,
     "apps/convex/functions/lib/shares/manage.ts": 1,
-    "apps/convex/functions/lib/shares/pageCover.ts": 1,
     "apps/convex/functions/lib/shares/shortLinks.ts": 2,
     "apps/convex/functions/lib/signInDevices.ts": 2,
     "apps/convex/functions/lib/texJobs.ts": 2,

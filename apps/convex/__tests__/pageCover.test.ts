@@ -13,7 +13,7 @@
  *  4. `coverBytes` without the PNG check → "the gateway's report must be a PNG, and not a big one".
  *  5. `coverVersion` without the `-w` for a `card-` leaf → "a wide card is named for its shape, and its version says so".
  *  6. `stampFor` not asking for the cover → "a page linked after its cover was drawn unfurls with it".
- *  7. `cardBytes` not asking where the page is → "a trashed page's cover is not served".
+ *  7. `cardBytes` not asking where the page is → "the cover of a page … is not served".
  */
 
 import { afterEach, describe, expect, test, vi } from "vitest";
@@ -25,6 +25,8 @@ import { coverBytes, MAX_COVER_BYTES } from "../functions/lib/gatewayRoutes/page
 import { coverLeaf, isWide, newestCoverLeaf } from "../functions/lib/shares/coverPicture";
 import { hashToken } from "../functions/lib/crypto";
 import { FAKE_STORAGE, asUser, gatewayPost, seedGrant, seedStorageBinding, setupTest, type TestConvex } from "./fixtures.helpers";
+import { objectMoved, objectTrashed } from "./rowEdits.helpers";
+import { setTier } from "./rowAccess.helpers";
 import { memoryS3 } from "./storeStub.helpers";
 import { scenario, teamLink } from "./teamShare/fixtures.helpers";
 
@@ -53,9 +55,9 @@ async function record(t: TestConvex, workspaceId: Id<"workspaces">, leaf = LEAF)
 const shareRow = (t: TestConvex, token: string) => t.run(async (ctx) => await ctx.db.query("noteShares").withIndex("by_token", (q) => q.eq("token", token)).unique());
 
 /** A link's note id lands in a job just after it is made. */
-async function linked(t: TestConvex, made: Promise<{ token: string }>): Promise<{ token: string }> {
+async function linked(t: TestConvex, made: Promise<{ token: string }>, noteId = NOTE_ID): Promise<{ token: string }> {
   const { token } = await made;
-  await vi.waitFor(async () => expect((await shareRow(t, token))?.entryNoteId).toBe(NOTE_ID));
+  await vi.waitFor(async () => expect((await shareRow(t, token))?.entryNoteId).toBe(noteId));
   return { token };
 }
 
@@ -140,7 +142,7 @@ describe("a linked page's card", () => {
     const { ownerId, workspaceId } = await scenario(t);
     await pageRow(t, workspaceId, PAGE, { pageCover: LEAF });
     const { token } = await linked(t, teamLink(t, ownerId, workspaceId, PAGE));
-    expect((await shareRow(t, token))?.pageCover).toBe(LEAF);
+    await vi.waitFor(async () => expect((await shareRow(t, token))?.pageCover).toBe(LEAF));
     await t.run(async (ctx) => ctx.db.patch((await ctx.db.query("noteShares").first())!._id, { pageCover: undefined }));
     await t.action(internal.functions.shares.liveEntry, { repair: true });
     expect((await shareRow(t, token))?.pageCover).toBe(LEAF);
@@ -157,17 +159,19 @@ describe("the picture", () => {
     const { ownerId, workspaceId } = await scenario(t);
     vi.stubGlobal("fetch", memoryS3(FAKE_STORAGE.bucket).fetchImpl);
     await seedStorageBinding(t, { workspaceId, boundBy: ownerId, status: "connected" });
-    await pageRow(t, workspaceId);
-    for (const leaf of [await coverLeaf(workspaceId, NOTE_ID, PICTURE), await newestCoverLeaf(workspaceId, NOTE_ID)]) {
+    await asUser(t, ownerId).action(api.functions.files.writeNote, { workspaceId, path: PAGE, text: "# Plan\n" });
+    await setTier(t, { workspaceId, path: "1-projects", visibility: "team" });
+    const noteId = await t.run(async (ctx) => (await ctx.db.query("nodes").collect()).find((row) => row.path === PAGE && row.goneAt === undefined)!.noteId!);
+    for (const leaf of [await coverLeaf(workspaceId, noteId, PICTURE), await newestCoverLeaf(workspaceId, noteId)]) {
       await t.action(internal.functions.files.runFileOperation, { workspaceId, scope: "team", operation: { kind: "writeImage", leaf, bytes: PICTURE.buffer.slice(0) as ArrayBuffer, contentType: "image/png" } });
     }
-    return { t, ownerId, workspaceId };
+    return { t, ownerId, workspaceId, noteId };
   }
 
   test("a page linked after its cover was drawn unfurls with it", async () => {
-    const { t, ownerId, workspaceId } = await drawn();
-    const { token } = await linked(t, teamLink(t, ownerId, workspaceId, PAGE));
-    expect((await shareRow(t, token))?.pageCover).toBe(await coverLeaf(workspaceId, NOTE_ID, PICTURE));
+    const { t, ownerId, workspaceId, noteId } = await drawn();
+    const { token } = await linked(t, teamLink(t, ownerId, workspaceId, PAGE), noteId);
+    await vi.waitFor(async () => expect((await shareRow(t, token))?.pageCover).toBe(await coverLeaf(workspaceId, noteId, PICTURE)));
     expect(new Uint8Array((await t.action(internal.functions.shareCard.cardBytesForToken, { token }))!)).toEqual(PICTURE);
   });
 
@@ -199,14 +203,20 @@ describe("the picture", () => {
     }
   });
 
-  test("a trashed page's cover is not served", async () => {
-    const { t, ownerId, workspaceId } = await drawn();
-    const { token } = await linked(t, teamLink(t, ownerId, workspaceId, PAGE));
-    expect(await t.action(internal.functions.shareCard.cardBytesForToken, { token })).not.toBeNull();
-    await t.run(async (ctx) => {
-      for (const row of await ctx.db.query("nodes").collect()) await ctx.db.patch(row._id, { goneAt: 2 });
-    });
-    expect(await t.action(internal.functions.shareCard.cardBytesForToken, { token })).toBeNull();
+  test.each(["trashed", "moved into a private folder", "made private where it is"])("the cover of a page %s is not served", async (what) => {
+    const { t, ownerId, workspaceId, noteId } = await drawn();
+    await setTier(t, { workspaceId, path: "2-areas", visibility: "private" });
+    const { token } = await linked(t, teamLink(t, ownerId, workspaceId, PAGE), noteId);
+    const card = () => t.action(internal.functions.shareCard.cardBytesForToken, { token });
+    await vi.waitFor(async () => expect(await card()).not.toBeNull());
+    if (what === "trashed") await objectTrashed(t, workspaceId, ownerId, PAGE);
+    else if (what === "made private where it is") await setTier(t, { workspaceId, path: PAGE, visibility: "private" });
+    else {
+      await objectMoved(t, workspaceId, ownerId, PAGE, "1-projects/trip/renamed.page.md");
+      expect(await card()).not.toBeNull();
+      await objectMoved(t, workspaceId, ownerId, "1-projects/trip/renamed.page.md", "2-areas/plan.page.md");
+    }
+    expect(await card()).toBeNull();
   });
 });
 

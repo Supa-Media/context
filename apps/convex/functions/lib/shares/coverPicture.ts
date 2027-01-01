@@ -44,16 +44,19 @@ export async function newestCoverLeaf(workspaceId: string, noteId: string): Prom
   return `page-${(await hashOneTimeCode("page-cover", `${workspaceId}:${noteId}`)).slice(0, 32)}.png`;
 }
 
-/** The leaf of the cover a page has now, named as `coverLeaf` names it, or `null` for a page with none. */
+/** The leaf of the cover a page has now, named as `coverLeaf` names it, or `null` for a page with none. A bucket that fails is asked once more. */
 export async function currentCover(ctx: ActionCtx, workspaceId: Id<"workspaces">, noteId: string): Promise<string | null> {
-  try {
-    const held = await ctx.runAction(internal.functions.files.runFileOperation, {
-      workspaceId,
-      scope: "team",
-      operation: { kind: "readImage", leaf: await newestCoverLeaf(workspaceId, noteId) },
-    });
-    return held.kind === "image" ? await coverLeaf(workspaceId, noteId, new Uint8Array(held.bytes)) : null;
-  } catch {
-    return null;
+  for (let tries = 0; tries < 2; tries++) {
+    try {
+      const held = await ctx.runAction(internal.functions.files.runFileOperation, {
+        workspaceId,
+        scope: "team",
+        operation: { kind: "readImage", leaf: await newestCoverLeaf(workspaceId, noteId) },
+      });
+      return held.kind === "image" ? await coverLeaf(workspaceId, noteId, new Uint8Array(held.bytes)) : null;
+    } catch {
+      // None kept, no bucket, or a bucket that failed.
+    }
   }
+  return null;
 }

@@ -290,6 +290,27 @@ describe("the human check", () => {
     expect(await responsesFile(f)).toContain("Jordan");
   });
 
+  // By the note's id alone: the ledger of moves is emptied. Sabotage: drop `objectEntry` from `collectTarget` and both fail.
+  test("an answer follows the form by its note's id, and lands nowhere once that note is gone", async () => {
+    const f = await fixture();
+    const { token, shareId } = await link(f, "collect");
+    await vi.waitFor(async () => expect((await f.t.run(async (ctx) => await ctx.db.get(shareId)))?.entryNoteId).toBeDefined());
+    await objectMoved(f.t, f.workspaceId, f.owner, FORM_NOTE, "1-projects/intake/questions.md");
+    await f.t.run(async (ctx) => {
+      for (const row of await ctx.db.query("forwardingEntries").collect()) await ctx.db.delete(row._id);
+    });
+    await answer(f, token);
+    expect(await responsesFile(f)).toContain("Jordan");
+
+    // Another form at the old path is another note: the link that named the first may not write through it.
+    await asUser(f.t, f.owner).action(api.functions.files.writeNote, { workspaceId: f.workspaceId, path: FORM_NOTE, text: FORM_BODY });
+    await f.t.run(async (ctx) => {
+      for (const row of await ctx.db.query("nodes").collect()) if (row.path === "1-projects/intake/questions.md") await ctx.db.patch(row._id, { goneAt: 2 });
+    });
+    expect(errorCode(await captureError(() => answer(f, token, [{ field: "who", value: "Riley" }])))).toBe("LINK_NOT_COLLECTING");
+    expect(await responsesFile(f)).not.toContain("Riley");
+  });
+
   test("with no secret configured, the answer is refused", async () => {
     const f = await fixture();
     delete process.env[TURNSTILE_SECRET_ENV_VAR];

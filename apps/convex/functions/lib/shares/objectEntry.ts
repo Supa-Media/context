@@ -42,10 +42,14 @@ export async function withObjectEntry<Grant extends Located>(ctx: ActionCtx, gra
   return path === null ? { ...rest, byId: false } : { ...rest, entryPath: path, byId: true };
 }
 
-/** Where a share's note is now, for a caller that needs its path and nothing else. */
-export async function entryPathNow(ctx: ActionCtx, share: Located): Promise<string> {
+/**
+ * Where a share's note is now, for a caller that writes to it. `null` where the share names a note by id and no live
+ * row holds it: whatever is at its old path is another note, and nothing may be written there.
+ */
+export async function entryPathNow(ctx: ActionCtx, share: Located): Promise<string | null> {
   const found = await withObjectEntry(ctx, share);
   if (found.byId) return found.entryPath;
+  if (share.objectEntry !== undefined) return null;
   const [path] = (await ctx.runQuery(internal.functions.smallData.forward, { workspaceId: share.workspaceId, paths: [share.entryPath], since: share.mintedAt })) as [string];
   return path;
 }

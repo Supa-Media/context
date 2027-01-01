@@ -273,10 +273,19 @@ export const recordCardLeaf = internalMutation({
   },
 });
 
-/** A card's picture, or `null`. A page's cover shows what the page says, so it goes with the page: trashed, or not answered for, there is none. */
+/**
+ * A card's picture, or `null`. A page's cover shows what the page says, so it is served only where the page itself would
+ * be read through its link: found by its id and visible at `team` scope now. Moved somewhere private, trashed, or not
+ * answered for, there is none.
+ */
 async function cardBytes(ctx: ActionCtx, card: { workspaceId: Id<"workspaces">; leaf: string; page?: string }): Promise<ArrayBuffer | null> {
   try {
-    if (card.page !== undefined && (await objectPathOf(ctx, card.workspaceId, card.page, "file")) === null) return null;
+    if (card.page !== undefined) {
+      const path = await objectPathOf(ctx, card.workspaceId, card.page, "file");
+      if (path === null) return null;
+      // Throws where a `team` reader may not open it.
+      await ctx.runAction(internal.functions.files.runFileOperation, { workspaceId: card.workspaceId, scope: "team", operation: { kind: "read", path } });
+    }
     const result = await ctx.runAction(internal.functions.files.runFileOperation, {
       workspaceId: card.workspaceId,
       scope: "team",

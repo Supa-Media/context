@@ -135,9 +135,9 @@ export const nodeTables = {
     /**
      * On a `.page.md` note: the leaf, in `.context/assets/images/`, of its
      * cover, the first screen Tex last drew of it (`draw_visual` template
-     * `page`, reported through `/gateway/page-cover`). A linked page's card
-     * shows it (`lib/shares/pageCover.ts`, owner 2026-10-27). A pointer to the
-     * customer's own bytes, never the note's text.
+     * `page`), until this row stopped changing. Links keep their own now
+     * (`noteShares.pageCover`); this fills the older ones
+     * (`lib/shares/pageCover.ts` `coverInOldRows`).
      */
     pageCover: v.optional(v.string()),
     /**

@@ -41,8 +41,9 @@ What carries it, each failing a test if removed
   after the cover was drawn finds it. The hash is keyed so that a member who
   knows a private page's id cannot work out the name of its picture.
 - **The cover goes with the page.** Before the picture is served, the workspace
-  object is asked whether the page is still there; trashed, or not answered
-  for, there is no picture.
+  object is asked where the page is, and the page is read at `team` scope, as
+  its link would be. Made private, moved into a private folder, trashed, or not
+  answered for, there is no picture.
 - **Only a writer's turn sets it.** The gateway reports a cover it drew
   (`POST /gateway/page-cover`) with the person's own token, which must reach
   the workspace as owner or editor with `context:write`; the bytes must be a
