@@ -20,6 +20,8 @@ import { internal } from "../../../_generated/api";
 import type { Doc, Id } from "../../../_generated/dataModel";
 import type { ActionCtx, DatabaseReader, MutationCtx } from "../../../_generated/server";
 import { forwardedSince, ledgerOf, ledgerRows } from "../smallData/forwarding";
+import { currentCover } from "./coverPicture";
+import { coverInOldRows, isCoverable } from "./pageCover";
 import { objectPathOf, objectRowAt } from "../nodes/objectFacts";
 import { located } from "../nodes/paths";
 import { forwardPath } from "../../../../mcp/src/forwarding.js";
@@ -67,6 +69,8 @@ const askValidator = v.object({
   path: v.string(),
   kind: v.union(v.literal("file"), v.literal("folder")),
   mintedAt: v.number(),
+  /** A page link that may show its cover. */
+  page: v.optional(v.literal(true)),
   held: v.optional(v.string()),
   left: v.optional(v.string()),
 });
@@ -74,6 +78,9 @@ type StampAsk = Infer<typeof askValidator>;
 /** An answer to write: `over` is the id it replaces, and `noteId: null` clears one. */
 const stampValidator = v.object({ shareId: v.id("noteShares"), mintedAt: v.number(), over: v.optional(v.string()), noteId: v.union(v.string(), v.null()) });
 type Stamp = Infer<typeof stampValidator>;
+/** A page's newest cover (`null`: none found), for a link just stamped with the page's id. */
+const coverValidator = v.object({ shareId: v.id("noteShares"), mintedAt: v.number(), noteId: v.string(), leaf: v.union(v.string(), v.null()) });
+type Cover = Infer<typeof coverValidator>;
 
 export const stampEntryNoteIdsArgs = {
   cursor: v.optional(v.union(v.string(), v.null())),
@@ -82,10 +89,11 @@ export const stampEntryNoteIdsArgs = {
   /** The share was minted a moment ago: its note is at its path, and an entry the ledger is only now writing is older. */
   now: v.optional(v.literal(true)),
   stamps: v.optional(v.array(stampValidator)),
+  covers: v.optional(v.array(coverValidator)),
 };
 export const stampEntryNoteIdsReturns = v.object({ asks: v.array(askValidator), next: v.union(v.string(), v.null()) });
 type Page = Infer<typeof stampEntryNoteIdsReturns>;
-type PageArgs = { cursor?: string | null; repair?: true; shareId?: Id<"noteShares">; now?: true; stamps?: Stamp[] };
+type PageArgs = { cursor?: string | null; repair?: true; shareId?: Id<"noteShares">; now?: true; stamps?: Stamp[]; covers?: Cover[] };
 
 /** The shares to ask about (one just minted, or a page of them), or the object's answers written. */
 export async function stampEntryNoteIdsPage(ctx: MutationCtx, args: PageArgs): Promise<Page> {
@@ -94,7 +102,17 @@ export async function stampEntryNoteIdsPage(ctx: MutationCtx, args: PageArgs): P
       const share = await ctx.db.get(shareId);
       // Taken back, made again or stamped while the object was asked: that later word stands.
       if (share === null || share.status !== "active" || share.createdAt !== mintedAt || share.entryNoteId !== over) continue;
-      await ctx.db.patch(shareId, { entryNoteId: noteId ?? undefined });
+      await ctx.db.patch(shareId, { entryNoteId: noteId ?? undefined, pageCover: undefined });
+    }
+    return { asks: [], next: null };
+  }
+  if (args.covers !== undefined) {
+    for (const { shareId, mintedAt, noteId, leaf } of args.covers) {
+      const share = await ctx.db.get(shareId);
+      // A cover drawn since the link had its id is already on it, and newer than the one read.
+      if (share === null || share.status !== "active" || share.createdAt !== mintedAt || share.entryNoteId !== noteId || share.pageCover !== undefined || !isCoverable(share)) continue;
+      const pageCover = leaf ?? (await coverInOldRows(ctx.db, share.workspaceId, noteId));
+      if (pageCover !== undefined) await ctx.db.patch(shareId, { pageCover });
     }
     return { asks: [], next: null };
   }
@@ -108,6 +126,12 @@ export async function stampEntryNoteIdsPage(ctx: MutationCtx, args: PageArgs): P
     const page = args.repair
       ? await ctx.db.query("noteShares").paginate(opts)
       : await ctx.db.query("noteShares").withIndex("by_entryNoteId", (q) => q.eq("entryNoteId", undefined)).paginate(opts);
+    // The covers links had from Convex's tree copy, kept on the links.
+    for (const share of args.repair ? page.page : []) {
+      if (share.status !== "active" || share.entryNoteId === undefined || share.pageCover !== undefined || !isCoverable(share)) continue;
+      const pageCover = await coverInOldRows(ctx.db, share.workspaceId, share.entryNoteId);
+      if (pageCover !== undefined) await ctx.db.patch(share._id, { pageCover });
+    }
     shares = args.repair ? page.page.filter((share) => share.entryNoteId !== undefined && share.createdAt >= REPAIR_FROM && share.createdAt < REPAIR_UNTIL) : page.page;
     next = page.isDone ? null : page.continueCursor;
   }
@@ -119,7 +143,7 @@ export async function stampEntryNoteIdsPage(ctx: MutationCtx, args: PageArgs): P
     ledgers.set(share.workspaceId, ledger);
     const path = args.now ? share.entryPath : forwardedSince(ledger, share.entryPath, share.createdAt);
     if (path === null) continue;
-    const ask = { shareId: share._id, workspaceId: share.workspaceId, path, kind: share.entryKind === "folder" ? ("folder" as const) : ("file" as const), mintedAt: share.createdAt };
+    const ask = { shareId: share._id, workspaceId: share.workspaceId, path, kind: share.entryKind === "folder" ? ("folder" as const) : ("file" as const), mintedAt: share.createdAt, ...(isCoverable(share) ? { page: true as const } : {}) };
     if (args.repair === undefined) {
       asks.push(ask);
       continue;
@@ -155,7 +179,7 @@ async function stampFor(ctx: ActionCtx, ask: StampAsk): Promise<Stamp | null> {
 }
 
 /** Ask each share's workspace object which note is at its path, and keep the id. A silent object is asked again later. */
-export async function stampFromObjects(ctx: ActionCtx, args: Omit<PageArgs, "stamps"> & { again?: number }): Promise<null> {
+export async function stampFromObjects(ctx: ActionCtx, args: Omit<PageArgs, "stamps" | "covers"> & { again?: number }): Promise<null> {
   const { again = 0, ...page } = args;
   const { asks, next } = (await ctx.runMutation(internal.functions.shares.stampEntryNoteIds, page)) as Page;
   let silent = false;
@@ -163,7 +187,16 @@ export async function stampFromObjects(ctx: ActionCtx, args: Omit<PageArgs, "sta
     const answers = await Promise.allSettled(asks.slice(at, at + ASKED_AT_ONCE).map((ask) => stampFor(ctx, ask)));
     const stamps = answers.flatMap((answer) => (answer.status === "fulfilled" && answer.value !== null ? [answer.value] : []));
     if (answers.some((answer) => answer.status === "rejected")) silent = true;
-    if (stamps.length > 0) await ctx.runMutation(internal.functions.shares.stampEntryNoteIds, { stamps });
+    if (stamps.length === 0) continue;
+    await ctx.runMutation(internal.functions.shares.stampEntryNoteIds, { stamps });
+    // Covers after the ids: one drawn meanwhile finds the link by its id.
+    const covers = await Promise.all(
+      asks.flatMap((ask) => {
+        const noteId = ask.page ? stamps.find((stamp) => stamp.shareId === ask.shareId)?.noteId : null;
+        return noteId ? [currentCover(ctx, ask.workspaceId, noteId).then((leaf): Cover => ({ shareId: ask.shareId, mintedAt: ask.mintedAt, noteId, leaf }))] : [];
+      }),
+    );
+    if (covers.length > 0) await ctx.runMutation(internal.functions.shares.stampEntryNoteIds, { covers });
   }
   // A mint's own retry comes minutes later, when its note may have moved: it goes by the ledger.
   const { now: _now, ...later } = page;

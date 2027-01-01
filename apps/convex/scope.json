@@ -358,7 +358,7 @@
     "functions/oldCopiesObject.ts": ["deleting","erase","finish"],
     "functions/oneSignIn.ts": ["attachGoogle","complete","finish","googleState","mailGoogleAdded","mailTo","myGoogle","open","park","removeGoogle","rowIsMine","settings"],
     "functions/owners.ts": ["ownerCandidates","resolveOwners","searchOwners","suggestOwner"],
-    "functions/pageCovers.ts": ["coverTarget","recordCover"],
+    "functions/pageCovers.ts": ["recordCover"],
     "functions/personCalendar.ts": ["claimPersonCalendarRead"],
     "functions/personEmail.ts": ["claimPersonEmail"],
     "functions/personMail.ts": ["claimPersonMailRead"],

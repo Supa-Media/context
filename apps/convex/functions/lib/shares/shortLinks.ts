@@ -146,7 +146,7 @@ export async function previewForShortLinkHandler(
   const title = normalizePreviewTitle(live.previewTitle ?? "");
   if (title === null) return nothing;
   // A linked page's card is its cover (`pageCover.ts`); its version is the cover's.
-  const cover = await pageCoverLeaf(ctx.db, live);
+  const cover = pageCoverLeaf(live);
   if (cover !== null) return { title, cardVersion: coverVersion(cover), cover: true as const };
   return { title, cardVersion: null, card: shareCardName(live, title) };
 }

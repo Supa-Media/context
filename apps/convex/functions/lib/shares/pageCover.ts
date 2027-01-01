@@ -2,7 +2,7 @@
  * A linked page's card is its cover (owner, 2026-10-27: "Team links too", on
  * which shared pages preview their cover).
  *
- * A `.page.md` note with a cover (`nodes.pageCover`, the first screen Tex
+ * A `.page.md` note with a cover (`noteShares.pageCover`, the first screen Tex
  * drew of it) that the owner has linked unfurls with that picture rather than
  * the title card: a team link (`members`) and a link for anyone. A link for
  * named people keeps the title card, since its token reaches people who were
@@ -26,20 +26,17 @@ export function isCoverable(share: Doc<"noteShares">): boolean {
 }
 
 /** The cover a live share's card shows, or `null` for the title card. The caller has checked the share is live and titled. */
-export async function pageCoverLeaf(db: QueryCtx["db"], share: Doc<"noteShares">): Promise<string | null> {
-  if (!isCoverable(share)) return null;
-  const row = await livePageRow(db, share.workspaceId, share.entryPath);
-  return row?.pageCover ?? null;
+export function pageCoverLeaf(share: Doc<"noteShares">): string | null {
+  return isCoverable(share) && share.entryNoteId !== undefined ? (share.pageCover ?? null) : null;
 }
 
-/** The live file row at a `.page.md` path, or `null`. */
-export async function livePageRow(db: QueryCtx["db"], workspaceId: Id<"workspaces">, path: string): Promise<Doc<"nodes"> | null> {
-  if (!/\.page\.md$/i.test(path)) return null;
+/** The cover Convex's tree copy kept for a page until it stopped changing (2026-12-26). Goes with those rows. */
+export async function coverInOldRows(db: QueryCtx["db"], workspaceId: Id<"workspaces">, noteId: string): Promise<string | undefined> {
   const rows = await db
     .query("nodes")
-    .withIndex("by_workspace_path", (q) => q.eq("workspaceId", workspaceId).eq("path", path))
-    .collect();
-  return rows.find((row) => row.goneAt === undefined && row.kind === "file") ?? null;
+    .withIndex("by_workspace_noteId", (q) => q.eq("workspaceId", workspaceId).eq("noteId", noteId))
+    .take(16);
+  return rows.find((row) => row.goneAt === undefined && row.pageCover !== undefined)?.pageCover;
 }
 
 /**

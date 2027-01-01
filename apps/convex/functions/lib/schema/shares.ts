@@ -283,6 +283,8 @@ export const shareTables = {
      * nothing here ever collects.
      */
     cardImageLeaf: v.optional(v.string()),
+    /** The leaf of the linked page's cover (`lib/shares/pageCover.ts`), of the note `entryNoteId` names. Cleared with it. */
+    pageCover: v.optional(v.string()),
     /**
      * Absent means no expiry, and that is the default.
      *
