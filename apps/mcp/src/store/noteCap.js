@@ -57,14 +57,14 @@
  * this context from another one is a create here and is capped like any other:
  * it never runs inside the window.
  *
- * ## Counted from the Convex tree, never the bucket
+ * ## Counted from the tree, never the bucket
  *
  * How many notes a context holds is a question about which notes exist, and
  * since 2026-10-13 nothing but opening and editing a note reads the bucket
- * (decided by the owner: "everything should be on convex"). The count comes
+ * (decided by the owner). The count comes
  * from whoever built the store (`countNotes`): the console's credential
  * barrier counts the tree's rows (`lib/nodes/servedCount.ts`), the gateway
- * asks the control plane (`/gateway/tree/facts`, `ask: "names"`, `count`). Only the key being written
+ * asks the workspace's object (`objectLookup.js` `objectNoteCount`). Only the key being written
  * is still asked of the bucket, to tell a create from an edit: that is the
  * note being written.
  *
@@ -75,11 +75,8 @@
  * overshot by the number of concurrent creates. That is a bounded, harmless
  * overshoot of a free allowance, and closing it would need a lock across
  * requests on a hot path for every write to every capped context. Where the
- * tree cannot answer (its first copy still running, the control plane not
- * reached), the write is admitted and the next create asks again: a billing
- * count must never cost somebody a note, and the tree's first copy takes
- * minutes. The tree also lags the bucket by a second or two, which can only
- * under-count by the notes written in that window.
+ * tree cannot answer (the object not reached), the write is admitted and the next create asks again: a billing
+ * count must never cost somebody a note.
  */
 
 import { ACTIVITY_PATH } from "../../../../packages/shared/src/activity.cjs";
@@ -148,7 +145,7 @@ async function holdsNote(store, key) {
  *
  * A cap that is not a positive integer means no cap: the control plane sends
  * one only for a free context on a bucket we run. `countNotes` answers how
- * many notes the context holds from the Convex tree, or `null` where the tree
+ * many notes the context holds from the tree, or `null` where the tree
  * cannot say; with none, nothing can be counted and the cap admits.
  *
  * @param {object} store

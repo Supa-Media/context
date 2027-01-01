@@ -1,5 +1,5 @@
 // A writer's "is that name taken?" from the workspace object's own rows (`workspaceStore/namesTaken.js`), and the
-// gateway asking it there before the control plane (`store/objectLookup.js` `objectFirstNames`). Over a real
+// gateway asking it only there (`store/objectLookup.js` `objectFirstNames`). Over a real
 // workspace rows store on node:sqlite.
 //
 // ## Sabotage record
@@ -17,7 +17,7 @@ import assert from "node:assert/strict";
 
 import { namesTaken } from "../src/workspaceStore/namesTaken.js";
 import { workspaceRows } from "../src/workspaceStore/rows.js";
-import { objectFirstNames, WorkspaceBusy } from "../src/store/objectLookup.js";
+import { objectFirstNames, objectNoteCount, WorkspaceBusy } from "../src/store/objectLookup.js";
 import { READS_AS_CHAT, READS_AS_GUEST } from "../src/privacy/engine.js";
 import { texObjects } from "../src/texStore/objects.js";
 import { workspaceMembers } from "../src/workspaceStore/members.js";
@@ -109,6 +109,21 @@ test("an ask names 1 to 100 paths, each a string", { skip }, () => {
   }
 });
 
+test("the count is of every live note, as the free plan counts them, and only for a writer", { skip }, () => {
+  const { rows, sql } = fresh();
+  rows.put([
+    { id: ID(1), path: "plans", kind: "folder", at: 1 },
+    { id: ID(2), noteId: ID(2), path: "plans/x.md", kind: "file", at: 1 },
+    { id: ID(3), noteId: ID(3), path: "private/held.md", kind: "file", at: 1 },
+    { id: ID(4), noteId: ID(4), path: "plans/photo.png", kind: "file", at: 1 },
+    { id: ID(5), noteId: ID(5), path: "plans/.drafts/y.md", kind: "file", at: 1 },
+    { id: ID(6), noteId: ID(6), path: "gone.md", kind: "file", at: 1 },
+  ]);
+  rows.remove([ID(6)], 2);
+  assert.deepEqual(namesTaken(rows, sql, { canWrite: true, count: true }), { served: true, notes: 2 });
+  assert.deepEqual(namesTaken(rows, sql, { canWrite: false, count: true }), { served: false });
+});
+
 /** A client that records what it was asked. */
 function client(answer = { served: true, files: ["a.md"], folders: [] }) {
   const calls = [];
@@ -159,15 +174,24 @@ test("a workspace not on its object asks no object", () => {
   assert.equal(objectFirstNames(options({ client: null })), null);
 });
 
-test("a count, another ask or a refusal is null; a failure or an object behind is busy", async () => {
+test("another ask or a refusal is null; a failure or an object behind is busy", async () => {
   const ask = objectFirstNames(options({ client: client() }));
-  assert.equal(await ask({ ask: "names", paths: ["a.md"], count: true }), null);
   assert.equal(await ask({ ask: "props", paths: ["a.md"] }), null);
-  assert.equal(await ask({ ask: "names", count: true }), null);
+  assert.equal(await ask({ ask: "names" }), null);
   // Never the control plane instead (the owner, 2026-11-06): it read the same busy object through its door.
   await assert.rejects(objectFirstNames(options({ client: client(new Error("down")) }))({ ask: "names", paths: ["a.md"] }), WorkspaceBusy);
   assert.equal(await objectFirstNames(options({ client: client({ served: false }) }))({ ask: "names", paths: ["a.md"] }), null);
   await assert.rejects(objectFirstNames(options({ client: client({ served: true, files: ["a.md"], folders: [], behind: true }) }))({ ask: "names", paths: ["a.md"] }), WorkspaceBusy);
+});
+
+test("the cap's count is the object's number, asked only for a writer, and an answer it did not give is null", async () => {
+  const c = client({ served: true, notes: 7 });
+  assert.equal(await objectNoteCount(options({ client: c }))(), 7);
+  assert.deepEqual(c.calls, [{ count: true, canWrite: true }]);
+  assert.equal(objectNoteCount(options({ client: c, canWrite: false })), null);
+  for (const answer of [new Error("down"), { served: false }, { served: true }, { served: true, notes: 7, behind: true }]) {
+    assert.equal(await objectNoteCount(options({ client: client(answer) }))(), null);
+  }
 });
 
 /** One workspace object, through its door, as the gateway's client reaches it. */
@@ -185,6 +209,7 @@ test("the object's door answers a writer's names ask once the notes live there, 
   assert.deepEqual(await ws.rows.names({ paths: ["plans/x.md"], canWrite: true }), { served: false });
   await ws.setHome(HOMES.OBJECT);
   assert.deepEqual(await ws.rows.names({ paths: ["plans/x.md", "plans", "new.md"], canWrite: true }), { served: true, files: ["plans/x.md"], folders: ["plans"] });
+  assert.deepEqual(await ws.rows.names({ count: true, canWrite: true }), { served: true, notes: 1 });
   assert.deepEqual(await ws.rows.names({ paths: ["plans/x.md"], canWrite: false }), { served: false });
   assert.deepEqual(await ws.rows.names({ paths: ["plans/x.md"] }), { served: false });
 });
@@ -195,14 +220,13 @@ test("store.treeFacts asks a names ask of objectNames, never of objectFacts, and
   const store = {};
   // The facts door would answer anything: a names ask must not reach it (its answers are judged, a writer's are not).
   Object.defineProperty(store, "objectFacts", { value: async () => ({ served: true, from: "facts" }) });
-  Object.defineProperty(store, "objectNames", { value: async (request) => (request.count === true ? null : { served: true, files: [], folders: [], from: "object" }) });
+  Object.defineProperty(store, "objectNames", { value: async () => ({ served: true, files: [], folders: [], from: "object" }) });
   attachLinkCalls(store, { accessToken: "t", workspaceId: "ws_one" }, controlPlane, {});
   assert.equal((await store.treeFacts({ ask: "names", paths: ["a.md"] })).from, "object");
-  assert.equal((await store.treeFacts({ ask: "names", count: true })).from, "convex");
   assert.equal((await store.treeFacts({ ask: "props", paths: [] })).from, "facts");
   const reader = {};
   Object.defineProperty(reader, "objectFacts", { value: async () => ({ served: true, from: "facts" }) });
   attachLinkCalls(reader, { accessToken: "t", workspaceId: "ws_one" }, controlPlane, {});
   assert.equal((await reader.treeFacts({ ask: "names", paths: ["a.md"] })).from, "convex");
-  assert.deepEqual(cp, ["names", "names"]);
+  assert.deepEqual(cp, ["names"]);
 });

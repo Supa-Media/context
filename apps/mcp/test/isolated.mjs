@@ -54,7 +54,6 @@ import { runPresenceChecks } from "./presence.test.mjs";
 import { runAgentActivityChecks } from "./agentActivity.test.mjs";
 import { runAgentMapChecks } from "./agentMap.test.mjs";
 import { runStoredReadsChecks } from "./storedReads.test.mjs";
-import { runNoteCapGatewayChecks } from "./noteCapGateway.test.mjs";
 import { runCollaborationChecks } from "./collaboration.test.mjs";
 import { runDrawingChecks } from "./drawings.test.mjs";
 import { runUsageReportingChecks } from "./usageReporting.test.mjs";
@@ -268,7 +267,6 @@ const SUITES = [
   ["runAgentActivityChecks", () => runAgentActivityChecks(check)],
   ["runAgentMapChecks", () => runAgentMapChecks(check)],
   ["runStoredReadsChecks", () => runStoredReadsChecks(check)],
-  ["runNoteCapGatewayChecks", () => runNoteCapGatewayChecks(check)],
   ["runCalendarContributionStoreChecks", () => runCalendarContributionStoreChecks(check)],
 
   // Last, and about this file rather than the gateway: that a failure here
