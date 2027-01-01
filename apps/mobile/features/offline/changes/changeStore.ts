@@ -14,7 +14,7 @@ export interface ChangeStore {
   addMany(changes: readonly PropertyChange[]): Promise<PropertyChange[]>;
   markTried(fields: readonly PropertyChange[], sending: readonly PropertyChange[]): Promise<PropertyChange[]>;
   notWritten(sending: readonly PropertyChange[]): Promise<PropertyChange[]>;
-  settle(seen: PropertyChange, next: PropertyChange | null): Promise<PropertyChange[]>;
+  settle(seen: PropertyChange, next: PropertyChange | null, active?: () => boolean): Promise<boolean>;
 }
 
 function isValue(value: unknown): value is FieldValue {
@@ -80,12 +80,11 @@ export function changeStore(kv: KeyValueStore, workspaceId: string): ChangeStore
     const result = (tails.get(key) ?? Promise.resolve()).then(async () => {
       const queue = await read();
       const changes = edit(queue);
+      if (changes === queue) return queue;
       if (!mine()) throw new Error("The session has ended.");
-      if (changes !== queue) {
-        // Native removal is best effort. Persist the undo before reclaiming its key.
-        await kv.set(key, JSON.stringify({ version: 1, workspaceId, changes }));
-        if (!changes.length && mine()) await kv.remove(key).catch(() => {});
-      }
+      // Native removal is best effort. Persist the undo before reclaiming its key.
+      await kv.set(key, JSON.stringify({ version: 1, workspaceId, changes }));
+      if (!changes.length && mine()) await kv.remove(key).catch(() => {});
       return changes;
     });
     // The caller sees a failure. The next edit can still try the store.
@@ -138,15 +137,19 @@ export function changeStore(kv: KeyValueStore, workspaceId: string): ChangeStore
         return sameValue(edit.was, edit.value) ? [] : [edit];
       }));
     },
-    settle(seen, next) {
-      return update((queue) => {
+    async settle(seen, next, active) {
+      let matched = false;
+      await update((queue) => {
+        if (active && !active()) return queue;
         const index = queue.findIndex((entry) => unchanged(entry, seen));
         if (index === -1) return queue;
+        matched = true;
         const changes = queue.slice();
         if (next === null) changes.splice(index, 1);
         else changes[index] = next;
         return changes;
       });
+      return matched;
     },
   };
 }

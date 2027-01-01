@@ -3,6 +3,7 @@ import type { NotePage, NoteQueryInput } from "@context/sdk";
 import type { FolderListSource, ListNote, ListSource } from "../../console/files/listBlock/model";
 import type { ListWriteBack } from "../folderListSource";
 import { currentEpoch } from "../epoch";
+import { answerConflict, type Answer } from "./conflicts";
 import type { ChangeStore } from "./changeStore";
 import { overlaid, sameValue, type FieldValue, type PropertyChange } from "./propertyChanges";
 import { applyChange, sendChanges, type ChangeIO, type SendResult } from "./sendChanges";
@@ -12,6 +13,12 @@ interface DeviceReads {
   loadFront(folders: readonly string[]): Promise<readonly ListNote[] | null>;
 }
 type Source = FolderListSource & ListWriteBack & { onDevice?: DeviceReads };
+export type WaitingSource = Source & {
+  waiting: {
+    list(): Promise<readonly PropertyChange[]>;
+    answer(change: PropertyChange, which: Answer): Promise<boolean>;
+  };
+};
 interface Inputs {
   workspaceId: string;
   store: ChangeStore;
@@ -121,7 +128,7 @@ export function sendWaiting(workspaceId: string, store: ChangeStore, io: ChangeI
 const unavailable = "That note could not be opened.";
 const failed = "That change could not be saved.";
 
-export function waitingLists(source: Source, { workspaceId, store, online, mine, send, newId }: Inputs): Source {
+export function waitingLists(source: Source, { workspaceId, store, online, mine, send, newId }: Inputs): WaitingSource {
   const space = shared(workspaceId, store);
   const session = currentEpoch();
   const active = () => session === currentEpoch() && store.maySend() && mine();
@@ -236,8 +243,25 @@ export function waitingLists(source: Source, { workspaceId, store, online, mine,
     }
   }
 
-  const wrapped: Source = {
+  const wrapped: WaitingSource = {
     ...source,
+    waiting: {
+      async list() {
+        if (!active()) return [];
+        const queue = await store.list();
+        return active() ? queue : [];
+      },
+      async answer(change, which) {
+        if (!active()) return false;
+        const applied = await answerConflict(store, change, which, {
+          newId, now: () => pickedAt() + (space.clockOffset ?? 0),
+        }, active);
+        if (!applied || !active()) return false;
+        await notify(space, source);
+        if (active() && online()) send();
+        return true;
+      },
+    },
     subscribe(listener) {
       const stop = source.subscribe?.(listener);
       const listeners = space.listeners.get(source) ?? new Set();
