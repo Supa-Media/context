@@ -3,5 +3,10 @@
     "state": "done",
     "tries": 0,
     "at": "2027-01-01T20:07:06.681Z"
+  },
+  "open-first": {
+    "state": "done",
+    "tries": 0,
+    "at": "2027-01-01T20:09:40.958Z"
   }
 }

@@ -132,6 +132,8 @@ export interface MirrorStore {
 /** What a platform implements. `guardMirror` adds the queue and the barrier. */
 export type RawMirrorStore = {
   readonly kind: MirrorStore["kind"];
+  /** The list cannot be changed by another page. */
+  readonly alone?: true;
   readIndex: MirrorStore["readIndex"];
   writeIndex(scope: CacheScope, workspaceId: string, json: string): Promise<void>;
   /** Only for a store no other page writes. */
@@ -167,17 +169,48 @@ export type RawMirrorStore = {
  * or one IndexedDB put, which is milliseconds.
  */
 export function guardMirror(raw: RawMirrorStore): MirrorStore {
-  let tail: Promise<unknown> = Promise.resolve();
-  const run = <T>(work: () => Promise<T>): Promise<T> => {
-    const next = tail.then(work, work);
-    tail = next.catch(() => {});
-    return next;
+  interface Job {
+    start(): Promise<void>;
+    /** Only a body change may be passed, and only by a read of a different body. */
+    changes?: readonly string[];
+  }
+  const waiting: Job[] = [];
+  let running = false;
+  const drain = async () => {
+    while (waiting.length > 0) await waiting.shift()!.start();
+    running = false;
   };
-  const gated = (epoch: number, work: () => Promise<void | boolean>): Promise<boolean> =>
+  const run = <T>(work: () => Promise<T>, changes?: readonly string[], read?: string): Promise<T> =>
+    new Promise<T>((resolve, reject) => {
+      let at = waiting.length;
+      if (read !== undefined) {
+        while (at > 0) {
+          const ahead = waiting[at - 1]!.changes;
+          if (!ahead || ahead.includes(read)) break;
+          at -= 1;
+        }
+      }
+      waiting.splice(at, 0, {
+        changes,
+        async start() {
+          try {
+            resolve(await work());
+          } catch (error) {
+            reject(error);
+          }
+        },
+      });
+      if (!running) {
+        running = true;
+        // Defer even the first epoch check until this turn has ended.
+        void Promise.resolve().then(drain);
+      }
+    });
+  const gated = (epoch: number, work: () => Promise<void | boolean>, changes?: readonly string[]): Promise<boolean> =>
     run(async () => {
       if (epoch !== currentEpoch()) return false;
       return (await work()) !== false;
-    });
+    }, changes);
 
   // One count for every clear and one an index for its writes: both only grow.
   let clears = 0;
@@ -197,11 +230,13 @@ export function guardMirror(raw: RawMirrorStore): MirrorStore {
 
   return {
     kind: raw.kind,
+    ...(applyIndex !== undefined || raw.alone
+      ? { revision: (scope: CacheScope, workspaceId: string) =>
+            clears + (writes.get(`${scope}${SEP}${workspaceId}`) ?? 0) }
+      : {}),
     ...(applyIndex === undefined
       ? {}
       : {
-          revision: (scope: CacheScope, workspaceId: string) =>
-            clears + (writes.get(`${scope}${SEP}${workspaceId}`) ?? 0),
           applyIndex: (epoch, scope, workspaceId, put, remove, meta) =>
             gated(epoch, () => {
               wrote(scope, workspaceId);
@@ -217,9 +252,10 @@ export function guardMirror(raw: RawMirrorStore): MirrorStore {
         return raw.writeIndex(scope, workspaceId, json);
       }),
     readBody: (scope, workspaceId, slot, path) =>
-      run(() => raw.readBody(scope, workspaceId, slot, path)).catch(() => null),
+      run(() => raw.readBody(scope, workspaceId, slot, path), undefined, bodyKey(scope, workspaceId, slot, path))
+        .catch(() => null),
     writeBody: (epoch, scope, workspaceId, slot, path, text) =>
-      gated(epoch, () => raw.writeBody(scope, workspaceId, slot, path, text)),
+      gated(epoch, () => raw.writeBody(scope, workspaceId, slot, path, text), [bodyKey(scope, workspaceId, slot, path)]),
     /*
       A note whose words go takes what the lists read out of them with it, now
       and here, so no caller that removes a body can forget to. The whole
@@ -228,13 +264,16 @@ export function guardMirror(raw: RawMirrorStore): MirrorStore {
       disk until somebody opens Home" is the thing this must not be. The lists
       write it again from what they still hold (`mirrorLists.ts`).
     */
-    removeBody: (scope, workspaceId, slot, path) =>
-      run(async () => {
+    removeBody: (scope, workspaceId, slot, path) => {
+      // Removing a current body also removes the kept list, so it is a multi-body barrier.
+      const changes = slot === "current" ? undefined : [bodyKey(scope, workspaceId, slot, path)];
+      return run(async () => {
         await raw.removeBody(scope, workspaceId, slot, path);
         if (slot !== "current" && slot !== "lists") return;
         keptListsDropped.add(`${scope}${SEP}${workspaceId}`);
         if (slot === "current") await raw.removeBody(scope, workspaceId, "lists", KEPT_LISTS_PATH);
-      }),
+      }, changes);
+    },
     roots: () => run(() => raw.roots()),
     forgetWorkspace: (workspaceId) => clearing(() => raw.forgetWorkspace(workspaceId)),
     clearAll: () => clearing(() => raw.clearAll()),

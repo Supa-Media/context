@@ -100,6 +100,7 @@ function decodedName(name: string): string | null {
 export function fileMirrorStore(): MirrorStore {
   return guardMirror({
     kind: "files",
+    alone: true,
     // Every call that touches the disk synchronously breathes first
     // (`breathe.ts`): a sync's run of them must not hold every tap.
     readIndex: async (scope, workspaceId) =>
