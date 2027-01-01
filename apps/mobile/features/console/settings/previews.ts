@@ -91,7 +91,7 @@ export function settingsPreview(
         say what it does and does not know, and the row says the one thing
         that is true on its own.
       */
-      if (data.loading) return null;
+      if (data.loading || data.clientsKnown === false) return null;
       /*
         Apps, the way the panel draws them: one per `groupClients` group, not
         one per grant. Counting grants said "43" over a list of eight rows,
