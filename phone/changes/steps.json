@@ -149,6 +149,31 @@
         "node phone/types.mjs"
       ],
       "breaks": "A button that answers a question the person wasn't shown."
+    },
+    {
+      "id": "second",
+      "title": "What the second look found",
+      "needs": [
+        "question"
+      ],
+      "read": [
+        "apps/mobile/features/offline/changes/waitingLists.ts",
+        "apps/mobile/features/offline/changes/useWaitingLists.ts",
+        "apps/mobile/features/offline/changes/propertyChanges.ts",
+        "apps/mobile/features/offline/changes/sendChanges.ts",
+        "apps/mobile/features/offline/changes/changeIO.ts",
+        "apps/mobile/features/offline/changes/WaitingSign.tsx",
+        "apps/mobile/features/offline/epoch.ts",
+        "apps/mobile/__tests__/offlineChangesFaults.test.ts"
+      ],
+      "do": "The nine are mended and the dialog is good. The same reviewers looked again and reproduced these. A failing test first for each, in the new file apps/mobile/__tests__/offlineChangesSecond.test.ts. Smallest change that holds. (1) AN UNSEEN VALUE IS NOT WRITTEN OVER ONLINE EITHER. In `save`, online, over an entry that has `theirs`: compare `theirs` with the value the person saw, which is `seen`, or what the list holds where the caller gives no `seen`. Equal: save directly as now. Different: put the pick in the queue with the seen value as `was`, so it is asked, and never touch the question before. Test with a caller that passes no `seen`, as the folder page does. (2) AN UNDO DURING A HANGING SAVE COUNTS. While a direct save of a field is under way, remember the newest pick of that field, also one that goes back to the first value and so leaves no entry. When the older save then fails as the line goes, the newest pick is what is kept, with the failed value as its `tried`. When the older save succeeds after a newer pick was queued, that entry gets the saved value as its `tried`, so nobody is asked about their own value. (3) MOVED WHILE WRITING IS NOT A REFUSAL. MOVED and FILE_NOT_FOUND on a write are handled like a version conflict: read again, find it again, and after three times `gone` or `busy`, which are tried later. (4) AN UNANSWERED QUESTION COSTS NOTHING. Tell the lists only when a pass changed something: saved, newly asked or newly refused. Listen only to listings of a workspace that has something to send, and let a listing start one try without setting the delay back to one minute. Test: one asked entry and twenty listings make no extra folder read. (5) A PAGE WHOSE SESSION ENDED STAYS OUT. useWaitingLists takes the session's number once, when it mounts, as useOfflineNotes does, and still reads the account at each draw. After a sign-out begins, the same mounted page keeps and sends nothing, however often it draws again, and hands back its source untouched. (6) A READER CAN STILL SEE WHAT IS LEFT. `waiting` is there wherever this device keeps changes, also where the person may only read; only setProperty and setProperties depend on that. `waiting.answer(change, \"theirs\")` also lets go of a refused entry. (7) THE SIGN KEEPS THE ROW'S HEIGHT. WaitingSign is one text line high in all three states; \"Choose\" gets its 44 points through hitSlop, not through its own height. Refused reads \"Not saved\" with the same kind of link, \"Dismiss\", labelled \"Dismiss: <title>\". Known and accepted, don't mend: a value with a comment beside it or folded over lines is refused offline though the folder page saves it online.",
+      "prove": [
+        "test -f apps/mobile/__tests__/offlineChangesSecond.test.ts",
+        "pnpm --dir apps/mobile exec jest __tests__/offlineChanges __tests__/phone/propertyChanges.test.ts __tests__/phone/changeStore.test.ts __tests__/phone/sendChanges.test.ts __tests__/phone/waitingLists.test.ts __tests__/phone/waitingWired.test.ts __tests__/phone/conflicts.test.ts",
+        "pnpm --dir apps/mobile exec jest __tests__/signOut __tests__/folderList __tests__/useFolderListsEdit __tests__/filedByAccount",
+        "node phone/types.mjs"
+      ],
+      "breaks": "Telling the person \"saved\" for a pick that is in neither the queue nor the note."
     }
   ]
 }
