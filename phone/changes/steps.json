@@ -215,6 +215,28 @@
         "node phone/types.mjs"
       ],
       "breaks": "A count that says two for one note, or a list that reads the store for every row."
+    },
+    {
+      "id": "third",
+      "title": "What the third look found",
+      "needs": [
+        "show"
+      ],
+      "read": [
+        "apps/mobile/features/offline/changes/waitingLists.ts",
+        "apps/mobile/features/offline/changes/changeStore.ts",
+        "apps/mobile/features/offline/changes/WaitingRow.tsx",
+        "apps/mobile/features/console/files/listBlock/writeProperty.ts",
+        "apps/mobile/__tests__/offlineChangesSecond.test.ts"
+      ],
+      "do": "Three reviewers went over `second` and `show`. Nearly all of it holds. Three things don't, all in offline/changes/. (1) An undo is lost when the signal returns before the first save gives up. Online, pick \"done\": it lands on the server but the answer never comes. The signal drops, pick \"open\": kept as it should be, tried \"done\". The signal returns, then the first save fails. save() in waitingLists.ts takes being online for proof that the server refused it, strips `tried` and drops the undo, and the server keeps \"done\" with nobody asked. The writer answers the same words for a lost reply, a timeout and a refusal, so being online proves nothing. Keep the later entry and its `tried` whenever the first save failed, whatever the signal says now; the next send reads the note first, so a \"done\" that never landed settles by itself. A later pick made after that failure may still carry `tried` too. Take out notWritten and `refused` on a direct pick if nothing else needs them, and keep the case fixed in `second` where a reconnection came before the direct save's reply. (2) Every online edit without a note id now waits for a folder read before the write starts, up to 20 seconds on a slow line, with nothing waiting at all. Start the write at once unless a waiting entry or a direct save in flight has the same key. Otherwise nothing extra is read before the write; the note's id for that direct save is looked up beside it, and only from what the phone holds, or not until a second pick needs it. Two quick picks of one field on one note must still find each other. (3) withWaitingRows gives the bare page until its host arrives and then wraps it, so everything below is thrown away and built again once. Keep the same element shape from the first draw, and still read nothing where the device keeps no changes. Tests in the new file apps/mobile/__tests__/offlineChangesThird.test.ts: for (1) both an undo and another value, each with the signal back and still off when the first save fails, the first value landed and not landed; for (2) a folder read that never answers doesn't hold the write, and two quick picks; for (3) what is below mounts once.",
+      "prove": [
+        "ls apps/mobile/__tests__/offlineChangesThird.test.*",
+        "pnpm --dir apps/mobile exec jest __tests__/offlineChanges __tests__/phone/waitingLists.test.ts __tests__/phone/waitingWired.test.ts __tests__/phone/conflicts.test.ts",
+        "pnpm --dir apps/mobile exec jest --testPathPattern '__tests__/.*([Ff]older(Row|View|Page|Board)|[Ss]yncSheet|[Pp]endingMarks|[Ss]yncMark|offlineCopy|[Ss]tatus)'",
+        "node phone/types.mjs"
+      ],
+      "breaks": "Somebody undoes a change, sees it undone, and the list shows it again a minute later."
     }
   ]
 }
