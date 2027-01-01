@@ -51,6 +51,20 @@ test("every mirrored line comes over as it was, a page at a time, and the old da
   }
 });
 
+test("a line the file merged forward since the old database last read it is not said at both times", async () => {
+  const w = await world(3);
+  try {
+    w.old.db.prepare("INSERT INTO index_state VALUES ('history_mirror_from', '2')").run();
+    // The old database's file held 2 and 3; line 2 has since been merged forward to 20, so the file now begins at 3.
+    const line = (at, path) => ({ at: new Date(at).toISOString(), kind: "added", paths: [path], n: 1, vis: "team", by: null, via: null });
+    await w.client.runAll([...ensureStatements(), ...mirrorStatements([line(20, "n2.md"), line(3, "n3.md")], { etag: "e" })]);
+    await copyOldHistory(w.store, w.client);
+    assert.deepEqual((await w.client.query("SELECT at, paths FROM history_events ORDER BY at")).map((r) => `${r.at} ${r.paths}`), ['1 ["n1.md"]', '3 ["n3.md"]', '20 ["n2.md"]']);
+  } finally {
+    w.done();
+  }
+});
+
 test("audit records read before the lines came are not said twice, and that walk starts again from before them", async () => {
   const w = await world(3, { began: Date.parse("2026-10-01T00:00:00Z") });
   try {

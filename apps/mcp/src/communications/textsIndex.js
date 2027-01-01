@@ -71,14 +71,18 @@ export const TEXTS_STATE = Object.freeze({
 const WRITE_ROWS = 300;
 /** Log objects one read may project before it answers. */
 export const CATCH_UP_OBJECTS = 20;
-/** And how many more behind the answer while the first walk is under way, so a long backup takes a few asks, not many. */
-const BEHIND_OBJECTS = 200;
+/** And how many more times that behind the answer while the first walk is under way, so a long backup takes a few asks, not many. */
+const BEHIND_PASSES = 10;
 
-/** `textsCatchUp` carried on behind the response, where the host allows it. */
+/** `textsCatchUp` carried on behind the response, where the host allows it. Each pass keeps its place, so being cut off loses one. */
 export function keepCatchingUp(store, client) {
   if (typeof store.defer !== "function") return;
   try {
-    store.defer(textsCatchUp(store, client, { most: BEHIND_OBJECTS }).catch(() => {}));
+    store.defer(
+      (async () => {
+        for (let pass = 0; pass < BEHIND_PASSES; pass += 1) if ((await textsCatchUp(store, client)).complete) return;
+      })().catch(() => {}),
+    );
   } catch {
     // The next read carries on from the same place.
   }

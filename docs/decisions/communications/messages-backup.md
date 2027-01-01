@@ -265,7 +265,7 @@ They are now in one SQLite Durable Object per workspace, `tables:<workspaceId>` 
 - **It is erased with what it came from.** Deleting a workspace wipes it beside the search copy and closes it, so a late
   write lands nowhere. Deleting the Messages backup empties the texts alone, through a door of its own with the same two
   proofs, tried six times over about half an hour and then logged (`messages_backup_erase_failed`). The old database is
-  emptied after it, until it is gone. Rolling Convex back past this and leaving the gateway forward would erase only the
+  emptied on every try too, until it is gone. Rolling Convex back past this and leaving the gateway forward would erase only the
   old one: roll both back, or neither.
 
 A workspace kept on a person's computer writes none here. One moved there keeps what was written before the move, as its

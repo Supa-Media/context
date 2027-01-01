@@ -10,6 +10,7 @@
  * `history_copied` ends it for good. This file goes when the old databases do.
  */
 
+import { MAX_ENTRIES } from "../../../../packages/shared/src/activity.cjs";
 import { createD1Client } from "../search/d1/client.js";
 import { HISTORY_STATE, auditBoundary, ensureStatements, insertStatements, lowerStatement, readHistoryState, setStateStatements } from "./table.js";
 
@@ -46,11 +47,12 @@ export async function copyOldHistory(store, client, { budget = { take: () => tru
   };
   const tables = await ask(() => old.query("SELECT name FROM sqlite_master WHERE name IN ('history_events', 'index_state')"));
   if (tables === null || tables.length < 2) return await finish([]);
-  if (!budget.take()) return false;
-  const began = Number((await old.query("SELECT value FROM index_state WHERE key = ?1", [HISTORY_STATE.activityFrom]))[0]?.value ?? NaN);
+  if (!budget.take(2)) return false;
+  const said = await old.query("SELECT key, value FROM index_state WHERE key IN (?1, ?2)", [HISTORY_STATE.activityFrom, HISTORY_STATE.mirrorFrom]);
+  const oldTime = (key) => Number(said.find((row) => row.key === key)?.value ?? NaN);
+  const began = oldTime(HISTORY_STATE.activityFrom);
   if (!Number.isFinite(began)) return await finish([]);
-  // From here on `activity.md`'s own mirror says it: the same lines, merged since.
-  const mirrored = state.mirrorFrom ?? state.activityFrom ?? Number.MAX_SAFE_INTEGER;
+  const mirrored = await mirroredFrom(client, state, oldTime(HISTORY_STATE.mirrorFrom));
 
   let after = state.copyAfter ?? "activity:";
   for (let size = PAGE; ; ) {
@@ -77,6 +79,18 @@ export async function copyOldHistory(store, client, { budget = { take: () => tru
     after = rows.at(-1).id;
     await client.runAll([...ensureStatements(), ...insertStatements(kept), ...setStateStatements({ [HISTORY_STATE.copyAfter]: after })]);
   }
+}
+
+/**
+ * Where the tables' own mirror of `activity.md` takes over: its first one's start. A file under its cap has lost no
+ * line since the old database last mirrored it, so that mirror's start is used where it is earlier: a merge may have
+ * moved the file's oldest line forward since, and both copies of it would stay.
+ */
+async function mirroredFrom(client, state, oldMirror) {
+  const own = Math.min(state.activityFrom ?? Number.MAX_SAFE_INTEGER, state.mirrorFrom ?? Number.MAX_SAFE_INTEGER);
+  if (!Number.isFinite(oldMirror) || state.mirrorFrom === null) return own;
+  const [{ n }] = await client.query("SELECT count(*) AS n FROM history_events WHERE source = 'activity' AND at >= ?1", [own]);
+  return Number(n) < MAX_ENTRIES ? Math.min(own, oldMirror) : own;
 }
 
 /** A database that is not there has nothing to carry over; any other failure is the caller's. */
