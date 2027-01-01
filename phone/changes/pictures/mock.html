@@ -1,0 +1,40 @@
+<!doctype html><meta charset=utf8><style>
+@font-face{font-family:L;src:url(Libron-Regular.woff2)}@font-face{font-family:L;font-weight:700;src:url(Libron-Bold.woff2)}
+@font-face{font-family:S;src:url(InstrumentSans-latin.woff2);font-weight:400 700}
+:root{--page:#FBF8F1;--menu:#FFFDF9;--chrome:#F4F1EA;--line:rgba(26,23,20,.09);--ls:rgba(26,23,20,.18);--text:#1A1714;--muted:#635C52;--accent:#2A45CF;--ok:#3E7A4E;--warn:#B06A00;--crit:#B23A2B;--pf:#2A45CF;--pl:#FFFDF9;--scrim:rgba(26,23,20,.28);--sh:0 18px 50px -12px rgba(16,16,28,.28),0 2px 8px rgba(16,16,28,.10)}
+.dark{--page:#1C1A17;--menu:#262320;--chrome:#191715;--line:rgba(237,232,224,.07);--ls:rgba(237,232,224,.14);--text:#EDE8E0;--muted:#A79F95;--accent:#8A9BF2;--ok:#82C98E;--warn:#E5AE4C;--crit:#F08C7C;--pf:#EDE8E0;--pl:#1A1714;--scrim:rgba(10,9,8,.6);--sh:0 18px 50px -12px rgba(0,0,0,.8),0 2px 8px rgba(0,0,0,.5)}
+*{box-sizing:border-box;margin:0}body{font-family:S;background:transparent}
+.scr{position:relative;overflow:hidden;background:var(--page);color:var(--text)}.phone{width:390px;height:780px}.desk{width:1440px;height:900px}
+svg{fill:none;stroke-linecap:round;stroke-linejoin:round;flex:none;display:block}
+.sb{height:47px;padding:16px 26px 0;display:flex;justify-content:space-between;font-size:15px;font-weight:600}
+.top{display:flex;align-items:center;height:56px;padding:0 16px;gap:8px}.round{width:44px;height:44px;border-radius:22px;border:1px solid var(--line);background:var(--menu);display:grid;place-items:center}
+.cap{display:flex;gap:6px;align-items:center;height:44px;padding:0 14px;border-radius:22px;border:1px solid var(--line);background:var(--menu);font-size:14px}
+.key{width:44px;height:44px;margin-left:-12px;display:grid;place-items:center}.hd{display:flex;align-items:center;justify-content:space-between}.x{width:44px;height:44px;margin:-9px -12px -9px 0;display:grid;place-items:center}.grow{flex:1}h1{font:700 28px/34px L;padding:14px 16px 18px}
+.sec{font-size:14px;line-height:18px;color:var(--muted);padding:12px 0 4px}.list{padding:0 16px}
+.row{display:flex;gap:12px;align-items:center;min-height:64px;padding:10px 0;border-bottom:1px solid var(--line)}
+.row>div:first-child{flex:1;min-width:0}.t{font-size:16px;line-height:22px}.m{font-size:13px;line-height:18px;color:var(--muted);margin-top:2px}
+.st{display:flex;gap:6px;align-items:center;font-size:13px;line-height:18px;color:var(--muted)}.st.need{color:var(--text);margin-top:4px}
+.scrim{position:absolute;inset:0;background:var(--scrim);display:grid;place-items:center;padding:20px}
+.card{width:100%;max-width:460px;background:var(--menu);border-radius:14px;box-shadow:var(--sh);padding:20px}
+.card h2{font:700 20px/26px L}.card p{font-size:16px;line-height:23px;color:var(--muted);margin-top:8px}
+.vals{margin-top:14px;border-top:1px solid var(--line)}.val{display:flex;min-height:48px;align-items:center;border-bottom:1px solid var(--line);font-size:16px;gap:12px}.val span:first-child{color:var(--muted);width:112px;flex:none}
+.act{display:flex;gap:8px;margin-top:18px}.b{flex:1;height:44px;border-radius:10px;border:1px solid var(--ls);display:grid;place-items:center;font-size:16px;font-weight:500}.b.p{background:var(--pf);color:var(--pl);border:0}
+.desk .card{padding:22px 24px 20px}.desk .card p,.desk .val{font-size:13px;line-height:19px}.desk .val{min-height:36px}.desk .act{justify-content:flex-end}.desk .b{flex:none;height:36px;padding:0 14px;font-size:13px}.desk .card h2{font-size:19px}
+.desk .side{position:absolute;left:0;top:0;bottom:0;width:260px;background:var(--chrome);padding:60px 20px;font-size:13px;line-height:34px;color:var(--muted)}.desk .main{margin-left:260px;padding:64px 120px}.desk h1{font-size:28px;padding:0 0 18px}.desk .list{padding:0}.desk .row{min-height:48px}.desk .t{font-size:13px}.desk .m,.desk .st{font-size:12px}
+</style><body><script>
+const P={close:'M24 24L76 76M76 24L24 76',left:'M62 20L33 50L62 80',more:'M20 50h.1M50 50h.1M80 50h.1',share:'M50 62V15M30 33L50 13L70 33M18 48V84H82V48',clock:'M50 14a36 36 0 1 0 .1 0M50 30V52L64 60',info:'M50 14a36 36 0 1 0 .1 0M50 48V69M49.5 32h.1',check:'M50 14a36 36 0 1 0 .1 0M33 51L46 64L68 37',touch:'M50 15a35 35 0 1 0 .1 0M50 50h.1'};
+const I=(n,s,c)=>`<svg width=${s} height=${s} viewBox="0 0 100 100" stroke="var(--${c})" stroke-width="${n=='more'?13:9}"><path d="${P[n]}"/></svg>`;
+const S=(i,c,w,need='')=>`<div class="st ${need}">${I(i,16,c)}<span>${w}</span></div>`;
+const V={done:S('check','ok','Done'),parked:S('clock','warn','Parked'),doing:S('touch','accent','In progress'),todo:`<div class=st>To do</div>`};
+const R=(t,who,v,need='')=>`<div class=row><div><div class=t>${t}</div><div class=m>${who}</div>${need}</div>${V[v]}</div>`;
+const wait=S('clock','warn','Waiting to sync','need'),ask=S('info','crit','You picked Done · <span style="color:var(--accent)">Choose</span>','need'),askO=ask.replace('Done','Ada');
+const rows=(a,n1,o,n2)=>R('Order the oven','Lin',a,n1)+R('Measure the worktop',o,'doing',n2)+R('Pick the tiles','Jon','todo')+R('Book the electrician','Lin','todo')+R('Clear the pantry','Jon','done');
+const card=(h,p,a,b,x,y)=>`<div class=scrim><div class=card><div class=hd><h2>${h}</h2><div class=x>${I('close',16,'accent')}</div></div><p>${p}</p><div class=vals><div class=val><span>You picked</span>${a}</div><div class=val><span>It now says</span>${b}</div></div><div class=act><div class=b>${x}</div><div class="b p">${y}</div></div></div></div>`;
+const c1=n=>card('Which status?',`“Order the oven” was also changed while you were offline.`,'Done','Parked','Keep Parked','Use Done');
+const c2=card('Which owner?','“Measure the worktop” was also changed while you were offline.','Ada','Jon','Keep Jon','Use Ada');
+const ph=(pill,list,over='')=>`<div class="sb"><span>9:41</span></div><div class=top><div class=key>${I('left',20,'accent')}</div><div class=grow></div>${pill}<div class=round>${I('more',20,'accent')}</div></div><h1>Kitchen refit</h1><div class=list>${list}</div>${over}`;
+const off=`<div class=cap>${I('clock',16,'warn')}Offline</div>`,need=n=>`<div class=cap>${I('info',16,'crit')}${n} note${n==1?' needs':'s need'} you</div>`;
+const scenes={'1-no-signal':ph(off,rows('done',wait,'Ada',wait)),'2-signal-back':ph(need(2),rows('parked',ask,'Jon',askO)),'3-choose-status':ph(need(2),rows('parked',ask,'Jon',askO),c1()),'4-choose-owner':ph(need(1),rows('done','','Jon',askO),c2),
+'5-desktop':`<div class=side>Home<br>Mail<br>Projects<br>Organization</div><div class=main><h1>Kitchen refit</h1><div class=list>${rows('parked',ask,'Jon',askO)}</div></div>${c1()}`};
+const q=new URLSearchParams(location.search),s=q.get('s');document.body.innerHTML=`<div class="scr ${s[0]=='5'?'desk':'phone'} ${q.get('d')?'dark':''}">${scenes[s]}</div>`;
+</script>
