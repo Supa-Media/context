@@ -17,9 +17,11 @@ import { keepAsked, keepRequests, lastAsks, lastRequests } from "./stepsAnswered
 const TABLES = ["ws_lifecycle_files", "ws_lifecycle_asks", "ws_lifecycle_unknown", "ws_step_requests", "ws_project_sheets"];
 /** One that failed is tried again at a check-in, this often at most. */
 const AGAIN_MS = 60_000;
-/** Columns later versions added: `[table, column, its definition]`. */
+/** And then half as often each time, to this, as a try reads and writes every sheet's asks. */
+const REST_MS = 60 * 60_000;
+/** Columns later versions added: `[table, column, its definition]`. A `state` never kept stays null, unknown to the next save, which would otherwise take it for a change and ask again. */
 const ADDED = [
-  ...["owner TEXT NOT NULL DEFAULT ''", "state TEXT NOT NULL DEFAULT ''", "step_assigned INTEGER NOT NULL DEFAULT 0", "expects TEXT"].map((column) => ["ws_lifecycle_asks", column]),
+  ...["owner TEXT NOT NULL DEFAULT ''", "state TEXT", "step_assigned INTEGER NOT NULL DEFAULT 0", "expects TEXT"].map((column) => ["ws_lifecycle_asks", column]),
   ["ws_lifecycle_files", "mode TEXT NOT NULL DEFAULT ''"],
 ];
 const all = (cursor) => cursor.toArray();
@@ -91,24 +93,28 @@ function fillRecords(db) {
 
 /**
  * Drops the tables now, if there are any. Never fails the wake. `{gone, again}`: whether they are gone, and another try,
- * for a check-in, never inside somebody's transaction. While they are not gone, the copy having failed, no sheet is handed over or swept (`lifecycleAsks.js` `enabled`), or a save would find in the
- * records nobody asked, and ask them all again.
+ * for a check-in, never inside somebody's transaction. While they are not gone, the copy having failed, no sheet is handed
+ * over or swept (`lifecycleAsks.js` `enabled`), or a save would find in the records nobody asked, and ask them all again;
+ * and a sheet whose asks aren't in the records is told as asking nobody.
  * @param {{db: any, together: (work: () => any) => any, now?: () => number}} deps `together`: one transaction.
  */
 export function oldTables({ db, together, now = Date.now }) {
   const there = () => TABLES.filter((table) => db.has(table));
   let gone = false;
   let notBefore = 0;
+  let wait = AGAIN_MS;
   function drop() {
-    notBefore = now() + AGAIN_MS;
+    notBefore = now() + wait;
+    wait = Math.min(wait * 2, REST_MS);
     try {
+      // The records' own tables are made here, at every wake, old tables or none: made first inside a transaction that
+      // is rolled back, they would be remembered as made and not be there.
+      db.lastAsked();
+      db.lastRead();
       if (there().length > 0) {
-        // Made outside the transaction, or one rolled back would leave them remembered as made.
-        db.lastAsked();
-        db.lastRead();
         const count = together(() => {
           const filled = fillRecords(db);
-          if (filled.left > 0) throw new RangeError("left");
+          if (filled.left > 0) throw Object.assign(new RangeError("left"), { left: filled.left });
           for (const table of there()) db.exec(`DROP TABLE ${table}`);
           return filled;
         });
@@ -116,7 +122,7 @@ export function oldTables({ db, together, now = Date.now }) {
       }
       gone = true;
     } catch (error) {
-      console.log(JSON.stringify({ event: "lifecycle_tables_kept", error: String(error?.name ?? "Error") }));
+      console.log(JSON.stringify({ event: "lifecycle_tables_kept", error: String(error?.name ?? "Error"), left: error?.left ?? null }));
     }
   }
   drop();

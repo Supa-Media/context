@@ -177,7 +177,8 @@ export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned 
       const thread = `${LIFECYCLE_THREAD}${each.step.id}`;
       // A managed bot may already have read this assignment while blocked. Reissue it when
       // the step becomes actionable, even if the same owner and due date remain in place.
-      const newlyActionable = held !== undefined && (
+      // A state from before it was kept is unknown (null, `oldTables.js`), and no change.
+      const newlyActionable = held !== undefined && held.state !== null && (
         (each.step.assignee && held.state !== each.step.state && ["ready", "pending", "failed", "blocked"].includes(each.step.state)) ||
         (held.state !== "active" && each.step.state === "active") ||
         (held.roles !== "waiting" && roles === "waiting") ||

@@ -91,12 +91,14 @@ app's own that only it reads (`workspaceStore/lastAsked.js`), and which save was
 **The five tables these replaced are dropped** (Dev2, 2027-01-01): `ws_project_sheets`, `ws_lifecycle_files`, `ws_lifecycle_asks`,
 `ws_lifecycle_unknown` and `ws_step_requests`, as a workspace's object wakes (`oldTables.js`). A workspace asleep or self-hosted may
 wake on tables of any older version, so the same transaction first copies into Context's records what they lack, and a copy that fails
-or leaves a sheet out drops nothing. The tables then stay, no sheet is saved for asks or swept, as a save would find nobody asked and
-ask them all again, and it is tried again at a check-in. `lifecycle_tables_dropped` counts what was copied;
+or leaves a sheet out drops nothing. The tables then stay, and no sheet is saved for asks or swept, as a save would find nobody asked and
+ask them all again. Until a copy works, a sheet whose asks aren't in the records yet is told as asking nobody: no bot is woken for it,
+and its check-in lines and next step are blank. It is tried again at each wake and at a check-in, a minute later, then half as often each time, to an hour. `lifecycle_tables_dropped` counts what was copied;
 `lifecycle_tables_kept` says it failed. `apps/mcp/test/oldTables.test.mjs` wakes a whole database a released gateway left, and holds that
 no bot is asked again. Don't remove `oldTables.js` while such a workspace may still wake.
 
-There is no way back to those tables. A gateway that reads the records (from context#3046) runs on without them; an older one would
+There is no way back to those tables. A gateway that reads the records (from context#3046, with its `CONTEXT_LIFECYCLE_ROWS` at
+`"steps"`, as shipped) runs on without them; an older one, or another setting, would
 read every sheet anew and may ask again. A save of a lifecycle that moves a step on writes 3 rows for its steps, from 7, and a first
 read of one 49, from 56 (`projectCosts.workerd.test.mjs`).
 

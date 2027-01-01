@@ -6,7 +6,8 @@
  * Sabotage, confirmed, each caught here: drop without copying; copy the asks but not the people's; take the record's asks
  * where an older gateway wrote the table since, or where no read was kept beside them; keep the read as the table has it
  * there; drop outside the transaction; go on sweeping or saving while the tables are still there; never try again, or at
- * every check-in; drop where a sheet is left out; leave one of the five; expect the columns an old table lacks.
+ * every check-in, or as often after every failure; drop where a sheet is left out; leave one of the five; expect the
+ * columns an old table lacks; take a state never kept for one that changed; make the records' tables only where old ones are.
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -129,9 +130,10 @@ test("one older still, before a line's words and the rules a sheet was read unde
     "ALTER TABLE ws_lifecycle_files DROP COLUMN mode", "DROP TABLE ws_step_requests", "DROP TABLE ws_project_sheets",
   );
   assert.deepEqual([w.left(), w.asked()], [[], ASKED]);
+  // Not for a bot a runner of ours works either, which is asked again where a step moves on: what state these were in was never kept.
+  now.store.areaRoutines.inbox.states.managed = () => true;
   await checkIn(now);
-  const plain = (queued) => queued[0].map(({ bot, thread_key: thread, due }) => [bot, thread, due]);
-  assert.deepEqual([plain(w.queued()), w.queued().slice(1)], [plain(before), before.slice(1)], "no second ask, and nothing in the log");
+  assert.deepEqual(w.queued(), before, "no second ask, and nothing in the log");
 });
 
 test("a copy that fails keeps every table and asks nobody anything, until one works", async (t) => {
@@ -141,7 +143,7 @@ test("a copy that fails keeps every table and asks nobody anything, until one wo
     "CREATE TABLE ws_last_asked (note_id TEXT NOT NULL, thread TEXT NOT NULL, bot TEXT NOT NULL, since INTEGER NOT NULL, said TEXT NOT NULL, PRIMARY KEY (note_id, thread, bot)) WITHOUT ROWID",
     "CREATE TRIGGER refuse BEFORE INSERT ON ws_last_asked WHEN NEW.note_id LIKE '%42' BEGIN SELECT RAISE(ABORT, 'no room'); END",
   );
-  assert.deepEqual(w.said("lifecycle_tables_kept"), [{ error: "Error" }]);
+  assert.deepEqual(w.said("lifecycle_tables_kept"), [{ error: "Error", left: null }]);
   assert.deepEqual([w.left(), w.asked(), w.read()], [TABLES, [], []]);
   for (const table of TABLES) assert.deepEqual(JSON.parse(JSON.stringify(w.kept(table))), DEC30.rows[table], table);
   // Neither a save nor a check-in is read for its asks meanwhile.
@@ -150,8 +152,14 @@ test("a copy that fails keeps every table and asks nobody anything, until one wo
   await now.call("ws.lifecycle.stale", {});
   assert.deepEqual(w.said("lifecycle_tables_kept"), [], "not tried again at every check-in");
   assert.deepEqual([w.queued(), w.asked()], [before, []]);
+  w.tick(61_000);
+  await now.call("ws.lifecycle.stale", {});
+  assert.deepEqual(w.said("lifecycle_tables_kept"), [{ error: "Error", left: null }]);
   w.sql.exec("DROP TRIGGER refuse");
   w.tick(61_000);
+  await now.call("ws.lifecycle.stale", {});
+  assert.deepEqual(w.left(), TABLES, "half as often after a second failure");
+  w.tick(60_000);
   await checkIn(now);
   assert.deepEqual([w.left(), w.asked(), w.people(), w.queued()], [[], ASKED, PEOPLE, before]);
 });
@@ -193,4 +201,19 @@ test("tables an older gateway made again after they were gone, empty or saved to
   await w.wake(...again);
   assert.deepEqual([w.said("lifecycle_tables_dropped"), w.left()], [[{ sheets: 0, read: 0, asked: 0, people: 0, left: 0 }], []]);
   assert.deepEqual([w.asked(), w.people(), w.read(), w.queued()], before);
+});
+
+test("the records' own tables are there from the wake, old tables or none", async (t) => {
+  const w = asleep(t);
+  const now = await w.wake(...TABLES.map((name) => `DROP TABLE ${name}`));
+  const { sql } = w;
+  const made = () => sql.exec("SELECT name FROM sqlite_master WHERE name IN ('ws_last_asked', 'ws_last_read') ORDER BY name").toArray().map(({ name }) => name);
+  assert.deepEqual(made(), ["ws_last_asked", "ws_last_read"]);
+  // A project's page saved in a transaction that is undone, which is the first to read a record.
+  assert.throws(() => now.store.transact(() => {
+    now.store.onTreeChange({ paths: ["projects/a/about.md"] });
+    throw new RangeError("undone");
+  }), RangeError);
+  await now.call("ws.lifecycle.stale", {});
+  assert.deepEqual(made(), ["ws_last_asked", "ws_last_read"]);
 });
