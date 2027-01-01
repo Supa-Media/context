@@ -234,7 +234,7 @@ An app never holds the object or its database. `start` gets what
   stays the object's rule, so an app can't send one person's asks to another
   person's bot by reading a card itself. `people.once()` is the same for a
   pass over a list: finding the areas folder reads every folder.
-- **The database:** `exec` for the app's own statements, and the object's
+- **The database:** `exec` for the app's own statements, `together` to run several as one, and the object's
   helpers already bound: asks and their log, seats, numbers nobody is given
   twice, whether an app is on. Those write tables every app shares, and
   remember by the handle they were given.
