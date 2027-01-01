@@ -103,7 +103,7 @@ import { MOVER_PAGE_PATH, handleMoverPage } from "../moves/mover.js";
 import { TEX_STORE_PATH, handleTexStoreDoor } from "../texStore/door.js";
 import { THREADS_BACKFILL_PATH, handleThreadsBackfill } from "./threadsBackfillDoor.js";
 import { WORKSPACE_STORE_PATH, handleWorkspaceStoreDoor } from "../workspaceStore/door.js";
-import { SEARCH_STORE_WIPE_PATH, handleSearchStoreWipe } from "../searchStoreDoor.js";
+import { SEARCH_STORE_WIPE_PATH, TEXTS_ERASE_PATH, handleSearchStoreWipe, handleTextsErase } from "../searchStoreDoor.js";
 import { IMAGE_UPLOAD_PATH, handleImageUpload } from "../notes/imageUploads.js";
 import { CREDIT_REST_PATH, handleCreditRest } from "../models/creditRest.js";
 import { handleSearchTestSet, isSearchTestSetPath } from "../search/testSet/door.js";
@@ -134,6 +134,7 @@ export async function route(request, env, ctx) {
     if (url.pathname === WORKSPACE_STORE_PATH) return await handleWorkspaceStoreDoor(request, env);
     // The control plane wiping a deleted workspace's SearchStore copy (`searchStoreDoor.js`, SUPA-461 R4).
     if (url.pathname === SEARCH_STORE_WIPE_PATH) return await handleSearchStoreWipe(request, env);
+    if (url.pathname === TEXTS_ERASE_PATH) return await handleTextsErase(request, env);
     // The control plane replaying a chat's old texts into its conversations (`threadsBackfillDoor.js`, the replay in Tex's Worker), the same way.
     if (url.pathname === THREADS_BACKFILL_PATH) return await handleThreadsBackfill(request, env);
     // An upload link's PUT (`notes/imageUploads.js`): no person's token and no

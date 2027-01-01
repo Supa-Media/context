@@ -36,6 +36,7 @@ import {
 } from "./searchStoreOps.js";
 import { scheduleRefresh } from "./searchRefresh.js";
 import { searchStoreServing } from "./searchSplitFlags.js";
+import { TABLES_OP, serveTables } from "./workspaceTables.js";
 import { authorizeFound, prepareSearch, serveGrep, serveMeaning, serveWord } from "./searchStoreServe.js";
 import {
   ALL_TABLES,
@@ -84,10 +85,7 @@ export class SearchStore {
   /** One call at a time: a search and the sync it runs share the object's tables (word and meaning run together). */
   async exclusive(work) {
     const run = this.tail.then(work, work);
-    this.tail = run.then(
-      () => {},
-      () => {},
-    );
+    this.tail = run.then(() => {}, () => {});
     return await run;
   }
 
@@ -221,6 +219,8 @@ export class SearchStore {
     } catch {
       return Response.json({ error: "bad_request" }, { status: 400 });
     }
+    // The workspace's derived tables, in an instance of their own that holds no note.
+    if (op === TABLES_OP) return serveTables(this.state.storage, fields);
     return await this.exclusive(async () => {
       // The wipe PR 3's deleteWorkspaceCascade calls must work even with shadow off, so deleted text never stays behind.
       if (op === "ss.wipe") return Response.json(this.wipe());

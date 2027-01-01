@@ -14,7 +14,7 @@
 
 import { chatsFor, listTextChats, namesFor, readTextChat, searchRefusal, searchTexts } from "../communications/textsRead.js";
 import { askForTexts } from "../communications/textsLive.js";
-import { textsCatchUp, textsClientOf } from "../communications/textsIndex.js";
+import { keepCatchingUp, textsCatchUp, textsClientOf } from "../communications/textsIndex.js";
 import { recordRead } from "../../../../packages/communications/src/backupReads.js";
 import { toolError, toolText } from "./results.js";
 import { TEXTS_ID_PREFIX } from "../../../../packages/shared/src/texContract/toolContract.cjs";
@@ -23,7 +23,7 @@ export { TEXTS_ID_PREFIX };
 
 export const TEXTS_REFUSED = {
   not_allowed: "This connection cannot read the person's texts: only their own personal workspace's owner, with private access, and never from a group chat.",
-  no_index: "Their texts can't be searched on this deployment: it has no search database.",
+  no_index: "Their texts can't be searched on this deployment: it keeps no index of them.",
   unavailable: "Their texts could not be read just now.",
 };
 
@@ -69,6 +69,7 @@ async function open(store, why) {
   if (client === null) return { error: why ?? TEXTS_REFUSED.no_index };
   try {
     const progress = await textsCatchUp(store, client);
+    if (!progress.complete) keepCatchingUp(store, client);
     if (why !== null && progress.complete && (await listTextChats(client, { limit: 1 })).length === 0) return { error: why };
     return { client, notes: [...(why === null ? [] : [`${why} ${FROM_BACKUP}`]), ...(progress.complete ? [] : [STILL_INDEXING])] };
   } catch {
@@ -82,7 +83,7 @@ async function noted(store, how) {
 }
 
 const FROM_BACKUP = "This is from the copy it backed up before, which may be missing newer texts.";
-const STILL_INDEXING = "Older texts are still being indexed, so this may not reach back to the start.";
+const STILL_INDEXING = "Texts are still being indexed, so some may be missing here. Ask again in a moment.";
 
 export async function toolSearchTexts(store, args = {}) {
   const query = typeof args.query === "string" && args.query.trim() !== "" ? args.query.trim().slice(0, 300) : null;

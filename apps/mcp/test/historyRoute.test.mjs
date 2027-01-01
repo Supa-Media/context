@@ -45,11 +45,11 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { createTables } from "./tablesWorld.mjs";
 import {
   CONTROL_PLANE_ORIGIN,
-  DATABASE_ID,
-  DESCRIPTOR,
   GATEWAY_SECRET,
+  DESCRIPTOR,
   S3_ENDPOINT,
   createControlPlaneStub,
   createD1Backend,
@@ -63,10 +63,10 @@ import { approving } from "./egressApproval.mjs";
 import { renderFile } from "../../../packages/shared/src/activity.cjs";
 import { timestampSlug } from "../src/notes/paths.js";
 import { HISTORY_MAX_ROWS } from "../src/history/serve.js";
+import { ensureStatements, insertStatements, lineRow, setStateStatements } from "../src/history/table.js";
 import { texStoreNamespace } from "./texStoreFixture.mjs";
 
 const H = 3_600_000;
-const DB_B = "db-1111-1111-1111-111111111111";
 const tok = (name) => `cat_history_${name}_`.padEnd(40, "0");
 const T = {
   ownerTool: tok("ownertool"),
@@ -108,15 +108,15 @@ function seedRead(bucket, hoursAgo, path, teamVisible) {
   });
 }
 
-async function setUp({ budget } = {}) {
+async function setUp({ budget, tables: withTables = true, searchIndex } = {}) {
   const s3 = createS3Backend(S3_ENDPOINT);
-  const d1 = createD1Backend();
+  const tables = createTables();
   const controlPlane = createControlPlaneStub();
-  const restores = [s3.install(), d1.install(), controlPlane.install()];
-  controlPlane.addWorkspace("ws_hist_a", "hista", s3Binding("hist-a", { ...DESCRIPTOR, state: "ready" }), { kind: "shared" });
-  controlPlane.addWorkspace("ws_hist_b", "histb", s3Binding("hist-b", { ...DESCRIPTOR, databaseId: DB_B, state: "ready" }));
+  const restores = [s3.install(), controlPlane.install()];
+  controlPlane.addWorkspace("ws_hist_a", "hista", s3Binding("hist-a", searchIndex), { kind: "shared" });
+  controlPlane.addWorkspace("ws_hist_b", "histb", s3Binding("hist-b"));
   controlPlane.addWorkspace("ws_hist_c", "histc", s3Binding("hist-c"));
-  controlPlane.addWorkspace("ws_hist_d", "histd", s3Binding("hist-d", { ...DESCRIPTOR, databaseId: "db-2222", state: "ready" }));
+  controlPlane.addWorkspace("ws_hist_d", "histd", s3Binding("hist-d"));
   const all = ["context:read", "context:write", "context:private"];
   const team = ["context:read", "context:write"];
   const grant = (accessToken, workspaceId, role, scopes, clientId, userId, extra = {}) =>
@@ -133,7 +133,7 @@ async function setUp({ budget } = {}) {
   await grant(T.consoleC, "ws_hist_c", "owner", all, "context_console", "user_c");
   await grant(T.consoleD, "ws_hist_d", "owner", all, "context_console", "user_d");
   const env = {
-    CONTROL_PLANE_URL: CONTROL_PLANE_ORIGIN, TEX_STORE: texStoreNamespace().namespace,
+    CONTROL_PLANE_URL: CONTROL_PLANE_ORIGIN, TEX_STORE: texStoreNamespace().namespace, ...(withTables ? { SEARCH_STORE: tables.namespace } : {}),
     GATEWAY_SECRET,
     PRESENCE_ROOM: createLiveNamespace(),
     ...(budget ? { SEARCH_SUBREQUEST_BUDGET: String(budget) } : {}),
@@ -142,12 +142,11 @@ async function setUp({ budget } = {}) {
   controlPlane.serveTreesFrom(env, { s3 });
   return {
     s3,
-    d1,
+    tables,
     env,
     bucket: (name) => s3.bucketFor(name),
     restore: () => {
       for (const restore of restores.reverse()) restore();
-      d1.close();
     },
   };
 }
@@ -259,6 +258,36 @@ test("the owner's replay has everything, from the file, the audit trail before i
   }
 });
 
+test("lines only the old search database has are in the first replay after the move, and the audit trail is not said twice", async () => {
+  const old = createD1Backend();
+  const restore = old.install();
+  const world = await setUp({ searchIndex: DESCRIPTOR });
+  try {
+    // Mirrored before the move and since fallen off the file: a change made in the app, and one of the audit trail's.
+    const began = Date.now() - 24 * 32 * H;
+    const said = [line(24 * 32, "added", ["1-projects/from-the-app.md"]), line(24 * 30, "added", ["1-projects/ancient.md"])];
+    for (const { sql, params } of [...ensureStatements(), ...insertStatements(said.map((entry, n) => lineRow(entry, { id: `activity:${n}`, source: "activity" }))), ...setStateStatements({ history_activity_from: began })]) old.db.prepare(sql).run(...params);
+    old.state.fail = 503;
+    await seedA(world);
+    const without = await history(world, T.console);
+    assert.equal(without.complete, false, "short, and said so, while the old database does not answer");
+    assert.ok(!linePaths(without).includes("1-projects/from-the-app.md"));
+    old.state.fail = null;
+    const owner = await history(world, T.console);
+    assert.equal(owner.complete, true);
+    assert.ok(linePaths(owner).includes("1-projects/from-the-app.md"));
+    assert.equal(linePaths(owner).filter((path) => path === "1-projects/ancient.md").length, 1);
+    const asked = () => old.requests.filter(({ sql }) => /history_|sqlite_master/.test(sql)).length;
+    const before = asked();
+    await history(world, T.console);
+    assert.equal(asked(), before, "never asked again");
+  } finally {
+    world.restore();
+    restore();
+    old.close();
+  }
+});
+
 test("a teammate's replay hides what was private when it happened and what they cannot see now, groups as the control plane does", async () => {
   const world = await setUp();
   try {
@@ -299,9 +328,9 @@ test("for a stretch both can answer, the table's answer is the bucket's, and its
     for (const token of [T.console, T.consoleTeam, T.consolePlain]) {
       const since = String(Date.now() - 72 * H);
       const indexed = (await ask(world, token, { history_since: since })).history;
-      world.d1.state.fail = 503;
+      world.tables.state.fail = true;
       const fromBucket = (await ask(world, token, { history_since: since })).history;
-      world.d1.state.fail = null;
+      world.tables.state.fail = false;
       const old = await ask(world, token, { reads_since: since });
       assert.equal(indexed.source, "index");
       assert.ok(indexed.entries.length > 0 && indexed.reads.length > 0, "a comparison of something");
@@ -328,12 +357,12 @@ test("one context's history never reaches another's database or replay", async (
     const other = await history(world, T.consoleB);
     assert.deepEqual(readPaths(other), ["1-projects/elsewhere.md"]);
     assert.deepEqual(other.entries, []);
-    const inB = world.d1.rowsIn(DB_B, "SELECT paths FROM history_events").map((row) => row.paths).join("|");
-    const inA = world.d1.rowsIn(DATABASE_ID, "SELECT paths FROM history_events").map((row) => row.paths).join("|");
+    const inB = world.tables.rows("ws_hist_b", "SELECT paths FROM history_events").map((row) => row.paths).join("|");
+    const inA = world.tables.rows("ws_hist_a", "SELECT paths FROM history_events").map((row) => row.paths).join("|");
     assert.ok(inB.includes("elsewhere") && !inB.includes("roadmap") && !inB.includes("secret"));
     assert.ok(inA.includes("roadmap") && !inA.includes("elsewhere"));
-    const bRequests = world.d1.requests.filter((request) => request.databaseId === DB_B);
-    assert.ok(bRequests.length > 0 && bRequests.every((request) => !String(request.params).includes("roadmap")));
+    const bRequests = world.tables.calls.filter((call) => call.name === "tables:ws_hist_b");
+    assert.ok(bRequests.length > 0 && bRequests.every((request) => !request.body.includes("roadmap")));
   } finally {
     world.restore();
   }
@@ -344,21 +373,21 @@ test("a write and a read land in the table behind the response, and a database t
   try {
     await seedA(world);
     await history(world, T.console);
-    const count = () => world.d1.rows("SELECT count(*) AS n FROM history_events WHERE source = 'read'")[0].n;
+    const count = () => world.tables.rows("ws_hist_a", "SELECT count(*) AS n FROM history_events WHERE source = 'read'")[0].n;
     const before = count();
     await call(world, T.teamTool, "read_note", { path: "index.md" });
     assert.equal(count(), before + 1, "a read is a row as soon as it is stored");
-    const mirrored = world.d1.rows("SELECT paths FROM history_events WHERE source = 'activity'").map((row) => row.paths).join("|");
+    const mirrored = world.tables.rows("ws_hist_a", "SELECT paths FROM history_events WHERE source = 'activity'").map((row) => row.paths).join("|");
     assert.ok(mirrored.includes("secret.md"), "the owner's write reached the table");
 
-    world.d1.state.fail = 500;
+    world.tables.state.fail = true;
     const wrote = await call(world, T.teamTool, "write_note", { path: "1-projects/fresh.md", content: "# fresh\n\n" + "words ".repeat(40) });
     assert.ok(!wrote.result?.isError, "the write stands");
     const read = await call(world, T.teamTool, "read_note", { path: "1-projects/fresh.md" });
     assert.ok(!read.result?.isError && JSON.stringify(read).includes("fresh"), "the read stands");
-    world.d1.state.fail = null;
+    world.tables.state.fail = false;
     // An hour on, the re-check runs behind the next answer and puts the lost read back.
-    world.d1.db.prepare("UPDATE index_state SET value = '0' WHERE key = 'history_verified_at'").run();
+    world.tables.rows("ws_hist_a", "UPDATE index_state SET value = '0' WHERE key = 'history_verified_at'");
     const first = await history(world, T.console);
     assert.ok(linePaths(first).includes("1-projects/fresh.md"), "the file is read beside the table on every ask");
     const again = await history(world, T.console);
@@ -369,7 +398,7 @@ test("a write and a read land in the table behind the response, and a database t
 });
 
 test("without a database the bucket answers as before, and says when that is short of the ask", async () => {
-  const world = await setUp();
+  const world = await setUp({ tables: false });
   try {
     const c = world.bucket("hist-c");
     c.set("privacy.md", { body: manifest(), etag: "pc" });
@@ -417,14 +446,14 @@ test("an answer bigger than the cap keeps the newest and says it is short", asyn
     const d = world.bucket("hist-d");
     d.set("privacy.md", { body: manifest(), etag: "pd" });
     await history(world, T.consoleD, 1);
-    const db = world.d1.dbFor("db-2222");
-    const insert = db.prepare(
-      "INSERT INTO history_events (id, at, source, kind, paths, moves, n, tool, by, via, agent, team) VALUES (?, ?, 'read', 'read', ?, NULL, 1, 'read_note', '@kemi', 'Claude', 1, 1)",
-    );
     const base = Date.now() - 2 * H;
-    db.exec("BEGIN");
-    for (let index = 0; index < HISTORY_MAX_ROWS + 10; index += 1) insert.run(`r${String(index).padStart(6, "0")}`, base + index, `["1-projects/n${index}.md"]`);
-    db.exec("COMMIT");
+    const rows = Array.from({ length: HISTORY_MAX_ROWS + 10 }, (_, index) => [`r${String(index).padStart(6, "0")}`, base + index, `["1-projects/n${index}.md"]`]);
+    world.tables.rows(
+      "ws_hist_d",
+      `INSERT INTO history_events (id, at, source, kind, paths, moves, n, tool, by, via, agent, team)
+       SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]'), 'read', 'read', json_extract(value, '$[2]'), NULL, 1, 'read_note', '@kemi', 'Claude', 1, 1 FROM json_each(?)`,
+      JSON.stringify(rows),
+    );
     const answer = await history(world, T.consoleD, 3);
     assert.equal(answer.truncated, true);
     assert.equal(answer.complete, false);

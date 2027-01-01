@@ -229,6 +229,7 @@ convex:
   - 'apps/mcp/src/vault/**'
   - 'apps/mcp/src/workspacePath.js'
   - 'apps/mcp/src/workspaceStore/**'
+  - 'apps/mcp/src/workspaceTables.js'
   - 'apps/mcp/test/attachmentsCore.test.mjs'
   - 'apps/mcp/test/durableSqlite.mjs'
   - 'apps/mcp/test/helpers/chatSeal.mjs'

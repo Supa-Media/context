@@ -24,7 +24,7 @@
  *
  * ## Where the answer comes from
  *
- * From the history table (`table.js`) where the context has a database, with
+ * From the history table (`table.js`) where the workspace has its tables, with
  * `activity.md` read beside it on every ask: its lines are the newest truth
  * (the console writes the file without passing through the gateway), they
  * replace the table's copy of the same span, and a version the table has not
@@ -32,7 +32,7 @@
  * back to `history_since` a backfill pass runs first, within the search
  * budget, and an answer it could not finish says `complete: false`.
  *
- * Without a database — fast search off, a self-hosted gateway — or when it
+ * Without the tables (a deployment with no `SEARCH_STORE`) or when it
  * fails, the same answer is built from the bucket the way a replay always was:
  * the file's lines and at most eight days of reads, and `complete` says when
  * that is short of what was asked.
@@ -54,6 +54,7 @@ import { READ_LOG_MAX_SPAN_MS, readsBetween, storageBudget } from "../live/readL
 import { readFilterFor } from "../live/storedReads.js";
 import { searchBudgetFor } from "../search/budget.js";
 import { backfillHistory, coveredSince, verifyHistoryReads } from "./backfill.js";
+import { copyOldHistory, copyWaits } from "./fromOldDatabase.js";
 import { keepHistoryActivity } from "./record.js";
 import {
   HISTORY_PAGE_ROWS,
@@ -198,10 +199,19 @@ async function fromIndex(store, client, { from, to, now, budget, file, defer, ma
     }
   }
   if (state.activityFrom === null) throw new Error("history has no starting point");
+  // The lines only the old search database has come first: where they begin is where the audit walk starts.
+  let copying = copyWaits(store, state);
+  if (copying) {
+    copying = !(await copyOldHistory(store, client, { budget: keeping(budget, 2) }).catch(() => false));
+    if (!copying) {
+      budget.take();
+      state = await readHistoryState(client);
+    }
+  }
   // The backfill leaves one page's read for the answer: one that spent it all answered with none of the rows already
   // filled, so an answer went from showing them to showing only the file while the job was still running.
-  if (!coveredSince(state, from, now)) state = await backfillHistory(store, client, { since: from, now, budget: keeping(budget, 1), state });
-  const covered = coveredSince(state, from, now);
+  if (!copying && !coveredSince(state, from, now)) state = await backfillHistory(store, client, { since: from, now, budget: keeping(budget, 1), state });
+  const covered = !copying && coveredSince(state, from, now);
   const settled = state;
 
   const rows = [];

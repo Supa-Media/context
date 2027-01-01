@@ -10,6 +10,7 @@
  * failed marks its day to be read again (`recheckFrom`).
  */
 
+import { copyOldHistory } from "./fromOldDatabase.js";
 import {
   HISTORY_STATE,
   ensureStatements,
@@ -21,6 +22,10 @@ import {
 } from "./table.js";
 
 const DAY_MS = 24 * 60 * 60_000;
+/** What one change may spend carrying old lines over (`fromOldDatabase.js`); the next carries on. */
+const COPY_REQUESTS = 20;
+
+const requests = (left) => ({ take: (count = 1) => left >= count && ((left -= count), true) });
 
 /** One read, as its object was just stored. `record` is `readRecordOf`'s. */
 export async function keepHistoryRead(store, key, record) {
@@ -45,6 +50,7 @@ export async function keepHistoryActivity(store, entries, etag) {
   if (client === null) return;
   try {
     await client.runAll([...ensureStatements(), ...mirrorStatements(entries, { etag })]);
+    await copyOldHistory(store, client, { budget: requests(COPY_REQUESTS) });
   } catch {
     // The next replay sees the file's version differ and mirrors it then.
   }

@@ -31,6 +31,7 @@ import { SCOPE_WRITE, TEX_SETUP_CLIENTS, hasScope, participatesInForms } from ".
 import { withPrivacyAuthority } from "./store/privacyAuthority.js";
 import { objectFirstAddGrantees, objectFirstSetAccess } from "./store/objectAccess.js";
 import { attachSearchIndexes } from "./search/storeIndexes.js";
+import { workspaceTablesClient } from "./workspaceTables.js";
 import { sandboxGateOf } from "./labSandbox/policy.js";
 import { withTestChatApprovals } from "./labSandbox/approvalsOverlay.js";
 
@@ -502,6 +503,7 @@ async function openSessionStore(session, env, controlPlane) {
    */
   // And search by meaning's index beside it, on the same terms.
   attachSearchIndexes(store, { searchIndex, meaningIndex, meaningOn }, env?.AI);
+  attachTables(store, env, session.workspaceId);
 
   /**
    * The key that opens this context's encrypted notes, for this request only.
@@ -613,6 +615,11 @@ async function openSessionStore(session, env, controlPlane) {
   return withTestChatApprovals(store, sandboxGateOf(env), session.workspaceId);
 }
 
+/** `store.tables`: the workspace's own derived tables (`workspaceTables.js`), null on a deployment without them. */
+function attachTables(store, env, workspaceId) {
+  Object.defineProperty(store, "tables", { value: workspaceTablesClient(env, workspaceId), enumerable: false, writable: false, configurable: true });
+}
+
 /** `store.env`, out of sight and fixed: the env the store was opened with (`openSessionStore`, `storeForOpenedBinding`). */
 function attachEnv(store, env) {
   Object.defineProperty(store, "env", { value: env, enumerable: false, writable: false, configurable: true });
@@ -631,6 +638,7 @@ export function storeForOpenedBinding(opened, expectedWorkspaceId, env) {
   store.provider = typeof binding.provider === "string" ? binding.provider : null;
   attachEnv(store, authorityPreviewEnv(env));
   attachSearchIndexes(store, { searchIndex: opened?.searchIndex, meaningIndex: opened?.meaningIndex, meaningOn: opened?.meaningOn }, env?.AI);
+  attachTables(store, env, binding.workspaceId);
   Object.defineProperty(store, "encryptionKey", {
     value: readEncryptionKey(opened?.encryptionKey),
     enumerable: false,
