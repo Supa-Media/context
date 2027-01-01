@@ -4,7 +4,7 @@
  * A Tex guest chat reads only what is shared with its group
  * (`apps/convex/functions/lib/nodes/chatFolders.ts`), and a row shared with
  * the group to view arrives as `team` in its rules, beside the rows shared to
- * edit. The control plane names the view-only ones in the rules' `readOnly`,
+ * edit. The workspace object names the view-only ones in the rules' `readOnly`,
  * and the nearest setting decides, as it does for reading: a note with its
  * own setting answers for itself, and anything else for the nearest folder.
  * Paths are compared without case, so a second spelling of a view-only path
@@ -14,7 +14,7 @@
 const fold = (path) => String(path ?? "").toLowerCase();
 
 /**
- * Whether `path` is held only to view, by the held rules (`{folders, notes, readOnly?}` as the control plane renders
+ * Whether `path` is held only to view, by the held rules (`{folders, notes, readOnly?}` as the object renders
  * them). False wherever the rules name no `readOnly`, which is every reader but a guest chat.
  */
 export function readOnlyAt(held, path) {

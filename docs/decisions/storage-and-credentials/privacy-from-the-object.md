@@ -90,7 +90,7 @@ open, and one added there is missing.
 **Decision.**
 1. **The rows come from the workspace object.** For `home: object`, the object answers a caller's guest view from the
    access set it already holds (`apps/mcp/src/workspaceStore/accessRows.js`, the same `renderAccess` as
-   `readerRules.ts`): given the caller's account id and confirmed addresses, the names they hold there, the guest
+   formerly the same as Convex's): given the caller's account id and confirmed addresses, the names they hold there, the guest
    rules and overrides, and the access version. A node is found by note id or path in the object's own tree rows, and
    is live only as the object holds it. Convex's `guestViewOf` keeps the same shape and refusals, fed by that answer.
 2. **Candidates come from what workspace objects tell the reader.** *Replaced 2026-12-24 (engineering design by
