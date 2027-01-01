@@ -1,8 +1,8 @@
 {
   "links": {
     "state": "open",
-    "tries": 1,
-    "failed": "pnpm --dir apps/mobile exec jest __tests__/iphone/shareLinks.test.ts __tests__/routeReachability.test.ts",
-    "at": "2027-01-01T20:52:50.659Z"
+    "tries": 2,
+    "failed": "node iphone/types.mjs",
+    "at": "2027-01-01T20:55:07.434Z"
   }
 }
