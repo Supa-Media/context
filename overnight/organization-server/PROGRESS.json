@@ -18,5 +18,10 @@
     "state": "done",
     "tries": 0,
     "at": "2027-01-01T12:36:19.011Z"
+  },
+  "tex-seat-by-name": {
+    "state": "done",
+    "tries": 0,
+    "at": "2027-01-01T12:36:58.281Z"
   }
 }
