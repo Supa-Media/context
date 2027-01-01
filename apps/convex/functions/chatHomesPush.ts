@@ -9,7 +9,7 @@
  */
 
 import { v } from "convex/values";
-import { internalMutation } from "../_generated/server";
+import { internalMutation } from "./lib/rowWatch/mutations";
 import { bookTry, MAX_ATTEMPTS } from "./lib/accessHandOff/tries";
 import { liveNodeAt } from "./lib/nodes/paths";
 import { HOMES_READ } from "./lib/routines/homes";
