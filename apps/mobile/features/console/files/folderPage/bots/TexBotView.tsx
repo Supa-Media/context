@@ -12,7 +12,7 @@ import type { StatusTone } from "../../../../design/components/StatusWords";
 import { systemOf } from "@context/shared/src/texContract/engineChoice.cjs";
 import { space } from "../../../../design/tokens";
 import { Fact, Section } from "../../../appDoors/mail/look";
-import type { BotView } from "../../../mail/app/ports";
+import type { BotView } from "../../../appDoors/mail/bot";
 import type { PropertyChanges } from "../useFolderPage";
 import { TextLink } from "../../../../design/components/TextLink";
 import { Note } from "./RunParts";
