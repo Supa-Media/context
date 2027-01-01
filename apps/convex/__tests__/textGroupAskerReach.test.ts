@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
+import { sessionSaid } from "./tokenSession.helpers";
 import { api } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { addMember, asUser, createUser, createWorkspace, gatewayPost } from "./fixtures.helpers";
@@ -70,7 +71,7 @@ async function turn(t: T, sender: string, participants: string[] = EVERYONE, ext
 }
 
 async function resolves(t: T, accessToken: unknown): Promise<Session | null> {
-  const response = await gatewayPost(t, "/gateway/session", { accessToken });
+  const response = await sessionSaid(t, { accessToken: String(accessToken) });
   return ((await response.json()) as { session: Session | null }).session;
 }
 

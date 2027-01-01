@@ -26,6 +26,7 @@
  * Everything in here is obviously fake. This repository is public.
  */
 
+import "../stubSessions.mjs";
 import { createEmailRoute } from "./email.mjs";
 import { createCalendarRoute } from "./calendar.mjs";
 import { createGoogleChatRoute } from "./googleChat.mjs";
@@ -627,7 +628,7 @@ export function createControlPlaneStub(options = {}) {
           // The real route's writer clearance and bounds (`createImageUpload`).
           const cleared = await clearedEditor(body);
           const { sha256, bytes } = body.job;
-          if (!cleared || !/^[a-f0-9]{64}$/.test(sha256 ?? "") || !Number.isInteger(bytes) || bytes < 1 || bytes > 5_000_000) {
+          if (!cleared || !/^[a-f0-9]{64}$/.test(sha256 ?? "") || !Number.isInteger(bytes) || bytes < 1 || bytes > 11 * 1024 * 1024) {
             return ok({ ticket: null });
           }
           const grant = await grantForAccessToken(body.accessToken);

@@ -154,6 +154,7 @@ export type FileOperation =
     }
   | { kind: "writeImage"; leaf: string; bytes: ArrayBuffer; contentType: string }
   | { kind: "readPublishedImages"; leaves: string[] }
+  | { kind: "readPublishedFile"; leaf: string }
   | { kind: "readImage"; leaf: string }
   | { kind: "addBuiltInFolder"; role: string }
   /** An emoji's picture, by the leaf Convex holds for its name (`functions/emoji.ts`). */

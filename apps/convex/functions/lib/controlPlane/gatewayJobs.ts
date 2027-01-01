@@ -38,8 +38,8 @@ export const GATEWAY_JOB_ERROR_MAX = 240;
  * minted it is still live and its person can still write there.
  */
 export const IMAGE_UPLOAD_TTL_MS = 10 * 60 * 1000;
-/** `MAX_REMOTE_IMAGE_BYTES` in `packages/shared/src/remoteImage.cjs`, the ceiling every other way in has. */
-export const IMAGE_UPLOAD_MAX_BYTES = 5_000_000;
+/** `MAX_NOTE_PDF_BYTES` in `packages/shared/src/noteFiles.cjs`: a PDF's ceiling. The gateway holds a picture to its own, 5 MB. */
+export const IMAGE_UPLOAD_MAX_BYTES = 11 * 1024 * 1024;
 export const IMAGE_SHA256_PATTERN = /^[a-f0-9]{64}$/;
 
 export const gatewayJobKindValidator = v.literal("image_upload");

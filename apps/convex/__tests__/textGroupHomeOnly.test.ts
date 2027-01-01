@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
+import { sessionSaid } from "./tokenSession.helpers";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
@@ -77,7 +78,7 @@ type SessionRow = { workspaceId: string; slug?: string; role?: string; grantedNa
 type Session = { defaultWorkspaceId: string; workspaces: SessionRow[] };
 
 async function resolves(t: T, accessToken: string): Promise<Session | null> {
-  const response = await gatewayPost(t, "/gateway/session", { accessToken });
+  const response = await sessionSaid(t, { accessToken });
   return ((await response.json()) as { session: Session | null }).session;
 }
 

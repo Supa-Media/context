@@ -14,9 +14,9 @@
  */
 import { decisionRoute } from "../../approvals/decisionRoute.js";
 import { replayStep } from "../../approvals/dependencyReplay.js";
-import { positionGraph } from "../positionGraph.js";
+import { positionGraph } from "../../seats/positionGraph.js";
 import { parsePolicy } from "../../approvals/approvalPolicy.js";
-import { assistantWithPower } from "../assistantPowers.js";
+import { assistantWithPower } from "../../seats/assistantPowers.js";
 
 export const MIN = 60_000;
 export const HOUR = 60 * MIN;

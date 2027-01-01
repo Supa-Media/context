@@ -113,7 +113,7 @@ test("an operation inside write_note.edits needs its own registration", () => {
   const bindings = sdkBindings.map(binding => binding.id === "notes.properties"
     ? { ...binding, field: "edits[].extra_edit" }
     : binding);
-  assert.deepEqual(inspectSdk({ entries: inventory(definitions), bindings }).sdk, ["notes.properties", "notes.query", "notes.read", "notes.readMany", "bots.key", "bots.environment-status", "bots.environment-disconnect", "bots.environment-openrouter-share", "bots.logins-status", "bots.logins-approve", "bots.logins-withdraw", "bots.restart", "hosting.server", "mail.later", "mail.archive", "mail.bring_back", "app:projects.unreached", "app:areas.stopping"]);
+  assert.deepEqual(inspectSdk({ entries: inventory(definitions), bindings }).sdk, ["notes.properties", "notes.query", "notes.read", "notes.readMany", "bots.key", "bots.environment-status", "bots.environment-disconnect", "bots.environment-openrouter-share", "bots.logins-status", "bots.logins-approve", "bots.logins-withdraw", "bots.restart", "notes.moveAcross", "hosting.server", "mail.later", "mail.archive", "mail.bring_back", "app:projects.unreached", "app:areas.stopping"]);
 });
 
 test("every top-level write field needs registration, including open-ended selectors", () => {

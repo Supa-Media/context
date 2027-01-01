@@ -156,34 +156,25 @@ test("the exchange for a switched person mints tokens naming their object and ke
   assert.deepEqual(controlPlane.asked.mirror, [], "nothing to write behind: the copy was made first");
 });
 
-test("a person not switched gets the old tokens from the control plane, untouched", { skip }, async () => {
+test("no token is handed out that no object would answer: to somebody with no workspace of their own, or one not ready yet", { skip }, async () => {
   const { env } = await alice({ home: ACCESS_HOMES.DUAL });
-  for (const person of [null, { personalWorkspaceId: "pAlice", access: ACCESS_HOMES.DUAL }]) {
+  for (const [person, status, error] of [[null, 400, "invalid_grant"], [{ personalWorkspaceId: "pAlice", access: ACCESS_HOMES.DUAL }, 500, "server_error"]]) {
     const controlPlane = controlPlaneFake({ person });
-    const body = await (await exchange(env, controlPlane)).json();
-    assert.match(body.access_token, /^cat_/);
-    assert.equal(controlPlane.asked.create, 1);
+    const answer = await exchange(env, controlPlane);
+    const body = await answer.json();
+    assert.deepEqual([answer.status, body.error, body.access_token], [status, error, undefined]);
+    assert.equal(controlPlane.asked.create, 0);
     assert.equal(controlPlane.asked.held.length, 0);
   }
 });
 
-test("every token answer names the same account, from the object and from the control plane alike", { skip }, async () => {
+test("every token answer names the same account, made and rotated", { skip }, async () => {
   const { env } = await alice();
   const switched = controlPlaneFake({ person: SWITCHED });
   const made = await (await exchange(env, switched)).json();
   assert.match(made.account, /^[0-9a-f]{64}$/);
   const rotated = await (await refresh(env, switched, made.refresh_token)).json();
-
-  const old = controlPlaneFake();
-  const before = await (await exchange(env, old)).json();
-  old.rotates = { grantId: "g9", workspaceId: "pAlice", userId: "uAlice", clientId: CLIENT, scopes: ["context:write"] };
-  const refreshed = await (await refresh(env, old, "crt_old")).json();
-  assert.deepEqual([rotated.account, before.account, refreshed.account], [made.account, made.account, made.account]);
-
-  old.rotates = { ...old.rotates, userId: "uBob" };
-  assert.notEqual((await (await refresh(env, old, "crt_old")).json()).account, made.account);
-  delete old.rotates.userId;
-  assert.equal("account" in (await (await refresh(env, old, "crt_old")).json()), false, "not known is left out");
+  assert.equal(rotated.account, made.account);
 });
 
 test("a connection the object refuses fails the exchange and is revoked in the copy", { skip }, async () => {
@@ -254,15 +245,17 @@ test("an old refresh token is found through its index and rotated in the switche
   assert.equal((await sessionOf(client, body.access_token)).grantId, "gOld");
 });
 
-test("an old refresh token of a person not yet switched still goes to the control plane", { skip }, async () => {
+test("an old refresh token no object may renew is refused, and the control plane makes nothing of it", { skip }, async () => {
   const { env, client } = await alice({ home: ACCESS_HOMES.DUAL });
   const controlPlane = controlPlaneFake();
   const legacy = `crt_${"M".repeat(43)}`;
   await client.connections.put([
     { grantId: "gDual", clientId: CLIENT, workspaceId: "pAlice", scopes: ["context:read"], tokenHash: "2".repeat(64), refreshHash: await sha256Hex(legacy), expiresAt: FUTURE(), status: "active", at: 2 },
   ]);
-  await refresh(env, controlPlane, legacy);
-  assert.equal(controlPlane.asked.rotate, 1);
+  const answer = await refresh(env, controlPlane, legacy);
+  const body = await answer.json();
+  // `invalid_grant`, so the client signs in again rather than asking for ever.
+  assert.deepEqual([answer.status, body.error, body.access_token, controlPlane.asked.rotate], [400, "invalid_grant", undefined, 0]);
   // And the object itself refuses to rotate before the switch, so the two copies cannot fork.
   assert.equal(await client.connections.rotate({ refreshHash: await sha256Hex(legacy), clientId: CLIENT, next: { tokenHash: "3".repeat(64), refreshHash: "4".repeat(64), expiresAt: FUTURE() }, at: 3 }), null);
 });

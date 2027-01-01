@@ -215,7 +215,7 @@ three places in the gateway and one of them was asking a different question —
 "who is this person" — and getting an answer that happened to be right for
 everybody who had never been let into somebody else's context.
 
-The set is built by `contextsForGrant`: the context the grant was approved
+The set is built by the person's object (`workspaceStore/personRows.js` `sessionFor`): the context the grant was approved
 against first, then that person's other memberships. A personal context is in it
 whenever its owner shared it, because `schema.ts` says a personal workspace "may
 gain more members when that person shares it" — sharing does not change what it

@@ -5,7 +5,8 @@ import {
   DEFAULT_REQUESTED_SCOPE,
   REGISTRATION_BYTE_CAP,
 } from "./policy.js";
-import { base64Url, jsonResponse, oauthError, randomToken } from "./responses.js";
+import { base64Url, jsonResponse, oauthError } from "./responses.js";
+import { stubWorld } from "../controlPlane/tokenSession.js";
 import { resourceMatches } from "./discovery.js";
 import { exchangeAtObject, exchangeHeldByObject, refreshAtObject, refreshHeldBy } from "./objectGrants.js";
 
@@ -185,21 +186,14 @@ async function exchangeCode(params, client, controlPlane, env, objects) {
     if (made === null) return oauthError("server_error", "The connection could not be made. Try again.", 500);
     return await tokenResponse(made.accessToken, made.refreshToken, made.scopes, authorization.userId);
   }
-
-  const accessToken = `cat_${randomToken(32)}`;
-  const refreshToken = `crt_${randomToken(32)}`;
-
-  await controlPlane.createGrant({
-    workspaceId: authorization.workspaceId,
-    userId: authorization.userId,
-    clientId: client.clientId,
-    scopes,
-    hashedRefreshToken: await sha256Hex(refreshToken),
-    hashedAccessToken: await sha256Hex(accessToken),
-    accessTokenExpiresAt: expiresAt,
-  });
-
-  return await tokenResponse(accessToken, refreshToken, scopes, authorization.userId);
+  const stub = stubWorld();
+  if (stub !== null && authorization.person === undefined) {
+    const made = await stub.exchange({ controlPlane, authorization, clientId: client.clientId, scopes, expiresAt });
+    return await tokenResponse(made.accessToken, made.refreshToken, scopes, authorization.userId);
+  }
+  // Only an object answers a token, so one that none of them would hold is never handed out.
+  if (authorization.person === null) return oauthError("invalid_grant", "Make your own workspace in Context first, then connect again.");
+  return oauthError("server_error", "Your workspace is still being set up. Connect again in a moment.", 500);
 }
 
 async function refresh(params, client, controlPlane, env, objects) {
@@ -230,32 +224,11 @@ async function refresh(params, client, controlPlane, env, objects) {
     return await tokenResponse(rotated.accessToken, rotated.refreshToken, rotated.scopes, rotated.userId);
   }
 
-  const accessToken = `cat_${randomToken(32)}`;
-  const refreshToken = `crt_${randomToken(32)}`;
-
-  // Rotation is mandatory for public clients under OAuth 2.1 §4.3.1, so the old
-  // refresh token dies in the same transaction that mints the new one. The
-  // control plane detects reuse of an already-rotated token and revokes the
-  // whole grant — a replayed refresh token means it leaked, and leaving the
-  // grant alive leaves the thief alive with it.
-  const grant = await controlPlane.rotateGrant({
-    // Verbatim, so the stored hash is not itself a working credential; the
-    // *new* pair goes over as hashes, because only the client needs the
-    // plaintext. See the rule in controlPlane.js.
-    refreshToken: presented,
-    clientId: client.clientId,
-    newHashedRefreshToken: await sha256Hex(refreshToken),
-    newHashedAccessToken: await sha256Hex(accessToken),
-    accessTokenExpiresAt: expiresAt,
-    scopes: narrowed && narrowed.length ? narrowed : null,
-  });
-
-  // `invalid_grant` specifically. Anthropic's client treats anything else —
-  // `invalid_request`, a custom code — as a hard failure rather than a signal
-  // to re-authorize, and the connection silently stops refreshing.
-  if (!grant) return oauthError("invalid_grant", "The refresh token is invalid or revoked.");
-
-  return await tokenResponse(accessToken, refreshToken, grant.scopes || [], grant.userId);
+  const renewed = (await stubWorld()?.refresh({ controlPlane, presented, clientId: client.clientId, scopes: narrowed && narrowed.length ? narrowed : null, expiresAt })) ?? null;
+  if (renewed !== null) return await tokenResponse(renewed.accessToken, renewed.refreshToken, renewed.grant.scopes || [], renewed.grant.userId);
+  // Nobody's object holds it, so no token made from it would be answered. `invalid_grant` is what makes a client sign in
+  // again: anything else reads as a hard failure, and the connection silently stops refreshing.
+  return oauthError("invalid_grant", "The refresh token is invalid or revoked.");
 }
 
 /**

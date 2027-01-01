@@ -11,6 +11,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createControlPlane } from "../src/controlPlane/index.js";
 import { CONTROL_PLANE_RESPONSE_BYTE_CAP } from "../src/controlPlane/client.js";
+import { attachedFiles } from "../src/tools/emailAttach.js";
+import { keepDownload } from "../../../packages/shared/src/texContract/downloads.cjs";
 
 const MESSAGE = { address: "nora@example.invalid", id: "18cafe", threadId: "18beef", date: "", from: "", to: "", subject: "Agreement", body: "", attachments: [] };
 
@@ -36,4 +38,13 @@ test("an email read without an attachment keeps the small cap", async () => {
     .personMailRead("tok", "ws_1", MESSAGE.address, MESSAGE.id)
     .catch((error) => ({ thrown: String(error) }));
   assert.match(read.thrown ?? JSON.stringify(read), /response too large|unavailable/);
+});
+
+test("one kept file over what an email takes is told to be linked, not split over two emails", async () => {
+  const kept = new Map();
+  const store = { get: async (key) => (kept.has(key) ? { text: async () => kept.get(key) } : null), put: async (key, value) => void kept.set(key, value), list: async () => ({ objects: [] }), delete: async () => {} };
+  const big = await keepDownload(store, { name: "plan.pdf", type: "application/pdf", data: "A".repeat(Math.ceil((10.5 * 1024 * 1024 * 4) / 3 / 4) * 4) });
+  assert.ok(big.id, big.error);
+  const { error } = await attachedFiles(store, [big.id]);
+  assert.match(error, /plan\.pdf is over the 10 MB an email takes; send a link/);
 });

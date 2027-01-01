@@ -87,7 +87,7 @@ export function gatewayReadClearance(
   const scope = covered.role === "owner" && reader.scopes.includes("context:private") ? "private" : "team";
   const audience = audienceOfNames(covered.grantedNames);
   // Every name the session carries: a guest's, and since 2026-11-03 a member's too (their groups, handle and row
-  // tokens), which `contextsForGrant` hands the app and every AI connection alone
+  // tokens), which `placesForGrant` hands the app and every AI connection alone
   // (`docs/decisions/privacy-and-sharing/ai-connection-names.md`). Dropping them listed every sealed chat home, and
   // every note shared by name, as missing to the connection the session had just given them to.
   return { workspaceId: covered.workspaceId, scope, names: covered.grantedNames ?? [], audience };
@@ -107,7 +107,7 @@ export const readClearanceReturns = v.union(
 
 export async function readClearanceHandler(ctx: QueryCtx, args: ObjectType<typeof readClearanceArgs>) {
   if (!TOKEN_HASH_PATTERN.test(args.hashedAccessToken)) return null;
-  // A computer job's run grant reads as its parent texting grant, as `/gateway/session` already resolves it
+  // A computer job's run grant reads as its parent texting grant, as its session already resolves
   // (`liveGrants.ts` `resolveRunGrant`): without it every lookup a job's save needed answered "not served", and a
   // job could not make a new note (2026-11-20). Reading is all this clears; no owner clearance takes a run grant.
   // A bot's helper reads as its bot's grant the same way (`helperGrants.ts`).

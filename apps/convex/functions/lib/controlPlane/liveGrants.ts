@@ -194,7 +194,7 @@ async function groupStillShares(ctx: QueryCtx, grant: Doc<"oauthGrants">): Promi
   if (await phoneSignInPaused(ctx, grant.userId)) return false;
   // A home-only grant (`lib/textGroupHomeOnly.ts`): the chat is not muted, and the sponsor who minted it still may text.
   // Its chat is bound to nothing: the workspaces it reaches are re-checked per person, per workspace, on every request
-  // in `contextsForGrant` (`lib/textGroupReach.ts` `liveReach`), so someone removed from one drops it on the next call.
+  // in `chatPlaces` (`lib/textGroupReach.ts` `liveReach`), so someone removed from one drops it on the next call.
   if (texGroup.homeOnly === true) return await homeOnlyStillShares(ctx, grant, group);
   // Guest mode is retired (E2, 2026-10-31): a grant minted under it (`texGroup.guestGroupId`) reads nothing. Its chat is
   // answered from its home from the next turn, so a stale guest grant never reads its workspace at the binder's tier.
@@ -211,20 +211,23 @@ async function groupStillShares(ctx: QueryCtx, grant: Doc<"oauthGrants">): Promi
   return true;
 }
 
-/**
- * The most contexts one session carries.
- *
- * An unbounded `.collect()` here is a read whose cost is set by however many
- * contexts a person has joined, on the hottest path in the system — every MCP
- * request resolves a session. Nobody is in fifty; if somebody ever is, this
- * wants paging rather than a bigger number, and the guarantee that must survive
- * either way is the one below: the grant's own context is in the set, whatever
- * else is dropped.
- */
-export const MAX_SESSION_CONTEXTS = 50;
-
-/** A row of the workspaces a grant reaches, less who is in a group chat's room. */
-export type GrantPlace = Awaited<ReturnType<typeof contextsForGrant>>[number];
+/** One workspace a grant reaches, as the person stands in it right now. */
+export interface GrantPlace {
+  workspaceId: Id<"workspaces">;
+  slug: string;
+  aliases?: string[];
+  role: string;
+  kind: "personal" | "shared";
+  hosting?: "local";
+  grantedNames?: string[];
+  setupOnly?: true;
+  chatHome?: string;
+  homeOnly?: true;
+  askerOwn?: true;
+  people?: RoomPerson[];
+  roomRoles?: RoomRole[];
+  askerRole?: "member" | "editor" | "owner";
+}
 
 export interface ContextsOptions {
   /**
@@ -236,108 +239,10 @@ export interface ContextsOptions {
 }
 
 /**
- * Every context this grant's person can reach right now.
- *
- * **Live membership, re-read on every request, never a list frozen at consent
- * time.** A workspace shared with somebody after they connected a client is
- * reachable from that client, and one they are removed from stops being
- * reachable the moment the row goes — the same immediacy rule 5 of
- * `resolveLiveGrant` already gives the grant's own context.
- *
- * The grant's own context is first and is present even when the cap truncates,
- * because the gateway reads it as the session's default and refuses a default
- * that is not in the covered set. A person in fifty-one contexts must lose
- * reach into the fifty-first, never the ability to open the one they actually
- * authorized.
- *
- * ## The pinned context is appended here, and only here
- *
- * `@context-lc` is reachable by every account without an invitation. This is
- * the one place that is decided for an MCP session, and it needs no change in
- * the gateway at all — which is the property worth stating, because it is what
- * makes the pin cheap and what would make a second implementation expensive:
- *
- *  - `sessionForContext` finds it in this set like any other covered context,
- *    then applies the clamps it applies to all of them. `effectiveScopes`
- *    intersects the grant with `member`, which drops `context:write`;
- *    `visibilityTierForGrant` answers `team` for anybody who is not the owner.
- *    So the pin reaches notes and refuses writes without a line of gateway code
- *    knowing it exists.
- *  - `openStorageBinding` selects the binding to open from *this same set*, by
- *    matching an id it then drops. A pinned context that were reachable but not
- *    in this list would resolve a session and then fail to open a store, which
- *    presents as a context that is visible and empty.
- *
- * It is appended **last and after the cap**, for the same reason the grant's
- * own context is first: somebody in fifty contexts must not lose the one they
- * authorized, and must not lose the bug tracker either. Appending after the
- * truncation costs one row over `MAX_SESSION_CONTEXTS` in the worst case, which
- * is a bounded overshoot of one rather than an unbounded read.
- *
- * A real membership wins — an owner or editor of that workspace is already in
- * `rows`, and `pinnedContextRow` stands down when the id is already covered, so
- * nobody is demoted to a viewer in a context they run.
- */
-export async function contextsForGrant(
-  ctx: QueryCtx,
-  live: LiveGrant,
-  options: ContextsOptions = {},
-): Promise<
-  Array<{
-    workspaceId: Id<"workspaces">;
-    slug: string;
-    aliases?: string[];
-    role: string;
-    kind: "personal" | "shared";
-    hosting?: "local";
-    grantedNames?: string[];
-    setupOnly?: true;
-    chatHome?: string;
-    homeOnly?: true;
-    askerOwn?: true;
-    people?: RoomPerson[];
-    roomRoles?: RoomRole[];
-    askerRole?: "member" | "editor" | "owner";
-  }>
-> {
-  const chat = await chatPlaces(ctx, live, options);
-  if (chat !== null) return chat;
-  const own = await ownPlace(ctx, live, options);
-  const memberships = await ctx.db
-    .query("workspaceMembers")
-    .withIndex("by_user", (q) => q.eq("userId", live.grant.userId))
-    .take(MAX_SESSION_CONTEXTS);
-
-  // Oldest first, tie-broken on the id: arbitrary, but *stable*, so two
-  // requests a second apart do not hand a client the same set in a different
-  // order and make it look like something changed.
-  memberships.sort(
-    (a, b) =>
-      a.joinedAt - b.joinedAt ||
-      (a.workspaceId < b.workspaceId ? -1 : a.workspaceId > b.workspaceId ? 1 : 0),
-  );
-
-  const rows: GrantPlace[] = [own];
-  for (const membership of memberships) {
-    if (membership.workspaceId === own.workspaceId) continue;
-    const workspace = await ctx.db.get(membership.workspaceId);
-    // A membership row pointing at a workspace that is gone is skipped rather
-    // than reported: the reach it would name does not exist.
-    if (workspace === null) continue;
-    rows.push(await memberPlace(ctx, live, workspace, membership.role, options));
-  }
-
-  // See the header. Last, after the cap, and skipped when a real membership
-  // already put this workspace in the set.
-  const pinned = await pinnedContextRow(ctx, new Set(rows.map((row) => row.workspaceId)));
-  if (pinned !== null) rows.push(await pinPlace(ctx, live, pinned, options));
-
-  return rows;
-}
-
-/**
- * The rows of `contextsForGrant` for the workspaces `named`, each looked up on its own, in the order asked. An id the
- * grant does not reach has no row. The id is only ever half of a lookup: the other half is the grant's own person
+ * The workspaces `named` that this grant's person reaches right now, each looked up on its own, in the order asked. An
+ * id the grant does not reach has no row, and there is no list of all of them here: a person's is their object's
+ * (`apps/mcp/src/workspaceStore/personRows.js`). Membership is read again on every call, so access given or taken away
+ * between two calls counts on the second. The id is only ever half of a lookup: the other half is the grant's own person
  * (their membership), its own workspace, or the pin everybody reaches.
  */
 export async function placesForGrant(ctx: QueryCtx, live: LiveGrant, named: readonly string[], options: ContextsOptions = {}): Promise<GrantPlace[]> {
@@ -401,7 +306,7 @@ async function pinPlace(ctx: QueryCtx, live: LiveGrant, pinned: PinnedContextRow
  * Tex's own setup there (`ai/production/`), the file a 1:1 text already runs on (Tex's `gateway/agent/production.js`).
  * Null for any other grant.
  */
-async function chatPlaces(ctx: QueryCtx, live: LiveGrant, options: ContextsOptions): Promise<GrantPlace[] | null> {
+export async function chatPlaces(ctx: QueryCtx, live: LiveGrant, options: ContextsOptions): Promise<GrantPlace[] | null> {
   if (live.grant.clientId !== TEXTS_GROUP_CLIENT_ID) return null;
   // A home-only grant reaches its chat's home in the pin, then each shared workspace every person in the chat is a live
   // member of, at the lowest role among them (`lib/textGroupReach.ts`); nothing of its sponsor's own, no setup, and no

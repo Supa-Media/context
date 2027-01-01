@@ -247,10 +247,10 @@ describe("the consent screen tells the right person the right thing", () => {
    * a fabricated id produce the byte-identical error.
    */
   test("a caller with no context is refused identically for a real and a fake id", async () => {
-    const { t } = await twoPeople();
+    const { t, aliceWs } = await twoPeople();
     const newcomer = await createUser(t, "newcomer@example.invalid");
+    await addMember(t, aliceWs, newcomer, "editor");
     const requestId = await park(t);
-
     const real = await captureError(() => read(t, newcomer, requestId));
     const fake = await captureError(() =>
       read(t, newcomer, "0".repeat(36)),
@@ -454,11 +454,11 @@ describe("approval requires membership of the context being granted", () => {
     expect(alice).not.toBe(bob);
   });
 
-  test("a caller with no context cannot approve at all", async () => {
-    const { t } = await twoPeople();
+  test("a caller with no workspace of their own, a guest in another's included, cannot approve at all", async () => {
+    const { t, aliceWs } = await twoPeople();
     const newcomer = await createUser(t, "newcomer@example.invalid");
+    await addMember(t, aliceWs, newcomer, "editor");
     const requestId = await park(t);
-
     expect(
       errorCode(await captureError(() => approve(t, newcomer, requestId))),
     ).toBe("NO_GRANTABLE_WORKSPACE");

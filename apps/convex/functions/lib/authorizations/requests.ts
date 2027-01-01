@@ -2,6 +2,7 @@ import { ConvexError } from "convex/values";
 import type { QueryCtx } from "../../../_generated/server";
 import type { Doc, Id } from "../../../_generated/dataModel";
 import { getMembership } from "../workspaceAuth";
+import { ownedPersonalWorkspace } from "../accountSetup";
 import { SCOPE_PRIVATE, clampScopes, parseScopeList } from "../consentScopes";
 
 /**
@@ -42,7 +43,7 @@ export function noGrantableWorkspace(): ConvexError<{ code: string; message: str
   return new ConvexError({
     code: "NO_GRANTABLE_WORKSPACE",
     message:
-      "You do not have a context to share yet. Create one, then try connecting again.",
+      "You do not have a workspace of your own yet. Create one, then try connecting again.",
   });
 }
 
@@ -98,6 +99,9 @@ export async function resolveConsentWorkspace(
   userId: Id<"users">,
   requestedWorkspaceSlug: string | null,
 ): Promise<Doc<"workspaces"> | null> {
+  // A connection lives in its person's own object, so somebody with no workspace of their own has nowhere to keep one:
+  // told here, before they allow anything, and not by a code that can't be exchanged.
+  if ((await ownedPersonalWorkspace(ctx, userId)) === null) return null;
   if (requestedWorkspaceSlug !== null) {
     const requested = await ctx.db
       .query("workspaces")

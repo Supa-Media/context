@@ -15,7 +15,8 @@ import { NEVER_LEFT, lineName, type LeavingValues } from "./useLeaving";
 import type { NeverSavedValues } from "./useNeverSaved";
 import type { QueuedOpsValues } from "./useQueuedOps";
 import type { RunOperationValues } from "./useRunOperation";
-import { typedOn, type WriteHeld } from "./useFollowRename";
+import type { WriteHeld } from "./useFollowRename";
+import { leavingWords, writeLeavingWords } from "./leavingWords";
 
 type DestroyDeps =
   & { options: FileBrowserOptions }
@@ -48,11 +49,7 @@ export function useDestroy(deps: DestroyDeps) {
         goes to the trash, so Undo (or Restore, weeks later) has them. A live
         note's words are its room's to save.
       */
-      const shown = editorRef.current;
-      const typed = shown.path !== null && (shown.path === path || shown.path.startsWith(`${path}/`)) && !shown.readOnly &&
-          (shown.status === "dirty" || shown.status === "saving") && !collaborationPaths.current.has(shown.path)
-        ? { path: shown.path, text: shown.draft, on: typedOn(shown, shown.path, shown.path) }
-        : null;
+      const typed = leavingWords(editorRef.current, path, collaborationPaths.current);
       const save = firstSave(path);
       const open = leave([path]);
       const row = drawRemoval(path);
@@ -62,9 +59,7 @@ export function useDestroy(deps: DestroyDeps) {
       const landed = run(
         async () => {
           await save();
-          const unwritten = typed === null ? null : await writeHeld(typed.path, typed.text, typed.on);
-          // The words stay with the note, which comes back with them. One that is gone already is the trash's to answer.
-          if (unwritten !== null && unwritten.code !== "FILE_NOT_FOUND") throw new Error("The words could not be saved first.");
+          await writeLeavingWords(typed, writeHeld);
           trash = (await trashEntry({ workspaceId, path })).to;
           return { touched: [path, trash] };
         },

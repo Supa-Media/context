@@ -1,14 +1,15 @@
 // An Executive assistant's `admin` power: the person's owner steps over MCP, never for its own position
-// (`src/organization/assistantAdmin.js`; Dev2, 2026-12-16). Invented people and bots only.
+// (`src/approvals/assistantAdmin.js`; Dev2, 2026-12-16). Invented people and bots only.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { authorityAction } from "../src/approvals/authorityAction.js";
 import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
-import { POWERS, ACTING_POWERS } from "../src/organization/assistantPowers.js";
+import { POWERS, ACTING_POWERS } from "../src/seats/assistantPowers.js";
 import { memoryAccess } from "../src/organization/positionMemory.js";
-import { adminAssistantFor, adminAssistantOf, assistantChartProblems } from "../src/organization/assistantAdmin.js";
+import { adminAssistantFor, adminAssistantOf, assistantChartProblems } from "../src/approvals/assistantAdmin.js";
 import { assistantMaySwitch } from "../src/botRunner/appRoute.js";
 import { authorityNoteFolders, authorityPositionNotes } from "./authorityPositionNotes.mjs";
+import { withOrganization, withoutOrganization } from "./helpers/organizationParts.mjs";
 
 const session = {
   workspaceId: "w",
@@ -210,4 +211,23 @@ test("an admin assistant may test and switch the person's other bots, never itse
   assert.equal((await w.run(publish({ ...base, links: [] }, 1))).version, 2);
   w.state.bots = ["pip"];
   assert.equal(await assistantMaySwitch({ op: "test", bot: "workhorse", harness: "claude-code", model: "x" }, w.store, session, card), false);
+});
+
+test("with no Organization, or a chart that can't be read, a bot has none of its person's owner steps, whatever a card's delegate line says", async () => {
+  const w = world();
+  assert.equal((await w.run(publish(base, 0))).version, 1);
+  w.state.bots = ["pip"];
+  const restart = () => assistantMaySwitch({ op: "restart", bot: "workhorse" }, w.store, session, { mine: true });
+  // The person's own card naming the bot gives it their mail. It is read for nothing here.
+  const get = w.store.get;
+  w.store.get = async (key) => (String(key).endsWith("people/alice.md") ? { etag: "1", text: async () => "---\nkind: person\ndelegate: pip\n---\n" } : await get(key));
+  assert.equal(await restart(), true);
+  await withoutOrganization(async () => {
+    assert.equal(await restart(), false);
+    assert.equal(await adminAssistantOf(w.store, session), null);
+    await assert.rejects(w.run(publish(base, 1)));
+  });
+  await withOrganization({ organizationFiles: async () => { throw new Error("the workspace did not answer"); } }, async () => assert.equal(await restart(), false));
+  await withOrganization({ organizationFiles: async () => ({ positions, issues: ["A position note can't be read."], canCreate: false }) }, async () => assert.equal(await restart(), false));
+  assert.equal(await restart(), true);
 });

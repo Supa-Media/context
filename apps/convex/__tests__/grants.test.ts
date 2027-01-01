@@ -8,7 +8,7 @@
 
 import { describe, expect, test } from "vitest";
 import { api, internal } from "../_generated/api";
-import { MAX_CONSOLE_GRANTS_RETURNED, MAX_GRANTS_RETURNED, TOUCH_GRANT_EVERY_MS } from "../functions/grants";
+import { MAX_CONSOLE_GRANTS_RETURNED, MAX_GRANTS_RETURNED } from "../functions/grants";
 import { CONSOLE_CLIENT_ID } from "../functions/agentGrant";
 import { MAX_ACCESS_TOKEN_TTL_MS } from "../functions/lib/consentScopes";
 import {
@@ -650,44 +650,5 @@ describe("resolveGrantByRefreshToken (internal)", () => {
       clientId: "claude",
       role: "owner",
     });
-  });
-});
-
-describe("touchGrant (internal)", () => {
-  test("stamps last use on an active grant", async () => {
-    const { t, user, workspaceId, claude } = await threeClients();
-    await t.mutation(internal.functions.grants.touchGrant, { grantId: claude });
-
-    const grants = await asUser(t, user).query(api.functions.grants.listGrants, {
-      workspaceId,
-    });
-    expect(
-      grants.find((g) => g.clientId === "claude")?.lastUsedAt,
-    ).toBeGreaterThan(0);
-  });
-
-  test("stamps at most once every five minutes", async () => {
-    const { t, claude } = await threeClients();
-    const recent = Date.now() - 60_000;
-    await t.run((ctx) => ctx.db.patch(claude, { lastUsedAt: recent }));
-    await t.mutation(internal.functions.grants.touchGrant, { grantId: claude });
-    expect((await t.run((ctx) => ctx.db.get(claude)))?.lastUsedAt).toBe(recent);
-
-    const stale = Date.now() - TOUCH_GRANT_EVERY_MS - 1;
-    await t.run((ctx) => ctx.db.patch(claude, { lastUsedAt: stale }));
-    await t.mutation(internal.functions.grants.touchGrant, { grantId: claude });
-    expect((await t.run((ctx) => ctx.db.get(claude)))?.lastUsedAt).toBeGreaterThan(stale);
-  });
-
-  test("does not resurrect a revoked grant", async () => {
-    const { t, user, claude } = await threeClients();
-    await asUser(t, user).mutation(api.functions.grants.revokeGrant, {
-      grantId: claude,
-    });
-    await t.mutation(internal.functions.grants.touchGrant, { grantId: claude });
-
-    const grant = await t.run((ctx) => ctx.db.get(claude));
-    expect(grant?.status).toBe("revoked");
-    expect(grant?.lastUsedAt).toBeUndefined();
   });
 });

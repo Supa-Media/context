@@ -42,8 +42,10 @@ import { sniffImageType } from "../../../../packages/shared/src/remoteImage.cjs"
 import { storeForOpenedBinding } from "../session.js";
 import { createControlPlane } from "../controlPlane.js";
 import { json } from "../http/responses.js";
+import { ATTACHMENT_CONTENT_TYPE } from "../store/contentTypes.js";
 import { imageRefFor } from "../tools/readImage.js";
 import { attachPictureCompression, compressAndLog } from "./pictureCompression.js";
+import { MAX_NOTE_PDF_BYTES, MAX_PDF_TEXT, isPdf, pdfFromData, pdfLeaf } from "./notePdfs.js";
 import { MAX_IMAGES_PER_WRITE, MAX_UPLOADED_IMAGE_BYTES, SHA256_PATTERN, sha256Hex, uploadLinkLeaf } from "./uploadedImages.js";
 
 export const IMAGE_UPLOAD_PATH = "/api/image-upload";
@@ -102,8 +104,9 @@ export async function toolImageUploadLinks(store, args) {
     if (typeof upload.sha256 !== "string" || !SHA256_PATTERN.test(upload.sha256.toLowerCase())) {
       return refuse(`${label}: sha256 must be the file's SHA-256 in hex (sha256sum or shasum -a 256 prints it)`);
     }
-    if (!Number.isInteger(upload.bytes) || upload.bytes < 1 || upload.bytes > MAX_UPLOADED_IMAGE_BYTES) {
-      return refuse(`${label}: bytes must be the file's size, at most ${MAX_UPLOADED_IMAGE_BYTES}`);
+    const most = /\.pdf$/i.test(upload.name.trim()) ? MAX_NOTE_PDF_BYTES : MAX_UPLOADED_IMAGE_BYTES;
+    if (!Number.isInteger(upload.bytes) || upload.bytes < 1 || upload.bytes > most) {
+      return refuse(`${label}: bytes must be the file's size, at most ${most}`);
     }
   }
   const lines = [];
@@ -125,15 +128,19 @@ export async function toolImageUploadLinks(store, args) {
           `Nothing written yet. Run each command from the folder that holds the file (each works once, for ${TICKET_MINUTES} minutes, and only for the exact file you hashed):\n\n` +
           `${lines.join("\n")}\n\n` +
           "If the upload answers 415 because your tool can't send a file's raw bytes, send the same file as base64 text instead: replace --data-binary @'<file>' with --data-binary @- and pipe base64 < '<file>' into the command.\n\n" +
-          `Then call write with path "${args.path}", your content embedding each picture by name (![[${uploads[0].name.trim()}]]), ` +
+          `Then call write with path "${args.path}", your content embedding each picture by name (![[${uploads[0].name.trim()}]]) or linking a PDF by it ([the words](<name.pdf>)), ` +
           `and images: [${embed.join(", ")}].`,
       },
     ],
   };
 }
 
-/** The body, or null past `max` bytes: counted as it arrives, never buffered past the ceiling. */
-export async function readCapped(request, max) {
+/** An upload's body: a picture's room, and a PDF's only once the first bytes are one's, since this is read before the ticket is. */
+const readUpload = (request) =>
+  readCapped(request, MAX_PDF_TEXT, (head) => (/^(?:%PDF-|JVBERi|data:application\/pdf)/.test(new TextDecoder("latin1").decode(head.subarray(0, 32))) ? MAX_PDF_TEXT : Math.ceil(MAX_UPLOADED_IMAGE_BYTES / 3) * 4 + 128));
+
+/** The body, or null past `max` bytes: counted as it arrives, never buffered past the ceiling. `maxFor` may lower it, told the first bytes. */
+export async function readCapped(request, max, maxFor = null) {
   const declared = Number(request.headers.get("content-length"));
   if (Number.isFinite(declared) && declared > max) return null;
   if (!request.body) return new Uint8Array(0);
@@ -144,6 +151,7 @@ export async function readCapped(request, max) {
     const { done, value } = await reader.read();
     if (done) break;
     total += value.byteLength;
+    if (chunks.length === 0 && maxFor !== null) max = Math.min(max, maxFor(value));
     if (total > max) {
       await reader.cancel().catch(() => {});
       return null;
@@ -159,7 +167,10 @@ export async function readCapped(request, max) {
   return bytes;
 }
 
-const BASE64_BODY = /^(?:data:image\/[a-z0-9.+-]+;base64,)?([A-Za-z0-9+/_-]+={0,2})$/;
+const BASE64_BODY = /^(?:data:(?:image\/[a-z0-9.+-]+|application\/pdf);base64,)?([A-Za-z0-9+/_-]+={0,2})$/;
+
+/** The PDF inside a body sent as base64 text, or null. */
+const pdfFromBody = (body) => (/^(?:data:|JVBERi)/.test(new TextDecoder("latin1").decode(body.subarray(0, 16))) ? (pdfFromData(new TextDecoder("latin1").decode(body))?.bytes ?? null) : null);
 
 /** The picture inside a body sent as base64 text (a bare string or a `data:image/...;base64,` one), or null. */
 export function decodeBase64Body(body) {
@@ -212,18 +223,18 @@ export async function handleImageUpload(request, env, deps = {}) {
   const ticket = request.headers.get("X-Upload-Ticket") ?? (/^Bearer (\S+)$/.exec(request.headers.get("authorization") || "")?.[1] ?? "");
   if (!TICKET_PATTERN.test(ticket)) return json({ error: `send the upload ticket as X-Upload-Ticket: <ticket>` }, 401);
   // Room for the picture sent as base64 text, which is a third longer than its bytes.
-  const body = await readCapped(request, Math.ceil(MAX_UPLOADED_IMAGE_BYTES / 3) * 4 + 128);
-  if (body === null) return json({ error: `the picture is larger than ${MAX_UPLOADED_IMAGE_BYTES} bytes` }, 413);
+  const body = await readUpload(request);
+  if (body === null) return json({ error: `the file is larger than a picture's ${MAX_UPLOADED_IMAGE_BYTES} bytes or a PDF's ${MAX_NOTE_PDF_BYTES}` }, 413);
   if (body.byteLength === 0) return json({ error: "the body is empty; send the file with --data-binary @file" }, 400);
   // A sandbox whose curl can't send raw bytes sends the file as base64 instead (Poke, 2026-11-28: a real PNG got 415
   // every time). The decoded bytes are what is sniffed, hashed and kept, so the ticket's hash is the file's either way.
-  const bytes = sniffImageType(body) ? body : (decodeBase64Body(body) ?? body);
-  if (bytes.byteLength > MAX_UPLOADED_IMAGE_BYTES) return json({ error: `the picture is larger than ${MAX_UPLOADED_IMAGE_BYTES} bytes` }, 413);
-  const type = sniffImageType(bytes);
-  if (!type) return json({ error: `not a PNG, JPEG, GIF, WebP or HEIC image (SVG is never stored): ${describeBody(body)}` }, 415);
+  const bytes = sniffImageType(body) || isPdf(body) ? body : (pdfFromBody(body) ?? decodeBase64Body(body) ?? body);
+  const pdf = isPdf(bytes) && bytes.byteLength <= MAX_NOTE_PDF_BYTES;
+  if (!pdf && bytes.byteLength > MAX_UPLOADED_IMAGE_BYTES) return json({ error: `the picture is larger than ${MAX_UPLOADED_IMAGE_BYTES} bytes` }, 413);
+  const type = pdf ? null : sniffImageType(bytes);
+  if (!type && !pdf) return json({ error: `not a PNG, JPEG, GIF, WebP or HEIC image, or a PDF (SVG is never stored): ${describeBody(body)}` }, 415);
   const sha256 = await sha256Hex(bytes);
-  const leaf = uploadLinkLeaf(sha256, type.extension);
-  if (imageRefFor(leaf)?.mimeType !== type.contentType) return json({ error: "could not name the picture" }, 415);
+  if (type && imageRefFor(uploadLinkLeaf(sha256, type.extension))?.mimeType !== type.contentType) return json({ error: "could not name the picture" }, 415);
 
   const controlPlane = deps.controlPlane ?? createControlPlane(env);
   let opened;
@@ -243,9 +254,10 @@ export async function handleImageUpload(request, env, deps = {}) {
   }
   // Kept compressed, under the hash of the bytes the ticket was for: the name
   // `findUploadedImage` asks for, whatever the stored copy's type became.
-  const picture = await compressAndLog(env?.IMAGES, bytes, type, { workspaceId: job.workspaceId, grantId: job.grantId });
-  const storedLeaf = uploadLinkLeaf(sha256, picture.extension);
-  if (imageRefFor(storedLeaf)?.mimeType !== picture.contentType) {
+  // A PDF is kept as it came (`notePdfs.js`).
+  const picture = pdf ? { bytes, contentType: ATTACHMENT_CONTENT_TYPE } : await compressAndLog(env?.IMAGES, bytes, type, { workspaceId: job.workspaceId, grantId: job.grantId });
+  const storedLeaf = pdf ? pdfLeaf(sha256) : uploadLinkLeaf(sha256, picture.extension);
+  if (!pdf && imageRefFor(storedLeaf)?.mimeType !== picture.contentType) {
     await controlPlane.reportGatewayJob(ticket, { status: "failed", error: "could not name the picture" }).catch(() => {});
     return json({ error: "could not name the picture" }, 415);
   }

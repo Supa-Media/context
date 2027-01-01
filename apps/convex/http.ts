@@ -297,10 +297,9 @@ function stripeWebhookRoute(
 }
 
 /* -------------------------------------------------------------------------- */
-/* 1. POST /gateway/session — resolve an access token to a session            */
+/* 1. Who an access token is, is its person's object's answer: none here      */
 /* -------------------------------------------------------------------------- */
 
-export const gatewaySession = gatewayRoute(sessions.gatewaySessionHandler);
 export const gatewayToolsListed = gatewayRoute(sessions.gatewayToolsListedHandler);
 export const gatewayMailJoin = gatewayRoute(noteMail.gatewayMailJoinHandler);
 export const gatewayMailGet = gatewayRoute(noteMail.gatewayMailGetHandler);
@@ -714,7 +713,6 @@ export const gatewaySearchOpen = gatewayRoute(searchOpen.gatewaySearchOpenHandle
 
 // POST only, every one of them. The contract has no GET shape, and a GET would
 // put a token in a URL — in a log, in a referrer, in browser history.
-http.route({ path: "/gateway/session", method: "POST", handler: gatewaySession });
 http.route({ path: "/gateway/sessions/by-grant", method: "POST", handler: gatewaySessionsByGrant });
 http.route({ path: "/gateway/binding", method: "POST", handler: gatewayBinding });
 http.route({ path: "/gateway/privacy", method: "POST", handler: gatewayPrivacy });

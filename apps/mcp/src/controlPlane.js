@@ -89,43 +89,10 @@
  * this worker turns that into a refusal — never a fallback to another store.
  *
  * ----------------------------------------------------------------------------
- * 1. POST /gateway/session — resolve an access token to a session
+ * 1. Resolving an access token is not asked here
  * ----------------------------------------------------------------------------
- * request:
- *   { "accessToken": "<the bearer token exactly as the client presented it>" }
- *
- * Verbatim, per the rule above: Convex hashes on arrival and looks the grant up
- * by that hash. A dump of the grants table therefore contains no working
- * credential, and the gateway secret alone opens nothing.
- *
- * response 200:
- *   { "session": {
- *       "grantId":         "<opaque string>",
- *       "clientId":        "<opaque string — the OAuth client, i.e. which AI app>",
- *       "actorUserId":     "<opaque string — the human this grant acts as>",
- *       "scopes":          ["context:read", "context:write"],
- *       "expiresAt":       1756070000000,          // epoch ms; access-token expiry
- *       "defaultWorkspaceId": "<workspaceId>",
- *       "workspaces": [
- *         { "workspaceId": "<id>", "slug": "seyi", "role": "owner" }
- *       ]
- *   } }
- *
- * or, for an unknown / revoked / expired token, a grant whose user is no longer
- * a member, or a client that has been removed:
- *   { "session": null }
- *
- * `workspaces` is the *set* of contexts this grant reaches. It has one member
- * today. It is a list because the workspace model says a session resolves to a
- * set, and because the `/@slug/mcp` path form selects within it.
- *
- * `role` is per-workspace and is the membership role — `owner` | `editor` |
- * `member`. The control plane MUST NOT return a workspace the grant does not
- * cover, and MUST re-check membership at resolution time so that removing
- * someone from a shared context cuts off their already-issued clients.
- *
- * The control plane SHOULD stamp `lastUsedAt` on the grant here. It MUST NOT
- * fail the resolution if that write fails.
+ * A token names the object that answers it (`cat1.<id>.…`, `controlPlane/tokenSession.js`): the person's, or a group
+ * chat's. The control plane keeps no list of what a session reaches and has no route for one (2027-01-01).
  *
  * ----------------------------------------------------------------------------
  * 1a. POST /gateway/sessions/by-grant — re-check a room's current members

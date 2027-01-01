@@ -11,6 +11,7 @@
  * book no look back at a try; let a throwing plan escape; let the look back act on an entry that moved on.
  */
 
+import { sessionSaid } from "./tokenSession.helpers";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
@@ -18,7 +19,7 @@ import type { ActionCtx } from "../_generated/server";
 import { runTakeAway, type TakeAwayObject } from "../functions/accessTakeAway";
 import { hashToken } from "../functions/lib/crypto";
 import { DESKTOP_SOFTWARE_ID } from "../functions/lib/machineGrant";
-import { addMember, asUser, captureError, createUser, createWorkspace, errorCode, gatewayPost, type TestConvex } from "./fixtures.helpers";
+import { addMember, asUser, captureError, createUser, createWorkspace, errorCode, type TestConvex } from "./fixtures.helpers";
 import { consoleWorld } from "./consoleWorld.helpers";
 
 /** Convex itself failing once, inside the real functions: reading the plan, or counting a failed try. */
@@ -93,7 +94,7 @@ async function world() {
     })),
   );
   const owner = (await t.run(async (ctx) => (await ctx.db.query("workspaceMembers").collect()).find((row) => row.workspaceId === shared && row.role === "owner")))!.userId;
-  const gatewayReads = async (token: string) => ((await (await gatewayPost(t, "/gateway/session", { accessToken: token })).json()) as { session?: unknown }).session ?? null;
+  const gatewayReads = async (token: string) => ((await (await sessionSaid(t, { accessToken: token })).json()) as { session?: unknown }).session ?? null;
   return { ...base, claude, other, owner, gatewayReads };
 }
 

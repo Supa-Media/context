@@ -10,6 +10,9 @@ security boundary. But a URL is kept by browser history, proxies and
 referrers, so the URL form is on its way out. Refusing it today would cut off
 whoever still depends on it without anyone knowing who that is. So:
 
+(The counting below ended with the fallback; the route it used is gone since
+2027-01-01.)
+
 1. **Count first.** When a token comes in the path, the gateway tells
    `/gateway/session` so, with a coarse route name (`mcp`, `agent`, `inbox`,
    `collaboration`, `presence`, `agent-activity`, `other`), and nothing else
@@ -58,7 +61,4 @@ opens any of them; refusing `/t/` outright breaks every
 connection that still uses it, unmeasured; counting by logging the path would
 put tokens or note paths in logs. `apps/mcp/test/tokenTransport.test.mjs` (which also fails if any `/t/` path but a live socket reaches a session, or the refusal varies with the token),
 `apps/mcp/test/liveTicket.test.mjs` (spent, expired, forged, wrong-socket and wrong-selector tickets refused),
-the presence route checks and `apps/convex/__tests__/controlPlane/tokenTransport.test.ts`
-fail if a header token is counted, a route is recorded as anything but its
-coarse name, the subprotocol answer echoes the token, or a revoked grant is
-counted.
+and the presence route checks fail if the subprotocol answer echoes the token.

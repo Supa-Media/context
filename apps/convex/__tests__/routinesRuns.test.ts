@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
+import { sessionSaid } from "./tokenSession.helpers";
 import { api } from "../_generated/api";
 import { addMember, asUser, gatewayPost, seedStorageBinding } from "./fixtures.helpers";
 import { hashToken } from "../functions/lib/crypto";
@@ -78,7 +79,7 @@ async function dailyRoutine(f: RoutineFixture, writer = f.editor, text = DAILY_T
 }
 
 async function session(f: RoutineFixture, accessToken: string) {
-  const response = await gatewayPost(f.t, "/gateway/session", { accessToken });
+  const response = await sessionSaid(f.t, { accessToken });
   return ((await response.json()) as { session: Record<string, unknown> | null }).session;
 }
 

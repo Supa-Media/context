@@ -181,7 +181,14 @@ and the answer names both places. Trashing first, or trashing without the versio
 between. An encrypted note and a drawing are refused. Nothing of a computer's is counted, logged or kept in the cloud
 but the note it was given.
 
-Test: `apps/mcp/test/moveAcrossComputer.test.mjs`.
+The app's own Move is the same move by the same call (`POST /files/move-across`, `http/moveAcrossRoute.js`; the SDK's
+`moveNoteAcross`). It names the two workspaces by id, on a grant for the person's own workspace, as an agent's
+is: nothing opens with a grant for a workspace on a computer, and one for a workspace they only edit reads no private
+notes. Two computers are not offered yet. What was typed a moment ago is saved before the note leaves. Two in the cloud
+are refused there and keep the control plane's engine. A name that is taken gets the next number. An answer that never
+came is said as not known, never as a failure.
+
+Tests: `apps/mcp/test/moveAcrossComputer.test.mjs`, `moveAcrossRoute.test.mjs`, `apps/mobile/__tests__/moveAcross.test.ts`.
 
 ## Answering a form whose answers you can't open
 

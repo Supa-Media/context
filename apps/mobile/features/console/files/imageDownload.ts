@@ -5,9 +5,20 @@ import { zipPath, type ZipEntry } from "./zip";
 
 type ReadImage = (note: string, leaf: string, signal: AbortSignal) => Promise<Blob | null>;
 
+const NOTE_PDF = /^file-[0-9a-f]{32}\.pdf$/;
+
+/** What was read is the kind its name says: a picture, or for a PDF's name, a PDF. */
+async function isNamedKind(leaf: string, file: Blob): Promise<boolean> {
+  if (!NOTE_PDF.test(leaf)) return file.type.startsWith("image/");
+  return new TextDecoder().decode(await file.slice(0, 5).arrayBuffer()) === "%PDF-";
+}
+
 function localImage(target: string): string | null {
   const leaf = target.trim().replace(/^(?:\.context\/assets\/images\/|\.images\/|\.\/)/, "");
   if (leaf.length > 512 || leaf.includes("..")) return null;
+  // A PDF an agent put in a note (`docs/decisions/websites/page-files.md`): the whole workspace leaves with its person.
+  const pdf = leaf.split("#")[0]; // `#page=2` is where it opens
+  if (NOTE_PDF.test(pdf)) return pdf;
   return /^[a-z0-9][a-z0-9._-]*\.(?:png|jpe?g|gif|webp|heic|heif)$/i.test(leaf) ? leaf : null;
 }
 
@@ -66,7 +77,7 @@ async function imageBytes(
       try {
         const picture = await read(path, leaf, controller.signal);
         if (controller.signal.aborted) break;
-        if (picture?.size && picture.type.startsWith("image/")) return new Uint8Array(await picture.arrayBuffer());
+        if (picture?.size && (await isNamedKind(leaf, picture))) return new Uint8Array(await picture.arrayBuffer());
       } catch {
         // A note can disappear or become private. Try the next visible reference.
       }

@@ -11,8 +11,8 @@
  *
  * Below the steps, every call that leaves the Worker is timed too:
  *
- * - `cp:<route>`: each control-plane request, by route (`/gateway/session`,
- *   `/gateway/binding`, ...), through the control plane's `fetchImpl`.
+ * - `cp:<route>`: each control-plane request, by route
+ *   (`/gateway/binding`, ...), through the control plane's `fetchImpl`.
  * - `store:<op>:<kind>`: each call the request's stores make (get, head, put,
  *   delete, list), by the kind of key (`keyClass`), for the default
  *   workspace and every other one a call opens (`open_other_context`).

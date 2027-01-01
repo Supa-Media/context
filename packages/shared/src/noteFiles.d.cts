@@ -9,6 +9,7 @@ export interface AttachedFile {
   picture: boolean;
 }
 export declare const MAX_NOTE_FILE_BYTES: number;
+export declare const MAX_NOTE_PDF_BYTES: number;
 export declare const NOTE_FILE_KINDS: readonly NoteFileKind[];
 export declare function noteFileKind(leaf: unknown): NoteFileKind | null;
 export declare function kindOfFileName(name: unknown): NoteFileKind | null;

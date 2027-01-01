@@ -1,9 +1,9 @@
-import { positionGraph } from "../organization/positionGraph.js";
+import { positionGraph } from "../seats/positionGraph.js";
 import { loadDecisionPolicy } from "./decisionPolicy.js";
 import { parsePolicy } from "./approvalPolicy.js";
-import { assistantLinkProblems, carriesPowers } from "../organization/assistantPowers.js";
-import { orgCoreOn } from "../organization/orgCore.js";
-import { adminAssistantFor, assistantChartProblems, publishedBy } from "../organization/assistantAdmin.js";
+import { assistantLinkProblems, carriesPowers } from "../seats/assistantPowers.js";
+import { orgCoreOn } from "../seats/orgCore.js";
+import { adminAssistantFor, assistantChartProblems, publishedBy } from "./assistantAdmin.js";
 
 /**
  * Under CONTEXT_ORG_CORE (SUPA-228 Step 0), a policy that can never reach its quorum is refused at publish: fewer

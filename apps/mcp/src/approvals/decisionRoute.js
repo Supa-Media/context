@@ -1,6 +1,6 @@
 import { parsePolicy } from "./approvalPolicy.js";
 import { delegatedQuorum, effectivePolicy } from "./decisionDelegation.js";
-import { positionGraph } from "../organization/positionGraph.js";
+import { positionGraph } from "../seats/positionGraph.js";
 
 const scope = ["workspace", "project", "step", "revision", "policyRevision", "chartRevision", "area", "decision"];
 

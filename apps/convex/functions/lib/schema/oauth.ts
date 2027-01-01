@@ -327,7 +327,7 @@ export const oauthTables = {
      * When this grant's token last came in a URL (`/t/<token>/...`) rather
      * than an Authorization header, at most hourly, and the coarse route it
      * came on (`mcp`, `presence`, ...). What says whether removing the URL
-     * form would break a connection (`functions/tokenTransport.ts`).
+     * form would break a connection. Not written since 2027-01-01.
      */
     pathTokenSeenAt: v.optional(v.number()),
     pathTokenRoute: v.optional(v.string()),
