@@ -6,12 +6,12 @@
  * Until then every whole-note save the app made (a new note, the offline outbox's drain, a folder list, a task) went
  * through the control plane's `files.writeNote`, so a note's text passed through Convex on its way to the object.
  *
- * It keeps that action's rules exactly, because the offline outbox depends on them (`queuedWrite.ts` in the app):
+ * It keeps that action's rules, because the offline outbox depends on them (`queuedWrite.ts` in the app):
  *
  *  - over a note edited live, the save is the editor's whole-text replacement, merged from the exact version it was
  *    typed against (`replaceLiveText`, as `/collaboration` does), so an edit typed offline is merged, not refused;
  *  - no `expectedEtag` is a create, and a conflict if anything is there now; a version for a note that is gone is a
- *    conflict with no current version; a conflict names the note's current version, as `files.writeNote` does;
+ *    conflict with no current version; a conflict names the note's current version;
  *  - a new note takes its folder's access, and a team reader creates only in a folder open to them.
  *
  * Every save is settled here (SUPA-93, 2027-01-01). Until then a locked note, a form, a file that isn't Markdown, Tex's
@@ -74,8 +74,7 @@ const MAX_ETAG = 512;
 /** The note itself, its JSON quoting, and the two short fields beside it. */
 const MAX_BODY_BYTES = MAX_COLLABORATION_NOTE_BYTES * 2 + 8 * 1024;
 
-/** The control plane's own words for each conflict (`apps/convex/functions/lib/fileOps/writing.ts`), so the app's
- * outbox and editor say what they said before. */
+/** The words for each conflict, which the app's outbox and editor show. */
 export const CONFLICT_MESSAGES = Object.freeze({
   exists: "A file already exists at that path. Reload to see it.",
   gone: "That file was deleted somewhere else while you were editing it.",
@@ -140,7 +139,7 @@ function parse(body) {
   return { workspaceId, path: normalized, text, onlyCurrent, expectedNoteId, unlock: unlock === true, ...(expectedEtag === undefined ? {} : { expectedEtag }), ...linked };
 }
 
-/** What `files.writeNote` answers (`writtenValidator`), so nothing past the app's call changes. */
+/** What the app's call reads (`gatewayNoteWrite.ts` `readWritten`). */
 const written = (path, etag, text, { conflictCheck = "conditional", forms = { created: [], occupied: [] } } = {}) =>
   json({ kind: "written", path, etag, bytes: byteSize(text), conflictCheck, forms });
 

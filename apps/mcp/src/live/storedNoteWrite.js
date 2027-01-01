@@ -27,8 +27,8 @@ export const missing = () => refused(404, "not_found", "FILE_NOT_FOUND", "That f
 export const tooLarge = (bytes) => refused(413, "too_large", "CONTENT_TOO_LARGE", `A note must be at most ${bytes} bytes.`);
 export const twinned = (message) => refused(409, "destination_exists", "DESTINATION_EXISTS", message);
 export const full = (error) => refused(403, "note_cap_reached", NOTE_CAP_REACHED, String(error.message));
-/** A link's new note that could not be settled now. The device keeps it and sends it again. A 409, which an app build from before
- * this answer asks the control plane about; a 503 would count against the note there. */
+/** A link's new note that could not be settled now. The device keeps it and sends it again. A 409 by name, which the
+ * outbox sends again without limit; a 503 would count against the note there. */
 export const later = () => refused(409, "unavailable", "LINKED_RETRY", "That note is not saved yet. It will be sent again.");
 const unsafe = () => refused(503, "unsafe", "STORAGE_UNSAFE", "This note cannot be saved safely for collaborative editing.");
 

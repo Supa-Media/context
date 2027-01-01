@@ -56,7 +56,6 @@ function touches(
         isWebsitePath(operation.path) ||
         foldPath(operation.path.replace(/^\/+/, "")) === PRIVACY_KEY
       );
-    case "removeEncryption":
     case "pluginDelete":
     case "sheetAppend":
       return isWebsitePath(operation.path);
@@ -132,7 +131,7 @@ export function operationMayRestrictWebsite(
 ): boolean {
   if (!operationTouchesWebsite(operation, result, root)) return false;
   const isWebsitePath = (path: string) => isUnder(path, root);
-  if (operation.kind === "write" || operation.kind === "removeEncryption") {
+  if (operation.kind === "write") {
     if (!isWebsitePath(operation.path)) return true; // `privacy.md` itself
     return textExplicitlyRestricts(operation.path, operation.text, root);
   }

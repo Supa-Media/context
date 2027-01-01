@@ -31,10 +31,10 @@ import {
   gatewayPost,
   setupTest,
 } from "../fixtures.helpers";
-import { api } from "../../_generated/api";
 import { bodyOf, registerClient, seedConnectedClient, token } from "./fixtures.helpers";
 import { renderPrivacyManifest } from "../seededRules.helpers";
 import { setTier } from "../rowAccess.helpers";
+import { saveNote } from "../saveNote.helpers";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -66,7 +66,7 @@ async function fixture() {
   await bindFakeStorage(t, owner, workspaceId);
   // A first binding starts keyed, so the notes are written through the product, at their ids.
   for (const [path, text] of [[TEAM_NOTE, "# Intake\n"], [PRIVATE_NOTE, "# New client\n"]]) {
-    await asUser(t, owner).action(api.functions.files.writeNote, { workspaceId, path, text });
+    await saveNote(asUser(t, owner), { workspaceId, path, text });
   }
   await setTier(t, {
     workspaceId,

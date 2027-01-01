@@ -24,6 +24,7 @@ import { api } from "../_generated/api";
 import { asUser, gatewayPost, seedStorageBinding } from "./fixtures.helpers";
 import { registerClient, seedConnectedClient, token } from "./controlPlane/fixtures.helpers";
 import { migrate, pinnedWorld, setRow, type PinnedWorld } from "./pinnedReaders.helpers";
+import { saveNote } from "./saveNote.helpers";
 
 vi.setConfig({ testTimeout: 60_000 });
 
@@ -44,7 +45,7 @@ async function world(): Promise<PinnedWorld & { tessOwn: string }> {
   const w = await pinnedWorld();
   const staff = asUser(w.t, w.staff);
   for (const path of [SETUP, SKILL, HELPER, BESIDE]) {
-    await staff.action(api.functions.files.writeNote, { workspaceId: w.pinned, path, text: `# ${path}\n` });
+    await saveNote(staff, { workspaceId: w.pinned, path, text: `# ${path}\n` });
   }
   // The staff folder is members-only `team`, as `ai/` is in production.
   await setRow(w, "ai", "team");

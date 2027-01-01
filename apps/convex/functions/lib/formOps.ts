@@ -3,13 +3,10 @@
  *
  * ## Why this exists at all, rather than calling the gateway
  *
- * The gateway already implements forms, and the console cannot reach it. The
- * console writes through Convex — `files.writeNote` opens the bucket with the
- * shared store factory — and the web console holds no MCP grant: the
- * auto-approved grant in `docs/decisions/identity-and-access.md` is the desktop
- * shell's alone, gated on a `127.0.0.1` redirect, and that decision explicitly
- * refuses to make itself general. So a member filling in a form on a page they
- * are reading has no path through the gateway, and needs one here.
+ * The gateway already implements forms for AI clients. The console's own form
+ * actions still run here: the console saves whole notes through the gateway
+ * (`/files/write`), which needs an editor, and a member filling in a form on a
+ * page they are reading is not one.
  *
  * ## What is shared and what is not
  *
@@ -610,7 +607,7 @@ function indexOfResponse(responses: StoredResponse[], responseId: string): numbe
  * The ownership test the editing actions share.
  *
  * An editor of the context may act on anybody's response: they can already
- * rewrite the whole file through `writeNote`, unless they were named only to
+ * rewrite the whole file by saving the note, unless they were named only to
  * view it. A submitter may act on their own, where the form's author allowed it.
  */
 function assertMayChange(
@@ -641,8 +638,8 @@ function assertMayChange(
     `[a-z0-9][a-z0-9-]{0,62}`, the stamp holds a space, and `collectMode.test.ts`
     pins it rather than trusting this sentence.
 
-    An editor is unaffected — they may already rewrite the whole file with
-    `writeNote` — and that is the only way an answer sent through a link is
+    An editor is unaffected — they may already rewrite the whole file —
+    and that is the only way an answer sent through a link is
     ever changed or removed.
   */
   if (isLinkStamp(response.by)) {

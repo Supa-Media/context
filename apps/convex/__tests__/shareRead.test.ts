@@ -50,6 +50,7 @@ import { renderPrivacyManifest } from "./seededRules.helpers";
 import { readNoteAs } from "./readNoteAs.helpers";
 import { listFolderAs } from "./listing.helpers";
 import { setTier } from "./rowAccess.helpers";
+import { saveNote } from "./saveNote.helpers";
 
 // Each test builds a workspace with a bucket and a copied tree, which takes longer than the default five seconds.
 vi.setConfig({ testTimeout: 30_000 });
@@ -169,7 +170,7 @@ async function shareEntry(f: Fixture, path: string = ENTRY): Promise<string> {
 async function writeNote(f: Fixture, path: string, text: string): Promise<void> {
   const current = await readNoteAs(asUser(f.t, f.owner), { workspaceId: f.workspaceId, path })
     .catch(() => null);
-  await asUser(f.t, f.owner).action(api.functions.files.writeNote, {
+  await saveNote(asUser(f.t, f.owner), {
     workspaceId: f.workspaceId,
     path,
     text,

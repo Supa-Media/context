@@ -50,6 +50,7 @@ import {
 } from "./fixtures.helpers";
 import { renderPrivacyManifest } from "./seededRules.helpers";
 import { setTier } from "./rowAccess.helpers";
+import { saveNote } from "./saveNote.helpers";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -214,7 +215,7 @@ describe("what the forwarding must never do", () => {
     const token = await shareEntry(f);
 
     await move(f, ENTRY, "1-projects/transition/summary.md");
-    await asUser(f.t, f.owner).action(api.functions.files.writeNote, {
+    await saveNote(asUser(f.t, f.owner), {
       workspaceId: f.workspaceId,
       path: ENTRY,
       text: `# Something else entirely\n\n${IMPOSTOR_MARKER}\n`,

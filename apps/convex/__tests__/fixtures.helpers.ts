@@ -62,6 +62,7 @@ export function asUser(t: TestConvex, userId: Id<"users">) {
     query: (async (...args: unknown[]) => ((await identity()).query as (...a: unknown[]) => unknown)(...args)) as ReturnType<TestConvex["withIdentity"]>["query"],
     mutation: (async (...args: unknown[]) => ((await identity()).mutation as (...a: unknown[]) => unknown)(...args)) as ReturnType<TestConvex["withIdentity"]>["mutation"],
     action: (async (...args: unknown[]) => ((await identity()).action as (...a: unknown[]) => unknown)(...args)) as ReturnType<TestConvex["withIdentity"]>["action"],
+    run: (async (...args: unknown[]) => ((await identity()).run as (...a: unknown[]) => unknown)(...args)) as ReturnType<TestConvex["withIdentity"]>["run"],
     fetch: (async (...args: unknown[]) => ((await identity()).fetch as (...a: unknown[]) => unknown)(...args)) as ReturnType<TestConvex["withIdentity"]>["fetch"],
   };
 }

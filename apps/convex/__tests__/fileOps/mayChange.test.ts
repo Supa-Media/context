@@ -10,7 +10,7 @@ import { clearanceOf } from "../../functions/lib/clearance";
 import { emptyResponsesFile, parseFormBlocks } from "../../../mcp/src/forms.js";
 import { runFormAction, type FormAction } from "../../functions/lib/formOps";
 import { appendSheetRows } from "../../functions/lib/fileOps/sheetAppend";
-import { removeNoteEncryption, writeFile } from "../../functions/lib/fileOps/writing";
+import { writeFile } from "../../functions/lib/fileOps/writing";
 import { exportContextMoveBatch } from "../../functions/lib/fileOps/contextMoveExport";
 import { importVaultFiles } from "../../functions/lib/fileOps/vaultImport";
 import type { FileStore } from "../../functions/lib/fileOps/store";
@@ -47,11 +47,10 @@ test("a save: refused in words to who may view, not found to who may not, taken 
   expect(await w.text()).toBe("# New\n");
 });
 
-test("nor a new note, a sheet's row, a lock taken off, a vault's file or a note taken elsewhere", async () => {
+test("nor a new note, a sheet's row, a vault's file or a note taken elsewhere", async () => {
   const w = await world();
   const made = { path: "hr/new.md", text: "# N\n", now };
   expect(await codeOf(writeFile(w.store, { ...made, clearance: VIEW }))).toBe("VIEW_ONLY");
-  expect(await codeOf(removeNoteEncryption(w.store, { path: "hr/pay.md", text: "x", expectedEtag: w.etag, clearance: VIEW }))).toBe("VIEW_ONLY");
   expect(await codeOf(appendSheetRows(w.store, { path: "hr/pay.csv", rows: [{ a: "2" }], clearance: VIEW, now }))).toBe("VIEW_ONLY");
   expect(await w.text("hr/pay.csv")).toBe("a\n1\n");
   const files = [{ path: "hr/v.md", bytes: new TextEncoder().encode("# V\n"), contentType: "text/markdown" }];

@@ -1,7 +1,7 @@
 // The preview seed's and staging checks' note read (`gateway-read-note.mjs`).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { gatewayLister, gatewayMover, gatewayNoteReader, gatewaySharer } from "./gateway-read-note.mjs";
+import { gatewayLister, gatewayMover, gatewayNoteReader, gatewayNoteWriter, gatewaySharer } from "./gateway-read-note.mjs";
 
 function world(statuses) {
   const sent = [];
@@ -85,4 +85,57 @@ test("a tier and a whole list go to the gateway's visibility route, without the 
   await share.tier(client, { workspaceId: "ws1", ...tier });
   await share.list(client, { workspaceId: "ws1", ...list });
   assert.deepEqual(asked, [tier, list].map((body) => ["https://gateway.test/files/visibility", body]));
+});
+
+function saving(answers, held = null) {
+  const sent = [];
+  const client = { action: async () => ({ accessToken: "t1", expiresAt: Date.now() + 300_000 }) };
+  const write = gatewayNoteWriter("https://gateway.test", {
+    pause: async () => {},
+    fetchImpl: async (url, init) => {
+      if (url.endsWith("/files/read")) return { status: 200, json: async () => ({ text: held, etag: "e-held" }) };
+      sent.push([url, JSON.parse(init.body)]);
+      const [status, body] = answers.shift();
+      return { status, json: async () => body };
+    },
+  });
+  return { sent, save: (more = {}) => write(client, { workspaceId: "ws1", path: "a.md", text: "# A", ...more }) };
+}
+
+test("a save names its workspace, and sends the version it was made over only when there is one", async () => {
+  const made = saving([[200, { kind: "written", path: "a.md", etag: "e1" }], [200, { kind: "written", path: "a.md", etag: "e2" }]]);
+  assert.equal((await made.save()).etag, "e1");
+  await made.save({ expectedEtag: "e1" });
+  assert.deepEqual(made.sent, [
+    ["https://gateway.test/files/write", { workspaceId: "ws1", path: "a.md", text: "# A" }],
+    ["https://gateway.test/files/write", { workspaceId: "ws1", path: "a.md", text: "# A", expectedEtag: "e1" }],
+  ]);
+});
+
+test("a refused save says the gateway's own code at once, and a store just made is asked again", async () => {
+  for (const [status, body, code] of [[409, { code: "CONFLICT" }, "CONFLICT"], [403, { code: "POSITION_READ_ONLY" }, "POSITION_READ_ONLY"], [403, { error: "forbidden" }, "INSUFFICIENT_ROLE"]]) {
+    const refused = saving([[status, body]]);
+    await assert.rejects(refused.save(), (error) => error.data.code === code);
+    assert.equal(refused.sent.length, 1);
+  }
+  const young = saving([[409, { error: "not_object" }], [200, { kind: "written", path: "a.md", etag: "e1" }]]);
+  assert.equal((await young.save()).etag, "e1");
+});
+
+test("a conflict after an unanswered try is this save when the note holds its text, and a conflict when it doesn't", async () => {
+  const landed = saving([[503, null], [409, { code: "CONFLICT" }]], "# A");
+  assert.equal((await landed.save()).etag, "e-held");
+  const theirs = saving([[503, null], [409, { code: "CONFLICT" }]], "# Theirs");
+  await assert.rejects(theirs.save(), (error) => error.data.code === "CONFLICT");
+});
+
+test("saves sent at once share one grant, and one refused grant is replaced once", async () => {
+  let minted = 0;
+  const client = { action: async () => { minted += 1; const accessToken = `t${minted}`; await new Promise((done) => setTimeout(done, 2)); return { accessToken, expiresAt: Date.now() + 300_000 }; } };
+  const write = gatewayNoteWriter("https://gateway.test", {
+    pause: async () => {},
+    fetchImpl: async (_url, init) => (init.headers.authorization === "Bearer t1" ? { status: 401, json: async () => null } : { status: 200, json: async () => ({ kind: "written" }) }),
+  });
+  await Promise.all(Array.from({ length: 16 }, (_, n) => write(client, { workspaceId: "ws1", path: `${n}.md`, text: "x" })));
+  assert.equal(minted, 2);
 });

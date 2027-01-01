@@ -14,6 +14,7 @@ import {
 import { readNoteAs, readNotesAs } from "../readNoteAs.helpers";
 import { listFolderAs, walkAs } from "../listing.helpers";
 import { setTier } from "../rowAccess.helpers";
+import { saveNote } from "../saveNote.helpers";
 
 /* -------------------------------------------------------------------------- */
 /*                         what the offline mirror is fed                     */
@@ -164,12 +165,12 @@ describe("a member cannot recover a hidden path out of the audit trail", { timeo
     await share(f);
     const owner = asUser(f.t, f.owner);
 
-    await owner.action(api.functions.files.writeNote, {
+    await saveNote(owner, {
       workspaceId: f.workspaceId,
       path: HIDDEN,
       text: "# Acme\n",
     });
-    await owner.action(api.functions.files.writeNote, {
+    await saveNote(owner, {
       workspaceId: f.workspaceId,
       path: SIBLING,
       text: "# Terms\n",
@@ -235,7 +236,7 @@ describe("a member cannot recover a hidden path out of the audit trail", { timeo
    */
   test("a member still reads the paths of what they did themselves", async () => {
     const f = await attackFixture();
-    await asUser(f.t, f.editor).action(api.functions.files.writeNote, {
+    await saveNote(asUser(f.t, f.editor), {
       workspaceId: f.workspaceId,
       path: "1-projects/editor-wrote-this.md",
       text: "# Mine\n",

@@ -125,7 +125,7 @@ export async function world(extra: Record<string, string> = {}): Promise<World> 
   );
   await copyTree(t, ws);
   // Production's shape: the access rows are the authority the engine judges notes by (`nodesPrivacy.heldFor`),
-  // so a grant's token reaches `canSee` inside the bucket read. `files/memberEditRows.helpers.ts` does the same.
+  // so a grant's token reaches `canSee` inside the bucket read.
   await t.run(async (ctx) => {
     const privacy = await ctx.db
       .query("nodePrivacy")

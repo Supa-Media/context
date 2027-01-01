@@ -166,8 +166,7 @@ export function anonymousSafe(
  * An outsider with edit tried to save a note with a form block in it.
  *
  * A form block makes its response notes on save, which is a creation, and an
- * edit grant writes one note's body and nothing else (the member rule,
- * `lib/filesFns/memberWrite.ts`). Its own code rather than `SHARE_UNAVAILABLE`:
+ * edit grant writes one note's body and nothing else. Its own code rather than `SHARE_UNAVAILABLE`:
  * the caller can read and edit this note, so saying why the save was refused
  * discloses nothing, and "not available" would read as a withdrawn grant.
  */

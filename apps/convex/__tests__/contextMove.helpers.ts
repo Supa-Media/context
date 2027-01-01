@@ -14,7 +14,6 @@
  */
 
 import { afterEach, vi } from "vitest";
-import { api } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import {
   FAKE_STORAGE,
@@ -37,6 +36,7 @@ import { renderPrivacyManifestForFolders } from "./seededRules.helpers";
 import { nodeAt as treeNodeAt } from "../functions/lib/nodes/paths";
 import { objectOnRowsOf } from "./objectOnRows.helpers";
 import { rowsAsRead } from "./nodes/treeRows.helpers";
+import { saveNote } from "./saveNote.helpers";
 
 export const MOVER = "https://mover.example.invalid";
 
@@ -274,5 +274,5 @@ export async function writeAs(
   path: string,
   text: string,
 ): Promise<void> {
-  await asUser(p.t, userId).action(api.functions.files.writeNote, { workspaceId, path, text });
+  await saveNote(asUser(p.t, userId), { workspaceId, path, text });
 }

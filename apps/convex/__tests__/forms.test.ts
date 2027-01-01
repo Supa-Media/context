@@ -5,9 +5,9 @@
  * this layer can get wrong, and it is the thing the whole feature rests on:
  *
  * **`submitForm` is the one write a workspace `member` is allowed, and it must
- * not become a second `writeNote`.**
+ * not become a second way to save a note.**
  *
- * `files.writeNote` requires `editor` and correctly so — it writes arbitrary
+ * A note's save needs an editor and correctly so — it writes arbitrary
  * text to an arbitrary path. These four actions require `member`, because a
  * form exists to collect answers from people who cannot write notes, and a
  * shared workspace whose members can file nothing is the gap this closes. What
@@ -30,12 +30,7 @@ import { describe, expect, test } from "vitest";
 import { clearanceOf } from "../functions/lib/clearance";
 import { api } from "../_generated/api";
 import { PRIVACY_KEY } from "../functions/lib/privacy";
-import {
-  emptyResponsesFile,
-  parseFormBlocks,
-  parseResponsesFile,
-  renderResponsesFile,
-} from "../../mcp/src/forms.js";
+import { emptyResponsesFile, parseFormBlocks, parseResponsesFile, renderResponsesFile } from "../../mcp/src/forms.js";
 import { runFormAction } from "../functions/lib/formOps";
 import type { FileStore } from "../functions/lib/fileOps";
 import { memoryStore, type MemoryStore } from "./storeStub.helpers";
@@ -44,6 +39,7 @@ import { asUser, captureError, errorCode } from "./fixtures.helpers";
 import { renderPrivacyManifest } from "./seededRules.helpers";
 import { readNoteAs } from "./readNoteAs.helpers";
 import { setTier } from "./rowAccess.helpers";
+import { saveNote } from "./saveNote.helpers";
 
 /** The response file, parsed back through the format that wrote it. */
 async function responses(f: Fixture): Promise<Array<{ id: string; by: string; values: Record<string, string>; votes: string[] }>> {
@@ -74,7 +70,7 @@ describe("a member may submit, and that is the only write they get", () => {
     // write access. A fixture where they did would make every test below pass
     // for the wrong reason.
     const refused = await captureError(() =>
-      asUser(f.t, f.member).action(api.functions.files.writeNote, {
+      saveNote(asUser(f.t, f.member), {
         workspaceId: f.workspaceId,
         path: "1-projects/sneaky.md",
         text: "# Mine now\n",
@@ -274,13 +270,13 @@ describe("what a submission can be aimed at", () => {
 
   test("re-aiming at an existing note does not overwrite it when the form is saved", async () => {
     const f = await fixture();
-    await asUser(f.t, f.editor).action(api.functions.files.writeNote, {
+    await saveNote(asUser(f.t, f.editor), {
       workspaceId: f.workspaceId,
       path: "1-projects/notes.md",
       text: "# Notes\n\nkeep me\n",
     });
     const read = await readNoteAs(asUser(f.t, f.editor), { workspaceId: f.workspaceId, path: FORM_NOTE });
-    const result = await asUser(f.t, f.editor).action(api.functions.files.writeNote, {
+    const result = await saveNote(asUser(f.t, f.editor), {
       workspaceId: f.workspaceId,
       path: FORM_NOTE,
       text: FORM_BLOCK.replace(`responses: ${RESPONSES}`, "responses: 1-projects/notes.md"),
@@ -390,8 +386,8 @@ describe("editing and withdrawing", () => {
       responseId: theirs.responseId,
       values: [{ field: "summary", value: "Rewritten" }],
     });
-    // Refusing here would be a lock on a door standing open: `writeNote` puts
-    // the whole response file in their hands.
+    // Refusing here would be a lock on a door standing open: saving the
+    // file puts the whole response file in their hands.
     expect((await responses(f))[0].values.summary).toBe("Rewritten");
     // The author is still the author. An editor's correction does not make the
     // response theirs.

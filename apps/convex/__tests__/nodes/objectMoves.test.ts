@@ -22,6 +22,7 @@ import { runWriteOp } from "../../../mcp/src/workspaceStore/serveWrites.js";
 import { WRITE_OPS } from "../../../mcp/src/workspaceStore/writeOps.js";
 import { asUser, drainScheduled, TEST_GATEWAY_SECRET } from "../fixtures.helpers";
 import { holdsAll, objectHomeWorkspace } from "../objectHomeWorkspace.helpers";
+import { saveNote } from "../saveNote.helpers";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -114,12 +115,11 @@ describe("on a real object", { timeout: 60_000 }, () => {
     const w = await objectHomeWorkspace();
     await holdsAll(w);
     const as = asUser(w.t, w.owner);
-    const files = api.functions.files;
     const run = (operation: Record<string, unknown>) =>
       w.t.action(internal.functions.files.runFileOperation, { workspaceId: w.workspaceId, scope: "private", actorUserId: w.owner, operation } as never);
     const settle = async () => await drainScheduled(w.t);
     const save = async (path: string, text: string) => {
-      await as.action(files.writeNote, { workspaceId: w.workspaceId, path, text });
+      await saveNote(as, { workspaceId: w.workspaceId, path, text });
       await settle();
       // The version a read hands out, which is what a plugin holds.
       return ((await run({ kind: "read", path })) as unknown as { etag: string }).etag;

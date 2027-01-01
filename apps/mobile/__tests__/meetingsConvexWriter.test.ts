@@ -691,60 +691,12 @@ describe("Copy note and the file in the bucket", () => {
 });
 
 describe("the premise this file rests on", () => {
-  test("the action a meeting writes through is the one every note save uses", () => {
-    /*
-      Asserted rather than assumed, because the tier rule is the thing a second
-      writer is most likely to lose and this file cannot see the server. What is
-      pinned is the *premise*: `writeNote` runs `fileAccessOf` at
-      `editor` and then `runFileOperation` with a `write`, which is
-      `fileOps.writeFile` — the function whose `assertMayChange` refuses any path
-      the caller's own scope cannot see, over the context's own `privacy.md`. A
-      meeting note is a note and the folder's rule decides it, with no meetings
-      visibility model and no bypass.
-
-      `storageCodePosition.test.ts` is the precedent for reading another app's
-      source to hold a premise where it is relied on.
-    */
-    const source = readFileSync(
-      join(__dirname, "..", "..", "convex", "functions", "files.ts"),
-      "utf8",
-    );
-    // The body is not in the registration any more: the Convex split left a
-    // one-line hand-over. So the handler is read out by name, as
-    // `storageCodePosition.test.ts` does for the barrier, and one this cannot
-    // find is thrown on — an empty body would satisfy every `toContain` below.
-    const declaration = source.slice(source.indexOf("export const writeNote = action("));
-    const handed = /=> await (\w+)\(ctx, args\),/.exec(
-      declaration.slice(0, declaration.indexOf("\n});")),
-    );
-    if (handed === null) throw new Error("writeNote hands over to no single named handler");
-    const handlerSource = readFileSync(
-      join(__dirname, "..", "..", "convex", "functions", "lib", "filesFns", "noteWrites.ts"),
-      "utf8",
-    );
-    const declared = handlerSource.indexOf(`export async function ${handed[1]}(`);
-    if (declared === -1) throw new Error(`${handed[1]} is not declared in lib/filesFns/noteWrites.ts`);
-    const body = handlerSource.slice(declared, handlerSource.indexOf("\n}\n", declared));
-
-    expect(body).toContain("fileAccessOf");
-    expect(body).toContain('minimum: "editor"');
-    expect(body).toContain("runFileOperation");
-    expect(body).toContain('kind: "write"');
-
-    // And the operation really is the shared one, with the visibility check in
-    // it. If `writeFile` stops asking `assertMayChange`, this fails here as well as in
-    // the control plane's own tests.
-    const ops = readFileSync(
-      join(__dirname, "..", "..", "convex", "functions", "lib", "fileOps", "writing.ts"),
-      "utf8",
-    );
-    const writeFile = ops.slice(ops.indexOf("export async function writeFile("));
-    // `options.clearance` since a `@name` rule gained a read path: the check is
-    // the caller's tier AND the names they answer to, which is one value so
-    // that a site which was not updated does not compile. Matching the tier
-    // half alone would keep passing if the names were dropped, which is the
-    // direction this assertion exists to catch.
-    expect(writeFile.slice(0, 2000)).toContain("assertMayChange(path, options.clearance, state)");
+  test("a meeting saves the way every note does", () => {
+    // The gateway decides who may save where (`noteWriteRoute.test.mjs`), so a meeting needs no rule of its own. A
+    // writer of its own here would be the thing that loses them.
+    const source = readFileSync(join(__dirname, "..", "features", "meetings", "useMeetings.ts"), "utf8");
+    expect(source).toContain("const writeNote = useWriteNote();");
+    expect(source).not.toMatch(/api\.functions\.files\./);
   });
 });
 

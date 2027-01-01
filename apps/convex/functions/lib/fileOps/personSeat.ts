@@ -1,9 +1,8 @@
 /**
  * The delegate seat, checked on the control plane's save (`apps/mcp/src/workspaceStore/seatCheck.js`, SUPA-194):
  * a write that changes `delegate:` or `dead_letter:` on a person card's path, whatever its `kind:` says, is refused
- * unless the writer is that person. The gateway's save, the workspace object and the tools check the same rule; the
- * control plane's `files.writeNote` is still a live door for old app builds, fallback saves and direct callers, and
- * used to write the change with no seat guard at all (Sensitive review of #2899).
+ * unless the writer is that person. The gateway's save, the workspace object and the tools check the same rule; what
+ * the control plane still writes itself (a plugin's file, a published page) is checked here.
  *
  * The worker holds `CONTEXT_DELEGATE_SEAT`; this deployment does not, so the guard fails closed ("on") here: only
  * the card's own person may move a seat through the control plane, whatever the gateway's rollout switch says. The

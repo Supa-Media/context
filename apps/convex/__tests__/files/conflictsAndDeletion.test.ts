@@ -13,13 +13,14 @@ import { bodyAtPath, noteBodies } from "./keyedNotes.helpers";
 import { readNoteAs } from "../readNoteAs.helpers";
 import { listFolderAs } from "../listing.helpers";
 import { setTier } from "../rowAccess.helpers";
+import { saveNote } from "../saveNote.helpers";
 
 /* -------------------------------------------------------------------------- */
 /*                                  conflicts                                 */
 /* -------------------------------------------------------------------------- */
 
 /**
- * Stand in for somebody creating a note in the round trip between `writeNote`'s
+ * Stand in for somebody creating a note in the round trip between `writeFile`'s
  * existence read and its put. A keyed create writes to a key the product just
  * chose (`notes/<noteId>.md`), so the first PUT of a new note key finds their
  * note already there: the create must be refused, and theirs must survive.
@@ -44,7 +45,7 @@ describe("a stale save is a conflict, never a silent overwrite", () => {
     const f = await fixture();
     const raced = raceCreate(f, "# Theirs\n");
     const error = await captureError(() =>
-      asUser(f.t, f.owner).action(api.functions.files.writeNote, {
+      saveNote(asUser(f.t, f.owner), {
         workspaceId: f.workspaceId,
         path: "1-projects/new.md",
         text: "# Mine\n",
@@ -61,7 +62,7 @@ describe("a stale save is a conflict, never a silent overwrite", () => {
 
   test("a create on a bucket that never proved create-only writes says it was a read-compare", async () => {
     const f = await fixture({ conditionalCreate: false });
-    const written = await asUser(f.t, f.owner).action(api.functions.files.writeNote, {
+    const written = await saveNote(asUser(f.t, f.owner), {
       workspaceId: f.workspaceId,
       path: "1-projects/new.md",
       text: "# Mine\n",
@@ -76,14 +77,14 @@ describe("a stale save is a conflict, never a silent overwrite", () => {
       workspaceId: f.workspaceId,
       path: "1-projects/shared.md",
     });
-    await as.action(api.functions.files.writeNote, {
+    await saveNote(as, {
       workspaceId: f.workspaceId,
       path: first.path,
       text: "# Shared\nBody\nHuman edit\n",
       expectedEtag: first.etag,
     });
 
-    const merged = await as.action(api.functions.files.writeNote, {
+    const merged = await saveNote(as, {
       workspaceId: f.workspaceId,
       path: first.path,
       text: "# Shared\nBody\nAgent edit\n",
@@ -102,7 +103,7 @@ describe("a stale save is a conflict, never a silent overwrite", () => {
       workspaceId: f.workspaceId,
       path: "1-projects/shared.md",
     });
-    const theirs = await as.action(api.functions.files.writeNote, {
+    const theirs = await saveNote(as, {
       workspaceId: f.workspaceId,
       path: first.path,
       text: "# Theirs\n",
@@ -111,7 +112,7 @@ describe("a stale save is a conflict, never a silent overwrite", () => {
     expect(theirs.conflictCheck).toBe("read-compare");
 
     const error = await captureError(() =>
-      as.action(api.functions.files.writeNote, {
+      saveNote(as, {
         workspaceId: f.workspaceId,
         path: first.path,
         text: "# Mine\n",
@@ -163,7 +164,7 @@ describe("note content never lands in the control plane", () => {
     const as = asUser(f.t, f.owner);
     const body = `# Sensitive\n\n${SECRET_BODY_MARKER}\n`;
 
-    await as.action(api.functions.files.writeNote, {
+    await saveNote(as, {
       workspaceId: f.workspaceId,
       path: "1-projects/sensitive.md",
       text: body,
@@ -175,7 +176,7 @@ describe("note content never lands in the control plane", () => {
     // It really did come back — otherwise the sweep below proves nothing.
     expect(read.text).toContain(SECRET_BODY_MARKER);
 
-    await as.action(api.functions.files.writeNote, {
+    await saveNote(as, {
       workspaceId: f.workspaceId,
       path: read.path,
       text: `${body}more\n`,
@@ -199,7 +200,7 @@ describe("note content never lands in the control plane", () => {
 
   test("the audit trail records paths and an outcome, and nothing else", async () => {
     const f = await fixture();
-    await asUser(f.t, f.owner).action(api.functions.files.writeNote, {
+    await saveNote(asUser(f.t, f.owner), {
       workspaceId: f.workspaceId,
       path: "1-projects/sensitive.md",
       text: `# Sensitive\n\n${SECRET_BODY_MARKER}\n`,
@@ -219,7 +220,7 @@ describe("note content never lands in the control plane", () => {
     const f = await fixture();
     const as = asUser(f.t, f.editor);
     await share(f);
-    await as.action(api.functions.files.writeNote, {
+    await saveNote(as, {
       workspaceId: f.workspaceId,
       path: "1-projects/a.md",
       text: "# A\n",
@@ -254,21 +255,21 @@ describe("note content never lands in the control plane", () => {
     // three different failure shapes, all carrying the same body.
     const failures = [
       await captureError(() =>
-        as.action(api.functions.files.writeNote, {
+        saveNote(as, {
           workspaceId: f.workspaceId,
           path: "1-projects/shared.md",
           text: body,
         }),
       ),
       await captureError(() =>
-        as.action(api.functions.files.writeNote, {
+        saveNote(as, {
           workspaceId: f.workspaceId,
           path: PRIVACY_KEY,
           text: body,
         }),
       ),
       await captureError(() =>
-        as.action(api.functions.files.writeNote, {
+        saveNote(as, {
           workspaceId: f.workspaceId,
           path: "1-projects/shared.md",
           text: body,
@@ -322,7 +323,7 @@ describe("note content never lands in the control plane", () => {
       return await f.backend.fetchImpl(input, init);
     });
     const failure = await captureError(() =>
-      asUser(f.t, f.owner).action(api.functions.files.writeNote, {
+      saveNote(asUser(f.t, f.owner), {
         workspaceId: f.workspaceId,
         path: "1-projects/nope.md",
         text: "# Nope\n",

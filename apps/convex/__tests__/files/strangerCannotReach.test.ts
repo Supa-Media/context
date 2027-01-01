@@ -6,6 +6,7 @@ import { asUser, captureError, errorCode } from "../fixtures.helpers";
 import { fixture, errorShape, danglingWorkspaceId } from "./fixtures.helpers";
 import { readNoteAs, readNotesAs } from "../readNoteAs.helpers";
 import { listFolderAs, walkAs } from "../listing.helpers";
+import { saveNote } from "../saveNote.helpers";
 
 /* -------------------------------------------------------------------------- */
 /*                              tenant isolation                              */
@@ -66,17 +67,7 @@ describe("a stranger cannot reach another workspace's files", () => {
           paths: ["1-projects/shared.md"],
         }),
       (workspaceId) =>
-        as.action(api.functions.files.writeNote, {
-          workspaceId,
-          path: "1-projects/x.md",
-          text: "x",
-        }),
-      // The separate, narrower door that writes plaintext over an encrypted
-      // note — see `removeNoteEncryption` in `lib/fileOps.ts`. It reads
-      // `privacy.md` and the target note exactly as `writeNote` does, so it
-      // carries the same cross-tenant risk and needs the same refusal.
-      (workspaceId) =>
-        as.action(api.functions.files.removeNoteEncryption, {
+        saveNote(as, {
           workspaceId,
           path: "1-projects/x.md",
           text: "x",
@@ -247,7 +238,7 @@ describe("a stranger cannot reach another workspace's files", () => {
     const f = await fixture();
     const before = f.backend.snapshot();
     await captureError(() =>
-      asUser(f.t, f.stranger).action(api.functions.files.writeNote, {
+      saveNote(asUser(f.t, f.stranger), {
         workspaceId: f.workspaceId,
         path: "1-projects/shared.md",
         text: "# Vandalised\n",

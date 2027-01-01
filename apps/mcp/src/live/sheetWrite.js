@@ -2,7 +2,7 @@
  * The app saving a whole sheet (`.csv`), for `POST /files/write` (`noteWriteRoute.js`), which has already checked the
  * client, the write scope, the workspace, the path and who may see it.
  *
- * It keeps `files.writeNote`'s rules for a sheet (`apps/convex/functions/lib/fileOps/writing.ts`): a sheet is never
+ * The rules are the ones the control plane's save had until 2027-01-01 (SUPA-93): a sheet is never
  * merged, so a save lands only over the exact version it was typed against. No version is a create, and a conflict if
  * anything is there; a version for a sheet that is gone is a conflict with no current version. Nothing is asked of the
  * sheet's words: what a person typed is kept, a ragged row included, as it was before. Only a file an app declared is

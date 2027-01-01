@@ -31,9 +31,8 @@ import { MEETING_WRITE_SENTENCES, asGatewayError } from "./writeRefusals";
  * finish, and never get a note.
  *
  * Meanwhile the app has been writing notes into the customer's bucket the whole
- * time. `apps/convex/functions/files.ts`'s `writeNote` opens the storage
- * binding server-side through `fileOps.writeFile`; that is the path the editor
- * takes on every save. This gateway is a meeting taking it.
+ * time, through the gateway's `POST /files/write` (`useWriteNote`); that is the
+ * path the editor takes on every save. This gateway is a meeting taking it.
  *
  * ## It is a second writer, not a replacement
  *

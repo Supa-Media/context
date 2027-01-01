@@ -369,10 +369,10 @@ member cannot tell an ungranted note from one that does not exist.
 
 What a "simplification" would cost: reading the grant from the rendered rules
 loses a team-base row's list, and a write that trusts the path text lets a
-`..` walk into another folder's notes. `__tests__/files/memberEditWrite.test.ts`
-fails if the grant is ignored, a form block is allowed, or a non-canonical path
-is not refused; `__tests__/files/memberWriteCoverage.test.ts` fails if any other
-console write takes the member path.
+`..` walk into another folder's notes. Since 2027-01-01 the save is the gateway's
+(`apps/mcp/src/privacy/noteEdit.js`), which holds the same rule;
+`apps/mcp/test/namedNoteEdits.test.mjs` fails if the grant is ignored or a form is
+allowed.
 
 ## Email grants match a member's confirmed addresses
 
@@ -461,7 +461,7 @@ asked), so this slice leaves it and says so.
 
 *Built on 2026-10-17.* An outsider whose grant on the row that governs a note is
 `edit` saves that note's body through `shares.writeGrantedNote`, and does
-nothing else with it. It is the member rule (`memberWrite.ts`, above) on the
+nothing else with it. It is the member rule (above) on the
 outsider's own view of the rows.
 
 - **Decided by the governing row, under the guest rendering.** The workspace's

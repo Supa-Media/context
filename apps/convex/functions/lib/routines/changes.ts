@@ -39,7 +39,6 @@ function pathsTouched(operation: FileOperation, result: OperationResult): string
   }
   switch (operation.kind) {
     case "write":
-    case "removeEncryption":
       candidates.push(operation.path);
       break;
     case "importVault":

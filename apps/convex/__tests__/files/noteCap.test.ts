@@ -14,7 +14,6 @@
 
 import { objectMoved, objectTrashed } from "../rowEdits.helpers";
 import { describe, expect, test } from "vitest";
-import { api } from "../../_generated/api";
 import type { Id } from "../../_generated/dataModel";
 import { PRIVACY_KEY } from "../../functions/lib/privacy";
 import { encryptSecret, requireKeyset } from "../../functions/lib/crypto";
@@ -36,6 +35,7 @@ import { vi } from "vitest";
 import { bodyAtPath, noteBodies } from "./keyedNotes.helpers";
 import { renderPrivacyManifest } from "../seededRules.helpers";
 import { readNoteAs } from "../readNoteAs.helpers";
+import { saveNote } from "../saveNote.helpers";
 
 /**
  * A free context on a bucket we run, holding exactly `notes` notes: the two
@@ -103,7 +103,7 @@ describe("the console at the free tier's note cap", { timeout: 180_000 }, () => 
     try {
       const before = Object.keys(noteBodies(f.backend)).length;
       const error = await captureError(() =>
-        asUser(f.t, f.owner).action(api.functions.files.writeNote, {
+        saveNote(asUser(f.t, f.owner), {
           workspaceId: f.workspaceId,
           path: "1-projects/one-too-many.md",
           text: "# One too many\n",
@@ -126,7 +126,7 @@ describe("the console at the free tier's note cap", { timeout: 180_000 }, () => 
         workspaceId: f.workspaceId,
         path: "1-projects/note-0002.md",
       });
-      await owner.action(api.functions.files.writeNote, {
+      await saveNote(owner, {
         workspaceId: f.workspaceId,
         path: "1-projects/note-0002.md",
         text: "# Edited\n",
@@ -143,7 +143,7 @@ describe("the console at the free tier's note cap", { timeout: 180_000 }, () => 
       // (it is Context's own log) and counted like every other note, as the
       // console's own count counts it. So two go to make room for one.
       await objectTrashed(f.t, f.workspaceId, f.owner, "1-projects/note-0003.md");
-      await owner.action(api.functions.files.writeNote, {
+      await saveNote(owner, {
         workspaceId: f.workspaceId,
         path: "1-projects/room-again.md",
         text: "# Room\n",
@@ -157,7 +157,7 @@ describe("the console at the free tier's note cap", { timeout: 180_000 }, () => 
   test("a context that is paying is never capped", async () => {
     const f = await freeContext(FREE_MANAGED_NOTE_CAP, "active");
     try {
-      await asUser(f.t, f.owner).action(api.functions.files.writeNote, {
+      await saveNote(asUser(f.t, f.owner), {
         workspaceId: f.workspaceId,
         path: "1-projects/one-more.md",
         text: "# One more\n",
