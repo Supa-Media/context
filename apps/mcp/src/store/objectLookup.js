@@ -1,6 +1,6 @@
 /**
  * The id layer's row questions, answered by the workspace's object where its notes live there
- * (`workspaceStore/api.js` `rows.lookup` / `rows.resolve`). The control plane answers only where they don't live there.
+ * (`workspaceStore/api.js` `rows.lookup` / `rows.resolve`).
  *
  * The object judges each path with the same `canSee` and the reader's own scope and row tokens, and answers only
  * what the reader may see. A path that leaves open (a built-in folder's default name, a Tex home for a new note, a note
@@ -55,7 +55,7 @@ export function audienceOf(names) {
 
 /**
  * One object row as the id layer takes a control-plane entry, through the same check (`narrowNote`): a key that is
- * not a note's id key (a Tex note's, say) is not taken here, and the control plane answers for it.
+ * not a note's id key (a Tex note's, say) is not taken here, and the second ask answers for it.
  */
 function entryOf(row) {
   if (row.kind === "folder") return { state: "folder" };
@@ -289,7 +289,7 @@ export function objectSecondAsk(options) {
 }
 
 /**
- * The `lookup` and `resolve` hooks for `withIdLayout`, object first. `hooks` are the control plane's.
+ * The `lookup` and `resolve` hooks for `withIdLayout`, object first. `hooks` are `objectSecondAsk`'s.
  *
  * @param {{lookup: (paths: string[]) => Promise<object>, resolve?: (ids: string[]) => Promise<object>}} hooks
  * @param {{client: object|null, home?: string|null, scope: string, names: Iterable<string>, chatNames?: string[]|null, userId?: string|null, log?: (event: string, fields: object) => void}} options
@@ -331,11 +331,11 @@ export function objectFirstHooks(hooks, options) {
 
   /**
    * A keyed note's new version, recorded in the object first (`workspaceStore/writeOps.js` `ws.write.wrote`): the
-   * object stamps its row and queues the change for Convex's mirror, so the save waits on no control-plane round trip
+   * object stamps its row, so the save waits on no control-plane round trip
    * (`docs/decisions/storage-and-credentials/object-row-writes.md`). A member's keyed write with its size and time goes
    * there, and since 2026-11-20 a group chat's in its own home (its grant edits that home and nothing else). A guest's
-   * never: the control plane's record checks the writer's role, which the object does not. Anything else, a row the
-   * object does not hold, or an object that fails, is recorded by the control plane as before.
+   * only where its role may (`recordsWrites`), since the object does not check it. Anything else, a row the
+   * object does not hold, or an object that fails, goes to the second ask.
    */
   const wrote = typeof hooks.wrote !== "function" || typeof client.write?.wrote !== "function" || !records
     ? hooks.wrote
@@ -355,9 +355,8 @@ export function objectFirstHooks(hooks, options) {
   if (wrote !== hooks.wrote) wrote.inObject = true;
 
   /**
-   * A new note's row, made in the object first (`workspaceStore/writeOps.js` `ws.write.adopt`) and mirrored to Convex
-   * behind. Only a member's create that names its tier goes there; the object answers DEFER for anything but the
-   * plain case, and that, a failure, or a call without a tier is adopted by the control plane as before.
+   * A new note's row, made in the object (`workspaceStore/writeOps.js` `ws.write.adopt`). Only a member's create that names its tier goes there; the object answers DEFER for anything but the
+   * plain case, and that, a failure, or a call without a tier goes to the second ask.
    */
   // Whose new notes: `records` (`objectReader`).
   const adopt = typeof hooks.adopt !== "function" || typeof client.write?.adopt !== "function" || !records
@@ -376,7 +375,7 @@ export function objectFirstHooks(hooks, options) {
           return await hooks.adopt(note);
         }
         if (answer?.ok === true && answer.adopted === true) return { adopted: true, taken: null };
-        // Why the object left it to the control plane: a short code, never the path (logs carry no note names).
+        // Why the object left it to the second ask: a short code, never the path (logs carry no note names).
         log("workspace_object_adopt_deferred", { workspaceId, code: answer?.code ?? null, reason: typeof answer?.reason === "string" ? answer.reason : null });
         return await hooks.adopt(note);
       };
@@ -384,7 +383,7 @@ export function objectFirstHooks(hooks, options) {
 
   /**
    * The same lookup for a read: a path the object answers "not found" for, while not behind, is no note for this
-   * reader, as the control plane would say (no row, gone, hidden from them), so it is not asked. A new note's Tex home
+   * reader (no row, gone, hidden from them), so nobody else is asked. A new note's Tex home
    * (`texHomes`) matters only to a write, which keeps `lookup`. A notes-home object is keyed by its own layout.
    * `given` is the object's rows by path from an answer this ask already has (`live/metricsRoute.js`): nothing is asked.
    */
@@ -424,10 +423,10 @@ export function objectFirstHooks(hooks, options) {
     const missing = [];
     noteIds.forEach((noteId, at) => {
       const row = answer?.rows?.[at];
-      // A path under a dot folder is not a note a person names: the control plane answers it (as `null`).
+      // A path under a dot folder is not a note a person names: the second ask answers it (as `null`).
       if (row?.found === true && row.noteId === noteId && typeof row.path === "string" && row.kind !== "folder" && !isPlumbing(row.path)) paths[noteId] = row.path;
       // Not found, and not ambiguous (`serve.js` lookUp): the object has judged this reader's answer, which is `null`, so
-      // the control plane is not asked. Ambiguous (two live rows) falls through, as does anything else the object did not say.
+      // nobody else is asked. Ambiguous (two live rows) falls through, as does anything else the object did not say.
       else if (row?.found === false && row.noteId === noteId && row.ambiguous !== true) paths[noteId] = null;
       else missing.push(noteId);
     });

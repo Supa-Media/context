@@ -71,8 +71,10 @@ import { AREA_ROUTINES_PATH } from "./src/http/areaRoutinesRoute.js";
 
 const WORLD = "0123456789abcdef0123456789abcdef", TEAM = worldWorkspaceId(WORLD, "club");
 const AREAS = 60, BOTS = 6, ROUTINES = 40, NOTES = 6_000, DAY = 86_400_000;
-let seen = null, ahead = 0;
+let seen = null;
 const clock = Date.now;
+// Always 18:00 UTC: run from about 12:30 to 13:00 UTC, before the morning's routines, twice as many were due at once.
+let ahead = 18 * 3_600_000 - (clock() % DAY);
 Date.now = () => clock() + ahead;
 const over = (target, own) => new Proxy(target, {
   get(of, key) {

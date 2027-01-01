@@ -1,6 +1,6 @@
 /**
  * A saved session names its tier on the put, as `write_note` does (2026-11-03), so a workspace whose notes live in its
- * object adopts the new note there (`store/objectLookup.js` adopt). An adopt without a tier is refused.
+ * object adopts the new note there (`store/objectLookup.js` adopt). An adopt without a tier goes to the second ask.
  *
  * Sabotage: the `tier` dropped from `saveContext.js`'s put → both tests fail.
  */

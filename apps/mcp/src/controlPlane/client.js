@@ -13,8 +13,8 @@ import { controlPlaneAnswer, sandboxGateOf } from "../labSandbox/policy.js";
 export const CONTROL_PLANE_TIMEOUT_MS = 8_000;
 
 /**
- * How long a note save's own bookkeeping may take: a row's access (`/gateway/privacy`) and a keyed note's version
- * (an access change, a save's tree report). Longer than a lookup: a save refused as "control plane unavailable"
+ * How long a note save's own bookkeeping may take: a row's access (`/gateway/privacy`).
+ * Longer than a lookup: a save refused as "control plane unavailable"
  * although the control plane had taken it is worse than a slow one (2026-11-02).
  */
 export const CONTROL_PLANE_WRITE_TIMEOUT_MS = 15_000;
