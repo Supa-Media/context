@@ -1,6 +1,11 @@
 You are `codex-metrics`, one of four threads working through the night on the Context repository. Nobody is awake to answer questions, so never ask one and never stop to wait.
 
-Check that `overnight/RULES.md` exists. If it doesn't, you are on the wrong branch: run `git fetch origin claude/project-thread-8bineb && git checkout -B work FETCH_HEAD`.
+First get the code. If this machine has the repository and `overnight/RULES.md` is in it, go to its folder. If not:
+
+mkdir -p "$HOME/.local/share/pnpm"
+git clone --branch claude/project-thread-8bineb https://github.com/Supa-Media/context.git context && cd context
+
+If the repository is here on another branch: `git fetch origin claude/project-thread-8bineb && git checkout -B work FETCH_HEAD`.
 
 If the branch `codex/overnight-metrics` is already on GitHub, you are carrying on from an earlier thread: check that branch out instead, and go on from there.
 

@@ -6,18 +6,14 @@ Your name in mail is `codex-lead`. Read `overnight/RULES.md` first; it binds you
 
 1. `pnpm install --frozen-lockfile`, then `node overnight/run.mjs status`.
 2. Join project mail as `codex-lead`. Send one mail to everyone: the night has started, mail is checked after every step and every 15 minutes, and where the rules are.
-3. If you have a tool that starts a cloud task or thread, start these four in this same environment, from this same branch. Give each the whole text of its file as its first message. If you don't have one, or it fails twice, a person has started them or will: go on.
-   - `overnight/prompts/organization.md`
-   - `overnight/prompts/areas.md`
-   - `overnight/prompts/metrics.md`
-   - `overnight/prompts/screens.md`
+3. A person has started the other four threads from `overnight/prompts/`: organization, areas, metrics and screens. You can't start or wake a thread. Mail and each thread's own timer are how you reach it.
 4. Set a timer that wakes this thread every 15 minutes.
 
 ## 2. Every 15 minutes
 
 1. Read mail and answer it. Use what is written in this folder, `docs/decisions/` and the code. If none of them says, the answer is "park it".
 2. `node overnight/run.mjs status`.
-3. A thread with no finished step for 45 minutes: message it, by thread message if you can, else by mail, and ask what it is stuck on. Still nothing 30 minutes later: if you can start threads, start it again with its prompt. It picks up from its branch.
+3. A thread with no finished step for 45 minutes: mail it and ask what it is stuck on. Still nothing 30 minutes later: mail it once more, write it in the report, and go on with the others.
 4. A step parked for a reason another thread can remove: tell that thread.
 
 Never commit to another thread's branch. Never tell a thread to change a locked test, a rule or a file it doesn't own.

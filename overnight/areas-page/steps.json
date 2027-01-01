@@ -1,0 +1,147 @@
+{
+  "thread": "areas-page",
+  "goal": "Areas is one flat list, grouped by how each is doing, with all of an area's metrics in its side panel. Staff only.",
+  "waitsFor": "a person hasn't approved this design yet.",
+  "after": [
+    "signals"
+  ],
+  "owns": [
+    "packages/areas/rules/flat.js",
+    "packages/areas/rules/flat.d.ts",
+    "packages/areas/screens/AreasList.tsx",
+    "packages/areas/screens/AreaPanel.tsx",
+    "packages/areas/screens/SeatTools.tsx",
+    "packages/areas/screens/standing.ts",
+    "packages/areas/screens/contract.ts",
+    "packages/areas/screens/index.ts",
+    "apps/mobile/features/console/files/folderPage/areas/rebuiltAreas.tsx",
+    "apps/mobile/features/console/files/folderPage/areas/rebuiltPanel.tsx",
+    "apps/mobile/features/console/files/folderPage/areas/AreaPanel.tsx",
+    "apps/mobile/features/console/files/folderPage/areas/AreasView.tsx",
+    "apps/mobile/features/console/files/folderPage/areas/areaMetric.ts"
+  ],
+  "steps": [
+    {
+      "id": "areas-1-flat-rule",
+      "title": "List every area under a folder, however deep",
+      "needs": [],
+      "read": [
+        "packages/areas/rules/seat.js",
+        "packages/areas/rules/seat.d.ts"
+      ],
+      "do": "Write packages/areas/rules/flat.js with one function, flatAreas(tree): every area under the top of an areaTree, at any depth, as a new array of the same nodes, without the top itself. Sort by seat.name with localeCompare, then by seat.folder. Write flat.d.ts beside it. Don't decide again what an area is: areaTree already leaves out a folder that says `area: false` and a plain folder, and keeps one that is an area only because its note has metrics. Don't change the tree or seat.js.",
+      "prove": [
+        "node --test packages/areas/tests/*.test.mjs"
+      ],
+      "breaks": "Going only one level down. The test has an area three deep."
+    },
+    {
+      "id": "areas-2-flat-list",
+      "title": "Draw the list flat, in groups",
+      "needs": [
+        "areas-1-flat-rule"
+      ],
+      "read": [
+        "overnight/areas-page/pictures/computer.png",
+        "overnight/areas-page/pictures/phone.png",
+        "packages/areas/screens/AreasList.tsx",
+        "packages/areas/screens/SeatTools.tsx",
+        "packages/areas/screens/contract.ts",
+        "apps/mobile/features/console/files/folderPage/areas/rebuiltAreas.tsx",
+        "apps/mobile/features/console/files/folderPage/areas/areaStatus.ts",
+        "apps/mobile/features/console/files/folderPage/areas/AreasView.tsx",
+        "apps/mobile/__tests__/apps/areas/rebuiltAreas.test.ts"
+      ],
+      "do": "Make the list look like the pictures. 1. packages/areas/screens/standing.ts: groupsOf(areas, metricOf) puts each area in one of four groups, in this order, by its main metric's AreaMetric: Slipping (status tone `blocked` or `waiting`), On track (tone `track`), Not judged yet (has a metric, but any other tone or no status: no readings, hidden, no goal, or a goal only proposed), No metric yet (metricOf gives null). Leave empty groups out and keep the given order inside each. 2. Rewrite packages/areas/screens/AreasList.tsx in place: flatAreas(tree), one GroupHeading and ListGroup per group, each group a View with testID area-group-slipping, area-group-on-track, area-group-not-judged-yet or area-group-no-metric-yet. Nothing folds and nothing is indented: the Fold button, INDENT and the recursion go. 3. A row is a ListRow with no face and nobody's name, in the text or the spoken label. Under the title: metric label, value, goal, then ` · 2 more` when seat.metrics has more than one. At the side: the StatusWords there is today, or `No readings yet`. An area with no metric shows what it is for instead, and no side words. On a phone the side words go under the number. Keep testIDs area-row-<folder>, area-row-root, area-more-<folder>, area-more-root, area-metric and area-row-value, and the ••• button and right-click menu. 4. The top row stays: the page's name, its own metric when it has one, otherwise `4 areas` counting the whole list. On a phone it stays the heading it is today. Neither names an owner. 5. Add aboutOf: (seat) => string to AreasPageProps in contract.ts and to RebuiltAreasProps in rebuiltAreas.tsx. AreasView.tsx makes it once with useCallback: the trimmed `lede` of the note at seat.about.target, or an empty string. 6. In rebuiltAreas.tsx, isOpen is now only flipped.has(folder), for the chart. 7. An opened area with no areas under it (inside is true) shows no empty message in the list. In SeatTools.tsx, the first-area message becomes `An area is a part of the work with a goal and a number to watch.` Leave the chart, the flag areas.rebuilt-pages and today's own screens (apps/mobile/features/console/files/folderPage/areas/AreasList.tsx and AreasChart.tsx) exactly as they are. Write no date such as `since Tuesday`: nothing knows it yet.",
+      "prove": [
+        "pnpm --dir apps/mobile exec jest __tests__/apps/areas/rebuiltAreas.test.ts",
+        "pnpm --dir apps/mobile exec jest __tests__/apps/areas/flatPage.test.ts -t 'an area inside another'",
+        "pnpm --dir apps/mobile exec jest __tests__/apps/areas/areasList.test.ts __tests__/areasPage.test.ts"
+      ],
+      "breaks": "Mixing up the two files named AreasList.tsx: the one in packages/areas/screens is the new one, and the one in folderPage/areas is what people use today. The kit's rebuiltAreas.test.ts replaces the one on main, whose nested-list tests no longer hold."
+    },
+    {
+      "id": "areas-3-panel",
+      "title": "Show all of an area's metrics in the side panel",
+      "needs": [
+        "areas-2-flat-list"
+      ],
+      "read": [
+        "overnight/areas-page/pictures/panel.png",
+        "packages/areas/screens/AreaPanel.tsx",
+        "packages/areas/screens/PanelProjects.tsx",
+        "packages/areas/screens/contract.ts",
+        "apps/mobile/features/console/files/folderPage/areas/rebuiltPanel.tsx",
+        "apps/mobile/features/console/files/folderPage/areas/AreaPanel.tsx",
+        "apps/mobile/features/console/files/folderPage/areas/areaParts.ts",
+        "apps/mobile/__tests__/apps/areas/rebuiltPanel.test.ts"
+      ],
+      "do": "1. Under the title show what the area is for, as a RowFact with testID area-panel-about, and nothing when it is empty. Add `about: string` to AreaPanelProps in contract.ts, and an optional aboutOf to the host's AreaPanelProps in apps/mobile/features/console/files/folderPage/areas/AreaPanel.tsx. AreasView.tsx passes the one it made in the last step. 2. The Metric section is now called Metrics. Its main metric keeps every control it has; its first label is Main when there are others, and Name when there are none. 3. Under it, one ListRow for each other metric, in the note's order, testID area-panel-other-<name in lower case>: the name, then `value, goal` or `No readings yet`, with its StatusWords at the side. An editor gets a MoreMenu (area-panel-other-more-<name>) with `Make it the main metric` (area-panel-other-main-<name>) and `Take off this area` (area-panel-other-off-<name>). A reader gets no menu. Copy the MoreMenu in PanelProjects.tsx. 4. In rebuiltPanel.tsx, read each other metric with metricFor and readingOf on a copy of the seat that holds only that metric: { ...seat, metrics: [metric] }. Both already work that way and every named metric is already being read. Making one the main moves it to the front; taking one off removes that one. Every save writes the full list with write({ metrics }). 5. The Owner section's heading becomes Responsible and its prop `responsible`. Its content is still parts.Owner, handed in by Organization. Never import anything from folderPage/organization here. 6. Remove the Sub-areas section, and the props only it used (nameOf, metricOf, label, onPeek) from the package's contract. Leave Helps the objective, Routines, Mail, Needs approval and Notes as they are: moving routines to positions is Organization's work and not tonight's.",
+      "prove": [
+        "pnpm --dir apps/mobile exec jest __tests__/apps/areas/rebuiltPanel.test.ts -t '^(?!.*another is added beside them)'",
+        "pnpm --dir apps/mobile exec jest __tests__/apps/areas/flatPage.test.ts -t 'the panel says'",
+        "pnpm --dir apps/mobile exec jest __tests__/apps/areas/rebuiltPanelOpens.test.ts __tests__/apps/areas/rebuiltPicker.test.ts"
+      ],
+      "breaks": "Losing a metric on a save, by writing only the one that changed. The kit's rebuiltPanel.test.ts replaces the one on main, which still expected Sub-areas."
+    },
+    {
+      "id": "areas-4-add-a-metric",
+      "title": "Add a metric beside the ones an area has",
+      "needs": [
+        "areas-3-panel"
+      ],
+      "read": [
+        "apps/mobile/features/console/files/folderPage/areas/AreasView.tsx",
+        "apps/mobile/features/console/files/folderPage/areas/areaMetric.ts",
+        "apps/mobile/features/console/files/folderPage/areas/rebuiltPicker.tsx",
+        "apps/mobile/__tests__/apps/areas/flatPage.test.ts"
+      ],
+      "do": "1. In packages/areas/screens/AreaPanel.tsx, after the metrics, a quiet `Add a metric` button with a plus icon and testID area-panel-metric-add, only when its new prop onAdd isn't null. 2. The host's onPick in apps/mobile/features/console/files/folderPage/areas/AreaPanel.tsx takes a second, optional word: (seat, how?: \"add\") => void. rebuiltPanel.tsx gives onAdd as () => onPick(seat, \"add\"), and null for a reader or an area with no metric yet (Pick a metric already covers that). 3. In areaMetric.ts, beside pickedEdit, add addedEdit(seat, name, line): the same edit with { name, target: line } after every metric the area has; when one of them has the same metricKey, that one takes the new target where it stands. 4. AreasView.tsx remembers whether the picker was opened to add (set on every opening, the menu's included). While adding, the picker gets current null and target null and saves through addedEdit; otherwise everything is as it is now.",
+      "prove": [
+        "pnpm --dir apps/mobile exec jest __tests__/apps/areas/rebuiltPanel.test.ts",
+        "pnpm --dir apps/mobile exec jest __tests__/apps/areas/flatPage.test.ts",
+        "pnpm --dir apps/mobile exec jest __tests__/apps/areas/areaMetricPicker.test.ts"
+      ],
+      "breaks": "Saving through pickedEdit, which replaces the main metric. Or leaving the picker in adding mode after Cancel, so the next Change adds a metric. The test does both."
+    },
+    {
+      "id": "areas-5-whole",
+      "title": "Check the whole page and its pictures",
+      "needs": [
+        "areas-4-add-a-metric"
+      ],
+      "read": [
+        "overnight/areas-page/pictures/computer.png",
+        "overnight/areas-page/pictures/computer-dark.png",
+        "overnight/areas-page/pictures/phone.png",
+        "overnight/areas-page/pictures/panel.png",
+        "overnight/areas-page/shoot.cjs"
+      ],
+      "do": "Change nothing unless a command below fails, and then only in this thread's files. If this machine has Playwright with Chromium, follow the two commands at the top of overnight/areas-page/shoot.cjs, look at the four new pictures beside the ones in pictures/, and fix what differs in words, order, spacing or marks. Without a browser, say in the report that the pictures weren't compared. The page stays for staff only: don't touch the flag, its expiry date, or any default, and delete none of today's screens.",
+      "prove": [
+        "node --test packages/areas/tests/*.test.mjs scripts/sdkAreaFolders.test.mjs scripts/sdkAppRemoval.test.mjs",
+        "pnpm --dir apps/mobile exec jest __tests__/apps/areas",
+        "pnpm --dir apps/mobile typecheck",
+        "node scripts/precheck-tests.mjs --suite mobile --base $START",
+        "pnpm -s architecture"
+      ],
+      "breaks": "Typecheck only passes once all four steps are in, because the kit's tests use all the new props."
+    },
+    {
+      "id": "review",
+      "title": "Two reviewers who haven't seen the work try to break it",
+      "needs": [
+        "areas-5-whole"
+      ],
+      "read": [
+        "overnight/RULES.md"
+      ],
+      "do": "Start two subagents that did not write this. One compares the page with the pictures and the step texts and looks for anything missing or added. One looks for a way a save loses a metric, or a reader who can't edit is shown a control. Fix what is real, and write what they found in overnight/areas-page/PROGRESS.md.",
+      "prove": [
+        "pnpm --dir apps/mobile exec jest __tests__/apps/areas",
+        "test -s overnight/areas-page/PROGRESS.md"
+      ],
+      "breaks": "Calling your own rereading a review."
+    }
+  ]
+}

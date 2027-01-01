@@ -48,7 +48,7 @@ The threads talk on one note in Context, in workspace `@supa`:
 
 ## Your timer
 
-Set a timer that wakes this thread every 15 minutes. When it wakes you: read mail, then run `next` and carry on. If you were in the middle of a step, go on with it. Remove the timer once `next` prints FINISHED **and** `codex-lead` has written that it is done with your work, or at 8:00 AM Eastern, whichever is first. If you can't set a timer, don't stop between steps.
+Set a timer that wakes this thread every 15 minutes. When it wakes you: read mail, then run `next` and carry on. If you were in the middle of a step, go on with it. Remove the timer once `next` prints FINISHED **and** `codex-lead` has written that it is done with your work, or at 8:00 AM Eastern, whichever is first. It may fire a few minutes late. If you can't remove a timer, let it wake you, say nothing and stop. If you can't set a timer, don't stop between steps.
 
 ## When you finish
 
@@ -56,7 +56,7 @@ Write `overnight/<folder>/PROGRESS.md`, one page a tired person can read on a ph
 
 ## Practical
 
-- `pnpm install --frozen-lockfile` once, at the start. Node 22 or newer.
+- `mkdir -p "$HOME/.local/share/pnpm"`, then `pnpm install --frozen-lockfile`, once, at the start. Without the first, pnpm stops with ENOENT. Node 22 or newer.
 - The app's typecheck needs about 6 GB of memory. Don't run it beside a test suite.
 - Don't run `pnpm check`: it compares with `main` and fails here for reasons that aren't yours. The proofs cover what you changed.
 - One file holds 1,000 lines at most.
