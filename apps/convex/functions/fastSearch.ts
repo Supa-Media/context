@@ -15,7 +15,6 @@ import { disableMeaningHandler } from "./lib/meaningFns/rows";
 import {
   bindingForWorkspaceHandler,
   forgetIndexHandler,
-  releaseEveryOldIndexHandler,
   releaseForStorageHandler,
 } from "./lib/fastSearchFns/internal";
 import { requireWorkspaceAccess } from "./lib/workspaceAuth";
@@ -33,27 +32,11 @@ export const status = query({
 /**
  * Both indexes over a bucket go when the bucket is disconnected or changed: each is a copy of its notes. Callers are
  * owner-gated and audit the event themselves.
- *
- * `every` is the staff job's (`.github/workflows/old-search-copies.yml`): all of them, in every workspace, counted or
- * deleted for good. It has to be said, so a call that lost its workspace id deletes nothing.
  */
 export const releaseForStorage = internalMutation({
-  args: v.union(
-    v.object({ workspaceId: v.id("workspaces") }),
-    v.object({ every: v.union(v.literal("count"), v.literal("delete")) }),
-  ),
-  returns: v.union(
-    v.object({ releasing: v.boolean() }),
-    v.object({
-      databases: v.number(),
-      meaningIndexes: v.number(),
-      rowsOnly: v.number(),
-      keptForHistory: v.number(),
-      keptNotOurs: v.number(),
-    }),
-  ),
+  args: { workspaceId: v.id("workspaces") },
+  returns: v.object({ releasing: v.boolean() }),
   handler: async (ctx, args) => {
-    if ("every" in args) return await releaseEveryOldIndexHandler(ctx, { remove: args.every === "delete" });
     // Search by meaning's comes back by itself once storage is connected again, unless the owner had switched it off
     // (`MeaningOffReason`).
     await disableMeaningHandler(ctx, { workspaceId: args.workspaceId, reason: "storage" });

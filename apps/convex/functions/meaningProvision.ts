@@ -39,8 +39,8 @@ async function configFor(ctx: ActionCtx): Promise<MeaningConfig | null> {
 }
 
 /**
- * Delete a workspace's old index, then what names it: on a workspace with search by meaning on, its object answers it
- * and the row stays as the owner's switch. A failure leaves the name, to be tried again.
+ * Delete the index of a workspace that turned meaning search off (or is being
+ * deleted), then forget the row. A failure leaves the row `releasing`.
  */
 export const releaseMeaningIndex = internalAction({
   args: { workspaceId: v.id("workspaces") },
@@ -49,6 +49,8 @@ export const releaseMeaningIndex = internalAction({
       workspaceId: args.workspaceId,
     });
     if (row === null) return { released: true };
+    // Turned back on while this was in flight; the provisioner owns it now.
+    if (row.enabled) return { released: false };
     if (row.indexName !== undefined) {
       const config = await configFor(ctx);
       if (config === null) return { released: false };

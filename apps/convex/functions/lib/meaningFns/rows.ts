@@ -120,19 +120,15 @@ export async function disableMeaningHandler(
 
 /**
  * An index confirmed gone: the row is removed, or, where the owner switched it
- * off, kept as `off` with nothing left that names an index. A row that is on
- * stays on and only loses the name: the workspace's object answers the search.
+ * off, kept as `off` with nothing left that names an index. A row turned back
+ * on meanwhile is left alone.
  */
 export async function forgetMeaningIndexHandler(
   ctx: MutationCtx,
   args: { workspaceId: Id<"workspaces"> },
 ): Promise<void> {
   const row = await meaningRowFor(ctx, args.workspaceId);
-  if (row === null) return;
-  if (row.enabled) {
-    await ctx.db.patch(row._id, { indexName: undefined, updatedAt: Date.now() });
-    return;
-  }
+  if (row === null || row.enabled) return;
   if (row.optedOut === true) {
     await ctx.db.patch(row._id, {
       status: "off",
