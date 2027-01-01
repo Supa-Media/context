@@ -23,7 +23,7 @@ export function AreasHome(page: AreasHomeProps) {
   const { title, under } = homeWords({ slipping: groups.slipping.length, quiet: groups.quiet.length, fine: groups.fine.length });
   const checkIn = onCheckIn && waiting !== null ? (
     <Button label="Check in" kind={waiting ? "primary" : "quiet"} onPress={onCheckIn} size={compact ? "lg" : "md"}
-      accessibilityLabel={`Check in, ${waiting} waiting`} testID="areas-home-check-in" />
+      accessibilityLabel={waiting ? `Check in, ${waiting} waiting` : "Check in"} testID="areas-home-check-in" />
   ) : null;
   const add = onAdd ? (
     <Button label={compact ? "Add an area" : "Add"} accessibilityLabel="Add an area" onPress={onAdd}

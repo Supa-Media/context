@@ -2,6 +2,10 @@
 import { BotsFolder, type BotsFolderProps } from "./bots/BotsFolder";
 import { DelegateBar } from "./organization/DelegateBar";
 
+export function useAreasAppSlot(_compact: boolean, _page: unknown): null {
+  return null;
+}
+
 export type AreasPageProps = Omit<BotsFolderProps, "seatBar"> & Readonly<Record<string, unknown>>;
 
 export function AreasPage(props: AreasPageProps) {
