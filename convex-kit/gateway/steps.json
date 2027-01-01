@@ -1,0 +1,7 @@
+{
+  "thread": "gateway",
+  "goal": "The gateway knows one place for a workspace's notes: its own object.",
+  "waitsFor": "the planner is still proving your first steps and will mail you. Every 15 minutes, fetch the planner's branch as RULES.md says under \"When the planner updates this folder\", take `convex-kit/gateway` from it, and run `next` again. Until this message changes, change no file",
+  "owns": [],
+  "steps": []
+}

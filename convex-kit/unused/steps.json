@@ -1,0 +1,115 @@
+{
+  "thread": "unused",
+  "goal": "Five Convex functions nothing calls are gone, and the rules they asked are still tested.",
+  "owns": [
+    "apps/convex/__tests__/accessUngroup.test.ts",
+    "apps/convex/__tests__/controlPlane/localHosting.test.ts",
+    "apps/convex/__tests__/controlPlane/session.test.ts",
+    "apps/convex/__tests__/folderLink.test.ts",
+    "apps/convex/__tests__/folderNaming.test.ts",
+    "apps/convex/__tests__/gatewayHandles.test.ts",
+    "apps/convex/__tests__/groups.test.ts",
+    "apps/convex/__tests__/isolation.test.ts",
+    "apps/convex/__tests__/membership.test.ts",
+    "apps/convex/__tests__/namedAccess.test.ts",
+    "apps/convex/__tests__/nodes/shareListObjects.test.ts",
+    "apps/convex/__tests__/reportAndBlock.test.ts",
+    "apps/convex/__tests__/reviewerReach.test.ts",
+    "apps/convex/__tests__/shareAnyone.test.ts",
+    "apps/convex/__tests__/shareRead.test.ts",
+    "apps/convex/__tests__/sharedFoldersOpening.test.ts",
+    "apps/convex/__tests__/shares/channelAuditFreed.test.ts",
+    "apps/convex/__tests__/shares/createResolveRevoke.test.ts",
+    "apps/convex/__tests__/shares/sweepIsolated.test.ts",
+    "apps/convex/__tests__/teamShare/folderLink.test.ts",
+    "apps/convex/__tests__/teamShare/shareLifecycle.test.ts",
+    "apps/convex/__tests__/textGroupInvited.test.ts",
+    "apps/convex/__tests__/websiteFolders.test.ts",
+    "apps/convex/__tests__/websitePrivacy.test.ts",
+    "apps/convex/__tests__/workspaces.test.ts",
+    "apps/convex/functions/blocks.ts",
+    "apps/convex/functions/groups.ts",
+    "apps/convex/functions/lib/shares/recipients.ts",
+    "apps/convex/functions/lib/shares/standing.ts",
+    "apps/convex/functions/lib/workspaces/read.ts",
+    "apps/convex/functions/shares.ts",
+    "apps/convex/functions/workspaces.ts",
+    "apps/convex/scope.json",
+    "docs/decisions/privacy-and-sharing/reporting-and-blocking.md"
+  ],
+  "later": [
+    "The repair of a share's page cover (`coverInOldRows`, REPAIR_*, the `repair` cron): after January 3, when it has run its last day.",
+    "`shareList`, `listFolder`, `listTrash`, `trashedNote` and `fastSearch.status`: once an app release no longer asks them."
+  ],
+  "again": [
+    "whole"
+  ],
+  "steps": [
+    {
+      "id": "shares-and-blocks",
+      "title": "Delete the share and block calls nobody makes",
+      "needs": [],
+      "read": [
+        "apps/convex/__tests__/standIn/uncalled.helpers.ts",
+        "apps/convex/functions/shares.ts",
+        "apps/convex/functions/lib/shares/recipients.ts",
+        "apps/convex/functions/lib/shares/standing.ts",
+        "apps/convex/functions/blocks.ts",
+        "apps/convex/__tests__/shares/createResolveRevoke.test.ts",
+        "apps/convex/__tests__/reportAndBlock.test.ts"
+      ],
+      "do": "Delete `resolveShare` from functions/shares.ts with its args, returns and handler in lib/shares/recipients.ts, and `blockPerson` from functions/blocks.ts. First search both names in the whole repository, also as `functions/shares:resolveShare` and `functions/blocks:blockPerson`; if anything outside tests and comments calls one, park this step.\n  The tests that used them ask the agreed stand-ins instead, which run the same rules: `asUser(t, lk).query(api.functions.shares.resolveShare, { token })` becomes `ask(asUser(t, lk), resolveShare, { token })`, with both names imported from standIn/uncalled.helpers. A signed-out caller is `ask(t, ...)`. The calls are also written over several lines and with a caller kept in a variable. What a test expects never changes, and no case is deleted. Correct the comment in lib/shares/standing.ts that names resolveShare, and docs/decisions/privacy-and-sharing/reporting-and-blocking.md.",
+      "breaks": "Leaving `isLive`, `getMembership` or another import unused or missing in recipients.ts. And taking the two readers beside it along: `listSharedWithMe` and `authorizeShareRead` are live.",
+      "prove": [
+        "cd apps/convex && npx vitest run __tests__/reviewerReach.test.ts __tests__/reportAndBlock.test.ts __tests__/shareAnyone.test.ts __tests__/shareRead.test.ts __tests__/textGroupInvited.test.ts __tests__/shares __tests__/teamShare",
+        "! grep -rnE 'functions\\.(shares\\.resolveShare|blocks\\.blockPerson)\\b' apps packages infra scripts --include=*.ts --include=*.tsx --include=*.js --include=*.mjs --exclude-dir=node_modules",
+        "node scripts/check-convex-scope.mjs --write",
+        "node convex-kit/types.mjs"
+      ]
+    },
+    {
+      "id": "groups-and-workspace",
+      "title": "Delete the group and workspace calls nobody makes",
+      "needs": [
+        "shares-and-blocks"
+      ],
+      "read": [
+        "apps/convex/__tests__/standIn/uncalled.helpers.ts",
+        "apps/convex/functions/groups.ts",
+        "apps/convex/functions/workspaces.ts",
+        "apps/convex/functions/lib/workspaces/read.ts",
+        "apps/convex/functions/lib/workspaces/groupOps.ts",
+        "apps/convex/__tests__/groups.test.ts",
+        "apps/convex/__tests__/isolation.test.ts"
+      ],
+      "do": "Delete `createGroup` and `addGroupMember` from functions/groups.ts and `getWorkspace` from functions/workspaces.ts with lib/workspaces/read.ts. Keep `createGroupAs` and `addGroupMemberAs`: an agent's call runs them. Search the three names first, as in the step before. The mobile tests name them in stand-ins of their own; leave those.\n  Tests change as in the step before: `ask(asUser(t, owner), createGroup, { workspaceId, label })`. What a test expects never changes, and no case is deleted. In the four test files you share with `tree` (folderNaming, sharedFoldersOpening, namedAccess, controlPlane/localHosting), change only these calls and add one import line.",
+      "breaks": "A test that waits for something a change sends on afterwards, such as access taken away in an object. The stand-in runs the change watched, as the product does, so if one fails look at how the test calls it, not at the product.",
+      "prove": [
+        "cd apps/convex && npx vitest run __tests__/accessUngroup.test.ts __tests__/controlPlane/localHosting.test.ts __tests__/controlPlane/session.test.ts __tests__/folderLink.test.ts __tests__/folderNaming.test.ts __tests__/gatewayHandles.test.ts __tests__/groups.test.ts __tests__/isolation.test.ts __tests__/membership.test.ts __tests__/namedAccess.test.ts __tests__/nodes/shareListObjects.test.ts __tests__/sharedFoldersOpening.test.ts __tests__/websiteFolders.test.ts __tests__/websitePrivacy.test.ts __tests__/workspaces.test.ts",
+        "cd apps/convex && npx vitest run __tests__/convexRemoval/unusedFunctions.test.ts __tests__/structure __tests__/registeredArgs.test.ts",
+        "node scripts/check-convex-scope.mjs --write",
+        "node convex-kit/types.mjs"
+      ]
+    },
+    {
+      "id": "whole",
+      "title": "Everything still passes",
+      "needs": [
+        "groups-and-workspace"
+      ],
+      "read": [
+        "apps/convex/__tests__/convexRemoval/unusedFunctions.test.ts"
+      ],
+      "do": "Run the whole Convex suite with the proof. Before it, compare the number of cases in every test file you changed with the start (`git show $(node convex-kit/run.mjs start):<file>`, count `test(` and `it(`): they are equal, and PROGRESS.md says so.",
+      "breaks": "A test that fails only in the whole run. Run its file alone first: if it passes alone, run that quarter again with nothing else running.",
+      "prove": [
+        "cd apps/convex && FULL_TESTS=1 npx vitest run --shard=1/4",
+        "cd apps/convex && FULL_TESTS=1 npx vitest run --shard=2/4",
+        "cd apps/convex && FULL_TESTS=1 npx vitest run --shard=3/4",
+        "cd apps/convex && FULL_TESTS=1 npx vitest run --shard=4/4",
+        "pnpm -s architecture",
+        "node scripts/check-convex-scope.mjs"
+      ]
+    }
+  ]
+}
