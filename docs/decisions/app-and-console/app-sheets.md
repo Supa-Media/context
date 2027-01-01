@@ -112,7 +112,8 @@ list's steps from them. A sheet's asks are remembered in memory by its version a
 save asked, which Context keeps (`workspaceStore/lastAsked.js`): the step, who, since when, until when and what kind of answer
 a person owes, without what the step says to do or its names with no inbox. Nobody is woken for one whose newest save wasn't read.
 One whose steps reach other bots than were asked at its last save (a person's delegate changed, or a finished project was
-taken up again) stays with those asked; the next check-in's sweep hands it over again, which asks the others. A save asks by the rows too.
+taken up again) stays with those asked; the next check-in's sweep hands it over again, which asks the others. Somebody's delegate
+changes with nothing of the project saved, so the hourly look notices that one. A save asks by the rows too.
 Every step of `projectCosts.workerd.test.mjs` stays within the same limits with it, with `"on"` and off (`LIFECYCLE_ROWS`).
 
 With `"steps"` nothing is told from the tables. They are still written, as the way back, and read for a sheet whose last

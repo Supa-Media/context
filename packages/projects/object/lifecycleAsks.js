@@ -245,12 +245,13 @@ export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned 
   const behind = new Set();
   // Sheets whose project's own note changed, which the next sweep compares: a project taken up again may be asked for by nobody.
   const taken = new Set();
+  const moved = (noteId) => {
+    behind.add(noteId);
+    sweepDue = true;
+  };
   const stepsHere = stepsNow({ db, rows, sheets, routing, files, roots,
     asked: (noteId) => answered.last(noteId),
-    moved: (noteId) => {
-      behind.add(noteId);
-      sweepDue = true;
-    },
+    moved,
     parked: (path) => lifecycleProjectParked(propsAt, path), rules: modeNow, now });
   const answered = stepsAnswered({ db, rows, steps: stepsHere, on, behind: read.behind, read: read.of });
 
@@ -261,6 +262,8 @@ export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned 
     const named = lastRequests(db, noteId);
     keepRequests(db, noteId, all(db.exec("SELECT thread, person, topic, expects FROM ws_step_requests WHERE note_id = ?", noteId)).map((each) => ({ ...each, topic: named.find((had) => had.thread === each.thread && had.person === each.person)?.topic ?? String(each.topic).split(" — ")[0].slice(0, 120) })));
     read.carry(noteId);
+  }, moved: (noteId) => {
+    if (on()) moved(noteId);
   }, resting: () => {
     const under = roots();
     return (path) => projectOfLifecycle(path, under) === null || lifecycleProjectParked(propsAt, path);

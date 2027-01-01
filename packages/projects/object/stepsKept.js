@@ -40,12 +40,13 @@ const KEPT = ASK.filter((name) => name !== "done_when" && name !== "prompt");
 
 /**
  * `steps` reads a sheet from its rows (`stepsNow.js`), or is null where nothing keeps them. `carry` keeps what a sheet asked, and which save was read, outside these tables, for one not saved since they are kept there.
+ * `moved` is told of a sheet whose steps reach others than its last save asked.
  * `rules()` names the rules a sheet is read under now, as `ws_lifecycle_files.mode` keeps them. `resting()` says which sheets ask nobody: a parked project's, or one that is no project's any more.
  *
- * @param {{db: any, rows: any, steps: any, carry: (noteId: string) => void,
+ * @param {{db: any, rows: any, steps: any, carry: (noteId: string) => void, moved?: (noteId: string) => void,
  *   resting: () => (path: string) => boolean, rules: () => string, enabled: () => boolean, now: () => number}} deps
  */
-export function stepsKept({ db, rows, steps, carry, resting, rules, enabled, now }) {
+export function stepsKept({ db, rows, steps, carry, moved = () => {}, resting, rules, enabled, now }) {
   /** What differs for one sheet: `{same, unsure}` or each list's counts. */
   function compare(noteId, path, rests) {
     const found = steps.read(noteId, path, rests);
@@ -128,6 +129,8 @@ export function stepsKept({ db, rows, steps, carry, resting, rules, enabled, now
           const found = compare(noteId, path, resting);
           // After it, so a start its ask lost is counted once before it is said again.
           carry(noteId);
+          // Somebody else is reached now, or somebody at last: its next hand-over asks them, though nothing of the project was saved.
+          if ((found.inbox?.missing ?? 0) + (found.inbox?.extra ?? 0) > 0) moved(noteId);
           count.sheets += 1;
           if (found.same) count.same += 1;
           else if (found.unsure) count.unsure += 1;

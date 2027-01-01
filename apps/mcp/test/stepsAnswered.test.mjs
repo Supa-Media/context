@@ -233,6 +233,22 @@ test("a project kept as one note is told as its note now says, finished and take
   assert.deepEqual([await status("done", 8), await status("in progress", 9)], [[], open]);
 });
 
+test("the look has a sheet handed over whose step reaches another now, with nothing of its project saved", async (t) => {
+  for (const [env, expected] of [[{}, [A]], [{ CONTEXT_LIFECYCLE_ROWS: "on" }, []]]) {
+    const w = await both(t, env);
+    told(w);
+    w.lifecycleAsks.stale();
+    await w.put(12, "areas/people/nora.md", "---\nkind: person\nname: Nora Quill\ndelegate: Keeper\n---\n");
+    await w.settle();
+    told(w);
+    assert.deepEqual(w.lifecycleAsks.stale(), []);
+    w.lifecycleAsks.checkSome();
+    assert.deepEqual(w.lifecycleAsks.stale(), expected);
+    await w.save(A, OWNERS, "a1");
+    assert.deepEqual(w.lifecycleAsks.stale(), []);
+  }
+});
+
 test("a delegate taken away and given back is asked again, and a header the rows read otherwise is handed over once", async (t) => {
   t.mock.method(Date, "now", () => Date.parse("2026-12-07T15:00:00Z"));
   const w = await both(t);
