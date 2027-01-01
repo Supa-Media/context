@@ -87,9 +87,12 @@ export function attachSmallData(store, workspaceId, controlPlane, readLedger) {
       : () => (typeof store.treeFacts === "function" ? store.treeFacts({ ask: "forwarding" }) : null);
   Object.defineProperty(store, "forwardingLedger", {
     value: {
-      read: async () => {
+      /** `known`: an answer nobody gave is an error, for a caller that must not take it for "nothing moved". */
+      read: async ({ known = false } = {}) => {
         const answer = await ask();
-        return answer?.served === true && Array.isArray(answer.forwarding) ? answer.forwarding : [];
+        if (answer?.served === true && Array.isArray(answer.forwarding)) return answer.forwarding;
+        if (known) throw new Error("the ledger was not served");
+        return [];
       },
       record: (moves) => controlPlane.recordMoved(workspaceId, { forwarding: moves }),
     },

@@ -80,7 +80,8 @@ function empty(source = "index") {
 /** The file's lines, or `null` when it could not be read (absent is `[]`). */
 async function readFile(store) {
   try {
-    const object = await store.get(ACTIVITY_PATH);
+    // A teammate's own lookup has nothing at a private name; every line is filtered for them below (`filtersFor`).
+    const object = typeof store.ownLog === "function" ? await store.ownLog() : await store.get(ACTIVITY_PATH);
     if (!object) return { etag: null, entries: [] };
     return { etag: typeof object.etag === "string" ? object.etag : null, entries: parseActivityFile(await object.text()) };
   } catch {
@@ -285,7 +286,10 @@ export async function historyAnswer(session, store, privacy, params, env, option
 async function gather(session, store, privacy, env, { from, to, now, defer = (work) => Promise.resolve(work).catch(() => {}), maxRows }) {
   const budget = storageBudget(searchBudgetFor(env));
   budget.take(2);
-  const [file, forwarding] = await Promise.all([readFile(store), readForwarding(store)]);
+  // Without the ledger, a line can't be judged by where its note is now: only the owner, who sees both places, is
+  // answered without it.
+  const [file, forwarding] = await Promise.all([readFile(store), readForwarding(store, { known: session.scope !== "private" }).catch(() => null)]);
+  if (forwarding === null) return empty().history;
   const filters = await filtersFor(session, store, privacy, forwarding);
 
   const client = historyClientOf(store);
