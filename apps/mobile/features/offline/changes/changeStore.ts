@@ -26,7 +26,7 @@ function isChange(value: unknown): value is PropertyChange {
     (entry.theirs === undefined || isValue(entry.theirs));
 }
 
-function unchanged(a: PropertyChange, b: PropertyChange): boolean {
+export function unchanged(a: PropertyChange, b: PropertyChange): boolean {
   return a.id === b.id && a.noteId === b.noteId && a.key === b.key &&
     a.path === b.path && a.at === b.at && sameValue(a.was, b.was) && sameValue(a.value, b.value) &&
     (a.theirs === undefined || b.theirs === undefined
