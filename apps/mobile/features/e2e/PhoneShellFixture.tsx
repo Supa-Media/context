@@ -54,7 +54,7 @@ import { fixtureFlags } from "./fixtureFlags";
  * this Mac, or on a Mac that is awake, asleep or not known about. `host=many` is the cloud with a long list of workspaces.
  * `mail=again` is `none`, asked for again a second after it opened, with no answer to that.
  * `flags=app.page-return-memory` (comma-separated, fixture allow-list only) adds fixture flags to `myFlags`, so a
- * fixture build can draw the flag-on UI; `fixes=on` still means `mobile.small-page-fixes`. See `fixtureFlags.ts`.
+ * fixture build can draw the flag-on UI. See `fixtureFlags.ts`.
  */
 const WORKSPACE = "harbor-crew";
 
@@ -74,9 +74,9 @@ const clientFor = (count: number | undefined, flags: readonly string[]) => ({
 }) as unknown as ConvexReactClient;
 
 export function PhoneShellFixture() {
-  const { at, talk, notes, fixes, flags } = useLocalSearchParams<{ at?: string; talk?: string; notes?: string; fixes?: string; flags?: string | string[] }>();
+  const { at, talk, notes, flags } = useLocalSearchParams<{ at?: string; talk?: string; notes?: string; flags?: string | string[] }>();
   const one = (value: string | string[] | undefined): string | undefined => (Array.isArray(value) ? value[0] : value);
-  const [client] = useState(() => clientFor(counted(notes), fixtureFlags({ fixes: one(fixes), flags: one(flags) })));
+  const [client] = useState(() => clientFor(counted(notes), fixtureFlags({ flags: one(flags) })));
   useState(() => standInForTex(talk === "now"));
   return (
     <ConvexProvider client={client}>
