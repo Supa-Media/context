@@ -1,14 +1,12 @@
 /**
  * The triage desk on tex.lc/admin: the bug reports people filed by texting
  * Tex, the conversation reviews, and the problems ("themes") the triage agent
- * names from them, read from the pinned context's tree rows (decided by the
- * owner, 2026-10-24).
+ * names from them, read from the pinned context's workspace object (decided by
+ * the owner, 2026-10-24; from the object alone since 2026-12-31).
  *
  * Read from each note's facts (`props`: its front matter and first heading),
- * never its text, so the list costs one indexed range per folder. Where the
- * pinned context's notes live in its workspace object, the object answers the
- * facts, read at each note's current text (`texTriageFacts.ts`); the rows
- * still decide which notes are on the desk and who may see them. What the
+ * never its text. Which notes are in the folders, who may see them and what
+ * each says now are one answer of the object's (`texTriageFacts.ts`). What the
  * triage agent and the reports keep in front matter is codes, dates, counts
  * and short names; a report's own words are read only when a staff member
  * opens it (`functions/texDashboard.ts`), at their own clearance.
@@ -19,11 +17,8 @@
  */
 
 import { v, type Infer } from "convex/values";
-import type { Id } from "../../../_generated/dataModel";
-import type { DatabaseReader } from "../../../_generated/server";
 import { BUG_FOLDER, DEFAULT_AREAS_FOLDER } from "../feedback/bugNote";
 import { reviewFolder } from "../feedback/texReviewNote";
-import { rowsBelow } from "../nodes/paths";
 
 /** The name the triage agent answers to in note mail. */
 export const TRIAGE_AGENT = "triage";
@@ -31,7 +26,7 @@ export const TRIAGE_AGENT = "triage";
 export const THEMES_FOLDER = "themes";
 /** A folder's own notes, which are about the folder rather than one problem. */
 const ABOUT_NOTES = new Set(["readme.md", "about.md", "index.md"]);
-/** Rows read from one folder; the desk shows the newest of them. */
+/** The most rows one list of the desk shows: the newest. */
 export const TRIAGE_ROWS = 1_000;
 
 export const TRIAGE_ACTIONS = ["comment", "triage", "retire", "reopen"] as const;
@@ -252,72 +247,23 @@ function themeFields(properties: Record<string, unknown>): { theme: string | nul
   return { theme: themes[0] ?? null, themes };
 }
 
-/**
- * The live notes under a folder, at any depth: the last `TRIAGE_ROWS` by name,
- * which is by date for stamped names, and only those `visible` admits.
- *
- * A row says nothing about who may see it — the `nodes` schema is explicit
- * that visibility "is decided when served, by the same `canSee` over the
- * workspace's rules that every listing applies" — so the caller hands in that
- * judgement and this listing applies it like any other.
- */
-export async function notesUnder(
-  db: DatabaseReader,
-  workspaceId: Id<"workspaces">,
-  folder: string,
-  visible: (path: string) => boolean,
-) {
-  // Newest first: reports and reviews are named with their stamp.
-  const rows = (await rowsBelow(db, workspaceId, folder))
-    .sort((a, b) => (a.path < b.path ? 1 : a.path > b.path ? -1 : 0))
-    .slice(0, TRIAGE_ROWS);
-  return rows.filter(
-    (row) =>
-      row.kind === "file" &&
-      row.goneAt === undefined &&
-      row.path.endsWith(".md") &&
-      visible(row.path),
-  );
-}
+/** One note of a desk folder, and its facts as JSON (`null`: none read). */
+export type DeskNote = { path: string; props: string | null };
 
-export const deskNoteValidator = v.object({ path: v.string(), props: v.union(v.string(), v.null()) });
-export const deskNotesValidator = v.object({ bugs: v.array(deskNoteValidator), themes: v.array(deskNoteValidator), reviews: v.array(deskNoteValidator) });
-/** One note on the desk, and its facts as the control plane's row holds them (`null`: none read). */
-export type DeskNote = Infer<typeof deskNoteValidator>;
-export type DeskNotes = Infer<typeof deskNotesValidator>;
+/** The newest of these notes, by the stamp their names start with. */
+const newest = (notes: readonly DeskNote[]) => [...notes].sort((a, b) => (a.path < b.path ? 1 : a.path > b.path ? -1 : 0)).slice(0, TRIAGE_ROWS);
 
-/** The notes on the desk the caller may see, from the rows alone: which notes, not yet what they say. */
-export async function deskNotes(db: DatabaseReader, workspaceId: Id<"workspaces">, folders: TriageFolders, visible: (path: string) => boolean): Promise<DeskNotes> {
-  const note = (row: { path: string; props?: string }): DeskNote => ({ path: row.path, props: row.props ?? null });
+/** The desk's rows from the notes under its two folders, at any depth: those the caller may see (`texTriageFacts.ts`). */
+export function deskRows(folders: TriageFolders, found: { bugs: readonly DeskNote[]; reviews: readonly DeskNote[] }) {
+  const named = (note: DeskNote) => !ABOUT_NOTES.has(note.path.slice(note.path.lastIndexOf("/") + 1).toLowerCase());
+  const under = (note: DeskNote, folder: string) => note.path.startsWith(`${folder}/`);
   // Reports and reviews are named with their stamp; a folder's own README or about note is not one.
-  const bugs = (await notesUnder(db, workspaceId, folders.bugs, visible)).filter((row) => stampOf(row.path) !== null).map(note);
-  const themes = (await notesUnder(db, workspaceId, folders.themes, visible)).filter((row) => !ABOUT_NOTES.has(row.name.toLowerCase())).map(note);
-  const reviews = (await notesUnder(db, workspaceId, folders.reviews, visible))
-    .filter((row) => !row.path.startsWith(`${folders.themes}/`) && !row.path.startsWith(`${folders.reviews}/scores/`))
-    .filter((row) => stampOf(row.path) !== null)
-    .map(note);
-  return { bugs, themes, reviews };
-}
-
-/**
- * The desk's rows from its notes. `held` is what the workspace object says each note's props are now, read at its
- * current text (`texTriageFacts.ts`); a note it has no answer for keeps the control plane's.
- */
-export function deskFrom(notes: DeskNotes, held: ReadonlyMap<string, { props: string | null }> | null = null) {
-  const props = (note: DeskNote) => {
-    const found = held?.get(note.path);
-    return (found === undefined ? note.props : found.props) ?? undefined;
-  };
+  const stamped = (note: DeskNote) => stampOf(note.path) !== null;
   return {
-    bugs: notes.bugs.map((note) => bugRowOf(note.path, props(note))),
-    themes: notes.themes.map((note) => themeRowOf(note.path, props(note))),
-    reviews: notes.reviews.map((note) => reviewRowOf(note.path, props(note))),
+    bugs: newest(found.bugs.filter(stamped)).map((note) => bugRowOf(note.path, note.props ?? undefined)),
+    themes: newest(found.reviews.filter((note) => under(note, folders.themes) && named(note))).map((note) => themeRowOf(note.path, note.props ?? undefined)),
+    reviews: newest(found.reviews.filter((note) => !under(note, folders.themes) && !under(note, `${folders.reviews}/scores`) && stamped(note))).map((note) => reviewRowOf(note.path, note.props ?? undefined)),
   };
-}
-
-/** Everything on the desk the caller may see, from the rows alone. */
-export async function triageRows(db: DatabaseReader, workspaceId: Id<"workspaces">, folders: TriageFolders, visible: (path: string) => boolean) {
-  return deskFrom(await deskNotes(db, workspaceId, folders, visible));
 }
 
 /**

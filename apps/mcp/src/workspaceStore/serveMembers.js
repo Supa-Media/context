@@ -147,6 +147,7 @@ export async function serveMembersCall(store, op, fields) {
     case ACCESS_OPS.MEMBERS_NAMES: {
       // A narrowing the control plane took may not have landed (`marks.js`): nobody is told a name then.
       const behind = await waitForMarks(store.marks ?? null);
+      if (fields.everyAccount === true) return Response.json({ everyAccount: behind ? null : (members.rowGrants?.everyAccount?.() ?? null) });
       const people = peopleAnswer(members, fields.userIds);
       return Response.json({ people: behind ? people.map(({ userId, role }) => ({ userId, role })) : people });
     }

@@ -17,29 +17,22 @@
  *
  * The team reads every report (decided by the owner, 2026-10-19: "bug reports
  * should be team accessible"). `team` there means the context's real members,
- * as everywhere, so `shareWithTeam` sets the note's base to `team` and gives
- * it no `accounts` grant. Until the pinned workspace's migration has run a pin
- * reader still reads `team` (`functions/pinnedAccounts.ts`), so until then the
- * note is granted to the built-in `members` grantee at base `private`, which
- * a pin reader never holds, as it was on 2026-10-19.
+ * as everywhere, so the note's base is set to `team`, in its workspace object,
+ * and it is given no `accounts` grant.
  */
 
 import { ConvexError, v } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { internalQuery, type ActionCtx } from "../_generated/server";
-import { internalMutation } from "./lib/rowWatch/mutations";
 import { usernameOf } from "./lib/adminFns/people";
 import { TEXTS_CLIENT_ID } from "./lib/feedback/agentReport";
 import { bugFolder, bugNotePath, renderBugNote, type BugNoteDetails } from "./lib/feedback/bugNote";
 import { folderJobsOf } from "./lib/nodes/folderJobs";
-import { setAccessRow } from "./lib/nodes/setAccess";
-import { recordAudit } from "./lib/audit";
 import { pinnedContextWorkspace } from "./lib/pinnedContext";
-import { guestNamesIn, pinReadersAreGuests } from "./lib/pinnedReaders";
+import { guestNamesIn } from "./lib/pinnedReaders";
 import { getMembership } from "./lib/workspaceAuth";
-import { nodeAt } from "./lib/nodes/paths";
-import { objectFirst } from "./lib/rowWatch/objectFirst";
+import { objectSetTier } from "./lib/nodes/objectTreeStore";
 
 export const destination = internalQuery({
   args: { userId: v.id("users") },
@@ -66,47 +59,6 @@ export const destination = internalQuery({
       // What every pin reader holds there: the clearance the report must stay out of (`fileBugNote`).
       pinReaders: await guestNamesIn(ctx, pinned._id),
     };
-  },
-});
-
-/**
- * Open one report to every real member of the context, to view: base `team`,
- * which follows the member list, so someone who joins later reads earlier
- * reports too, and which a pin reader never reads (`lib/pinnedReaders.ts`).
- * Before the migration, base `private` and the built-in `members` grantee
- * instead (see the module comment). Only where the access rows judge:
- * elsewhere the note stays owner-only. False only for a change that was
- * refused. Made under the first owner's name, since a note's access is the
- * owner's, and audited as Tex acting under it rather than as their own hand.
- */
-export const shareWithTeam = internalMutation({
-  args: { workspaceId: v.id("workspaces"), path: v.string() },
-  returns: v.boolean(),
-  handler: async (ctx, { workspaceId, path }) => {
-    const owner = (
-      await ctx.db
-        .query("workspaceMembers")
-        .withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId))
-        .collect()
-    ).find((member) => member.role === "owner");
-    if (owner === undefined) return false;
-    const actor = { userId: owner.userId, role: "owner" as const, clientId: TEXTS_CLIENT_ID };
-    if (!(await pinReadersAreGuests(ctx.db))) {
-      const legacy = await setAccessRow(ctx, { workspaceId, path, base: "private", grantees: [{ kind: "members", role: "view" }], actor });
-      return legacy.ok;
-    }
-    const answer = await setAccessRow(ctx, { workspaceId, path, base: "team", grantees: [], actor });
-    if (!answer.ok) return false;
-    // A base is not a list, so `setAccessRow` records nothing for it; the trail still says Tex opened this one.
-    const row = await nodeAt(ctx.db, workspaceId, path);
-    await recordAudit(ctx, {
-      workspaceId,
-      actorUserId: actor.userId,
-      actorClientId: actor.clientId,
-      action: "access.base",
-      details: { nodeId: String(row?._id ?? ""), base: "team" },
-    });
-    return true;
   },
 });
 
@@ -193,12 +145,17 @@ export async function fileTeamNote(
     // Its own catch: outside one, a throw here is read as "not sent", which releases the person's
     // budget and asks them to send the same texts again, though the note already holds them.
     try {
-      // Setting the note's access is a narrowing write to the row watch: the workspace's object hears of it first
-      // (`lib/rowWatch/objectFirst.ts`).
-      const shared = await objectFirst(ctx, workspaceId, () => ctx.runMutation(internal.functions.bugNotes.shareWithTeam, { workspaceId, path }));
-      if (!shared) {
-        console.error(`${log}_not_shared`, { workspaceId });
-      }
+      // `team` is the context's real members, whoever joins later included, and never a pin reader (the module comment).
+      const shared = await objectSetTier(ctx, workspaceId, { path, base: "team", kind: "file" });
+      if (!shared.ok) console.error(`${log}_not_shared`, { workspaceId, code: shared.code });
+      else
+        await ctx.runMutation(internal.functions.audit.recordEvent, {
+          workspaceId,
+          actorClientId: TEXTS_CLIENT_ID,
+          action: "access.base",
+          paths: [path],
+          details: { base: "team" },
+        });
     } catch (error) {
       console.error(`${log}_not_shared`, { workspaceId, code: error instanceof ConvexError ? (error.data as { code?: string })?.code : "unknown" });
     }

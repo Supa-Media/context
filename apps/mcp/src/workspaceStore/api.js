@@ -489,6 +489,8 @@ function membershipClient(ask) {
       get: async (userId) => await ask("ws.members.get", { userId }),
       // `{people}`: who each is here now and the names the rows give them (`bindingRows.js` `peopleAnswer`).
       names: async (userIds) => await ask("ws.members.names", { userIds }),
+      // `{everyAccount}`: the names of the rows open to every account (`rowNames.js`), or null while it can't say.
+      everyAccount: async () => await ask("ws.members.names", { everyAccount: true }),
       setHome: async (home) => await ask("ws.access.home", { home }),
       flushReach: async () => await ask("ws.reach.flush"),
     },

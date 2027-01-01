@@ -18,28 +18,14 @@
  *  3. The gateway route sending texting reports to Sentry again. → "a texted
  *     report becomes a note there, texts included, and nothing goes to Sentry"
  *     fails.
- *  4. `fileBugNote` not calling `shareWithTeam`. → "every real member reads
- *     each report, a later one included, and a pin reader does not" and
- *     "once the pinned workspace has moved, a report is base team" fail.
- *  5. `shareWithTeam` setting base `team` before the move. → "every real
- *     member reads each report, a later one included, and a pin reader does
- *     not" fails: the pin reader, still reading `team`, reads it.
- *  5b. `shareWithTeam` keeping the old private + members position after the
- *     move. → "once the pinned workspace has moved, a report is base team"
- *     fails: a member's MCP connection, holding no names, cannot read it.
+ *  4. `fileBugNote` never setting the note's access. → "a report is base team"
+ *     fails.
  *  5c. `destination` handing `pinReaders: []` after the move. → "once the
  *     pinned workspace has moved, a folder open to the members alone takes a
  *     report" fails: judged as a member, the members' folder reads as open.
- *  6. `accessNamesFor` holding `members` for any caller. → not caught here,
- *     since the object gives a non-member no names before it looks;
- *     "a members grant reaches a real member, never a guest or someone
- *     outside" in `nodes/rowAccess.test.ts` fails instead.
  *  7. `fileBugNote` sharing inside its own try again. → "a grant that throws
  *     leaves the report filed, not reported as unsent" fails: the report is
  *     called unsent though the note holds the person's texts.
- *  8. `setAccessRow` dropping the actor's `clientId` from the audit row. →
- *     "naming the team is audited as Tex acting, not as the owner naming
- *     people by hand" fails.
  */
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
@@ -342,37 +328,6 @@ describe("bug reports by text, as notes in the pinned context", () => {
     expect(bugs(await notesIn(t, pinned))).toHaveLength(1);
   });
 
-  test("every real member reads each report, a later one included, and a pin reader does not", async () => {
-    const { t, pinned, staff, alice } = await world();
-    await judgedByRows(t, pinned);
-    const early = await createUser(t, "early@example.invalid");
-    await addMember(t, pinned, early, "member", staff);
-    expect((await report(t, { message: "shared with the team", texts: TEXTS })).report).not.toBeNull();
-    const [path] = bugs(await notesIn(t, pinned));
-    const late = await createUser(t, "late@example.invalid");
-    await addMember(t, pinned, late, "member", staff);
-
-    const sees = async (userId: Id<"users">) => {
-      const names = await t.run((ctx) => rowNamesHeld(ctx, pinned, userId));
-      const seen = await t.action(internal.functions.files.runFileOperation, {
-        workspaceId: pinned,
-        scope: "team",
-        grantedNames: names,
-        operation: { kind: "visiblePaths", paths: [path!] },
-      });
-      return seen.kind === "visiblePaths" && seen.paths.length === 1;
-    };
-    expect(await sees(early)).toBe(true);
-    expect(await sees(late)).toBe(true);
-    // Alice reaches the pinned context through the pin alone: no membership, no names.
-    expect(await sees(alice)).toBe(false);
-    const base = await t.run(async (ctx) => {
-      const row = await treeNodeAt(ctx.db, pinned, path!);
-      return row?.access?.base;
-    });
-    expect(base).toBe("private");
-  });
-
   test("once the pinned workspace has moved, a report is base team: every real member reads it, a pin reader does not", async () => {
     const { t, pinned, staff, alice } = await world();
     await judgedByRows(t, pinned);
@@ -433,25 +388,6 @@ describe("bug reports by text, as notes in the pinned context", () => {
     await setTier(t, { workspaceId: pinned, path: "areas", visibility: "team" });
     expect((await report(t, { message: "members only", texts: TEXTS })).report).not.toBeNull();
     expect(bugs(await notesIn(t, pinned))).toHaveLength(2);
-  });
-
-  test("naming the team is audited as Tex acting, not as the owner naming people by hand", async () => {
-    const { t, pinned, staff } = await world();
-    await judgedByRows(t, pinned);
-    const member = await createUser(t, "auditor@example.invalid");
-    await addMember(t, pinned, member, "member", staff);
-    expect((await report(t, { message: "audited", texts: TEXTS })).report).not.toBeNull();
-
-    const listed = await t.run(async (ctx) =>
-      (await ctx.db
-        .query("auditEvents")
-        .withIndex("by_workspace", (q) => q.eq("workspaceId", pinned))
-        .collect()).filter((event) => event.action === "access.list"),
-    );
-    expect(listed).toHaveLength(1);
-    // The owner is the authority the grant is made under; the client is who acted.
-    expect(listed[0]!.actorUserId).toEqual(staff);
-    expect(listed[0]!.actorClientId).toEqual("context_texts");
   });
 
   test("another AI's report is filed as a note too, and Sentry keeps its copy", async () => {
@@ -515,7 +451,9 @@ describe("the note itself", () => {
 describe("a report that is filed but cannot be shared", () => {
   const where = { workspaceId: "w1" as Id<"workspaces">, folder: "areas/tex-bugs/user", handle: null, team: false, pinReaders: [] };
 
-  function stub(runMutation: () => Promise<boolean>) {
+  /** `access` is what setting the note's access answers, in place of the workspace object. */
+  function stub(access: () => Promise<{ ok: boolean }>) {
+    const runMutation = async () => await access();
     const written: string[] = [];
     return {
       written,
@@ -525,13 +463,15 @@ describe("a report that is filed but cannot be shared", () => {
           written.push(args.operation.path ?? "");
           return { kind: "ok" };
         },
+        // Not on its object here: the stand-in writes through a mutation (`standIn/objectTreeStore.helpers.ts`).
+        runQuery: async () => "someone",
         runMutation,
       },
     };
   }
 
   test("a refused grant leaves the report filed", async () => {
-    const { ctx, written } = stub(async () => false);
+    const { ctx, written } = stub(async () => ({ ok: false }));
     expect(await fileBugNote(ctx as never, where, { message: "refused", eventId: "abcdef", now: 0 })).toBe(true);
     expect(written).toHaveLength(1);
   });
@@ -547,16 +487,4 @@ describe("a report that is filed but cannot be shared", () => {
     expect(written).toHaveLength(1);
   });
 
-  test("sharing the report with the team is a write the workspace's object hears of first", async () => {
-    // The row watch counts any access write as a narrowing: it goes through `objectFirst`, never straight to the mutation.
-    const asked: string[] = [];
-    const { ctx } = stub(async () => true);
-    const runMutation = async (ref: Parameters<typeof getFunctionName>[0]) => {
-      asked.push(getFunctionName(ref));
-      // A workspace not judged in its object: no mark is needed, and the share runs as before.
-      return !getFunctionName(ref).endsWith("workspaceObjectMarks:open");
-    };
-    expect(await fileBugNote({ ...ctx, runMutation } as never, where, { message: "marked", eventId: "abcdef", now: 0 })).toBe(true);
-    expect(asked).toEqual(["functions/workspaceObjectMarks:open", "functions/bugNotes:shareWithTeam"]);
-  });
 });

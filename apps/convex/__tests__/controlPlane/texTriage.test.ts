@@ -1,7 +1,7 @@
 /**
  * tex.lc/admin's triage desk (`functions/texDashboard.ts`,
  * `lib/adminFns/texTriage.ts`): the bug reports, reviews and named problems
- * listed from the pinned context's rows, and a report read, commented on,
+ * listed from the pinned context's workspace object, and a report read, commented on,
  * sent to be fixed or retired, only by staff who are on that context.
  *
  * Every value here is obviously fake. This repository is public.
@@ -18,12 +18,12 @@
  *     "a member who only views may read a report but not act on it" fails.
  *  4. `withStatus` appending a second `status:` line. → "sending a report to
  *     triage…" fails: the old status is still there.
- *  5. `notesUnder` ignoring its `visible` predicate. → "a member on the desk
- *     is not listed a report their own membership cannot open" fails: the
- *     held-back report is listed, heading and all.
- *  6. `deskFrom` ignoring what the object holds (2026-11-02). → "where the
- *     notes live in their object, the desk reads what each says there" fails:
- *     the review still reads `new`.
+ *  5. `deskFromObject` reading as the owner. → "a member on the desk is not
+ *     listed a report their own membership cannot open" fails: the held-back
+ *     report is listed, heading and all.
+ *  6. `deskFromObject` dropping the notes with no facts, or taking an object
+ *     that does not answer as an empty folder. → "where the notes live in
+ *     their object" fails.
  *
  * The stall mail (`texTriageWatch.ts`) and its tests were retired on
  * 2026-11-22: the owner stopped the hourly triage pass on 2026-11-14, so it
@@ -118,9 +118,9 @@ async function noteText(t: TestConvex, workspaceId: Id<"workspaces">, path: stri
 }
 
 describe("what the desk lists", () => {
-  test("bug reports, reviews and named problems, from the rows", async () => {
+  test("bug reports, reviews and named problems", async () => {
     const { t, staff } = await world();
-    const desk = await asUser(t, staff).query(api.functions.texDashboard.triage, {});
+    const desk = await asUser(t, staff).action(api.functions.texDashboard.triageNow, {});
     if (!desk.available) throw new Error(`desk unavailable: ${desk.reason}`);
     expect(desk.bugs.map((bug) => bug.path).sort()).toEqual([PRIVATE_BUG, BUG, USER_BUG].sort());
     const bug = desk.bugs.find((row) => row.path === BUG)!;
@@ -135,7 +135,7 @@ describe("what the desk lists", () => {
 
   test("staff who are not on the pinned context see nothing and open nothing", async () => {
     const { t, otherStaff } = await world();
-    expect(await asUser(t, otherStaff).query(api.functions.texDashboard.triage, {})).toEqual({ available: false, reason: "not_a_member" });
+    expect(await asUser(t, otherStaff).action(api.functions.texDashboard.triageNow, {})).toEqual({ available: false, reason: "not_a_member" });
     await expect(asUser(t, otherStaff).action(api.functions.texDashboard.readNote, { path: BUG })).rejects.toThrow();
   });
 
@@ -152,7 +152,7 @@ describe("what the desk lists", () => {
     // The read already refused them; it is the listing beside it that has to agree.
     await expect(asUser(t, otherStaff).action(api.functions.texDashboard.readNote, { path: PRIVATE_BUG })).rejects.toThrow();
     // And the owner is not filtered by the same change.
-    const owner = await asUser(t, staff).query(api.functions.texDashboard.triage, {});
+    const owner = await asUser(t, staff).action(api.functions.texDashboard.triageNow, {});
     if (!owner.available) throw new Error(`desk unavailable: ${owner.reason}`);
     expect(owner.bugs.map((bug) => bug.path)).toContain(PRIVATE_BUG);
   });
@@ -161,7 +161,7 @@ describe("what the desk lists", () => {
     const { t, staff, pinned } = await world();
     const bob = await createUser(t, "bob@example.invalid");
     await addMember(t, pinned, bob, "editor", staff);
-    await expect(asUser(t, bob).query(api.functions.texDashboard.triage, {})).rejects.toThrow();
+    await expect(asUser(t, bob).action(api.functions.texDashboard.triageNow, {})).rejects.toThrow();
     await expect(asUser(t, bob).action(api.functions.texDashboard.act, { path: BUG, action: "retire" })).rejects.toThrow();
   });
 });
@@ -204,7 +204,7 @@ describe("reading and acting on a report", () => {
   test("a member who only views may read a report but not act on it", async () => {
     const { t, staff, alice, pinned } = await world();
     await addMember(t, pinned, alice, "member", staff);
-    // As `bugNotes.shareWithTeam` leaves every report: readable by the context's members.
+    // As `bugNotes.fileTeamNote` leaves every report: readable by the context's members.
     await setTier(t, { workspaceId: pinned, path: BUG, visibility: "team" });
     expect((await asUser(t, alice).action(api.functions.texDashboard.readNote, { path: BUG })).text).toContain("Calendar made two events");
     await expect(asUser(t, alice).action(api.functions.texDashboard.act, { path: BUG, action: "retire" })).rejects.toThrow();
@@ -243,39 +243,41 @@ describe("the pure parts", () => {
 });
 
 describe("where the notes live in their object", () => {
-  /** The object's props for the desk's notes: the review triaged since the control plane last read it. */
+  /** The object's answers: which folder does the Areas job, and its props for the desk's notes, the review triaged. */
   const triagedReview = async (request: { ask: string; paths?: string[] }) => ({
     served: true,
-    props: (request.paths ?? []).filter((path) => path === REVIEW).map((path) => ({
-      path,
-      version: "o",
-      sealed: false,
-      props: JSON.stringify({ heading: "Saving a long note failed", properties: { status: "triaged", task: "notes", theme: "note-saves-time-out" } }),
-    })),
+    ...(request.ask === "jobs"
+      ? { jobs: { areas: "areas" }, roots: [] }
+      : {
+          props: (request.paths ?? []).filter((path) => path === REVIEW).map((path) => ({
+            path,
+            version: "o",
+            sealed: false,
+            props: JSON.stringify({ heading: "Saving a long note failed", properties: { status: "triaged", task: "notes", theme: "note-saves-time-out" } }),
+          })),
+        }),
   });
 
-  test("the desk reads what each note says there, at its current text, and the rows still decide who sees what", async () => {
+  test("the desk reads what each note says there, and lists one it has no facts for by its name", async () => {
     const { t, staff, otherStaff, pinned } = await world();
     object.rows = triagedReview;
     const desk = await asUser(t, staff).action(api.functions.texDashboard.triageNow, {});
     if (!desk.available) throw new Error(`desk unavailable: ${desk.reason}`);
     expect(desk.reviews.map((review) => [review.path, review.status])).toEqual([[REVIEW, "triaged"]]);
-    // A note the object has no answer for keeps the control plane's facts.
-    expect(desk.bugs.find((row) => row.path === BUG)).toMatchObject({ status: "open", title: "Calendar made two events" });
+    expect(desk.bugs.find((row) => row.path === BUG)).toMatchObject({ status: "open", title: null, filed: Date.UTC(2026, 9, 24, 12) });
     // A member is still not listed the held-back report, whatever the object holds.
     await addMember(t, pinned, otherStaff, "member", staff);
     const member = await asUser(t, otherStaff).action(api.functions.texDashboard.triageNow, {});
     expect(JSON.stringify(member)).not.toContain(PRIVATE_BUG);
-    // And the locks are the query's: staff who are not on the context are told so.
+    // And staff who are not on the context are told so.
     const outsider = await createUser(t, "bob@example.invalid");
     await expect(asUser(t, outsider).action(api.functions.texDashboard.triageNow, {})).rejects.toThrow();
   });
 
-  test("an object that does not answer leaves the desk as the rows have it", async () => {
+  test("an object that does not answer is an error to try again, never an empty desk", async () => {
     const { t, staff } = await world();
     object.rows = async () => ({ served: false });
-    const desk = await asUser(t, staff).action(api.functions.texDashboard.triageNow, {});
-    if (!desk.available) throw new Error(`desk unavailable: ${desk.reason}`);
-    expect(desk.reviews.map((review) => review.status)).toEqual(["new"]);
+    await expect(asUser(t, staff).action(api.functions.texDashboard.triageNow, {})).rejects.toThrow();
+    await expect(asUser(t, staff).action(api.functions.texDashboard.readNote, { path: BUG })).rejects.toThrow();
   });
 });

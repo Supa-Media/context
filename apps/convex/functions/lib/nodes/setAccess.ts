@@ -84,8 +84,7 @@ export interface Actor {
   role: "owner" | "editor" | "member";
   /**
    * The OAuth client that acted, where the change is made under somebody's
-   * authority rather than by their own hand (`bugNotes.shareWithTeam` names
-   * the team under the owner). Audited beside them, so the trail does not
+   * authority rather than by their own hand (a chat's home, `textGroupHome.ts`). Audited beside them, so the trail does not
    * read as a grant they sat down and made.
    */
   clientId?: string;

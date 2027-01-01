@@ -4,7 +4,7 @@
  *
  * Reads (from review): credentials and open reports are small lists and stay live; the waitlist, untold let-ins,
  * search indexes, backup encryption and open mail inboxes come from one counts-only query (`consoleHome.needs`), and
- * the turns report from the window's `agentReport`, and the open Tex reports from the bugs desk (`texDashboard.triage`).
+ * the turns report from the window's `agentReport`, and the open Tex reports from the bugs desk (`texDashboard.triageNow`).
  * Those three are read once and shared (`sharedReads.web.ts`), so Home, which shows the same turns, and the sidebar
  * never read them twice.
  */
@@ -18,11 +18,11 @@ import { S } from "../state";
 import type { Need } from "../types";
 import { needsList, type NeedLine, type NeedsSources } from "./homeData";
 import { TEX_CLOSED } from "./reports/model";
-import { useSharedReport } from "./sharedReads.web";
+import { useSharedAction, useSharedReport } from "./sharedReads.web";
 
 type LightNeeds = FunctionReturnType<typeof api.functions.consoleHome.needs>;
 type Turns = FunctionReturnType<typeof api.functions.admin.agentReport>;
-type Triage = FunctionReturnType<typeof api.functions.texDashboard.triage>;
+type Triage = FunctionReturnType<typeof api.functions.texDashboard.triageNow>;
 
 
 /** Open Tex reports on the bugs desk; null when the desk is not pinned or this staff member is not on it. */
@@ -81,7 +81,7 @@ export function useNeedsState(): { needs: Need[]; loading: boolean } {
   const secrets = useQuery(api.functions.admin.listSecrets, {});
   const reports = useQuery(api.functions.contentReports.listReports, { show: "open" });
   // Read once and shared, like the counts: the Tex desk is a whole folder of notes.
-  const triage = useSharedReport(api.functions.texDashboard.triage, {}).value;
+  const triage = useSharedAction(api.functions.texDashboard.triageNow, {}).value;
   const light = useSharedReport(api.functions.consoleHome.needs, {}).value;
   const turns = useTurns();
   return useMemo(() => {
