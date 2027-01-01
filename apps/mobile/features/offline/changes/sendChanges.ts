@@ -110,15 +110,21 @@ export async function sendChanges(store: ChangeStore, io: ChangeIO, onSaved?: (c
         return { ...result, stopped: true };
       }
       if (epoch !== currentEpoch()) return { ...result, stopped: true };
-      if (outcome === "conflict") {
-        waiting = sending;
+      if (outcome !== "saved") {
+        // A definite refusal or conflict rules out a lost success. A newer
+        // edit made during the request belongs to the next pass.
+        const remaining = await store.notWritten(sending);
+        waiting = sending
+          .map(({ tried: _attempt, ...change }) => change)
+          .filter((change) => remaining.some((entry) => unchanged(entry, change)));
+        if (outcome === "refused") {
+          for (const change of waiting) result.left.push({ change, why: "refused" });
+          break;
+        }
+        if (!waiting.length) break;
         continue;
       }
       for (const change of sending) {
-        if (outcome === "refused") {
-          result.left.push({ change, why: "refused" });
-          continue;
-        }
         await store.settle(change, null);
         onSaved?.(change);
         result.saved++;

@@ -22,18 +22,20 @@ import { openStore } from "./store";
  * own live count, or null when it has none yet and the store's is used.
  *
  * Every count is bounded like the clear is, so a store that never answers
- * cannot hold the button; one that cannot be read counts as nothing, as
- * `unsentOnDevice` already does.
+ * cannot hold the button. A failed listing contributes nothing, but once
+ * a property queue is known, an unreadable one still warrants a warning.
  */
 export async function signOutLosses(open: {
   contextId: string | null;
   changesHere: OutboxCounts;
 }): Promise<SignOutLosses> {
+  // If reads time out after listing, preserve a warning for known queues.
+  const unmeasured = { pending: 0, conflicted: 0 };
   const [elsewhere, unsaved, reports, fields] = await Promise.all([
     unsentOnDevice(open.contextId),
     quietly(async () => unsavedMeetings(openStore(), meetings.getSnapshot().records), new Set<string>(), "the count of meetings"),
     quietly(queuedCount, 0, "the count of feedback reports"),
-    quietly(() => changesWaiting(openStore()), { pending: 0, conflicted: 0 }, "the count of waiting properties"),
+    quietly(() => changesWaiting(openStore(), (count) => { unmeasured.pending = count; }), unmeasured, "the count of waiting properties"),
   ]);
   const { changesHere } = open;
   return {

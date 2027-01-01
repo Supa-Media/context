@@ -4,10 +4,11 @@ import type { KeyValueStore } from "../memory";
 import { sameValue, withChange, type FieldValue, type PropertyChange } from "./propertyChanges";
 
 export interface ChangeStore {
-  list(): Promise<PropertyChange[]>;
+  list(options?: { countLosses: true }): Promise<PropertyChange[]>;
   add(change: PropertyChange): Promise<PropertyChange[]>;
   addMany(changes: readonly PropertyChange[]): Promise<PropertyChange[]>;
   markTried(fields: readonly PropertyChange[], sending: readonly PropertyChange[]): Promise<PropertyChange[]>;
+  notWritten(sending: readonly PropertyChange[]): Promise<PropertyChange[]>;
   settle(seen: PropertyChange, next: PropertyChange | null): Promise<PropertyChange[]>;
 }
 
@@ -47,14 +48,16 @@ export function changeStore(kv: KeyValueStore, workspaceId: string): ChangeStore
   const tails = pending.get(kv) ?? new Map<string, Promise<void>>();
   pending.set(kv, tails);
 
-  async function read(): Promise<PropertyChange[]> {
+  async function read(countLosses = false): Promise<PropertyChange[]> {
     const raw = kv.getOrThrow ? await kv.getOrThrow(key) : await kv.get(key);
-    if (raw === null) return [];
-    const saved = JSON.parse(raw);
+    if (raw === null && !countLosses) return [];
+    const saved = raw === null ? null : JSON.parse(raw);
     if (saved?.version !== 1 || saved.workspaceId !== workspaceId || !Array.isArray(saved.changes)) {
       throw new Error("Cannot read the waiting changes.");
     }
-    return saved.changes.filter(isChange);
+    const valid = saved.changes.filter(isChange);
+    if (countLosses && saved.changes.length && !valid.length) throw new Error("No readable changes.");
+    return valid;
   }
 
   function update(edit: (queue: PropertyChange[]) => PropertyChange[]): Promise<PropertyChange[]> {
@@ -63,8 +66,9 @@ export function changeStore(kv: KeyValueStore, workspaceId: string): ChangeStore
       const changes = edit(queue);
       if (epoch !== currentEpoch()) throw new Error("The session has ended.");
       if (changes !== queue) {
-        if (changes.length === 0) await kv.remove(key);
-        else await kv.set(key, JSON.stringify({ version: 1, workspaceId, changes }));
+        // Native removal is best effort. Persist the undo before reclaiming its key.
+        await kv.set(key, JSON.stringify({ version: 1, workspaceId, changes }));
+        if (!changes.length && epoch === currentEpoch()) await kv.remove(key).catch(() => {});
       }
       return changes;
     });
@@ -78,9 +82,9 @@ export function changeStore(kv: KeyValueStore, workspaceId: string): ChangeStore
   }
 
   return {
-    async list() {
+    async list(options) {
       await tails.get(key);
-      return read();
+      return read(options?.countLosses);
     },
     add(change) {
       return update((queue) => withChange(queue, change));
@@ -97,6 +101,16 @@ export function changeStore(kv: KeyValueStore, workspaceId: string): ChangeStore
           return sending[index] ?? entry;
         });
       });
+    },
+    notWritten(sending) {
+      return update((queue) => queue.flatMap((entry) => {
+        // Edits made during the request inherit its marker, even an undo.
+        const { tried, ...edit } = entry;
+        if (tried === undefined || entry.theirs !== undefined || !sending.some((sent) =>
+          sent.noteId === entry.noteId && sent.key === entry.key &&
+          sameValue(sent.was, entry.was) && sameValue(sent.value, tried))) return [entry];
+        return sameValue(edit.was, edit.value) ? [] : [edit];
+      }));
     },
     settle(seen, next) {
       return update((queue) => {
@@ -120,12 +134,18 @@ export async function workspacesWaiting(kv: KeyValueStore): Promise<string[]> {
   return [...ids];
 }
 
-export async function changesWaiting(kv: KeyValueStore) {
+export async function changesWaiting(kv: KeyValueStore, onListed?: (count: number) => void) {
+  const ids = await workspacesWaiting(kv);
+  onListed?.(ids.length);
   let pending = 0;
   let conflicted = 0;
-  for (const id of await workspacesWaiting(kv)) {
-    // An unreadable workspace must not hide losses in the others.
-    const changes = await changeStore(kv, id).list().catch(() => []);
+  for (const id of ids) {
+    // Count a known but unreadable queue once so sign-out still warns.
+    const changes = await changeStore(kv, id).list({ countLosses: true }).catch(() => null);
+    if (!changes) {
+      pending++;
+      continue;
+    }
     for (const change of changes) {
       if (change.theirs === undefined) pending++;
       else conflicted++;
