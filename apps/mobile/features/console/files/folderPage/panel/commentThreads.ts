@@ -8,7 +8,7 @@
  */
 
 import { addThread, applyChanges, parseComments, type CommentThread } from "@context/shared/src/comments.cjs";
-import { withThreadEvent } from "../../../appDoors/mail/comments";
+import { withThreadEvent } from "../../../appDoors/mail/commentThread";
 
 export interface ProjectComment {
   readonly at: string;
