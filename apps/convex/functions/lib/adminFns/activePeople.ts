@@ -54,7 +54,8 @@ export async function activeWriters(env: TexStatsEnv, from: string, fetchImpl: F
   const accountId = env.CLOUDFLARE_ANALYTICS_ACCOUNT_ID?.trim();
   if (!token || !accountId || !ACCOUNT_ID.test(accountId)) return "Analytics is not configured";
   const rows = await sql(fetchImpl, token, accountId, activeWritersQuery(datasets(env).calls, Date.parse(`${from}T00:00:00Z`)));
-  return typeof rows === "string" ? rows : writersOf(rows);
+  // One past the cap, so the answer still says `truncated`; Convex refuses a longer list as a query's argument.
+  return typeof rows === "string" ? rows : writersOf(rows).slice(0, ACTIVE_WRITER_CAP + 1);
 }
 
 /** Analytics Engine's rows as account-days, anything malformed dropped. Pure. */
