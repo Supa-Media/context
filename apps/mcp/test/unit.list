@@ -437,3 +437,10 @@ test/objectIdHooks.test.mjs
 test/boundTokens.test.mjs
 test/organizationApart.test.mjs
 test/chatViewOnly.test.mjs
+test/chartApartDelegate.test.mjs
+test/chartApartMail.test.mjs
+test/chartApartOneApp.test.mjs
+test/chartApartOwed.test.mjs
+test/chartApartReads.test.mjs
+test/chartApartRuns.test.mjs
+test/chartApartUnreadable.test.mjs
