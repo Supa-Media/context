@@ -11,12 +11,12 @@
 import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
 import { act, createElement, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { ORG_HOME, type OrgAddress } from "../features/console/organization/app/orgAddress";
-import { ChartCanvas } from "../features/console/organization/app/chart/ChartCanvas.web";
-import { forgetOrgDrafts } from "../features/console/organization/app/draft";
-import { OrgUiContext, useOrgUi, type OrgUi } from "../features/console/organization/app/orgUi";
-import type { OrgProjects } from "../features/console/organization/app/orgProjects";
-import { areaIn, seatIn } from "../features/console/organization/app/model";
+import { ORG_HOME, type OrgAddress } from "../features/console/orgApp/orgAddress";
+import { ChartCanvas } from "../features/console/orgApp/chart/ChartCanvas.web";
+import { forgetOrgDrafts } from "../features/console/orgApp/draft";
+import { OrgUiContext, useOrgUi, type OrgUi } from "../features/console/orgApp/orgUi";
+import type { OrgProjects } from "../features/console/orgApp/orgProjects";
+import { areaIn, seatIn } from "../features/console/orgApp/model";
 import { COMPANY, COMPANY_HOLDERS, COMPANY_LIVE, COMPANY_NOW, COMPANY_PROJECTS, companyReading } from "../features/e2e/orgAppCompany";
 
 let mockReduced = true;

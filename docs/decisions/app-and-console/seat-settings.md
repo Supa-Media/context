@@ -4,7 +4,7 @@
 
 Dev2, 2026-12-16, of the Supa HQ office: "in live mode would love if I could click on a bot to configure it
 settings, set its seats/positions etc". Pressing a seat or a bot opens one side panel
-(`apps/mobile/features/console/organization/settings/SeatSettingsPanel.tsx`) that changes:
+(`apps/mobile/features/console/settings/organization/SeatSettingsPanel.tsx`) that changes:
 
 - **Seats.** Taking a seat writes the position note's `actor:`; leaving one clears it. Before saving it says who
   loses the seat. The picker is the bot picker Sayo picked (UI guide 3, call 2, A): a find box, then the seats in

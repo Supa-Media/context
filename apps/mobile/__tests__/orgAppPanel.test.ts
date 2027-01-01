@@ -10,12 +10,12 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
 import { act, createElement, Fragment, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { ORG_HOME, type OrgAddress } from "../features/console/organization/app/orgAddress";
-import { OrgUiContext, useOrgUi, type OrgUi } from "../features/console/organization/app/orgUi";
-import { areaIn } from "../features/console/organization/app/model";
-import { targetWritten } from "../features/console/organization/app/panel/panelWords";
-import { OrgOverlays } from "../features/console/organization/app/panel/OrgOverlays";
-import { OrgPanel } from "../features/console/organization/app/panel/OrgPanel";
+import { ORG_HOME, type OrgAddress } from "../features/console/orgApp/orgAddress";
+import { OrgUiContext, useOrgUi, type OrgUi } from "../features/console/orgApp/orgUi";
+import { areaIn } from "../features/console/orgApp/model";
+import { targetWritten } from "../features/console/orgApp/panel/panelWords";
+import { OrgOverlays } from "../features/console/orgApp/panel/OrgOverlays";
+import { OrgPanel } from "../features/console/orgApp/panel/OrgPanel";
 import { COMPANY, COMPANY_HOLDERS, COMPANY_LIVE, COMPANY_NOW, COMPANY_PROJECTS, companyReading } from "../features/e2e/orgAppCompany";
 
 jest.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));

@@ -8,15 +8,15 @@
  */
 
 import { beforeEach, describe, expect, jest, test } from "@jest/globals";
-import { fakeMail } from "../../features/console/mail/app/fake/api";
-import type { MailApi, Outgoing } from "../../features/console/mail/app/data/types";
-import { waitingThread, withOutgoing } from "../../features/console/mail/app/data/outgoing";
-import { MailStore } from "../../features/console/mail/app/data/store";
-import { answerWords, threadLine } from "../../features/console/mail/app/data/words";
-import { liveOutbox } from "../../features/console/mail/app/live/liveOutbox";
-import { mailSender } from "../../features/console/mail/app/live/mailSender";
-import { liveApi } from "../../features/console/mail/app/live/liveApi";
-import { newChatWith, NotMail, Wire } from "../../features/console/mail/app/live/wire";
+import { fakeMail } from "../../features/console/agentMail/fake/api";
+import type { MailApi, Outgoing } from "../../features/console/agentMail/data/types";
+import { waitingThread, withOutgoing } from "../../features/console/agentMail/data/outgoing";
+import { MailStore } from "../../features/console/agentMail/data/store";
+import { answerWords, threadLine } from "../../features/console/agentMail/data/words";
+import { liveOutbox } from "../../features/console/agentMail/live/liveOutbox";
+import { mailSender } from "../../features/console/agentMail/live/mailSender";
+import { liveApi } from "../../features/console/agentMail/live/liveApi";
+import { newChatWith, NotMail, Wire } from "../../features/console/agentMail/live/wire";
 import { forgetEverything, waitingOnDevice } from "../../features/offline/cache";
 import { endSession } from "../../features/offline/epoch";
 import { forgetLocalCopies } from "../../features/offline/forget";
@@ -24,7 +24,7 @@ import { isOwnTyping } from "../../features/offline/keys";
 import { dropMail, keepMail, onMailOutbox, retryMail, sendWaitingMail, SETTLE_MS, waitingMail, type MailSender } from "../../features/offline/mailOutbox";
 import { openMailStore } from "../../features/offline/mailStore";
 import { memoryStore } from "../../features/offline/memory";
-import { MAIL_ACT_TIMEOUT_MS } from "../../features/console/mail/page/useMailNotes";
+import { MAIL_ACT_TIMEOUT_MS } from "../../features/console/mailPage/useMailNotes";
 
 const W = "w1";
 const ME = "ada";

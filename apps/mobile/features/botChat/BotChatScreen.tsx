@@ -5,7 +5,7 @@
  */
 
 import { useState } from "react";
-import { useMailIO } from "../console/appDoors/mail/noteIO";
+import { useMailIO } from "../console/mailPage/useMailIO";
 import { OwnerFace, type Face } from "../console/files/folderPage/Glyphs";
 import type { Bot } from "../console/files/folderPage/bots/bots";
 import { BotLookupsScope, botStatusNow, cardPresence, unreachable, useBotHealth, type BotLookups } from "../console/files/folderPage/bots/botHealth";

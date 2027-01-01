@@ -3,14 +3,14 @@
  * over twenty-six positions, areas inside areas, a holder with four positions, three empty ones, and every way a metric
  * can stand. No name, number or address here is anybody's.
  */
-import type { OrgProject, OrgProjects } from "../console/organization/app/orgProjects";
+import type { OrgProject, OrgProjects } from "../console/orgApp/orgProjects";
 import { headlineOf } from "./areaPieces";
 import { metricOf } from "../console/files/data/metrics";
 import type { ListNote } from "../console/files/listBlock/model";
-import type { OrgLiveSnapshot } from "../console/organization/office/officeModel";
-import type { OrgReplay, ReplayEvent } from "../console/organization/office/officeReplay";
-import { buildModel, type OrgMetric } from "../console/organization/app/model";
-import type { Reading } from "../console/organization/app/readingWords";
+import type { OrgLiveSnapshot } from "../console/office/officeModel";
+import type { OrgReplay, ReplayEvent } from "../console/office/officeReplay";
+import { buildModel, type OrgMetric } from "../console/orgApp/model";
+import type { Reading } from "../console/orgApp/readingWords";
 
 export const COMPANY_NOW = Date.parse("2026-12-25T20:15:00Z");
 const HOUR = 3_600_000;

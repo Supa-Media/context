@@ -17,21 +17,21 @@
 import { afterEach, describe, expect, jest, test } from "@jest/globals";
 import { act, createElement, type ComponentProps } from "react";
 import { createRoot } from "react-dom/client";
-import { orgFromQuery, routeOrg } from "../features/console/organization/page/OrgRouteContext";
-import { holderOf, orgTrees, seatCounts, seatLabel, type OrgNode } from "../features/console/organization/page/orgTree";
-import { positionsFrom, type OrgChartState } from "../features/console/organization/page/useOrgChart";
-import { areasByPosition } from "../features/console/organization/page/orgAreas";
+import { orgFromQuery, routeOrg } from "../features/console/orgPage/OrgRouteContext";
+import { holderOf, orgTrees, seatCounts, seatLabel, type OrgNode } from "../features/console/orgPage/orgTree";
+import { positionsFrom, type OrgChartState } from "../features/console/orgPage/useOrgChart";
+import { areasByPosition } from "../features/console/orgPage/orgAreas";
 import type { Seat } from "../features/console/files/folderPage/areaSeat";
 import { AREA_CHART } from "../features/console/files/folderPage/areaChartHere";
 import { headlineOf } from "../features/e2e/areaPieces";
 import { forgetFolds } from "../features/console/files/folderPage/foldMemory";
 import type { ListNote, ListSource } from "../features/console/files/listBlock/model";
 import type { FolderPageHost } from "../features/console/files/folderPage/useFolderPage";
-import { OrgPage } from "../features/console/organization/page/OrgPage";
+import { OrgPage } from "../features/console/orgPage/OrgPage";
 import { routeMap } from "../features/console/map/live/route";
 import { routeTrash } from "../features/console/trash/TrashRouteContext";
 import { leaveFullPages } from "../features/console/layout/leaveFullPage";
-import type { Position } from "../features/console/organization/settings/projectAuthority";
+import type { Position } from "../features/console/settings/organization/projectAuthority";
 
 jest.mock("../features/agent/useConsoleGrant", () => ({ useConsoleGrant: () => jest.fn() }));
 

@@ -1,4 +1,4 @@
-import { organizationVisible } from "../appDoors/organization/entries";
+import { organizationVisible } from "../settings/organization/visibility";
 import type { ConsoleContext, ConsoleData } from "../types";
 import { findEntry } from "./tree";
 import type { FileEntry } from "./types";

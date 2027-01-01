@@ -34,7 +34,7 @@ describe("section labels are sentence case", () => {
     const offenders = [...sources(join(root, "features")), ...sources(join(root, "app")), ...appScreens.flatMap(sources)]
       .map((path) => relative(root, path))
       // Agent Mail is being rebuilt to the mock in its own pull request, which drops this exemption.
-      .filter((path) => !path.startsWith("features/console/mail/page/"))
+      .filter((path) => !path.startsWith("features/console/mailPage/"))
       .filter((path) => UPPER.test(readFileSync(join(root, path), "utf8")));
     expect(offenders).toEqual([]);
   });

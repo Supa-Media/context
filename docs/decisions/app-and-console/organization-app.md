@@ -22,7 +22,7 @@ organization folder's own page (`files/OrganizationBrowserPage.tsx`) is unchange
   it "When it is off target": nothing reads such a line yet, and what waits is asked of the holder from the panel.
 - **The notes stay the source of truth** ([org-chart-is-the-notes](../identity-and-access/org-chart-is-the-notes.md)).
   The tables the chart is answered from are a copy that changes with the notes. A change is kept back in the page, shown at once and undoable, until
-  Publish writes the difference, one write for each note (`organization/app/publishPlan.ts`). Every write is one an agent can make
+  Publish writes the difference, one write for each note (`orgApp/publishPlan.ts`). Every write is one an agent can make
   the same way: a line of a position's, an area's or a metric's note, or a folder moved.
 - **Deleting an area never deletes a note.** Its `about.md` says `area: false` and gives up its position. What was inside
   moves up a level, or leaves the chart with it. A removed position's folder goes to the trash.
@@ -32,7 +32,7 @@ organization folder's own page (`files/OrganizationBrowserPage.tsx`) is unchange
   again after saying so. An area's note is checked by what its own lines said, so a colleague's words in it stop nothing.
 - **What could not be published is refused when it is made**: a folder name that is taken on disk, even by an area just
   renamed or deleted in the same draft, a line a note can't hold, two metrics of one name in an area.
-- **The draft outlives the page.** It is kept in memory for each workspace (`organization/app/draft.ts`), so opening a note or Mail
+- **The draft outlives the page.** It is kept in memory for each workspace (`orgApp/draft.ts`), so opening a note or Mail
   loses nothing; a reload asks first, and signing out forgets it.
 - **Two presses on a card rename it there** (Seyi, 2026-12-25: "I should be able to double click to quickly rename a
   position"). They used to pick its team, which the list on the left and the panel's "Only this team" do. A position is

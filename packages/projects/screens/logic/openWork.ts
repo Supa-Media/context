@@ -1,6 +1,6 @@
 /**
  * Whose a project's work is and how it stands, for the org chart (Seyi, 2026-12-26: "can you add projects to the org
- * chart as well?"). The chart matches the names to whoever it knows (`organization/app/orgProjects.ts`). Pure.
+ * chart as well?"). The chart matches the names to whoever it knows (`orgApp/orgProjects.ts`). Pure.
  *
  * - A project is its `assignee:`'s. One being worked on with none is held by the first of its `builder:`, then its
  *   `owner:`, that the chart knows, as the gateway's check-in has it (`packages/projects/rules/ownedProjects.js`).

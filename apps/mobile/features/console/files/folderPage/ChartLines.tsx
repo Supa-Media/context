@@ -1,6 +1,6 @@
 /**
  * The hairlines a chart of boxes hangs from, on the Areas chart (`AreasChart.tsx`) and the org chart
- * (`organization/page/OrgChartTree.tsx`): a stem under the top box, a bus across one row of columns, and a spine with an elbow to
+ * (`orgPage/OrgChartTree.tsx`): a stem under the top box, a bus across one row of columns, and a spine with an elbow to
  * each box stacked under another.
  */
 

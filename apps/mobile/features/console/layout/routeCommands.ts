@@ -13,8 +13,8 @@ import { trashFromQuery } from "../trash/TrashRouteContext";
 import { vaultFromQuery } from "../vault/route";
 import { texFromQuery } from "../aside/texAsk";
 import { mapFromQuery } from "../map/live/route";
-import { mailFromQuery } from "../appDoors/mail/route";
-import { orgFromQuery } from "../appDoors/organization/address";
+import { mailFromQuery } from "../mailPage/MailRouteContext";
+import { orgFromQuery } from "../orgPage/OrgRouteContext";
 import { inboxFolder } from "../files/jobIcons/folderJobs";
 import { meetingFromQuery, meetingsPanelFromQuery } from "../../meetings/route";
 import type { ConsoleData } from "../types";
@@ -72,9 +72,9 @@ export function useConsoleParams() {
   const meetingAt = meetingFromQuery(settingsParams.meeting);
   // The vault: the rail's tab, or a phone's page (`vault/route.ts`). An old `?settings=vault` lands here too.
   const vaultOpen = vaultFromQuery(settingsParams.vault, settingsParams.settings);
-  // The Mail page, drawn where a note would be — see `mail/page/MailPage.tsx`.
+  // The Mail page, drawn where a note would be — see `mailPage/MailPage.tsx`.
   const mailOpen = mailFromQuery(settingsParams.mail);
-  // The Org chart page, drawn where a note would be — see `organization/page/OrgPage.tsx`.
+  // The Org chart page, drawn where a note would be — see `orgPage/OrgPage.tsx`.
   const orgOpen = orgFromQuery(settingsParams.org);
   // Tex: the rail's tab, or a phone's Tex page (`aside/texAsk.ts`).
   const texOpen = texFromQuery(settingsParams.tex);

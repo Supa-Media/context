@@ -7,8 +7,8 @@ import { Overlay } from "../../design/components/Overlay";
 
 import { space } from "../../design/tokens";
 import { useThemedStyles } from "../../design/theme";
-import { OrganizationSettings } from "../appDoors/organization/settings";
-import { organizationVisible } from "../appDoors/organization/entries";
+import { OrganizationSettings } from "./organization/OrganizationSettings";
+import { organizationVisible } from "./organization/visibility";
 import { SettingsPane } from "../panes/SettingsPane";
 import { AccountSection } from "./AccountSections";
 import { SettingsHome } from "./home/SettingsHome";

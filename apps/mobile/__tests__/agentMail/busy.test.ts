@@ -16,14 +16,14 @@ import { createRoot, type Root } from "react-dom/client";
 jest.mock("../../features/console/files/NoteEditor", () => ({ NoteEditor: () => null }));
 jest.mock("convex/react", () => ({ useQuery: () => undefined, useMutation: () => async () => null, useAction: () => async () => null, useConvex: () => ({}), useConvexAuth: () => ({ isLoading: false, isAuthenticated: true }) }));
 
-import { namesOf, reachWords, shownName, shownSides } from "../../features/console/mail/app/data/names";
-import type { MailParty } from "../../features/console/mail/app/data/types";
-import { nameOf } from "../../features/console/mail/app/data/words";
-import { fakeMail } from "../../features/console/mail/app/fake/api";
-import { BUSY_CARDS, BUSY_DIRECTS, BUSY_PEOPLE, BUSY_THREADS, BUSY_TITLES, CLOSED, CROWD } from "../../features/console/mail/app/fake/busy";
-import { sidesOf } from "../../features/console/mail/app/fake/people";
-import { fakePorts } from "../../features/console/mail/app/fake/ports";
-import { MailApp } from "../../features/console/mail/app/MailApp";
+import { namesOf, reachWords, shownName, shownSides } from "../../features/console/agentMail/data/names";
+import type { MailParty } from "../../features/console/agentMail/data/types";
+import { nameOf } from "../../features/console/agentMail/data/words";
+import { fakeMail } from "../../features/console/agentMail/fake/api";
+import { BUSY_CARDS, BUSY_DIRECTS, BUSY_PEOPLE, BUSY_THREADS, BUSY_TITLES, CLOSED, CROWD } from "../../features/console/agentMail/fake/busy";
+import { sidesOf } from "../../features/console/agentMail/fake/people";
+import { fakePorts } from "../../features/console/agentMail/fake/ports";
+import { MailApp } from "../../features/console/agentMail/MailApp";
 import { clearBots, setBots } from "../../features/console/faces/botIdentity";
 import { ThemeProvider } from "../../features/design/theme";
 

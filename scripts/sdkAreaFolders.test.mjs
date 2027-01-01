@@ -21,8 +21,8 @@ const LIST = "scripts/area-folder-crossings.json";
 const FEATURES = "apps/mobile/features/";
 const OWNERS = {
   areas: ["console/files/folderPage/areas/"],
-  organization: ["console/organization/folder/", "console/organization/app/", "console/organization/page/", "console/appDoors/organization/"],
-  bots: ["console/files/folderPage/bots/", "console/mail/app/", "console/appDoors/mail/", "botChat/"],
+  organization: ["console/files/folderPage/organization/", "console/orgApp/", "console/orgPage/"],
+  bots: ["console/files/folderPage/bots/", "console/agentMail/", "botChat/"],
 };
 
 const ownerOf = file => Object.keys(OWNERS).find(owner => OWNERS[owner].some(folder => file.startsWith(folder)));

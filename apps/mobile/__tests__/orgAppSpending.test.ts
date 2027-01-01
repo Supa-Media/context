@@ -7,11 +7,11 @@
 import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
 import { act, createElement, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { ORG_HOME, type OrgAddress } from "../features/console/organization/app/orgAddress";
-import { Spending } from "../features/console/organization/app/side/Spending";
-import { forgetOrgDrafts } from "../features/console/organization/app/draft";
-import { Still } from "../features/console/organization/app/chart/still";
-import { OrgUiContext, useOrgUi, type OrgUi } from "../features/console/organization/app/orgUi";
+import { ORG_HOME, type OrgAddress } from "../features/console/orgApp/orgAddress";
+import { Spending } from "../features/console/orgApp/side/Spending";
+import { forgetOrgDrafts } from "../features/console/orgApp/draft";
+import { Still } from "../features/console/orgApp/chart/still";
+import { OrgUiContext, useOrgUi, type OrgUi } from "../features/console/orgApp/orgUi";
 import { COMPANY, COMPANY_HOLDERS, COMPANY_LIVE, COMPANY_NOW, COMPANY_PROJECTS, companyReading } from "../features/e2e/orgAppCompany";
 jest.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
 

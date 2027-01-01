@@ -7,7 +7,7 @@
  * and a 1440px desktop viewport. It is not live authentication, not production delivery and not integrations.
  */
 
-import { mailAddressFrom, type MailAddress } from "../console/mail/page/mailAddress";
+import { mailAddressFrom, type MailAddress } from "../console/mailPage/mailAddress";
 
 /** Acceptance thresholds (projects/backlog/page-return-memory/performance-scope.md). */
 export const RETURN_MEDIAN_MS = 300;

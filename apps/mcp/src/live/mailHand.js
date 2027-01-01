@@ -25,7 +25,7 @@ const MAX_NAME = 80;
 /** The mail tool's limit on where an answer went. */
 const MAX_WHERE = 300;
 
-/** The address of one topic in Agent Mail (`apps/mobile/features/console/mail/page/mailAddress.ts` `mailHref`). */
+/** The address of one topic in Agent Mail (`apps/mobile/features/console/mailPage/mailAddress.ts` `mailHref`). */
 export const topicLink = (origin, slug, path, thread) => `${origin}/mail/${encodeURIComponent(slug)}/${path.split("/").map(encodeURIComponent).join("/")}?thread=${thread}`;
 
 const SAID = {

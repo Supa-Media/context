@@ -3,11 +3,11 @@
 import { expect, jest, test } from "@jest/globals";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
-import { ApprovalReview } from "../features/console/organization/settings/ApprovalReview";
-import { OrganizationChart } from "../features/console/organization/settings/OrganizationChart";
-import { OrganizationSettings } from "../features/console/organization/settings/OrganizationSettings";
+import { ApprovalReview } from "../features/console/settings/organization/ApprovalReview";
+import { OrganizationChart } from "../features/console/settings/organization/OrganizationChart";
+import { OrganizationSettings } from "../features/console/settings/organization/OrganizationSettings";
 
-jest.mock("../features/console/organization/settings/OrganizationFolder", () => {
+jest.mock("../features/console/settings/organization/OrganizationFolder", () => {
   const { createElement } = jest.requireActual<typeof import("react")>("react");
   return {
     OrganizationFolder: ({ onPositionsChanged }: { onPositionsChanged?: () => void }) =>

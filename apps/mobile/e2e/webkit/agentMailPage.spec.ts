@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { handOver, SHRINK_PAGE } from "../../features/console/mail/app/parts/shrinkPage";
+import { handOver, SHRINK_PAGE } from "../../features/console/agentMail/parts/shrinkPage";
 
 /*
   A page opened in Agent Mail over another note drew "Image not found" for every

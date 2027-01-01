@@ -1,10 +1,10 @@
-/** What a search finds of what the page already holds (`mail/app/data/foundHeld.ts`), matched as the server matches. */
+/** What a search finds of what the page already holds (`agentMail/data/foundHeld.ts`), matched as the server matches. */
 
 import { expect, test } from "@jest/globals";
-import { everyone } from "../../features/console/mail/app/data/ahead";
-import { foundHeld } from "../../features/console/mail/app/data/foundHeld";
-import { nothing, type MailState } from "../../features/console/mail/app/data/held";
-import type { MailApi, MessageRow, OneThread } from "../../features/console/mail/app/data/types";
+import { everyone } from "../../features/console/agentMail/data/ahead";
+import { foundHeld } from "../../features/console/agentMail/data/foundHeld";
+import { nothing, type MailState } from "../../features/console/agentMail/data/held";
+import type { MailApi, MessageRow, OneThread } from "../../features/console/agentMail/data/types";
 
 const row = (message: string, at: string, text: string, more: Partial<MessageRow> = {}): MessageRow => ({ message, at, from: "wren", to: "me", kind: "note", text, reply_to: null, ...more });
 const thread = { thread: "n1:t1", chat: "me--wren", topic: "Harbour lights", with: [], note: "a.md" } as unknown as OneThread;

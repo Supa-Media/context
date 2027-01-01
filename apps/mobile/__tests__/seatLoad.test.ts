@@ -1,5 +1,5 @@
 import { describe, expect, test } from "@jest/globals";
-import { SEAT_TIMEOUT_MS, loadSeatState } from "../features/console/organization/folder/useSeatIO";
+import { SEAT_TIMEOUT_MS, loadSeatState } from "../features/console/files/folderPage/organization/useSeatIO";
 
 const answer = (body: unknown) => ({ status: 200, body });
 

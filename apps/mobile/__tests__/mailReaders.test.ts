@@ -9,7 +9,7 @@
  */
 
 import { describe, expect, test } from "@jest/globals";
-import { audienceOfRead, readersLine } from "../features/console/mail/page/readers";
+import { audienceOfRead, readersLine } from "../features/console/mailPage/readers";
 
 const shared = { slug: "acme", kind: "shared" as const, viewerIsOwner: false };
 

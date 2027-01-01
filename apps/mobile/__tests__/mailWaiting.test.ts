@@ -10,7 +10,7 @@
  */
 
 import { describe, expect, test } from "@jest/globals";
-import { conversationsOf, groupsFor, waitingCount, waitingOnOf, type MailNoteRow } from "../features/console/mail/page/model";
+import { conversationsOf, groupsFor, waitingCount, waitingOnOf, type MailNoteRow } from "../features/console/mailPage/model";
 
 const last = (at: string, from: string) => ({ at, from, to: "everyone", used: null, text: "…" });
 const ROWS: MailNoteRow[] = [

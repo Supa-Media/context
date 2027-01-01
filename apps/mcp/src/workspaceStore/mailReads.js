@@ -7,7 +7,7 @@
  *
  * Only a note whose text has a mail block is recorded; any other read writes nothing. The Agent Mail page asks for a
  * note's rows (`ws.mail.reads`) and draws each reader's receipt under the newest message it had read by then
- * (`apps/mobile/features/console/mail/page/receipts.ts`). Both are judged as a read is (`mailOps.js`): only a reader
+ * (`apps/mobile/features/console/mailPage/receipts.ts`). Both are judged as a read is (`mailOps.js`): only a reader
  * who may see the note records or sees its receipts. Disposable: losing it loses only the receipts.
  */
 

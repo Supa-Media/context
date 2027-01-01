@@ -27,7 +27,7 @@ import {
   type BehaviourChecks,
   type SwitchSample,
 } from "../features/e2e/pageReturnHarness";
-import { MAIL_HOME, mailHref, sameAddress, type MailAddress } from "../features/console/mail/page/mailAddress";
+import { MAIL_HOME, mailHref, sameAddress, type MailAddress } from "../features/console/mailPage/mailAddress";
 
 const goodChecks: BehaviourChecks = {
   draftKept: true,

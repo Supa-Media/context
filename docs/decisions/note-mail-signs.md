@@ -27,7 +27,7 @@ first mock's sentences were turned down as too wordy.
 
 - Which threads a run is on is `infra/bot-runner/src/workSignal.js`: the box says it and the runner checks it. Each entry
   says until when it holds. A run that dies without a word stops saying "Working" then, and the page counts that down on
-  its own clock (`mail/app/data/signs.ts`).
+  its own clock (`agentMail/data/signs.ts`).
 - A coordinator (SUPA-325) is on every person's message its run was given, claimed or not: it answers a person itself, or
   starts a thread with no claim, so claims alone left the first real run saying nothing (Torvalds, Dec 24). The sign ends
   at the bot's answer; an "on it" (`ack`) is not one. A bot's message still needs a claim. Reversing it fails "a coordinator is on a person's message it

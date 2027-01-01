@@ -4,7 +4,7 @@
  * SABOTAGE: open without waiting and 1 fails; drop the timer and 2 fails; make `cancel` do nothing and 3 fails.
  */
 import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
-import { HOLD_PAGE_MS, openWhenHere, stopWaitingForMail } from "../features/console/mail/page/openWhenHere";
+import { HOLD_PAGE_MS, openWhenHere, stopWaitingForMail } from "../features/console/mailPage/openWhenHere";
 
 beforeEach(() => {
   jest.useFakeTimers();

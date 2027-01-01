@@ -4,19 +4,19 @@
 
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
 import type { GrantRefresh } from "../../features/agent/consoleGrantCache";
-import { MailStore } from "../../features/console/mail/app/data/store";
-import type { MailFrame } from "../../features/console/mail/app/data/types";
-import { filesIn, seatNoteOf, statusOf } from "../../features/console/mail/app/live/botFiles";
-import { liveApi, STALLED_MS } from "../../features/console/mail/app/live/liveApi";
+import { MailStore } from "../../features/console/agentMail/data/store";
+import type { MailFrame } from "../../features/console/agentMail/data/types";
+import { filesIn, seatNoteOf, statusOf } from "../../features/console/agentMail/live/botFiles";
+import { liveApi, STALLED_MS } from "../../features/console/agentMail/live/liveApi";
 import type { ListNote } from "../../features/console/files/listBlock/model";
-import { headingOf, workspaceOf } from "../../features/console/mail/app/live/pageLink";
-import { frameOf, liveMail, SPREAD_MS } from "../../features/console/mail/app/live/liveSocket";
-import { savedFor } from "../../features/console/mail/app/live/savedPort";
+import { headingOf, workspaceOf } from "../../features/console/agentMail/live/pageLink";
+import { frameOf, liveMail, SPREAD_MS } from "../../features/console/agentMail/live/liveSocket";
+import { savedFor } from "../../features/console/agentMail/live/savedPort";
 import { endSession } from "../../features/offline/epoch";
 import { forgetSavedMail, forgetSavedMailExcept, forgetSavedMailOf } from "../../features/offline/savedMail";
-import type { MailParty } from "../../features/console/mail/app/data/types";
-import { lookedWords } from "../../features/console/mail/app/data/looked";
-import { newChatWith, timeOf, Wire } from "../../features/console/mail/app/live/wire";
+import type { MailParty } from "../../features/console/agentMail/data/types";
+import { lookedWords } from "../../features/console/agentMail/data/looked";
+import { newChatWith, timeOf, Wire } from "../../features/console/agentMail/live/wire";
 
 const AT = Date.UTC(2026, 5, 16, 15, 52);
 const ada = { id: "ada", name: "Ada", seat: "", kind: "person" };

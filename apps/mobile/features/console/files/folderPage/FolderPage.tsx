@@ -212,7 +212,7 @@ function ActiveFolderPage({
   listings?: RowNesting;
   /** With the Projects redesign on, the ranks the List sorts its rows by (`rankOrder.ts`); null when it draws the tree's order. */
   onRanks?: (ranks: ReadonlyMap<string, number> | null) => void;
-  /** A bot's folder drawn as its panel alone, with no head: the office's side panel (`organization/page/OrgBotPanel.tsx`). */
+  /** A bot's folder drawn as its panel alone, with no head: the office's side panel (`orgPage/OrgBotPanel.tsx`). */
   bare?: boolean;
 }) {
   const styles = useThemedStyles(makeStyles);

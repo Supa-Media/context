@@ -22,12 +22,12 @@ import { createRoot, type Root } from "react-dom/client";
 jest.mock("../../features/console/files/NoteEditor", () => ({ NoteEditor: () => null }));
 jest.mock("convex/react", () => ({ useQuery: () => undefined, useMutation: () => async () => null, useAction: () => async () => null, useConvex: () => ({}), useConvexAuth: () => ({ isLoading: false, isAuthenticated: true }) }));
 
-import { MailApp } from "../../features/console/mail/app/MailApp";
-import type { Outgoing } from "../../features/console/mail/app/data/types";
-import { fakeMail } from "../../features/console/mail/app/fake/api";
-import { FAKE_THREADS } from "../../features/console/mail/app/fake/mail";
-import { fakeOutbox, fakePorts } from "../../features/console/mail/app/fake/ports";
-import type { MailPorts } from "../../features/console/mail/app/ports";
+import { MailApp } from "../../features/console/agentMail/MailApp";
+import type { Outgoing } from "../../features/console/agentMail/data/types";
+import { fakeMail } from "../../features/console/agentMail/fake/api";
+import { FAKE_THREADS } from "../../features/console/agentMail/fake/mail";
+import { fakeOutbox, fakePorts } from "../../features/console/agentMail/fake/ports";
+import type { MailPorts } from "../../features/console/agentMail/ports";
 import { ThemeProvider } from "../../features/design/theme";
 
 const FIRST = FAKE_THREADS.find((each) => each.topic.includes("Which timber"))!;

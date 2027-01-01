@@ -33,8 +33,8 @@ import { Keyboard } from "react-native";
 
 const mockPhotos = jest.fn<(options: Record<string, unknown>) => Promise<unknown>>();
 const mockDocuments = jest.fn<(options: Record<string, unknown>) => Promise<unknown>>();
-jest.mock("../../features/console/mail/app/parts/pickFiles", () => jest.requireActual("../../features/console/mail/app/parts/pickFiles.ts"));
-jest.mock("../../features/console/mail/app/parts/PictureShrinker", () => jest.requireActual("../../features/console/mail/app/parts/PictureShrinker.tsx"));
+jest.mock("../../features/console/agentMail/parts/pickFiles", () => jest.requireActual("../../features/console/agentMail/parts/pickFiles.ts"));
+jest.mock("../../features/console/agentMail/parts/PictureShrinker", () => jest.requireActual("../../features/console/agentMail/parts/PictureShrinker.tsx"));
 /** The hidden page: what it was given, and its props, for the test to answer as it. */
 const mockPages: { props: Record<string, (event?: unknown) => void>; given: string[] }[] = [];
 jest.mock("react-native-webview", () => {
@@ -67,16 +67,16 @@ jest.mock("expo-file-system", () => ({
 jest.mock("../../features/console/files/NoteEditor", () => ({ NoteEditor: () => null }));
 jest.mock("convex/react", () => ({ useQuery: () => undefined, useMutation: () => async () => null, useAction: () => async () => null, useConvex: () => ({}), useConvexAuth: () => ({ isLoading: false, isAuthenticated: true }) }));
 
-import { MailApp } from "../../features/console/mail/app/MailApp";
-import { takeFiles, type FilesPort, type Held, type OnPhone } from "../../features/console/mail/app/data/attachments";
-import { fakeMail, type FakeMail } from "../../features/console/mail/app/fake/api";
-import { fakeFiles } from "../../features/console/mail/app/fake/files";
-import { FAKE_THREADS } from "../../features/console/mail/app/fake/mail";
-import { fakePorts } from "../../features/console/mail/app/fake/ports";
-import { liveFiles } from "../../features/console/mail/app/live/liveFiles";
-import { drawable } from "../../features/console/mail/app/parts/drawable";
-import { MENU_GONE_MS, PICKERS } from "../../features/console/mail/app/parts/pickFiles.ts";
-import { Shelf } from "../../features/console/mail/app/parts/Shelf";
+import { MailApp } from "../../features/console/agentMail/MailApp";
+import { takeFiles, type FilesPort, type Held, type OnPhone } from "../../features/console/agentMail/data/attachments";
+import { fakeMail, type FakeMail } from "../../features/console/agentMail/fake/api";
+import { fakeFiles } from "../../features/console/agentMail/fake/files";
+import { FAKE_THREADS } from "../../features/console/agentMail/fake/mail";
+import { fakePorts } from "../../features/console/agentMail/fake/ports";
+import { liveFiles } from "../../features/console/agentMail/live/liveFiles";
+import { drawable } from "../../features/console/agentMail/parts/drawable";
+import { MENU_GONE_MS, PICKERS } from "../../features/console/agentMail/parts/pickFiles.ts";
+import { Shelf } from "../../features/console/agentMail/parts/Shelf";
 import { ThemeProvider } from "../../features/design/theme";
 
 const SHOT = { uri: "file:///cache/shot.png", fileName: "IMG_0042.PNG", mimeType: "image/png", fileSize: 1_200_000 };

@@ -27,7 +27,7 @@ Areas page are unchanged.
   less than it is. The marked folder itself is never drawn.
 - **Every area is read, however deep.** The chart reads all the `about.md` notes
   beneath the Areas folder in one ask (`abouts` in the gateway's
-  `folderNotesRoute.js`, `organization/page/useAreaNotes.ts`), not a folder page's read,
+  `folderNotesRoute.js`, `orgPage/useAreaNotes.ts`), not a folder page's read,
   which stops two levels down: with that one, 20 of 47 areas were missing with
   nothing saying so. If the read fails, the chart says the areas are not there.
 - **Metrics are asked for together**, 40 names a call

@@ -1,10 +1,10 @@
 /**
  * Agent Mail asks again soon after a failed ask that left nothing to show, and tells a failure on the way apart from a
  * workspace whose mail is not gathered (Dev, 2026-11-27: "all the sudden agentmail stopped working?", then "it came
- * back all the sudden"). See `features/console/mail/page/useMailNotes.ts`.
+ * back all the sudden"). See `features/console/mailPage/useMailNotes.ts`.
  */
 import { describe, expect, jest, test } from "@jest/globals";
-import { askMailGatewayFor, MAIL_ACT_TIMEOUT_MS, MAIL_TIMEOUT_MS, mailNotesThroughGateway, nextMailState, NOT_SERVED, RETRY_MS, type MailState } from "../features/console/mail/page/useMailNotes";
+import { askMailGatewayFor, MAIL_ACT_TIMEOUT_MS, MAIL_TIMEOUT_MS, mailNotesThroughGateway, nextMailState, NOT_SERVED, RETRY_MS, type MailState } from "../features/console/mailPage/useMailNotes";
 
 const READY: MailState = { status: "ready", notes: [], complete: true };
 const answer = { notes: [], complete: true };

@@ -20,15 +20,15 @@ const mockEditor = jest.fn((_props: { state: { path: string | null } }) => null)
 jest.mock("../../features/console/files/NoteEditor", () => ({ NoteEditor: (props: never) => mockEditor(props) }));
 jest.mock("convex/react", () => ({ useQuery: () => undefined, useMutation: () => async () => null, useAction: () => async () => null, useConvex: () => ({}), useConvexAuth: () => ({ isLoading: false, isAuthenticated: true }) }));
 
-import { MailApp } from "../../features/console/mail/app/MailApp";
-import { fakeMail, type FakeMail } from "../../features/console/mail/app/fake/api";
-import { fakePorts } from "../../features/console/mail/app/fake/ports";
-import { fakeReviewAuthority, reviewAskRow, type FakeReview } from "../../features/console/mail/app/fake/reviews";
+import { MailApp } from "../../features/console/agentMail/MailApp";
+import { fakeMail, type FakeMail } from "../../features/console/agentMail/fake/api";
+import { fakePorts } from "../../features/console/agentMail/fake/ports";
+import { fakeReviewAuthority, reviewAskRow, type FakeReview } from "../../features/console/agentMail/fake/reviews";
 import { ThemeProvider } from "../../features/design/theme";
-import type { MailPorts } from "../../features/console/mail/app/ports";
-import { addressOf, type Showing } from "../../features/console/mail/app/data/address";
-import type { AddressPort } from "../../features/console/mail/app/data/useMailAddress";
-import { mailAddressFrom, mailHref, readBack, MAIL_HOME, type MailAddress } from "../../features/console/mail/page/mailAddress";
+import type { MailPorts } from "../../features/console/agentMail/ports";
+import { addressOf, type Showing } from "../../features/console/agentMail/data/address";
+import type { AddressPort } from "../../features/console/agentMail/data/useMailAddress";
+import { mailAddressFrom, mailHref, readBack, MAIL_HOME, type MailAddress } from "../../features/console/mailPage/mailAddress";
 
 const RV = "rv-0123456789abcdef0123456789abcdef";
 const OTHER_RV = "rv-ffffffffffffffffffffffffffffffff";

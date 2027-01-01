@@ -26,9 +26,8 @@ const SAYS_MORE = new Map([
   ["panels/DomainSetup.tsx", "a domain half set up has steps to follow and a problem to name"],
 ]);
 
-/** Every drawn file under settings and in Organization's own settings, the row pieces themselves aside. */
-const drawnIn = (folder: string) => (readdirSync(join(SETTINGS, folder), { recursive: true }) as string[]).map((file) => join(folder, file));
-const FILES = [...drawnIn("."), ...drawnIn("../organization/settings")].filter((file) => file.endsWith(".tsx") && !file.startsWith("rows") && !SAYS_MORE.has(file));
+/** Every drawn file under settings, the row pieces themselves aside. */
+const FILES = (readdirSync(SETTINGS, { recursive: true }) as string[]).filter((file) => file.endsWith(".tsx") && !file.startsWith("rows") && !SAYS_MORE.has(file));
 
 describe("settings rows", () => {
   test("the home and its pages draw the same row", () => {
@@ -38,7 +37,6 @@ describe("settings rows", () => {
 
   test("no settings page goes back to cards, pills or its own buttons", () => {
     expect(FILES.length).toBeGreaterThan(20);
-    expect(FILES.filter((file) => file.startsWith("../organization/settings")).length).toBeGreaterThan(4);
     const offenders = FILES.flatMap((file) =>
       [...read(file).matchAll(/import \{([^}]*)\} from "[^"]*design\/components[^"]*"/g)]
         .flatMap((match) => match[1]!.split(",").map((name) => name.trim()))

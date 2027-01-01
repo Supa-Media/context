@@ -25,21 +25,21 @@ jest.mock("convex/react", () => ({
 jest.mock("../../../features/console/files/useReadNote", () => ({ useReadNote: () => async () => ({ ok: true, status: 200 }) }));
 const mockMint = async () => ({ accessToken: "t" });
 jest.mock("../../../features/agent/useConsoleGrant", () => ({ useConsoleGrant: () => mockMint }));
-jest.mock("../../../features/console/organization/office/useOrgLiveIO", () => ({ useOrgLiveIO: () => undefined }));
+jest.mock("../../../features/console/office/useOrgLiveIO", () => ({ useOrgLiveIO: () => undefined }));
 const mockPeople = new Map<string, string>();
-jest.mock("../../../features/console/organization/page/peopleNames", () => ({ usePeopleNames: () => mockPeople }));
+jest.mock("../../../features/console/orgPage/peopleNames", () => ({ usePeopleNames: () => mockPeople }));
 const POSITIONS = [
   { id: "pos-1", title: "Company lead", kind: "human", actor: "ada", parent: null, areas: [] },
   { id: "pos-2", title: "CTO", kind: "bot", actor: "bo", parent: "pos-1", areas: ["finance"], noteWritable: true },
 ];
 const mockAnswer = { version: 1, areasRoot: "areas", chart: { positions: POSITIONS, links: [], rules: [], authorizedHumans: {} } };
-jest.mock("../../../features/console/organization/settings/projectAuthority", () => ({ ...(jest.requireActual("../../../features/console/organization/settings/projectAuthority") as object), requestAuthority: async () => mockAnswer }));
+jest.mock("../../../features/console/settings/organization/projectAuthority", () => ({ ...(jest.requireActual("../../../features/console/settings/organization/projectAuthority") as object), requestAuthority: async () => mockAnswer }));
 
 import type { ListNote } from "../../../features/console/files/listBlock/model";
 import type { FolderListing } from "../../../features/console/files/types";
-import { problemWith } from "../../../features/console/organization/app/edits";
-import { menuActs } from "../../../features/console/organization/app/panel/menuActs";
-import { useOrgData, type OrgData } from "../../../features/console/organization/app/useOrgData";
+import { problemWith } from "../../../features/console/orgApp/edits";
+import { menuActs } from "../../../features/console/orgApp/panel/menuActs";
+import { useOrgData, type OrgData } from "../../../features/console/orgApp/useOrgData";
 import { areasOnIn, useAreasOn, WAIT_MS } from "../../../features/console/plugins/areasOn";
 import { entry, host, mount, unmountAll, windowOf } from "../../projectPage/fixtures";
 

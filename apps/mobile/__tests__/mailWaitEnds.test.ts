@@ -24,13 +24,13 @@ jest.mock("../features/console/phoneShell/DragTrack", () => ({ DragTrack: ({ chi
 jest.mock("../features/console/phoneShell/PhoneFiles", () => ({ PhoneFiles: () => null }));
 jest.mock("../features/console/phoneShell/PhoneToolsEntry", () => ({ PhoneTools: () => null }));
 jest.mock("../features/console/phoneShell/PhoneYou", () => ({ PhoneYou: () => null }));
-jest.mock("../features/console/mail/page/useNewMail", () => ({ useNewMail: () => 0 }));
+jest.mock("../features/console/mailPage/useNewMail", () => ({ useNewMail: () => 0 }));
 
 import { useTabs } from "../features/console/files/useTabs";
 import { leaveFullPages } from "../features/console/layout/leaveFullPage";
 import type { ConsoleRouter } from "../features/console/layout/types";
-import { openBeside, takeWantedThread, useConsoleMailRoute, type MailRoute } from "../features/console/mail/page/MailRouteContext";
-import { HOLD_PAGE_MS, stopWaitingForMail } from "../features/console/mail/page/openWhenHere";
+import { openBeside, takeWantedThread, useConsoleMailRoute, type MailRoute } from "../features/console/mailPage/MailRouteContext";
+import { HOLD_PAGE_MS, stopWaitingForMail } from "../features/console/mailPage/openWhenHere";
 import { PhoneShell } from "../features/console/phoneShell/PhoneShell";
 
 const push = jest.fn();

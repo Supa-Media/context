@@ -41,9 +41,9 @@ describe("screens moved onto the kit Loading", () => {
   });
 
   it("the asks list's first wait fills its column, so the pane Loading sits mid-height", () => {
-    const app = readFileSync(join(root, "features/console/mail/app/MailApp.tsx"), "utf8");
+    const app = readFileSync(join(root, "features/console/agentMail/MailApp.tsx"), "utf8");
     expect(app).toMatch(/place\?\.kind === "asks" && state\.asks\.sections === null && styles\.waitFill/);
-    const styles = readFileSync(join(root, "features/console/mail/app/parts/appStyles.ts"), "utf8");
+    const styles = readFileSync(join(root, "features/console/agentMail/parts/appStyles.ts"), "utf8");
     expect(styles).toMatch(/waitFill: \{ flexGrow: 1 \}/);
   });
 

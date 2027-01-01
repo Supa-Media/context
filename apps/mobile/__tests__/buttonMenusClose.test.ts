@@ -12,7 +12,7 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
 import { act, createElement, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
-import { DelegateBar, type SeatIO } from "../features/console/organization/folder/DelegateBar";
+import { DelegateBar, type SeatIO } from "../features/console/files/folderPage/organization/DelegateBar";
 import { SheetView } from "../features/console/files/sheet/SheetView";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

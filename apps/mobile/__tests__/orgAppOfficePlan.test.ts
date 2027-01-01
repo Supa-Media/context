@@ -1,10 +1,10 @@
 import { describe, expect, test } from "@jest/globals";
-import type { OrgLoad, OrgModel, OrgSeat } from "../features/console/organization/app/model";
-import { loads, topSeat, under } from "../features/console/organization/app/model";
-import { flight, pile, wallPaths } from "../features/console/organization/app/office/floorDrawing";
-import { planColumn, planFloor, type FloorPlan } from "../features/console/organization/app/office/floorPlan";
-import { flightsIn } from "../features/console/organization/app/office/officeTime";
-import { deskOf, roomsOf } from "../features/console/organization/app/office/rooms";
+import type { OrgLoad, OrgModel, OrgSeat } from "../features/console/orgApp/model";
+import { loads, topSeat, under } from "../features/console/orgApp/model";
+import { flight, pile, wallPaths } from "../features/console/orgApp/office/floorDrawing";
+import { planColumn, planFloor, type FloorPlan } from "../features/console/orgApp/office/floorPlan";
+import { flightsIn } from "../features/console/orgApp/office/officeTime";
+import { deskOf, roomsOf } from "../features/console/orgApp/office/rooms";
 import { COMPANY, COMPANY_LIVE } from "../features/e2e/orgAppCompany";
 
 const seat = (id: string, parent: string | null, holder: string | null = `h-${id}`): OrgSeat => ({

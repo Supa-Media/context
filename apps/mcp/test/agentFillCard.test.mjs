@@ -455,7 +455,7 @@ test("Tex is told no text approves a card saved elsewhere, nothing is paid, and 
   assert.match(said, /Agent Mail in @team, under Needs you, where they press Go ahead or Not now/);
   // The words the app draws, so the two can't drift apart.
   const drawn = (path) => readFileSync(new URL(`../../mobile/features/${path}`, import.meta.url), "utf8");
-  assert.match(drawn("console/mail/app/parts/MiddleBar.tsx"), />Needs you</);
+  assert.match(drawn("console/agentMail/parts/MiddleBar.tsx"), />Needs you</);
   const card = drawn("tex/chat/TexApprovalCard.tsx");
   assert.match(card, /"Go ahead"/);
   assert.match(card, /"Not now"/);

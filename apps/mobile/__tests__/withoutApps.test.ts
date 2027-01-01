@@ -7,7 +7,7 @@ import { expect, jest, test } from "@jest/globals";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import type { FolderPage as Page } from "../features/console/files/folderPage/FolderPage";
-import { projectsOf } from "../features/console/organization/app/orgProjects";
+import { projectsOf } from "../features/console/orgApp/orgProjects";
 import { projectNotesThroughGateway } from "../features/offline/gatewayFolderNotes";
 import { host } from "./projectPage/fixtures";
 

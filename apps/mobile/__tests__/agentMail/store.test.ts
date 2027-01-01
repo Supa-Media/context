@@ -1,5 +1,5 @@
 /**
- * What Agent Mail holds and how a live frame changes it (`mail/app/data/store.ts`), over made-up mail.
+ * What Agent Mail holds and how a live frame changes it (`agentMail/data/store.ts`), over made-up mail.
  *
  * Sabotage, each confirmed to fail a case here:
  *  - use `fresh` in place of `keepOrder` in `readChats` and "the saved copy" fails;
@@ -10,15 +10,15 @@
  *  - drop `pollInstead` from `not_served` and "not served" fails.
  */
 
-import { MAY_HAVE_SENT } from "../../features/console/mail/app/data/words";
+import { MAY_HAVE_SENT } from "../../features/console/agentMail/data/words";
 import { afterEach, describe, expect, jest, test } from "@jest/globals";
-import { LIVE_REST_MS } from "../../features/console/mail/app/data/pacedReads";
-import { MailStore, POLL_MS } from "../../features/console/mail/app/data/store";
-import type { ChatsPage } from "../../features/console/mail/app/data/types";
-import { fakeMail } from "../../features/console/mail/app/fake/api";
-import { FAKE_THREADS, manyThreads } from "../../features/console/mail/app/fake/mail";
-import { fakeSaved } from "../../features/console/mail/app/fake/ports";
-import { ME, chatOf } from "../../features/console/mail/app/fake/people";
+import { LIVE_REST_MS } from "../../features/console/agentMail/data/pacedReads";
+import { MailStore, POLL_MS } from "../../features/console/agentMail/data/store";
+import type { ChatsPage } from "../../features/console/agentMail/data/types";
+import { fakeMail } from "../../features/console/agentMail/fake/api";
+import { FAKE_THREADS, manyThreads } from "../../features/console/agentMail/fake/mail";
+import { fakeSaved } from "../../features/console/agentMail/fake/ports";
+import { ME, chatOf } from "../../features/console/agentMail/fake/people";
 
 const settle = async () => {
   for (let i = 0; i < 20; i += 1) await Promise.resolve();

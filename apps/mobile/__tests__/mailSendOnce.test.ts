@@ -5,7 +5,7 @@
  */
 import { describe, expect, test } from "@jest/globals";
 import { ConvexError } from "convex/values";
-import { MAYBE_SENT, sendMailLine } from "../features/console/mail/page/MailThread";
+import { MAYBE_SENT, sendMailLine } from "../features/console/mailPage/MailThread";
 
 const note = "# Talk\n";
 

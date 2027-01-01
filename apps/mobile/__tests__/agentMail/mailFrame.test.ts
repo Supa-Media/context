@@ -16,10 +16,10 @@ import { afterAll, afterEach, beforeEach, expect, jest, test } from "@jest/globa
 
 import { act, createElement, useLayoutEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { AgentMailPage } from "../../features/console/mail/app/AgentMailPage";
-import { keepNewPress, takeNewPress } from "../../features/console/mail/app/data/pressedNew";
-import { MAIL_HOME } from "../../features/console/mail/page/mailAddress";
-import type { MailRoute } from "../../features/console/mail/page/MailRouteContext";
+import { AgentMailPage } from "../../features/console/agentMail/AgentMailPage";
+import { keepNewPress, takeNewPress } from "../../features/console/agentMail/data/pressedNew";
+import { MAIL_HOME } from "../../features/console/mailPage/mailAddress";
+import type { MailRoute } from "../../features/console/mailPage/MailRouteContext";
 import { PhoneShellProvider, type PhoneShellApi } from "../../features/console/phoneShell/PhoneShellContext";
 import { motion } from "../../features/design/tokens";
 

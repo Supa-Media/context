@@ -1,5 +1,5 @@
 /**
- * Marking a topic unread again (Dev, 2026-12-24), in what the page holds (`mail/app/data/store.ts`, `data/unread.ts`).
+ * Marking a topic unread again (Dev, 2026-12-24), in what the page holds (`agentMail/data/store.ts`, `data/unread.ts`).
  *
  * Sabotage, each confirmed to fail a case here:
  *  - `recount` dropped from `unread` and "shows at once" fails;
@@ -8,12 +8,12 @@
  */
 
 import { afterEach, expect, test } from "@jest/globals";
-import { MailStore } from "../../features/console/mail/app/data/store";
-import { NOT_UNREAD } from "../../features/console/mail/app/data/unread";
-import { fakeMail } from "../../features/console/mail/app/fake/api";
-import { FAKE_THREADS } from "../../features/console/mail/app/fake/mail";
-import { ME } from "../../features/console/mail/app/fake/people";
-import { fakeSaved } from "../../features/console/mail/app/fake/ports";
+import { MailStore } from "../../features/console/agentMail/data/store";
+import { NOT_UNREAD } from "../../features/console/agentMail/data/unread";
+import { fakeMail } from "../../features/console/agentMail/fake/api";
+import { FAKE_THREADS } from "../../features/console/agentMail/fake/mail";
+import { ME } from "../../features/console/agentMail/fake/people";
+import { fakeSaved } from "../../features/console/agentMail/fake/ports";
 
 const settle = async () => {
   for (let i = 0; i < 40; i += 1) await Promise.resolve();

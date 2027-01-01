@@ -1,9 +1,9 @@
-// Read receipts on Agent Mail (`features/console/mail/page/receipts.ts`; Dev, 2026-11-26, boards approved that day).
+// Read receipts on Agent Mail (`features/console/mailPage/receipts.ts`; Dev, 2026-11-26, boards approved that day).
 // Sabotage, confirmed (applied, run, named case failing, reverted):
 //  1. The reader's own reads no longer skipped → "your own reads are never shown" fails.
 //  2. A reader's own message no longer skipped → "a reader's receipt sits under the newest message it read" fails.
 import { describe, expect, it } from "@jest/globals";
-import { readByWords, receiptsFor, readerOf, type MailRead } from "../features/console/mail/page/receipts";
+import { readByWords, receiptsFor, readerOf, type MailRead } from "../features/console/mailPage/receipts";
 
 const at = (minute: number) => new Date(Date.UTC(2026, 10, 26, 18, minute)).toISOString();
 const MESSAGES = [

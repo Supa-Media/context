@@ -1,5 +1,5 @@
 /**
- * What the one bot panel (`mail/app/parts/BotDetails.tsx`) says of a bot on Tex's system (SUPA-367): what it is
+ * What the one bot panel (`agentMail/parts/BotDetails.tsx`) says of a bot on Tex's system (SUPA-367): what it is
  * working on, and how it runs. The Bots page, the office and Agent Mail each build a `BotView` as they do for any bot and
  * pass it through `texBotView`, so no place says something different of the same bot.
  */
@@ -11,8 +11,8 @@ import { Loading } from "../../../../design/components/Loading";
 import type { StatusTone } from "../../../../design/components/StatusWords";
 import { systemOf } from "@context/shared/src/texContract/engineChoice.cjs";
 import { space } from "../../../../design/tokens";
-import { Fact, Section } from "../../../appDoors/mail/look";
-import type { BotView } from "../../../appDoors/mail/bot";
+import { Fact, Section } from "../../../agentMail/parts/Section";
+import type { BotView } from "../../../agentMail/ports";
 import type { PropertyChanges } from "../useFolderPage";
 import { TextLink } from "../../../../design/components/TextLink";
 import { Note } from "./RunParts";

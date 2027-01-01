@@ -31,11 +31,11 @@ jest.mock("../features/agent/useConsoleGrant", () => ({
 }));
 
 import { runSettings } from "@context/shared/src/botRunner.cjs";
-import { statusOf } from "../features/console/mail/app/live/botFiles";
+import { statusOf } from "../features/console/agentMail/live/botFiles";
 import { anyComputerAllows, computerChoices, computerRefusal, computerWords, placeStatus, runPlaceOf, waitingReason, COMPUTER_NOTE, type RunComputer } from "../features/console/files/folderPage/bots/botComputers";
 import { draftChanges, runEdit, runsOnWords, START_DRAFT, type RunStatus } from "../features/console/files/folderPage/bots/runSetup";
 import { runStatusOf } from "../features/console/files/folderPage/bots/useBotRunIO";
-import { runModeChange, runModeOf } from "../features/console/organization/settings/seatSettings";
+import { runModeChange, runModeOf } from "../features/console/settings/organization/seatSettings";
 import { CARD, fakeIO, page, panel, render, status } from "./botRunner/fixtures";
 import { all, one, press, strip } from "./projectPage/fixtures";
 

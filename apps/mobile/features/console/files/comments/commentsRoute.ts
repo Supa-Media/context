@@ -11,7 +11,7 @@
  * A reply or a resolve needs no call here: the workspace object sees the note saved and marks the reader's item answered.
  */
 
-import { askMailGateway } from "../../appDoors/mail/io";
+import { askMailGateway } from "../../mailPage/useMailNotes";
 
 const SLUG = /^[a-z0-9][a-z0-9-]*$/;
 

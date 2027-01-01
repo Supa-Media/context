@@ -1,5 +1,5 @@
 /**
- * A metric as a chart's box draws it, on the Areas chart (`AreasChart.tsx`) and the org chart (`organization/page/OrgSeatAreas.tsx`):
+ * A metric as a chart's box draws it, on the Areas chart (`AreasChart.tsx`) and the org chart (`orgPage/OrgSeatAreas.tsx`):
  * its name with the time it covers, then the value with the goal in words, coloured by the verdict. The verdict's own
  * words are on the hover tip and in what a screen reader hears.
  */

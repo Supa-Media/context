@@ -75,6 +75,6 @@ describe("the drawers in the app", () => {
 
   test("Android's Back closes a drawer, Tex, You, a pick of notes and a chat before it leaves the app", () => {
     expect(read("phoneShell/PhoneShell.tsx")).toContain("useHardwareBack(drawer || over !== null || selecting,");
-    expect(read("mail/app/MailApp.tsx")).toContain("useHardwareBack(inShell && ");
+    expect(read("agentMail/MailApp.tsx")).toContain("useHardwareBack(inShell && ");
   });
 });

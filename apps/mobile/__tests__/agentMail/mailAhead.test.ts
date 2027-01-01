@@ -1,10 +1,10 @@
 /**
- * What the app takes of Agent Mail's early start (`console/mail/page/mailAhead.ts`): once, for its own session and
+ * What the app takes of Agent Mail's early start (`console/mailPage/mailAhead.ts`): once, for its own session and
  * workspace, while the page is opening.
  */
 
 import { describe, expect, jest, test } from "@jest/globals";
-import { createMailAhead, GRANT_STALLED_MS, MAIL_AHEAD_MS } from "../../features/console/mail/page/mailAhead";
+import { createMailAhead, GRANT_STALLED_MS, MAIL_AHEAD_MS } from "../../features/console/mailPage/mailAhead";
 
 const SESSION = "session1234";
 const jwt = `h.${btoa(JSON.stringify({ sub: `u|${SESSION}` }))}.s`;

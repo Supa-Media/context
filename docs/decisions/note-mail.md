@@ -316,7 +316,7 @@ claude does not have the actual claude logo, or who's claude"; boards approved t
   judge in `mailOps.js`). This is the one place who-opened-what is shown to others: the opens log behind search
   (`workspaceStore/opens.js`) still answers counts only.
 - **Placed under the newest message each reader had read**, never one it wrote, and never the viewer's own; "Not read
-  yet" under the viewer's own last word when nobody else has read it (`apps/mobile/features/console/mail/page/receipts.ts`).
+  yet" under the viewer's own last word when nobody else has read it (`apps/mobile/features/console/mailPage/receipts.ts`).
 - **A line is signed with whose agent wrote it**: the gateway signs the app as `Claude Code · @seyi` (`appWithOwner`
   in `mail.cjs`, the app cut short so the person fits in its 40 characters); an older line keeps its plain app. The
   page draws an agent signing as Claude by Claude Code's mark with that person's face on its corner

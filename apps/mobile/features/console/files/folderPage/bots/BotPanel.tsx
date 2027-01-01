@@ -1,6 +1,6 @@
 /**
  * A bot's panel from the Bots page, its own page and the office: the same panel Agent Mail opens beside its chat
- * (`mail/app/parts/BotDetails.tsx`; Seyi, 2026-12-24: "can we use the same bot panel as the /mail page?"). This file
+ * (`agentMail/parts/BotDetails.tsx`; Seyi, 2026-12-24: "can we use the same bot panel as the /mail page?"). This file
  * says what the page knows of the bot as a `BotView`; the rows under More settings that both places share are
  * `BotMore.tsx`.
  *
@@ -18,13 +18,13 @@ import { TextLink } from "../../../../design/components/TextLink";
 import { ViewSwitch } from "../../../../design/components/ViewSwitch";
 import { space } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
-import { OUTSIDE_HINT, POSITIONS, filesOf, outsideFacts, seatsOf, statusOf } from "../../../appDoors/mail/botFiles";
-import { CloseKey } from "../../../appDoors/mail/look";
-import { BotDetails, type PanelLink } from "../../../appDoors/mail/bot";
-import { Section } from "../../../appDoors/mail/look";
-import type { BotView } from "../../../appDoors/mail/bot";
-import { MAIL_HOME } from "../../../appDoors/mail/address";
-import { useMailRoute } from "../../../appDoors/mail/route";
+import { OUTSIDE_HINT, POSITIONS, filesOf, outsideFacts, seatsOf, statusOf } from "../../../agentMail/live/botFiles";
+import { CloseKey } from "../../../agentMail/parts/Bits";
+import { BotDetails, type PanelLink } from "../../../agentMail/parts/BotDetails";
+import { Section } from "../../../agentMail/parts/Section";
+import type { BotView } from "../../../agentMail/ports";
+import { MAIL_HOME } from "../../../mailPage/mailAddress";
+import { useMailRoute } from "../../../mailPage/MailRouteContext";
 import { projectsFolderNow } from "../../jobIcons/jobFoldersNow";
 import { AppChecks } from "../appHost/AppChecks";
 import type { FolderListSource, ListNote } from "../../listBlock/model";

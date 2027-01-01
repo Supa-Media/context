@@ -1,7 +1,7 @@
 /** Which links in mail are notes, and which are somebody else's page (`data/noteLinks.ts`). */
 
 import { describe, expect, test } from "@jest/globals";
-import { noteLinks } from "../../features/console/mail/app/data/noteLinks";
+import { noteLinks } from "../../features/console/agentMail/data/noteLinks";
 
 const links = noteLinks({ slug: "harbor", paths: ["areas/money/May Report.md", "team/tide-logbook/about.md", "projects/plan.md"], origins: ["http://localhost:8081"] });
 const at = (href: string) => {

@@ -1,5 +1,5 @@
 import { expect, test } from "@jest/globals";
-import { organizationVisible } from "../features/console/organization/settings/visibility";
+import { organizationVisible } from "../features/console/settings/organization/visibility";
 import { settingsSectionsFor } from "../features/console/settings/sections";
 
 const cases: ["shared" | "personal", string, boolean, boolean][] = [
