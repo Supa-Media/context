@@ -172,8 +172,11 @@ jobs:
           node-version: 22
           cache: pnpm
 
+      # The suite also runs the gateway's workspace object (`keyedMail.test.ts`), so the gateway's packages are
+      # installed too, as `email-worker.yml` does. They are not this Worker's dependencies: that would deploy it on
+      # every gateway change.
       - name: Install
-        run: pnpm install --filter "./infra/email-worker..." --frozen-lockfile
+        run: pnpm install --filter "./infra/email-worker..." --filter "@context/mcp..." --frozen-lockfile
 
       # The suite holds this Worker's security properties: authentication
       # before the allow-list, personal contexts only, one indistinguishable
